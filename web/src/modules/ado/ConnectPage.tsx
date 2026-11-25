@@ -389,7 +389,7 @@ export function ConnectPage() {
                 </Body1>
               ) : (
                 <Switch
-                  label="Read this Space's iterations, so a card can say which sprint it is in"
+                  label="Show the Sprint Velocity card, from the sprint files recorded in the hub"
                   checked={report.steps.sprint.on}
                   disabled={stepping || tracker === "none"}
                   onChange={(_e, d) => void run(["-Sprint", d.checked ? "true" : "false"])}
