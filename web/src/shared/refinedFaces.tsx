@@ -59,6 +59,9 @@ interface Refined {
   /** A head of another shape: drawn in place of the ears and the head, from the
    *  drawing's id, which a lit side clipped to the shape needs. */
   head?: (id: string) => ReactNode;
+  /** A body that is not a person's: drawn in place of the torso and the neck,
+   *  from the drawing's id, for a face with no shoulders in a shirt. */
+  body?: (id: string) => ReactNode;
   /** The flush on the cheeks; every person has it, a robot need not. */
   cheeks?: boolean;
   /** Drawn before the body: hair that falls behind the shoulders. */
@@ -110,6 +113,15 @@ function litShape(
 
 // The robot's metal and the alien's skin: the colours their heads are lit with.
 const ROBOT = { skin: "#d9dfe7", skinShade: "#aab3c0" };
+// The robot's body: a chassis, not shoulders in a shirt, and the metal it is made of.
+const CHASSIS = "M 17 114 L 20 88 Q 22 78 33 77 L 87 77 Q 98 78 100 88 L 103 114 Z";
+const METAL = {
+  lit: "#8e9bb0",
+  shade: "#6f7c91",
+  plate: "#a3afc1",
+  seam: "#56627a",
+  rivet: "#c9d1dd",
+};
 const ALIEN = { skin: "#a6dd8f", skinShade: "#82b971" };
 
 const REFINED: Record<FaceId, Refined> = {
@@ -371,27 +383,67 @@ const REFINED: Record<FaceId, Refined> = {
       </>
     ),
   },
-  // A rounded box of a head on a steel neck, bolts for ears, an antenna, two
-  // screen eyes and a speaker grille; a panel of lights on the chest.
+  // A machine: a chassis with shoulder plates and rivets, a jointed neck, a
+  // box of a head with seams and bolts, a visor with two lens eyes, a speaker
+  // grille and an antenna; a panel of lights on the chest. Metal throughout.
   robot: {
     tint: "#a9d3ee",
-    shirt: "#5d6b80",
-    shirtShade: "#4b576a",
+    shirt: METAL.lit,
+    shirtShade: METAL.shade,
     ...ROBOT,
-    earLeft: "#c3cbd6",
+    earLeft: ROBOT.skin,
     ink: "#26303f",
     eyes: "none",
     mouth: "none",
     cheeks: false,
+    body: (id) => (
+      <>
+        {litShape(
+          id,
+          "chassis",
+          (fill) => (
+            <path d={CHASSIS} fill={fill} />
+          ),
+          {
+            skin: METAL.lit,
+            skinShade: METAL.shade,
+          },
+        )}
+        {/* Shoulder plates, each with its rivets. */}
+        <path d="M 19 96 Q 20 82 33 79 L 38 79 L 36 98 Z" fill={METAL.plate} />
+        <path d="M 101 96 Q 100 82 87 79 L 82 79 L 84 98 Z" fill={METAL.shade} />
+        <g fill={METAL.rivet}>
+          <circle cx="26" cy="88" r="1.3" />
+          <circle cx="31" cy="84" r="1.3" />
+          <circle cx="94" cy="88" r="1.3" />
+          <circle cx="89" cy="84" r="1.3" />
+        </g>
+        {/* Seams down the chassis. */}
+        <g {...ROUND} stroke={METAL.seam} strokeWidth="1.2">
+          <path d="M 40 82 V 114" />
+          <path d="M 80 82 V 114" />
+        </g>
+        {/* The jointed neck: three rings on a post. */}
+        <rect x="55" y="57" width="10" height="22" fill={METAL.seam} />
+        <g fill={ROBOT.skinShade}>
+          <rect x="51.5" y="60" width="17" height="4.5" rx="2" />
+          <rect x="51.5" y="66.5" width="17" height="4.5" rx="2" />
+          <rect x="51.5" y="73" width="17" height="4.5" rx="2" />
+        </g>
+      </>
+    ),
     head: (id) => (
       <>
-        <rect x="31.5" y="33" width="7" height="14" rx="2.5" fill="#c3cbd6" />
-        <rect x="81.5" y="33" width="7" height="14" rx="2.5" fill={ROBOT.skinShade} />
+        {/* Bolts at the sides, where a person would have ears. */}
+        <rect x="30.5" y="32" width="8" height="16" rx="2.5" fill={ROBOT.skin} />
+        <rect x="81.5" y="32" width="8" height="16" rx="2.5" fill={ROBOT.skinShade} />
+        <circle cx="34.5" cy="40" r="2" fill={METAL.seam} />
+        <circle cx="85.5" cy="40" r="2" fill={METAL.seam} />
         {litShape(
           id,
           "box",
           (fill) => (
-            <rect x="37" y="14" width="46" height="47" rx="12" fill={fill} />
+            <rect x="37" y="13" width="46" height="46" rx="7" fill={fill} />
           ),
           ROBOT,
         )}
@@ -399,25 +451,47 @@ const REFINED: Record<FaceId, Refined> = {
     ),
     detail: (
       <>
-        <rect x="47" y="86" width="26" height="17" rx="3.5" fill="#3d4757" />
-        <circle cx="53.5" cy="94.5" r="2.4" fill="#79d68a" />
-        <circle cx="60" cy="94.5" r="2.4" fill="#f7d96f" />
-        <circle cx="66.5" cy="94.5" r="2.4" fill="#e94f4f" />
+        <rect x="46" y="88" width="28" height="18" rx="2.5" fill="#3d4757" />
+        <circle cx="53" cy="97" r="2.4" fill="#79d68a" />
+        <circle cx="60" cy="97" r="2.4" fill="#f7d96f" />
+        <circle cx="67" cy="97" r="2.4" fill="#e94f4f" />
+        <g fill={METAL.rivet}>
+          <circle cx="48.5" cy="90.5" r="0.9" />
+          <circle cx="71.5" cy="90.5" r="0.9" />
+          <circle cx="48.5" cy="103.5" r="0.9" />
+          <circle cx="71.5" cy="103.5" r="0.9" />
+        </g>
       </>
     ),
     hair: (
       <>
-        <path d="M 60 14 V 4.5" {...ROUND} stroke={ROBOT.skinShade} strokeWidth="2.4" />
-        <circle cx="60" cy="2.5" r="3.4" fill="#e94f4f" />
-        <rect x="45.5" y="34" width="11" height="10" rx="3.5" fill="#26303f" />
-        <rect x="63.5" y="34" width="11" height="10" rx="3.5" fill="#26303f" />
-        <circle cx="51" cy="39" r="2.6" fill="#4fc6e9" />
-        <circle cx="69" cy="39" r="2.6" fill="#4fc6e9" />
-        <rect x="51" y="49" width="18" height="6" rx="2" fill="#26303f" />
+        {/* The antenna and its light. */}
+        <rect x="58.5" y="5" width="3" height="9" rx="1" fill={ROBOT.skinShade} />
+        <rect x="55" y="11" width="10" height="3.5" rx="1" fill={METAL.seam} />
+        <circle cx="60" cy="3" r="3.4" fill="#e94f4f" />
+        {/* A seam across the brow, and a rivet at each corner. */}
+        <path d="M 38 24 H 82" {...ROUND} stroke={METAL.seam} strokeWidth="1.2" />
+        <g fill={METAL.rivet}>
+          <circle cx="41.5" cy="18" r="1.3" />
+          <circle cx="78.5" cy="18" r="1.3" />
+          <circle cx="41.5" cy="54" r="1.3" />
+          <circle cx="78.5" cy="54" r="1.3" />
+        </g>
+        {/* The visor, with two lens eyes. */}
+        <rect x="42" y="31" width="36" height="14" rx="4" fill="#26303f" />
+        <circle cx="51.5" cy="38" r="4.2" fill="#1b2a3a" />
+        <circle cx="68.5" cy="38" r="4.2" fill="#1b2a3a" />
+        <circle cx="51.5" cy="38" r="2.6" fill="#4fc6e9" />
+        <circle cx="68.5" cy="38" r="2.6" fill="#4fc6e9" />
+        <circle cx="50.5" cy="37" r="0.9" fill="#e6f7fd" />
+        <circle cx="67.5" cy="37" r="0.9" fill="#e6f7fd" />
+        {/* The speaker grille. */}
+        <rect x="49" y="48.5" width="22" height="6" rx="1.5" fill="#26303f" />
         <g stroke="#8a93a6" strokeWidth="1.2" strokeLinecap="round">
-          <path d="M 55.5 50.5 V 53.5" />
-          <path d="M 60 50.5 V 53.5" />
-          <path d="M 64.5 50.5 V 53.5" />
+          <path d="M 53.5 50 V 53" />
+          <path d="M 57.5 50 V 53" />
+          <path d="M 62.5 50 V 53" />
+          <path d="M 66.5 50 V 53" />
         </g>
       </>
     ),
@@ -594,12 +668,18 @@ function BustFigure({ face, id }: { face: FaceId; id: string }) {
   return (
     <g filter={`url(#${id}-sh)`}>
       {r.back}
-      <path d={TORSO} fill={r.shirtShade} />
-      <g clipPath={`url(#${id}-torso)`}>
-        <path d={TORSO} fill={r.shirt} transform="translate(-9 0)" />
-      </g>
+      {r.body ? (
+        r.body(id)
+      ) : (
+        <>
+          <path d={TORSO} fill={r.shirtShade} />
+          <g clipPath={`url(#${id}-torso)`}>
+            <path d={TORSO} fill={r.shirt} transform="translate(-9 0)" />
+          </g>
+        </>
+      )}
       {r.detail}
-      <rect x="52" y="52" width="16" height="25" rx="8" fill={r.skinShade} />
+      {!r.body && <rect x="52" y="52" width="16" height="25" rx="8" fill={r.skinShade} />}
       {r.head ? (
         r.head(id)
       ) : (
