@@ -7,6 +7,8 @@ import { useGetDocQuery } from "./api.ado";
 import type { DocDetail } from "./api.ado";
 import { repoLinkBase } from "./docRooms";
 import { DetailHeader } from "../../shared/DetailHeader";
+import { frontMatterTags, leftoverFrontMatter, TAGS_KEY } from "../../shared/frontMatter";
+import { frontMatterOf } from "../../shared/prepareMarkdown";
 import { EmptyState } from "../../shared/EmptyState";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
 import { PanelFrame } from "../../shared/PanelFrame";
@@ -97,6 +99,10 @@ export function DocsDocPage() {
     () => (data && readable ? repoLinkBase(data.path, data.url, data.issues ?? "") : undefined),
     [readable, data],
   );
+  // One string for the header's tags, the table and the viewer, so a document
+  // with blank lines before its front matter keeps it.
+  const parts = useMemo(() => frontMatterOf((data?.body ?? "").trim()), [data?.body]);
+  const pairs = parts.frontMatter;
   const anchor = hash ? decodeURIComponent(hash.slice(1)) : undefined;
 
   // A new document with no anchor starts at its top, as a page would.
@@ -114,6 +120,7 @@ export function DocsDocPage() {
         empty={readable ? undefined : docEmpty(path, data, error)}
         headerLeft={
           <DetailHeader
+            tags={readable ? frontMatterTags(pairs) : undefined}
             title={readable ? data.title : undefined}
             meta={
               readable ? (
@@ -132,7 +139,8 @@ export function DocsDocPage() {
       >
         {readable && (
           <MarkdownViewer
-            content={data.body.trim() || "_This document is empty._"}
+            content={parts.body.trim() || "_This document is empty._"}
+            frontMatter={leftoverFrontMatter(pairs, [TAGS_KEY])}
             titleAbove={data.title}
             links={links}
             anchor={anchor}

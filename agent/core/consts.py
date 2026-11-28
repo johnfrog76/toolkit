@@ -411,6 +411,11 @@ def visibility_public_line() -> str:
     return consts()["visibility"]["publicLine"]
 
 
+def azure_demo_space() -> str:
+    """The shipped Azure demo Space's slug."""
+    return consts()["spaces"]["azureDemo"]
+
+
 def renamed_spaces() -> dict[str, str]:
     """A shipped Space's old slug -> its new one (``test`` -> ``azure-demo``)."""
     return dict(consts()["spaces"]["renamed"])
@@ -518,6 +523,11 @@ def rituals_milestones_route() -> str:
 def rituals_org_route() -> str:
     """The org chart's route, with the /api prefix: ``/api/ritual/org``."""
     return consts()["rituals"]["orgRoute"]
+
+
+def rituals_org_presets_route() -> str:
+    """The org presets' route, with the /api prefix: ``/api/ritual/org/presets``."""
+    return consts()["rituals"]["orgPresetsRoute"]
 
 
 def rituals_assign_me() -> str:
@@ -782,6 +792,13 @@ def org_roles_folder() -> str:
     return consts()["org"]["rolesFolder"]
 
 
+def org_presets_folder() -> str:
+    """``samples/org-presets`` -- where the package keeps the org presets, relative
+    to the package root (docs/hub/org.md, "Org presets"). The agent serves them;
+    the CLI's ``Staff -Preset`` copies one into the hub's org file."""
+    return consts()["org"]["presetsFolder"]
+
+
 def models_file() -> str:
     """``Config/models.json`` -- the model map, relative to the package root: every
     reader of a card's ``**Agent:**`` line takes provider, family and display name from it."""
@@ -793,6 +810,12 @@ def model_agent_sources() -> tuple[str, ...]:
     out in (``parsers.resolve_card_agent``): the first source that answers wins. It
     never reads ``label``, which a caller asks for by passing an order naming it."""
     return tuple(consts()["models"]["agentSources"])
+
+
+def model_not_models() -> tuple[str, ...]:
+    """``<synthetic>`` -- the ids Claude Code writes on a line no model produced. They
+    are not a model, known or unknown: ``models.model_object`` answers None for one."""
+    return tuple(consts()["models"]["notModels"])
 
 
 def billing_text() -> dict[str, str]:

@@ -2,14 +2,17 @@
 .SYNOPSIS
     OrgChart -- the org's tree from the hub's org file, typed (Team Agile).
 .DESCRIPTION
-    Holds the contract in docs/hub/org.md in three layers.
+    Holds the contract in docs/hub/org.md in four layers.
 
     1. The reader     Scripts/Read-OrgChart.ps1 over the shared table
                       Tests/fixtures/org/table.json -- the agent's reader reads
                       the same file. One row per input the file's rules
                       distinguish: a valid tree shaped like ours, a second
                       tree chosen by activeTree and by -Tree, the unknown keys
-                      said and the notes not, a renamed agentic folder, and
+                      said and the notes not, a renamed agentic folder, the
+                      whole shape (a title over an older name, a seat's
+                      roleTitle, session and merge, the retired keys read and
+                      not drawn, each new field by its type), and
                       every way the file can be wrong -- unreadable, no trees,
                       an entry with no id, no or unknown activeTree, a repeated
                       id (trees, positions, seats), a reportsTo that names
@@ -35,6 +38,17 @@
                       configured with no file, on with the tree's name and its
                       seats, and off with the sentence when the file is there
                       and invalid; and the sample hub's own org.json is valid.
+    4. The schema     Config/org.schema.json with Test-Json -Schema: the sample
+                      hub's org.json as a file, each preset as one tree, what it
+                      refuses and what it lets through. PowerShell 7 only:
+                      Windows PowerShell 5.1 has no Test-Json, so there it is a
+                      named SKIP, and Tests/test_org.py validates the same files.
+
+    5. Staff          the one writer, typed: -Preset and -Activate, then -Seat --
+                      one seat of the tree in use or of a draft, the role on
+                      the position, the owner a person, an empty value taking
+                      a key away, -IfMatch with the file's own hash and with a
+                      stale one, and every refusal, each writing nothing.
 
     Run:  pwsh -File Tests/Test-OrgChart.ps1
     Or:   {cliPrefix}TestToolkit -OrgChart
@@ -198,6 +212,11 @@ try {
     New-Item -ItemType Directory -Path $pkgDir, $logDir, $casesDir -Force | Out-Null
     foreach ($file in @('utilities.psm1', 'config.default.json', 'consts.json')) { Copy-Item (Join-Path $pkgRoot $file) $pkgDir -Force }
     foreach ($folder in @('Scripts', 'Config', 'Prompt20Toolkit', 'templates', 'agentic')) { Copy-Item (Join-Path $pkgRoot $folder) $pkgDir -Recurse -Force }
+    # The org presets Staff -Preset copies from (consts.json org.presetsFolder).
+    . (Join-Path $pkgRoot 'Scripts/Get-Consts.ps1')
+    $presetsRel = [string](Get-P20Consts).org.presetsFolder
+    New-Item -ItemType Directory -Path (Split-Path (Join-Path $pkgDir $presetsRel) -Parent) -Force | Out-Null
+    Copy-Item (Join-Path $pkgRoot $presetsRel) (Join-Path $pkgDir $presetsRel) -Recurse -Force
     Copy-Item (Join-Path $pkgRoot 'samples/hub') $hubDir -Recurse -Force
     # The GitHub demo Space answered "with agents": Team Agile is on where the answer and the switch agree.
     $hubJsonPath = Join-Path $hubDir 'hub.json'
@@ -243,6 +262,21 @@ try {
             }
         }
     }
+    # An org's state, derived, over the shared table Tests/fixtures/org/state.json.
+    $stateTable = Read-Fixture 'state.json' | ConvertFrom-Json
+    Assert-True 'the state table has cases' (@($stateTable.cases).Count -ge 5)
+    foreach ($case in $stateTable.cases) {
+        $stateHub = Join-Path $casesDir "state-$($case.name)"
+        New-Item -ItemType Directory -Path $stateHub -Force | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $stateHub 'org.json'), ($case.org | ConvertTo-Json -Depth 20), $utf8)
+        $stateRead = Read-P20OrgChart -PromptsRoot $stateHub -PackageRoot (New-CasePackage $case)
+        $want = (@($case.expect.states.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" })) -join ','
+        $got = (@($stateRead.Trees | ForEach-Object { "$($_.id)=$($_.state)" })) -join ','
+        Assert-Equal "state: $($case.name)" $want $got $stateRead.Message
+        Assert-Equal "  active is the one pointer" (@($case.expect.states.PSObject.Properties | Where-Object { $_.Value -eq 'active' } | ForEach-Object { $_.Name }) -join ',') (@($stateRead.Trees | Where-Object { $_.active } | ForEach-Object { $_.id }) -join ',')
+    }
+    Assert-Equal 'activatedAt is a key the tool reads: no warning' 0 @((Read-P20OrgChart -PromptsRoot (Join-Path $casesDir 'state-active-and-a-draft')).Warnings).Count
+
     # No hub root at all, and a root that is not there, are a missing file, not a throw.
     Assert-Equal 'no hub root: missing' 'missing' (Read-P20OrgChart -PromptsRoot '').Status
     Assert-Equal 'a hub root that is not there: missing' 'missing' (Read-P20OrgChart -PromptsRoot (Join-Path $root 'nowhere')).Status
@@ -251,9 +285,68 @@ try {
     New-Item -ItemType Directory -Path $bomHub -Force | Out-Null
     [System.IO.File]::WriteAllText((Join-Path $bomHub 'org.json'), '{"trees":[{"id":"a","name":"Caf' + [char]0x00E9 + '","positions":[{"id":"x"}]}]}', (New-Object System.Text.UTF8Encoding($true)))
     $bom = Read-P20OrgChart -PromptsRoot $bomHub
-    Assert-Equal 'a file with a BOM reads, and a non-ASCII name comes through' ('Caf' + [char]0x00E9) $bom.Chart.tree.name
+    Assert-Equal 'a file with a BOM reads, and a non-ASCII name comes through as the title' ('Caf' + [char]0x00E9) $bom.Chart.tree.title
     $dot = [string][char]0x00B7
     Assert-True 'the plate is the position, a middle dot, then who sits there' ((Format-P20OrgChartLines -Chart $bom.Chart)[0] -ceq "x $dot no seats")
+
+    # The count the text ends with (docs/hub/org.md, "Positions, seats, and the three shapes"):
+    # every seat of every position is a seat -- an office's, the owner's -- and a pool has none;
+    # a seat is staffed when it names a model or a person, the state the Org tab draws.
+    $countRows = @(
+        @{ Name = 'an office of two seats, one staffed by a model'; Positions = '{"id":"r","seats":[{"id":"o","person":"Sam"}]},{"id":"t","reportsTo":"r","seats":[{"id":"a","model":"opus"},{"id":"b"}]}'; Want = 'staffed: 2 of 3' }
+        @{ Name = 'a person''s seat is staffed'; Positions = '{"id":"r","seats":[{"id":"o","person":"Sam"}]},{"id":"p","reportsTo":"r","seats":[{"id":"p","person":"Kim"}]}'; Want = 'staffed: 2 of 2' }
+        @{ Name = 'a pool is no seat'; Positions = '{"id":"r","seats":[{"id":"o","person":"Sam"}]},{"id":"b","reportsTo":"r","defaultModel":"sonnet","seats":[]},{"id":"n","reportsTo":"r"}'; Want = 'staffed: 1 of 1' }
+        @{ Name = 'a seat with a session and nothing else is vacant'; Positions = '{"id":"r","seats":[{"id":"o","person":"Sam"}]},{"id":"p","reportsTo":"r","seats":[{"id":"p","session":"desk-one"}]}'; Want = 'staffed: 1 of 2' }
+        @{ Name = 'a tree of pools has no seat'; Positions = '{"id":"r"},{"id":"b","reportsTo":"r","defaultModel":"sonnet"}'; Want = 'staffed: 0 of 0' }
+    )
+    $countHub = Join-Path $casesDir 'count'
+    New-Item -ItemType Directory -Path $countHub -Force | Out-Null
+    foreach ($row in $countRows) {
+        $countRead = Read-P20OrgText -Text ('{"trees":[{"id":"t","positions":[' + $row.Positions + ']}]}') -PromptsRoot $countHub -PackageRoot $pkgRoot
+        $countLines = Format-P20OrgChartLines -Chart $countRead.Chart
+        Assert-Equal "the count: $($row.Name)" $row.Want $countLines[$countLines.Count - 1] $countRead.Message
+        Assert-Equal '  after one empty line' '' $countLines[$countLines.Count - 2]
+        $staffedSeats = @($countRead.Chart.tree.positions | ForEach-Object { @($_.seats) } | Where-Object { $_.state -eq 'staffed' }).Count
+        Assert-Equal '  the same count as the seats the response calls staffed' $row.Want "staffed: $staffedSeats of $($countRead.SeatCount)"
+    }
+    $vacantLine = (Format-P20OrgChartLines -Chart (Read-P20OrgText -Text '{"trees":[{"id":"t","positions":[{"id":"r","title":"Owner","seats":[{"id":"o","person":"Sam"}]},{"id":"p","title":"PM","reportsTo":"r","seats":[{"id":"p","session":"desk-one"}]}]}]}' -PromptsRoot $countHub -PackageRoot $pkgRoot).Chart)[1]
+    Assert-Equal 'a vacant seat that names a session says vacant, then its session' "  PM $dot vacant (desk-one)" $vacantLine
+
+    # The seat address (Staff -Seat): <position>.<seat>, every dot tried, the first split that
+    # names a real seat taken -- as before; else the whole address as a position's id, which
+    # stands for its seat where it has exactly one. An id may hold a dot or start with a dash.
+    $addressTree = '[{"id":"owner","seats":[{"id":"owner"}]},{"id":"vp-product","reportsTo":"owner","seats":[{"id":"vp-product"}]},' +
+        '{"id":"lead","reportsTo":"owner","seats":[{"id":"alpha"},{"id":"beta"}]},{"id":"builder","reportsTo":"lead","seats":[]},' +
+        '{"id":"x","reportsTo":"owner","seats":[{"id":"y"}]},{"id":"x.y","reportsTo":"owner","seats":[{"id":"z"}]},' +
+        '{"id":"a.b","reportsTo":"owner","seats":[{"id":"only"}]},{"id":"-p","reportsTo":"owner","seats":[{"id":"s"}]}]' | ConvertFrom-Json
+    $addressRows = @(
+        @{ Address = 'vp-product.vp-product'; Want = 'ok vp-product.vp-product' }
+        @{ Address = 'vp-product'; Want = 'ok vp-product.vp-product' }
+        @{ Address = 'owner'; Want = 'ok owner.owner' }
+        @{ Address = 'lead.beta'; Want = 'ok lead.beta' }
+        @{ Address = 'lead'; Want = 'several-seats lead.alpha, lead.beta' }
+        @{ Address = 'builder'; Want = 'pool' }
+        @{ Address = 'builder.builder'; Want = 'unknown' }
+        @{ Address = 'x.y'; Want = 'ok x.y' }
+        @{ Address = 'x.y.z'; Want = 'ok x.y.z' }
+        @{ Address = 'a.b'; Want = 'ok a.b.only' }
+        @{ Address = 'a.b.only'; Want = 'ok a.b.only' }
+        @{ Address = 'a'; Want = 'unknown' }
+        @{ Address = 'lead.'; Want = 'unknown' }
+        @{ Address = '.alpha'; Want = 'unknown' }
+        @{ Address = '-p.s'; Want = 'ok -p.s' }
+        @{ Address = '-p'; Want = 'ok -p.s' }
+        @{ Address = '-WhatIf'; Want = 'unknown' }
+        @{ Address = 'nope'; Want = 'unknown' }
+        @{ Address = 'Lead'; Want = 'unknown' }
+    )
+    foreach ($row in $addressRows) {
+        $found = Resolve-P20OrgSeatAddress -Positions $addressTree -Address $row.Address
+        $got = $found.Kind
+        if ($found.Kind -eq 'ok') { $got = "ok $(Get-P20OrgText (Get-P20OrgField $found.Position 'id')).$(Get-P20OrgText (Get-P20OrgField $found.Seat 'id'))" }
+        if ($found.Kind -eq 'several-seats') { $got = "several-seats $(@($found.Seats) -join ', ')" }
+        Assert-Equal "the seat address '$($row.Address)'" $row.Want $got
+    }
 
     # -- 2. The verb, typed ----------------------------------------------------------------
     Write-Host ""
@@ -282,18 +375,27 @@ try {
         [System.IO.File]::WriteAllText((Join-Path $hubDir "agentic/$name"), '', $utf8)
     }
     $hubWithFile = Get-Snapshot $hubDir
-    $typed = Invoke-OrgChart "'BEGIN:text'; tkOrgChart; 'END:text'; 'BEGIN:json'; tkOrgChart -AsJson; 'END:json'; 'BEGIN:branch'; tkOrgChart -Tree branch; 'END:branch'; 'BEGIN:branchjson'; tkOrgChart -Tree branch -AsJson; 'END:branchjson'"
+    $typed = Invoke-OrgChart "'BEGIN:text'; tkOrgChart; 'END:text'; 'BEGIN:json'; tkOrgChart -AsJson; 'END:json'; 'BEGIN:branch'; tkOrgChart -Tree branch 3>`$null; 'END:branch'; 'BEGIN:branchjson'; tkOrgChart -Tree branch -AsJson; 'END:branchjson'"
     $textOut = Get-Section $typed.All 'text'
-    $wantText = "Org chart: Laptop and mini (main)`nMachines: laptop, mini`n`n" + (Read-Fixture 'text/valid.txt').TrimEnd("`n")
-    Assert-Equal 'the text: a header, then one line per seat, byte for byte' $wantText $textOut $typed.All
+    $wantText = "Org chart: Laptop and mini (main)`nTrees: main (active), branch (draft)`n`n" + (Read-Fixture 'text/valid.txt').TrimEnd("`n")
+    Assert-Equal 'the text: a header with the title (an older file''s name), then one line per seat, byte for byte -- no machine' $wantText $textOut $typed.All
     Assert-Equal 'it exits 0' '0' $typed.Exit
     $jsonDiff = Compare-Json (Read-Fixture 'charts/valid.json' | ConvertFrom-Json) ((Get-Section $typed.All 'json') | ConvertFrom-Json)
     Assert-True '-AsJson is the table''s chart' ($jsonDiff -eq '') $jsonDiff
     $branchText = Get-Section $typed.All 'branch'
-    Assert-Equal '-Tree prints the other tree and says it is not the one in use' ("Org chart: One machine (branch) -- not the tree in use (main)`nMachines: mini`n`n" + (Read-Fixture 'text/valid-tree-by-id.txt').TrimEnd("`n")) $branchText
+    Assert-Equal '-Tree prints the other tree and says it is not the one in use' ("Org chart: One machine (branch) -- not the tree in use (main)`nTrees: main (active), branch (draft)`n`n" + (Read-Fixture 'text/valid-tree-by-id.txt').TrimEnd("`n")) $branchText
     $branchDiff = Compare-Json (Read-Fixture 'charts/valid-tree-by-id.json' | ConvertFrom-Json) ((Get-Section $typed.All 'branchjson') | ConvertFrom-Json)
     Assert-True '-Tree -AsJson is the table''s chart for it' ($branchDiff -eq '') $branchDiff
     Assert-True 'the four runs wrote nothing to the hub: not a byte, not a file' ((Get-Snapshot $hubDir) -ceq $hubWithFile)
+
+    # The whole shape, typed: the title in the header, a seat's roleTitle, its session and the merge.
+    $shapeCase = $table.cases | Where-Object { $_.name -eq 'the-shape-complete' } | Select-Object -First 1
+    [System.IO.File]::WriteAllText($orgPath, (Read-Fixture $shapeCase.orgFile), $utf8)
+    $shaped = Invoke-OrgChart "'BEGIN:text'; tkOrgChart; 'END:text'"
+    Assert-Equal 'the whole shape: the title in the header, then the table''s lines' ("Org chart: The Branch Office (branch-office)`n`n" + (Read-Fixture $shapeCase.expect.text).TrimEnd("`n")) (Get-Section $shaped.All 'text') $shaped.All
+    Assert-True '  a seat''s roleTitle stands in for the position''s title, with its session' ($shaped.All.Contains("Alpha lead $([char]0x00B7) claude-opus-5-5 [alpha] (lead-session)")) $shaped.All
+    Assert-True '  and the seat that holds the merge says so' ($shaped.All.Contains("(product-session) $([char]0x00B7) merges")) $shaped.All
+    [System.IO.File]::WriteAllText($orgPath, (Read-Fixture $validCase.orgFile), $utf8)
 
     # Unknown keys: said as warnings, exit 0, the chart still printed.
     $keys = $table.cases | Where-Object { $_.name -eq 'unknown-keys-and-notes' } | Select-Object -First 1
@@ -412,6 +514,683 @@ try {
     $sampleRow = @(Get-P20OptionalSurfaces -Prefix 'tk' -PackageRoot $pkgRoot -Config ([pscustomobject]@{ PromptsRoot = (Join-Path $pkgRoot 'samples/hub'); ActiveSpace = 'github-demo'; Spaces = @() }) -Features $on) | Where-Object { $_.key -eq 'orgChart' } | Select-Object -First 1
     Assert-Equal '  the Org chart row over the sample: on, with its seats' 'on' $sampleRow.state $sampleRow.note
     Assert-Equal '  and the note counts them' 'My team, 8 seats; tkOrgChart prints it' $sampleRow.note
+
+    # -- 4. The schema: Config/org.schema.json, validated for real ----------------------
+    # docs/hub/org.md, "The schema". The sample hub's org.json is a file; each preset is one
+    # tree, validated against the schema's tree. Test-Json -Schema is PowerShell 7's; Windows
+    # PowerShell 5.1 has no Test-Json, and the agent suite (Tests/test_org.py) validates the
+    # same files there with jsonschema.
+    Write-Host ""
+    Write-Host "-- The schema, Config/org.schema.json ------------------" -ForegroundColor Cyan
+    if (-not (Get-Command Test-Json -ErrorAction SilentlyContinue)) {
+        Write-Host "  SKIP  the schema cases: Windows PowerShell $($PSVersionTable.PSVersion) has no Test-Json (Tests/test_org.py validates the same files with jsonschema)" -ForegroundColor Yellow
+    }
+    else {
+        $schemaText = [System.IO.File]::ReadAllText((Join-Path $pkgRoot 'Config/org.schema.json'))
+        $schema = $schemaText | ConvertFrom-Json
+        Assert-Equal 'the schema is draft 2020-12' 'https://json-schema.org/draft/2020-12/schema' $schema.'$schema'
+        foreach ($def in $schema.'$defs'.PSObject.Properties) {
+            Assert-True "  its $($def.Name) lets an unknown key through" ($def.Value.additionalProperties -eq $true)
+        }
+        # One part of the schema on its own: the file, or a tree (a preset is one tree).
+        function Get-SchemaPart([string]$Part) {
+            $one = $schemaText | ConvertFrom-Json
+            $one.PSObject.Properties.Remove('oneOf')
+            $one | Add-Member -NotePropertyName '$ref' -NotePropertyValue "#/`$defs/$Part" -Force
+            return ($one | ConvertTo-Json -Depth 40)
+        }
+        $fileSchema = Get-SchemaPart 'file'
+        $treeSchema = Get-SchemaPart 'tree'
+        function Test-AgainstSchema([string]$Json, [string]$Schema) {
+            $errs = $null
+            $ok = $Json | Test-Json -Schema $Schema -ErrorAction SilentlyContinue -ErrorVariable errs
+            return [pscustomobject]@{ Ok = [bool]$ok; Errors = (@($errs) | ForEach-Object { $_.ToString() }) -join '; ' }
+        }
+        $sampleText = [System.IO.File]::ReadAllText((Join-Path $pkgRoot 'samples/hub/org.json'))
+        $r = Test-AgainstSchema $sampleText $fileSchema
+        Assert-True 'the sample hub''s org.json is a valid file' $r.Ok $r.Errors
+        $r = Test-AgainstSchema $sampleText $schemaText
+        Assert-True '  and valid against the whole schema' $r.Ok $r.Errors
+        $presetFiles = @(Get-ChildItem -LiteralPath (Join-Path $pkgRoot 'samples/org-presets') -Filter '*.json' | Sort-Object Name)
+        Assert-Equal 'there are three presets' 3 $presetFiles.Count
+        foreach ($file in $presetFiles) {
+            $text = [System.IO.File]::ReadAllText($file.FullName)
+            $r = Test-AgainstSchema $text $treeSchema
+            Assert-True "the preset $($file.Name) is a valid tree" $r.Ok $r.Errors
+            $r = Test-AgainstSchema $text $schemaText
+            Assert-True "  and valid against the whole schema" $r.Ok $r.Errors
+        }
+        $r = Test-AgainstSchema (Read-Fixture 'docs/shape.json') $fileSchema
+        Assert-True 'the table''s whole shape is a valid file' $r.Ok $r.Errors
+        $refused = [ordered]@{
+            'no trees'                    = @('{}', $fileSchema)
+            'an empty trees'              = @('{"trees":[]}', $fileSchema)
+            'a tree with no id'           = @('{"trees":[{"positions":[]}]}', $fileSchema)
+            'two trees and no activeTree' = @('{"trees":[{"id":"a","positions":[]},{"id":"b","positions":[]}]}', $fileSchema)
+            'a size that is not S, M, L'  = @('{"id":"t","positions":[],"size":"XL"}', $treeSchema)
+            'a teamSize that is not 3/6/9' = @('{"id":"t","positions":[],"teamSize":4}', $treeSchema)
+            'an activatedAt that is not a date' = @('{"id":"t","positions":[],"activatedAt":"26 November"}', $treeSchema)
+            'a recommend that is text'    = @('{"id":"t","positions":[{"id":"p","recommend":"opus"}]}', $treeSchema)
+            'a seat with no id'           = @('{"id":"t","positions":[{"id":"p","seats":[{"model":"m"}]}]}', $treeSchema)
+            'a merges that is text'       = @('{"id":"t","positions":[{"id":"p","seats":[{"id":"s","merges":"yes"}]}]}', $treeSchema)
+        }
+        foreach ($name in $refused.Keys) {
+            $r = Test-AgainstSchema $refused[$name][0] $refused[$name][1]
+            Assert-True "it refuses $name" (-not $r.Ok) $refused[$name][0]
+        }
+        $loose = '{"_note":"","colour":"x","trees":[{"id":"t","region":"x","machines":["a"],"positions":[{"id":"p","budget":1,"seats":[{"id":"s","badge":1,"machine":"a","active":true}]}]}]}'
+        $r = Test-AgainstSchema $loose $fileSchema
+        Assert-True 'it lets through an unknown key and a note at every level, and the retired keys' $r.Ok $r.Errors
+    }
+
+    # -- 5. Staff: the org file's one writer, typed ---------------------------------------
+    # docs/hub/org.md, "The one writer". Every case types the verb in a fresh shell over
+    # the scratch copy of samples/hub, and reads the file back as bytes.
+    Write-Host ""
+    Write-Host "-- Staff, the one writer, typed in a fresh shell -------" -ForegroundColor Cyan
+    . (Join-Path $pkgRoot 'Scripts/Write-ConfigJson.ps1')
+    # The serializer Staff writes with, over a table: one text on 5.1 and 7 alike.
+    $serial = @(
+        @{ Name = 'null, booleans, numbers'; Value = [ordered]@{ a = $null; b = $true; c = $false; d = 6; e = 6.5 }; Want = "{`n  `"a`": null,`n  `"b`": true,`n  `"c`": false,`n  `"d`": 6,`n  `"e`": 6.5`n}" }
+        @{ Name = 'empty array and object'; Value = [ordered]@{ a = @(); b = [ordered]@{} }; Want = "{`n  `"a`": [],`n  `"b`": {}`n}" }
+        @{ Name = 'nesting, two spaces a level, the order given'; Value = [ordered]@{ z = @([ordered]@{ y = 'x' }); a = 1 }; Want = "{`n  `"z`": [`n    {`n      `"y`": `"x`"`n    }`n  ],`n  `"a`": 1`n}" }
+        @{ Name = 'non-ASCII as itself, not \u-escaped'; Value = ('Caf' + [char]0x00E9 + ' ' + [char]0x00B7); Want = ('"Caf' + [char]0x00E9 + ' ' + [char]0x00B7 + '"') }
+        @{ Name = 'quote, backslash, newline, tab and a control escaped'; Value = ("a`"b\c`nd`te" + [char]1); Want = '"a\"b\\c\nd\te\u0001"' }
+        @{ Name = 'a one-element array stays an array'; Value = [ordered]@{ a = @('x') }; Want = "{`n  `"a`": [`n    `"x`"`n  ]`n}" }
+    )
+    foreach ($row in $serial) { Assert-Equal "the serializer: $($row.Name)" $row.Want (ConvertTo-P20ConfigJson $row.Value) }
+    $roundTrip = '{"_note":"2026-11-26T10:00:00Z","n":[1,2],"o":{"k":"v"}}'
+    $parsed = $null
+    if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) { $parsed = $roundTrip | ConvertFrom-Json -DateKind String } else { $parsed = $roundTrip | ConvertFrom-Json }
+    Assert-Equal 'the serializer: a parsed file comes back the same, a timestamp note as its text' "{`n  `"_note`": `"2026-11-26T10:00:00Z`",`n  `"n`": [`n    1,`n    2`n  ],`n  `"o`": {`n    `"k`": `"v`"`n  }`n}" (ConvertTo-P20ConfigJson $parsed)
+
+    $map = [System.IO.File]::ReadAllText((Join-Path $pkgRoot 'Config/models.json')) | ConvertFrom-Json
+    $idOf = @{ opus = [string]$map.current.opus; fable = [string]$map.current.fable; sonnet = [string]$map.current.sonnet; haiku = [string]$map.current.haiku }
+    function Read-Org { return ([System.IO.File]::ReadAllText($orgPath) | ConvertFrom-Json) }
+    function Get-OrgTree($Doc, [string]$Id) { return (@($Doc.trees) | Where-Object { $_.id -ceq $Id } | Select-Object -First 1) }
+    function Get-OrgSeat($TreeObj, [string]$PositionId) { return (@(@($TreeObj.positions | Where-Object { $_.id -ceq $PositionId } | Select-Object -First 1).seats)) }
+    function Get-OrgBytes { if (Test-Path -LiteralPath $orgPath) { return [System.IO.File]::ReadAllBytes($orgPath) } return @() }
+    function Test-SameBytes($A, $B) { return ((@($A) -join ',') -ceq (@($B) -join ',')) }
+    Remove-Item -LiteralPath $orgPath -Force -ErrorAction SilentlyContinue
+    # What Staff must never write: the package's sample hub and presets (the real tree's,
+    # and the scratch package's presets, which are the ones the verb reads), snapshot now.
+    $neverWritten = @((Join-Path $pkgRoot 'samples/hub'), (Join-Path $pkgRoot $presetsRel), (Join-Path $pkgDir $presetsRel))
+    $neverBefore = @($neverWritten | ForEach-Object { Get-Snapshot $_ })
+
+    # Off means absent: with Team Agile off there is no Staff verb.
+    Write-Config $false
+    $staffOff = Invoke-OrgChart "if (Get-Command tkStaff -ErrorAction SilentlyContinue) { 'VERB=present' } else { 'VERB=absent' }; 'MAP=' + ((Get-P20CommandMap) -match 'Staff')"
+    Assert-True 'Team Agile off: there is no Staff verb' ($staffOff.All -match 'VERB=absent') $staffOff.All
+    Assert-True '  and none in the bridge''s command table' ($staffOff.All -match 'MAP=False') $staffOff.All
+    Write-Config $true
+    $staffReg = Invoke-OrgChart "'MAP=' + (Get-P20CommandMap); tkStaff -Help"
+    Assert-True 'Staff is in the command table the bridge reads' ($staffReg.All -match '"Staff":\s*"Set-P20Staff"') $staffReg.All
+    Assert-True '  and -Help prints its usage' ($staffReg.All.Contains('tkStaff [-Preset <S|M|L>] [-Tree <id>]')) $staffReg.All
+
+    # -WhatIf with no file: the file it would write, and nothing on disk.
+    $snap = Get-Snapshot $hubDir
+    $dry = Invoke-OrgChart "tkStaff -Preset S -Owner Sam -WhatIf"
+    Assert-Equal '-WhatIf: exit 0' '0' $dry.Exit $dry.All
+    Assert-True '  says what it would write' ($dry.All.Contains('What if: Staff would write') -and $dry.All.Contains('"preset": "executive-suite"')) $dry.All
+    Assert-True '  and writes nothing' ((Get-Snapshot $hubDir) -ceq $snap)
+
+    # Create the file.
+    $made = Invoke-OrgChart "tkStaff -Preset S -Owner Sam; 'BEGIN:chart'; tkOrgChart; 'END:chart'"
+    Assert-Equal 'Staff -Preset S with no org.json: exit 0' '0' $made.Exit $made.All
+    Assert-True '  it says what it saved, and that the only org is the one in use' ($made.All.Contains("Wrote $orgPath") -and $made.All.Contains("Saved 'executive-suite'") -and $made.All.Contains('it is the only org, so it is the one in use.')) $made.All
+    $bytes = Get-OrgBytes
+    Assert-True '  the file is there, UTF-8 with no BOM' ($bytes.Length -gt 3 -and -not ($bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF))
+    $made1 = [System.Text.Encoding]::UTF8.GetString($bytes)
+    Assert-True '  LF on create, ending in one newline' (-not $made1.Contains("`r") -and $made1.EndsWith("}`n") -and -not $made1.EndsWith("`n`n"))
+    Assert-True '  two-space JSON' ($made1.StartsWith("{`n  `"trees`": [`n    {`n      `"id`": `"executive-suite`",`n      `"preset`": `"executive-suite`",")) $made1
+    $doc = Read-Org
+    Assert-True '  one tree and no activeTree: the one tree is the one in use' (@($doc.trees).Count -eq 1 -and -not $doc.PSObject.Properties['activeTree'])
+    $today = (Get-Date).ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
+    Assert-Equal '  and it is stamped the day it became the one in use' $today (Get-OrgTree $doc 'executive-suite').activatedAt
+    $t = Get-OrgTree $doc 'executive-suite'
+    Assert-Equal '  the tree names its preset' 'executive-suite' $t.preset
+    Assert-True '  the preset file''s own note is not copied' (-not $t.PSObject.Properties['_comment'])
+    Assert-Equal '  the owner is the person -Owner named, and no model' 'Sam|' ("$((Get-OrgSeat $t 'owner')[0].person)|$((Get-OrgSeat $t 'owner')[0].model)")
+    Assert-Equal '  the VP of engineering: current.opus, as an id' $idOf.opus (Get-OrgSeat $t 'vp-engineering')[0].model
+    Assert-Equal '  the VP of product: current.fable, as an id' $idOf.fable (Get-OrgSeat $t 'vp-product')[0].model
+    Assert-True '  and the VP of product''s seat holds the merge' ((Get-OrgSeat $t 'vp-product')[0].merges -eq $true)
+    Assert-Equal '  the builder pool''s line: current.sonnet, as an id' $idOf.sonnet (@($t.positions | Where-Object { $_.id -eq 'builder' })[0].defaultModel)
+    Assert-True '  and the result is a chart OrgChart reads' ((Get-Section $made.All 'chart').Contains("VP of product $dot $($idOf.fable) $dot merges")) $made.All
+
+    # Hand edits survive, and an edited file keeps its own line ending.
+    $hand = $made1.Replace("{`n  `"trees`"", "{`n  `"_note`": `"mine`",`n  `"trees`"").Replace("`"preset`": `"executive-suite`",", "`"preset`": `"executive-suite`",`n      `"colour`": `"teal`",").Replace("`n", "`r`n")
+    [System.IO.File]::WriteAllText($orgPath, $hand, $utf8)
+    $second = Invoke-OrgChart "tkStaff -Preset S -Title 'A second suite' 3>`$null"
+    Assert-Equal 'a second tree from the same preset: exit 0' '0' $second.Exit $second.All
+    $text2 = [System.IO.File]::ReadAllText($orgPath)
+    Assert-True '  the edited CRLF file stays CRLF, with no bare LF' ($text2.Contains("`r`n") -and -not ($text2.Replace("`r`n", '').Contains("`n"))) $text2
+    $doc = Read-Org
+    Assert-Equal '  its id is the preset''s, then -2' 'executive-suite,executive-suite-2' (@($doc.trees | ForEach-Object { $_.id }) -join ',')
+    Assert-Equal '  -Title names it' 'A second suite' (Get-OrgTree $doc 'executive-suite-2').title
+    Assert-Equal '  the owner is the preset''s You without -Owner' 'You' (Get-OrgSeat (Get-OrgTree $doc 'executive-suite-2') 'owner')[0].person
+    Assert-Equal '  two trees now, so activeTree names the first, and comes first; the note and the rest keep their order' 'activeTree,_note,trees' (@($doc.PSObject.Properties.Name) -join ',')
+    Assert-Equal '  the first tree is still the one in use: the new one is a draft' 'executive-suite' $doc.activeTree
+    Assert-True '  the draft carries no activatedAt' (-not (Get-OrgTree $doc 'executive-suite-2').PSObject.Properties['activatedAt'])
+    Assert-True '  and the output says so' ($second.All.Contains("Saved 'executive-suite-2'") -and $second.All.Contains("as a draft; 'executive-suite' stays active.")) $second.All
+    Assert-Equal '  a hand-made key in the first tree is kept' 'teal' (Get-OrgTree $doc 'executive-suite').colour
+
+    # An id that is already a tree is refused, never overwritten.
+    $before = Get-OrgBytes
+    $dup = Invoke-OrgChart "tkStaff -Preset M -Tree executive-suite"
+    Assert-Equal 'an existing tree id: exit 2' '2' $dup.Exit $dup.All
+    Assert-True '  says why, naming the trees' ($dup.All.Contains("'executive-suite' is already a tree in org.json, and a tree is never overwritten. Trees: executive-suite, executive-suite-2.")) $dup.All
+    Assert-True '  and writes nothing' (Test-SameBytes $before (Get-OrgBytes))
+
+    # A third tree, with the VPs given: still a draft, and the tree in use stays.
+    $third = Invoke-OrgChart "tkStaff -Preset M -Tree branch -VpEngineering claude-sonnet-5-5 -VpProduct opus 3>`$null; 'BEGIN:branch'; tkOrgChart -Tree branch 3>`$null; 'END:branch'"
+    Assert-Equal 'a third tree: exit 0' '0' $third.Exit $third.All
+    $doc = Read-Org
+    $b3 = Get-OrgTree $doc 'branch'
+    Assert-Equal '  the tree in use stays as it was' 'executive-suite' $doc.activeTree
+    Assert-Equal '  -VpEngineering takes a model id as it is' 'claude-sonnet-5-5' (Get-OrgSeat $b3 'vp-engineering')[0].model
+    Assert-Equal '  -VpProduct takes a family, stored as its id' $idOf.opus (Get-OrgSeat $b3 'vp-product')[0].model
+    Assert-Equal '  the team lead''s seat is current.opus, by its role (team-lead.prompt.md), whatever its office is called' $idOf.opus (@((Get-OrgSeat $b3 'lead-team') | ForEach-Object { $_.model }) -join ',')
+    Assert-Equal '  and the team''s own builder pool''s line is current.sonnet' $idOf.sonnet (@($b3.positions | Where-Object { $_.id -eq 'builders-team' })[0].defaultModel)
+    Assert-True '  the test runner starts vacant' (-not (Get-OrgSeat $b3 'test-runner')[0].PSObject.Properties['model'])
+    Assert-True '  OrgChart -Tree prints the draft, not the tree in use' ((Get-Section $third.All 'branch').StartsWith('Org chart: The Branch Office (branch) -- not the tree in use (executive-suite)')) $third.All
+
+    # A fourth tree is refused, naming the three.
+    $before = Get-OrgBytes
+    $fourth = Invoke-OrgChart "tkStaff -Preset L"
+    Assert-Equal 'a fourth tree: exit 2' '2' $fourth.Exit $fourth.All
+    Assert-True '  names the three' ($fourth.All.Contains('org.json already holds 3 trees (executive-suite, executive-suite-2, branch): a file holds at most 3')) $fourth.All
+    Assert-True '  and writes nothing' (Test-SameBytes $before (Get-OrgBytes))
+
+    # -Activate alone.
+    $act = Invoke-OrgChart "tkStaff -Activate executive-suite-2"
+    Assert-Equal '-Activate <tree-id>: exit 0' '0' $act.Exit $act.All
+    Assert-Equal '  it is the tree in use' 'executive-suite-2' (Read-Org).activeTree
+    Assert-Equal '  and it is stamped the day it became so' $today (Get-OrgTree (Read-Org) 'executive-suite-2').activatedAt
+    $states = Invoke-OrgChart "tkOrgChart 3>`$null"
+    Assert-True '  OrgChart lists each tree with its state: the one replaced is inactive, the one never used a draft' ($states.All.Contains('Trees: executive-suite (inactive), executive-suite-2 (active), branch (draft)')) $states.All
+    $before = Get-OrgBytes
+    $again = Invoke-OrgChart "tkStaff -Activate executive-suite-2"
+    Assert-True '  again: already in use, nothing written' ($again.Exit -eq '0' -and $again.All.Contains('nothing was written') -and (Test-SameBytes $before (Get-OrgBytes))) $again.All
+    $actDry = Invoke-OrgChart "tkStaff -Activate branch -WhatIf"
+    Assert-True '  -WhatIf: says so, and writes nothing' ($actDry.Exit -eq '0' -and $actDry.All.Contains('What if:') -and (Test-SameBytes $before (Get-OrgBytes))) $actDry.All
+
+    # Refusals: exit 2, the sentence, nothing written.
+    $staffRefusals = [ordered]@{
+        'no switch'                          = @('tkStaff', 'Nothing to do: give -Preset S|M|L')
+        'an unknown -Activate tree'          = @('tkStaff -Activate nope', "-Activate names 'nope', which is not a tree in org.json. Trees: executive-suite, executive-suite-2, branch.")
+        'a size that is not a preset'        = @('tkStaff -Preset XL', "-Preset 'XL' is not a preset size. The presets are: S, M, L.")
+        'a model that is not in the map'     = @('tkStaff -Preset S -Tree x -VpProduct gpt-9', "-VpProduct 'gpt-9' is not a model id or a family in Config/models.json.")
+        '-Owner without -Preset'             = @('tkStaff -Activate branch -Owner Sam', '-Owner goes with -Preset')
+        '-Activate with -Preset'             = @('tkStaff -Preset S -Tree x -Activate', '-Activate does not go with -Preset: a saved tree is a draft')
+    }
+    foreach ($name in $staffRefusals.Keys) {
+        $before = Get-OrgBytes
+        $ran = Invoke-OrgChart $staffRefusals[$name][0]
+        Assert-Equal "Staff refused ($name): exit 2" '2' $ran.Exit $ran.All
+        Assert-True "  says why, once" (([regex]::Matches($ran.All, [regex]::Escape($staffRefusals[$name][1]))).Count -eq 1) $ran.All
+        Assert-True "  and writes nothing" (Test-SameBytes $before (Get-OrgBytes))
+    }
+    # An invalid file is refused before anything is changed.
+    [System.IO.File]::WriteAllText($orgPath, ($cycleRow.org | ConvertTo-Json -Depth 20), $utf8)
+    $before = Get-OrgBytes
+    $bad = Invoke-OrgChart "tkStaff -Activate a"
+    Assert-Equal 'Staff over an invalid file: exit 2' '2' $bad.Exit $bad.All
+    Assert-True '  says the file is not valid now, with the reader''s sentence' ($bad.All.Contains('is not valid now, so nothing was written') -and $bad.All.Contains($cycleRow.expect.message)) $bad.All
+    Assert-True '  and writes nothing' (Test-SameBytes $before (Get-OrgBytes))
+
+    # The L preset's defaults, in a file of its own.
+    Remove-Item -LiteralPath $orgPath -Force
+    $large = Invoke-OrgChart "tkStaff -Preset L -Tree hq"
+    Assert-Equal 'Staff -Preset L: exit 0' '0' $large.Exit $large.All
+    $hq = Get-OrgTree (Read-Org) 'hq'
+    Assert-Equal '  the intern and the butler: current.haiku' "$($idOf.haiku),$($idOf.haiku)" ("$((Get-OrgSeat $hq 'intern')[0].model),$((Get-OrgSeat $hq 'butler')[0].model)")
+    Assert-True '  the PM, the test runner and the merge stand-in start vacant' (@('pm', 'test-runner', 'merge-stand-in' | ForEach-Object { (Get-OrgSeat $hq $_)[0].PSObject.Properties['model'] } | Where-Object { $_ }).Count -eq 0)
+    Assert-Equal '  the preset''s own id is kept as its preset' 'corporate-headquarters' $hq.preset
+    Assert-Equal '  each team''s lead is current.opus, one lead to a team' "$($idOf.opus),$($idOf.opus)" ("$((Get-OrgSeat $hq 'lead-team-1')[0].model),$((Get-OrgSeat $hq 'lead-team-2')[0].model)")
+    Assert-Equal '  and each team''s own pool''s line current.sonnet' "$($idOf.sonnet),$($idOf.sonnet)" ((@('builders-team-1', 'builders-team-2' | ForEach-Object { $id = $_; @($hq.positions | Where-Object { $_.id -eq $id })[0].defaultModel })) -join ',')
+    Assert-True '  and no team is bound to a Space: binding one is a later step' (@('lead-team-1', 'lead-team-2' | ForEach-Object { (Get-OrgSeat $hq $_)[0].PSObject.Properties['space'] } | Where-Object { $_ }).Count -eq 0)
+
+    # -Activate on a one-tree file with no activeTree: that tree is already in use.
+    $before = Get-OrgBytes
+    $lone = Invoke-OrgChart "tkStaff -Activate hq"
+    Assert-True '-Activate on the only tree of a file with no activeTree: already in use, exit 0, nothing written' (
+        $lone.Exit -eq '0' -and $lone.All.Contains("'hq' is already the tree in use") -and $lone.All.Contains('nothing was written') -and (Test-SameBytes $before (Get-OrgBytes))) $lone.All
+    # A -Tree that is not a plain word is refused, so the printed -Activate hint always types.
+    $badId = Invoke-OrgChart "tkStaff -Preset S -Tree 'our org!'"
+    Assert-True 'a -Tree that is not a plain word: exit 2, the sentence, nothing written' (
+        $badId.Exit -eq '2' -and $badId.All.Contains("-Tree 'our org!' is not a plain word: a tree id is letters, digits, - and _.") -and (Test-SameBytes $before (Get-OrgBytes))) $badId.All
+    # A VP's model given by id needs no default: a map whose current names no fable still saves it.
+    $mapPath = Join-Path $pkgDir 'Config/models.json'
+    $mapText = [System.IO.File]::ReadAllText($mapPath)
+    $noFable = $mapText | ConvertFrom-Json
+    $noFable.current.PSObject.Properties.Remove('fable')
+    [System.IO.File]::WriteAllText($mapPath, ($noFable | ConvertTo-Json -Depth 10), $utf8)
+    try {
+        $given = Invoke-OrgChart "tkStaff -Preset S -Tree given -VpProduct claude-opus-5-5"
+        Assert-Equal 'a VP model given, with no default for it in the map: exit 0' '0' $given.Exit $given.All
+        Assert-Equal '  and the given model is the one stored' 'claude-opus-5-5' (Get-OrgSeat (Get-OrgTree (Read-Org) 'given') 'vp-product')[0].model
+        $before = Get-OrgBytes
+        $none = Invoke-OrgChart "tkStaff -Preset S -Tree none"
+        Assert-True '  with none given, the missing default is refused, nothing written' ($none.Exit -eq '2' -and $none.All.Contains("the default 'fable' is not a model id or a family") -and (Test-SameBytes $before (Get-OrgBytes))) $none.All
+    }
+    finally { [System.IO.File]::WriteAllText($mapPath, $mapText, $utf8) }
+    # A write that fails leaves the old file as it was: a hub folder nobody may write to.
+    if ($IsWindows -or $env:OS -eq 'Windows_NT') {
+        Write-Host "  SKIP  a failed write leaving org.json intact: a read-only folder does not refuse a new file on Windows; the macOS and Linux runs prove it" -ForegroundColor Yellow
+    }
+    else {
+        $before = Get-OrgBytes
+        & chmod 555 $hubDir
+        try { $locked = Invoke-OrgChart "tkStaff -Activate given" }
+        finally { & chmod 755 $hubDir }
+        Assert-Equal 'a write that fails: exit 2' '2' $locked.Exit $locked.All
+        Assert-True '  says it could not write, and that the file is as it was' ($locked.All.Contains("Could not write $orgPath") -and $locked.All.Contains('the file is as it was')) $locked.All
+        Assert-True '  the old file is intact, byte for byte' (Test-SameBytes $before (Get-OrgBytes))
+        Assert-True '  and no temp file is left beside it' (-not (Test-Path -LiteralPath "$orgPath.p20tmp"))
+    }
+    # An older file's tree in use with no stamp is stamped when Staff adds a tree beside it.
+    [System.IO.File]::WriteAllText($orgPath, '{"trees":[{"id":"old","title":"Old","positions":[{"id":"root"}]}]}', $utf8)
+    $beside = Invoke-OrgChart "tkStaff -Preset S"
+    $old = Read-Org
+    Assert-True 'a tree added beside an unstamped tree in use: the old tree is stamped, the new one is a draft' (
+        $beside.Exit -eq '0' -and (Get-OrgTree $old 'old').activatedAt -eq $today -and -not (Get-OrgTree $old 'executive-suite').PSObject.Properties['activatedAt'] -and $old.activeTree -eq 'old') $beside.All
+
+    # -Activate taking an unstamped tree out of use stamps it, so it reads inactive, not draft.
+    [System.IO.File]::WriteAllText($orgPath, '{"activeTree":"a","trees":[{"id":"a","positions":[{"id":"root"}]},{"id":"b","positions":[{"id":"root"}]}]}', $utf8)
+    $swap = Invoke-OrgChart "tkStaff -Activate b; 'BEGIN:trees'; tkOrgChart; 'END:trees'"
+    $swapped = Read-Org
+    Assert-True '-Activate taking an unstamped tree out of use stamps it, and the tree it puts in use' (
+        $swap.Exit -eq '0' -and (Get-OrgTree $swapped 'a').activatedAt -eq $today -and (Get-OrgTree $swapped 'b').activatedAt -eq $today -and $swapped.activeTree -eq 'b') $swap.All
+    Assert-True '  so OrgChart reads the one taken out of use as inactive' ((Get-Section $swap.All 'trees').Contains('Trees: a (inactive), b (active)')) $swap.All
+
+    # -Activate with no org.json is refused, and creates nothing.
+    Remove-Item -LiteralPath $orgPath -Force
+    $noFile = Invoke-OrgChart "tkStaff -Activate hq"
+    Assert-True '-Activate with no org.json: exit 2, the sentence, no file made' (
+        $noFile.Exit -eq '2' -and $noFile.All.Contains('There is no org.json in the hub, so there is no tree to put in use.') -and -not (Test-Path -LiteralPath $orgPath)) $noFile.All
+
+    # -- 6. Staff -Seat: one seat, and -IfMatch ------------------------------------------
+    # docs/hub/org.md, "The one writer: Staff". The sample hub's tree (a two-seat team
+    # lead office, the owner, the VPs) and an L tree as a draft beside it.
+    Write-Host ""
+    Write-Host "-- Staff -Seat, one seat, typed in a fresh shell -------" -ForegroundColor Cyan
+    function Get-OrgHash {
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try { return (-join ($sha.ComputeHash([System.IO.File]::ReadAllBytes($orgPath)) | ForEach-Object { $_.ToString('x2') })) } finally { $sha.Dispose() }
+    }
+    function Get-OrgPosition($TreeObj, [string]$PositionId) { return (@($TreeObj.positions | Where-Object { $_.id -ceq $PositionId } | Select-Object -First 1)[0]) }
+    $noSeatFile = Invoke-OrgChart "tkStaff -Seat owner.owner -Person Sam"
+    Assert-True '-Seat with no org.json: exit 2, the sentence, no file made' (
+        $noSeatFile.Exit -eq '2' -and $noSeatFile.All.Contains('There is no org.json in the hub, so there is no seat to staff.') -and -not (Test-Path -LiteralPath $orgPath)) $noSeatFile.All
+    Copy-Item (Join-Path $pkgRoot 'samples/hub/org.json') $orgPath -Force
+    $l = Invoke-OrgChart "tkStaff -Preset L -Tree hq 3>`$null"
+    Assert-Equal 'the scratch file: the sample tree in use, an L tree beside it as a draft' '0' $l.Exit $l.All
+
+    $stampBefore = (Get-OrgTree (Read-Org) 'mine').activatedAt
+    $before = Get-OrgBytes
+    $seatDry = Invoke-OrgChart "tkStaff -Seat team-lead.github-demo -Model opus -Session lead-alpha -WhatIf 3>`$null"
+    Assert-True '-Seat -WhatIf: exit 0, the change line, nothing written' (
+        $seatDry.Exit -eq '0' -and $seatDry.All.Contains("team-lead.github-demo: Team lead $dot vacant [github-demo] -> Team lead $dot $($idOf.opus) [github-demo] (lead-alpha)") -and (Test-SameBytes $before (Get-OrgBytes))) $seatDry.All
+
+    $seated = Invoke-OrgChart "tkStaff -Seat team-lead.github-demo -Model opus -Session lead-alpha 3>`$null"
+    Assert-Equal '-Seat on the tree in use: exit 0' '0' $seated.Exit $seated.All
+    Assert-True '  one change line, <position>.<seat>: <before> -> <after>' ($seated.All.Contains("team-lead.github-demo: Team lead $dot vacant [github-demo] -> Team lead $dot $($idOf.opus) [github-demo] (lead-alpha)")) $seated.All
+    $doc = Read-Org
+    $lead = @(Get-OrgSeat (Get-OrgTree $doc 'mine') 'team-lead') | Where-Object { $_.id -eq 'github-demo' }
+    Assert-Equal '  the family is stored as its id' $idOf.opus $lead.model
+    Assert-Equal '  the session is the seat''s' 'lead-alpha' $lead.session
+    Assert-Equal '  the other seat of the office is as it was' 'opus|demo' ("$(@(@(Get-OrgSeat (Get-OrgTree $doc 'mine') 'team-lead') | Where-Object { $_.id -eq 'demo' })[0].model)|$(@(@(Get-OrgSeat (Get-OrgTree $doc 'mine') 'team-lead') | Where-Object { $_.id -eq 'demo' })[0].space)")
+    Assert-True '  the sample''s note is kept, and a seat''s edit stamps no tree' ($doc.PSObject.Properties['_comment'] -and -not (Get-OrgTree $doc 'hq').PSObject.Properties['activatedAt'] -and (Get-OrgTree $doc 'mine').activatedAt -eq $stampBefore)
+    Assert-Equal '  the tree in use is as it was' 'mine' $doc.activeTree
+
+    $before = Get-OrgBytes
+    $same = Invoke-OrgChart "tkStaff -Seat team-lead.github-demo -Model $($idOf.opus) -Session lead-alpha 3>`$null"
+    Assert-True 'the same values again: exit 0, nothing changed, nothing written' (
+        $same.Exit -eq '0' -and $same.All.Contains('nothing changed, so nothing was written') -and (Test-SameBytes $before (Get-OrgBytes))) $same.All
+
+    # The role belongs to the position: one edit changes every seat of the office.
+    $role = Invoke-OrgChart "tkStaff -Seat team-lead.demo -RoleTitle 'Lead' 3>`$null"
+    $office = Get-OrgPosition (Get-OrgTree (Read-Org) 'mine') 'team-lead'
+    Assert-True '-RoleTitle is the position''s title: both seats of the office read it' (
+        $role.Exit -eq '0' -and $office.title -eq 'Lead' -and @($office.seats | Where-Object { $_.PSObject.Properties['roleTitle'] }).Count -eq 0) $role.All
+    $roleName = Invoke-OrgChart "tkStaff -Seat team-lead.demo -RoleName pm.prompt.md 3>`$null"
+    Assert-True '-RoleName is the position''s prompt, and the change line names it' (
+        $roleName.Exit -eq '0' -and (Get-OrgPosition (Get-OrgTree (Read-Org) 'mine') 'team-lead').prompt -eq 'pm.prompt.md' -and $roleName.All.Contains('{team-lead.prompt.md} -> ') -and $roleName.All.Contains('{pm.prompt.md}')) $roleName.All
+    $roleBack = Invoke-OrgChart "tkStaff -Seat team-lead.demo -RoleName team-lead.prompt.md 3>`$null"
+    Assert-Equal '  and back again: the office is a team lead''s once more' 'team-lead.prompt.md' (Get-OrgPosition (Get-OrgTree (Read-Org) 'mine') 'team-lead').prompt $roleBack.All
+
+    # An empty value takes the key away; -Merges sets the flag and leaves every other seat's.
+    $cleared = Invoke-OrgChart "tkStaff -Seat team-lead.demo -Session '' -Space '' -Merges 3>`$null"
+    $demo = @(@(Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'team-lead') | Where-Object { $_.id -eq 'demo' })[0]
+    Assert-True 'an empty -Space takes the key away, and -Merges sets merges: true' (
+        $cleared.Exit -eq '0' -and -not $demo.PSObject.Properties['space'] -and $demo.merges -eq $true) $cleared.All
+
+    # A draft is staffed by -Tree; the tree in use stays.
+    $draft = Invoke-OrgChart "tkStaff -Seat pm.pm -Tree hq -Model fable 3>`$null"
+    $doc = Read-Org
+    Assert-True '-Tree staffs a draft: its seat changes, the tree in use stays' (
+        $draft.Exit -eq '0' -and (Get-OrgSeat (Get-OrgTree $doc 'hq') 'pm')[0].model -eq $idOf.fable -and $doc.activeTree -eq 'mine' -and (Get-OrgSeat (Get-OrgTree $doc 'mine') 'pm')[0].model -eq 'opus') $draft.All
+
+    # The owner is renamed, and is a person, never a model.
+    $owner = Invoke-OrgChart "tkStaff -Seat owner.owner -Person Sam 3>`$null"
+    Assert-True 'the owner renamed with -Person' ($owner.Exit -eq '0' -and (Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'owner')[0].person -eq 'Sam' -and $owner.All.Contains("owner.owner: Owner $dot You -> Owner $dot Sam")) $owner.All
+    $dash = Invoke-OrgChart "tkStaff -Seat owner.owner -Person '-Sam' 3>`$null"
+    Assert-True '  a name that starts with a dash, quoted, is a name' ($dash.Exit -eq '0' -and (Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'owner')[0].person -eq '-Sam') $dash.All
+
+    # -IfMatch: the hash of the bytes as read.
+    $hash = Get-OrgHash
+    $matched = Invoke-OrgChart "tkStaff -Seat vp-engineering.vp-engineering -Session desk-one -IfMatch $($hash.ToUpperInvariant()) 3>`$null"
+    Assert-True '-IfMatch with the file''s own hash (any case): exit 0, written' (
+        $matched.Exit -eq '0' -and (Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'vp-engineering')[0].session -eq 'desk-one') $matched.All
+    $before = Get-OrgBytes
+    $stale = Invoke-OrgChart "tkStaff -Seat vp-engineering.vp-engineering -Session other -IfMatch $hash"
+    Assert-Equal '-IfMatch with the hash from before that write: exit 2' '2' $stale.Exit $stale.All
+    Assert-True '  says the file changed, once' (([regex]::Matches($stale.All, [regex]::Escape('org.json changed since you read it; reload and try again.'))).Count -eq 1) $stale.All
+    Assert-True '  and writes nothing' (Test-SameBytes $before (Get-OrgBytes))
+
+    # Refusals: exit 2, the sentence once, nothing written.
+    $seatRefusals = [ordered]@{
+        '-Model on the owner''s seat'      = @('tkStaff -Seat owner.owner -Model opus', "The owner's seat takes -Person only: -Model does not go on it, because the owner is a person, never a model.")
+        '-Session on the owner''s seat'    = @('tkStaff -Seat owner.owner -Session x', "The owner's seat takes -Person only: -Session does not go on it.")
+        'an empty owner'                   = @("tkStaff -Seat owner.owner -Person ''", "-Person needs a name: the owner's seat always has a person, in your own words.")
+        'a model not in the map'           = @('tkStaff -Seat pm.pm -Model gpt-9', "-Model 'gpt-9' is not a model id or a family in Config/models.json. Families: ")
+        '-Space on a seat that is no team lead''s' = @('tkStaff -Seat pm.pm -Space demo', "-Space is for a team lead's seat, and 'pm.pm' is a PM's: its position's role is not team-lead.prompt.md.")
+        'a Space nobody declared'          = @('tkStaff -Seat team-lead.demo -Space nope', "-Space 'nope' is not a Space the hub declares. Spaces: ")
+        'a seat the tree does not have'    = @('tkStaff -Seat pm.nope -Model opus', "'pm.nope' is not a seat of the tree 'mine'. Seats: owner.owner, ")
+        'a position nobody has, with no dot' = @('tkStaff -Seat nope -Model opus', "'nope' is not a seat of the tree 'mine'. A seat is named <position>.<seat>, or <position> where the position has one seat.")
+        'a short address for an office of two seats' = @('tkStaff -Seat team-lead -Model opus', "'team-lead' is a position of 2 seats in the tree 'mine', so it does not say which. Its seats: team-lead.demo, team-lead.github-demo.")
+        'a short address for a pool'       = @('tkStaff -Seat builder -Model opus', "'builder' is a pool in the tree 'mine': a position with no seats, so there is no seat to staff.")
+        'a pool has no seat'               = @('tkStaff -Seat builder.builder -Model opus', "'builder.builder' is not a seat of the tree 'mine'.")
+        'vacating the owner''s seat'       = @('tkStaff -Seat owner.owner -Vacate', "The owner's seat cannot be vacated: the owner is a person, and the seat always has one.")
+        'vacating the owner by its short address' = @('tkStaff -Seat owner -Vacate', "The owner's seat cannot be vacated: the owner is a person, and the seat always has one.")
+        '-Vacate with -Model'              = @('tkStaff -Seat pm.pm -Vacate -Model opus', '-Vacate and -Model contradict each other: -Vacate takes the seat''s model and session away, and -Model sets one.')
+        '-Vacate with -Person'             = @('tkStaff -Seat pm.pm -Vacate -Person Kim', '-Vacate and -Person contradict each other: -Vacate takes the seat''s model and session away, and -Person sets one.')
+        '-Vacate with -Session'            = @('tkStaff -Seat pm.pm -Vacate -Session desk-one', '-Vacate and -Session contradict each other: -Vacate takes the seat''s model and session away, and -Session sets one.')
+        '-Vacate with an empty -Session'   = @("tkStaff -Seat pm.pm -Vacate -Session ''", '-Vacate and -Session contradict each other: -Vacate takes the seat''s model and session away, and -Session sets one.')
+        '-Vacate with -Merges'             = @('tkStaff -Seat pm.pm -Vacate -Merges', '-Vacate takes away the model and the session and changes nothing else, so -Merges does not go with it.')
+        '-Vacate with -RoleTitle'          = @('tkStaff -Seat pm.pm -Vacate -RoleTitle Lead', '-Vacate takes away the model and the session and changes nothing else, so -RoleTitle does not go with it.')
+        '-Vacate without -Seat'            = @('tkStaff -Activate hq -Vacate', '-Vacate goes with -Seat: it changes the seat -Seat names.')
+        'a tree the file does not have'    = @('tkStaff -Seat pm.pm -Tree nope -Model opus', "-Tree names 'nope', which is not a tree in org.json. Trees: mine, hq.")
+        'nothing to change'                = @('tkStaff -Seat pm.pm', "Nothing to change in 'pm.pm': give -Model, -Person, -Session, -Space, -RoleName, -RoleTitle, -Merges or -Vacate.")
+        'an -IfMatch that is no hash'      = @('tkStaff -Seat pm.pm -Model opus -IfMatch abc', "-IfMatch 'abc' is not a SHA-256: 64 hex digits")
+        'a role file nobody has'           = @('tkStaff -Seat pm.pm -RoleName nope.prompt.md', "names the prompt 'nope.prompt.md', which is not a file in")
+        '-Seat with -Preset'               = @('tkStaff -Seat pm.pm -Preset S', '-Seat does not go with -Preset: it edits one seat of a tree that is already saved.')
+        '-Seat with -Activate'             = @('tkStaff -Seat pm.pm -Activate', '-Seat does not go with -Activate: it edits one seat of a tree that is already saved.')
+        '-Model without -Seat'             = @('tkStaff -Activate hq -Model opus', '-Model goes with -Seat: it changes the seat -Seat names.')
+        '-Owner with -Seat'                = @('tkStaff -Seat pm.pm -Owner Sam', '-Owner goes with -Preset: it fills the tree -Preset adds.')
+    }
+    foreach ($name in $seatRefusals.Keys) {
+        $before = Get-OrgBytes
+        $ran = Invoke-OrgChart "$($seatRefusals[$name][0]) 3>`$null"
+        Assert-Equal "Staff -Seat refused ($name): exit 2" '2' $ran.Exit $ran.All
+        Assert-True "  says why, once" (([regex]::Matches($ran.All, [regex]::Escape($seatRefusals[$name][1]))).Count -eq 1) $ran.All
+        Assert-True "  and writes nothing" (Test-SameBytes $before (Get-OrgBytes))
+    }
+    # A declared Space is taken.
+    $spaced = Invoke-OrgChart "tkStaff -Seat team-lead.demo -Space github-demo 3>`$null"
+    Assert-True 'a Space the hub declares is the seat''s' ($spaced.Exit -eq '0' -and @(@(Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'team-lead') | Where-Object { $_.id -eq 'demo' })[0].space -eq 'github-demo') $spaced.All
+    # An edited CRLF file stays CRLF, and a hand-made key survives a seat's edit.
+    $crlf = [System.IO.File]::ReadAllText($orgPath).Replace("`r`n", "`n").Replace("`"id`": `"mine`",", "`"id`": `"mine`",`n      `"colour`": `"teal`",").Replace("`n", "`r`n")
+    [System.IO.File]::WriteAllText($orgPath, $crlf, $utf8)
+    $kept = Invoke-OrgChart "tkStaff -Seat intern.intern -Model sonnet 3>`$null"
+    $keptText = [System.IO.File]::ReadAllText($orgPath)
+    Assert-True 'a seat''s edit of a CRLF file: CRLF kept, no bare LF, the hand-made key kept' (
+        $kept.Exit -eq '0' -and $keptText.Contains("`r`n") -and -not ($keptText.Replace("`r`n", '').Contains("`n")) -and (Get-OrgTree (Read-Org) 'mine').colour -eq 'teal') $kept.All
+    $keptBytes = Get-OrgBytes
+    Assert-True '  and the bytes are UTF-8 with no BOM' (-not ($keptBytes[0] -eq 0xEF -and $keptBytes[1] -eq 0xBB -and $keptBytes[2] -eq 0xBF))
+
+
+    # -- 7. Staff -Seat: what the review asked of it -------------------------------------
+    Write-Host ""
+    Write-Host "-- Staff -Seat: etag, change line, control characters, layout --" -ForegroundColor Cyan
+    function Get-ChangeLine([string]$All, [string]$SeatName) {
+        $m = [regex]::Match($All, "(?m)^$([regex]::Escape($SeatName)): (.*) -> (.*)$")
+        if (-not $m.Success) { return $null }
+        return @($m.Groups[1].Value.TrimEnd("`r"), $m.Groups[2].Value.TrimEnd("`r"))
+    }
+
+    # The etag rows both halves assert (Tests/fixtures/org/etag.json): -IfMatch takes the row's
+    # hash for the row's bytes, and refuses any other row's.
+    $etagTable = Read-Fixture 'etag.json' | ConvertFrom-Json
+    $etagRows = @($etagTable.rows)
+    foreach ($row in $etagRows) {
+        $text = ([string]$etagTable.text).Replace("`r`n", "`n")
+        if ($row.trailingNewline) { $text += "`n" }
+        if ($row.lineEnding -eq 'crlf') { $text = $text.Replace("`n", "`r`n") }
+        $bytes = New-Object System.Collections.Generic.List[byte]
+        if ($row.bom) { $bytes.AddRange([byte[]](0xEF, 0xBB, 0xBF)) }
+        $bytes.AddRange($utf8.GetBytes($text))
+        [System.IO.File]::WriteAllBytes($orgPath, $bytes.ToArray())
+        Assert-Equal "etag ($($row.name)): the fixture's hash is the SHA-256 of the row's bytes" $row.sha256 (Get-OrgHash)
+        $other = @($etagRows | Where-Object { $_.name -ne $row.name })[0].sha256
+        $took = Invoke-OrgChart "tkStaff -Seat owner.owner -Person Kim -IfMatch $($row.sha256) -WhatIf 3>`$null"
+        Assert-Equal "  -IfMatch with it: exit 0" '0' $took.Exit $took.All
+        $wrong = Invoke-OrgChart "tkStaff -Seat owner.owner -Person Kim -IfMatch $other 3>`$null"
+        Assert-True "  -IfMatch with another row's hash: exit 2, changed since you read it" ($wrong.Exit -eq '2' -and $wrong.All.Contains('changed since you read it')) $wrong.All
+        if ($row.bom -or $row.lineEnding -eq 'crlf') {
+            $wrote = Invoke-OrgChart "tkStaff -Seat owner.owner -Person Kim -IfMatch $($row.sha256) 3>`$null"
+            $after = [System.IO.File]::ReadAllBytes($orgPath)
+            $afterText = [System.Text.Encoding]::UTF8.GetString($after)
+            Assert-True "  an edit writes no BOM (the card byte contract) and keeps the line ending" (
+                $wrote.Exit -eq '0' -and -not ($after[0] -eq 0xEF -and $after[1] -eq 0xBB -and $after[2] -eq 0xBF) -and
+                ($afterText.Contains("`r`n") -eq ($row.lineEnding -eq 'crlf'))) $wrote.All
+        }
+    }
+
+    # -IfMatch with no file: the no-file refusal comes first.
+    Remove-Item -LiteralPath $orgPath -Force
+    $gone = Invoke-OrgChart "tkStaff -Seat owner.owner -Person Kim -IfMatch $('0' * 64) 3>`$null"
+    Assert-True '-IfMatch with no org.json: exit 2, says there is no file, not that it changed' (
+        $gone.Exit -eq '2' -and $gone.All.Contains('There is no org.json in the hub, so there is no seat to staff.') -and -not $gone.All.Contains('changed since')) $gone.All
+
+    # The change line shows every field the verb can set.
+    Copy-Item (Join-Path $pkgRoot 'samples/hub/org.json') $orgPath -Force
+    $withOwn = Read-Org
+    foreach ($seatObj in @(@($withOwn.trees[0].positions | Where-Object { $_.id -eq 'team-lead' })[0].seats)) {
+        if ($seatObj.id -eq 'demo') { $seatObj | Add-Member -NotePropertyName roleTitle -NotePropertyValue 'Demo lead' }
+    }
+    [System.IO.File]::WriteAllText($orgPath, ($withOwn | ConvertTo-Json -Depth 20), $utf8)
+    $lineRows = @(
+        @{ Field = 'model';      Seat = 'pm.pm';          Args = '-Model sonnet';            Want = $idOf.sonnet }
+        @{ Field = 'person';     Seat = 'pm.pm';          Args = '-Person Kim';              Want = 'Kim' }
+        @{ Field = 'session';    Seat = 'pm.pm';          Args = '-Session desk-pm';         Want = '(desk-pm)' }
+        @{ Field = 'space';      Seat = 'team-lead.demo'; Args = '-Space github-demo';       Want = '[github-demo]' }
+        @{ Field = 'role name';  Seat = 'pm.pm';          Args = '-RoleName intern.prompt.md'; Want = 'intern.prompt.md' }
+        @{ Field = 'role title'; Seat = 'team-lead.demo'; Args = "-RoleTitle 'Team captain'"; Want = 'Team captain' }
+        @{ Field = 'merges';     Seat = 'pm.pm';          Args = '-Merges';                  Want = "$dot merges" }
+    )
+    foreach ($row in $lineRows) {
+        $ran = Invoke-OrgChart "tkStaff -Seat $($row.Seat) $($row.Args) 3>`$null"
+        $pair = Get-ChangeLine $ran.All $row.Seat
+        Assert-True "the change line shows a change of $($row.Field): before and after differ, the new value in the after" (
+            $ran.Exit -eq '0' -and $pair -and $pair[0] -cne $pair[1] -and $pair[1].Contains($row.Want) -and -not $pair[0].Contains($row.Want)) $ran.All
+    }
+
+    # A typed value with a control character is refused, naming the field.
+    $controls = @(
+        @{ Name = 'a newline'; Expr = '"a$([char]10)b"' }
+        @{ Name = 'a tab'; Expr = '"a$([char]9)b"' }
+        @{ Name = 'another control character'; Expr = '"a$([char]1)b"' }
+    )
+    $fields = @(
+        @{ Switch = 'Person'; Seat = 'owner.owner' }
+        @{ Switch = 'Session'; Seat = 'pm.pm' }
+        @{ Switch = 'RoleTitle'; Seat = 'pm.pm' }
+    )
+    foreach ($f in $fields) {
+        foreach ($c in $controls) {
+            $before = Get-OrgBytes
+            $ran = Invoke-OrgChart "tkStaff -Seat $($f.Seat) -$($f.Switch) $($c.Expr) 3>`$null"
+            Assert-True "-$($f.Switch) with $($c.Name): exit 2, naming the field, nothing written" (
+                $ran.Exit -eq '2' -and $ran.All.Contains("-$($f.Switch) holds a control character") -and (Test-SameBytes $before (Get-OrgBytes))) $ran.All
+        }
+    }
+
+    # Every character the binder reads as a dash, quoted, is a name.
+    foreach ($code in @(0x2D, 0x2013, 0x2014, 0x2015)) {
+        $ran = Invoke-OrgChart "tkStaff -Seat owner.owner -Person ([string][char]$code + 'WhatIf') 3>`$null"
+        Assert-True ("a name that starts with U+{0:X4}, quoted, is the owner's name" -f $code) (
+            $ran.Exit -eq '0' -and (Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'owner')[0].person -ceq ([string][char]$code + 'WhatIf')) $ran.All
+    }
+
+    # The writer owns the layout: a hand-formatted file comes back in the writer's, with every
+    # key, note, tree and order kept; a second identical edit writes nothing.
+    $handText = "{ `"_note`": `"mine`", `"activeTree`": `"mine`", `"zKey`": 1,`n  `"trees`": [ { `"id`": `"mine`", `"_tree`": `"x`", `"positions`": [`n" +
+        "    { `"id`": `"owner`", `"title`": `"Owner`", `"seats`": [ { `"id`": `"owner`", `"person`": `"You`", `"badge`": 2 } ] },`n" +
+        "    { `"id`": `"pm`", `"title`": `"PM`", `"reportsTo`": `"owner`", `"budget`": 3, `"seats`": [ { `"_s`": `"n`", `"id`": `"pm`", `"model`": `"opus`" } ] }`n" +
+        "  ], `"colour`": `"teal`" } ] }`n"
+    [System.IO.File]::WriteAllText($orgPath, $handText, $utf8)
+    function Get-KeyPaths($Value, [string]$At = '$') {
+        $out = New-Object System.Collections.Generic.List[string]
+        if ($Value -is [System.Management.Automation.PSCustomObject]) {
+            foreach ($prop in $Value.PSObject.Properties) { $out.Add("$At.$($prop.Name)"); foreach ($x in (Get-KeyPaths $prop.Value "$At.$($prop.Name)")) { $out.Add($x) } }
+        }
+        elseif ($Value -is [System.Array]) { for ($i = 0; $i -lt $Value.Count; $i++) { foreach ($x in (Get-KeyPaths $Value[$i] "$At[$i]")) { $out.Add($x) } } }
+        return , @($out.ToArray())
+    }
+    $keysBefore = (Get-KeyPaths ($handText | ConvertFrom-Json)) -join '|'
+    $laid = Invoke-OrgChart "tkStaff -Seat pm.pm -Session desk-pm 3>`$null"
+    $laidDoc = Read-Org
+    $keysAfter = (Get-KeyPaths $laidDoc) -join '|'
+    Assert-True 'the first -Seat edit of a hand-formatted file: exit 0, in the writer''s layout' ($laid.Exit -eq '0' -and [System.IO.File]::ReadAllText($orgPath).Contains("`n  `"trees`": [`n    {")) $laid.All
+    Assert-Equal '  every key and note kept, in its order, and only the session added' ($keysBefore.Replace('$.trees[0].positions[1].seats[0].model', '$.trees[0].positions[1].seats[0].model|$.trees[0].positions[1].seats[0].session')) $keysAfter
+    Assert-Equal '  the notes and unknown keys hold their values' 'mine|x|n|2|3|teal|1' ("$($laidDoc._note)|$($laidDoc.trees[0]._tree)|$($laidDoc.trees[0].positions[1].seats[0]._s)|$($laidDoc.trees[0].positions[0].seats[0].badge)|$($laidDoc.trees[0].positions[1].budget)|$($laidDoc.trees[0].colour)|$($laidDoc.zKey)")
+    $before = Get-OrgBytes
+    $again = Invoke-OrgChart "tkStaff -Seat pm.pm -Session desk-pm 3>`$null"
+    Assert-True '  the same edit again writes nothing' ($again.Exit -eq '0' -and $again.All.Contains('nothing changed') -and (Test-SameBytes $before (Get-OrgBytes))) $again.All
+
+    # -- 8. Staff -Seat -Vacate, the short address, a dash-led address -------------------
+    Write-Host ""
+    Write-Host "-- Staff -Seat -Vacate and the short address, typed ----" -ForegroundColor Cyan
+    # A seat with every key the writer knows and two it does not, in the writer's layout,
+    # the model and the session in the middle of it; a person's seat beside it.
+    $full = [ordered]@{
+        activeTree = 'mine'
+        trees      = @([ordered]@{
+                id = 'mine'; title = 'Vacate'; activatedAt = '2026-01-02'
+                positions = @(
+                    [ordered]@{ id = 'owner'; title = 'Owner'; seats = @([ordered]@{ id = 'owner'; person = 'Sam' }) }
+                    [ordered]@{ id = 'lead'; title = 'Team lead'; prompt = 'team-lead.prompt.md'; reportsTo = 'owner'; seats = @(
+                            [ordered]@{ _s = 'a note'; id = 'alpha'; roleTitle = 'Alpha lead'; model = $idOf.opus; badge = 7; session = 'desk-one'; space = 'github-demo'; merges = $true; person = 'Kim' }
+                            [ordered]@{ id = 'beta'; model = $idOf.opus }
+                        ) }
+                    [ordered]@{ id = 'vp-product'; title = 'VP of product'; prompt = 'vp-of-product.prompt.md'; reportsTo = 'owner'; seats = @([ordered]@{ id = 'vp-product'; model = $idOf.opus; session = 'desk-two'; merges = $true }) }
+                    [ordered]@{ id = 'builder'; title = 'Builder'; reportsTo = 'lead'; defaultModel = 'sonnet'; seats = @() }
+                )
+            })
+    }
+    $fullText = (ConvertTo-P20ConfigJson $full) + "`n"
+    [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($fullText))
+    $before = Get-OrgBytes
+    $vacDry = Invoke-OrgChart "tkStaff -Seat lead.alpha -Vacate -WhatIf 3>`$null"
+    Assert-True '-Vacate -WhatIf: exit 0, says what it would do, writes nothing' (
+        $vacDry.Exit -eq '0' -and $vacDry.All.Contains('What if:') -and (Test-SameBytes $before (Get-OrgBytes))) $vacDry.All
+    $vac = Invoke-OrgChart "tkStaff -Seat lead.alpha -Vacate 3>`$null"
+    Assert-Equal '-Vacate: exit 0' '0' $vac.Exit $vac.All
+    Assert-True '  one change line: the model and the session gone, the person, Space and merge kept' (
+        $vac.All.Contains("lead.alpha: Alpha lead (Team lead) $dot $($idOf.opus), Kim [github-demo] (desk-one) $dot merges -> Alpha lead (Team lead) $dot Kim [github-demo] $dot merges")) $vac.All
+    $wantFull = [ordered]@{ activeTree = 'mine'; trees = @($full.trees[0]) }
+    $alphaWant = $full.trees[0].positions[1].seats[0]
+    $alphaWant.Remove('model'); $alphaWant.Remove('session')
+    $wantText = (ConvertTo-P20ConfigJson $wantFull) + "`n"
+    Assert-Equal '  the file: every key but the model and the session, byte for byte in the writer''s layout' $wantText ([System.IO.File]::ReadAllText($orgPath))
+    $linesGone = @(Compare-Object @($fullText -split "`n") @(([System.IO.File]::ReadAllText($orgPath)) -split "`n") | Where-Object { $_.SideIndicator -eq '<=' } | ForEach-Object { $_.InputObject.Trim() } | Sort-Object)
+    Assert-Equal '  and the two lines taken away are those two' ("`"model`": `"$($idOf.opus)`",|`"session`": `"desk-one`",") ($linesGone -join '|')
+    $before = Get-OrgBytes
+    $vacAgain = Invoke-OrgChart "tkStaff -Seat lead.alpha -Vacate 3>`$null"
+    Assert-True '-Vacate on a seat with no model and no session: exit 0, nothing written' (
+        $vacAgain.Exit -eq '0' -and $vacAgain.All.Contains('nothing changed, so nothing was written') -and (Test-SameBytes $before (Get-OrgBytes))) $vacAgain.All
+    $chartAfter = Invoke-OrgChart "'BEGIN:text'; tkOrgChart; 'END:text'"
+    $chartText = Get-Section $chartAfter.All 'text'
+    Assert-True '  OrgChart: the person keeps the seat staffed, and the count says so' (
+        $chartText.Contains("  Alpha lead $dot Kim [github-demo] $dot merges") -and $chartText.EndsWith('staffed: 4 of 4')) $chartText
+
+    # -IfMatch with -Vacate: a stale hash is refused; the file's own hash, by the short address, vacates.
+    $stale = '0' * 64
+    $before = Get-OrgBytes
+    $vacStale = Invoke-OrgChart "tkStaff -Seat vp-product -Vacate -IfMatch $stale 3>`$null"
+    Assert-True '-Vacate -IfMatch with a stale hash: exit 2, changed since, nothing written' (
+        $vacStale.Exit -eq '2' -and $vacStale.All.Contains('changed since you read it') -and (Test-SameBytes $before (Get-OrgBytes))) $vacStale.All
+    $vacShort = Invoke-OrgChart "tkStaff -Seat vp-product -Vacate -IfMatch $(Get-OrgHash) 3>`$null"
+    Assert-True '-Vacate by the short address, with the file''s hash: exit 0, the change line names the whole address' (
+        $vacShort.Exit -eq '0' -and $vacShort.All.Contains("vp-product.vp-product: VP of product $dot $($idOf.opus) (desk-two) $dot merges -> VP of product $dot vacant $dot merges")) $vacShort.All
+    $vpSeat = (Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'vp-product')[0]
+    Assert-True '  the seat keeps its merge and loses its model and session' ($vpSeat.merges -eq $true -and -not $vpSeat.PSObject.Properties['model'] -and -not $vpSeat.PSObject.Properties['session'])
+    $chartAfter = Invoke-OrgChart "'BEGIN:text'; tkOrgChart; 'END:text'"
+    Assert-True '  OrgChart says vacant, and counts it' ((Get-Section $chartAfter.All 'text').Contains("VP of product $dot vacant $dot merges") -and (Get-Section $chartAfter.All 'text').EndsWith('staffed: 3 of 4')) $chartAfter.All
+
+    # The short address staffs too, and <position>.<seat> works as before.
+    $short = Invoke-OrgChart "tkStaff -Seat vp-product -Model fable -Session desk-two 3>`$null"
+    Assert-True 'the short address, where the position has one seat: exit 0, staffed' (
+        $short.Exit -eq '0' -and (Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'vp-product')[0].model -eq $idOf.fable -and $short.All.Contains('vp-product.vp-product: ')) $short.All
+    $long = Invoke-OrgChart "tkStaff -Seat lead.beta -Session desk-three 3>`$null"
+    Assert-True 'the whole address still staffs a seat of an office of two' ($long.Exit -eq '0' -and @(@(Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'lead') | Where-Object { $_.id -eq 'beta' })[0].session -eq 'desk-three') $long.All
+    $before = Get-OrgBytes
+    $several = Invoke-OrgChart "tkStaff -Seat lead -Vacate 3>`$null"
+    Assert-True 'the short address of an office of two: exit 2, naming its seats, nothing written' (
+        $several.Exit -eq '2' -and $several.All.Contains('Its seats: lead.alpha, lead.beta.') -and (Test-SameBytes $before (Get-OrgBytes))) $several.All
+
+    # -Vacate:$false is -Vacate absent: alone, nothing to change; beside a change, no contradiction.
+    $before = Get-OrgBytes
+    $vacFalse = Invoke-OrgChart "tkStaff -Seat lead.beta -Vacate:`$false 3>`$null"
+    Assert-True '-Vacate:$false alone: exit 2, nothing to change, nothing written' (
+        $vacFalse.Exit -eq '2' -and $vacFalse.All.Contains("Nothing to change in 'lead.beta': give -Model, -Person, -Session, -Space, -RoleName, -RoleTitle, -Merges or -Vacate.") -and (Test-SameBytes $before (Get-OrgBytes))) $vacFalse.All
+    $vacFalseSet = Invoke-OrgChart "tkStaff -Seat lead.beta -Session desk-four -Vacate:`$false 3>`$null"
+    Assert-True '-Vacate:$false beside -Session: the session is set, no contradiction' (
+        $vacFalseSet.Exit -eq '0' -and @(@(Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'lead') | Where-Object { $_.id -eq 'beta' })[0].session -eq 'desk-four') $vacFalseSet.All
+    $vacFalseOff = Invoke-OrgChart "tkStaff -Activate mine -Vacate:`$false 3>`$null"
+    Assert-True '-Vacate:$false without -Seat is no seat switch: -Activate answers as it would alone' (
+        $vacFalseOff.Exit -eq '0' -and -not $vacFalseOff.All.Contains('-Vacate goes with -Seat')) $vacFalseOff.All
+    $mergesFalse = Invoke-OrgChart "tkStaff -Seat lead.beta -Merges:`$false 3>`$null"
+    Assert-True '-Merges:$false alone is nothing to change too' ($mergesFalse.Exit -eq '2' -and $mergesFalse.All.Contains("Nothing to change in 'lead.beta'")) $mergesFalse.All
+
+    # Dotted ids: the change line names the position and the seat as resolved, each quoted
+    # where either id holds a dot, plain <position>.<seat> where neither does.
+    $dotted = [ordered]@{
+        trees = @([ordered]@{
+                id = 'dots'
+                positions = @(
+                    [ordered]@{ id = 'owner'; seats = @([ordered]@{ id = 'owner'; person = 'Sam' }) }
+                    [ordered]@{ id = 'x'; reportsTo = 'owner'; seats = @([ordered]@{ id = 'y' }) }
+                    [ordered]@{ id = 'x.y'; reportsTo = 'owner'; seats = @([ordered]@{ id = 'z' }) }
+                    [ordered]@{ id = 'a.b'; reportsTo = 'owner'; seats = @([ordered]@{ id = 'only' }) }
+                    [ordered]@{ id = 'p'; reportsTo = 'owner'; seats = @([ordered]@{ id = 'q.r' }) }
+                )
+            })
+    }
+    [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes((ConvertTo-P20ConfigJson $dotted) + "`n"))
+    $dotRows = @(
+        @{ Address = 'x.y'; Want = 'x.y: '; Position = 'x'; Seat = 'y' }
+        @{ Address = 'x.y.z'; Want = "'x.y'.'z': "; Position = 'x.y'; Seat = 'z' }
+        @{ Address = 'a.b'; Want = "'a.b'.'only': "; Position = 'a.b'; Seat = 'only' }
+        @{ Address = 'p.q.r'; Want = "'p'.'q.r': "; Position = 'p'; Seat = 'q.r' }
+    )
+    foreach ($row in $dotRows) {
+        $ran = Invoke-OrgChart "tkStaff -Seat '$($row.Address)' -Session 'desk-$($row.Seat)' 3>`$null"
+        $set = @(@(Get-OrgSeat (Get-OrgTree (Read-Org) 'dots') $row.Position) | Where-Object { $_.id -eq $row.Seat })[0].session
+        Assert-True "the address '$($row.Address)': the change line starts $($row.Want.Trim()) and the seat it names is the one written" (
+            $ran.Exit -eq '0' -and ($ran.All -split "`n" | Where-Object { $_.StartsWith($row.Want) }).Count -eq 1 -and $set -eq "desk-$($row.Seat)") $ran.All
+    }
+    $again = Invoke-OrgChart "tkStaff -Seat 'x.y.z' -Session 'desk-z' 3>`$null"
+    Assert-True '  and the nothing-changed line names it the same way' ($again.All.Contains("'x.y'.'z': ") -and $again.All.Contains('nothing changed')) $again.All
+    [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($fullText))
+
+    # An address that starts with a dash the binder reads: joined to -Seat it binds as the
+    # address, names no seat, and is a stated refusal that writes nothing -- never a switch.
+    foreach ($code in @(0x2D, 0x2013, 0x2014, 0x2015)) {
+        $before = Get-OrgBytes
+        $ran = Invoke-OrgChart "tkStaff -Seat:([string][char]$code + 'WhatIf') -Model opus 3>`$null"
+        Assert-True ("an address that starts with U+{0:X4}: exit 2, not a seat, no What if, nothing written" -f $code) (
+            $ran.Exit -eq '2' -and $ran.All.Contains("WhatIf' is not a seat of the tree 'mine'.") -and -not $ran.All.Contains('What if:') -and (Test-SameBytes $before (Get-OrgBytes))) $ran.All
+    }
+    $before = Get-OrgBytes
+    $bare = Invoke-OrgChart "tkStaff -Seat -WhatIf -Model opus 3>`$null"
+    Assert-True 'a bare -Seat -WhatIf: the binder refuses the missing address, no What if, nothing written' (
+        $bare.All.Contains('Seat') -and -not $bare.All.Contains('What if:') -and (Test-SameBytes $before (Get-OrgBytes))) $bare.All
+
+    for ($i = 0; $i -lt $neverWritten.Count; $i++) {
+        Assert-True "Staff never wrote $($neverWritten[$i].Replace($root, '<scratch>').Replace($pkgRoot, '<package>')): every file the same bytes as before its cases" ((Get-Snapshot $neverWritten[$i]) -ceq $neverBefore[$i])
+    }
 }
 catch {
     $script:failed++

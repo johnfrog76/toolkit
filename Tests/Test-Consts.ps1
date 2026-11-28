@@ -199,6 +199,8 @@ $expected = [ordered]@{
     # A shipped Space's old slug -> its new one. A map travels as its
     # old=new pairs joined with a comma, so the table stays flat.
     'spaces.renamed'          = 'test=azure-demo'
+    # The shipped Azure demo Space's slug: the web offers the Prompt Poet deck on it.
+    'spaces.azureDemo'        = 'azure-demo'
     # Whether a GitHub Space's repository is public: the three words the
     # agent serves and Env, SwitchSpace Status and the writing verbs print, and
     # the one line a write to a public repository carries.
@@ -234,6 +236,7 @@ $expected = [ordered]@{
     'rituals.triageRoute'       = '/api/ritual/triage'
     'rituals.milestonesRoute'   = '/api/ritual/milestones'
     'rituals.orgRoute'          = '/api/ritual/org'
+    'rituals.orgPresetsRoute'   = '/api/ritual/org/presets'
     'rituals.assignMe'          = 'me'
     'rituals.ceremoniesFile'    = 'Config/ceremonies.json'
     'rituals.vocabularyFile'    = 'Config/standup-vocabulary.json'
@@ -305,10 +308,20 @@ $expected = [ordered]@{
     'org.file'                  = 'org.json'
     # The role prompts' folder inside an agentic folder: Read-OrgChart.ps1 reads (Get-P20Consts).org.rolesFolder.
     'org.rolesFolder'           = 'org'
+    # Where the package keeps the org presets: Set-Staff.ps1 reads (Get-P20Consts).org.presetsFolder.
+    'org.presetsFolder'         = 'samples/org-presets'
+    # The Org tab's "Use this org" steps and Staff -Preset's VP defaults: Set-Staff.ps1 reads (Get-P20Consts).org.steps.
+    'org.steps'                 = 'owner=You,vpEngineering=opus,vpProduct=fable,families=opus fable sonnet,recommended=opus fable'
+    # The role files asked about by name, every other role's default family, and -IfMatch's refusal: Set-Staff.ps1 reads (Get-P20Consts).org.roles, .roleDefaults and .changedSince.
+    'org.roles'                 = 'vpEngineering=vp-of-engineering.prompt.md,vpProduct=vp-of-product.prompt.md,teamLead=team-lead.prompt.md'
+    'org.changedSince'          = 'changed since you read it'
+    'org.roleDefaults'          = 'team-lead.prompt.md=opus,intern.prompt.md=haiku,butler.prompt.md=haiku'
     # The model map a card's Agent id is looked up in: Get-P20ModelInfo reads (Get-P20Consts).models.file.
     'models.file'               = 'Config/models.json'
     # The order a card's agent is worked out in: Resolve-P20CardAgent reads (Get-P20Consts).models.agentSources.
     'models.agentSources'       = 'line,assigned,trailer,none'
+    # The ids no model produced: Get-P20ModelObject and the usage reader read (Get-P20Consts).models.notModels.
+    'models.notModels'          = '<synthetic>'
     # Daily's window: the billing script, Daily and GET /api/billing refuse a
     # window in these words (Scripts/Resolve-BillingWindow.ps1 is the rule).
     'billing.text'              = 'halfWindow=-Since and -Until go together: pass both (YYYY-MM-DD), or neither for this week.,notADay={name} ''{value}'' is not a day: yyyy-MM-dd.,backwards=-Since {since} is after -Until {until}.'
@@ -400,7 +413,7 @@ Write-Host "-- One version, and the two files that carry a copy ---" -Foreground
 # read another file), so each is held to the contract by name: a partial bump
 # fails here, naming the file that was left behind.
 # MUST match Tests/test_consts.py's and web/src/shell/consts.test.ts's.
-$expectedVersion = '1.7.0'
+$expectedVersion = '1.9.0'
 Assert-Equal 'version' $expectedVersion ([string]$c.version)
 Assert-True 'the version is three dotted numbers' ([string]$c.version -match '^\d+\.\d+\.\d+$') "got '$($c.version)'"
 
@@ -596,6 +609,8 @@ $guarded = [ordered]@{
     'rituals.text.trackerGhMissing' = 'so the tracker was not asked'
     'rituals.text.trackerNotGitHub' = "reads a GitHub Space's issues"
     'ghReads.repoMissing'        = 'could not resolve to a repository'
+    # The usage reader and Get-P20ModelObject read the ids no model produced from models.notModels.
+    'models.notModels'           = '<synthetic>'
 }
 $allowed = @('Scripts/Get-Consts.ps1')
 

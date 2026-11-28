@@ -68,6 +68,7 @@ What each `npm run` script does:
 | `npm run smoke:matrix` | `node tests/smoke.mjs --matrix` | Each module flag alone, the flip, fresh and storage-refusing contexts, on its own servers too |
 | `npm run smoke:a11y` | `node tests/smoke.mjs --a11y` | axe on every page the registry mounts, flags off and on, `seaglass` and `aurora`, on its own servers; lists findings by impact and fails on any serious or critical one |
 | `npm run smoke:first-run` | `node tests/smoke.mjs --first-run` | The first run's first move: on a copy of `samples/hub`, the first tutorial card dragged from Backlog to To do and the moved file read back, on its own servers |
+| `npm run smoke:org` | `node tests/smoke.mjs --org` | The Org tab's writes: on a copy of `samples/hub`, axe on the saved org and the seat dialog, a vacant seat Assigned through the dialog, then the Small preset saved as a draft through Use this org and made active through the Active dropdown, `org.json` read back after each, on its own servers |
 | (flag) `--shots=<dir>` | | One PNG per route per viewport, under the gitignored `web/shots/` |
 
 `npm run build` does **not** run the tests or the type-check. Run `npm run type-check && npm run
@@ -94,6 +95,7 @@ web/
 ├── tests/smokeMatrix.mjs   its --matrix cases, on the same kind of servers
 ├── tests/smokeA11y.mjs     its --a11y audit, on the same kind of servers
 ├── tests/smokeFirstRun.mjs  its --first-run drag, on the same kind of servers and a copy of samples/hub
+├── tests/smokeOrg.mjs       its --org seat, save and activate on the Org tab, on the same kind of servers and a copy of samples/hub
 ├── tests/jest.setup.cjs   jest setupFiles: Node's TextEncoder/TextDecoder for jsdom, which React Router 8 needs
 ├── tests/jest.layout.cjs  jest setupFiles: an offsetParent and a <body> size, so Fluent's focus layer sees what can take focus
 ├── tests/jest.afterEnv.cjs jest setupFilesAfterEnv: Testing Library waits up to 5 s for an element
@@ -159,7 +161,9 @@ web/
     │   ├── MilestonesPage  one row per milestone, its bar the tracker's numbers; the award queue (award.ts)
     │   ├── AwardDialog     the award -- congratulations, what it took, the trophy -- and useConfetti()'s one caller
     │   ├── Trophy          the award's picture: a gold trophy, an inline SVG
-    │   ├── OrgPage         the org chart: offices by level, walls by level, a card a seat, an office a link to its prompt
+    │   ├── OrgPage         the org chart: offices by level, walls by level, a card a seat, View on each office's sign; View and Active
+    │   ├── SeatDialog      Assign and Change: the model by its current name (a held older one kept), session, Space, title behind a link
+    │   ├── UseOrgDialog    "Use this org": the three steps, answered with their defaults, saved through Staff -Preset
     │   ├── orgChart.ts     the chart's rules: the position-to-face map, the walls, the plates' words, the tidy-tree layout
     │   ├── OrgParts        an office door (frame, wall, sill) and the plate under it
     │   ├── VacantSeat      a seat nobody sits in -- today a placeholder; the empty desk scene replaces its inside
@@ -173,7 +177,7 @@ web/
     │       └── StandupPlay     /deck/ritual/standup: the resolver, handed to the deck engine's GeneratedDeckHost
     ├── modules/deck/      opt-in, features.deck -- web-only, the presentation engine (docs/modules/deck.md)
     │   ├── index.tsx       export deckModule: the deck, notes, list and deck-page routes, the Growth page's launcher slot, Home's first-run banner; every part lazy
-    │   ├── DeckPickerCard  the launcher: the decks, and this machine's archived ones under a filter
+    │   ├── DeckPickerCard  the launcher: the decks in the order decks/index.ts states them, and this machine's archived ones under a filter
     │   ├── DeckPage        one deck's page: what its file says, Play, Archive
     │   ├── DeckHost        the player; GeneratedDeckHost beside it plays a deck built from data
     │   └── engine/         carried code: Connected Deck's engine (see "The deck module")
@@ -281,7 +285,7 @@ The other modules each have a document that owns their detail:
 - **deck** (`features.deck`, [`../docs/modules/deck.md`](../docs/modules/deck.md)) -- the player at
   `/deck/:deckId` and its notes window, both `chromeless`; a **Decks** nav entry that is `hidden` while
   growth is on, because the launcher then goes into growth's slot as a card; and the first-run banner in Home's `home-banner` slot (`HOME_BANNER_SLOT`, `shell/slots.ts`), asked for
-  only while `/env` says `firstRunWelcome`.
+  only while `/env` says `firstRunWelcome` -- or, once that is closed, `firstRunPoet` on the shipped Azure demo Space (`AZURE_DEMO_SPACE`).
 - **organize** (`features.organize`, [`../docs/modules/organize.md`](../docs/modules/organize.md)) --
   `/organize` and an **Organize** nav entry. The page renders an `organize` slot, which communication
   fills with its Meetings card; communication's own **Meetings** nav entry is `hidden` while organize
@@ -1474,7 +1478,7 @@ than as nothing.
 A card is written for a person AND an agent, and three things in it are not for the page: HTML
 comments (template instructions; they no longer print since raw HTML is parsed, but the pass stays so a
 comment cannot cut a list, and it leaves comments inside code alone), YAML front matter
-(CommonMark reads it as a heading; it is lifted out and shown as one quiet line), and consecutive
+(CommonMark reads it as a heading; it is lifted out and shown as a small key/value table above the prose), and consecutive
 `**Label:** value` lines (one paragraph to CommonMark; each gets a hard break). It is a view: the
 file is never changed, and code fences and inline code are left exactly as written.
 
@@ -1490,6 +1494,11 @@ item's checkbox (GFM's bare `<input type="checkbox" disabled>`) is named by the 
 `MarkdownViewer`'s `li` -- tight list or loose, a nested item's words left to it.
 `markdownPlugins.test.tsx` renders the real pipeline: `jest.config.mjs`'s `transformIgnorePatterns`
 lets ts-jest compile exactly the markdown stack's ESM packages and React Router 8's (registry tests still mock every module).
+
+A file that opens with front matter feeds its page's header instead (`frontMatterOf`, `shared/frontMatter.ts`;
+`COMPONENTS.md`, `DetailHeader`): the Studio prompt page, the design note and design document pages, a review and the docs viewer lift it off, draw the
+`description` under the title (the two design pages), the `tags` as a row of chips under it, a short `id` or the `generated` date in the meta, and hand
+the remaining keys (`argument-hint`, `agent`, `tools`) to `MarkdownViewer` as a small table at the top of the body, so the prose follows it.
 
 `MarkdownViewer` is the page a card is READ on:
 
@@ -1529,7 +1538,7 @@ Deck's README for the engine itself. What matters to the shell:
 | `routes` | `/deck/:deckId` (the player), `/deck/:deckId/notes`, `/decks`, and `/decks/:deckId` (a deck's page: what its file says, **Play**, and this machine's **Archive**, written as `deck.archived` through `Config`) -- every element is `lazy`, so no deck code is in the first load. The strings are `modules/deck/paths.ts`, the one file the descriptor imports statically |
 | `nav` | one entry, **Decks**, and it is `hidden` while growth is on |
 | `slotCards.growth` | the launcher card. **This is how it appears under the Growth tab**: `GrowthPage` renders `useShellSlot("growth")` and imports nothing from `modules/deck`. One module on another's page, neither importing the other |
-| `slotCards["home-banner"]` | the first-run banner: Introducing ToolKit's first slide IS the banner (the Wasteland's home hero without the carousel), with **Get Started** bottom right and a label-less close **x** top right -- only while `/env`'s `config.firstRunWelcome` is true. Home (`modules/ado/routes.tsx`) renders `useShellSlot(HOME_BANNER_SLOT)` above its tabs; the name is `shell/slots.ts`, a file that imports nothing, because a module that read it from `registry.ts` would read it before the registry had run. `homeBanner.test.tsx` holds the gate |
+| `slotCards["home-banner"]` | the first-run banner: Introducing ToolKit's first slide IS the banner (the Wasteland's home hero without the carousel), with **Get Started** bottom right and a label-less close **x** top right -- only while `/env`'s `config.firstRunWelcome` is true; once that is closed, The Prompt Poet Works the Board's first slide on the same banner (`FirstRunBanner.tsx`), while `config.firstRunPoet` is true and the active Space is the shipped Azure demo while it is still the unconnected sample (`local`, no address). Home (`modules/ado/routes.tsx`) renders `useShellSlot(HOME_BANNER_SLOT)` above its tabs; the name is `shell/slots.ts`, a file that imports nothing, because a module that read it from `registry.ts` would read it before the registry had run. `homeBanner.test.tsx` holds the gate |
 | `chromeless` | `/deck/*` (the player, not a deck's page under `/decks/`) -- the shell draws no nav bar, no padding and no background around a deck. `isChromeless` only counts a module that is ON, so a flagged-off module cannot strip the chrome |
 
 With growth off nobody renders the `growth` slot, which is why the module carries a tab of its own:
@@ -2062,6 +2071,11 @@ takes about ten minutes. `docs/TESTING.md` has the detail.
 **`--first-run`** (`npm run smoke:first-run`) is the first tutorial card's move, on the same kind of
 servers with a COPY of `samples/hub` as the hub (the way `Start` makes one): Demo's board shows the card
 alone in Backlog, the drag lands it in To do, and the file is read back from `demo/current/`.
+
+**`--org`** (`npm run smoke:org`) is the Org tab's writes, on the same kind of servers and a copy of
+`samples/hub`: axe over the saved org and the seat dialog, a vacant seat Assigned through the dialog (focus back on
+its new Change), the Small preset saved as a draft through **Use this org**, then made active through the **Active**
+dropdown, with `org.json` read back after each.
 
 **A second axis: the viewport.**
 

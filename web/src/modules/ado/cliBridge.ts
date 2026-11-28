@@ -446,6 +446,115 @@ export function buildRouteParams(fields: RouteFields): string[] {
   return params;
 }
 
+/** The Org tab's "Use this org": a preset saved as a tree of the hub's org.json. */
+export interface StaffPresetFields {
+  /** The preset's size, S, M or L, as the preset file says it. */
+  size: string;
+  /** The owner's name, the root's seat: a person, in their own words. */
+  owner?: string;
+  /** A model family or a models.json id, for each VP's seat. */
+  vpEngineering?: string;
+  vpProduct?: string;
+}
+
+/**
+ * argv for `POST /cmd/Staff` -> `Scripts/Set-Staff.ps1`, its `-Preset` form:
+ * `-Preset <size>`, then `-Owner`, `-VpEngineering` and `-VpProduct` where
+ * given, in the order the `param()` block declares them. A blank answer is
+ * left out, so the verb's own default fills it. It saves a draft; `-Activate`
+ * is its own call (buildStaffActivateParams), never sent with `-Preset`.
+ */
+export function buildStaffPresetParams(fields: StaffPresetFields): string[] {
+  const params = ["-Preset", fields.size];
+  if (fields.owner?.trim()) params.push(...staffValue("-Owner", fields.owner.trim()));
+  if (fields.vpEngineering?.trim()) params.push("-VpEngineering", fields.vpEngineering.trim());
+  if (fields.vpProduct?.trim()) params.push("-VpProduct", fields.vpProduct.trim());
+  return params;
+}
+
+/** Every character PowerShell's binder reads as a parameter's dash: the
+ *  hyphen-minus, the en dash, the em dash and the horizontal bar. */
+const BINDER_DASH = /^[-\u2013\u2014\u2015]/;
+
+/**
+ * One of Staff's text parameters and its value, as argv -- the one way every
+ * typed value travels. A value that starts with a dash the binder reads --
+ * an owner who calls themselves "-WhatIf" or "\u2013WhatIf" -- would be taken
+ * as a parameter of its own when it names one, so it travels joined to its
+ * name, `-Owner:-WhatIf`, which binds as the value whatever it says. Any other
+ * value travels as its own argument, as every builder sends one.
+ */
+export function staffValue(name: string, value: string): string[] {
+  return BINDER_DASH.test(value) ? [`${name}:${value}`] : [name, value];
+}
+
+/** The seat dialog's Save: one seat of a saved tree, and what changed in it. */
+export interface StaffSeatFields {
+  /** The tree the seat is in: always sent, so a draft is staffed, not the tree in use. */
+  tree: string;
+  /** The position's id and the seat's. */
+  position: string;
+  seat: string;
+  /** Each field is sent only where it is given: undefined leaves it as it is,
+   *  "" takes it away. The model is a family, which Staff stores as its id. */
+  model?: string;
+  person?: string;
+  session?: string;
+  space?: string;
+  /** The position's title, for every seat of it. */
+  roleTitle?: string;
+  /** The etag GET /api/ritual/org served: a file changed since is refused. */
+  ifMatch?: string;
+}
+
+/** `-Seat <position>.<seat>`, through staffValue like every other value: an id
+ *  is the file's, and a hand-written file may start one with a dash. */
+function staffSeatAddress(fields: { position: string; seat: string }): string[] {
+  return staffValue("-Seat", `${fields.position}.${fields.seat}`);
+}
+
+/**
+ * argv for `POST /cmd/Staff` -> `Scripts/Set-Staff.ps1`, its `-Seat -Vacate`
+ * form: the seat and its tree, `-Vacate`, then `-IfMatch`. It takes the seat's
+ * model and session away and nothing else, so no other field goes with it.
+ */
+export function buildStaffVacateParams(
+  fields: Pick<StaffSeatFields, "tree" | "position" | "seat" | "ifMatch">,
+): string[] {
+  const params = [...staffSeatAddress(fields), ...staffValue("-Tree", fields.tree), "-Vacate"];
+  if (fields.ifMatch) params.push("-IfMatch", fields.ifMatch);
+  return params;
+}
+
+/**
+ * argv for `POST /cmd/Staff` -> `Scripts/Set-Staff.ps1`, its `-Seat` form:
+ * `-Seat <position>.<seat>` and `-Tree <id>`, then each field given, in the
+ * order the `param()` block declares them, then `-IfMatch`. A field that is
+ * undefined is left out, so the seat keeps it; an empty one is sent empty,
+ * which takes the key away.
+ */
+export function buildStaffSeatParams(fields: StaffSeatFields): string[] {
+  const params = [...staffSeatAddress(fields), ...staffValue("-Tree", fields.tree)];
+  const add = (name: string, value: string | undefined) => {
+    if (value === undefined) return;
+    params.push(...staffValue(name, value.trim()));
+  };
+  add("-Model", fields.model);
+  add("-Person", fields.person);
+  add("-Session", fields.session);
+  add("-Space", fields.space);
+  add("-RoleTitle", fields.roleTitle);
+  if (fields.ifMatch) params.push("-IfMatch", fields.ifMatch);
+  return params;
+}
+
+/** argv for `POST /cmd/Staff` -> `Scripts/Set-Staff.ps1`, its `-Activate`
+ *  form: the switch, then the tree's id (the script's first positional
+ *  parameter, `-Tree`). */
+export function buildStaffActivateParams(treeId: string): string[] {
+  return ["-Activate", treeId];
+}
+
 /** One of `MeetingAgenda`'s four switches. `Plan`, `Prep` and `Retro` stamp a
  *  stage; `Close` moves the file. They are the script's own spellings. */
 export type MeetingAgendaAction = "Plan" | "Prep" | "Retro" | "Close";
