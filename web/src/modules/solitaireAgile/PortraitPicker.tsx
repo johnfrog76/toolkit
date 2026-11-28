@@ -21,13 +21,14 @@ const TILE = "64px";
 const useStyles = makeStyles({
   group: { display: "flex", flexDirection: "column", rowGap: tokens.spacingVerticalXS },
   // One gap, between rows and between columns alike.
-  // 0.5rem of room on the left, so the 2px outline 2px off a tile (4px in all)
+  // A small step of room on the left (Fluent's spacingHorizontalSNudge, 6px), so
+  // the 2px outline 2px off a tile (4px in all)
   // is not clipped at the form's left edge; the other edges keep the form's lines.
   grid: {
     display: "grid",
     gridTemplateColumns: `repeat(auto-fill, ${TILE})`,
     gap: tokens.spacingHorizontalS,
-    paddingLeft: "0.5rem",
+    paddingLeft: tokens.spacingHorizontalSNudge,
   },
   choice: {
     position: "relative",
