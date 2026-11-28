@@ -239,25 +239,25 @@ export async function runOrg({ repoRoot, agentPort, webPort, python }) {
       Boolean(secondName) && (await portraits.getByRole("radio", { name: secondName }).isChecked()),
       String(secondName),
     );
-    await portraits.getByRole("radio", { name: "Robot" }).check();
+    await portraits.getByRole("radio", { name: "New hire" }).check();
     await page.getByTestId("org-seat-save").click();
     const ownerOf = (d) =>
       d.trees.find((t) => t.id === before.activeTree)?.positions.find((p) => !p.reportsTo)
         ?.seats[0];
-    const pictured = await waitForOrg(orgPath, (d) => ownerOf(d)?.portrait === "robot");
+    const pictured = await waitForOrg(orgPath, (d) => ownerOf(d)?.portrait === "new-hire");
     check(
-      "org: Save ran Staff -Seat -Portrait: org.json's owner seat carries robot, its name as it was",
+      "org: Save ran Staff -Seat -Portrait: org.json's owner seat carries new-hire, its name as it was",
       Boolean(pictured) &&
-        ownerOf(pictured)?.portrait === "robot" &&
+        ownerOf(pictured)?.portrait === "new-hire" &&
         ownerOf(pictured)?.person === ownerOf(before)?.person,
       JSON.stringify(pictured && ownerOf(pictured)),
     );
     const drawn = await owner
-      .locator('svg[data-refined="robot"]')
+      .locator('svg[data-refined="new-hire"]')
       .waitFor({ timeout: 30000 })
       .then(() => true)
       .catch(() => false);
-    check("org: the owner's card draws the robot", drawn);
+    check("org: the owner's card draws the new hire", drawn);
 
     // Save Small: the preview, the steps, Save.
     await pick(page, "org-preset-select", SMALL);

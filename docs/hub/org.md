@@ -253,16 +253,20 @@ rows of the shared table below; and the sentences that say "today the owner's al
 seat is told by its position's role and its place in the tree, never by its id: a hand-written org with differently
 named positions takes a portrait at its root, and at a VP's office only where that office names the VP's role file.
 
-The portrait is an id of `consts.json` `org.portraits`: the cast's people -- `minimalist`, `pm`, `dev-hero`,
-`designer`, `ultrawide`, `ops-dev`, `new-hire`, `vibemancer`, `qa` -- and three characters of their own,
-`robot`, `alien` and `kubernetes-wizard`. Ids are matched exactly, case included, after a trim. **No
+The portrait is an id of `consts.json` `org.portraits` -- the cast's people, `minimalist`, `pm`, `dev-hero`,
+`designer`, `ultrawide`, `ops-dev`, `new-hire`, `vibemancer`, `qa` -- or of `org.portraitCandidates`: characters drawn
+for the cast (`robot`, `alien`, `kubernetes-wizard` as this is written) that are offered, after every person, only while
+that list holds them. **Withdrawing a candidate is a data change:** take it out of `org.portraitCandidates` and out of the
+value the three consts suites state for it, and nothing else -- every reader, the picker and every other test read the
+list, and the shared table's candidate rows are portraits exactly while it lists them. A stored portrait whose candidate
+was withdrawn is then an unknown id: ignored, with the warning below. Ids are matched exactly, case included, after a trim. **No
 key is the default**, which is the face the seat always drew (the owner's own, for the owner): there is no id for
 it, so `owner` is not one. Two seats may carry the same portrait. The seat's name and its position's title do not
 change with it.
 
 A reader serves `portrait` on a seat only where the rule names the seat and the id is one of the list; any other
 non-empty `portrait` -- an unknown id, or one on a seat the rule does not name -- is **ignored for drawing and
-said once as a warning** (`org.json: the portrait 'Robot' in seat 'owner' of position 'owner' in tree 't' is not
+said once as a warning** (`org.json: the portrait 'New-hire' in seat 'owner' of position 'owner' in tree 't' is not
 one this tool draws -- ignored; Staff -Seat owner.owner -Tree t -Portrait '' removes it.`, `org.json: the portrait in
 seat 'pm' of position 'pm' in tree 't' is on a seat that takes none -- ignored; Staff -Seat pm.pm -Tree t -Portrait ''
 removes it.`), the way an unread key is, and the file is never refused for it. **`Staff -Seat <seat> -Portrait ''`
@@ -320,7 +324,7 @@ order, depth first -- each with its `level`, root 0. Every key is always there; 
 `null` (an array that is not set is `[]`), so both halves serialise one shape. `merges` is `true` or `false`
 where the file says so and `null` where it does not. **One key is the exception:** a seat's `portrait` is there
 only where it is served ([A seat's portrait](#a-seats-portrait)), so a file without one reads exactly as before.
-`OrgChart` prints it after the seat's line, `Owner · Sam · portrait: robot`.
+`OrgChart` prints it after the seat's line, `Owner · Sam · portrait: new-hire`.
 
 ```json
 {

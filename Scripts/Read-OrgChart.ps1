@@ -30,9 +30,13 @@ function Get-P20OrgFileName {
 }
 
 function Get-P20OrgPortraits {
-    # consts.json org.portraits: the ids a seat may carry as its portrait
-    # (docs/hub/org.md, "A seat's portrait"). No key is the default.
-    return @(@((Get-P20Consts).org.portraits) | ForEach-Object { [string]$_ })
+    # The ids a seat may carry as its portrait (docs/hub/org.md, "A seat's
+    # portrait"), in the picker's order: consts.json org.portraits, the people,
+    # then org.portraitCandidates while it lists any. No key is the default.
+    $org = (Get-P20Consts).org
+    $ids = @(@($org.portraits) | ForEach-Object { [string]$_ })
+    if ($org.PSObject.Properties['portraitCandidates']) { $ids += @(@($org.portraitCandidates) | ForEach-Object { [string]$_ }) }
+    return $ids
 }
 
 function Test-P20OrgPortrait {

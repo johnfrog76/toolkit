@@ -536,6 +536,9 @@ export const ORG = consts.org as {
   /** The ids a seat may carry as its portrait, in the order the picker offers
    *  them after the default (no key: the face the seat always drew). */
   portraits: string[];
+  /** Characters offered after every person while they are listed; may be empty.
+   *  A portrait is an id of `portraits` or of these. */
+  portraitCandidates: string[];
   /** The one rule naming the seats that take a portrait: `root` (the root
    *  position's seat) or a key of `roles` (the seats of a position with that role). */
   portraitSeats: string[];

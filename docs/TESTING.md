@@ -918,8 +918,8 @@ over it (no serious or critical finding, the Fluent focus sentinels left out as 
 **Assign** on the second team lead's vacant seat, runs axe over the seat dialog, saves with a session typed, and
 reads `org.json` back: the seat holds the model's id and the session, and its plate offers **Change**. It opens the
 owner's **Change**, runs axe over the dialog with its portrait picker, moves the choice with an arrow key within the one
-radio group, chooses Robot and saves, and reads `org.json` back -- the owner's seat holds `portrait: robot` and its name
-as it was -- and the owner's card draws the robot. Then it picks the
+radio group, chooses New hire and saves, and reads `org.json` back -- the owner's seat holds `portrait: new-hire` and its name
+as it was -- and the owner's card draws the new hire. Then it picks the
 Executive Suite (Small) in View, opens **Use this org** and saves, waits for `org.json` to hold the new tree as a
 draft (its `preset` set, `activeTree` unchanged), and asserts the page shows the draft with its line; then it picks
 the draft in Active, waits for `activeTree` to name it, and asserts the line is gone. About a minute and a half.

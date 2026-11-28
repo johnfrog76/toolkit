@@ -422,7 +422,7 @@
                   {
                     "id": "owner",
                     "person": "Sam",
-                    "portrait": "robot"
+                    "portrait": "new-hire"
                   }
                 ]
               },
@@ -465,7 +465,7 @@
                   {
                     "id": "owner",
                     "person": "Sam",
-                    "portrait": "Robot"
+                    "portrait": "New-hire"
                   }
                 ]
               },
@@ -477,7 +477,7 @@
                   {
                     "id": "pm",
                     "model": "opus",
-                    "portrait": "alien"
+                    "portrait": "qa"
                   },
                   {
                     "id": "pm-2",
@@ -496,7 +496,7 @@
         "text": "text/portrait-the-tool-does-not-draw.txt",
         "seatCount": 3,
         "warnings": [
-          "org.json: the portrait 'Robot' in seat 'owner' of position 'owner' in tree 't' is not one this tool draws -- ignored; Staff -Seat owner.owner -Tree t -Portrait '' removes it.",
+          "org.json: the portrait 'New-hire' in seat 'owner' of position 'owner' in tree 't' is not one this tool draws -- ignored; Staff -Seat owner.owner -Tree t -Portrait '' removes it.",
           "org.json: the portrait in seat 'pm' of position 'pm' in tree 't' is on a seat that takes none -- ignored; Staff -Seat pm.pm -Tree t -Portrait '' removes it."
         ]
       }

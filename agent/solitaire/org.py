@@ -46,6 +46,7 @@ from ..core.config import API_PREFIX, ORG_PRESETS_DIR, hub_configured, hub_folde
 from ..core.consts import (
     consts,
     org_file,
+    org_portrait_candidates,
     org_portrait_seats,
     org_portraits,
     org_roles_folder,
@@ -162,8 +163,10 @@ PORTRAIT_ROOT = "root"
 
 
 def portraits() -> tuple[str, ...]:
-    """The ids a seat may carry as its portrait: consts.json org.portraits."""
-    return org_portraits()
+    """The ids a seat may carry as its portrait, in the picker's order: the
+    people of consts.json org.portraits, then the candidates of
+    org.portraitCandidates while it lists any."""
+    return org_portraits() + org_portrait_candidates()
 
 
 def takes_portrait(is_root: bool, prompt: str, rule: tuple[str, ...] | None = None) -> bool:

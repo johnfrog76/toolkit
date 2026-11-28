@@ -110,7 +110,7 @@
 .EXAMPLE
     {cliPrefix}Staff -Seat owner.owner -Person Sam
 .EXAMPLE
-    {cliPrefix}Staff -Seat owner -Portrait robot
+    {cliPrefix}Staff -Seat owner -Portrait new-hire
 .EXAMPLE
     {cliPrefix}Staff -Seat vp-product -Model fable
 .EXAMPLE

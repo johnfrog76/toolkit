@@ -322,13 +322,17 @@ class ASeatsPortrait(OrgBase):
         return {"trees": [tree]}
 
     def test_the_ids_and_the_rule_are_the_consts(self):
-        self.assertEqual(org.portraits(), tuple(C.consts()["org"]["portraits"]))
+        org_consts = C.consts()["org"]
+        self.assertEqual(org.portraits(), tuple(org_consts["portraits"]) + tuple(org_consts["portraitCandidates"]))
         self.assertEqual(C.org_portrait_seats(), tuple(C.consts()["org"]["portraitSeats"]))
         self.assertNotIn("owner", org.portraits())
 
     def test_every_id_row(self):
         rows = self.TABLE["ids"]
+        candidates = C.org_portrait_candidates()
         for row in rows:
+            # A candidate row is a portrait exactly while org.portraitCandidates lists it.
+            row = {**row, "valid": row["value"].strip() in candidates if row.get("candidate") else row["valid"]}
             with self.subTest(value=row["value"]):
                 self.assertEqual(org.is_portrait(row["value"]), row["valid"])
                 got = org.read_org_chart(json.dumps(self.with_portrait("owner.owner", row["value"])), lambda _n: True)
@@ -341,7 +345,7 @@ class ASeatsPortrait(OrgBase):
                     self.assertNotIn("portrait", seat)
                     self.assertEqual(len(got.warnings), 1, got.warnings)
         for pid in org.portraits():
-            self.assertTrue(any(r["value"] == pid and r["valid"] for r in rows), pid)
+            self.assertTrue(any(r["value"] == pid and (r.get("valid") or r.get("candidate")) for r in rows), pid)
 
     def test_every_rule_row(self):
         for row in self.TABLE["rules"]:
@@ -396,14 +400,14 @@ class ASeatsPortrait(OrgBase):
             "trees": [
                 {
                     "id": "t",
-                    "positions": [{"id": "owner", "seats": [{"id": "owner", "person": "Sam", "portrait": "alien"}]}],
+                    "positions": [{"id": "owner", "seats": [{"id": "owner", "person": "Sam", "portrait": "qa"}]}],
                 }
             ]
         }
         self.put(doc)
         body = self.client.get(ROUTE).json()
         seat = body["tree"]["positions"][0]["seats"][0]
-        self.assertEqual((seat["portrait"], seat["person"]), ("alien", "Sam"))
+        self.assertEqual((seat["portrait"], seat["person"]), ("qa", "Sam"))
         self.assertEqual(body["tree"]["positions"][0]["title"], "owner")
 
 

@@ -475,10 +475,9 @@ EXPECTED = {
         "new-hire",
         "vibemancer",
         "qa",
-        "robot",
-        "alien",
-        "kubernetes-wizard",
     ],
+    # The candidate characters, offered after every person while listed (may be emptied).
+    ("org", "portraitCandidates"): ["robot", "alien", "kubernetes-wizard"],
     # The one rule naming the seats that take a portrait: the root's seat today.
     ("org", "portraitSeats"): ["root"],
     # The model map a card's Agent id is looked up in: the agent reads it through models_file().
@@ -697,9 +696,10 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.org_roles_folder(), EXPECTED[("org", "rolesFolder")])
         self.assertEqual(C.org_presets_folder(), EXPECTED[("org", "presetsFolder")])
         self.assertEqual(C.consts()["org"]["steps"], EXPECTED[("org", "steps")])
-        for key in ("roles", "roleDefaults", "changedSince", "portraits", "portraitSeats"):
+        for key in ("roles", "roleDefaults", "changedSince", "portraits", "portraitCandidates", "portraitSeats"):
             self.assertEqual(C.consts()["org"][key], EXPECTED[("org", key)])
         self.assertEqual(C.org_portraits(), tuple(EXPECTED[("org", "portraits")]))
+        self.assertEqual(C.org_portrait_candidates(), tuple(EXPECTED[("org", "portraitCandidates")]))
         self.assertEqual(C.org_portrait_seats(), tuple(EXPECTED[("org", "portraitSeats")]))
         self.assertEqual(C.models_file(), EXPECTED[("models", "file")])
         self.assertEqual(C.model_agent_sources(), tuple(EXPECTED[("models", "agentSources")]))

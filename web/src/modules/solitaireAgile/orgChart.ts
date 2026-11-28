@@ -119,9 +119,13 @@ export const PORTRAIT_NAMES: Readonly<Record<string, string>> = {
   "kubernetes-wizard": "Kubernetes wizard",
 };
 
-/** Is this an id a seat may carry? One of consts.json org.portraits, exactly. */
+/** Every id a seat may carry, in the picker's order: the people of
+ *  consts.json org.portraits, then org.portraitCandidates while it lists any. */
+export const portraitIds = (): string[] => [...ORG.portraits, ...ORG.portraitCandidates];
+
+/** Is this an id a seat may carry? One of portraitIds(), exactly. */
 export function isPortrait(id: string): id is FaceId {
-  return ORG.portraits.includes(id);
+  return portraitIds().includes(id);
 }
 
 /** One choice of the picker: its value ("" for the default), the face it draws and its name. */
@@ -136,11 +140,13 @@ export interface PortraitChoice {
 export function portraitChoices(defaultFace: FaceId): PortraitChoice[] {
   return [
     { value: DEFAULT_PORTRAIT_VALUE, face: defaultFace, label: DEFAULT_PORTRAIT_NAME },
-    ...ORG.portraits.filter(isPortrait).map((id) => ({
-      value: id,
-      face: id,
-      label: PORTRAIT_NAMES[id] ?? id,
-    })),
+    ...portraitIds()
+      .filter(isPortrait)
+      .map((id) => ({
+        value: id,
+        face: id,
+        label: PORTRAIT_NAMES[id] ?? id,
+      })),
   ];
 }
 

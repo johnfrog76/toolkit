@@ -1,5 +1,5 @@
 {
-  "_": "A seat's portrait (docs/hub/org.md, \"A seat's portrait\"): one table, two halves. ids: each row is a value as it would be typed after Staff -Portrait or written as a seat's portrait key, and whether it is a portrait -- one of consts.json org.portraits, compared exactly, case included, after the value is trimmed. seats: the tree below, and a row per seat kind with the value given and what follows from consts.json org.portraitSeats, the one rule naming the seats that take a portrait. takes is whether the rule names the seat. present, where a row has it, is the portrait the seat holds before the call (a hand-written one). outcome is what Staff -Seat <seat> -Portrait <value> does: written (the id stored), removed (the empty value, which goes on ANY seat: the key taken away, or nothing written where there is none -- the seat's own default) or refused (exit 2, nothing written) -- refused-id for an id the tool does not draw, refused-seat for an id on a seat the rule does not name, refused-pool for a pool, which has no seat. A reader serves a portrait only where takes is true and the id is valid, and says every other non-empty one once as a warning naming how to remove it, never refusing the file. rules: the rule itself, over a rule given in the row rather than consts.json's, so every half matches an entry and a role file the same way -- exactly, case included -- and a wider rule reads as data. tkTestToolkit -OrgChart asserts Test-P20OrgPortrait, Test-P20OrgTakesPortrait, the reader and Staff over it; Tests/test_org.py asserts is_portrait, takes_portrait and the reader.",
+  "_": "A seat's portrait (docs/hub/org.md, \"A seat's portrait\"): one table, two halves. ids: each row is a value as it would be typed after Staff -Portrait or written as a seat's portrait key, and whether it is a portrait -- an id of consts.json org.portraits or org.portraitCandidates, compared exactly, case included, after the value is trimmed. A candidate row states no valid: it is a portrait exactly while org.portraitCandidates lists it, so the list may be emptied and every half still agrees with the table. seats: the tree below, and a row per seat kind with the value given and what follows from consts.json org.portraitSeats, the one rule naming the seats that take a portrait. takes is whether the rule names the seat. present, where a row has it, is the portrait the seat holds before the call (a hand-written one). outcome is what Staff -Seat <seat> -Portrait <value> does: written (the id stored), removed (the empty value, which goes on ANY seat: the key taken away, or nothing written where there is none -- the seat's own default) or refused (exit 2, nothing written) -- refused-id for an id the tool does not draw, refused-seat for an id on a seat the rule does not name, refused-pool for a pool, which has no seat. A reader serves a portrait only where takes is true and the id is valid, and says every other non-empty one once as a warning naming how to remove it, never refusing the file. rules: the rule itself, over a rule given in the row rather than consts.json's, so every half matches an entry and a role file the same way -- exactly, case included -- and a wider rule reads as data. tkTestToolkit -OrgChart asserts Test-P20OrgPortrait, Test-P20OrgTakesPortrait, the reader and Staff over it; Tests/test_org.py asserts is_portrait, takes_portrait and the reader.",
   "ids": [
     { "value": "minimalist", "valid": true },
     { "value": "pm", "valid": true },
@@ -10,16 +10,16 @@
     { "value": "new-hire", "valid": true },
     { "value": "vibemancer", "valid": true },
     { "value": "qa", "valid": true },
-    { "value": "robot", "valid": true },
-    { "value": "alien", "valid": true },
-    { "value": "kubernetes-wizard", "valid": true },
-    { "value": " robot ", "valid": true, "why": "a value is trimmed, as every other text field is" },
-    { "value": "Robot", "valid": false, "why": "ids are matched exactly, case included" },
+    { "value": "robot", "candidate": true },
+    { "value": "alien", "candidate": true },
+    { "value": "kubernetes-wizard", "candidate": true },
+    { "value": " qa ", "valid": true, "why": "a value is trimmed, as every other text field is" },
+    { "value": "QA", "valid": false, "why": "ids are matched exactly, case included" },
     { "value": "owner", "valid": false, "why": "the owner's own face is the owner seat's default, which is no key at all" },
     { "value": "kubernetes_wizard", "valid": false },
     { "value": "kubernetes", "valid": false },
     { "value": "wizard", "valid": false },
-    { "value": "robot alien", "valid": false },
+    { "value": "pm qa", "valid": false },
     { "value": "nope", "valid": false }
   ],
   "tree": {
@@ -38,18 +38,18 @@
     ]
   },
   "seats": [
-    { "kind": "owner", "seat": "owner.owner", "value": "robot", "takes": true, "outcome": "written" },
+    { "kind": "owner", "seat": "owner.owner", "value": "minimalist", "takes": true, "outcome": "written" },
     { "kind": "owner", "seat": "owner.owner", "value": "mascot", "takes": true, "outcome": "refused-id" },
     { "kind": "owner", "seat": "owner.owner", "value": "", "takes": true, "outcome": "removed" },
-    { "kind": "VP of engineering", "seat": "vp-engineering.vp-engineering", "value": "robot", "takes": false, "outcome": "refused-seat" },
-    { "kind": "VP of product", "seat": "vp-product.vp-product", "value": "alien", "takes": false, "outcome": "refused-seat" },
-    { "kind": "PM", "seat": "pm.pm", "value": "robot", "takes": false, "outcome": "refused-seat" },
-    { "kind": "team lead", "seat": "team-lead.alpha", "value": "robot", "takes": false, "outcome": "refused-seat" },
+    { "kind": "VP of engineering", "seat": "vp-engineering.vp-engineering", "value": "minimalist", "takes": false, "outcome": "refused-seat" },
+    { "kind": "VP of product", "seat": "vp-product.vp-product", "value": "qa", "takes": false, "outcome": "refused-seat" },
+    { "kind": "PM", "seat": "pm.pm", "value": "minimalist", "takes": false, "outcome": "refused-seat" },
+    { "kind": "team lead", "seat": "team-lead.alpha", "value": "minimalist", "takes": false, "outcome": "refused-seat" },
     { "kind": "team lead, empty", "seat": "team-lead.beta", "value": "", "takes": false, "outcome": "removed" },
-    { "kind": "VP of product, a stray portrait taken away", "seat": "vp-product.vp-product", "present": "alien", "value": "", "takes": false, "outcome": "removed" },
-    { "kind": "PM, a stray portrait kept by another switch", "seat": "pm.pm", "present": "robot", "value": "", "takes": false, "outcome": "removed" },
-    { "kind": "builder", "seat": "builder.b1", "value": "alien", "takes": false, "outcome": "refused-seat" },
-    { "kind": "pool", "seat": "crew", "value": "robot", "takes": false, "outcome": "refused-pool" }
+    { "kind": "VP of product, a stray portrait taken away", "seat": "vp-product.vp-product", "present": "qa", "value": "", "takes": false, "outcome": "removed" },
+    { "kind": "PM, a stray portrait kept by another switch", "seat": "pm.pm", "present": "minimalist", "value": "", "takes": false, "outcome": "removed" },
+    { "kind": "builder", "seat": "builder.b1", "value": "qa", "takes": false, "outcome": "refused-seat" },
+    { "kind": "pool", "seat": "crew", "value": "minimalist", "takes": false, "outcome": "refused-pool" }
   ],
   "rules": [
     { "rule": ["root"], "isRoot": true, "prompt": "", "takes": true },

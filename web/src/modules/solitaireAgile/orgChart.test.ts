@@ -31,6 +31,7 @@ import {
   PORTRAIT_NAMES,
   defaultSeatFace,
   takesPortrait,
+  portraitIds,
   isPortrait,
   portraitChoices,
   seatPortrait,
@@ -86,7 +87,7 @@ describe("a seat's portrait", () => {
       "utf8",
     ),
   ) as {
-    ids: { value: string; valid: boolean }[];
+    ids: { value: string; valid?: boolean; candidate?: boolean }[];
     tree: { positions: (Partial<OrgPosition> & { id: string; reportsTo?: string })[] };
     seats: { kind: string; seat: string; value: string; takes: boolean; outcome: string }[];
     rules: { rule: string[]; isRoot: boolean; prompt: string; takes: boolean }[];
@@ -100,16 +101,18 @@ describe("a seat's portrait", () => {
     }) as OrgPosition;
 
   it("every portrait id of consts.json is a face the refined cast draws, with a name", () => {
-    for (const id of ORG.portraits) {
+    for (const id of portraitIds()) {
       expect(FACE_IDS).toContain(id);
       expect(PORTRAIT_NAMES[id]).toBeTruthy();
     }
-    expect(ORG.portraits).not.toContain("owner");
+    expect(portraitIds()).not.toContain("owner");
+    // The people first, then the candidates while listed.
+    expect(portraitIds()).toEqual([...ORG.portraits, ...ORG.portraitCandidates]);
   });
 
   it("the choices: the seat's own default first, as no portrait, then the ids in their order", () => {
     const choices = portraitChoices("ultrawide");
-    expect(choices.map((c) => c.value)).toEqual(["", ...ORG.portraits]);
+    expect(choices.map((c) => c.value)).toEqual(["", ...portraitIds()]);
     expect(choices[0]).toEqual({ value: "", face: "ultrawide", label: "Default" });
     expect(new Set(choices.map((c) => c.label)).size).toBe(choices.length);
   });
@@ -117,7 +120,9 @@ describe("a seat's portrait", () => {
   it("an id is a portrait exactly as the shared table says (the page reads the served, trimmed id)", () => {
     for (const row of TABLE.ids) {
       if (row.value !== row.value.trim()) continue;
-      expect([row.value, isPortrait(row.value)]).toEqual([row.value, row.valid]);
+      // A candidate row is a portrait exactly while org.portraitCandidates lists it.
+      const valid = row.candidate ? ORG.portraitCandidates.includes(row.value) : row.valid;
+      expect([row.value, isPortrait(row.value)]).toEqual([row.value, valid]);
     }
   });
 
@@ -146,16 +151,16 @@ describe("a seat's portrait", () => {
 
   it("a seat that takes one draws its portrait; without one, its own face; a seat that takes none ignores it", () => {
     const chart = orgResponse("portrait-on-the-owner").tree;
-    expect(seatFace(chart.positions[0], 0)).toBe("robot");
+    expect(seatFace(chart.positions[0], 0)).toBe("new-hire");
     expect(defaultSeatFace(chart.positions[0], 0)).toBe("owner");
-    expect(seatPortrait(chart.positions[0].seats[0])).toBe("robot");
+    expect(seatPortrait(chart.positions[0].seats[0])).toBe("new-hire");
     const plain = orgResponse("valid").tree.positions[0];
     expect(seatFace(plain, 0)).toBe("owner");
     expect(seatPortrait(plain.seats[0])).toBe("");
     const odd = { ...plain, seats: [{ ...plain.seats[0], portrait: "mascot" }] };
     expect(seatFace(odd, 0)).toBe("owner");
     const pm = chart.positions[1];
-    expect(seatFace({ ...pm, seats: [{ ...pm.seats[0], portrait: "alien" }] }, 0)).toBe(
+    expect(seatFace({ ...pm, seats: [{ ...pm.seats[0], portrait: "qa" }] }, 0)).toBe(
       seatFace(pm, 0),
     );
   });

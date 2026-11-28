@@ -558,10 +558,9 @@ describe("consts.json", () => {
         "new-hire",
         "vibemancer",
         "qa",
-        "robot",
-        "alien",
-        "kubernetes-wizard",
       ],
+      // The candidate characters, offered after every person while listed (may be emptied).
+      portraitCandidates: ["robot", "alien", "kubernetes-wizard"],
       // The one rule naming the seats that take a portrait: the root's seat today.
       portraitSeats: ["root"],
     });

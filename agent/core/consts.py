@@ -794,6 +794,13 @@ def org_portraits() -> tuple[str, ...]:
     return tuple(consts()["org"]["portraits"])
 
 
+def org_portrait_candidates() -> tuple[str, ...]:
+    """The candidate characters a seat may carry as its portrait, offered after
+    every person while they are listed (consts.json org.portraitCandidates; it
+    may be empty). A portrait is an id of ``org_portraits`` or of these."""
+    return tuple(consts()["org"].get("portraitCandidates", []))
+
+
 def org_portrait_seats() -> tuple[str, ...]:
     """The one rule naming the seats that take a portrait: ``root`` (the root
     position's seat, the owner's) or a key of ``org.roles`` (the seats of a
