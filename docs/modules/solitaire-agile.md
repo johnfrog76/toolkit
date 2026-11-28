@@ -555,10 +555,11 @@ default face -- and nothing that is the owner's). **Default** comes first, drawn
 no portrait; then the cast's people, `org.portraits` in its order; then, last, the candidate characters of
 `org.portraitCandidates` while it lists any (Robot, Alien and Kubernetes wizard as this is written). The radios are the browser's own, hidden behind their tiles, so the arrow keys move the choice
 and Tab enters and leaves the group as one stop; the chosen tile carries the brand outline, the focused one the
-focus ring. A portrait another executive seat shows -- the route's `shows`, read and never worked out again
-([A seat's portrait](../hub/org.md#a-seats-portrait)) -- is offered as **taken**: its radio is disabled, and the
-tile names the seat that shows it under the portrait's name (`VP of product`), drawn plainly like any disabled tile,
-the portrait's name its accessible name and the seat its description. Choosing another sends `-Portrait <id>`, and Default `-Portrait ''`, in the same one Save. The chosen
+focus ring. A portrait another executive seat reserves -- staffed or vacant, the route's `reserves`, read and never
+worked out again ([A seat's portrait](../hub/org.md#a-seats-portrait)) -- is offered as **taken**: its radio is
+disabled, its picture faded, and under the portrait's name the tile says `Taken: VP of product` at the same size and ink
+as every name, drawn plainly with no error tone; the portrait's name is the radio's accessible name and the same
+`Taken: VP of product` its description. The portrait the seat already stores is never offered as taken to it. Choosing another sends `-Portrait <id>`, and Default `-Portrait ''`, in the same one Save. The chosen
 portrait is drawn on the seat's card; the name and the title are as they were. **Save** sends only what differs from the file --
 `Staff -Seat <position>.<seat> -Tree <id> ... -IfMatch <etag>` through the bridge, the tree the page shows and the
 route's `etag` -- and a Save that changes nothing closes with nothing written. A value that starts with a dash

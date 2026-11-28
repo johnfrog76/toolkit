@@ -6,8 +6,8 @@ import { portraitChoices } from "./orgChart";
 // A seat's portrait question in the seat dialog (docs/modules/solitaire-agile.md,
 // "The web UI"), for any seat that takes one: one radio group, drawn as a grid of
 // small portraits, each with its name under it, the seat's own default first. A
-// portrait another seat already shows is offered as taken: not choosable, the
-// seat that shows it named under it, drawn plainly. The radios are the browser's own, so the arrow keys move the
+// portrait another seat already reserves is offered as taken: not choosable, its
+// picture faded, "Taken: <seat>" under its name at full ink, drawn plainly. The radios are the browser's own, so the arrow keys move the
 // choice and Tab enters and leaves the group as one stop; each is hidden behind
 // its tile, and the tile shows the choice and the focus.
 
@@ -62,10 +62,17 @@ const useStyles = makeStyles({
     display: "block",
     borderRadius: tokens.borderRadiusMedium,
   },
+  // A taken tile: the picture faded, the words at full ink -- the same size and
+  // colour as every name, so they read; no tile-wide fade, no error tone.
+  takenTile: {
+    cursor: "not-allowed",
+    ":hover": { backgroundColor: tokens.colorNeutralBackground1 },
+  },
+  takenPicture: { opacity: 0.4 },
   holder: {
-    fontSize: tokens.fontSizeBase100,
-    lineHeight: tokens.lineHeightBase100,
-    color: tokens.colorNeutralForeground3,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
     textAlign: "center",
   },
   name: {
@@ -75,6 +82,9 @@ const useStyles = makeStyles({
     textAlign: "center",
   },
 });
+
+/** A taken tile's caption, and its radio's description: the word and the seat. */
+export const takenWords = (holder: string): string => `Taken: ${holder}`;
 
 export function PortraitPicker({
   address,
@@ -90,7 +100,7 @@ export function PortraitPicker({
   value: string;
   /** The face the seat draws with no portrait: the default choice draws it. */
   defaultFace: FaceId;
-  /** Portraits another seat already shows, each by who shows it: offered, not choosable. */
+  /** Portraits another seat already reserves, each by that seat's title: offered, not choosable. */
   taken?: Record<string, string>;
   onChange: (value: string) => void;
   disabled?: boolean;
@@ -110,7 +120,7 @@ export function PortraitPicker({
       >
         {portraitChoices(defaultFace).map((c) => {
           const checked = c.value === value;
-          // Shown by another seat: offered as taken, unless it is this seat's own choice already.
+          // Reserved by another seat: offered as taken, unless it is this seat's own choice already.
           const holder = !checked && c.value ? taken[c.value] : undefined;
           const off = disabled || Boolean(holder);
           const holderId = `${name}-${c.value || "default"}-holder`;
@@ -138,16 +148,20 @@ export function PortraitPicker({
                 className={mergeClasses(
                   styles.tile,
                   checked && styles.selected,
-                  off && styles.disabledTile,
+                  disabled && styles.disabledTile,
+                  holder && !disabled && styles.takenTile,
                 )}
               >
-                <RefinedPortrait face={c.face} className={styles.picture} />
+                <RefinedPortrait
+                  face={c.face}
+                  className={mergeClasses(styles.picture, holder && styles.takenPicture)}
+                />
                 <span id={nameId} className={styles.name} data-portrait-name="">
                   {c.label}
                 </span>
                 {holder ? (
-                  <span id={holderId} className={styles.holder}>
-                    {holder}
+                  <span id={holderId} className={styles.holder} data-portrait-holder="">
+                    {takenWords(holder)}
                   </span>
                 ) : null}
               </span>

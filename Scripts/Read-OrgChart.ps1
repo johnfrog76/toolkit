@@ -90,14 +90,14 @@ function Get-P20OrgExecutiveFace {
     return ''
 }
 
-function Get-P20OrgShownPortrait {
-    # What an executive seat SHOWS (docs/hub/org.md, "A seat's portrait"): nothing
-    # for a vacant seat (the page draws an empty desk) or a seat that is no
-    # executive's; else its own portrait, where the seat takes one and it is an id
-    # the tool draws; else its executive face. What an executive shows is unique
-    # among the executives. agent/solitaire/org.py's shown_portrait is the same rule.
-    param([bool]$IsRoot, [string]$Prompt, [string]$Portrait, [bool]$Staffed)
-    if (-not $Staffed) { return '' }
+function Get-P20OrgReservedPortrait {
+    # What an executive seat RESERVES (docs/hub/org.md, "A seat's portrait"),
+    # staffed or vacant -- so no later write that staffs a seat can break the
+    # uniqueness: its own portrait, where the seat takes one and it is an id the
+    # tool draws; else its executive face; nothing for a seat that is no
+    # executive's. What an executive reserves is unique among the executives.
+    # agent/solitaire/org.py's reserved_portrait is the same rule.
+    param([bool]$IsRoot, [string]$Prompt, [string]$Portrait)
     $face = Get-P20OrgExecutiveFace -IsRoot $IsRoot -Prompt $Prompt
     if (-not $face) { return '' }
     if ((Test-P20OrgTakesPortrait -IsRoot $IsRoot -Prompt $Prompt) -and (Test-P20OrgPortrait $Portrait)) { return ([string]$Portrait).Trim() }
@@ -105,18 +105,21 @@ function Get-P20OrgShownPortrait {
 }
 
 function Find-P20OrgPortraitHolder {
-    # The seat of a chart that shows this portrait, other than -Except
+    # The seat of a chart that reserves this portrait, other than -Except
     # (<position>.<seat>): @{ Address; Title } or $null. The chart's seats carry
-    # what they show (Get-P20OrgShownPortrait), so this reads, never recomputes.
-    param($Chart, [string]$Portrait, [string]$Except = '')
+    # what they reserve (Get-P20OrgReservedPortrait), so this reads, never recomputes.
+    # -Stored is the portrait the seat being edited already stores: it is never
+    # taken from that seat, so choosing it again is a re-choice, not a clash.
+    param($Chart, [string]$Portrait, [string]$Except = '', [string]$Stored = '')
+    if ($Stored -and ([string]$Stored).Trim() -ceq $Portrait) { return $null }
     foreach ($position in @($Chart.tree.positions)) {
         foreach ($seat in @($position.seats)) {
             $address = "$($position.id).$($seat.id)"
             if ($address -ceq $Except) { continue }
-            $shows = ''
-            if ($seat -is [System.Collections.IDictionary]) { if ($seat.Contains('shows')) { $shows = [string]$seat['shows'] } }
-            elseif ($seat.PSObject.Properties['shows']) { $shows = [string]$seat.shows }
-            if ($shows -and $shows -ceq $Portrait) {
+            $reserves = ''
+            if ($seat -is [System.Collections.IDictionary]) { if ($seat.Contains('reserves')) { $reserves = [string]$seat['reserves'] } }
+            elseif ($seat.PSObject.Properties['reserves']) { $reserves = [string]$seat.reserves }
+            if ($reserves -and $reserves -ceq $Portrait) {
                 $title = [string]$position.title
                 if ($seat.roleTitle) { $title = [string]$seat.roleTitle }
                 return [pscustomobject]@{ Address = $address; Title = $title }
@@ -454,9 +457,10 @@ function ConvertTo-P20OrgChart {
             # The seat's portrait, where the rule names the seat and the id is one
             # the tool draws; else nothing, so a file without it reads as before.
             if ((Test-P20OrgTakesPortrait -IsRoot ($Level -eq 0) -Prompt $Position.Prompt) -and (Test-P20OrgPortrait $seat.Portrait)) { $one['portrait'] = $seat.Portrait }
-            # What an executive seat shows, so the page draws "taken" and Staff refuses it from one fact.
-            $shows = Get-P20OrgShownPortrait -IsRoot ($Level -eq 0) -Prompt $Position.Prompt -Portrait $seat.Portrait -Staffed ($state -eq 'staffed')
-            if ($shows) { $one['shows'] = $shows }
+            # What an executive seat reserves, staffed or vacant, so the page draws
+            # "taken" and Staff refuses it from one fact.
+            $reserves = Get-P20OrgReservedPortrait -IsRoot ($Level -eq 0) -Prompt $Position.Prompt -Portrait $seat.Portrait
+            if ($reserves) { $one['reserves'] = $reserves }
             $seats.Add($one)
         }
         $ordered.Add([ordered]@{

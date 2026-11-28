@@ -572,16 +572,19 @@ else {
             "Choose a portrait on one of those seats: '${p}Staff -Seat <position>.<seat> -Portrait <id>' (docs/hub/org.md, `"A seat's portrait`")."
     }
     # Executives' portraits are unique (consts.json org.executivePortraits): an id
-    # another executive seat of this tree shows -- its own portrait, or its face
-    # when it holds none -- is taken. Read from the reader's own chart (shows).
+    # another executive seat of this tree reserves -- staffed or vacant, its own
+    # portrait or its face when it holds none -- is taken. Read from the reader's
+    # own chart (reserves). The id the seat already stores is never taken from it:
+    # the same again is a re-choice, and writes nothing.
     $wantPortrait = ([string]$Portrait).Trim()
+    $storedPortrait = Get-P20OrgText (Get-P20OrgField $editSeat 'portrait')
     if ($wantPortrait -and (Get-P20OrgExecutiveFace -IsRoot $isRoot -Prompt (Get-P20OrgText (Get-P20OrgField $editPosition 'prompt')))) {
         $treeRead = Read-P20OrgChart -PromptsRoot $hubRoot -PackageRoot $repoRoot -TreeId $seatTreeId
         $holder = $null
-        if ($treeRead.Status -eq 'ok') { $holder = Find-P20OrgPortraitHolder -Chart $treeRead.Chart -Portrait $wantPortrait -Except "$editPositionId.$editSeatId" }
+        if ($treeRead.Status -eq 'ok') { $holder = Find-P20OrgPortraitHolder -Chart $treeRead.Chart -Portrait $wantPortrait -Except "$editPositionId.$editSeatId" -Stored $storedPortrait }
         if ($holder) {
-            Stop-Staff "-Portrait '$wantPortrait' is taken: $($holder.Address), the $($holder.Title)'s seat, shows it, and an executive's portrait is its own." `
-                "Choose one no other executive shows; ${p}OrgChart -AsJson gives each executive seat's under shows."
+            Stop-Staff "-Portrait '$wantPortrait' is taken: $($holder.Address), the $($holder.Title)'s seat, reserves it, and an executive's portrait is its own." `
+                "Choose one no other executive reserves; ${p}OrgChart -AsJson gives each executive seat's under reserves."
         }
     }
     if ($isRoot) {

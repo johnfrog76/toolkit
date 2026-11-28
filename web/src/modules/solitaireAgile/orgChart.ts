@@ -118,10 +118,11 @@ export function executiveFace(position: OrgPosition): FaceId | null {
 }
 
 /**
- * The portraits other executives show, each by who shows it, for the seat a
- * picker edits: read from the served `shows` (both readers' one fact), never
- * worked out again here. Empty for a seat that is no executive's, since the
- * uniqueness is the executives' among themselves.
+ * The portraits other executives reserve, each by the seat that reserves it,
+ * for the seat a picker edits: read from the served `reserves` (both readers'
+ * one fact, on every executive seat, staffed or vacant), never worked out again
+ * here. The portrait the seat already stores is never taken from it. Empty for
+ * a seat that is no executive's: the uniqueness is the executives' own.
  */
 export function takenPortraits(
   positions: OrgPosition[],
@@ -133,9 +134,10 @@ export function takenPortraits(
   for (const p of positions) {
     for (const s of p.seats) {
       if (p.id === position.id && s.id === seat.id) continue;
-      if (s.shows && !(s.shows in taken)) taken[s.shows] = plateTitle(p, s);
+      if (s.reserves && !(s.reserves in taken)) taken[s.reserves] = plateTitle(p, s);
     }
   }
+  if (seat.portrait) delete taken[seat.portrait];
   return taken;
 }
 
@@ -162,7 +164,10 @@ export const PORTRAIT_NAMES: Readonly<Record<string, string>> = {
 
 /** Every id a seat may carry, in the picker's order: the people of
  *  consts.json org.portraits, then org.portraitCandidates while it lists any. */
-export const portraitIds = (): string[] => [...ORG.portraits, ...ORG.portraitCandidates];
+export const portraitIds = (): string[] => [
+  ...(ORG.portraits ?? []),
+  ...(ORG.portraitCandidates ?? []),
+];
 
 /** Is this an id a seat may carry? One of portraitIds(), exactly. */
 export function isPortrait(id: string): id is FaceId {

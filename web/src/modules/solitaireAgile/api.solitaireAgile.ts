@@ -543,9 +543,10 @@ export interface OrgSeat {
    *  consts.json org.portraitSeats names and only where the file chooses one:
    *  absent is the seat's own default face. */
   portrait?: string;
-  /** What an executive seat shows -- its own portrait, else its executive face --
-   *  served on a staffed executive seat alone: what makes a portrait "taken". */
-  shows?: string;
+  /** What an executive seat reserves -- its own portrait, else its executive
+   *  face -- served on every seat of an executive position, staffed or vacant:
+   *  what makes a portrait "taken". A staffed one is the face the page draws. */
+  reserves?: string;
 }
 
 export interface OrgPosition {

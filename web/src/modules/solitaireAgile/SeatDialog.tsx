@@ -203,7 +203,7 @@ export function SeatDialog({
   familyNames?: Record<string, string>;
   /** The office's place among its level's, for the face the seat draws by default. */
   order?: number;
-  /** Every position of the tree shown: what other executive seats show, so a portrait they show is taken. */
+  /** Every position of the tree shown: what other executive seats reserve, so a portrait they reserve is taken. */
   positions?: OrgPosition[];
   /** The Spaces a team lead's seat may serve, as /env lists them. */
   spaces: Array<{ slug: string; name?: string }>;

@@ -31,7 +31,7 @@
             "merges": false,
             "space": null,
             "state": "staffed",
-            "shows": "owner"
+            "reserves": "owner"
           }
         ]
       },

@@ -544,7 +544,7 @@ export const ORG = consts.org as {
   portraitSeats: string[];
   /** The executive seats, by the same entries (`root` or a key of `roles`), each
    *  with the face it draws when it holds no portrait of its own. What an
-   *  executive shows is unique among them. */
+   *  executive reserves, staffed or vacant, is unique among them. */
   executivePortraits: Record<string, string>;
 };
 

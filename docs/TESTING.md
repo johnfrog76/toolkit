@@ -917,7 +917,7 @@ through `PUT /api/config` into the scratch package. It opens the Org tab on the 
 over it (no serious or critical finding, the Fluent focus sentinels left out as `--a11y` leaves them), clicks
 **Assign** on the second team lead's vacant seat, runs axe over the seat dialog, saves with a session typed, and
 reads `org.json` back: the seat holds the model's id and the session, and its plate offers **Change**. It opens the
-owner's **Change**, runs axe over the dialog with its portrait picker, finds the portrait the VP of product shows offered as taken (disabled, naming the seat), moves the choice with an arrow key within the one
+owner's **Change**, runs axe over the dialog with its portrait picker, finds the portrait the VP of product reserves offered as taken (disabled, `Taken: VP of product`), moves the choice with an arrow key within the one
 radio group, chooses New hire and saves, and reads `org.json` back -- the owner's seat holds `portrait: new-hire` and its name
 as it was -- and the owner's card draws the new hire. Then it picks the
 Executive Suite (Small) in View, opens **Use this org** and saves, waits for `org.json` to hold the new tree as a

@@ -27,7 +27,7 @@
             "merges": null,
             "space": null,
             "state": "staffed",
-            "shows": "owner"
+            "reserves": "owner"
           }
         ]
       }

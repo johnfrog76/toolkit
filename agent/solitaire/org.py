@@ -210,14 +210,13 @@ def executive_face(is_root: bool, prompt: str) -> str:
     return ""
 
 
-def shown_portrait(is_root: bool, prompt: str, portrait: str, staffed: bool) -> str:
-    """What an executive seat SHOWS (docs/hub/org.md, "A seat's portrait"):
-    nothing for a vacant seat (the page draws an empty desk) or a seat that is no
-    executive's; else its own portrait where the seat takes one and it is an id
-    the tool draws; else its executive face. What an executive shows is unique
-    among the executives. Get-P20OrgShownPortrait is the same rule."""
-    if not staffed:
-        return ""
+def reserved_portrait(is_root: bool, prompt: str, portrait: str) -> str:
+    """What an executive seat RESERVES (docs/hub/org.md, "A seat's portrait"),
+    staffed or vacant -- so no later write that staffs a seat can break the
+    uniqueness: its own portrait where the seat takes one and it is an id the
+    tool draws; else its executive face; '' for a seat that is no executive's.
+    What an executive reserves is unique among the executives.
+    Get-P20OrgReservedPortrait is the same rule."""
     face = executive_face(is_root, prompt)
     if not face:
         return ""
@@ -226,13 +225,17 @@ def shown_portrait(is_root: bool, prompt: str, portrait: str, staffed: bool) -> 
     return face
 
 
-def portrait_holder(chart: dict, portrait: str, except_address: str = "") -> str:
-    """The seat (<position>.<seat>) of a chart that shows this portrait, other
-    than ``except_address``; '' when none does. It reads the served ``shows``."""
+def portrait_holder(chart: dict, portrait: str, except_address: str = "", stored: str = "") -> str:
+    """The seat (<position>.<seat>) of a chart that reserves this portrait, other
+    than ``except_address``; '' when none does. It reads the served ``reserves``.
+    ``stored`` is the portrait the seat being edited already stores: it is never
+    taken from that seat, so choosing it again is a re-choice, not a clash."""
+    if stored and _text(stored) == portrait:
+        return ""
     for position in chart["tree"]["positions"]:
         for seat in position["seats"]:
             address = f"{position['id']}.{seat['id']}"
-            if address != except_address and seat.get("shows") and seat["shows"] == portrait:
+            if address != except_address and seat.get("reserves") and seat["reserves"] == portrait:
                 return address
     return ""
 
@@ -454,10 +457,11 @@ def _chart(tree: dict, active_tree: str) -> dict:
             # the tool draws; else nothing, so a file without it reads as before.
             if takes_portrait(level == 0, position["prompt"]) and is_portrait(s["portrait"]):
                 seat["portrait"] = s["portrait"]
-            # What an executive seat shows, so the page draws "taken" and Staff refuses it from one fact.
-            shows = shown_portrait(level == 0, position["prompt"], s["portrait"], seat["state"] == "staffed")
-            if shows:
-                seat["shows"] = shows
+            # What an executive seat reserves, staffed or vacant, so the page draws
+            # "taken" and Staff refuses it from one fact.
+            reserves = reserved_portrait(level == 0, position["prompt"], s["portrait"])
+            if reserves:
+                seat["reserves"] = reserves
             seats.append(seat)
         ordered.append(
             {

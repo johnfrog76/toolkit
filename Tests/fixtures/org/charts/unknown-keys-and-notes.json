@@ -27,7 +27,7 @@
             "merges": null,
             "space": null,
             "state": "staffed",
-            "shows": "owner"
+            "reserves": "owner"
           },
           {
             "id": "b",
@@ -37,7 +37,8 @@
             "session": null,
             "merges": null,
             "space": null,
-            "state": "vacant"
+            "state": "vacant",
+            "reserves": "owner"
           }
         ]
       }

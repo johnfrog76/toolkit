@@ -401,6 +401,8 @@ class ASeatsPortrait(OrgBase):
                     seat.pop("person", None)
                 if address == "owner.owner" and "present" in row:
                     seat["portrait"] = row["present"]
+                if address in row.get("stored", {}):
+                    seat["portrait"] = row["stored"][address]
         return {"trees": [tree]}
 
     def test_every_unique_row(self):
@@ -408,14 +410,19 @@ class ASeatsPortrait(OrgBase):
             with self.subTest(kind=row["kind"]):
                 got = org.read_org_chart(json.dumps(self.unique_tree(row)), lambda _n: True)
                 self.assertEqual(got.status, "ok", got.message)
-                shows = {
-                    f"{p['id']}.{s['id']}": s["shows"]
+                reserves = {
+                    f"{p['id']}.{s['id']}": s["reserves"]
                     for p in got.chart["tree"]["positions"]
                     for s in p["seats"]
-                    if "shows" in s
+                    if "reserves" in s
                 }
-                self.assertEqual(shows, row["shows"])
-                holder = org.portrait_holder(got.chart, row["value"].strip(), "owner.owner") if row["value"] else ""
+                self.assertEqual(reserves, row["reserves"])
+                want = row["value"].strip()
+                holder = (
+                    org.portrait_holder(got.chart, want, "owner.owner", row.get("present", ""))
+                    if org.is_portrait(want)
+                    else ""
+                )
                 self.assertEqual(holder, row.get("holder", ""))
                 self.assertEqual(bool(holder), row["outcome"] == "refused-taken")
 

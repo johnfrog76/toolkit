@@ -1266,8 +1266,9 @@ try {
         }
     }
 
-    # Executives' portraits are unique: what each executive seat shows, from both readers'
-    # one fact (the response's shows), and Staff refusing what another executive shows.
+    # Executives' portraits are unique: what each executive seat reserves, staffed or vacant,
+    # from both readers' one fact (the response's reserves), and Staff refusing what another
+    # executive reserves.
     function Get-UniqueTree($Row) {
         $doc = $tableTreeText | ConvertFrom-Json
         $drop = @(); if ($Row.PSObject.Properties['drop']) { $drop = @($Row.drop) }
@@ -1278,6 +1279,7 @@ try {
                 $address = "$($position.id).$($one.id)"
                 if ($vacant -ccontains $address) { foreach ($k in @('model', 'person')) { $one.PSObject.Properties.Remove($k) } }
                 if ($address -ceq 'owner.owner' -and $Row.PSObject.Properties['present']) { $one | Add-Member -NotePropertyName portrait -NotePropertyValue ([string]$Row.present) -Force }
+                if ($Row.PSObject.Properties['stored'] -and $Row.stored.PSObject.Properties[$address]) { $one | Add-Member -NotePropertyName portrait -NotePropertyValue ([string]$Row.stored.$address) -Force }
             }
         }
         return (ConvertTo-P20ConfigJson $doc)
@@ -1285,23 +1287,37 @@ try {
     foreach ($row in @($portraitTable.unique)) {
         $uniqueText = Get-UniqueTree $row
         $uniqueRead = Read-P20OrgText -Text $uniqueText -PromptsRoot $hubDir -PackageRoot $pkgRoot
-        $shown = @($uniqueRead.Chart.tree.positions | ForEach-Object { $pos = $_; @($_.seats) | Where-Object { $_.Contains('shows') } | ForEach-Object { "$($pos.id).$($_.id)=$($_['shows'])" } }) -join ','
-        $wantShown = @($row.shows.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ','
-        Assert-Equal "unique ($($row.kind)): what each executive seat shows" $wantShown $shown
+        $shown = @($uniqueRead.Chart.tree.positions | ForEach-Object { $pos = $_; @($_.seats) | Where-Object { $_.Contains('reserves') } | ForEach-Object { "$($pos.id).$($_.id)=$($_['reserves'])" } } | Sort-Object) -join ','
+        $wantShown = @($row.reserves.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" } | Sort-Object) -join ','
+        Assert-Equal "unique ($($row.kind)): what each executive seat reserves" $wantShown $shown
         [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($uniqueText + "`n"))
         $before = Get-OrgBytes
         $ran = Invoke-OrgChart "tkStaff -Seat owner.owner -Portrait '$($row.value)' 3>`$null"
         $ownerNow = @(@((Read-Org).trees[0].positions | Where-Object { $_.id -ceq 'owner' })[0].seats)[0]
         switch ($row.outcome) {
-            'written' { Assert-True "  Staff writes it ($($row.kind))" ($ran.Exit -eq '0' -and $ownerNow.portrait -ceq $row.value) $ran.All }
+            'written' { Assert-True "  Staff writes it ($($row.kind))" ($ran.Exit -eq '0' -and $ownerNow.portrait -ceq ([string]$row.value).Trim()) $ran.All }
             'unchanged' { Assert-True "  Staff takes it, writing nothing ($($row.kind))" ($ran.Exit -eq '0' -and $ran.All.Contains('nothing changed') -and (Test-SameBytes $before (Get-OrgBytes))) $ran.All }
             'removed' { Assert-True "  Staff takes the key away ($($row.kind))" ($ran.Exit -eq '0' -and -not $ownerNow.PSObject.Properties['portrait']) $ran.All }
+            'refused-id' {
+                Assert-True "  Staff refuses it as no portrait ($($row.kind)): exit 2, writing nothing" (
+                    $ran.Exit -eq '2' -and $ran.All.Contains("-Portrait '$(([string]$row.value).Trim())' is not a portrait this tool draws.") -and (Test-SameBytes $before (Get-OrgBytes))) $ran.All
+            }
             default {
-                Assert-True "  Staff refuses it ($($row.kind)): exit 2, naming the seat that shows it, once, writing nothing" (
-                    $ran.Exit -eq '2' -and ([regex]::Matches($ran.All, [regex]::Escape("-Portrait '$($row.value)' is taken: $($row.holder)"))).Count -eq 1 -and (Test-SameBytes $before (Get-OrgBytes))) $ran.All
+                Assert-True "  Staff refuses it ($($row.kind)): exit 2, naming the seat that reserves it, once, writing nothing" (
+                    $ran.Exit -eq '2' -and ([regex]::Matches($ran.All, [regex]::Escape("-Portrait '$(([string]$row.value).Trim())' is taken: $($row.holder)"))).Count -eq 1 -and (Test-SameBytes $before (Get-OrgBytes))) $ran.All
             }
         }
     }
+
+    # No later write breaks it: with the VP of product vacant, the owner cannot take its face,
+    # so staffing the VP again leaves one designer in the tree, never two.
+    $vacantRow = @($portraitTable.unique | Where-Object { $_.PSObject.Properties['vacant'] })[0]
+    [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes((Get-UniqueTree $vacantRow) + "`n"))
+    $restaff = Invoke-OrgChart "tkStaff -Seat owner -Portrait designer 3>`$null; tkStaff -Seat vp-product -Model fable 3>`$null; 'BEGIN:json'; tkOrgChart -AsJson 3>`$null; 'END:json'"
+    $restaffed = (Get-Section $restaff.All 'json') | ConvertFrom-Json
+    $designers = @($restaffed.tree.positions | ForEach-Object { @($_.seats) } | Where-Object { $_.PSObject.Properties['reserves'] -and $_.reserves -ceq 'designer' }).Count
+    Assert-True 'a vacant VP keeps its face reserved: staffed again, the tree holds one designer' (
+        $designers -eq 1 -and -not (Get-OrgSeat (Get-OrgTree (Read-Org) 'portraits') 'owner')[0].PSObject.Properties['portrait']) $restaff.All
 
     [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($fullText))
     $before = Get-OrgBytes

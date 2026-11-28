@@ -27,7 +27,7 @@
             "merges": null,
             "space": null,
             "state": "staffed",
-            "shows": "owner"
+            "reserves": "owner"
           }
         ]
       },
@@ -49,7 +49,7 @@
             "merges": null,
             "space": null,
             "state": "staffed",
-            "shows": "designer"
+            "reserves": "designer"
           }
         ]
       },
@@ -71,7 +71,7 @@
             "merges": null,
             "space": null,
             "state": "staffed",
-            "shows": "ultrawide"
+            "reserves": "ultrawide"
           }
         ]
       },
