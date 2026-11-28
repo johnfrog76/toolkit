@@ -117,9 +117,9 @@ exception and is not: the gate is checked **per request**, so flipping a flag in
 needs no restart **of the agent or the web UI**; a shell that is already open keeps the verbs it
 registered at import (`docs/CONFIGURATION.md`, "A module flag and an open shell").
 
-The sixteen verbs the modules contribute: `NewGrowth`, `NewWorkReview`, `PublishWorkReview`,
+The seventeen verbs the modules contribute: `NewGrowth`, `NewWorkReview`, `PublishWorkReview`,
 `WorkReview`, `LogPeerReview`, `UpdateResume` (growth); `SendTeams`, `NewMeeting`, `MeetingAgenda`
-(communication); `NewReminder`, `Reminders` (organize); `Standup`, `Triage`, `Route`, `StartWork`, `OrgChart` (solitaireAgile).
+(communication); `NewReminder`, `Reminders` (organize); `Standup`, `Triage`, `Route`, `StartWork`, `OrgChart`, `Staff` (solitaireAgile).
 (`NewDesign`, `StampDesign`, `MoveDesign`, `NewSpace`, `RetireSpace`, `RemoveSpace` and `HowWeWork` are the Studio's, and core.) **A module closes its own data.** `Archive` is org-scoped and cannot see a hub-root
 sibling like `manager/` or `growth/`, and the answer is not to teach it: it is
 `MeetingAgenda -Close`, which moves the session to `manager/archive/` and stamps `**Closed:**` from
