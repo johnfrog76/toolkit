@@ -37,6 +37,9 @@ import { thePromptPoetWorksTheBoardDeck } from "./the-prompt-poet-works-the-boar
 //
 // PUBLIC_DECKS is kept as a name because the engine's notes window imports it;
 // here it is simply every deck.
+//
+// The order of this list is the order the Decks card draws the decks in, top
+// to bottom. To change that order, change this list; nothing else sorts them.
 export const DECKS: Deck[] = [
   connectedDeckTrailerDeck,
   theToolkitDeck,
