@@ -10,9 +10,10 @@ import { expectListPanelShape } from "../../shell/kinds/panelShapeAssert";
 
 jest.mock("./decks/index", () => ({
   get DECKS() {
+    // Drawn in the order this list states.
     return [
-      { id: "older", title: "Older Deck", state: "complete", summary: "", slides: () => [] },
-      { id: "newer", title: "Newer Deck", state: "complete", summary: "", slides: () => [] },
+      { id: "first", title: "First Deck", state: "complete", summary: "", slides: () => [] },
+      { id: "second", title: "Second Deck", state: "complete", summary: "", slides: () => [] },
     ];
   },
 }));
@@ -42,10 +43,10 @@ beforeEach(() => {
 describe("the Decks card's row", () => {
   it("the title is plain text: a click on it goes nowhere, and Open is the way in", () => {
     const { container } = card();
-    fireEvent.click(screen.getByText("Newer Deck"));
+    fireEvent.click(screen.getByText("First Deck"));
     expect(screen.getByTestId("where").textContent).toBe("/growth");
     expectListPanelShape(container.querySelector<HTMLElement>("[data-panel-kind]")!, {
-      titles: ["Newer Deck", "Older Deck"],
+      titles: ["First Deck", "Second Deck"],
       total: 2,
     });
   });
@@ -53,8 +54,8 @@ describe("the Decks card's row", () => {
   it("its exposed action is Open the deck; its menu plays it, with no link out", async () => {
     card();
     fireEvent.click(screen.getAllByRole("button", { name: "Open the deck" })[0]);
-    expect(screen.getByTestId("where").textContent).toBe("/decks/newer");
-    fireEvent.click(screen.getByRole("button", { name: "Actions for Older Deck" }));
+    expect(screen.getByTestId("where").textContent).toBe("/decks/first");
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Second Deck" }));
     const menu = await screen.findByRole("menu");
     expect(
       within(menu)
@@ -62,24 +63,24 @@ describe("the Decks card's row", () => {
         .map((m) => m.textContent),
     ).toEqual(["Play"]);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Play" }));
-    expect(screen.getByTestId("where").textContent).toBe("/deck/older");
+    expect(screen.getByTestId("where").textContent).toBe("/deck/second");
   });
 
   it("with nothing put away: both decks, no chips", () => {
     card();
-    expect(screen.getByText("Older Deck")).toBeTruthy();
-    expect(screen.getByText("Newer Deck")).toBeTruthy();
+    expect(screen.getByText("Second Deck")).toBeTruthy();
+    expect(screen.getByText("First Deck")).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Filter decks" })).toBeNull();
   });
 
   it("a deck put away leaves the default list and sits under the archived chip", () => {
-    mockServed = ["older"];
+    mockServed = ["second"];
     card();
-    expect(screen.queryByText("Older Deck")).toBeNull();
-    expect(screen.getByText("Newer Deck")).toBeTruthy();
+    expect(screen.queryByText("Second Deck")).toBeNull();
+    expect(screen.getByText("First Deck")).toBeTruthy();
     const chips = screen.getByRole("group", { name: "Filter decks" });
     fireEvent.click(within(chips).getByText("archived"));
-    expect(screen.getByText("Older Deck")).toBeTruthy();
-    expect(screen.queryByText("Newer Deck")).toBeNull();
+    expect(screen.getByText("Second Deck")).toBeTruthy();
+    expect(screen.queryByText("First Deck")).toBeNull();
   });
 });

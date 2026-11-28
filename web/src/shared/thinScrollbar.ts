@@ -33,3 +33,13 @@ export const thinScrollbar = {
     scrollbarColor: `${tokens.colorNeutralStroke2} transparent`,
   },
 } satisfies GriffelStyle;
+
+// The other answer: no scrollbar at all, on everything inside the element it is
+// spread into. Only for a surface nobody can scroll -- a still picture that
+// takes no pointer events, such as the first-run banner's poster -- where a bar
+// a child draws could never be used. Both dialects, for the same engines as
+// above; `none` hides the bar whichever one an engine reads.
+export const noScrollbarsInside = {
+  "& *": { scrollbarWidth: "none" },
+  "& *::-webkit-scrollbar": { display: "none" },
+} satisfies GriffelStyle;

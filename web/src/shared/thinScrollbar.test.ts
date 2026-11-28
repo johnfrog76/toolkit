@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { tokens } from "@fluentui/react-components";
 
-import { thinScrollbar } from "./thinScrollbar";
+import { noScrollbarsInside, thinScrollbar } from "./thinScrollbar";
 
 // The themed scrollbar is written once. It was three identical copies and a
 // fourth surface with none; this holds it to one.
@@ -35,6 +35,13 @@ describe("thinScrollbar", () => {
     expect(thinScrollbar["@supports not selector(::-webkit-scrollbar)"]).toEqual({
       scrollbarWidth: "thin",
       scrollbarColor: `${tokens.colorNeutralStroke2} transparent`,
+    });
+  });
+
+  it("has a none for a surface nobody scrolls, in both dialects, on everything inside", () => {
+    expect(noScrollbarsInside).toEqual({
+      "& *": { scrollbarWidth: "none" },
+      "& *::-webkit-scrollbar": { display: "none" },
     });
   });
 
