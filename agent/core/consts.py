@@ -520,6 +520,11 @@ def rituals_org_route() -> str:
     return consts()["rituals"]["orgRoute"]
 
 
+def rituals_org_presets_route() -> str:
+    """The org presets' route, with the /api prefix: ``/api/ritual/org/presets``."""
+    return consts()["rituals"]["orgPresetsRoute"]
+
+
 def rituals_assign_me() -> str:
     """``me`` -- the one answer to who takes an item that is not a size (D-AR10):
     ``Route -Assign me``, a card's ``**Assigned:** me``, and a triage item's
@@ -782,6 +787,13 @@ def org_roles_folder() -> str:
     return consts()["org"]["rolesFolder"]
 
 
+def org_presets_folder() -> str:
+    """``samples/org-presets`` -- where the package keeps the org presets, relative
+    to the package root (docs/hub/org.md, "Org presets"). The agent serves them;
+    the CLI's ``Staff -Preset`` copies one into the hub's org file."""
+    return consts()["org"]["presetsFolder"]
+
+
 def models_file() -> str:
     """``Config/models.json`` -- the model map, relative to the package root: every
     reader of a card's ``**Agent:**`` line takes provider, family and display name from it."""
@@ -793,6 +805,12 @@ def model_agent_sources() -> tuple[str, ...]:
     out in (``parsers.resolve_card_agent``): the first source that answers wins. It
     never reads ``label``, which a caller asks for by passing an order naming it."""
     return tuple(consts()["models"]["agentSources"])
+
+
+def model_not_models() -> tuple[str, ...]:
+    """``<synthetic>`` -- the ids Claude Code writes on a line no model produced. They
+    are not a model, known or unknown: ``models.model_object`` answers None for one."""
+    return tuple(consts()["models"]["notModels"])
 
 
 def billing_text() -> dict[str, str]:

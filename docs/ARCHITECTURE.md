@@ -139,7 +139,8 @@ with no reachable GitHub tracker still answers 200 with the ritual and the reaso
 `GET /api/ritual/milestones` is the Releases tab's read, the ado core's milestone reader and its one
 reached rule under the same gate, kept a minute, against `Tests/fixtures/rituals/milestones.json`.
 `GET /api/ritual/org` is the org chart's read: the hub's `org.json` through `agent/solitaire/org.py`, a mirror of the CLI's reader held to
-`Tests/fixtures/org/table.json`, under the same gate, with each position's prompt title and reading-room ref from the Studio's prompt record.
+`Tests/fixtures/org/table.json`, under the same gate, with each position's prompt title and reading-room ref from the Studio's prompt record and each seat's model by its model-map name.
+`GET /api/ritual/org/presets` serves the org presets the package ships in `samples/org-presets/`, each read by the same reader and served in the same shape, for the Org tab to preview; it needs no hub and writes nothing.
 `GET /api/ritual/triage` (V1) is the same shape for triage, against `Tests/fixtures/rituals/triage.json`;
 its answers are the CLI's `Route`, which the web runs only as `POST /api/cmd/Route` -- the module's
 first write is a tracker label, through the bridge like every other. The hand-off block (`StartWork`)
@@ -498,6 +499,7 @@ web/                    The React shell + modules -- see web/README.md
   tests/smokeStudio.mjs   --studio: the Studio's contract on those servers
   tests/smokeMatrix.mjs   --matrix: each module flag alone, the flip, fresh and hostile storage
   tests/smokeFirstRun.mjs --first-run: the first tutorial card dragged to To do, on a copy of samples/hub
+  tests/smokeOrg.mjs      --org: the Org tab saves a preset as a draft, then makes it active, on a copy of samples/hub
 Tests/                  Suites -- Test-*.ps1 (PowerShell) and test_*.py (the agent)
   fixtures/parsers/       The prompt files both parsers are pinned against, and the shared tables,
                           card-ids.json among them
