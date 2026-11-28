@@ -254,6 +254,7 @@ describe("consts.json", () => {
       triageRoute: "/api/ritual/triage",
       milestonesRoute: "/api/ritual/milestones",
       orgRoute: "/api/ritual/org",
+      orgPresetsRoute: "/api/ritual/org/presets",
       assignMe: "me",
       ceremoniesFile: "Config/ceremonies.json",
       vocabularyFile: "Config/standup-vocabulary.json",
@@ -524,7 +525,29 @@ describe("consts.json", () => {
     // The org chart's hub file (docs/hub/org.md): the name all three halves type from here.
     const { _: orgDoc, ...orgKeys } = ORG as typeof ORG & { _: string };
     expect(orgDoc).toMatch(/docs\/hub\/org\.md/);
-    expect(orgKeys).toEqual({ file: "org.json", rolesFolder: "org" });
+    expect(orgKeys).toEqual({
+      file: "org.json",
+      rolesFolder: "org",
+      presetsFolder: "samples/org-presets",
+      steps: {
+        owner: "You",
+        vpEngineering: "opus",
+        vpProduct: "fable",
+        families: ["opus", "fable", "sonnet"],
+        recommended: ["opus", "fable"],
+      },
+      roles: {
+        vpEngineering: "vp-of-engineering.prompt.md",
+        vpProduct: "vp-of-product.prompt.md",
+        teamLead: "team-lead.prompt.md",
+      },
+      roleDefaults: {
+        "team-lead.prompt.md": "opus",
+        "intern.prompt.md": "haiku",
+        "butler.prompt.md": "haiku",
+      },
+      changedSince: "changed since you read it",
+    });
 
     // The model map a card's Agent id is looked up in (docs/hub/cards.md).
     const { _: modelsDoc, ...modelsKeys } = MODELS as typeof MODELS & { _: string };
@@ -533,6 +556,8 @@ describe("consts.json", () => {
       file: "Config/models.json",
       // The order a card's agent is worked out in: the first source that answers wins.
       agentSources: ["line", "assigned", "trailer", "none"],
+      // The ids no model produced: not a model, known or unknown.
+      notModels: ["<synthetic>"],
     });
 
     // The statuses a reply may set, per tracker.
@@ -603,7 +628,7 @@ describe("consts.json", () => {
   // the contract by name: a partial bump fails here naming the file left behind.
   // MUST match Tests/Test-Consts.ps1's and Tests/test_consts.py's.
   describe("one version", () => {
-    const EXPECTED_VERSION = "1.7.0";
+    const EXPECTED_VERSION = "1.9.0";
     const pkgRoot = path.resolve(__dirname, "../../..");
 
     it("is stated by the contract", () => {
@@ -763,6 +788,9 @@ describe("no half retypes a contract literal", () => {
     "shell/consts.ts",
     "shell/consts.test.ts",
     "modules/deck/decks/toolkit-figures.tsx",
+    // Studio-made art that pictures a card, as toolkit-figures.tsx is: its card is
+    // drawn with a "PR URL:" line. A played copy is never edited.
+    "modules/deck/decks/the-prompt-poet-works-the-board.tsx",
   ]);
 
   function walk(dir: string, out: string[] = []): string[] {
