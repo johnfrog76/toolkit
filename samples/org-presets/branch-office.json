@@ -1,0 +1,51 @@
+{
+  "_comment": "An org preset (docs/hub/org.md, \"Org presets\"): a starting tree in org.json's shape, plus what it is called and what it fits. The Org tab previews it; nothing writes it into a hub. A reader ignores a field it does not know.",
+  "id": "branch-office",
+  "size": "M",
+  "title": "The Branch Office",
+  "shortDescription": "One team runs the work: a team lead with their own builders, and a test runner.",
+  "description": "The team has a lead and the lead's own builders. The team lead takes the cards, briefs one of the team's builders for each, checks the work, and sends each finished pull request straight to the seat that merges, which here is the VP of product. The VP of engineering sets the standards the team holds and settles anything that crosses products. The test runner runs the full test suites on each change before it merges, so the lead never waits on the tests to finish. You set the direction and decide what ships. The Branch Office has one team; a second team makes it Corporate Headquarters.",
+  "teamSize": 6,
+  "positions": [
+    {
+      "id": "owner",
+      "title": "Owner",
+      "seats": [{ "id": "owner", "person": "You" }]
+    },
+    {
+      "id": "vp-engineering",
+      "title": "VP of engineering",
+      "prompt": "vp-of-engineering.prompt.md",
+      "reportsTo": "owner",
+      "seats": [{ "id": "vp-engineering" }]
+    },
+    {
+      "id": "lead-team",
+      "title": "Team lead",
+      "prompt": "team-lead.prompt.md",
+      "reportsTo": "vp-engineering",
+      "seats": [{ "id": "lead" }]
+    },
+    {
+      "id": "builders-team",
+      "title": "Builder",
+      "reportsTo": "lead-team",
+      "defaultModel": "one per card, briefed by the lead",
+      "seats": []
+    },
+    {
+      "id": "test-runner",
+      "title": "Test runner",
+      "reportsTo": "vp-engineering",
+      "defaultModel": "runs the full test suites before a merge",
+      "seats": [{ "id": "test-runner" }]
+    },
+    {
+      "id": "vp-product",
+      "title": "VP of product",
+      "prompt": "vp-of-product.prompt.md",
+      "reportsTo": "owner",
+      "seats": [{ "id": "vp-product" }]
+    }
+  ]
+}
