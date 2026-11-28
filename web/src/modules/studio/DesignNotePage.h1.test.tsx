@@ -17,7 +17,7 @@ jest.mock("./api.studio", () => ({
       path: "design/board-ideas.md",
       kind: "note",
       archived: false,
-      body: "---\nid: b0a4d1de-5c3e-4f7a-8b21-9d0e6f3a2c11\nstatus: draft\n---\n\n> A note first.\n\n# Board ideas\n\n## A\nx\n",
+      body: "---\nid: b0a4d1de-5c3e-4f7a-8b21-9d0e6f3a2c11\nstatus: draft\ntags: [board, review]\n---\n\n> A note first.\n\n# Board ideas\n\n## A\nx\n",
     },
     isLoading: false,
     isFetching: false,
@@ -46,10 +46,13 @@ it("a design note shows its description under the title and a short id in its me
     "b0a4d1de-5c3e-4f7a-8b21-9d0e6f3a2c11",
   );
   expect(within(meta).queryByText("What the board could show next")).toBeNull();
-  // What is left of the front matter is the collapsed row.
-  const details = within(header).getByTestId("front-matter-details");
-  expect(details.textContent).toContain("status");
-  expect(details.textContent).not.toContain("b0a4d1de");
+  // What is left of the front matter is a table at the top of the body, not in the header.
+  expect(within(header).queryByTestId("front-matter-table")).toBeNull();
+  const table = screen.getByRole("table", { name: "Front matter" });
+  expect(within(table).getByRole("rowheader", { name: "status" })).toBeTruthy();
+  expect(within(table).getByRole("cell", { name: "draft" })).toBeTruthy();
+  expect(table.textContent).not.toContain("description");
+  expect(within(header).getByRole("list", { name: "Tags" }).textContent).toContain("board");
 });
 
 it("a design note whose body opens with a note then its title has exactly one h1", () => {

@@ -1478,7 +1478,7 @@ than as nothing.
 A card is written for a person AND an agent, and three things in it are not for the page: HTML
 comments (template instructions; they no longer print since raw HTML is parsed, but the pass stays so a
 comment cannot cut a list, and it leaves comments inside code alone), YAML front matter
-(CommonMark reads it as a heading; it is lifted out and shown as one quiet line), and consecutive
+(CommonMark reads it as a heading; it is lifted out and shown as a small key/value table above the prose), and consecutive
 `**Label:** value` lines (one paragraph to CommonMark; each gets a hard break). It is a view: the
 file is never changed, and code fences and inline code are left exactly as written.
 
@@ -1495,11 +1495,10 @@ item's checkbox (GFM's bare `<input type="checkbox" disabled>`) is named by the 
 `markdownPlugins.test.tsx` renders the real pipeline: `jest.config.mjs`'s `transformIgnorePatterns`
 lets ts-jest compile exactly the markdown stack's ESM packages and React Router 8's (registry tests still mock every module).
 
-A file that opens with front matter feeds its page's header instead (`frontMatterOf`, `FrontMatterDetails`;
-`COMPONENTS.md`, `DetailHeader`): the Studio prompt page, the design note and design document pages and a review lift it off, draw the
-`description` under the title (the two design pages), a short `id` or the `generated` date in the meta, and keep
-the remaining keys (`argument-hint`, `agent`, `tools`) in a collapsed **Details** row, so the body starts with
-its own prose.
+A file that opens with front matter feeds its page's header instead (`frontMatterOf`, `shared/frontMatter.ts`;
+`COMPONENTS.md`, `DetailHeader`): the Studio prompt page, the design note and design document pages, a review and the docs viewer lift it off, draw the
+`description` under the title (the two design pages), the `tags` as a row of chips under it, a short `id` or the `generated` date in the meta, and hand
+the remaining keys (`argument-hint`, `agent`, `tools`) to `MarkdownViewer` as a small table at the top of the body, so the prose follows it.
 
 `MarkdownViewer` is the page a card is READ on:
 

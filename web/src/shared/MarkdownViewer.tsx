@@ -16,6 +16,7 @@ import {
   sectionOf,
   slugOf,
 } from "./prepareMarkdown";
+import { leftoverFrontMatter } from "./frontMatter";
 import { usePersistedState } from "./usePersistedState";
 import ReactMarkdown from "react-markdown";
 import { alignRules, markdownPlugins, markdownPluginsWithIssues } from "./markdownPlugins";
@@ -122,20 +123,6 @@ const useStyles = makeStyles({
     "& > *:first-child": { marginTop: 0 },
     "& > *:last-child": { marginBottom: 0 },
     ...alignRules,
-  },
-  // A generated card's front matter: facts about the file, not part of what it
-  // says. Quiet, one line, above the title -- never the page's biggest heading.
-  frontMatter: {
-    display: "flex",
-    flexWrap: "wrap",
-    columnGap: tokens.spacingHorizontalL,
-    rowGap: tokens.spacingVerticalXXS,
-    margin: `0 0 ${tokens.spacingVerticalM}`,
-    fontSize: tokens.fontSizeBase200,
-    color: tokens.colorNeutralForeground3,
-    "& div": { display: "flex", gap: tokens.spacingHorizontalXS },
-    "& dt": { fontWeight: tokens.fontWeightSemibold },
-    "& dd": { margin: 0 },
   },
   backToTop: {
     display: "flex",
@@ -275,12 +262,24 @@ interface Props {
    *  issues in it, a `#N` in the text opens that issue's room. Absent, links
    *  are as ever. */
   links?: DocLinkBase;
+  /** The front matter a page has lifted off and whose keys its header does not
+   *  draw (leftoverFrontMatter), drawn as a table above the prose. Absent, the
+   *  viewer lifts the front matter off `content` itself and draws every key. */
+  frontMatter?: [string, string][];
   /** A heading id to bring into view once the text is drawn -- the `#anchor`
    *  a room link carried in its address. */
   anchor?: string;
 }
 
-export function MarkdownViewer({ content, titleAbove, maxHeight, style, links, anchor }: Props) {
+export function MarkdownViewer({
+  content,
+  titleAbove,
+  maxHeight,
+  style,
+  links,
+  anchor,
+  frontMatter,
+}: Props) {
   const styles = useStyles();
   // Remembered: someone who reads at 125% reads everything at 125%.
   const { value: zoom, setValue: storeZoom } = usePersistedState<number>(
@@ -294,6 +293,10 @@ export function MarkdownViewer({ content, titleAbove, maxHeight, style, links, a
     const p = prepareMarkdown(content);
     return { ...p, body: dropLeadingTitle(p.body, titleAbove) };
   }, [content, titleAbove]);
+  const tableRows = useMemo(
+    () => frontMatter ?? leftoverFrontMatter(prepared.frontMatter, []),
+    [frontMatter, prepared.frontMatter],
+  );
   // A repository's document whose issues are known links its `#N` mentions;
   // everything else renders with the one shared configuration.
   const issuesUrl = links?.issues?.url ?? "";
@@ -564,15 +567,25 @@ export function MarkdownViewer({ content, titleAbove, maxHeight, style, links, a
             ...(maxHeight !== undefined ? { maxHeight, overflowY: "auto" } : {}),
           }}
         >
-          {prepared.frontMatter.length > 0 ? (
-            <dl className={styles.frontMatter}>
-              {prepared.frontMatter.map(([key, value]) => (
-                <div key={key}>
-                  <dt>{key}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-            </dl>
+          {tableRows.length > 0 ? (
+            <div className={styles.tableWrapper}>
+              <table
+                className={styles.table}
+                aria-label="Front matter"
+                data-testid="front-matter-table"
+              >
+                <tbody>
+                  {tableRows.map(([key, value], i) => (
+                    <tr key={`${i}:${key}`}>
+                      <th scope="row" className={styles.th}>
+                        {key}
+                      </th>
+                      <td className={styles.td}>{value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : null}
           <ReactMarkdown {...plugins} components={components}>
             {prepared.body}

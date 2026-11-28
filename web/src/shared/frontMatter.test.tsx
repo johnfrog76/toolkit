@@ -1,13 +1,12 @@
-import { render, screen } from "@testing-library/react";
 import { readFileSync } from "fs";
 import { join } from "path";
 import {
-  FrontMatterDetails,
   frontMatterTags,
+  HEADER_KEYS,
   frontMatterValue,
   leftoverFrontMatter,
   unquoted,
-} from "./FrontMatterDetails";
+} from "./frontMatter";
 import { frontMatterOf } from "./prepareMarkdown";
 
 describe("leftoverFrontMatter", () => {
@@ -39,15 +38,6 @@ describe("frontMatterOf", () => {
   });
 });
 
-describe("FrontMatterDetails", () => {
-  it("draws a collapsed row, or nothing at all", () => {
-    const { rerender } = render(<FrontMatterDetails pairs={[["agent", "agent"]]} />);
-    expect(screen.getByTestId("front-matter-details").hasAttribute("open")).toBe(false);
-    rerender(<FrontMatterDetails pairs={[]} />);
-    expect(screen.queryByTestId("front-matter-details")).toBeNull();
-  });
-});
-
 describe("a list and an escaped quote read as a person writes them", () => {
   it("reads the real tools line of agentic/new-bug.prompt.md as a plain list", () => {
     const text = readFileSync(join(__dirname, "../../../agentic/new-bug.prompt.md"), "utf8");
@@ -68,19 +58,6 @@ describe("a list and an escaped quote read as a person writes them", () => {
   it("finds a key without regard to case", () => {
     expect(frontMatterValue([["Description", '"Upper"']], "description")).toBe("Upper");
     expect(frontMatterValue([], "description")).toBe("");
-  });
-  it("draws two rows with one key without a duplicate-key warning", () => {
-    const warn = jest.spyOn(console, "error").mockImplementation(() => undefined);
-    render(
-      <FrontMatterDetails
-        pairs={[
-          ["agent", "a"],
-          ["agent", "b"],
-        ]}
-      />,
-    );
-    expect(warn).not.toHaveBeenCalled();
-    warn.mockRestore();
   });
 });
 
@@ -104,8 +81,8 @@ describe("frontMatterTags", () => {
     expect(tagsOf("---\ntags: []\n---\n\nB\n")).toEqual([]);
     expect(tagsOf("---\ntags:\n---\n\nB\n")).toEqual([]);
   });
-  it("never leaves tags for the Details row", () => {
+  it("leaves tags out of the table when the header draws them", () => {
     const { frontMatter } = frontMatterOf("---\ntags: [a]\nstatus: open\n---\n\nB\n");
-    expect(leftoverFrontMatter(frontMatter, [])).toEqual([["status", "open"]]);
+    expect(leftoverFrontMatter(frontMatter, HEADER_KEYS)).toEqual([["status", "open"]]);
   });
 });

@@ -3,12 +3,7 @@ import { useParams, useSearchParams } from "react-router";
 import { Caption1, Badge, Button, Spinner, makeStyles, tokens } from "@fluentui/react-components";
 import { CloudArrowUpRegular, SaveRegular } from "@fluentui/react-icons";
 import { DetailHeader } from "../../shared/DetailHeader";
-import {
-  FrontMatterDetails,
-  frontMatterTags,
-  frontMatterValue,
-  leftoverFrontMatter,
-} from "../../shared/FrontMatterDetails";
+import { frontMatterTags, frontMatterValue, leftoverFrontMatter } from "../../shared/frontMatter";
 import { frontMatterOf } from "../../shared/prepareMarkdown";
 import { MarkdownBlock } from "../../shared/MarkdownBlock";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
@@ -22,7 +17,7 @@ import { DocumentSearchRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 
 // What the page draws itself (the period line above the body); the rest is a collapsed row.
-const REVIEW_DRAWN_KEYS = ["title", "period", "generated"] as const;
+const REVIEW_DRAWN_KEYS = ["title", "period", "generated", "tags"] as const;
 
 const useStyles = makeStyles({
   page: {
@@ -144,13 +139,6 @@ export function ReviewPage() {
                 )}
               </>
             }
-            extra={
-              pendingFiles.length === 0 && reviewDetail ? (
-                <FrontMatterDetails
-                  pairs={leftoverFrontMatter(parts.frontMatter, REVIEW_DRAWN_KEYS)}
-                />
-              ) : undefined
-            }
             path={pendingFiles.length === 0 ? reviewDetail?.path : undefined}
             refresh={pendingFiles.length > 0 ? { onClick: refetch, isFetching } : undefined}
             actions={
@@ -219,6 +207,7 @@ export function ReviewPage() {
             </div>
             <MarkdownViewer
               content={parts.body}
+              frontMatter={leftoverFrontMatter(parts.frontMatter, REVIEW_DRAWN_KEYS)}
               titleAbove={reviewDetail.title || reviewDetail.period}
               style={{ marginTop: tokens.spacingVerticalS }}
             />

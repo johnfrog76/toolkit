@@ -27,7 +27,7 @@ jest.mock("./api.ado", () => ({
   useRunCommandMutation: () => [jest.fn(), { isLoading: false }],
 }));
 
-it("a review keeps its generated date in the meta and the rest in Details, as a plain list", () => {
+it("a review keeps its generated date in the meta and the rest in a table, as a plain list", () => {
   render(
     <MemoryRouter initialEntries={["/review/2026-04-01_2026-04-30"]}>
       <Routes>
@@ -39,10 +39,11 @@ it("a review keeps its generated date in the meta and the rest in Details, as a 
   expect(
     within(within(header).getByTestId("detail-meta")).getByText("generated 2026-09-13"),
   ).toBeTruthy();
-  const details = within(header).getByTestId("front-matter-details");
-  expect(details.textContent).toContain("orgs");
-  expect(details.textContent).not.toContain("[");
-  expect(details.textContent).not.toContain("generated");
+  expect(within(header).queryByTestId("front-matter-table")).toBeNull();
+  const table = screen.getByRole("table", { name: "Front matter" });
+  expect(table.textContent).toContain("orgs");
+  expect(table.textContent).not.toContain("[");
+  expect(table.textContent).not.toContain("generated");
 });
 
 it("a review whose body opens with a note then its title has exactly one h1", () => {

@@ -65,3 +65,34 @@ describe("MarkdownViewer: On this page", () => {
     expect(document.querySelector("nav")).toBeNull();
   });
 });
+
+describe("front matter table", () => {
+  it("draws a document's own front matter as a table above the prose, in file order, a list joined", () => {
+    render(
+      <MarkdownViewer
+        content={"---\nstatus: draft\ntools: [a, b]\nid: 7\n---\n\n## One\nText.\n"}
+      />,
+    );
+    const table = screen.getByRole("table", { name: "Front matter" });
+    const rows = within(table).getAllByRole("row");
+    expect(rows.map((r) => r.textContent)).toEqual(["statusdraft", "toolsa, b", "id7"]);
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(3);
+    expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["One"]);
+  });
+  it("draws the rows a page hands it, none when none, and no empty container", () => {
+    const { rerender } = render(
+      <MarkdownViewer
+        content="## One\nText."
+        frontMatter={[
+          ["agent", "a"],
+          ["agent", "b"],
+        ]}
+      />,
+    );
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2);
+    rerender(<MarkdownViewer content="---\nstatus: x\n---\n\nText." frontMatter={[]} />);
+    expect(screen.queryByTestId("front-matter-table")).toBeNull();
+    rerender(<MarkdownViewer content="Text." />);
+    expect(screen.queryByTestId("front-matter-table")).toBeNull();
+  });
+});

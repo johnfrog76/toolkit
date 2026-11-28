@@ -9,12 +9,7 @@ import { STUDIO } from "../../shell/consts";
 import { DetailHeader } from "../../shared/DetailHeader";
 import { EmptyState } from "../../shared/EmptyState";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
-import {
-  FrontMatterDetails,
-  frontMatterTags,
-  frontMatterValue,
-  leftoverFrontMatter,
-} from "../../shared/FrontMatterDetails";
+import { frontMatterTags, frontMatterValue, leftoverFrontMatter } from "../../shared/frontMatter";
 import { frontMatterOf } from "../../shared/prepareMarkdown";
 import { PanelFrame } from "../../shared/PanelFrame";
 import { useGetEnvQuery } from "../../shell/api";
@@ -62,7 +57,7 @@ export function promoteBlocked(
 }
 
 // What the header draws from the front matter itself; the rest is a collapsed row.
-const NOTE_DRAWN_KEYS = ["title", "description", "space", "id"] as const;
+const NOTE_DRAWN_KEYS = ["title", "description", "space", "id", "tags"] as const;
 
 const useStyles = makeStyles({
   page: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM, width: "100%" },
@@ -168,13 +163,6 @@ export function DesignNotePage() {
                 </>
               ) : undefined
             }
-            extra={
-              readable ? (
-                <FrontMatterDetails
-                  pairs={leftoverFrontMatter(parts.frontMatter, NOTE_DRAWN_KEYS)}
-                />
-              ) : undefined
-            }
             refresh={readable ? { onClick: refetch, isFetching } : undefined}
             actions={
               readable ? (
@@ -214,6 +202,7 @@ export function DesignNotePage() {
         {readable && (
           <MarkdownViewer
             content={content}
+            frontMatter={leftoverFrontMatter(parts.frontMatter, NOTE_DRAWN_KEYS)}
             titleAbove={data.title}
             links={links}
             style={{ marginTop: tokens.spacingVerticalS }}

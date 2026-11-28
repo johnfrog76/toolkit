@@ -6,12 +6,7 @@ import { DetailHeader } from "../../shared/DetailHeader";
 import { CardActions, ROW } from "../../shared/CardActions";
 import { copyText } from "../../shared/copyText";
 import { EmptyState } from "../../shared/EmptyState";
-import {
-  FrontMatterDetails,
-  frontMatterTags,
-  frontMatterValue,
-  leftoverFrontMatter,
-} from "../../shared/FrontMatterDetails";
+import { frontMatterTags, frontMatterValue, leftoverFrontMatter } from "../../shared/frontMatter";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
 import { frontMatterOf } from "../../shared/prepareMarkdown";
 import { PanelFrame } from "../../shared/PanelFrame";
@@ -31,7 +26,7 @@ import { groupLabel, senderLabel, workflowLabel } from "./prompts";
 // What the header draws from the front matter itself: the title, the
 // description under it, the category badge. The rest (`argument-hint`, `agent`,
 // `tools`) is a collapsed row under the header.
-const DRAWN_KEYS = ["title", "description", "category"] as const;
+const DRAWN_KEYS = ["title", "description", "category", "tags"] as const;
 
 const useStyles = makeStyles({
   page: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM, width: "100%" },
@@ -128,11 +123,6 @@ export function PromptPage() {
               ) : undefined
             }
             description={readable ? description : undefined}
-            extra={
-              readable ? (
-                <FrontMatterDetails pairs={leftoverFrontMatter(parts.frontMatter, DRAWN_KEYS)} />
-              ) : undefined
-            }
             path={readable ? data.file_path : undefined}
             refresh={readable ? { onClick: refetch, isFetching } : undefined}
             actions={
@@ -166,6 +156,7 @@ export function PromptPage() {
           <>
             <MarkdownViewer
               content={parts.body}
+              frontMatter={leftoverFrontMatter(parts.frontMatter, DRAWN_KEYS)}
               titleAbove={data.title || data.name}
               style={{ marginTop: tokens.spacingVerticalS }}
             />

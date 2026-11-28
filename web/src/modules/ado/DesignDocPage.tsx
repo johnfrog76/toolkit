@@ -10,11 +10,7 @@ import { FOLDERS } from "../../shell/consts";
 import { DetailHeader } from "../../shared/DetailHeader";
 import { EmptyState } from "../../shared/EmptyState";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
-import {
-  FrontMatterDetails,
-  frontMatterTags,
-  leftoverFrontMatter,
-} from "../../shared/FrontMatterDetails";
+import { frontMatterTags, leftoverFrontMatter } from "../../shared/frontMatter";
 import { frontMatterOf } from "../../shared/prepareMarkdown";
 import { PanelFrame } from "../../shared/PanelFrame";
 
@@ -25,7 +21,7 @@ import { PanelFrame } from "../../shared/PanelFrame";
 // thread is part of that one document, after the file -- read from the same
 // route the issue's own reading room reads, so one zoom, one "On this page".
 // What the header draws from the front matter itself; the rest is a collapsed row.
-const DOC_DRAWN_KEYS = ["title", "id", "description"] as const;
+const DOC_DRAWN_KEYS = ["title", "id", "description", "tags"] as const;
 
 const useStyles = makeStyles({
   page: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM, width: "100%" },
@@ -140,13 +136,6 @@ export function DesignDocPage({ archive = false }: { archive?: boolean }) {
                 </>
               ) : undefined
             }
-            extra={
-              readable ? (
-                <FrontMatterDetails
-                  pairs={leftoverFrontMatter(parts.frontMatter, DOC_DRAWN_KEYS)}
-                />
-              ) : undefined
-            }
             url={readable ? data.url : undefined}
             actions={
               readable && data.thread ? (
@@ -183,6 +172,7 @@ export function DesignDocPage({ archive = false }: { archive?: boolean }) {
         {readable && (
           <MarkdownViewer
             content={content}
+            frontMatter={leftoverFrontMatter(parts.frontMatter, DOC_DRAWN_KEYS)}
             titleAbove={data.title}
             links={links}
             style={{ marginTop: tokens.spacingVerticalS }}
