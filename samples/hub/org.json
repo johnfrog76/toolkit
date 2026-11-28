@@ -20,7 +20,7 @@
           "reportsTo": "owner",
           "defaultModel": "opus",
           "seats": [
-            { "id": "vp-product", "model": "opus" }
+            { "id": "vp-product", "model": "opus", "merges": true }
           ]
         },
         {
@@ -47,7 +47,7 @@
           "id": "pm",
           "title": "PM",
           "prompt": "pm.prompt.md",
-          "reportsTo": "owner",
+          "reportsTo": "vp-engineering",
           "defaultModel": "opus",
           "seats": [
             { "id": "pm", "model": "opus" }
@@ -57,7 +57,7 @@
           "id": "team-lead",
           "title": "Team lead",
           "prompt": "team-lead.prompt.md",
-          "reportsTo": "pm",
+          "reportsTo": "vp-engineering",
           "defaultModel": "opus",
           "seats": [
             { "id": "demo", "model": "opus", "space": "demo" },

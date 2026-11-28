@@ -396,11 +396,13 @@ and [`Staff -Preset`](#the-one-writer-staff) saves a copy of one as a tree of `o
 | --- | --- | --- | --- | --- |
 | S | The Executive Suite | `executive-suite` | the owner, the VP of engineering (drives the work through builders) and the VP of product (reads what ships and holds the merge); a builder pool | 3 |
 | M | The Branch Office | `branch-office` | S, plus one team -- a team lead (`lead-team`, one seat) with its own builder pool (`builders-team`) -- and a test runner; the lead sends its readies straight to the seat that merges | 6 |
-| L | Corporate Headquarters | `corporate-headquarters` | M, plus a PM, a team for each project under it -- two to start, `lead-team-1` and `lead-team-2`, each one lead with its own builder pool (`builders-team-1`, `builders-team-2`) -- a merge stand-in, the butler (the weekly bot) and the intern | 9 |
+| L | Corporate Headquarters | `corporate-headquarters` | M, plus a PM under the VP of engineering, a team for each project beside it under the VP of engineering -- two to start, `lead-team-1` and `lead-team-2`, each one lead with its own builder pool (`builders-team-1`, `builders-team-2`) -- a merge stand-in, the butler (the weekly bot) and the intern | 9 |
 
-In every preset **the VP of product holds the merge**. The roles write the merge once, as the VP of
-engineering's by default, and let a team place it elsewhere ([the roles](../../agentic/org/README.md)); each
-preset's description says where it sits. The merge stand-in covers that seat's merge. The owner's seat is a person (`You`); every other seat is open, for the owner to fill. No seat names a machine, and no
+In every preset **the VP of product holds the merge**: `Staff -Preset` gives its seat `merges: true`, and the
+VP of engineering never merges. The PM, where there is one, and every team lead report to the VP of
+engineering, and a lead's readies go straight to the seat that merges. The merge is one duty,
+[`the-merge.md`](../../agentic/org/the-merge.md), read by whichever seat has `merges`, so a team may place it
+elsewhere ([the roles](../../agentic/org/README.md)); each preset's description says where it sits. The merge stand-in covers that seat's merge. The owner's seat is a person (`You`); every other seat is open, for the owner to fill. No seat names a machine, and no
 tree lists any: sessions talk across machines, so a machine is not a boundary in an org.
 The test runner, the merge stand-in and the builders name no role, because none is shipped for them. A preset's
 `teamSize` is the standup's room (3, 6 or 9, the chair counted), not a count of seats: the room seats who has work
@@ -550,15 +552,22 @@ office's title on its sign, a seat's model's name on its plate, its session on h
 ## An example to copy
 
 [`samples/hub/org.json`](../../samples/hub/org.json) is a small tree, copied out with the rest of the
-sample hub: an owner, with a VP of product, a VP of engineering and a PM reporting to it; a butler under
-the VP of product; a team lead under the PM, with one staffed and one vacant seat, and a builder pool under
-the lead; and an intern under the PM. Eight seats in all. Every office names the role the toolkit ships for
-it -- `vp-of-product.prompt.md`, `butler.prompt.md`, `vp-of-engineering.prompt.md`, `pm.prompt.md`,
-`team-lead.prompt.md` and `intern.prompt.md` -- and the sample hub copies none of them, so each is found in
-the toolkit's `agentic/org/`. The owner is a person and the builder a pool, so neither names a role.
+sample hub: an owner, with a VP of product and a VP of engineering reporting to it; a butler under the VP of
+product, whose seat has `merges`; a PM under the VP of engineering, with an intern under the PM; and a team lead
+under the VP of engineering, with one staffed and one vacant seat, and a builder pool under the lead. Eight seats
+in all. Every office names the role the toolkit ships for it -- `vp-of-product.prompt.md`, `butler.prompt.md`,
+`vp-of-engineering.prompt.md`, `pm.prompt.md`, `team-lead.prompt.md` and `intern.prompt.md` -- and the sample hub
+copies none of them, so each is found in the toolkit's `agentic/org/`. The owner is a person and the builder a
+pool, so neither names a role.
 
 The butler reports to the VP of product because whether a design is finished is the product's call: the
-butler stamps by itself and reports what looks finished, and that seat runs the archive moves. The lead
-reports to the PM because the PM is the seat that hands it a queue and carries its readies to the seat that merges; a team where engineering hands out the work would put the lead under the VP of
-engineering instead, as the example under [The shape](#the-shape) does. The roles name their neighbours
-by relationship, so either tree reads the same to them.
+butler stamps by itself and reports what looks finished, and that seat runs the archive moves. The lead and the
+PM report to the VP of engineering because it gives each lead its queue from the PM's plan; the lead's readies go
+straight to the seat that merges, which records each merge itself. The roles name the seats beside the lead by
+relationship, so a tree that seats it elsewhere reads the same to them.
+
+**A file drawn on the earlier chain is not migrated.** An `org.json` with the PM or the lead under the owner or
+the PM, or with no seat that has `merges`, still reads, prints and draws exactly as its `reportsTo` lines say:
+the chain is the file's, and nothing checks it against the roles. Such a file only reads differently to a seat
+started from `seat.prompt.md`, which finds no seat that merges where none has `merges`;
+`Staff -Seat <seat> -Merges` gives it one.
