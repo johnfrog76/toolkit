@@ -2193,6 +2193,9 @@ Each of these is a block on [Known gaps](../KNOWN-GAPS.md), with its issue:
   and concatenates issues, and fails the whole read if any repo's read fails. Issue numbers from two
   repos could collide. Both are M0 choices; one rule belongs in the contract
   ([The terminal's standup refuses a Space with several repositories](../KNOWN-GAPS.md#the-terminals-standup-refuses-a-space-with-several-repositories)).
+- **A VP's position with no role file is not an executive.** An executive is recognised by its role file, so a
+  hand-written VP position that names none draws its level's face and reserves no portrait
+  ([A VP's position with no role file is not an executive](../KNOWN-GAPS.md#a-vps-position-with-no-role-file-is-not-an-executive)).
 
 ### True by design
 
