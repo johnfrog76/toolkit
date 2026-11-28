@@ -1001,6 +1001,7 @@ export function OrgPage() {
             layoutChart(chart.tree.positions).offices.find((o) => o.position.id === openPosition.id)
               ?.order ?? 0
           }
+          positions={chart.tree.positions}
           spaces={env.data?.config.spaces ?? []}
           run={saveRun}
           busy={writing}

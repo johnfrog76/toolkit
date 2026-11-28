@@ -71,6 +71,61 @@ function Test-P20OrgTakesPortrait {
     return $false
 }
 
+function Get-P20OrgExecutiveFace {
+    # The face an executive seat draws when it holds no portrait of its own, or ''
+    # for a seat that is no executive's: consts.json org.executivePortraits, keyed
+    # by the entries Test-P20OrgTakesPortrait reads (root, or a key of org.roles),
+    # every name matched exactly. agent/solitaire/org.py's executive_face is the
+    # same rule.
+    param([bool]$IsRoot, [string]$Prompt)
+    $org = (Get-P20Consts).org
+    if (-not $org.PSObject.Properties['executivePortraits']) { return '' }
+    foreach ($entry in $org.executivePortraits.PSObject.Properties) {
+        if ($entry.Name -ceq 'root') { if ($IsRoot) { return [string]$entry.Value } continue }
+        if (-not $Prompt) { continue }
+        foreach ($role in $org.roles.PSObject.Properties) {
+            if ($role.Name -ceq $entry.Name -and [string]$role.Value -ceq $Prompt) { return [string]$entry.Value }
+        }
+    }
+    return ''
+}
+
+function Get-P20OrgShownPortrait {
+    # What an executive seat SHOWS (docs/hub/org.md, "A seat's portrait"): nothing
+    # for a vacant seat (the page draws an empty desk) or a seat that is no
+    # executive's; else its own portrait, where the seat takes one and it is an id
+    # the tool draws; else its executive face. What an executive shows is unique
+    # among the executives. agent/solitaire/org.py's shown_portrait is the same rule.
+    param([bool]$IsRoot, [string]$Prompt, [string]$Portrait, [bool]$Staffed)
+    if (-not $Staffed) { return '' }
+    $face = Get-P20OrgExecutiveFace -IsRoot $IsRoot -Prompt $Prompt
+    if (-not $face) { return '' }
+    if ((Test-P20OrgTakesPortrait -IsRoot $IsRoot -Prompt $Prompt) -and (Test-P20OrgPortrait $Portrait)) { return ([string]$Portrait).Trim() }
+    return $face
+}
+
+function Find-P20OrgPortraitHolder {
+    # The seat of a chart that shows this portrait, other than -Except
+    # (<position>.<seat>): @{ Address; Title } or $null. The chart's seats carry
+    # what they show (Get-P20OrgShownPortrait), so this reads, never recomputes.
+    param($Chart, [string]$Portrait, [string]$Except = '')
+    foreach ($position in @($Chart.tree.positions)) {
+        foreach ($seat in @($position.seats)) {
+            $address = "$($position.id).$($seat.id)"
+            if ($address -ceq $Except) { continue }
+            $shows = ''
+            if ($seat -is [System.Collections.IDictionary]) { if ($seat.Contains('shows')) { $shows = [string]$seat['shows'] } }
+            elseif ($seat.PSObject.Properties['shows']) { $shows = [string]$seat.shows }
+            if ($shows -and $shows -ceq $Portrait) {
+                $title = [string]$position.title
+                if ($seat.roleTitle) { $title = [string]$seat.roleTitle }
+                return [pscustomobject]@{ Address = $address; Title = $title }
+            }
+        }
+    }
+    return $null
+}
+
 function Get-P20OrgField {
     # One field of a JSON object, by its exact spelling (PowerShell's own lookup
     # ignores case, JSON and the agent's reader do not). $null when absent. The
@@ -399,6 +454,9 @@ function ConvertTo-P20OrgChart {
             # The seat's portrait, where the rule names the seat and the id is one
             # the tool draws; else nothing, so a file without it reads as before.
             if ((Test-P20OrgTakesPortrait -IsRoot ($Level -eq 0) -Prompt $Position.Prompt) -and (Test-P20OrgPortrait $seat.Portrait)) { $one['portrait'] = $seat.Portrait }
+            # What an executive seat shows, so the page draws "taken" and Staff refuses it from one fact.
+            $shows = Get-P20OrgShownPortrait -IsRoot ($Level -eq 0) -Prompt $Position.Prompt -Portrait $seat.Portrait -Staffed ($state -eq 'staffed')
+            if ($shows) { $one['shows'] = $shows }
             $seats.Add($one)
         }
         $ordered.Add([ordered]@{

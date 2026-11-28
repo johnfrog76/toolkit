@@ -318,6 +318,8 @@ $expected = [ordered]@{
     'org.portraits'             = 'minimalist,pm,dev-hero,designer,ultrawide,ops-dev,new-hire,vibemancer,qa'
     # The candidate characters, offered after every person while listed (may be emptied).
     'org.portraitCandidates'    = 'robot,alien,kubernetes-wizard'
+    # The executive seats and the face each draws with no portrait: Read-OrgChart.ps1 reads (Get-P20Consts).org.executivePortraits.
+    'org.executivePortraits'    = 'root=owner,vpEngineering=ultrawide,vpProduct=designer'
     # The one rule naming the seats that take a portrait (root, or a key of org.roles): Set-Staff.ps1 and Read-OrgChart.ps1 read it.
     'org.portraitSeats'         = 'root'
     # The model map a card's Agent id is looked up in: Get-P20ModelInfo reads (Get-P20Consts).models.file.

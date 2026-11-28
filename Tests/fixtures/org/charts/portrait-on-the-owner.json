@@ -27,7 +27,8 @@
             "merges": null,
             "space": null,
             "state": "staffed",
-            "portrait": "new-hire"
+            "portrait": "new-hire",
+            "shows": "new-hire"
           }
         ]
       },

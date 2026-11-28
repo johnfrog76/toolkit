@@ -561,6 +561,8 @@ describe("consts.json", () => {
       ],
       // The candidate characters, offered after every person while listed (may be emptied).
       portraitCandidates: ["robot", "alien", "kubernetes-wizard"],
+      // The executive seats, by the rule's entry, and the face each draws with no portrait.
+      executivePortraits: { root: "owner", vpEngineering: "ultrawide", vpProduct: "designer" },
       // The one rule naming the seats that take a portrait: the root's seat today.
       portraitSeats: ["root"],
     });

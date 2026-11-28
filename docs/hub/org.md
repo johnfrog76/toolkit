@@ -261,8 +261,20 @@ value the three consts suites state for it, and nothing else -- every reader, th
 list, and the shared table's candidate rows are portraits exactly while it lists them. A stored portrait whose candidate
 was withdrawn is then an unknown id: ignored, with the warning below. Ids are matched exactly, case included, after a trim. **No
 key is the default**, which is the face the seat always drew (the owner's own, for the owner): there is no id for
-it, so `owner` is not one. Two seats may carry the same portrait. The seat's name and its position's title do not
-change with it.
+it, so `owner` is not one. The seat's name and its position's title do not change with it.
+
+**Executives' portraits are unique.** The executive seats are `consts.json` `org.executivePortraits`'s, in the rule's
+entry language -- `root`, and the role keys `vpEngineering` and `vpProduct` -- each with the face it draws when it
+holds no portrait of its own (`owner`, `ultrawide`, `designer`): the one place any half reads an executive's default
+face. A staffed executive seat **shows** its own portrait, where it takes one and holds an id the tool draws, else that
+face; a **vacant** one shows nothing, because the page draws an empty desk there and no face at all, and a tree with no
+such position has nothing to show for it. What an executive shows is unique among the executives: an id another
+executive seat of the same tree shows is **taken**. `Staff -Seat <seat> -Portrait <id>` refuses a taken id on an
+executive's seat, naming the seat that shows it (`-Portrait 'designer' is taken: vp-product.vp-product, the VP of
+product's seat, shows it, and an executive's portrait is its own.`), and writes nothing; the seat's own current portrait
+is never taken from itself, and the empty value is never taken. The picker offers a taken id as taken. Widening
+`org.portraitSeats` to the VPs makes this mutual with no other change: a VP then shows its own portrait too, and the
+owner's is taken from it. Other seats are not executives, and two of them may carry the same portrait.
 
 A reader serves `portrait` on a seat only where the rule names the seat and the id is one of the list; any other
 non-empty `portrait` -- an unknown id, or one on a seat the rule does not name -- is **ignored for drawing and
@@ -276,7 +288,9 @@ portrait and is not said. `Staff -Seat <seat> -Portrait <id>` is the one writer 
 Staff](#the-one-writer-staff)). [`Tests/fixtures/org/portraits.json`](../../Tests/fixtures/org/portraits.json) holds
 both halves to it: every id, valid or not, and a row per seat kind -- the owner with a valid id, an unknown id and
 an empty one, each VP, a PM, a team lead, a builder and a pool -- with whether the rule names the seat and what
-`Staff` does.
+`Staff` does -- and the `unique` rows: taken by the VP of product, taken by the VP of engineering, free, the owner
+re-choosing their own portrait, the empty value, a vacant VP of product and a tree with no VP of engineering, each with
+what every executive seat shows.
 
 ## What is checked
 
@@ -322,9 +336,12 @@ same tolerance of an unknown key, the same derived state) is held to the same fi
 document: the tree in use (or the one `-Tree` / `?tree=<id>` asks for) with its positions in **tree order** -- the root, then each position's reports in the file's
 order, depth first -- each with its `level`, root 0. Every key is always there; one that is not set is
 `null` (an array that is not set is `[]`), so both halves serialise one shape. `merges` is `true` or `false`
-where the file says so and `null` where it does not. **One key is the exception:** a seat's `portrait` is there
+where the file says so and `null` where it does not. **Two keys are the exception:** a seat's `portrait` is there
 only where it is served ([A seat's portrait](#a-seats-portrait)), so a file without one reads exactly as before.
-`OrgChart` prints it after the seat's line, `Owner · Sam · portrait: new-hire`.
+`OrgChart` prints it after the seat's line, `Owner · Sam · portrait: new-hire`. And a staffed executive seat carries
+`shows`, the portrait it shows (its own, else its executive face; [A seat's portrait](#a-seats-portrait)), which is what
+makes a portrait taken: the page reads it rather than working it out again, and `Staff` refuses from the same reader.
+`OrgChart`'s text does not print it.
 
 ```json
 {
@@ -341,7 +358,7 @@ only where it is served ([A seat's portrait](#a-seats-portrait)), so a file with
       { "id": "owner", "title": "Owner", "prompt": null, "reportsTo": null, "defaultModel": null,
         "recommend": [], "level": 0,
         "seats": [ { "id": "owner", "roleTitle": null, "model": null, "person": "Sam", "session": null,
-                     "merges": null, "space": null, "state": "staffed" } ] },
+                     "merges": null, "space": null, "state": "staffed", "shows": "owner" } ] },
       { "id": "team-lead", "title": "Team lead", "prompt": "team-lead.prompt.md",
         "reportsTo": "vp-engineering", "defaultModel": null, "recommend": [], "level": 2,
         "seats": [ { "id": "alpha", "roleTitle": "Alpha lead", "model": "claude-opus-5-5", "person": null,

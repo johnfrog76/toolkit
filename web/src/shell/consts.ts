@@ -542,6 +542,10 @@ export const ORG = consts.org as {
   /** The one rule naming the seats that take a portrait: `root` (the root
    *  position's seat) or a key of `roles` (the seats of a position with that role). */
   portraitSeats: string[];
+  /** The executive seats, by the same entries (`root` or a key of `roles`), each
+   *  with the face it draws when it holds no portrait of its own. What an
+   *  executive shows is unique among them. */
+  executivePortraits: Record<string, string>;
 };
 
 /**

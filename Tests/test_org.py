@@ -388,6 +388,45 @@ class ASeatsPortrait(OrgBase):
                     self.assertEqual(served, {})
                     self.assertEqual(len(got.warnings), 1, got.warnings)
 
+    def unique_tree(self, row):
+        """The table's tree, changed as a unique row says: the owner's stored
+        portrait, seats emptied of model and person, positions taken out."""
+        tree = json.loads(json.dumps(self.TABLE["tree"]))
+        tree["positions"] = [p for p in tree["positions"] if p["id"] not in row.get("drop", [])]
+        for position in tree["positions"]:
+            for seat in position["seats"]:
+                address = f"{position['id']}.{seat['id']}"
+                if address in row.get("vacant", []):
+                    seat.pop("model", None)
+                    seat.pop("person", None)
+                if address == "owner.owner" and "present" in row:
+                    seat["portrait"] = row["present"]
+        return {"trees": [tree]}
+
+    def test_every_unique_row(self):
+        for row in self.TABLE["unique"]:
+            with self.subTest(kind=row["kind"]):
+                got = org.read_org_chart(json.dumps(self.unique_tree(row)), lambda _n: True)
+                self.assertEqual(got.status, "ok", got.message)
+                shows = {
+                    f"{p['id']}.{s['id']}": s["shows"]
+                    for p in got.chart["tree"]["positions"]
+                    for s in p["seats"]
+                    if "shows" in s
+                }
+                self.assertEqual(shows, row["shows"])
+                holder = org.portrait_holder(got.chart, row["value"].strip(), "owner.owner") if row["value"] else ""
+                self.assertEqual(holder, row.get("holder", ""))
+                self.assertEqual(bool(holder), row["outcome"] == "refused-taken")
+
+    def test_the_executive_face_is_the_consts(self):
+        faces = C.consts()["org"]["executivePortraits"]
+        self.assertEqual(org.executive_face(True, ""), faces["root"])
+        for entry, face in faces.items():
+            if entry != org.PORTRAIT_ROOT:
+                self.assertEqual(org.executive_face(False, C.consts()["org"]["roles"][entry]), face)
+        self.assertEqual(org.executive_face(False, "pm.prompt.md"), "")
+
     def test_no_key_is_no_portrait_and_no_word(self):
         got = org.read_org_chart(json.dumps({"trees": [self.TABLE["tree"]]}), lambda _n: True)
         for position in got.chart["tree"]["positions"]:

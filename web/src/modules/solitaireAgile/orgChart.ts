@@ -17,11 +17,9 @@ import { ORG } from "../../shell/consts";
 // turn, seat by seat; the mock's leads are dev-hero and ops-dev, and its
 // re-staffing inset puts qa in a lead's office, so a third lead seat is qa.
 
-/** The faces of the positions the mock draws, by the position's id. */
+/** The faces of the positions the mock draws, by the position's id. The
+ *  executives' are not here: each is consts.json org.executivePortraits' (executiveFace). */
 export const POSITION_FACES: Readonly<Record<string, readonly FaceId[]>> = {
-  owner: ["owner"],
-  "vp-product": ["designer"],
-  "vp-engineering": ["ultrawide"],
   pm: ["pm"],
   "team-lead": ["dev-hero", "ops-dev", "qa"],
   builder: ["minimalist", "new-hire", "vibemancer", "qa"],
@@ -47,6 +45,8 @@ export const POOL_FACES = "builder";
 /** The faces a position's seats take in turn. `order` is the position's place
  *  among its level's positions, so two unnamed positions on one level differ. */
 export function positionFaces(position: OrgPosition, order = 0): readonly FaceId[] {
+  const executive = executiveFace(position);
+  if (executive) return [executive];
   const named =
     POSITION_FACES[position.id] ??
     (position.prompt ? POSITION_FACES[ROLE_FACES[position.prompt] ?? ""] : undefined) ??
@@ -96,6 +96,47 @@ export function takesPortrait(
         Object.prototype.hasOwnProperty.call(roles, entry) &&
         roles[entry] === position.prompt,
   );
+}
+
+/**
+ * The face an executive seat draws when it holds no portrait of its own, or null
+ * for a position that is no executive's: consts.json org.executivePortraits, by
+ * the rule's entries (`root`, or a key of ORG.roles), every name matched exactly.
+ */
+export function executiveFace(position: OrgPosition): FaceId | null {
+  const roles = ORG.roles as Record<string, string>;
+  for (const [entry, face] of Object.entries(ORG.executivePortraits)) {
+    const named =
+      entry === PORTRAIT_ROOT
+        ? position.reportsTo === null
+        : Boolean(position.prompt) &&
+          Object.prototype.hasOwnProperty.call(roles, entry) &&
+          roles[entry] === position.prompt;
+    if (named) return face as FaceId;
+  }
+  return null;
+}
+
+/**
+ * The portraits other executives show, each by who shows it, for the seat a
+ * picker edits: read from the served `shows` (both readers' one fact), never
+ * worked out again here. Empty for a seat that is no executive's, since the
+ * uniqueness is the executives' among themselves.
+ */
+export function takenPortraits(
+  positions: OrgPosition[],
+  position: OrgPosition,
+  seat: OrgSeat,
+): Record<string, string> {
+  if (!executiveFace(position)) return {};
+  const taken: Record<string, string> = {};
+  for (const p of positions) {
+    for (const s of p.seats) {
+      if (p.id === position.id && s.id === seat.id) continue;
+      if (s.shows && !(s.shows in taken)) taken[s.shows] = plateTitle(p, s);
+    }
+  }
+  return taken;
 }
 
 /** The picker's value for the default: no key, so Staff gets -Portrait "". */

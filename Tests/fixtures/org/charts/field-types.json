@@ -30,7 +30,8 @@
             "session": null,
             "merges": false,
             "space": null,
-            "state": "staffed"
+            "state": "staffed",
+            "shows": "owner"
           }
         ]
       },

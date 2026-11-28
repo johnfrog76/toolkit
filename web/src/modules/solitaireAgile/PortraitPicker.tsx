@@ -5,7 +5,9 @@ import { portraitChoices } from "./orgChart";
 
 // A seat's portrait question in the seat dialog (docs/modules/solitaire-agile.md,
 // "The web UI"), for any seat that takes one: one radio group, drawn as a grid of
-// small portraits, each with its name under it, the seat's own default first. The radios are the browser's own, so the arrow keys move the
+// small portraits, each with its name under it, the seat's own default first. A
+// portrait another seat already shows is offered as taken: not choosable, the
+// seat that shows it named under it, drawn plainly. The radios are the browser's own, so the arrow keys move the
 // choice and Tab enters and leaves the group as one stop; each is hidden behind
 // its tile, and the tile shows the choice and the focus.
 
@@ -60,6 +62,12 @@ const useStyles = makeStyles({
     display: "block",
     borderRadius: tokens.borderRadiusMedium,
   },
+  holder: {
+    fontSize: tokens.fontSizeBase100,
+    lineHeight: tokens.lineHeightBase100,
+    color: tokens.colorNeutralForeground3,
+    textAlign: "center",
+  },
   name: {
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
@@ -72,6 +80,7 @@ export function PortraitPicker({
   address,
   value,
   defaultFace,
+  taken = {},
   onChange,
   disabled = false,
 }: {
@@ -81,6 +90,8 @@ export function PortraitPicker({
   value: string;
   /** The face the seat draws with no portrait: the default choice draws it. */
   defaultFace: FaceId;
+  /** Portraits another seat already shows, each by who shows it: offered, not choosable. */
+  taken?: Record<string, string>;
   onChange: (value: string) => void;
   disabled?: boolean;
 }) {
@@ -99,11 +110,17 @@ export function PortraitPicker({
       >
         {portraitChoices(defaultFace).map((c) => {
           const checked = c.value === value;
+          // Shown by another seat: offered as taken, unless it is this seat's own choice already.
+          const holder = !checked && c.value ? taken[c.value] : undefined;
+          const off = disabled || Boolean(holder);
+          const holderId = `${name}-${c.value || "default"}-holder`;
+          const nameId = `${name}-${c.value || "default"}-name`;
           return (
             <label
               key={c.value || "default"}
-              className={mergeClasses(styles.choice, disabled && styles.disabledChoice)}
-              data-disabled={disabled ? "true" : undefined}
+              className={mergeClasses(styles.choice, off && styles.disabledChoice)}
+              data-disabled={off ? "true" : undefined}
+              data-taken={holder ? "true" : undefined}
               data-testid={`org-portrait-${c.value || "default"}`}
             >
               <input
@@ -111,7 +128,9 @@ export function PortraitPicker({
                 name={name}
                 value={c.value}
                 checked={checked}
-                disabled={disabled}
+                disabled={off}
+                aria-labelledby={nameId}
+                aria-describedby={holder ? holderId : undefined}
                 onChange={() => onChange(c.value)}
                 className={styles.input}
               />
@@ -119,11 +138,18 @@ export function PortraitPicker({
                 className={mergeClasses(
                   styles.tile,
                   checked && styles.selected,
-                  disabled && styles.disabledTile,
+                  off && styles.disabledTile,
                 )}
               >
                 <RefinedPortrait face={c.face} className={styles.picture} />
-                <span className={styles.name}>{c.label}</span>
+                <span id={nameId} className={styles.name} data-portrait-name="">
+                  {c.label}
+                </span>
+                {holder ? (
+                  <span id={holderId} className={styles.holder}>
+                    {holder}
+                  </span>
+                ) : null}
               </span>
             </label>
           );

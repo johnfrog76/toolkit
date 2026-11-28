@@ -229,6 +229,14 @@ export async function runOrg({ repoRoot, agentPort, webPort, python }) {
       withPicker.join(" | "),
     );
     const portraits = dialog.getByRole("radiogroup", { name: "Portrait" });
+    // A portrait another executive shows is offered as taken: the VP of product's face.
+    const designer = dialog.getByTestId("org-portrait-designer");
+    check(
+      "org: the portrait the VP of product shows is offered as taken, naming the seat",
+      (await designer.getAttribute("data-taken")) === "true" &&
+        (await portraits.getByRole("radio", { name: "Designer" }).isDisabled()) &&
+        ((await designer.textContent()) ?? "").includes("VP of product"),
+    );
     await portraits.getByRole("radio", { name: "Default" }).focus();
     await page.keyboard.press("ArrowRight");
     const secondName = await page.evaluate(

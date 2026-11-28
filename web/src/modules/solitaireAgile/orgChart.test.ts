@@ -32,6 +32,8 @@ import {
   defaultSeatFace,
   takesPortrait,
   portraitIds,
+  executiveFace,
+  takenPortraits,
   isPortrait,
   portraitChoices,
   seatPortrait,
@@ -54,9 +56,6 @@ describe("the position-to-face map", () => {
 
   it("follows the mock: each position of ours has its own face, the leads three", () => {
     expect(POSITION_FACES).toEqual({
-      owner: ["owner"],
-      "vp-product": ["designer"],
-      "vp-engineering": ["ultrawide"],
       pm: ["pm"],
       "team-lead": ["dev-hero", "ops-dev", "qa"],
       builder: ["minimalist", "new-hire", "vibemancer", "qa"],
@@ -91,6 +90,13 @@ describe("a seat's portrait", () => {
     tree: { positions: (Partial<OrgPosition> & { id: string; reportsTo?: string })[] };
     seats: { kind: string; seat: string; value: string; takes: boolean; outcome: string }[];
     rules: { rule: string[]; isRoot: boolean; prompt: string; takes: boolean }[];
+    unique: {
+      kind: string;
+      value: string;
+      holder?: string;
+      drop?: string[];
+      shows: Record<string, string>;
+    }[];
   };
   const asPosition = (p: (typeof TABLE.tree.positions)[number]): OrgPosition =>
     ({
@@ -131,6 +137,48 @@ describe("a seat's portrait", () => {
       const position = TABLE.tree.positions.find((p) => p.id === row.seat.split(".")[0])!;
       expect([row.kind, takesPortrait(asPosition(position))]).toEqual([row.kind, row.takes]);
     }
+  });
+
+  it("an executive's face is consts.json org.executivePortraits', by the rule's entries", () => {
+    const chart = orgResponse("valid").tree.positions;
+    const by = (id: string) => chart.find((p) => p.id === id)!;
+    expect(executiveFace(by("owner"))).toBe(ORG.executivePortraits.root);
+    expect(executiveFace(by("vp-product"))).toBe(ORG.executivePortraits.vpProduct);
+    expect(executiveFace(by("vp-engineering"))).toBe(ORG.executivePortraits.vpEngineering);
+    expect(executiveFace(by("pm"))).toBeNull();
+    for (const face of Object.values(ORG.executivePortraits)) expect(FACE_IDS).toContain(face);
+    // The page draws each executive's face from it.
+    expect(seatFace(by("vp-product"), 0)).toBe(ORG.executivePortraits.vpProduct);
+  });
+
+  it("what other executives show is taken, as the shared table's unique rows say", () => {
+    for (const row of TABLE.unique) {
+      const positions = TABLE.tree.positions
+        .filter((p) => !(row.drop ?? []).includes(p.id))
+        .map((p, i) => {
+          const position = asPosition(p);
+          return {
+            ...position,
+            level: position.reportsTo === null ? 0 : 1,
+            title: p.title ?? p.id,
+            seats: (p.seats ?? []).map((s) => ({
+              ...s,
+              roleTitle: null,
+              shows: row.shows[`${p.id}.${s.id}`],
+            })),
+            order: i,
+          } as unknown as OrgPosition;
+        });
+      const owner = positions.find((p) => p.reportsTo === null)!;
+      const taken = takenPortraits(positions, owner, owner.seats[0]);
+      const holderTitle = row.holder
+        ? positions.find((p) => p.id === row.holder!.split(".")[0])!.title
+        : undefined;
+      expect([row.kind, taken[row.value]]).toEqual([row.kind, holderTitle]);
+    }
+    // A seat that is no executive's has nothing taken: the uniqueness is the executives'.
+    const pm = asPosition(TABLE.tree.positions.find((p) => p.id === "pm")!);
+    expect(takenPortraits([pm], pm, pm.seats[0])).toEqual({});
   });
 
   it("the rule itself, over each row's rule: an entry and a role file matched exactly", () => {

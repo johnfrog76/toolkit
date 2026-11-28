@@ -1266,6 +1266,43 @@ try {
         }
     }
 
+    # Executives' portraits are unique: what each executive seat shows, from both readers'
+    # one fact (the response's shows), and Staff refusing what another executive shows.
+    function Get-UniqueTree($Row) {
+        $doc = $tableTreeText | ConvertFrom-Json
+        $drop = @(); if ($Row.PSObject.Properties['drop']) { $drop = @($Row.drop) }
+        $vacant = @(); if ($Row.PSObject.Properties['vacant']) { $vacant = @($Row.vacant) }
+        $doc.trees[0].positions = @(@($doc.trees[0].positions) | Where-Object { $drop -cnotcontains $_.id })
+        foreach ($position in @($doc.trees[0].positions)) {
+            foreach ($one in @($position.seats)) {
+                $address = "$($position.id).$($one.id)"
+                if ($vacant -ccontains $address) { foreach ($k in @('model', 'person')) { $one.PSObject.Properties.Remove($k) } }
+                if ($address -ceq 'owner.owner' -and $Row.PSObject.Properties['present']) { $one | Add-Member -NotePropertyName portrait -NotePropertyValue ([string]$Row.present) -Force }
+            }
+        }
+        return (ConvertTo-P20ConfigJson $doc)
+    }
+    foreach ($row in @($portraitTable.unique)) {
+        $uniqueText = Get-UniqueTree $row
+        $uniqueRead = Read-P20OrgText -Text $uniqueText -PromptsRoot $hubDir -PackageRoot $pkgRoot
+        $shown = @($uniqueRead.Chart.tree.positions | ForEach-Object { $pos = $_; @($_.seats) | Where-Object { $_.Contains('shows') } | ForEach-Object { "$($pos.id).$($_.id)=$($_['shows'])" } }) -join ','
+        $wantShown = @($row.shows.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ','
+        Assert-Equal "unique ($($row.kind)): what each executive seat shows" $wantShown $shown
+        [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($uniqueText + "`n"))
+        $before = Get-OrgBytes
+        $ran = Invoke-OrgChart "tkStaff -Seat owner.owner -Portrait '$($row.value)' 3>`$null"
+        $ownerNow = @(@((Read-Org).trees[0].positions | Where-Object { $_.id -ceq 'owner' })[0].seats)[0]
+        switch ($row.outcome) {
+            'written' { Assert-True "  Staff writes it ($($row.kind))" ($ran.Exit -eq '0' -and $ownerNow.portrait -ceq $row.value) $ran.All }
+            'unchanged' { Assert-True "  Staff takes it, writing nothing ($($row.kind))" ($ran.Exit -eq '0' -and $ran.All.Contains('nothing changed') -and (Test-SameBytes $before (Get-OrgBytes))) $ran.All }
+            'removed' { Assert-True "  Staff takes the key away ($($row.kind))" ($ran.Exit -eq '0' -and -not $ownerNow.PSObject.Properties['portrait']) $ran.All }
+            default {
+                Assert-True "  Staff refuses it ($($row.kind)): exit 2, naming the seat that shows it, once, writing nothing" (
+                    $ran.Exit -eq '2' -and ([regex]::Matches($ran.All, [regex]::Escape("-Portrait '$($row.value)' is taken: $($row.holder)"))).Count -eq 1 -and (Test-SameBytes $before (Get-OrgBytes))) $ran.All
+            }
+        }
+    }
+
     [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($fullText))
     $before = Get-OrgBytes
     $picDry = Invoke-OrgChart "tkStaff -Seat owner -Portrait new-hire -WhatIf 3>`$null"

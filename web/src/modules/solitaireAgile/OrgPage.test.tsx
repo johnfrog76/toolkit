@@ -1311,9 +1311,9 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     const radios = within(group).getAllByRole("radio") as HTMLInputElement[];
     expect(radios.map((r) => r.value)).toEqual(["", ...portraitIds()]);
     // Each radio is named for its portrait, and draws it.
-    expect(radios.map((r) => r.closest("label")!.textContent)).toEqual(
-      portraitChoices("owner").map((c) => c.label),
-    );
+    expect(
+      radios.map((r) => r.closest("label")!.querySelector("[data-portrait-name]")!.textContent),
+    ).toEqual(portraitChoices("owner").map((c) => c.label));
     for (const c of portraitChoices("owner")) {
       expect(within(group).getByRole("radio", { name: c.label })).toBeTruthy();
       expect(
@@ -1348,13 +1348,46 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     }
   });
 
+  it("a portrait another executive shows is offered as taken, naming the seat, plainly", () => {
+    draw();
+    const dialog = open("owner", "Change Owner, Sam");
+    const chart = response.data!.tree.positions;
+    const shown = chart.flatMap((p) =>
+      p.reportsTo === null ? [] : p.seats.filter((s) => s.shows).map((s) => [s.shows!, p.title]),
+    );
+    // Both VPs are staffed in the table's tree, each showing its executive face.
+    expect(shown.map(([face]) => face).sort()).toEqual(
+      [ORG.executivePortraits.vpEngineering, ORG.executivePortraits.vpProduct].sort(),
+    );
+    for (const [face, title] of shown) {
+      const tile = within(dialog).getByTestId(`org-portrait-${face}`);
+      const input = tile.querySelector("input") as HTMLInputElement;
+      expect(input.disabled).toBe(true);
+      expect(tile.getAttribute("data-taken")).toBe("true");
+      expect(tile.textContent).toContain(title);
+      // Described by the seat that shows it, its name its own.
+      expect(document.getElementById(input.getAttribute("aria-describedby")!)!.textContent).toBe(
+        title,
+      );
+      expect(
+        input.closest("label")!.querySelector("[data-portrait-name]")!.textContent,
+      ).not.toContain(title);
+    }
+    // Every other tile is free.
+    const takenCount = within(dialog)
+      .getAllByTestId(/^org-portrait-/)
+      .filter((t) => t.hasAttribute("data-taken")).length;
+    expect(takenCount).toBe(shown.length);
+  });
+
   it("while a save is in flight, every portrait tile is disabled and drawn so", async () => {
     let finish: (r: CommandResponse) => void = () => {};
     staffAnswer = () => new Promise<CommandResponse>((r) => (finish = r));
     draw();
     const dialog = open("owner", "Change Owner, Sam");
     const tiles = () => within(dialog).getAllByTestId(/^org-portrait-/);
-    for (const t of tiles()) expect(t.getAttribute("data-disabled")).toBeNull();
+    const free = () => tiles().filter((t) => !t.hasAttribute("data-taken"));
+    for (const t of free()) expect(t.getAttribute("data-disabled")).toBeNull();
     fireEvent.click(radio(dialog, "QA alchemist"));
     fireEvent.click(within(dialog).getByTestId("org-seat-save"));
     await waitFor(() => expect(runStaff).toHaveBeenCalledTimes(1));

@@ -41,6 +41,7 @@ import {
   seatModelDefault,
   seatPortrait,
   defaultSeatFace,
+  takenPortraits,
   takesPortrait,
 } from "./orgChart";
 
@@ -182,6 +183,7 @@ export function SeatDialog({
   families,
   familyNames = {},
   order = 0,
+  positions = [],
   spaces,
   run,
   busy = false,
@@ -201,6 +203,8 @@ export function SeatDialog({
   familyNames?: Record<string, string>;
   /** The office's place among its level's, for the face the seat draws by default. */
   order?: number;
+  /** Every position of the tree shown: what other executive seats show, so a portrait they show is taken. */
+  positions?: OrgPosition[];
   /** The Spaces a team lead's seat may serve, as /env lists them. */
   spaces: Array<{ slug: string; name?: string }>;
   /** Runs Staff through the bridge; resolves to its answer, rejects when the agent is away. */
@@ -474,6 +478,7 @@ export function SeatDialog({
                   ),
                   order,
                 )}
+                taken={takenPortraits(positions, position, seat)}
                 onChange={setPortrait}
                 disabled={locked}
               />
