@@ -177,7 +177,7 @@ web/
     │       └── StandupPlay     /deck/ritual/standup: the resolver, handed to the deck engine's GeneratedDeckHost
     ├── modules/deck/      opt-in, features.deck -- web-only, the presentation engine (docs/modules/deck.md)
     │   ├── index.tsx       export deckModule: the deck, notes, list and deck-page routes, the Growth page's launcher slot, Home's first-run banner; every part lazy
-    │   ├── DeckPickerCard  the launcher: the decks, and this machine's archived ones under a filter
+    │   ├── DeckPickerCard  the launcher: the decks in the order decks/index.ts states them, and this machine's archived ones under a filter
     │   ├── DeckPage        one deck's page: what its file says, Play, Archive
     │   ├── DeckHost        the player; GeneratedDeckHost beside it plays a deck built from data
     │   └── engine/         carried code: Connected Deck's engine (see "The deck module")

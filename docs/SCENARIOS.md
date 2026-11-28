@@ -250,14 +250,15 @@ and the count ignores the board's filters. `Status` opens with the same line (`d
 
 `deck.archived` is a machine list of deck ids, written by a deck's page (**Archive**, **Unarchive**)
 through `Config` and served by `/env` as `config.deckArchived`; the deck files are never edited
-(`docs/modules/deck.md`, "A deck's page"). With the deck module on, the two shipped decks, both
-Complete, so no state chip is drawn in any row:
+(`docs/modules/deck.md`, "A deck's page"). With the deck module on, the three shipped decks, all
+Complete, so no state chip is drawn in any row. The card lists them in the order the deck registry
+states (`web/src/modules/deck/decks/index.ts`, `DECKS`):
 
 | `deck.archived` | The Decks card lists | Its chips | Under **archived** |
 | --- | --- | --- | --- |
-| unset (the shipped config) | Introducing ToolKit, the Trailer | none | -- (no chip) |
-| `["the-toolkit"]` | the Trailer alone; the header counts 1 | **All 1 · archived 1** | Introducing ToolKit, whose page says `archived on this machine` |
-| both ids | nothing: `Every deck is archived on this machine -- the archived filter shows them.` | **All 0 · archived 2** | both |
+| unset (the shipped config) | the Trailer, Introducing ToolKit, The Prompt Poet Works the Board | none | -- (no chip) |
+| `["the-toolkit"]` | the Trailer, The Prompt Poet Works the Board; the header counts 2 | **All 2 · archived 1** | Introducing ToolKit, whose page says `archived on this machine` |
+| all three ids | nothing: `Every deck is archived on this machine -- the archived filter shows them.` | **All 0 · archived 3** | all three |
 
 ### Home's first-run banner, by Space and flags (`scenarios.test.tsx`; the render is `homeBanner.test.tsx`)
 

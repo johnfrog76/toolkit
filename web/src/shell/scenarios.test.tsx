@@ -1504,36 +1504,25 @@ describe("the scenario grid: the Active column's WIP line, by the limit", () => 
 
 // The Decks card, by what this machine has archived (docs/SCENARIOS.md, "The
 // Decks card, by what this machine has archived"): `deck.archived` is a machine
-// list written through Config; the deck files are never edited. The two shipped
-// decks, newest first as the card lists them; the rules are deckList.test.ts's,
-// the render DeckPickerCard.archive.test.tsx's.
+// list written through Config; the deck files are never edited. The three shipped
+// decks, in the registry's order, which is the order the card lists them in
+// (DeckPickerCard.shipped.test.tsx holds the registry to it); the rules are
+// deckList.test.ts's, the render DeckPickerCard.archive.test.tsx's.
 describe("the scenario grid: the Decks card, by what this machine has archived", () => {
-  const shipped = [
-    { id: "the-toolkit", state: DeckState.Complete },
-    { id: "connected-deck-trailer", state: DeckState.Complete },
-  ];
+  const TRAILER = "connected-deck-trailer";
+  const TOOLKIT = "the-toolkit";
+  const POET = "the-prompt-poet-works-the-board";
+  const shipped = [TRAILER, TOOLKIT, POET].map((id) => ({ id, state: DeckState.Complete }));
   it.each<[string, string[], string[], boolean, string[]]>([
     // deck.archived, the default list, the archived chip drawn, the archived filter
-    ["unset (the shipped config)", [], ["the-toolkit", "connected-deck-trailer"], false, []],
-    [
-      "Introducing ToolKit archived",
-      ["the-toolkit"],
-      ["connected-deck-trailer"],
-      true,
-      ["the-toolkit"],
-    ],
-    [
-      "both archived",
-      ["the-toolkit", "connected-deck-trailer"],
-      [],
-      true,
-      ["the-toolkit", "connected-deck-trailer"],
-    ],
+    ["unset (the shipped config)", [], [TRAILER, TOOLKIT, POET], false, []],
+    ["Introducing ToolKit archived", [TOOLKIT], [TRAILER, POET], true, [TOOLKIT]],
+    ["all three archived", [TRAILER, TOOLKIT, POET], [], true, [TRAILER, TOOLKIT, POET]],
   ])("%s", (_name, archived, list, chip, underArchived) => {
     const all = deckListView(shipped, archived, null);
     expect(all.shown.map((d) => d.id)).toEqual(list);
     expect(all.showArchived).toBe(chip);
-    // Both shipped decks are Complete, so no state chip is ever drawn.
+    // Every shipped deck is Complete, so no state chip is ever drawn.
     expect(all.showStates).toBe(false);
     expect(deckListView(shipped, archived, ARCHIVED_FILTER).shown.map((d) => d.id)).toEqual(
       underArchived,

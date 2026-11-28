@@ -67,7 +67,9 @@ are a chunk the browser fetches when a deck is shown, never part of the first lo
 
 ## What ships
 
-Three decks:
+Three decks, listed here in the order the Decks card draws them. That order is one list, `DECKS` in
+`web/src/modules/deck/decks/index.ts`: the card draws the decks top to bottom as it states them, so
+changing the order is editing that list.
 
 - **Trailer -- The Connected Deck Universe** (19 slides, about four minutes), with 38 baked voice files
   in two voices, Jenny and Brian. It plays with sound, no key and no server.
