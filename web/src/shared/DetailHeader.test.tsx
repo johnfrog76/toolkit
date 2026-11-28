@@ -27,6 +27,33 @@ describe("DetailHeader", () => {
     expect(back.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("draws tags as a named list under the description, and nothing for none", () => {
+    const { rerender } = draw({ title: "A", description: "Words", tags: ["board", "review"] });
+    const list = screen.getByRole("list", { name: "Tags" });
+    expect(Array.from(list.querySelectorAll("li")).map((li) => li.textContent)).toEqual([
+      "board",
+      "review",
+    ]);
+    expect(
+      screen.getByTestId("detail-description").compareDocumentPosition(list) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    rerender(
+      <MemoryRouter>
+        <DetailHeader title="A" tags={[]} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId("detail-tags")).toBeNull();
+  });
+
+  it("lets a long tag wrap and grow instead of overflowing its chip", () => {
+    draw({ title: "A", tags: ["x".repeat(200)] });
+    const chip = screen.getByRole("list", { name: "Tags" }).querySelector("li > *")!;
+    const style = getComputedStyle(chip);
+    expect(style.whiteSpace).toBe("normal");
+    expect(style.overflowWrap).toBe("anywhere");
+  });
+
   it("with no title only the back button is drawn", () => {
     draw({ path: "/hub/x.md", refresh: { onClick: jest.fn() } });
     expect(screen.getByTitle("Back")).toBeTruthy();
@@ -52,6 +79,33 @@ describe("DetailHeader", () => {
         order[i].compareDocumentPosition(order[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     }
+  });
+
+  it("puts a description directly under the title, above the meta, and none when absent", () => {
+    draw({ title: "T", description: "About it", meta: <span>the-meta</span>, path: "/hub/x.md" });
+    const order = [
+      screen.getByRole("heading", { level: 1 }),
+      screen.getByText("About it"),
+      screen.getByText("the-meta"),
+      screen.getByTestId("file-path"),
+    ];
+    for (let i = 0; i < order.length - 1; i++) {
+      expect(
+        order[i].compareDocumentPosition(order[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it("keeps the whole description reachable as its title, for the phone width's clamp", () => {
+    draw({ title: "T", description: "A long sentence about it", path: "/hub/x.md" });
+    expect(screen.getByTestId("detail-description").getAttribute("title")).toBe(
+      "A long sentence about it",
+    );
+  });
+
+  it("draws no description line when none is given", () => {
+    draw({ title: "T", path: "/hub/x.md" });
+    expect(screen.queryByTestId("detail-description")).toBeNull();
   });
 
   it("orders the controls: actions, refresh, then the external link last", () => {
