@@ -29,8 +29,8 @@ simplest version turns out to be the right one.
 
 - **In:** readies from the team leads, each naming its pull request and head; designs, specs and drafts to
   judge; the owner's acceptance where the owner's eye is needed.
-- **To the main line:** a merge, reported with its hash to the seat that keeps the record and to the lead
-  whose ready it was.
+- **To the main line:** a merge, recorded by you at merge and reported with its hash to the lead whose ready
+  it was and to the VP of engineering, as the merge duty says.
 - **Back to a lead:** a finding, in one paragraph: what you saw, where, and what would make it ready.
 - **To the owner:** the look and the words the owner has not seen yet, before they ship.
 

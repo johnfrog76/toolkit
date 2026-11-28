@@ -14,13 +14,16 @@ from it, not from memory or from an earlier chat.
 
 1. **Find yourself.** Run `tkOrgChart -AsJson`, and find the seat whose `session` is your session's name. If no
    seat names you, say so to the owner and wait: nobody has staffed you yet. If `tkOrgChart` is not there (the
-   Team Agile module is off, or this Space does not work with agents), there is no org to read: ask the owner
-   which role you hold and whom you report to, and work from your Space's how-we-work note.
-2. **Read your role.** Your seat's position names a role. Read that job description in full: it says what you
-   own, what you decide, what you take in, what you hand on and what you never do.
+   Team Agile module is off, or this Space does not work with agents), or the hub has no org yet, there is no org
+   to read: ask the owner which role you hold and whom you report to, and work from your Space's how-we-work note.
+2. **Read your role.** Your seat's position names a role file. It is found in your hub's `agentic/org/`, then
+   your hub's `agentic/`, then the toolkit's `agentic/org/`, where `the-merge.md` sits beside the roles. Read it
+   in full: it says what you own, decide, take in, hand on and never do. If your position names no role, ask
+   the owner which one you hold.
 3. **Know your neighbours.** From the same JSON, note the seat you report to, the seats that report to you, and
    the seat that `merges`, each with its session. Those sessions are how you reach them. A seat with no session
-   is vacant, and nobody is there to message. If the seat that merges is yours, read `the-merge.md` too.
+   is vacant, and nobody is there to message. If the seat that merges is yours, or you are covering it, read `the-merge.md` too. If no seat merges, or
+   more than one does, say so to the owner, and nobody merges until the owner says who.
 4. **Read your Space.** If your seat names a Space, read that repository's `AGENTS.md` and the Space's
    how-we-work note before any work. What is particular to that repository lives there, and it outranks
    anything general in your role.

@@ -9,7 +9,8 @@ card, so the roles share one shape and live together here. Two files beside them
   the seat whose `session` is its session's name, reads the role its position names, notes the seat it
   reports to, the seats that report to it and the seat that `merges` -- each with its session, which is how
   they are reached -- then reads its Space's `AGENTS.md` and how-we-work note, and then the day. So a seat is
-  told only its session's name, never which role file to read.
+  told only its session's name, never which role file to read. Where there is no org to read (no `tkOrgChart`,
+  or no `org.json` yet), or its position names no role, it asks the owner.
 - **`the-merge.md`** is the merge duty, read by whichever seat has `merges`. It is not a `*.prompt.md`, so it is
   not a role and not in the Prompts card's list; a position that names it as its prompt is a mistake the lookup
   does not catch.
@@ -58,10 +59,22 @@ and a role that hands on what another takes in connects to it.
 whichever seat has `merges` in `org.json`, whatever its role: the base is the main line, the head is the one the
 ready named, the branch is caught up, every check finished and passed, the whole diff says only what the card
 said, and the acceptance the rules ask for is on the pull request. It merges one at a time, confirms the merge
-landed, and records it itself (`tkLand <id>`), reporting the hash to the lead and the VP of engineering. A tag or
-a release is never part of a merge, and a rule question goes to the VP of engineering. Every preset gives
-`merges` to the VP of product (`tkStaff -Preset` sets it), and the VP of engineering never merges. The other
-roles only ever say "the seat that merges", so they read the same wherever it sits.
+landed, and records it itself, reporting the hash to the lead and the VP of engineering: `tkLand <id>` for work
+with a card, `tkCloseItem <n> -Comment` naming the merge commit for an issue with no card, and the merge commit
+alone for work with neither. A tag or a release is never part of a merge, and a rule question goes to the VP of
+engineering. Every preset gives `merges` to the VP of product (`tkStaff -Preset` sets it), and the VP of
+engineering never merges. The other roles only ever say "the seat that merges", so they read the same wherever
+it sits. A seat that finds no seat with `merges`, or more than one, says so to the owner, and nobody merges
+until the owner says who; `tkOrgChart` shows `· merges` on every seat that has it and warns about neither case.
+
+**A merge stand-in takes the duty by covering, not by the file.** Corporate Headquarters' merge stand-in names
+no role and its seat has no `merges`, so nothing in `org.json` sends it to the duty. It starts from
+`seat.prompt.md` like any seat; its position names no role, so it asks the owner, and the owner's answer is that
+it covers the seat that merges. From then it holds the duty for as long as it covers: it reads `the-merge.md`
+and the covering section of the VP of product's role, and the owner tells the leads where to send their
+readies meanwhile, because the org still names the VP of product's seat as the one that merges. Giving the
+stand-in `merges` with `tkStaff -Seat merge-stand-in -Merges` would make two seats that merge, which the entry
+prompt sends to the owner, and the verb adds the flag but never takes it away.
 
 **Every role carries a stand-in section**, headed "If you are covering this seat": what the seat's loop
 is, which a stand-in runs; what waits for the holder, the decisions a stand-in does not make; and the short
@@ -113,9 +126,11 @@ Work goes down a chain, one step to a seat, and the record comes back up it. Who
    next ahead as a pre-read, marked so; that is not a ready until it is caught up after the merge ahead of it.
 5. **Merge.** The seat that merges holds the ready to [the merge duty](the-merge.md) and merges it, one at a
    time, or sends it back with a finding in one paragraph to the lead.
-6. **Record.** The seat that merges confirms the merge landed and records it, at merge: `tkLand <id>` writes it
-   onto the card, closes the issue and archives the card, and one line with the hash goes to the lead and the
-   VP of engineering. The PM checks the board says what happened and puts right what it does not. Then the lead
+6. **Record.** The seat that merges confirms the merge landed and records it, at merge, in the Space whose
+   tracker the pull request is on: `tkLand <id>` writes it onto the card, closes the issue and archives the
+   card; with an issue and no card, `tkCloseItem <n> -Comment` closes the issue naming the merge commit; with
+   neither, a dependency update say, the merge commit is the record. One line with the hash goes to the lead and
+   the VP of engineering. The PM checks the board says what happened and puts right what it does not. Then the lead
    catches up its next ready.
 7. **Celebrate.** When a milestone's last item closes, the intern orders pizza for the team.
 8. **Keep the designs.** Once a week, as a routine the owner schedules, the butler gives every design note

@@ -88,7 +88,7 @@ never a Space.
 | `model` | no | the model sitting there: a [`Config/models.json`](../../Config/models.json) id (`claude-opus-5-5`). A reader also takes a family (`opus`, meaning the id `current.opus` names today) or any text, and **looks it up, never parses it**: the Org tab shows the map's `name` ("Opus 5.5"), and an id with no row as written |
 | `person` | no; **the owner's seat has one** | a person sitting there, in your own words: the root position is the owner, and its seat carries `person` and no `model` |
 | `session` | no | **the session's name** (`lead-session`): the address readies and messages route to, not a tool's session id |
-| `merges` | no | `true` on the seat that holds the merge. At most one per tree should; more is allowed for a stand-in while it stands in |
+| `merges` | no | `true` on the seat that holds the merge. One per tree: nothing refuses none or several, and `OrgChart` marks every seat that has it, but a seat started from [`seat.prompt.md`](../../agentic/org/seat.prompt.md) that finds none or more than one asks the owner, and nobody merges until the owner says who. A session covering the seat that merges holds the duty without the flag |
 | `space` | no | the Space slug the seat serves. Not checked against the hub's Spaces |
 | `machine`, `active` | no, **retired** | read without a word, never drawn |
 
@@ -483,8 +483,8 @@ Staff -Activate <tree-id> [-WhatIf]
   reading wins, so it is `x`'s seat `y`. The full address is always exact: `x.y.z` names `x.y`'s seat `z`, since no
   other split of it names a seat. A switch given as false (`-Vacate:$false`, `-Merges:$false`) is a switch not
   given. `-Model` takes a family or an id and stores the id, as `-Preset` does; `-Person`, `-Session`
-  (the session's name, the address readies go to) and `-Merges` (sets `merges: true`, and clears no other seat's: a
-  stand-in may hold it too) are the seat's own. `-Space` is a team lead's -- a seat whose position's role is
+  (the session's name, the address readies go to) and `-Merges` (sets `merges: true`, and clears no other seat's, so a second call
+  makes two seats that merge -- the case the entry prompt sends to the owner; no switch takes it away) are the seat's own. `-Space` is a team lead's -- a seat whose position's role is
   `consts.json` `org.roles.teamLead` -- and must be a Space the toolkit knows; any other seat's is refused, naming
   the position. **`-RoleName` (the position's `prompt`) and `-RoleTitle` (its `title`) belong to the position**, so
   they change every seat of it; a seat's own `roleTitle` is left as it is. An empty value takes that key away (an

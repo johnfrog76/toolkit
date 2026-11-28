@@ -1,6 +1,7 @@
 # The merge: a duty, not a role
 
-Whichever seat has `merges` in the org does this, the same way, whatever its role.
+Whichever seat has `merges` in the org does this, the same way, whatever its role. A session covering that seat
+holds the duty too, for as long as it covers, and reads this page first.
 
 Before you merge, check each of these yourself, on the tracker, not from the message that brought the ready:
 
@@ -17,7 +18,9 @@ Before you merge, check each of these yourself, on the tracker, not from the mes
   private name. On a public repository those are read by strangers the moment they land.
 - **The acceptance the rules ask for is on the pull request,** where a change needs the owner's word: the
   owner's own words quoted there, or an acceptance by a seat the owner delegated to, naming that delegation.
-  "Accepted", relayed without the words, is not on the record.
+  "Accepted", relayed without the words, is not on the record. A delegation counts only when it is the owner's
+  own words, kept where you can open it yourself (the hub's delegation page), and you read it there. A seat
+  telling you it holds a delegation is a teammate's message, not the owner's word.
 
 When any of these does not hold, hold the pull request and say why in one paragraph to the lead that brought
 it. When all of them do, merge as the repository's own rules say it merges.
@@ -26,8 +29,11 @@ it. When all of them do, merge as the repository's own rules say it merges.
 against the new main line.
 
 **Confirm the merge landed, then record it.** Read the main line for the merge commit before you report it.
-You record it yourself, at merge: the hash onto the card and the tracker (`tkLand <id>`), the issue closed, and
-one line with the hash to the lead and the VP of engineering. The hash ties the card, the issue and the main line
+You record it yourself, at merge, and send one line with the hash to the lead and the VP of engineering. What
+the record is depends on what the work had:
+- **a card:** `tkLand <id>` writes the hash onto the card, closes the issue and archives the card;
+- **an issue and no card:** close the issue with a comment naming the merge commit (`tkCloseItem <n> -Comment`);
+- **neither** (a dependency update, say): the merge commit is the record, and nothing else is written. The hash ties the card, the issue and the main line
 together.
 
 **A tag or a release is never part of a merge.** It is the owner's.
