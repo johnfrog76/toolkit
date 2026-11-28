@@ -1,17 +1,22 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { fileLineValue } from "../../shared/fileLineValue.testHelper";
+import { fileLineInMeta, fileLineValue } from "../../shared/fileLineValue.testHelper";
 import { DesignNotePage } from "./DesignNotePage";
 import type { DesignNoteDetail } from "./api.studio";
 
-// A hub design note's header: the hub-relative path stays as meta (it says which
-// of the four folders the note is in), and the File line holds the note's
-// absolute path on this machine when the agent sends one -- else no line.
+// A hub design note's header: the kind badge, then the shared File line holding
+// the note's absolute path on this machine, then the rest (the short id, the
+// Space). The control replaces the hub-relative path; with no path from the agent
+// there is no line, and the hub-relative path is drawn instead.
+const copyText = jest.fn().mockResolvedValue(undefined);
+jest.mock("../../shared/copyText", () => ({ copyText: (t: string) => copyText(t) }));
 jest.mock("../../shared/MarkdownViewer", () => ({
   MarkdownViewer: ({ content }: { content: string }) => <pre>{content}</pre>,
 }));
 jest.mock("../../shell/api", () => ({
-  useGetEnvQuery: () => ({ data: undefined }),
+  useGetEnvQuery: () => ({
+    data: { config: { spaces: [{ slug: "board", name: "The Board" }] } },
+  }),
 }));
 jest.mock("../ado/api.ado", () => ({
   useGetIssueDetailQuery: () => ({ data: undefined }),
@@ -21,7 +26,7 @@ const note: { data: DesignNoteDetail } = {
     name: "board-ideas.md",
     title: "Board ideas",
     description: "",
-    space: "",
+    space: "board",
     thread: "https://github.com/owner/repo/issues/9",
     thread_number: 9,
     thread_repo: "owner/repo",
@@ -54,21 +59,31 @@ const open = () =>
 
 afterEach(() => {
   delete note.data.file_path;
+  copyText.mockClear();
 });
 
 describe("the design note page header", () => {
-  it("shows the File line with the note's path on this machine", async () => {
+  it("reads: the kind badge, the shared copy control, then the rest", async () => {
     note.data.file_path = "/hub/design/board-ideas.md";
     open();
     expect(screen.getByRole("heading", { level: 1, name: "Board ideas" })).toBeTruthy();
-    expect(screen.getByText("design/board-ideas.md")).toBeTruthy();
+    const button = fileLineInMeta(
+      screen.getByText("design note"),
+      screen.getByText("for The Board"),
+      "Copy the file path",
+    );
+    // The control replaces the raw path: no hub-relative path beside it.
+    expect(screen.queryByText("design/board-ideas.md")).toBeNull();
     expect(await fileLineValue()).toBe("/hub/design/board-ideas.md");
-    expect(screen.getByRole("button", { name: "Copy the file path" })).toBeTruthy();
+    fireEvent.click(button);
+    expect(copyText).toHaveBeenCalledWith("/hub/design/board-ideas.md");
+    expect(await screen.findByText("Copied!")).toBeTruthy();
   });
 
-  it("draws no File line when the agent sends no path, as before", () => {
+  it("with no path from the agent: no File line, and the hub-relative path instead", () => {
     open();
     expect(screen.getByText("design/board-ideas.md")).toBeTruthy();
     expect(screen.queryByTestId("file-path")).toBeNull();
+    expect(screen.getByText("design note")).toBeTruthy();
   });
 });

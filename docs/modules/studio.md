@@ -403,9 +403,10 @@ machine, which the reading room's File line holds in place of the link (`""` fro
 though its text is still read from GitHub. The tier gate is unchanged: a machine below Tier 1 reads nothing, clone or not.
 
 **A note's reading room** is the house's reading page: the back arrow and the title, the `design note`
-badge, then the File line -- the shared copy control, **Copy the file path**, with the note's absolute path on this
-machine (`file_path`) in its tooltip, in place of the hub path the line used to show -- then the rest of the meta, the Space it is for
-and its sentence, and ONE `MarkdownViewer`. The frontmatter feeds the header: its `description` is the line under the title, its `tags` a row of chips beneath that,
+badge, then the File line -- the shared copy control, **Copy the file path**, the note's absolute path on this
+machine (`file_path`) in its tooltip and copied on a click -- then the rest of the meta (`archived`, the short id, the Space
+it is for), its sentence, and ONE `MarkdownViewer`. The control takes the place of the hub-relative path; where the agent
+sends no `file_path` there is no File line, and the hub-relative path is drawn instead. The frontmatter feeds the header: its `description` is the line under the title, its `tags` a row of chips beneath that,
 and its `id` the short id in the header's meta (the full value in a tooltip); every other key is a small table at the top of the body. The body's own `# Title` is dropped when it is the page's title
 (only a leading one: after prose or another heading it is a section), and any other body top-level heading is drawn
 as a level-2 heading, so the page has one `h1`.

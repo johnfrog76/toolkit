@@ -438,7 +438,8 @@ export function PRCommentsDetail({
       {/* ── Header ── */}
       <DetailHeader
         title={detail.title || detail.file}
-        meta={
+        // The round's badges first, then the shared File line, then the rest.
+        metaLead={
           <>
             <Badge appearance="filled" color={openCount > 0 ? "danger" : "success"} size="medium">
               {openCount} open
@@ -446,6 +447,10 @@ export function PRCommentsDetail({
             <Badge appearance="outline" color="informative" size="medium">
               {detail.total_count} total
             </Badge>
+          </>
+        }
+        meta={
+          <>
             <Caption1>PR {detail.pr_id}</Caption1>
             {detail.round_num > 1 && <Caption1>Round {detail.round_num}</Caption1>}
           </>
