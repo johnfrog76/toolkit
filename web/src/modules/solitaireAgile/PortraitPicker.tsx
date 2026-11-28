@@ -1,11 +1,4 @@
-import {
-  Label,
-  Tooltip,
-  makeStyles,
-  mergeClasses,
-  tokens,
-  useId,
-} from "@fluentui/react-components";
+import { Tooltip, makeStyles, mergeClasses, tokens, useId } from "@fluentui/react-components";
 import { LockClosedFilled } from "@fluentui/react-icons";
 import { RefinedPortrait } from "../../shared/refinedFaces";
 import type { FaceId } from "../../shared/refinedFaces";
@@ -28,10 +21,13 @@ const TILE = "64px";
 const useStyles = makeStyles({
   group: { display: "flex", flexDirection: "column", rowGap: tokens.spacingVerticalXS },
   // One gap, between rows and between columns alike.
+  // 0.5rem of room on the left, so the 2px outline 2px off a tile (4px in all)
+  // is not clipped at the form's left edge; the other edges keep the form's lines.
   grid: {
     display: "grid",
     gridTemplateColumns: `repeat(auto-fill, ${TILE})`,
     gap: tokens.spacingHorizontalS,
+    paddingLeft: "0.5rem",
   },
   choice: {
     position: "relative",
@@ -137,14 +133,13 @@ export function PortraitPicker({
   disabled?: boolean;
 }) {
   const styles = useStyles();
-  const labelId = useId("org-portrait-label");
   const name = useId("org-portrait");
   return (
     <div className={styles.group}>
-      <Label id={labelId}>Portrait</Label>
       <div
         role="radiogroup"
-        aria-labelledby={labelId}
+        // The group's name is implied on screen; a screen reader still hears it.
+        aria-label="Portrait"
         className={styles.grid}
         data-testid="org-seat-portrait"
         data-seat={address}

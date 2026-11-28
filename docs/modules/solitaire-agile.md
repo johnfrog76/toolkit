@@ -549,8 +549,9 @@ position's title already differs from its role's (`promptTitle`). The title is s
 the position's. Where a position has several seats, the open field says that its role name and title change for
 all of them. The owner's seat asks for the **name**. A seat that takes a portrait -- the one rule is `consts.json`
 `org.portraitSeats` ([A seat's portrait](../hub/org.md#a-seats-portrait)), today the owner's seat alone -- also
-asks for its **portrait**: one radio group named `Portrait`, drawn as a grid of uniform picture tiles with one gap
-between rows and columns (`PortraitPicker.tsx`, one component that takes the seat it edits -- its address, its
+asks for its **portrait**: one radio group named `Portrait` for a screen reader, with no visible label (the grid speaks
+for itself), drawn as a grid of uniform picture tiles with one gap between rows and columns and 0.5rem of room on its
+left, so a tile's outline is not clipped at the form's left edge (`PortraitPicker.tsx`, one component that takes the seat it edits -- its address, its
 portrait, its own default face -- and nothing that is the owner's). A tile carries no caption: its name is in a Fluent
 `Tooltip`, shown on hover and on keyboard focus, and is the radio's accessible name. **Default** comes first, drawn as
 the face the seat draws with no portrait; then the cast's people, `org.portraits` in its order; then, last, the
