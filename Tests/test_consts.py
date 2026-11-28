@@ -182,6 +182,7 @@ EXPECTED = {
     ("rituals", "triageRoute"): "/api/ritual/triage",
     ("rituals", "milestonesRoute"): "/api/ritual/milestones",
     ("rituals", "orgRoute"): "/api/ritual/org",
+    ("rituals", "orgPresetsRoute"): "/api/ritual/org/presets",
     ("rituals", "assignMe"): "me",
     ("rituals", "ceremoniesFile"): "Config/ceremonies.json",
     ("rituals", "vocabularyFile"): "Config/standup-vocabulary.json",
@@ -443,6 +444,26 @@ EXPECTED = {
     ("org", "file"): "org.json",
     # The role prompts' folder inside an agentic folder: read through org_roles_folder().
     ("org", "rolesFolder"): "org",
+    # Where the package keeps the org presets: config.ORG_PRESETS_DIR is read through org_presets_folder().
+    ("org", "presetsFolder"): "samples/org-presets",
+    # The Org tab's "Use this org" steps and Staff -Preset's VP defaults: the web asks, the CLI fills.
+    ("org", "steps"): {
+        "owner": "You",
+        "vpEngineering": "opus",
+        "vpProduct": "fable",
+        "families": ["opus", "fable", "sonnet"],
+        "recommended": ["opus", "fable"],
+    },
+    # The role files asked about by name, and every other role's default family:
+    # Staff fills with them, the web's seat dialog too.
+    ("org", "roles"): {
+        "vpEngineering": "vp-of-engineering.prompt.md",
+        "vpProduct": "vp-of-product.prompt.md",
+        "teamLead": "team-lead.prompt.md",
+    },
+    ("org", "roleDefaults"): {"team-lead.prompt.md": "opus", "intern.prompt.md": "haiku", "butler.prompt.md": "haiku"},
+    # Staff -Seat's -IfMatch refusal, which the seat dialog finds in the verb's answer.
+    ("org", "changedSince"): "changed since you read it",
     # The model map a card's Agent id is looked up in: the agent reads it through models_file().
     ("models", "file"): "Config/models.json",
     # The order a card's agent is worked out in: the agent reads it through model_agent_sources().
@@ -514,7 +535,7 @@ class TheFileParses(unittest.TestCase):
 # The product's version, typed once in consts.json. The module manifest and the
 # web package carry their own literal, so each is held to it here by name.
 # MUST match Tests/Test-Consts.ps1's and web/src/shell/consts.test.ts's.
-EXPECTED_VERSION = "1.7.0"
+EXPECTED_VERSION = "1.9.0"
 
 
 class OneVersion(unittest.TestCase):
@@ -617,6 +638,7 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.rituals_triage_route(), EXPECTED[("rituals", "triageRoute")])
         self.assertEqual(C.rituals_milestones_route(), EXPECTED[("rituals", "milestonesRoute")])
         self.assertEqual(C.rituals_org_route(), EXPECTED[("rituals", "orgRoute")])
+        self.assertEqual(C.rituals_org_presets_route(), EXPECTED[("rituals", "orgPresetsRoute")])
         self.assertEqual(C.rituals_ceremonies_file(), EXPECTED[("rituals", "ceremoniesFile")])
         self.assertEqual(C.rituals_vocabulary_file(), EXPECTED[("rituals", "vocabularyFile")])
         self.assertEqual(C.rituals_worker_label_prefix(), EXPECTED[("rituals", "workerLabelPrefix")])
@@ -656,6 +678,10 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.usage_readings_folder(), EXPECTED[("usage", "readingsFolder")])
         self.assertEqual(C.org_file(), EXPECTED[("org", "file")])
         self.assertEqual(C.org_roles_folder(), EXPECTED[("org", "rolesFolder")])
+        self.assertEqual(C.org_presets_folder(), EXPECTED[("org", "presetsFolder")])
+        self.assertEqual(C.consts()["org"]["steps"], EXPECTED[("org", "steps")])
+        for key in ("roles", "roleDefaults", "changedSince"):
+            self.assertEqual(C.consts()["org"][key], EXPECTED[("org", key)])
         self.assertEqual(C.models_file(), EXPECTED[("models", "file")])
         self.assertEqual(C.model_agent_sources(), tuple(EXPECTED[("models", "agentSources")]))
         self.assertEqual(C.model_not_models(), tuple(EXPECTED[("models", "notModels")]))

@@ -234,6 +234,7 @@ $expected = [ordered]@{
     'rituals.triageRoute'       = '/api/ritual/triage'
     'rituals.milestonesRoute'   = '/api/ritual/milestones'
     'rituals.orgRoute'          = '/api/ritual/org'
+    'rituals.orgPresetsRoute'   = '/api/ritual/org/presets'
     'rituals.assignMe'          = 'me'
     'rituals.ceremoniesFile'    = 'Config/ceremonies.json'
     'rituals.vocabularyFile'    = 'Config/standup-vocabulary.json'
@@ -305,6 +306,14 @@ $expected = [ordered]@{
     'org.file'                  = 'org.json'
     # The role prompts' folder inside an agentic folder: Read-OrgChart.ps1 reads (Get-P20Consts).org.rolesFolder.
     'org.rolesFolder'           = 'org'
+    # Where the package keeps the org presets: Set-Staff.ps1 reads (Get-P20Consts).org.presetsFolder.
+    'org.presetsFolder'         = 'samples/org-presets'
+    # The Org tab's "Use this org" steps and Staff -Preset's VP defaults: Set-Staff.ps1 reads (Get-P20Consts).org.steps.
+    'org.steps'                 = 'owner=You,vpEngineering=opus,vpProduct=fable,families=opus fable sonnet,recommended=opus fable'
+    # The role files asked about by name, every other role's default family, and -IfMatch's refusal: Set-Staff.ps1 reads (Get-P20Consts).org.roles, .roleDefaults and .changedSince.
+    'org.roles'                 = 'vpEngineering=vp-of-engineering.prompt.md,vpProduct=vp-of-product.prompt.md,teamLead=team-lead.prompt.md'
+    'org.changedSince'          = 'changed since you read it'
+    'org.roleDefaults'          = 'team-lead.prompt.md=opus,intern.prompt.md=haiku,butler.prompt.md=haiku'
     # The model map a card's Agent id is looked up in: Get-P20ModelInfo reads (Get-P20Consts).models.file.
     'models.file'               = 'Config/models.json'
     # The order a card's agent is worked out in: Resolve-P20CardAgent reads (Get-P20Consts).models.agentSources.
@@ -402,7 +411,7 @@ Write-Host "-- One version, and the two files that carry a copy ---" -Foreground
 # read another file), so each is held to the contract by name: a partial bump
 # fails here, naming the file that was left behind.
 # MUST match Tests/test_consts.py's and web/src/shell/consts.test.ts's.
-$expectedVersion = '1.7.0'
+$expectedVersion = '1.9.0'
 Assert-Equal 'version' $expectedVersion ([string]$c.version)
 Assert-True 'the version is three dotted numbers' ([string]$c.version -match '^\d+\.\d+\.\d+$') "got '$($c.version)'"
 

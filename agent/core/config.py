@@ -43,6 +43,7 @@ from .consts import (
     gh_read_limit_all_issues,
     gh_read_limit_labels,
     gh_read_limit_open_issues,
+    org_presets_folder,
     renamed_spaces,
     space_scoped_features,
 )
@@ -51,6 +52,9 @@ from .consts import (
 CORE_DIR = Path(__file__).resolve().parent
 AGENT_DIR = CORE_DIR.parent
 REPO_ROOT = AGENT_DIR.parent
+# The org presets the toolkit ships (docs/hub/org.md, "Org presets"): starting
+# trees read from the package, never copied into a hub.
+ORG_PRESETS_DIR = REPO_ROOT / org_presets_folder()
 
 DEFAULT_CONFIG_PATH = REPO_ROOT / "config.default.json"
 LOCAL_CONFIG_PATH = REPO_ROOT / "config.local.json"
