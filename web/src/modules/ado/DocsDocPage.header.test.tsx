@@ -73,7 +73,7 @@ describe("the docs page header", () => {
     expect(await fileLineValue()).toBe("/clones/repo/docs/CONFIGURATION.md");
     fireEvent.click(button);
     expect(copyText).toHaveBeenCalledWith("/clones/repo/docs/CONFIGURATION.md");
-    expect(await screen.findByText("Copied!")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Copied!" })).toBe(button);
   });
 
   it("with no address at all: no File line, and the repo-relative path instead", () => {

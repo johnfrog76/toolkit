@@ -77,7 +77,7 @@ describe("the design note page header", () => {
     expect(await fileLineValue()).toBe("/hub/design/board-ideas.md");
     fireEvent.click(button);
     expect(copyText).toHaveBeenCalledWith("/hub/design/board-ideas.md");
-    expect(await screen.findByText("Copied!")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Copied!" })).toBe(button);
   });
 
   it("with no path from the agent: no File line, and the hub-relative path instead", () => {

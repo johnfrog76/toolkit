@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Caption1, Tooltip, makeStyles, tokens } from "@fluentui/react-components";
+import { Button, Tooltip, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { CheckmarkRegular, CopyRegular } from "@fluentui/react-icons";
 import { FILE_LINE } from "../shell/fileLine";
 import { copyText } from "./copyText";
@@ -18,9 +18,17 @@ import { copyText } from "./copyText";
  * record that is not a hub file: an issue, a document read from the tracker).
  * The path is the AGENT's machine's, normally this one; an older agent sends
  * none and the line is simply absent.
+ *
+ * The "Copied!" moment takes no width of its own: it replaces the label IN the
+ * button, both words laid in one grid cell so the button is as wide as the
+ * longer of them, and the check replaces the copy icon. Nothing beside the line
+ * moves -- it sits inline in a header's meta row on some pages (DetailHeader's
+ * `metaLead`). A screen reader hears the copy from a live region that is always
+ * there and takes no space.
  */
 const useStyles = makeStyles({
   root: {
+    position: "relative",
     display: "inline-flex",
     alignItems: "center",
     gap: tokens.spacingHorizontalXS,
@@ -36,6 +44,23 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground3,
   },
   copied: { color: tokens.colorPaletteGreenForeground1 },
+  // The label and "Copied!" share one cell; the one not showing keeps its width.
+  stack: { display: "inline-grid" },
+  // Each word hugs the icon after it, so "Copied!" sits beside the check, not
+  // across the button from it.
+  word: { gridArea: "1 / 1", justifySelf: "end" },
+  hidden: { visibility: "hidden" },
+  said: {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    margin: "-1px",
+    padding: 0,
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+    whiteSpace: "nowrap",
+    border: 0,
+  },
 });
 
 const isLink = (address: string) => /^https?:\/\//i.test(address);
@@ -46,7 +71,8 @@ export function FilePath({ path }: { path?: string }) {
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   if (!path) return null;
-  const label = isLink(path) ? FILE_LINE.copyLink : FILE_LINE.copyPath;
+  const link = isLink(path);
+  const label = link ? FILE_LINE.copyLink : FILE_LINE.copyPath;
   const copy = async () => {
     await copyText(path);
     setCopied(true);
@@ -64,14 +90,17 @@ export function FilePath({ path }: { path?: string }) {
           iconPosition="after"
           onClick={copy}
         >
-          {label}
+          <span className={styles.stack}>
+            <span className={mergeClasses(styles.word, copied && styles.hidden)}>{label}</span>
+            <span className={mergeClasses(styles.word, !copied && styles.hidden)}>
+              {FILE_LINE.copied}
+            </span>
+          </span>
         </Button>
       </Tooltip>
-      {copied ? (
-        <Caption1 className={styles.copied} aria-live="polite">
-          {FILE_LINE.copied}
-        </Caption1>
-      ) : null}
+      <span className={styles.said} role="status" aria-live="polite">
+        {copied ? (link ? FILE_LINE.copiedLinkSaid : FILE_LINE.copiedPathSaid) : ""}
+      </span>
     </span>
   );
 }

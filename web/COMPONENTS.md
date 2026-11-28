@@ -127,8 +127,11 @@ Props:
 "kind, then the copy control, then the rest" passes the kind as `metaLead` (a badge, or what stands for one) and the
 rest as `meta`: the line is drawn in the meta row between them, and nowhere else. It is the same `FilePath` either way,
 so a change to the control reaches every page; a page never draws a `FilePath` of its own beside the header. The design
-note page, the docs viewer and a PR's review round use `metaLead`; where they have a File line it takes the place of the
-relative path they used to show, and where they have none the relative path is drawn as meta instead.
+note page, a repo's design document, the docs viewer and a PR's review round use `metaLead`; where they have a File line
+it takes the place of the relative path they used to show, and where they have none the relative path is drawn as meta
+instead. The copied moment takes no width: "Copied!" replaces the label inside the button, which is always as wide as
+the longer of the two, and a live region no wider than nothing says the copy to a screen reader -- so a row the control
+sits in never moves when it is clicked.
 
 **Used by:** every record page under `src/modules/`. **Pattern:** `FilePath` for the line (a fixed label with the copy icon and the address in its tooltip), `BackButton`
 and `RefreshButton` for the controls. **Test:** `DetailHeader.test.tsx`.

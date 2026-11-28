@@ -166,18 +166,6 @@ class TheDetailNamesItsFile(_PrCommentsCase):
         body = self.client.get(f"/api/pr-comments/{CARD_NAME}").json()
         self.assertEqual(body["file_path"], str(archived.resolve()))
 
-    def test_a_card_that_leads_out_of_the_hub_is_not_opened_so_names_no_path(self):
-        outside = Path(self._tmp.name) / "outside.prompt.md"
-        card = self.hub / "test" / "current" / CARD_NAME
-        card.rename(outside)
-        try:
-            card.symlink_to(outside)
-        except (OSError, NotImplementedError) as e:
-            self.skipTest(f"this host cannot create a symbolic link ({type(e).__name__})")
-        r = self.client.get(f"/api/pr-comments/{CARD_NAME}")
-        self.assertEqual(r.status_code, 404, r.text)
-        self.assertNotIn(str(outside), r.text)
-
     def test_a_link_to_a_card_inside_the_hub_names_where_it_resolves(self):
         target = self.hub / "kept" / CARD_NAME
         target.parent.mkdir()
@@ -248,7 +236,10 @@ class DetailByListing(_PrCommentsCase):
     def test_a_link_to_a_card_outside_the_hub_is_neither_listed_nor_opened(self):
         self._link("65-out.prompt.md", self.base / "outside.prompt.md")
         self.assertNotIn("65-out.prompt.md", self.listed())
-        self.assertEqual(self.client.get("/api/pr-comments/65-out.prompt.md").status_code, 404)
+        r = self.client.get("/api/pr-comments/65-out.prompt.md")
+        self.assertEqual(r.status_code, 404)
+        # Nor is the path it leads to named in the answer.
+        self.assertNotIn(str(self.base / "outside.prompt.md"), r.text)
 
 
 class SuggestTests(_PrCommentsCase):

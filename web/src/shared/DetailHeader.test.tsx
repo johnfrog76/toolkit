@@ -165,7 +165,7 @@ describe("DetailHeader", () => {
   it("File line, case one: an absolute path, the label in view and the path in the tooltip", async () => {
     draw({ title: "T", path: "/hub/org/card.md", url: "https://example.test/c" });
     const button = screen.getByRole("button", { name: "Copy the file path" });
-    expect(button.textContent).toBe("Copy the file path");
+    expect(button.textContent).not.toContain("/hub/org/card.md");
     fireEvent.focus(button);
     expect(await screen.findByRole("tooltip")).toHaveProperty("textContent", "/hub/org/card.md");
     fireEvent.click(button);

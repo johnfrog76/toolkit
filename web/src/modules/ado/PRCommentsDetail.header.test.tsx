@@ -76,7 +76,7 @@ describe("the PR comments page header", () => {
     expect(await fileLineValue()).toBe("/hub/test/current/Task1-card.prompt.md");
     fireEvent.click(button);
     expect(copyText).toHaveBeenCalledWith("/hub/test/current/Task1-card.prompt.md");
-    expect(await screen.findByText("Copied!")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Copied!" })).toBe(button);
     // One query, the detail itself: the path rides in it.
     expect(new Set(detailQuery.mock.calls.map((c) => JSON.stringify(c[0]))).size).toBe(1);
   });

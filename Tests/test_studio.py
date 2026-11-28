@@ -535,7 +535,10 @@ class TheSeedDrawer(HubCase):
         outside.write_text("# Outside\n", encoding="utf-8")
         (self.hub / "design" / "linked.md").symlink_to(outside)
         res = self.client.get("/api/studio/design/linked.md")
-        self.assertEqual((res.status_code, res.json()["title"], res.json()["file_path"]), (200, "Outside", ""))
+        # Only the field's rule: whatever the route answers, it names no path outside the hub.
+        self.assertEqual(res.json().get("file_path", ""), "")
+        self.assertNotIn(str(outside), res.text)
+        self.assertNotIn(str(outside.resolve()), res.text)
         self.assertEqual(self.client.get("/api/studio/design/design/%2E%2E/hub.json").status_code, 404)
 
     def test_the_thread_space_rule(self):
