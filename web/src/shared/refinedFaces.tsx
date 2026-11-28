@@ -16,9 +16,10 @@ import type { ReactNode } from "react";
 // The first three (minimalist, pm, dev-hero) are drawn as the landing page
 // first drew them. The next seven are ported from the cast-skin mock's direction A
 // as its generator writes them, colour for colour. The last three (robot, alien,
-// kubernetes-wizard) are the owner's to choose as a portrait on the org chart
-// (consts.json org.portraits): the same light, shade and shadow, with a head or
-// eyes of their own where a person's would not do.
+// kubernetes-wizard) are candidates a seat may choose as its portrait on the org
+// chart while consts.json org.portraitCandidates lists them -- their art stays
+// here either way: the same light, shade and shadow, with a head or eyes of
+// their own where a person's would not do.
 
 /** Every face the refined cast has. */
 export const FACE_IDS = [
