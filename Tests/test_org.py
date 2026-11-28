@@ -11,7 +11,8 @@ order aside. A failure's ``kind`` is the contract; its sentence is the CLI's.
 Beyond the table: the route's gate (off is 404, not 403), what a failed read
 answers, the fields only the route adds for the web (``promptTitle`` and
 ``promptRef`` on each position, through the Studio's one prompt record, and
-``modelName`` on each seat, through the model map), that nothing in the hub is
+``modelName`` on each seat, through the model map, and ``etag``, the SHA-256 of
+the file's bytes, which ``Staff -Seat -IfMatch`` checks), that nothing in the hub is
 written, and the schema (Config/org.schema.json) validating the sample hub's file
 and the presets with ``jsonschema``.
 
@@ -20,6 +21,7 @@ No network: the route reads one file and calls nothing.
 Run:  python3 -m pytest Tests/test_org.py
 """
 
+import hashlib
 import json
 import os
 import sys
@@ -39,7 +41,7 @@ try:
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from agent.core import config
+    from agent.core import config, models
     from agent.core import consts as C
     from agent.solitaire import api as solitaire_api
     from agent.solitaire import org
@@ -237,16 +239,34 @@ class TheSharedTable(OrgBase):
                     }
                     for where, name in want.get("modelNames", {}).items():
                         self.assertEqual(names.get(where, "no such seat"), name, where)
+                    # The etag is the file's bytes as read, hashed -- route-only, so stripped below.
+                    etag = body.pop("etag")
+                    self.assertEqual(body.pop("families"), list(models.read_model_current()))
+                    # Each family's current model by the map's name, looked up: what the dialog's choices say.
+                    self.assertEqual(
+                        body.pop("familyNames"),
+                        {f: models.model_info(mid)["name"] for f, mid in models.read_model_current().items()},
+                    )
+                    self.assertEqual(etag, hashlib.sha256((hub / C.org_file()).read_bytes()).hexdigest())
+                    # The file's trees, listed: the tree shown among them, exactly one in use.
+                    trees = body.pop("trees")
+                    self.assertIn(body["tree"]["id"], [t["id"] for t in trees])
+                    self.assertEqual([t["id"] for t in trees if t["active"]], [want["activeTree"]])
                     for position in body["tree"]["positions"]:
                         # the fields only the route adds; the table's response is the shared part
-                        added = {"promptTitle", "promptRef", "defaultModelName"}
+                        added = {"promptTitle", "promptRef", "defaultModelName", "defaultModelFamily"}
                         self.assertEqual(set(position) & added, added, position)
                         self.assertEqual(
                             position["defaultModelName"], org.model_name(position["defaultModel"]), position
                         )
-                        del position["promptTitle"], position["promptRef"], position["defaultModelName"]
+                        self.assertEqual(
+                            position["defaultModelFamily"], org.model_family(position["defaultModel"]), position
+                        )
+                        for key in added:
+                            del position[key]
                         for seat in position["seats"]:
                             self.assertIn("modelName", seat, seat)
+                            self.assertEqual(seat.pop("modelFamily"), org.model_family(seat["model"]), seat)
                             del seat["modelName"]
                     chart = json.loads((FIXTURES / want["chart"]).read_text(encoding="utf-8"))
                     self.assertTrue(same_json(body, chart), json.dumps(body, indent=1))
@@ -258,6 +278,31 @@ class TheSharedTable(OrgBase):
                         self.assertEqual(detail["message"], want["message"])
                     else:
                         self.assertTrue(detail["message"].startswith(want["messageStartsWith"]), detail["message"])
+
+
+class TheStateTable(unittest.TestCase):
+    """An org's state, derived from Tests/fixtures/org/state.json -- the table
+    tkTestToolkit -OrgChart asserts for the CLI's reader too."""
+
+    def test_every_case(self):
+        table = json.loads((FIXTURES / "state.json").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(table["cases"]), 5)
+        for case in table["cases"]:
+            with self.subTest(case=case["name"]):
+                got = org.read_org_chart(json.dumps(case["org"]), lambda _n: True)
+                self.assertEqual(got.status, "ok", got.message)
+                self.assertEqual({t["id"]: t["state"] for t in got.trees}, case["expect"]["states"])
+                # active stays the one pointer: true on the active tree alone.
+                self.assertEqual(
+                    [t["id"] for t in got.trees if t["active"]],
+                    [i for i, st in case["expect"]["states"].items() if st == "active"],
+                )
+
+    def test_activated_at_is_a_key_the_tool_reads(self):
+        doc = {"trees": [{"id": "t", "activatedAt": "2026-11-26", "positions": [{"id": "r"}]}]}
+        got = org.read_org_chart(json.dumps(doc), lambda _n: True)
+        self.assertEqual(got.warnings, [])
+        self.assertEqual(got.trees[0]["activatedAt"], "2026-11-26")
 
 
 class TheReaderAlone(unittest.TestCase):
@@ -382,6 +427,55 @@ class TheRoute(OrgBase):
         lead = self.positions(self.client.get(ROUTE))["lead"]
         self.assertEqual((lead["promptTitle"], lead["promptRef"]), ("From roles", "yours/lead"))
 
+    def test_the_route_lists_every_tree_of_the_file_in_its_order(self):
+        doc = json.loads((FIXTURES / "docs" / "valid.json").read_text(encoding="utf-8"))
+        self.put(doc, {n: "" for n in TABLE["prompts"]})
+        for query in ("", "?tree=branch"):
+            with self.subTest(query=query):
+                body = self.client.get(ROUTE + query).json()
+                self.assertEqual(
+                    body["trees"],
+                    [
+                        {
+                            "id": "main",
+                            "title": "Laptop and mini",
+                            "size": None,
+                            "preset": None,
+                            "active": True,
+                            "state": "active",
+                            "activatedAt": None,
+                        },
+                        {
+                            "id": "branch",
+                            "title": "One machine",
+                            "size": None,
+                            "preset": None,
+                            "active": False,
+                            "state": "draft",
+                            "activatedAt": None,
+                        },
+                    ],
+                )
+
+    def test_a_tree_from_a_preset_lists_its_size_and_preset(self):
+        doc = json.loads((FIXTURES / "docs" / "shape.json").read_text(encoding="utf-8"))
+        self.put(doc, {n: "" for n in TABLE["prompts"]})
+        trees = self.client.get(ROUTE).json()["trees"]
+        self.assertEqual(
+            trees,
+            [
+                {
+                    "id": "branch-office",
+                    "title": "The Branch Office",
+                    "size": "M",
+                    "preset": "branch-office",
+                    "active": True,
+                    "state": "active",
+                    "activatedAt": None,
+                }
+            ],
+        )
+
     def test_tree_asks_for_another_tree_and_active_tree_still_says_which_is_in_use(self):
         doc = {
             "activeTree": "a",
@@ -396,6 +490,23 @@ class TheRoute(OrgBase):
         self.assertEqual(self.client.get(ROUTE).json()["tree"]["id"], "a")
         # the CLI trims -Tree, so the agent does
         self.assertEqual(self.client.get(ROUTE + "?tree=%20b%20").json()["tree"]["id"], "b")
+
+    def test_the_etag_is_the_files_bytes_for_every_tree_and_moves_with_them(self):
+        # One file, one hash: a draft read by ?tree= carries the same etag as the
+        # tree in use, and any change to the bytes -- a line ending, a space -- is a new one.
+        doc = {
+            "activeTree": "a",
+            "trees": [{"id": "a", "positions": [{"id": "x"}]}, {"id": "b", "positions": [{"id": "y"}]}],
+        }
+        self.put(doc)
+        path = self.hub / C.org_file()
+        want = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.assertEqual(self.client.get(ROUTE).json()["etag"], want)
+        self.assertEqual(self.client.get(ROUTE + "?tree=b").json()["etag"], want)
+        path.write_bytes(path.read_bytes() + b"\n")
+        moved = self.client.get(ROUTE).json()["etag"]
+        self.assertNotEqual(moved, want)
+        self.assertEqual(moved, hashlib.sha256(path.read_bytes()).hexdigest())
 
     def test_an_unknown_tree_is_422_naming_it_and_the_trees(self):
         self.put(self.doc())
@@ -796,6 +907,7 @@ class TheSchema(unittest.TestCase):
             ({"trees": [tree, {**tree, "id": "u"}]}, "file", "'activeTree' is a required property"),
             ({**tree, "size": "XL"}, "tree", "'XL' is not one of"),
             ({**tree, "teamSize": 4}, "tree", "4 is not one of"),
+            ({**tree, "activatedAt": "26 November"}, "tree", "does not match"),
             ({**tree, "positions": [{"title": "x"}]}, "tree", "'id' is a required property"),
             ({**tree, "positions": [{"id": "p", "recommend": "opus"}]}, "tree", "is not of type 'array'"),
             ({**tree, "positions": [{"id": "p", "seats": [{"model": "m"}]}]}, "tree", "'id' is a required property"),
@@ -857,3 +969,72 @@ class TheModelName(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class TheModelFamily(unittest.TestCase):
+    """A seat's ``modelFamily``, for the seat dialog's picker: the model map's
+    family, looked up and never parsed -- the word in an id is not read."""
+
+    def test_an_id_with_a_row_is_its_family(self):
+        self.assertEqual(org.model_family("claude-opus-5-5"), "opus")
+        self.assertEqual(org.model_family("claude-haiku-4-5"), "haiku")
+
+    def test_a_family_is_itself(self):
+        for family in ("opus", "fable", "sonnet", "haiku"):
+            with self.subTest(family):
+                self.assertEqual(org.model_family(family), family)
+
+    def test_anything_else_has_none(self):
+        for text in ("claude-opus-9", "sonnet for crew cards", "", None):
+            with self.subTest(text):
+                self.assertIsNone(org.model_family(text))
+
+
+class TheEtag(unittest.TestCase):
+    """The etag rows both halves assert (Tests/fixtures/org/etag.json): the route's
+    etag is the SHA-256 of the file's raw bytes -- a BOM, CRLF and the trailing
+    newline all count -- the hash ``tkTestToolkit -OrgChart`` holds Staff -Seat
+    -IfMatch to."""
+
+    TABLE = json.loads((FIXTURES / "etag.json").read_text(encoding="utf-8"))
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.hub = Path(self._tmp.name) / "hub"
+        self.hub.mkdir()
+        (self.hub / "agentic").mkdir()
+        self._env = mock.patch.dict(os.environ, {"PROMPTS_ROOT": str(self.hub)})
+        self._env.start()
+
+    def tearDown(self):
+        self._env.stop()
+        self._tmp.cleanup()
+
+    def bytes_of(self, row: dict) -> bytes:
+        text = self.TABLE["text"].replace("\r\n", "\n") + ("\n" if row["trailingNewline"] else "")
+        if row["lineEnding"] == "crlf":
+            text = text.replace("\n", "\r\n")
+        return (b"\xef\xbb\xbf" if row["bom"] else b"") + text.encode("utf-8")
+
+    def test_every_row(self):
+        for row in self.TABLE["rows"]:
+            with self.subTest(row["name"]):
+                raw = self.bytes_of(row)
+                self.assertEqual(hashlib.sha256(raw).hexdigest(), row["sha256"])
+                (self.hub / C.org_file()).write_bytes(raw)
+                got = org.find_org_chart()
+                self.assertEqual(got.status, "ok", got.message)
+                self.assertEqual(got.etag, row["sha256"])
+
+
+class TheFamilyNames(unittest.TestCase):
+    """The route's ``familyNames``: each family of the map's ``current`` block by
+    the name of the model it resolves to today -- the seat dialog's labels."""
+
+    def test_each_current_family_by_its_models_name(self):
+        names = org.family_names()
+        self.assertEqual(list(names), list(models.read_model_current()))
+        self.assertEqual(names["opus"], models.model_info(models.current_model("opus"))["name"])
+        for family, name in names.items():
+            with self.subTest(family):
+                self.assertEqual(name, models.model_info(models.read_model_current()[family])["name"])
