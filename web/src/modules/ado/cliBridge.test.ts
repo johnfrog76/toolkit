@@ -1009,7 +1009,7 @@ describe("buildStaffSeatParams: the seat dialog's Save", () => {
         position: "owner",
         seat: "owner",
         person: "Sam",
-        portrait: "fat-cat",
+        portrait: "alien",
         ifMatch: "b".repeat(64),
       }),
     ).toEqual([
@@ -1020,7 +1020,7 @@ describe("buildStaffSeatParams: the seat dialog's Save", () => {
       "-Person",
       "Sam",
       "-Portrait",
-      "fat-cat",
+      "alien",
       "-IfMatch",
       "b".repeat(64),
     ]);

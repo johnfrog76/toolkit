@@ -12,12 +12,11 @@
     { "value": "qa", "valid": true },
     { "value": "robot", "valid": true },
     { "value": "alien", "valid": true },
-    { "value": "fat-cat", "valid": true },
     { "value": "kubernetes-wizard", "valid": true },
     { "value": " robot ", "valid": true, "why": "a value is trimmed, as every other text field is" },
     { "value": "Robot", "valid": false, "why": "ids are matched exactly, case included" },
     { "value": "owner", "valid": false, "why": "the owner's own face is the owner seat's default, which is no key at all" },
-    { "value": "fat_cat", "valid": false },
+    { "value": "kubernetes_wizard", "valid": false },
     { "value": "kubernetes", "valid": false },
     { "value": "wizard", "valid": false },
     { "value": "robot alien", "valid": false },
@@ -49,7 +48,7 @@
     { "kind": "team lead, empty", "seat": "team-lead.beta", "value": "", "takes": false, "outcome": "removed" },
     { "kind": "VP of product, a stray portrait taken away", "seat": "vp-product.vp-product", "present": "alien", "value": "", "takes": false, "outcome": "removed" },
     { "kind": "PM, a stray portrait kept by another switch", "seat": "pm.pm", "present": "robot", "value": "", "takes": false, "outcome": "removed" },
-    { "kind": "builder", "seat": "builder.b1", "value": "fat-cat", "takes": false, "outcome": "refused-seat" },
+    { "kind": "builder", "seat": "builder.b1", "value": "alien", "takes": false, "outcome": "refused-seat" },
     { "kind": "pool", "seat": "crew", "value": "robot", "takes": false, "outcome": "refused-pool" }
   ],
   "rules": [

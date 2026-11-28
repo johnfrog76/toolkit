@@ -116,7 +116,6 @@ export const PORTRAIT_NAMES: Readonly<Record<string, string>> = {
   qa: "QA alchemist",
   robot: "Robot",
   alien: "Alien",
-  "fat-cat": "Fat cat",
   "kubernetes-wizard": "Kubernetes wizard",
 };
 

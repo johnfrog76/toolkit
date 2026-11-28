@@ -552,7 +552,7 @@ all of them. The owner's seat asks for the **name**. A seat that takes a portrai
 asks for its **portrait**: one radio group named `Portrait`, drawn as a grid of small portraits each with its name
 under it (`PortraitPicker.tsx`, one component that takes the seat it edits -- its address, its portrait, its own
 default face -- and nothing that is the owner's). **Default** comes first, drawn as the face the seat draws with
-no portrait; then the ids of `org.portraits` in their order: the cast's people and Robot, Alien, Fat cat and
+no portrait; then the ids of `org.portraits` in their order: the cast's people and Robot, Alien and
 Kubernetes wizard. The radios are the browser's own, hidden behind their tiles, so the arrow keys move the choice
 and Tab enters and leaves the group as one stop; the chosen tile carries the brand outline, the focused one the
 focus ring. Choosing another sends `-Portrait <id>`, and Default `-Portrait ''`, in the same one Save. The chosen

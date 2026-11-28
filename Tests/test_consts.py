@@ -477,7 +477,6 @@ EXPECTED = {
         "qa",
         "robot",
         "alien",
-        "fat-cat",
         "kubernetes-wizard",
     ],
     # The one rule naming the seats that take a portrait: the root's seat today.

@@ -315,7 +315,7 @@ $expected = [ordered]@{
     'org.changedSince'          = 'changed since you read it'
     'org.roleDefaults'          = 'team-lead.prompt.md=opus,intern.prompt.md=haiku,butler.prompt.md=haiku'
     # The portrait ids a seat may carry: Set-Staff.ps1 and Read-OrgChart.ps1 read (Get-P20Consts).org.portraits.
-    'org.portraits'             = 'minimalist,pm,dev-hero,designer,ultrawide,ops-dev,new-hire,vibemancer,qa,robot,alien,fat-cat,kubernetes-wizard'
+    'org.portraits'             = 'minimalist,pm,dev-hero,designer,ultrawide,ops-dev,new-hire,vibemancer,qa,robot,alien,kubernetes-wizard'
     # The one rule naming the seats that take a portrait (root, or a key of org.roles): Set-Staff.ps1 and Read-OrgChart.ps1 read it.
     'org.portraitSeats'         = 'root'
     # The model map a card's Agent id is looked up in: Get-P20ModelInfo reads (Get-P20Consts).models.file.

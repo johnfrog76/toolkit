@@ -254,8 +254,8 @@ seat is told by its position's role and its place in the tree, never by its id: 
 named positions takes a portrait at its root, and at a VP's office only where that office names the VP's role file.
 
 The portrait is an id of `consts.json` `org.portraits`: the cast's people -- `minimalist`, `pm`, `dev-hero`,
-`designer`, `ultrawide`, `ops-dev`, `new-hire`, `vibemancer`, `qa` -- and four characters of their own,
-`robot`, `alien`, `fat-cat` and `kubernetes-wizard`. Ids are matched exactly, case included, after a trim. **No
+`designer`, `ultrawide`, `ops-dev`, `new-hire`, `vibemancer`, `qa` -- and three characters of their own,
+`robot`, `alien` and `kubernetes-wizard`. Ids are matched exactly, case included, after a trim. **No
 key is the default**, which is the face the seat always drew (the owner's own, for the owner): there is no id for
 it, so `owner` is not one. Two seats may carry the same portrait. The seat's name and its position's title do not
 change with it.

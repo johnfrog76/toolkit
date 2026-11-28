@@ -1405,17 +1405,17 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
 
   it("a chosen portrait draws on the owner's card, starts the dialog on it, and Default sends it away", async () => {
     const data = orgResponse("valid");
-    data.tree.positions[0].seats[0].portrait = "fat-cat";
+    data.tree.positions[0].seats[0].portrait = "alien";
     response = { isLoading: false, data };
     draw();
     const owner = office("owner");
-    expect(owner.querySelector('svg[data-refined="fat-cat"]')).toBeTruthy();
+    expect(owner.querySelector('svg[data-refined="alien"]')).toBeTruthy();
     expect(owner.querySelector('svg[data-refined="owner"]')).toBeNull();
     // The name and the title are the seat's and the position's, as ever.
     expect(sign(owner)).toBe("Owner");
     expect(plates(owner)).toEqual(["Sam"]);
     const dialog = open("owner", "Change Owner, Sam");
-    expect(radio(dialog, "Fat cat").checked).toBe(true);
+    expect(radio(dialog, "Alien").checked).toBe(true);
     fireEvent.click(radio(dialog, "Default"));
     fireEvent.click(within(dialog).getByTestId("org-seat-save"));
     await waitFor(() => expect(runStaff).toHaveBeenCalledTimes(1));

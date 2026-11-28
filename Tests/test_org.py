@@ -396,14 +396,14 @@ class ASeatsPortrait(OrgBase):
             "trees": [
                 {
                     "id": "t",
-                    "positions": [{"id": "owner", "seats": [{"id": "owner", "person": "Sam", "portrait": "fat-cat"}]}],
+                    "positions": [{"id": "owner", "seats": [{"id": "owner", "person": "Sam", "portrait": "alien"}]}],
                 }
             ]
         }
         self.put(doc)
         body = self.client.get(ROUTE).json()
         seat = body["tree"]["positions"][0]["seats"][0]
-        self.assertEqual((seat["portrait"], seat["person"]), ("fat-cat", "Sam"))
+        self.assertEqual((seat["portrait"], seat["person"]), ("alien", "Sam"))
         self.assertEqual(body["tree"]["positions"][0]["title"], "owner")
 
 

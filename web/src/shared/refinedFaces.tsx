@@ -15,10 +15,10 @@ import type { ReactNode } from "react";
 //
 // The first three (minimalist, pm, dev-hero) are drawn as the landing page
 // first drew them. The next seven are ported from the cast-skin mock's direction A
-// as its generator writes them, colour for colour. The last four (robot, alien,
-// fat-cat, kubernetes-wizard) are the owner's to choose as a portrait on the org
-// chart (consts.json org.portraits): the same light, shade and shadow, with a
-// head, a torso or eyes of their own where a person's would not do.
+// as its generator writes them, colour for colour. The last three (robot, alien,
+// kubernetes-wizard) are the owner's to choose as a portrait on the org chart
+// (consts.json org.portraits): the same light, shade and shadow, with a head or
+// eyes of their own where a person's would not do.
 
 /** Every face the refined cast has. */
 export const FACE_IDS = [
@@ -34,7 +34,6 @@ export const FACE_IDS = [
   "qa",
   "robot",
   "alien",
-  "fat-cat",
   "kubernetes-wizard",
 ] as const;
 
@@ -56,8 +55,6 @@ interface Refined {
   eyes?: "open" | "wide" | "closed" | "none";
   /** "none" leaves the mouth to the hair layer, for a face whose mouth is its own. */
   mouth: "calm" | "grin" | "awe" | "none";
-  /** A body of another build than the cast's: the torso's outline, lit and shaded the same way. */
-  torso?: string;
   /** A head of another shape: drawn in place of the ears and the head, from the
    *  drawing's id, which a lit side clipped to the shape needs. */
   head?: (id: string) => ReactNode;
@@ -110,10 +107,9 @@ function litShape(
   );
 }
 
-// The robot's metal, the alien's skin and the cat's fur: the colours their heads are lit with.
+// The robot's metal and the alien's skin: the colours their heads are lit with.
 const ROBOT = { skin: "#d9dfe7", skinShade: "#aab3c0" };
 const ALIEN = { skin: "#a6dd8f", skinShade: "#82b971" };
-const CAT = { skin: "#eda75c", skinShade: "#c7874b" };
 
 const REFINED: Record<FaceId, Refined> = {
   minimalist: {
@@ -494,70 +490,6 @@ const REFINED: Record<FaceId, Refined> = {
       </>
     ),
   },
-  // A plump cat in a three-piece suit: a round head between pointed ears, a
-  // white muzzle and whiskers, eyes closed and pleased; a red tie, a gold
-  // pocket square and a watch chain across the waistcoat.
-  "fat-cat": {
-    tint: "#9fc3e8",
-    shirt: "#3b404c",
-    shirtShade: "#2f333d",
-    ...CAT,
-    earLeft: "#dc9853",
-    ink: "#3a2a22",
-    eyes: "closed",
-    mouth: "none",
-    cheeks: false,
-    torso: "M 7 114 C 6 84 25 72 46 70 L 74 70 C 95 72 114 84 113 114 Z",
-    head: (id) => (
-      <>
-        <path d="M 37.5 33 L 36 9 L 55 21 Z" fill="#dc9853" />
-        <path d="M 82.5 33 L 84 9 L 65 21 Z" fill={CAT.skinShade} />
-        <path d="M 40.5 27 L 39.8 15 L 49 21.5 Z" fill="#f0a8a0" />
-        <path d="M 79.5 27 L 80.2 15 L 71 21.5 Z" fill="#d98e88" />
-        {litShape(
-          id,
-          "round",
-          (fill) => (
-            <ellipse cx="60" cy="40" rx="26" ry="22.5" fill={fill} />
-          ),
-          CAT,
-        )}
-      </>
-    ),
-    detail: (
-      <>
-        <path d="M 47 70 L 60 101 L 73 70 Z" fill="#f4f6fa" />
-        <path d="M 57.4 75 L 62.6 75 L 64.5 93 L 60 99 L 55.5 93 Z" fill="#c8413a" />
-        <path d="M 47 70 L 60 101 L 73 70" {...ROUND} stroke="#5a6077" strokeWidth="2" />
-        <path d="M 79 89 L 89 89 L 86 84 L 83 87 L 80.5 84 Z" fill="#f7d96f" />
-        <path d="M 40 99 Q 48 105 56 99" {...ROUND} stroke="#e2b84a" strokeWidth="1.5" />
-      </>
-    ),
-    hair: (
-      <>
-        <g {...ROUND} stroke={CAT.skinShade} strokeWidth="2.2">
-          <path d="M 55 19.5 L 56 25" />
-          <path d="M 60 18.5 V 25" />
-          <path d="M 65 19.5 L 64 25" />
-        </g>
-        <ellipse cx="54.5" cy="50" rx="6.5" ry="5" fill="#f6e7d3" />
-        <ellipse cx="65.5" cy="50" rx="6.5" ry="5" fill="#f6e7d3" />
-        <path d="M 57 45.5 L 63 45.5 L 60 49 Z" fill="#e07a8a" />
-        <path
-          d="M 56.5 53 Q 60 55.5 60 52 Q 60 55.5 63.5 53"
-          {...ROUND}
-          stroke="#3a2a22"
-          strokeWidth="1.6"
-        />
-        <g {...ROUND} stroke="#5a4636" strokeWidth="1.1" opacity="0.7">
-          <path d="M 47 49 L 34 46" />
-          <path d="M 47 52 L 34 53" />
-          <path d="M 73 49 L 86 46" />
-          <path d="M 73 52 L 86 53" />
-        </g>
-      </>
-    ),
-  },
   // A wizard: a tall pointed hat with stars, a white beard and moustache, a
   // deep blue robe with a gold eight-spoked helm on the chest.
   "kubernetes-wizard": {
@@ -636,11 +568,11 @@ function BustShadow({ id }: { id: string }) {
 }
 
 /** The torso and the head, each a clip for its own lit side. */
-function BustClips({ id, face }: { id: string; face: FaceId }) {
+function BustClips({ id }: { id: string }) {
   return (
     <>
       <clipPath id={`${id}-torso`}>
-        <path d={REFINED[face].torso ?? TORSO} />
+        <path d={TORSO} />
       </clipPath>
       <clipPath id={`${id}-head`}>
         <ellipse cx="60" cy="38" rx="22" ry="24" />
@@ -658,13 +590,12 @@ function BustFigure({ face, id }: { face: FaceId; id: string }) {
     strokeWidth: 1.9,
     strokeLinecap: "round" as const,
   };
-  const torso = r.torso ?? TORSO;
   return (
     <g filter={`url(#${id}-sh)`}>
       {r.back}
-      <path d={torso} fill={r.shirtShade} />
+      <path d={TORSO} fill={r.shirtShade} />
       <g clipPath={`url(#${id}-torso)`}>
-        <path d={torso} fill={r.shirt} transform="translate(-9 0)" />
+        <path d={TORSO} fill={r.shirt} transform="translate(-9 0)" />
       </g>
       {r.detail}
       <rect x="52" y="52" width="16" height="25" rx="8" fill={r.skinShade} />
@@ -745,7 +676,7 @@ export function RefinedPortrait({ face, className }: { face: FaceId; className?:
           <stop offset="0.55" stopColor="#fff" stopOpacity="0" />
           <stop offset="1" stopColor="#000" stopOpacity="0.16" />
         </linearGradient>
-        <BustClips id={id} face={face} />
+        <BustClips id={id} />
       </defs>
       <rect width={W} height={H} fill={r.tint} />
       <rect width={W} height={H} fill={`url(#${id}-wall)`} />
@@ -794,7 +725,7 @@ export function RefinedBust({
     >
       <defs>
         <BustShadow id={id} />
-        <BustClips id={id} face={face} />
+        <BustClips id={id} />
       </defs>
       <BustFigure face={face} id={id} />
     </svg>
