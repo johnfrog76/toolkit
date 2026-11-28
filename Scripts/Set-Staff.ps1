@@ -370,7 +370,10 @@ if ($exists) {
         Stop-Staff "$orgPath is not valid now, so nothing was written: $($before.Message)" `
             "Fix the file first; ${p}OrgChart says what is wrong, and docs/hub/org.md lists what is checked."
     }
-    $data = ConvertFrom-StaffJson (Read-CardText -Path $orgPath)
+    # One snapshot of the file serves every read below: its tree, and what its
+    # seats reserve before this write (the uniqueness check at the end).
+    $origText = Read-CardText -Path $orgPath
+    $data = ConvertFrom-StaffJson $origText
     $trees = (Get-P20OrgItems (Get-P20OrgField $data 'trees'))
 }
 elseif ($seating) {
@@ -542,8 +545,7 @@ else {
     # be read two ways, each id quoted -- 'x.y'.'z' -- as the writer resolved it.
     $editPositionId = Get-P20OrgText (Get-P20OrgField $editPosition 'id')
     $editSeatId = Get-P20OrgText (Get-P20OrgField $editSeat 'id')
-    $seatAddress = "$editPositionId.$editSeatId"
-    if ($editPositionId.Contains('.') -or $editSeatId.Contains('.')) { $seatAddress = "'$editPositionId'.'$editSeatId'" }
+    $seatAddress = Format-P20OrgSeatAddress $editPositionId $editSeatId
 
     # The owner's seat -- the root's -- is a person in the user's own words, never a model.
     $isRoot = -not (Get-P20OrgText (Get-P20OrgField $editPosition 'reportsTo'))
@@ -755,21 +757,41 @@ if ($after.Status -ne 'ok') {
 # while a duplicate a hand edit left behind does not stop an unrelated write.
 $heldBefore = Get-P20OrgReservedHolders -Chart $null
 if ($exists) {
-    $treeBefore = Read-P20OrgChart -PromptsRoot $hubRoot -PackageRoot $repoRoot -TreeId $targetId
+    # From the text already read and checked above, not a second read of the disk.
+    $treeBefore = Read-P20OrgText -Text $origText -PromptsRoot $hubRoot -PackageRoot $repoRoot -TreeId $targetId -Path $orgPath
     if ($treeBefore.Status -eq 'ok') { $heldBefore = Get-P20OrgReservedHolders -Chart $treeBefore.Chart }
 }
 $heldAfter = Get-P20OrgReservedHolders -Chart $after.Chart
 foreach ($face in @($heldAfter.Faces)) {
     $now = @($heldAfter.Seats[$face])
     $was = 0
-    if ($heldBefore.Seats.ContainsKey($face)) { $was = @($heldBefore.Seats[$face]).Count }
+    $had = @()
+    if ($heldBefore.Seats.ContainsKey($face)) { $had = @($heldBefore.Seats[$face]); $was = $had.Count }
     if ($now.Count -lt 2 -or $now.Count -le $was) { continue }
-    $seats = $now -join ' and '
-    $stored = @($after.Chart.tree.positions | ForEach-Object { $pos = $_; @($_.seats) | Where-Object { $_.Contains('portrait') -and [string]$_['portrait'] -ceq $face } | ForEach-Object { "$($pos.id).$($_.id)" } }) | Select-Object -First 1
-    $first = "Change one of them first"
-    if ($stored) { $first = "Give $stored another portrait first ('${p}Staff -Seat $stored -Portrait <id>', or -Portrait '' for its own default)" }
-    Stop-Staff "This would leave two executive seats of the tree '$targetId' reserving the portrait '$face': $seats, and an executive's portrait is its own; nothing was written." `
-        "$first, then run this again."
+    # The seats, with commas and one "and": a, b and c.
+    $named = @($now | ForEach-Object { "$($_.Address) ($($_.Title))" })
+    $seats = $named[-1]
+    if ($named.Count -gt 1) { $seats = (($named[0..($named.Count - 2)]) -join ', ') + " and $($named[-1])" }
+    # What to change first: the seat that stores the face as its portrait, where
+    # one does; else the face comes with a role file, so name the position that
+    # already holds it and the position that would take it on.
+    $stored = @($after.Chart.tree.positions | ForEach-Object { $pos = $_; @($_.seats) | Where-Object { $_.Contains('portrait') -and [string]$_['portrait'] -ceq $face } | ForEach-Object { Format-P20OrgSeatAddress ([string]$pos.id) ([string]$_.id) } }) | Select-Object -First 1
+    $hadAddresses = @($had | ForEach-Object { $_.Address })
+    $newcomers = @($now | Where-Object { $hadAddresses -cnotcontains $_.Address })
+    $takingOn = ''
+    if ($newcomers.Count -gt 0) { $takingOn = [string]$newcomers[0].Position }
+    if ($stored) {
+        $first = "Give $stored another portrait first ('${p}Staff -Seat $stored -Portrait <id>', or -Portrait '' for its own default), then run this again."
+    }
+    elseif ($had.Count -gt 0) {
+        $holder = $had[0]
+        $first = "Give the position $($holder.Position) another role first ('${p}Staff -Seat $($holder.Address) -RoleName <file>'), then run this again -- or do not give the position $takingOn the role that reserves '$face'."
+    }
+    else {
+        $first = "Do not give the position $takingOn the role that reserves '$face': each of its seats would reserve it."
+    }
+    Stop-Staff "This would leave $($now.Count) executive seats of the tree '$targetId' reserving the portrait '$face': $seats, and an executive's portrait is its own; nothing was written." `
+        $first
 }
 
 $seatCount = 0

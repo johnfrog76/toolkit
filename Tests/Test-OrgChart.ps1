@@ -1320,7 +1320,7 @@ try {
     $stepA = Invoke-OrgChart "tkStaff -Seat vp-product -RoleName pm.prompt.md 3>`$null; tkStaff -Seat owner -Portrait designer 3>`$null"
     Assert-True '(a) with the VP of product''s role taken away, the owner may take its face' (
         (Get-OrgSeat (Get-OrgTree (Read-Org) 'portraits') 'owner')[0].portrait -ceq 'designer') $stepA.All
-    $dupWords = "reserving the portrait 'designer': owner.owner (Owner) and vp-product.vp-product (VP of product)"
+    $dupWords = "This would leave 2 executive seats of the tree 'portraits' reserving the portrait 'designer': owner.owner (Owner) and vp-product.vp-product (VP of product)"
     foreach ($withMatch in @($false, $true)) {
         $before = Get-OrgBytes
         $match = ''; if ($withMatch) { $match = " -IfMatch $(Get-OrgHash)" }
@@ -1334,8 +1334,24 @@ try {
         $match = ''; if ($withMatch) { $match = " -IfMatch $(Get-OrgHash)" }
         $pmRole = Invoke-OrgChart "tkStaff -Seat pm -RoleName vp-of-engineering.prompt.md$match 3>`$null"
         Assert-True "(b) a second position under the VP of engineering's role: exit 2, naming both seats, nothing written (-IfMatch: $withMatch)" (
-            $pmRole.Exit -eq '2' -and $pmRole.All.Contains("reserving the portrait 'ultrawide': vp-engineering.vp-engineering (VP of engineering) and pm.pm (PM)") -and (Test-SameBytes $before (Get-OrgBytes))) $pmRole.All
+            $pmRole.Exit -eq '2' -and $pmRole.All.Contains("This would leave 2 executive seats of the tree 'portraits' reserving the portrait 'ultrawide': vp-engineering.vp-engineering (VP of engineering) and pm.pm (PM)") -and (Test-SameBytes $before (Get-OrgBytes))) $pmRole.All
+        Assert-True '  and says what to do: the position that holds the role, or not this one' (
+            $pmRole.All.Contains("Give the position vp-engineering another role first ('tkStaff -Seat vp-engineering.vp-engineering -RoleName <file>')") -and $pmRole.All.Contains("or do not give the position pm the role that reserves 'ultrawide'")) $pmRole.All
     }
+    # Three seats are counted as three, listed with commas and one "and".
+    $before = Get-OrgBytes
+    $three = Invoke-OrgChart "tkStaff -Seat team-lead.alpha -RoleName vp-of-engineering.prompt.md 3>`$null"
+    Assert-True 'a role that would give two more seats the face: the real count, a, b and c, nothing written' (
+        $three.Exit -eq '2' -and $three.All.Contains("This would leave 3 executive seats of the tree 'portraits' reserving the portrait 'ultrawide': vp-engineering.vp-engineering (VP of engineering), team-lead.alpha (Team lead) and team-lead.beta (Team lead)") -and (Test-SameBytes $before (Get-OrgBytes))) $three.All
+    # A dotted id: the hint names the seat as -Seat takes it, each id quoted.
+    $dottedOrg = [ordered]@{ trees = @([ordered]@{ id = 'd'; positions = @(
+                [ordered]@{ id = 'the.owner'; title = 'Owner'; seats = @([ordered]@{ id = 'o'; person = 'Sam'; portrait = 'designer' }) }
+                [ordered]@{ id = 'vp'; title = 'VP of product'; prompt = 'pm.prompt.md'; reportsTo = 'the.owner'; seats = @([ordered]@{ id = 'vp'; model = 'opus' }) }
+            ) }) }
+    [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes((ConvertTo-P20ConfigJson $dottedOrg) + "`n"))
+    $dottedRun = Invoke-OrgChart "tkStaff -Seat vp -RoleName vp-of-product.prompt.md 3>`$null"
+    Assert-True "a dotted owner id: the refusal and its hint name it 'the.owner'.'o', as -Seat takes it" (
+        $dottedRun.Exit -eq '2' -and $dottedRun.All.Contains("'the.owner'.'o' (Owner) and vp.vp (VP of product)") -and $dottedRun.All.Contains("Give 'the.owner'.'o' another portrait first ('tkStaff -Seat 'the.owner'.'o' -Portrait <id>'")) $dottedRun.All
     # A duplicate a hand edit left behind does not stop an unrelated write, nor one that keeps it as it is.
     $handDup = @($portraitTable.unique | Where-Object { $_.PSObject.Properties['role'] })[0]
     [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes((Get-UniqueTree $handDup) + "`n"))

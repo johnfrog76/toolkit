@@ -284,10 +284,15 @@ whatever it is called: it draws its level's face and reserves none.
 **Staff never makes a duplicate.** Every write `Staff` makes to a tree -- `-Seat` with any switch, `-RoleName`
 included, and `-Preset` -- is checked before it lands: the reader reads the tree as it would be written, and if any
 portrait would then be reserved by two or more seats **and by more seats than reserved it before the write**, the write
-is refused, naming the portrait and every seat that would reserve it and saying which to change first (`This would leave
-two executive seats of the tree 'mine' reserving the portrait 'designer': owner.owner (Owner) and vp-product.vp-product
-(VP of product), and an executive's portrait is its own; nothing was written.`, then `Give owner.owner another portrait
-first ...`), exit 2, nothing written. So giving a position back a VP's role file while the owner holds that VP's face, or
+is refused, exit 2, nothing written, naming the portrait and every seat that would reserve it, with their count and
+each as `-Seat` takes it (`This would leave 2 executive seats of the tree 'mine' reserving the portrait 'designer':
+owner.owner (Owner) and vp-product.vp-product (VP of product), and an executive's portrait is its own; nothing was
+written.`; three are `a, b and c`), and saying what to change first: where a seat stores that face as its portrait,
+`Give owner.owner another portrait first ('Staff -Seat owner.owner -Portrait <id>', or -Portrait '' for its own
+default)`; where the face comes with a role file instead, the position that already holds the role and the one that
+would take it on -- `Give the position vp-engineering another role first ('Staff -Seat vp-engineering.vp-engineering
+-RoleName <file>'), then run this again -- or do not give the position pm the role that reserves 'ultrawide'.`. The
+count before the write is read from the same snapshot of the file the write starts from. So giving a position back a VP's role file while the owner holds that VP's face, or
 giving a second position a VP's role file, is refused. A hand edit can still make a duplicate -- an owner's portrait set
 to a VP's face, an executive position with two seats, or two positions naming the same VP role file -- and the tool then
 reads it as it stands: every such seat reserves the face, each is drawn, the picker offers it as taken, and no warning is

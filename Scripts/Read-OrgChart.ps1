@@ -129,10 +129,19 @@ function Find-P20OrgPortraitHolder {
     return $null
 }
 
+function Format-P20OrgSeatAddress {
+    # A seat's whole address as Staff -Seat takes it and its change line prints
+    # it: <position>.<seat>, or, where either id holds a dot and the plain form
+    # could be read two ways, each id quoted -- 'x.y'.'z'.
+    param([string]$PositionId, [string]$SeatId)
+    if ($PositionId.Contains('.') -or $SeatId.Contains('.')) { return "'$PositionId'.'$SeatId'" }
+    return "$PositionId.$SeatId"
+}
+
 function Get-P20OrgReservedHolders {
     # Every portrait a chart's seats reserve, with the seats that reserve it, in
     # tree order: @{ Faces = the portraits, in order; Seats = portrait -> its seats,
-    # each "<position>.<seat> (<title>)" }. Read
+    # each @{ Address (as -Seat takes it); Position (its id); Title } }. Read
     # from the served reserves, so it is the chart's own fact. Two seats under one
     # portrait is a duplicate, which Staff refuses to create (docs/hub/org.md, "A
     # seat's portrait").
@@ -150,7 +159,8 @@ function Get-P20OrgReservedHolders {
             $title = [string]$position.title
             if ($seat.roleTitle) { $title = [string]$seat.roleTitle }
             if (-not $seats.ContainsKey($reserves)) { $faces.Add($reserves); $seats[$reserves] = @() }
-            $seats[$reserves] = @($seats[$reserves]) + @("$($position.id).$($seat.id) ($title)")
+            $holder = [pscustomobject]@{ Address = (Format-P20OrgSeatAddress ([string]$position.id) ([string]$seat.id)); Position = [string]$position.id; Title = $title }
+            $seats[$reserves] = @($seats[$reserves]) + @($holder)
         }
     }
     return (& $result)
