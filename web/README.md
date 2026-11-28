@@ -1478,7 +1478,7 @@ than as nothing.
 A card is written for a person AND an agent, and three things in it are not for the page: HTML
 comments (template instructions; they no longer print since raw HTML is parsed, but the pass stays so a
 comment cannot cut a list, and it leaves comments inside code alone), YAML front matter
-(CommonMark reads it as a heading; it is lifted out and shown as one quiet line), and consecutive
+(CommonMark reads it as a heading; it is lifted out and shown as a small key/value table above the prose), and consecutive
 `**Label:** value` lines (one paragraph to CommonMark; each gets a hard break). It is a view: the
 file is never changed, and code fences and inline code are left exactly as written.
 
@@ -1494,6 +1494,11 @@ item's checkbox (GFM's bare `<input type="checkbox" disabled>`) is named by the 
 `MarkdownViewer`'s `li` -- tight list or loose, a nested item's words left to it.
 `markdownPlugins.test.tsx` renders the real pipeline: `jest.config.mjs`'s `transformIgnorePatterns`
 lets ts-jest compile exactly the markdown stack's ESM packages and React Router 8's (registry tests still mock every module).
+
+A file that opens with front matter feeds its page's header instead (`frontMatterOf`, `shared/frontMatter.ts`;
+`COMPONENTS.md`, `DetailHeader`): the Studio prompt page, the design note and design document pages, a review and the docs viewer lift it off, draw the
+`description` under the title (the two design pages), the `tags` as a row of chips under it, a short `id` or the `generated` date in the meta, and hand
+the remaining keys (`argument-hint`, `agent`, `tools`) to `MarkdownViewer` as a small table at the top of the body, so the prose follows it.
 
 `MarkdownViewer` is the page a card is READ on:
 
@@ -1794,8 +1799,9 @@ empty page looks empty rather than half finished.
 
 - **`<StatTile count label color? />`** -- `count` arrives formatted (`3/5`, `42%`,
   `toLocaleString()`; a count that can run to thousands goes through `shared/formatCount.ts`, exact and
-  grouped by the reader's locale, as Test Health's tiles, suite rows and y-axis all do); `color` is for a count that is a VERDICT (Test Health's pass ratio, the sprint's
-  days left, velocity) and nothing else. It forwards its ref, so a `Tooltip` wraps one directly.
+  grouped by the reader's locale, as Test Health's tiles, suite rows and y-axis all do); `color` is for a count that is a VERDICT (Test Health's pass ratio) and nothing else; the danger colour
+  is for a failure, never a count. Sprint Velocity draws its counts plain, with the days left in the warning
+  colour at five or fewer, and none at all when the days left are not known. It forwards its ref, so a `Tooltip` wraps one directly.
 - Every card that counts uses it: the Space summary, the Issue Report, Test Health, Sprint Velocity,
   Milestones. A new counting card does too -- never a `Title3` over a `Caption1`.
   `StatTile.test.tsx` and `IssueReportCard.test.tsx` pin it.
@@ -1836,7 +1842,9 @@ DevOps link: such a card stays in view under every repository. Two things here t
 design, not a missing route. And `SprintVelocity` offers no "Run"
 button, because `StressCheck` is not a key in the CLI's command table and every press would come
 back `status: rejected`. `SprintVelocity` is a read of `status` and
-`activity` and keeps its charts, its repo dropdown and its refresh; what a real `StressCheck` verb
+`activity` and keeps its charts, its repo dropdown and its refresh. The history's team count already includes mine, so each daily bar is drawn as
+my commits and the rest of the team and stands as high as the team's count; the footer's "Recorded as of" is the last
+recorded day whatever its count; and the active days are out of the calendar days elapsed. What a real `StressCheck` verb
 would have to be is written down in an open issue on the tracker.
 
 ## The growth module's surface
