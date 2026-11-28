@@ -8,6 +8,7 @@ import { copyText } from "../../shared/copyText";
 import { EmptyState } from "../../shared/EmptyState";
 import {
   FrontMatterDetails,
+  frontMatterTags,
   frontMatterValue,
   leftoverFrontMatter,
 } from "../../shared/FrontMatterDetails";
@@ -81,6 +82,7 @@ export function PromptPage() {
         empty={empty}
         headerLeft={
           <DetailHeader
+            tags={readable ? frontMatterTags(parts.frontMatter) : undefined}
             title={readable ? data.title || data.name : undefined}
             meta={
               readable ? (

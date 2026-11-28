@@ -35,12 +35,31 @@ function splitFrontMatter(text: string): [string, PreparedMarkdown["frontMatter"
   // Only a block that IS key: value lines. A card that opens with a rule and
   // prose is a card that opens with a rule.
   const pairs: PreparedMarkdown["frontMatter"] = [];
+  // A block list (`key:` then `- item` lines) is folded into the flow form
+  // (`[a, b]`) the rest of the reading already understands.
+  let items: string[] | null = null;
+  const closeList = () => {
+    if (items && items.length > 0) {
+      pairs[pairs.length - 1][1] = `[${items.map((i) => JSON.stringify(i)).join(", ")}]`;
+    }
+    items = null;
+  };
   for (const line of block) {
     if (!line.trim()) continue;
+    const item = /^\s*-\s+(.*)$/.exec(line);
+    if (item && pairs.length > 0 && (items || pairs[pairs.length - 1][1] === "")) {
+      items = items ?? [];
+      const raw = item[1].trim();
+      const q = /^(["'])(.*)\1$/s.exec(raw);
+      items.push(q ? q[2] : raw);
+      continue;
+    }
+    closeList();
     const m = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(line);
     if (!m) return [text, []];
     pairs.push([m[1], m[2].trim()]);
   }
+  closeList();
   return [
     lines
       .slice(end + 1)

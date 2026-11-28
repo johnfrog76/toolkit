@@ -27,6 +27,25 @@ describe("DetailHeader", () => {
     expect(back.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("draws tags as a named list under the description, and nothing for none", () => {
+    const { rerender } = draw({ title: "A", description: "Words", tags: ["board", "review"] });
+    const list = screen.getByRole("list", { name: "Tags" });
+    expect(Array.from(list.querySelectorAll("li")).map((li) => li.textContent)).toEqual([
+      "board",
+      "review",
+    ]);
+    expect(
+      screen.getByTestId("detail-description").compareDocumentPosition(list) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    rerender(
+      <MemoryRouter>
+        <DetailHeader title="A" tags={[]} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId("detail-tags")).toBeNull();
+  });
+
   it("with no title only the back button is drawn", () => {
     draw({ path: "/hub/x.md", refresh: { onClick: jest.fn() } });
     expect(screen.getByTitle("Back")).toBeTruthy();

@@ -72,14 +72,36 @@ export function frontMatterValue(pairs: [string, string][], key: string): string
   return hit ? unquoted(hit[1]) : "";
 }
 
-/** The pairs a header does not draw: `drawn` are the keys it does. */
+/** The front matter key whose list the header draws as a row of chips. */
+export const TAGS_KEY = "tags";
+
+/** The record's tags: a list (`[a, b]`, or a block list) or one comma-separated
+ *  string, trimmed, empties dropped, order kept, exact duplicates dropped. */
+export function frontMatterTags(pairs: [string, string][]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of frontMatterValue(pairs, TAGS_KEY).split(",")) {
+    const tag = raw.trim();
+    if (tag && !seen.has(tag)) {
+      seen.add(tag);
+      out.push(tag);
+    }
+  }
+  return out;
+}
+
+/** The pairs a header does not draw: `drawn` are the keys it does. The tags are
+ *  always drawn by the header (DetailHeader's `tags`), so they are never left over. */
 export function leftoverFrontMatter(
   pairs: [string, string][],
   drawn: readonly string[],
 ): [string, string][] {
   return pairs
     .map(([key, value]): [string, string] => [key, unquoted(value)])
-    .filter(([key, value]) => !drawn.includes(key.toLowerCase()) && value !== "");
+    .filter(
+      ([key, value]) =>
+        key.toLowerCase() !== TAGS_KEY && !drawn.includes(key.toLowerCase()) && value !== "",
+    );
 }
 
 export function FrontMatterDetails({ pairs }: { pairs: [string, string][] }) {

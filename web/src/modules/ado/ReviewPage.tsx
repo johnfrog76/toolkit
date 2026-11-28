@@ -5,6 +5,7 @@ import { CloudArrowUpRegular, SaveRegular } from "@fluentui/react-icons";
 import { DetailHeader } from "../../shared/DetailHeader";
 import {
   FrontMatterDetails,
+  frontMatterTags,
   frontMatterValue,
   leftoverFrontMatter,
 } from "../../shared/FrontMatterDetails";
@@ -116,6 +117,11 @@ export function ReviewPage() {
         }
         headerLeft={
           <DetailHeader
+            tags={
+              pendingFiles.length === 0 && reviewDetail
+                ? frontMatterTags(parts.frontMatter)
+                : undefined
+            }
             title={
               pendingFiles.length > 0
                 ? "Pending Review"

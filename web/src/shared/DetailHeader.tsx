@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Body1, Subtitle2, makeStyles, tokens } from "@fluentui/react-components";
+import { Badge, Body1, Subtitle2, makeStyles, tokens } from "@fluentui/react-components";
 import { BackButton } from "./BackButton";
 import { FilePath } from "./FilePath";
 import { RefreshButton } from "./RefreshButton";
@@ -64,6 +64,17 @@ const useStyles = makeStyles({
     alignItems: "center",
     color: tokens.colorNeutralForeground3,
   },
+  tags: {
+    display: "flex",
+    flexWrap: "wrap",
+    columnGap: tokens.spacingHorizontalXS,
+    rowGap: tokens.spacingVerticalXXS,
+    listStyleType: "none",
+    margin: 0,
+    padding: 0,
+    maxWidth: "100%",
+  },
+  tag: { minWidth: 0, maxWidth: "100%", overflowWrap: "anywhere" },
   description: {
     margin: 0,
     color: tokens.colorNeutralForeground2,
@@ -90,6 +101,8 @@ export interface DetailHeaderProps {
   title?: ReactNode;
   /** One line of prose under the title (a prompt's `description`), above the meta. */
   description?: ReactNode;
+  /** The record's tags (frontMatterTags), a row of chips under the description; none, no row. */
+  tags?: string[];
   /** Badges and captions beside each other, under the title. */
   meta?: ReactNode;
   /** Anything custom under the meta line (a 1:1 session's Retro, Agenda, Prep). */
@@ -112,6 +125,7 @@ const present = (node: ReactNode) => node != null && node !== false && node !== 
 export function DetailHeader({
   title,
   description,
+  tags,
   meta,
   extra,
   path,
@@ -141,6 +155,17 @@ export function DetailHeader({
               >
                 {description}
               </Body1>
+            )}
+            {tags && tags.length > 0 && (
+              <ul className={styles.tags} aria-label="Tags" data-testid="detail-tags">
+                {tags.map((tag) => (
+                  <li key={tag} className={styles.tag}>
+                    <Badge appearance="tint" size="small" color="subtle">
+                      {tag}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
             )}
             {present(meta) && (
               <div className={styles.meta} data-testid="detail-meta">

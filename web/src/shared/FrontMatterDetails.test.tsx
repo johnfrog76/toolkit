@@ -3,6 +3,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import {
   FrontMatterDetails,
+  frontMatterTags,
   frontMatterValue,
   leftoverFrontMatter,
   unquoted,
@@ -80,5 +81,31 @@ describe("a list and an escaped quote read as a person writes them", () => {
     );
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
+  });
+});
+
+describe("frontMatterTags", () => {
+  const tagsOf = (text: string) => frontMatterTags(frontMatterOf(text).frontMatter);
+  it("reads a flow list, a block list and a comma-separated string", () => {
+    expect(tagsOf("---\ntags: [board, review, ideas]\n---\n\nB\n")).toEqual([
+      "board",
+      "review",
+      "ideas",
+    ]);
+    expect(tagsOf('---\ntags:\n  - board\n  - "two words"\nid: 1\n---\n\nB\n')).toEqual([
+      "board",
+      "two words",
+    ]);
+    expect(tagsOf("---\ntags: a, b ,, c\n---\n\nB\n")).toEqual(["a", "b", "c"]);
+  });
+  it("drops exact duplicates, keeps order, and is empty with no key or an empty one", () => {
+    expect(tagsOf("---\ntags: [b, a, b, A]\n---\n\nB\n")).toEqual(["b", "a", "A"]);
+    expect(tagsOf("---\nid: 1\n---\n\nB\n")).toEqual([]);
+    expect(tagsOf("---\ntags: []\n---\n\nB\n")).toEqual([]);
+    expect(tagsOf("---\ntags:\n---\n\nB\n")).toEqual([]);
+  });
+  it("never leaves tags for the Details row", () => {
+    const { frontMatter } = frontMatterOf("---\ntags: [a]\nstatus: open\n---\n\nB\n");
+    expect(leftoverFrontMatter(frontMatter, [])).toEqual([["status", "open"]]);
   });
 });

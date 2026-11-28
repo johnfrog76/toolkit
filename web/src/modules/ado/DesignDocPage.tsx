@@ -10,7 +10,11 @@ import { FOLDERS } from "../../shell/consts";
 import { DetailHeader } from "../../shared/DetailHeader";
 import { EmptyState } from "../../shared/EmptyState";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
-import { FrontMatterDetails, leftoverFrontMatter } from "../../shared/FrontMatterDetails";
+import {
+  FrontMatterDetails,
+  frontMatterTags,
+  leftoverFrontMatter,
+} from "../../shared/FrontMatterDetails";
 import { frontMatterOf } from "../../shared/prepareMarkdown";
 import { PanelFrame } from "../../shared/PanelFrame";
 
@@ -99,6 +103,7 @@ export function DesignDocPage({ archive = false }: { archive?: boolean }) {
         empty={empty}
         headerLeft={
           <DetailHeader
+            tags={readable ? frontMatterTags(parts.frontMatter) : undefined}
             title={readable ? data.title : undefined}
             description={readable ? data.description : undefined}
             meta={

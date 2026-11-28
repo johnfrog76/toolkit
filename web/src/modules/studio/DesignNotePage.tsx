@@ -11,6 +11,7 @@ import { EmptyState } from "../../shared/EmptyState";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
 import {
   FrontMatterDetails,
+  frontMatterTags,
   frontMatterValue,
   leftoverFrontMatter,
 } from "../../shared/FrontMatterDetails";
@@ -143,6 +144,7 @@ export function DesignNotePage() {
         empty={empty}
         headerLeft={
           <DetailHeader
+            tags={readable ? frontMatterTags(parts.frontMatter) : undefined}
             title={readable ? data.title : undefined}
             description={readable ? data.description : undefined}
             meta={

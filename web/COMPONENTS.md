@@ -127,7 +127,7 @@ and `RefreshButton` for the controls. **Test:** `DetailHeader.test.tsx`.
 **A file's front matter feeds the header, never the body.** A page whose file can open with front matter
 lifts it off with `frontMatterOf` (`shared/prepareMarkdown.ts`), hands the body to `MarkdownViewer`, draws
 the keys the header carries (the `description` in the `description` slot, clamped to three lines at phone width with its whole text in
-the tooltip; the tags and any short id or date in `meta`), and gives the
+the tooltip; the `tags` key as `DetailHeader`'s `tags` row of chips under it, from `frontMatterTags`; any short id or date in `meta`), and gives the
 rest to `FrontMatterDetails` in the `extra` slot: a collapsed **Details** row, drawn only when something is
 left. The prompt page, the design note and design document pages and a review do this (a design page's `id`
 and a review's `generated` date are meta captions); a page that does
