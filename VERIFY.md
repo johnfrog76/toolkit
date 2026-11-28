@@ -1412,6 +1412,14 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   `tkOrgChart` ends with an empty line and `staffed: <n> of <seats>`, one fewer staffed than before. Then
   `tkStaff -Seat:–WhatIf -Model opus` (an en dash) exits 2 with `is not a seat of the tree` and writes nothing.
   The macOS host proved the verb, the bytes and every refusal under 7.
+- [ ] **The File line copies a Windows path on the four pages that gained one (Refs #529).** On the Windows PC, with
+  the agent and the web UI up on a hub that has a design note, a GitHub Space whose checkout is on that machine, and a
+  card with a review round: open a Studio design note, a document in the Docs tab, a design document in the Design
+  tab and a pull request's review round. On each, the header's badges line carries `Copy the file path`; hovering it or
+  focusing it shows the file's full path with its drive letter and backslashes, and clicking it puts exactly that
+  text on the clipboard (paste it into a terminal and `Test-Path` answers `True`). On a Space with no checkout on
+  that machine the Docs tab shows `Copy the file link` with the document's address instead. The macOS host proved
+  the four routes, the containment checks and the control under POSIX paths.
 
 ## Recording a run
 
