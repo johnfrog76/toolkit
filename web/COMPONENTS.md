@@ -133,8 +133,8 @@ without empties or duplicates, as `DetailHeader`'s `tags` row of chips). A short
 `meta` caption. Every other key goes to `MarkdownViewer`'s `frontMatter` prop (`leftoverFrontMatter`), drawn as a
 two-column table named "Front matter" at the top of the body, in the viewer's own table styles: keys in file order,
 a list joined with a comma and a space, no table when nothing is left. The prompt page, the design note and design
-document pages, a review and the docs viewer do this; a viewer given no `frontMatter` lifts the front matter off its
-own `content` and draws every key. The table is not a heading, so "On this page" never lists it.
+document pages, a review and the docs viewer do this; a viewer given `frontMatter` draws those rows and leaves the body as it is,
+and one given none lifts the front matter off its own `content` and draws every key, tags included. The table is not a heading, so "On this page" never lists it.
 
 **One `h1` per page.** A page that passes `titleAbove` to `MarkdownViewer` owns the `h1`: the body's leading
 `# Title` is dropped when it says the same (spaces and case ignored; only a title that opens the body, after

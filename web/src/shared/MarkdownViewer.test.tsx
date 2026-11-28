@@ -95,4 +95,34 @@ describe("front matter table", () => {
     rerender(<MarkdownViewer content="Text." />);
     expect(screen.queryByTestId("front-matter-table")).toBeNull();
   });
+  it("shows tags in a viewer whose page does not draw them, and a repeated key twice", () => {
+    render(<MarkdownViewer content={"---\ntags: [a, b]\nid: 1\ntags: c\n---\n\nText.\n"} />);
+    const rows = within(screen.getByRole("table", { name: "Front matter" })).getAllByRole("row");
+    expect(rows.map((r) => r.textContent)).toEqual(["tagsa, b", "id1", "tagsc"]);
+  });
+  it("does not lift front matter from a body it was handed already lifted", () => {
+    render(
+      <MarkdownViewer content={"---\nstatus: x\n---\n\nText.\n"} frontMatter={[["agent", "a"]]} />,
+    );
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(1);
+    expect(screen.getByText("status: x")).toBeTruthy();
+  });
+  it("wraps a long unbroken value in the table's cells, and only there", () => {
+    const { container } = render(
+      <MarkdownViewer
+        content={"| a | b |\n| - | - |\n| c | d |\n"}
+        frontMatter={[["url", "https://example.com/" + "x".repeat(200)]]}
+      />,
+    );
+    const cells = Array.from(container.querySelectorAll("table"));
+    const style = (t: Element) => getComputedStyle(t.querySelector("td")!).overflowWrap;
+    expect(style(cells[0])).toBe("anywhere");
+    expect(style(cells[1])).not.toBe("anywhere");
+    // The key does not wrap, so a narrow screen cannot crush it to a letter a line.
+    expect(getComputedStyle(cells[0].querySelector("th")!).whiteSpace).toBe("nowrap");
+  });
+  it("pins a body that opens with a rule, a Label: line and list items: it is front matter", () => {
+    render(<MarkdownViewer content={"---\nLabel:\n- a\n- b\n---\n\nText.\n"} />);
+    expect(screen.getByRole("table", { name: "Front matter" }).textContent).toBe("Labela, b");
+  });
 });

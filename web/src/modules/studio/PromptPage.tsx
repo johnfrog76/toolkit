@@ -24,8 +24,8 @@ import { groupLabel, senderLabel, workflowLabel } from "./prompts";
 // add-on, the ways of working, what it drives, when it changed, and whether a
 // copy of yours runs instead of ToolKit's.
 // What the header draws from the front matter itself: the title, the
-// description under it, the category badge. The rest (`argument-hint`, `agent`,
-// `tools`) is a collapsed row under the header.
+// description under it, the category badge, the tags. The rest (`argument-hint`, `agent`,
+// `tools`) is a table at the top of the body.
 const DRAWN_KEYS = ["title", "description", "category", "tags"] as const;
 
 const useStyles = makeStyles({

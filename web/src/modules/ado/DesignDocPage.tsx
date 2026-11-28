@@ -20,7 +20,7 @@ import { PanelFrame } from "../../shared/PanelFrame";
 // MarkdownViewer. When the document names a thread (a `> GitHub:` line), the
 // thread is part of that one document, after the file -- read from the same
 // route the issue's own reading room reads, so one zoom, one "On this page".
-// What the header draws from the front matter itself; the rest is a collapsed row.
+// What the header draws from the front matter itself; the rest is a table at the top of the body.
 const DOC_DRAWN_KEYS = ["title", "id", "description", "tags"] as const;
 
 const useStyles = makeStyles({

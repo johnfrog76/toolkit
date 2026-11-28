@@ -400,9 +400,8 @@ the clone's branch, so the reading room's relative links resolve as on the GitHu
 has no such page yet. The tier gate is unchanged: a machine below Tier 1 reads nothing, clone or not.
 
 **A note's reading room** is the house's reading page: the back arrow and the title, the `design note`
-badge, the Space it is for and its sentence, and ONE `MarkdownViewer`. The frontmatter feeds the header and is not drawn in the body: its `description` is
-the line under the title, its `id` is the short id in the header's meta (the full value in a tooltip), and any
-`tags` are a row of chips under it, and any other key is a small table at the top of the body. The body's own `# Title` is dropped when it is the page's title
+badge, the Space it is for and its sentence, and ONE `MarkdownViewer`. The frontmatter feeds the header: its `description` is the line under the title, its `tags` a row of chips beneath that,
+and its `id` the short id in the header's meta (the full value in a tooltip); every other key is a small table at the top of the body. The body's own `# Title` is dropped when it is the page's title
 (only a leading one: after prose or another heading it is a section), and any other body top-level heading is drawn
 as a level-2 heading, so the page has one `h1`.
 Its links go through the one resolver, `shared/docLinks.ts`, with a base of its own (`noteLinks.ts`): a

@@ -19,7 +19,7 @@ jest.mock("./api.ado", () => ({
       thread: "",
       thread_number: null,
       thread_repo: "",
-      body: "---\nid: 4c9c2aee\n---\n\n> A note first.\n\n# Scale a recipe\n\n## A\nx\n",
+      body: "---\nid: 4c9c2aee\ntags: [recipes, scaling]\n---\n\n> A note first.\n\n# Scale a recipe\n\n## A\nx\n",
     },
     isLoading: false,
     isFetching: false,
@@ -53,4 +53,20 @@ it("a design document whose body opens with a note then its title has exactly on
     </MemoryRouter>,
   );
   expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+});
+
+it("a design document draws its tags as a row under the description, not in the table", () => {
+  render(
+    <MemoryRouter initialEntries={["/design/design/scale.md"]}>
+      <Routes>
+        <Route path="/design/:folder/:name" element={<DesignDocPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  const list = within(screen.getByTestId("detail-header")).getByRole("list", { name: "Tags" });
+  expect(Array.from(list.querySelectorAll("li")).map((li) => li.textContent)).toEqual([
+    "recipes",
+    "scaling",
+  ]);
+  expect(screen.queryByTestId("front-matter-table")).toBeNull();
 });

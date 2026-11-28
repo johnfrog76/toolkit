@@ -99,7 +99,10 @@ export function DocsDocPage() {
     () => (data && readable ? repoLinkBase(data.path, data.url, data.issues ?? "") : undefined),
     [readable, data],
   );
-  const pairs = useMemo(() => frontMatterOf(data?.body ?? "").frontMatter, [data?.body]);
+  // One string for the header's tags, the table and the viewer, so a document
+  // with blank lines before its front matter keeps it.
+  const parts = useMemo(() => frontMatterOf((data?.body ?? "").trim()), [data?.body]);
+  const pairs = parts.frontMatter;
   const anchor = hash ? decodeURIComponent(hash.slice(1)) : undefined;
 
   // A new document with no anchor starts at its top, as a page would.
@@ -135,7 +138,7 @@ export function DocsDocPage() {
       >
         {readable && (
           <MarkdownViewer
-            content={data.body.trim() || "_This document is empty._"}
+            content={parts.body.trim() || "_This document is empty._"}
             frontMatter={leftoverFrontMatter(pairs, [TAGS_KEY])}
             titleAbove={data.title}
             links={links}

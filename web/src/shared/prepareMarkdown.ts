@@ -16,6 +16,8 @@
 //
 // Nothing here changes the file. It is a view of it.
 
+import { scalar } from "./frontMatter";
+
 export interface PreparedMarkdown {
   body: string;
   /** Front matter as written, in order. Empty when the card has none. */
@@ -40,7 +42,9 @@ function splitFrontMatter(text: string): [string, PreparedMarkdown["frontMatter"
   let items: string[] | null = null;
   const closeList = () => {
     if (items && items.length > 0) {
-      pairs[pairs.length - 1][1] = `[${items.map((i) => JSON.stringify(i)).join(", ")}]`;
+      // Each item is read once and written back single-quoted, the one form
+      // whose only escape (`''`) the flow reader undoes.
+      pairs[pairs.length - 1][1] = `[${items.map((i) => `'${i.replace(/'/g, "''")}'`).join(", ")}]`;
     }
     items = null;
   };
@@ -49,9 +53,7 @@ function splitFrontMatter(text: string): [string, PreparedMarkdown["frontMatter"
     const item = /^\s*-\s+(.*)$/.exec(line);
     if (item && pairs.length > 0 && (items || pairs[pairs.length - 1][1] === "")) {
       items = items ?? [];
-      const raw = item[1].trim();
-      const q = /^(["'])(.*)\1$/s.exec(raw);
-      items.push(q ? q[2] : raw);
+      items.push(scalar(item[1]));
       continue;
     }
     closeList();
@@ -140,8 +142,10 @@ export function frontMatterOf(text: string): PreparedMarkdown {
   return { body, frontMatter };
 }
 
-export function prepareMarkdown(text: string): PreparedMarkdown {
-  const [withoutFront, frontMatter] = splitFrontMatter(text ?? "");
+export function prepareMarkdown(text: string, liftFrontMatter = true): PreparedMarkdown {
+  const [withoutFront, frontMatter] = liftFrontMatter
+    ? splitFrontMatter(text ?? "")
+    : [text ?? "", []];
   return { body: breakFieldLines(stripComments(withoutFront)), frontMatter };
 }
 

@@ -46,6 +46,14 @@ describe("DetailHeader", () => {
     expect(screen.queryByTestId("detail-tags")).toBeNull();
   });
 
+  it("lets a long tag wrap and grow instead of overflowing its chip", () => {
+    draw({ title: "A", tags: ["x".repeat(200)] });
+    const chip = screen.getByRole("list", { name: "Tags" }).querySelector("li > *")!;
+    const style = getComputedStyle(chip);
+    expect(style.whiteSpace).toBe("normal");
+    expect(style.overflowWrap).toBe("anywhere");
+  });
+
   it("with no title only the back button is drawn", () => {
     draw({ path: "/hub/x.md", refresh: { onClick: jest.fn() } });
     expect(screen.getByTitle("Back")).toBeTruthy();

@@ -211,6 +211,10 @@ const useStyles = makeStyles({
     overflowX: "auto",
     marginBottom: tokens.spacingVerticalL,
   },
+  // The front matter table's cells wrap a long unbroken value (an address, a path).
+  fmCell: { overflowWrap: "anywhere", wordBreak: "break-word" },
+  // A key stays on one line and takes only the width it needs; the value takes the rest.
+  fmKey: { whiteSpace: "nowrap", width: "1%" },
   table: {
     width: "100%",
     borderCollapse: "collapse" as const,
@@ -290,9 +294,10 @@ export function MarkdownViewer({
   // ZoomControl speaks in updater functions; the store takes a value.
   const setZoom = (fn: (z: number) => number) => storeZoom(fn(zoom));
   const prepared = useMemo(() => {
-    const p = prepareMarkdown(content);
+    // A page that hands over its front matter has already lifted it off the body.
+    const p = prepareMarkdown(content, frontMatter === undefined);
     return { ...p, body: dropLeadingTitle(p.body, titleAbove) };
-  }, [content, titleAbove]);
+  }, [content, titleAbove, frontMatter]);
   const tableRows = useMemo(
     () => frontMatter ?? leftoverFrontMatter(prepared.frontMatter, []),
     [frontMatter, prepared.frontMatter],
@@ -577,10 +582,10 @@ export function MarkdownViewer({
                 <tbody>
                   {tableRows.map(([key, value], i) => (
                     <tr key={`${i}:${key}`}>
-                      <th scope="row" className={styles.th}>
+                      <th scope="row" className={mergeClasses(styles.th, styles.fmKey)}>
                         {key}
                       </th>
-                      <td className={styles.td}>{value}</td>
+                      <td className={mergeClasses(styles.td, styles.fmCell)}>{value}</td>
                     </tr>
                   ))}
                 </tbody>

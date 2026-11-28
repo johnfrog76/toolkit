@@ -16,7 +16,7 @@ import {
 import { DocumentSearchRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 
-// What the page draws itself (the period line above the body); the rest is a collapsed row.
+// What the page draws itself (the period line above the body); the rest is a table at the top of the body.
 const REVIEW_DRAWN_KEYS = ["title", "period", "generated", "tags"] as const;
 
 const useStyles = makeStyles({
@@ -73,8 +73,8 @@ export function ReviewPage() {
     isFetching: detailFetching,
   } = useGetReviewDetailQuery({ folder: activeFolder!, slugs, archived }, { skip: !activeFolder });
 
-  // The review's front matter (orgs, generated, ...) is a collapsed row under the
-  // header; the body is the review itself. The period is drawn above the body.
+  // The review's front matter (orgs, generated, ...) is a table at the top of
+  // the body; the body is the review itself. The period is drawn above the body.
   const parts = useMemo(() => frontMatterOf(reviewDetail?.content ?? ""), [reviewDetail?.content]);
 
   const generated = frontMatterValue(parts.frontMatter, "generated");

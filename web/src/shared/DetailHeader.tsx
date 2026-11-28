@@ -74,7 +74,16 @@ const useStyles = makeStyles({
     padding: 0,
     maxWidth: "100%",
   },
-  tag: { minWidth: 0, maxWidth: "100%", overflowWrap: "anywhere" },
+  tag: { minWidth: 0, maxWidth: "100%" },
+  // A chip is one line high until its text is longer than the row: then it wraps and grows.
+  chip: {
+    height: "auto",
+    maxWidth: "100%",
+    whiteSpace: "normal",
+    overflowWrap: "anywhere",
+    paddingTop: tokens.spacingVerticalXXS,
+    paddingBottom: tokens.spacingVerticalXXS,
+  },
   description: {
     margin: 0,
     color: tokens.colorNeutralForeground2,
@@ -160,7 +169,7 @@ export function DetailHeader({
               <ul className={styles.tags} aria-label="Tags" data-testid="detail-tags">
                 {tags.map((tag) => (
                   <li key={tag} className={styles.tag}>
-                    <Badge appearance="tint" size="small" color="subtle">
+                    <Badge appearance="tint" size="small" color="subtle" className={styles.chip}>
                       {tag}
                     </Badge>
                   </li>

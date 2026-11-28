@@ -56,7 +56,7 @@ export function promoteBlocked(
   return null;
 }
 
-// What the header draws from the front matter itself; the rest is a collapsed row.
+// What the header draws from the front matter itself; the rest is a table at the top of the body.
 const NOTE_DRAWN_KEYS = ["title", "description", "space", "id", "tags"] as const;
 
 const useStyles = makeStyles({

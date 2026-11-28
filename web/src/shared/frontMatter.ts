@@ -6,7 +6,7 @@
  */
 
 /** One YAML scalar as a reader sees it: a pair of quotes taken off, `\"` (or `''`) inside it unescaped. */
-function scalar(value: string): string {
+export function scalar(value: string): string {
   const v = value.trim();
   const m = /^(["'])(.*)\1$/s.exec(v);
   if (!m) return v;
@@ -59,10 +59,15 @@ export const HEADER_KEYS = ["title", "description", TAGS_KEY] as const;
 /** The record's tags: a list (`[a, b]`, or a block list) or one comma-separated
  *  string, trimmed, empties dropped, order kept, exact duplicates dropped. */
 export function frontMatterTags(pairs: [string, string][]): string[] {
+  const hit = pairs.find(([k]) => k.toLowerCase() === TAGS_KEY);
+  if (!hit) return [];
+  const raw = hit[1].trim();
+  // The parsed list, so a comma inside a quoted tag stays inside it.
+  const inner = raw.startsWith("[") && raw.endsWith("]") ? raw.slice(1, -1) : raw;
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const raw of frontMatterValue(pairs, TAGS_KEY).split(",")) {
-    const tag = raw.trim();
+  for (const item of flowItems(inner)) {
+    const tag = item.trim();
     if (tag && !seen.has(tag)) {
       seen.add(tag);
       out.push(tag);
@@ -78,8 +83,5 @@ export function leftoverFrontMatter(
 ): [string, string][] {
   return pairs
     .map(([key, value]): [string, string] => [key, unquoted(value)])
-    .filter(
-      ([key, value]) =>
-        key.toLowerCase() !== TAGS_KEY && !drawn.includes(key.toLowerCase()) && value !== "",
-    );
+    .filter(([key, value]) => !drawn.includes(key.toLowerCase()) && value !== "");
 }

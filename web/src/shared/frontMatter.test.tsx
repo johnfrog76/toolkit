@@ -86,3 +86,29 @@ describe("frontMatterTags", () => {
     expect(leftoverFrontMatter(frontMatter, HEADER_KEYS)).toEqual([["status", "open"]]);
   });
 });
+
+describe("a quoted value reads the same in a block list as in a flow list", () => {
+  const tagsOf = (text: string) => frontMatterTags(frontMatterOf(text).frontMatter);
+  const shown = (text: string) => leftoverFrontMatter(frontMatterOf(text).frontMatter, []);
+  it("unescapes single quotes, double quotes and a tab alike", () => {
+    expect(shown("---\nk:\n  - 'it''s'\n---\n")[0][1]).toBe("it's");
+    expect(shown("---\nk: ['it''s']\n---\n")[0][1]).toBe("it's");
+    expect(shown('---\nk:\n  - "a \\"b\\""\n---\n')[0][1]).toBe('a "b"');
+    expect(shown("---\nk:\n  - a\tb\n---\n")[0][1]).toBe("a\tb");
+  });
+  it("keeps a comma inside a quoted tag as one chip", () => {
+    expect(tagsOf('---\ntags:\n  - "a, b"\n  - c\n---\n')).toEqual(["a, b", "c"]);
+    expect(tagsOf('---\ntags: ["a, b", c]\n---\n')).toEqual(["a, b", "c"]);
+    expect(tagsOf("---\ntags:\n  - 'it''s'\n---\n")).toEqual(["it's"]);
+  });
+  it("reads a block list in a CRLF file", () => {
+    expect(tagsOf("---\r\ntags:\r\n  - a\r\n  - b\r\nid: 1\r\n---\r\n\r\nB\r\n")).toEqual([
+      "a",
+      "b",
+    ]);
+  });
+  it("leaves tags in the leftovers unless the caller lists them as drawn", () => {
+    const { frontMatter } = frontMatterOf("---\ntags: [a]\nid: 1\n---\n");
+    expect(leftoverFrontMatter(frontMatter, []).map(([k]) => k)).toEqual(["tags", "id"]);
+  });
+});
