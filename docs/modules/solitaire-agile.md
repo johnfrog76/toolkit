@@ -128,7 +128,7 @@ its one worker, and an active GitHub Space reads its cards beside its issues, jo
 | Agent | `agent/solitaire/standup.py` and `triage.py` -- one gated router, with `suggest.py` the suggestion's rule beside them, `GET /api/ritual/standup` and `GET /api/ritual/triage`, **reads only**; `org.py`, `GET /api/ritual/org`, the org chart's reader (a mirror of `Read-OrgChart.ps1`) on the same router, which reads the hub's `org.json` and no tracker; a triage answer reaches the tracker only as `POST /api/cmd/Route`, the bridge | `space_scope` in `agent/ado/accounting.py`, the `?space=` rule `/issue-report` uses; `card_id` and the state rule in `agent/core/parsers.py` |
 | Web | `web/src/modules/solitaireAgile/` -- the descriptor, the Standup \| Triage strip (`RitualPage.tsx`), the standup page, the Triage page, the hand-off's copy box (`StartWorkBox.tsx`, a `lazyPart`), the suggestion's dismiss (`suggestDismiss.ts`), and `stage/`: the cast's scenes, drawn in the refined cast (`cast.tsx`, `refined.tsx`), the room (`seats.ts`), the empty desk (`RefinedDesk.tsx`, its eight drinks and their deal in `EmptyDesk.tsx`), the generated deck and the played route | the shell; the deck engine (`web/src/modules/deck/engine/`) and its second resolver `GeneratedDeckHost.tsx`, which the played view borrows |
 | Data | `Config/ceremonies.json` (the standup's slots, queue kinds, registers and `kinds` -- the bug and feature kinds a dressed sentence may count by; triage's three question slots, its severities `sev1`-`sev3`, its `deepWaterLabel` and the words of its text) and `Config/standup-vocabulary.json` (`phrasebook`, `nothing`, `nothingToday`, `excuses`, `fakeWork`, and `verbs`, the standup register's words offered to the model), read by both halves, never typed in code (D-SA2) | the model profile, `agent/core/model.py` (`ai.model`, `ANTHROPIC_API_KEY`), which the dress calls through and the PR review and the notes tidy-up share |
-| Contract | `consts.json` `org.file`, the org chart's file name (read by all three halves), `org.rolesFolder`, the roles folder a position's prompt is looked up in (`agentic/org/`, the CLI and the agent), and `org.presetsFolder`, where the package keeps the org presets (the agent serves them, `Staff -Preset` copies one), and `rituals.orgRoute`; `consts.json` `rituals`: the route, `triageRoute`, the two data files, `workerLabelPrefix`, `walkLabel`, `labelWidth`, every fixed word of the text (the suggestion's among them, `rituals.text.suggest*`, with `rituals.suggestShapes` and `rituals.suggestExclusions`); `consts.json` `features.spaceScoped`'s `suggestions` and `teamSize`; `consts.json` `rituals.teamSizes` (3, 6, 9) and `rituals.teamSizeDefault` (9); `consts.json` `startWork.text`: the hand-off block's head line and three section headings | -- |
+| Contract | `consts.json` `org.file`, the org chart's file name (read by all three halves), `org.rolesFolder`, the roles folder a position's prompt is looked up in (`agentic/org/`, the CLI and the agent), and `org.presetsFolder`, where the package keeps the org presets (the agent serves them, `Staff -Preset` copies one); `org.steps`, `org.roles` and `org.roleDefaults`, the default models `Staff` fills with and the seat dialog starts a vacant seat on, and `org.changedSince`, the words of `Staff -Seat`'s `-IfMatch` refusal the dialog finds; and `rituals.orgRoute`; `consts.json` `rituals`: the route, `triageRoute`, the two data files, `workerLabelPrefix`, `walkLabel`, `labelWidth`, every fixed word of the text (the suggestion's among them, `rituals.text.suggest*`, with `rituals.suggestShapes` and `rituals.suggestExclusions`); `consts.json` `features.spaceScoped`'s `suggestions` and `teamSize`; `consts.json` `rituals.teamSizes` (3, 6, 9) and `rituals.teamSizeDefault` (9); `consts.json` `startWork.text`: the hand-off block's head line and three section headings | -- |
 | Configuration | `config.default.json` `startWork.prompts`: which `agentic/` prompt the hand-off carries for each kind, set with `Config -Set startWork.prompts.<kind>=<path>` | the prompts themselves, `agentic/`, which are the package's -- the org's roles among them, `agentic/org/` ([the roles](../../agentic/org/README.md)): the PM, the team lead, the VP of engineering (which holds the merge duty), the VP of product, the intern, which fetches the tracker's milestones and drafts milestones, breakdowns, close-outs and severities for the seat it assists, and the butler, which stamps the designs once a week and reports the finished-looking ones for its seat to archive -- listed in the Studio only where Team Agile is on |
 | Hub | one file -- `Staff` WRITES `org.json` at the hub root, and no other verb writes to the hub; `Route` writes to the TRACKER; a local Space's standup READS its `current/` and `archive/`; `StartWork` READS a card in `current/` and the Space's `agentic/how-we-work.md` when it has one -- the Studio's `HowWeWork` writes it; `OrgChart` READS `org.json` at the hub root and, to check a `prompt`, the hub's `agentic/org/`, the hub's agentic folder and the toolkit's `agentic/org/`, in that order ([where a position's prompt is found](../hub/org.md#where-a-positions-prompt-is-found)); `Staff` writes `org.json` and nothing else ([the one writer](../hub/org.md#the-one-writer-staff)) | the cards, which are the card verbs' |
 
@@ -455,40 +455,121 @@ where Team Agile is on. It reads `GET /api/ritual/org` (`rituals.orgRoute`; [the
 and draws the tree it is given, in the refined cast: one office a position, a row a level from the owner down,
 each position centred over the ones that report to it, joined by lines. The office walls are coloured by level,
 the cast-skin mock's five colours (owner, the VPs, the PM, the leads, the builders; a deeper level takes the
-builders'). Each seat is a card -- a bust in the office's door and a plate under it, `POSITION · model`, with
-the Space the seat serves under it when the file says. `POSITION` is the seat's own `roleTitle` where it has one
-(`Alpha lead`), else the position's title; the model is named by the model map's `name` (`Opus 5.5`), which the
-agent looks up and serves as the seat's `modelName` -- never parsed from the id, and an id with no row shown as
-written. The seat's session is on hover, in the plate's tooltip (`... Session: lead-session`), never in its text.
+builders'). Each office reads, top to bottom: its **sign**, the office's title -- the one seat's own `roleTitle`
+where it has one (`Alpha lead`), else the position's title; a room of seats or a pool, the position's -- with **View**
+beside it where the position has a role; the **card**, a bust in the office's door, a picture and never a link; and
+the **plate** under it, who sits there -- the model by the model map's `name` (`Opus 5.5`), which the agent looks up
+and serves as the seat's `modelName`, never parsed from the id and an id with no row shown as written -- with the
+Space the seat serves under it when the file says (in a room of seats, a seat's own `roleTitle` first). The sign
+and the plate keep their heights on every view, and every plate one least width, so nothing moves when a seat is
+staffed or emptied; a long title clamps with an ellipsis, the whole of it in the tooltip, before View would wrap.
+The seat's session is on hover, in the plate's tooltip (`POSITION · model, space. Session: lead-session`), never in its text.
 No machine is ever drawn: the file's retired `machines`, `machine` and `active` are not served. The heading is the
 tree's title (an older file's `name`). A position with several seats, the team
 lead's, is a row of cards in one office; a position with no seats is a pool, one wider card with a few faces,
-`POSITION · pool` and its default-model line; the owner's seat is a person, `Owner · <name>`, with no model. A
-staffed seat is in colour; a vacant one reads `POSITION · vacant` and has an empty desk in its door
+`pool` on its plate and its default-model line; the owner's seat is a person, its plate the name, with no model. A
+staffed seat is in colour; a vacant one's plate reads `vacant` and it has an empty desk in its door
 (`stage/EmptyDesk.tsx`, the desk the standup's room drew before it took the refined cast)
 -- the chair pushed back, the desk and a steaming mug, on the level's wall dimmed -- the size of a staffed card,
-its mug picked from the seat's id so the same seat always has the same one. Over an office with a prompt is the prompt's title (`promptTitle`),
-and the office is a link to the prompt in the Studio's reading room (`promptPath(promptRef)`); the owner, the
-pool and a prompt the room does not list are not links. The faces are the web's choice, never the file's:
+its mug picked from the seat's id so the same seat always has the same one. **View** -- a small subtle Fluent
+`Button`, a link, named `View the <role> role` by the prompt's title (`promptTitle`) -- opens the prompt in the
+Studio's reading room (`promptPath(promptRef)`), on every office with a role, previews included; the owner, the
+pool and a prompt the room does not list have none. Nothing else on the chart is a link. The faces are the web's choice, never the file's:
 `orgChart.ts` maps a position's id to its faces, as the mock staffs it, and a position it does not name takes
 its level's. With no `org.json` the page says `No org chart yet` and the agent's sentence; a file that fails its
 checks (409) is said plainly too, `The org chart could not be read` and its sentence; a tree the file does not have (422, `unknown-tree`) is said plainly in
 the page's own words, `That org chart is not in the file` and `The chart asked for is not one of the trees in the
 hub's org.json. Nothing was drawn.`, decided by the kind and never the agent's sentence, which is the
-terminal's (the page asks for no tree today, so it meets this only if that changes); no answer is `Could not read the org chart`, the one state drawn as an error: the error tone is kept for the agent being away or failing, and a thing to know about the file is not one. The page chooses no
-tree, draws no `active` state or merge, and writes nothing. `OrgPage.test.tsx` and `orgChart.test.ts` draw the shared
+terminal's (the page asks for a saved tree by the id the route listed, so it meets this only if the file changes under it); no answer is `Could not read the org chart`, the one state drawn as an error: the error tone is kept for the agent being away or failing, and a thing to know about the file is not one. The page draws no
+merge yet; its writes are `Staff`'s, below. `OrgPage.test.tsx` and `orgChart.test.ts` draw the shared
 table's charts (`Tests/fixtures/org/charts/`).
 
-A dropdown at the right of the panel's header previews the **org presets** (`GET /api/ritual/org/presets`;
-[Org presets](../hub/org.md#org-presets)): **Your org**, the hub's own chart and the default, then
-**Executive Suite (S)**, **Branch Office (M)** and **Corporate Headquarters (L)** -- a preset is named by its
-title without a leading "The", and its size. The panel's heading is the org shown: the hub's tree's name for
-Your org (`Org chart` while there is no chart), or the picked preset's title with its size beside it as a badge in words (`Small`, `Medium`, `Large`, from the file's `S`, `M`, `L` by one mapping),
-the one badge the page draws -- the heading in the panel headings' own `Subtitle2`. Under a preset's title is its
-description in Fluent's `Body2` (16px, the step at 1rem), its lines kept near 78 characters; then its chart, in the same offices and art, its open seats as empty desks. Picking Your org
-draws the hub's chart again. A preview writes nothing: `org.json` stays the hub's, hand-edited. With no
-`org.json` the page still offers the presets, the `No org chart yet` state standing in the panel while Your org
-is picked; with no preset served there is no dropdown and the page is the hub's chart alone, as before.
+Two dropdowns at the right of the panel's header, each with its visible label (**View** and **Active**, 1rem apart),
+keep looking at an org apart from which org is in use, the way a repository's branch switcher sits beside its
+default branch:
+
+- **View** picks the org shown. It lists the hub's **saved orgs** first -- every tree of `org.json`, from the
+  route's `trees` ([the response](../hub/org.md#the-response)) -- each with its **state** beside its title in muted
+  text, the secondary text a Fluent option carries: **Active**, **Draft** (saved, never in use) or **Inactive** (in
+  use before; [an org's state](../hub/org.md#an-orgs-state)) -- then the **org presets** (`GET
+  /api/ritual/org/presets`; [Org presets](../hub/org.md#org-presets)) as previews: **Executive Suite (S)**,
+  **Branch Office (M)** and **Corporate Headquarters (L)**, each named by its title without a leading "The", and
+  its size. A saved org other than the active one is read by `GET /api/ritual/org?tree=<id>`. With no org saved
+  yet, View opens on the **Executive Suite (Small)**, the simplest; with one, on the active org. A file that does
+  not read opens on **Your org**, with the sentence that says why, and still offers the presets.
+- **Active**, beside it, appears only once there is a saved org to choose. It lists the saved orgs only, never a
+  preset, and has no None. Picking one runs `Staff -Activate <tree-id>` through the bridge (`POST /api/cmd/Staff`),
+  with no confirmation, since one pick undoes it; the page then reads the file again and shows that org.
+
+The panel's heading is the org shown: its title (`Org chart` while there is no chart), with its size beside it as a
+badge in words (`Small`, `Medium`, `Large`, from the file's `S`, `M`, `L` by one mapping), the one badge the page
+draws -- the heading in the panel headings' own `Subtitle2`. When the org shown is not the active one, **one line
+under the heading** says so, and nothing else marks it: `A draft. Your active org is <title>.` on a saved draft,
+`Inactive. Your active org is <title>.` on a saved org that was in use before, `A preview. Your active org is <title>.` on a preset, and `A preview. Nothing is saved yet.` on a preset when the hub
+has no org. Under it is the org's description, where it has one, in Fluent's `Body2` (16px, the step at 1rem), its
+lines kept near 78 characters; then its chart, in the same offices and art, its open seats as empty desks. With no
+preset served there is no dropdown and the page is the hub's chart alone, as before.
+
+**Use this org**, beside the line on a preset, opens the steps (`UseOrgDialog.tsx`): a Fluent `Dialog` with three
+questions, each already answered with its default, so any can be skipped, none comes before another, and Cancel
+leaves with nothing written -- who you are (the owner's name, `You`), the VP of engineering's model and the VP of product's,
+each offering Opus, Fable and Sonnet in that order, Sonnet marked `not recommended`, with Opus chosen for the VP of
+engineering and Fable for the VP of product. The choices and
+defaults are `consts.json` `org.steps`, which `Staff -Preset` fills with too. A dialog and not a wizard because every
+question is in view at once: there is no order to follow and no step to be held at. **Save** is the page's one
+write of a tree: `Staff -Preset <S|M|L> -Owner ... -VpEngineering ... -VpProduct ...` through the bridge. It saves a
+**draft**, and the dialog says so ("your active org stays ..."); the hub's first org is the only one, so it is the
+one in use, and the dialog says that instead. The page then reads the file again and shows the saved org. A write
+the verb refuses (`status: error`) is shown as the verb's own sentence, plainly -- in the dialog for a save, under
+the heading for Active; the agent away is the one error. The page itself has no route that writes: every write is
+`Staff`'s. `Staff` takes no lock, so the page runs one write at a time: while a save or an Active pick is in
+flight, **Use this org**, the dialog's **Save** and **Active** are all disabled, and the dialog's Cancel, Close and
+Escape wait for its save to finish, so Cancel never leaves a save half-asked. A saved org other than the active one
+is read by its own `?tree=` read, a draft or an inactive org alike: while it loads the page says so, and a read that
+fails says why in the page's own words. The line under the heading sits in a polite live region, and each refusal in
+a status region, both always mounted, so a change is announced.
+
+**The seat dialog.** On a saved org -- active, a draft or inactive, never a preview -- each seat's plate carries
+a small subtle button beside who sits there: **Assign** on a vacant seat (`vacant · Assign`), **Change** on a
+staffed one (`Opus 5.5 · Change`), named for the seat (`Assign VP of engineering`, `Change VP of engineering, Opus
+5.5`, `Change Owner, Sam`). It opens the seat dialog (`SeatDialog.tsx`), a Fluent `Dialog` that asks the fewest
+questions, each already answered: the **model**, radios each named for its family's current model by the
+route's `familyNames` (`Opus 5.5`, `Fable 5.2`; the page types no version) -- a VP's three, `consts.json`
+`org.steps`' families, those outside the position's `recommend` marked `(not recommended)`, so `Sonnet 5.5 (not
+recommended)`; any other seat every family the route serves (`families`) -- starting on the seat's own
+(`modelFamily`), or on a vacant seat on its position's default: the `defaultModel` line where the file states one,
+else its role's (`org.steps` for the VPs, `org.roleDefaults` for the rest, by `org.roles`), else none. A seat
+holding a model that is not its family's current one -- an older id, another provider's, one the map does not
+know -- has it first as a choice of its own, by the map's name for it (`Opus 5`) or as written, chosen; kept, Save
+sends no `-Model`, and picking its family's current model is a change that does. Then the **session name**; on a
+team lead's seat (`org.roles.teamLead`) a **Space**, a dropdown of the Spaces `/env` lists, `None` first; and
+**Use a different title**, a small link-style button (`aria-expanded`, `aria-controls`) that opens the **role
+title**'s field in place, filled with the position's title and taking the focus -- open from the start where the
+position's title already differs from its role's (`promptTitle`). The title is sent only where it differs from
+the position's. Where a position has several seats, the open field says that its role name and title change for
+all of them. The owner's seat asks for the **name** alone. **Save** sends only what differs from the file --
+`Staff -Seat <position>.<seat> -Tree <id> ... -IfMatch <etag>` through the bridge, the tree the page shows and the
+route's `etag` -- and a Save that changes nothing closes with nothing written. A value that starts with a dash
+travels joined to its name (`-Person:-Sam`), so the binder never reads it as a switch. When the file changed since
+the page read it, the verb refuses (`org.changedSince`), and the dialog says `The org changed since you opened it.
+Reload to see it.`, plainly, with a **Reload** button that reads the org again and closes the dialog; any other
+refusal is the verb's sentence, plainly; the agent away is the one error. It is one of the page's Staff writes, so
+it waits on the same flag: while a write is in flight, Assign and Change are disabled, and the dialog's Save,
+Cancel, Close and Escape wait. `OrgPage.test.tsx`, "the seat dialog", holds it; `npm run smoke:org` Assigns a seat
+in a browser and reads `org.json` back, and runs axe over the saved org and the dialog.
+
+**Zoom.** In the panel's header, just left of the View dropdown and 1rem from it, a small
+Fluent `Toolbar` of real buttons, **Zoom out**, **Zoom in** and **Fit to width**, with the percentage beside them in
+a polite live region (`Zoom 75%`), the way a map's zoom control and a design tool's percentage sit over their
+canvas. Zoom scales only the chart's own layer, a CSS `transform: scale()` on its inner box from its top left; the
+box's scroll area is the scaled size, so the box pans on both axes and the page never scrolls sideways. The box is
+at most 70% of the window's height, so the header, the org's line and the controls stay in view over a pan. The
+chart opens at the scale that fits its box's width, capped at 100% -- a tree that fits looks exactly as it did, and
+a Large tree opens whole -- and keeps fitting as the window resizes until you zoom by hand; **Fit to width** goes
+back to that. The buttons step by 10% between 25% and 200% (a fitted 73% steps to 80% or 70%), each disabled at
+its end. The controls are always there, the same on every tree. There are no zoom keys: Ctrl and Cmd with + and -
+stay the browser's. The rules are `orgZoom.ts`, pure, held by `orgZoom.test.ts`; `OrgPage.test.tsx`, "the zoom",
+draws them.
 
 ### The page
 
@@ -1997,7 +2078,7 @@ standup is complete and correct; nothing on screen says a dress was skipped.
 | `tkTestToolkit -StartWork` | the hand-off block, typed in a fresh shell over a scratch hub built from `Tests/fixtures/start-work/`: off is no verb and no bridge entry; `StartWork 23A3` is `expected-card.md` byte for byte, and so is the card in CRLF, the id in lower case and the full filename; `39` never assembles `Task139`; a `how-we-work.md` switches section one's heading to its path -- `agentic/how-we-work.md`, which `HowWeWork` writes, over one at the Space's folder root, which is still read alone; issue 41, which no card carries, is `expected-issue.md` with one `gh issue view`; `-Prompt` absolute and package-relative; a partial name named in a terminal and refused for a non-interactive caller; and every refusal exit 2 with one `Error:` block and the hub untouched -- no row for the kind (naming `startWork.prompts.Meeting`), a row whose file is missing, a `-Prompt` that is no file, no id, nothing matching, an archived card, a closed issue, a pull request, an Azure DevOps Space, an undeclared `-Space`. And `-Launch`, from scratch clones with a stub `claude` first on the PATH: `-WhatIf` prints the worktree add, the block file, the exact command and the log and leaves nothing; the model from the `**Assigned:**` line, the Tags, an issue's label and the issue behind a numbered card; `fable` on a card and on an issue, no size, `me`, a size with no model, no git repository, another repository's origin, a failed worktree add, no `claude`, `-Clip` with `-Launch` and `-WhatIf` alone each refused with nothing started; off Windows the launch itself, read through a pipe -- back while the stub lives on, and the log's first message the block, whole |
 | `tkTestToolkit -OrgChart` | the org chart: the reader over `Tests/fixtures/org/table.json` (a case per row of [what is checked](../hub/org.md#what-is-checked) and per way a valid file reads, which `Tests/test_org.py` holds the agent's reader to as well), `OrgChart` typed in a fresh shell over a scratch copy of `samples/hub` (off is no verb, the text and `-AsJson` against the table, the whole shape's title, `roleTitle`, session and merge, every refusal exit 2 writing nothing), the `Org chart` inventory row's four states, `samples/hub/org.json` valid, and the schema (`Config/org.schema.json`) validating the sample hub's file and the three presets with `Test-Json -Schema` -- a named skip on Windows PowerShell 5.1 |
 | `Tests/test_org.py` | `GET /api/ritual/org` and the agent's reader over the same `Tests/fixtures/org/table.json`: every case read by the reader and through the route -- the chart as JSON, key order aside, once the route's `promptTitle`, `promptRef` and each seat's `modelName` are taken off, `modelName` checked where the row states it; each failure's `kind`, its sentence and its status (404 `missing` and `no-hub`, 409 for an invalid file, 422 for an unknown `tree`); the reader alone (a byte order mark, `NaN`, a number as an id, exact key names, a seat with both a model and a person, a very deep tree, siblings in file order); the prompt fields (front matter, heading, file name, none, a file the room does not list, the extension folder's copy, a renamed agentic folder, the same title as the Studio's row); the gate (the switch off, the Space answered `alone`: 404 and the file never read); nothing written to the hub; the sample hub; the presets -- the three in `samples/org-presets/`, smallest first, each passing every check with only shipped roles, a field the reader does not know read fine, a file that is no preset left out, the route needing no `org.json` and 404 with the switch off; the schema (`Config/org.schema.json`) with `jsonschema`, the sample hub's file and each preset as a tree valid, what it refuses and what it lets through; and `modelName`, the model map's name by id, by family and as written |
-| `web/src/modules/solitaireAgile/OrgPage.test.tsx`, "the presets" | the dropdown: Your org first and the hub's chart by default, then the presets smallest first, each named by its title without a leading "The" and its size; the heading the hub's tree's name, or `Org chart` with no chart; picking one makes its title the heading with its size as a badge, puts its description under it with no short description, and draws its chart, and Your org draws the hub's again; with no `org.json` the presets are still offered; with none served there is no dropdown |
+| `web/src/modules/solitaireAgile/OrgPage.test.tsx`, "the presets", "with no org saved yet (Small First)", "with saved orgs: View and Active", "Use this org: the steps" | View: the saved orgs first and the active one by default, then the presets smallest first, each named by its title without a leading "The" and its size; with no org saved, the Executive Suite (Small) preview, `A preview. Nothing is saved yet.` and no Active dropdown; a file that does not read opening on Your org with its sentence; the heading the org's title, or `Org chart` with no chart; a preset's title, size badge, description and chart; the line under the heading on a draft and on a preview, and none on the active org. Active: the saved orgs only, the active one chosen, no None; a pick running `Staff -Activate <id>` with no confirmation and showing that org, the active one writing nothing, a refusal's sentence said plainly and the agent away the one error. The steps: three questions answered with their defaults (`You`, Opus, Fable; Sonnet `(not recommended)`), the draft or first-org note, Cancel writing nothing, Save running `Staff -Preset S -Owner ... -VpEngineering ... -VpProduct ...` and then showing the saved draft, and a refusal kept in the dialog, plainly. `cliBridge.test.ts` pins the two argv builders |
 | `Tests/test_bridge.py`, "StartWorkThroughTheBridge" | `StartWork` in the bridge's table with Team Agile on and `rejected` with it off; through the bridge, `expected-card.md` byte for byte; a refusal `status: error` with the verb's sentence |
 | `web/src/modules/solitaireAgile/StartWorkBox.test.tsx` | the copy box: one `StartWork` call, `expected-card.md` shown verbatim with its head as the title, Copy copying exactly the block, a refusal shown as the verb's sentence with no Copy, the agent away said so; no **Launch** while `/env` does not say `startWorkLaunch` is true, and with it, one more `StartWork` call with `-Launch` and what it printed or refused with |
 | `tkTestToolkit -Consts`, `Tests/test_consts.py`, `web/src/shell/consts.test.ts` | the `startWork.text` headings; the `rituals` values (`triageRoute`, `milestonesRoute`, `grains`, `numberWords`, the four `work*Regex` patterns, the `work*` phrases and the `prose*` words among them, the dress's `dressGuards` and four `dress*Regex` patterns, and what moved's `motions`, the `itemMotion`, `motion*`, `commit*` and `counts*` words, and the room's `teamSizes` and `teamSizeDefault`), stated from all three halves; the turn's `turnOpen` and `turnClose`; `{n} to walk`, `No blockers.`, `Good morning.`, `That's it for me.` and `Yesterday I closed` never retyped in the CLI's scripts or the agent; `Waiting on you`, `nothing in flight` and `Routed to` never retyped in the CLI's scripts |

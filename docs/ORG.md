@@ -13,7 +13,7 @@ This page is the story. The file's exact shape, field by field, is [`docs/hub/or
 | --- | --- |
 | **The team** | a shared understanding: who sits where, who reports to whom, and which seat merges |
 | **An agent** | `org.json`, the structure itself, readable as it is. `tkOrgChart -AsJson` prints it in the shape the web UI reads, less the few fields only the page uses |
-| **You** | the Org tab in Team Agile: the tree drawn as offices, each org's description, and each role's job description one click away |
+| **You** | the Org tab in Team Agile: the tree drawn as offices, each org's description, and each role's job description one click away. Over the chart, **Zoom out**, **Zoom in** and **Fit to width** show a large org whole or up close; it opens fitted to the page's width |
 
 The org rides [Team Agile](modules/solitaire-agile.md). It is there wherever Team Agile is on in the
 Space you are in: `features.solitaireAgile`, with the Space answered "with agents".
@@ -42,7 +42,10 @@ and each org's description says where it sits.
 
 ## Saving an org, and the one in use
 
-The Org tab previews. `tkStaff` saves:
+On the Org tab, **Use this org** on a preview saves it, after three questions that are already answered: your
+name and the two VPs' models. Two labelled dropdowns sit in the header: **View**, for the org you are looking
+at, and **Active**, for the org in use. Choosing in Active makes that org the one in use. In the terminal,
+`tkStaff` does the same:
 
 ```powershell
 tkStaff -Preset S -Owner "Sam"          # save the Executive Suite as an org of your own
@@ -52,8 +55,11 @@ tkOrgChart                              # read it back
 ```
 
 - **A hub keeps up to three orgs** in one file, `org.json`, and **one of them is in use.** Only the org in
-  use is read by Team Agile. The others are drafts: you can keep and change them, and they affect nothing
-  until you make one active.
+  use is read by Team Agile; the others affect nothing until you make one active.
+- **Each org has a state: active, draft or inactive.** The **active** org is the one in use. A **draft** was
+  saved and has never been in use; an **inactive** org was in use before and another is now. The state is
+  worked out, never typed: `activeTree` says which org is active, and each org keeps the day it last became
+  active, `activatedAt`, which `tkStaff` writes.
 - **Saving never changes the org in use.** `-Preset` saves a draft, and `-Activate` is the one way to
   choose. Your first org is the only one, so it is in use as soon as it is saved.
 - **Nothing is overwritten.** An org's id is taken once. A fourth org is refused, naming the three you
@@ -69,8 +75,8 @@ An org is made of **positions**, the offices, and the **seats** in each:
 
 - **You are the owner.** The owner's seat is a person, never a model, and **its name is yours to choose
   and to change.** You name it when you save an org (`tkStaff -Preset S -Owner "Sam"`), and a starting org
-  calls it `You` until you do. To rename it on an org you have already saved, change the owner seat's
-  `person` in `org.json`. The page's seat dialog will make that a button (see "Where it is going").
+  calls it `You` until you do. To rename it on an org you have already saved, use the owner's **Change**
+  button on the Org tab, or `tkStaff -Seat owner.owner -Person "Sam"`.
 - **Every other seat** holds a model and, if you like, the name of the session that sits there: the name
   other sessions use to reach it. A seat with neither is **vacant**, and the Org tab draws it as an empty
   desk.
@@ -91,6 +97,30 @@ An org is made of **positions**, the offices, and the **seats** in each:
   office is called. A model is stored as its id from [`Config/models.json`](../Config/models.json), and the page shows its
   name ("Opus 5.5") by looking it up, never by reading the id.
 
+## Staffing a seat
+
+On the Org tab, each seat of a saved org, active or a draft, has a button on its plate: **Assign** on a
+vacant seat, **Change** on a staffed one. It opens the seat dialog, already filled in: the model, each choice
+named for the model it is today ("Opus 5.5"), and the session's name. A seat that holds an older model keeps
+it as a choice of its own, chosen, until you pick another. A VP's seat offers Opus, Fable, and Sonnet marked
+"not recommended". A team lead's seat also asks which Space the team serves; the owner's seat asks only for
+your name. **Use a different title** opens the role title's field, for when the office should be called
+something else; it is open already where it is. **View**, above each office, opens the role in the
+Studio's reading room. A starting org you are only previewing has View and nothing else.
+
+In the terminal, `tkStaff -Seat` does the same:
+
+```powershell
+tkStaff -Seat vp-engineering.vp-engineering -Model opus -Session desk-one
+tkStaff -Seat lead-team-1.lead -Tree corporate-headquarters -Session lead-alpha -Space toolkit
+tkStaff -Seat owner.owner -Person "Sam"
+```
+
+- **A seat is `<position>.<seat>`**, and without `-Tree` it is a seat of the org in use.
+- **The role name and title belong to the position,** so changing them changes every seat of it.
+- **Nothing is written over.** The page sends what it read, and if `org.json` has changed since, the save is
+  refused and the page offers to reload. Each change prints one line, what the seat was and what it is.
+
 ## How it fits orchestration
 
 Each position names a **role**, a job description from the toolkit's [`agentic/org/`](../agentic/org/README.md):
@@ -103,7 +133,8 @@ room.
 ## Editing it by hand
 
 `org.json` is a plain file at the hub's root, and a hand edit works. `tkStaff` is its one writer, and it
-keeps every tree, key and note it was not asked to change. Fields the tool does not know are kept and
+keeps every tree, key and note it was not asked to change, each in its order. The layout is the writer's: the
+first time `tkStaff` writes a file you formatted by hand, it comes back as two-space JSON, with nothing in it lost. Fields the tool does not know are kept and
 named once as a warning, never refused. [`Config/org.schema.json`](../Config/org.schema.json) is the
 schema, and `tkOrgChart` says plainly what is wrong with a file that fails its checks.
 
@@ -122,20 +153,13 @@ schema, and `tkOrgChart` says plainly what is wrong with a file that fails its c
 ## Where it is going
 
 **Not built yet.** This section describes what is planned, so that you can see where the org is heading.
-None of it works today. [Known gaps](KNOWN-GAPS.md#the-org-is-set-up-from-the-terminal-not-yet-from-the-page) lists it too.
+None of it works today.
 
 **The next steps:**
 
-- **Setting up an org from the page.** "Use this org" on a preview asks three questions (your name and the
-  two VPs' models, each with its default filled) and saves it. Two dropdowns: **View**, to choose the org
-  you are looking at, and **Active**, to choose the org in use.
-- **The seat dialog.** Each seat of a saved org gets an **Assign** or **Change** button. It sets the
-  seat's model and session, and for a team lead its Space. The owner's seat has a **Change** button for
-  your name too.
 - **Adding a team.** A team is a team lead assigned to one Space, with builders under it. The org grows
   with your projects, one team for each: Small has no team, adding the first team makes it the Branch
   Office, and adding a second makes it Corporate Headquarters.
-- **Zoom** for a large org's chart.
 - **A seat's brief.** It is composed on demand from the role, the Space's note and the seat, so nothing
   is copied and nothing goes stale.
 - **Printing a starting org** from the terminal.

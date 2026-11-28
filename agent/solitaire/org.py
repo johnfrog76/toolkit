@@ -19,14 +19,18 @@ Three layers, so the rule is testable without a hub:
   agentic/org/).
 - the route -- the thin layer: ``find_org_chart`` plus each position's prompt
   as the Studio's reading room knows it (``promptTitle``, ``promptRef``), taken
-  through ``agent/studio/prompts.py``'s one record, never a second parser.
+  through ``agent/studio/prompts.py``'s one record, never a second parser --
+  and the file's ``etag``, the SHA-256 of its bytes, which ``Staff -Seat
+  -IfMatch`` checks before it writes.
 
-The route is a READ and the file is hand-edited: nothing here writes.
+The route is a READ: nothing here writes. The file's one writer is the CLI's
+``Staff``, which the page reaches through the bridge.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import math
 import re
@@ -66,6 +70,7 @@ _KNOWN_KEYS = {
         "description",
         "teamSize",
         "preset",
+        "activatedAt",
         "positions",
         "machines",
     ),
@@ -88,7 +93,12 @@ class OrgResult:
     active_tree: str = ""
     chart: dict | None = None
     seat_count: int = 0
+    # Every tree of the file, in its order, as the route lists them (``tree_summaries``).
+    trees: list[dict] = field(default_factory=list)
     path: str = ""
+    # The SHA-256 of the file's bytes, as read: the route's ``etag``, which the
+    # page sends back to ``Staff -Seat`` as ``-IfMatch``.
+    etag: str = ""
 
 
 # -- Reading a field the way the CLI's reader does -----------------------------
@@ -219,6 +229,7 @@ def _model(data: dict) -> tuple[list[dict] | None, tuple[str, str] | None]:
                 "description": _text(_field(tree, "description")),
                 "teamSize": _whole(_field(tree, "teamSize")),
                 "preset": _text(_field(tree, "preset")),
+                "activatedAt": _text(_field(tree, "activatedAt")),
                 "positions": positions,
             }
         )
@@ -434,7 +445,51 @@ def read_org_chart(
     picked = next(t for t in trees if t["id"] == chosen)
     chart = _chart(picked, active)
     seat_count = sum(len(p["seats"]) for p in chart["tree"]["positions"])
-    return OrgResult("ok", warnings=warnings, active_tree=active, chart=chart, seat_count=seat_count)
+    return OrgResult(
+        "ok",
+        warnings=warnings,
+        active_tree=active,
+        chart=chart,
+        seat_count=seat_count,
+        trees=tree_summaries(trees, active),
+    )
+
+
+# An org's state (docs/hub/org.md, "An org's state"): derived, never stored.
+STATE_ACTIVE = "active"
+STATE_DRAFT = "draft"
+STATE_INACTIVE = "inactive"
+
+
+def tree_state(tree: dict, active_tree: str) -> str:
+    """``active`` for the tree in use (the file's activeTree, or its one tree);
+    else ``inactive`` for a tree that has been in use -- it carries an
+    ``activatedAt`` -- and ``draft`` for one that never was. An old file with
+    no stamps reads its other trees as drafts. The CLI's Get-P20OrgTreeState
+    is the same rule, and Tests/fixtures/org/state.json holds the two to it."""
+    if tree["id"] == active_tree:
+        return STATE_ACTIVE
+    return STATE_INACTIVE if tree["activatedAt"] else STATE_DRAFT
+
+
+def tree_summaries(trees: list[dict], active_tree: str) -> list[dict]:
+    """Every tree of a valid file, in the file's order, as the Org tab lists
+    them (docs/hub/org.md, "The response"): ``{id, title, size, preset, active,
+    state, activatedAt}``, ``active`` true on the one tree in use and ``state``
+    its derived state. Each is read the way ``_chart`` reads a tree, so a title
+    here is the title the tree's own chart has."""
+    return [
+        {
+            "id": t["id"],
+            "title": t["title"],
+            "size": t["size"] or None,
+            "preset": t["preset"] or None,
+            "active": t["id"] == active_tree,
+            "state": tree_state(t, active_tree),
+            "activatedAt": t["activatedAt"] or None,
+        }
+        for t in trees
+    ]
 
 
 # -- The hub -------------------------------------------------------------------
@@ -471,15 +526,17 @@ def find_org_chart(tree_id: str = "") -> OrgResult:
     if not root.is_dir() or not path.is_file():
         return OrgResult("missing", KIND_MISSING, f"There is no {org_file()} in the hub.", path=str(path))
     try:
-        text = path.read_bytes().decode("utf-8", errors="replace")
+        raw = path.read_bytes()
     except OSError as e:
         return OrgResult("invalid", "unreadable", f"{org_file()} is not readable ({e}).", path=str(path))
+    text = raw.decode("utf-8", errors="replace")
 
     def prompt_exists(name: str) -> bool:
         return find_prompt(name) is not None
 
     result = read_org_chart(text, prompt_exists, hub_folder("agentic").name, tree_id.strip())
     result.path = str(path)
+    result.etag = hashlib.sha256(raw).hexdigest()
     return result
 
 
@@ -533,16 +590,39 @@ def model_name(model: str | None) -> str | None:
     return models.model_info(current)["name"] if current else model
 
 
+def model_family(model: str | None) -> str | None:
+    """The family a seat's ``model`` belongs to, for the seat dialog's picker: the
+    model map's ``family`` for an id it has a row for; the family itself for a
+    family it names in ``current`` (``opus``); else None. Looked up, never parsed."""
+    if not model:
+        return None
+    info = models.model_info(model)
+    if info["known"]:
+        return info["family"]
+    current = models.current_model(model)
+    return models.model_info(current)["family"] if current else None
+
+
+def family_names() -> dict[str, str]:
+    """Each family of the model map's ``current`` block, in its order, by the name
+    of the model it resolves to today (the map's name, versioned): the seat dialog's labels.
+    Looked up, never parsed; a current id with no row reads as written."""
+    return {family: models.model_info(mid)["name"] for family, mid in models.read_model_current().items()}
+
+
 def with_prompts(chart: dict) -> dict:
     """The chart with the fields only the route adds: ``promptTitle`` and
     ``promptRef`` on every position (both null for a position with no prompt),
-    ``modelName`` on every seat and ``defaultModelName`` on every position
-    (``model_name``: a pool's line written as an id reads as the model's name)."""
+    ``modelName`` and ``modelFamily`` on every seat and ``defaultModelName`` and
+    ``defaultModelFamily`` on every position (``model_name``: a pool's line
+    written as an id reads as the model's name; ``model_family``)."""
     for position in chart["tree"]["positions"]:
         position["promptTitle"], position["promptRef"] = prompt_fields(position["prompt"] or "")
         position["defaultModelName"] = model_name(position["defaultModel"])
+        position["defaultModelFamily"] = model_family(position["defaultModel"])
         for seat in position["seats"]:
             seat["modelName"] = model_name(seat["model"])
+            seat["modelFamily"] = model_family(seat["model"])
     return chart
 
 
@@ -568,6 +648,15 @@ def org_chart(tree: str = "") -> dict:
         log_writer.write_log("ERR", f"agent{ROUTE}", f"{result.kind}: {result.message}")
         raise _refusal(result)
     chart = with_prompts(result.chart)
+    chart["trees"] = result.trees
+    # The file's bytes as this read saw them (docs/hub/org.md, "The response"):
+    # a seat's edit sends it back, so a file changed since is refused, not overwritten.
+    chart["etag"] = result.etag
+    # The families a seat can be staffed with -- the model map's current block,
+    # in its order -- which the seat dialog offers and Staff -Model resolves.
+    chart["families"] = list(models.read_model_current())
+    # Each of them by its current model's name, so the page types no version.
+    chart["familyNames"] = family_names()
     log_writer.write_log(
         "CMD",
         f"agent{ROUTE}",

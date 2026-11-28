@@ -529,6 +529,24 @@ describe("consts.json", () => {
       file: "org.json",
       rolesFolder: "org",
       presetsFolder: "samples/org-presets",
+      steps: {
+        owner: "You",
+        vpEngineering: "opus",
+        vpProduct: "fable",
+        families: ["opus", "fable", "sonnet"],
+        recommended: ["opus", "fable"],
+      },
+      roles: {
+        vpEngineering: "vp-of-engineering.prompt.md",
+        vpProduct: "vp-of-product.prompt.md",
+        teamLead: "team-lead.prompt.md",
+      },
+      roleDefaults: {
+        "team-lead.prompt.md": "opus",
+        "intern.prompt.md": "haiku",
+        "butler.prompt.md": "haiku",
+      },
+      changedSince: "changed since you read it",
     });
 
     // The model map a card's Agent id is looked up in (docs/hub/cards.md).
@@ -610,7 +628,7 @@ describe("consts.json", () => {
   // the contract by name: a partial bump fails here naming the file left behind.
   // MUST match Tests/Test-Consts.ps1's and Tests/test_consts.py's.
   describe("one version", () => {
-    const EXPECTED_VERSION = "1.8.0";
+    const EXPECTED_VERSION = "1.9.0";
     const pkgRoot = path.resolve(__dirname, "../../..");
 
     it("is stated by the contract", () => {
@@ -770,6 +788,9 @@ describe("no half retypes a contract literal", () => {
     "shell/consts.ts",
     "shell/consts.test.ts",
     "modules/deck/decks/toolkit-figures.tsx",
+    // Studio-made art that pictures a card, as toolkit-figures.tsx is: its card is
+    // drawn with a "PR URL:" line. A played copy is never edited.
+    "modules/deck/decks/the-prompt-poet-works-the-board.tsx",
   ]);
 
   function walk(dir: string, out: string[] = []): string[] {
