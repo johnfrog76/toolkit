@@ -269,8 +269,8 @@ entry language -- `root`, and the role keys `vpEngineering` and `vpProduct` -- e
 holds no portrait of its own (`owner`, `ultrawide`, `designer`): the one place any half reads an executive's default
 face. Every seat of an executive position **reserves** a face, **staffed or vacant**: its own portrait, where it takes
 one and stores an id the tool draws, else that face. A vacant one still draws an empty desk, but its face stays
-reserved, so no later write -- staffing the seat again -- can put a second copy of a face in the tree. Only a tree with
-no such position leaves that face free. What an executive reserves is unique among the executives: an id another
+reserved, so staffing it again later does not put a second copy of its face in the tree. Only a tree with no such
+position leaves that face free. What an executive reserves is unique among the executives: an id another
 executive seat of the same tree reserves is **taken**. `Staff -Seat <seat> -Portrait <id>` refuses a taken id on an
 executive's seat, naming the seat that reserves it (`-Portrait 'designer' is taken: vp-product.vp-product, the VP of
 product's seat, reserves it, and an executive's portrait is its own.`), and writes nothing. The id the seat already
@@ -280,6 +280,19 @@ never taken. The picker offers a taken id as taken. Widening `org.portraitSeats`
 other change: a VP then reserves its own portrait too, and the owner's is taken from it. Other seats are not
 executives, and two of them may carry the same portrait. A position that names no role file is not an executive's
 whatever it is called: it draws its level's face and reserves none.
+
+**Staff never makes a duplicate.** Every write `Staff` makes to a tree -- `-Seat` with any switch, `-RoleName`
+included, and `-Preset` -- is checked before it lands: the reader reads the tree as it would be written, and if any
+portrait would then be reserved by two or more seats **and by more seats than reserved it before the write**, the write
+is refused, naming the portrait and every seat that would reserve it and saying which to change first (`This would leave
+two executive seats of the tree 'mine' reserving the portrait 'designer': owner.owner (Owner) and vp-product.vp-product
+(VP of product), and an executive's portrait is its own; nothing was written.`, then `Give owner.owner another portrait
+first ...`), exit 2, nothing written. So giving a position back a VP's role file while the owner holds that VP's face, or
+giving a second position a VP's role file, is refused. A hand edit can still make a duplicate -- an owner's portrait set
+to a VP's face, an executive position with two seats, or two positions naming the same VP role file -- and the tool then
+reads it as it stands: every such seat reserves the face, each is drawn, the picker offers it as taken, and no warning is
+said; a later write that neither adds a seat to that duplicate nor makes a new one goes through, so an unrelated edit is
+never blocked by it, and one that would add to it is refused.
 
 A reader serves `portrait` on a seat only where the rule names the seat and the id is one of the list; any other
 non-empty `portrait` -- an unknown id, or one on a seat the rule does not name -- is **ignored for drawing and
@@ -293,11 +306,11 @@ portrait and is not said. `Staff -Seat <seat> -Portrait <id>` is the one writer 
 Staff](#the-one-writer-staff)). [`Tests/fixtures/org/portraits.json`](../../Tests/fixtures/org/portraits.json) holds
 both halves to it: every id, valid or not, and a row per seat kind -- the owner with a valid id, an unknown id and
 an empty one, each VP, a PM, a team lead, a builder and a pool -- with whether the rule names the seat and what
-`Staff` does -- and the `unique` rows: taken by the VP of product, taken by the VP of engineering, free, the owner
-re-choosing their own portrait, the empty value, a vacant VP of product and a tree with no VP of engineering, each with
-what every executive seat reserves, staffed or vacant -- a vacant VP of product, a reserved id with whitespace or in
-another case, a stray portrait on a VP seat, an unknown stored id, and an owner whose stored portrait is already
-reserved, chosen again (a re-choice) and swapped for another reserved id (refused).
+`Staff` does -- and the `unique` rows, each with what every executive seat reserves, staffed or vacant: taken by the
+VP of product, taken by the VP of engineering, free, the owner re-choosing their own portrait, the empty value, a vacant
+VP of product, a tree with no VP of engineering, a reserved id with whitespace or in another case, a stray portrait on a
+VP seat, an unknown stored id, an owner whose stored portrait is already reserved, chosen again (a re-choice) and swapped
+for another reserved id (refused), and a hand-edited second position under the VP of engineering's role file.
 
 ## What is checked
 

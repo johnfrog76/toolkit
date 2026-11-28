@@ -129,6 +129,33 @@ function Find-P20OrgPortraitHolder {
     return $null
 }
 
+function Get-P20OrgReservedHolders {
+    # Every portrait a chart's seats reserve, with the seats that reserve it, in
+    # tree order: @{ Faces = the portraits, in order; Seats = portrait -> its seats,
+    # each "<position>.<seat> (<title>)" }. Read
+    # from the served reserves, so it is the chart's own fact. Two seats under one
+    # portrait is a duplicate, which Staff refuses to create (docs/hub/org.md, "A
+    # seat's portrait").
+    param($Chart)
+    $faces = New-Object System.Collections.Generic.List[string]
+    $seats = @{}
+    $result = { return [pscustomobject]@{ Faces = $faces.ToArray(); Seats = $seats } }
+    if (-not $Chart) { return (& $result) }
+    foreach ($position in @($Chart.tree.positions)) {
+        foreach ($seat in @($position.seats)) {
+            $reserves = ''
+            if ($seat -is [System.Collections.IDictionary]) { if ($seat.Contains('reserves')) { $reserves = [string]$seat['reserves'] } }
+            elseif ($seat.PSObject.Properties['reserves']) { $reserves = [string]$seat.reserves }
+            if (-not $reserves) { continue }
+            $title = [string]$position.title
+            if ($seat.roleTitle) { $title = [string]$seat.roleTitle }
+            if (-not $seats.ContainsKey($reserves)) { $faces.Add($reserves); $seats[$reserves] = @() }
+            $seats[$reserves] = @($seats[$reserves]) + @("$($position.id).$($seat.id) ($title)")
+        }
+    }
+    return (& $result)
+}
+
 function Get-P20OrgField {
     # One field of a JSON object, by its exact spelling (PowerShell's own lookup
     # ignores case, JSON and the agent's reader do not). $null when absent. The

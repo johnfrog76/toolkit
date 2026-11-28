@@ -746,6 +746,32 @@ if ($after.Status -ne 'ok') {
         'docs/hub/org.md lists what is checked.'
 }
 
+# Executives' portraits stay unique (docs/hub/org.md, "A seat's portrait"): what
+# the tree's seats reserve after this write, read by the reader from the text
+# about to be written, against the same tree as the file holds it now. The rule:
+# no portrait may end with two or more seats reserving it AND more seats than
+# reserved it before -- so a write can neither make a duplicate nor add to one,
+# whatever switch it is (-Portrait, -RoleName, -Model on a vacant seat, -Preset),
+# while a duplicate a hand edit left behind does not stop an unrelated write.
+$heldBefore = Get-P20OrgReservedHolders -Chart $null
+if ($exists) {
+    $treeBefore = Read-P20OrgChart -PromptsRoot $hubRoot -PackageRoot $repoRoot -TreeId $targetId
+    if ($treeBefore.Status -eq 'ok') { $heldBefore = Get-P20OrgReservedHolders -Chart $treeBefore.Chart }
+}
+$heldAfter = Get-P20OrgReservedHolders -Chart $after.Chart
+foreach ($face in @($heldAfter.Faces)) {
+    $now = @($heldAfter.Seats[$face])
+    $was = 0
+    if ($heldBefore.Seats.ContainsKey($face)) { $was = @($heldBefore.Seats[$face]).Count }
+    if ($now.Count -lt 2 -or $now.Count -le $was) { continue }
+    $seats = $now -join ' and '
+    $stored = @($after.Chart.tree.positions | ForEach-Object { $pos = $_; @($_.seats) | Where-Object { $_.Contains('portrait') -and [string]$_['portrait'] -ceq $face } | ForEach-Object { "$($pos.id).$($_.id)" } }) | Select-Object -First 1
+    $first = "Change one of them first"
+    if ($stored) { $first = "Give $stored another portrait first ('${p}Staff -Seat $stored -Portrait <id>', or -Portrait '' for its own default)" }
+    Stop-Staff "This would leave two executive seats of the tree '$targetId' reserving the portrait '$face': $seats, and an executive's portrait is its own; nothing was written." `
+        "$first, then run this again."
+}
+
 $seatCount = 0
 $staffed = 0
 foreach ($position in $after.Chart.tree.positions) {

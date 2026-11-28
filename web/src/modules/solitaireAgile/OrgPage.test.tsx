@@ -1418,6 +1418,7 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
         stored?: Record<string, string>;
         vacant?: string[];
         drop?: string[];
+        role?: Record<string, string>;
         reserves: Record<string, string>;
       }>;
     };
@@ -1433,7 +1434,7 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
           return {
             id: p.id,
             title: p.title ?? p.id,
-            prompt: p.prompt ?? null,
+            prompt: row.role?.[p.id] ?? p.prompt ?? null,
             reportsTo: p.reportsTo ?? null,
             defaultModel: null,
             recommend: [],
@@ -1464,7 +1465,7 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
                 stored &&
                 takesPortrait({
                   reportsTo: p.reportsTo ?? null,
-                  prompt: p.prompt ?? null,
+                  prompt: row.role?.[p.id] ?? p.prompt ?? null,
                 } as OrgPosition) &&
                 portraitIds().includes(stored)
               )
@@ -1500,7 +1501,7 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
               !(p.id === "owner" && s.id === "owner") &&
               s.reserves !== ownerSeat.portrait
             )
-              want[s.reserves] = takenWords(p.title);
+              want[s.reserves] ??= takenWords(p.title);
         const got: Record<string, string> = {};
         for (const t of within(dialog).getAllByTestId(/^org-portrait-/))
           if (t.hasAttribute("data-taken"))

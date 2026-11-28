@@ -394,6 +394,8 @@ class ASeatsPortrait(OrgBase):
         tree = json.loads(json.dumps(self.TABLE["tree"]))
         tree["positions"] = [p for p in tree["positions"] if p["id"] not in row.get("drop", [])]
         for position in tree["positions"]:
+            if position["id"] in row.get("role", {}):
+                position["prompt"] = row["role"][position["id"]]
             for seat in position["seats"]:
                 address = f"{position['id']}.{seat['id']}"
                 if address in row.get("vacant", []):

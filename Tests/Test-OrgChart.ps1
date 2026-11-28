@@ -1281,6 +1281,9 @@ try {
                 if ($address -ceq 'owner.owner' -and $Row.PSObject.Properties['present']) { $one | Add-Member -NotePropertyName portrait -NotePropertyValue ([string]$Row.present) -Force }
                 if ($Row.PSObject.Properties['stored'] -and $Row.stored.PSObject.Properties[$address]) { $one | Add-Member -NotePropertyName portrait -NotePropertyValue ([string]$Row.stored.$address) -Force }
             }
+            if ($Row.PSObject.Properties['role'] -and $Row.role.PSObject.Properties[[string]$position.id]) {
+                $position | Add-Member -NotePropertyName prompt -NotePropertyValue ([string]$Row.role.([string]$position.id)) -Force
+            }
         }
         return (ConvertTo-P20ConfigJson $doc)
     }
@@ -1308,6 +1311,40 @@ try {
             }
         }
     }
+
+    # The invariant holds for every write, not only -Portrait: a role change cannot make two
+    # executive seats reserve one face. (a) Take the VP of product's role away, give the owner
+    # its face, give the role back: refused. (b) Give the PM the VP of engineering's role in one
+    # call: refused. Each refusal writes nothing, with and without -IfMatch.
+    [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($tableTreeText + "`n"))
+    $stepA = Invoke-OrgChart "tkStaff -Seat vp-product -RoleName pm.prompt.md 3>`$null; tkStaff -Seat owner -Portrait designer 3>`$null"
+    Assert-True '(a) with the VP of product''s role taken away, the owner may take its face' (
+        (Get-OrgSeat (Get-OrgTree (Read-Org) 'portraits') 'owner')[0].portrait -ceq 'designer') $stepA.All
+    $dupWords = "reserving the portrait 'designer': owner.owner (Owner) and vp-product.vp-product (VP of product)"
+    foreach ($withMatch in @($false, $true)) {
+        $before = Get-OrgBytes
+        $match = ''; if ($withMatch) { $match = " -IfMatch $(Get-OrgHash)" }
+        $back = Invoke-OrgChart "tkStaff -Seat vp-product -RoleName vp-of-product.prompt.md$match 3>`$null"
+        Assert-True "(a) giving the role back would make a duplicate: exit 2, naming both seats and the portrait, nothing written (-IfMatch: $withMatch)" (
+            $back.Exit -eq '2' -and ([regex]::Matches($back.All, [regex]::Escape($dupWords))).Count -eq 1 -and $back.All.Contains("Give owner.owner another portrait first") -and (Test-SameBytes $before (Get-OrgBytes))) $back.All
+    }
+    [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($tableTreeText + "`n"))
+    foreach ($withMatch in @($false, $true)) {
+        $before = Get-OrgBytes
+        $match = ''; if ($withMatch) { $match = " -IfMatch $(Get-OrgHash)" }
+        $pmRole = Invoke-OrgChart "tkStaff -Seat pm -RoleName vp-of-engineering.prompt.md$match 3>`$null"
+        Assert-True "(b) a second position under the VP of engineering's role: exit 2, naming both seats, nothing written (-IfMatch: $withMatch)" (
+            $pmRole.Exit -eq '2' -and $pmRole.All.Contains("reserving the portrait 'ultrawide': vp-engineering.vp-engineering (VP of engineering) and pm.pm (PM)") -and (Test-SameBytes $before (Get-OrgBytes))) $pmRole.All
+    }
+    # A duplicate a hand edit left behind does not stop an unrelated write, nor one that keeps it as it is.
+    $handDup = @($portraitTable.unique | Where-Object { $_.PSObject.Properties['role'] })[0]
+    [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes((Get-UniqueTree $handDup) + "`n"))
+    $unrelated = Invoke-OrgChart "tkStaff -Seat team-lead.alpha -Session desk-dup 3>`$null; tkStaff -Seat pm -Model sonnet 3>`$null"
+    $dupTree = Get-OrgTree (Read-Org) 'portraits'
+    Assert-True 'a hand-edited duplicate: an unrelated write and a write to a duplicated seat go through' (
+        @(@(Get-OrgSeat $dupTree 'team-lead') | Where-Object { $_.id -eq 'alpha' })[0].session -ceq 'desk-dup' -and (Get-OrgSeat $dupTree 'pm')[0].model -ceq $idOf.sonnet) $unrelated.All
+    $worse = Invoke-OrgChart "tkStaff -Seat team-lead.alpha -RoleName vp-of-engineering.prompt.md 3>`$null"
+    Assert-True '  but a write that adds a seat to that duplicate is refused' ($worse.Exit -eq '2' -and $worse.All.Contains("reserving the portrait 'ultrawide'")) $worse.All
 
     # No later write breaks it: with the VP of product vacant, the owner cannot take its face,
     # so staffing the VP again leaves one designer in the tree, never two.
