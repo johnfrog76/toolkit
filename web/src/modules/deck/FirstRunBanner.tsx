@@ -7,6 +7,7 @@ import { useWriteConfigMutation } from "../ado/api.ado";
 import { CONTENT_PANEL_INSET, DECK_BG } from "./engine/SlideRenderer";
 import type { Deck } from "./decks/types";
 import { MEDIA } from "./media";
+import { noScrollbarsInside } from "../../shared/thinScrollbar";
 import { SlidePoster } from "./SlidePoster";
 import { STILL_POSTERS_CLASS, useStillPostersCss } from "./stillPosters";
 
@@ -54,7 +55,10 @@ const useStyles = makeStyles({
   },
   // SlidePoster positions itself against its offset parent, so the freeze
   // wrapper has to fill the banner rather than collapse to nothing.
-  poster: { position: "absolute", inset: 0 },
+  // No scrollbar anywhere inside it: the poster is a still picture that takes
+  // no pointer events, so a scrollbar a slide's own panel draws there could
+  // never be used, and with classic scrollbars it showed at the banner's edge.
+  poster: { position: "absolute", inset: 0, ...noScrollbarsInside },
   play: {
     position: "absolute",
     right: tokens.spacingHorizontalL,

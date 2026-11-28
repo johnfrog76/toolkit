@@ -62,3 +62,22 @@ describe.each(offers)("the $name first-run banner", ({ Banner, key, close }) => 
     expect(writeConfig).toHaveBeenCalledWith({ set: { [key]: false }, unset: [] });
   });
 });
+
+// The poster is a still picture under the banner's own click, so no scrollbar
+// inside it can ever be used: the frame hides them on everything it holds.
+describe.each(offers)("the $name banner's poster", ({ Banner }) => {
+  it("hides every scrollbar inside it, standard and WebKit", () => {
+    const { container } = render(
+      <MemoryRouter>
+        <Banner />
+      </MemoryRouter>,
+    );
+    const poster = container.querySelector<HTMLElement>("section > div")!;
+    const rules = Array.from(document.styleSheets)
+      .flatMap((sheet) => Array.from(sheet.cssRules).map((r) => r.cssText))
+      .filter((r) => poster.className.split(" ").some((c) => c && r.includes(`.${c}`)));
+    const css = rules.join("\n");
+    expect(css).toMatch(/\*\s*\{[^}]*scrollbar-width:\s*none/);
+    expect(css).toMatch(/\*::-webkit-scrollbar\s*\{[^}]*display:\s*none/);
+  });
+});
