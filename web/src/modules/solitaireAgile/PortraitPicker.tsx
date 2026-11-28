@@ -1,24 +1,52 @@
-import { Label, makeStyles, mergeClasses, tokens, useId } from "@fluentui/react-components";
+import {
+  Label,
+  Tooltip,
+  makeStyles,
+  mergeClasses,
+  tokens,
+  useId,
+} from "@fluentui/react-components";
+import { LockClosedFilled } from "@fluentui/react-icons";
 import { RefinedPortrait } from "../../shared/refinedFaces";
 import type { FaceId } from "../../shared/refinedFaces";
 import { portraitChoices } from "./orgChart";
 
 // A seat's portrait question in the seat dialog (docs/modules/solitaire-agile.md,
 // "The web UI"), for any seat that takes one: one radio group, drawn as a grid of
-// small portraits, each with its name under it, the seat's own default first. A
-// portrait another seat already reserves is offered as taken: not choosable, its
-// picture faded, "Taken: <seat>" under its name at full ink, drawn plainly. The radios are the browser's own, so the arrow keys move the
-// choice and Tab enters and leaves the group as one stop; each is hidden behind
-// its tile, and the tile shows the choice and the focus.
+// uniform picture tiles, the seat's own default first. A tile carries no caption:
+// its name is in a Fluent Tooltip, shown on hover and on keyboard focus, and is
+// the radio's accessible name. Hover, the selected tile and keyboard focus share
+// one outline. A portrait another seat already reserves is offered as taken: its
+// picture faded with a lock over a corner, the tooltip (and the name) saying who
+// holds it; the radio stays focusable so the arrow keys and the pointer still
+// reach it and its tooltip, but choosing it does nothing (aria-disabled).
+// The radios are the browser's own, so the arrow keys move the choice and Tab
+// enters and leaves the group as one stop; each is hidden behind its tile.
+
+const TILE = "64px";
 
 const useStyles = makeStyles({
   group: { display: "flex", flexDirection: "column", rowGap: tokens.spacingVerticalXS },
+  // One gap, between rows and between columns alike.
   grid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(76px, 1fr))",
+    gridTemplateColumns: `repeat(auto-fill, ${TILE})`,
     gap: tokens.spacingHorizontalS,
   },
-  choice: { position: "relative", display: "block", cursor: "pointer" },
+  choice: {
+    position: "relative",
+    display: "block",
+    width: TILE,
+    height: TILE,
+    cursor: "pointer",
+    // Hover draws the same outline as the selected tile and keyboard focus.
+    ":hover > span": {
+      outlineStyle: "solid",
+      outlineWidth: "2px",
+      outlineColor: tokens.colorBrandStroke1,
+      outlineOffset: "2px",
+    },
+  },
   // The radio itself: still there for the keyboard and a screen reader, drawn by its tile.
   input: {
     position: "absolute",
@@ -29,62 +57,65 @@ const useStyles = makeStyles({
     ":focus-visible + span": {
       outlineStyle: "solid",
       outlineWidth: "2px",
-      outlineColor: tokens.colorStrokeFocus2,
+      outlineColor: tokens.colorBrandStroke1,
       outlineOffset: "2px",
     },
   },
   tile: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    rowGap: tokens.spacingVerticalXXS,
-    padding: tokens.spacingHorizontalXS,
+    position: "relative",
+    display: "block",
+    width: TILE,
+    height: TILE,
+    boxSizing: "border-box",
+    padding: "3px",
     borderRadius: tokens.borderRadiusMedium,
     border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
     backgroundColor: tokens.colorNeutralBackground1,
-    ":hover": { backgroundColor: tokens.colorNeutralBackground1Hover },
   },
+  // The chosen tile keeps the shared outline at rest: a shape, not a colour alone.
   selected: {
-    border: `${tokens.strokeWidthThicker} solid ${tokens.colorCompoundBrandStroke}`,
-    backgroundColor: tokens.colorBrandBackground2,
-    ":hover": { backgroundColor: tokens.colorBrandBackground2Hover },
+    outlineStyle: "solid",
+    outlineWidth: "2px",
+    outlineColor: tokens.colorBrandStroke1,
+    outlineOffset: "2px",
   },
   // While the dialog writes: the tiles drawn as the disabled controls they are.
-  disabledTile: {
+  disabledTile: { opacity: 0.55 },
+  noPointer: {
     cursor: "not-allowed",
-    opacity: 0.55,
-    ":hover": { backgroundColor: tokens.colorNeutralBackground1 },
+    ":hover > span": { outlineStyle: "none" },
   },
-  disabledChoice: { cursor: "not-allowed" },
   picture: {
-    width: "56px",
-    height: "58px",
+    width: "100%",
+    height: "100%",
     display: "block",
-    borderRadius: tokens.borderRadiusMedium,
+    borderRadius: tokens.borderRadiusSmall,
   },
-  // A taken tile: the picture faded, the words at full ink -- the same size and
-  // colour as every name, so they read; no tile-wide fade, no error tone.
-  takenTile: {
-    cursor: "not-allowed",
-    ":hover": { backgroundColor: tokens.colorNeutralBackground1 },
-  },
+  // A taken tile: the picture faded and a lock over a corner, so it does not rest on colour.
   takenPicture: { opacity: 0.4 },
-  holder: {
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
+  lock: {
+    position: "absolute",
+    right: "-4px",
+    top: "-4px",
+    width: "18px",
+    height: "18px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: tokens.borderRadiusCircular,
+    backgroundColor: tokens.colorNeutralBackground1,
+    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke1}`,
     color: tokens.colorNeutralForeground1,
-    textAlign: "center",
-  },
-  name: {
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
-    color: tokens.colorNeutralForeground1,
-    textAlign: "center",
+    fontSize: "11px",
   },
 });
 
-/** A taken tile's caption, and its radio's description: the word and the seat. */
+/** The words for a portrait another seat holds: the word and that seat. */
 export const takenWords = (holder: string): string => `Taken: ${holder}`;
+
+/** A tile's tooltip and its radio's accessible name: the portrait's name, then who holds it. */
+export const portraitTip = (label: string, holder?: string): string =>
+  holder ? `${label}. ${takenWords(holder)}` : label;
 
 export function PortraitPicker({
   address,
@@ -122,50 +153,55 @@ export function PortraitPicker({
           const checked = c.value === value;
           // Reserved by another seat: offered as taken, unless it is this seat's own choice already.
           const holder = !checked && c.value ? taken[c.value] : undefined;
-          const off = disabled || Boolean(holder);
-          const holderId = `${name}-${c.value || "default"}-holder`;
-          const nameId = `${name}-${c.value || "default"}-name`;
+          const tip = portraitTip(c.label, holder);
           return (
-            <label
+            <Tooltip
               key={c.value || "default"}
-              className={mergeClasses(styles.choice, off && styles.disabledChoice)}
-              data-disabled={off ? "true" : undefined}
-              data-taken={holder ? "true" : undefined}
-              data-testid={`org-portrait-${c.value || "default"}`}
+              content={tip}
+              relationship="inaccessible"
+              positioning="above"
+              withArrow
             >
-              <input
-                type="radio"
-                name={name}
-                value={c.value}
-                checked={checked}
-                disabled={off}
-                aria-labelledby={nameId}
-                aria-describedby={holder ? holderId : undefined}
-                onChange={() => onChange(c.value)}
-                className={styles.input}
-              />
-              <span
-                className={mergeClasses(
-                  styles.tile,
-                  checked && styles.selected,
-                  disabled && styles.disabledTile,
-                  holder && !disabled && styles.takenTile,
-                )}
+              <label
+                className={mergeClasses(styles.choice, (disabled || holder) && styles.noPointer)}
+                data-disabled={disabled || holder ? "true" : undefined}
+                data-taken={holder ? "true" : undefined}
+                data-testid={`org-portrait-${c.value || "default"}`}
               >
-                <RefinedPortrait
-                  face={c.face}
-                  className={mergeClasses(styles.picture, holder && styles.takenPicture)}
+                <input
+                  type="radio"
+                  name={name}
+                  value={c.value}
+                  checked={checked}
+                  // While the dialog writes, every tile is disabled. A taken one stays
+                  // focusable, so its tooltip is reached, but choosing it does nothing.
+                  disabled={disabled}
+                  aria-disabled={holder ? true : undefined}
+                  aria-label={tip}
+                  onChange={() => {
+                    if (!holder) onChange(c.value);
+                  }}
+                  className={styles.input}
                 />
-                <span id={nameId} className={styles.name} data-portrait-name="">
-                  {c.label}
+                <span
+                  className={mergeClasses(
+                    styles.tile,
+                    checked && styles.selected,
+                    disabled && styles.disabledTile,
+                  )}
+                >
+                  <RefinedPortrait
+                    face={c.face}
+                    className={mergeClasses(styles.picture, holder && styles.takenPicture)}
+                  />
+                  {holder ? (
+                    <span className={styles.lock} data-portrait-lock="" aria-hidden="true">
+                      <LockClosedFilled />
+                    </span>
+                  ) : null}
                 </span>
-                {holder ? (
-                  <span id={holderId} className={styles.holder} data-portrait-holder="">
-                    {takenWords(holder)}
-                  </span>
-                ) : null}
-              </span>
-            </label>
+              </label>
+            </Tooltip>
           );
         })}
       </div>

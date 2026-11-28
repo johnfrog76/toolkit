@@ -22,7 +22,7 @@ import { FAMILIES, FAMILY_NAMES, TEST_ETAG, modelNameOf, orgResponse } from "./o
 import { CHANGED_SINCE_TEXT, SeatDialog, VACATE_WORD, canVacate } from "./SeatDialog";
 import { UseOrgDialog } from "./UseOrgDialog";
 import { portraitChoices, portraitIds, seatFace, takesPortrait } from "./orgChart";
-import { takenWords } from "./PortraitPicker";
+import { portraitTip, takenWords } from "./PortraitPicker";
 import { ORG } from "../../shell/consts";
 
 // The Org tab (docs/modules/solitaire-agile.md, "The web UI"): the tree the
@@ -1319,12 +1319,16 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     const group = within(dialog).getByRole("radiogroup", { name: "Portrait" });
     const radios = within(group).getAllByRole("radio") as HTMLInputElement[];
     expect(radios.map((r) => r.value)).toEqual(["", ...portraitIds()]);
-    // Each radio is named for its portrait, and draws it.
-    expect(
-      radios.map((r) => r.closest("label")!.querySelector("[data-portrait-name]")!.textContent),
-    ).toEqual(portraitChoices("owner").map((c) => c.label));
+    // Each radio is named for its portrait, and draws it; no tile carries a caption.
+    // (A taken one's name goes on to say who holds it: the next test.)
+    expect(radios.map((r) => r.getAttribute("aria-label")!.replace(/\. Taken: .*$/, ""))).toEqual(
+      portraitChoices("owner").map((c) => c.label),
+    );
+    for (const t of within(group).getAllByTestId(/^org-portrait-/)) expect(t.textContent).toBe("");
     for (const c of portraitChoices("owner")) {
-      expect(within(group).getByRole("radio", { name: c.label })).toBeTruthy();
+      expect(
+        within(group).getByRole("radio", { name: new RegExp(`^${c.label}(\\. |$)`) }),
+      ).toBeTruthy();
       expect(
         within(dialog)
           .getByTestId(`org-portrait-${c.value || "default"}`)
@@ -1357,7 +1361,21 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     }
   });
 
-  it("a portrait another executive reserves is offered as taken: Taken and the seat, plainly", () => {
+  it("a tile's name is its tooltip, on hover and on focus, and its radio's name", async () => {
+    draw();
+    const dialog = open("owner", "Change Owner, Sam");
+    const tile = within(dialog).getByTestId("org-portrait-minimalist");
+    fireEvent.pointerEnter(tile);
+    fireEvent.mouseEnter(tile);
+    expect(await screen.findByText("Minimalist", {}, { timeout: 3000 })).toBeTruthy();
+    fireEvent.pointerLeave(tile);
+    fireEvent.mouseLeave(tile);
+    const qa = within(dialog).getByTestId("org-portrait-qa");
+    fireEvent.focus(qa.querySelector("input")!);
+    expect(await screen.findByText("QA alchemist", {}, { timeout: 3000 })).toBeTruthy();
+  });
+
+  it("a portrait another executive reserves is offered as taken: reachable, not choosable, named so once", async () => {
     draw();
     const dialog = open("owner", "Change Owner, Sam");
     const chart = response.data!.tree.positions;
@@ -1370,22 +1388,31 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     expect(reserved.map(([face]) => face).sort()).toEqual(
       [ORG.executivePortraits.vpEngineering, ORG.executivePortraits.vpProduct].sort(),
     );
+    const names = Object.fromEntries(portraitChoices("owner").map((c) => [c.value, c.label]));
     for (const [face, title] of reserved) {
       const tile = within(dialog).getByTestId(`org-portrait-${face}`);
       const input = tile.querySelector("input") as HTMLInputElement;
-      expect(input.disabled).toBe(true);
+      // Focusable, so the arrow keys and its tooltip reach it; aria-disabled, so it is not chosen.
+      expect(input.disabled).toBe(false);
+      expect(input.getAttribute("aria-disabled")).toBe("true");
       expect(tile.getAttribute("data-taken")).toBe("true");
-      expect(tile.querySelector("[data-portrait-holder]")!.textContent).toBe(takenWords(title));
-      expect(takenWords(title)).toBe(`Taken: ${title}`);
-      // The radio's description carries the same words; its name is the portrait's own.
-      expect(document.getElementById(input.getAttribute("aria-describedby")!)!.textContent).toBe(
-        `Taken: ${title}`,
-      );
-      expect(
-        within(dialog).getByRole("radio", {
-          name: input.closest("label")!.querySelector("[data-portrait-name]")!.textContent!,
-        }),
-      ).toBe(input);
+      // The lock over a corner, not colour alone.
+      expect(tile.querySelector("[data-portrait-lock]")).toBeTruthy();
+      // Its name says it is taken, once: the name, then who holds it; no description beside it.
+      const tip = portraitTip(names[face], title);
+      expect(tip).toBe(`${names[face]}. ${takenWords(title)}`);
+      expect(within(dialog).getByRole("radio", { name: tip })).toBe(input);
+      expect(input.getAttribute("aria-describedby")).toBeNull();
+      // Choosing it does nothing.
+      fireEvent.click(input);
+      expect(radio(dialog, "Default").checked).toBe(true);
+      expect(input.checked).toBe(false);
+      // And the tooltip says the same.
+      fireEvent.pointerEnter(tile);
+      fireEvent.mouseEnter(tile);
+      expect(await screen.findByText(tip, {}, { timeout: 3000 })).toBeTruthy();
+      fireEvent.pointerLeave(tile);
+      fireEvent.mouseLeave(tile);
     }
     const takenCount = within(dialog)
       .getAllByTestId(/^org-portrait-/)
@@ -1501,18 +1528,20 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
               !(p.id === "owner" && s.id === "owner") &&
               s.reserves !== ownerSeat.portrait
             )
-              want[s.reserves] ??= takenWords(p.title);
+              want[s.reserves] ??= p.title;
         const got: Record<string, string> = {};
         for (const t of within(dialog).getAllByTestId(/^org-portrait-/))
           if (t.hasAttribute("data-taken"))
-            got[t.getAttribute("data-testid")!.replace("org-portrait-", "")] =
-              t.querySelector("[data-portrait-holder]")!.textContent!;
+            got[t.getAttribute("data-testid")!.replace("org-portrait-", "")] = t
+              .querySelector("input")!
+              .getAttribute("aria-label")!
+              .replace(/^.*\. Taken: /, "");
         expect(got).toEqual(want);
         // What Staff answers, the picker agrees with: a refused-taken id is a taken tile naming the holder.
         const value = row.value.trim();
         if (row.outcome === "refused-taken") {
           const holderTitle = positions.find((p) => p.id === row.holder!.split(".")[0])!.title;
-          expect(got[value]).toBe(takenWords(holderTitle));
+          expect(got[value]).toBe(holderTitle);
         } else {
           expect(got[value]).toBeUndefined();
         }
