@@ -550,8 +550,8 @@ the position's. Where a position has several seats, the open field says that its
 all of them. The owner's seat asks for the **name**. A seat that takes a portrait -- the one rule is `consts.json`
 `org.portraitSeats` ([A seat's portrait](../hub/org.md#a-seats-portrait)), today the owner's seat alone -- also
 asks for its **portrait**: one radio group named `Portrait` for a screen reader, with no visible label (the grid speaks
-for itself), drawn as a grid of uniform picture tiles with one gap between rows and columns and a small step of room (Fluent's
-`spacingHorizontalSNudge`) on its left, so a tile's outline is not clipped at the form's left edge (`PortraitPicker.tsx`, one component that takes the seat it edits -- its address, its
+for itself), drawn as a grid of uniform picture tiles with one gap between rows and columns and a little room on both sides -- 0.5rem on the left, a few pixels kept free on the right -- so
+a tile's outline, and a taken tile's lock, are never clipped at the dialog's edge (`PortraitPicker.tsx`, one component that takes the seat it edits -- its address, its
 portrait, its own default face -- and nothing that is the owner's). A tile carries no caption: its name is in a Fluent
 `Tooltip`, shown on hover and on keyboard focus, and is the radio's accessible name. **Default** comes first, drawn as
 the face the seat draws with no portrait; then the cast's people, `org.portraits` in its order; then, last, the

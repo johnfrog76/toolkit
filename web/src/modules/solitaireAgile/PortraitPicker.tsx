@@ -16,19 +16,23 @@ import { portraitChoices } from "./orgChart";
 // The radios are the browser's own, so the arrow keys move the choice and Tab
 // enters and leaves the group as one stop; each is hidden behind its tile.
 
-const TILE = "64px";
+const TILE = "60px";
 
 const useStyles = makeStyles({
   group: { display: "flex", flexDirection: "column", rowGap: tokens.spacingVerticalXS },
   // One gap, between rows and between columns alike.
-  // A small step of room on the left (Fluent's spacingHorizontalSNudge, 6px), so
-  // the 2px outline 2px off a tile (4px in all)
-  // is not clipped at the form's left edge; the other edges keep the form's lines.
+  // 0.5rem of room on the left, so the 2px outline 2px off a tile (4px in all) is
+  // not clipped at the form's left edge; top and bottom keep the form's lines.
   grid: {
     display: "grid",
     gridTemplateColumns: `repeat(auto-fill, ${TILE})`,
     gap: tokens.spacingHorizontalS,
-    paddingLeft: tokens.spacingHorizontalSNudge,
+    paddingLeft: "0.5rem",
+    // A reserved 4px on the right (Fluent's spacingHorizontalXS) that draws
+    // nothing: it stops a row of tiles from filling the last pixels, so the right
+    // column's outline (4px out) and its lock badge (4px past the corner) always
+    // have room at any width.
+    paddingRight: tokens.spacingHorizontalXS,
   },
   choice: {
     position: "relative",
