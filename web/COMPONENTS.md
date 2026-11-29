@@ -115,12 +115,23 @@ Props:
 | `description` | `ReactNode`                        | One line of prose directly under the title, above the meta (a prompt's `description`).              |
 | `tags`        | `string[]`                         | The record's tags (`frontMatterTags`): small chips in a named list under the description.           |
 | `meta`        | `ReactNode`                        | Badges and captions beside each other under the title.                                              |
+| `metaLead`    | `ReactNode`                        | The record's kind, first in the meta row. Given, the File line moves into the meta row after it.    |
 | `extra`       | `ReactNode`                        | Anything custom under the meta line.                                                                |
 | `path`        | `string`                           | The record's absolute path on this machine, when it is a local file.                                |
 | `url`         | `string`                           | Its address when it is not; read only when there is no `path`. With neither, there is no File line. |
 | `actions`     | `ReactNode`                        | Controls before refresh.                                                                            |
 | `refresh`     | `{ onClick, isFetching?, title? }` | The house refresh button, after `actions`.                                                          |
 | `external`    | `ReactNode`                        | The link out, always the last control.                                                              |
+
+**Where the File line sits.** On its own line under the meta, by default. A page whose header should read
+"kind, then the copy control, then the rest" passes the kind as `metaLead` (a badge, or what stands for one) and the
+rest as `meta`: the line is drawn in the meta row between them, and nowhere else. It is the same `FilePath` either way,
+so a change to the control reaches every page; a page never draws a `FilePath` of its own beside the header. The design
+note page, a repo's design document, the docs viewer and a PR's review round use `metaLead`; where they have a File line
+it takes the place of the relative path they used to show, and where they have none the relative path is drawn as meta
+instead. The copied moment takes no width: "Copied!" replaces the label inside the button, which is always as wide as
+the longer of the two, and a live region no wider than nothing says the copy to a screen reader -- so a row the control
+sits in never moves when it is clicked.
 
 **Used by:** every record page under `src/modules/`. **Pattern:** `FilePath` for the line (a fixed label with the copy icon and the address in its tooltip), `BackButton`
 and `RefreshButton` for the controls. **Test:** `DetailHeader.test.tsx`.

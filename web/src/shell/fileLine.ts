@@ -10,4 +10,7 @@ export const FILE_LINE = {
   /** An address that is not a local file: a URL. */
   copyLink: "Copy the file link",
   copied: "Copied!",
+  /** Said to a screen reader after a copy (a live region; the visible label swap is not read). */
+  copiedPathSaid: "Copied the file path to the clipboard.",
+  copiedLinkSaid: "Copied the file link to the clipboard.",
 } as const;

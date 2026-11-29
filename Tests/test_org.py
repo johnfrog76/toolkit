@@ -574,22 +574,25 @@ class TheRoute(OrgBase):
                 ("vp-product", 1),
                 ("butler", 2),
                 ("vp-engineering", 1),
-                ("pm", 1),
+                ("pm", 2),
+                ("intern", 3),
                 ("team-lead", 2),
                 ("builder", 3),
-                ("intern", 2),
             ],
         )
         by_id = {p["id"]: p for p in positions}
         self.assertEqual([s["state"] for s in by_id["team-lead"]["seats"]], ["staffed", "vacant"])
+        # The merge is the VP of product's, and no other seat's.
+        merging = [p["id"] for p in positions for s in p["seats"] if s["merges"]]
+        self.assertEqual(merging, ["vp-product"])
         # Every office names a role the toolkit ships: the sample hub has no copy,
         # so the lookup finds the toolkit's agentic/org/ and the ref is a shipped one.
         roles = {
             "vp-product": ("vp-of-product", "owner", "VP of product"),
             "butler": ("butler", "vp-product", "Butler"),
             "vp-engineering": ("vp-of-engineering", "owner", "VP of engineering"),
-            "pm": ("pm", "owner", "PM"),
-            "team-lead": ("team-lead", "pm", "Team lead"),
+            "pm": ("pm", "vp-engineering", "PM"),
+            "team-lead": ("team-lead", "vp-engineering", "Team lead"),
             "intern": ("intern", "pm", "Intern"),
         }
         for pid, (role, reports_to, title) in roles.items():
@@ -711,7 +714,7 @@ class ThePresets(unittest.TestCase):
 
     def test_a_team_is_one_lead_and_its_own_builders(self):
         # One lead seat to an office, and each lead's own pool reporting to it alone: M has one
-        # team, L one under the PM for each project.
+        # team, L one for each project. Every lead reports to the VP of engineering.
         want = {"executive-suite": 0, "branch-office": 1, "corporate-headquarters": 2}
         for p in self.presets:
             positions = p["chart"]["tree"]["positions"]
@@ -723,8 +726,19 @@ class ThePresets(unittest.TestCase):
                     pools = [x for x in positions if x["reportsTo"] == lead["id"]]
                     self.assertEqual(len(pools), 1, lead["id"])
                     self.assertEqual((pools[0]["seats"], pools[0]["title"]), ([], "Builder"))
-                    boss = "pm" if p["id"] == "corporate-headquarters" else "vp-engineering"
-                    self.assertEqual(lead["reportsTo"], boss)
+                    self.assertEqual(lead["reportsTo"], "vp-engineering")
+
+    def test_the_pm_reports_to_the_vp_of_engineering(self):
+        # agentic/org/README.md, "How work moves between the roles": the PM and every team lead
+        # report to the VP of engineering. S and M have no PM, and the VP of engineering holds the role.
+        want = {"executive-suite": 0, "branch-office": 0, "corporate-headquarters": 1}
+        for p in self.presets:
+            positions = p["chart"]["tree"]["positions"]
+            pms = [x for x in positions if x["prompt"] == "pm.prompt.md"]
+            with self.subTest(p["id"]):
+                self.assertEqual(len(pms), want[p["id"]])
+                for pm in pms:
+                    self.assertEqual(pm["reportsTo"], "vp-engineering")
 
     def test_no_seat_names_a_machine_and_no_text_names_one(self):
         # Sessions talk across machines, so a machine is not a boundary in an org.
