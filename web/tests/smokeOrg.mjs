@@ -216,6 +216,87 @@ export async function runOrg({ repoRoot, agentPort, webPort, python }) {
       .catch(() => false);
     check("org: after Vacate, focus is on the seat's Assign button", backOnAssign);
 
+    // The owner's portrait: axe over the Change dialog with the picker, the choice moved
+    // with the arrow keys as one radio group, Save, org.json read back, the card redrawn.
+    const owner = page.locator('[data-testid="org-office"][data-position="owner"]');
+    await owner.locator('[data-testid="org-seat-action"]').click();
+    await dialog.waitFor();
+    await sleep(1000);
+    const withPicker = await blocking();
+    check(
+      "org: axe on the owner's Change dialog with the portrait picker finds nothing serious or critical",
+      withPicker.length === 0,
+      withPicker.join(" | "),
+    );
+    const portraits = dialog.getByRole("radiogroup", { name: "Portrait" });
+    // A portrait another executive reserves is offered as taken: the VP of product's face.
+    // It stays reachable: its radio is aria-disabled, not disabled, and its tooltip says who holds it.
+    const taken = "Designer. Taken: VP of product";
+    const designer = dialog.getByTestId("org-portrait-designer");
+    const designerRadio = portraits.getByRole("radio", { name: taken });
+    check(
+      "org: the portrait the VP of product reserves is offered as taken, named so, and not disabled for the keyboard",
+      (await designer.getAttribute("data-taken")) === "true" &&
+        (await designerRadio.getAttribute("aria-disabled")) === "true" &&
+        // Playwright counts aria-disabled as disabled; the native property is what the keyboard reads.
+        !(await designerRadio.evaluate((el) => el.disabled)),
+    );
+    const tipShown = async (text) =>
+      page
+        .getByRole("tooltip")
+        .filter({ hasText: text })
+        .first()
+        .waitFor({ timeout: 5000 })
+        .then(() => true)
+        .catch(() => false);
+    await designer.hover();
+    check("org: hovering the taken tile shows its tooltip", await tipShown(taken));
+    // By keyboard: focus Default, then arrow until focus lands on the taken tile; choosing it does nothing.
+    await portraits.getByRole("radio", { name: "Default" }).focus();
+    await page.keyboard.press("ArrowRight");
+    const secondName = await page.evaluate(() =>
+      document.activeElement?.getAttribute("aria-label"),
+    );
+    check(
+      "org: an arrow key moves the portrait choice within the one group, its tooltip shown",
+      Boolean(secondName) &&
+        (await portraits.getByRole("radio", { name: secondName }).isChecked()) &&
+        (await tipShown(secondName)),
+      String(secondName),
+    );
+    for (let i = 0; i < 12; i++) {
+      const at = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+      if (at === taken) break;
+      await page.keyboard.press("ArrowRight");
+    }
+    const landed = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    check(
+      "org: the arrow keys reach the taken tile, its tooltip shown, and it is not chosen",
+      landed === taken && (await tipShown(taken)) && !(await designerRadio.isChecked()),
+      String(landed),
+    );
+    // Away from the tooltips, then choose by the tile, as a pointer does.
+    await page.mouse.move(0, 0);
+    await dialog.getByTestId("org-portrait-new-hire").click();
+    await page.getByTestId("org-seat-save").click();
+    const ownerOf = (d) =>
+      d.trees.find((t) => t.id === before.activeTree)?.positions.find((p) => !p.reportsTo)
+        ?.seats[0];
+    const pictured = await waitForOrg(orgPath, (d) => ownerOf(d)?.portrait === "new-hire");
+    check(
+      "org: Save ran Staff -Seat -Portrait: org.json's owner seat carries new-hire, its name as it was",
+      Boolean(pictured) &&
+        ownerOf(pictured)?.portrait === "new-hire" &&
+        ownerOf(pictured)?.person === ownerOf(before)?.person,
+      JSON.stringify(pictured && ownerOf(pictured)),
+    );
+    const drawn = await owner
+      .locator('svg[data-refined="new-hire"]')
+      .waitFor({ timeout: 30000 })
+      .then(() => true)
+      .catch(() => false);
+    check("org: the owner's card draws the new hire", drawn);
+
     // Save Small: the preview, the steps, Save.
     await pick(page, "org-preset-select", SMALL);
     check(

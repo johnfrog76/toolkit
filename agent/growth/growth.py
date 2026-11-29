@@ -22,7 +22,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..core.config import file_in_folder, hub_folder, hub_root, is_hub_file, load_config
+from ..core.config import file_in_folder, hub_folder, hub_root, is_hub_file, load_config, real_root
 from ..core.parsers import _heading_value
 
 api = APIRouter()
@@ -204,9 +204,9 @@ def _read_all() -> list[GrowthItem]:
     if not directory.exists():
         return []
     items = []
-    root = hub_root()
+    root = real_root(hub_root())
     for path in sorted(directory.iterdir()):
-        if path.name.endswith(".prompt.md") and is_hub_file(path, root):
+        if path.name.endswith(".prompt.md") and is_hub_file(path, root, resolved=True):
             item = parse_growth_file(path)
             if item:
                 items.append(item)

@@ -29,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..ado import bridge
 from ..core import log_writer, model
 from ..core.cards import write_card_text
-from ..core.config import file_in_folder, hub_folder, hub_root, is_hub_file, load_config
+from ..core.config import file_in_folder, hub_folder, hub_root, is_hub_file, load_config, real_root
 from ..core.consts import folder_archive, folder_current, re_session_name
 from ..core.parsers import _heading_value
 from . import comms
@@ -401,9 +401,9 @@ async def get_manager():
         directory = _manager_dir(folder)
         if not directory.exists():
             continue
-        root = hub_root()
+        root = real_root(hub_root())
         for path in sorted(directory.iterdir(), reverse=True):
-            if path.suffix == ".md" and is_hub_file(path, root):
+            if path.suffix == ".md" and is_hub_file(path, root, resolved=True):
                 item = _parse_manager_session(path, folder)
                 if item:
                     items.append(item)

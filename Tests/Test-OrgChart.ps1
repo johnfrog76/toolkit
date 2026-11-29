@@ -890,8 +890,8 @@ try {
 
     # Refusals: exit 2, the sentence once, nothing written.
     $seatRefusals = [ordered]@{
-        '-Model on the owner''s seat'      = @('tkStaff -Seat owner.owner -Model opus', "The owner's seat takes -Person only: -Model does not go on it, because the owner is a person, never a model.")
-        '-Session on the owner''s seat'    = @('tkStaff -Seat owner.owner -Session x', "The owner's seat takes -Person only: -Session does not go on it.")
+        '-Model on the owner''s seat'      = @('tkStaff -Seat owner.owner -Model opus', "The owner's seat takes -Person and -Portrait only: -Model does not go on it, because the owner is a person, never a model.")
+        '-Session on the owner''s seat'    = @('tkStaff -Seat owner.owner -Session x', "The owner's seat takes -Person and -Portrait only: -Session does not go on it.")
         'an empty owner'                   = @("tkStaff -Seat owner.owner -Person ''", "-Person needs a name: the owner's seat always has a person, in your own words.")
         'a model not in the map'           = @('tkStaff -Seat pm.pm -Model gpt-9', "-Model 'gpt-9' is not a model id or a family in Config/models.json. Families: ")
         '-Space on a seat that is no team lead''s' = @('tkStaff -Seat pm.pm -Space demo', "-Space is for a team lead's seat, and 'pm.pm' is a PM's: its position's role is not team-lead.prompt.md.")
@@ -904,14 +904,14 @@ try {
         'vacating the owner''s seat'       = @('tkStaff -Seat owner.owner -Vacate', "The owner's seat cannot be vacated: the owner is a person, and the seat always has one.")
         'vacating the owner by its short address' = @('tkStaff -Seat owner -Vacate', "The owner's seat cannot be vacated: the owner is a person, and the seat always has one.")
         '-Vacate with -Model'              = @('tkStaff -Seat pm.pm -Vacate -Model opus', '-Vacate and -Model contradict each other: -Vacate takes the seat''s model and session away, and -Model sets one.')
-        '-Vacate with -Person'             = @('tkStaff -Seat pm.pm -Vacate -Person Kim', '-Vacate and -Person contradict each other: -Vacate takes the seat''s model and session away, and -Person sets one.')
+        '-Vacate with -Person'             = @('tkStaff -Seat pm.pm -Vacate -Person Kim', '-Vacate and -Person contradict each other: -Vacate keeps the seat''s person, and -Person changes it.')
         '-Vacate with -Session'            = @('tkStaff -Seat pm.pm -Vacate -Session desk-one', '-Vacate and -Session contradict each other: -Vacate takes the seat''s model and session away, and -Session sets one.')
         '-Vacate with an empty -Session'   = @("tkStaff -Seat pm.pm -Vacate -Session ''", '-Vacate and -Session contradict each other: -Vacate takes the seat''s model and session away, and -Session sets one.')
         '-Vacate with -Merges'             = @('tkStaff -Seat pm.pm -Vacate -Merges', '-Vacate takes away the model and the session and changes nothing else, so -Merges does not go with it.')
         '-Vacate with -RoleTitle'          = @('tkStaff -Seat pm.pm -Vacate -RoleTitle Lead', '-Vacate takes away the model and the session and changes nothing else, so -RoleTitle does not go with it.')
         '-Vacate without -Seat'            = @('tkStaff -Activate hq -Vacate', '-Vacate goes with -Seat: it changes the seat -Seat names.')
         'a tree the file does not have'    = @('tkStaff -Seat pm.pm -Tree nope -Model opus', "-Tree names 'nope', which is not a tree in org.json. Trees: mine, hq.")
-        'nothing to change'                = @('tkStaff -Seat pm.pm', "Nothing to change in 'pm.pm': give -Model, -Person, -Session, -Space, -RoleName, -RoleTitle, -Merges or -Vacate.")
+        'nothing to change'                = @('tkStaff -Seat pm.pm', "Nothing to change in 'pm.pm': give -Model, -Person, -Session, -Space, -RoleName, -RoleTitle, -Merges, -Portrait or -Vacate.")
         'an -IfMatch that is no hash'      = @('tkStaff -Seat pm.pm -Model opus -IfMatch abc', "-IfMatch 'abc' is not a SHA-256: 64 hex digits")
         'a role file nobody has'           = @('tkStaff -Seat pm.pm -RoleName nope.prompt.md', "names the prompt 'nope.prompt.md', which is not a file in")
         '-Seat with -Preset'               = @('tkStaff -Seat pm.pm -Preset S', '-Seat does not go with -Preset: it edits one seat of a tree that is already saved.')
@@ -1134,7 +1134,7 @@ try {
     $before = Get-OrgBytes
     $vacFalse = Invoke-OrgChart "tkStaff -Seat lead.beta -Vacate:`$false 3>`$null"
     Assert-True '-Vacate:$false alone: exit 2, nothing to change, nothing written' (
-        $vacFalse.Exit -eq '2' -and $vacFalse.All.Contains("Nothing to change in 'lead.beta': give -Model, -Person, -Session, -Space, -RoleName, -RoleTitle, -Merges or -Vacate.") -and (Test-SameBytes $before (Get-OrgBytes))) $vacFalse.All
+        $vacFalse.Exit -eq '2' -and $vacFalse.All.Contains("Nothing to change in 'lead.beta': give -Model, -Person, -Session, -Space, -RoleName, -RoleTitle, -Merges, -Portrait or -Vacate.") -and (Test-SameBytes $before (Get-OrgBytes))) $vacFalse.All
     $vacFalseSet = Invoke-OrgChart "tkStaff -Seat lead.beta -Session desk-four -Vacate:`$false 3>`$null"
     Assert-True '-Vacate:$false beside -Session: the session is set, no contradiction' (
         $vacFalseSet.Exit -eq '0' -and @(@(Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'lead') | Where-Object { $_.id -eq 'beta' })[0].session -eq 'desk-four') $vacFalseSet.All
@@ -1187,6 +1187,261 @@ try {
     $bare = Invoke-OrgChart "tkStaff -Seat -WhatIf -Model opus 3>`$null"
     Assert-True 'a bare -Seat -WhatIf: the binder refuses the missing address, no What if, nothing written' (
         $bare.All.Contains('Seat') -and -not $bare.All.Contains('What if:') -and (Test-SameBytes $before (Get-OrgBytes))) $bare.All
+
+    # -- 9. Staff -Seat -Portrait: a seat's portrait ------------------------------------------
+    # docs/hub/org.md, "A seat's portrait". One list (consts.json org.portraits), one rule
+    # naming the seats that take one (org.portraitSeats), and one table both halves assert
+    # (Tests/fixtures/org/portraits.json): its ids, and a row per seat kind.
+    Write-Host ""
+    Write-Host "-- Staff -Seat -Portrait, a seat's portrait, typed ----" -ForegroundColor Cyan
+    $portraitTable = Read-Fixture 'portraits.json' | ConvertFrom-Json
+    Assert-True 'the owner''s own face is not a portrait id: no key is the default' (@(Get-P20OrgPortraits) -notcontains 'owner')
+    $candidates = @(@((Get-P20Consts).org.portraitCandidates) | ForEach-Object { [string]$_ })
+    Assert-Equal 'the portraits are the people, then the candidates while listed' ((@(@((Get-P20Consts).org.portraits) + $candidates)) -join ',') (@(Get-P20OrgPortraits) -join ',')
+    foreach ($row in @($portraitTable.ids)) {
+        # A candidate row is a portrait exactly while org.portraitCandidates lists it.
+        $wantValid = [bool]$row.valid
+        if ($row.PSObject.Properties['candidate']) { $wantValid = $candidates -ccontains ([string]$row.value).Trim() }
+        Assert-Equal "a portrait ('$($row.value)'): valid is $wantValid" $wantValid (Test-P20OrgPortrait ([string]$row.value))
+    }
+    Assert-True 'every listed id is a row of the table' (@(Get-P20OrgPortraits | Where-Object { $id = $_; -not @($portraitTable.ids | Where-Object { $_.value -ceq $id -and ($_.valid -or $_.PSObject.Properties['candidate']) }) }).Count -eq 0)
+
+    # The seat rows: the rule, the reader and the verb, for every seat kind of the table's tree.
+    $tableTreeText = ConvertTo-P20ConfigJson ([pscustomobject]@{ trees = @($portraitTable.tree) })
+    function Get-PortraitTreeWith([string]$Address, [string]$Value) {
+        $doc = $tableTreeText | ConvertFrom-Json
+        foreach ($position in @($doc.trees[0].positions)) {
+            foreach ($one in @($position.seats)) {
+                if ("$($position.id).$($one.id)" -ceq $Address) { $one | Add-Member -NotePropertyName portrait -NotePropertyValue $Value }
+            }
+        }
+        return (ConvertTo-P20ConfigJson $doc)
+    }
+    # The rule itself, over the rule each row gives: an entry and a role file matched exactly.
+    foreach ($row in @($portraitTable.rules)) {
+        Assert-Equal "the rule [$(@($row.rule) -join ',')] for a $(if ($row.isRoot) { 'root' } else { "'$($row.prompt)'" }) seat: takes is $($row.takes)" ([bool]$row.takes) (Test-P20OrgTakesPortrait -IsRoot ([bool]$row.isRoot) -Prompt ([string]$row.prompt) -Rule @($row.rule))
+    }
+    # The seats that take one in the table's tree, as the rows say: what a refusal names.
+    $takingSeats = (@($portraitTable.seats | Where-Object { $_.takes } | ForEach-Object { [string]$_.seat } | Select-Object -Unique) -join ', ')
+    [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($tableTreeText + "`n"))
+    foreach ($row in @($portraitTable.seats)) {
+        if ($row.PSObject.Properties['present']) {
+            # A hand-written portrait the seat holds first: the reader says it once, with how to remove it.
+            $presentText = Get-PortraitTreeWith $row.seat ([string]$row.present)
+            [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($presentText + "`n"))
+            $strayRead = Read-P20OrgText -Text $presentText -PromptsRoot $hubDir -PackageRoot $pkgRoot
+            if (-not $row.takes) {
+                Assert-True "  ($($row.kind)) the reader says the stray one once, naming how to remove it" (
+                    @($strayRead.Warnings).Count -eq 1 -and @($strayRead.Warnings)[0].EndsWith("Staff -Seat $($row.seat) -Tree portraits -Portrait '' removes it.")) (@($strayRead.Warnings) -join ' ')
+            }
+        }
+        $positionObj = @($portraitTable.tree.positions | Where-Object { $_.id -ceq ([string]$row.seat).Split('.')[0] })[0]
+        $isRootRow = -not [string]$positionObj.reportsTo
+        Assert-Equal "the rule ($($row.kind)): takes a portrait is $($row.takes)" ([bool]$row.takes) (Test-P20OrgTakesPortrait -IsRoot $isRootRow -Prompt ([string]$positionObj.prompt))
+        if ($row.outcome -ne 'refused-pool' -and [string]$row.value) {
+            $readRow = Read-P20OrgText -Text (Get-PortraitTreeWith $row.seat $row.value) -PromptsRoot $hubDir -PackageRoot $pkgRoot
+            $served = @($readRow.Chart.tree.positions | ForEach-Object { $pos = $_; @($_.seats) | Where-Object { $_.Contains('portrait') } | ForEach-Object { "$($pos.id).$($_.id)=$($_['portrait'])" } })
+            if ($row.outcome -eq 'written') {
+                Assert-True "  the reader serves it on that seat alone, with no word" (($served -join ',') -ceq "$($row.seat)=$($row.value)" -and @($readRow.Warnings).Count -eq 0) (($served -join ',') + ' ' + (@($readRow.Warnings) -join ' '))
+            }
+            else {
+                Assert-True "  the reader serves none, reads the file, and says it once" ($readRow.Status -eq 'ok' -and $served.Count -eq 0 -and @($readRow.Warnings).Count -eq 1) (@($readRow.Warnings) -join ' ')
+            }
+        }
+        $before = Get-OrgBytes
+        $ran = Invoke-OrgChart "tkStaff -Seat $($row.seat) -Portrait '$($row.value)' 3>`$null"
+        $seatNow = $null
+        foreach ($position in @((Read-Org).trees[0].positions)) { foreach ($one in @($position.seats)) { if ("$($position.id).$($one.id)" -ceq $row.seat) { $seatNow = $one } } }
+        switch ($row.outcome) {
+            'written' { Assert-True "  Staff writes it ($($row.kind), '$($row.value)')" ($ran.Exit -eq '0' -and $seatNow.portrait -ceq $row.value) $ran.All }
+            'removed' { Assert-True "  Staff takes the key away ($($row.kind), empty): the seat's own default" ($ran.Exit -eq '0' -and -not $seatNow.PSObject.Properties['portrait']) $ran.All }
+            default {
+                $words = @{ 'refused-id' = "-Portrait '$($row.value)' is not a portrait this tool draws."; 'refused-seat' = "-Portrait does not go on '$($row.seat)'"; 'refused-pool' = "is a pool" }[[string]$row.outcome]
+                Assert-True "  Staff refuses it ($($row.kind), '$($row.value)'): exit 2, says why once, writes nothing" (
+                    $ran.Exit -eq '2' -and ([regex]::Matches($ran.All, [regex]::Escape($words))).Count -eq 1 -and (Test-SameBytes $before (Get-OrgBytes))) $ran.All
+                if ($row.outcome -eq 'refused-seat') {
+                    Assert-True '    and names the seats that take one' ($ran.All.Contains("in the tree 'portraits', the seats that take one: $takingSeats.")) $ran.All
+                }
+            }
+        }
+    }
+
+    # Executives' portraits are unique: what each executive seat reserves, staffed or vacant,
+    # from both readers' one fact (the response's reserves), and Staff refusing what another
+    # executive reserves.
+    function Get-UniqueTree($Row) {
+        $doc = $tableTreeText | ConvertFrom-Json
+        $drop = @(); if ($Row.PSObject.Properties['drop']) { $drop = @($Row.drop) }
+        $vacant = @(); if ($Row.PSObject.Properties['vacant']) { $vacant = @($Row.vacant) }
+        $doc.trees[0].positions = @(@($doc.trees[0].positions) | Where-Object { $drop -cnotcontains $_.id })
+        foreach ($position in @($doc.trees[0].positions)) {
+            foreach ($one in @($position.seats)) {
+                $address = "$($position.id).$($one.id)"
+                if ($vacant -ccontains $address) { foreach ($k in @('model', 'person')) { $one.PSObject.Properties.Remove($k) } }
+                if ($address -ceq 'owner.owner' -and $Row.PSObject.Properties['present']) { $one | Add-Member -NotePropertyName portrait -NotePropertyValue ([string]$Row.present) -Force }
+                if ($Row.PSObject.Properties['stored'] -and $Row.stored.PSObject.Properties[$address]) { $one | Add-Member -NotePropertyName portrait -NotePropertyValue ([string]$Row.stored.$address) -Force }
+            }
+            if ($Row.PSObject.Properties['role'] -and $Row.role.PSObject.Properties[[string]$position.id]) {
+                $position | Add-Member -NotePropertyName prompt -NotePropertyValue ([string]$Row.role.([string]$position.id)) -Force
+            }
+        }
+        return (ConvertTo-P20ConfigJson $doc)
+    }
+    foreach ($row in @($portraitTable.unique)) {
+        $uniqueText = Get-UniqueTree $row
+        $uniqueRead = Read-P20OrgText -Text $uniqueText -PromptsRoot $hubDir -PackageRoot $pkgRoot
+        $shown = @($uniqueRead.Chart.tree.positions | ForEach-Object { $pos = $_; @($_.seats) | Where-Object { $_.Contains('reserves') } | ForEach-Object { "$($pos.id).$($_.id)=$($_['reserves'])" } } | Sort-Object) -join ','
+        $wantShown = @($row.reserves.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" } | Sort-Object) -join ','
+        Assert-Equal "unique ($($row.kind)): what each executive seat reserves" $wantShown $shown
+        [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($uniqueText + "`n"))
+        $before = Get-OrgBytes
+        $ran = Invoke-OrgChart "tkStaff -Seat owner.owner -Portrait '$($row.value)' 3>`$null"
+        $ownerNow = @(@((Read-Org).trees[0].positions | Where-Object { $_.id -ceq 'owner' })[0].seats)[0]
+        switch ($row.outcome) {
+            'written' { Assert-True "  Staff writes it ($($row.kind))" ($ran.Exit -eq '0' -and $ownerNow.portrait -ceq ([string]$row.value).Trim()) $ran.All }
+            'unchanged' { Assert-True "  Staff takes it, writing nothing ($($row.kind))" ($ran.Exit -eq '0' -and $ran.All.Contains('nothing changed') -and (Test-SameBytes $before (Get-OrgBytes))) $ran.All }
+            'removed' { Assert-True "  Staff takes the key away ($($row.kind))" ($ran.Exit -eq '0' -and -not $ownerNow.PSObject.Properties['portrait']) $ran.All }
+            'refused-id' {
+                Assert-True "  Staff refuses it as no portrait ($($row.kind)): exit 2, writing nothing" (
+                    $ran.Exit -eq '2' -and $ran.All.Contains("-Portrait '$(([string]$row.value).Trim())' is not a portrait this tool draws.") -and (Test-SameBytes $before (Get-OrgBytes))) $ran.All
+            }
+            default {
+                Assert-True "  Staff refuses it ($($row.kind)): exit 2, naming the seat that reserves it, once, writing nothing" (
+                    $ran.Exit -eq '2' -and ([regex]::Matches($ran.All, [regex]::Escape("-Portrait '$(([string]$row.value).Trim())' is taken: $($row.holder)"))).Count -eq 1 -and (Test-SameBytes $before (Get-OrgBytes))) $ran.All
+            }
+        }
+    }
+
+    # The invariant holds for every write, not only -Portrait: a role change cannot make two
+    # executive seats reserve one face. (a) Take the VP of product's role away, give the owner
+    # its face, give the role back: refused. (b) Give the PM the VP of engineering's role in one
+    # call: refused. Each refusal writes nothing, with and without -IfMatch.
+    [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($tableTreeText + "`n"))
+    $stepA = Invoke-OrgChart "tkStaff -Seat vp-product -RoleName pm.prompt.md 3>`$null; tkStaff -Seat owner -Portrait designer 3>`$null"
+    Assert-True '(a) with the VP of product''s role taken away, the owner may take its face' (
+        (Get-OrgSeat (Get-OrgTree (Read-Org) 'portraits') 'owner')[0].portrait -ceq 'designer') $stepA.All
+    $dupWords = "This would leave 2 executive seats of the tree 'portraits' reserving the portrait 'designer': owner.owner (Owner) and vp-product.vp-product (VP of product)"
+    foreach ($withMatch in @($false, $true)) {
+        $before = Get-OrgBytes
+        $match = ''; if ($withMatch) { $match = " -IfMatch $(Get-OrgHash)" }
+        $back = Invoke-OrgChart "tkStaff -Seat vp-product -RoleName vp-of-product.prompt.md$match 3>`$null"
+        Assert-True "(a) giving the role back would make a duplicate: exit 2, naming both seats and the portrait, nothing written (-IfMatch: $withMatch)" (
+            $back.Exit -eq '2' -and ([regex]::Matches($back.All, [regex]::Escape($dupWords))).Count -eq 1 -and $back.All.Contains("Give owner.owner another portrait first") -and (Test-SameBytes $before (Get-OrgBytes))) $back.All
+    }
+    [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($tableTreeText + "`n"))
+    foreach ($withMatch in @($false, $true)) {
+        $before = Get-OrgBytes
+        $match = ''; if ($withMatch) { $match = " -IfMatch $(Get-OrgHash)" }
+        $pmRole = Invoke-OrgChart "tkStaff -Seat pm -RoleName vp-of-engineering.prompt.md$match 3>`$null"
+        Assert-True "(b) a second position under the VP of engineering's role: exit 2, naming both seats, nothing written (-IfMatch: $withMatch)" (
+            $pmRole.Exit -eq '2' -and $pmRole.All.Contains("This would leave 2 executive seats of the tree 'portraits' reserving the portrait 'ultrawide': vp-engineering.vp-engineering (VP of engineering) and pm.pm (PM)") -and (Test-SameBytes $before (Get-OrgBytes))) $pmRole.All
+        Assert-True '  and says what to do: the position that holds the role, or not this one' (
+            $pmRole.All.Contains("Give the position vp-engineering another role first ('tkStaff -Seat vp-engineering.vp-engineering -RoleName <file>')") -and $pmRole.All.Contains("or do not give the position pm the role that reserves 'ultrawide'")) $pmRole.All
+    }
+    # Three seats are counted as three, listed with commas and one "and".
+    $before = Get-OrgBytes
+    $three = Invoke-OrgChart "tkStaff -Seat team-lead.alpha -RoleName vp-of-engineering.prompt.md 3>`$null"
+    Assert-True 'a role that would give two more seats the face: the real count, a, b and c, nothing written' (
+        $three.Exit -eq '2' -and $three.All.Contains("This would leave 3 executive seats of the tree 'portraits' reserving the portrait 'ultrawide': vp-engineering.vp-engineering (VP of engineering), team-lead.alpha (Team lead) and team-lead.beta (Team lead)") -and (Test-SameBytes $before (Get-OrgBytes))) $three.All
+    # A dotted id: the hint names the seat as -Seat takes it, each id quoted.
+    $dottedOrg = [ordered]@{ trees = @([ordered]@{ id = 'd'; positions = @(
+                [ordered]@{ id = 'the.owner'; title = 'Owner'; seats = @([ordered]@{ id = 'o'; person = 'Sam'; portrait = 'designer' }) }
+                [ordered]@{ id = 'vp'; title = 'VP of product'; prompt = 'pm.prompt.md'; reportsTo = 'the.owner'; seats = @([ordered]@{ id = 'vp'; model = 'opus' }) }
+            ) }) }
+    [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes((ConvertTo-P20ConfigJson $dottedOrg) + "`n"))
+    $dottedRun = Invoke-OrgChart "tkStaff -Seat vp -RoleName vp-of-product.prompt.md 3>`$null"
+    Assert-True "a dotted owner id: the refusal and its hint name it 'the.owner'.'o', as -Seat takes it" (
+        $dottedRun.Exit -eq '2' -and $dottedRun.All.Contains("'the.owner'.'o' (Owner) and vp.vp (VP of product)") -and $dottedRun.All.Contains("Give 'the.owner'.'o' another portrait first ('tkStaff -Seat 'the.owner'.'o' -Portrait <id>'")) $dottedRun.All
+    # A duplicate a hand edit left behind does not stop an unrelated write, nor one that keeps it as it is.
+    $handDup = @($portraitTable.unique | Where-Object { $_.PSObject.Properties['role'] })[0]
+    [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes((Get-UniqueTree $handDup) + "`n"))
+    $unrelated = Invoke-OrgChart "tkStaff -Seat team-lead.alpha -Session desk-dup 3>`$null; tkStaff -Seat pm -Model sonnet 3>`$null"
+    $dupTree = Get-OrgTree (Read-Org) 'portraits'
+    Assert-True 'a hand-edited duplicate: an unrelated write and a write to a duplicated seat go through' (
+        @(@(Get-OrgSeat $dupTree 'team-lead') | Where-Object { $_.id -eq 'alpha' })[0].session -ceq 'desk-dup' -and (Get-OrgSeat $dupTree 'pm')[0].model -ceq $idOf.sonnet) $unrelated.All
+    $worse = Invoke-OrgChart "tkStaff -Seat team-lead.alpha -RoleName vp-of-engineering.prompt.md 3>`$null"
+    Assert-True '  but a write that adds a seat to that duplicate is refused' ($worse.Exit -eq '2' -and $worse.All.Contains("reserving the portrait 'ultrawide'")) $worse.All
+
+    # No later write breaks it: with the VP of product vacant, the owner cannot take its face,
+    # so staffing the VP again leaves one designer in the tree, never two.
+    $vacantRow = @($portraitTable.unique | Where-Object { $_.PSObject.Properties['vacant'] })[0]
+    [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes((Get-UniqueTree $vacantRow) + "`n"))
+    $restaff = Invoke-OrgChart "tkStaff -Seat owner -Portrait designer 3>`$null; tkStaff -Seat vp-product -Model fable 3>`$null; 'BEGIN:json'; tkOrgChart -AsJson 3>`$null; 'END:json'"
+    $restaffed = (Get-Section $restaff.All 'json') | ConvertFrom-Json
+    $designers = @($restaffed.tree.positions | ForEach-Object { @($_.seats) } | Where-Object { $_.PSObject.Properties['reserves'] -and $_.reserves -ceq 'designer' }).Count
+    Assert-True 'a vacant VP keeps its face reserved: staffed again, the tree holds one designer' (
+        $designers -eq 1 -and -not (Get-OrgSeat (Get-OrgTree (Read-Org) 'portraits') 'owner')[0].PSObject.Properties['portrait']) $restaff.All
+
+    [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($fullText))
+    $before = Get-OrgBytes
+    $picDry = Invoke-OrgChart "tkStaff -Seat owner -Portrait new-hire -WhatIf 3>`$null"
+    Assert-True '-Portrait -WhatIf: exit 0, the change line, nothing written' (
+        $picDry.Exit -eq '0' -and $picDry.All.Contains("owner.owner: Owner $dot Sam -> Owner $dot Sam $dot portrait: new-hire") -and (Test-SameBytes $before (Get-OrgBytes))) $picDry.All
+    $pic = Invoke-OrgChart "tkStaff -Seat owner -Portrait new-hire -IfMatch $(Get-OrgHash) 3>`$null; 'BEGIN:text'; tkOrgChart 3>`$null; 'END:text'; 'BEGIN:json'; tkOrgChart -AsJson 3>`$null; 'END:json'"
+    Assert-True '-Portrait by the short address, with -IfMatch: exit 0, one change line' (
+        $pic.All.Contains("owner.owner: Owner $dot Sam -> Owner $dot Sam $dot portrait: new-hire")) $pic.All
+    $ownerSeat = (Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'owner')[0]
+    Assert-True '  the owner''s seat carries the id, its name and its position''s title as they were' (
+        $ownerSeat.portrait -ceq 'new-hire' -and $ownerSeat.person -ceq 'Sam' -and (Get-OrgPosition (Get-OrgTree (Read-Org) 'mine') 'owner').title -ceq 'Owner') ($ownerSeat | ConvertTo-Json -Compress)
+    $samLine = [regex]::Match($fullText, '(?m)^( *)"person": "Sam"$')
+    $picWant = $fullText.Replace($samLine.Value, $samLine.Value + ",`n" + $samLine.Groups[1].Value + '"portrait": "new-hire"')
+    Assert-Equal '  the file: the one key added at the end of the seat, every other byte as it was' $picWant ([System.IO.File]::ReadAllText($orgPath))
+    Assert-True '  OrgChart says it on the owner''s line' ((Get-Section $pic.All 'text').Contains("Owner $dot Sam $dot portrait: new-hire")) $pic.All
+    $picJson = (Get-Section $pic.All 'json') | ConvertFrom-Json
+    Assert-Equal '  and OrgChart -AsJson carries it on the owner''s seat' 'new-hire' ([string]@($picJson.tree.positions[0].seats)[0].portrait) (Get-Section $pic.All 'json')
+    Assert-True '  and on no other seat' (@($picJson.tree.positions | Select-Object -Skip 1 | ForEach-Object { @($_.seats) } | Where-Object { $_.PSObject.Properties['portrait'] }).Count -eq 0)
+
+    $before = Get-OrgBytes
+    $picSame = Invoke-OrgChart "tkStaff -Seat owner.owner -Portrait new-hire 3>`$null"
+    Assert-True 'the same portrait again: exit 0, nothing changed, nothing written' (
+        $picSame.Exit -eq '0' -and $picSame.All.Contains('nothing changed, so nothing was written') -and (Test-SameBytes $before (Get-OrgBytes))) $picSame.All
+    $picBoth = Invoke-OrgChart "tkStaff -Seat owner -Person Kim -Portrait ' vibemancer ' 3>`$null"
+    Assert-True '-Person and -Portrait together on the owner: both written, the id trimmed' (
+        $picBoth.Exit -eq '0' -and (Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'owner')[0].portrait -ceq 'vibemancer' -and (Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'owner')[0].person -ceq 'Kim') $picBoth.All
+    $picGone = Invoke-OrgChart "tkStaff -Seat owner -Portrait '' 3>`$null; 'BEGIN:text'; tkOrgChart 3>`$null; 'END:text'"
+    Assert-True "an empty -Portrait takes the key away: the default again" (
+        $picGone.Exit -eq '0' -and -not (Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'owner')[0].PSObject.Properties['portrait'] -and
+        $picGone.All.Contains("owner.owner: Owner $dot Kim $dot portrait: vibemancer -> Owner $dot Kim") -and -not (Get-Section $picGone.All 'text').Contains('portrait')) $picGone.All
+
+    # The change line names a portrait only where the reader draws it: a hand-written one on a
+    # seat the rule does not name, or an id the tool does not draw, is in neither side of it.
+    $strayDoc = [System.IO.File]::ReadAllText($orgPath) | ConvertFrom-Json
+    $strayTree = @($strayDoc.trees | Where-Object { $_.id -ceq 'mine' })[0]
+    @(@($strayTree.positions | Where-Object { $_.id -ceq 'lead' })[0].seats | Where-Object { $_.id -ceq 'beta' })[0] | Add-Member -NotePropertyName portrait -NotePropertyValue 'qa' -Force
+    @(@($strayTree.positions | Where-Object { $_.id -ceq 'owner' })[0].seats)[0] | Add-Member -NotePropertyName portrait -NotePropertyValue 'New-hire' -Force
+    [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes((ConvertTo-P20ConfigJson $strayDoc) + "`n"))
+    foreach ($case in @(@{ Seat = 'lead.beta'; Args = '-Session desk-stray'; Name = 'lead.beta' }, @{ Seat = 'owner'; Args = '-Person Lee'; Name = 'owner.owner' })) {
+        $strayRan = Invoke-OrgChart "tkStaff -Seat $($case.Seat) $($case.Args) 3>`$null; 'BEGIN:text'; tkOrgChart 3>`$null; 'END:text'"
+        $strayPair = Get-ChangeLine $strayRan.All $case.Name
+        Assert-True "the change line of $($case.Name) names no portrait the reader does not draw, as OrgChart draws none" (
+            $strayRan.Exit -eq '0' -and $strayPair -and -not ($strayPair -join ' ').Contains('portrait') -and -not (Get-Section $strayRan.All 'text').Contains('portrait')) $strayRan.All
+    }
+    $strayGone = Invoke-OrgChart "tkStaff -Seat lead.beta -Portrait '' 3>`$null; tkStaff -Seat owner -Portrait '' 3>`$null"
+    $strayAfter = @((Read-Org).trees | Where-Object { $_.id -ceq 'mine' })[0]
+    Assert-True "-Portrait '' takes a stray portrait away, on a seat the rule names and on one it does not" (
+        -not @(@($strayAfter.positions | Where-Object { $_.id -ceq 'lead' })[0].seats | Where-Object { $_.id -ceq 'beta' })[0].PSObject.Properties['portrait'] -and
+        -not @(@($strayAfter.positions | Where-Object { $_.id -ceq 'owner' })[0].seats)[0].PSObject.Properties['portrait']) $strayGone.All
+
+    $portraitList = (@(Get-P20OrgPortraits) -join ', ')
+    $portraitRefusals = [ordered]@{
+        'an id the tool does not draw'      = @('tkStaff -Seat owner -Portrait mascot', "-Portrait 'mascot' is not a portrait this tool draws. Portraits: $portraitList.")
+        'an id in another case'             = @('tkStaff -Seat owner -Portrait New-hire', "-Portrait 'New-hire' is not a portrait this tool draws.")
+        'the default face by name'          = @('tkStaff -Seat owner -Portrait owner', "-Portrait 'owner' is not a portrait this tool draws.")
+        '-Portrait with -Vacate on the owner' = @('tkStaff -Seat owner -Vacate -Portrait new-hire', '-Vacate takes away the model and the session and changes nothing else, so -Portrait does not go with it.')
+        '-Portrait with -Vacate elsewhere'  = @('tkStaff -Seat lead.alpha -Vacate -Portrait new-hire', '-Vacate takes away the model and the session and changes nothing else, so -Portrait does not go with it.')
+        '-Portrait without -Seat'           = @('tkStaff -Activate mine -Portrait new-hire', '-Portrait goes with -Seat: it changes the seat -Seat names.')
+        '-Model beside it on the owner'     = @('tkStaff -Seat owner -Portrait new-hire -Model opus', "The owner's seat takes -Person and -Portrait only: -Model does not go on it, because the owner is a person, never a model.")
+        'a control character'               = @('tkStaff -Seat owner -Portrait "ro$([char]10)bot"', '-Portrait holds a control character')
+    }
+    foreach ($name in $portraitRefusals.Keys) {
+        $before = Get-OrgBytes
+        $ran = Invoke-OrgChart "$($portraitRefusals[$name][0]) 3>`$null"
+        Assert-Equal "Staff -Portrait refused ($name): exit 2" '2' $ran.Exit $ran.All
+        Assert-True "  says why, once" (([regex]::Matches($ran.All, [regex]::Escape($portraitRefusals[$name][1]))).Count -eq 1) $ran.All
+        Assert-True "  and writes nothing" (Test-SameBytes $before (Get-OrgBytes))
+    }
+    $ownerOnly = Invoke-OrgChart "tkStaff -Seat owner 3>`$null"
+    Assert-True 'nothing to change names -Portrait among the switches' ($ownerOnly.Exit -eq '2' -and $ownerOnly.All.Contains("Nothing to change in 'owner': give -Model, -Person, -Session, -Space, -RoleName, -RoleTitle, -Merges, -Portrait or -Vacate.")) $ownerOnly.All
 
     for ($i = 0; $i -lt $neverWritten.Count; $i++) {
         Assert-True "Staff never wrote $($neverWritten[$i].Replace($root, '<scratch>').Replace($pkgRoot, '<package>')): every file the same bytes as before its cases" ((Get-Snapshot $neverWritten[$i]) -ceq $neverBefore[$i])
