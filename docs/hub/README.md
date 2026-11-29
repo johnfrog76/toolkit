@@ -66,7 +66,8 @@ of the hub is not followed by any of the agent's routes -- every hub route reads
 file read otherwise is `hub.json`, which is configuration. So a folder in the hub that is a link to a folder
 elsewhere on the machine -- one Space's cards kept on another drive -- is not served by any route: keep the
 folder in the hub, or put the whole hub where the folder is. The terminal's verbs read the folders as the disk
-gives them, so `Status` and `OrgChart` still follow such a link where the board and the Org page do not.
+gives them, so `Status` and `OrgChart` still follow such a link where the board and the Org page do not
+([The terminal follows a link out of the hub that the web does not](../KNOWN-GAPS.md#the-terminal-follows-a-link-out-of-the-hub-that-the-web-does-not)).
 
 **Three rules hold for every folder here:**
 
