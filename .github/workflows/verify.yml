@@ -470,8 +470,9 @@ jobs:
     # to main and an ordinary pull request skip it.
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci')) }}
     runs-on: windows-latest
-    # The CLI runner starts a shell per case, which Windows does more slowly.
-    timeout-minutes: 120
+    # The CLI runner starts a shell per case, which Windows does more slowly, and the
+    # CLI half alone now takes well over an hour there: the same limit as the 5.1 job.
+    timeout-minutes: 150
     defaults:
       run:
         shell: pwsh
