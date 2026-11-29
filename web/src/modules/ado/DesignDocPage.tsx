@@ -102,16 +102,21 @@ export function DesignDocPage({ archive = false }: { archive?: boolean }) {
             tags={readable ? frontMatterTags(parts.frontMatter) : undefined}
             title={readable ? data.title : undefined}
             description={readable ? data.description : undefined}
+            // The kind first, then the shared File line, then the rest.
+            metaLead={
+              readable ? (
+                <Badge
+                  appearance="tint"
+                  size="small"
+                  color={data.folder.startsWith("design") ? "brand" : "informative"}
+                >
+                  {data.folder}
+                </Badge>
+              ) : undefined
+            }
             meta={
               readable ? (
                 <>
-                  <Badge
-                    appearance="tint"
-                    size="small"
-                    color={data.folder.startsWith("design") ? "brand" : "informative"}
-                  >
-                    {data.folder}
-                  </Badge>
                   {data.closed ? (
                     <Badge
                       appearance="tint"
@@ -136,6 +141,7 @@ export function DesignDocPage({ archive = false }: { archive?: boolean }) {
                 </>
               ) : undefined
             }
+            path={readable && data.file_path ? data.file_path : undefined}
             url={readable ? data.url : undefined}
             actions={
               readable && data.thread ? (

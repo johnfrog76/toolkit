@@ -142,27 +142,34 @@ export function DesignNotePage() {
             tags={readable ? frontMatterTags(parts.frontMatter) : undefined}
             title={readable ? data.title : undefined}
             description={readable ? data.description : undefined}
+            // The kind first, then the shared File line, then the rest. The
+            // hub-relative path is drawn only where there is no File line to hold it.
+            metaLead={
+              readable ? (
+                <Badge
+                  appearance="tint"
+                  size="small"
+                  color={(data.kind ?? "note") === "note" ? "brand" : "informative"}
+                >
+                  {(data.kind ?? "note") === "note" ? "design note" : "spec"}
+                </Badge>
+              ) : undefined
+            }
             meta={
               readable ? (
                 <>
-                  <Badge
-                    appearance="tint"
-                    size="small"
-                    color={(data.kind ?? "note") === "note" ? "brand" : "informative"}
-                  >
-                    {(data.kind ?? "note") === "note" ? "design note" : "spec"}
-                  </Badge>
                   {data.archived ? (
                     <Badge appearance="tint" size="small" color="subtle">
                       archived
                     </Badge>
                   ) : null}
-                  {data.path ? <Caption1>{data.path}</Caption1> : null}
+                  {data.path && !data.file_path ? <Caption1>{data.path}</Caption1> : null}
                   {noteId ? <Caption1 title={noteId}>{noteId.slice(0, 8)}</Caption1> : null}
                   {data.space ? <Caption1>for {spaceName(data.space)}</Caption1> : null}
                 </>
               ) : undefined
             }
+            path={readable && data.file_path ? data.file_path : undefined}
             refresh={readable ? { onClick: refetch, isFetching } : undefined}
             actions={
               readable ? (
