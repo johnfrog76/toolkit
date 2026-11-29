@@ -1420,6 +1420,13 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   text on the clipboard (paste it into a terminal and `Test-Path` answers `True`). On a Space with no checkout on
   that machine the Docs tab shows `Copy the file link` with the document's address instead. The macOS host proved
   the four routes, the containment checks and the control under POSIX paths.
+- [ ] **The hub's folders are read in place on Windows (the hub routes that share one reader).** On the Windows PC, with
+  the agent up on a scratch hub: make the hub's `design` folder a junction to a folder outside the hub that holds one
+  note (`mklink /J`), and open the Design tab: the note is not listed, and asking for it by name answers 404, the same
+  answer as a name that does not exist. Do the same with a Space's `current` folder and a pull request's review
+  comments, and with `growth`, `manager` and `reference` where those modules are on. Then point the junction at a folder
+  inside the hub: its notes are listed and open. Then start the agent with `promptsRoot` naming a junction to the hub:
+  everything lists and opens as before. The macOS host proved the rule and all five routes with symbolic links.
 
 ## Recording a run
 
