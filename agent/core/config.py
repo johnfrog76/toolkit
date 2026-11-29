@@ -936,22 +936,30 @@ def _inside_root(path: str, root: str) -> bool:
         return False
 
 
-def is_hub_file(path: Path | str, root: Path | str | None = None) -> bool:
+def real_root(root: Path | str) -> str:
+    """``root`` with every link resolved, for ``is_hub_file(..., resolved=True)``:
+    a list resolves the hub once, not once per entry."""
+    return os.path.realpath(root)
+
+
+def is_hub_file(path: Path | str, root: Path | str | None = None, *, resolved: bool = False) -> bool:
     """Whether the entry at ``path`` is a file a route may open.
 
-    A regular file always is. A link is only when ``root`` is given and the
-    link, every link resolved, ends at a regular file inside ``root``; a link
-    that leaves the root, is broken, or ends at a directory is not. The one
-    rule a route's list and its open both apply, so a list never offers a row
-    the open would refuse. Never raises.
+    With ``root`` given, it is when its real path -- every link resolved, in
+    the entry itself or in any folder above it -- is a regular file inside the
+    real ``root``. So a link to a file or a folder inside the root still
+    works, and so does a root that is itself reached through a link, while a
+    link that leads out of the root (the entry, or a folder it is in), a
+    broken link and a directory do not. ``resolved=True`` says ``root`` is
+    already ``real_root(root)``. With no ``root``, only a regular file that is
+    not a link is. The one rule a route's list and its open both apply, so a
+    list never offers a row the open would refuse. Never raises.
     """
     try:
-        if os.path.isfile(path) and not os.path.islink(path):
-            return True
-        if root is None or not os.path.islink(path):
-            return False
+        if root is None:
+            return os.path.isfile(path) and not os.path.islink(path)
         target = os.path.realpath(path)
-        return os.path.isfile(target) and _inside_root(target, os.path.realpath(root))
+        return os.path.isfile(target) and _inside_root(target, root if resolved else os.path.realpath(root))
     except (OSError, ValueError, TypeError):
         return False
 
@@ -964,10 +972,11 @@ def file_in_folder(folder: Path, name: str, root: Path | None = None) -> Path | 
     entry of that folder, whatever the requested name contains: a separator,
     ``..``, a colon or an absolute path simply matches no entry. The match is
     exact, letter case included, on every disk. The entry must pass
-    ``is_hub_file``: a regular file, or -- with ``root`` given -- a link whose
-    target, links resolved, is a regular file inside ``root``, so what it
-    resolves to is inside the root too. A directory never matches. A folder
-    that is missing or cannot be read has no files, and nothing is raised.
+    ``is_hub_file``: with ``root`` given, its real path -- links resolved,
+    the folder's own included -- is a regular file inside ``root``; with no
+    ``root``, a regular file that is not a link. A directory never matches. A
+    folder that is missing or cannot be read has no files, and nothing is
+    raised.
     """
     if not name or not isinstance(name, str):
         return None

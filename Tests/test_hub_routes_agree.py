@@ -1,18 +1,26 @@
 """The design note route and the PR comments route agree: a link in the hub
-that leads out of the hub is not served.
+that leads out of the hub is not served, whether it is a link to a file or a
+link to a folder.
 
 Both routes open a file found by listing a hub folder -- the note route the
 hub's ``design/``, the PR comments route the active Space's ``current/`` -- and
 both take it through the same core helpers, ``file_in_folder`` and
-``is_hub_file`` (agent/core/config.py). One table of cases, run against each
-route through a small adapter, so the two answer alike for every row:
+``is_hub_file`` (agent/core/config.py). The other routes that use those helpers
+-- growth, 1:1 sessions and reference documents -- are run through the same
+table. One table of cases, run against each route through a small adapter, so
+every route answers alike for every row:
 
 - a file inside the hub is listed and served, and names its path;
 - a link to a file inside the hub is listed and served, and names the path it
   resolves to;
-- a link that leads out of the hub is not listed, answers exactly what the
-  route answers for a name that is not there, and neither the file's text nor
-  its path appears in any answer;
+- a link to a file that leads out of the hub is not listed, answers exactly
+  what the route answers for a name that is not there, and neither the file's
+  text nor its path appears in any answer;
+- the served folder, or the folder above it, as a link that leads out of the
+  hub: the same as the row above;
+- the served folder as a link to a folder inside the hub: listed and served,
+  named by the path it resolves to;
+- the hub itself reached through a link: listed and served;
 - a name with ``..``, or an absolute name, is refused before anything in the
   served folder, or the file the name points at, is read or stat'ed.
 
@@ -48,22 +56,36 @@ except Exception as exc:  # pragma: no cover - environment without the deps
 
 FIXTURE_HUB = PKG_ROOT / "Tests" / "fixtures" / "hub"
 # A card in the shape GetPRComments writes, with one open thread, so the PR
-# comments list shows it; a note is any markdown file.
+# comments list shows it.
 PR_CARD = PKG_ROOT / "Tests" / "fixtures" / "parsers" / "pr-multi-round.md"
-
-# One name per row, valid for both routes (a note's name rule and a card's
-# .prompt.md suffix).
-INSIDE = "70-inside.prompt.md"
-LINK_IN = "71-link-in.prompt.md"
-LINK_OUT = "72-link-out.prompt.md"
-MISSING = "73-missing.prompt.md"
 MARKER = "Kept-elsewhere-Q7Z3"
 
 
+def _names(answer) -> set[str]:
+    """Every file name a list answer carries, wherever in its shape."""
+    found: set[str] = set()
+    if isinstance(answer, dict):
+        for key, value in answer.items():
+            if key in ("name", "filename", "file") and isinstance(value, str):
+                found.add(value)
+            elif key == "path" and isinstance(value, str):
+                found.add(value.replace("\\", "/").rpartition("/")[2])
+            found |= _names(value)
+    elif isinstance(answer, list):
+        for value in answer:
+            found |= _names(value)
+    return found
+
+
 class _Route:
-    """How one route is asked: its folder, its list, its detail, and a file it serves."""
+    """How one route is asked: its folder, a file's name and text, its list, its detail."""
 
     name = ""
+    list_url = ""
+    detail_url = ""
+    path_key = "path"
+    # Whether the detail names the path a link resolves to, or the entry it opened.
+    names_real_path = True
 
     def __init__(self, case: "TheRoutesAgree"):
         self.case = case
@@ -71,72 +93,123 @@ class _Route:
     def folder(self) -> Path:
         raise NotImplementedError
 
+    def file_name(self, tag: str) -> str:
+        raise NotImplementedError
+
     def text(self, heading: str) -> str:
         raise NotImplementedError
 
-    def listed(self) -> list[str]:
-        raise NotImplementedError
+    def address(self, name: str) -> str:
+        """What the detail is asked for a file of the served folder."""
+        return name
+
+    def listed(self) -> set[str]:
+        return _names(self.case.client.get(self.list_url).json())
 
     def list_texts(self) -> list[str]:
-        raise NotImplementedError
+        return [self.case.client.get(self.list_url).text]
 
-    def detail(self, name: str):
-        raise NotImplementedError
+    def detail(self, address: str):
+        return self.case.client.get(f"{self.detail_url}/{address}")
 
-    def climbing_names(self, outside: Path) -> list[str]:
-        raise NotImplementedError
+    def dotted_or_absolute_names(self, outside: Path) -> list[str]:
+        return ["%2E%2E", "..%2F..%2F..%2Fbeside.md", "..%5C..%5C..%5Cbeside.md", str(outside).replace("/", "%2F")]
 
 
 class _NoteRoute(_Route):
     name = "design note"
+    list_url = "/api/studio/design"
+    detail_url = "/api/studio/design"
+    path_key = "file_path"
 
     def folder(self) -> Path:
-        return self.case.hub / "design"
+        return self.case.hub / "design" / "archive"
+
+    def file_name(self, tag: str) -> str:
+        return f"{tag}.md"
 
     def text(self, heading: str) -> str:
         return f"# {heading}\n\nA note.\n"
 
-    def listed(self) -> list[str]:
-        return [i["name"] for i in self.case.client.get("/api/studio/design").json()["items"]]
+    def address(self, name: str) -> str:
+        return f"design/archive/{name}"
 
     def list_texts(self) -> list[str]:
         c = self.case.client
         # The search answer repeats its query, so its hits are what is read.
         hits = c.get(f"/api/studio/design/search?q={MARKER}").json()["hits"]
-        return [c.get("/api/studio/design").text, json.dumps(hits)]
+        return [c.get(self.list_url).text, json.dumps(hits)]
 
-    def detail(self, name: str):
-        return self.case.client.get(f"/api/studio/design/{name}")
-
-    def climbing_names(self, outside: Path) -> list[str]:
-        return ["design/%2E%2E/climb.md", "..%2Fclimb.md", "design/archive/%2E%2E/%2E%2E/climb.md", str(outside)]
+    def dotted_or_absolute_names(self, outside: Path) -> list[str]:
+        return ["design/%2E%2E/beside.md", "..%2Fbeside.md", "design/archive/%2E%2E/%2E%2E/beside.md", str(outside)]
 
 
 class _PrRoute(_Route):
     name = "PR comments"
+    list_url = "/api/pr-comments"
+    detail_url = "/api/pr-comments"
+    path_key = "file_path"
 
     def folder(self) -> Path:
         return self.case.hub / "test" / "current"
+
+    def file_name(self, tag: str) -> str:
+        return f"70-{tag}.prompt.md"
 
     def text(self, heading: str) -> str:
         body = PR_CARD.read_text(encoding="utf-8")
         first, _, rest = body.partition("\n")
         return f"# {heading}\n{rest}" if first.startswith("# ") else f"# {heading}\n\n{body}"
 
-    def listed(self) -> list[str]:
-        return [i["file"] for i in self.case.client.get("/api/pr-comments").json()["items"]]
 
-    def list_texts(self) -> list[str]:
-        return [self.case.client.get("/api/pr-comments").text]
+class _GrowthRoute(_Route):
+    name = "growth"
+    list_url = "/api/growth"
+    detail_url = "/api/growth"
 
-    def detail(self, name: str):
-        return self.case.client.get(f"/api/pr-comments/{name}")
+    def folder(self) -> Path:
+        return self.case.hub / "growth" / "current"
 
-    def climbing_names(self, outside: Path) -> list[str]:
-        return ["%2E%2E", "..%2F..%2F..%2Fclimb.md", "..%5C..%5C..%5Cclimb.md", str(outside).replace("/", "%2F")]
+    def file_name(self, tag: str) -> str:
+        return f"training-2026-01-01-{tag}.prompt.md"
+
+    def text(self, heading: str) -> str:
+        return f"# Training Artifact\n\n---\n\n## Title\n\n{heading}\n"
 
 
-ROUTES = (_NoteRoute, _PrRoute)
+class _ManagerRoute(_Route):
+    name = "1:1 session"
+    list_url = "/api/manager"
+    detail_url = "/api/manager"
+
+    def folder(self) -> Path:
+        return self.case.hub / "manager" / "current"
+
+    def file_name(self, tag: str) -> str:
+        return f"{tag}-2026-03-01.md"
+
+    def text(self, heading: str) -> str:
+        return f"# 2026-03-01\n\n## Stage\ndraft\n\n## Since Last Session\n{heading}\n"
+
+
+class _ReferenceRoute(_Route):
+    name = "reference"
+    list_url = "/api/reference"
+    detail_url = "/api/reference"
+    # The reference detail names the entry it opened, not where a link resolves.
+    names_real_path = False
+
+    def folder(self) -> Path:
+        return self.case.hub / "reference" / "current"
+
+    def file_name(self, tag: str) -> str:
+        return f"{tag}.md"
+
+    def text(self, heading: str) -> str:
+        return f"# {heading}\n\nKept for reading.\n"
+
+
+ROUTES = (_NoteRoute, _PrRoute, _GrowthRoute, _ManagerRoute, _ReferenceRoute)
 
 
 class _Watch:
@@ -186,21 +259,14 @@ class TheRoutesAgree(unittest.TestCase):
         self.base = Path(self._tmp.name)
         self.hub = self.base / "hub"
         shutil.copytree(FIXTURE_HUB, self.hub)
-        default = self.base / "config.default.json"
-        default.write_text(
-            json.dumps(
-                {
-                    "activeSpace": "test",
-                    "promptsRoot": str(self.hub),
-                    "spaces": [{"slug": "test", "status": "local", "promptsFolder": "test"}],
-                }
-            ),
-            encoding="utf-8",
-        )
+        for folder in ("design/archive", "reference/current"):
+            (self.hub / folder).mkdir(parents=True, exist_ok=True)
+        self.default = self.base / "config.default.json"
+        self._configure(self.hub)
         local = self.base / "config.local.json"
         local.write_text("{}", encoding="utf-8")
         self._patches = [
-            mock.patch.object(config, "DEFAULT_CONFIG_PATH", default),
+            mock.patch.object(config, "DEFAULT_CONFIG_PATH", self.default),
             mock.patch.object(config, "LOCAL_CONFIG_PATH", local),
             mock.patch.dict(os.environ, {}, clear=False),
         ]
@@ -214,79 +280,156 @@ class TheRoutesAgree(unittest.TestCase):
             p.stop()
         self._tmp.cleanup()
 
+    def _configure(self, prompts_root: Path) -> None:
+        self.default.write_text(
+            json.dumps(
+                {
+                    "activeSpace": "test",
+                    "promptsRoot": str(prompts_root),
+                    "features": {"growth": True, "communication": True, "organize": True},
+                    "spaces": [{"slug": "test", "status": "local", "promptsFolder": "test"}],
+                }
+            ),
+            encoding="utf-8",
+        )
+
     def _link(self, link: Path, target: Path) -> None:
         try:
-            link.symlink_to(target)
+            link.symlink_to(target, target_is_directory=target.is_dir())
         except (OSError, NotImplementedError) as e:
             self.skipTest(f"this host cannot create a symbolic link ({type(e).__name__})")
 
-    # -- the table -------------------------------------------------------------
+    # -- served --------------------------------------------------------------
+
+    def _assert_served(self, route: _Route, name: str, real: Path, entry: Path) -> None:
+        self.assertIn(name, route.listed())
+        r = route.detail(route.address(name))
+        self.assertEqual(r.status_code, 200, r.text)
+        named = r.json()[route.path_key]
+        self.assertEqual(named, str(real.resolve()) if route.names_real_path else str(entry))
 
     def test_a_file_inside_the_hub_is_listed_and_served(self):
         for make in ROUTES:
             route = make(self)
             with self.subTest(route=route.name):
-                f = route.folder() / INSIDE
+                name = route.file_name("inside")
+                f = route.folder() / name
                 f.write_text(route.text("Inside"), encoding="utf-8")
-                self.assertIn(INSIDE, route.listed())
-                r = route.detail(INSIDE)
-                self.assertEqual(r.status_code, 200, r.text)
-                self.assertEqual(r.json()["file_path"], str(f.resolve()))
+                self._assert_served(route, name, f, f)
 
     def test_a_link_to_a_file_inside_the_hub_is_listed_and_names_where_it_resolves(self):
         for make in ROUTES:
             route = make(self)
             with self.subTest(route=route.name):
-                target = self.hub / "kept" / route.name.replace(" ", "-") / "kept.prompt.md"
+                name = route.file_name("link-in")
+                target = self.hub / "kept" / route.name.replace(" ", "-").replace(":", "") / name
                 target.parent.mkdir(parents=True)
                 target.write_text(route.text("Kept inside"), encoding="utf-8")
-                self._link(route.folder() / LINK_IN, target)
-                self.assertIn(LINK_IN, route.listed())
-                r = route.detail(LINK_IN)
-                self.assertEqual(r.status_code, 200, r.text)
-                self.assertEqual(r.json()["file_path"], str(target.resolve()))
+                self._link(route.folder() / name, target)
+                self._assert_served(route, name, target, route.folder() / name)
 
-    def test_a_link_that_leads_out_of_the_hub_is_not_listed_and_is_refused(self):
+    def test_a_folder_linked_to_a_folder_inside_the_hub_is_listed_and_served(self):
         for make in ROUTES:
             route = make(self)
             with self.subTest(route=route.name):
-                outside = self.base / route.name.replace(" ", "-") / "outside.prompt.md"
-                outside.parent.mkdir()
-                outside.write_text(route.text(MARKER), encoding="utf-8")
-                self._link(route.folder() / LINK_OUT, outside)
-                self.assertNotIn(LINK_OUT, route.listed())
-                r = route.detail(LINK_OUT)
-                # The refusal: exactly what the route answers for a name that is not there.
-                missing = route.detail(MISSING)
-                self.assertEqual(r.status_code, 404, r.text)
-                self.assertEqual(list(r.json()), ["detail"])
-                self.assertEqual(r.json()["detail"], missing.json()["detail"].replace(MISSING, LINK_OUT))
-                for text in [r.text, *route.list_texts()]:
-                    self.assertNotIn(MARKER, text)
-                    self.assertNotIn(str(outside), text)
-                    self.assertNotIn(str(outside.resolve()), text)
+                name = route.file_name("folder-in")
+                folder = route.folder()
+                kept = self.hub / "kept-folder" / route.name.replace(" ", "-").replace(":", "")
+                kept.parent.mkdir(exist_ok=True)
+                shutil.move(str(folder), kept)
+                (kept / name).write_text(route.text("Kept inside"), encoding="utf-8")
+                self._link(folder, kept)
+                self._assert_served(route, name, kept / name, folder / name)
 
-    def test_a_name_that_climbs_or_is_absolute_is_refused_before_anything_is_read(self):
+    def test_a_hub_reached_through_a_link_is_listed_and_served(self):
+        link = self.base / "hub-link"
+        self._link(link, self.hub)
+        self._configure(link)
         for make in ROUTES:
             route = make(self)
             with self.subTest(route=route.name):
-                outside = self.base / route.name.replace(" ", "-") / "outside.md"
-                outside.parent.mkdir()
+                name = route.file_name("via-link")
+                (route.folder() / name).write_text(route.text("Through a link"), encoding="utf-8")
+                entry = link / route.folder().relative_to(self.hub) / name
+                self._assert_served(route, name, route.folder() / name, entry)
+
+    # -- not served ----------------------------------------------------------
+
+    def _assert_not_served(self, route: _Route, name: str, outside: Path) -> None:
+        self.assertNotIn(name, route.listed())
+        r = route.detail(route.address(name))
+        # The refusal: exactly what the route answers for a name that is not there.
+        missing_name = route.file_name("missing")
+        missing = route.detail(route.address(missing_name))
+        self.assertEqual(r.status_code, 404, r.text)
+        self.assertEqual(missing.status_code, 404, missing.text)
+        self.assertEqual(list(r.json()), ["detail"])
+        self.assertEqual(r.json()["detail"], missing.json()["detail"].replace(missing_name, name))
+        for text in [r.text, *route.list_texts()]:
+            self.assertNotIn(MARKER, text)
+            self.assertNotIn(str(outside), text)
+            self.assertNotIn(str(outside.resolve()), text)
+
+    def _outside(self, route: _Route) -> Path:
+        out = self.base / "outside" / route.name.replace(" ", "-").replace(":", "")
+        out.mkdir(parents=True)
+        return out
+
+    def test_a_link_to_a_file_that_leads_out_of_the_hub_is_not_listed_and_is_refused(self):
+        for make in ROUTES:
+            route = make(self)
+            with self.subTest(route=route.name):
+                name = route.file_name("link-out")
+                outside = self._outside(route) / name
                 outside.write_text(route.text(MARKER), encoding="utf-8")
-                climb = self.hub / "climb.md"
-                climb.write_text(route.text(MARKER), encoding="utf-8")
+                self._link(route.folder() / name, outside)
+                self._assert_not_served(route, name, outside)
+
+    def test_the_served_folder_linked_out_of_the_hub_is_not_listed_and_is_refused(self):
+        for make in ROUTES:
+            route = make(self)
+            with self.subTest(route=route.name):
+                name = route.file_name("folder-out")
+                outside = self._outside(route)
+                (outside / name).write_text(route.text(MARKER), encoding="utf-8")
+                shutil.rmtree(route.folder())
+                self._link(route.folder(), outside)
+                self._assert_not_served(route, name, outside / name)
+
+    def test_the_folder_above_linked_out_of_the_hub_is_not_listed_and_is_refused(self):
+        for make in ROUTES:
+            route = make(self)
+            with self.subTest(route=route.name):
+                name = route.file_name("above-out")
+                above = route.folder().parent
+                outside = self._outside(route)
+                shutil.move(str(above), outside / above.name)
+                moved = outside / above.name / route.folder().name
+                (moved / name).write_text(route.text(MARKER), encoding="utf-8")
+                self._link(above, outside / above.name)
+                self._assert_not_served(route, name, moved / name)
+
+    def test_a_name_with_dots_or_an_absolute_name_is_refused_before_anything_is_read(self):
+        for make in ROUTES:
+            route = make(self)
+            with self.subTest(route=route.name):
+                outside = self._outside(route) / "outside.md"
+                outside.write_text(route.text(MARKER), encoding="utf-8")
+                beside = self.hub / "beside.md"
+                beside.write_text(route.text(MARKER), encoding="utf-8")
                 # The watch sees a read: a name the route serves touches its folder.
-                (route.folder() / INSIDE).write_text(route.text("Inside"), encoding="utf-8")
+                inside = route.file_name("inside")
+                (route.folder() / inside).write_text(route.text("Inside"), encoding="utf-8")
                 with _Watch() as watch:
-                    self.assertEqual(route.detail(INSIDE).status_code, 200)
+                    self.assertEqual(route.detail(route.address(inside)).status_code, 200)
                 self.assertNotEqual(watch.touched(route.folder()), [])
-                for name in route.climbing_names(outside):
+                for name in route.dotted_or_absolute_names(outside):
                     with self.subTest(name=name):
                         with _Watch() as watch:
                             r = route.detail(name)
                         self.assertIn(r.status_code, (400, 404), r.text)
                         self.assertNotIn(MARKER, r.text)
-                        self.assertEqual(watch.touched(route.folder(), outside, climb), [])
+                        self.assertEqual(watch.touched(route.folder(), outside, beside), [])
 
 
 if __name__ == "__main__":

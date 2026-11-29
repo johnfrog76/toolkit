@@ -52,7 +52,16 @@ from ..ado.design import (
     space_card_folders,
 )
 from ..core import log_writer
-from ..core.config import file_in_folder, hub_folder, hub_root, is_hub_file, load_config, tracker, tracker_repos
+from ..core.config import (
+    file_in_folder,
+    hub_folder,
+    hub_root,
+    is_hub_file,
+    load_config,
+    real_root,
+    tracker,
+    tracker_repos,
+)
 from ..core.consts import folder_archive, re_studio_note_name
 
 # The Studio is core, from day one (D-S13):
@@ -186,7 +195,7 @@ def _hub_docs(spaces: list[dict]) -> tuple[list[DesignDoc], list[DesignNote], St
     a link that resolves to a file inside the hub -- the same rule the note
     route opens by, as the PR comments list and detail share theirs."""
     rule = re_studio_note_name()
-    root = hub_root()
+    root = real_root(hub_root())
     docs: list[DesignDoc] = []
     live_notes: list[DesignNote] = []
     texts: dict[str, str] = {}
@@ -197,7 +206,9 @@ def _hub_docs(spaces: list[dict]) -> tuple[list[DesignDoc], list[DesignNote], St
         if where == LIVE:
             setattr(structure, "design" if kind == NOTE else "spec", True)
         for path in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
-            if not rule.match(path.name) or path.name.lower() == "readme.md" or not is_hub_file(path, root):
+            if not rule.match(path.name) or path.name.lower() == "readme.md":
+                continue
+            if not is_hub_file(path, root, resolved=True):
                 continue
             text = path.read_text(encoding="utf-8-sig")
             docs.append(parse_design_doc(text, f"{label}/{path.name}", kind=kind, archived=(where == ARCHIVE)))

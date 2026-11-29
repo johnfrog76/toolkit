@@ -32,7 +32,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from ..ado.design import match_words, search_words
-from ..core.config import file_in_folder, hub_folders, hub_root, is_hub_file
+from ..core.config import file_in_folder, hub_folders, hub_root, is_hub_file, real_root
 from ..core.consts import folder_current, stamp_source
 from .reminders import _require_organize
 
@@ -139,9 +139,9 @@ def list_documents(q: str = "") -> ReferenceList:
     words = search_words(q)
     items: list[ReferenceDoc] = []
     if folder.is_dir():  # a hub with no reference folder has no documents, and that is not an error
-        root = hub_root()
+        root = real_root(hub_root())
         for f in sorted(folder.glob("*.md"), key=lambda p: p.name.lower()):
-            if not is_hub_file(f, root):
+            if not is_hub_file(f, root, resolved=True):
                 continue
             doc, text = read_document(f)
             if words:
