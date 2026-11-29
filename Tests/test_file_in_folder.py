@@ -11,7 +11,9 @@ the rule a route's list applies too, through ``is_hub_file``.
 Run:  python3 -m pytest Tests/test_file_in_folder.py
 """
 
+import ntpath
 import os
+import posixpath
 import sys
 import tempfile
 import unittest
@@ -24,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _skipguard import skip_module  # noqa: E402
 
 try:
-    from agent.core.config import file_in_folder, is_hub_file, real_root
+    from agent.core.config import file_in_folder, hub_files, is_hub_file, name_matches, real_root
 except Exception as e:  # pragma: no cover - environment without the deps
     skip_module(f"cannot import the agent ({type(e).__name__}: {e})")
 
@@ -154,6 +156,39 @@ class FileInFolder(unittest.TestCase):
         self.assertIsNone(file_in_folder(self.base / "missing", NAME))
         self.assertIsNone(file_in_folder(self.folder / NAME, NAME))
         self.assertIsNone(file_in_folder(Path(f"{self.folder}\0"), NAME))
+
+
+class ANameMatchesAsThePlatformGlobs(unittest.TestCase):
+    """``hub_files``' pattern matches a name as ``Path.glob`` does on each
+    platform: letter case exact on macOS and Linux, ignored on Windows. Stated
+    for both platforms here, through each one's own ``normcase``, on any host."""
+
+    ROWS = [
+        # (name, pattern, posix, windows)
+        ("board.md", "*.md", True, True),
+        ("NOTE.MD", "*.md", False, True),
+        ("REVIEW.md", "review.md", False, True),
+        ("review.md", "review.md", True, True),
+        ("Zeta-UPPER.PROMPT.MD", "*.prompt.md", False, True),
+        ("notes.txt", "*.md", False, False),
+    ]
+
+    def test_each_platform(self):
+        for name, pattern, posix, windows in self.ROWS:
+            with self.subTest(name=name, pattern=pattern):
+                self.assertEqual(name_matches(name, pattern, posixpath.normcase), posix)
+                self.assertEqual(name_matches(name, pattern, ntpath.normcase), windows)
+
+    def test_this_host_agrees_with_path_glob(self):
+        """One file per folder, so a disk that ignores letter case holds each."""
+        for name, pattern, _posix, _windows in self.ROWS:
+            with self.subTest(name=name, pattern=pattern), tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                (folder / name).write_text("x", encoding="utf-8")
+                globbed = len(list(folder.glob(pattern)))
+                self.assertEqual(len(hub_files(folder, folder.parent, pattern)), globbed)
+                rglobbed = len(list(folder.rglob(pattern)))
+                self.assertEqual(len(hub_files(folder, folder.parent, pattern, recursive=True)), rglobbed)
 
 
 if __name__ == "__main__":
