@@ -1,1 +1,1 @@
-- The design note route and the PR comments route agree: a link in the hub that leads out of the hub, to a file or to a folder, is not served, and the lists do not show it.
+- The design note route and the PR comments route agree: a link in the hub that leads out of the hub, to a file or to a folder, is not served, and the lists do not show it. A hub that keeps one of its folders as a link to a place outside the hub keeps that folder inside the hub, or puts the whole hub where the folder is.
