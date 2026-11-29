@@ -28,6 +28,7 @@ from .config import (
     how_i_work,
     hub_configured,
     hub_detail,
+    hub_files,
     hub_manifest_detail,
     hub_root,
     in_play_limit,
@@ -174,9 +175,7 @@ async def _probe(cfg: dict, refresh: int) -> _Probe:
     active_count = 0
     current_dir, _ = resolve_dirs()
     if current_dir.exists():
-        for f in current_dir.iterdir():
-            if f.is_file() and f.name.endswith(".prompt.md"):
-                active_count += 1
+        active_count = sum(1 for f in hub_files(current_dir, hub_root()) if f.name.endswith(".prompt.md"))
 
     # Check 6 + tier: probe ADO and resolve tier via shared helper.
     #

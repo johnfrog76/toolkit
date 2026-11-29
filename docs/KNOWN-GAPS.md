@@ -387,6 +387,17 @@ portrait picker does not offer that face as taken and `Staff -Portrait` does not
 
 **Issue:** [#626](https://github.com/johnfrog76/toolkit/issues/626)
 
+### The terminal follows a link out of the hub that the web does not
+
+**What you see:** In a hub that keeps a Space's `current` folder, or its `org.json`, as a link to a place outside
+the hub, `Status` lists the cards and `OrgChart` prints the chart, while the board shows none and the Org page says
+there is no org file. The web UI reads the hub's folders in place and does not follow a link that leads out of the
+hub; the terminal's verbs read the folders as the disk gives them.
+
+**Where you meet it:** [The hub](hub/README.md#the-hub----what-is-in-it-and-which-document-owns-each-shape), "The hub -- what is in it, and which document owns each shape"
+
+**Issue:** [#640](https://github.com/johnfrog76/toolkit/issues/640)
+
 ## True by design
 
 Some things are true by design rather than by omission, and are not on that list. The deck narration

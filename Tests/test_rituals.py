@@ -2060,7 +2060,18 @@ class TheDressTable(unittest.TestCase):
         self.assertEqual(spoken.dressed, 0)
 
 
-class TheCardReader(unittest.TestCase):
+class _TempIsTheHub(unittest.TestCase):
+    """A scratch Space under the temp folder: the temp folder is the hub its
+    cards are read against (every hub route reads a file the same way)."""
+
+    def setUp(self):
+        patcher = mock.patch.object(standup, "hub_root", return_value=Path(tempfile.gettempdir()))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        super().setUp()
+
+
+class TheCardReader(_TempIsTheHub):
     """read_cards, the thin layer: a real folder pair into the rows the fill takes."""
 
     def test_state_closed_title_id_and_what_is_not_a_card(self):
@@ -3072,7 +3083,7 @@ class TheAppMountsIt(unittest.TestCase):
         self.assertIn(C.rituals_route(), paths)
 
 
-class TheBacklogIsNotInPlay(unittest.TestCase):
+class TheBacklogIsNotInPlay(_TempIsTheHub):
     """A NEGATIVE requirement (docs/hub/cards.md, "Where it lives"): a card in a
     Space's backlog/ is planned, not in play, so the standup never mentions it.
     Not "no code was added for it" -- a card is put there and shown absent.
@@ -3320,7 +3331,7 @@ class TheDressIsKeptByItsFacts(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
 
-class TheAgenda(unittest.TestCase):
+class TheAgenda(_TempIsTheHub):
     """The Agenda (agent/solitaire/agenda.py; docs/modules/solitaire-agile.md, "The page"):
     what moved in the window and what is waiting on you, over the standup's own read.
     One row per shape the rule tells apart -- the table is the scenario below."""
@@ -3328,6 +3339,7 @@ class TheAgenda(unittest.TestCase):
     AS_OF = "2026-10-26T09:00:00-04:00"  # a Monday: the window opens on Friday 23 October
 
     def setUp(self):
+        super().setUp()
         from agent.core.config import card_types
         from agent.solitaire import agenda, suggest
 

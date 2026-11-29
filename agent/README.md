@@ -704,17 +704,28 @@ the file's absolute path on the machine the agent runs on, exactly what it resol
 web shows it with a copy button on every file page, so a person can hand the record to an assistant
 (`Tests/test_card_model.py`, `test_growth.py`, `test_manager.py` each pin it).
 
-**A route that opens a hub file by a name from the request takes it from the folder's own listing** --
-`file_in_folder()` in `core/config.py`, used by `GET /growth/{file}`, `GET` and `PUT /manager/{file}`,
-`GET /pr-comments/{file}`, `GET /reference/{name}` and `GET /studio/design/{path}`. The name is compared with
-the folder's entries, exactly, letter case included, so what is opened is always an entry of that folder. The
-entry's real path -- every link resolved, the entry's own and any folder's above it -- must be a regular file
-inside the hub's real path: a link to a file or a folder inside the hub works, and so does a hub reached
-through a link, while a link that leads out of the hub -- to a file or a folder -- a broken one and a
-directory never match. Each route's LIST applies the same rule (`is_hub_file()`, beside it; a list resolves
-the hub once, `real_root()`), so a list never offers a row its open would refuse. A name that is not there answers as it
-always has: 404, or 400 where the route refuses a name shaped like a path. `Tests/test_file_in_folder.py` is the rule's table;
-each route's suite asserts the same shapes. `GET /assets/{space}/{key}/{file}` takes two segments and
+**Every hub route reads a file the same way.** A route that opens a hub file by a name from the request,
+or by a name the tool gives it (`resume.md`, `org.json`, `stress-log.json`, a Space's `how-we-work.md`),
+takes it from the folder's own listing -- `file_in_folder()` in `core/config.py` -- and a route that lists a
+hub folder lists it through `hub_files()`, beside it: the cards (`GET /status`, `/status/{file}`, `/backlog`,
+the cards a design names, the standup's cards and the reminders' card index), review comments, design notes,
+growth, 1:1 sessions (`GET` and `PUT /manager/{file}`), reference documents, reviews (`GET /reviews`,
+`/reviews/{folder}` and the engagement cards' counts), reminders, the resume, the hub's prompts and its
+how-we-work note (`/studio/prompts`), the org chart and its positions' prompts, and the stress files. The name
+is compared with the folder's entries, exactly, letter case included, so what is opened is always an entry of
+that folder. The entry's real path -- every link resolved, the entry's own and any folder's above it -- must be
+a regular file inside the hub's real path: a link to a file or a folder inside the hub works, and so does a
+hub reached through a link, while a link that leads out of the hub -- to a file or a folder -- a broken one and
+a directory never match. `hub_files()` applies the same rule (`is_hub_file()`) to every entry, resolving the
+hub and each folder once and only a link on its own, so a list never offers a row its open would refuse; its
+pattern matches a name as the platform's `Path.glob` does (letter case exact on macOS and Linux, ignored on
+Windows), and its recursive walk, the reviews', never enters a folder that is a link, as `Path.rglob` did not. A name that is not there answers as it
+always has: 404, or 400 where the route refuses a name shaped like a path. The two helpers take any root: a
+clone's design folders are held to the clone, the package's own `agentic/` to the package and the machine's
+`agenticExtensionPath` to itself. `Tests/test_file_in_folder.py` is the rule's table,
+`Tests/test_hub_routes_agree.py` runs one table of rows against every such route, and
+`Tests/test_hub_reads_guard.py` fails on a module under `agent/` that lists a folder or reads a path it built
+without them, naming the file and line. `GET /assets/{space}/{key}/{file}` takes two segments and
 keeps its own rule: the path is resolved, links followed, and must lie inside the Space's `assets/`.
 
 **`GET /env` serves `ado`** -- `{ enabled, explicit }`: whether Azure DevOps is part of what is SHOWN.

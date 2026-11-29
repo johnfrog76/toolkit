@@ -28,7 +28,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from ..core.config import card_types, hub_folder, load_config, resolve_dirs
+from ..core.config import card_types, hub_files, hub_folder, hub_root, load_config, resolve_dirs
 from ..core.consts import (
     card_id_shape,
     folder_archive,
@@ -166,7 +166,7 @@ def card_index() -> dict[str, ReminderCard]:
     for folder, label in zip(resolve_dirs(), (folder_current(), folder_archive())):
         if not folder.is_dir():
             continue
-        for f in sorted(folder.glob("*.md")):
+        for f in hub_files(folder, hub_root(), "*.md"):
             cid = card_id(f.name, prefixes)
             if not cid or cid in found:
                 continue
@@ -193,7 +193,7 @@ def list_reminders(now: datetime | None = None) -> RemindersResponse:
     folder = hub_folder("reminders") / folder_current()
     items: list[Reminder] = []
     if folder.is_dir():  # a hub that has never had a reminder has no folder, and that is not an error
-        for f in sorted(folder.glob("*.md")):
+        for f in hub_files(folder, hub_root(), "*.md"):
             r = read_reminder(f, now)
             if r:
                 items.append(r)

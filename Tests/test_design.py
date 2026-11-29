@@ -894,7 +894,11 @@ class TheRoutes(unittest.TestCase):
             )
             (space / "current" / "158-unrelated.prompt.md").write_text("# Bug 158: Unrelated\n", encoding="utf-8")
             fake = FakeRepo({"spec": {"toolkit-card.spec.md": spec}})
-            with mock.patch.object(design, "resolve_dirs", return_value=(space / "current", space / "archive")):
+            with (
+                mock.patch.object(design, "resolve_dirs", return_value=(space / "current", space / "archive")),
+                # The scratch folder is the hub: every hub route reads a file the same way.
+                mock.patch.object(design, "hub_root", return_value=Path(tmp)),
+            ):
                 first = self._get("/api/design", ORG, fake=fake).json()
                 (space / "current" / "158-unrelated.prompt.md").write_text(
                     f"# Bug 158: Now bound\n\n{line}\n", encoding="utf-8"

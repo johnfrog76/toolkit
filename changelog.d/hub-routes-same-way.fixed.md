@@ -1,0 +1,1 @@
+- Every hub route reads a file the same way: a link in the hub that leads out of the hub is not served, whichever route is asked. A hub that keeps one of its folders as a link to a place outside the hub keeps that folder inside the hub, or puts the whole hub where the folder is.

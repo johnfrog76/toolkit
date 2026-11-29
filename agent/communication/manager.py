@@ -29,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..ado import bridge
 from ..core import log_writer, model
 from ..core.cards import write_card_text
-from ..core.config import file_in_folder, hub_folder, hub_root, is_hub_file, load_config, real_root
+from ..core.config import file_in_folder, hub_files, hub_folder, hub_root, load_config
 from ..core.consts import folder_archive, folder_current, re_session_name
 from ..core.parsers import _heading_value
 from . import comms
@@ -275,7 +275,7 @@ def _carried_from_on_disk(filename: str, lines: list[str]) -> dict:
     for folder in _FOLDERS:
         directory = _manager_dir(folder)
         if directory.exists():
-            names.extend(p.name for p in directory.iterdir() if p.is_file() and p.suffix == ".md")
+            names.extend(p.name for p in hub_files(directory, hub_root()) if p.suffix == ".md")
     return carried_from_check(filename, _carried_heading(lines), names)
 
 
@@ -401,12 +401,12 @@ async def get_manager():
         directory = _manager_dir(folder)
         if not directory.exists():
             continue
-        root = real_root(hub_root())
-        for path in sorted(directory.iterdir(), reverse=True):
-            if path.suffix == ".md" and is_hub_file(path, root, resolved=True):
-                item = _parse_manager_session(path, folder)
-                if item:
-                    items.append(item)
+        for path in sorted(hub_files(directory, hub_root()), reverse=True):
+            if path.suffix != ".md":
+                continue
+            item = _parse_manager_session(path, folder)
+            if item:
+                items.append(item)
     items.sort(key=lambda i: i.date, reverse=True)
     return ManagerResponse(items=items)
 

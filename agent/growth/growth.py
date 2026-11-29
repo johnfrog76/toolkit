@@ -22,7 +22,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..core.config import file_in_folder, hub_folder, hub_root, is_hub_file, load_config, real_root
+from ..core.config import file_in_folder, hub_files, hub_folder, hub_root, load_config
 from ..core.parsers import _heading_value
 
 api = APIRouter()
@@ -204,12 +204,12 @@ def _read_all() -> list[GrowthItem]:
     if not directory.exists():
         return []
     items = []
-    root = real_root(hub_root())
-    for path in sorted(directory.iterdir()):
-        if path.name.endswith(".prompt.md") and is_hub_file(path, root, resolved=True):
-            item = parse_growth_file(path)
-            if item:
-                items.append(item)
+    for path in hub_files(directory, hub_root()):
+        if not path.name.endswith(".prompt.md"):
+            continue
+        item = parse_growth_file(path)
+        if item:
+            items.append(item)
     # Not started first, then in flight by how soon they are due, then done.
     # The page is a to-do list before it is an archive.
     items.sort(key=lambda it: (_STATUS_ORDER.get(it.status, 3), it.due_date or "9999-99-99"))

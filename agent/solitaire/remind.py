@@ -36,7 +36,7 @@ from pydantic import BaseModel
 
 from ..ado import bridge
 from ..core import log_writer
-from ..core.config import API_PREFIX, hub_folder
+from ..core.config import API_PREFIX, hub_files, hub_folder, hub_root
 from ..core.consts import (
     folder_current,
     rituals_attend_route,
@@ -211,7 +211,9 @@ def standup_reminders(now: datetime) -> list:
     if not folder.is_dir():
         return []
     source = rituals_remind_source()
-    out = [r for r in (read_reminder(f, now) for f in sorted(folder.glob("*.md"))) if r and r.source == source]
+    out = [
+        r for r in (read_reminder(f, now) for f in hub_files(folder, hub_root(), "*.md")) if r and r.source == source
+    ]
     out.sort(key=lambda r: r.due or "9999")
     return out
 
