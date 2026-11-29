@@ -29,6 +29,143 @@ function Get-P20OrgFileName {
     return [string](Get-P20Consts).org.file
 }
 
+function Get-P20OrgPortraits {
+    # The ids a seat may carry as its portrait (docs/hub/org.md, "A seat's
+    # portrait"), in the picker's order: consts.json org.portraits, the people,
+    # then org.portraitCandidates while it lists any. No key is the default.
+    $org = (Get-P20Consts).org
+    $ids = @(@($org.portraits) | ForEach-Object { [string]$_ })
+    if ($org.PSObject.Properties['portraitCandidates']) { $ids += @(@($org.portraitCandidates) | ForEach-Object { [string]$_ }) }
+    return $ids
+}
+
+function Test-P20OrgPortrait {
+    # Is this a portrait the tool draws? The value read as text (trimmed), then
+    # matched exactly, case included. agent/solitaire/org.py's is_portrait is the
+    # same rule, and Tests/fixtures/org/portraits.json holds the two to it.
+    param($Value)
+    $text = Get-P20OrgText $Value
+    if (-not $text) { return $false }
+    return (@(Get-P20OrgPortraits) -ccontains $text)
+}
+
+function Test-P20OrgTakesPortrait {
+    # Does a seat of this position take a portrait? consts.json org.portraitSeats
+    # is the one rule: 'root' names the root position's seat, any other entry a key
+    # of org.roles, naming the seats of a position whose role (its prompt) is that
+    # file. agent/solitaire/org.py's takes_portrait is the same rule, and
+    # Tests/fixtures/org/portraits.json holds the two to it. Every name is matched
+    # exactly, case included -- a property lookup by name would ignore case, so
+    # the roles are walked. -Rule stands in for the consts' list (the table's rule rows).
+    param([bool]$IsRoot, [string]$Prompt, [AllowEmptyCollection()][string[]]$Rule = $null)
+    $org = (Get-P20Consts).org
+    $entries = @($org.portraitSeats)
+    if ($PSBoundParameters.ContainsKey('Rule')) { $entries = @($Rule) }
+    foreach ($entry in $entries) {
+        if ([string]$entry -ceq 'root') { if ($IsRoot) { return $true } continue }
+        if (-not $Prompt) { continue }
+        foreach ($role in $org.roles.PSObject.Properties) {
+            if ($role.Name -ceq [string]$entry -and [string]$role.Value -ceq $Prompt) { return $true }
+        }
+    }
+    return $false
+}
+
+function Get-P20OrgExecutiveFace {
+    # The face an executive seat draws when it holds no portrait of its own, or ''
+    # for a seat that is no executive's: consts.json org.executivePortraits, keyed
+    # by the entries Test-P20OrgTakesPortrait reads (root, or a key of org.roles),
+    # every name matched exactly. agent/solitaire/org.py's executive_face is the
+    # same rule.
+    param([bool]$IsRoot, [string]$Prompt)
+    $org = (Get-P20Consts).org
+    if (-not $org.PSObject.Properties['executivePortraits']) { return '' }
+    foreach ($entry in $org.executivePortraits.PSObject.Properties) {
+        if ($entry.Name -ceq 'root') { if ($IsRoot) { return [string]$entry.Value } continue }
+        if (-not $Prompt) { continue }
+        foreach ($role in $org.roles.PSObject.Properties) {
+            if ($role.Name -ceq $entry.Name -and [string]$role.Value -ceq $Prompt) { return [string]$entry.Value }
+        }
+    }
+    return ''
+}
+
+function Get-P20OrgReservedPortrait {
+    # What an executive seat RESERVES (docs/hub/org.md, "A seat's portrait"),
+    # staffed or vacant -- so no later write that staffs a seat can break the
+    # uniqueness: its own portrait, where the seat takes one and it is an id the
+    # tool draws; else its executive face; nothing for a seat that is no
+    # executive's. What an executive reserves is unique among the executives.
+    # agent/solitaire/org.py's reserved_portrait is the same rule.
+    param([bool]$IsRoot, [string]$Prompt, [string]$Portrait)
+    $face = Get-P20OrgExecutiveFace -IsRoot $IsRoot -Prompt $Prompt
+    if (-not $face) { return '' }
+    if ((Test-P20OrgTakesPortrait -IsRoot $IsRoot -Prompt $Prompt) -and (Test-P20OrgPortrait $Portrait)) { return ([string]$Portrait).Trim() }
+    return $face
+}
+
+function Find-P20OrgPortraitHolder {
+    # The seat of a chart that reserves this portrait, other than -Except
+    # (<position>.<seat>): @{ Address; Title } or $null. The chart's seats carry
+    # what they reserve (Get-P20OrgReservedPortrait), so this reads, never recomputes.
+    # -Stored is the portrait the seat being edited already stores: it is never
+    # taken from that seat, so choosing it again is a re-choice, not a clash.
+    param($Chart, [string]$Portrait, [string]$Except = '', [string]$Stored = '')
+    if ($Stored -and ([string]$Stored).Trim() -ceq $Portrait) { return $null }
+    foreach ($position in @($Chart.tree.positions)) {
+        foreach ($seat in @($position.seats)) {
+            $address = "$($position.id).$($seat.id)"
+            if ($address -ceq $Except) { continue }
+            $reserves = ''
+            if ($seat -is [System.Collections.IDictionary]) { if ($seat.Contains('reserves')) { $reserves = [string]$seat['reserves'] } }
+            elseif ($seat.PSObject.Properties['reserves']) { $reserves = [string]$seat.reserves }
+            if ($reserves -and $reserves -ceq $Portrait) {
+                $title = [string]$position.title
+                if ($seat.roleTitle) { $title = [string]$seat.roleTitle }
+                return [pscustomobject]@{ Address = $address; Title = $title }
+            }
+        }
+    }
+    return $null
+}
+
+function Format-P20OrgSeatAddress {
+    # A seat's whole address as Staff -Seat takes it and its change line prints
+    # it: <position>.<seat>, or, where either id holds a dot and the plain form
+    # could be read two ways, each id quoted -- 'x.y'.'z'.
+    param([string]$PositionId, [string]$SeatId)
+    if ($PositionId.Contains('.') -or $SeatId.Contains('.')) { return "'$PositionId'.'$SeatId'" }
+    return "$PositionId.$SeatId"
+}
+
+function Get-P20OrgReservedHolders {
+    # Every portrait a chart's seats reserve, with the seats that reserve it, in
+    # tree order: @{ Faces = the portraits, in order; Seats = portrait -> its seats,
+    # each @{ Address (as -Seat takes it); Position (its id); Title } }. Read
+    # from the served reserves, so it is the chart's own fact. Two seats under one
+    # portrait is a duplicate, which Staff refuses to create (docs/hub/org.md, "A
+    # seat's portrait").
+    param($Chart)
+    $faces = New-Object System.Collections.Generic.List[string]
+    $seats = @{}
+    $result = { return [pscustomobject]@{ Faces = $faces.ToArray(); Seats = $seats } }
+    if (-not $Chart) { return (& $result) }
+    foreach ($position in @($Chart.tree.positions)) {
+        foreach ($seat in @($position.seats)) {
+            $reserves = ''
+            if ($seat -is [System.Collections.IDictionary]) { if ($seat.Contains('reserves')) { $reserves = [string]$seat['reserves'] } }
+            elseif ($seat.PSObject.Properties['reserves']) { $reserves = [string]$seat.reserves }
+            if (-not $reserves) { continue }
+            $title = [string]$position.title
+            if ($seat.roleTitle) { $title = [string]$seat.roleTitle }
+            if (-not $seats.ContainsKey($reserves)) { $faces.Add($reserves); $seats[$reserves] = @() }
+            $holder = [pscustomobject]@{ Address = (Format-P20OrgSeatAddress ([string]$position.id) ([string]$seat.id)); Position = [string]$position.id; Title = $title }
+            $seats[$reserves] = @($seats[$reserves]) + @($holder)
+        }
+    }
+    return (& $result)
+}
+
 function Get-P20OrgField {
     # One field of a JSON object, by its exact spelling (PowerShell's own lookup
     # ignores case, JSON and the agent's reader do not). $null when absent. The
@@ -124,7 +261,7 @@ function Get-P20OrgWarnings {
         top      = @('activeTree', 'trees')
         tree     = @('id', 'title', 'name', 'size', 'shortDescription', 'description', 'teamSize', 'preset', 'activatedAt', 'positions', 'machines')
         position = @('id', 'title', 'prompt', 'reportsTo', 'defaultModel', 'recommend', 'seats')
-        seat     = @('id', 'roleTitle', 'model', 'person', 'session', 'merges', 'space', 'machine', 'active')
+        seat     = @('id', 'roleTitle', 'model', 'person', 'session', 'merges', 'space', 'portrait', 'machine', 'active')
     }
     $found = New-Object System.Collections.Generic.List[string]
     $check = {
@@ -143,9 +280,19 @@ function Get-P20OrgWarnings {
         foreach ($position in (Get-P20OrgItems (Get-P20OrgField $tree 'positions'))) {
             $positionId = Get-P20OrgText (Get-P20OrgField $position 'id')
             & $check $position 'position' " in position '$positionId' of tree '$treeId'"
+            $isRoot = -not (Get-P20OrgText (Get-P20OrgField $position 'reportsTo'))
             foreach ($seat in (Get-P20OrgItems (Get-P20OrgField $position 'seats'))) {
                 $seatId = Get-P20OrgText (Get-P20OrgField $seat 'id')
-                & $check $seat 'seat' " in seat '$seatId' of position '$positionId' in tree '$treeId'"
+                $where = " in seat '$seatId' of position '$positionId' in tree '$treeId'"
+                & $check $seat 'seat' $where
+                # A portrait is on a seat the rule names (org.portraitSeats), and one
+                # of the ids; anything else is ignored, and said. An empty one is no portrait.
+                $portrait = Get-P20OrgText (Get-P20OrgField $seat 'portrait')
+                if (-not $portrait) { continue }
+                # How to take it away: the empty -Portrait goes on any seat.
+                $remove = "Staff -Seat $positionId.$seatId -Tree $treeId -Portrait '' removes it."
+                if (-not (Test-P20OrgTakesPortrait -IsRoot $isRoot -Prompt (Get-P20OrgText (Get-P20OrgField $position 'prompt')))) { $found.Add("${FileName}: the portrait$where is on a seat that takes none -- ignored; $remove") }
+                elseif (-not (Test-P20OrgPortrait $portrait)) { $found.Add("${FileName}: the portrait '$portrait'$where is not one this tool draws -- ignored; $remove") }
             }
         }
     }
@@ -186,6 +333,7 @@ function ConvertTo-P20OrgModel {
                         Session   = Get-P20OrgText (Get-P20OrgField $seat 'session')
                         Merges    = Get-P20OrgFlag (Get-P20OrgField $seat 'merges')
                         Space     = Get-P20OrgText (Get-P20OrgField $seat 'space')
+                        Portrait  = Get-P20OrgText (Get-P20OrgField $seat 'portrait')
                     })
             }
             $positionTitle = Get-P20OrgText (Get-P20OrgField $position 'title')
@@ -333,16 +481,24 @@ function ConvertTo-P20OrgChart {
         foreach ($seat in $Position.Seats) {
             $state = 'vacant'
             if ($seat.Model -or $seat.Person) { $state = 'staffed' }
-            $seats.Add([ordered]@{
-                    id        = $seat.Id
-                    roleTitle = $(if ($seat.RoleTitle) { $seat.RoleTitle } else { $null })
-                    model     = $(if ($seat.Model) { $seat.Model } else { $null })
-                    person    = $(if ($seat.Person) { $seat.Person } else { $null })
-                    session   = $(if ($seat.Session) { $seat.Session } else { $null })
-                    merges    = $seat.Merges
-                    space     = $(if ($seat.Space) { $seat.Space } else { $null })
-                    state     = $state
-                })
+            $one = [ordered]@{
+                id        = $seat.Id
+                roleTitle = $(if ($seat.RoleTitle) { $seat.RoleTitle } else { $null })
+                model     = $(if ($seat.Model) { $seat.Model } else { $null })
+                person    = $(if ($seat.Person) { $seat.Person } else { $null })
+                session   = $(if ($seat.Session) { $seat.Session } else { $null })
+                merges    = $seat.Merges
+                space     = $(if ($seat.Space) { $seat.Space } else { $null })
+                state     = $state
+            }
+            # The seat's portrait, where the rule names the seat and the id is one
+            # the tool draws; else nothing, so a file without it reads as before.
+            if ((Test-P20OrgTakesPortrait -IsRoot ($Level -eq 0) -Prompt $Position.Prompt) -and (Test-P20OrgPortrait $seat.Portrait)) { $one['portrait'] = $seat.Portrait }
+            # What an executive seat reserves, staffed or vacant, so the page draws
+            # "taken" and Staff refuses it from one fact.
+            $reserves = Get-P20OrgReservedPortrait -IsRoot ($Level -eq 0) -Prompt $Position.Prompt -Portrait $seat.Portrait
+            if ($reserves) { $one['reserves'] = $reserves }
+            $seats.Add($one)
         }
         $ordered.Add([ordered]@{
                 id           = $Position.Id
@@ -513,6 +669,7 @@ function Format-P20OrgChartLines {
     # merge. A seat's roleTitle stands in for the position's title. A vacant seat
     # says vacant; an owner's seat shows its person; a position with no seats is
     # a pool, shown once with its default-model line. No machine is printed.
+    # A seat's portrait, where the response carries one, follows: ". portrait: <id>".
     # It ends with an empty line and the count, "staffed: <n> of <seats>": every
     # seat of every position is a seat (the owner's too) and a pool has none; a
     # seat is staffed when its state is -- a model or a person named -- the same
@@ -542,6 +699,10 @@ function Format-P20OrgChartLines {
             if ($seat.space) { $line += " [$($seat.space)]" }
             if ($seat.session) { $line += " ($($seat.session))" }
             if ($seat.merges -eq $true) { $line += " $dot merges" }
+            $portrait = ''
+            if ($seat -is [System.Collections.IDictionary]) { if ($seat.Contains('portrait')) { $portrait = [string]$seat['portrait'] } }
+            elseif ($seat.PSObject.Properties['portrait']) { $portrait = [string]$seat.portrait }
+            if ($portrait) { $line += " $dot portrait: $portrait" }
             $lines.Add($line)
         }
     }

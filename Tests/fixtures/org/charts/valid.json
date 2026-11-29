@@ -26,7 +26,8 @@
             "session": null,
             "merges": null,
             "space": null,
-            "state": "staffed"
+            "state": "staffed",
+            "reserves": "owner"
           }
         ]
       },
@@ -47,7 +48,8 @@
             "session": null,
             "merges": null,
             "space": null,
-            "state": "staffed"
+            "state": "staffed",
+            "reserves": "designer"
           }
         ]
       },
@@ -68,7 +70,8 @@
             "session": null,
             "merges": null,
             "space": null,
-            "state": "staffed"
+            "state": "staffed",
+            "reserves": "ultrawide"
           }
         ]
       },
