@@ -90,6 +90,7 @@ never a Space.
 | `session` | no | **the session's name** (`lead-session`): the address readies and messages route to, not a tool's session id |
 | `merges` | no | `true` on the seat that holds the merge. One per tree: nothing refuses none or several, and `OrgChart` marks every seat that has it, but a seat started from [`seat.prompt.md`](../../agentic/org/seat.prompt.md) that finds none or more than one asks the owner, and nobody merges until the owner says who. A session covering the seat that merges holds the duty without the flag |
 | `space` | no | the Space slug the seat serves. Not checked against the hub's Spaces |
+| `portrait` | no | the picture the Org tab draws in the seat, on a seat that takes one ([A seat's portrait](#a-seats-portrait)): an id of `consts.json` `org.portraits`. Absent is the seat's own default face |
 | `machine`, `active` | no, **retired** | read without a word, never drawn |
 
 **Derived, never written:** a seat is `staffed` when it names a `model` or a `person`, and `vacant` otherwise
@@ -237,6 +238,85 @@ seats, a person's seat, a pool, a seat with a session and nothing else (vacant),
   card, so they are one line, `Builder · pool: sonnet for crew cards, ...`, not a seat each. A position with
   no seats and no default model reads `... · no seats`.
 
+### A seat's portrait
+
+A seat may choose the picture the Org tab draws in it. **One rule says which seats take one:** `consts.json`
+`org.portraitSeats`, a list whose entries are `root` -- the root position's seat, the owner's -- or a key of
+`org.roles`, naming the seats of every position whose role (its `prompt`) is that file (`vpEngineering`,
+`vpProduct`). Today it is `["root"]`: **the owner's seat alone takes a portrait.** The CLI
+(`Test-P20OrgTakesPortrait`), the agent (`takes_portrait`) and the web (`takesPortrait`) each read that list,
+so the halves hold no list of their own. Widening it to the two VPs touches exactly: that line,
+`["root", "vpEngineering", "vpProduct"]`; the value each of the three consts suites states for the key
+(`Tests/Test-Consts.ps1`, `Tests/test_consts.py`, `web/src/shell/consts.test.ts`); the `takes` and `outcome` of the VP
+rows of the shared table below; and the sentences that say "today the owner's alone" (this document, `docs/CLI.md`,
+`docs/modules/solitaire-agile.md` and the verb's help). No code changes, and every other test reads the rule. A
+seat is told by its position's role and its place in the tree, never by its id: a hand-written org with differently
+named positions takes a portrait at its root, and at a VP's office only where that office names the VP's role file.
+
+The portrait is an id of `consts.json` `org.portraits` -- the cast's people, `minimalist`, `pm`, `dev-hero`,
+`designer`, `ultrawide`, `ops-dev`, `new-hire`, `vibemancer`, `qa` -- or of `org.portraitCandidates`: characters drawn
+for the cast (`robot`, `alien`, `kubernetes-wizard` as this is written) that are offered, after every person, only while
+that list holds them. **Withdrawing a candidate is a data change:** take it out of `org.portraitCandidates` and out of the
+value the three consts suites state for it (and, if you like, the sentences in these documents that name the three as
+they stand); no code changes -- every reader, the picker and every other test read the
+list, and the shared table's candidate rows are portraits exactly while it lists them. A stored portrait whose candidate
+was withdrawn is then an unknown id: ignored, with the warning below. Ids are matched exactly, case included, after a trim. **No
+key is the default**, which is the face the seat always drew (the owner's own, for the owner): there is no id for
+it, so `owner` is not one. The seat's name and its position's title do not change with it.
+
+**Executives' portraits are unique.** The executive seats are `consts.json` `org.executivePortraits`'s, in the rule's
+entry language -- `root`, and the role keys `vpEngineering` and `vpProduct` -- each with the face it draws when it
+holds no portrait of its own (`owner`, `ultrawide`, `designer`): the one place any half reads an executive's default
+face. Every seat of an executive position **reserves** a face, **staffed or vacant**: its own portrait, where it takes
+one and stores an id the tool draws, else that face. A vacant one still draws an empty desk, but its face stays
+reserved, so staffing it again later does not put a second copy of its face in the tree. Only a tree with no such
+position leaves that face free. What an executive reserves is unique among the executives: an id another
+executive seat of the same tree reserves is **taken**. `Staff -Seat <seat> -Portrait <id>` refuses a taken id on an
+executive's seat, naming the seat that reserves it (`-Portrait 'designer' is taken: vp-product.vp-product, the VP of
+product's seat, reserves it, and an executive's portrait is its own.`), and writes nothing. The id the seat already
+stores is never taken from it: choosing the same again -- even where a hand-edited file has another executive reserving
+it too -- is a re-choice, which writes nothing; choosing it fresh, from any other value, is refused. The empty value is
+never taken. The picker offers a taken id as taken. Widening `org.portraitSeats` to the VPs makes this mutual with no
+other change: a VP then reserves its own portrait too, and the owner's is taken from it. Other seats are not
+executives, and two of them may carry the same portrait. A position that names no role file is not an executive's
+whatever it is called: it draws its level's face and reserves none.
+
+**Staff never makes a duplicate.** Every write `Staff` makes to a tree -- `-Seat` with any switch, `-RoleName`
+included, and `-Preset` -- is checked before it lands: the reader reads the tree as it would be written, and if any
+portrait would then be reserved by two or more seats **and by more seats than reserved it before the write**, the write
+is refused, exit 2, nothing written, naming the portrait and every seat that would reserve it, with their count and
+each as `-Seat` takes it (`This would leave 2 executive seats of the tree 'mine' reserving the portrait 'designer':
+owner.owner (Owner) and vp-product.vp-product (VP of product), and an executive's portrait is its own; nothing was
+written.`; three are `a, b and c`), and saying what to change first: where a seat stores that face as its portrait,
+`Give owner.owner another portrait first ('Staff -Seat owner.owner -Portrait <id>', or -Portrait '' for its own
+default)`; where the face comes with a role file instead, the position that already holds the role and the one that
+would take it on -- `Give the position vp-engineering another role first ('Staff -Seat vp-engineering.vp-engineering
+-RoleName <file>'), then run this again -- or do not give the position pm the role that reserves 'ultrawide'.`. The
+count before the write is read from the same snapshot of the file the write starts from. So giving a position back a VP's role file while the owner holds that VP's face, or
+giving a second position a VP's role file, is refused. A hand edit can still make a duplicate -- an owner's portrait set
+to a VP's face, an executive position with two seats, or two positions naming the same VP role file -- and the tool then
+reads it as it stands: every such seat reserves the face, each is drawn, the picker offers it as taken, and no warning is
+said; a later write that neither adds a seat to that duplicate nor makes a new one goes through, so an unrelated edit is
+never blocked by it, and one that would add to it is refused.
+
+A reader serves `portrait` on a seat only where the rule names the seat and the id is one of the list; any other
+non-empty `portrait` -- an unknown id, or one on a seat the rule does not name -- is **ignored for drawing and
+said once as a warning** (`org.json: the portrait 'New-hire' in seat 'owner' of position 'owner' in tree 't' is not
+one this tool draws -- ignored; Staff -Seat owner.owner -Tree t -Portrait '' removes it.`, `org.json: the portrait in
+seat 'pm' of position 'pm' in tree 't' is on a seat that takes none -- ignored; Staff -Seat pm.pm -Tree t -Portrait ''
+removes it.`), the way an unread key is, and the file is never refused for it. **`Staff -Seat <seat> -Portrait ''`
+removes it**, on any seat: the empty value is the one form of `-Portrait` that goes on a seat the rule does not name.
+Every name in the rule is matched exactly, case included, in all three halves. An empty one is no
+portrait and is not said. `Staff -Seat <seat> -Portrait <id>` is the one writer ([The one writer:
+Staff](#the-one-writer-staff)). [`Tests/fixtures/org/portraits.json`](../../Tests/fixtures/org/portraits.json) holds
+both halves to it: every id, valid or not, and a row per seat kind -- the owner with a valid id, an unknown id and
+an empty one, each VP, a PM, a team lead, a builder and a pool -- with whether the rule names the seat and what
+`Staff` does -- and the `unique` rows, each with what every executive seat reserves, staffed or vacant: taken by the
+VP of product, taken by the VP of engineering, free, the owner re-choosing their own portrait, the empty value, a vacant
+VP of product, a tree with no VP of engineering, a reserved id with whitespace or in another case, a stray portrait on a
+VP seat, an unknown stored id, an owner whose stored portrait is already reserved, chosen again (a re-choice) and swapped
+for another reserved id (refused), and a hand-edited second position under the VP of engineering's role file.
+
 ## What is checked
 
 The whole file is checked before anything is drawn -- **every** tree, not only the one in use -- and the
@@ -281,7 +361,13 @@ same tolerance of an unknown key, the same derived state) is held to the same fi
 document: the tree in use (or the one `-Tree` / `?tree=<id>` asks for) with its positions in **tree order** -- the root, then each position's reports in the file's
 order, depth first -- each with its `level`, root 0. Every key is always there; one that is not set is
 `null` (an array that is not set is `[]`), so both halves serialise one shape. `merges` is `true` or `false`
-where the file says so and `null` where it does not.
+where the file says so and `null` where it does not. **Two keys are the exception:** a seat's `portrait` is there
+only where it is served ([A seat's portrait](#a-seats-portrait)), so a file without one reads exactly as before.
+`OrgChart` prints it after the seat's line, `Owner · Sam · portrait: new-hire`. And every seat of an executive
+position, staffed or vacant, carries `reserves`, the face it reserves (its own portrait, else its executive face;
+[A seat's portrait](#a-seats-portrait)), which is what makes a portrait taken -- and, on a staffed seat, the face the page
+draws there: the page reads it rather than working it out again, and `Staff` refuses from the same reader. `OrgChart`'s
+text does not print it.
 
 ```json
 {
@@ -298,7 +384,7 @@ where the file says so and `null` where it does not.
       { "id": "owner", "title": "Owner", "prompt": null, "reportsTo": null, "defaultModel": null,
         "recommend": [], "level": 0,
         "seats": [ { "id": "owner", "roleTitle": null, "model": null, "person": "Sam", "session": null,
-                     "merges": null, "space": null, "state": "staffed" } ] },
+                     "merges": null, "space": null, "state": "staffed", "reserves": "owner" } ] },
       { "id": "team-lead", "title": "Team lead", "prompt": "team-lead.prompt.md",
         "reportsTo": "vp-engineering", "defaultModel": null, "recommend": [], "level": 2,
         "seats": [ { "id": "alpha", "roleTitle": "Alpha lead", "model": "claude-opus-5-5", "person": null,
@@ -440,7 +526,7 @@ and it writes `org.json` and nothing else. Three forms:
 ```text
 Staff -Preset S|M|L [-Tree <id>] [-Title <text>] [-Owner <name>] [-VpEngineering <model>] [-VpProduct <model>] [-WhatIf]
 Staff -Seat <position>[.<seat>] [-Tree <id>] [-Model <model>] [-Person <name>] [-Session <name>] [-Space <slug>]
-      [-RoleName <file>] [-RoleTitle <text>] [-Merges] [-IfMatch <sha256>] [-WhatIf]
+      [-RoleName <file>] [-RoleTitle <text>] [-Portrait <id>] [-Merges] [-IfMatch <sha256>] [-WhatIf]
 Staff -Seat <position>[.<seat>] -Vacate [-Tree <id>] [-IfMatch <sha256>] [-WhatIf]
 Staff -Activate <tree-id> [-WhatIf]
 ```
@@ -489,18 +575,23 @@ Staff -Activate <tree-id> [-WhatIf]
   the position. **`-RoleName` (the position's `prompt`) and `-RoleTitle` (its `title`) belong to the position**, so
   they change every seat of it; a seat's own `roleTitle` is left as it is. An empty value takes that key away (an
   empty `-Space` on any seat). A typed value is one line: a newline, a tab or any other control character in it is
-  refused, naming the switch, and nothing is stored. **The owner's seat** -- the root's -- takes `-Person` only, and
-  never an empty one: `-Model` on it is refused, because the owner is a person. It prints one line,
+  refused, naming the switch, and nothing is stored. **`-Portrait <id>`** chooses the seat's picture on a seat
+  [the rule](#a-seats-portrait) names -- today the owner's alone -- and an id is refused on any other seat,
+  naming the seats of the tree that take one (`-Portrait does not go on 'pm.pm', a PM's seat: in the tree 'mine',
+  the seats that take one: owner.owner.`); an id that is not one of `org.portraits` is refused naming them, and
+  `-Portrait ''` takes the key away, back to the seat's own default, on **any** seat -- so a hand-written portrait the
+  reader ignores can be removed -- and writes nothing where there is none. **The owner's seat** -- the root's -- takes
+  `-Person` and `-Portrait` only, and never an empty `-Person`: `-Model` on it is refused, because the owner is a person. It prints one line,
   `<position>.<seat>: <before> -> <after>`, each side the whole seat -- the position's title (a seat's own
-  `roleTitle` before it), the model and the person, `[space]`, `(session)`, `· merges`, and `{role file}` where
+  `roleTitle` before it), the model and the person, `[space]`, `(session)`, `· merges`, `· portrait: <id>`, and `{role file}` where
   `-RoleName` was given -- so every field the call set shows as a change; a call that changes nothing writes
   nothing and exits 0. No tree is stamped by a seat's edit.
 - **`-Vacate` empties a seat:** it takes the seat's `model` and `session` away, and **nothing else**. The seat's
   `space`, its own `roleTitle`, its `merges`, a `person`, its notes and every other key stay, each in its place, so
   the file differs by those two lines. A `person` is kept because the seat is a person's as much as a model's: a seat
   a person holds still reads staffed after `-Vacate`, and `-Person ''` is how the person leaves. It goes alone:
-  `-Model`, `-Person` or `-Session` with it is refused as a contradiction, and `-Space`, `-RoleName`, `-RoleTitle` or
-  `-Merges` beside it as a second change. The owner's seat is never vacated (`The owner's seat cannot be vacated:
+  `-Model`, `-Person` or `-Session` with it is refused as a contradiction, and `-Space`, `-RoleName`, `-RoleTitle`,
+  `-Merges` or `-Portrait` beside it as a second change: a portrait is kept by `-Vacate`, as a person is. The owner's seat is never vacated (`The owner's seat cannot be vacated:
   the owner is a person, and the seat always has one.`). It follows every rule above: the change line, `-WhatIf`,
   `-IfMatch`, the crash-safe write and the same bytes on both hosts; a seat with no model and no session writes
   nothing and exits 0.

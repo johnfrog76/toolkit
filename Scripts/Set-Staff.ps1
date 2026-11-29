@@ -10,7 +10,7 @@
             [-VpEngineering <model>] [-VpProduct <model>] [-WhatIf]
       Staff -Seat <position>[.<seat>] [-Tree <id>] [-Model <model>] [-Person <name>]
             [-Session <name>] [-Space <slug>] [-RoleName <file>] [-RoleTitle <text>]
-            [-Merges] [-IfMatch <sha256>] [-WhatIf]
+            [-Portrait <id>] [-Merges] [-IfMatch <sha256>] [-WhatIf]
       Staff -Seat <position>[.<seat>] -Vacate [-Tree <id>] [-IfMatch <sha256>] [-WhatIf]
       Staff -Activate <tree-id> [-WhatIf]
 
@@ -30,9 +30,12 @@
     the one -Tree names. -Model (a family or an id, stored as the id), -Person,
     -Session, -Space (a team lead's seat only; a Space the toolkit knows) and -Merges are the seat's own;
     -RoleName (the role file) and -RoleTitle belong to the POSITION, so they
-    change every seat of it. The owner's seat (the root's) takes -Person only.
-    An empty -Model, -Person, -Session, -Space or -RoleTitle takes that key
-    away. -Vacate takes the seat's model and its session away and nothing else:
+    change every seat of it. -Portrait is the seat's picture on the Org page, one
+    of consts.json org.portraits, on a seat consts.json org.portraitSeats names
+    (today the owner's alone) and an id is refused on any other; the empty value,
+    which takes the key away, goes on any seat (docs/hub/org.md, "A seat's
+    portrait"). The owner's seat (the root's) takes -Person and -Portrait only. An empty -Model, -Person, -Session, -Space, -RoleTitle or
+    -Portrait takes that key away -- an empty -Portrait is the default picture. -Vacate takes the seat's model and its session away and nothing else:
     a person, the seat's Space, its own roleTitle, its merge and every other key
     stay. It goes alone -- with -Model, -Person or -Session it is a
     contradiction, and any other change is refused beside it -- and never on the
@@ -85,6 +88,8 @@
     The position's role file (its prompt), for every seat of the position.
 .PARAMETER RoleTitle
     The position's title, for every seat of the position.
+.PARAMETER Portrait
+    The seat's portrait on the Org page: one of consts.json org.portraits. Empty is the default. Only on a seat org.portraitSeats names.
 .PARAMETER Merges
     Mark the seat as one that holds the merge.
 .PARAMETER Vacate
@@ -104,6 +109,8 @@
     {cliPrefix}Staff -Seat vp-engineering.vp-engineering -Model opus -Session desk-one
 .EXAMPLE
     {cliPrefix}Staff -Seat owner.owner -Person Sam
+.EXAMPLE
+    {cliPrefix}Staff -Seat owner -Portrait new-hire
 .EXAMPLE
     {cliPrefix}Staff -Seat vp-product -Model fable
 .EXAMPLE
@@ -143,6 +150,8 @@ param(
     [Parameter(Mandatory = $false)]
     [string]$RoleTitle,
     [Parameter(Mandatory = $false)]
+    [string]$Portrait,
+    [Parameter(Mandatory = $false)]
     [switch]$Merges,
     [Parameter(Mandatory = $false)]
     [switch]$Vacate,
@@ -161,7 +170,7 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'Initialize-CliFallbacks.ps1')
 
 $p = Get-CliPrefix
-$usage = "${p}Staff -Preset S|M|L [-Tree <id>] [-Title <text>] [-Owner <name>] [-VpEngineering <model>] [-VpProduct <model>] [-WhatIf]  |  ${p}Staff -Seat <position>[.<seat>] [-Tree <id>] [-Model <model>] [-Person <name>] [-Session <name>] [-Space <slug>] [-RoleName <file>] [-RoleTitle <text>] [-Merges] [-IfMatch <sha256>] [-WhatIf]  |  ${p}Staff -Seat <position>[.<seat>] -Vacate [-Tree <id>] [-IfMatch <sha256>] [-WhatIf]  |  ${p}Staff -Activate <tree-id> [-WhatIf]"
+$usage = "${p}Staff -Preset S|M|L [-Tree <id>] [-Title <text>] [-Owner <name>] [-VpEngineering <model>] [-VpProduct <model>] [-WhatIf]  |  ${p}Staff -Seat <position>[.<seat>] [-Tree <id>] [-Model <model>] [-Person <name>] [-Session <name>] [-Space <slug>] [-RoleName <file>] [-RoleTitle <text>] [-Portrait <id>] [-Merges] [-IfMatch <sha256>] [-WhatIf]  |  ${p}Staff -Seat <position>[.<seat>] -Vacate [-Tree <id>] [-IfMatch <sha256>] [-WhatIf]  |  ${p}Staff -Activate <tree-id> [-WhatIf]"
 
 if ($Help) {
     Write-Host ""
@@ -169,7 +178,7 @@ if ($Help) {
     Write-Host ""
     Write-Host "  Usage:" -ForegroundColor Yellow
     Write-Host "    ${p}Staff -Preset S|M|L [-Tree <id>] [-Title <text>] [-Owner <name>] [-VpEngineering <model>] [-VpProduct <model>] [-WhatIf]"
-    Write-Host "    ${p}Staff -Seat <position>[.<seat>] [-Tree <id>] [-Model <model>] [-Person <name>] [-Session <name>] [-Space <slug>] [-RoleName <file>] [-RoleTitle <text>] [-Merges] [-IfMatch <sha256>] [-WhatIf]"
+    Write-Host "    ${p}Staff -Seat <position>[.<seat>] [-Tree <id>] [-Model <model>] [-Person <name>] [-Session <name>] [-Space <slug>] [-RoleName <file>] [-RoleTitle <text>] [-Portrait <id>] [-Merges] [-IfMatch <sha256>] [-WhatIf]"
     Write-Host "    ${p}Staff -Seat <position>[.<seat>] -Vacate [-Tree <id>] [-IfMatch <sha256>] [-WhatIf]"
     Write-Host "    ${p}Staff -Activate <tree-id> [-WhatIf]"
     Write-Host ""
@@ -233,7 +242,7 @@ $Seat = ([string]$Seat).Trim()
 $creating = [bool]$Preset
 $seating = $PSBoundParameters.ContainsKey('Seat')
 $presetOnly = @('Title', 'Owner', 'VpEngineering', 'VpProduct')
-$seatOnly = @('Model', 'Person', 'Session', 'Space', 'RoleName', 'RoleTitle', 'Merges', 'Vacate', 'IfMatch')
+$seatOnly = @('Model', 'Person', 'Session', 'Space', 'RoleName', 'RoleTitle', 'Portrait', 'Merges', 'Vacate', 'IfMatch')
 if ($creating -and $Activate) {
     Stop-Staff '-Activate does not go with -Preset: a saved tree is a draft, and the tree in use stays as it was.' `
         "Save it first, then put it in use with '${p}Staff -Activate <tree-id>'."
@@ -262,17 +271,20 @@ if ($seating) {
     if (-not $Seat) { Stop-Staff '-Seat needs the seat to edit, as <position>.<seat>.' }
     $asked = @($seatOnly | Where-Object { $_ -ne 'IfMatch' -and $PSBoundParameters.ContainsKey($_) })
     if ($asked.Count -eq 0) {
-        Stop-Staff "Nothing to change in '$Seat': give -Model, -Person, -Session, -Space, -RoleName, -RoleTitle, -Merges or -Vacate."
+        Stop-Staff "Nothing to change in '$Seat': give -Model, -Person, -Session, -Space, -RoleName, -RoleTitle, -Merges, -Portrait or -Vacate."
     }
     # -Vacate takes the model and the session away and changes nothing else, so it goes alone.
     if ($Vacate) {
         foreach ($name in @('Model', 'Person', 'Session')) {
             if ($PSBoundParameters.ContainsKey($name)) {
-                Stop-Staff "-Vacate and -$name contradict each other: -Vacate takes the seat's model and session away, and -$name sets one." `
+                # A person is neither a model nor a session: -Vacate keeps it, so -Person is said apart.
+                $why = "-Vacate takes the seat's model and session away, and -$name sets one."
+                if ($name -eq 'Person') { $why = "-Vacate keeps the seat's person, and -Person changes it." }
+                Stop-Staff "-Vacate and -$name contradict each other: $why" `
                     "Run '${p}Staff -Seat $Seat -Vacate' on its own, or give -$name without -Vacate."
             }
         }
-        foreach ($name in @('Space', 'RoleName', 'RoleTitle', 'Merges')) {
+        foreach ($name in @('Space', 'RoleName', 'RoleTitle', 'Merges', 'Portrait')) {
             if ($PSBoundParameters.ContainsKey($name)) {
                 Stop-Staff "-Vacate takes away the model and the session and changes nothing else, so -$name does not go with it." `
                     "Run them one at a time: '${p}Staff -Seat $Seat -Vacate', then the other change."
@@ -281,11 +293,17 @@ if ($seating) {
     }
     # A typed value is one line of text: a newline, a tab or any other control
     # character is refused, never stored.
-    foreach ($name in @('Person', 'Session', 'RoleTitle', 'Space', 'Model', 'RoleName')) {
+    foreach ($name in @('Person', 'Session', 'RoleTitle', 'Space', 'Model', 'RoleName', 'Portrait')) {
         if ($PSBoundParameters.ContainsKey($name) -and ([string]$PSBoundParameters[$name]) -match '[\x00-\x1F\x7F]') {
             Stop-Staff "-$name holds a control character (a newline, a tab or another): it is one line of text, so nothing was written." `
                 "Give -$name as one line, with no tab."
         }
+    }
+    # A portrait is one the tool draws (consts.json org.portraits), matched exactly
+    # after a trim; an empty one is the default, which takes the key away.
+    if ($PSBoundParameters.ContainsKey('Portrait') -and ([string]$Portrait).Trim() -and -not (Test-P20OrgPortrait $Portrait)) {
+        Stop-Staff "-Portrait '$(([string]$Portrait).Trim())' is not a portrait this tool draws. Portraits: $((Get-P20OrgPortraits) -join ', ')." `
+            "Give one of those, or -Portrait '' for the seat's own default (docs/hub/org.md, `"A seat's portrait`")."
     }
     if ($PSBoundParameters.ContainsKey('IfMatch') -and ([string]$IfMatch).Trim() -notmatch '^[0-9A-Fa-f]{64}$') {
         Stop-Staff "-IfMatch '$IfMatch' is not a SHA-256: 64 hex digits, the hash of $fileName's bytes as you read them." `
@@ -352,7 +370,10 @@ if ($exists) {
         Stop-Staff "$orgPath is not valid now, so nothing was written: $($before.Message)" `
             "Fix the file first; ${p}OrgChart says what is wrong, and docs/hub/org.md lists what is checked."
     }
-    $data = ConvertFrom-StaffJson (Read-CardText -Path $orgPath)
+    # One snapshot of the file serves every read below: its tree, and what its
+    # seats reserve before this write (the uniqueness check at the end).
+    $origText = Read-CardText -Path $orgPath
+    $data = ConvertFrom-StaffJson $origText
     $trees = (Get-P20OrgItems (Get-P20OrgField $data 'trees'))
 }
 elseif ($seating) {
@@ -524,8 +545,7 @@ else {
     # be read two ways, each id quoted -- 'x.y'.'z' -- as the writer resolved it.
     $editPositionId = Get-P20OrgText (Get-P20OrgField $editPosition 'id')
     $editSeatId = Get-P20OrgText (Get-P20OrgField $editSeat 'id')
-    $seatAddress = "$editPositionId.$editSeatId"
-    if ($editPositionId.Contains('.') -or $editSeatId.Contains('.')) { $seatAddress = "'$editPositionId'.'$editSeatId'" }
+    $seatAddress = Format-P20OrgSeatAddress $editPositionId $editSeatId
 
     # The owner's seat -- the root's -- is a person in the user's own words, never a model.
     $isRoot = -not (Get-P20OrgText (Get-P20OrgField $editPosition 'reportsTo'))
@@ -533,17 +553,56 @@ else {
         Stop-Staff "The owner's seat cannot be vacated: the owner is a person, and the seat always has one." `
             "Name another owner with '${p}Staff -Seat $seatAddress -Person <name>'."
     }
+    # A portrait goes on a seat the one rule names (consts.json org.portraitSeats,
+    # Test-P20OrgTakesPortrait): an id is refused on any other seat, naming the
+    # seats of this tree that take one.
+    $takes = { param($Position) Test-P20OrgTakesPortrait -IsRoot (-not (Get-P20OrgText (Get-P20OrgField $Position 'reportsTo'))) -Prompt (Get-P20OrgText (Get-P20OrgField $Position 'prompt')) }
+    # The empty value goes on ANY seat: it takes a hand-written portrait away, or writes nothing.
+    if ($PSBoundParameters.ContainsKey('Portrait') -and ([string]$Portrait).Trim() -and -not (& $takes $editPosition)) {
+        $editTitle = Get-P20OrgText (Get-P20OrgField $editPosition 'title')
+        if (-not $editTitle) { $editTitle = $editPositionId }
+        $taking = New-Object System.Collections.Generic.List[string]
+        foreach ($position in $seatPositions) {
+            if (-not (& $takes $position)) { continue }
+            foreach ($candidate in (Get-P20OrgItems (Get-P20OrgField $position 'seats'))) {
+                $taking.Add("$(Get-P20OrgText (Get-P20OrgField $position 'id')).$(Get-P20OrgText (Get-P20OrgField $candidate 'id'))")
+            }
+        }
+        $which = 'none of its seats takes one'
+        if ($taking.Count -gt 0) { $which = "the seats that take one: $($taking -join ', ')" }
+        Stop-Staff "-Portrait does not go on '$seatAddress', a $editTitle's seat: in the tree '$seatTreeId', $which." `
+            "Choose a portrait on one of those seats: '${p}Staff -Seat <position>.<seat> -Portrait <id>' (docs/hub/org.md, `"A seat's portrait`")."
+    }
+    # Executives' portraits are unique (consts.json org.executivePortraits): an id
+    # another executive seat of this tree reserves -- staffed or vacant, its own
+    # portrait or its face when it holds none -- is taken. Read from the reader's
+    # own chart (reserves). The id the seat already stores is never taken from it:
+    # the same again is a re-choice, and writes nothing.
+    $wantPortrait = ([string]$Portrait).Trim()
+    $storedPortrait = Get-P20OrgText (Get-P20OrgField $editSeat 'portrait')
+    if ($wantPortrait -and (Get-P20OrgExecutiveFace -IsRoot $isRoot -Prompt (Get-P20OrgText (Get-P20OrgField $editPosition 'prompt')))) {
+        $treeRead = Read-P20OrgChart -PromptsRoot $hubRoot -PackageRoot $repoRoot -TreeId $seatTreeId
+        $holder = $null
+        if ($treeRead.Status -eq 'ok') { $holder = Find-P20OrgPortraitHolder -Chart $treeRead.Chart -Portrait $wantPortrait -Except "$editPositionId.$editSeatId" -Stored $storedPortrait }
+        if ($holder) {
+            Stop-Staff "-Portrait '$wantPortrait' is taken: $($holder.Address), the $($holder.Title)'s seat, reserves it, and an executive's portrait is its own." `
+                "Choose one no other executive reserves; ${p}OrgChart -AsJson gives each executive seat's under reserves."
+        }
+    }
     if ($isRoot) {
-        $notOwner = @($seatOnly | Where-Object { $_ -ne 'IfMatch' -and $_ -ne 'Person' -and $PSBoundParameters.ContainsKey($_) })
+        # -Portrait goes on the owner's seat where the rule names it, checked above.
+        $ownerTakes = '-Person only'
+        if (& $takes $editPosition) { $ownerTakes = '-Person and -Portrait only' }
+        $notOwner = @($seatOnly | Where-Object { $_ -ne 'IfMatch' -and $_ -ne 'Person' -and $_ -ne 'Portrait' -and $PSBoundParameters.ContainsKey($_) })
         if ($notOwner -contains 'Model') {
-            Stop-Staff "The owner's seat takes -Person only: -Model does not go on it, because the owner is a person, never a model." `
+            Stop-Staff "The owner's seat takes ${ownerTakes}: -Model does not go on it, because the owner is a person, never a model." `
                 "Name the owner with '${p}Staff -Seat $Seat -Person <name>'."
         }
         if ($notOwner.Count -gt 0) {
-            Stop-Staff "The owner's seat takes -Person only: $((@($notOwner | ForEach-Object { "-$_" })) -join ', ') does not go on it." `
+            Stop-Staff "The owner's seat takes ${ownerTakes}: $((@($notOwner | ForEach-Object { "-$_" })) -join ', ') does not go on it." `
                 "Name the owner with '${p}Staff -Seat $Seat -Person <name>'."
         }
-        if (-not ([string]$Person).Trim()) {
+        if ($PSBoundParameters.ContainsKey('Person') -and -not ([string]$Person).Trim()) {
             Stop-Staff "-Person needs a name: the owner's seat always has a person, in your own words." `
                 "Name the owner with '${p}Staff -Seat $Seat -Person <name>'."
         }
@@ -588,6 +647,10 @@ else {
         $named = Get-P20OrgText (Get-P20OrgField $SeatObj 'session')
         if ($named) { $line += " ($named)" }
         if ((Get-P20OrgFlag (Get-P20OrgField $SeatObj 'merges')) -eq $true) { $line += " $dot merges" }
+        # A portrait only where the reader draws it: the seat the rule names, an id it knows.
+        $portrait = Get-P20OrgText (Get-P20OrgField $SeatObj 'portrait')
+        $drawn = (Test-P20OrgPortrait $portrait) -and (Test-P20OrgTakesPortrait -IsRoot (-not (Get-P20OrgText (Get-P20OrgField $Position 'reportsTo'))) -Prompt (Get-P20OrgText (Get-P20OrgField $Position 'prompt')))
+        if ($drawn) { $line += " $dot portrait: $portrait" }
         if ($WithRole) {
             $role = Get-P20OrgText (Get-P20OrgField $Position 'prompt')
             if (-not $role) { $role = 'no role' }
@@ -620,6 +683,7 @@ else {
     if ($Merges) { Set-StaffField $editSeat 'merges' $true }
     if ($PSBoundParameters.ContainsKey('RoleName')) { Set-StaffText $editPosition 'prompt' $RoleName }
     if ($PSBoundParameters.ContainsKey('RoleTitle')) { Set-StaffText $editPosition 'title' $RoleTitle }
+    if ($PSBoundParameters.ContainsKey('Portrait')) { Set-StaffText $editSeat 'portrait' $Portrait }
     $seatAfter = Get-StaffSeatLine $editPosition $editSeat $withRole
     if ((ConvertTo-P20ConfigJson $editPosition) -ceq $positionBefore) {
         Write-Output "${seatAddress}: $seatBefore -- nothing changed, so nothing was written."
@@ -682,6 +746,52 @@ $after = Read-P20OrgText -Text $text -PromptsRoot $hubRoot -PackageRoot $repoRoo
 if ($after.Status -ne 'ok') {
     Stop-Staff "The $fileName Staff would write does not pass its checks, so nothing was written: $($after.Message)" `
         'docs/hub/org.md lists what is checked.'
+}
+
+# Executives' portraits stay unique (docs/hub/org.md, "A seat's portrait"): what
+# the tree's seats reserve after this write, read by the reader from the text
+# about to be written, against the same tree as the file holds it now. The rule:
+# no portrait may end with two or more seats reserving it AND more seats than
+# reserved it before -- so a write can neither make a duplicate nor add to one,
+# whatever switch it is (-Portrait, -RoleName, -Model on a vacant seat, -Preset),
+# while a duplicate a hand edit left behind does not stop an unrelated write.
+$heldBefore = Get-P20OrgReservedHolders -Chart $null
+if ($exists) {
+    # From the text already read and checked above, not a second read of the disk.
+    $treeBefore = Read-P20OrgText -Text $origText -PromptsRoot $hubRoot -PackageRoot $repoRoot -TreeId $targetId -Path $orgPath
+    if ($treeBefore.Status -eq 'ok') { $heldBefore = Get-P20OrgReservedHolders -Chart $treeBefore.Chart }
+}
+$heldAfter = Get-P20OrgReservedHolders -Chart $after.Chart
+foreach ($face in @($heldAfter.Faces)) {
+    $now = @($heldAfter.Seats[$face])
+    $was = 0
+    $had = @()
+    if ($heldBefore.Seats.ContainsKey($face)) { $had = @($heldBefore.Seats[$face]); $was = $had.Count }
+    if ($now.Count -lt 2 -or $now.Count -le $was) { continue }
+    # The seats, with commas and one "and": a, b and c.
+    $named = @($now | ForEach-Object { "$($_.Address) ($($_.Title))" })
+    $seats = $named[-1]
+    if ($named.Count -gt 1) { $seats = (($named[0..($named.Count - 2)]) -join ', ') + " and $($named[-1])" }
+    # What to change first: the seat that stores the face as its portrait, where
+    # one does; else the face comes with a role file, so name the position that
+    # already holds it and the position that would take it on.
+    $stored = @($after.Chart.tree.positions | ForEach-Object { $pos = $_; @($_.seats) | Where-Object { $_.Contains('portrait') -and [string]$_['portrait'] -ceq $face } | ForEach-Object { Format-P20OrgSeatAddress ([string]$pos.id) ([string]$_.id) } }) | Select-Object -First 1
+    $hadAddresses = @($had | ForEach-Object { $_.Address })
+    $newcomers = @($now | Where-Object { $hadAddresses -cnotcontains $_.Address })
+    $takingOn = ''
+    if ($newcomers.Count -gt 0) { $takingOn = [string]$newcomers[0].Position }
+    if ($stored) {
+        $first = "Give $stored another portrait first ('${p}Staff -Seat $stored -Portrait <id>', or -Portrait '' for its own default), then run this again."
+    }
+    elseif ($had.Count -gt 0) {
+        $holder = $had[0]
+        $first = "Give the position $($holder.Position) another role first ('${p}Staff -Seat $($holder.Address) -RoleName <file>'), then run this again -- or do not give the position $takingOn the role that reserves '$face'."
+    }
+    else {
+        $first = "Do not give the position $takingOn the role that reserves '$face': each of its seats would reserve it."
+    }
+    Stop-Staff "This would leave $($now.Count) executive seats of the tree '$targetId' reserving the portrait '$face': $seats, and an executive's portrait is its own; nothing was written." `
+        $first
 }
 
 $seatCount = 0
