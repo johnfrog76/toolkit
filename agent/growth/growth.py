@@ -204,7 +204,9 @@ def _read_all() -> list[GrowthItem]:
     if not directory.exists():
         return []
     items = []
-    for path in hub_files(directory, hub_root(), "*.prompt.md"):
+    for path in hub_files(directory, hub_root()):
+        if not path.name.endswith(".prompt.md"):
+            continue
         item = parse_growth_file(path)
         if item:
             items.append(item)

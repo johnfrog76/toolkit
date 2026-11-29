@@ -282,7 +282,7 @@ def _count_archive_items(org_config: dict) -> int:
         archive_dir = hub_root() / folder_archive()
     if not archive_dir.exists():
         return 0
-    return len(hub_files(archive_dir, hub_root(), "*.prompt.md"))
+    return sum(1 for f in hub_files(archive_dir, hub_root()) if f.name.endswith(".prompt.md"))
 
 
 # ---------------------------------------------------------------------------
@@ -553,7 +553,9 @@ def _build_work_breakdown(archive_dir: Path) -> WorkBreakdownResponse:
     sprint_map: dict[str, dict[str, int]] = {}
 
     if archive_dir.exists():
-        for f in hub_files(archive_dir, hub_root(), "*.prompt.md"):
+        for f in hub_files(archive_dir, hub_root()):
+            if not f.name.endswith(".prompt.md"):
+                continue
             try:
                 text = f.read_text(encoding="utf-8-sig", errors="replace")
             except OSError:  # an unreadable card is not counted
@@ -611,7 +613,9 @@ def _closed_dates(org_config: dict) -> list[str]:
     if not archive_dir.exists():
         return []
     dates: set[str] = set()
-    for f in hub_files(archive_dir, hub_root(), "*.md"):
+    for f in hub_files(archive_dir, hub_root()):
+        if not f.name.endswith(".md"):
+            continue
         try:
             text = f.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
@@ -686,7 +690,9 @@ def _build_skills(archive_dir: Path, reviews_slug: str) -> dict:
         "billing": "Domains",
     }
     if archive_dir.exists():
-        for f in hub_files(archive_dir, hub_root(), "*.prompt.md"):
+        for f in hub_files(archive_dir, hub_root()):
+            if not f.name.endswith(".prompt.md"):
+                continue
             try:
                 for line in f.read_text(encoding="utf-8-sig", errors="replace").splitlines()[:20]:
                     m = re.match(r"^area:\s*(.+)", line, re.IGNORECASE)
@@ -743,7 +749,7 @@ def _count_pr_comments(org_config: dict) -> int:
     pr_dir = (hub_root() / folder / "pr-comments") if folder else (hub_root() / "pr-comments")
     if not pr_dir.exists():
         return 0
-    return len(hub_files(pr_dir, hub_root(), "reviewed-*"))
+    return sum(1 for f in hub_files(pr_dir, hub_root()) if f.name.startswith("reviewed-"))
 
 
 def _read_billing_data(org_config: dict) -> tuple[str | None, str | None, int]:

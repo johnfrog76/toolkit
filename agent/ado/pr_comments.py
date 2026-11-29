@@ -292,7 +292,9 @@ async def list_pr_comments():
         return PRCommentsListResponse(count=0, items=[])
 
     items: list[PRCommentSummary] = []
-    for f in hub_files(current_dir, hub_root(), "*.prompt.md"):
+    for f in hub_files(current_dir, hub_root()):
+        if not f.name.endswith(".prompt.md"):
+            continue
         content = f.read_text(encoding="utf-8-sig", errors="replace")
         if token_pr_review_heading() not in content:
             continue

@@ -716,8 +716,10 @@ is compared with the folder's entries, exactly, letter case included, so what is
 that folder. The entry's real path -- every link resolved, the entry's own and any folder's above it -- must be
 a regular file inside the hub's real path: a link to a file or a folder inside the hub works, and so does a
 hub reached through a link, while a link that leads out of the hub -- to a file or a folder -- a broken one and
-a directory never match. `hub_files()` applies the same rule (`is_hub_file()`) to every entry and resolves the
-hub once per call, so a list never offers a row its open would refuse. A name that is not there answers as it
+a directory never match. `hub_files()` applies the same rule (`is_hub_file()`) to every entry, resolving the
+hub and each folder once and only a link on its own, so a list never offers a row its open would refuse; its
+pattern matches a name as the platform's `Path.glob` does (letter case exact on macOS and Linux, ignored on
+Windows), and its recursive walk, the reviews', never enters a folder that is a link, as `Path.rglob` did not. A name that is not there answers as it
 always has: 404, or 400 where the route refuses a name shaped like a path. The two helpers take any root: a
 clone's design folders are held to the clone, the package's own `agentic/` to the package and the machine's
 `agenticExtensionPath` to itself. `Tests/test_file_in_folder.py` is the rule's table,

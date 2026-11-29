@@ -886,7 +886,9 @@ def bound_cards(folders: list[tuple[str, Path]]) -> dict[str, list[BoundCard]]:
             if not where.is_dir() or where in seen:
                 continue
             seen.add(where)
-            for f in hub_files(where, hub_root(), "*.md"):
+            for f in hub_files(where, hub_root()):
+                if not f.name.endswith(".md"):
+                    continue
                 try:
                     text = f.read_text(encoding="utf-8-sig", errors="replace")
                 except OSError:

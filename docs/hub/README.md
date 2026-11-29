@@ -62,9 +62,11 @@ CLI). `current` and `archive` are constants (`consts.json` `folders`).
 
 **The hub's folders are read in place.** A link in the hub, to a file or to a folder, is followed when it
 leads to somewhere inside the hub, and a hub reached through a link is read as it is; a link that leads out
-of the hub is not followed by any of the agent's routes -- every hub route reads a file the same way. So a
-folder in the hub that is a link to a folder elsewhere on the machine -- one Space's cards kept on another
-drive -- is not served by any route: keep the folder in the hub, or put the whole hub where the folder is.
+of the hub is not followed by any of the agent's routes -- every hub route reads a file the same way; the one
+file read otherwise is `hub.json`, which is configuration. So a folder in the hub that is a link to a folder
+elsewhere on the machine -- one Space's cards kept on another drive -- is not served by any route: keep the
+folder in the hub, or put the whole hub where the folder is. The terminal's verbs read the folders as the disk
+gives them, so `Status` and `OrgChart` still follow such a link where the board and the Org page do not.
 
 **Three rules hold for every folder here:**
 

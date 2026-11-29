@@ -275,7 +275,7 @@ def _carried_from_on_disk(filename: str, lines: list[str]) -> dict:
     for folder in _FOLDERS:
         directory = _manager_dir(folder)
         if directory.exists():
-            names.extend(p.name for p in hub_files(directory, hub_root(), "*.md"))
+            names.extend(p.name for p in hub_files(directory, hub_root()) if p.suffix == ".md")
     return carried_from_check(filename, _carried_heading(lines), names)
 
 
@@ -401,7 +401,9 @@ async def get_manager():
         directory = _manager_dir(folder)
         if not directory.exists():
             continue
-        for path in sorted(hub_files(directory, hub_root(), "*.md"), reverse=True):
+        for path in sorted(hub_files(directory, hub_root()), reverse=True):
+            if path.suffix != ".md":
+                continue
             item = _parse_manager_session(path, folder)
             if item:
                 items.append(item)

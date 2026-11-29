@@ -175,7 +175,7 @@ async def _probe(cfg: dict, refresh: int) -> _Probe:
     active_count = 0
     current_dir, _ = resolve_dirs()
     if current_dir.exists():
-        active_count = len(hub_files(current_dir, hub_root(), "*.prompt.md"))
+        active_count = sum(1 for f in hub_files(current_dir, hub_root()) if f.name.endswith(".prompt.md"))
 
     # Check 6 + tier: probe ADO and resolve tier via shared helper.
     #

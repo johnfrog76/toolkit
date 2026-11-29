@@ -51,8 +51,8 @@ def _read_folder(folder, name: str, type_names, prefixes) -> list[dict]:
     if not folder.is_dir():
         return []
     cards = []
-    for f in hub_files(folder, hub_root(), "*.md"):
-        if f.name.startswith("."):
+    for f in hub_files(folder, hub_root()):
+        if not f.name.endswith(".md") or f.name.startswith("."):
             continue
         card = backlog_card(f.name, name, f.read_text(encoding="utf-8-sig", errors="replace"), type_names, prefixes)
         if card:
@@ -87,8 +87,9 @@ async def get_backlog(space: str = "", milestone: str = "", tag: str = "", card_
     files: dict[str, str] = {}
     milestones = space_dir / folder_milestones()
     if milestones.is_dir():
-        for f in hub_files(milestones, hub_root(), "*.md"):
-            files[f.name] = f.read_text(encoding="utf-8-sig", errors="replace")
+        for f in hub_files(milestones, hub_root()):
+            if f.name.endswith(".md"):
+                files[f.name] = f.read_text(encoding="utf-8-sig", errors="replace")
 
     rows = backlog_rows(cards, files, date.today().isoformat(), milestone, tag, card_type)
     return BacklogResponse(space=space or active, count=len(rows), rows=[BacklogRow(**r) for r in rows])

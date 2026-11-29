@@ -116,6 +116,9 @@ class _Route:
     fixed = False  # the tool names the file itself: one name, every tag
     at_root = False  # the file sits at the hub's root
     takes_names = True  # the request carries a name
+    # A route that walks the folders below its own (the reviews, as Path.rglob
+    # did) never enters a folder that is a link, wherever it leads.
+    enters_linked_folders = True
     # The route finds a name by listing its folders (the helper's own listing),
     # so the folder is read for any name; the named file never is.
     lists_to_match = False
@@ -308,6 +311,7 @@ class _ReviewRoute(_Route):
     list_url = "/api/reviews"
     detail_url = "/api/reviews"
     fixed = True
+    enters_linked_folders = False
     RANGE = "2026-01-01_2026-01-31"
 
     def folder(self) -> Path:
@@ -793,7 +797,10 @@ class TheRoutesAgree(_HubCase):
                 shutil.move(str(folder), kept)
                 (kept / route.file_name(tag)).write_text(route.text("Kept inside"), encoding="utf-8")
                 self._link(folder, kept)
-                self._assert_served(route, tag, kept / route.file_name(tag), folder / route.file_name(tag))
+                if route.enters_linked_folders:
+                    self._assert_served(route, tag, kept / route.file_name(tag), folder / route.file_name(tag))
+                else:
+                    self._assert_not_served(route, tag, kept / route.file_name(tag))
 
     def test_a_hub_reached_through_a_link_is_listed_and_served(self):
         link = self.base / "hub-link"
@@ -898,6 +905,32 @@ class TheRoutesAgree(_HubCase):
                         self.assertNotIn(MARKER, r.text)
                         places = (outside, beside) if route.lists_to_match else (route.folder(), outside, beside)
                         self.assertEqual(watch.touched(*places), [])
+
+
+class AReviewIsReadWhereItIs(_HubCase):
+    """The reviews are walked as ``Path.rglob`` walked them: a folder that is a
+    link is never entered, even one that leads inside the hub, so a review's
+    Space and whether it is archived are read from where it is, never from a
+    link's name."""
+
+    def _review(self, folder: Path, title: str, orgs: str) -> None:
+        folder.mkdir(parents=True)
+        (folder / "review.md").write_text(f"---\norgs: [{orgs}]\n---\n\n# {title}\n", encoding="utf-8")
+
+    def test_a_linked_review_folder_is_not_entered(self):
+        from agent.ado import reporting
+
+        reviews = self.hub / "reviews"
+        self._review(reviews / "demo" / "2026" / "2026-02-01_2026-02-28", "Demo review", "demo")
+        self._review(reviews / "archive" / "demo" / "2025" / "2025-12-01_2025-12-31", "Put away", "demo")
+        self._link(reviews / "x", reviews / "archive")
+        (reviews / "globex-x").mkdir()
+        self._link(reviews / "globex-x" / "2026", reviews / "demo" / "2026")
+        live = [(r[0], r[3], r[5]) for r in reporting._scan_reviews(None)]
+        mine = [row for row in live if row[0] in ("2026-02-01_2026-02-28", "2025-12-01_2025-12-31")]
+        self.assertEqual(mine, [("2026-02-01_2026-02-28", "Demo review", ["demo"])])
+        archived = [(r[0], r[5]) for r in reporting._scan_reviews(None, archived=True)]
+        self.assertIn(("2025-12-01_2025-12-31", ["demo"]), archived)
 
 
 class AWriterRefusesTheSameWay(_HubCase):
