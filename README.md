@@ -19,7 +19,7 @@
 ```
 
 ![The nine-seat stage: the cast at their standup, each in their own window](docs/images/stage.png)
-[![verify: the suites on Ubuntu and Windows](https://github.com/johnfrog76/toolkit/actions/workflows/verify.yml/badge.svg)](https://github.com/johnfrog76/toolkit/actions/workflows/verify.yml)
+[![verify: the suites on Ubuntu and Windows](https://github.com/johnfrog76/toolkit/actions/workflows/verify.yml/badge.svg?branch=main&event=push)](https://github.com/johnfrog76/toolkit/actions/workflows/verify.yml)
 
 ToolKit is a studio where you work on software by yourself, on a team, or orchestrating agents, and
 the cards are the record either way. It is local-first: prompt cards offline, items on an enterprise

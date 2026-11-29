@@ -608,6 +608,15 @@ the suite, filed as its own issue, not worked around in the workflow. A newer pu
 cancels the run in progress; a push to `main` and a scheduled run never cancel one, and a scheduled run has a
 concurrency group of its own so a push cannot take its place in the queue.
 
+**What the README badge reports, and why `main`'s runs are never cancelled.** The `verify` badge is drawn from
+`badge.svg?branch=main&event=push`, so it shows the latest finished run of a push to `main` and nothing else: not a
+pull request, not the schedule, not the button. A concurrency group holds one running run and one pending run, and a
+newer pending run replaces the older one, so under one group per branch three merges close together would leave the
+middle run cancelled, with no jobs and no result, and the badge would read failing while every commit passed. A push
+to `main` therefore has the group of its own commit (`github.sha`): no run on `main` queues behind another or takes its
+place, and each merge gets a finished result. A pull request keeps one group per pull request and still cancels its
+run in progress, since only its newest head matters, and a scheduled run keeps its own group.
+
 **The landing page's deploy.** `.github/workflows/pages.yml` is a second workflow, run on every push to
 `main` and from the Actions tab's button. One job builds the page (`npm ci`, then `npm run build:landing` in `web/`)
 with `contents: read`, and uploads `web/dist/landing`; a second deploys it with the GitHub Pages action,
