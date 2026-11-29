@@ -81,6 +81,45 @@ describe("DetailHeader", () => {
     }
   });
 
+  it("with a metaLead, the File line sits in the meta row: the kind, the line, then the rest", () => {
+    draw({
+      title: "T",
+      metaLead: <span>the-kind</span>,
+      meta: <span>the-rest</span>,
+      extra: <span>the-extra</span>,
+      path: "/hub/x.md",
+    });
+    const row = screen.getByTestId("detail-meta");
+    const line = screen.getByTestId("file-path");
+    expect(row.contains(line)).toBe(true);
+    const order = [
+      screen.getByText("the-kind"),
+      line,
+      screen.getByText("the-rest"),
+      screen.getByText("the-extra"),
+    ];
+    for (let i = 0; i < order.length - 1; i++) {
+      expect(
+        order[i].compareDocumentPosition(order[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    // One File line, not a second one under the meta.
+    expect(screen.getAllByTestId("file-path")).toHaveLength(1);
+  });
+
+  it("with a metaLead and no address, the meta row holds the kind and the rest, and no line", () => {
+    draw({ title: "T", metaLead: <span>the-kind</span>, meta: <span>the-rest</span> });
+    const row = screen.getByTestId("detail-meta");
+    expect(row.textContent).toBe("the-kindthe-rest");
+    expect(screen.queryByTestId("file-path")).toBeNull();
+  });
+
+  it("with a metaLead and only a URL, the line in the meta row is the link's", async () => {
+    draw({ title: "T", metaLead: <span>the-kind</span>, url: "https://example.com/x.md" });
+    expect(screen.getByTestId("detail-meta").contains(screen.getByTestId("file-path"))).toBe(true);
+    expect(screen.getByRole("button", { name: "Copy the file link" })).toBeTruthy();
+  });
+
   it("puts a description directly under the title, above the meta, and none when absent", () => {
     draw({ title: "T", description: "About it", meta: <span>the-meta</span>, path: "/hub/x.md" });
     const order = [
@@ -126,7 +165,7 @@ describe("DetailHeader", () => {
   it("File line, case one: an absolute path, the label in view and the path in the tooltip", async () => {
     draw({ title: "T", path: "/hub/org/card.md", url: "https://example.test/c" });
     const button = screen.getByRole("button", { name: "Copy the file path" });
-    expect(button.textContent).toBe("Copy the file path");
+    expect(button.textContent).not.toContain("/hub/org/card.md");
     fireEvent.focus(button);
     expect(await screen.findByRole("tooltip")).toHaveProperty("textContent", "/hub/org/card.md");
     fireEvent.click(button);

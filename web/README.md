@@ -1143,7 +1143,7 @@ wordmark's default blob, and by no theme.
   `MarkdownViewer` holding `README.md` -- with everything under `docs/` folded above the text
   (`DocsTree`, a `<details>`, closed, so nothing moves until it is asked for). `/docs/*` is
   `DocsDocPage.tsx`, one document's room, its repo path after the prefix (`/docs/docs/CLI.md`); the
-  same frame with `DetailHeader`, so the document's link is its File line. Between documents the room keeps the one it has until the next
+  same frame with `DetailHeader`, so the File line holds the document's path on this machine where the Space's checkout is ready here and holds it (the agent's `file_path`), else its link. Between documents the room keeps the one it has until the next
   arrives, then swaps the text in place -- no spinner, no jump -- and starts at the top unless the
   address carries an anchor. Known gap: [The Docs tab reads one repository, and only reads](../docs/KNOWN-GAPS.md#the-docs-tab-reads-one-repository-and-only-reads).
 - **Where a link in a repo's document goes is decided ONCE**, in `shared/docLinks.ts`, used by
@@ -1463,9 +1463,9 @@ card by its exact id. A card with no work item looks exactly like one with: you 
 
 **Every record page draws its header with `shared/DetailHeader.tsx`** -- back, the title as the page's one `h1`, a meta slot and an extra slot,
 the File line, and the controls on the right in the house order (the page's own, then refresh, then the link out last) -- and
-`shell/detailHeader.test.ts` fails on a module page that builds its own. The File line is `shared/FilePath.tsx`, compact: the label **Copy the file path** (a local file) or **Copy the file link** (a URL) and a copy icon, the address itself in the tooltip on hover and on keyboard focus -- the exact value a click copies -- so the line is the same width however long the address is. It is on the card page, the growth item page, the 1:1 session page, the review page and the Resume page with the file's absolute path, and on an issue and on a document read from the tracker with its link. The design note page and the PR comments page show no line yet: their routes do not send the absolute path ([Known gaps](../docs/KNOWN-GAPS.md#three-record-pages-do-not-show-a-local-files-absolute-path)). The owner: "the most useful is
+`shell/detailHeader.test.ts` fails on a module page that builds its own. The File line is `shared/FilePath.tsx`, compact: the label **Copy the file path** (a local file) or **Copy the file link** (a URL) and a copy icon, the address itself in the tooltip on hover and on keyboard focus -- the exact value a click copies -- so the line is the same width however long the address is. It is on the card page, the growth item page, the 1:1 session page, the review page, the Resume page, the design note page and the PR comments page with the file's absolute path, and on an issue with its link. The docs viewer and a repo's design document carry the path on this machine where the Space's checkout is ready here and holds the file, else the link; those four routes send it as `file_path`, because their `path` already names the file relative to the repo or the hub (the PR comments route sends the card's name as `file`). The line has two places, both the one `FilePath`: on its own line under the meta, or -- where the page gives `DetailHeader` a `metaLead`, the record's kind -- inside the meta row, after the kind and before the rest. The design note page (its `design note` or `spec` badge), a repo's design document (its folder badge), the docs viewer (the repository) and the PR comments page (the open and total badges) use the second, and the control takes the place of the relative path they used to show; where there is no File line to hold it (no `file_path`, and for the docs viewer no link either), the relative path is drawn instead. Every other record page keeps the line on its own. A click swaps the label for "Copied!" inside the same button for two seconds, and a visually hidden live region says "Copied the file path to the clipboard.": nothing beside the control moves. The owner: "the most useful is
 every detail view has the file where it lives, so I can share the path with an agent easily." The path
-is what the agent resolved to read the file (`path` on each detail response), so it is the agent's
+is what the agent resolved to read the file (`path` on each detail response, `file_path` on those four), so it is the agent's
 machine's path -- normally this one; an older agent sends none and the line is absent. The copy itself is
 `shared/copyText.ts`, lifted out of Daily's Copy Day so every copy in the app is the same copy.
 On Daily Activity the outcome is also **announced**: the button's label flips to
@@ -1799,8 +1799,9 @@ empty page looks empty rather than half finished.
 
 - **`<StatTile count label color? />`** -- `count` arrives formatted (`3/5`, `42%`,
   `toLocaleString()`; a count that can run to thousands goes through `shared/formatCount.ts`, exact and
-  grouped by the reader's locale, as Test Health's tiles, suite rows and y-axis all do); `color` is for a count that is a VERDICT (Test Health's pass ratio, the sprint's
-  days left, velocity) and nothing else. It forwards its ref, so a `Tooltip` wraps one directly.
+  grouped by the reader's locale, as Test Health's tiles, suite rows and y-axis all do); `color` is for a count that is a VERDICT (Test Health's pass ratio) and nothing else; the danger colour
+  is for a failure, never a count. Sprint Velocity draws its counts plain, with the days left in the warning
+  colour at five or fewer, and none at all when the days left are not known. It forwards its ref, so a `Tooltip` wraps one directly.
 - Every card that counts uses it: the Space summary, the Issue Report, Test Health, Sprint Velocity,
   Milestones. A new counting card does too -- never a `Title3` over a `Caption1`.
   `StatTile.test.tsx` and `IssueReportCard.test.tsx` pin it.
@@ -1841,7 +1842,9 @@ DevOps link: such a card stays in view under every repository. Two things here t
 design, not a missing route. And `SprintVelocity` offers no "Run"
 button, because `StressCheck` is not a key in the CLI's command table and every press would come
 back `status: rejected`. `SprintVelocity` is a read of `status` and
-`activity` and keeps its charts, its repo dropdown and its refresh; what a real `StressCheck` verb
+`activity` and keeps its charts, its repo dropdown and its refresh. The history's team count already includes mine, so each daily bar is drawn as
+my commits and the rest of the team and stands as high as the team's count; the footer's "Recorded as of" is the last
+recorded day whatever its count; and the active days are out of the calendar days elapsed. What a real `StressCheck` verb
 would have to be is written down in an open issue on the tracker.
 
 ## The growth module's surface

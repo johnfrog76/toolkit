@@ -499,7 +499,7 @@ try {
     $roles = [ordered]@{
         'vp-product' = @('vp-of-product.prompt.md', 'owner'); 'butler' = @('butler.prompt.md', 'vp-product')
         'vp-engineering' = @('vp-of-engineering.prompt.md', 'owner')
-        'pm' = @('pm.prompt.md', 'owner'); 'team-lead' = @('team-lead.prompt.md', 'pm'); 'intern' = @('intern.prompt.md', 'pm')
+        'pm' = @('pm.prompt.md', 'vp-engineering'); 'team-lead' = @('team-lead.prompt.md', 'vp-engineering'); 'intern' = @('intern.prompt.md', 'pm')
     }
     foreach ($positionId in $roles.Keys) {
         $want = $roles[$positionId]

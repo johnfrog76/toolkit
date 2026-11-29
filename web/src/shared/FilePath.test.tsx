@@ -17,18 +17,21 @@ describe("FilePath", () => {
   it("shows a fixed label, never the address, and copies the whole path on click, saying so for two seconds", async () => {
     const path = "/hub/demo/current/Spike-K7M2-wallet-ticket.prompt.md";
     render(<FilePath path={path} />);
-    expect(screen.getByRole("button", { name: FILE_LINE.copyPath }).textContent).toBe(
-      FILE_LINE.copyPath,
-    );
+    const button = screen.getByRole("button", { name: FILE_LINE.copyPath });
+    expect(button.textContent).not.toContain(path);
+    expect(screen.getByRole("status").textContent).toBe("");
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: FILE_LINE.copyPath }));
+      fireEvent.click(button);
     });
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(path);
-    expect(screen.getByText(FILE_LINE.copied)).toBeTruthy();
+    // "Copied!" replaces the label in the same button, and the live region says it.
+    expect(screen.getByRole("button", { name: FILE_LINE.copied })).toBe(button);
+    expect(screen.getByRole("status").textContent).toBe(FILE_LINE.copiedPathSaid);
     act(() => {
       jest.advanceTimersByTime(2100);
     });
-    expect(screen.queryByText(FILE_LINE.copied)).toBeNull();
+    expect(screen.getByRole("button", { name: FILE_LINE.copyPath })).toBe(button);
+    expect(screen.getByRole("status").textContent).toBe("");
   });
 
   it("labels a URL as a link, and the label is the same however long the address is", async () => {
@@ -42,6 +45,19 @@ describe("FilePath", () => {
       fireEvent.click(screen.getByRole("button", { name: FILE_LINE.copyLink }));
     });
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(long);
+    expect(screen.getByRole("status").textContent).toBe(FILE_LINE.copiedLinkSaid);
+  });
+
+  it("the copied moment adds nothing beside the button: both words live in it, one hidden", async () => {
+    render(<FilePath path="/hub/demo/card.md" />);
+    const line = screen.getByTestId("file-path");
+    const children = () =>
+      Array.from(line.children).map((c) => c.tagName + (c.getAttribute("role") ?? ""));
+    const before = children();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: FILE_LINE.copyPath }));
+    });
+    expect(children()).toEqual(before);
   });
 
   it("holds the address as the tooltip, on hover and on keyboard focus", async () => {

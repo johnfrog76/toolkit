@@ -14,7 +14,10 @@ import { RefreshButton } from "./RefreshButton";
  *
  * The File line has one rule: the record's absolute path on this machine when it
  * is a local file (`path`); otherwise its address (`url`); with neither, no line.
- * The line is compact (FilePath): a label, the address in its tooltip. Hand the whole thing
+ * The line is compact (FilePath): a label, the address in its tooltip. It has two
+ * places: its own line under the meta, or -- when the page gives `metaLead`, the
+ * record's kind -- inside the meta row, after the kind and before the rest of the
+ * meta. Either way it is the one FilePath, never a page's copy. Hand the whole thing
  * to PanelFrame's `headerLeft` -- it draws its own right side, so a page passes
  * no `headerRight`.
  *
@@ -114,6 +117,12 @@ export interface DetailHeaderProps {
   tags?: string[];
   /** Badges and captions beside each other, under the title. */
   meta?: ReactNode;
+  /**
+   * The record's kind (a badge, or what stands for one), first in the meta row.
+   * Given, the File line moves into the meta row, after it: kind, then the File
+   * line, then `meta`.
+   */
+  metaLead?: ReactNode;
   /** Anything custom under the meta line (a 1:1 session's Retro, Agenda, Prep). */
   extra?: ReactNode;
   /** The record's absolute path on this machine, when it is a local file. */
@@ -136,6 +145,7 @@ export function DetailHeader({
   description,
   tags,
   meta,
+  metaLead,
   extra,
   path,
   url,
@@ -145,6 +155,8 @@ export function DetailHeader({
 }: DetailHeaderProps) {
   const styles = useStyles();
   const address = path || url;
+  const fileInMeta = present(metaLead);
+  const fileLine = address ? <FilePath path={address} /> : null;
   const hasRight = present(actions) || refresh != null || present(external);
   return (
     <div className={styles.row} data-testid="detail-header">
@@ -176,13 +188,19 @@ export function DetailHeader({
                 ))}
               </ul>
             )}
-            {present(meta) && (
+            {(fileInMeta || present(meta)) && (
               <div className={styles.meta} data-testid="detail-meta">
+                {fileInMeta ? (
+                  <>
+                    {metaLead}
+                    {fileLine}
+                  </>
+                ) : null}
                 {meta}
               </div>
             )}
             {present(extra) ? extra : null}
-            {address ? <FilePath path={address} /> : null}
+            {fileInMeta ? null : fileLine}
           </div>
         )}
       </div>
