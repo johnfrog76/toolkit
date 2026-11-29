@@ -17,11 +17,9 @@ import { ORG } from "../../shell/consts";
 // turn, seat by seat; the mock's leads are dev-hero and ops-dev, and its
 // re-staffing inset puts qa in a lead's office, so a third lead seat is qa.
 
-/** The faces of the positions the mock draws, by the position's id. */
+/** The faces of the positions the mock draws, by the position's id. The
+ *  executives' are not here: each is consts.json org.executivePortraits' (executiveFace). */
 export const POSITION_FACES: Readonly<Record<string, readonly FaceId[]>> = {
-  owner: ["owner"],
-  "vp-product": ["designer"],
-  "vp-engineering": ["ultrawide"],
   pm: ["pm"],
   "team-lead": ["dev-hero", "ops-dev", "qa"],
   builder: ["minimalist", "new-hire", "vibemancer", "qa"],
@@ -47,6 +45,8 @@ export const POOL_FACES = "builder";
 /** The faces a position's seats take in turn. `order` is the position's place
  *  among its level's positions, so two unnamed positions on one level differ. */
 export function positionFaces(position: OrgPosition, order = 0): readonly FaceId[] {
+  const executive = executiveFace(position);
+  if (executive) return [executive];
   const named =
     POSITION_FACES[position.id] ??
     (position.prompt ? POSITION_FACES[ROLE_FACES[position.prompt] ?? ""] : undefined) ??
@@ -56,10 +56,149 @@ export function positionFaces(position: OrgPosition, order = 0): readonly FaceId
   return [...level.slice(order % level.length), ...level.slice(0, order % level.length)];
 }
 
-/** The face in one seat: the position's faces, in turn. */
-export function seatFace(position: OrgPosition, seatIndex: number, order = 0): FaceId {
+/** The face a seat draws with no portrait: the position's faces, in turn. */
+export function defaultSeatFace(position: OrgPosition, seatIndex: number, order = 0): FaceId {
   const faces = positionFaces(position, order);
   return faces[seatIndex % faces.length];
+}
+
+/** The face in one seat: its portrait, where the seat takes one and it is an
+ *  id the cast draws; else the face the seat always drew. */
+export function seatFace(position: OrgPosition, seatIndex: number, order = 0): FaceId {
+  const portrait = position.seats[seatIndex]?.portrait;
+  if (portrait && takesPortrait(position) && isPortrait(portrait)) return portrait;
+  return defaultSeatFace(position, seatIndex, order);
+}
+
+// -- A seat's portrait ----------------------------------------------------
+//
+// A seat may carry a portrait (docs/hub/org.md, "A seat's portrait"): no key is
+// the seat's own default face; the ids are consts.json org.portraits, the one
+// list Staff -Portrait checks, each a face of the refined cast; and which seats
+// take one is consts.json org.portraitSeats, the one rule all three halves read.
+
+/** The rule's word for the root position's seat; any other entry is a key of ORG.roles. */
+export const PORTRAIT_ROOT = "root";
+
+/** Does a seat of this position take a portrait? `root` names the root's seat,
+ *  any other entry the seats of a position whose role is that ORG.roles file;
+ *  every name matched exactly. `rule` stands in for the consts' list (the shared
+ *  table's rule rows). */
+export function takesPortrait(
+  position: OrgPosition,
+  rule: readonly string[] = ORG.portraitSeats,
+): boolean {
+  const roles = ORG.roles as Record<string, string>;
+  return rule.some((entry) =>
+    entry === PORTRAIT_ROOT
+      ? position.reportsTo === null
+      : Boolean(position.prompt) &&
+        Object.prototype.hasOwnProperty.call(roles, entry) &&
+        roles[entry] === position.prompt,
+  );
+}
+
+/**
+ * The face an executive seat draws when it holds no portrait of its own, or null
+ * for a position that is no executive's: consts.json org.executivePortraits, by
+ * the rule's entries (`root`, or a key of ORG.roles), every name matched exactly.
+ */
+export function executiveFace(position: OrgPosition): FaceId | null {
+  const roles = ORG.roles as Record<string, string>;
+  for (const [entry, face] of Object.entries(ORG.executivePortraits)) {
+    const named =
+      entry === PORTRAIT_ROOT
+        ? position.reportsTo === null
+        : Boolean(position.prompt) &&
+          Object.prototype.hasOwnProperty.call(roles, entry) &&
+          roles[entry] === position.prompt;
+    if (named) return face as FaceId;
+  }
+  return null;
+}
+
+/**
+ * The portraits other executives reserve, each by the seat that reserves it,
+ * for the seat a picker edits: read from the served `reserves` (both readers'
+ * one fact, on every executive seat, staffed or vacant), never worked out again
+ * here. The portrait the seat already stores is never taken from it. Empty for
+ * a seat that is no executive's: the uniqueness is the executives' own.
+ */
+export function takenPortraits(
+  positions: OrgPosition[],
+  position: OrgPosition,
+  seat: OrgSeat,
+): Record<string, string> {
+  if (!executiveFace(position)) return {};
+  const taken: Record<string, string> = {};
+  for (const p of positions) {
+    for (const s of p.seats) {
+      if (p.id === position.id && s.id === seat.id) continue;
+      if (s.reserves && !(s.reserves in taken)) taken[s.reserves] = plateTitle(p, s);
+    }
+  }
+  if (seat.portrait) delete taken[seat.portrait];
+  return taken;
+}
+
+/** The picker's value for the default: no key, so Staff gets -Portrait "". */
+export const DEFAULT_PORTRAIT_VALUE = "";
+/** The default's name in the picker: it draws the seat's own face. */
+export const DEFAULT_PORTRAIT_NAME = "Default";
+
+/** What each portrait is called: the radio's accessible name and its caption. */
+export const PORTRAIT_NAMES: Readonly<Record<string, string>> = {
+  minimalist: "Minimalist",
+  pm: "PM",
+  "dev-hero": "Dev hero",
+  designer: "Designer",
+  ultrawide: "Ultrawide overlord",
+  "ops-dev": "Ops dev",
+  "new-hire": "New hire",
+  vibemancer: "AI vibemancer",
+  qa: "QA alchemist",
+  robot: "Robot",
+  alien: "Alien",
+  "kubernetes-wizard": "Kubernetes wizard",
+};
+
+/** Every id a seat may carry, in the picker's order: the people of
+ *  consts.json org.portraits, then org.portraitCandidates while it lists any. */
+export const portraitIds = (): string[] => [
+  ...(ORG.portraits ?? []),
+  ...(ORG.portraitCandidates ?? []),
+];
+
+/** Is this an id a seat may carry? One of portraitIds(), exactly. */
+export function isPortrait(id: string): id is FaceId {
+  return portraitIds().includes(id);
+}
+
+/** One choice of the picker: its value ("" for the default), the face it draws and its name. */
+export interface PortraitChoice {
+  value: string;
+  face: FaceId;
+  label: string;
+}
+
+/** The picker's choices for a seat: its own default first, drawn as the face
+ *  it draws today, then every id of consts.json org.portraits in its order. */
+export function portraitChoices(defaultFace: FaceId): PortraitChoice[] {
+  return [
+    { value: DEFAULT_PORTRAIT_VALUE, face: defaultFace, label: DEFAULT_PORTRAIT_NAME },
+    ...portraitIds()
+      .filter(isPortrait)
+      .map((id) => ({
+        value: id,
+        face: id,
+        label: PORTRAIT_NAMES[id] ?? id,
+      })),
+  ];
+}
+
+/** The picker's starting value: the seat's portrait where it is one, else the default. */
+export function seatPortrait(seat: OrgSeat): string {
+  return seat.portrait && isPortrait(seat.portrait) ? seat.portrait : DEFAULT_PORTRAIT_VALUE;
 }
 
 // -- The walls ------------------------------------------------------------

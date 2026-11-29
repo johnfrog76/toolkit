@@ -1,7 +1,15 @@
+import fs from "node:fs";
+import path from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import type { CommandResponse } from "../ado/api.ado";
-import type { OrgPreset, OrgResponse, OrgTreeSummary } from "./api.solitaireAgile";
+import type {
+  OrgPosition,
+  OrgPreset,
+  OrgResponse,
+  OrgSeat,
+  OrgTreeSummary,
+} from "./api.solitaireAgile";
 import {
   ORG_PAGE_TITLE,
   OrgPage,
@@ -13,6 +21,9 @@ import {
 import { FAMILIES, FAMILY_NAMES, TEST_ETAG, modelNameOf, orgResponse } from "./orgFixture";
 import { CHANGED_SINCE_TEXT, SeatDialog, VACATE_WORD, canVacate } from "./SeatDialog";
 import { UseOrgDialog } from "./UseOrgDialog";
+import { portraitChoices, portraitIds, seatFace, takesPortrait } from "./orgChart";
+import { portraitTip, takenWords } from "./PortraitPicker";
+import { ORG } from "../../shell/consts";
 
 // The Org tab (docs/modules/solitaire-agile.md, "The web UI"): the tree the
 // agent serves, drawn as offices by level, each seat a card with its plate.
@@ -1278,10 +1289,12 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     ]);
   });
 
-  it("the owner's seat asks for the name alone, and a name that starts with a dash travels as the name", async () => {
+  it("the owner's seat asks for the name and the portrait, and a name that starts with a dash travels as the name", async () => {
     draw();
     const dialog = open("owner", "Change Owner, Sam");
-    expect(within(dialog).queryAllByRole("radio")).toHaveLength(0);
+    // No model question: the only radios are the portrait's.
+    expect(within(dialog).queryByTestId("org-seat-model")).toBeNull();
+    expect(within(dialog).getAllByRole("radio")).toHaveLength(portraitIds().length + 1);
     expect(within(dialog).queryByTestId("org-seat-session")).toBeNull();
     expect((within(dialog).getByTestId("org-seat-person") as HTMLInputElement).value).toBe("Sam");
     fireEvent.change(within(dialog).getByTestId("org-seat-person"), {
@@ -1298,6 +1311,344 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
       "-IfMatch",
       TEST_ETAG,
     ]);
+  });
+
+  it("the owner's portrait is one radio group of small portraits, Default first and chosen, each named", () => {
+    draw();
+    const dialog = open("owner", "Change Owner, Sam");
+    const group = within(dialog).getByRole("radiogroup", { name: "Portrait" });
+    const radios = within(group).getAllByRole("radio") as HTMLInputElement[];
+    expect(radios.map((r) => r.value)).toEqual(["", ...portraitIds()]);
+    // Each radio is named for its portrait, and draws it; no tile carries a caption.
+    // (A taken one's name goes on to say who holds it: the next test.)
+    expect(radios.map((r) => r.getAttribute("aria-label")!.replace(/\. Taken: .*$/, ""))).toEqual(
+      portraitChoices("owner").map((c) => c.label),
+    );
+    for (const t of within(group).getAllByTestId(/^org-portrait-/)) expect(t.textContent).toBe("");
+    for (const c of portraitChoices("owner")) {
+      expect(
+        within(group).getByRole("radio", { name: new RegExp(`^${c.label}(\\. |$)`) }),
+      ).toBeTruthy();
+      expect(
+        within(dialog)
+          .getByTestId(`org-portrait-${c.value || "default"}`)
+          .querySelector(`svg[data-refined="${c.face}"]`),
+      ).toBeTruthy();
+    }
+    expect(radio(dialog, "Default").checked).toBe(true);
+    // One group: every radio shares its name, so the arrow keys move within it.
+    expect(new Set(radios.map((r) => r.name)).size).toBe(1);
+    // Nothing chosen differently is nothing to save.
+    fireEvent.click(within(dialog).getByTestId("org-seat-save"));
+    expect(runStaff).not.toHaveBeenCalled();
+  });
+
+  it("the picker is offered exactly where the one rule names the seat (consts.json org.portraitSeats)", () => {
+    draw();
+    for (const [id, name] of [
+      ["owner", "Change Owner, Sam"],
+      ["vp-engineering", `Change VP of engineering, ${modelNameOf("fable")}`],
+      ["vp-product", `Change VP of product, ${modelNameOf("fable")}`],
+      ["pm", `Change PM, ${modelNameOf("opus")}`],
+    ]) {
+      const position = response.data!.tree.positions.find((p) => p.id === id)!;
+      const dialog = open(id, name);
+      expect([id, Boolean(within(dialog).queryByTestId("org-seat-portrait"))]).toEqual([
+        id,
+        takesPortrait(position),
+      ]);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    }
+  });
+
+  it("a tile's name is its tooltip, on hover and on focus, and its radio's name", async () => {
+    draw();
+    const dialog = open("owner", "Change Owner, Sam");
+    const tile = within(dialog).getByTestId("org-portrait-minimalist");
+    fireEvent.pointerEnter(tile);
+    fireEvent.mouseEnter(tile);
+    expect(await screen.findByText("Minimalist", {}, { timeout: 3000 })).toBeTruthy();
+    fireEvent.pointerLeave(tile);
+    fireEvent.mouseLeave(tile);
+    const qa = within(dialog).getByTestId("org-portrait-qa");
+    fireEvent.focus(qa.querySelector("input")!);
+    expect(await screen.findByText("QA alchemist", {}, { timeout: 3000 })).toBeTruthy();
+  });
+
+  it("a portrait another executive reserves is offered as taken: reachable, not choosable, named so once", async () => {
+    draw();
+    const dialog = open("owner", "Change Owner, Sam");
+    const chart = response.data!.tree.positions;
+    const reserved = chart.flatMap((p) =>
+      p.reportsTo === null
+        ? []
+        : p.seats.filter((s) => s.reserves).map((s) => [s.reserves!, p.title] as const),
+    );
+    // Both VPs are in the table's tree, each reserving its executive face.
+    expect(reserved.map(([face]) => face).sort()).toEqual(
+      [ORG.executivePortraits.vpEngineering, ORG.executivePortraits.vpProduct].sort(),
+    );
+    const names = Object.fromEntries(portraitChoices("owner").map((c) => [c.value, c.label]));
+    for (const [face, title] of reserved) {
+      const tile = within(dialog).getByTestId(`org-portrait-${face}`);
+      const input = tile.querySelector("input") as HTMLInputElement;
+      // Focusable, so the arrow keys and its tooltip reach it; aria-disabled, so it is not chosen.
+      expect(input.disabled).toBe(false);
+      expect(input.getAttribute("aria-disabled")).toBe("true");
+      expect(tile.getAttribute("data-taken")).toBe("true");
+      // The lock over a corner, not colour alone.
+      expect(tile.querySelector("[data-portrait-lock]")).toBeTruthy();
+      // Its name says it is taken, once: the name, then who holds it; no description beside it.
+      const tip = portraitTip(names[face], title);
+      expect(tip).toBe(`${names[face]}. ${takenWords(title)}`);
+      expect(within(dialog).getByRole("radio", { name: tip })).toBe(input);
+      expect(input.getAttribute("aria-describedby")).toBeNull();
+      // Choosing it does nothing.
+      fireEvent.click(input);
+      expect(radio(dialog, "Default").checked).toBe(true);
+      expect(input.checked).toBe(false);
+      // And the tooltip says the same.
+      fireEvent.pointerEnter(tile);
+      fireEvent.mouseEnter(tile);
+      expect(await screen.findByText(tip, {}, { timeout: 3000 })).toBeTruthy();
+      fireEvent.pointerLeave(tile);
+      fireEvent.mouseLeave(tile);
+    }
+    const takenCount = within(dialog)
+      .getAllByTestId(/^org-portrait-/)
+      .filter((t) => t.hasAttribute("data-taken")).length;
+    expect(takenCount).toBe(reserved.length);
+  });
+
+  describe("the shared table's unique rows: the served reserves, as the page draws and offers them", () => {
+    const TABLE = JSON.parse(
+      fs.readFileSync(
+        path.resolve(__dirname, "../../../../Tests/fixtures/org/portraits.json"),
+        "utf8",
+      ),
+    ) as {
+      tree: {
+        positions: Array<{
+          id: string;
+          title?: string;
+          prompt?: string;
+          reportsTo?: string;
+          seats?: Array<Record<string, string>>;
+        }>;
+      };
+      unique: Array<{
+        kind: string;
+        value: string;
+        outcome: string;
+        holder?: string;
+        present?: string;
+        stored?: Record<string, string>;
+        vacant?: string[];
+        drop?: string[];
+        role?: Record<string, string>;
+        reserves: Record<string, string>;
+      }>;
+    };
+    /** The tree a row describes, as GET /api/ritual/org serves it: the row's reserves are
+     *  the served fact both readers are held to; everything else is the table's tree. */
+    const served = (row: (typeof TABLE.unique)[number]): OrgResponse => {
+      const base = orgResponse("valid");
+      const levels: Record<string, number> = {};
+      const positions = TABLE.tree.positions
+        .filter((p) => !(row.drop ?? []).includes(p.id))
+        .map((p) => {
+          levels[p.id] = p.reportsTo ? (levels[p.reportsTo] ?? 0) + 1 : 0;
+          return {
+            id: p.id,
+            title: p.title ?? p.id,
+            prompt: row.role?.[p.id] ?? p.prompt ?? null,
+            reportsTo: p.reportsTo ?? null,
+            defaultModel: null,
+            recommend: [],
+            level: levels[p.id],
+            promptTitle: null,
+            promptRef: null,
+            defaultModelName: null,
+            defaultModelFamily: null,
+            seats: (p.seats ?? []).map((s) => {
+              const address = `${p.id}.${s.id}`;
+              const vacant = (row.vacant ?? []).includes(address);
+              const model = vacant ? null : (s.model ?? null);
+              const person = vacant ? null : (s.person ?? null);
+              const stored = address === "owner.owner" ? row.present : row.stored?.[address];
+              const seat: OrgSeat = {
+                id: s.id,
+                roleTitle: null,
+                model,
+                modelName: model,
+                person,
+                session: null,
+                merges: null,
+                space: null,
+                state: model || person ? "staffed" : "vacant",
+              };
+              // The readers serve a portrait only where the seat takes one and the id is drawn.
+              if (
+                stored &&
+                takesPortrait({
+                  reportsTo: p.reportsTo ?? null,
+                  prompt: row.role?.[p.id] ?? p.prompt ?? null,
+                } as OrgPosition) &&
+                portraitIds().includes(stored)
+              )
+                seat.portrait = stored;
+              if (row.reserves[address]) seat.reserves = row.reserves[address];
+              return seat;
+            }),
+          } as OrgPosition;
+        });
+      return { ...base, tree: { ...base.tree, positions } };
+    };
+
+    for (const row of TABLE.unique) {
+      it(row.kind, () => {
+        response = { isLoading: false, data: served(row) };
+        draw();
+        const positions = response.data!.tree.positions;
+        // The face the page draws for each staffed executive seat is the served fact.
+        for (const p of positions) {
+          p.seats.forEach((s, i) => {
+            if (s.reserves && s.state === "staffed")
+              expect([p.id, seatFace(p, i)]).toEqual([p.id, s.reserves]);
+          });
+        }
+        // The picker marks exactly the faces another executive reserves, each with its seat.
+        const dialog = open("owner", "Change Owner, Sam");
+        const ownerSeat = positions[0].seats[0];
+        const want: Record<string, string> = {};
+        for (const p of positions)
+          for (const s of p.seats)
+            if (
+              s.reserves &&
+              !(p.id === "owner" && s.id === "owner") &&
+              s.reserves !== ownerSeat.portrait
+            )
+              want[s.reserves] ??= p.title;
+        const got: Record<string, string> = {};
+        for (const t of within(dialog).getAllByTestId(/^org-portrait-/))
+          if (t.hasAttribute("data-taken"))
+            got[t.getAttribute("data-testid")!.replace("org-portrait-", "")] = t
+              .querySelector("input")!
+              .getAttribute("aria-label")!
+              .replace(/^.*\. Taken: /, "");
+        expect(got).toEqual(want);
+        // What Staff answers, the picker agrees with: a refused-taken id is a taken tile naming the holder.
+        const value = row.value.trim();
+        if (row.outcome === "refused-taken") {
+          const holderTitle = positions.find((p) => p.id === row.holder!.split(".")[0])!.title;
+          expect(got[value]).toBe(holderTitle);
+        } else {
+          expect(got[value]).toBeUndefined();
+        }
+      });
+    }
+  });
+
+  it("while a save is in flight, every portrait tile is disabled and drawn so", async () => {
+    let finish: (r: CommandResponse) => void = () => {};
+    staffAnswer = () => new Promise<CommandResponse>((r) => (finish = r));
+    draw();
+    const dialog = open("owner", "Change Owner, Sam");
+    const tiles = () => within(dialog).getAllByTestId(/^org-portrait-/);
+    const free = () => tiles().filter((t) => !t.hasAttribute("data-taken"));
+    for (const t of free()) expect(t.getAttribute("data-disabled")).toBeNull();
+    fireEvent.click(radio(dialog, "QA alchemist"));
+    fireEvent.click(within(dialog).getByTestId("org-seat-save"));
+    await waitFor(() => expect(runStaff).toHaveBeenCalledTimes(1));
+    for (const r of within(dialog).getAllByRole("radio") as HTMLInputElement[])
+      expect(r.disabled).toBe(true);
+    for (const t of tiles()) expect(t.getAttribute("data-disabled")).toBe("true");
+    finish({ status: "success", output: "", error: "", duration: 1 } as CommandResponse);
+  });
+
+  it("choosing a portrait saves it through the one Staff call, with the name if it changed too", async () => {
+    draw();
+    let dialog = open("owner", "Change Owner, Sam");
+    fireEvent.click(radio(dialog, "New hire"));
+    expect(radio(dialog, "New hire").checked).toBe(true);
+    expect(radio(dialog, "Default").checked).toBe(false);
+    fireEvent.click(within(dialog).getByTestId("org-seat-save"));
+    await waitFor(() => expect(runStaff).toHaveBeenCalledTimes(1));
+    expect(lastParams()).toEqual([
+      "-Seat",
+      "owner.owner",
+      "-Tree",
+      TREE(),
+      "-Portrait",
+      "new-hire",
+      "-IfMatch",
+      TEST_ETAG,
+    ]);
+    await waitFor(() => expect(screen.queryByTestId("org-seat-dialog")).toBeNull());
+    runStaff.mockClear();
+    dialog = open("owner", "Change Owner, Sam");
+    fireEvent.change(within(dialog).getByTestId("org-seat-person"), { target: { value: "Kim" } });
+    fireEvent.click(radio(dialog, "Minimalist"));
+    fireEvent.click(within(dialog).getByTestId("org-seat-save"));
+    await waitFor(() => expect(runStaff).toHaveBeenCalledTimes(1));
+    expect(lastParams()).toEqual([
+      "-Seat",
+      "owner.owner",
+      "-Tree",
+      TREE(),
+      "-Person",
+      "Kim",
+      "-Portrait",
+      "minimalist",
+      "-IfMatch",
+      TEST_ETAG,
+    ]);
+  });
+
+  it("a chosen portrait draws on the owner's card, starts the dialog on it, and Default sends it away", async () => {
+    const data = orgResponse("valid");
+    data.tree.positions[0].seats[0].portrait = "qa";
+    response = { isLoading: false, data };
+    draw();
+    const owner = office("owner");
+    expect(owner.querySelector('svg[data-refined="qa"]')).toBeTruthy();
+    expect(owner.querySelector('svg[data-refined="owner"]')).toBeNull();
+    // The name and the title are the seat's and the position's, as ever.
+    expect(sign(owner)).toBe("Owner");
+    expect(plates(owner)).toEqual(["Sam"]);
+    const dialog = open("owner", "Change Owner, Sam");
+    expect(radio(dialog, "QA alchemist").checked).toBe(true);
+    fireEvent.click(radio(dialog, "Default"));
+    fireEvent.click(within(dialog).getByTestId("org-seat-save"));
+    await waitFor(() => expect(runStaff).toHaveBeenCalledTimes(1));
+    expect(lastParams()).toEqual([
+      "-Seat",
+      "owner.owner",
+      "-Tree",
+      TREE(),
+      "-Portrait",
+      "",
+      "-IfMatch",
+      TEST_ETAG,
+    ]);
+  });
+
+  it("a portrait save that finds the org changed offers the reload, as every save does", async () => {
+    staffAnswer = () =>
+      Promise.resolve({
+        status: "error",
+        output: "",
+        error: `org.json ${ORG.changedSince}; reload and try again.`,
+        duration: 1,
+      } as CommandResponse);
+    draw();
+    const dialog = open("owner", "Change Owner, Sam");
+    fireEvent.click(radio(dialog, "QA alchemist"));
+    fireEvent.click(within(dialog).getByTestId("org-seat-save"));
+    await waitFor(() => expect(within(dialog).getByTestId("org-seat-conflict")).toBeTruthy());
+    expect(within(dialog).getByTestId("org-seat-conflict").textContent).toContain(
+      CHANGED_SINCE_TEXT,
+    );
   });
 
   it("a team lead's Space is a choice of /env's Spaces, None first, and the seat's own kept", () => {

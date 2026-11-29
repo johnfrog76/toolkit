@@ -305,6 +305,160 @@ class TheStateTable(unittest.TestCase):
         self.assertEqual(got.trees[0]["activatedAt"], "2026-11-26")
 
 
+class ASeatsPortrait(OrgBase):
+    """A seat's portrait (docs/hub/org.md, "A seat's portrait"): one list,
+    consts.json org.portraits, one rule, org.portraitSeats, and one table,
+    Tests/fixtures/org/portraits.json -- the rows tkTestToolkit -OrgChart asserts
+    Staff -Portrait and the CLI's reader against."""
+
+    TABLE = json.loads((FIXTURES / "portraits.json").read_text(encoding="utf-8"))
+
+    def with_portrait(self, address, value):
+        tree = json.loads(json.dumps(self.TABLE["tree"]))
+        for position in tree["positions"]:
+            for seat in position["seats"]:
+                if f"{position['id']}.{seat['id']}" == address:
+                    seat["portrait"] = value
+        return {"trees": [tree]}
+
+    def test_the_ids_and_the_rule_are_the_consts(self):
+        org_consts = C.consts()["org"]
+        self.assertEqual(org.portraits(), tuple(org_consts["portraits"]) + tuple(org_consts["portraitCandidates"]))
+        self.assertEqual(C.org_portrait_seats(), tuple(C.consts()["org"]["portraitSeats"]))
+        self.assertNotIn("owner", org.portraits())
+
+    def test_every_id_row(self):
+        rows = self.TABLE["ids"]
+        candidates = C.org_portrait_candidates()
+        for row in rows:
+            # A candidate row is a portrait exactly while org.portraitCandidates lists it.
+            row = {**row, "valid": row["value"].strip() in candidates if row.get("candidate") else row["valid"]}
+            with self.subTest(value=row["value"]):
+                self.assertEqual(org.is_portrait(row["value"]), row["valid"])
+                got = org.read_org_chart(json.dumps(self.with_portrait("owner.owner", row["value"])), lambda _n: True)
+                self.assertEqual(got.status, "ok", got.message)
+                seat = got.chart["tree"]["positions"][0]["seats"][0]
+                if row["valid"]:
+                    self.assertEqual(seat.get("portrait"), row["value"].strip())
+                    self.assertEqual(got.warnings, [])
+                else:
+                    self.assertNotIn("portrait", seat)
+                    self.assertEqual(len(got.warnings), 1, got.warnings)
+        for pid in org.portraits():
+            self.assertTrue(any(r["value"] == pid and (r.get("valid") or r.get("candidate")) for r in rows), pid)
+
+    def test_every_rule_row(self):
+        for row in self.TABLE["rules"]:
+            with self.subTest(rule=row["rule"], prompt=row["prompt"], root=row["isRoot"]):
+                self.assertEqual(org.takes_portrait(row["isRoot"], row["prompt"], tuple(row["rule"])), row["takes"])
+
+    def test_a_stray_portrait_is_said_with_how_to_remove_it(self):
+        for row in self.TABLE["seats"]:
+            if "present" not in row or row["takes"]:
+                continue
+            with self.subTest(seat=row["seat"]):
+                got = org.read_org_chart(json.dumps(self.with_portrait(row["seat"], row["present"])), lambda _n: True)
+                self.assertEqual(len(got.warnings), 1, got.warnings)
+                self.assertTrue(
+                    got.warnings[0].endswith(f"Staff -Seat {row['seat']} -Tree portraits -Portrait '' removes it."),
+                    got.warnings[0],
+                )
+
+    def test_every_seat_row(self):
+        positions = {p["id"]: p for p in self.TABLE["tree"]["positions"]}
+        for row in self.TABLE["seats"]:
+            with self.subTest(seat=row["seat"], value=row["value"]):
+                position = positions[row["seat"].split(".")[0]]
+                is_root = not position.get("reportsTo")
+                self.assertEqual(org.takes_portrait(is_root, position.get("prompt", "")), row["takes"])
+                if row["outcome"] == "refused-pool" or not row["value"]:
+                    continue
+                got = org.read_org_chart(json.dumps(self.with_portrait(row["seat"], row["value"])), lambda _n: True)
+                self.assertEqual(got.status, "ok", got.message)
+                served = {
+                    f"{p['id']}.{s['id']}": s["portrait"]
+                    for p in got.chart["tree"]["positions"]
+                    for s in p["seats"]
+                    if "portrait" in s
+                }
+                if row["outcome"] == "written":
+                    self.assertEqual(served, {row["seat"]: row["value"]})
+                    self.assertEqual(got.warnings, [])
+                else:
+                    self.assertEqual(served, {})
+                    self.assertEqual(len(got.warnings), 1, got.warnings)
+
+    def unique_tree(self, row):
+        """The table's tree, changed as a unique row says: the owner's stored
+        portrait, seats emptied of model and person, positions taken out."""
+        tree = json.loads(json.dumps(self.TABLE["tree"]))
+        tree["positions"] = [p for p in tree["positions"] if p["id"] not in row.get("drop", [])]
+        for position in tree["positions"]:
+            if position["id"] in row.get("role", {}):
+                position["prompt"] = row["role"][position["id"]]
+            for seat in position["seats"]:
+                address = f"{position['id']}.{seat['id']}"
+                if address in row.get("vacant", []):
+                    seat.pop("model", None)
+                    seat.pop("person", None)
+                if address == "owner.owner" and "present" in row:
+                    seat["portrait"] = row["present"]
+                if address in row.get("stored", {}):
+                    seat["portrait"] = row["stored"][address]
+        return {"trees": [tree]}
+
+    def test_every_unique_row(self):
+        for row in self.TABLE["unique"]:
+            with self.subTest(kind=row["kind"]):
+                got = org.read_org_chart(json.dumps(self.unique_tree(row)), lambda _n: True)
+                self.assertEqual(got.status, "ok", got.message)
+                reserves = {
+                    f"{p['id']}.{s['id']}": s["reserves"]
+                    for p in got.chart["tree"]["positions"]
+                    for s in p["seats"]
+                    if "reserves" in s
+                }
+                self.assertEqual(reserves, row["reserves"])
+                want = row["value"].strip()
+                holder = (
+                    org.portrait_holder(got.chart, want, "owner.owner", row.get("present", ""))
+                    if org.is_portrait(want)
+                    else ""
+                )
+                self.assertEqual(holder, row.get("holder", ""))
+                self.assertEqual(bool(holder), row["outcome"] == "refused-taken")
+
+    def test_the_executive_face_is_the_consts(self):
+        faces = C.consts()["org"]["executivePortraits"]
+        self.assertEqual(org.executive_face(True, ""), faces["root"])
+        for entry, face in faces.items():
+            if entry != org.PORTRAIT_ROOT:
+                self.assertEqual(org.executive_face(False, C.consts()["org"]["roles"][entry]), face)
+        self.assertEqual(org.executive_face(False, "pm.prompt.md"), "")
+
+    def test_no_key_is_no_portrait_and_no_word(self):
+        got = org.read_org_chart(json.dumps({"trees": [self.TABLE["tree"]]}), lambda _n: True)
+        for position in got.chart["tree"]["positions"]:
+            for seat in position["seats"]:
+                self.assertNotIn("portrait", seat)
+        self.assertEqual(got.warnings, [])
+
+    def test_the_route_carries_it_on_the_seat(self):
+        doc = {
+            "trees": [
+                {
+                    "id": "t",
+                    "positions": [{"id": "owner", "seats": [{"id": "owner", "person": "Sam", "portrait": "qa"}]}],
+                }
+            ]
+        }
+        self.put(doc)
+        body = self.client.get(ROUTE).json()
+        seat = body["tree"]["positions"][0]["seats"][0]
+        self.assertEqual((seat["portrait"], seat["person"]), ("qa", "Sam"))
+        self.assertEqual(body["tree"]["positions"][0]["title"], "owner")
+
+
 class TheReaderAlone(unittest.TestCase):
     """The pure layer: text and a prompt test in, a result out -- and it never raises."""
 

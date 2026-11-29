@@ -377,6 +377,16 @@ numbers from two repositories can collide.
 
 **Issue:** [#347](https://github.com/johnfrog76/toolkit/issues/347)
 
+### A VP's position with no role file is not an executive
+
+**What you see:** In a hand-written `org.json`, a VP's position that names no role file is not treated as an
+executive, whatever its id. On the org chart it draws its level's face and reserves none, so the owner's
+portrait picker does not offer that face as taken and `Staff -Portrait` does not refuse it.
+
+**Where you meet it:** [Team Agile](modules/solitaire-agile.md#known-gaps), "Known gaps"
+
+**Issue:** [#626](https://github.com/johnfrog76/toolkit/issues/626)
+
 ## True by design
 
 Some things are true by design rather than by omission, and are not on that list. The deck narration

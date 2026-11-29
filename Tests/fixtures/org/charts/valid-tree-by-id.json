@@ -26,7 +26,8 @@
             "session": null,
             "merges": null,
             "space": null,
-            "state": "staffed"
+            "state": "staffed",
+            "reserves": "owner"
           }
         ]
       },
