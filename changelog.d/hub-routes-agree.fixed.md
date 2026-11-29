@@ -1,0 +1,1 @@
+- The design note route and the PR comments route agree: a link in the hub that leads out of the hub is not served, and the Studio's design list does not list it.

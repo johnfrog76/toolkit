@@ -530,13 +530,16 @@ class TheSeedDrawer(HubCase):
         old = self.client.get("/api/studio/design/design/archive/old.md").json()
         self.assertEqual(old["file_path"], str((self.hub / "design" / "archive" / "old.md").resolve()))
 
-    def test_a_note_that_leads_out_of_the_hub_names_no_path(self):
+    def test_a_note_that_leads_out_of_the_hub_is_not_served(self):
         outside = Path(self._tmp.name) / "outside.md"
         outside.write_text("# Outside\n", encoding="utf-8")
         (self.hub / "design" / "linked.md").symlink_to(outside)
         res = self.client.get("/api/studio/design/linked.md")
-        # Only the field's rule: whatever the route answers, it names no path outside the hub.
-        self.assertEqual(res.json().get("file_path", ""), "")
+        # Not served: the answer is a name that is not there, as the PR comments
+        # route gives (Tests/test_hub_routes_agree.py holds the two together).
+        self.assertEqual(res.status_code, 404)
+        self.assertEqual(res.json(), {"detail": "No linked.md in the hub's design/."})
+        self.assertNotIn("linked.md", [n["name"] for n in self.client.get("/api/studio/design").json()["items"]])
         self.assertNotIn(str(outside), res.text)
         self.assertNotIn(str(outside.resolve()), res.text)
         self.assertEqual(self.client.get("/api/studio/design/design/%2E%2E/hub.json").status_code, 404)
