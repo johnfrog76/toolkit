@@ -29,7 +29,8 @@ one from its dropdown:
   builders, who takes the cards, briefs a builder for each and checks the work -- and a test runner who
   proves each change before it merges.
 - **Corporate Headquarters (Large).** The full org, with seats for the process: a PM who plans the work
-  and keeps the record, a team for each project under the PM, each lead with their own builders, a merge
+  and keeps the record true, and a team for each project, the PM and every lead reporting to the VP of
+  engineering, each lead with their own builders and sending its readies straight to the seat that merges; a merge
   stand-in, a weekly butler that keeps the design notes tidy, and an intern that fetches the milestones and
   drafts proposals.
 
@@ -37,8 +38,9 @@ one from its dropdown:
 together: a few seats, a few choices, each with a sensible default. Each org's description on the Org tab
 says how its work flows and who owns what.
 
-In every starting org the VP of product holds the merge. The roles let a team place the merge on any seat,
-and each org's description says where it sits.
+In every starting org the VP of product holds the merge (`tkStaff -Preset` gives its seat `merges`), and
+records each merge as it makes it. The VP of engineering never merges. The merge is a duty rather than a role,
+so a team may place it on another seat, and each org's description says where it sits.
 
 ## Saving an org, and the one in use
 
@@ -139,9 +141,13 @@ tkOrgChart                                # who sits where, ending staffed: <n> 
 
 Each position names a **role**, a job description from the toolkit's [`agentic/org/`](../agentic/org/README.md):
 the PM, the team lead, the VPs of engineering and product, the intern and the butler. A session that
-holds a seat reads its role to know what the job is, and the Space's how-we-work note to know how this team
-does it. The roles name each other by relationship ("the seat that merges", "the seat you report to"),
-and the org says which seat that is. The Org tab's office for each role opens it in the Studio's reading
+holds a seat is told only its session's name and starts from one prompt, `agentic/org/seat.prompt.md`: it runs
+`tkOrgChart -AsJson`, finds the seat whose `session` is its name, reads the role its position names, and notes
+the seat it reports to, the seats that report to it and the seat that `merges`, each with its session, which is
+how it reaches them. Then it reads the Space's `AGENTS.md` and how-we-work note to know how this team does the
+job. Whichever seat has `merges` also reads the merge duty, `agentic/org/the-merge.md`. The roles name the seat
+that merges, and the seats beside the team lead, the intern and the butler, by relationship ("the seat that
+merges", "the seat you report to"), and the org says which seat that is. The Org tab's office for each role opens it in the Studio's reading
 room.
 
 ## Editing it by hand
