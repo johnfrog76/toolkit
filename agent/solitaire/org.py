@@ -42,7 +42,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from ..core import log_writer, models
-from ..core.config import API_PREFIX, ORG_PRESETS_DIR, hub_configured, hub_folder, hub_root
+from ..core.config import API_PREFIX, ORG_PRESETS_DIR, file_in_folder, hub_configured, hub_folder, hub_root
 from ..core.consts import org_file, org_roles_folder, rituals_org_presets_route, rituals_org_route
 from ..studio import prompts
 from .standup import api
@@ -508,8 +508,8 @@ def prompt_dirs() -> list[Path]:
 def find_prompt(file_name: str) -> Path | None:
     """The first folder's copy of a prompt file NAME, or None."""
     for folder in prompt_dirs():
-        path = folder / file_name
-        if path.is_file():
+        path = file_in_folder(folder, file_name, prompts.prompt_root(folder))
+        if path is not None:
             return path
     return None
 
@@ -522,9 +522,11 @@ def find_org_chart(tree_id: str = "") -> OrgResult:
     if not hub_configured():
         return OrgResult("missing", KIND_NO_HUB, f"No hub is configured, so there is no {org_file()} to read.")
     root = hub_root()
-    path = root / org_file()
-    if not root.is_dir() or not path.is_file():
-        return OrgResult("missing", KIND_MISSING, f"There is no {org_file()} in the hub.", path=str(path))
+    # Taken from the hub root's own listing, so a link that leads out of the
+    # hub answers as a file that is not there.
+    path = file_in_folder(root, org_file(), root)
+    if path is None:
+        return OrgResult("missing", KIND_MISSING, f"There is no {org_file()} in the hub.", path=str(root / org_file()))
     try:
         raw = path.read_bytes()
     except OSError as e:
@@ -561,8 +563,8 @@ def prompt_fields(file_name: str) -> tuple[str | None, str | None]:
     text = ""
     found: Path | None = None
     for folder in folders:
-        path = folder / file_name
-        if path.is_file():
+        path = file_in_folder(folder, file_name, prompts.prompt_root(folder))
+        if path is not None:
             try:
                 text = path.read_text(encoding="utf-8-sig")
             except OSError:

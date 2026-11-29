@@ -24,6 +24,7 @@ after ``config.default.json`` and before ``config.local.json`` -- see
 private org therefore never has to be written into the committed file.
 """
 
+import fnmatch
 import json
 import os
 import shutil
@@ -988,6 +989,46 @@ def file_in_folder(folder: Path, name: str, root: Path | None = None) -> Path | 
     except (OSError, ValueError):
         return None
     return None
+
+
+def hub_files(folder: Path | str, root: Path | str, pattern: str = "*", *, recursive: bool = False) -> list[Path]:
+    """The files of ``folder``'s own listing that ``is_hub_file`` takes against
+    ``root``, whose names match ``pattern`` (``fnmatch``, letter case as the
+    name is written), sorted by name.
+
+    The one way a route lists a folder before it reads what is there, so a list
+    never offers a file the open would refuse. ``root`` is the hub's
+    (``hub_root()``) for a folder in the hub, and the root a folder belongs to
+    otherwise -- a clone's, the package's, the machine's own prompt folder. It
+    is resolved once per call. ``recursive`` walks the folders below too,
+    entering a folder only when its real path is inside ``root``, each real
+    folder once. A folder that is missing or cannot be read has no files, and
+    nothing is raised.
+    """
+    real = real_root(root)
+    out: list[Path] = []
+
+    def scan(where: str) -> list[os.DirEntry]:
+        try:
+            with os.scandir(where) as entries:
+                return list(entries)
+        except (OSError, ValueError, TypeError):
+            return []
+
+    pending = [os.fspath(folder)]
+    seen: set[str] = set()
+    while pending:
+        where = pending.pop()
+        here = os.path.realpath(where)
+        if here in seen or not (here == real or _inside_root(here, real)):
+            continue
+        seen.add(here)
+        for entry in scan(where):
+            if recursive and entry.is_dir():
+                pending.append(entry.path)
+            elif fnmatch.fnmatchcase(entry.name, pattern) and is_hub_file(entry.path, real, resolved=True):
+                out.append(Path(entry.path))
+    return sorted(out, key=lambda p: os.fspath(p))
 
 
 def agentic_extension_path() -> Path | None:

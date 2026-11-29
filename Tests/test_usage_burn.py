@@ -202,7 +202,11 @@ class TheRoute(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             usage_dir = Path(tmp)
             readings = usage_dir / usage_readings_folder()
-            with mock.patch("agent.core.usage.hub_folder", return_value=usage_dir):
+            with (
+                mock.patch("agent.core.usage.hub_folder", return_value=usage_dir),
+                # The scratch folder is the hub: every hub route reads a file the same way.
+                mock.patch("agent.core.usage.hub_root", return_value=usage_dir),
+            ):
                 self.client.get(self.path)
                 self.client.get(self.path)
                 self.assertEqual(len(self.calls), 1, "nothing changed: the disk's")

@@ -55,7 +55,17 @@ from pydantic import BaseModel
 
 from ..core import log_writer
 from ..core.checkout import SpaceCheckout, space_checkout
-from ..core.config import card_types, load_config, org_folder, resolve_dirs, tracker, tracker_owner
+from ..core.config import (
+    card_types,
+    file_in_folder,
+    hub_files,
+    hub_root,
+    load_config,
+    org_folder,
+    resolve_dirs,
+    tracker,
+    tracker_owner,
+)
 from ..core.consts import (
     design_id_key,
     design_outcomes,
@@ -756,8 +766,9 @@ def read_tree(repo: str, root: Path) -> tuple[list[DesignDoc], dict[str, str], S
             continue  # no such folder: an empty list, not an error
         if where == LIVE:
             setattr(structure, folder, True)
-        for f in sorted(d.iterdir(), key=lambda p: p.name):
-            if not f.is_file() or not _is_design_file(f.name) or not _inside(root, f):
+        # The clone's own listing, held to the clone the way a hub folder is held to the hub.
+        for f in hub_files(d, root):
+            if not _is_design_file(f.name):
                 continue
             try:
                 text = f.read_text(encoding="utf-8-sig", errors="replace")
@@ -814,10 +825,10 @@ def read_design_doc_local(repo: str, root: Path, path: str) -> DesignDocDetail:
     """One document, read from the clone's working tree. ``path`` has already
     passed ``folder_of``; it is resolved under the clone, and a link that leads
     out of it is not followed."""
-    f = root / path
-    if not _inside(root, f) or not f.is_file():
-        raise HTTPException(status_code=404, detail=f"No {path} in the clone at {root}.")
     folder, _, name = path.rpartition("/")
+    f = file_in_folder(root / folder, name, root)
+    if f is None:
+        raise HTTPException(status_code=404, detail=f"No {path} in the clone at {root}.")
     try:
         text = f.read_text(encoding="utf-8-sig", errors="replace")
     except OSError as e:
@@ -875,9 +886,7 @@ def bound_cards(folders: list[tuple[str, Path]]) -> dict[str, list[BoundCard]]:
             if not where.is_dir() or where in seen:
                 continue
             seen.add(where)
-            for f in sorted(where.iterdir(), key=lambda p: p.name):
-                if not f.is_file() or not f.name.endswith(".md"):
-                    continue
+            for f in hub_files(where, hub_root(), "*.md"):
                 try:
                     text = f.read_text(encoding="utf-8-sig", errors="replace")
                 except OSError:

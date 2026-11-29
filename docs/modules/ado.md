@@ -190,6 +190,8 @@ switch.
 
 ## The routes
 
+**Every hub route reads a file the same way.** The card routes (`/status`, `/status/{filename}`, `/backlog`, `/pr-comments`), the engagement cards' counts and the stress files take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way").
+
 | Route | Tier | Reads |
 | --- | --- | --- |
 | `GET /api/prs` | 1 | ADO via `az`, filtered by the resolved identity |

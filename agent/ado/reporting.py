@@ -33,7 +33,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from ..core import log_writer
-from ..core.config import BILLING_SCRIPT, hub_folder, hub_root, load_config
+from ..core.config import BILLING_SCRIPT, hub_files, hub_folder, hub_root, load_config
 from ..core.consts import (
     billing_text,
     folder_archive,
@@ -282,7 +282,7 @@ def _count_archive_items(org_config: dict) -> int:
         archive_dir = hub_root() / folder_archive()
     if not archive_dir.exists():
         return 0
-    return sum(1 for f in archive_dir.iterdir() if f.is_file() and f.name.endswith(".prompt.md"))
+    return len(hub_files(archive_dir, hub_root(), "*.prompt.md"))
 
 
 # ---------------------------------------------------------------------------
@@ -362,7 +362,7 @@ def _scan_reviews(slug: str | None = None, archived: bool = False) -> list[tuple
         return []
     archive_dir = _reviews_base(True)
     results = []
-    for review_md in sorted(base.rglob(review_file_name()), reverse=True):
+    for review_md in sorted(hub_files(base, hub_root(), review_file_name(), recursive=True), reverse=True):
         if not archived and review_md.is_relative_to(archive_dir):
             continue
         folder_name = review_md.parent.name
@@ -553,9 +553,7 @@ def _build_work_breakdown(archive_dir: Path) -> WorkBreakdownResponse:
     sprint_map: dict[str, dict[str, int]] = {}
 
     if archive_dir.exists():
-        for f in archive_dir.iterdir():
-            if not (f.is_file() and f.name.endswith(".prompt.md")):
-                continue
+        for f in hub_files(archive_dir, hub_root(), "*.prompt.md"):
             try:
                 text = f.read_text(encoding="utf-8-sig", errors="replace")
             except OSError:  # an unreadable card is not counted
@@ -613,9 +611,7 @@ def _closed_dates(org_config: dict) -> list[str]:
     if not archive_dir.exists():
         return []
     dates: set[str] = set()
-    for f in sorted(archive_dir.iterdir()):
-        if not f.is_file() or not f.name.endswith(".md"):
-            continue
+    for f in hub_files(archive_dir, hub_root(), "*.md"):
         try:
             text = f.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
@@ -690,9 +686,7 @@ def _build_skills(archive_dir: Path, reviews_slug: str) -> dict:
         "billing": "Domains",
     }
     if archive_dir.exists():
-        for f in archive_dir.iterdir():
-            if not (f.is_file() and f.name.endswith(".prompt.md")):
-                continue
+        for f in hub_files(archive_dir, hub_root(), "*.prompt.md"):
             try:
                 for line in f.read_text(encoding="utf-8-sig", errors="replace").splitlines()[:20]:
                     m = re.match(r"^area:\s*(.+)", line, re.IGNORECASE)
@@ -749,7 +743,7 @@ def _count_pr_comments(org_config: dict) -> int:
     pr_dir = (hub_root() / folder / "pr-comments") if folder else (hub_root() / "pr-comments")
     if not pr_dir.exists():
         return 0
-    return sum(1 for f in pr_dir.iterdir() if f.is_file() and f.name.startswith("reviewed-"))
+    return len(hub_files(pr_dir, hub_root(), "reviewed-*"))
 
 
 def _read_billing_data(org_config: dict) -> tuple[str | None, str | None, int]:
