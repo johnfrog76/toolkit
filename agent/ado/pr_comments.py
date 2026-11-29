@@ -27,7 +27,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..core import log_writer, model
-from ..core.config import AGENTIC_DIR, PROMPT_SUFFIX, file_in_folder, hub_root, is_hub_file, resolve_dirs
+from ..core.config import AGENTIC_DIR, PROMPT_SUFFIX, file_in_folder, hub_root, is_hub_file, real_root, resolve_dirs
 from ..core.consts import token_pr_review_heading
 from .design import _inside
 
@@ -292,9 +292,9 @@ async def list_pr_comments():
         return PRCommentsListResponse(count=0, items=[])
 
     items: list[PRCommentSummary] = []
-    root = hub_root()
+    root = real_root(hub_root())
     for f in sorted(current_dir.iterdir()):
-        if not f.name.endswith(".prompt.md") or not is_hub_file(f, root):
+        if not f.name.endswith(".prompt.md") or not is_hub_file(f, root, resolved=True):
             continue
         content = f.read_text(encoding="utf-8-sig", errors="replace")
         if token_pr_review_heading() not in content:

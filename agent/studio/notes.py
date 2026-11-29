@@ -52,7 +52,16 @@ from ..ado.design import (
     space_card_folders,
 )
 from ..core import log_writer
-from ..core.config import hub_folder, hub_root, load_config, tracker, tracker_repos
+from ..core.config import (
+    file_in_folder,
+    hub_folder,
+    hub_root,
+    is_hub_file,
+    load_config,
+    real_root,
+    tracker,
+    tracker_repos,
+)
 from ..core.consts import folder_archive, re_studio_note_name
 
 # The Studio is core, from day one (D-S13):
@@ -157,7 +166,9 @@ def hub_design_folders() -> list[tuple[Path, str, str, str]]:
 def resolve_hub_doc(path: str) -> tuple[Path, str, str, str] | None:
     """A hub-relative path -- a bare name (the live note, as the route always
     took), or ``<folder>/<name>`` in one of the four -- to (file, label, kind,
-    where), or None when it is not one the drawer could have listed."""
+    where), or None when it is not one the drawer could have listed. Nothing
+    on disk is asked: the route takes the file from the folder's own listing
+    (``file_in_folder``)."""
     rule = re_studio_note_name()
     folders = hub_design_folders()
     if "/" not in path:
@@ -178,8 +189,13 @@ def resolve_hub_doc(path: str) -> tuple[Path, str, str, str] | None:
 def _hub_docs(spaces: list[dict]) -> tuple[list[DesignDoc], list[DesignNote], Structure, dict[str, str]]:
     """The hub's four folders read once: the docs, the live notes (the + and
     Promote's), which roots exist, and each file's text by its hub path (for
-    search inside, which runs over the text on disk)."""
+    search inside, which runs over the text on disk).
+
+    An entry is read only when ``is_hub_file`` takes it -- a regular file, or
+    a link that resolves to a file inside the hub -- the same rule the note
+    route opens by, as the PR comments list and detail share theirs."""
     rule = re_studio_note_name()
+    root = real_root(hub_root())
     docs: list[DesignDoc] = []
     live_notes: list[DesignNote] = []
     texts: dict[str, str] = {}
@@ -190,7 +206,9 @@ def _hub_docs(spaces: list[dict]) -> tuple[list[DesignDoc], list[DesignNote], St
         if where == LIVE:
             setattr(structure, "design" if kind == NOTE else "spec", True)
         for path in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
-            if not path.is_file() or not rule.match(path.name) or path.name.lower() == "readme.md":
+            if not rule.match(path.name) or path.name.lower() == "readme.md":
+                continue
+            if not is_hub_file(path, root, resolved=True):
                 continue
             text = path.read_text(encoding="utf-8-sig")
             docs.append(parse_design_doc(text, f"{label}/{path.name}", kind=kind, archived=(where == ARCHIVE)))
@@ -275,15 +293,19 @@ async def get_note(path: str):
             status_code=404,
             detail=f"No {path} -- a hub design is one .md file in design/, design/archive/, spec/ or spec/archive/.",
         )
-    file, label, kind, where = found
-    if not file.is_file():
+    candidate, label, kind, where = found
+    # Taken from the folder's own listing, as the PR comments route takes its
+    # card: a link that leads out of the hub answers as a name that is not there.
+    root = hub_root()
+    file = file_in_folder(candidate.parent, candidate.name, root)
+    if file is None:
         raise HTTPException(status_code=404, detail=f"No {path} in the hub's {label}/.")
     text = file.read_text(encoding="utf-8-sig")
     note = read_note(text, file.name, load_config().get("spaces", []) or [])
     return DesignNoteDetail(
         **note.model_dump(),
         path=f"{label}/{file.name}",
-        file_path=str(file.resolve()) if _inside(hub_root(), file) else "",
+        file_path=str(file.resolve()) if _inside(root, file) else "",
         kind=kind,
         archived=(where == ARCHIVE),
         body=text,
