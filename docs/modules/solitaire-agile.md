@@ -499,6 +499,11 @@ default branch:
   its size. A saved org other than the active one is read by `GET /api/ritual/org?tree=<id>`. With no org saved
   yet, View opens on the **Executive Suite (Small)**, the simplest; with one, on the active org. A file that does
   not read opens on **Your org**, with the sentence that says why, and still offers the presets.
+  The choice is kept in the page's address as `?view=org:<tree-id>` or `?view=preset:<id>`, so Back from a role
+  prompt, a reload and a link all open on the same view. A choice replaces the current history entry instead of
+  adding one, so Back still leaves the page in one step. An address naming a tree or a preset that does not exist,
+  or any other value, opens on the default view, with no error. `OrgPage.test.tsx`, "the view is kept in the
+  address", holds it.
 - **Active**, beside it, appears only once there is a saved org to choose. It lists the saved orgs only, never a
   preset, and has no None. Picking one runs `Staff -Activate <tree-id>` through the bridge (`POST /api/cmd/Staff`),
   with no confirmation, since one pick undoes it; the page then reads the file again and shows that org.

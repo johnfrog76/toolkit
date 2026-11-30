@@ -27,7 +27,7 @@ import {
   ZoomOutRegular,
 } from "@fluentui/react-icons";
 import type { ReactNode } from "react";
-import { useHref, useLinkClickHandler } from "react-router";
+import { useHref, useLinkClickHandler, useSearchParams } from "react-router";
 import { EmptyState } from "../../shared/EmptyState";
 import type { EmptyMessage } from "../../shared/EmptyState";
 import { PanelFrame } from "../../shared/PanelFrame";
@@ -619,6 +619,24 @@ const PREVIEW = "preset:";
 export const savedView = (id: string) => `${SAVED}${id}`;
 export const previewView = (id: string) => `${PREVIEW}${id}`;
 
+/** The address parameter that holds the View choice. */
+export const VIEW_PARAM = "view";
+
+/** The view an address names, when it names one this page can draw: a saved
+ *  tree, a preset, or "your org" while there is no org file. Anything else --
+ *  an unknown tree or preset, a stray value, no parameter -- is null, and the
+ *  page shows its default view. */
+export function knownView(
+  value: string | null,
+  known: { saved: readonly { id: string }[]; presets: readonly { id: string }[]; yours: boolean },
+): string | null {
+  if (value === null) return null;
+  if (value === YOUR_ORG) return known.yours ? value : null;
+  if (known.saved.some((t) => savedView(t.id) === value)) return value;
+  if (known.presets.some((p) => previewView(p.id) === value)) return value;
+  return null;
+}
+
 /** The one line under the heading when the org shown is not the active one
  *  (docs/modules/solitaire-agile.md, "The web UI"): the accepted copy. */
 export function notActiveLine(
@@ -774,15 +792,27 @@ export function OrgPage() {
   const small = presets.find((p) => p.size === "S") ?? presets[0];
 
   // Which org is shown: what was picked, else the active org, else -- with no
-  // org saved yet -- the Executive Suite (Small) preview, the simplest.
-  const [picked, setPicked] = useState<string | null>(null);
+  // org saved yet -- the Executive Suite (Small) preview, the simplest. The pick
+  // lives in the address (?view=org:<tree> or ?view=preset:<id>), so Back from a
+  // role prompt, a reload or a link opens on the same view. A pick REPLACES the
+  // history entry, so Back still leaves the page in one step.
+  const [params, setParams] = useSearchParams();
+  const picked = params.get(VIEW_PARAM);
+  const setPicked = (v: string) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set(VIEW_PARAM, v);
+        return next;
+      },
+      { replace: true },
+    );
   const fallback = active
     ? savedView(active.id)
     : noOrgYet(ours.error) && small
       ? previewView(small.id)
       : YOUR_ORG;
-  let view = picked ?? fallback;
-  if (view.startsWith(SAVED) && !saved.some((t) => savedView(t.id) === view)) view = fallback;
+  const view = knownView(picked, { saved, presets, yours: !oursData }) ?? fallback;
   const preset = view.startsWith(PREVIEW)
     ? presets.find((p) => previewView(p.id) === view)
     : undefined;
