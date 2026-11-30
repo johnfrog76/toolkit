@@ -11,6 +11,45 @@ until the release folds them in here.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-11-30
+
+### Added
+
+- Empty a seat in one step: `Staff -Seat <seat> -Vacate`, or **Vacate this seat** in the Org tab's Change dialog,
+  takes away the seat's model and session and keeps everything else. A position with one seat can now be named
+  by its id alone (`Staff -Seat vp-product -Model fable`), and `OrgChart` ends with a count, `staffed: 4 of 10`.
+- The owner of an org can choose their portrait on the Team Agile org chart -- the default face or another
+  picture from the cast -- from the owner's Change dialog or with `Staff -Seat owner -Portrait <id>`.
+- Home on the Azure demo Space offers the deck The Prompt Poet Works the Board once, with a banner you can
+  close; the deck stays under Decks after that. The offer shows only while that Space is still the sample.
+
+### Changed
+
+- A Studio prompt's, design note's and design document's description now sits under its title with its tags as a row of chips beneath it, every record page with front matter (cards, references and docs included) now shows the rest of it as a small table at the top of the body instead of one quiet line, and a record page shows one title instead of repeating it in the body.
+- Start any seat in your org from one prompt, `agentic/org/seat.prompt.md`, with only its session's name: it finds
+  its seat in `OrgChart -AsJson`, its role, the seats beside it and the seat that merges. The roles are shorter and
+  share one set of headings, the merge is one duty file (`agentic/org/the-merge.md`) for whichever seat has
+  `merges`, and the starting orgs and the sample hub put the PM and the team leads under the VP of engineering,
+  with readies going straight to the seat that merges.
+
+### Fixed
+
+- The docs viewer, a design note, a repository's design document and a pull request's review comments now
+  carry the shared **Copy the file path** control in their header, right after the record's kind: its
+  tooltip shows the file's full path on this machine and a click copies it -- for a repository's document
+  where the Space's checkout is on this machine, else its link. The "Copied!" moment now replaces the
+  label in place, so nothing beside the control moves.
+- The Sprint Velocity card now draws each day's bar as the team's commits (yours are part of it, not added on top), dates "Recorded as of" by the last recorded day even when it was quiet, names the team count "team commits" rather than "merges", and no longer paints a busy week in the red reserved for failures.
+- On a Space whose board has five lanes (Backlog first), the Done lane now fits whole on a laptop-width window instead of being cut off at the right edge.
+- The Org page keeps the org you were viewing: Back from a role prompt, a reload or a link opens on the same view.
+- After you sign in to Azure DevOps and press Check again, the tracker cards fill in without a reload.
+- The Prompt Poet Works the Board and Introducing ToolKit no longer draw a vertical scrollbar beside their
+  copy: the copy column had overflowed by 40px on a wide screen. Every line of copy stays where it was.
+- The connected-deck trailer no longer draws a vertical scrollbar beside its copy: the copy column had
+  overflowed by 40px on a wide screen. Every line of copy stays where it was.
+- The design note route and the PR comments route agree: a link in the hub that leads out of the hub, to a file or to a folder, is not served, and the lists do not show it. A hub that keeps one of its folders as a link to a place outside the hub keeps that folder inside the hub, or puts the whole hub where the folder is.
+- Every hub route reads a file the same way: a link in the hub that leads out of the hub is not served, whichever route is asked. A hub that keeps one of its folders as a link to a place outside the hub keeps that folder inside the hub, or puts the whole hub where the folder is.
+
 ## [1.9.0] - 2026-11-27
 
 ### Added
