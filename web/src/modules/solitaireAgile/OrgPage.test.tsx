@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import type { CommandResponse } from "../ado/api.ado";
 import type {
   OrgPosition,
@@ -14,7 +14,10 @@ import {
   ORG_PAGE_TITLE,
   OrgPage,
   UNKNOWN_TREE_DETAIL,
+  VIEW_PARAM,
+  YOUR_ORG,
   YOUR_ORG_LABEL,
+  knownView,
   presetLabel,
   presetSizeWord,
 } from "./OrgPage";
@@ -1959,5 +1962,93 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
         true,
       );
     }
+  });
+});
+
+describe("the view is kept in the address", () => {
+  beforeEach(() => {
+    presetsResponse = { isLoading: false, data: { presets: PRESETS } };
+  });
+
+  /** The address as the router holds it, and two ways to leave: Back, and away
+   *  to another page (a role prompt, say). */
+  function Probe() {
+    const location = useLocation();
+    const navigate = useNavigate();
+    return (
+      <>
+        <p data-testid="probe-path">{location.pathname}</p>
+        <p data-testid="probe-view">{new URLSearchParams(location.search).get(VIEW_PARAM) ?? ""}</p>
+        <button onClick={() => navigate(-1)}>probe back</button>
+        <button onClick={() => navigate("/elsewhere")}>probe away</button>
+      </>
+    );
+  }
+
+  function drawAt(url: string) {
+    render(
+      <MemoryRouter initialEntries={["/before", url]} initialIndex={1}>
+        <Routes>
+          <Route
+            path="/solitaire-agile/org"
+            element={
+              <>
+                <OrgPage />
+                <Probe />
+              </>
+            }
+          />
+          <Route path="*" element={<Probe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  const shown = () => screen.getByTestId("org-preset-select").textContent;
+
+  it("opens on the view the address names", () => {
+    drawAt("/solitaire-agile/org?view=preset:branch-office");
+    expect(shown()).toContain("Branch Office (M)");
+    expect(screen.getByTestId("org-heading").textContent).toBe("The Branch Office");
+  });
+
+  it("writes a pick into the address, replacing the entry so Back leaves in one step", () => {
+    drawAt("/solitaire-agile/org");
+    pick("Branch Office (M)");
+    expect(screen.getByTestId("probe-view").textContent).toBe("preset:branch-office");
+    pick("Corporate Headquarters (L)");
+    expect(screen.getByTestId("probe-view").textContent).toBe("preset:corporate-headquarters");
+    fireEvent.click(screen.getByRole("button", { name: "probe back" }));
+    expect(screen.getByTestId("probe-path").textContent).toBe("/before");
+  });
+
+  it("comes back to the view it left: away to another page, then Back", () => {
+    drawAt("/solitaire-agile/org");
+    pick("Branch Office (M)");
+    fireEvent.click(screen.getByRole("button", { name: "probe away" }));
+    expect(screen.getByTestId("probe-path").textContent).toBe("/elsewhere");
+    fireEvent.click(screen.getByRole("button", { name: "probe back" }));
+    expect(shown()).toContain("Branch Office (M)");
+  });
+
+  it.each(["preset:no-such-preset", "org:no-such-tree", "something-else", ""])(
+    "an address naming %j shows the default view, with no error",
+    (value) => {
+      drawAt(`/solitaire-agile/org?view=${encodeURIComponent(value)}`);
+      expect(shown()).toContain("Laptop and mini");
+      expect(screen.getByTestId("org-heading").textContent).toBe("Laptop and mini");
+    },
+  );
+
+  it("knows a view only when the page can draw it", () => {
+    const known = { saved: [{ id: "main" }], presets: [{ id: "branch-office" }], yours: false };
+    expect(knownView(null, known)).toBeNull();
+    expect(knownView("org:main", known)).toBe("org:main");
+    expect(knownView("preset:branch-office", known)).toBe("preset:branch-office");
+    expect(knownView("org:gone", known)).toBeNull();
+    expect(knownView("preset:gone", known)).toBeNull();
+    expect(knownView("main", known)).toBeNull();
+    expect(knownView(YOUR_ORG, known)).toBeNull();
+    expect(knownView(YOUR_ORG, { ...known, yours: true })).toBe(YOUR_ORG);
   });
 });
