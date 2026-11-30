@@ -1284,7 +1284,10 @@ stroke -- with the command to copy and **Check again**, which is the System card
 (`useRefreshEnvMutation`, `GET /api/env?refresh=1`). It draws only where `/env`'s `azSignIn.needed` is
 true (an active Azure DevOps Space, `az` installed and not signed in); the agent derives it and the web
 re-derives nothing. The command is `consts.json` `signIn.azCommand`; the app shows it and never runs it
-(`SignInStrip.test.tsx`, and the grid row in `scenarios.test.tsx`).
+(`SignInStrip.test.tsx`, and the grid row in `scenarios.test.tsx`). When Check again's answer is the first
+signed-in one after a signed-out `/env`, the refresh resets the api's cache before it writes the answer, the
+way a Space switch does, so every card read while signed out asks again with no reload; a refresh that
+does not change the sign-in state writes `/env` and nothing else (`src/shell/api.signIn.test.tsx`).
 
 **There is no such page.** A `path="*"` route. `dormantOwner()` in the registry hands back the
 switched-off module that owns the path, so a bookmark to `/growth` with growth off says "That page is
