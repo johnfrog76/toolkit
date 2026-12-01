@@ -1,0 +1,48 @@
+{
+  "_comment": "One rule for a link in the hub, two readers: a link inside the hub is followed, and a link that leads out of the hub is not (docs/hub/README.md, \"The hub's folders are read in place, by one rule in both halves\"). Tests/Test-HubLinks.ps1 runs the CLI's Scripts/Resolve-HubLink.ps1 over it and Tests/test_hub_links.py runs the agent's is_hub_file and hub_files (agent/core/config.py). Each row is built in a scratch folder {base}: first the layout's files and folders, then the row's links, each [link, target] -- the target is written into the link as it stands, so a relative target is relative to the link's folder and {base} is the scratch folder's real path. root is the hub as configured (hub, or hub-link: the hub reached through a link). path is the entry asked about, relative to {base}. A file row is followed when the entry is a file the hub rule takes (is_hub_file; Get-P20HubLinkState answers ok). A folder row is followed when the folder's own card.prompt.md is in its listing (hub_files; Get-P20HubFiles). The verbs block is the same rule seen through a verb: the card Status lists and the board serves for a Space whose current/ is a link, and the chart OrgChart prints and the Org route serves for a linked org.json. If the two halves ever disagree about a row, one of them is wrong.",
+  "layout": {
+    "files": [
+      "hub/space/current/card.prompt.md",
+      "hub/space/archive/old.prompt.md",
+      "hub/elsewhere/card.prompt.md",
+      "hub/note.md",
+      "out/card.prompt.md",
+      "out/note.md",
+      "out/folder/card.prompt.md"
+    ],
+    "folders": ["hub/empty"]
+  },
+  "rows": [
+    { "case": "a plain file in the hub", "links": [], "root": "hub", "path": "hub/space/current/card.prompt.md", "kind": "file", "followed": true },
+    { "case": "a relative link to a file inside the hub", "links": [["hub/space/current/up.md", "../../note.md"]], "root": "hub", "path": "hub/space/current/up.md", "kind": "file", "followed": true },
+    { "case": "an absolute link to a file inside the hub", "links": [["hub/space/current/abs.md", "{base}/hub/note.md"]], "root": "hub", "path": "hub/space/current/abs.md", "kind": "file", "followed": true },
+    { "case": "an absolute link to a file outside the hub", "links": [["hub/space/current/out.md", "{base}/out/note.md"]], "root": "hub", "path": "hub/space/current/out.md", "kind": "file", "followed": false },
+    { "case": "a relative link that climbs out of the hub", "links": [["hub/space/current/climb.md", "../../../out/note.md"]], "root": "hub", "path": "hub/space/current/climb.md", "kind": "file", "followed": false },
+    { "case": "a link chain that stays inside the hub", "links": [["hub/space/current/one.md", "two.md"], ["hub/space/current/two.md", "../../note.md"]], "root": "hub", "path": "hub/space/current/one.md", "kind": "file", "followed": true },
+    { "case": "a link chain that leads out of the hub", "links": [["hub/space/current/one.md", "two.md"], ["hub/space/current/two.md", "{base}/out/note.md"]], "root": "hub", "path": "hub/space/current/one.md", "kind": "file", "followed": false },
+    { "case": "a link chain that goes out and comes back", "links": [["hub/space/current/away.md", "{base}/out/back.md"], ["out/back.md", "{base}/hub/note.md"]], "root": "hub", "path": "hub/space/current/away.md", "kind": "file", "followed": true },
+    { "case": "a broken link", "links": [["hub/space/current/gone.md", "nothing-here.md"]], "root": "hub", "path": "hub/space/current/gone.md", "kind": "file", "followed": false },
+    { "case": "a link to a folder, asked as a file", "links": [["hub/space/current/dir.md", "../../elsewhere"]], "root": "hub", "path": "hub/space/current/dir.md", "kind": "file", "followed": false },
+    { "case": "a link to the hub root, asked as a file", "links": [["hub/space/current/root.md", "{base}/hub"]], "root": "hub", "path": "hub/space/current/root.md", "kind": "file", "followed": false },
+    { "case": "a plain folder in the hub", "links": [], "root": "hub", "path": "hub/space/current", "kind": "folder", "followed": true },
+    { "case": "a folder linked to a folder inside the hub", "links": [["hub/space/linked-in", "../elsewhere"]], "root": "hub", "path": "hub/space/linked-in", "kind": "folder", "followed": true },
+    { "case": "a folder linked out of the hub", "links": [["hub/space/linked-out", "{base}/out/folder"]], "root": "hub", "path": "hub/space/linked-out", "kind": "folder", "followed": false },
+    { "case": "a file in a folder linked out of the hub", "links": [["hub/space/linked-out", "{base}/out/folder"]], "root": "hub", "path": "hub/space/linked-out/card.prompt.md", "kind": "file", "followed": false },
+    { "case": "a folder above the folder linked out of the hub", "links": [["hub/away", "{base}/out"]], "root": "hub", "path": "hub/away/folder", "kind": "folder", "followed": false },
+    { "case": "the hub reached through a link: a file", "links": [["hub-link", "hub"]], "root": "hub-link", "path": "hub-link/space/current/card.prompt.md", "kind": "file", "followed": true },
+    { "case": "the hub reached through a link: a folder", "links": [["hub-link", "hub"]], "root": "hub-link", "path": "hub-link/space/current", "kind": "folder", "followed": true },
+    { "case": "the hub reached through a link: an absolute link to a file inside", "links": [["hub-link", "hub"], ["hub/space/current/abs.md", "{base}/hub/note.md"]], "root": "hub-link", "path": "hub-link/space/current/abs.md", "kind": "file", "followed": true },
+    { "case": "org.json at the hub root linked to a file inside the hub", "links": [["hub/org.json", "note.md"]], "root": "hub", "path": "hub/org.json", "kind": "file", "followed": true },
+    { "case": "org.json at the hub root linked out of the hub", "links": [["hub/org.json", "{base}/out/note.md"]], "root": "hub", "path": "hub/org.json", "kind": "file", "followed": false }
+  ],
+  "verbs": {
+    "status": [
+      { "case": "a Space's current/ linked to a folder inside the hub", "current": "../elsewhere", "cards": ["card.prompt.md"] },
+      { "case": "a Space's current/ linked out of the hub", "current": "{base}/out/folder", "cards": [] }
+    ],
+    "orgChart": [
+      { "case": "org.json linked to a file inside the hub", "orgJson": "data/org.json", "found": true },
+      { "case": "org.json linked out of the hub", "orgJson": "{base}/out/org.json", "found": false }
+    ]
+  }
+}

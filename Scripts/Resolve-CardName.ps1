@@ -34,6 +34,10 @@
     PowerShell 5.1 compatible (ASCII dashes only).
 #>
 
+# The hub's link rule: a card folder, or a card, that is a link leading out of
+# the hub is not a candidate (Scripts/Resolve-HubLink.ps1).
+. (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1')
+
 function Get-P20WorkItemTypes {
     <#
         Naming conventions per work-item type. These are HOUSE STYLE, not rules,
@@ -252,6 +256,12 @@ function Resolve-P20CardArgument {
         otherwise pass, and Archive would then stage a file this tool does not
         own. Outside the hub, or with no hub to measure against, a path matches
         nothing -- the same answer as a path in no card folder.
+
+        The hub's link rule holds for every reading (Scripts/Resolve-HubLink.ps1):
+        a folder of -Folder, or a card in one, that is a link leading out of the
+        hub is not searched, and is named once in a warning; so is a path whose
+        real place is out of the hub. The verb then answers as it does for a card
+        that is not there.
     #>
     param(
         [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Argument,
@@ -262,10 +272,12 @@ function Resolve-P20CardArgument {
     )
 
     $result = @{ Match = @(); IsId = $false; Fuzzy = $false; IsPath = $false }
+    $hub = $PromptsRoot
+    if (-not $hub) { $hub = Get-P20HubLinkRoot }
     $candidates = @()
     foreach ($one in @($Folder)) {
         if ($one -and (Test-Path -LiteralPath $one)) {
-            $candidates += @(Get-ChildItem -LiteralPath $one -File -ErrorAction SilentlyContinue)
+            $candidates += @((Get-P20HubFiles -Folder $one -Root $hub).Files)
         }
     }
     if (Test-P20IsCardId $Argument) {
@@ -285,9 +297,10 @@ function Resolve-P20CardArgument {
             $kinds = @(@($Folder) | Where-Object { $_ } | ForEach-Object { Split-Path ($_.TrimEnd('/', '\')) -Leaf })
             $leaf = Split-Path $item.DirectoryName -Leaf
             $sameKind = @($kinds | Where-Object { [string]::Equals($_, $leaf, [System.StringComparison]::OrdinalIgnoreCase) })
-            $hub = $PromptsRoot
-            if (-not $hub -and (Get-Command Get-P20PromptsRoot -ErrorAction SilentlyContinue)) { $hub = Get-P20PromptsRoot }
-            if ($sameKind.Count -gt 0 -and (Test-P20PathInside -Path $item.FullName -Root $hub)) {
+            if ($sameKind.Count -gt 0 -and (Get-P20HubLinkState -Path $item.FullName -Root $hub) -eq 'outside') {
+                Write-Warning (Format-P20OutOfHubLine -Path $item.FullName)
+            }
+            elseif ($sameKind.Count -gt 0 -and (Test-P20PathInside -Path $item.FullName -Root $hub)) {
                 $result.Match = @($item)
                 $result.IsPath = $true
             }

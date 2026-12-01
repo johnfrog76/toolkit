@@ -151,7 +151,7 @@ back instead.
 
 ### Most CLI suites run their verbs on PowerShell 7 under 5.1
 
-**What you see:** 17 of 53 CLI suites start every child in the host they run in. The rest start `pwsh`
+**What you see:** 18 of 54 CLI suites start every child in the host they run in. The rest start `pwsh`
 by name, so a run of the CLI suites in Windows PowerShell 5.1 proves their own code on 5.1 but the verbs
 they type on PowerShell 7, and a defect only 5.1 shows can pass there; Clause 22 of
 `Tests/Test-Portability.ps1` lists them and holds this count to its list. The `ps51` CI job runs every
@@ -386,17 +386,6 @@ portrait picker does not offer that face as taken and `Staff -Portrait` does not
 **Where you meet it:** [Team Agile](modules/solitaire-agile.md#known-gaps), "Known gaps"
 
 **Issue:** [#626](https://github.com/johnfrog76/toolkit/issues/626)
-
-### The terminal follows a link out of the hub that the web does not
-
-**What you see:** In a hub that keeps a Space's `current` folder, or its `org.json`, as a link to a place outside
-the hub, `Status` lists the cards and `OrgChart` prints the chart, while the board shows none and the Org page says
-there is no org file. The web UI reads the hub's folders in place and does not follow a link that leads out of the
-hub; the terminal's verbs read the folders as the disk gives them.
-
-**Where you meet it:** [The hub](hub/README.md#the-hub----what-is-in-it-and-which-document-owns-each-shape), "The hub -- what is in it, and which document owns each shape"
-
-**Issue:** [#640](https://github.com/johnfrog76/toolkit/issues/640)
 
 ## True by design
 

@@ -35,6 +35,9 @@ if (-not (Get-Command Get-P20MilestoneOrder -ErrorAction SilentlyContinue)) {
 if (-not (Get-Command Read-CardText -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Write-CardText.ps1')
 }
+if (-not (Get-Command Get-P20HubFiles -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1')
+}
 
 function Get-P20CardHeading {
     # A card's # heading, whole and trimmed, a leading emoji dropped; '' for none.
@@ -237,10 +240,14 @@ function Read-P20SpaceBacklog {
     $pattern = Get-P20CardIdPattern -WorkItemTypes $WorkItemTypes
     $typeNames = @($WorkItemTypes.Keys | ForEach-Object { [string]$_ })
     $cards = @()
+    # The hub's link rule (Scripts/Resolve-HubLink.ps1), as the agent's backlog
+    # route lists: a folder or a card that is a link leading out of the hub is
+    # named and not read.
+    $hubRoot = Get-P20HubLinkRoot
     foreach ($name in @([string]$c.folders.current, [string]$c.folders.backlog)) {
         $dir = Join-Path $SpaceDir $name
         if (-not (Test-Path -LiteralPath $dir)) { continue }
-        foreach ($f in @(Get-ChildItem -LiteralPath $dir -File -Filter '*.md' -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        foreach ($f in @((Get-P20HubFiles -Folder $dir -Root $hubRoot -Filter '*.md').Files | Sort-Object Name)) {
             $card = ConvertTo-P20BacklogCard -Name $f.Name -Folder $name -Content (Read-CardText -Path $f.FullName) -TypeNames $typeNames -Pattern $pattern
             if ($card) { $cards += $card }
         }
@@ -248,7 +255,7 @@ function Read-P20SpaceBacklog {
     $files = @{}
     $folder = Get-P20MilestoneFolder -SpaceDir $SpaceDir
     if (Test-Path -LiteralPath $folder) {
-        foreach ($f in @(Get-ChildItem -LiteralPath $folder -File -Filter '*.md' -ErrorAction SilentlyContinue)) {
+        foreach ($f in @((Get-P20HubFiles -Folder $folder -Root $hubRoot -Filter '*.md').Files)) {
             $files[$f.Name] = Read-CardText -Path $f.FullName
         }
     }

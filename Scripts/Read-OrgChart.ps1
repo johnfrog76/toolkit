@@ -23,6 +23,11 @@ if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
 if (-not (Get-Command Read-P20HubManifest -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
 }
+# The hub's link rule: an org.json that is a link leading out of the hub is not
+# read, as the Org route does not read it (Scripts/Resolve-HubLink.ps1).
+if (-not (Get-Command Get-P20HubLinkState -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1')
+}
 
 function Get-P20OrgFileName {
     # consts.json org.file -- typed by all three halves, so read, never retyped.
@@ -550,7 +555,8 @@ function Read-P20OrgChart {
       Trees is every tree of the file, in its order: @{ id; title; active; state;
       activatedAt } -- its state derived by Get-P20OrgTreeState.
       Status is `ok` (Chart is the response), `missing` (no file at the hub root:
-      Kind `missing`) or `invalid` (Kind and Message say what is wrong, in one
+      Kind `missing`; OutOfHub is $true when the file there is a link that leads
+      out of the hub, which is read as no file, as the Org route reads it) or `invalid` (Kind and Message say what is wrong, in one
       sentence). -TreeId asks for another tree of the same file; a name that is
       not a tree is `invalid` with Kind `unknown-tree`. Never throws, writes nothing.
     #>
@@ -565,6 +571,11 @@ function Read-P20OrgChart {
     if ($PromptsRoot) { $path = Join-Path $PromptsRoot $fileName }
     if (-not $PromptsRoot -or -not (Test-P20HubRoot $PromptsRoot) -or -not (Test-Path -LiteralPath $path -PathType Leaf)) {
         return (New-P20OrgResult -Status 'missing' -Path $path -Kind 'missing' -Message "There is no $fileName in the hub.")
+    }
+    if ((Get-P20HubLinkState -Path $path -Root $PromptsRoot) -eq 'outside') {
+        $result = New-P20OrgResult -Status 'missing' -Path $path -Kind 'missing' -Message "There is no $fileName in the hub."
+        $result | Add-Member -NotePropertyName OutOfHub -NotePropertyValue $true
+        return $result
     }
 
     $text = $null

@@ -57,6 +57,10 @@
     PowerShell 5.1 compatible (ASCII dashes only).
 #>
 
+# The hub's link rule (Scripts/Resolve-HubLink.ps1): nothing is written
+# through a link that leads out of the hub.
+. (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1')
+
 function Write-CardText {
     <#
         The one way this package writes a file into the user's hub.
@@ -74,6 +78,12 @@ function Write-CardText {
         remember to do it and none of them can disagree about how. Without
         -New this is an EDIT and the content goes out byte for byte, which is
         how a file keeps the terminator it already has.
+
+        A file under the hub whose real place -- or, for a new file, whose
+        folder's real place -- is out of the hub is not written: that is a link
+        leading out of the hub, and the write throws naming it. The verbs that
+        move or stamp a card refuse before they get here; this is the floor
+        under all of them.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Inner helper; the caller owns the ShouldProcess decision.')]
     param(
@@ -81,6 +91,15 @@ function Write-CardText {
         [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Content,
         [switch]$New
     )
+    $hubRoot = Get-P20HubLinkRoot
+    if ($hubRoot) {
+        $asked = $Path
+        $folder = $false
+        if (-not (Test-Path -LiteralPath $Path)) { $asked = Split-Path $Path -Parent; $folder = $true }
+        if ($asked -and (Get-P20HubLinkState -Path $asked -Root $hubRoot -Folder:$folder) -eq 'outside') {
+            throw ("$asked is a link that leads out of the hub; nothing was written.")
+        }
+    }
     $text = $Content
     if ($New) { $text = $text -replace "`r`n", "`n" }
     elseif (Test-Path -LiteralPath $Path) {

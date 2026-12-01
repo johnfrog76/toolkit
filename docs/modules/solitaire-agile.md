@@ -317,7 +317,7 @@ sentence where the terminal says `gh`'s own refusal.
 
 ## The routes
 
-**Every hub route reads a file the same way.** The standup's cards, the org chart (`org.json`) and its positions' prompts take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way").
+**Every hub route reads a file the same way.** The standup's cards, the org chart (`org.json`) and its positions' prompts take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way"). `OrgChart` follows the same rule in the terminal: an `org.json` that is such a link is no file there either, and the refusal names it ([the hub](../hub/README.md), "The hub's folders are read in place, by one rule in both halves").
 
 | Route | Gate | Reads | Writes |
 | --- | --- | --- | --- |

@@ -740,7 +740,9 @@ clone's design folders are held to the clone, the package's own `agentic/` to th
 `agenticExtensionPath` to itself. `Tests/test_file_in_folder.py` is the rule's table,
 `Tests/test_hub_routes_agree.py` runs one table of rows against every such route, and
 `Tests/test_hub_reads_guard.py` fails on a module under `agent/` that lists a folder or reads a path it built
-without them, naming the file and line. `GET /assets/{space}/{key}/{file}` takes two segments and
+without them, naming the file and line. The terminal's verbs read the hub by the same rule
+(`Scripts/Resolve-HubLink.ps1`), and `Tests/fixtures/hub-links/table.json` holds the two halves to one table
+(`Tests/test_hub_links.py` here, `tkTestToolkit -HubLinks` there). `GET /assets/{space}/{key}/{file}` takes two segments and
 keeps its own rule: the path is resolved, links followed, and must lie inside the Space's `assets/`.
 
 **`GET /env` serves `ado`** -- `{ enabled, explicit }`: whether Azure DevOps is part of what is SHOWN.

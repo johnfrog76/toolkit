@@ -22,9 +22,10 @@ the engineer's and not a Space's. It is found the way `hub.json` is: at the hub 
 (`PROMPTS_ROOT`, else `promptsRoot`), and only where someone **said** where the hub is -- "the hub
 resolved" is not "a hub was configured", so with no hub named anywhere `OrgChart` refuses rather than
 read a folder nobody chose. A hub that is not there (an unplugged drive) is refused with the hub's own
-sentence. An `org.json` that is a link leading out of the hub is no file to the Org page, as a missing one,
-while `OrgChart` in the terminal reads the file as the disk gives it and still follows the link
-([the hub](README.md), "The hub's folders are read in place").
+sentence. An `org.json` that is a link leading out of the hub is no file, as a missing one, to the Org page and to
+`OrgChart` alike; `OrgChart` refuses naming it (`<path> is a link that leads out of the hub; not followed.`),
+and a link to a file inside the hub is read as that file
+([the hub](README.md), "The hub's folders are read in place, by one rule in both halves").
 
 It has **one writer**, [`Staff`](#the-one-writer-staff), and hand edits keep working beside it: `Staff` reads
 the file, changes only what it was asked to and keeps everything else. `Config` does not write it. It is UTF-8,
