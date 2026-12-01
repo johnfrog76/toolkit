@@ -322,9 +322,23 @@ function Get-P20UnreadableReason {
     $e = $Exception
     while ($null -ne $e.InnerException) { $e = $e.InnerException }
     $msg = [string]$e.Message
+    # The path as given, and as .NET spells it once it has normalised it
+    # (relative made absolute, .. and doubled separators collapsed).
+    $spellings = @()
     if ($Path) {
-        $msg = $msg.Replace("'$Path'", '').Replace("`"$Path`"", '').Replace($Path, '')
+        $spellings += $Path
+        try { $spellings += [System.IO.Path]::GetFullPath($Path) } catch { $null = $_ }
     }
+    foreach ($p in $spellings) {
+        if (-not $p) { continue }
+        $msg = $msg.Replace("'$p'", '').Replace("`"$p`"", '').Replace($p, '')
+    }
+    # A last resort for a spelling not foreseen (a separator turned round, an
+    # 8.3 name expanded): any quoted run holding a separator, and a bare
+    # drive-letter path, are a path and come out.
+    $msg = $msg -replace "\s*'[^']*[\\/][^']*'", ''
+    $msg = $msg -replace '\s*"[^"]*[\\/][^"]*"', ''
+    $msg = $msg -replace '\s*\b[A-Za-z]:[\\/]\S*', ''
     $msg = ($msg -replace '\s{2,}', ' ').Trim().TrimEnd('.').Trim()
     if (-not $msg) { $msg = $e.GetType().Name }
     return $msg
@@ -363,9 +377,9 @@ function Write-P20SkippedNotes {
 
 function Select-P20SkippedFile {
     <#
-      The skipped file a person aimed at, or $null: one whose name or stem is
-      what they typed, or the stem of a file of the design they picked (a
-      design whose note could not be read must not move with its spec alone).
+      The skipped file a person aimed at, or $null: one whose file name is
+      what they typed, or -- in a live folder, never an archive -- whose stem
+      is what they typed or the stem of a file of the design they picked.
     #>
     param([object[]]$Skipped = @(), [string]$Name = '', [object]$Design = $null)
     $stems = @()
@@ -380,9 +394,26 @@ function Select-P20SkippedFile {
         if ($null -eq $s) { continue }
         $leaf = (Split-Path -Leaf ([string]$s.Path))
         if ($wanted -and ($leaf -ieq $wanted)) { return $s }
+        if ([string]$s.Where -eq 'archive') { continue }
         if ($stems -contains (Get-P20DesignStem -FileName $leaf).ToLowerInvariant()) { return $s }
     }
     return $null
+}
+
+function Select-P20UnpairedSkipped {
+    <#
+      The design is paired by id, and a skipped file's id cannot be read. So a
+      design missing a half -- a note with no spec, or a spec with no note --
+      cannot be told complete while the other half's folder (live or archive)
+      holds a skipped file: it may be that half. Returns those files, or none.
+    #>
+    param([object[]]$Skipped = @(), [object]$Design = $null)
+    if ($null -eq $Design) { return @() }
+    $other = ''
+    if ($null -ne $Design.Note -and $null -eq $Design.Spec) { $other = 'spec' }
+    elseif ($null -eq $Design.Note -and $null -ne $Design.Spec) { $other = 'note' }
+    if (-not $other) { return @() }
+    return @(@($Skipped) | Where-Object { $null -ne $_ -and [string]$_.Kind -eq $other })
 }
 
 function Read-P20DesignTree {
@@ -394,8 +425,9 @@ function Read-P20DesignTree {
 
       Returns Structure (@{ design; spec }), Designs (one object per id, in
       road order then by title), NotShown (@{ Path; Reason }) and Skipped
-      (@{ Path; Reason }: a file the disk would not hand over, with the
-      operating system's short reason -- the agent's skipped: [{path, reason}]).
+      (@{ Path; Reason; Kind; Where }: a file the disk would not hand over,
+      with the operating system's short reason -- the agent's
+      skipped: [{path, reason}] -- and which folder it was in).
       A skipped file is left out of everything else; the rest are read. A
       file's Path is relative to -Base, forward slashes, when -Base is given.
     #>
@@ -433,7 +465,7 @@ function Read-P20DesignTree {
             if ($f.Name -ieq 'README.md') { continue }
             $read = Read-P20DesignFile -Path $f.FullName
             if ($read.Reason) {
-                $skipped += [PSCustomObject]@{ Path = (& $rel $f.FullName); Reason = $read.Reason }
+                $skipped += [PSCustomObject]@{ Path = (& $rel $f.FullName); Reason = $read.Reason; Kind = $spot.Kind; Where = $spot.Where }
                 continue
             }
             $text = $read.Text

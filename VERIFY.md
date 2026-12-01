@@ -1445,6 +1445,16 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   [#640](https://github.com/johnfrog76/toolkit/issues/640); the macOS host proved the rule and the verbs with symbolic
   links on PowerShell 7.
 
+- [ ] **A design file the terminal cannot read, on Windows.** On the Windows PC, in `powershell.exe` (5.1) and then in
+  `pwsh` (7), `tkTestToolkit -Design` passes with the unreadable-file cases RUN, not skipped: the suite holds the
+  file open with `FileShare.None`, which is how Windows refuses a read. You should see, among its PASS lines, `and no
+  path in the reason`, `StampDesign names the file in one line and finishes`, `MoveDesign aimed at the file refuses
+  with the reason`, `StampDesign leaves alone the spec whose note could not be read, and says so` and `MoveDesign
+  refuses a spec whose note may be the unreadable one`, and no `SKIP  the unreadable-file cases` line. The verbs'
+  output names the file with the operating system's own words and no `C:\` path in them (`The process cannot access
+  the file because it is being used by another process`). Closes
+  [#676](https://github.com/johnfrog76/toolkit/issues/676); the macOS host proved it with the read permission removed.
+
 ## Recording a run
 
 Date it, name the machine, and note anything that needed a workaround. A gate passed on a

@@ -293,6 +293,17 @@ if ($null -ne $aimed) {
         -Hint 'Give the file its read permission back, then move it.'
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
+# The halves are paired by id, and an unreadable file's id is unknown: a design
+# missing a half cannot be moved while the other half's folder holds one.
+$unpaired = @(Select-P20UnpairedSkipped -Skipped @($tree.Skipped) -Design $aimedDesign)
+if ($unpaired.Count -gt 0) {
+    $half = 'spec'
+    if ($null -eq $aimedDesign.Note) { $half = 'note' }
+    $names = (@($unpaired | ForEach-Object { "$($_.Path) ($($_.Reason))" })) -join ', '
+    Write-CliError -Message "'$($aimedDesign.Title)' ($($aimedDesign.Short)) has no $half that could be read, and $names could not be read, so whether it is this design's $half cannot be checked." `
+        -Hint 'Give the file its read permission back, then move it.'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 Write-P20SkippedNotes -Skipped @($tree.Skipped)
 if ($found.Count -gt 1) {
     $list = ($found | ForEach-Object { "$($_.Short) $($_.Title)" }) -join '; '

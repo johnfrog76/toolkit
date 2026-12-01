@@ -223,7 +223,11 @@ could not be read`, and for the hub `1 could not be read`). `StampDesign`, `Move
 `Note: design/x.md could not be read (Permission denied); it was skipped.` -- and refuse, exit 2, when the
 file they were asked to act on is the unreadable one: `MoveDesign` when the name, or the other file of the
 design named, is it, `NewPrompt -Design` when nothing else answers the name, `NewItem -FromDesign` for its
-note.
+note. An unreadable file's id cannot be read, so the halves it might pair with are not guessed at:
+`StampDesign` leaves alone the other file of its stem (`Note: spec/x.spec.md was left alone: the other file
+of its design could not be read.`) rather than give it an id that could disagree, and `MoveDesign` refuses a
+design missing a half -- a note with no spec, or a spec with no note -- while the other half's folder holds an
+unreadable file, because that file may be the half.
 
 **Identity is the `id:` line, and `StampDesign` is how a file gets one.** `NewDesign` writes it at birth.
 A note written before that, or by hand, has none; `{cliPrefix}StampDesign` adds one to every markdown
