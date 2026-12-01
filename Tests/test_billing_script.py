@@ -73,6 +73,8 @@ def _scratch_package(root: Path, local_config: dict) -> Path:
     for name in (
         "Get-Consts.ps1",
         "Resolve-CardName.ps1",
+        # The hub's link rule, which the card-name rule dot-sources.
+        "Resolve-HubLink.ps1",
         "ConvertTo-LocalDay.ps1",
         "Write-ConfigParseWarning.ps1",
         # The one reader of **Billable:**, shared with the standup -- and the

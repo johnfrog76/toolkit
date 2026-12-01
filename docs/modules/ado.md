@@ -190,7 +190,7 @@ switch.
 
 ## The routes
 
-**Every hub route reads a file the same way.** The card routes (`/status`, `/status/{filename}`, `/backlog`, `/pr-comments`), the engagement cards' counts and the stress files take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way").
+**Every hub route reads a file the same way.** The card routes (`/status`, `/status/{filename}`, `/backlog`, `/pr-comments`), the engagement cards' counts and the stress files take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way"). The terminal's verbs follow the same rule: `Status`, `Backlog` and every verb that finds a card by id or name read no card through such a link and name it, and `Archive` does not move a card into an `archive/` that is one ([the hub](../hub/README.md), "The hub's folders are read in place, by one rule in both halves").
 
 | Route | Tier | Reads |
 | --- | --- | --- |

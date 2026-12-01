@@ -96,6 +96,11 @@ foreach ($warning in @($read.Warnings)) {
     }
 }
 
+if ($read.Status -eq 'missing' -and $read.PSObject.Properties['OutOfHub']) {
+    Write-CliError -Message "There is no $fileName in the hub: $(Format-P20OutOfHubLine -Path $read.Path)" `
+        -Hint "Keep $fileName at the hub root as a file, or as a link to a file inside the hub; docs/hub/org.md, `"Where, and how it is found`"."
+    exit 2  # stated refusal
+}
 if ($read.Status -eq 'missing') {
     Write-CliError -Message "There is no $fileName in the hub: $($read.Path) would hold the org chart." `
         -Hint "Start one with '${p}Staff -Preset S|M|L', or create it at the hub root, beside hub.json. docs/hub/org.md has the shape and an example; samples/hub/$fileName is a small one to copy."

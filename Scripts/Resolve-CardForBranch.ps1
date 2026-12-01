@@ -56,12 +56,15 @@ function Resolve-P20CardForBranch {
 
     $dirs = @(@($CurrentDir) | Where-Object { $_ -and (Test-Path -LiteralPath $_) })
     if (-not $Branch -or $dirs.Count -eq 0) { return (& $answer $null @()) }
-    $cardFiles = @(foreach ($d in $dirs) { Get-ChildItem -LiteralPath $d -Filter "*.prompt.md" -File -ErrorAction SilentlyContinue })
+    # Resolve-CardName.ps1 brings the hub's link rule (Resolve-HubLink.ps1): a
+    # card folder or a card that is a link leading out of the hub is not read.
+    . (Join-Path $PSScriptRoot 'Resolve-CardName.ps1')
+    $hubRoot = Get-P20HubLinkRoot
+    $cardFiles = @(foreach ($d in $dirs) { (Get-P20HubFiles -Folder $d -Root $hubRoot -Filter '*.prompt.md').Files })
 
     # Match branch name to prompt filename
     # Branch: v-someone/223086-ms-teams-search-progress-...
     # File:   223086-ms-teams-search-progress-....prompt.md
-    . (Join-Path $PSScriptRoot 'Resolve-CardName.ps1')
     $idShape = Get-P20CardIdShape
     # -cmatch: an id with letters is UPPERCASE, so a lowercase branch word ("cat7-fix") is not one.
     if ($Branch -cmatch ('/((?:' + $idShape + ')-.+)$')) {
