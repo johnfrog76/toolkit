@@ -197,6 +197,16 @@ field, every module's own surface, and the production path in full.
 The shared components every panel is built from -- the frame, the row menu, the dialog parts, the
 empty state -- are documented in one place, [`web/COMPONENTS.md`](../web/COMPONENTS.md), which a test
 holds to the code.
+**Every page that shows a markdown document** -- a Studio prompt, a design note, a card, a repo's design
+document, a doc and the Docs tab, a review, an issue, a reference -- passes the shared `DetailHeader` the
+same four things and no more: the back arrow, the title (the page's one `h1`), "Copy the file path" (the
+shared `FilePath`) and the page's actions. What else the page knows of the document -- its description,
+its tags, its kind, and the facts a header used to carry -- is the first rows of the table at the top of
+the body (`MarkdownViewer`'s `leadRows`), each only where the page has a value, before the front matter's
+own rows. The document keeps its opening `# Title`, drawn as an H1 and read as a level-2 heading under the
+page's title. An issue keeps its state, its labels and who opened it in the header; a page that shows no
+document (a goal, a 1:1 session) uses the header's slots as before. [`web/COMPONENTS.md`,
+`DetailHeader`](../web/COMPONENTS.md#detailheader) has the rule.
 
 ```bash
 cd web && npm ci && npm run dev        # http://localhost:5174 -- or the next free port, which it prints

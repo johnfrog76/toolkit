@@ -126,3 +126,46 @@ describe("front matter table", () => {
     expect(screen.getByRole("table", { name: "Front matter" }).textContent).toBe("Labela, b");
   });
 });
+
+describe("a page that titles itself", () => {
+  it("keeps the document's opening H1, drawn as one and read as a level-2 heading", () => {
+    render(<MarkdownViewer content={"> A note.\n\n# Build\n\n## Steps\nx\n"} pageTitled />);
+    expect(screen.queryAllByRole("heading", { level: 1 })).toHaveLength(0);
+    expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["Build", "Steps"]);
+    expect(screen.getByRole("heading", { level: 2, name: "Build" })).toBeTruthy();
+  });
+  it("leaves a body h1 an h1 on a page that does not", () => {
+    render(<MarkdownViewer content={"# Build\n\nText.\n"} />);
+    expect(screen.getByRole("heading", { level: 1, name: "Build" })).toBeTruthy();
+  });
+});
+
+describe("the page's lead rows", () => {
+  it("come first in the one table, before the front matter's rows, and may hold a link", () => {
+    render(
+      <MarkdownViewer
+        content={"---\nagent: a\n---\n\nText.\n"}
+        leadRows={[
+          ["description", "Ship the card"],
+          [
+            "changed",
+            <a key="c" href="https://x">
+              2026-10-07
+            </a>,
+          ],
+        ]}
+      />,
+    );
+    const rows = within(screen.getByRole("table", { name: "Front matter" })).getAllByRole("row");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "descriptionShip the card",
+      "changed2026-10-07",
+      "agenta",
+    ]);
+    expect(screen.getByRole("link", { name: "2026-10-07" }).getAttribute("href")).toBe("https://x");
+  });
+  it("draw a table on their own when the page hands no front matter rows", () => {
+    render(<MarkdownViewer content="Text." leadRows={[["kind", "reference"]]} frontMatter={[]} />);
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(1);
+  });
+});

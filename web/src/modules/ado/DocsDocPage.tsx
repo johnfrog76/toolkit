@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 import { useLocation, useParams } from "react-router";
-import { Button, Caption1, makeStyles, tokens } from "@fluentui/react-components";
+import { Button, makeStyles, tokens } from "@fluentui/react-components";
 import { BookOpenRegular, OpenRegular } from "@fluentui/react-icons";
 import { useGetDocQuery } from "./api.ado";
 import type { DocDetail } from "./api.ado";
 import { repoLinkBase } from "./docRooms";
 import { DetailHeader } from "../../shared/DetailHeader";
-import { frontMatterTags, leftoverFrontMatter, TAGS_KEY } from "../../shared/frontMatter";
+import {
+  factRows,
+  frontMatterTags,
+  leftoverFrontMatter,
+  TAGS_KEY,
+  tagsValue,
+} from "../../shared/frontMatter";
 import { frontMatterOf } from "../../shared/prepareMarkdown";
 import { EmptyState } from "../../shared/EmptyState";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
@@ -99,7 +105,7 @@ export function DocsDocPage() {
     () => (data && readable ? repoLinkBase(data.path, data.url, data.issues ?? "") : undefined),
     [readable, data],
   );
-  // One string for the header's tags, the table and the viewer, so a document
+  // One string for the tags, the table and the viewer, so a document
   // with blank lines before its front matter keeps it.
   const parts = useMemo(() => frontMatterOf((data?.body ?? "").trim()), [data?.body]);
   const pairs = parts.frontMatter;
@@ -120,16 +126,7 @@ export function DocsDocPage() {
         empty={readable ? undefined : docEmpty(path, data, error)}
         headerLeft={
           <DetailHeader
-            tags={readable ? frontMatterTags(pairs) : undefined}
             title={readable ? data.title : undefined}
-            // The repository stands where a kind badge would, then the shared File
-            // line; the repo-relative path is drawn only where there is no line.
-            metaLead={readable ? <Caption1>{data.repo}</Caption1> : undefined}
-            meta={
-              readable && !data.file_path && !data.url ? (
-                <Caption1>{data.path}</Caption1>
-              ) : undefined
-            }
             path={readable && data.file_path ? data.file_path : undefined}
             url={readable ? data.url : undefined}
             refresh={readable ? { onClick: refetch, isFetching } : undefined}
@@ -140,8 +137,14 @@ export function DocsDocPage() {
         {readable && (
           <MarkdownViewer
             content={parts.body.trim() || "_This document is empty._"}
+            leadRows={factRows([
+              ["tags", tagsValue(frontMatterTags(pairs))],
+              ["repository", data.repo],
+              // Only where there is no File line to hold the address.
+              ["path", !data.file_path && !data.url ? data.path : ""],
+            ])}
             frontMatter={leftoverFrontMatter(pairs, [TAGS_KEY])}
-            titleAbove={data.title}
+            pageTitled
             links={links}
             anchor={anchor}
             style={{ marginTop: tokens.spacingVerticalS }}

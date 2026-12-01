@@ -270,7 +270,7 @@ export function IssueDetailPage() {
         {readable && (
           <MarkdownViewer
             content={content}
-            titleAbove={data.title}
+            pageTitled
             style={{ marginTop: tokens.spacingVerticalS }}
           />
         )}

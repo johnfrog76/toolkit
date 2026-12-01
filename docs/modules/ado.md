@@ -250,8 +250,10 @@ and `hub.json`), or the first `az` call that failed, as one sentence naming the 
   it. A row shows the title (a leading `#` heading, else the line under `## Title`, else the file's name -- `docs/hub/design.md`, "How the title is read"), the frontmatter
   `description`, the folder, and the thread its `> GitHub:` line names; it opens a reading room at
   `/design/{folder}/{name}` -- the house reading page, the document and then its thread in one viewer. Its header
-  reads the folder badge, then the shared **Copy the file path** control (the file in the Space's checkout on this
-  machine; **Copy the file link** when it was read from GitHub), then the short id and the repository.
+  is the title, the shared **Copy the file path** control (the file in the Space's checkout on this
+  machine; **Copy the file link** when it was read from GitHub) and its controls; the description, the tags, the
+  folder, the day it closed and its outcome, the id and the repository are the table at the top of the body, and
+  the document keeps its own H1, read as a level-2 heading.
   Gated by the tracker and Tier 1, nothing else: no flag, and an ADO or local Space has no such tab.
   The address must name a repo; an owner-grained one is refused with a sentence. The filter drawer
   narrows the list by text over the titles and by kind (design note | spec); the header says

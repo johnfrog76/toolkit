@@ -404,14 +404,14 @@ machine, which the reading room's File line holds in place of the link (`""` fro
 `GET /api/docs/{path}` resolves the same checkout and sends the same field when the clone holds the document,
 though its text is still read from GitHub. The tier gate is unchanged: a machine below Tier 1 reads nothing, clone or not.
 
-**A note's reading room** is the house's reading page: the back arrow and the title, the `design note`
-badge, then the File line -- the shared copy control, **Copy the file path**, the note's absolute path on this
-machine (`file_path`) in its tooltip and copied on a click -- then the rest of the meta (`archived`, the short id, the Space
-it is for), its sentence, and ONE `MarkdownViewer`. The control takes the place of the hub-relative path; where the agent
-sends no `file_path` there is no File line, and the hub-relative path is drawn instead. The frontmatter feeds the header: its `description` is the line under the title, its `tags` a row of chips beneath that,
-and its `id` the short id in the header's meta (the full value in a tooltip); every other key is a small table at the top of the body. The body's own `# Title` is dropped when it is the page's title
-(only a leading one: after prose or another heading it is a section), and any other body top-level heading is drawn
-as a level-2 heading, so the page has one `h1`.
+**A note's reading room** is the house's reading page: the header is the back arrow, the title, the File line --
+the shared copy control, **Copy the file path**, the note's absolute path on this machine (`file_path`) in its
+tooltip and copied on a click -- and Promote or the thread's link, and ONE `MarkdownViewer` follows. What the
+note says of itself is the table at the top of the body, each row only where it has a value: its `description`,
+its `tags`, its `kind` (`design note` or `spec`, with `archived` after it), its hub-relative `path` (only where
+the agent sends no `file_path`, so there is no File line), its whole `id`, who it is `for`, then every other
+front matter key. The body keeps its own `# Title`, drawn as an H1 and read as a level-2 heading, so the page has
+one `h1`, the header's.
 Its links go through the one resolver, `shared/docLinks.ts`, with a base of its own (`noteLinks.ts`): a
 relative link to a sibling note opens that note's room; anything else is left as written, because a hub
 note has no github.com page to fall back on.
@@ -460,15 +460,18 @@ them, each row the house row:
 | An add-on's prompts | absent while the add-on is off (the agent leaves them out): `generate-review` and the two growth prompts with growth, `manager1on1` with communication |
 
 **A prompt's reading room**, `/studio/prompts/<name>` (one of yours `/studio/prompts/yours/<name>`, one of the
-Space's `/studio/prompts/space/<name>`), is the house's reading page and holds the detail the row does not:
-the back arrow and the title, badges for whose it is (`ToolKit's`, `yours`, `the Space's`), its category and
-who sends it (`by hand`, or `sent by ToolKit: <verb or route>` -- `pr-review`'s `AddPRReview`, `pr-suggest`'s
-Suggest route), its add-on when not core, the ways of working it is for, what it drives, when it changed
-(linked to its history on GitHub when the agent has one; the Space's carry neither), `runs instead of
-ToolKit's on this machine` for a copy of yours in `agenticExtensionPath` under a shipped name, the file's address with its copy button (`FilePath` -- for the Space's, the
-file's address on GitHub), and ONE `MarkdownViewer` over the file's prose. The frontmatter feeds the header: its `description` is the line
-under the title (clamped to three lines at phone width, the whole text in its tooltip) and `argument-hint`,
-`agent` and `tools` are a small table at the top of the body, under the header (a list reads as `a, b`), and its `tags`, when it has some, a row of chips under the description. The list says read it (Open); the page says use it: its header's one exposed action is **Copy
+Space's `/studio/prompts/space/<name>`), is the house's reading page and holds the detail the row does not.
+Its header is the back arrow, the title (a role's frontmatter `title:`, as `VP of product`), the file's address
+with its copy button (`FilePath` -- for the Space's, the file's address on GitHub) and its actions; ONE
+`MarkdownViewer` over the file's prose follows, and the document keeps its own `# Title` (a role's
+`# VP of product role`), read as a level-2 heading. The detail is the table at the top of the body, each row
+only where the prompt has a value: its `description`, its `tags`, `whose` it is (`ToolKit's`, `yours`, `the
+Space's`), its `category`, who it is `sent by` (`by hand`, or `ToolKit: <verb or route>` -- `pr-review`'s
+`AddPRReview`, `pr-suggest`'s Suggest route), its `add-on` when not core, the `ways of working` it is for, what it
+`drives`, when it `changed` (linked to its history on GitHub when the agent has one; the Space's carry neither),
+and `on this machine` -- `runs instead of ToolKit's` -- for a copy of yours in `agenticExtensionPath` under a
+shipped name; then the frontmatter's other keys, `argument-hint`, `agent` and `tools` (a list reads as `a, b`).
+Its `title` is the header's and never a row. The list says read it (Open); the page says use it: its header's one exposed action is **Copy
 prompt**, and its `...` holds **Copy reference**, as in a detail page's shape (`CardActions`, then Refresh). It is read-only: a prompt is changed in its file. A name the agent does not know says so in the
 agent's words.
 

@@ -1,15 +1,20 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { fileLineInMeta, fileLineValue } from "../../shared/fileLineValue.testHelper";
+import { fileLineValue } from "../../shared/fileLineValue.testHelper";
+import {
+  expectBareHeader,
+  fileLineUnderTitle,
+  tableRows,
+} from "../../shared/markdownPage.testHelper";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { DocsDocPage } from "./DocsDocPage";
 
-// The docs viewer wears the house header: back, the title as the h1, then the
-// meta row -- the repository where a kind badge would stand, then the shared File
-// line (the path on this machine where the Space's checkout holds the document,
-// else its link) in place of the repo-relative path -- and refresh then github.com last.
-jest.mock("../../shared/MarkdownViewer", () => ({
-  MarkdownViewer: ({ content }: { content: string }) => <pre>{content}</pre>,
-}));
+// The docs viewer wears the house header: back, the title as the h1, the shared
+// File line (the path on this machine where the Space's checkout holds the
+// document, else its link), and refresh then github.com last. The repository is
+// the first row of the table at the top of the body.
+jest.mock("../../shared/MarkdownViewer", () =>
+  jest.requireActual("../../shared/markdownPage.testHelper"),
+);
 const copyText = jest.fn().mockResolvedValue(undefined);
 jest.mock("../../shared/copyText", () => ({ copyText: (t: string) => copyText(t) }));
 // The agent answers `file_path` only where the Space's checkout is ready here
@@ -53,9 +58,9 @@ beforeEach(() => {
 describe("the docs page header", () => {
   it("with no checkout here: the repository, then the shared control holding the link", async () => {
     open();
-    expect(screen.getByRole("heading", { level: 1, name: "Configuration" })).toBeTruthy();
-    fileLineInMeta(screen.getByText("owner/repo"), null, "Copy the file link");
-    expect(screen.queryByText("docs/CONFIGURATION.md")).toBeNull();
+    expectBareHeader("Configuration");
+    fileLineUnderTitle("Copy the file link");
+    expect(tableRows()).toEqual([["repository", "owner/repo"]]);
     expect(await fileLineValue()).toBe(
       "https://github.com/owner/repo/blob/main/docs/CONFIGURATION.md",
     );
@@ -68,19 +73,23 @@ describe("the docs page header", () => {
   it("with the checkout here: the repository, then the shared control holding the path", async () => {
     local.file_path = "/clones/repo/docs/CONFIGURATION.md";
     open();
-    const button = fileLineInMeta(screen.getByText("owner/repo"), null, "Copy the file path");
-    expect(screen.queryByText("docs/CONFIGURATION.md")).toBeNull();
+    expectBareHeader("Configuration");
+    const button = fileLineUnderTitle("Copy the file path");
+    expect(tableRows()).toEqual([["repository", "owner/repo"]]);
     expect(await fileLineValue()).toBe("/clones/repo/docs/CONFIGURATION.md");
     fireEvent.click(button);
     expect(copyText).toHaveBeenCalledWith("/clones/repo/docs/CONFIGURATION.md");
     expect(await screen.findByRole("button", { name: "Copied!" })).toBe(button);
   });
 
-  it("with no address at all: no File line, and the repo-relative path instead", () => {
+  it("with no address at all: no File line, and the repo-relative path as a row", () => {
     local.url = "";
     open();
     expect(screen.queryByTestId("file-path")).toBeNull();
-    expect(screen.getByText("docs/CONFIGURATION.md")).toBeTruthy();
+    expect(tableRows()).toEqual([
+      ["repository", "owner/repo"],
+      ["path", "docs/CONFIGURATION.md"],
+    ]);
   });
 
   it("puts refresh before the github.com link, which is last", () => {

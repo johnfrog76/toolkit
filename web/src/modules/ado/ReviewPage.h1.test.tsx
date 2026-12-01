@@ -1,9 +1,14 @@
-import { render, screen, within } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { ReviewPage } from "./ReviewPage";
+import {
+  expectBareHeader,
+  expectBodyOpensWith,
+  tableRows,
+} from "../../shared/markdownPage.testHelper";
 
 // One h1 per page: the header's title. The review's body opens with a note and
-// then its own title, which the real viewer must not draw as a second h1.
+// then its own title, which the real viewer keeps and reads as a level-2 heading.
 jest.mock("./api.ado", () => ({
   useGetReviewPreviewQuery: () => ({
     data: { files: [] },
@@ -27,7 +32,7 @@ jest.mock("./api.ado", () => ({
   useRunCommandMutation: () => [jest.fn(), { isLoading: false }],
 }));
 
-it("a review keeps its generated date in the meta and the rest in a table, as a plain list", () => {
+const open = () =>
   render(
     <MemoryRouter initialEntries={["/review/2026-04-01_2026-04-30"]}>
       <Routes>
@@ -35,37 +40,19 @@ it("a review keeps its generated date in the meta and the rest in a table, as a 
       </Routes>
     </MemoryRouter>,
   );
-  const header = screen.getByTestId("detail-header");
-  expect(
-    within(within(header).getByTestId("detail-meta")).getByText("generated 2026-09-13"),
-  ).toBeTruthy();
-  expect(within(header).queryByTestId("front-matter-table")).toBeNull();
-  const table = screen.getByRole("table", { name: "Front matter" });
-  expect(table.textContent).toContain("orgs");
-  expect(table.textContent).not.toContain("[");
-  expect(table.textContent).not.toContain("generated");
+
+it("a review's header is its title; its tags, kind and generated date lead the table, as plain words", () => {
+  open();
+  expectBareHeader("April work review");
+  expect(tableRows()).toEqual([
+    ["tags", "quarterly"],
+    ["kind", "Review"],
+    ["generated", "2026-09-13"],
+    ["orgs", "test"],
+  ]);
 });
 
-it("a review whose body opens with a note then its title has exactly one h1", () => {
-  render(
-    <MemoryRouter initialEntries={["/review/2026-04-01_2026-04-30"]}>
-      <Routes>
-        <Route path="/review/:folder" element={<ReviewPage />} />
-      </Routes>
-    </MemoryRouter>,
-  );
-  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-});
-
-it("a review draws its tags as a row in the header, not in the table", () => {
-  render(
-    <MemoryRouter initialEntries={["/review/2026-04-01_2026-04-30"]}>
-      <Routes>
-        <Route path="/review/:folder" element={<ReviewPage />} />
-      </Routes>
-    </MemoryRouter>,
-  );
-  const list = within(screen.getByTestId("detail-header")).getByRole("list", { name: "Tags" });
-  expect(list.textContent).toBe("quarterly");
-  expect(screen.getByRole("table", { name: "Front matter" }).textContent).not.toContain("tags");
+it("a review keeps its own H1 after a note, read as a level-2 heading under the page's one h1", () => {
+  open();
+  expectBodyOpensWith("April work review");
 });

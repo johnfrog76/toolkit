@@ -1,9 +1,15 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { PromptDetailPage } from "./PromptDetailPage";
+import {
+  expectBareHeader,
+  expectBodyOpensWith,
+  tableRows,
+} from "../../shared/markdownPage.testHelper";
 
-// One h1 per page: the header's title. A card whose body opens with a note
-// and then its own title must not draw it as a second h1.
+// One h1 per page: the header's title. A card whose body opens with a note and
+// then its own title keeps it, read as a level-2 heading; what the header used to
+// carry beside its actions (the state) is the first row of the table.
 jest.mock("./CardCover", () => ({ CardPictures: () => null, imageLine: () => null }));
 jest.mock("./AttachCover", () => ({ AttachActions: () => null, AttachZone: () => null }));
 let content = "";
@@ -35,11 +41,13 @@ const open = () =>
   );
 
 describe("a card page's h1", () => {
-  it("is the header's alone when the body opens with a note then its title", () => {
+  it("is the header's alone when the body opens with a note then its title, which it keeps", () => {
     content =
       "> Commands below use the default prefix.\n\n# Task 401: Add retry to upload\n\n## A\nx\n";
     open();
-    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expectBareHeader("Task 401: Add retry to upload");
+    expectBodyOpensWith("Task 401: Add retry to upload");
+    expect(tableRows()).toEqual([["status", "Active"]]);
   });
 
   it("is the header's alone when the body's h1 says something else, which reads as level 2", () => {
