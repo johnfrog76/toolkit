@@ -478,7 +478,7 @@ Each step already done is skipped, so it is safe to re-run.
   `gh`, `az`, `claude`) is asked of `Find-P20NativeTool` (`Scripts/Invoke-TrackerRead.ps1`), which sets the
   *global* autoload preference to `None` for the one lookup and puts the caller's value back exactly,
   `-WhatIf` included. It answers an alias or a function of that name before an executable, so a caller that
-  needs the real program checks the result's `CommandType`. `Test-Portability`'s Clause 24 fails on a
+  needs the real program passes `-ApplicationOnly`, as `Test-P20StartWorkLaunch` does. `Test-Portability`'s Clause 24 fails on a
   define-once guard of the old kind, naming its file and line, and its allow-list only shrinks; a bare
   `Get-Command gh` probe is not a guard, so review holds those. `docs/TESTING.md`, "Why an import-path guard asks the function drive".
 
