@@ -1074,6 +1074,17 @@ lookup and puts the caller's value back exactly, or removes the variable if ther
 brings a miss to about 13 ms. An alias or a function of the tool's name answers first, as it does for
 a bare `Get-Command`, because that is how a suite stands in for `gh` or `az`.
 
+What it bought, measured on a Mac with the package root on `PSModulePath` and `web/node_modules`
+present. Each figure is the median of seven fresh `pwsh` runs, timing `Import-Module` and the verb
+together; a bridge call is timed whole, `pwsh` start included:
+
+| Call | Before | After |
+| --- | --- | --- |
+| `Env` | 2387 ms | 1342 ms |
+| `Menu -All` | 2829 ms | 1225 ms |
+| the bridge, `Get-P20SurfaceInventory` (`GET /api/surfaces`) | 1530 ms | 674 ms |
+| `Status`, `Menu`, the bridge's `Get-P20PromptStatus` | no miss before or after | the same, within noise |
+
 `Test-Portability`'s Clause 24 holds the rule. It reads `Scripts/`, `utilities.psm1` and `Config/*.ps1`
 as an AST, looking for an `if` whose condition holds `-not (Get-Command <Name> ...)` and whose body
 defines a function or dot-sources a file. Each one fails, named by file and line. A probe that asks
