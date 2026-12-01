@@ -1030,3 +1030,35 @@ it can pass by exercising a different product entirely.
 
 Run all four after installing on a new machine, and after changing anything. A green suite is what
 makes the install trustworthy for real work.
+
+### Why an import-path guard asks the function drive
+
+A script the module loads often defines a helper only if it is not there yet. On the import path
+that check is written `if (-not (Test-Path Function:\Get-P20Consts)) { . ... }`, never
+`Get-Command Get-P20Consts -ErrorAction SilentlyContinue`. The two answer the same question for a
+function, and they cost different amounts. When `Get-Command` does not find a name among the loaded
+commands, PowerShell searches every root on `PSModulePath` for a module that might export it, and
+the search walks every folder under each root. The suites set `PSModulePath` to the package root in
+every child shell, so each miss walked the whole package, `web/node_modules` included. That was about
+230 ms a miss, and an import made a dozen of them. The function drive searches nothing.
+`Tests/Test-Autoload.ps1` holds it: the module is imported under a decoy tree with command discovery
+traced, and the import must not miss on any name the package defines. The other define-once guards
+in `Scripts/` run when a verb runs, not at import, and are left as they are for now.
+
+**What it bought, and whether a user's own import gains.** Measured on a Mac, the median of seven
+imports, each in a fresh `pwsh`, timing `Import-Module` alone:
+
+| `PSModulePath` | Before | After | One miss |
+| --- | --- | --- | --- |
+| the package root, as the suites set it, with `web/node_modules` | 1972 ms | 297 ms | 136-144 ms |
+| the package root, without `web/node_modules` | 326 ms | 187 ms | 12-14 ms |
+| pwsh's default module folders, with the shim installed by `InstallAutoload` | 283 ms | 186 ms | 9 ms |
+| the defaults plus the folder the clone sits in | 2044 ms | 185 ms | 159-166 ms |
+
+So yes, a user's own import gains too, by how much depending on the path. A miss walks every folder
+under every root on `PSModulePath`, not only the package. On pwsh's defaults those roots hold a
+few dozen folders and the shim is one folder, so a miss costs about 9 ms, and the change saves about
+a third of the import, roughly 100 ms. A user who put the folder holding the clone on `PSModulePath`
+paid the whole walk on every miss, `web/node_modules` and any sibling repository included, and now
+does not: about 2 s becomes about 0.2 s. A miss itself costs what it did before. The import just no
+longer makes one.

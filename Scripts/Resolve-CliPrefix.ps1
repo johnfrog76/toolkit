@@ -92,7 +92,7 @@ function ConvertTo-P20BareAliasKey {
     return $Key
 }
 
-if (-not (Get-Command Write-P20ConfigParseWarning -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'Write-ConfigParseWarning.ps1') }
+if (-not (Test-Path Function:\Write-P20ConfigParseWarning)) { . (Join-Path $PSScriptRoot 'Write-ConfigParseWarning.ps1') }
 
 function Select-P20CommandPrefix {
     <#
