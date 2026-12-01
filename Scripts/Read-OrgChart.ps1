@@ -25,7 +25,7 @@ if (-not (Test-Path Function:\Read-P20HubManifest)) {
 }
 # The hub's link rule: an org.json that is a link leading out of the hub is not
 # read, as the Org route does not read it (Scripts/Resolve-HubLink.ps1).
-if (-not (Get-Command Get-P20HubLinkState -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20HubLinkState)) {
     . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1')
 }
 

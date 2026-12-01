@@ -35,7 +35,7 @@ if (-not (Get-Command Get-P20MilestoneOrder -ErrorAction SilentlyContinue)) {
 if (-not (Get-Command Read-CardText -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Write-CardText.ps1')
 }
-if (-not (Get-Command Get-P20HubFiles -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20HubFiles)) {
     . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1')
 }
 

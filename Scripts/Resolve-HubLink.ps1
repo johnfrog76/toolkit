@@ -120,7 +120,7 @@ function Get-P20HubLinkRoot {
     # The hub a verb measures against: the one resolver's answer when it is
     # loaded, else the module's resolved promptsRoot, else '' (no hub -- the
     # rule then says nothing).
-    if (Get-Command Get-P20PromptsRoot -ErrorAction SilentlyContinue) { return [string](Get-P20PromptsRoot) }
+    if (Test-Path Function:\Get-P20PromptsRoot) { return [string](Get-P20PromptsRoot) }
     if ($global:P20Config -and $global:P20Config.PromptsRoot) { return [string]$global:P20Config.PromptsRoot }
     return ''
 }
