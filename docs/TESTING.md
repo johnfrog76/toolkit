@@ -508,14 +508,45 @@ smoke starts its own agent; pytest is installed later, by the one step that runs
 | The agent's tests reach no real az or gh, on Windows | `python -m pip install -r agent/requirements-dev.txt`, then `python -m pytest Tests/test_tracker_cli_guard.py`: the guard where its stand-ins are `.cmd` files beside a real `gh.exe` -- a call from the test's own process refused, and one from a child through `cmd.exe` or PowerShell answered by the stand-in | pytest's closing line |
 | The smoke, matrix | `npm run smoke:matrix` in `web/` (`--matrix`): each module flag alone, the board's lanes on an Azure DevOps Space and on a GitHub one, the flip with no restart, fresh and storage-refusing browser contexts | the closing `smoke:` line |
 | The smoke, a11y | `npm run smoke:a11y` in `web/` (`--a11y`): axe on every page the registry mounts, modules off and on, in two themes | the closing `smoke: a11y --` line |
+| Move `web/node_modules` out of the package | `web/node_modules` moved to the runner's temporary folder, so the CLI half runs with none under the package, as the Ubuntu `cli` job does (below, "How long the Windows jobs take") | -- |
 | The CLI in PowerShell 7 on Windows | `tkTest -Half cli` typed in `powershell.exe -NoProfile`, `PSModulePath` set to the package inside that shell, the one manifest imported by path; `tkTest` starts the runner in `pwsh` | the CLI runner's `Total:` line |
 
 **Every CLI suite in Windows PowerShell 5.1** (`ps51`): the same checkout, `npm ci` and Python install, then the
-versions and the ANSI code page 5.1 reads a script without a BOM in, then one step:
+versions and the ANSI code page 5.1 reads a script without a BOM in, then two steps:
 
 | Step | Runs | Read from |
 | --- | --- | --- |
+| Move `web/node_modules` out of the package | as in the first job | -- |
 | The CLI in Windows PowerShell 5.1 | `Tests/Test-Toolkit.ps1` with no suite switch, so every suite in the registry (`Tests/Get-ToolkitSuiteRegistry.ps1`, the same list `tkTestToolkit` runs), started by `powershell.exe -NoProfile` with `PSModulePath` set inside that shell, so the runner and every suite run in Windows PowerShell 5.1 | the CLI runner's `Total:` line |
+
+**How long the Windows jobs take.** Both jobs have a limit of 150 minutes. Before `web/node_modules` was moved out
+of the package for the CLI half, a normal run of the first job took between 85 and 120 minutes: the two smokes
+about a quarter of an hour, and the CLI half's suites between 70 and 100 minutes, against 30 to 50 on Ubuntu. The
+`ps51` job took between 70 and 120 minutes. The same commit can land at either end of those ranges: a slow
+runner makes every suite slower by about the same factor, so compare one suite's share of the half, not its
+minutes, across runs. The suites that took longest were `Config` (10 to 14 minutes), then `OrgChart`,
+`ExitCodes`, `Portability` and `NewPrompt` (5 to 7 each), then `Plan`, `ModuleCommands` and `TestAll`.
+
+When the half grows, look first at what a child shell costs, not at how many cases there are:
+
+- **A command lookup that misses walks the package.** A child shell sets `PSModulePath` to the package root
+  ("One toolkit per shell", below), and when PowerShell looks for a command it does not find, it searches every
+  folder under each module path for a module that might export it, `web/node_modules` included. The module's
+  own import misses about a dozen times, as each script it dot-sources asks whether a helper is defined yet, so
+  with `node_modules` under the package an import took about eight times as long, and a suite that starts its
+  children with `PSModulePath` set to the package paid that on every child: `Config` ran three times as fast
+  on a Mac with it moved out, on the same children. That is why both jobs move it out before the CLI step, and why a
+  new step that installs anything under the package belongs after the CLI step or outside the package. The
+  Ubuntu `cli` job installs nothing under it. A suite that builds a scratch package and points `PSModulePath`
+  there, as `OrgChart` does, pays no such walk.
+- **Children per case.** A suite's own log line, `<Suite> finished in <n>s`, divided by the children it starts
+  gives the cost of one; a suite that starts a child for a case that only reads a file or calls a function can
+  run that case in its own process instead. `OrgChart` starts a child, and imports the module, for nearly every
+  case, which is why it grew with each verb the org work added.
+- **A walk of the package in the suite itself.** `Get-ChildItem $pkgRoot -Recurse` filtered afterwards still
+  reads every file under `web/node_modules` when it is there.
+
+The per-suite times are in each run's log for the CLI step, one `finished in` line per suite.
 
 **Which smoke modes CI runs.** Three of them, in two places:
 
