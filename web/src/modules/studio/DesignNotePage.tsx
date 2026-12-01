@@ -84,7 +84,9 @@ export function DesignNotePage() {
   // in an archive, is read and not promoted (its road is MoveDesign's, L3).
   const isLiveNote = !!data && (data.kind ?? "note") === "note" && !data.archived;
   const { data: env } = useGetEnvQuery();
-  const readable = !!data && !error;
+  // A note the disk would not hand over answers 200 with its reason, not its text.
+  const unreadable = !error && data?.reason ? data.reason : "";
+  const readable = !!data && !error && !unreadable;
   const threadReadable = !!(readable && data.thread_number && data.thread_space);
   const { data: thread } = useGetIssueDetailQuery(
     {
@@ -127,7 +129,14 @@ export function DesignNotePage() {
     env?.config?.spaces.find((s) => s.slug === slug)?.name || slug;
 
   const missing = error && "status" in error && error.status === 404;
-  const empty = readable ? undefined : (
+  const empty = readable ? undefined : unreadable ? (
+    // A fact about one file, drawn plainly: the agent answered, the file did not.
+    <EmptyState
+      icon={<LightbulbRegular />}
+      title="This note could not be read"
+      detail={`${unreadable}. The other notes are still listed.`}
+    />
+  ) : (
     <EmptyState
       icon={<LightbulbRegular />}
       tone="error"

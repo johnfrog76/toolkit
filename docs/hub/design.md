@@ -162,7 +162,10 @@ without `-Dropped` a live spec still refuses `-To Archive`. A design archived be
 from disk) answer the same shape: `designs` -- one row per id, `{ id, short, state, title, description,
 thread, thread_number, thread_repo, closed, outcome, mismatch, docs, note, spec }`, in road order then by
 title -- plus `notShown: [{ path, reason }]` and `structure: { design, spec }` (which roots exist), so the
-web decides nothing. A hub row carries two more words, `space` and `thread_space`. **Every row carries its
+web decides nothing. A hub row carries two more words, `space` and `thread_space`, and the hub's answer one
+more list, `skipped: [{ path, reason }]`: a file the disk would not hand over (a permission, a lock), left
+out so the others are served, with the operating system's reason. A file in another encoding is not skipped:
+it is read as UTF-8 with U+FFFD for a byte that is not, as a card is. **Every row carries its
 `cards`** (the Toolkit card's C3): `[{ file, id, title, status, space, archived }]`, every card whose
 `> Design:` line names the design's id -- `current/` first, then `archive/` read as Done. For a repo they are
 the active Space's cards; for the hub, every declared Space's, because a design that belongs to no product
