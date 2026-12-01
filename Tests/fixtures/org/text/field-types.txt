@@ -3,3 +3,4 @@ root · m
   other · no seats
 
 staffed: 2 of 2
+Warning: No seat in the tree 't' holds the merge, and an org has exactly one: Staff -Seat <position>.<seat> -Merges gives it to one.

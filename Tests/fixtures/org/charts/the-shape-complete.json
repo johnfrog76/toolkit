@@ -143,6 +143,10 @@
           }
         ]
       }
-    ]
+    ],
+    "merging": [
+      "vp-product.vp-product"
+    ],
+    "mergingWarning": null
   }
 }

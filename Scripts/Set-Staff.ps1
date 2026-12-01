@@ -29,6 +29,10 @@
     -Seat edits one seat of a saved tree, active or not: the tree in use, or
     the one -Tree names. -Model (a family or an id, stored as the id), -Person,
     -Session, -Space (a team lead's seat only; a Space the toolkit knows) and -Merges are the seat's own;
+    -Merges moves the merge to the seat -- it is taken off every other seat of the
+    tree that holds it, and the change line names those -- and -Merges:$false
+    takes it off the seat. A write that leaves the tree without exactly one
+    merging seat prints OrgChart's warning after its change line;
     -RoleName (the role file) and -RoleTitle belong to the POSITION, so they
     change every seat of it. -Portrait is the seat's picture on the Org page, one
     of consts.json org.portraits, on a seat consts.json org.portraitSeats names
@@ -91,7 +95,9 @@
 .PARAMETER Portrait
     The seat's portrait on the Org page: one of consts.json org.portraits. Empty is the default. Only on a seat org.portraitSeats names.
 .PARAMETER Merges
-    Mark the seat as one that holds the merge.
+    Give the seat the merge. An org has one seat that merges, so the flag MOVES:
+    it is taken off every other seat of the tree that holds it, and the change
+    line names where it came from. -Merges:$false takes it off this seat alone.
 .PARAMETER Vacate
     Take the seat's model and its session away, and nothing else. Not on the owner's seat.
 .PARAMETER IfMatch
@@ -113,6 +119,8 @@
     {cliPrefix}Staff -Seat owner -Portrait new-hire
 .EXAMPLE
     {cliPrefix}Staff -Seat vp-product -Model fable
+.EXAMPLE
+    {cliPrefix}Staff -Seat merge-stand-in -Merges
 .EXAMPLE
     {cliPrefix}Staff -Seat vp-engineering -Vacate
 .EXAMPLE
@@ -185,6 +193,7 @@ if ($Help) {
     Write-Host "  -Preset saves a tree from a preset, with the default models, as a draft; -Seat staffs one seat, and -Vacate empties it; -Activate chooses the tree in use."
     Write-Host "  A seat is <position>.<seat>, or the position alone where it has one seat."
     Write-Host "  A tree is never overwritten, and a file holds at most three. -WhatIf writes nothing."
+    Write-Host "  An org has one seat that merges: -Merges moves the merge to the seat, off every other; -Merges:`$false takes it off."
     Write-Host ""
     return
 }
@@ -231,8 +240,10 @@ function Stop-Staff([string]$Message, [string]$Hint = '') {
 # -- What was asked ------------------------------------------------------------------
 
 # A switch given as false (-Vacate:$false) is a switch not given: every check
-# below asks $PSBoundParameters, so it is taken out of it once, here.
-foreach ($name in @('Merges', 'Vacate', 'Activate', 'WhatIf')) {
+# below asks $PSBoundParameters, so it is taken out of it once, here. -Merges is
+# the one switch whose false is a change: -Merges:$false takes the flag off the
+# seat, so it stays among the bound parameters and $Merges says which way.
+foreach ($name in @('Vacate', 'Activate', 'WhatIf')) {
     if ($PSBoundParameters.ContainsKey($name) -and -not $PSBoundParameters[$name]) { [void]$PSBoundParameters.Remove($name) }
 }
 
@@ -680,12 +691,32 @@ else {
         Set-StaffText $editSeat 'session' ''
     }
     if ($PSBoundParameters.ContainsKey('Space')) { Set-StaffText $editSeat 'space' $Space }
-    if ($Merges) { Set-StaffField $editSeat 'merges' $true }
+    # An org has exactly one seat that merges (docs/hub/org.md, "The merge: one
+    # seat"). -Merges MOVES the flag: it is set on this seat and taken off every
+    # other seat of the same tree that holds it, so one call brings a tree from
+    # none or two to exactly one. -Merges:$false takes it off this seat alone.
+    $mergesFrom = New-Object System.Collections.Generic.List[string]
+    if ($PSBoundParameters.ContainsKey('Merges')) {
+        if ($Merges) {
+            Set-StaffField $editSeat 'merges' $true
+            foreach ($position in $seatPositions) {
+                foreach ($other in (Get-P20OrgItems (Get-P20OrgField $position 'seats'))) {
+                    if ([object]::ReferenceEquals($other, $editSeat)) { continue }
+                    if ((Get-P20OrgFlag (Get-P20OrgField $other 'merges')) -ne $true) { continue }
+                    $other.PSObject.Properties.Remove('merges')
+                    $mergesFrom.Add((Format-P20OrgSeatAddress (Get-P20OrgText (Get-P20OrgField $position 'id')) (Get-P20OrgText (Get-P20OrgField $other 'id'))))
+                }
+            }
+        }
+        elseif ((Get-P20OrgFlag (Get-P20OrgField $editSeat 'merges')) -eq $true) {
+            $editSeat.PSObject.Properties.Remove('merges')
+        }
+    }
     if ($PSBoundParameters.ContainsKey('RoleName')) { Set-StaffText $editPosition 'prompt' $RoleName }
     if ($PSBoundParameters.ContainsKey('RoleTitle')) { Set-StaffText $editPosition 'title' $RoleTitle }
     if ($PSBoundParameters.ContainsKey('Portrait')) { Set-StaffText $editSeat 'portrait' $Portrait }
     $seatAfter = Get-StaffSeatLine $editPosition $editSeat $withRole
-    if ((ConvertTo-P20ConfigJson $editPosition) -ceq $positionBefore) {
+    if ($mergesFrom.Count -eq 0 -and (ConvertTo-P20ConfigJson $editPosition) -ceq $positionBefore) {
         Write-Output "${seatAddress}: $seatBefore -- nothing changed, so nothing was written."
         return
     }
@@ -809,10 +840,18 @@ if ($creating) {
     if ($allTrees.Count -eq 1) { $what = "$saved; it is the only org, so it is the one in use." }
     else { $what = "$saved as a draft; '$($after.ActiveTree)' stays active. '${p}Staff -Activate $targetId' puts it in use." }
 }
-if ($seating) { $what = "${seatAddress}: $seatBefore -> $seatAfter" }
+if ($seating) {
+    $what = "${seatAddress}: $seatBefore -> $seatAfter"
+    # The move, named: the seat or seats the merge came from.
+    if ($mergesFrom.Count -gt 0) { $what += " (the merge moved from $(Join-P20OrgNames @($mergesFrom.ToArray())))" }
+}
+# Any write that leaves the tree without exactly one merging seat says so at once,
+# in the sentence OrgChart prints (Format-P20OrgMergeLine).
+$mergeLine = Format-P20OrgMergeLine -Chart $after.Chart
 
 if ($WhatIf) {
     Write-Output "What if: Staff would write $orgPath. $what"
+    if ($mergeLine) { Write-Output $mergeLine }
     Write-Output ''
     Write-Output $text.TrimEnd("`n")
     return
@@ -847,5 +886,6 @@ catch {
 }
 if ($raced) { Stop-Staff $conflict $conflictHint }
 Write-Output $what
+if ($mergeLine) { Write-Output $mergeLine }
 if ($seating) { Write-Output "Wrote $orgPath." }
 else { Write-Output "Wrote $orgPath. ${p}OrgChart prints the tree in use; ${p}OrgChart -Tree $targetId prints this one." }

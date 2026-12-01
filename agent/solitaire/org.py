@@ -477,6 +477,10 @@ def _chart(tree: dict, active_tree: str) -> dict:
         )
         for child in reversed(children.get(position["id"], [])):
             stack.append((child, level + 1))
+    # The seats that hold the merge, in tree order, each by its address as Staff
+    # -Seat takes it. An org has exactly one; any other count carries the sentence
+    # (docs/hub/org.md, "The merge: one seat").
+    merging = [seat_address(p["id"], s["id"]) for p in ordered for s in p["seats"] if s["merges"] is True]
     return {
         "activeTree": active_tree,
         "tree": {
@@ -488,8 +492,41 @@ def _chart(tree: dict, active_tree: str) -> dict:
             "teamSize": tree["teamSize"],
             "preset": tree["preset"] or None,
             "positions": ordered,
+            "merging": merging,
+            "mergingWarning": merge_warning(tree["id"], merging) or None,
         },
     }
+
+
+def seat_address(position_id: str, seat_id: str) -> str:
+    """A seat's whole address as Staff -Seat takes it: <position>.<seat>, or,
+    where either id holds a dot, each id quoted -- 'x.y'.'z' (the CLI's
+    Format-P20OrgSeatAddress)."""
+    if "." in position_id or "." in seat_id:
+        return f"'{position_id}'.'{seat_id}'"
+    return f"{position_id}.{seat_id}"
+
+
+def _join_names(names: list[str]) -> str:
+    """Names with commas and one "and": a, b and c."""
+    if len(names) <= 1:
+        return "".join(names)
+    return ", ".join(names[:-1]) + f" and {names[-1]}"
+
+
+def merge_warning(tree_id: str, merging: list[str]) -> str:
+    """The sentence a tree carries when its count of merging seats is not one,
+    else ''. The CLI's Get-P20OrgMergeWarning is the same sentence, and the
+    shared table (Tests/fixtures/org/table.json) holds the two to it."""
+    fix = "Staff -Seat <position>.<seat> -Merges"
+    if not merging:
+        return f"No seat in the tree '{tree_id}' holds the merge, and an org has exactly one: {fix} gives it to one."
+    if len(merging) > 1:
+        return (
+            f"{len(merging)} seats in the tree '{tree_id}' hold the merge ({_join_names(merging)}), "
+            f"and an org has exactly one: {fix} moves it to one."
+        )
+    return ""
 
 
 def _no_constant(name: str):
