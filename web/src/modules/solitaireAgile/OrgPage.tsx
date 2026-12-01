@@ -130,6 +130,9 @@ const useStyles = makeStyles({
     width: "100%",
   },
   optionState: { color: tokens.colorNeutralForeground3 },
+  // The closed button keeps its width: a name too long for it ends in an ellipsis and
+  // carries the full name as its tooltip. The listbox is not tied to the button's width
+  // (see `positioning` on View), so "Corporate Headquarters (L)" is not broken before its size.
   select: { minWidth: "220px" },
   selects: { display: "flex", columnGap: tokens.spacingHorizontalL, alignItems: "center" },
   // A dropdown with its visible label before it: "View" and "Active".
@@ -683,6 +686,8 @@ function ViewSelect({
         id={id}
         className={styles.select}
         value={label}
+        button={{ title: label }}
+        positioning={{ matchTargetSize: undefined }}
         selectedOptions={[view]}
         onOptionSelect={(_, d) => onPick(d.optionValue ?? YOUR_ORG)}
         data-testid="org-preset-select"

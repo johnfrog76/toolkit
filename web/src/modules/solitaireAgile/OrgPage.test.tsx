@@ -418,6 +418,25 @@ describe("the presets", () => {
     ]);
   });
 
+  it("gives the longest shipped preset name as the closed button's tooltip, whole", () => {
+    const dir = path.resolve(__dirname, "../../../../samples/org-presets");
+    const shipped = fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith(".json"))
+      .map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")) as OrgPreset);
+    const longest = shipped.reduce((a, b) =>
+      presetLabel(b).length > presetLabel(a).length ? b : a,
+    );
+    const label = presetLabel(longest);
+    presetsResponse = { isLoading: false, data: { presets: [{ ...PRESETS[2], ...longest }] } };
+    draw();
+    pick(label);
+    const button = screen.getByTestId("org-preset-select");
+    // The visible text and the tooltip are the same whole name: nothing is cut in the DOM.
+    expect(button.getAttribute("title")).toBe(label);
+    expect(button.textContent).toBe(label);
+  });
+
   it("opens on the active org: the hub's chart under its own name, with no description and no size", () => {
     draw();
     expect(screen.getByTestId("org-preset-select").textContent).toContain("Laptop and mini");
