@@ -584,6 +584,11 @@ export interface OrgTree {
   /** The preset the tree was started from. */
   preset: string | null;
   positions: OrgPosition[];
+  /** The seats that hold the merge, in tree order, each by its Staff -Seat address
+   *  (docs/hub/org.md, "The merge: one seat"). An org has exactly one. */
+  merging?: string[];
+  /** The warning's sentence where `merging` does not hold exactly one seat; null where it does. */
+  mergingWarning?: string | null;
 }
 
 /** One tree of the hub's file, as the route lists them: every saved org. */

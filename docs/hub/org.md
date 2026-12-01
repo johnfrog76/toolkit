@@ -91,7 +91,7 @@ never a Space.
 | `model` | no | the model sitting there: a [`Config/models.json`](../../Config/models.json) id (`claude-opus-5-5`). A reader also takes a family (`opus`, meaning the id `current.opus` names today) or any text, and **looks it up, never parses it**: the Org tab shows the map's `name` ("Opus 5.5"), and an id with no row as written |
 | `person` | no; **the owner's seat has one** | a person sitting there, in your own words: the root position is the owner, and its seat carries `person` and no `model` |
 | `session` | no | **the session's name** (`lead-session`): the address readies and messages route to, not a tool's session id |
-| `merges` | no | `true` on the seat that holds the merge. One per tree: nothing refuses none or several, and `OrgChart` marks every seat that has it, but a seat started from [`seat.prompt.md`](../../agentic/org/seat.prompt.md) that finds none or more than one asks the owner, and nobody merges until the owner says who. A session covering the seat that merges holds the duty without the flag |
+| `merges` | no | `true` on the seat that holds the merge. **Exactly one per tree** ([The merge: one seat](#the-merge-one-seat)): the reader does not refuse none or several, but `OrgChart` warns, naming the seats, and `Staff -Seat <seat> -Merges` moves the flag to one seat. A seat started from [`seat.prompt.md`](../../agentic/org/seat.prompt.md) that finds none or more than one asks the owner, and nobody merges until the owner says who. A stand-in covering the seat that merges takes the flag for the cover |
 | `space` | no | the Space slug the seat serves. Not checked against the hub's Spaces |
 | `portrait` | no | the picture the Org tab draws in the seat, on a seat that takes one ([A seat's portrait](#a-seats-portrait)): an id of `consts.json` `org.portraits`. Absent is the seat's own default face |
 | `machine`, `active` | no, **retired** | read without a word, never drawn |
@@ -225,6 +225,34 @@ that holds the merge -- `Alpha lead · claude-opus-5-5 [alpha] (lead-session)`,
 `VP of product · claude-fable-5-2 (product-session) · merges`. The model is printed as the file writes it; the
 Org tab names it by the model map's `name`. No machine is printed or drawn. A vacant seat that names a session
 prints it too: `PM · vacant (desk-one)`.
+
+### The merge: one seat
+
+An org has **exactly one seat that merges**: the seat with `merges: true` in the tree. Every other seat sends its
+ready there, and the merge duty ([`the-merge.md`](../../agentic/org/the-merge.md)) is read by whichever seat has it.
+The tools hold the count at one:
+
+- **`Staff -Seat <seat> -Merges` moves the flag.** It sets `merges: true` on that seat and takes the key off every
+  other seat of the same tree that holds it, and the change line ends `(the merge moved from <seat>)`, naming each
+  -- `pm.pm: PM · vacant -> PM · vacant · merges (the merge moved from vp-product.vp-product)`. It is not refused:
+  one call brings a tree from none or two merging seats to exactly one, where a refusal would take two calls and
+  pass through none.
+- **`Staff -Seat <seat> -Merges:$false` takes the flag off** that seat alone, with the usual change line. The
+  owner's seat takes neither: `-Merges` and `-Merges:$false` on it are refused, so a `merges` written on it by hand
+  is taken off by moving the merge to another seat, `Staff -Seat <other> -Merges`.
+- **A tree with none or several warns.** `OrgChart`'s text ends with one more line, after the count:
+  `Warning: No seat in the tree 'mine' holds the merge, and an org has exactly one: Staff -Seat <position>.<seat> -Merges gives it to one.`,
+  or, for several, `Warning: 2 seats in the tree 'mine' hold the merge (vp-product.vp-product and pm.pm), and an org
+  has exactly one: Staff -Seat <position>.<seat> -Merges moves it to one.` Any `Staff` write that leaves its tree so
+  -- `-Merges:$false` on the one seat that had it, say -- prints the same line right after its change line, and
+  `-WhatIf` prints it too. [The response](#the-response) carries the same fact as the tree's `merging` and
+  `mergingWarning`.
+- **A stand-in covers by the flag moving to it.** The preset keeps `merges` on the VP of product's seat. When the
+  merge stand-in covers, `Staff -Seat merge-stand-in -Merges` gives it the merge -- the VP of product's seat loses it
+  in the same write -- and `Staff -Seat vp-product -Merges` gives it back. There is no other field for a cover.
+
+The table's `merging-none`, `merging-one`, `merging-two` and `merging-three` rows hold both readers to the
+sentence and the list.
 
 **The count.** `OrgChart`'s text ends with an empty line and one count, `staffed: 4 of 10`. A **seat** is an entry
 in a position's `seats` -- an office's seats, the owner's seat among them -- and a pool has none, so it counts
@@ -372,6 +400,11 @@ position, staffed or vacant, carries `reserves`, the face it reserves (its own p
 draws there: the page reads it rather than working it out again, and `Staff` refuses from the same reader. `OrgChart`'s
 text does not print it.
 
+**The tree carries the merge count** ([The merge: one seat](#the-merge-one-seat)): `merging` lists the seats that hold
+the merge, in tree order, each by its address as `Staff -Seat` takes it (`<position>.<seat>`, each id quoted where
+either holds a dot), and `mergingWarning` is the warning's sentence where the list does not hold exactly one, else
+`null`. `OrgChart`'s text ends with that sentence, after the word `Warning:` and a space.
+
 ```json
 {
   "activeTree": "branch-office",
@@ -383,6 +416,8 @@ text does not print it.
     "description": "Each product has its own team lead, ...",
     "teamSize": 6,
     "preset": "branch-office",
+    "merging": ["vp-product.vp-product"],
+    "mergingWarning": null,
     "positions": [
       { "id": "owner", "title": "Owner", "prompt": null, "reportsTo": null, "defaultModel": null,
         "recommend": [], "level": 0,
@@ -570,10 +605,11 @@ Staff -Activate <tree-id> [-WhatIf]
   it -- `'x.y'.'z'` -- so the line cannot be read two ways. **An id with a dot can make an address ambiguous:** with a
   position `x` holding a seat `y` and a position `x.y` holding one seat, `x.y` could name either, and the two-part
   reading wins, so it is `x`'s seat `y`. The full address is always exact: `x.y.z` names `x.y`'s seat `z`, since no
-  other split of it names a seat. A switch given as false (`-Vacate:$false`, `-Merges:$false`) is a switch not
-  given. `-Model` takes a family or an id and stores the id, as `-Preset` does; `-Person`, `-Session`
-  (the session's name, the address readies go to) and `-Merges` (sets `merges: true`, and clears no other seat's, so a second call
-  makes two seats that merge -- the case the entry prompt sends to the owner; no switch takes it away) are the seat's own. `-Space` is a team lead's -- a seat whose position's role is
+  other split of it names a seat. A switch given as false (`-Vacate:$false`) is a switch not
+  given -- except `-Merges:$false`, which takes the flag off the seat. `-Model` takes a family or an id and stores the id, as `-Preset` does; `-Person`, `-Session`
+  (the session's name, the address readies go to) and `-Merges` (moves the merge to the seat: `merges: true` here,
+  and the key taken off every other seat of the tree that has it, the change line naming those --
+  [The merge: one seat](#the-merge-one-seat)) are the seat's own. `-Space` is a team lead's -- a seat whose position's role is
   `consts.json` `org.roles.teamLead` -- and must be a Space the toolkit knows; any other seat's is refused, naming
   the position. **`-RoleName` (the position's `prompt`) and `-RoleTitle` (its `title`) belong to the position**, so
   they change every seat of it; a seat's own `roleTitle` is left as it is. An empty value takes that key away (an

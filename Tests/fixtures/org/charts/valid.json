@@ -147,6 +147,8 @@
         "level": 4,
         "seats": []
       }
-    ]
+    ],
+    "merging": [],
+    "mergingWarning": "No seat in the tree 'main' holds the merge, and an org has exactly one: Staff -Seat <position>.<seat> -Merges gives it to one."
   }
 }
