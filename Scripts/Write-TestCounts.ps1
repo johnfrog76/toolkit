@@ -6,7 +6,12 @@
 .DESCRIPTION
     Not a verb -- no alias, no menu row, no bridge entry. A maintainer runs it
     once, by hand, in the release pull request, after consts.json's version is
-    set.
+    set -- on the output of a full run made on main BEFORE the version was set.
+    A run on the bumped tree cannot supply it: DocCounts fails there until this
+    page is written, and a run with a failed suite prints no block. So a release
+    runs tkTest twice: the counts run on main at the cut commit, then, after the
+    fold, the version and this page, a proof run on the finished head
+    (docs/TESTING.md, "The counts").
 
     Why one machine-written file: the test counts used to be typed lines in
     AGENTS.md, VERIFY.md and docs/TESTING.md, and every pull request that added
