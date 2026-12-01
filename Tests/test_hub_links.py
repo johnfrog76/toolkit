@@ -32,7 +32,7 @@ try:
 
     from agent.app import app
     from agent.core import config
-    from agent.core.config import _inside_root, hub_files, is_hub_file
+    from agent.core.config import disk_case, hub_files, is_hub_file, path_within
     from agent.solitaire import org
 except Exception as e:  # pragma: no cover - environment without the deps
     skip_module(f"cannot import the agent ({type(e).__name__}: {e})")
@@ -48,6 +48,11 @@ def expected(row) -> bool:
     if isinstance(followed, dict):
         return followed["windows"] if os.name == "nt" else followed["default"]
     return followed
+
+
+def case_blind(base: Path) -> bool:
+    """Whether the disk under ``base`` ignores letter case: ``HUB`` is the layout's ``hub``."""
+    return (base / "HUB").is_dir()
 
 
 class _Scratch(unittest.TestCase):
@@ -84,8 +89,15 @@ class TheTable(_Scratch):
             with self.subTest(case=row["case"]):
                 self.tearDown()
                 self.setUp()
-                if row.get("caseBlindDisk") and not (self.base / row["root"].upper()).exists():
+                blind = case_blind(self.base)
+                if row.get("caseBlindDisk") and not blind:
                     self.skipTest(f"{row['case']}: this disk respects letter case")
+                if row.get("caseSensitiveDisk") and blind:
+                    self.skipTest(f"{row['case']}: this disk ignores letter case")
+                for rel in row.get("files", []):
+                    p = self.base / rel
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    p.write_text(f"# {rel}\n", encoding="utf-8")
                 for rel, target in row["links"]:
                     self.link(rel, target)
                 root = self.base / row["root"]
@@ -99,7 +111,7 @@ class TheTable(_Scratch):
                         taken = is_hub_file(path, root)
                     else:
                         parent, real = os.path.realpath(path.parent), os.path.realpath(root)
-                        taken = parent == real or _inside_root(parent, real)
+                        taken = path_within(parent, real, or_same=True)
                     self.assertEqual(taken, expected(row))
                 else:
                     names = {p.name for p in hub_files(path, root)}
@@ -170,6 +182,121 @@ class TheVerbs(_Scratch):
                 self.assertEqual(result.status == "ok", row["found"], result.message)
                 if not row["found"]:
                     self.assertEqual(result.status, "missing")
+
+
+class TheDiskCase(unittest.TestCase):
+    """``disk_case`` over listings stated outright, so every rule is asked on any disk."""
+
+    def spelled(self, listings: dict, path: str) -> str:
+        def listdir(where):
+            key = os.path.normcase(os.fspath(where))
+            for folder, names in listings.items():
+                if os.path.normcase(folder) == key:
+                    return list(names)
+            raise FileNotFoundError(where)
+
+        with mock.patch.object(config.os, "listdir", side_effect=listdir):
+            return disk_case(path)
+
+    def test_a_name_in_another_case_takes_the_listing_spelling(self):
+        listings = {
+            os.sep: ["base"],
+            os.path.join(os.sep, "base"): ["hub"],
+            os.path.join(os.sep, "base", "hub"): ["note.md"],
+        }
+        self.assertEqual(
+            self.spelled(listings, os.path.join(os.sep, "base", "HUB", "note.md")),
+            os.path.join(os.sep, "base", "hub", "note.md"),
+        )
+
+    def test_two_entries_that_differ_only_by_case_keep_the_typed_one(self):
+        listings = {
+            os.sep: ["base"],
+            os.path.join(os.sep, "base"): ["hub", "Hub"],
+            os.path.join(os.sep, "base", "Hub"): ["note.md"],
+        }
+        self.assertEqual(
+            self.spelled(listings, os.path.join(os.sep, "base", "Hub", "note.md")),
+            os.path.join(os.sep, "base", "Hub", "note.md"),
+        )
+
+    def test_a_name_matching_two_entries_by_case_is_kept_as_typed(self):
+        listings = {os.sep: ["base"], os.path.join(os.sep, "base"): ["hub", "Hub"]}
+        self.assertEqual(
+            self.spelled(listings, os.path.join(os.sep, "base", "HUB", "x")), os.path.join(os.sep, "base", "HUB", "x")
+        )
+
+    def test_a_name_that_is_not_there_keeps_the_rest_as_written(self):
+        listings = {os.sep: ["base"], os.path.join(os.sep, "base"): ["hub"]}
+        self.assertEqual(
+            self.spelled(listings, os.path.join(os.sep, "base", "Gone", "HUB")),
+            os.path.join(os.sep, "base", "Gone", "HUB"),
+        )
+
+    def test_a_name_with_no_letters_is_kept(self):
+        listings = {os.sep: ["base"], os.path.join(os.sep, "base"): ["2026"]}
+        self.assertEqual(
+            self.spelled(listings, os.path.join(os.sep, "base", "2026")), os.path.join(os.sep, "base", "2026")
+        )
+
+
+class TheHubRootInAnotherCase(_Scratch):
+    """End to end: the board and a card's read, with promptsRoot typed in
+    another letter case on a disk that ignores case -- a relative link and an
+    absolute link to a file inside the hub are both served, and a link that
+    leads out of the hub is not."""
+
+    def setUp(self):
+        super().setUp()
+        if not case_blind(self.base):
+            self.skipTest("this disk respects letter case: HUB is not the hub")
+        default = self.base / "config.default.json"
+        default.write_text(
+            json.dumps(
+                {
+                    "activeSpace": "space",
+                    "promptsRoot": str(self.base / "HUB"),
+                    "spaces": [{"slug": "space", "name": "Space", "status": "local", "promptsFolder": "space"}],
+                }
+            ),
+            encoding="utf-8",
+        )
+        local = self.base / "config.local.json"
+        local.write_text("{}", encoding="utf-8")
+        self._patches = [
+            mock.patch.object(config, "DEFAULT_CONFIG_PATH", default),
+            mock.patch.object(config, "LOCAL_CONFIG_PATH", local),
+            mock.patch.dict(os.environ, {}, clear=False),
+        ]
+        for p in self._patches:
+            p.start()
+        for name in ("PROMPTS_ROOT", "P20_ACTIVE_SPACE"):
+            os.environ.pop(name, None)
+        self.link("hub/space/current/rel.prompt.md", "../../elsewhere/card.prompt.md")
+        self.link("hub/space/current/abs.prompt.md", "{base}/hub/elsewhere/card.prompt.md")
+        self.link("hub/space/current/out.prompt.md", "{base}/out/card.prompt.md")
+        self.client = TestClient(app)
+
+    def tearDown(self):
+        for p in reversed(getattr(self, "_patches", [])):
+            p.stop()
+        super().tearDown()
+
+    def test_the_board_lists_both_links_inside_and_not_the_one_out(self):
+        self.assertEqual(os.path.basename(str(config.hub_root())), "HUB")
+        body = self.client.get("/api/status").json()
+        cards = sorted(c["file"] for c in body["prompts"])
+        self.assertEqual(cards, ["abs.prompt.md", "card.prompt.md", "rel.prompt.md"])
+
+    def test_a_card_read_serves_both_links_inside(self):
+        for name in ("rel.prompt.md", "abs.prompt.md"):
+            with self.subTest(name=name):
+                r = self.client.get(f"/api/status/{name}")
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertIn("hub/elsewhere/card.prompt.md", r.json()["content"])
+
+    def test_a_card_read_does_not_follow_a_link_out_of_the_hub(self):
+        self.assertEqual(self.client.get("/api/status/out.prompt.md").status_code, 404)
 
 
 if __name__ == "__main__":

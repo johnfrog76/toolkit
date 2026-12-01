@@ -26,9 +26,13 @@
                     linked out of the hub, exit 2, moving nothing; and Move
                     refusing a card whose current/ is linked out.
 
+    Last, where the disk ignores letter case, Status and Move typed with
+    promptsRoot spelled in another case: a relative link and an absolute link
+    to a card inside the hub are both read, and a link out of it is not.
+
     Every link case skips BY NAME, with the host's own error, where a link
-    cannot be made; the letter-case row skips by name where the disk respects
-    case.
+    cannot be made; the letter-case rows skip by name where the disk respects
+    case, and the two-folder rows where it ignores case.
 
     Run:  pwsh -File Tests/Test-HubLinks.ps1
     Or:   {cliPrefix}TestToolkit -HubLinks
@@ -164,10 +168,22 @@ try {
     Assert-True 'the table has rows' (@($table.rows).Count -ge 15) "$(@($table.rows).Count) rows"
     foreach ($row in $table.rows) {
         New-Layout $base
-        if ($row.PSObject.Properties['caseBlindDisk'] -and $row.caseBlindDisk -and
-            -not [System.IO.Directory]::Exists((Join-Path $base ([string]$row.root).ToUpperInvariant()))) {
+        # The disk ignores letter case when HUB is the layout's hub.
+        $blind = [System.IO.Directory]::Exists((Join-Path $base 'HUB'))
+        if ($row.PSObject.Properties['caseBlindDisk'] -and $row.caseBlindDisk -and -not $blind) {
             Write-Skip $row.case 'this disk respects letter case'
             continue
+        }
+        if ($row.PSObject.Properties['caseSensitiveDisk'] -and $row.caseSensitiveDisk -and $blind) {
+            Write-Skip $row.case 'this disk ignores letter case'
+            continue
+        }
+        if ($row.PSObject.Properties['files']) {
+            foreach ($rel in @($row.files)) {
+                $p = Join-Path $base $rel
+                New-Item -ItemType Directory -Path (Split-Path $p -Parent) -Force | Out-Null
+                [System.IO.File]::WriteAllText($p, "# $rel`n", $utf8)
+            }
         }
         $why = New-RowLinks -Row $row -Base $base
         if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
@@ -321,6 +337,42 @@ $Snippet
         if (-not $row.found) {
             Assert-Equal '  exit 2' '2' $ran.Exit $ran.All
             Assert-True '  names org.json as a link that leads out of the hub' (Test-Printed $ran.All "$orgPath is a link that leads out of the hub; not followed.") $ran.All
+        }
+    }
+
+    # A hub root typed in another letter case, on a disk that ignores case:
+    # Status lists a card that is a relative link and one that is an absolute
+    # link written in the real case, both inside the hub, and not one that
+    # leads out of it; Move finds the absolute one by id and writes through it.
+    $hubUpper = Join-Path $base 'VHUB'
+    if (-not [System.IO.Directory]::Exists($hubUpper)) {
+        Write-Skip 'Status and Move with promptsRoot typed in another letter case' 'this disk respects letter case'
+    }
+    else {
+        $item = Get-Item -LiteralPath $currentDir -Force -ErrorAction SilentlyContinue
+        if ($item) {
+            if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { $item.Delete() }
+            else { Remove-Item -LiteralPath $currentDir -Recurse -Force }
+        }
+        New-Item -ItemType Directory -Path $currentDir -Force | Out-Null
+        $relTarget = Join-Path $elsewhere 'Task903-relative.prompt.md'
+        $absTarget = Join-Path $elsewhere 'Task904-absolute.prompt.md'
+        $outTarget = Join-Path $outFolder 'Task905-out.prompt.md'
+        foreach ($t in @($relTarget, $absTarget, $outTarget)) { [System.IO.File]::WriteAllText($t, "# $(Split-Path $t -Leaf)`n", $utf8) }
+        $why = New-Link -Link (Join-Path $currentDir 'Task903-relative.prompt.md') -Target '../../elsewhere/Task903-relative.prompt.md'
+        if (-not $why) { $why = New-Link -Link (Join-Path $currentDir 'Task904-absolute.prompt.md') -Target $absTarget }
+        if (-not $why) { $why = New-Link -Link (Join-Path $currentDir 'Task905-out.prompt.md') -Target $outTarget }
+        if ($why) { Write-Skip 'Status and Move with promptsRoot typed in another letter case' "a link could not be made: $why" }
+        else {
+            [System.IO.File]::WriteAllText((Join-Path $pkgDir 'config.local.json'),
+                "{ `"promptsRoot`": `"$($hubUpper -replace '\\', '/')`", `"activeSpace`": `"github-demo`", `"quietStart`": true, `"features`": { `"solitaireAgile`": true } }", $utf8)
+            $ran = & $invoke 'tkStatus'
+            $files = @([regex]::Matches($ran.All, '(?m)^\s*File:\s+(.+)$') | ForEach-Object { Split-Path $_.Groups[1].Value.Trim() -Leaf })
+            Assert-Equal 'Status, promptsRoot typed in another letter case: a relative and an absolute link inside are listed, the one out is not' 'Task903-relative.prompt.md,Task904-absolute.prompt.md' (($files | Sort-Object) -join ',') $ran.All
+            Assert-True '  names the link that leads out of the hub' (Test-Printed $ran.All "$(Join-Path $currentDir 'Task905-out.prompt.md') is a link that leads out of the hub; not followed.") $ran.All
+            $ran = & $invoke 'tkMove 904 -To InProgress'
+            Assert-Equal 'Move 904, promptsRoot typed in another letter case: exit 0' '0' $ran.Exit $ran.All
+            Assert-True '  writes through the absolute link to the card inside the hub' ([System.IO.File]::ReadAllText($absTarget).Contains('**Started:**')) $ran.All
         }
     }
 }

@@ -28,6 +28,7 @@ import fnmatch
 import json
 import os
 import shutil
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -928,13 +929,81 @@ def hub_folder(name: str) -> Path:
     return hub_root() / hub_folders().get(name, DEFAULT_HUB_FOLDERS.get(name, name))
 
 
-def _inside_root(path: str, root: str) -> bool:
-    """Whether ``path`` lies strictly inside ``root``; both already resolved."""
+def _fold(name: str) -> str:
+    """A name as a disk that ignores letter case compares it."""
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def disk_case(path: str) -> str:
+    """``path`` with each folder and file along it spelled as its folder's
+    listing spells it, so a hub typed ``.../HUB`` for a folder named ``hub``
+    reads ``.../hub``.
+
+    A segment keeps its own spelling when the listing holds it exactly, or
+    when the listing holds no other entry -- or more than one -- that differs
+    from it only by letter case: a disk that respects case may keep ``hub``
+    and ``Hub`` side by side, and then the one typed is the one meant. Once a
+    segment is not there, it and every segment after it are kept as written.
+    Nothing is asked of the disk beyond its listings, so there is no guess
+    about whether it ignores case: a disk that respects case lists the exact
+    name for every path that is there. Never raises.
+    """
+    try:
+        parts = Path(path).parts
+    except (TypeError, ValueError):
+        return path
+    if not parts:
+        return path
+    current = parts[0]
+    listing = True
+    for seg in parts[1:]:
+        name = seg
+        if listing:
+            try:
+                names = os.listdir(current)
+            except (OSError, ValueError):
+                names = None
+            if names is None or seg in names:
+                listing = names is not None
+            else:
+                key = _fold(seg)
+                hits = [n for n in names if _fold(n) == key]
+                if len(hits) == 1:
+                    name = hits[0]
+                else:
+                    listing = False
+        current = os.path.join(current, name)
+    return current
+
+
+def _within_as_written(path: str, root: str, or_same: bool) -> bool:
     try:
         path, root = os.path.normcase(path), os.path.normcase(root)
-        return path != root and os.path.commonpath([path, root]) == root
+        if path == root:
+            return or_same
+        return os.path.commonpath([path, root]) == root
     except ValueError:  # two drives, or a relative and an absolute path
         return False
+
+
+def path_within(path: str, root: str, *, or_same: bool = False) -> bool:
+    """Whether ``path`` lies inside ``root`` by whole segments (``or_same``:
+    or is the root itself); both already resolved.
+
+    Compared as written first -- letter case ignored on Windows, through
+    ``normcase``, and exact elsewhere -- and, when that says no, again in the
+    case the disk reports (``disk_case``), so a hub root typed in another
+    letter case still holds the files inside it. Where case is already
+    ignored the second comparison can only agree with the first. The CLI's
+    ``Test-P20PathWithin`` (Scripts/Resolve-HubLink.ps1) is the same rule."""
+    if _within_as_written(path, root, or_same):
+        return True
+    return _within_as_written(disk_case(path), disk_case(root), or_same)
+
+
+def _inside_root(path: str, root: str) -> bool:
+    """Whether ``path`` lies strictly inside ``root``; both already resolved."""
+    return path_within(path, root)
 
 
 def real_root(root: Path | str) -> str:
@@ -1037,7 +1106,7 @@ def hub_files(folder: Path | str, root: Path | str, pattern: str = "*", *, recur
     while pending:
         where = pending.pop()
         here = os.path.realpath(where)
-        inside = here == real or _inside_root(here, real)
+        inside = path_within(here, real, or_same=True)
         try:
             with os.scandir(where) as listing:
                 entries = list(listing)

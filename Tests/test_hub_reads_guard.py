@@ -63,6 +63,10 @@ ALLOW = {
     ("agent/core/assets.py", "get_asset"): (
         "a Space's assets/ by two names; resolved, then held inside that assets/ folder by its own check"
     ),
+    ("agent/core/config.py", "disk_case"): (
+        "the hub rule's own case comparison: it reads the names along a path to spell them as the disk does, "
+        "and opens no file"
+    ),
     ("agent/core/config.py", "read_hub_manifest"): (
         "hub.json, the hub's configuration: read by the config loader the CLI mirrors, not served by a route"
     ),
