@@ -100,7 +100,9 @@ that the foot holds the bottom), and `panelStructure.test.ts` for who may import
 **What it is for:** the header of every page that shows one record, and of every markdown viewer: back,
 the title (the page's one `h1`), a description line, a meta line, an extra slot under it, the File line, and the controls
 on the right in the house order. A page that draws its own cannot keep the others' order; this is the
-one that does.
+one that does. Its slots show whatever a page passes; a page that shows a markdown document passes only the
+title, the File line (`path` or `url`) and its controls (`actions`, `refresh`, `external`) -- see "A markdown
+page's header is its title and its actions", below.
 
 **Use it** as `PanelFrame`'s `headerLeft` on a record page (a card, an issue, a document, a session, a
 reference file) and pass no `headerRight`: it draws its own right side. **Do not use it** on a list, a
@@ -126,31 +128,50 @@ Props:
 **Where the File line sits.** On its own line under the meta, by default. A page whose header should read
 "kind, then the copy control, then the rest" passes the kind as `metaLead` (a badge, or what stands for one) and the
 rest as `meta`: the line is drawn in the meta row between them, and nowhere else. It is the same `FilePath` either way,
-so a change to the control reaches every page; a page never draws a `FilePath` of its own beside the header. The design
-note page, a repo's design document, the docs viewer and a PR's review round use `metaLead`; where they have a File line
-it takes the place of the relative path they used to show, and where they have none the relative path is drawn as meta
-instead. The copied moment takes no width: "Copied!" replaces the label inside the button, which is always as wide as
+so a change to the control reaches every page; a page never draws a `FilePath` of its own beside the header. A PR's
+review round uses `metaLead`, and its File line takes the place of the relative path it used to show. A markdown page
+passes no `metaLead` (below): its File line is on its own under the title, and where it has none the relative path is
+a `path` row of the table at the top of the body. The copied moment takes no width: "Copied!" replaces the label inside the button, which is always as wide as
 the longer of the two, and a live region no wider than nothing says the copy to a screen reader -- so a row the control
 sits in never moves when it is clicked.
 
 **Used by:** every record page under `src/modules/`. **Pattern:** `FilePath` for the line (a fixed label with the copy icon and the address in its tooltip), `BackButton`
 and `RefreshButton` for the controls. **Test:** `DetailHeader.test.tsx`.
 
-**A file's front matter feeds the header, then a table.** A page whose file can open with front matter
-lifts it off with `frontMatterOf` (`shared/prepareMarkdown.ts`) and reads it with `shared/frontMatter.ts`. The header
-draws the keys it owns: the title, the `description` (in the `description` slot, clamped to three lines at phone width
-with its whole text in the tooltip) and the `tags` (`frontMatterTags`: a list or one comma-separated string, trimmed,
-without empties or duplicates, as `DetailHeader`'s `tags` row of chips). A short id or date a page keeps stays a
-`meta` caption. Every other key goes to `MarkdownViewer`'s `frontMatter` prop (`leftoverFrontMatter`), drawn as a
-two-column table named "Front matter" at the top of the body, in the viewer's own table styles: keys in file order,
-a list joined with a comma and a space, no table when nothing is left. The prompt page, the design note and design
-document pages, a review and the docs viewer do this; a viewer given `frontMatter` draws those rows and leaves the body as it is,
-and one given none lifts the front matter off its own `content` and draws every key, tags included. The table is not a heading, so "On this page" never lists it.
+**A markdown page's header is its title and its actions.** The Studio prompt page, the design note page, the
+card page, a repo's design document, the docs viewer and the Docs tab, a review and a reference pass `DetailHeader`
+the back arrow (always there), the `title`, the File line and their controls -- no `description`, `tags`,
+`meta`, `metaLead` or `extra`. What the header used to carry is the first rows of the table at the top of the body,
+in the same words, each only where the page has a value (`factRows` in `shared/frontMatter.ts` drops an empty
+one): on the prompt page the `description`, the `tags`, `whose` it is, the `category`, `sent by`, the `add-on`
+(not `core`), the `ways of working`, what it `drives`, when it `changed` (a link to its history where there is
+one) and `on this machine` when a copy of yours runs instead of ToolKit's; on the other pages their
+description, their tags and their kind (the design note's `kind`, a design document's `folder`, a review's
+`kind`, a reference's `kind`), then the rest the header said -- a design document's `closed`, `outcome`, `id` and
+`repository`, a design note's hub `path` (only where there is no File line), its `id` and who it is `for`, a
+doc's `repository` and its `path` (only where there is no address), a review's `generated` date, a reference's
+`valid` and `source`, and on a card its `checklist`, `status`, `sprint` and `design`. An issue is read through the
+same viewer and keeps its state, labels and who opened it in the header: the tracker's state is the issue's
+record, not its text. A page that shows no document -- a goal, a 1:1 session, a review still pending -- uses the
+slots as before.
 
-**One `h1` per page.** A page that passes `titleAbove` to `MarkdownViewer` owns the `h1`: the body's leading
-`# Title` is dropped when it says the same (spaces and case ignored; only a title that opens the body, after
-at most blockquotes and comments), and any other body top-level heading is drawn as a level-2 heading. The Docs
-tab's own title is its `h1` for the same reason.
+**A file's front matter feeds the table.** A page whose file can open with front matter lifts it off with
+`frontMatterOf` (`shared/prepareMarkdown.ts`) and reads it with `shared/frontMatter.ts`. The keys the page names
+itself -- the `title`, drawn in the header, and the `description` and the `tags` (`frontMatterTags`: a list or one
+comma-separated string, trimmed, without empties or duplicates, joined with a comma), drawn as lead rows -- are
+left out of the rows that follow, so a role's `title:` is never a row under the header that already says it.
+Every other key goes to `MarkdownViewer`'s `frontMatter` prop (`leftoverFrontMatter`). The viewer draws one
+two-column table named "Front matter" at the top of the body, in its own table styles: the page's `leadRows`
+first, then the front matter's keys in file order, a list joined with a comma and a space, no table when nothing
+is left. A viewer given `frontMatter` draws those rows and leaves the body as it is, and one given none lifts the
+front matter off its own `content` and draws every key. The table is not a heading, so "On this page" never lists
+it.
+
+**One `h1` per page, and the document keeps its own.** A page that passes `pageTitled` to `MarkdownViewer` owns the
+`h1` (its header's title). The body's opening `# Title` is kept -- it is the first thing a reader, person or model,
+scans a document for -- and it and any other body top-level heading are drawn as an H1 and read as a level-2
+heading. The title in the header and again as the document's first heading is intended. The Docs tab's own title
+is its `h1` for the same reason.
 
 **"On this page"** is `MarkdownViewer`'s, so every page that renders its body through it has it: a list of
 the h2/h3 headings (drawn at three or more), the zoom above it, a fold above the text under 1100px. A page

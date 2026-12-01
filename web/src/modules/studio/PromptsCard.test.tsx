@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { fileLineValue } from "../../shared/fileLineValue.testHelper";
+import { expectBareHeader, tableRows } from "../../shared/markdownPage.testHelper";
 import { expectListPanelShape, pageSizeOf } from "../../shell/kinds/panelShapeAssert";
 import { listPageSize } from "../../shell/pageSize";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -40,20 +41,11 @@ const pages = (count: number) => Math.ceil(count / PAGE);
 const expectPage = () =>
   expect(pageSizeOf(document.querySelector<HTMLElement>("[data-panel-kind]")!)).toBe(PAGE);
 
-// What the page last handed the viewer to draw as its front matter table.
-let viewerFrontMatter: [string, string][] = [];
-jest.mock("../../shared/MarkdownViewer", () => ({
-  MarkdownViewer: ({
-    content,
-    frontMatter,
-  }: {
-    content: string;
-    frontMatter?: [string, string][];
-  }) => {
-    viewerFrontMatter = frontMatter ?? [];
-    return <pre data-testid="viewer">{content}</pre>;
-  },
-}));
+// The viewer's stand-in draws the table it is handed (the page's lead rows, then
+// the front matter's) and the text, so the reading room's rows can be read.
+jest.mock("../../shared/MarkdownViewer", () =>
+  jest.requireActual("../../shared/markdownPage.testHelper"),
+);
 
 const copiedText: string[] = [];
 jest.mock("../../shared/copyText", () => ({
@@ -954,42 +946,43 @@ describe("a prompt's reading room", () => {
     envAnswer = {};
   });
 
-  it("reads the prompt by the address's ref, and renders its text", async () => {
+  it("reads the prompt by the address's ref, and renders its text, its own title kept", async () => {
     oneAnswer = { data: PR_SHIP };
     mount(promptPath("pr-ship"));
     expect(askedFor).toBe("pr-ship");
-    expect(screen.getByRole("heading", { name: "pr-ship" })).toBeTruthy();
-    // The front matter feeds the header: the viewer is handed the prose alone.
+    expectBareHeader("pr-ship");
+    // The front matter is lifted off; the document keeps its own H1.
     expect(screen.getByTestId("viewer").textContent).toBe("# PR Ship\n");
-    expect(screen.getByText("ToolKit's")).toBeTruthy();
-    expect(screen.getByText("for working on a team in Azure")).toBeTruthy();
+    expect(tableRows()).toEqual([
+      ["description", "Ship-it flow, stage 1"],
+      ["whose", "ToolKit's"],
+      ["category", "uncategorized"],
+      ["sent by", "by hand"],
+      ["ways of working", "on a team in Azure"],
+      ["drives", "NewPR"],
+      ["changed", "2026-10-07"],
+    ]);
     expect(await fileLineValue()).toContain(PR_SHIP.file_path);
   });
 
-  it("the front matter feeds the header: the description under the title, the rest handed to the viewer as a table, no raw rows in the body", () => {
+  it("the header is the title and the controls; the description leads the table, the keys nobody names follow", () => {
     oneAnswer = {
       data: {
         ...PR_SHIP,
         description: "Ship the card",
-        body: '---\ndescription: "Ship the card"\nargument-hint: "a card id"\nagent: "agent"\ntools: "Bash, Read"\n---\n\nFirst prose.\n',
+        body: '---\ndescription: "Ship the card"\ntags: [ship, pr]\nargument-hint: "a card id"\nagent: "agent"\ntools: "Bash, Read"\n---\n\nFirst prose.\n',
       },
     };
     mount(promptPath("pr-ship"));
-    const header = screen.getByTestId("detail-header");
-    const title = within(header).getByRole("heading", { name: "pr-ship" });
-    const description = within(header).getByTestId("detail-description");
-    expect(description.textContent).toBe("Ship the card");
-    // Title, then the description, then the badges.
-    const tags = within(header).getByTestId("detail-meta");
-    expect(
-      title.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      description.compareDocumentPosition(tags) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    // The other keys are not in the header: the viewer is handed them to draw as a table.
+    const header = expectBareHeader("pr-ship");
+    expect(within(header).queryByText("Ship the card")).toBeNull();
     expect(within(header).queryByText("argument-hint")).toBeNull();
-    expect(viewerFrontMatter).toEqual([
+    const rows = tableRows();
+    expect(rows.slice(0, 2)).toEqual([
+      ["description", "Ship the card"],
+      ["tags", "ship, pr"],
+    ]);
+    expect(rows.slice(-3)).toEqual([
       ["argument-hint", "a card id"],
       ["agent", "agent"],
       ["tools", "Bash, Read"],
@@ -998,7 +991,22 @@ describe("a prompt's reading room", () => {
     expect(screen.getByTestId("viewer").textContent).toBe("First prose.\n");
   });
 
-  it("a Description key in any case feeds the header, and is not left for the table", () => {
+  it("a role's title: the header draws it, so it is never a row", () => {
+    oneAnswer = {
+      data: {
+        ...PR_SHIP,
+        name: "vp-of-product",
+        title: "VP of product",
+        body: "---\ntitle: VP of product\ndescription: The product seat\n---\n\n# VP of product role\n\n## The job\n",
+      },
+    };
+    mount(promptPath("pr-ship"));
+    expectBareHeader("VP of product");
+    expect(tableRows().map(([key]) => key)).not.toContain("title");
+    expect(screen.getByTestId("viewer").textContent).toContain("# VP of product role");
+  });
+
+  it("a Description key in any case leads the table, and is not repeated below", () => {
     oneAnswer = {
       data: {
         ...PR_SHIP,
@@ -1007,16 +1015,22 @@ describe("a prompt's reading room", () => {
       },
     };
     mount(promptPath("pr-ship"));
-    expect(screen.getByTestId("detail-description").textContent).toBe("From the key");
-    expect(viewerFrontMatter).toEqual([]);
+    const rows = tableRows();
+    expect(rows[0]).toEqual(["description", "From the key"]);
+    expect(rows.filter(([key]) => key.toLowerCase() === "description")).toHaveLength(1);
   });
 
-  it("a prompt with no front matter renders its text whole, with no table", () => {
+  it("a prompt with no front matter renders its text whole, with no row it has no value for", () => {
     oneAnswer = { data: { ...BENCH, description: "", body: "# Bench\n\nJust prose.\n" } };
     mount(promptPath("yours/bench-billing"));
     expect(screen.getByTestId("viewer").textContent).toBe("# Bench\n\nJust prose.\n");
-    expect(screen.queryByTestId("detail-description")).toBeNull();
-    expect(viewerFrontMatter).toEqual([]);
+    // Every table row of the prompt has a value; one of yours has no ways of working.
+    expect(tableRows()).toEqual([
+      ["whose", "yours"],
+      ["category", "uncategorized"],
+      ["sent by", "by hand"],
+      ["changed", "2026-10-07"],
+    ]);
   });
 
   it("carries the detail the row does not: category, sender, add-on, what it drives, when it changed", () => {
@@ -1030,35 +1044,34 @@ describe("a prompt's reading room", () => {
       },
     };
     mount(promptPath("pr-review"));
-    expect(screen.getByRole("heading", { name: "PR review" })).toBeTruthy();
-    expect(screen.getByText("review")).toBeTruthy();
-    expect(screen.getByText("sent by ToolKit: AddPRReview")).toBeTruthy();
-    expect(screen.getByText("growth")).toBeTruthy();
-    expect(screen.getByText("drives NewPR")).toBeTruthy();
-    expect(screen.getByText("changed 2026-10-07").closest("a")).toBeNull();
+    expectBareHeader("PR review");
+    const rows = Object.fromEntries(tableRows());
+    expect(rows.category).toBe("review");
+    expect(rows["sent by"]).toBe("ToolKit: AddPRReview");
+    expect(rows["add-on"]).toBe("growth");
+    expect(rows.drives).toBe("NewPR");
+    expect(screen.getByText("2026-10-07").closest("a")).toBeNull();
   });
 
   it("links the day it changed to its history, and says when a copy of yours runs instead", () => {
     oneAnswer = { data: { ...PR_SHIP, overrides: true } };
     mount(promptPath("pr-ship"));
-    expect(screen.getByText("changed 2026-10-07").closest("a")?.getAttribute("href")).toBe(
-      PR_SHIP.history,
-    );
-    expect(screen.getByText("runs instead of ToolKit's on this machine")).toBeTruthy();
+    expect(screen.getByText("2026-10-07").closest("a")?.getAttribute("href")).toBe(PR_SHIP.history);
+    expect(tableRows().slice(-1)[0]).toEqual(["on this machine", "runs instead of ToolKit's"]);
   });
 
   it("one of yours reads by yours/<name>", () => {
     oneAnswer = { data: BENCH };
     mount(promptPath("yours/bench-billing"));
     expect(askedFor).toBe("yours/bench-billing");
-    expect(screen.getByText("yours")).toBeTruthy();
+    expect(Object.fromEntries(tableRows()).whose).toBe("yours");
   });
 
   it("one of the Space's reads by space/<name>, with the file's address on GitHub", async () => {
     oneAnswer = { data: DECK };
     mount(promptPath("space/deck-contract"));
     expect(askedFor).toBe("space/deck-contract");
-    expect(screen.getByText("the Space's")).toBeTruthy();
+    expect(Object.fromEntries(tableRows()).whose).toBe("the Space's");
     expect(await fileLineValue()).toContain(DECK.file_path);
     expect(screen.getByTestId("viewer").textContent).toBe(DECK.body);
   });

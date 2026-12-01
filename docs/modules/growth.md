@@ -499,9 +499,10 @@ planned hours). The rules, one each:
 The line is plain text, not a tile: the Growth page has no StatTile to share a style with.
 
 **ReviewPage stays an ADO card** (spec D-RP (a)) and reads two of the routes
-above. Its header is the goal page's: Back, a `Review` badge, the review's own title (its first H1; the
-period if it has none) and `FilePath` with the `path` the route returns. The Pending view keeps its
-"Pending Review" title and has no single file, so no path. `SkillsPage` wears the same header with a
+above. Its header is Back, the review's own title (its first H1; the period if it has none) and `FilePath` with
+the `path` the route returns; its tags, its kind (`Review`) and its `generated` date are the first rows of the
+table at the top of the body, and the review keeps its own H1, read as a level-2 heading. The Pending view shows
+no single document: it keeps its "Pending Review" title and its `Review` badge, and has no single file, so no path. `SkillsPage` wears the same header with a
 `Resume` badge, the title "Resume", `FilePath` and, after it, the last-modified stamp. With growth off they are 404 and the page shows "No reviews yet" without
 an error -- verified in a browser, not assumed.
 

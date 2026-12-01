@@ -3,7 +3,13 @@ import { useParams, useSearchParams } from "react-router";
 import { Caption1, Badge, Button, Spinner, makeStyles, tokens } from "@fluentui/react-components";
 import { CloudArrowUpRegular, SaveRegular } from "@fluentui/react-icons";
 import { DetailHeader } from "../../shared/DetailHeader";
-import { frontMatterTags, frontMatterValue, leftoverFrontMatter } from "../../shared/frontMatter";
+import {
+  factRows,
+  frontMatterTags,
+  frontMatterValue,
+  leftoverFrontMatter,
+  tagsValue,
+} from "../../shared/frontMatter";
 import { frontMatterOf } from "../../shared/prepareMarkdown";
 import { MarkdownBlock } from "../../shared/MarkdownBlock";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
@@ -16,7 +22,9 @@ import {
 import { DocumentSearchRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 
-// What the page draws itself (the period line above the body); the rest is a table at the top of the body.
+// What the page draws itself: the title in the header, the period line above the
+// body, the tags and `generated` as the first rows of the table at the top of the
+// body. The keys nobody names follow them.
 const REVIEW_DRAWN_KEYS = ["title", "period", "generated", "tags"] as const;
 
 const useStyles = makeStyles({
@@ -78,6 +86,10 @@ export function ReviewPage() {
   const parts = useMemo(() => frontMatterOf(reviewDetail?.content ?? ""), [reviewDetail?.content]);
 
   const generated = frontMatterValue(parts.frontMatter, "generated");
+  // One review is being read: its header is the title and the File line, and
+  // what the header said of it is the table's first rows. The pending list and
+  // the empty page show no document, and keep their header as it was.
+  const readingOne = pendingFiles.length === 0 && !!reviewDetail;
 
   const commit = async (noPush: boolean) => {
     setCommitResult(null);
@@ -112,11 +124,6 @@ export function ReviewPage() {
         }
         headerLeft={
           <DetailHeader
-            tags={
-              pendingFiles.length === 0 && reviewDetail
-                ? frontMatterTags(parts.frontMatter)
-                : undefined
-            }
             title={
               pendingFiles.length > 0
                 ? "Pending Review"
@@ -125,19 +132,18 @@ export function ReviewPage() {
                   : "Reviews"
             }
             meta={
-              <>
-                <Badge color="brand" appearance="outline" size="small">
-                  Review
-                </Badge>
-                {pendingFiles.length === 0 && generated ? (
-                  <Caption1>generated {generated}</Caption1>
-                ) : null}
-                {pendingFiles.length > 0 && (
-                  <Badge color="warning" appearance="filled" size="medium">
-                    {pendingFiles.length} file{pendingFiles.length !== 1 ? "s" : ""}
+              readingOne ? undefined : (
+                <>
+                  <Badge color="brand" appearance="outline" size="small">
+                    Review
                   </Badge>
-                )}
-              </>
+                  {pendingFiles.length > 0 && (
+                    <Badge color="warning" appearance="filled" size="medium">
+                      {pendingFiles.length} file{pendingFiles.length !== 1 ? "s" : ""}
+                    </Badge>
+                  )}
+                </>
+              )
             }
             path={pendingFiles.length === 0 ? reviewDetail?.path : undefined}
             refresh={pendingFiles.length > 0 ? { onClick: refetch, isFetching } : undefined}
@@ -207,8 +213,13 @@ export function ReviewPage() {
             </div>
             <MarkdownViewer
               content={parts.body}
+              leadRows={factRows([
+                ["tags", tagsValue(frontMatterTags(parts.frontMatter))],
+                ["kind", "Review"],
+                ["generated", generated],
+              ])}
               frontMatter={leftoverFrontMatter(parts.frontMatter, REVIEW_DRAWN_KEYS)}
-              titleAbove={reviewDetail.title || reviewDetail.period}
+              pageTitled
               style={{ marginTop: tokens.spacingVerticalS }}
             />
           </>

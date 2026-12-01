@@ -1,10 +1,12 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import {
+  factRows,
   frontMatterTags,
   HEADER_KEYS,
   frontMatterValue,
   leftoverFrontMatter,
+  tagsValue,
   unquoted,
 } from "./frontMatter";
 import { frontMatterOf } from "./prepareMarkdown";
@@ -110,5 +112,30 @@ describe("a quoted value reads the same in a block list as in a flow list", () =
   it("leaves tags in the leftovers unless the caller lists them as drawn", () => {
     const { frontMatter } = frontMatterOf("---\ntags: [a]\nid: 1\n---\n");
     expect(leftoverFrontMatter(frontMatter, []).map(([k]) => k)).toEqual(["tags", "id"]);
+  });
+});
+
+describe("factRows: what a page's header used to draw, as the table's first rows", () => {
+  it("keeps the page's order and drops a row with no value", () => {
+    const link = <a href="https://x">2026-10-07</a>;
+    expect(
+      factRows([
+        ["description", "Ship the card"],
+        ["tags", tagsValue([])],
+        ["whose", "ToolKit's"],
+        ["add-on", ""],
+        ["drives", undefined],
+        ["design", null],
+        ["on this machine", false],
+        ["changed", link],
+      ]),
+    ).toEqual([
+      ["description", "Ship the card"],
+      ["whose", "ToolKit's"],
+      ["changed", link],
+    ]);
+  });
+  it("joins the tags as a list value is joined", () => {
+    expect(tagsValue(["board", "review"])).toBe("board, review");
   });
 });

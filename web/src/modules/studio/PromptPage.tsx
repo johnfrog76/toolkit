@@ -1,12 +1,18 @@
 import { useMemo, useState } from "react";
 import { useParams } from "react-router";
-import { Badge, Caption1, Link, makeStyles, tokens } from "@fluentui/react-components";
+import { Caption1, Link, makeStyles, tokens } from "@fluentui/react-components";
 import { SparkleRegular } from "@fluentui/react-icons";
 import { DetailHeader } from "../../shared/DetailHeader";
 import { CardActions, ROW } from "../../shared/CardActions";
 import { copyText } from "../../shared/copyText";
 import { EmptyState } from "../../shared/EmptyState";
-import { frontMatterTags, frontMatterValue, leftoverFrontMatter } from "../../shared/frontMatter";
+import {
+  factRows,
+  frontMatterTags,
+  frontMatterValue,
+  leftoverFrontMatter,
+  tagsValue,
+} from "../../shared/frontMatter";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
 import { frontMatterOf } from "../../shared/prepareMarkdown";
 import { PanelFrame } from "../../shared/PanelFrame";
@@ -20,12 +26,17 @@ import { groupLabel, senderLabel, workflowLabel } from "./prompts";
 // and ONE MarkdownViewer. Read-only: a prompt is changed in its file.
 //
 // The card's row carries the record (title, purpose, owner, category); the
-// detail is here: the category again beside whose it is, who sends it, the
-// add-on, the ways of working, what it drives, when it changed, and whether a
-// copy of yours runs instead of ToolKit's.
-// What the header draws from the front matter itself: the title, the
-// description under it, the category badge, the tags. The rest (`argument-hint`, `agent`,
-// `tools`) is a table at the top of the body.
+// detail is here, in the table at the top of the body.
+//
+// What every markdown page passes its header: the back arrow, the title, the
+// shared "Copy the file path" and its actions -- nothing else. What a header used
+// to carry is the table's first rows, each only where the prompt has a value and
+// in the words the header used: the description, the tags, whose it is, the
+// category, who sends it, the add-on, the ways of working, what it drives, when
+// it changed, and whether a copy of yours runs instead of ToolKit's. These are
+// the front matter keys the page draws itself (the title in the header; the
+// description, category and tags as those rows); the rest (`argument-hint`,
+// `agent`, `tools`) follow them in the same table.
 const DRAWN_KEYS = ["title", "description", "category", "tags"] as const;
 
 const useStyles = makeStyles({
@@ -77,52 +88,7 @@ export function PromptPage() {
         empty={empty}
         headerLeft={
           <DetailHeader
-            tags={readable ? frontMatterTags(parts.frontMatter) : undefined}
             title={readable ? data.title || data.name : undefined}
-            meta={
-              readable ? (
-                <>
-                  <Badge
-                    appearance="tint"
-                    size="small"
-                    color={data.group === "toolkit" ? "brand" : "informative"}
-                  >
-                    {groupLabel(data.group)}
-                  </Badge>
-                  <Badge appearance="tint" size="small" color="subtle">
-                    {data.category}
-                  </Badge>
-                  <Badge appearance="outline" size="small" color="informative">
-                    {senderLabel(data)}
-                  </Badge>
-                  {data.module !== "core" ? <Caption1>{data.module}</Caption1> : null}
-                  {data.workflows.length > 0 ? (
-                    <Caption1>
-                      for working {data.workflows.map((w) => workflowLabel(w)).join(", ")}
-                    </Caption1>
-                  ) : null}
-                  {data.drives ? <Caption1>drives {data.drives}</Caption1> : null}
-                  {data.changed ? (
-                    data.history ? (
-                      <Link
-                        appearance="subtle"
-                        href={data.history}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <Caption1>changed {data.changed}</Caption1>
-                      </Link>
-                    ) : (
-                      <Caption1>changed {data.changed}</Caption1>
-                    )
-                  ) : null}
-                  {data.overrides ? (
-                    <Caption1>runs instead of ToolKit&apos;s on this machine</Caption1>
-                  ) : null}
-                </>
-              ) : undefined
-            }
-            description={readable ? description : undefined}
             path={readable ? data.file_path : undefined}
             refresh={readable ? { onClick: refetch, isFetching } : undefined}
             actions={
@@ -156,8 +122,30 @@ export function PromptPage() {
           <>
             <MarkdownViewer
               content={parts.body}
+              leadRows={factRows([
+                ["description", description],
+                ["tags", tagsValue(frontMatterTags(parts.frontMatter))],
+                ["whose", groupLabel(data.group)],
+                ["category", data.category],
+                // The words the header said, less the two its key now says.
+                ["sent by", senderLabel(data).replace(/^sent by /, "")],
+                ["add-on", data.module !== "core" ? data.module : ""],
+                ["ways of working", data.workflows.map((w) => workflowLabel(w)).join(", ")],
+                ["drives", data.drives],
+                [
+                  "changed",
+                  data.changed && data.history ? (
+                    <Link href={data.history} target="_blank" rel="noopener noreferrer">
+                      {data.changed}
+                    </Link>
+                  ) : (
+                    data.changed
+                  ),
+                ],
+                ["on this machine", data.overrides ? "runs instead of ToolKit's" : ""],
+              ])}
               frontMatter={leftoverFrontMatter(parts.frontMatter, DRAWN_KEYS)}
-              titleAbove={data.title || data.name}
+              pageTitled
               style={{ marginTop: tokens.spacingVerticalS }}
             />
           </>
