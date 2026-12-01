@@ -8,15 +8,9 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  dropLeadingTitle,
-  headingIdsOf,
-  headingsOf,
-  prepareMarkdown,
-  sectionOf,
-  slugOf,
-} from "./prepareMarkdown";
+import { headingIdsOf, headingsOf, prepareMarkdown, sectionOf, slugOf } from "./prepareMarkdown";
 import { leftoverFrontMatter } from "./frontMatter";
+import type { FactRow } from "./frontMatter";
 import { usePersistedState } from "./usePersistedState";
 import ReactMarkdown from "react-markdown";
 import { alignRules, markdownPlugins, markdownPluginsWithIssues } from "./markdownPlugins";
@@ -254,9 +248,10 @@ const CONTENTS_FROM = 3; // fewer headings than this and a list is just noise
 
 interface Props {
   content: string;
-  /** The title the page's own header already shows. The card's opening h1 is
-   *  dropped when it says exactly the same thing. */
-  titleAbove?: string;
+  /** The page's own header holds its one h1 (DetailHeader's title). The body
+   *  keeps its own opening heading -- the title a reader scans for first -- and
+   *  every body h1 is drawn as one and read as a level-2 heading. */
+  pageTitled?: boolean;
   maxHeight?: string | number;
   style?: React.CSSProperties;
   /** A repo's document: where it sits in the repo and which paths have
@@ -270,6 +265,10 @@ interface Props {
    *  draw (leftoverFrontMatter), drawn as a table above the prose. Absent, the
    *  viewer lifts the front matter off `content` itself and draws every key. */
   frontMatter?: [string, string][];
+  /** The facts the page names itself (factRows): the description, the tags, the
+   *  kind and the rest a header used to carry. Drawn first in the same table,
+   *  before the front matter's rows. */
+  leadRows?: FactRow[];
   /** A heading id to bring into view once the text is drawn -- the `#anchor`
    *  a room link carried in its address. */
   anchor?: string;
@@ -277,12 +276,13 @@ interface Props {
 
 export function MarkdownViewer({
   content,
-  titleAbove,
+  pageTitled,
   maxHeight,
   style,
   links,
   anchor,
   frontMatter,
+  leadRows,
 }: Props) {
   const styles = useStyles();
   // Remembered: someone who reads at 125% reads everything at 125%.
@@ -293,14 +293,14 @@ export function MarkdownViewer({
   );
   // ZoomControl speaks in updater functions; the store takes a value.
   const setZoom = (fn: (z: number) => number) => storeZoom(fn(zoom));
-  const prepared = useMemo(() => {
-    // A page that hands over its front matter has already lifted it off the body.
-    const p = prepareMarkdown(content, frontMatter === undefined);
-    return { ...p, body: dropLeadingTitle(p.body, titleAbove) };
-  }, [content, titleAbove, frontMatter]);
-  const tableRows = useMemo(
-    () => frontMatter ?? leftoverFrontMatter(prepared.frontMatter, []),
-    [frontMatter, prepared.frontMatter],
+  // A page that hands over its front matter has already lifted it off the body.
+  const prepared = useMemo(
+    () => prepareMarkdown(content, frontMatter === undefined),
+    [content, frontMatter],
+  );
+  const tableRows: FactRow[] = useMemo(
+    () => [...(leadRows ?? []), ...(frontMatter ?? leftoverFrontMatter(prepared.frontMatter, []))],
+    [leadRows, frontMatter, prepared.frontMatter],
   );
   // A repository's document whose issues are known links its `#N` mentions;
   // everything else renders with the one shared configuration.
@@ -328,7 +328,7 @@ export function MarkdownViewer({
         : new Map(headings.map((h) => [h.line, h.id])),
     [idStyle, prepared.body, headings],
   );
-  const hasPageTitle = !!titleAbove;
+  const hasPageTitle = !!pageTitled;
   const [here, setHere] = useState<string | null>(null);
   // Inside a part of a section, the section is marked too.
   const hereSection = useMemo(() => sectionOf(headings, here), [headings, here]);
@@ -415,9 +415,9 @@ export function MarkdownViewer({
     () => ({
       h1({ node, children, ...props }) {
         const id = idByLine.get(node?.position?.start.line ?? -1);
-        // A page that titles itself (`titleAbove`) owns the page's one h1: a
-        // body h1 that is not that title is drawn the same and read as a
-        // level-2 heading.
+        // A page that titles itself (`pageTitled`) owns the page's one h1: a
+        // body h1 -- the document's own title included -- is drawn the same and
+        // read as a level-2 heading.
         if (hasPageTitle)
           return (
             <div role="heading" aria-level={2} className={styles.h1} id={id} tabIndex={-1}>

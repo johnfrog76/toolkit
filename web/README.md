@@ -1139,7 +1139,7 @@ wordmark's default blob, and by no theme.
 - **A GitHub Space has a Docs tab, last** (D-S12): `docs` in `HOME_TABS`, filled by
   `homeTabPlan`'s GitHub branch at Tier 1 beside Design -- the same gate, so Tier 2, an ADO and a
   local Space never show it. `DocsLanding.tsx` is the tab: the house detail page -- `PanelFrame`, the
-  README's title and the repo on the left, Refresh then **Open on GitHub** last on the right, ONE
+  README's title on the left (the repository is the first row of the table at the top of the README), Refresh then **Open on GitHub** last on the right, ONE
   `MarkdownViewer` holding `README.md` -- with everything under `docs/` folded above the text
   (`DocsTree`, a `<details>`, closed, so nothing moves until it is asked for). `/docs/*` is
   `DocsDocPage.tsx`, one document's room, its repo path after the prefix (`/docs/docs/CLI.md`); the
@@ -1466,7 +1466,7 @@ card by its exact id. A card with no work item looks exactly like one with: you 
 
 **Every record page draws its header with `shared/DetailHeader.tsx`** -- back, the title as the page's one `h1`, a meta slot and an extra slot,
 the File line, and the controls on the right in the house order (the page's own, then refresh, then the link out last) -- and
-`shell/detailHeader.test.ts` fails on a module page that builds its own. The File line is `shared/FilePath.tsx`, compact: the label **Copy the file path** (a local file) or **Copy the file link** (a URL) and a copy icon, the address itself in the tooltip on hover and on keyboard focus -- the exact value a click copies -- so the line is the same width however long the address is. It is on the card page, the growth item page, the 1:1 session page, the review page, the Resume page, the design note page and the PR comments page with the file's absolute path, and on an issue with its link. The docs viewer and a repo's design document carry the path on this machine where the Space's checkout is ready here and holds the file, else the link; those four routes send it as `file_path`, because their `path` already names the file relative to the repo or the hub (the PR comments route sends the card's name as `file`). The line has two places, both the one `FilePath`: on its own line under the meta, or -- where the page gives `DetailHeader` a `metaLead`, the record's kind -- inside the meta row, after the kind and before the rest. The design note page (its `design note` or `spec` badge), a repo's design document (its folder badge), the docs viewer (the repository) and the PR comments page (the open and total badges) use the second, and the control takes the place of the relative path they used to show; where there is no File line to hold it (no `file_path`, and for the docs viewer no link either), the relative path is drawn instead. Every other record page keeps the line on its own. A click swaps the label for "Copied!" inside the same button for two seconds, and a visually hidden live region says "Copied the file path to the clipboard.": nothing beside the control moves. The owner: "the most useful is
+`shell/detailHeader.test.ts` fails on a module page that builds its own. The File line is `shared/FilePath.tsx`, compact: the label **Copy the file path** (a local file) or **Copy the file link** (a URL) and a copy icon, the address itself in the tooltip on hover and on keyboard focus -- the exact value a click copies -- so the line is the same width however long the address is. It is on the card page, the growth item page, the 1:1 session page, the review page, the Resume page, the design note page and the PR comments page with the file's absolute path, and on an issue with its link. The docs viewer and a repo's design document carry the path on this machine where the Space's checkout is ready here and holds the file, else the link; those four routes send it as `file_path`, because their `path` already names the file relative to the repo or the hub (the PR comments route sends the card's name as `file`). The line has two places, both the one `FilePath`: on its own line under the meta, or -- where the page gives `DetailHeader` a `metaLead`, the record's kind -- inside the meta row, after the kind and before the rest. The PR comments page (the open and total badges) uses the second, and the control takes the place of the relative path it used to show. Every other record page keeps the line on its own -- and a page that shows a markdown document (the prompt page, the design note page, a repo's design document, the docs viewer, a review, a reference, the card page) passes its header nothing else under the title: its kind, its description and the rest are rows of the table at the top of the body, and where there is no File line to hold the address (no `file_path`, and for the docs viewer no link either) the relative path is a `path` row there instead (`COMPONENTS.md`, `DetailHeader`). A click swaps the label for "Copied!" inside the same button for two seconds, and a visually hidden live region says "Copied the file path to the clipboard.": nothing beside the control moves. The owner: "the most useful is
 every detail view has the file where it lives, so I can share the path with an agent easily." The path
 is what the agent resolved to read the file (`path` on each detail response, `file_path` on those four), so it is the agent's
 machine's path -- normally this one; an older agent sends none and the line is absent. The copy itself is
@@ -1498,10 +1498,16 @@ item's checkbox (GFM's bare `<input type="checkbox" disabled>`) is named by the 
 `markdownPlugins.test.tsx` renders the real pipeline: `jest.config.mjs`'s `transformIgnorePatterns`
 lets ts-jest compile exactly the markdown stack's ESM packages and React Router 8's (registry tests still mock every module).
 
-A file that opens with front matter feeds its page's header instead (`frontMatterOf`, `shared/frontMatter.ts`;
-`COMPONENTS.md`, `DetailHeader`): the Studio prompt page, the design note and design document pages, a review and the docs viewer lift it off, draw the
-`description` under the title (the two design pages), the `tags` as a row of chips under it, a short `id` or the `generated` date in the meta, and hand
-the remaining keys (`argument-hint`, `agent`, `tools`) to `MarkdownViewer` as a small table at the top of the body, so the prose follows it.
+A markdown page's header is its title and its actions; everything else it knows of the document is a small
+table at the top of the body (`COMPONENTS.md`, `DetailHeader`). A file that opens with front matter feeds that
+table (`frontMatterOf`, `shared/frontMatter.ts`): the Studio prompt page, the design note and design document
+pages, a review and the docs viewer lift it off and draw the keys they name themselves -- each page its own list
+-- in the header (the `title`) or as the table's first rows (`leadRows`, beside the facts the header used to carry
+-- a prompt's owner, category, sender, a design's kind and id, a review's `generated` date). The prompt and design
+pages name the `title`, the `description` and the `tags`; a review names the `title`, the `period`, `generated`
+and the `tags`; the docs viewer names the `tags` alone. The remaining keys (`argument-hint`, `agent`, `tools`; a
+review's `description`; a doc's `title` and `description`) go to `MarkdownViewer` as the rows after them, so the
+prose follows the table. `COMPONENTS.md`, `DetailHeader`, has the table of which page leaves out which key.
 
 `MarkdownViewer` is the page a card is READ on:
 
@@ -1522,9 +1528,9 @@ the remaining keys (`argument-hint`, `agent`, `tools`) to `MarkdownViewer` as a 
 - **100% is the comfortable size.** The scale is built in (`BASE_SCALE`), so the control means what
   it says. The choice is remembered
   (`toolkit-reading-zoom`).
-- **The title is said once.** `titleAbove` drops the card's opening h1 when the page header already
-  shows exactly that; the header's title is then the page's `h1`. A card whose h1 says something
-  else keeps it.
+- **The document keeps its own title.** A page that passes `pageTitled` holds the page's one `h1`, its
+  header's title; the card's opening `# Title` stays in the body -- the first thing a reader scans for
+  -- drawn as an H1 and read as a level-2 heading, like any other body h1 on such a page.
 - `components` is memoised. A new object is a new component TYPE per tag, so an unmemoised one would
   remount the whole card on every re-render -- and drop the focus a contents link had just given a
   heading.

@@ -1,8 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { PromptPage } from "./PromptPage";
+import { expectBareHeader, expectBodyOpensWith } from "../../shared/markdownPage.testHelper";
 
-// One h1 per page: the header's title, with a body that opens with a note then its title.
+// One h1 per page: the header's title, with a body that opens with a note then its
+// title -- which it keeps, read as a level-2 heading.
 jest.mock("./PromptsCard", () => ({ promptReference: () => "" }));
 jest.mock("./api.studio", () => ({
   useGetPromptQuery: () => ({
@@ -30,7 +32,7 @@ jest.mock("./api.studio", () => ({
   }),
 }));
 
-it("a prompt whose body opens with a note then its title has exactly one h1", () => {
+it("a prompt whose body opens with a note then its title has one h1, and keeps its own", () => {
   render(
     <MemoryRouter initialEntries={["/studio/prompts/build"]}>
       <Routes>
@@ -38,5 +40,6 @@ it("a prompt whose body opens with a note then its title has exactly one h1", ()
       </Routes>
     </MemoryRouter>,
   );
-  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  expectBareHeader("Build");
+  expectBodyOpensWith("Build");
 });
