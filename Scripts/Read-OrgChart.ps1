@@ -515,6 +515,18 @@ function ConvertTo-P20OrgChart {
         }
     }
     & $walk $root 0
+    # The seats that hold the merge, in tree order, each by its address as Staff
+    # -Seat takes it. An org has exactly one; any other count carries the sentence
+    # (docs/hub/org.md, "The merge: one seat").
+    $merging = New-Object System.Collections.Generic.List[string]
+    foreach ($position in $ordered) {
+        foreach ($seat in @($position['seats'])) {
+            if ($seat['merges'] -eq $true) { $merging.Add((Format-P20OrgSeatAddress ([string]$position['id']) ([string]$seat['id']))) }
+        }
+    }
+    $mergingSeats = @($merging.ToArray())
+    $mergingWarning = Get-P20OrgMergeWarning -TreeId $Tree.Id -Merging $mergingSeats
+    if (-not $mergingWarning) { $mergingWarning = $null }
     return [ordered]@{
         activeTree = $ActiveTree
         tree       = [ordered]@{
@@ -526,8 +538,48 @@ function ConvertTo-P20OrgChart {
             teamSize         = $Tree.TeamSize
             preset           = $(if ($Tree.Preset) { $Tree.Preset } else { $null })
             positions        = $ordered.ToArray()
+            merging          = $mergingSeats
+            mergingWarning   = $mergingWarning
         }
     }
+}
+
+function Join-P20OrgNames {
+    # Names with commas and one "and": a, b and c.
+    param([string[]]$Names)
+    $all = @($Names)
+    if ($all.Count -eq 0) { return '' }
+    if ($all.Count -eq 1) { return $all[0] }
+    return ((($all[0..($all.Count - 2)]) -join ', ') + " and $($all[-1])")
+}
+
+function Get-P20OrgMergeWarning {
+    # The sentence a tree carries when its count of merging seats is not one, else
+    # ''. agent/solitaire/org.py's merge_warning is the same sentence, and the
+    # shared table (Tests/fixtures/org/table.json) holds the two to it.
+    param([string]$TreeId, [string[]]$Merging = @())
+    $seats = @($Merging | Where-Object { $_ })
+    $fix = 'Staff -Seat <position>.<seat> -Merges'
+    if ($seats.Count -eq 0) {
+        return "No seat in the tree '$TreeId' holds the merge, and an org has exactly one: $fix gives it to one."
+    }
+    if ($seats.Count -gt 1) {
+        return "$($seats.Count) seats in the tree '$TreeId' hold the merge ($(Join-P20OrgNames $seats)), and an org has exactly one: $fix moves it to one."
+    }
+    return ''
+}
+
+function Format-P20OrgMergeLine {
+    # The line OrgChart's text ends with, and Staff prints after its change line,
+    # when a chart's tree does not hold exactly one merging seat; '' when it does.
+    param($Chart)
+    $sentence = ''
+    if ($Chart -and $Chart.tree) {
+        if ($Chart.tree -is [System.Collections.IDictionary]) { if ($Chart.tree.Contains('mergingWarning')) { $sentence = [string]$Chart.tree['mergingWarning'] } }
+        elseif ($Chart.tree.PSObject.Properties['mergingWarning']) { $sentence = [string]$Chart.tree.mergingWarning }
+    }
+    if (-not $sentence) { return '' }
+    return "Warning: $sentence"
 }
 
 function Get-P20OrgTreeState {
@@ -670,7 +722,9 @@ function Format-P20OrgChartLines {
     # says vacant; an owner's seat shows its person; a position with no seats is
     # a pool, shown once with its default-model line. No machine is printed.
     # A seat's portrait, where the response carries one, follows: ". portrait: <id>".
-    # It ends with an empty line and the count, "staffed: <n> of <seats>": every
+    # It ends with an empty line and the count, "staffed: <n> of <seats>", and,
+    # where the tree does not hold exactly one merging seat, "Warning: <sentence>"
+    # (Format-P20OrgMergeLine). Every
     # seat of every position is a seat (the owner's too) and a pool has none; a
     # seat is staffed when its state is -- a model or a person named -- the same
     # state the Org tab draws a vacant desk from.
@@ -708,6 +762,8 @@ function Format-P20OrgChartLines {
     }
     $lines.Add('')
     $lines.Add("staffed: $staffedTotal of $seatTotal")
+    $mergeLine = Format-P20OrgMergeLine -Chart $Chart
+    if ($mergeLine) { $lines.Add($mergeLine) }
     return , @($lines.ToArray())
 }
 
