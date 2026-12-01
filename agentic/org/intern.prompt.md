@@ -2,6 +2,7 @@
 description: "Assist the seat that plans the work: fetch the tracker's milestones and where each one stands for the team, draft milestones, breakdowns, close-outs and bug severities from the open issues and cards, and hand every draft to that seat to decide and write."
 argument-hint: "Your session's name; start from seat.prompt.md"
 agent: "agent"
+title: "Intern"
 ---
 
 > Commands below use the default `tk` prefix. If you registered a different one, substitute it --

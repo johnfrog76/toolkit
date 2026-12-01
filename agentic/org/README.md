@@ -19,7 +19,8 @@ card, so the roles share one shape and live together here. Two files beside them
 you take in, and what you hand on**, **How you work**, **What you never do**, and **If you are covering this
 seat**. The title names the role (`# VP of engineering role`), and **The job** comes straight under it: two or
 three plain sentences, written from the role's `drives` line in `agentic/prompts.json`, saying what the seat does
-and for whom. The builder's job is its loop, as seven numbered steps, which the sections below it explain. It
+and for whom. The frontmatter's `title:` keeps the name the tools show, the title without "role" (`VP of
+engineering`, the Org chart's role title). The builder's job is its loop, as seven numbered steps, which the sections below it explain. It
 reads like a job description written for a valued colleague, in prose, in the second person, with each standard
 carrying its reason and each hard limit stated plainly with why. It says what the role owns and nothing the
 org already says. It names no machine, no session, no repository and no product.

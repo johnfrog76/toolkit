@@ -98,7 +98,7 @@ def test_the_two_prompts_the_tools_send_are_not_by_hand():
 # `agent` -- then one `# ` title. `tools` is optional. agentic/README.md, "The
 # shape of a prompt", is the rule this holds.
 REQUIRED_KEYS = ("description", "argument-hint", "agent")
-OPTIONAL_KEYS = ("tools",)
+OPTIONAL_KEYS = ("tools", "title")
 
 
 def _header(path: Path) -> tuple[dict, list]:
@@ -127,8 +127,8 @@ def test_every_prompt_opens_with_one_header_shape():
         assert len(titles) == 1, f"{path.name}: expected one '# ' title after the frontmatter, found {len(titles)}"
 
 
-
-# A role opens with a lead section: its title names the role (`# VP of engineering role`), and
+# A role opens with a lead section: its title names the role (`# VP of engineering role`) -- its
+# frontmatter `title:` keeps the name the tools show, the H1 without ' role' -- and
 # `## The job` comes straight under it, before any other section. agentic/org/README.md states
 # the heading order. seat.prompt.md is where every seat starts, not a role, so it keeps its own shape.
 NOT_ROLES = {"seat"}
@@ -143,9 +143,12 @@ def test_every_role_opens_with_its_title_and_the_job():
     roles = _roles()
     assert roles, "no roles found under agentic/org/"
     for path in roles:
-        _keys, body = _header(path)
+        keys, body = _header(path)
         headings = [ln for ln in body if re.match(r"#{1,6} ", ln)]
         assert headings[0].startswith("# ") and headings[0].endswith(" role"), f"{path.name}: title {headings[0]!r}"
+        assert keys.get("title") == headings[0][2 : -len(" role")], (
+            f"{path.name}: frontmatter title {keys.get('title')!r} is not its H1 without ' role'"
+        )
         assert headings[1] == "## The job", f"{path.name}: the first section is {headings[1]!r}, not '## The job'"
         at = body.index("## The job")
         rest = body[at + 1 :]
@@ -159,6 +162,7 @@ def test_the_builders_job_is_its_loop_in_seven_steps():
     end = next(i for i in range(at + 1, len(body)) if body[i].startswith("## "))
     steps = [ln for ln in body[at:end] if re.match(r"\d+\. ", ln)]
     assert [int(s.split(".", 1)[0]) for s in steps] == list(range(1, BUILD_STEPS + 1)), steps
+
 
 def test_no_prompt_carries_its_own_history():
     # A gap that is fixed is the commit's and the tracker's record; an open one is a

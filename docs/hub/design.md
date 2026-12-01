@@ -72,7 +72,7 @@ space: toolkit
 
 ## What is it
 
-What the board could show next.
+What the board could show next
 
 > GitHub: https://github.com/<owner>/<repo>/issues/<n>
 

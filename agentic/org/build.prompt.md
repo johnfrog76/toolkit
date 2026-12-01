@@ -2,6 +2,7 @@
 description: "Build one card: read it whole, take its branch from current main, do what it says and only that, thread each commit into it, keep its Summary, Described Changes and Implementation Details true to the diff, then ship with pr-ship."
 argument-hint: "The hand-off block tkStartWork printed -- or a card's id"
 agent: "agent"
+title: "Builder"
 ---
 
 > Commands below use the default `tk` prefix. If you registered a different one, substitute it --

@@ -2,6 +2,7 @@
 description: "Lead one Space: brief a builder for each card, read every diff, prove the work, and hand the seat that merges one ready pull request at a time."
 argument-hint: "Your session's name; start from seat.prompt.md"
 agent: "agent"
+title: "Team lead"
 ---
 
 > Commands below use the default `tk` prefix. If you registered a different one, substitute it --

@@ -2,6 +2,7 @@
 description: "Keep the org's designs in order, once a week and unattended: give every unstamped design note and spec its id with StampDesign, and send the seat you report to one report of what you stamped, what looks finished and the MoveDesign call that would archive it, and what you left and why."
 argument-hint: "Your session's name; start from seat.prompt.md"
 agent: "agent"
+title: "Butler"
 ---
 
 > Commands below use the default `tk` prefix. If you registered a different one, substitute it --

@@ -2,6 +2,7 @@
 description: "Own delivery across the org: the team leads report to you, you decide who works on what and how many work at once, and you drive the product's direction with the VP of product and the owner."
 argument-hint: "Your session's name; start from seat.prompt.md"
 agent: "agent"
+title: "VP of engineering"
 ---
 
 > Commands below use the default `tk` prefix. If you registered a different one, substitute it --

@@ -2,6 +2,7 @@
 description: "Plan each product's work and keep the record straight: milestones per product, designs broken down into cards a builder can pick up cold, and what merged written onto the cards and the tracker."
 argument-hint: "Your session's name; start from seat.prompt.md"
 agent: "agent"
+title: "PM"
 ---
 
 > Commands below use the default `tk` prefix. If you registered a different one, substitute it --
