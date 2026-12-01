@@ -79,6 +79,9 @@ export interface DesignNotesResponse {
    *  from an older agent. */
   designs?: Design[];
   notShown?: DesignNotShown[];
+  /** The files that could not be read at all, each with the reason; the rest
+   *  are listed. Absent from an older agent. */
+  skipped?: DesignNotShown[];
   structure?: DesignStructure;
 }
 
@@ -90,6 +93,9 @@ export interface DesignNoteDetail extends DesignNote {
   kind?: "note" | "spec" | string;
   archived?: boolean;
   body: string;
+  /** Why the file could not be read, "" when it was: the answer is still a 200,
+   *  and the page says this instead of the text. Absent from an older agent. */
+  reason?: string;
 }
 
 /** A way of working a shipped prompt belongs to: an answer to How do you want

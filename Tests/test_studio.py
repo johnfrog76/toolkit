@@ -557,6 +557,96 @@ class TheSeedDrawer(HubCase):
         self.assertEqual(notes.thread_space("", spaces), "")
 
 
+def _chmod_stops_reading(path: Path) -> bool:
+    """Whether removing a file's read permission stops THIS process reading it --
+    not as root, and not on Windows, where chmod does not take the read bit away."""
+    try:
+        path.read_bytes()
+    except OSError:
+        return True
+    return False
+
+
+class TheUnreadableNote(HubCase):
+    """One file in the hub's design/ that cannot be read does not take the list
+    down: it is skipped and named with its reason, and the others are served. A
+    byte that is not UTF-8 is read with a replacement character, as a card is."""
+
+    def setUp(self):
+        super().setUp()
+        design = self.hub / "design"
+        self.latin = design / "latin.md"
+        self.latin.write_bytes(b"\xe9")  # one byte, not UTF-8 on its own
+        self.locked = design / "locked.md"
+        self.locked.write_text("# Locked\n", encoding="utf-8")
+        self.locked.chmod(0)
+        self.locks = _chmod_stops_reading(self.locked)
+
+    def tearDown(self):
+        if self.locked.exists():
+            self.locked.chmod(0o644)  # so the scratch hub can be removed on every host
+        super().tearDown()
+
+    def _need_the_lock(self):
+        if not self.locks:
+            self.skipTest("removing the read permission does not stop this process reading (root, or Windows)")
+
+    def test_the_list_serves_the_good_note_and_the_one_not_in_utf8(self):
+        res = self.client.get("/api/studio/design")
+        self.assertEqual(res.status_code, 200)
+        names = [n["name"] for n in res.json()["items"]]
+        self.assertIn("board-ideas.md", names)
+        self.assertIn("latin.md", names)
+
+    def test_the_note_not_in_utf8_reads_with_a_replacement_character(self):
+        res = self.client.get("/api/studio/design/latin.md")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["body"], "�")
+        self.assertEqual(res.json()["reason"], "")
+
+    def test_the_list_names_the_unreadable_note_and_why(self):
+        self._need_the_lock()
+        body = self.client.get("/api/studio/design").json()
+        self.assertNotIn("locked.md", [n["name"] for n in body["items"]])
+        self.assertEqual(len(body["skipped"]), 1)
+        self.assertEqual(body["skipped"][0]["path"], "design/locked.md")
+        self.assertTrue(body["skipped"][0]["reason"])
+        self.assertNotIn("design/locked.md", [n["path"] for n in body["notShown"]])
+
+    def test_with_every_note_readable_nothing_is_skipped(self):
+        self.locked.unlink()
+        self.assertEqual(self.client.get("/api/studio/design").json()["skipped"], [])
+
+    def test_search_skips_the_unreadable_note_and_finds_the_rest(self):
+        self._need_the_lock()
+        res = self.client.get("/api/studio/design/search", params={"q": "idea"})
+        self.assertEqual(res.status_code, 200)
+        paths = [h["path"] for h in res.json()["hits"]]
+        self.assertIn("design/board-ideas.md", paths)
+        self.assertNotIn("design/locked.md", paths)
+
+    def test_the_unreadable_note_s_page_states_the_reason(self):
+        self._need_the_lock()
+        res = self.client.get("/api/studio/design/locked.md")
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertIn("design/locked.md could not be read", body["reason"])
+        self.assertEqual((body["name"], body["path"], body["body"]), ("locked.md", "design/locked.md", ""))
+
+    def test_no_design_route_answers_500_for_these_files(self):
+        client = TestClient(app, raise_server_exceptions=False)
+        for path in (
+            "/api/studio/design",
+            "/api/studio/design/search?q=locked",
+            "/api/studio/design/search?q=%C3%A9",
+            "/api/studio/design/locked.md",
+            "/api/studio/design/latin.md",
+            "/api/studio/design/board-ideas.md",
+        ):
+            with self.subTest(path=path):
+                self.assertLess(client.get(path).status_code, 500)
+
+
 class TheStudioIsCore(HubCase):
     """D-S13: there is no features.studio. A line left in a machine's
     config -- true or false -- is ignored, and is never an error."""

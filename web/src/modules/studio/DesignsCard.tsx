@@ -33,6 +33,7 @@ import {
   LearnMoreLink,
   NO_OUTCOME,
   NotShownLine,
+  SkippedLine,
   archivedByOutcome,
   groupByState,
   stateColor,
@@ -491,6 +492,7 @@ export function DesignsCard() {
         footNote={
           <>
             <NotShownLine notShown={notShown} stampHint="StampDesign -Hub" />
+            <SkippedLine skipped={data?.skipped ?? []} />
             <HubSyncLine />
           </>
         }
