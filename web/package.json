@@ -1,6 +1,6 @@
 {
   "name": "toolkit-web",
-  "version": "1.7.0",
+  "version": "1.10.0",
   "description": "ToolKit web UI \u2014 a module shell over the ADO prompt-engineering module. React + Fluent UI, backed by the FastAPI agent.",
   "private": true,
   "license": "MIT",
@@ -26,6 +26,7 @@
     "smoke:matrix": "node tests/smoke.mjs --matrix",
     "smoke:a11y": "node tests/smoke.mjs --a11y",
     "smoke:first-run": "node tests/smoke.mjs --first-run",
+    "smoke:org": "node tests/smoke.mjs --org",
     "license:check": "npx --yes license-checker@25.0.1 --production --onlyAllow \"MIT;ISC;Apache-2.0;BSD-2-Clause;BSD-3-Clause;0BSD;MIT AND ISC\" --excludePrivatePackages --excludePackages \"tween-functions@1.2.0\" --summary",
     "test:watch": "jest --watch"
   },
@@ -59,7 +60,7 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "fontkit": "^2.0.4",
+    "fontkit": "^3.0.0",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
     "markdownlint-cli2": "^0.24.1",

@@ -411,6 +411,11 @@ def visibility_public_line() -> str:
     return consts()["visibility"]["publicLine"]
 
 
+def azure_demo_space() -> str:
+    """The shipped Azure demo Space's slug."""
+    return consts()["spaces"]["azureDemo"]
+
+
 def renamed_spaces() -> dict[str, str]:
     """A shipped Space's old slug -> its new one (``test`` -> ``azure-demo``)."""
     return dict(consts()["spaces"]["renamed"])
@@ -518,6 +523,11 @@ def rituals_milestones_route() -> str:
 def rituals_org_route() -> str:
     """The org chart's route, with the /api prefix: ``/api/ritual/org``."""
     return consts()["rituals"]["orgRoute"]
+
+
+def rituals_org_presets_route() -> str:
+    """The org presets' route, with the /api prefix: ``/api/ritual/org/presets``."""
+    return consts()["rituals"]["orgPresetsRoute"]
 
 
 def rituals_assign_me() -> str:
@@ -780,6 +790,34 @@ def org_roles_folder() -> str:
     prompts (docs/hub/org.md, "Where a position's prompt is found"). The CLI and
     the agent look a position's prompt up through it."""
     return consts()["org"]["rolesFolder"]
+
+
+def org_portraits() -> tuple[str, ...]:
+    """The ids a seat may carry as its ``portrait`` (docs/hub/org.md, "A seat's
+    portrait"), in the order the picker offers them. No key is the default.
+    ``Staff -Portrait`` accepts exactly these and the readers serve no other."""
+    return tuple(consts()["org"]["portraits"])
+
+
+def org_portrait_candidates() -> tuple[str, ...]:
+    """The candidate characters a seat may carry as its portrait, offered after
+    every person while they are listed (consts.json org.portraitCandidates; it
+    may be empty). A portrait is an id of ``org_portraits`` or of these."""
+    return tuple(consts()["org"].get("portraitCandidates", []))
+
+
+def org_portrait_seats() -> tuple[str, ...]:
+    """The one rule naming the seats that take a portrait: ``root`` (the root
+    position's seat, the owner's) or a key of ``org.roles`` (the seats of a
+    position whose role is that file). The CLI, the agent and the web read it."""
+    return tuple(consts()["org"]["portraitSeats"])
+
+
+def org_presets_folder() -> str:
+    """``samples/org-presets`` -- where the package keeps the org presets, relative
+    to the package root (docs/hub/org.md, "Org presets"). The agent serves them;
+    the CLI's ``Staff -Preset`` copies one into the hub's org file."""
+    return consts()["org"]["presetsFolder"]
 
 
 def models_file() -> str:

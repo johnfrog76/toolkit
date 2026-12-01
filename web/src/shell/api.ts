@@ -177,6 +177,8 @@ export interface EnvStatus {
     isDemoDismissed?: boolean;
     /** `firstRun.welcome`: the first-run banner is on. Set by tkStart, cleared by the banner. */
     firstRunWelcome?: boolean;
+    /** `firstRun.poet`: the Prompt Poet deck is offered on the shipped Azure demo Space. True until closed. */
+    firstRunPoet?: boolean;
     /** `deck.archived`: the decks this machine has put away, by id. The deck files are untouched. */
     deckArchived?: string[];
     /** `limits.inPlay`: the WIP number the Active column goes amber past; null when none is set. */
@@ -230,6 +232,17 @@ export interface SpaceVisibility {
  *  slice's base, and the one prefix a URL built outside it -- an image the
  *  reading room serves through /docs/asset -- starts with. */
 export const API_BASE = AGENT.apiPrefix;
+
+/** Is this /env the first signed-in answer after a signed-out one? The sign-in
+ *  strip's state (azSignIn): `needed` and `signedIn: false` before, `signedIn:
+ *  true` now. Anything else -- the same state again, no tracker to sign in to,
+ *  an agent too old to say -- is not. */
+export function justSignedIn(
+  before: EnvStatus["azSignIn"] | undefined,
+  now: EnvStatus["azSignIn"] | undefined,
+): boolean {
+  return before?.needed === true && before.signedIn === false && now?.signedIn === true;
+}
 
 export const api = createApi({
   reducerPath: "api",
@@ -303,10 +316,18 @@ export const api = createApi({
     // probe for 45s because it costs a cold `az` start; a plain refetch would
     // read that cache, which is exactly what someone pressing Refresh does not
     // want.
+    //
+    // When the answer is the first signed-in one after a signed-out /env (Check
+    // again on the sign-in strip, after `az login`), every query answered while
+    // signed out holds that answer. Those are reset, the way a Space switch
+    // resets them, so each card asks again. A refresh that does not change the
+    // sign-in state writes /env and nothing else.
     refreshEnv: builder.mutation<EnvStatus, void>({
       query: () => ({ url: "env?refresh=1", method: "GET" }),
-      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+      async onQueryStarted(_arg, { dispatch, getState, queryFulfilled }) {
+        const before = api.endpoints.getEnv.select()(getState() as RootStateWithApi).data;
         const { data } = await queryFulfilled;
+        if (justSignedIn(before?.azSignIn, data.azSignIn)) dispatch(api.util.resetApiState());
         dispatch(api.util.upsertQueryData("getEnv", undefined, data));
       },
     }),
@@ -368,3 +389,6 @@ export const {
   useCheckHubSyncMutation,
   useSwitchModeMutation,
 } = api;
+
+/** The store's shape as far as the shell's api reads it back (refreshEnv). */
+type RootStateWithApi = Parameters<ReturnType<typeof api.endpoints.getEnv.select>>[0];

@@ -12,7 +12,6 @@ report "no log yet" until one exists; nothing raises either way.
 
 import json
 import math
-import os
 import re
 from datetime import date, timedelta
 from pathlib import Path
@@ -23,6 +22,7 @@ from pydantic import BaseModel, Field
 from ..core.config import (
     DEFAULT_CONFIG_PATH,
     LOCAL_CONFIG_PATH,
+    file_in_folder,
     hub_root,
     load_config,
 )
@@ -96,10 +96,11 @@ def _days_left(log: dict, org: dict) -> int | None:
     return None if stored is None else max(int(stored), 0)
 
 
-def _stress_log_default() -> Path:
-    """The hub-root stress log. Resolved per call, because the hub is
-    config-driven and can change without restarting the agent."""
-    return hub_root() / "stress-log.json"
+def _stress_log_default() -> Path | None:
+    """The hub-root stress log, or None when the hub has none. Resolved per
+    call, because the hub is config-driven and can change without restarting
+    the agent; taken from the hub root's own listing (``file_in_folder``)."""
+    return file_in_folder(hub_root(), "stress-log.json", hub_root())
 
 
 def _rebase_pressure(upstream_merges: int, surface_area_change: int) -> str:
@@ -322,18 +323,16 @@ def _stress_context(log: dict, days: int | None) -> StressContext:
 
 
 def _file_in(folder: Path, name: str) -> Path | None:
-    """The file ``name`` directly inside ``folder``, or None if it would land
-    anywhere else. A caller has already held the name to a key; this is the
-    check at the read itself."""
-    root = os.path.realpath(folder)
-    full = os.path.realpath(os.path.join(root, name))
-    return Path(full) if full.startswith(root + os.sep) else None
+    """The file ``name`` in ``folder``'s own listing, or None -- the hub's one
+    rule (``file_in_folder``), held to the hub. A caller has already held the
+    name to a key; this is the check at the read itself."""
+    return file_in_folder(folder, name, hub_root())
 
 
 def _read_history(folder: Path, repo: str) -> list[dict]:
     """A repo's committed history rows; none if the file is missing or unreadable."""
     path = _file_in(folder, f"stress-history.{repo}.json")
-    if path is None or not path.exists():
+    if path is None:
         return []
     try:
         return _history_rows(json.loads(path.read_text(encoding="utf-8-sig")))
@@ -387,12 +386,13 @@ def _repo_key(repo: str | None) -> str | None:
     return repo if isinstance(repo, str) and _REPO_KEY.fullmatch(repo) else None
 
 
-def _stress_log_path(repo: str | None) -> Path:
+def _stress_log_path(repo: str | None) -> Path | None:
     """Resolve the stress-log path for an optional repo key, falling back to
-    the unnamespaced file when repo is omitted or its namespaced file is absent."""
+    the unnamespaced file when repo is omitted or its namespaced file is absent;
+    None when the hub has neither."""
     if repo:
         namespaced = _file_in(hub_root(), f"stress-log.{repo}.json")
-        if namespaced is not None and namespaced.exists():
+        if namespaced is not None:
             return namespaced
     return _stress_log_default()
 
@@ -432,7 +432,7 @@ def _read_log(repo: str | None, active: str) -> tuple[dict | None, str]:
     (``_log_refusal``); otherwise ``(None, reason)`` -- missing, unreadable, not an object, or
     another Space's or repository's. No shape of the file raises."""
     path = _stress_log_path(repo)
-    if not path.exists():
+    if path is None or not path.exists():
         return None, _NO_LOG
     try:
         log = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -682,7 +682,7 @@ async def get_stress_repos():
         StressRepoInfo(
             name=name,
             hasLocalCheckout=bool(_local_checkout_path(name)) and _is_local_checkout(_local_checkout_path(name)),
-            hasData=(org_dir / f"stress-history.{name}.json").exists(),
+            hasData=_file_in(org_dir, f"stress-history.{name}.json") is not None,
         )
         for name in names
     ]

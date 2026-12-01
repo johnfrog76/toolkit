@@ -150,13 +150,22 @@
       "drives": "Fetches the tracker's milestones and where each stands (Triage, gh api read only), and proposes, to the seat it assists: milestones (placed by that seat with Route -Milestone), breakdowns, close-outs and bug severities (Route -Severity); writes nothing",
       "category": "org"
     },
+    "seat": {
+      "workflows": [
+        "agents"
+      ],
+      "sender": "by hand",
+      "module": "solitaireAgile",
+      "drives": "The entry every seat starts from: finds its seat by its session's name in OrgChart -AsJson, reads its role, notes the seat it reports to, the seats that report to it and the seat that merges, reads its Space's AGENTS.md and how-we-work note, then the day (Status)",
+      "category": "org"
+    },
     "pm": {
       "workflows": [
         "agents"
       ],
       "sender": "by hand",
       "module": "solitaireAgile",
-      "drives": "Plans the work and keeps the record: a queue of defined cards to the leads (NewItem, NewPrompt, Route -Milestone), each ready to the seat that merges, what merged and closed recorded on the card and the tracker (Land), and its decision on each draft from a seat that assists it",
+      "drives": "Plans each product's work and keeps the record true: milestones per product, designs broken down into cards a builder can pick up cold (NewItem, NewPrompt, Route -Milestone), a plan per product to the VP of engineering, and the board checked against what merged; reports to the VP of engineering",
       "category": "org"
     },
     "team-lead": {
@@ -165,7 +174,7 @@
       ],
       "sender": "by hand",
       "module": "solitaireAgile",
-      "drives": "Leads one lane: briefs a builder per card (StartWork, Route -Assign), reads every diff, proves the work and catches it up with its base, and hands on one ready pull request at a time; never merges its own",
+      "drives": "Leads one Space from card to ready: briefs a builder per card (StartWork), reads every diff, proves the work and catches it up with its base, and hands the seat that merges one ready pull request at a time; never merges its own",
       "category": "org"
     },
     "vp-of-engineering": {
@@ -174,7 +183,7 @@
       ],
       "sender": "by hand",
       "module": "solitaireAgile",
-      "drives": "Holds the engineering standards and the merge: checks a ready pull request for itself (the head, the base, every check, the whole diff), then merges it and reports the hash, or sends it back with a finding",
+      "drives": "Owns delivery across the org: the team leads and the PM report to it; decides who works on what and how many work at once, staffs and vacates seats (Staff -Seat, -Vacate), and talks direction with the VP of product and the owner; never merges",
       "category": "org"
     },
     "vp-of-product": {
@@ -183,7 +192,7 @@
       ],
       "sender": "by hand",
       "module": "solitaireAgile",
-      "drives": "Owns scope, voice and what a user will see: decisions written where they belong, a design made a spec ready to build (NewDesign, MoveDesign -To Spec), reviews before a user-facing change merges, and the release notes for the owner's word",
+      "drives": "Owns the product's judgement: whether a change is right for the people who will use it, read as a second reader, and, where its seat has merges, the merge itself, held to the merge duty (the-merge.md); says what comes next with the VP of engineering and the owner",
       "category": "org"
     },
     "butler": {
@@ -192,7 +201,7 @@
       ],
       "sender": "by hand",
       "module": "solitaireAgile",
-      "drives": "Keeps the designs once a week: stamps every unstamped note and spec (StampDesign), brings the seat it reports to the designs whose work has shipped, and archives each one that seat says yes to (MoveDesign -To Archive, -To Complete -Doc)",
+      "drives": "Keeps the designs once a week, unattended: stamps every unstamped note and spec (StampDesign), and reports to the seat above it what it stamped, the designs whose work has shipped with the MoveDesign call that seat would run to archive them, and what it left and why",
       "category": "org"
     }
   }

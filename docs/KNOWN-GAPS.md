@@ -47,18 +47,6 @@ the room (the agent answers 413 and says so); it opens on GitHub.
 
 **Issue:** [#292](https://github.com/johnfrog76/toolkit/issues/292)
 
-### Three record pages do not show a local file's absolute path
-
-**What you see:** Every record page's header carries the File line, a copy button whose tooltip holds the
-address. On the Docs viewer the line holds the document's link on GitHub, not its path on this machine; the
-design note page and the PR comments page show no line, because their routes send no absolute path (a
-design note's is relative to the hub, a review round's is only a file name). Until the agent sends the
-absolute path, a document read from a local checkout cannot be handed to an agent from the page in one step.
-
-**Where you meet it:** [web README](../web/README.md#reading-a-card), "Reading a card"
-
-**Issue:** [#529](https://github.com/johnfrog76/toolkit/issues/529)
-
 ### The standup's decide and look queues are empty
 
 **What you see:** On every Space, Team Agile's standup fills only the `walk` queue. `decide` and `look`
@@ -388,6 +376,27 @@ numbers from two repositories can collide.
 **Where you meet it:** [Team Agile](modules/solitaire-agile.md#known-gaps), "Known gaps"
 
 **Issue:** [#347](https://github.com/johnfrog76/toolkit/issues/347)
+
+### A VP's position with no role file is not an executive
+
+**What you see:** In a hand-written `org.json`, a VP's position that names no role file is not treated as an
+executive, whatever its id. On the org chart it draws its level's face and reserves none, so the owner's
+portrait picker does not offer that face as taken and `Staff -Portrait` does not refuse it.
+
+**Where you meet it:** [Team Agile](modules/solitaire-agile.md#known-gaps), "Known gaps"
+
+**Issue:** [#626](https://github.com/johnfrog76/toolkit/issues/626)
+
+### The terminal follows a link out of the hub that the web does not
+
+**What you see:** In a hub that keeps a Space's `current` folder, or its `org.json`, as a link to a place outside
+the hub, `Status` lists the cards and `OrgChart` prints the chart, while the board shows none and the Org page says
+there is no org file. The web UI reads the hub's folders in place and does not follow a link that leads out of the
+hub; the terminal's verbs read the folders as the disk gives them.
+
+**Where you meet it:** [The hub](hub/README.md#the-hub----what-is-in-it-and-which-document-owns-each-shape), "The hub -- what is in it, and which document owns each shape"
+
+**Issue:** [#640](https://github.com/johnfrog76/toolkit/issues/640)
 
 ## True by design
 

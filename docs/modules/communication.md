@@ -243,6 +243,8 @@ dynamic expressions"*), and the loader reads with nothing else on purpose. The w
 
 ## The backend
 
+**Every hub route reads a file the same way.** The 1:1 session routes, the save included, take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way").
+
 | Route | Reads / writes | Notes |
 | --- | --- | --- |
 | `GET /manager` | `manager/{current,archive}/` | Every session, newest first |

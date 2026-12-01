@@ -55,7 +55,17 @@ from pydantic import BaseModel
 
 from ..core import log_writer
 from ..core.checkout import SpaceCheckout, space_checkout
-from ..core.config import card_types, load_config, org_folder, resolve_dirs, tracker, tracker_owner
+from ..core.config import (
+    card_types,
+    file_in_folder,
+    hub_files,
+    hub_root,
+    load_config,
+    org_folder,
+    resolve_dirs,
+    tracker,
+    tracker_owner,
+)
 from ..core.consts import (
     design_id_key,
     design_outcomes,
@@ -226,6 +236,9 @@ class DesignDocDetail(DesignDoc):
     supported: bool = True
     repo: str = ""
     body: str = ""
+    # The file's absolute path on this machine, when it was read from the
+    # Space's ready checkout -- the File line's path; "" when read from GitHub.
+    file_path: str = ""
     reason: str | None = None
 
 
@@ -753,8 +766,9 @@ def read_tree(repo: str, root: Path) -> tuple[list[DesignDoc], dict[str, str], S
             continue  # no such folder: an empty list, not an error
         if where == LIVE:
             setattr(structure, folder, True)
-        for f in sorted(d.iterdir(), key=lambda p: p.name):
-            if not f.is_file() or not _is_design_file(f.name) or not _inside(root, f):
+        # The clone's own listing, held to the clone the way a hub folder is held to the hub.
+        for f in hub_files(d, root):
+            if not _is_design_file(f.name):
                 continue
             try:
                 text = f.read_text(encoding="utf-8-sig", errors="replace")
@@ -811,17 +825,27 @@ def read_design_doc_local(repo: str, root: Path, path: str) -> DesignDocDetail:
     """One document, read from the clone's working tree. ``path`` has already
     passed ``folder_of``; it is resolved under the clone, and a link that leads
     out of it is not followed."""
-    f = root / path
-    if not _inside(root, f) or not f.is_file():
-        raise HTTPException(status_code=404, detail=f"No {path} in the clone at {root}.")
     folder, _, name = path.rpartition("/")
+    f = file_in_folder(root / folder, name, root)
+    if f is None:
+        raise HTTPException(status_code=404, detail=f"No {path} in the clone at {root}.")
     try:
         text = f.read_text(encoding="utf-8-sig", errors="replace")
     except OSError as e:
         return DesignDocDetail(repo=repo, folder=folder, name=name, path=path, reason=f"{root}: {e}")
     doc = parse_design_doc(text, path, f"{_blob_base(repo, checkout_branch(root))}/{path}")
     log_writer.write_log("CMD", "agent/design", f"{path} ({repo}; the clone at {root})")
-    return DesignDocDetail(**doc.model_dump(), repo=repo, body=text)
+    return DesignDocDetail(**doc.model_dump(), repo=repo, body=text, file_path=str(f.resolve()))
+
+
+def local_file(root: Path | None, path: str) -> str:
+    """The absolute path of ``path`` (repo-relative) in the ready clone at
+    ``root``, when the file is there and, links followed, inside it; else "".
+    For a File line: what is answered is a path on this machine, never stored."""
+    if root is None:
+        return ""
+    f = root / path
+    return str(f.resolve()) if _inside(root, f) and f.is_file() else ""
 
 
 def _checkout_for(cfg: dict, repo: str) -> SpaceCheckout | None:
@@ -862,8 +886,8 @@ def bound_cards(folders: list[tuple[str, Path]]) -> dict[str, list[BoundCard]]:
             if not where.is_dir() or where in seen:
                 continue
             seen.add(where)
-            for f in sorted(where.iterdir(), key=lambda p: p.name):
-                if not f.is_file() or not f.name.endswith(".md"):
+            for f in hub_files(where, hub_root()):
+                if not f.name.endswith(".md"):
                     continue
                 try:
                     text = f.read_text(encoding="utf-8-sig", errors="replace")

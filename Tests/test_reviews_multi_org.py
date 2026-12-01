@@ -170,9 +170,10 @@ class CountOrgReviewsUnreadableTests(_HubCase):
 
     The old blind ``except Exception`` left ``text`` bound to the last review
     that DID read, so the unreadable one inherited its summary and tags. The
-    narrowed ``except OSError`` resets it. A directory named ``review.md`` is
-    unreadable on every host (PermissionError on Windows, IsADirectoryError
-    elsewhere -- both OSError).
+    narrowed ``except OSError`` resets it. The review's read is made to fail
+    with an OSError, the same on every host. (A directory named ``review.md`` is
+    not a file, so the list does not show it at all: every hub route reads a
+    file the same way.)
     """
 
     def test_an_unreadable_review_does_not_borrow_the_previous_ones_text(self):
@@ -184,10 +185,17 @@ class CountOrgReviewsUnreadableTests(_HubCase):
             "2026-05-01_2026-05-31",
             _frontmatter("orgs: [first]", "Readable") + "\nBuilt it in Python.\n",
         )
+        _review(self.hub, "first", "2026", "2026-04-01_2026-04-30", _frontmatter("orgs: [first]", "Unread"))
         broken = self.hub / "reviews" / "first" / "2026" / "2026-04-01_2026-04-30" / "review.md"
-        broken.mkdir(parents=True)
+        read_text = Path.read_text
 
-        count, items = reporting._count_org_reviews("first")
+        def refuse(path, *args, **kwargs):
+            if Path(path) == broken:
+                raise PermissionError(13, "Permission denied", str(path))
+            return read_text(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "read_text", refuse):
+            count, items = reporting._count_org_reviews("first")
 
         self.assertEqual(count, 2)
         by_period = {i["period"]: i for i in items}

@@ -79,12 +79,15 @@ permissions:
   contents: read
 
 # A newer push to the same pull request replaces the run in progress. A push to
-# main never cancels the run before it: at merge cadence a cancelled run is a
-# run that never reports, and main's checks have to complete to mean anything.
-# A scheduled run has a group of its own, so a push to main cannot take its place
-# in the queue: a scheduled run is never cancelled.
+# main never cancels the run before it, and never waits behind one either: a
+# group holds one running and one pending run, and a newer pending run replaces
+# the older, so merges in quick succession would leave a cancelled run that
+# never reports. Each push to main has the group of its own commit, so every
+# merge gets a finished run and the README badge (pushes to main only) never
+# reads a cancelled one. A scheduled run has a group of its own, so a push to
+# main cannot take its place in the queue: a scheduled run is never cancelled.
 concurrency:
-  group: verify-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
+  group: verify-${{ github.event_name == 'schedule' && 'schedule' || (github.event_name == 'push' && github.sha || github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -470,8 +473,9 @@ jobs:
     # to main and an ordinary pull request skip it.
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci')) }}
     runs-on: windows-latest
-    # The CLI runner starts a shell per case, which Windows does more slowly.
-    timeout-minutes: 120
+    # The CLI runner starts a shell per case, which Windows does more slowly, and the
+    # CLI half alone now takes well over an hour there: the same limit as the 5.1 job.
+    timeout-minutes: 150
     defaults:
       run:
         shell: pwsh

@@ -3,14 +3,17 @@
 One table, the rule's whole input space: the names the helper must not find,
 one row per shape, and the names it must find. Every route that opens a hub file
 by a requested name goes through it, and each route's own suite asserts the
-route's answer for the same shapes. A link is a file only when the caller names
-a root and the link ends at a regular file inside it -- the rule a route's list
-applies too, through ``is_hub_file``.
+route's answer for the same shapes. With a root named, an entry is a file only
+when its real path -- every link resolved, its folder's included -- is a regular
+file inside the real root; with none, only a regular file that is not a link --
+the rule a route's list applies too, through ``is_hub_file``.
 
 Run:  python3 -m pytest Tests/test_file_in_folder.py
 """
 
+import ntpath
 import os
+import posixpath
 import sys
 import tempfile
 import unittest
@@ -23,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _skipguard import skip_module  # noqa: E402
 
 try:
-    from agent.core.config import file_in_folder, is_hub_file
+    from agent.core.config import file_in_folder, hub_files, is_hub_file, name_matches, real_root
 except Exception as e:  # pragma: no cover - environment without the deps
     skip_module(f"cannot import the agent ({type(e).__name__}: {e})")
 
@@ -129,10 +132,63 @@ class FileInFolder(unittest.TestCase):
             self.skipTest(f"this host cannot create a symbolic link ({type(e).__name__})")
         self.assertIsNone(file_in_folder(self.folder, "root.md", self.base / "hub"))
 
+    def test_a_file_in_a_folder_linked_out_of_the_root_is_not_found(self):
+        out = self.base / "elsewhere"
+        out.mkdir()
+        (out / NAME).write_text("# outside\n", encoding="utf-8")
+        root = self.base / "hub"
+        try:
+            os.symlink(out, root / "linked", target_is_directory=True)
+            os.symlink(self.folder, root / "linked-in", target_is_directory=True)
+            os.symlink(root, self.base / "hub-link", target_is_directory=True)
+        except (OSError, NotImplementedError) as e:
+            self.skipTest(f"this host cannot create a symbolic link ({type(e).__name__})")
+        # A regular file whose folder is a link out of the root.
+        self.assertIsNone(file_in_folder(root / "linked", NAME, root))
+        self.assertFalse(is_hub_file(root / "linked" / NAME, root))
+        # A folder linked to a folder inside the root, and a root reached through a link.
+        self.assertEqual(file_in_folder(root / "linked-in", NAME, root), root / "linked-in" / NAME)
+        via = self.base / "hub-link"
+        self.assertEqual(file_in_folder(via / "current", NAME, via), via / "current" / NAME)
+        self.assertTrue(is_hub_file(via / "current" / NAME, real_root(via), resolved=True))
+
     def test_a_folder_that_is_not_there_or_not_a_folder_has_no_files(self):
         self.assertIsNone(file_in_folder(self.base / "missing", NAME))
         self.assertIsNone(file_in_folder(self.folder / NAME, NAME))
         self.assertIsNone(file_in_folder(Path(f"{self.folder}\0"), NAME))
+
+
+class ANameMatchesAsThePlatformGlobs(unittest.TestCase):
+    """``hub_files``' pattern matches a name as ``Path.glob`` does on each
+    platform: letter case exact on macOS and Linux, ignored on Windows. Stated
+    for both platforms here, through each one's own ``normcase``, on any host."""
+
+    ROWS = [
+        # (name, pattern, posix, windows)
+        ("board.md", "*.md", True, True),
+        ("NOTE.MD", "*.md", False, True),
+        ("REVIEW.md", "review.md", False, True),
+        ("review.md", "review.md", True, True),
+        ("Zeta-UPPER.PROMPT.MD", "*.prompt.md", False, True),
+        ("notes.txt", "*.md", False, False),
+    ]
+
+    def test_each_platform(self):
+        for name, pattern, posix, windows in self.ROWS:
+            with self.subTest(name=name, pattern=pattern):
+                self.assertEqual(name_matches(name, pattern, posixpath.normcase), posix)
+                self.assertEqual(name_matches(name, pattern, ntpath.normcase), windows)
+
+    def test_this_host_agrees_with_path_glob(self):
+        """One file per folder, so a disk that ignores letter case holds each."""
+        for name, pattern, _posix, _windows in self.ROWS:
+            with self.subTest(name=name, pattern=pattern), tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                (folder / name).write_text("x", encoding="utf-8")
+                globbed = len(list(folder.glob(pattern)))
+                self.assertEqual(len(hub_files(folder, folder.parent, pattern)), globbed)
+                rglobbed = len(list(folder.rglob(pattern)))
+                self.assertEqual(len(hub_files(folder, folder.parent, pattern, recursive=True)), rglobbed)
 
 
 if __name__ == "__main__":
