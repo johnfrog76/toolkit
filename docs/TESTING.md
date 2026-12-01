@@ -164,15 +164,25 @@ added a test rewrote them, so any two such pull requests conflicted on the same 
 fresh full run. Now only a release writes the page: between releases `main` moves on and the page stays where
 the last release left it, and `tkTest`'s expected-vs-actual lines read it as information.
 
-**Who writes it, and when.** The release pull request, beside `Scripts/Fold-Changelog.ps1`, once the version
-is set ([AGENTS.md](../AGENTS.md), "A release is a tag on main"). It runs `tkTest` on that tree -- every half,
-no `-Fast` -- with its output saved, and hands the output to the writer:
+**Who writes it, and when.** The release pull request, beside `Scripts/Fold-Changelog.ps1`
+([AGENTS.md](../AGENTS.md), "A release is a tag on main"). The order matters, because two of the steps hold
+each other: once the version is set, DocCounts fails until the page names it, and the writer refuses a run in
+which any suite failed -- so a run on the bumped tree can never supply the page. A release therefore runs
+`tkTest` twice, every half and no `-Fast`:
 
-```powershell
-tkTest *>&1 | Tee-Object -FilePath run.log
-pwsh -NoProfile -File Scripts/Write-TestCounts.ps1 -Path run.log -WhatIf   # the page it would write
-pwsh -NoProfile -File Scripts/Write-TestCounts.ps1 -Path run.log
-```
+1. **The counts run**, on `main` at the commit the release is cut from, before anything is folded or the
+   version set, with its output saved.
+2. Fold the changelog and set the version, then hand that run's output to the writer, run in the release's
+   tree so the page names the new version:
+
+   ```powershell
+   tkTest *>&1 | Tee-Object -FilePath run.log          # step 1, on main
+   pwsh -NoProfile -File Scripts/Write-TestCounts.ps1 -Path run.log -WhatIf   # the page it would write
+   pwsh -NoProfile -File Scripts/Write-TestCounts.ps1 -Path run.log
+   ```
+
+3. **The proof run**, on the finished head: every half green, DocCounts and Consts at the new version, and
+   the expected-vs-actual lines reading no difference from the page just written.
 
 `tkTest` ends with the block the writer reads, under the heading `Counts for docs/TEST-COUNTS.md, from this
 run:` -- four lines, the CLI's per-suite line and its `N suites, M assertions` total, then `pytest: ...` and
