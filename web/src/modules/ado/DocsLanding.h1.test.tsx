@@ -1,10 +1,12 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { DocsLanding } from "./DocsLanding";
+import { tableRows } from "../../shared/markdownPage.testHelper";
 
 // One h1 on the Docs tab, whatever the README opens with: the page's own title.
-// The README's `# Title` is dropped when it is the title and read as level 2
-// when it is not; a badge before it changes neither.
+// The README keeps its `# Title`, read as a level-2 heading, whether or not it
+// says the same; a badge before it changes neither. The repository is the first
+// row of the table at the top of the body.
 const REPO = "acme/kit";
 let body = "";
 jest.mock("./api.ado", () => ({
@@ -50,6 +52,8 @@ describe("the Docs tab's h1", () => {
     body = "[![build](https://x/b.svg)](https://x)\n\n# Toolkit\n\n## A\nx\n";
     open();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 2, name: "Toolkit" })).toBeTruthy();
+    expect(tableRows()).toEqual([["repository", REPO]]);
   });
   it("is one when the README opens with its title, and one when its h1 says something else", () => {
     body = "# Toolkit\n\n## A\nx\n";
@@ -59,5 +63,6 @@ describe("the Docs tab's h1", () => {
     body = "# Something else\n\n## A\nx\n";
     open();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 2, name: "Something else" })).toBeTruthy();
   });
 });

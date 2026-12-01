@@ -1,10 +1,16 @@
-import { render, screen, within } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { DocsDocPage } from "./DocsDocPage";
+import {
+  expectBareHeader,
+  expectBodyOpensWith,
+  tableRows,
+} from "../../shared/markdownPage.testHelper";
 
 // The docs viewer reads its document's front matter the way the record pages do:
-// the tags are a row in the header, every other key is a table at the top of the
-// body, and a document with blank lines before its front matter keeps it.
+// the tags and the repository lead the table at the top of the body, every other
+// key follows them, the document keeps its own H1, and a document with blank lines
+// before its front matter keeps it.
 jest.mock("./api.ado", () => ({
   useGetDocQuery: () => ({
     data: {
@@ -30,7 +36,7 @@ beforeAll(() => {
   window.CSS.escape = window.CSS.escape ?? ((v: string) => v);
 });
 
-it("draws the tags in the header and the other keys, title and description included, in the table", () => {
+it("draws the tags, the repository, then the other keys, title and description included, in the table", () => {
   render(
     <MemoryRouter initialEntries={["/docs/docs/GUIDE.md"]}>
       <Routes>
@@ -38,13 +44,13 @@ it("draws the tags in the header and the other keys, title and description inclu
       </Routes>
     </MemoryRouter>,
   );
-  const list = within(screen.getByTestId("detail-header")).getByRole("list", { name: "Tags" });
-  expect(Array.from(list.querySelectorAll("li")).map((li) => li.textContent)).toEqual(["a", "b"]);
-  const rows = within(screen.getByRole("table", { name: "Front matter" })).getAllByRole("row");
-  expect(rows.map((r) => r.textContent)).toEqual([
-    "titleThe guide",
-    "descriptionHow it goes",
-    "statusok",
+  expectBareHeader("Guide");
+  expect(tableRows()).toEqual([
+    ["tags", "a, b"],
+    ["repository", "owner/repo"],
+    ["title", "The guide"],
+    ["description", "How it goes"],
+    ["status", "ok"],
   ]);
-  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  expectBodyOpensWith("Guide");
 });

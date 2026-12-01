@@ -14,6 +14,7 @@ import { resolveLink } from "../../shared/docLinks";
 import { buildNewDesignParams, buildPromoteDesignParams } from "../ado/cliBridge";
 import type { EnvStatus } from "../../shell/api";
 import type { DesignNote } from "./api.studio";
+import { tableRows } from "../../shared/markdownPage.testHelper";
 
 // The seed drawer (Studio S2b, D-S3): the hub's design/ notes, the + that
 // writes one through NewDesign (the bridge -- never a native write), and one
@@ -29,9 +30,9 @@ const pages = (count: number) => Math.ceil(count / PAGE);
 const expectPage = () =>
   expect(pageSizeOf(document.querySelector<HTMLElement>("[data-panel-kind]")!)).toBe(PAGE);
 
-jest.mock("../../shared/MarkdownViewer", () => ({
-  MarkdownViewer: ({ content }: { content: string }) => <pre data-testid="viewer">{content}</pre>,
-}));
+jest.mock("../../shared/MarkdownViewer", () =>
+  jest.requireActual("../../shared/markdownPage.testHelper"),
+);
 
 const NOTE: DesignNote = {
   name: "board-ideas.md",
@@ -1054,10 +1055,10 @@ describe("a note's reading room", () => {
     expect(screen.getByTestId("viewer").textContent).not.toContain("## The thread");
   });
 
-  it("is the note in the one viewer, its title and its Space above", () => {
+  it("is the note in the one viewer, its title above and its Space a row of its table", () => {
     mount("/studio/design/board-ideas.md");
     expect(screen.getByRole("heading", { name: "Board ideas" })).toBeTruthy();
-    expect(screen.getByText("for Toolkit")).toBeTruthy();
+    expect(Object.fromEntries(tableRows()).for).toBe("Toolkit");
     expect(screen.getByTestId("viewer").textContent).toContain("The idea.");
   });
 

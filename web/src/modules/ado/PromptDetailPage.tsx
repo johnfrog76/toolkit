@@ -1,18 +1,11 @@
 import { useState } from "react";
 import { useParams } from "react-router";
-import {
-  Caption1,
-  Badge,
-  ProgressBar,
-  Tooltip,
-  makeStyles,
-  tokens,
-} from "@fluentui/react-components";
+import { Caption1, ProgressBar, Tooltip, makeStyles, tokens } from "@fluentui/react-components";
 import { DetailHeader } from "../../shared/DetailHeader";
 import { PanelFrame } from "../../shared/PanelFrame";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
+import { factRows } from "../../shared/frontMatter";
 import { useGetPromptDetailQuery } from "./api.ado";
-import { STATUS } from "../../shell/consts";
 import { DocumentTextRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 import { CardPictures, imageLine } from "./CardCover";
@@ -36,13 +29,6 @@ const useStyles = makeStyles({
     width: "120px",
   },
 });
-
-function statusColor(status: string): "warning" | "success" | "informative" {
-  // State names from consts.json -- see web/src/shell/consts.ts.
-  if (status === STATUS.codeReview) return "warning";
-  if (status === STATUS.inProgress) return "success";
-  return "informative";
-}
 
 export function PromptDetailPage() {
   const styles = useStyles();
@@ -79,35 +65,9 @@ export function PromptDetailPage() {
           <DetailHeader
             title={data ? data.title || data.filename : undefined}
             path={data?.path}
-            extra={data ? <DesignChip design={data.design} /> : undefined}
             actions={
               data ? (
                 <>
-                  {data.total > 0 && (
-                    <div className={styles.progressRow}>
-                      <ProgressBar
-                        className={styles.progressBar}
-                        aria-label={`${data.checked} of ${data.total} checklist items completed`}
-                        value={data.checked / data.total}
-                        thickness="large"
-                        color={data.checked === data.total ? "success" : "brand"}
-                      />
-                      <Tooltip
-                        content={`${data.checked} of ${data.total} checklist items completed`}
-                        relationship="description"
-                      >
-                        <Caption1 style={{ cursor: "default" }}>{data.progress}</Caption1>
-                      </Tooltip>
-                    </div>
-                  )}
-                  <Badge color={statusColor(data.status)} appearance="tint" size="small">
-                    {data.status}
-                  </Badge>
-                  {data.sprint !== "--" && (
-                    <Caption1 style={{ color: tokens.colorNeutralForeground3 }}>
-                      {data.sprint}
-                    </Caption1>
-                  )}
                   {/* With a cover: Replace cover, Add before, Delete the cover (C2). */}
                   <AttachActions
                     filename={data.filename}
@@ -153,10 +113,38 @@ export function PromptDetailPage() {
             onClose={() => setAsking(null)}
           />
         )}
+        {/* What the header used to carry beside its actions -- the checklist, the
+            state, the sprint and the design it is bound to -- is the first rows
+            of the table at the top of the body. */}
         {data && (
           <MarkdownViewer
             content={data.content}
-            titleAbove={data.title}
+            leadRows={factRows([
+              [
+                "checklist",
+                data.total > 0 ? (
+                  <div className={styles.progressRow}>
+                    <ProgressBar
+                      className={styles.progressBar}
+                      aria-label={`${data.checked} of ${data.total} checklist items completed`}
+                      value={data.checked / data.total}
+                      thickness="large"
+                      color={data.checked === data.total ? "success" : "brand"}
+                    />
+                    <Tooltip
+                      content={`${data.checked} of ${data.total} checklist items completed`}
+                      relationship="description"
+                    >
+                      <Caption1 style={{ cursor: "default" }}>{data.progress}</Caption1>
+                    </Tooltip>
+                  </div>
+                ) : null,
+              ],
+              ["status", data.status],
+              ["sprint", data.sprint !== "--" ? data.sprint : ""],
+              ["design", data.design ? <DesignChip design={data.design} /> : null],
+            ])}
+            pageTitled
             style={{ marginTop: tokens.spacingVerticalS }}
           />
         )}

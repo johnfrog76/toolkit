@@ -1,13 +1,16 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { PromptDetailPage } from "./PromptDetailPage";
+import { tableRows } from "../../shared/markdownPage.testHelper";
 
-// Axe's aria-progressbar-name (serious): the card header's checklist
-// ProgressBar had no name. It carries the sentence its tooltip already said,
-// so a screen reader hears what the bar shows. The body's renderer and the
-// picture slots are stand-ins; this is about the header.
+// Axe's aria-progressbar-name (serious): the card's checklist ProgressBar had no
+// name. It carries the sentence its tooltip already said, so a screen reader hears
+// what the bar shows. It is the first row of the table at the top of the body, out
+// of the header. The body's renderer and the picture slots are stand-ins.
 
-jest.mock("../../shared/MarkdownViewer", () => ({ MarkdownViewer: () => null }));
+jest.mock("../../shared/MarkdownViewer", () =>
+  jest.requireActual("../../shared/markdownPage.testHelper"),
+);
 jest.mock("./CardCover", () => ({ CardPictures: () => null, imageLine: () => null }));
 jest.mock("./AttachCover", () => ({ AttachActions: () => null, AttachZone: () => null }));
 jest.mock("../../shared/BackButton", () => ({ BackButton: () => null }));
@@ -38,8 +41,11 @@ describe("PromptDetailPage's checklist bar", () => {
         </Routes>
       </MemoryRouter>,
     );
-    expect(
-      screen.getByRole("progressbar", { name: "1 of 3 checklist items completed" }),
-    ).toBeTruthy();
+    const bar = screen.getByRole("progressbar", { name: "1 of 3 checklist items completed" });
+    expect(screen.getByTestId("detail-header").contains(bar)).toBe(false);
+    expect(tableRows()).toEqual([
+      ["checklist", "1/3"],
+      ["status", "Active"],
+    ]);
   });
 });

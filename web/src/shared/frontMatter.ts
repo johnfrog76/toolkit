@@ -1,9 +1,33 @@
+import type { ReactNode } from "react";
+
 /**
  * What a file's front matter says, read the way a person writes it. A page
- * lifts it off its text (frontMatterOf), the header draws the keys it owns (the
- * title, the description, the tags), and MarkdownViewer draws the rest as a
- * table at the top of the body (`frontMatter`). With nothing left, nothing is drawn.
+ * lifts it off its text (frontMatterOf); the header draws the title alone, and
+ * MarkdownViewer draws a table at the top of the body: first the facts the page
+ * names itself (`leadRows`: the description, the tags, the kind, and the rest a
+ * header used to carry), then the keys nobody named (`frontMatter`). With
+ * nothing to draw, there is no table.
  */
+
+/** One row of the table at the top of a markdown page's body: a key, then its value. */
+export type FactRow = [string, ReactNode];
+
+/** The rows a page names, in its order, each kept only where it has a value:
+ *  not absent, not false, not an empty string, not an empty list. */
+export function factRows(rows: [string, ReactNode][]): FactRow[] {
+  return rows.filter(
+    ([, value]) =>
+      value != null &&
+      value !== false &&
+      value !== "" &&
+      !(Array.isArray(value) && value.length === 0),
+  );
+}
+
+/** A record's tags as one table value: the chips' words, joined as a list is. */
+export function tagsValue(tags: string[]): string {
+  return tags.join(", ");
+}
 
 /** One YAML scalar as a reader sees it: a pair of quotes taken off, `\"` (or `''`) inside it unescaped. */
 export function scalar(value: string): string {
@@ -53,7 +77,8 @@ export function frontMatterValue(pairs: [string, string][], key: string): string
 /** The front matter key whose list the header draws as a row of chips. */
 export const TAGS_KEY = "tags";
 
-/** The keys every record header draws itself, whatever else a page adds. */
+/** The keys every markdown page draws itself -- the title in the header, the
+ *  description and the tags as the table's first rows -- whatever else a page adds. */
 export const HEADER_KEYS = ["title", "description", TAGS_KEY] as const;
 
 /** The record's tags: a list (`[a, b]`, or a block list) or one comma-separated

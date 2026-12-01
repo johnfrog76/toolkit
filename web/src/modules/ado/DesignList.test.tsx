@@ -4,6 +4,7 @@ import { DesignList } from "./DesignList";
 import { DesignDocPage, designDocument } from "./DesignDocPage";
 import { groupByState, notShownLine } from "./DesignGroups";
 import type { Design, DesignDoc, DesignDocDetail, IssueDetail } from "./api.ado";
+import { tableRows } from "../../shared/markdownPage.testHelper";
 
 // The Design tab (Studio S2, D-S11; the design lifecycle's reader, L2).
 // The agent's reads and the state rule are pinned in Tests/test_design.py; here
@@ -13,9 +14,9 @@ import type { Design, DesignDoc, DesignDocDetail, IssueDetail } from "./api.ado"
 // and the reading room, the document then its thread in ONE viewer, an
 // archived document by its path. The viewer is mocked (react-markdown is ESM,
 // the registry tests' rule).
-jest.mock("../../shared/MarkdownViewer", () => ({
-  MarkdownViewer: ({ content }: { content: string }) => <pre data-testid="viewer">{content}</pre>,
-}));
+jest.mock("../../shared/MarkdownViewer", () =>
+  jest.requireActual("../../shared/markdownPage.testHelper"),
+);
 
 const NOTE: DesignDoc = {
   folder: "design",
@@ -681,10 +682,12 @@ describe("a design document's reading room", () => {
     };
     mountDoc("/design/design/archive/a-second-room.md");
     expect(docAsked).toEqual({ folder: "design/archive", name: "a-second-room.md" });
-    expect(screen.getByText("design/archive")).toBeTruthy();
-    expect(screen.getByText("Closed 2026-11-20")).toBeTruthy();
-    expect(screen.getByText("dropped")).toBeTruthy();
-    expect(screen.getByText("33333333").getAttribute("title")).toBe(OLD.id!);
+    // The folder, the day it closed and its outcome are rows of the table at the top of the body.
+    const rows = Object.fromEntries(tableRows());
+    expect(rows.folder).toBe("design/archive");
+    expect(rows.closed).toBe("2026-11-20");
+    expect(rows.outcome).toBe("dropped");
+    expect(rows.id).toBe(OLD.id);
   });
 
   it("a missing document says so", () => {
