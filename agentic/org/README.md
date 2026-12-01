@@ -36,6 +36,7 @@ sets the standards and the judgement; the work supplies the specifics.
 
 | Role | Takes in | Hands on | Suggested model |
 |---|---|---|---|
+| `build` | one card, or an issue with no card, in the hand-off block `tkStartWork` prints, and the Space's how-we-work note | a draft pull request whose card says what it did (`tkThreadHash`, then `pr-ship`), to the seat that handed it the card, with anything it found and did not fix | chosen per card by the seat that hands it out |
 | `pm` | designs and specs ready to build, the owner's direction through the VP of engineering, the open issues (`tkTriage`) and the cards (`tkStatus`), the merges the seat that merges reports, and the drafts of a seat that assists it | a plan per product to the VP of engineering -- the milestones, and the cards in order, each ready or waiting on a named decision; and the board put right where it does not yet say what merged | Opus (`opus`) |
 | `team-lead` | cards from the seat it reports to, for one Space, and its builders' reports | a pull request made ready, one at a time, proved and caught up with its base, straight to the seat that merges; and each finding, with a way to reproduce it, to the seat it reports to | Opus (`opus`); its builders chosen per card |
 | `vp-of-engineering` | the owner's direction, the PM's plan per product, each lead's questions and findings, and the merges the seat that merges reports | each lead's queue and what it needs to do the work; the direction and priorities to the PM; the owner's decisions put to the owner one at a time; and the seats staffed to fit the machines and the budget (`tkStaff -Seat`, `-Vacate`) | the team's choice: a judgement seat |
@@ -80,10 +81,13 @@ prompt sends to the owner, and the verb adds the flag but never takes it away.
 is, which a stand-in runs; what waits for the holder, the decisions a stand-in does not make; and the short
 list a stand-in keeps for the holder's return.
 
-**The builder's brief is not here yet.** A builder is handed one card rather than holding an office, so it
-is a pool in `org.json` rather than a seat, and the brief it works from is still `build.prompt.md` in the
-folder above, which `tkStartWork` carries. A hub that wants a role the toolkit does not ship writes its
-own and names it in `org.json` (see below).
+**The builder is a role here too.** A builder is handed one card rather than holding an office, so it is a
+pool in `org.json` rather than a seat, but the job it does on that card is written the same way, in
+`build.prompt.md`. It is the role `tkStartWork` carries at the end of every hand-off block, and it serves a
+person working alone as well as a team, so it is listed for every way of working, not only with Team Agile.
+`tkStartWork` finds it where a position's role is found (below), so a builder's role in your hub's
+`agentic/org/` is the one handed over. A hub that wants a role the toolkit does not ship writes its own and
+names it in `org.json` (see below).
 
 ## Who they are
 
