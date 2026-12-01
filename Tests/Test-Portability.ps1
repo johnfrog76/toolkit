@@ -48,6 +48,9 @@ if ($Help) {
   Clause 23 No file under Tests/ calls git with a redirected stderr outside Invoke-P20TestGit
             and no call of the helper writes an argument PowerShell splits or drops
             before the helper sees it; each argument reaches git as one value
+  Clause 24 No define-once guard asks Get-Command, which searches every module path
+            on a miss: it asks the function drive (ratchet: the allow-list only
+            shrinks); a native-tool probe asks Find-P20NativeTool
   Clause 16 No script in Scripts/ carries its own Get-CliPrefix or Write-CliError fallback;
             Scripts/Initialize-CliFallbacks.ps1 is the one copy
   Clause 18 Every Azure DevOps request takes its headers from Get-P20AdoHeaders -OrgUrl `$org
@@ -2192,6 +2195,261 @@ foreach ($case in @(
 }
 $rawCase = Get-NonAsciiScriptState -Bytes ([byte[]](@(0x23, 0x0A) + $e9))
 Assert-True "Clause 21: the sweep names the line" ($rawCase.Line -eq 2) "line $($rawCase.Line)"
+
+# -- Clause 24: a define-once guard asks the function drive ---------------------
+# docs/TESTING.md, "Why an import-path guard asks the function drive". A guard
+# written `if (-not (Get-Command X -ErrorAction SilentlyContinue)) { . file }`
+# that misses sends X through every folder under every PSModulePath root,
+# looking for a module that might export it -- web/node_modules included where
+# the package root is on the path. `Test-Path Function:\X` gives the same answer
+# for a function and searches nothing. Read as an AST: an `if` whose condition
+# holds `-not (Get-Command ...)` and whose body defines a function or
+# dot-sources a file. A native-tool probe is not a guard: it asks
+# Find-P20NativeTool (Scripts/Invoke-TrackerRead.ps1) or names -CommandType,
+# and its body defines nothing.
+#
+# The allow-list is the guards that run only when a verb runs, never on the
+# import or the bridge's path, each by file and name. It only shrinks: it may
+# not grow past its first size, and an entry with no guard left is stale.
+Write-ClauseProgress 'Clause 24'
+function Get-P20OldGuards {
+    param([string]$Text)
+    $parsed = [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$null, [ref]$null)
+    $hits = @()
+    foreach ($ifAst in $parsed.FindAll({ param($n) $n -is [System.Management.Automation.Language.IfStatementAst] }, $true)) {
+        foreach ($clause in $ifAst.Clauses) {
+            $nots = $clause.Item1.FindAll({ param($n)
+                    $n -is [System.Management.Automation.Language.UnaryExpressionAst] -and
+                    ($n.TokenKind -eq 'Not' -or $n.TokenKind -eq 'Exclaim') -and
+                    $n.Child -is [System.Management.Automation.Language.ParenExpressionAst] }, $true)
+            foreach ($not in $nots) {
+                $asks = @($not.Child.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Get-Command' }, $true))
+                if ($asks.Count -eq 0) { continue }
+                $ask = $asks[0]
+                $named = @($ask.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] } | ForEach-Object { $_.ParameterName.ToLowerInvariant() })
+                if ($named -contains 'commandtype') { continue }
+                $name = ''
+                for ($i = 1; $i -lt $ask.CommandElements.Count; $i++) {
+                    $el = $ask.CommandElements[$i]
+                    if ($el -is [System.Management.Automation.Language.CommandParameterAst]) {
+                        if ($el.ParameterName -eq 'Name' -and -not $el.Argument -and ($i + 1) -lt $ask.CommandElements.Count) { $name = $ask.CommandElements[$i + 1].Extent.Text; break }
+                        if (-not $el.Argument) { $i++ }
+                        continue
+                    }
+                    $name = $el.Extent.Text
+                    break
+                }
+                $defines = @($clause.Item2.FindAll({ param($n)
+                            ($n -is [System.Management.Automation.Language.FunctionDefinitionAst]) -or
+                            ($n -is [System.Management.Automation.Language.CommandAst] -and $n.InvocationOperator -eq 'Dot') -or
+                            ($n -is [System.Management.Automation.Language.CommandAst] -and @('Set-Item', 'New-Item', 'si', 'ni') -contains $n.GetCommandName() -and $n.Extent.Text -match '(?i)\bfunction:') }, $true))
+                if ($defines.Count -eq 0) { continue }
+                $hits += [PSCustomObject]@{ Line = $ask.Extent.StartLineNumber; Name = $name.Trim("'", '"') }
+            }
+        }
+    }
+    return $hits
+}
+$guardOldReason = 'runs only when its verb runs, never on the import or the bridge path'
+$guardOldFirstSize = 89
+$guardOldAllowed = @{
+    'Scripts/Add-CardImage.ps1|Invoke-P20TrackerRead'              = $guardOldReason
+    'Scripts/Add-CardImage.ps1|Get-P20Consts'                      = $guardOldReason
+    'Scripts/Add-CardImage.ps1|Get-P20CardIdPattern'               = $guardOldReason
+    'Scripts/Add-CardImage.ps1|Set-P20CardLine'                    = $guardOldReason
+    'Scripts/Add-SentLine.ps1|Get-P20Consts'                       = $guardOldReason
+    'Scripts/Connect-Space.ps1|Get-P20Consts'                      = $guardOldReason
+    'Scripts/Connect-Space.ps1|Read-P20LocalConfigJson'            = $guardOldReason
+    'Scripts/Corner-Rules.ps1|Select-P20Suggestion'                = $guardOldReason
+    'Scripts/Generate-Review.ps1|Read-P20LocalConfigJson'          = $guardOldReason
+    'Scripts/Get-AgentPort.ps1|Get-P20Consts'                      = $guardOldReason
+    'Scripts/Get-AgentPort.ps1|Write-P20ConfigParseWarning'        = $guardOldReason
+    'Scripts/Get-ConfigSchema.ps1|Get-P20HowIWorkStored'           = $guardOldReason
+    'Scripts/Get-MilestoneOrder.ps1|Get-P20Consts'                 = $guardOldReason
+    'Scripts/Get-MilestoneOrder.ps1|Get-P20CardMilestone'          = $guardOldReason
+    'Scripts/Get-MilestoneOrder.ps1|Get-P20CardId'                 = $guardOldReason
+    'Scripts/Get-PromptFileStatus.ps1|Get-P20Consts'               = $guardOldReason
+    'Scripts/Get-PromptFileStatus.ps1|Resolve-P20Tracker'          = $guardOldReason
+    'Scripts/Get-RepoVisibility.ps1|Get-P20Consts'                 = $guardOldReason
+    'Scripts/Get-RepoVisibility.ps1|Resolve-P20Tracker'            = $guardOldReason
+    'Scripts/Get-RepoVisibility.ps1|Invoke-P20TrackerRead'         = $guardOldReason
+    'Scripts/Get-SpaceLifecycle.ps1|Get-P20Consts'                 = $guardOldReason
+    'Scripts/Get-SpaceLifecycle.ps1|Write-P20ConfigParseWarning'   = $guardOldReason
+    'Scripts/Get-Standup.ps1|Get-P20Consts'                        = $guardOldReason
+    'Scripts/Get-Standup.ps1|Resolve-P20HowIWork'                  = $guardOldReason
+    'Scripts/Get-Standup.ps1|Test-P20StartWorkLaunch'              = $guardOldReason
+    'Scripts/Get-ToolkitLog.ps1|ConvertTo-P20LongPath'             = $guardOldReason
+    'Scripts/Get-ToolkitLog.ps1|Write-ConfigJson'                  = $guardOldReason
+    'Scripts/Get-ToolkitLog.ps1|Write-P20ConfigParseWarning'       = $guardOldReason
+    'Scripts/Get-Triage.ps1|Get-P20Consts'                         = $guardOldReason
+    'Scripts/Move-CardFolder.ps1|Get-P20Consts'                    = $guardOldReason
+    'Scripts/New-GrowthItem.ps1|Read-P20LocalConfigJson'           = $guardOldReason
+    'Scripts/New-GrowthItem.ps1|Get-P20Consts'                     = $guardOldReason
+    'Scripts/New-Meeting.ps1|Get-P20Consts'                        = $guardOldReason
+    'Scripts/New-Space.ps1|Get-P20Consts'                          = $guardOldReason
+    'Scripts/Publish-PullRequest.ps1|Write-ToolkitLog'             = $guardOldReason
+    'Scripts/Read-Backlog.ps1|Get-P20Consts'                       = $guardOldReason
+    'Scripts/Read-Backlog.ps1|Get-P20MilestoneOrder'               = $guardOldReason
+    'Scripts/Read-Backlog.ps1|Read-CardText'                       = $guardOldReason
+    'Scripts/Read-CommunicationConfig.ps1|ConvertTo-P20SpaceKeys'  = $guardOldReason
+    'Scripts/Read-CommunicationConfig.ps1|Read-P20LocalConfigJson' = $guardOldReason
+    'Scripts/Read-DesignTree.ps1|Get-P20Consts'                    = $guardOldReason
+    'Scripts/Reminder-Rules.ps1|Get-P20Consts'                     = $guardOldReason
+    'Scripts/Reminder-Rules.ps1|Write-CardText'                    = $guardOldReason
+    'Scripts/Repair-CardLinks.ps1|Resolve-P20PackageLink'          = $guardOldReason
+    'Scripts/Resolve-AgenticPrompt.ps1|Get-P20PromptsRoot'         = $guardOldReason
+    'Scripts/Resolve-AgenticPrompt.ps1|Write-P20ConfigParseWarning' = $guardOldReason
+    'Scripts/Resolve-BillingWindow.ps1|Get-P20Consts'              = $guardOldReason
+    'Scripts/Resolve-CardName.ps1|Get-P20Consts'                   = $guardOldReason
+    'Scripts/Resolve-HubConfig.ps1|Write-ConfigJson'               = $guardOldReason
+    'Scripts/Resolve-SpaceCheckout.ps1|Get-P20Consts'              = $guardOldReason
+    'Scripts/Resolve-SpaceCheckout.ps1|Remove-P20TrailingSeparator' = $guardOldReason
+    'Scripts/Ritual-Common.ps1|Get-P20Consts'                      = $guardOldReason
+    'Scripts/Ritual-Common.ps1|Invoke-P20TrackerRead'              = $guardOldReason
+    'Scripts/Set-CardLine.ps1|Write-CardText'                      = $guardOldReason
+    'Scripts/Set-CardLine.ps1|Get-P20Consts'                       = $guardOldReason
+    'Scripts/Set-Route.ps1|Get-P20ModelForSize'                    = $guardOldReason
+    'Scripts/Show-ConfigHelp.ps1|Write-P20ConfigParseWarning'      = $guardOldReason
+    'Scripts/Standup-Remind.ps1|Get-P20Consts'                     = $guardOldReason
+    'Scripts/Standup-Rules.ps1|Get-P20Consts'                      = $guardOldReason
+    'Scripts/Standup-Rules.ps1|Resolve-P20Tracker'                 = $guardOldReason
+    'Scripts/Standup-Rules.ps1|Get-P20CardId'                      = $guardOldReason
+    'Scripts/Standup-Rules.ps1|Test-P20CardBillable'               = $guardOldReason
+    'Scripts/Standup-Rules.ps1|Get-P20TeamSize'                    = $guardOldReason
+    'Scripts/Start-Agent.ps1|Get-AgentPortListenerIds'             = $guardOldReason
+    'Scripts/Start-Agent.ps1|Get-AgentProcessName'                 = $guardOldReason
+    'Scripts/Start-Agent.ps1|Get-AgentHealthReport'                = $guardOldReason
+    'Scripts/Start-Agent.ps1|Stop-AgentProcess'                    = $guardOldReason
+    'Scripts/Start-Web.ps1|Test-BrowserAllowed'                    = $guardOldReason
+    'Scripts/Start-Web.ps1|Open-WebBrowser'                        = $guardOldReason
+    'Scripts/Start-Web.ps1|Get-WebPortListenerIds'                 = $guardOldReason
+    'Scripts/Start-Web.ps1|Get-WebChildProcessIds'                 = $guardOldReason
+    'Scripts/Start-Web.ps1|Get-WebProcessName'                     = $guardOldReason
+    'Scripts/Start-Web.ps1|Test-WebListenerIsOurs'                 = $guardOldReason
+    'Scripts/Start-Web.ps1|Stop-WebProcessTree'                    = $guardOldReason
+    'Scripts/Start-Web.ps1|Test-DockerAvailable'                   = $guardOldReason
+    'Scripts/Start-Web.ps1|Invoke-WebComposeDown'                  = $guardOldReason
+    'Scripts/Suggest-Rules.ps1|Get-P20Consts'                      = $guardOldReason
+    'Scripts/Suggest-Rules.ps1|Get-P20IssueLabelNames'             = $guardOldReason
+    'Scripts/Suggest-Rules.ps1|Get-P20TriageWho'                   = $guardOldReason
+    'Scripts/Switch-Mode.ps1|Write-P20ConfigParseWarning'          = $guardOldReason
+    'Scripts/Test-Prerequisites.ps1|Get-P20Consts'                 = $guardOldReason
+    'Scripts/Test-Prerequisites.ps1|Read-P20LocalConfigJson'       = $guardOldReason
+    'Scripts/Test-TrackerSignIn.ps1|Get-P20Consts'                 = $guardOldReason
+    'Scripts/TestAll-Isolated.ps1|Get-P20Consts'                   = $guardOldReason
+    'Scripts/TestAll-Isolated.ps1|Get-P20TestVenvHomeName'         = $guardOldReason
+    'Scripts/TestAll-Rules.ps1|Get-P20Consts'                      = $guardOldReason
+    'Scripts/TestAll-Rules.ps1|Get-P20TestHistoryDir'              = $guardOldReason
+    'Scripts/TestAll-Rules.ps1|Invoke-P20TrackerRead'              = $guardOldReason
+    'Scripts/Triage-Rules.ps1|Get-P20StandupWorkers'               = $guardOldReason
+}
+$guardOldFiles = @(Get-ChildItem (Join-Path $pkgRoot 'Scripts') -Filter '*.ps1' -Recurse -File) +
+    @(Get-Item -LiteralPath (Join-Path $pkgRoot 'utilities.psm1')) +
+    @(Get-ChildItem (Join-Path $pkgRoot 'Config') -Filter '*.ps1' -File)
+$guardOldHits = @()
+$guardOldSeen = @{}
+foreach ($f in $guardOldFiles) {
+    $rel = Get-RelPath $f
+    foreach ($g in @(Get-P20OldGuards ([System.IO.File]::ReadAllText($f.FullName)))) {
+        $key = "$rel|$($g.Name)"
+        if ($guardOldAllowed.ContainsKey($key)) { $guardOldSeen[$key] = $true; continue }
+        $guardOldHits += "${rel}:$($g.Line) $($g.Name)"
+    }
+}
+$guardOldDetail = "read $($guardOldFiles.Count) files"
+if ($guardOldHits.Count -gt 0) {
+    $guardOldDetail = "ask the function drive, if (-not (Test-Path Function:\<Name>)), or for a native tool Find-P20NativeTool: " + ($guardOldHits -join '; ')
+}
+Assert-True "Clause 24: no define-once guard off the allow-list asks Get-Command" (($guardOldHits.Count -eq 0) -and ($guardOldFiles.Count -ge 120)) $guardOldDetail
+$guardOldStale = @($guardOldAllowed.Keys | Where-Object { -not $guardOldSeen.ContainsKey($_) } | Sort-Object)
+Assert-True "Clause 24: every allow-list entry is still a guard of the old kind (a moved one leaves the list)" ($guardOldStale.Count -eq 0) ("stale: " + ($guardOldStale -join ', '))
+Assert-True "Clause 24: the allow-list only shrinks: $($guardOldAllowed.Count) of its first $guardOldFirstSize" ($guardOldAllowed.Count -le $guardOldFirstSize) "lower the list, never raise the size"
+Assert-True "Clause 24: every entry gives why it may stay" (@($guardOldAllowed.Values | Where-Object { $_ -ne $guardOldReason }).Count -eq 0) 'an entry carries another reason'
+
+# The sweep's own cases.
+$guardOldCases = @(
+    @{ Hit = $true;  Why = 'a guard that dot-sources behind Get-Command'; Body = "if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {`n    . (Join-Path `$PSScriptRoot 'Get-Consts.ps1')`n}" }
+    @{ Hit = $true;  Why = 'a guard that defines a function behind Get-Command'; Body = "if (-not (Get-Command Stop-Thing -ErrorAction SilentlyContinue)) { function Stop-Thing { } }" }
+    @{ Hit = $true;  Why = 'a guard that names -Name'; Body = "if (-not (Get-Command -Name Get-P20Consts -ErrorAction SilentlyContinue)) { . `$f }" }
+    @{ Hit = $false; Why = 'the same guard asking the function drive'; Body = "if (-not (Test-Path Function:\Get-P20Consts)) { . (Join-Path `$PSScriptRoot 'Get-Consts.ps1') }" }
+    @{ Hit = $false; Why = 'a native-tool probe through Find-P20NativeTool'; Body = "if (-not (Find-P20NativeTool gh)) { Write-CliError -Message 'no gh' -Hint 'install it'; exit 2 }" }
+    @{ Hit = $false; Why = 'a native-tool probe that names -CommandType'; Body = "if (-not (Get-Command npm -CommandType Application -ErrorAction SilentlyContinue)) { . `$f }" }
+    @{ Hit = $false; Why = 'a probe whose body defines nothing'; Body = "if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { Write-CliError -Message 'no gh' -Hint 'install it'; exit 2 }" }
+    @{ Hit = $false; Why = 'a comment that names the old guard'; Body = "# if (-not (Get-Command X -ErrorAction SilentlyContinue)) { . `$f }" }
+)
+foreach ($case in $guardOldCases) {
+    $caseHits = @(Get-P20OldGuards $case.Body).Count
+    Assert-True "Clause 24: the sweep $(if ($case.Hit) { 'finds' } else { 'leaves alone' }) $($case.Why)" (($caseHits -gt 0) -eq $case.Hit) "hits: $caseHits"
+}
+$guardOldLine = @(Get-P20OldGuards "`$a = 1`n`$b = 2`nif (-not (Get-Command Get-P20Planted -ErrorAction SilentlyContinue)) { . `$f }")
+Assert-True "Clause 24: the sweep names the line and the name" (($guardOldLine.Count -eq 1) -and ($guardOldLine[0].Line -eq 3) -and ($guardOldLine[0].Name -eq 'Get-P20Planted')) ("got: " + (($guardOldLine | ForEach-Object { "$($_.Line) $($_.Name)" }) -join ', '))
+
+# Find-P20NativeTool turns module autoload off for its one lookup and puts the
+# caller's state back exactly, in a fresh child: unset stays unset, a value
+# stays that value, whether the tool is found or not.
+$nativeReader = Join-Path (Join-Path $pkgRoot 'Scripts') 'Invoke-TrackerRead.ps1'
+$nativeScratch = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-native-" + [guid]::NewGuid().ToString('N'))
+try {
+    $null = New-Item -ItemType Directory -Force -Path $nativeScratch
+    $cmdTool = 'p20probe' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+    [System.IO.File]::WriteAllText((Join-Path $nativeScratch "$cmdTool.cmd"), "@echo off`r`necho ok`r`n")
+    $q = { param($s) $s -replace "'", "''" }
+    $nativeCmd = @"
+. '$(& $q $nativeReader)'
+`$env:PATH = '$(& $q $nativeScratch)' + [System.IO.Path]::PathSeparator + `$env:PATH
+foreach (`$state in @('unset', 'All', 'ModuleQualified')) {
+    if (`$state -eq 'unset') { Remove-Item -LiteralPath 'Variable:\global:PSModuleAutoLoadingPreference' -Force -ErrorAction SilentlyContinue }
+    else { `$global:PSModuleAutoLoadingPreference = `$state }
+    foreach (`$tool in @('git', 'No-SuchP20NativeTool')) {
+        `$got = Find-P20NativeTool `$tool
+        `$now = 'unset'
+        if (Test-Path -LiteralPath 'Variable:\global:PSModuleAutoLoadingPreference') { `$now = [string]`$global:PSModuleAutoLoadingPreference }
+        `$kind = ''
+        if (`$got) { `$kind = [string]`$got.CommandType }
+        Write-Output ('NATIVE|' + `$state + '|' + `$tool + '|' + `$now + '|' + `$kind)
+    }
+}
+Remove-Item -LiteralPath 'Variable:\global:PSModuleAutoLoadingPreference' -Force -ErrorAction SilentlyContinue
+`$WhatIfPreference = `$true
+`$null = Find-P20NativeTool 'No-SuchP20NativeTool'
+`$WhatIfPreference = `$false
+`$whatIfNow = 'unset'
+if (Test-Path -LiteralPath 'Variable:\global:PSModuleAutoLoadingPreference') { `$whatIfNow = [string]`$global:PSModuleAutoLoadingPreference }
+Write-Output ('WHATIF|' + `$whatIfNow)
+`$cmd = Find-P20NativeTool '$cmdTool'
+`$cmdKind = ''
+if (`$cmd) { `$cmdKind = [string]`$cmd.CommandType + ':' + [System.IO.Path]::GetExtension(`$cmd.Source) }
+Write-Output ('CMDTOOL|' + `$cmdKind)
+"@
+    $nativeOut = @(Invoke-P20TestHost -Command $nativeCmd -NonInteractive | ForEach-Object { "$_" })
+    foreach ($state in @('unset', 'All', 'ModuleQualified')) {
+        foreach ($tool in @('git', 'No-SuchP20NativeTool')) {
+            $row = @($nativeOut | Where-Object { $_ -like "NATIVE|$state|$tool|*" })
+            $parts = @()
+            if ($row.Count -eq 1) { $parts = $row[0].Split('|') }
+            $wantKind = ''
+            if ($tool -eq 'git') { $wantKind = 'Application' }
+            Assert-True "Clause 24: Find-P20NativeTool for $(if ($tool -eq 'git') { 'a tool that is there' } else { 'a tool that is not' }) leaves the autoload preference $(if ($state -eq 'unset') { 'unset' } else { "at $state" })" (
+                ($parts.Count -eq 5) -and ($parts[3] -ceq $state) -and ($parts[4] -eq $wantKind)) ("child said: " + ($nativeOut -join ' / '))
+        }
+    }
+    Assert-True "Clause 24: Find-P20NativeTool under -WhatIf still removes the preference it set (a verb run with -WhatIf calls it)" (
+        @($nativeOut | Where-Object { $_ -ceq 'WHATIF|unset' }).Count -eq 1) ("child said: " + ($nativeOut -join ' / '))
+    if ($IsWindows -or ($PSVersionTable.PSEdition -eq 'Desktop')) {
+        $cmdRow = @($nativeOut | Where-Object { $_ -like 'CMDTOOL|*' })
+        Assert-True "Clause 24: Find-P20NativeTool finds a .cmd on the PATH as an application (az is one)" (
+            ($cmdRow.Count -eq 1) -and ($cmdRow[0] -eq 'CMDTOOL|Application:.cmd')) ("child said: " + ($nativeOut -join ' / '))
+    }
+    else {
+        Write-Host "  SKIP  Clause 24: a .cmd found as an application -- Windows only" -ForegroundColor DarkGray
+    }
+}
+catch {
+    Assert-True 'Clause 24: the native-tool case ran to the end without a terminating error' $false $_.Exception.Message
+}
+finally {
+    Remove-Item -LiteralPath $nativeScratch -Recurse -Force -ErrorAction SilentlyContinue
+}
 
 # ── The scan exclusions are relative to the package root ─────────────────────
 # A checkout whose own path runs through an excluded name (an agent worktree
