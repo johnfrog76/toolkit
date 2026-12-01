@@ -60,8 +60,10 @@ if (-not (Test-Path Function:\Read-P20CommunicationConfig)) {
 if (-not (Test-Path Function:\Read-P20OrgChart)) {
     . (Join-Path $PSScriptRoot 'Read-OrgChart.ps1')
 }
-# The one way this file calls git with stderr read as text (Invoke-TrackerRead.ps1).
-if (-not (Test-Path Function:\Invoke-P20TrackerRead)) {
+# The one way this file calls git with stderr read as text, and asks whether git
+# is installed (Invoke-TrackerRead.ps1). Both names, so a stand-in for the reader
+# cannot leave the probe undefined.
+if (-not (Test-Path Function:\Invoke-P20TrackerRead) -or -not (Test-Path Function:\Find-P20NativeTool)) {
     . (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
 }
 # The standup room's size, read the one way (Resolve-TeamSize.ps1) -- the team size row.
@@ -276,10 +278,10 @@ function Get-P20OptionalSurfaces {
     # somebody made, on a machine where nobody has decided anything, and "off"
     # on a connected GitHub Space has to name the tracker, not the status: the
     # Space IS active, and the GitHub row below is the one that says so.
-    if (-not (Get-Command Test-P20AdoEnabled -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path Function:\Test-P20AdoEnabled)) {
         . (Join-Path $PSScriptRoot 'Test-AdoEnabled.ps1')
     }
-    if (-not (Get-Command Resolve-P20Tracker -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path Function:\Resolve-P20Tracker)) {
         . (Join-Path $PSScriptRoot 'Resolve-Tracker.ps1')
     }
     $adoFlag = $null
@@ -316,7 +318,7 @@ function Get-P20OptionalSurfaces {
     # GitHub demo carries an address but is local until the wizard connects it --
     # so `not configured`, never `off`: nobody answered no. One rule for which
     # tracker an address names, Scripts/Resolve-Tracker.ps1.
-    if (-not (Get-Command Resolve-P20Tracker -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path Function:\Resolve-P20Tracker)) {
         . (Join-Path $PSScriptRoot 'Resolve-Tracker.ps1')
     }
     $ghConnected = @()
@@ -591,17 +593,17 @@ function Get-P20OptionalSurfaces {
     # the same way and said in the note, never a second state: the row is one.
     # One reader for the tree, Scripts/Read-DesignTree.ps1 -- the same one the
     # stamp and the agent's /api/design share through the states fixture.
-    if (-not (Get-Command Read-P20DesignTree -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path Function:\Read-P20DesignTree)) {
         . (Join-Path $PSScriptRoot 'Read-DesignTree.ps1')
     }
-    if (-not (Get-Command Get-P20HubFolder -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path Function:\Get-P20HubFolder)) {
         . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
     }
     $designState = $states.Unset
     $designNote = 'no design/ in this repository'
     $designLine = "mkdir design; $($Prefix)StampDesign   (or -Hub for the hub's)"
     $repoTop = ''
-    if (Get-Command git -ErrorAction SilentlyContinue) {
+    if (Find-P20NativeTool git) {
         try { $repoTop = "$((Invoke-P20TrackerRead 'git' @('rev-parse', '--show-toplevel')).Out)".Trim() } catch { $repoTop = '' }
     }
     if ($repoTop -and (Test-Path -LiteralPath (Join-Path $repoTop 'design') -PathType Container)) {
@@ -669,7 +671,7 @@ function Get-P20OptionalSurfaces {
     # key IS that flag's name: consts.json startWork.launchEnvFlag.
     $launchState = $states.Unset
     $launchNote = $Prefix + 'StartWork <id> -Launch: a session in a worktree; the block works without it'
-    if (-not (Get-Command Test-P20StartWorkLaunch -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'Test-StartWorkLaunch.ps1') }
+    if (-not (Test-Path Function:\Test-P20StartWorkLaunch)) { . (Join-Path $PSScriptRoot 'Test-StartWorkLaunch.ps1') }
     if (Test-P20StartWorkLaunch) { $launchState = $states.On }
     $rows += New-P20SurfaceRow -Key (Get-P20Consts).startWork.launchEnvFlag -Title 'StartWork launch' -State $launchState `
         -Config 'claude on the PATH (install Claude Code)' -Note $launchNote

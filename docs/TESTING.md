@@ -796,7 +796,7 @@ well as a hit, so a repeated name is looked up once. Before each clause the suit
 file, a run that stops shows the last clause it reached; under the runner, those lines arrive with the rest of the suite's output
 when it finishes.
 
-**`Test-PS51Compat.ps1` and `Test-Portability.ps1` run as a file under Windows PowerShell 5.1 as well** (`powershell -NoProfile -File Tests/<suite>.ps1`), because they are the suites that prove the 5.1 floor, and a floor proved only by pwsh 7 is not proved. `Test-PS51Compat` reads each script with `-Encoding UTF8`: 5.1 reads a BOM-less UTF-8 file as the ANSI code page, so one multi-byte character turns into a curly quote. `Test-Portability`'s Clause 9 hands its snippets to the child `pwsh` in a file rather than on its command line, because 5.1 drops a bare `"` from a native command's argv and pwsh 7 re-escapes one a caller added. Its Clauses 11 and 12 read every `Tests/Test-*.ps1` (the runner, `Test-Toolkit.ps1`, aside) as an AST: a top-level `try` with no `catch` is a FAIL naming the file and line, and so is a call to an `Assert-*` the file neither defines nor dot-sources or imports by a literal path ("A suite ends with a catch", above). Its Clause 13 reads every shipped source file of the three halves, `Tests/` included and `Tests/fixtures/` not, for the four work-marker words at a word boundary and case-sensitively, and fails with each `file:line`; it holds the sweep at zero and does not hold commented-out code, which no heuristic over a comment line can tell from prose (review does, see [Contributing](CONTRIBUTING.md)). Its Clause 15 reads the CLI's runtime code -- the root module, `Scripts/` and `Config/` -- with the PowerShell tokenizer for a `gh`, `az` or `git` call whose stderr is redirected (`2>`, `*>`) anywhere but `Scripts/Invoke-TrackerRead.ps1`, and fails with each `file:line`: that redirection under `Stop` throws on 5.1 before the exit code is read (AGENTS.md, "Traps worth knowing"). A comment or a plain string that names such a call is not one -- but an expandable string's own `$(...)` is code, not text, so the clause also reads the AST for `SubExpressionAst` nodes and treats a raw call found inside one as a hit even though the surrounding string token would otherwise have skipped it; a token-only check had missed exactly this shape (`"$(git rev-parse HEAD 2>$null)"`) until the clause was taught to look inside. Clause 16 reads every `Scripts/*.ps1` for an inline `function Get-CliPrefix` or `function Write-CliError`: the two standalone fallbacks live once, in `Scripts/Initialize-CliFallbacks.ps1`, which every script dot-sources, and a script that carries its own copy fails by file and line. Clause 19 reads the shipped PowerShell -- the root module, `Scripts/`, `Prompt20Toolkit/`, `Config/` and `agent/` -- as an AST for a `Get-Content` (or `gc`, `cat`, `type`) that names no `-Encoding`, and fails with each `file:line`: 5.1 reads a file with no BOM in the ANSI code page and 7 reads it as UTF-8, and every file the package reads is UTF-8. A card read that is written back goes through `Read-CardText` (`Scripts/Write-CardText.ps1`). Clause 20 reads the same files for a cmdlet that resolves a path -- `Test-Path`, `Get-Content`, `Get-ChildItem`, `Move-Item` and the rest -- handed a computed path as `-Path`, positional or named, and fails with each `file:line`: `-Path` is a wildcard pattern, so a folder named `Work [old]` matched nothing. The binding is PowerShell's own (`StaticParameterBinder`), so an alias and a positional path count; a constant path and a provider path such as `env:` do not. A file that still keeps its own raw-call copy is on Clause 15's allow-list with its reason.
+**`Test-PS51Compat.ps1` and `Test-Portability.ps1` run as a file under Windows PowerShell 5.1 as well** (`powershell -NoProfile -File Tests/<suite>.ps1`), because they are the suites that prove the 5.1 floor, and a floor proved only by pwsh 7 is not proved. `Test-PS51Compat` reads each script with `-Encoding UTF8`: 5.1 reads a BOM-less UTF-8 file as the ANSI code page, so one multi-byte character turns into a curly quote. `Test-Portability`'s Clause 9 hands its snippets to the child `pwsh` in a file rather than on its command line, because 5.1 drops a bare `"` from a native command's argv and pwsh 7 re-escapes one a caller added. Its Clauses 11 and 12 read every `Tests/Test-*.ps1` (the runner, `Test-Toolkit.ps1`, aside) as an AST: a top-level `try` with no `catch` is a FAIL naming the file and line, and so is a call to an `Assert-*` the file neither defines nor dot-sources or imports by a literal path ("A suite ends with a catch", above). Its Clause 13 reads every shipped source file of the three halves, `Tests/` included and `Tests/fixtures/` not, for the four work-marker words at a word boundary and case-sensitively, and fails with each `file:line`; it holds the sweep at zero and does not hold commented-out code, which no heuristic over a comment line can tell from prose (review does, see [Contributing](CONTRIBUTING.md)). Its Clause 15 reads the CLI's runtime code -- the root module, `Scripts/` and `Config/` -- with the PowerShell tokenizer for a `gh`, `az` or `git` call whose stderr is redirected (`2>`, `*>`) anywhere but `Scripts/Invoke-TrackerRead.ps1`, and fails with each `file:line`: that redirection under `Stop` throws on 5.1 before the exit code is read (AGENTS.md, "Traps worth knowing"). A comment or a plain string that names such a call is not one -- but an expandable string's own `$(...)` is code, not text, so the clause also reads the AST for `SubExpressionAst` nodes and treats a raw call found inside one as a hit even though the surrounding string token would otherwise have skipped it; a token-only check had missed exactly this shape (`"$(git rev-parse HEAD 2>$null)"`) until the clause was taught to look inside. Clause 16 reads every `Scripts/*.ps1` for an inline `function Get-CliPrefix` or `function Write-CliError`: the two standalone fallbacks live once, in `Scripts/Initialize-CliFallbacks.ps1`, which every script dot-sources, and a script that carries its own copy fails by file and line. Clause 19 reads the shipped PowerShell -- the root module, `Scripts/`, `Prompt20Toolkit/`, `Config/` and `agent/` -- as an AST for a `Get-Content` (or `gc`, `cat`, `type`) that names no `-Encoding`, and fails with each `file:line`: 5.1 reads a file with no BOM in the ANSI code page and 7 reads it as UTF-8, and every file the package reads is UTF-8. A card read that is written back goes through `Read-CardText` (`Scripts/Write-CardText.ps1`). Clause 20 reads the same files for a cmdlet that resolves a path -- `Test-Path`, `Get-Content`, `Get-ChildItem`, `Move-Item` and the rest -- handed a computed path as `-Path`, positional or named, and fails with each `file:line`: `-Path` is a wildcard pattern, so a folder named `Work [old]` matched nothing. The binding is PowerShell's own (`StaticParameterBinder`), so an alias and a positional path count; a constant path and a provider path such as `env:` do not. A file that still keeps its own raw-call copy is on Clause 15's allow-list with its reason. Clause 24 reads the root module, `Scripts/` and `Config/*.ps1` for a define-once guard that asks `Get-Command` rather than the function drive, and fails with each `file:line` and name: a miss searches every folder under every `PSModulePath` root ("Why an import-path guard asks the function drive", above). Its allow-list only shrinks.
 
 **One more on a machine that has a `config.local.json`.** The Autoload suite has one assertion that
 only exists when a local config does -- that a nav alias declared only there has not leaked into
@@ -1040,10 +1040,9 @@ function, and they cost different amounts. When `Get-Command` does not find a na
 commands, PowerShell searches every root on `PSModulePath` for a module that might export it, and
 the search walks every folder under each root. The suites set `PSModulePath` to the package root in
 every child shell, so each miss walked the whole package, `web/node_modules` included. That was about
-230 ms a miss, and an import made a dozen of them. The function drive searches nothing.
-`Tests/Test-Autoload.ps1` holds it: the module is imported under a decoy tree with command discovery
-traced, and the import must not miss on any name the package defines. The other define-once guards
-in `Scripts/` run when a verb runs, not at import, and are left as they are for now.
+140 ms a miss (the table below gives 136 to 144 ms), and an import made a dozen of them. The function
+drive searches nothing. `Tests/Test-Autoload.ps1` holds it: the module is imported under a decoy tree
+with command discovery traced, and the import must not miss on any name the package defines.
 
 **What it bought, and whether a user's own import gains.** Measured on a Mac, the median of seven
 imports, each in a fresh `pwsh`, timing `Import-Module` alone:
@@ -1062,3 +1061,51 @@ a third of the import, roughly 100 ms. A user who put the folder holding the clo
 paid the whole walk on every miss, `web/node_modules` and any sibling repository included, and now
 does not: about 2 s becomes about 0.2 s. A miss itself costs what it did before. The import just no
 longer makes one.
+
+**What else the rule covers, and what it does not yet.** The import path, the paths of `Env`,
+`Menu -All` and `Config`, and the bridge's `Get-P20SurfaceInventory` (`GET /api/surfaces`) and config
+writes make no command-search miss for a name the package defines. Their define-once guards ask the
+function drive. The guards on those paths were the last ones there that missed: `Read-P20DesignTree`,
+`Resolve-P20TestPython`, `Test-P20StartWorkLaunch` and `Write-CardText`. Other verbs still have guards
+of the old kind, the ones on Clause 24's allow-list below. `Standup`'s guard for `Test-P20StartWorkLaunch`,
+for one, misses on every run. They stay until each is moved, and the list only shrinks.
+
+A probe for a native tool is a miss too when the tool is not installed. On those same paths the probes
+ask `Find-P20NativeTool` (`Scripts/Invoke-TrackerRead.ps1`): `Get-Environment.ps1`'s `git`,
+tracker-tool, `gh` and `az` probes, the inventory's `git` and `claude` probes, and
+`Invoke-P20TrackerRead`'s own resolve. Other verbs' probes still ask `Get-Command <tool>`. Some
+examples are `Status`'s `az`, `Standup`'s and `Triage`'s `gh`, `Setup`'s and `Test-GitRoot.ps1`'s
+`git`, and `Test-TrackerSignIn.ps1`'s. Clause 24 does not read probes, only define-once guards.
+`-CommandType Application` does not stop the search on its own. Neither does `-ListImported`,
+`$ExecutionContext.InvokeCommand.GetCommand` or a function-local `$PSModuleAutoLoadingPreference`. Each
+was measured at about 145 ms a miss with the package root on `PSModulePath`. Only the global autoload
+preference stops it. The helper sets it to `None` for its one lookup and puts the caller's value back
+exactly, or removes the variable if there was none, which brings a miss to about 13 ms. By default an
+alias or a function of the tool's name answers first, as it does for a bare `Get-Command`, because that
+is how a suite stands in for `gh` or `az`. `-ApplicationOnly` skips that step for a caller that asks
+about the binary on the `PATH` whatever a profile wraps it in. `Test-P20StartWorkLaunch` is one, so a
+`claude` alias or function does not hide the `claude` that the agent's `/env` finds.
+
+What it bought, measured on a Mac with the package root on `PSModulePath` and `web/node_modules`
+present. Each figure is the median of seven fresh `pwsh` runs, timing `Import-Module` and the verb
+together; a bridge call is timed whole, `pwsh` start included:
+
+| Call | Before | After |
+| --- | --- | --- |
+| `Env` | 2387 ms | 1342 ms |
+| `Menu -All` | 2829 ms | 1225 ms |
+| the bridge, `Get-P20SurfaceInventory` (`GET /api/surfaces`) | 1530 ms | 674 ms |
+| `Status`, `Menu`, the bridge's `Get-P20PromptStatus` | no miss before or after | the same, within noise |
+
+`Test-Portability`'s Clause 24 holds the rule. It reads `Scripts/`, `utilities.psm1` and `Config/*.ps1`
+as an AST, looking for an `if` whose condition holds `-not (Get-Command <Name> ...)` and whose body
+defines a function or dot-sources a file. Each one fails, named by file and line. A probe that asks
+`Find-P20NativeTool` or names `-CommandType Application`, and a probe whose body defines nothing, is not
+a guard. `-CommandType Function` still searches, so a guard that names it is one.
+The guards that run only when their own verb runs are on an allow-list by file and name. The list only
+shrinks: it may not grow past its first size, and an entry whose guard is gone fails as stale. The same
+clause runs `Find-P20NativeTool` in a fresh child with the preference unset, at `All` and at
+`ModuleQualified`, for a tool that is there and one that is not, and asserts the preference is exactly
+as it was. It also checks that StartWork's launch rule still finds a `claude` on the `PATH` when a `claude`
+function or alias is defined as well. On Windows it finds a `.cmd` on the `PATH` as an application, the
+shape `az` has.
