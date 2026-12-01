@@ -19,7 +19,7 @@
 ```
 
 ![The nine-seat stage: the cast at their standup, each in their own window](docs/images/stage.png)
-[![verify: the suites on Ubuntu and Windows](https://github.com/johnfrog76/toolkit/actions/workflows/verify.yml/badge.svg)](https://github.com/johnfrog76/toolkit/actions/workflows/verify.yml)
+[![verify: the suites on Ubuntu and Windows](https://github.com/johnfrog76/toolkit/actions/workflows/verify.yml/badge.svg?branch=main&event=push)](https://github.com/johnfrog76/toolkit/actions/workflows/verify.yml)
 
 ToolKit is a studio where you work on software by yourself, on a team, or orchestrating agents, and
 the cards are the record either way. It is local-first: prompt cards offline, items on an enterprise
@@ -100,6 +100,7 @@ This file is the front door. Each subject has one document that owns it; the oth
 | **[Testing](docs/TESTING.md)** | `tkSetup`, the four runners, every suite, where the counts live, one toolkit per shell |
 | **[The agent and the web UI](docs/ARCHITECTURE.md)** | How the three halves fit, and the overview of the other two: routes, `/env`, the bridge, the shell, Docker, the repo layout |
 | **[The modules](docs/modules/README.md)** | The add-ons -- Azure DevOps, growth, communication, organize, Team Agile, deck, lounge -- and the Studio, which is core; what each one's document must contain, "off means absent", how a module contributes commands (D-CM) |
+| **[The org](docs/ORG.md)** | Who does what when you work with agents: the three starting orgs, saving one and choosing the one in use, seats and models, and where it is going |
 | **[Known gaps](docs/KNOWN-GAPS.md)** | What it does not do, what you see if you try, where you meet it, and the issue that carries each |
 | [`agent/README.md`](agent/README.md) | The agent in detail: layout, tier, identity, the route table, the bridge contract |
 | [`web/README.md`](web/README.md) | The web UI in detail: the `ToolkitModule` interface, cards and writes, the smoke test, production |

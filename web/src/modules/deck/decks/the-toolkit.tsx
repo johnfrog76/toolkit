@@ -163,6 +163,7 @@ function CopyPanel({ children }: { children: ReactNode }) {
   return (
     <div
       style={{
+        boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
         justifyContent: "center",

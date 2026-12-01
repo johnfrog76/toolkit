@@ -9,15 +9,19 @@ route -- and the chart compares as JSON to the response the table states, key
 order aside. A failure's ``kind`` is the contract; its sentence is the CLI's.
 
 Beyond the table: the route's gate (off is 404, not 403), what a failed read
-answers, the two fields each position carries for the web (``promptTitle`` and
-``promptRef``, through the Studio's one prompt record), and that nothing in the
-hub is written.
+answers, the fields only the route adds for the web (``promptTitle`` and
+``promptRef`` on each position, through the Studio's one prompt record, and
+``modelName`` on each seat, through the model map, and ``etag``, the SHA-256 of
+the file's bytes, which ``Staff -Seat -IfMatch`` checks), that nothing in the hub is
+written, and the schema (Config/org.schema.json) validating the sample hub's file
+and the presets with ``jsonschema``.
 
 No network: the route reads one file and calls nothing.
 
 Run:  python3 -m pytest Tests/test_org.py
 """
 
+import hashlib
 import json
 import os
 import sys
@@ -37,7 +41,7 @@ try:
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from agent.core import config
+    from agent.core import config, models
     from agent.core import consts as C
     from agent.solitaire import api as solitaire_api
     from agent.solitaire import org
@@ -227,12 +231,43 @@ class TheSharedTable(OrgBase):
                     refs = {p["id"]: p["promptRef"] for p in body["tree"]["positions"]}
                     for pid, ref in want.get("promptRefs", {}).items():
                         self.assertEqual(refs.get(pid), ref, pid)
+                    # What each seat's model is called, where the table states it ("position.seat").
+                    names = {
+                        f"{p['id']}.{s['id']}": s.get("modelName", "absent")
+                        for p in body["tree"]["positions"]
+                        for s in p["seats"]
+                    }
+                    for where, name in want.get("modelNames", {}).items():
+                        self.assertEqual(names.get(where, "no such seat"), name, where)
+                    # The etag is the file's bytes as read, hashed -- route-only, so stripped below.
+                    etag = body.pop("etag")
+                    self.assertEqual(body.pop("families"), list(models.read_model_current()))
+                    # Each family's current model by the map's name, looked up: what the dialog's choices say.
+                    self.assertEqual(
+                        body.pop("familyNames"),
+                        {f: models.model_info(mid)["name"] for f, mid in models.read_model_current().items()},
+                    )
+                    self.assertEqual(etag, hashlib.sha256((hub / C.org_file()).read_bytes()).hexdigest())
+                    # The file's trees, listed: the tree shown among them, exactly one in use.
+                    trees = body.pop("trees")
+                    self.assertIn(body["tree"]["id"], [t["id"] for t in trees])
+                    self.assertEqual([t["id"] for t in trees if t["active"]], [want["activeTree"]])
                     for position in body["tree"]["positions"]:
-                        # the two fields the web needs; the table's response is the shared part
+                        # the fields only the route adds; the table's response is the shared part
+                        added = {"promptTitle", "promptRef", "defaultModelName", "defaultModelFamily"}
+                        self.assertEqual(set(position) & added, added, position)
                         self.assertEqual(
-                            set(position) & {"promptTitle", "promptRef"}, {"promptTitle", "promptRef"}, position
+                            position["defaultModelName"], org.model_name(position["defaultModel"]), position
                         )
-                        del position["promptTitle"], position["promptRef"]
+                        self.assertEqual(
+                            position["defaultModelFamily"], org.model_family(position["defaultModel"]), position
+                        )
+                        for key in added:
+                            del position[key]
+                        for seat in position["seats"]:
+                            self.assertIn("modelName", seat, seat)
+                            self.assertEqual(seat.pop("modelFamily"), org.model_family(seat["model"]), seat)
+                            del seat["modelName"]
                     chart = json.loads((FIXTURES / want["chart"]).read_text(encoding="utf-8"))
                     self.assertTrue(same_json(body, chart), json.dumps(body, indent=1))
                 else:
@@ -243,6 +278,185 @@ class TheSharedTable(OrgBase):
                         self.assertEqual(detail["message"], want["message"])
                     else:
                         self.assertTrue(detail["message"].startswith(want["messageStartsWith"]), detail["message"])
+
+
+class TheStateTable(unittest.TestCase):
+    """An org's state, derived from Tests/fixtures/org/state.json -- the table
+    tkTestToolkit -OrgChart asserts for the CLI's reader too."""
+
+    def test_every_case(self):
+        table = json.loads((FIXTURES / "state.json").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(table["cases"]), 5)
+        for case in table["cases"]:
+            with self.subTest(case=case["name"]):
+                got = org.read_org_chart(json.dumps(case["org"]), lambda _n: True)
+                self.assertEqual(got.status, "ok", got.message)
+                self.assertEqual({t["id"]: t["state"] for t in got.trees}, case["expect"]["states"])
+                # active stays the one pointer: true on the active tree alone.
+                self.assertEqual(
+                    [t["id"] for t in got.trees if t["active"]],
+                    [i for i, st in case["expect"]["states"].items() if st == "active"],
+                )
+
+    def test_activated_at_is_a_key_the_tool_reads(self):
+        doc = {"trees": [{"id": "t", "activatedAt": "2026-11-26", "positions": [{"id": "r"}]}]}
+        got = org.read_org_chart(json.dumps(doc), lambda _n: True)
+        self.assertEqual(got.warnings, [])
+        self.assertEqual(got.trees[0]["activatedAt"], "2026-11-26")
+
+
+class ASeatsPortrait(OrgBase):
+    """A seat's portrait (docs/hub/org.md, "A seat's portrait"): one list,
+    consts.json org.portraits, one rule, org.portraitSeats, and one table,
+    Tests/fixtures/org/portraits.json -- the rows tkTestToolkit -OrgChart asserts
+    Staff -Portrait and the CLI's reader against."""
+
+    TABLE = json.loads((FIXTURES / "portraits.json").read_text(encoding="utf-8"))
+
+    def with_portrait(self, address, value):
+        tree = json.loads(json.dumps(self.TABLE["tree"]))
+        for position in tree["positions"]:
+            for seat in position["seats"]:
+                if f"{position['id']}.{seat['id']}" == address:
+                    seat["portrait"] = value
+        return {"trees": [tree]}
+
+    def test_the_ids_and_the_rule_are_the_consts(self):
+        org_consts = C.consts()["org"]
+        self.assertEqual(org.portraits(), tuple(org_consts["portraits"]) + tuple(org_consts["portraitCandidates"]))
+        self.assertEqual(C.org_portrait_seats(), tuple(C.consts()["org"]["portraitSeats"]))
+        self.assertNotIn("owner", org.portraits())
+
+    def test_every_id_row(self):
+        rows = self.TABLE["ids"]
+        candidates = C.org_portrait_candidates()
+        for row in rows:
+            # A candidate row is a portrait exactly while org.portraitCandidates lists it.
+            row = {**row, "valid": row["value"].strip() in candidates if row.get("candidate") else row["valid"]}
+            with self.subTest(value=row["value"]):
+                self.assertEqual(org.is_portrait(row["value"]), row["valid"])
+                got = org.read_org_chart(json.dumps(self.with_portrait("owner.owner", row["value"])), lambda _n: True)
+                self.assertEqual(got.status, "ok", got.message)
+                seat = got.chart["tree"]["positions"][0]["seats"][0]
+                if row["valid"]:
+                    self.assertEqual(seat.get("portrait"), row["value"].strip())
+                    self.assertEqual(got.warnings, [])
+                else:
+                    self.assertNotIn("portrait", seat)
+                    self.assertEqual(len(got.warnings), 1, got.warnings)
+        for pid in org.portraits():
+            self.assertTrue(any(r["value"] == pid and (r.get("valid") or r.get("candidate")) for r in rows), pid)
+
+    def test_every_rule_row(self):
+        for row in self.TABLE["rules"]:
+            with self.subTest(rule=row["rule"], prompt=row["prompt"], root=row["isRoot"]):
+                self.assertEqual(org.takes_portrait(row["isRoot"], row["prompt"], tuple(row["rule"])), row["takes"])
+
+    def test_a_stray_portrait_is_said_with_how_to_remove_it(self):
+        for row in self.TABLE["seats"]:
+            if "present" not in row or row["takes"]:
+                continue
+            with self.subTest(seat=row["seat"]):
+                got = org.read_org_chart(json.dumps(self.with_portrait(row["seat"], row["present"])), lambda _n: True)
+                self.assertEqual(len(got.warnings), 1, got.warnings)
+                self.assertTrue(
+                    got.warnings[0].endswith(f"Staff -Seat {row['seat']} -Tree portraits -Portrait '' removes it."),
+                    got.warnings[0],
+                )
+
+    def test_every_seat_row(self):
+        positions = {p["id"]: p for p in self.TABLE["tree"]["positions"]}
+        for row in self.TABLE["seats"]:
+            with self.subTest(seat=row["seat"], value=row["value"]):
+                position = positions[row["seat"].split(".")[0]]
+                is_root = not position.get("reportsTo")
+                self.assertEqual(org.takes_portrait(is_root, position.get("prompt", "")), row["takes"])
+                if row["outcome"] == "refused-pool" or not row["value"]:
+                    continue
+                got = org.read_org_chart(json.dumps(self.with_portrait(row["seat"], row["value"])), lambda _n: True)
+                self.assertEqual(got.status, "ok", got.message)
+                served = {
+                    f"{p['id']}.{s['id']}": s["portrait"]
+                    for p in got.chart["tree"]["positions"]
+                    for s in p["seats"]
+                    if "portrait" in s
+                }
+                if row["outcome"] == "written":
+                    self.assertEqual(served, {row["seat"]: row["value"]})
+                    self.assertEqual(got.warnings, [])
+                else:
+                    self.assertEqual(served, {})
+                    self.assertEqual(len(got.warnings), 1, got.warnings)
+
+    def unique_tree(self, row):
+        """The table's tree, changed as a unique row says: the owner's stored
+        portrait, seats emptied of model and person, positions taken out."""
+        tree = json.loads(json.dumps(self.TABLE["tree"]))
+        tree["positions"] = [p for p in tree["positions"] if p["id"] not in row.get("drop", [])]
+        for position in tree["positions"]:
+            if position["id"] in row.get("role", {}):
+                position["prompt"] = row["role"][position["id"]]
+            for seat in position["seats"]:
+                address = f"{position['id']}.{seat['id']}"
+                if address in row.get("vacant", []):
+                    seat.pop("model", None)
+                    seat.pop("person", None)
+                if address == "owner.owner" and "present" in row:
+                    seat["portrait"] = row["present"]
+                if address in row.get("stored", {}):
+                    seat["portrait"] = row["stored"][address]
+        return {"trees": [tree]}
+
+    def test_every_unique_row(self):
+        for row in self.TABLE["unique"]:
+            with self.subTest(kind=row["kind"]):
+                got = org.read_org_chart(json.dumps(self.unique_tree(row)), lambda _n: True)
+                self.assertEqual(got.status, "ok", got.message)
+                reserves = {
+                    f"{p['id']}.{s['id']}": s["reserves"]
+                    for p in got.chart["tree"]["positions"]
+                    for s in p["seats"]
+                    if "reserves" in s
+                }
+                self.assertEqual(reserves, row["reserves"])
+                want = row["value"].strip()
+                holder = (
+                    org.portrait_holder(got.chart, want, "owner.owner", row.get("present", ""))
+                    if org.is_portrait(want)
+                    else ""
+                )
+                self.assertEqual(holder, row.get("holder", ""))
+                self.assertEqual(bool(holder), row["outcome"] == "refused-taken")
+
+    def test_the_executive_face_is_the_consts(self):
+        faces = C.consts()["org"]["executivePortraits"]
+        self.assertEqual(org.executive_face(True, ""), faces["root"])
+        for entry, face in faces.items():
+            if entry != org.PORTRAIT_ROOT:
+                self.assertEqual(org.executive_face(False, C.consts()["org"]["roles"][entry]), face)
+        self.assertEqual(org.executive_face(False, "pm.prompt.md"), "")
+
+    def test_no_key_is_no_portrait_and_no_word(self):
+        got = org.read_org_chart(json.dumps({"trees": [self.TABLE["tree"]]}), lambda _n: True)
+        for position in got.chart["tree"]["positions"]:
+            for seat in position["seats"]:
+                self.assertNotIn("portrait", seat)
+        self.assertEqual(got.warnings, [])
+
+    def test_the_route_carries_it_on_the_seat(self):
+        doc = {
+            "trees": [
+                {
+                    "id": "t",
+                    "positions": [{"id": "owner", "seats": [{"id": "owner", "person": "Sam", "portrait": "qa"}]}],
+                }
+            ]
+        }
+        self.put(doc)
+        body = self.client.get(ROUTE).json()
+        seat = body["tree"]["positions"][0]["seats"][0]
+        self.assertEqual((seat["portrait"], seat["person"]), ("qa", "Sam"))
+        self.assertEqual(body["tree"]["positions"][0]["title"], "owner")
 
 
 class TheReaderAlone(unittest.TestCase):
@@ -274,7 +488,7 @@ class TheReaderAlone(unittest.TestCase):
     def test_key_names_are_matched_exactly(self):
         got = self.read(json.dumps({"Trees": [], "trees": [{"id": "t", "Name": "x", "positions": [{"id": "r"}]}]}))
         self.assertEqual(got.status, "ok")
-        self.assertEqual(got.chart["tree"]["name"], "t")
+        self.assertEqual(got.chart["tree"]["title"], "t")
         self.assertEqual(
             got.warnings,
             [
@@ -367,6 +581,55 @@ class TheRoute(OrgBase):
         lead = self.positions(self.client.get(ROUTE))["lead"]
         self.assertEqual((lead["promptTitle"], lead["promptRef"]), ("From roles", "yours/lead"))
 
+    def test_the_route_lists_every_tree_of_the_file_in_its_order(self):
+        doc = json.loads((FIXTURES / "docs" / "valid.json").read_text(encoding="utf-8"))
+        self.put(doc, {n: "" for n in TABLE["prompts"]})
+        for query in ("", "?tree=branch"):
+            with self.subTest(query=query):
+                body = self.client.get(ROUTE + query).json()
+                self.assertEqual(
+                    body["trees"],
+                    [
+                        {
+                            "id": "main",
+                            "title": "Laptop and mini",
+                            "size": None,
+                            "preset": None,
+                            "active": True,
+                            "state": "active",
+                            "activatedAt": None,
+                        },
+                        {
+                            "id": "branch",
+                            "title": "One machine",
+                            "size": None,
+                            "preset": None,
+                            "active": False,
+                            "state": "draft",
+                            "activatedAt": None,
+                        },
+                    ],
+                )
+
+    def test_a_tree_from_a_preset_lists_its_size_and_preset(self):
+        doc = json.loads((FIXTURES / "docs" / "shape.json").read_text(encoding="utf-8"))
+        self.put(doc, {n: "" for n in TABLE["prompts"]})
+        trees = self.client.get(ROUTE).json()["trees"]
+        self.assertEqual(
+            trees,
+            [
+                {
+                    "id": "branch-office",
+                    "title": "The Branch Office",
+                    "size": "M",
+                    "preset": "branch-office",
+                    "active": True,
+                    "state": "active",
+                    "activatedAt": None,
+                }
+            ],
+        )
+
     def test_tree_asks_for_another_tree_and_active_tree_still_says_which_is_in_use(self):
         doc = {
             "activeTree": "a",
@@ -377,10 +640,27 @@ class TheRoute(OrgBase):
         }
         self.put(doc)
         body = self.client.get(ROUTE + "?tree=b").json()
-        self.assertEqual((body["activeTree"], body["tree"]["id"], body["tree"]["name"]), ("a", "b", "Branch"))
+        self.assertEqual((body["activeTree"], body["tree"]["id"], body["tree"]["title"]), ("a", "b", "Branch"))
         self.assertEqual(self.client.get(ROUTE).json()["tree"]["id"], "a")
         # the CLI trims -Tree, so the agent does
         self.assertEqual(self.client.get(ROUTE + "?tree=%20b%20").json()["tree"]["id"], "b")
+
+    def test_the_etag_is_the_files_bytes_for_every_tree_and_moves_with_them(self):
+        # One file, one hash: a draft read by ?tree= carries the same etag as the
+        # tree in use, and any change to the bytes -- a line ending, a space -- is a new one.
+        doc = {
+            "activeTree": "a",
+            "trees": [{"id": "a", "positions": [{"id": "x"}]}, {"id": "b", "positions": [{"id": "y"}]}],
+        }
+        self.put(doc)
+        path = self.hub / C.org_file()
+        want = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.assertEqual(self.client.get(ROUTE).json()["etag"], want)
+        self.assertEqual(self.client.get(ROUTE + "?tree=b").json()["etag"], want)
+        path.write_bytes(path.read_bytes() + b"\n")
+        moved = self.client.get(ROUTE).json()["etag"]
+        self.assertNotEqual(moved, want)
+        self.assertEqual(moved, hashlib.sha256(path.read_bytes()).hexdigest())
 
     def test_an_unknown_tree_is_422_naming_it_and_the_trees(self):
         self.put(self.doc())
@@ -439,29 +719,34 @@ class TheRoute(OrgBase):
             res = self.client.get(ROUTE)
         self.assertEqual(res.status_code, 200, res.text)
         body = res.json()
-        self.assertEqual((body["activeTree"], body["tree"]["name"]), ("mine", "My team"))
+        self.assertEqual((body["activeTree"], body["tree"]["title"]), ("mine", "My team"))
         positions = body["tree"]["positions"]
         self.assertEqual(
             [(p["id"], p["level"]) for p in positions],
             [
                 ("owner", 0),
                 ("vp-product", 1),
+                ("butler", 2),
                 ("vp-engineering", 1),
-                ("pm", 1),
+                ("pm", 2),
+                ("intern", 3),
                 ("team-lead", 2),
                 ("builder", 3),
-                ("intern", 2),
             ],
         )
         by_id = {p["id"]: p for p in positions}
         self.assertEqual([s["state"] for s in by_id["team-lead"]["seats"]], ["staffed", "vacant"])
+        # The merge is the VP of product's, and no other seat's.
+        merging = [p["id"] for p in positions for s in p["seats"] if s["merges"]]
+        self.assertEqual(merging, ["vp-product"])
         # Every office names a role the toolkit ships: the sample hub has no copy,
         # so the lookup finds the toolkit's agentic/org/ and the ref is a shipped one.
         roles = {
             "vp-product": ("vp-of-product", "owner", "VP of product"),
+            "butler": ("butler", "vp-product", "Butler"),
             "vp-engineering": ("vp-of-engineering", "owner", "VP of engineering"),
-            "pm": ("pm", "owner", "PM"),
-            "team-lead": ("team-lead", "pm", "Team lead"),
+            "pm": ("pm", "vp-engineering", "PM"),
+            "team-lead": ("team-lead", "vp-engineering", "Team lead"),
             "intern": ("intern", "pm", "Intern"),
         }
         for pid, (role, reports_to, title) in roles.items():
@@ -513,6 +798,411 @@ class TheAppMountsIt(unittest.TestCase):
 
         self.assertIn(C.rituals_org_route(), set(app.openapi()["paths"]))
 
+    def test_the_app_serves_the_presets_route(self):
+        from agent.app import app
+
+        self.assertIn(C.rituals_org_presets_route(), set(app.openapi()["paths"]))
+
+
+# -- The presets (docs/hub/org.md, "Org presets") -------------------------------
+
+PRESETS_ROUTE = "/api/ritual/org/presets"
+PRESET_IDS = ["executive-suite", "branch-office", "corporate-headquarters"]
+
+
+def shipped_prompt(name: str) -> bool:
+    return (prompts.shipped_roles_dir() / name).is_file()
+
+
+class ThePresets(unittest.TestCase):
+    """The three presets the toolkit ships, read from the package."""
+
+    def setUp(self):
+        self.presets = org.org_presets()
+
+    def test_there_are_three_smallest_first(self):
+        self.assertEqual([p["id"] for p in self.presets], PRESET_IDS)
+        self.assertEqual([p["size"] for p in self.presets], ["S", "M", "L"])
+        self.assertEqual([p["teamSize"] for p in self.presets], [3, 6, 9])
+
+    def test_every_file_in_the_folder_reads_as_a_preset(self):
+        files = sorted(config.ORG_PRESETS_DIR.glob("*.json"))
+        self.assertEqual(len(files), len(self.presets), [f.name for f in files])
+        self.assertEqual(sorted(f.stem for f in files), sorted(PRESET_IDS))
+
+    def test_each_carries_its_words(self):
+        for p in self.presets:
+            with self.subTest(p["id"]):
+                for key in ("title", "shortDescription", "description"):
+                    self.assertTrue(p[key], key)
+                self.assertEqual(p["chart"]["tree"]["id"], p["id"])
+                self.assertEqual(p["chart"]["tree"]["title"], p["title"])
+
+    def test_each_names_only_roles_the_toolkit_ships(self):
+        for p in self.presets:
+            for position in p["chart"]["tree"]["positions"]:
+                if position["prompt"]:
+                    with self.subTest(p["id"], position=position["id"]):
+                        self.assertTrue(shipped_prompt(position["prompt"]), position["prompt"])
+
+    def test_the_owner_is_the_root_and_a_person(self):
+        for p in self.presets:
+            with self.subTest(p["id"]):
+                root = p["chart"]["tree"]["positions"][0]
+                self.assertEqual((root["id"], root["level"], root["prompt"]), ("owner", 0, None))
+                self.assertEqual(root["seats"][0]["state"], "staffed")
+
+    def test_every_other_seat_is_open_for_the_owner_to_fill(self):
+        for p in self.presets:
+            for position in p["chart"]["tree"]["positions"][1:]:
+                for seat in position["seats"]:
+                    with self.subTest(p["id"], seat=seat["id"]):
+                        self.assertEqual(seat["state"], "vacant")
+
+    def test_the_seats_and_the_room(self):
+        # S fills its room of three. M has five seats for a room of six, and L ten for a room of
+        # nine: the room seats who has work first.
+        seats = [sum(len(x["seats"]) for x in p["chart"]["tree"]["positions"]) for p in self.presets]
+        self.assertEqual(seats, [3, 5, 10])
+        self.assertEqual(seats[0], self.presets[0]["teamSize"])
+
+    def test_a_team_is_one_lead_and_its_own_builders(self):
+        # One lead seat to an office, and each lead's own pool reporting to it alone: M has one
+        # team, L one for each project. Every lead reports to the VP of engineering.
+        want = {"executive-suite": 0, "branch-office": 1, "corporate-headquarters": 2}
+        for p in self.presets:
+            positions = p["chart"]["tree"]["positions"]
+            leads = [x for x in positions if x["prompt"] == "team-lead.prompt.md"]
+            with self.subTest(p["id"]):
+                self.assertEqual(len(leads), want[p["id"]])
+                for lead in leads:
+                    self.assertEqual([s["id"] for s in lead["seats"]], ["lead"])
+                    pools = [x for x in positions if x["reportsTo"] == lead["id"]]
+                    self.assertEqual(len(pools), 1, lead["id"])
+                    self.assertEqual((pools[0]["seats"], pools[0]["title"]), ([], "Builder"))
+                    self.assertEqual(lead["reportsTo"], "vp-engineering")
+
+    def test_the_pm_reports_to_the_vp_of_engineering(self):
+        # agentic/org/README.md, "How work moves between the roles": the PM and every team lead
+        # report to the VP of engineering. S and M have no PM, and the VP of engineering holds the role.
+        want = {"executive-suite": 0, "branch-office": 0, "corporate-headquarters": 1}
+        for p in self.presets:
+            positions = p["chart"]["tree"]["positions"]
+            pms = [x for x in positions if x["prompt"] == "pm.prompt.md"]
+            with self.subTest(p["id"]):
+                self.assertEqual(len(pms), want[p["id"]])
+                for pm in pms:
+                    self.assertEqual(pm["reportsTo"], "vp-engineering")
+
+    def test_no_seat_names_a_machine_and_no_text_names_one(self):
+        # Sessions talk across machines, so a machine is not a boundary in an org.
+        words = ("machine", "laptop", "mini", " pc")
+        for p in self.presets:
+            with self.subTest(p["id"]):
+                # machines and machine are retired: no preset file carries one at any level.
+                raw = json.loads((org.ORG_PRESETS_DIR / f"{p['id']}.json").read_text(encoding="utf-8"))
+                self.assertNotIn("machines", raw)
+                for position in raw["positions"]:
+                    self.assertFalse([s for s in position.get("seats", []) if "machine" in s], position["id"])
+                for position in p["chart"]["tree"]["positions"]:
+                    self.assertFalse(any(w in (position["defaultModel"] or "").lower() for w in words))
+                text = f"{p['shortDescription']} {p['description']}".lower()
+                self.assertFalse([w for w in words if w in text])
+
+    def test_each_names_who_holds_the_merge(self):
+        for p in self.presets:
+            with self.subTest(p["id"]):
+                self.assertIn("VP of product", p["description"])
+                self.assertIn("merge", p["description"])
+
+
+class APresetFile(unittest.TestCase):
+    """What the reader makes of one preset's text."""
+
+    BASE = {
+        "id": "x",
+        "size": "S",
+        "title": "The X",
+        "shortDescription": "short",
+        "description": "long",
+        "teamSize": 3,
+        "positions": [
+            {"id": "owner", "title": "Owner", "seats": [{"id": "owner", "person": "You"}]},
+            {"id": "pm", "title": "PM", "prompt": "pm.prompt.md", "reportsTo": "owner", "seats": [{"id": "pm"}]},
+        ],
+    }
+
+    def read(self, doc):
+        return org.read_preset(json.dumps(doc), shipped_prompt)
+
+    def test_a_field_it_does_not_know_reads_fine(self):
+        extra = json.loads(json.dumps(self.BASE))
+        extra["swag"] = {"mug": "blue"}
+        extra["waysOfWorking"] = ["readies straight to the merge seat"]
+        extra["positions"][1]["swag"] = "badge"
+        extra["positions"][1]["seats"][0]["desk"] = "by the window"
+        self.assertTrue(same_json(self.read(extra), self.read(self.BASE)))
+        self.assertIsNotNone(self.read(extra))
+
+    def test_its_fields_and_its_chart(self):
+        got = self.read(self.BASE)
+        self.assertEqual(
+            {k: got[k] for k in org.PRESET_FIELDS},
+            {k: self.BASE[k] for k in org.PRESET_FIELDS},
+        )
+        self.assertEqual([x["id"] for x in got["chart"]["tree"]["positions"]], ["owner", "pm"])
+
+    def test_a_tree_that_fails_a_check_is_no_preset(self):
+        broken = json.loads(json.dumps(self.BASE))
+        broken["positions"][1]["reportsTo"] = "nobody"
+        self.assertIsNone(self.read(broken))
+
+    def test_a_role_the_toolkit_does_not_ship_is_no_preset(self):
+        broken = json.loads(json.dumps(self.BASE))
+        broken["positions"][1]["prompt"] = "mine.prompt.md"
+        self.assertIsNone(self.read(broken))
+
+    def test_no_id_or_not_json_is_no_preset(self):
+        no_id = dict(self.BASE)
+        del no_id["id"]
+        self.assertIsNone(self.read(no_id))
+        self.assertIsNone(org.read_preset("{nope", shipped_prompt))
+        self.assertIsNone(org.read_preset("[]", shipped_prompt))
+
+    def test_a_file_that_is_no_preset_is_left_out_of_the_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "good.json").write_text(json.dumps(self.BASE), encoding="utf-8")
+            (folder / "bad.json").write_text("{nope", encoding="utf-8")
+            self.assertEqual([p["id"] for p in org.org_presets(folder)], ["x"])
+
+
+class ThePresetsRoute(OrgBase):
+    def test_it_serves_the_three_with_their_charts_and_prompts(self):
+        res = self.client.get(PRESETS_ROUTE)
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual([p["id"] for p in body["presets"]], PRESET_IDS)
+        for p in body["presets"]:
+            for position in p["chart"]["tree"]["positions"]:
+                with self.subTest(p["id"], position=position["id"]):
+                    self.assertIn("promptTitle", position)
+                    self.assertEqual(bool(position["promptTitle"]), bool(position["prompt"]))
+
+    def test_it_needs_no_org_file_and_writes_nothing(self):
+        self.assertFalse((self.hub / "org.json").exists())
+        self.assertEqual(self.client.get(PRESETS_ROUTE).status_code, 200)
+        self.assertFalse(self.hub.exists() and any(self.hub.rglob("*")))
+
+
+class ThePresetsFlagOff(OrgBase):
+    features = {}
+
+    def test_off_is_404(self):
+        with mock.patch.object(org, "org_presets") as read:
+            res = self.client.get(PRESETS_ROUTE)
+        self.assertEqual(res.status_code, 404)
+        read.assert_not_called()
+
+
+# -- The schema: Config/org.schema.json, validated for real --------------------------
+#
+# docs/hub/org.md, "The schema". The sample hub's org.json is a file; each preset is
+# one tree, validated against the schema's tree. jsonschema is a dev-only dependency
+# (agent/requirements-dev.txt); without it these cases skip, by name.
+
+SCHEMA_PATH = REPO_ROOT / "Config" / "org.schema.json"
+try:
+    import jsonschema
+except ImportError:  # pragma: no cover - a venv without the dev requirements
+    jsonschema = None
+_NO_JSONSCHEMA = "jsonschema is not installed (agent/requirements-dev.txt)"
+
+
+@unittest.skipUnless(jsonschema, _NO_JSONSCHEMA)
+class TheSchema(unittest.TestCase):
+    def setUp(self):
+        self.schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+
+    def validator(self, part: str | None = None):
+        """The schema's validator; ``part`` ('file' or 'tree') validates against that $def alone."""
+        schema = self.schema
+        if part:
+            schema = {"$schema": self.schema["$schema"], "$defs": self.schema["$defs"], "$ref": f"#/$defs/{part}"}
+        return jsonschema.Draft202012Validator(schema)
+
+    def errors(self, doc, part: str | None = None) -> list[str]:
+        return [e.message for e in self.validator(part).iter_errors(doc)]
+
+    def test_it_is_a_valid_draft_2020_12_schema(self):
+        self.assertEqual(self.schema["$schema"], "https://json-schema.org/draft/2020-12/schema")
+        jsonschema.Draft202012Validator.check_schema(self.schema)
+
+    def test_every_level_lets_an_unknown_key_through(self):
+        for name, part in self.schema["$defs"].items():
+            self.assertIs(part.get("additionalProperties"), True, name)
+
+    def test_it_says_what_it_cannot_express(self):
+        for words in ("loop", "one root", "role file"):
+            self.assertIn(words, self.schema["description"])
+
+    def test_the_sample_hubs_org_file_is_valid(self):
+        doc = json.loads((REPO_ROOT / "samples" / "hub" / "org.json").read_text(encoding="utf-8"))
+        self.assertEqual(self.errors(doc, "file"), [])
+        self.assertEqual(self.errors(doc), [])
+
+    def test_every_preset_is_a_valid_tree(self):
+        files = sorted(config.ORG_PRESETS_DIR.glob("*.json"))
+        self.assertEqual(len(files), 3)
+        for path in files:
+            with self.subTest(path.name):
+                doc = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(self.errors(doc, "tree"), [])
+                self.assertEqual(self.errors(doc), [])
+
+    def test_the_tables_whole_shape_is_valid(self):
+        doc = json.loads((FIXTURES / "docs" / "shape.json").read_text(encoding="utf-8"))
+        self.assertEqual(self.errors(doc, "file"), [])
+
+    def test_what_it_refuses(self):
+        seat = {"id": "s"}
+        tree = {"id": "t", "positions": [{"id": "p", "seats": [seat]}]}
+        rows = [
+            ({}, "file", "'trees' is a required property"),
+            ({"trees": []}, "file", "should be non-empty"),
+            ({"trees": [{"positions": []}]}, "file", "'id' is a required property"),
+            ({"trees": [{"id": "t"}]}, "file", "'positions' is a required property"),
+            ({"trees": [tree, {**tree, "id": "u"}]}, "file", "'activeTree' is a required property"),
+            ({**tree, "size": "XL"}, "tree", "'XL' is not one of"),
+            ({**tree, "teamSize": 4}, "tree", "4 is not one of"),
+            ({**tree, "activatedAt": "26 November"}, "tree", "does not match"),
+            ({**tree, "positions": [{"title": "x"}]}, "tree", "'id' is a required property"),
+            ({**tree, "positions": [{"id": "p", "recommend": "opus"}]}, "tree", "is not of type 'array'"),
+            ({**tree, "positions": [{"id": "p", "seats": [{"model": "m"}]}]}, "tree", "'id' is a required property"),
+            (
+                {**tree, "positions": [{"id": "p", "seats": [{"id": "s", "merges": "yes"}]}]},
+                "tree",
+                "is not of type 'boolean'",
+            ),
+        ]
+        for doc, part, words in rows:
+            with self.subTest(doc=doc):
+                found = self.errors(doc, part)
+                self.assertTrue(any(words in e for e in found), found)
+        # And what it lets through: an unknown key and a note at every level, the retired keys.
+        loose = {
+            "_note": "",
+            "colour": "x",
+            "trees": [
+                {
+                    **tree,
+                    "region": "x",
+                    "machines": ["a"],
+                    "positions": [
+                        {"id": "p", "budget": 1, "seats": [{"id": "s", "badge": 1, "machine": "a", "active": True}]}
+                    ],
+                }
+            ],
+        }
+        self.assertEqual(self.errors(loose, "file"), [])
+
+
+class TheModelName(unittest.TestCase):
+    """A seat's ``modelName``: the model map's name, looked up and never parsed."""
+
+    def test_an_id_with_a_row_is_its_name(self):
+        self.assertEqual(org.model_name("claude-opus-5-5"), "Opus 5.5")
+
+    def test_a_family_is_the_name_of_the_id_it_is_today(self):
+        from agent.core import models
+
+        for family in ("opus", "fable", "sonnet", "haiku"):
+            with self.subTest(family):
+                today = models.current_model(family)
+                self.assertTrue(today)
+                self.assertEqual(org.model_name(family), models.model_info(today)["name"])
+
+    def test_a_pool_line_written_as_an_id_reads_as_its_name(self):
+        # Staff -Preset writes the builder pool's defaultModel as an id; the page shows its name.
+        chart = {"tree": {"positions": [{"prompt": None, "defaultModel": "claude-sonnet-5-5", "seats": []}]}}
+        org.with_prompts(chart)
+        self.assertEqual(chart["tree"]["positions"][0]["defaultModelName"], "Sonnet 5.5")
+
+    def test_anything_else_is_as_written_and_no_model_is_none(self):
+        self.assertEqual(org.model_name("sonnet for crew cards"), "sonnet for crew cards")
+        self.assertEqual(org.model_name("claude-opus-9-9"), "claude-opus-9-9")
+        self.assertIsNone(org.model_name(None))
+        self.assertIsNone(org.model_name(""))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class TheModelFamily(unittest.TestCase):
+    """A seat's ``modelFamily``, for the seat dialog's picker: the model map's
+    family, looked up and never parsed -- the word in an id is not read."""
+
+    def test_an_id_with_a_row_is_its_family(self):
+        self.assertEqual(org.model_family("claude-opus-5-5"), "opus")
+        self.assertEqual(org.model_family("claude-haiku-4-5"), "haiku")
+
+    def test_a_family_is_itself(self):
+        for family in ("opus", "fable", "sonnet", "haiku"):
+            with self.subTest(family):
+                self.assertEqual(org.model_family(family), family)
+
+    def test_anything_else_has_none(self):
+        for text in ("claude-opus-9", "sonnet for crew cards", "", None):
+            with self.subTest(text):
+                self.assertIsNone(org.model_family(text))
+
+
+class TheEtag(unittest.TestCase):
+    """The etag rows both halves assert (Tests/fixtures/org/etag.json): the route's
+    etag is the SHA-256 of the file's raw bytes -- a BOM, CRLF and the trailing
+    newline all count -- the hash ``tkTestToolkit -OrgChart`` holds Staff -Seat
+    -IfMatch to."""
+
+    TABLE = json.loads((FIXTURES / "etag.json").read_text(encoding="utf-8"))
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.hub = Path(self._tmp.name) / "hub"
+        self.hub.mkdir()
+        (self.hub / "agentic").mkdir()
+        self._env = mock.patch.dict(os.environ, {"PROMPTS_ROOT": str(self.hub)})
+        self._env.start()
+
+    def tearDown(self):
+        self._env.stop()
+        self._tmp.cleanup()
+
+    def bytes_of(self, row: dict) -> bytes:
+        text = self.TABLE["text"].replace("\r\n", "\n") + ("\n" if row["trailingNewline"] else "")
+        if row["lineEnding"] == "crlf":
+            text = text.replace("\n", "\r\n")
+        return (b"\xef\xbb\xbf" if row["bom"] else b"") + text.encode("utf-8")
+
+    def test_every_row(self):
+        for row in self.TABLE["rows"]:
+            with self.subTest(row["name"]):
+                raw = self.bytes_of(row)
+                self.assertEqual(hashlib.sha256(raw).hexdigest(), row["sha256"])
+                (self.hub / C.org_file()).write_bytes(raw)
+                got = org.find_org_chart()
+                self.assertEqual(got.status, "ok", got.message)
+                self.assertEqual(got.etag, row["sha256"])
+
+
+class TheFamilyNames(unittest.TestCase):
+    """The route's ``familyNames``: each family of the map's ``current`` block by
+    the name of the model it resolves to today -- the seat dialog's labels."""
+
+    def test_each_current_family_by_its_models_name(self):
+        names = org.family_names()
+        self.assertEqual(list(names), list(models.read_model_current()))
+        self.assertEqual(names["opus"], models.model_info(models.current_model("opus"))["name"])
+        for family, name in names.items():
+            with self.subTest(family):
+                self.assertEqual(name, models.model_info(models.read_model_current()[family])["name"])

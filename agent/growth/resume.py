@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..core.clock import local_stamp
-from ..core.config import hub_folder
+from ..core.config import file_in_folder, hub_folder, hub_root
 from .reviews import PendingFile, run_cli_json
 
 api = APIRouter()
@@ -31,8 +31,8 @@ class ResumePreviewResponse(BaseModel):
 
 @api.get("/resume", response_model=ResumeResponse)
 async def get_resume():
-    path = hub_folder("resume") / "resume.md"
-    if not path.exists():
+    path = file_in_folder(hub_folder("resume"), "resume.md", hub_root())
+    if path is None:
         raise HTTPException(status_code=404, detail="resume/resume.md not found in the hub")
     content = path.read_text(encoding="utf-8-sig", errors="replace")
     last_modified = None
