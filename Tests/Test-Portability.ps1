@@ -486,6 +486,7 @@ $adHome = Join-Path $adScratch 'home'
 New-Item -ItemType Directory -Path (Join-Path $adPkg 'Scripts'), $adHome -Force | Out-Null
 Copy-Item $genScript (Join-Path $adPkg 'Scripts/Update-AgentDocs.ps1')
 Copy-Item (Join-Path $pkgRoot 'Scripts/Write-CardText.ps1') (Join-Path $adPkg 'Scripts/Write-CardText.ps1')
+Copy-Item (Join-Path $pkgRoot 'Scripts/Resolve-HubLink.ps1') (Join-Path $adPkg 'Scripts/Resolve-HubLink.ps1')
 Copy-Item (Join-Path $pkgRoot 'Scripts/Initialize-CliFallbacks.ps1') (Join-Path $adPkg 'Scripts/Initialize-CliFallbacks.ps1')
 Copy-Item (Join-Path $pkgRoot 'AGENTS.md') (Join-Path $adPkg 'AGENTS.md')
 $adScript = Join-Path $adPkg 'Scripts/Update-AgentDocs.ps1'
@@ -530,6 +531,7 @@ $u8Home = Join-Path $u8Scratch 'home'
 New-Item -ItemType Directory -Path (Join-Path $u8Pkg 'Scripts'), $u8Home -Force | Out-Null
 Copy-Item $genScript (Join-Path $u8Pkg 'Scripts/Update-AgentDocs.ps1')
 Copy-Item (Join-Path $pkgRoot 'Scripts/Write-CardText.ps1') (Join-Path $u8Pkg 'Scripts/Write-CardText.ps1')
+Copy-Item (Join-Path $pkgRoot 'Scripts/Resolve-HubLink.ps1') (Join-Path $u8Pkg 'Scripts/Resolve-HubLink.ps1')
 Copy-Item (Join-Path $pkgRoot 'Scripts/Initialize-CliFallbacks.ps1') (Join-Path $u8Pkg 'Scripts/Initialize-CliFallbacks.ps1')
 $u8Enc = New-Object System.Text.UTF8Encoding($false)
 $u8Marker = "configurable $([char]0x2014) caf$([char]0x00E9)"
