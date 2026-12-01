@@ -159,13 +159,13 @@ slots as before.
 `frontMatterOf` (`shared/prepareMarkdown.ts`) and reads it with `shared/frontMatter.ts`. The keys a page names
 itself are left out of the rows that follow, and which keys those are is the page's own list:
 
-| Page | Front matter keys left out of the rows | Drawn as |
-| --- | --- | --- |
-| The Studio prompt page | `title`, `description`, `category`, `tags` | the title in the header; the rest as lead rows |
-| The design note page | `title`, `description`, `space`, `id`, `tags` | the title in the header; the rest as lead rows (`space` as `for`) |
-| A repo's design document | `title`, `id`, `description`, `tags` | the title in the header; the rest as lead rows |
-| A review | `title`, `period`, `generated`, `tags` | the title in the header, the period above the body, `tags` and `generated` as lead rows |
-| The docs viewer | `tags` | a lead row |
+| Page                     | Front matter keys left out of the rows        | Drawn as                                                                                |
+| ------------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------- |
+| The Studio prompt page   | `title`, `description`, `category`, `tags`    | the title in the header; the rest as lead rows                                          |
+| The design note page     | `title`, `description`, `space`, `id`, `tags` | the title in the header; the rest as lead rows (`space` as `for`)                       |
+| A repo's design document | `title`, `id`, `description`, `tags`          | the title in the header; the rest as lead rows                                          |
+| A review                 | `title`, `period`, `generated`, `tags`        | the title in the header, the period above the body, `tags` and `generated` as lead rows |
+| The docs viewer          | `tags`                                        | a lead row                                                                              |
 
 So a role's `title:` is never a row under the header that already says it. A review's `description`, and a doc's
 `title` and `description`, are ordinary rows after the lead rows: those two pages take their title from the
@@ -228,7 +228,7 @@ Props:
 | `refresh`        | `RefreshSlot`                   | `{ onClick, isFetching?, disabled? }`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `count`          | `number \| string`              | The count chip. A string is a count that needs a word: `latest 500`.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `countLabel`     | `string`                        | The count chip's accessible name: `12 prompts`.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `lead`           | `ListLead`                      | What sits above the items, either or both: rows of figures, `stats: [{ label, stats: [{ id, count, label, tone?, detail? }] }]`, drawn as `StatTile`s with `detail` as the native title, then a chart, `chart: { label, chart }`.                                                                                                                                                                                                                                                                      |
+| `lead`           | `ListLead`                      | What sits above the items, either or both: rows of figures, `stats: [{ label, stats: [{ id, count, label, tone?, detail? }] }]`, drawn as `StatTile`s with `detail` as the native title, then a chart, `chart: { label, chart }`. Also, opt-in: `tag`, a centred featured line under the header, and `chips: [{ id, label, value?, failures?, tone?, detail? }]`, a row of `StatChip`s above the figures. A line item's data takes `badgeFirst` to put its badges before its meta.                     |
 | `status`         | `PanelStatus`                   | What a write came to (`success` or `error`, dismissable) or what the panel is doing (`busy`).                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `create`         | `CreateSlot`                    | The foot's **+**: `{ label, onClick }`; the label is the title of the dialog it opens.                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `footLeft`       | `string`                        | Words at the foot's left.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -588,7 +588,7 @@ Props:
 | `children`  | `ReactNode` | The tiles, or a tile wrapped in a `Tooltip`. |
 | `className` | `string`    | Merged onto the row.                         |
 
-**Used by:** Milestones, Test Health and the engagement summary. **Pattern:** a layout wrapper. **Test:**
+**Used by:** Milestones and the engagement summary. **Pattern:** a layout wrapper. **Test:**
 [`StatTile.test.tsx`](src/shared/StatTile.test.tsx).
 
 ## `StatTile`
@@ -607,8 +607,44 @@ Props:
 | `label` | `ReactNode` | What it counts.                                              |
 | `color` | `string`    | A health colour for the number, when the count is a verdict. |
 
-**Used by:** Milestones, Burn, the issue report, and `ListPanel`'s lead (Test Health's figures). **Pattern:** a ref-forwarding presentational box. **Test:**
+**Used by:** Milestones, Burn, the issue report, and `ListPanel`'s lead (a card's figures). **Pattern:** a ref-forwarding presentational box. **Test:**
 [`StatTile.test.tsx`](src/shared/StatTile.test.tsx).
+
+## `StatChips`
+
+**What it is for:** the row a panel's `StatChip`s sit in.
+
+**Use it** around the chips so they wrap and centre the same way everywhere.
+
+Props:
+
+| Prop        | Type        | Notes                |
+| ----------- | ----------- | -------------------- |
+| `children`  | `ReactNode` | The chips.           |
+| `className` | `string`    | Merged onto the row. |
+
+**Used by:** `ListPanel`'s lead (Test Health's verdicts). **Pattern:** a layout wrapper. **Test:**
+[`StatChip.test.tsx`](src/shared/StatChip.test.tsx).
+
+## `StatChip`
+
+**What it is for:** one verdict as a chip: `Passed 100%`, or `Web UI · 2 failures` in the failure colour.
+
+**Use it** for a row of verdicts a person reads at a glance. **Do not use it** for a count that is
+scanned (that is a `StatTile`). The chip is text, so its accessible name is its visible text. It
+spreads the rest of its props onto the badge.
+
+Props:
+
+| Prop       | Type               | Notes                                                                           |
+| ---------- | ------------------ | ------------------------------------------------------------------------------- |
+| `label`    | `string`           | What it is a verdict on: `Passed`, `Agent`.                                     |
+| `value`    | `string`           | The figure, already formatted: `100%`.                                          |
+| `failures` | `number`           | Above zero the chip is red and says `<n> failures` in place of the value.       |
+| `tone`     | `"pass" \| "warn"` | The colour of a chip with no failures: green, orange, or neutral when left out. |
+
+**Used by:** `ListPanel`'s lead (Test Health's verdicts). **Pattern:** a ref-forwarding badge. **Test:**
+[`StatChip.test.tsx`](src/shared/StatChip.test.tsx).
 
 ## `StatusMessage`
 
