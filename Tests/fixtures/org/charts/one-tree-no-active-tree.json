@@ -31,6 +31,8 @@
           }
         ]
       }
-    ]
+    ],
+    "merging": [],
+    "mergingWarning": "No seat in the tree 'solo' holds the merge, and an org has exactly one: Staff -Seat <position>.<seat> -Merges gives it to one."
   }
 }

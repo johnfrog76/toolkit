@@ -1,0 +1,90 @@
+{
+  "activeTree": "crew",
+  "tree": {
+    "id": "crew",
+    "title": "crew",
+    "size": null,
+    "shortDescription": null,
+    "description": null,
+    "teamSize": null,
+    "preset": null,
+    "positions": [
+      {
+        "id": "owner",
+        "title": "owner",
+        "prompt": null,
+        "reportsTo": null,
+        "defaultModel": null,
+        "recommend": [],
+        "level": 0,
+        "seats": [
+          {
+            "id": "owner",
+            "roleTitle": null,
+            "model": null,
+            "person": "Sam",
+            "session": null,
+            "merges": null,
+            "space": null,
+            "state": "staffed",
+            "reserves": "owner"
+          }
+        ]
+      },
+      {
+        "id": "vp-product",
+        "title": "VP of product",
+        "prompt": null,
+        "reportsTo": "owner",
+        "defaultModel": null,
+        "recommend": [],
+        "level": 1,
+        "seats": [
+          {
+            "id": "vp-product",
+            "roleTitle": null,
+            "model": "fable",
+            "person": null,
+            "session": null,
+            "merges": false,
+            "space": null,
+            "state": "staffed"
+          }
+        ]
+      },
+      {
+        "id": "lead",
+        "title": "Team lead",
+        "prompt": null,
+        "reportsTo": "vp-product",
+        "defaultModel": null,
+        "recommend": [],
+        "level": 2,
+        "seats": [
+          {
+            "id": "alpha",
+            "roleTitle": null,
+            "model": "opus",
+            "person": null,
+            "session": null,
+            "merges": null,
+            "space": null,
+            "state": "staffed"
+          },
+          {
+            "id": "b.2",
+            "roleTitle": null,
+            "model": "opus",
+            "person": null,
+            "session": null,
+            "merges": null,
+            "space": null,
+            "state": "staffed"
+          }
+        ]
+      }
+    ],
+    "merging": [],
+    "mergingWarning": "No seat in the tree 'crew' holds the merge, and an org has exactly one: Staff -Seat <position>.<seat> -Merges gives it to one."
+  }
+}

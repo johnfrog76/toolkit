@@ -65,17 +65,21 @@ with a card, `tkCloseItem <n> -Comment` naming the merge commit for an issue wit
 alone for work with neither. A tag or a release is never part of a merge, and a rule question goes to the VP of
 engineering. Every preset gives `merges` to the VP of product (`tkStaff -Preset` sets it), and the VP of
 engineering never merges. The other roles only ever say "the seat that merges", so they read the same wherever
-it sits. A seat that finds no seat with `merges`, or more than one, says so to the owner, and nobody merges
-until the owner says who; `tkOrgChart` shows `· merges` on every seat that has it and warns about neither case.
+it sits. A tree has exactly one seat with `merges`, and the tools hold it there: `tkStaff -Seat <seat> -Merges`
+MOVES the flag -- it is set on that seat and taken off every other seat of the tree, and the change line names the
+seat it came from -- and `tkStaff -Seat <seat> -Merges:$false` takes it off. `tkOrgChart` shows `· merges` on the
+seat that has it and ends with a warning, naming the seats, where a tree has none or more than one, and any
+`tkStaff` write that leaves the tree so prints the same warning. A seat that finds no seat with `merges`, or more
+than one, still says so to the owner, and nobody merges until the owner says who.
 
-**A merge stand-in takes the duty by covering, not by the file.** Corporate Headquarters' merge stand-in names
-no role and its seat has no `merges`, so nothing in `org.json` sends it to the duty. It starts from
-`seat.prompt.md` like any seat; its position names no role, so it asks the owner, and the owner's answer is that
-it covers the seat that merges. From then it holds the duty for as long as it covers: it reads `the-merge.md`
-and the covering section of the VP of product's role, and the owner tells the leads where to send their
-readies meanwhile, because the org still names the VP of product's seat as the one that merges. Giving the
-stand-in `merges` with `tkStaff -Seat merge-stand-in -Merges` would make two seats that merge, which the entry
-prompt sends to the owner, and the verb adds the flag but never takes it away.
+**A merge stand-in takes the duty by the flag moving to it.** Corporate Headquarters' merge stand-in names no
+role, and the preset keeps `merges` on the VP of product's seat. When the stand-in covers, the flag moves with
+the duty: `tkStaff -Seat merge-stand-in -Merges` for the cover -- the VP of product's seat loses the flag in the
+same write, so the tree still has exactly one seat that merges -- and `tkStaff -Seat vp-product -Merges` to give
+it back. There is no other field for it. While it covers, the org names the stand-in's seat as the one that
+merges, so every lead's "the seat that merges" reaches it with no word from anyone; it starts from
+`seat.prompt.md` like any seat, finds `merges` on its own seat, and reads `the-merge.md` and the covering section
+of the VP of product's role.
 
 **Every role carries a stand-in section**, headed "If you are covering this seat": what the seat's loop
 is, which a stand-in runs; what waits for the holder, the decisions a stand-in does not make; and the short

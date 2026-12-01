@@ -303,7 +303,8 @@ try {
     New-Item -ItemType Directory -Path $countHub -Force | Out-Null
     foreach ($row in $countRows) {
         $countRead = Read-P20OrgText -Text ('{"trees":[{"id":"t","positions":[' + $row.Positions + ']}]}') -PromptsRoot $countHub -PackageRoot $pkgRoot
-        $countLines = Format-P20OrgChartLines -Chart $countRead.Chart
+        # None of these trees has a seat that merges, so the text ends with that warning after the count.
+        $countLines = @(foreach ($line in (Format-P20OrgChartLines -Chart $countRead.Chart)) { if (-not $line.StartsWith('Warning: ')) { $line } })
         Assert-Equal "the count: $($row.Name)" $row.Want $countLines[$countLines.Count - 1] $countRead.Message
         Assert-Equal '  after one empty line' '' $countLines[$countLines.Count - 2]
         $staffedSeats = @($countRead.Chart.tree.positions | ForEach-Object { @($_.seats) } | Where-Object { $_.state -eq 'staffed' }).Count
@@ -859,11 +860,13 @@ try {
     $roleBack = Invoke-OrgChart "tkStaff -Seat team-lead.demo -RoleName team-lead.prompt.md 3>`$null"
     Assert-Equal '  and back again: the office is a team lead''s once more' 'team-lead.prompt.md' (Get-OrgPosition (Get-OrgTree (Read-Org) 'mine') 'team-lead').prompt $roleBack.All
 
-    # An empty value takes the key away; -Merges sets the flag and leaves every other seat's.
+    # An empty value takes the key away; -Merges MOVES the merge: set here, taken off the seat that had it.
     $cleared = Invoke-OrgChart "tkStaff -Seat team-lead.demo -Session '' -Space '' -Merges 3>`$null"
     $demo = @(@(Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'team-lead') | Where-Object { $_.id -eq 'demo' })[0]
     Assert-True 'an empty -Space takes the key away, and -Merges sets merges: true' (
         $cleared.Exit -eq '0' -and -not $demo.PSObject.Properties['space'] -and $demo.merges -eq $true) $cleared.All
+    Assert-True '  and the merge moved: the VP of product''s seat no longer has the key, and the line names it' (
+        -not (Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'vp-product')[0].PSObject.Properties['merges'] -and $cleared.All.Contains('(the merge moved from vp-product.vp-product)') -and -not $cleared.All.Contains('Warning:')) $cleared.All
 
     # A draft is staffed by -Tree; the tree in use stays.
     $draft = Invoke-OrgChart "tkStaff -Seat pm.pm -Tree hq -Model fable 3>`$null"
@@ -1103,7 +1106,7 @@ try {
     $chartAfter = Invoke-OrgChart "'BEGIN:text'; tkOrgChart; 'END:text'"
     $chartText = Get-Section $chartAfter.All 'text'
     Assert-True '  OrgChart: the person keeps the seat staffed, and the count says so' (
-        $chartText.Contains("  Alpha lead $dot Kim [github-demo] $dot merges") -and $chartText.EndsWith('staffed: 4 of 4')) $chartText
+        $chartText.Contains("  Alpha lead $dot Kim [github-demo] $dot merges") -and $chartText.Contains("`nstaffed: 4 of 4")) $chartText
 
     # -IfMatch with -Vacate: a stale hash is refused; the file's own hash, by the short address, vacates.
     $stale = '0' * 64
@@ -1117,7 +1120,7 @@ try {
     $vpSeat = (Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'vp-product')[0]
     Assert-True '  the seat keeps its merge and loses its model and session' ($vpSeat.merges -eq $true -and -not $vpSeat.PSObject.Properties['model'] -and -not $vpSeat.PSObject.Properties['session'])
     $chartAfter = Invoke-OrgChart "'BEGIN:text'; tkOrgChart; 'END:text'"
-    Assert-True '  OrgChart says vacant, and counts it' ((Get-Section $chartAfter.All 'text').Contains("VP of product $dot vacant $dot merges") -and (Get-Section $chartAfter.All 'text').EndsWith('staffed: 3 of 4')) $chartAfter.All
+    Assert-True '  OrgChart says vacant, and counts it' ((Get-Section $chartAfter.All 'text').Contains("VP of product $dot vacant $dot merges") -and (Get-Section $chartAfter.All 'text').Contains("`nstaffed: 3 of 4")) $chartAfter.All
 
     # The short address staffs too, and <position>.<seat> works as before.
     $short = Invoke-OrgChart "tkStaff -Seat vp-product -Model fable -Session desk-two 3>`$null"
@@ -1141,8 +1144,69 @@ try {
     $vacFalseOff = Invoke-OrgChart "tkStaff -Activate mine -Vacate:`$false 3>`$null"
     Assert-True '-Vacate:$false without -Seat is no seat switch: -Activate answers as it would alone' (
         $vacFalseOff.Exit -eq '0' -and -not $vacFalseOff.All.Contains('-Vacate goes with -Seat')) $vacFalseOff.All
+    # -Merges:$false is a change, not a switch absent: on a seat without the flag it changes nothing.
+    $before = Get-OrgBytes
     $mergesFalse = Invoke-OrgChart "tkStaff -Seat lead.beta -Merges:`$false 3>`$null"
-    Assert-True '-Merges:$false alone is nothing to change too' ($mergesFalse.Exit -eq '2' -and $mergesFalse.All.Contains("Nothing to change in 'lead.beta'")) $mergesFalse.All
+    Assert-True '-Merges:$false on a seat without the merge: exit 0, nothing changed, nothing written' (
+        $mergesFalse.Exit -eq '0' -and $mergesFalse.All.Contains('nothing changed, so nothing was written') -and (Test-SameBytes $before (Get-OrgBytes))) $mergesFalse.All
+    $mergesFalseVacate = Invoke-OrgChart "tkStaff -Seat lead.beta -Vacate -Merges:`$false 3>`$null"
+    Assert-True '-Merges:$false beside -Vacate is a second change: exit 2, nothing written' (
+        $mergesFalseVacate.Exit -eq '2' -and $mergesFalseVacate.All.Contains('so -Merges does not go with it') -and (Test-SameBytes $before (Get-OrgBytes))) $mergesFalseVacate.All
+
+    # -- One seat merges (docs/hub/org.md, "The merge: one seat") ---------------------------
+    # The tree here has two merging seats: lead.alpha and vp-product.vp-product.
+    $two = Invoke-OrgChart "'BEGIN:text'; tkOrgChart 3>`$null; 'END:text'; 'BEGIN:json'; tkOrgChart -AsJson 3>`$null; 'END:json'"
+    $twoText = Get-Section $two.All 'text'
+    $twoWarning = "Warning: 2 seats in the tree 'mine' hold the merge (lead.alpha and vp-product.vp-product), and an org has exactly one: Staff -Seat <position>.<seat> -Merges moves it to one."
+    Assert-True 'two merging seats: OrgChart ends with the warning, naming both' ($two.Exit -eq '0' -and $twoText.EndsWith("`nstaffed: 4 of 4`n$twoWarning")) $twoText
+    $twoJson = (Get-Section $two.All 'json') | ConvertFrom-Json
+    Assert-True '  and -AsJson carries the seats and the sentence' (
+        (@($twoJson.tree.merging) -join ',') -ceq 'lead.alpha,vp-product.vp-product' -and ('Warning: ' + $twoJson.tree.mergingWarning) -ceq $twoWarning) (Get-Section $two.All 'json')
+
+    # -WhatIf shows the move, from -> to, and writes nothing.
+    $before = Get-OrgBytes
+    $moveDry = Invoke-OrgChart "tkStaff -Seat lead.beta -Merges -WhatIf 3>`$null"
+    Assert-True '-Merges -WhatIf: exit 0, the seat gaining it and the seats losing it, nothing written' (
+        $moveDry.Exit -eq '0' -and $moveDry.All.Contains("What if: Staff would write $orgPath. lead.beta: Team lead $dot $($idOf.opus) (desk-four) -> Team lead $dot $($idOf.opus) (desk-four) $dot merges (the merge moved from lead.alpha and vp-product.vp-product)") -and -not $moveDry.All.Contains('Warning:') -and (Test-SameBytes $before (Get-OrgBytes))) $moveDry.All
+
+    # Two -> one with Staff alone.
+    $toOne = Invoke-OrgChart "tkStaff -Seat vp-product -Merges 3>`$null; 'BEGIN:text'; tkOrgChart; 'END:text'"
+    $mineNow = Get-OrgTree (Read-Org) 'mine'
+    Assert-True 'two -> one: -Merges on one of them moves the flag off the other, naming it' (
+        $toOne.Exit -eq '0' -and $toOne.All.Contains("vp-product.vp-product: VP of product $dot $($idOf.fable) (desk-two) $dot merges -> VP of product $dot $($idOf.fable) (desk-two) $dot merges (the merge moved from lead.alpha)") -and -not $toOne.All.Contains('Warning:')) $toOne.All
+    Assert-True '  the file: merges on the VP of product''s seat alone, the key gone from lead.alpha' (
+        (Get-OrgSeat $mineNow 'vp-product')[0].merges -eq $true -and -not @(@(Get-OrgSeat $mineNow 'lead') | Where-Object { $_.id -eq 'alpha' })[0].PSObject.Properties['merges'])
+    Assert-True '  and OrgChart ends with the count, no warning' ((Get-Section $toOne.All 'text').EndsWith("`nstaffed: 4 of 4")) (Get-Section $toOne.All 'text')
+    $before = Get-OrgBytes
+    $holds = Invoke-OrgChart "tkStaff -Seat vp-product -Merges 3>`$null"
+    Assert-True '  the seat that already holds it alone: nothing changed, nothing written' ($holds.Exit -eq '0' -and $holds.All.Contains('nothing changed, so nothing was written') -and (Test-SameBytes $before (Get-OrgBytes))) $holds.All
+
+    # One -> zero: allowed, and the write prints OrgChart's warning right after its change line.
+    $zeroWarning = "Warning: No seat in the tree 'mine' holds the merge, and an org has exactly one: Staff -Seat <position>.<seat> -Merges gives it to one."
+    $before = Get-OrgBytes
+    $offDry = Invoke-OrgChart "tkStaff -Seat vp-product -Merges:`$false -WhatIf 3>`$null"
+    $offDryLines = @($offDry.All -split "`r?`n")
+    $offDryAt = [array]::IndexOf($offDryLines, @($offDryLines | Where-Object { $_.StartsWith('What if: ') })[0])
+    Assert-True '-Merges:$false -WhatIf: the change and then the warning, nothing written' (
+        $offDry.Exit -eq '0' -and $offDryAt -ge 0 -and $offDryLines[$offDryAt + 1] -ceq $zeroWarning -and (Test-SameBytes $before (Get-OrgBytes))) $offDry.All
+    $off = Invoke-OrgChart "tkStaff -Seat vp-product -Merges:`$false 3>`$null; 'BEGIN:text'; tkOrgChart; 'END:text'"
+    $offLines = @($off.All -split "`r?`n")
+    $changeAt = [array]::IndexOf($offLines, "vp-product.vp-product: VP of product $dot $($idOf.fable) (desk-two) $dot merges -> VP of product $dot $($idOf.fable) (desk-two)")
+    Assert-True '-Merges:$false takes the flag off: exit 0, the change line, then the warning on the next line' (
+        $off.Exit -eq '0' -and $changeAt -ge 0 -and $offLines[$changeAt + 1] -ceq $zeroWarning) $off.All
+    Assert-True '  the key is gone from the seat' (-not (Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'vp-product')[0].PSObject.Properties['merges'])
+    Assert-True '  and the warning is the one OrgChart prints, word for word' ((Get-Section $off.All 'text').EndsWith("`nstaffed: 4 of 4`n$zeroWarning")) (Get-Section $off.All 'text')
+    $quiet = Invoke-OrgChart "tkStaff -Seat lead.beta -Session desk-five 3>`$null"
+    Assert-True '  any write that leaves the tree with none says so too' ($quiet.Exit -eq '0' -and $quiet.All.Contains($zeroWarning)) $quiet.All
+
+    # Zero -> one with Staff alone: a stand-in covering takes the flag, and gives it back the same way.
+    $cover = Invoke-OrgChart "tkStaff -Seat lead.beta -Merges 3>`$null"
+    Assert-True 'zero -> one: -Merges gives the seat the merge, with no warning and nothing moved' (
+        $cover.Exit -eq '0' -and $cover.All.Contains("$dot merges") -and -not $cover.All.Contains('moved from') -and -not $cover.All.Contains('Warning:')) $cover.All
+    $back = Invoke-OrgChart "tkStaff -Seat vp-product -Merges 3>`$null"
+    $mineNow = Get-OrgTree (Read-Org) 'mine'
+    Assert-True '  and given back: the flag moves home, off the seat that covered' (
+        $back.Exit -eq '0' -and $back.All.Contains('(the merge moved from lead.beta)') -and (Get-OrgSeat $mineNow 'vp-product')[0].merges -eq $true -and -not @(@(Get-OrgSeat $mineNow 'lead') | Where-Object { $_.id -eq 'beta' })[0].PSObject.Properties['merges']) $back.All
 
     # Dotted ids: the change line names the position and the seat as resolved, each quoted
     # where either id holds a dot, plain <position>.<seat> where neither does.

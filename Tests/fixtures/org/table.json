@@ -220,6 +220,237 @@
       }
     },
     {
+      "name": "merging-none",
+      "why": "No seat holds the merge, and one says merges: false: the chart lists none, and the tree carries the sentence that says so.",
+      "org": {
+        "trees": [
+          {
+            "id": "crew",
+            "positions": [
+              {
+                "id": "owner",
+                "seats": [
+                  {
+                    "id": "owner",
+                    "person": "Sam"
+                  }
+                ]
+              },
+              {
+                "id": "vp-product",
+                "title": "VP of product",
+                "reportsTo": "owner",
+                "seats": [
+                  {
+                    "id": "vp-product",
+                    "model": "fable",
+                    "merges": false
+                  }
+                ]
+              },
+              {
+                "id": "lead",
+                "title": "Team lead",
+                "reportsTo": "vp-product",
+                "seats": [
+                  {
+                    "id": "alpha",
+                    "model": "opus"
+                  },
+                  {
+                    "id": "b.2",
+                    "model": "opus"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "status": "ok",
+        "activeTree": "crew",
+        "chart": "charts/merging-none.json",
+        "text": "text/merging-none.txt",
+        "seatCount": 4,
+        "warnings": []
+      }
+    },
+    {
+      "name": "merging-one",
+      "why": "Exactly one seat holds the merge: the chart lists it, and there is no sentence.",
+      "org": {
+        "trees": [
+          {
+            "id": "crew",
+            "positions": [
+              {
+                "id": "owner",
+                "seats": [
+                  {
+                    "id": "owner",
+                    "person": "Sam"
+                  }
+                ]
+              },
+              {
+                "id": "vp-product",
+                "title": "VP of product",
+                "reportsTo": "owner",
+                "seats": [
+                  {
+                    "id": "vp-product",
+                    "model": "fable",
+                    "merges": true
+                  }
+                ]
+              },
+              {
+                "id": "lead",
+                "title": "Team lead",
+                "reportsTo": "vp-product",
+                "seats": [
+                  {
+                    "id": "alpha",
+                    "model": "opus"
+                  },
+                  {
+                    "id": "b.2",
+                    "model": "opus"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "status": "ok",
+        "activeTree": "crew",
+        "chart": "charts/merging-one.json",
+        "text": "text/merging-one.txt",
+        "seatCount": 4,
+        "warnings": []
+      }
+    },
+    {
+      "name": "merging-two",
+      "why": "Two seats hold the merge, one of them with a dot in its id: the chart lists both by the address Staff -Seat takes, quoted where an id holds a dot, and the sentence names them.",
+      "org": {
+        "trees": [
+          {
+            "id": "crew",
+            "positions": [
+              {
+                "id": "owner",
+                "seats": [
+                  {
+                    "id": "owner",
+                    "person": "Sam"
+                  }
+                ]
+              },
+              {
+                "id": "vp-product",
+                "title": "VP of product",
+                "reportsTo": "owner",
+                "seats": [
+                  {
+                    "id": "vp-product",
+                    "model": "fable",
+                    "merges": true
+                  }
+                ]
+              },
+              {
+                "id": "lead",
+                "title": "Team lead",
+                "reportsTo": "vp-product",
+                "seats": [
+                  {
+                    "id": "alpha",
+                    "model": "opus"
+                  },
+                  {
+                    "id": "b.2",
+                    "model": "opus",
+                    "merges": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "status": "ok",
+        "activeTree": "crew",
+        "chart": "charts/merging-two.json",
+        "text": "text/merging-two.txt",
+        "seatCount": 4,
+        "warnings": []
+      }
+    },
+    {
+      "name": "merging-three",
+      "why": "Three seats hold the merge: the sentence names them with commas and one and.",
+      "org": {
+        "trees": [
+          {
+            "id": "crew",
+            "positions": [
+              {
+                "id": "owner",
+                "seats": [
+                  {
+                    "id": "owner",
+                    "person": "Sam"
+                  }
+                ]
+              },
+              {
+                "id": "vp-product",
+                "title": "VP of product",
+                "reportsTo": "owner",
+                "seats": [
+                  {
+                    "id": "vp-product",
+                    "model": "fable",
+                    "merges": true
+                  }
+                ]
+              },
+              {
+                "id": "lead",
+                "title": "Team lead",
+                "reportsTo": "vp-product",
+                "seats": [
+                  {
+                    "id": "alpha",
+                    "model": "opus",
+                    "merges": true
+                  },
+                  {
+                    "id": "b.2",
+                    "model": "opus",
+                    "merges": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "status": "ok",
+        "activeTree": "crew",
+        "chart": "charts/merging-three.json",
+        "text": "text/merging-three.txt",
+        "seatCount": 4,
+        "warnings": []
+      }
+    },
+    {
       "name": "title-over-name",
       "why": "A tree with both title and name: the title is the title; name is still a key this tool reads, so nothing is warned.",
       "org": {
