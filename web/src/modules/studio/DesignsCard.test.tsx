@@ -707,6 +707,24 @@ describe("the Designs card's groups (L2)", () => {
     );
   });
 
+  it("a file that could not be read is named under the list with its reason, quietly", () => {
+    listAnswer = {
+      data: { ...GROUPED, skipped: [{ path: "design/locked.md", reason: "Permission denied" }] },
+    };
+    mount();
+    const line = screen.getByText("Could not read design/locked.md: Permission denied.");
+    expect(line.getAttribute("role")).toBe("status");
+    expect(screen.queryByRole("alert")).toBeNull();
+    // The rest of the list is still there.
+    expect(screen.getByText("Offline specs")).toBeTruthy();
+  });
+
+  it("with no file skipped, no line about one is drawn", () => {
+    listAnswer = { data: { ...GROUPED, skipped: [] } };
+    mount();
+    expect(screen.queryByText(/Could not read/)).toBeNull();
+  });
+
   it("files without an id are counted under the list, naming the hub's stamp", () => {
     mount();
     expect(screen.getByRole("status").textContent).toContain(
@@ -1066,6 +1084,29 @@ describe("a note's reading room", () => {
     noteAnswer = { error: { status: 404 } };
     mount("/studio/design/gone.md");
     expect(screen.getByText("No note gone.md")).toBeTruthy();
+  });
+
+  it("a note the disk would not hand over says so plainly, with the agent's reason", () => {
+    noteAnswer = {
+      data: {
+        ...NOTE,
+        name: "locked.md",
+        title: "locked.md",
+        path: "design/locked.md",
+        body: "",
+        reason: "design/locked.md could not be read: Permission denied",
+      },
+    };
+    mount("/studio/design/locked.md");
+    expect(screen.getByText("This note could not be read")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "design/locked.md could not be read: Permission denied. The other notes are still listed.",
+      ),
+    ).toBeTruthy();
+    // A fact about one file, not a failure: no alert, and no viewer.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByTestId("viewer")).toBeNull();
   });
 });
 

@@ -89,6 +89,25 @@ export function notShownLine(notShown: DesignNotShown[], stampHint: string): str
   return parts.join(" ");
 }
 
+/** The one line about the files the agent could not read at all, naming each
+ *  and the reason, or "" when it read every one. The others are listed. */
+export function skippedLine(skipped: DesignNotShown[]): string {
+  return skipped.map((s) => `Could not read ${s.path}: ${s.reason}.`).join(" ");
+}
+
+/** The quiet line under a list naming the files that could not be read: a fact
+ *  about a file, drawn plainly -- the list itself was read. */
+export function SkippedLine({ skipped }: { skipped: DesignNotShown[] }) {
+  const styles = useStyles();
+  const line = skippedLine(skipped);
+  if (!line) return null;
+  return (
+    <Caption1 role="status" className={styles.notShown}>
+      {line}
+    </Caption1>
+  );
+}
+
 interface DesignGroupsProps {
   designs: Design[];
   notShown: DesignNotShown[];
