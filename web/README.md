@@ -1808,10 +1808,10 @@ empty page looks empty rather than half finished.
 
 - **`<StatTile count label color? />`** -- `count` arrives formatted (`3/5`, `42%`,
   `toLocaleString()`; a count that can run to thousands goes through `shared/formatCount.ts`, exact and
-  grouped by the reader's locale, as Test Health's tiles, suite rows and y-axis all do); `color` is for a count that is a VERDICT (Test Health's pass ratio) and nothing else; the danger colour
+  grouped by the reader's locale, as Test Health's suite rows and y-axis do); `color` is for a count that is a VERDICT and nothing else; a row of verdicts is `<StatChips>` of `<StatChip label value? failures? tone? />` (Test Health's `Passed 100%`, `Web UI · 2 failures`); the danger colour
   is for a failure, never a count. Sprint Velocity draws its counts plain, with the days left in the warning
   colour at five or fewer, and none at all when the days left are not known. It forwards its ref, so a `Tooltip` wraps one directly.
-- Every card that counts uses it: the Space summary, the Issue Report, Test Health, Sprint Velocity,
+- Every card that counts uses it: the Space summary, the Issue Report, Sprint Velocity,
   Milestones. A new counting card does too -- never a `Title3` over a `Caption1`.
   `StatTile.test.tsx` and `IssueReportCard.test.tsx` pin it.
 - **The Issue Report's severity and kind counts are tiles too**: a SECOND `<StatTiles>` row,
