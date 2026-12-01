@@ -402,7 +402,7 @@ after it refuses.
 
 **Where you meet it:** [The hub](hub/README.md#the-hub----what-is-in-it-and-which-document-owns-each-shape), "The hub -- what is in it, and which document owns each shape"
 
-**Issue:** [#640](https://github.com/johnfrog76/toolkit/issues/640)
+**Issue:** [#667](https://github.com/johnfrog76/toolkit/issues/667)
 
 ## True by design
 
