@@ -614,6 +614,9 @@ class TheUnreadableNote(HubCase):
         self.assertNotIn("design/locked.md", [n["path"] for n in body["notShown"]])
 
     def test_with_every_note_readable_nothing_is_skipped(self):
+        # Give the permission back first: on Windows, chmod(0) sets the read-only
+        # attribute, and a read-only file cannot be unlinked.
+        self.locked.chmod(0o644)
         self.locked.unlink()
         self.assertEqual(self.client.get("/api/studio/design").json()["skipped"], [])
 
