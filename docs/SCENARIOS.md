@@ -537,7 +537,7 @@ The text is the shared fixture's golden (`Tests/fixtures/rituals/`), the same by
 
 ### Team Agile's triage (on; `web/src/modules/solitaireAgile/TriagePage.test.tsx`)
 
-The tab carries a **Standup | Releases | Triage | Org** strip, each an address (`/solitaire-agile`, `/solitaire-agile/triage`);
+The tab carries a **Standup | Releases | Triage | Org** strip, each an address (`/solitaire-agile`, `/solitaire-agile/releases`, `/solitaire-agile/triage`, `/solitaire-agile/org`);
 the nav keeps ONE Team Agile entry, lit on both, and Triage has the chrome (`scenarios.test.tsx`, "Triage
 is a page under Team Agile's one nav entry"; `RitualPage.test.tsx`).
 
