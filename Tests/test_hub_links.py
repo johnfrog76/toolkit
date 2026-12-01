@@ -92,6 +92,8 @@ class TheTable(_Scratch):
                 blind = case_blind(self.base)
                 if row.get("caseBlindDisk") and not blind:
                     self.skipTest(f"{row['case']}: this disk respects letter case")
+                if row.get("posixOnly") and os.name == "nt":
+                    self.skipTest(f"{row['case']}: a name on Windows cannot hold a backslash")
                 if row.get("caseSensitiveDisk") and blind:
                     self.skipTest(f"{row['case']}: this disk ignores letter case")
                 for rel in row.get("files", []):
@@ -104,6 +106,8 @@ class TheTable(_Scratch):
                 path = self.base / row["path"]
                 if row["kind"] == "file":
                     self.assertEqual(is_hub_file(path, root), expected(row))
+                elif row["kind"] == "within":
+                    self.assertEqual(path_within(str(path), str(root)), expected(row))
                 elif row["kind"] == "write":
                     # An entry that is there is taken only through is_hub_file; a
                     # new file only in a folder whose real path is inside the hub.

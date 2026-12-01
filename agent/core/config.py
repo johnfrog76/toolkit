@@ -995,7 +995,14 @@ def path_within(path: str, root: str, *, or_same: bool = False) -> bool:
     case the disk reports (``disk_case``), so a hub root typed in another
     letter case still holds the files inside it. Where case is already
     ignored the second comparison can only agree with the first. The CLI's
-    ``Test-P20PathWithin`` (Scripts/Resolve-HubLink.ps1) is the same rule."""
+    ``Test-P20PathWithin`` (Scripts/Resolve-HubLink.ps1) is the same rule.
+
+    ``.`` and ``..`` are taken out of both first, without asking the disk
+    (``os.path.normpath``), so ``/x/HUB/../out/f`` is never inside ``/x/hub``."""
+    try:
+        path, root = os.path.normpath(path), os.path.normpath(root)
+    except (TypeError, ValueError):
+        return False
     if _within_as_written(path, root, or_same):
         return True
     return _within_as_written(disk_case(path), disk_case(root), or_same)
@@ -1087,7 +1094,17 @@ def hub_files(folder: Path | str, root: Path | str, pattern: str = "*", *, recur
     missing or cannot be read has no files, and nothing is raised.
     """
     real = real_root(root)
+    real_cased: list[str] = []  # the hub in the disk's case, worked out once, when first needed
     out: list[Path] = []
+
+    def inside_hub(here: str) -> bool:
+        # path_within(here, real, or_same=True), with the hub spelled once per call.
+        if _within_as_written(here, real, True):
+            return True
+        if not real_cased:
+            real_cased.append(disk_case(real))
+        return _within_as_written(disk_case(here), real_cased[0], True)
+
     # A pattern with no wildcard is a name, and Path.glob asks the disk for it,
     # so a disk that ignores letter case (macOS's, by default) finds REVIEW.md
     # for review.md: the same answer here.
@@ -1106,7 +1123,7 @@ def hub_files(folder: Path | str, root: Path | str, pattern: str = "*", *, recur
     while pending:
         where = pending.pop()
         here = os.path.realpath(where)
-        inside = path_within(here, real, or_same=True)
+        inside = inside_hub(here)
         try:
             with os.scandir(where) as listing:
                 entries = list(listing)

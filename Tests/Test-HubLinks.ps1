@@ -174,14 +174,20 @@ try {
             Write-Skip $row.case 'this disk respects letter case'
             continue
         }
+        if ($row.PSObject.Properties['posixOnly'] -and $row.posixOnly -and $env:OS -eq 'Windows_NT') {
+            Write-Skip $row.case 'a name on Windows cannot hold a backslash'
+            continue
+        }
         if ($row.PSObject.Properties['caseSensitiveDisk'] -and $row.caseSensitiveDisk -and $blind) {
             Write-Skip $row.case 'this disk ignores letter case'
             continue
         }
         if ($row.PSObject.Properties['files']) {
             foreach ($rel in @($row.files)) {
-                $p = Join-Path $base $rel
-                New-Item -ItemType Directory -Path (Split-Path $p -Parent) -Force | Out-Null
+                # Path.Combine, not Join-Path: on macOS and Linux a backslash is
+                # a character in a name, and Join-Path would split on it.
+                $p = [System.IO.Path]::Combine($base, $rel)
+                [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($p))
                 [System.IO.File]::WriteAllText($p, "# $rel`n", $utf8)
             }
         }
@@ -191,6 +197,9 @@ try {
         $path = Join-Path $base $row.path
         if ($row.kind -eq 'file') {
             $followed = ((Get-P20HubLinkState -Path $path -Root $rootPath) -eq 'ok')
+        }
+        elseif ($row.kind -eq 'within') {
+            $followed = (Test-P20PathWithin -Path ([System.IO.Path]::Combine($base, [string]$row.path)) -Root ([System.IO.Path]::Combine($base, [string]$row.root)))
         }
         elseif ($row.kind -eq 'write') {
             $outBefore = Get-Snapshot (Join-Path $base 'out')
@@ -338,6 +347,21 @@ $Snippet
             Assert-Equal '  exit 2' '2' $ran.Exit $ran.All
             Assert-True '  names org.json as a link that leads out of the hub' (Test-Printed $ran.All "$orgPath is a link that leads out of the hub; not followed.") $ran.All
         }
+    }
+
+    # A sibling folder whose name holds a backslash is beside the hub, not in
+    # it: Move handed a card's path there, through -AllowPath, touches nothing.
+    if ($env:OS -eq 'Windows_NT') {
+        Write-Skip 'Move with a path in a sibling folder whose name holds a backslash' 'a name on Windows cannot hold a backslash'
+    }
+    else {
+        $evilCard = $hubDir + '\evil' + $currentDir.Substring($hubDir.Length) + '/Task906-beside.prompt.md'
+        [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($evilCard))
+        [System.IO.File]::WriteAllText($evilCard, "# Task 906`n", $utf8)
+        $quoted = $evilCard -replace "'", "''"
+        $ran = & $invoke "tkMove '$quoted' -To InProgress"
+        Assert-True "Move with a path in a sibling folder whose name holds a backslash: refuses (exit $($ran.Exit))" ($ran.Exit -ne '0') $ran.All
+        Assert-True '  and the card beside the hub is untouched' ([System.IO.File]::ReadAllText($evilCard) -ceq "# Task 906`n") $ran.All
     }
 
     # A hub root typed in another letter case, on a disk that ignores case:
