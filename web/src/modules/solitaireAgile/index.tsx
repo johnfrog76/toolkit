@@ -5,8 +5,8 @@ import { ROUTES } from "./paths";
 
 // The pages are chunks fetched when first drawn (shell/lazy.tsx): this file is
 // the module's DESCRIPTOR and imports no component of its own.
-// Standup, Triage and Releases share one chunk: the tab's Standup | Triage |
-// Releases | Org strip and the page under it. StandupPage itself is drawn
+// Standup, Releases and Triage share one chunk: the tab's Standup | Releases |
+// Triage | Org strip and the page under it. StandupPage itself is drawn
 // unchanged inside it; the award dialog and its confetti are a chunk of their
 // own, and so is the Org page with its faces.
 const RitualPage = lazyPart(
@@ -40,12 +40,12 @@ const StandupRemindSettings = lazyPart(
  * Its nav entry sits after the Studio's and before the Lounge's: a working
  * room, and the Lounge stays last by module order.
  *
- * Triage is the tab's second page, under a Standup | Triage strip: the
+ * Triage is the tab's third page, under a Standup | Releases | Triage | Org strip: the
  * open issues one at a time, unplaced first, each answer the CLI's `Route`
  * through the bridge -- the module's first write, to the tracker (a card with no
  * issue behind it takes one **Assigned:** line, through the same verb).
  *
- * Releases is the third: one row per GitHub milestone with its bar, and
+ * Releases is the second: one row per GitHub milestone with its bar, and
  * the award dialog when one is reached -- the module's one confetti
  * (docs/modules/solitaire-agile.md, "Milestones: the tab and the award").
  *

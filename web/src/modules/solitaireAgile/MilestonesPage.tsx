@@ -21,7 +21,7 @@ import type { AwardStage } from "./award";
 import { awardKey, awardStage, dayWords, markAwarded, pickAwards } from "./award";
 
 // The Releases tab (docs/modules/solitaire-agile.md, "Milestones: the tab and the
-// award"): Team Agile's third page, after Standup and Triage. One row per GitHub
+// award"): Team Agile's second page, after Standup and before Triage. One row per GitHub
 // milestone of the Space's tracker, each with a bar -- closed over total issues, the tracker's
 // own numbers through GET /api/ritual/milestones --, the due date where there is one,
 // and its state: open, reached, or awarded (this browser has shown its dialog).
