@@ -79,9 +79,10 @@ function Write-CardText {
         -New this is an EDIT and the content goes out byte for byte, which is
         how a file keeps the terminator it already has.
 
-        A file under the hub whose real place -- or, for a new file, whose
-        folder's real place -- is out of the hub is not written: that is a link
-        leading out of the hub, and the write throws naming it. The verbs that
+        A file under the hub whose write would land out of the hub -- its real
+        place, a new file's folder's, or the target a broken link would create --
+        is not written: that is a link leading out of the hub, and the write
+        throws naming it. The verbs that
         move or stamp a card refuse before they get here; this is the floor
         under all of them.
     #>
@@ -91,14 +92,9 @@ function Write-CardText {
         [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Content,
         [switch]$New
     )
-    $hubRoot = Get-P20HubLinkRoot
-    if ($hubRoot) {
-        $asked = $Path
-        $folder = $false
-        if (-not (Test-Path -LiteralPath $Path)) { $asked = Split-Path $Path -Parent; $folder = $true }
-        if ($asked -and (Get-P20HubLinkState -Path $asked -Root $hubRoot -Folder:$folder) -eq 'outside') {
-            throw ("$asked is a link that leads out of the hub; nothing was written.")
-        }
+    # A broken link counts: writing to it would create its target.
+    if ((Get-P20HubWriteState -Path $Path -Root (Get-P20HubLinkRoot)) -eq 'outside') {
+        throw ("$Path is a link that leads out of the hub; nothing was written.")
     }
     $text = $Content
     if ($New) { $text = $text -replace "`r`n", "`n" }

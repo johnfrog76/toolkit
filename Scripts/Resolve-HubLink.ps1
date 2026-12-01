@@ -28,9 +28,10 @@
     macOS is resolved on both sides, and a hub root reached through a link is
     still the hub.
 
-    Paths are compared ignoring letter case where the disk ignores it -- on
-    Windows, and wherever the hub root's own name answers in the other case --
-    so a hub root typed in another case still holds a link to a file inside it.
+    Paths are compared as the agent compares them: letter case exact, except on
+    Windows, where case is ignored (Python's normcase). A real path keeps the
+    case it was typed in, on both sides, so a link that names the hub in another
+    letter case is not inside it -- in both halves alike.
 
         . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1')
 
@@ -98,27 +99,6 @@ function Resolve-P20RealPath {
     catch { return $null }
 }
 
-function Test-P20CaseBlindDisk {
-    # Does the disk under -Path ignore letter case? Always on Windows; elsewhere
-    # when the path's own last name, in the other case, answers as well.
-    param([string]$Path)
-    if ([System.IO.Path]::DirectorySeparatorChar -eq [char]92) { return $true }
-    $probe = $Path.TrimEnd('/')
-    while ($probe) {
-        $leaf = [System.IO.Path]::GetFileName($probe)
-        if ($leaf -and $leaf.ToUpperInvariant() -cne $leaf.ToLowerInvariant()) {
-            $flipped = ''
-            foreach ($ch in $leaf.ToCharArray()) {
-                if ([char]::IsUpper($ch)) { $flipped += [char]::ToLowerInvariant($ch) } else { $flipped += [char]::ToUpperInvariant($ch) }
-            }
-            $other = [System.IO.Path]::Combine([System.IO.Path]::GetDirectoryName($probe), $flipped)
-            return ([System.IO.Directory]::Exists($other) -or [System.IO.File]::Exists($other))
-        }
-        $probe = [System.IO.Path]::GetDirectoryName($probe)
-    }
-    return $false
-}
-
 function Test-P20PathWithin {
     <#
         Is -Path inside -Root, by whole segments? -OrSame counts the root itself.
@@ -131,7 +111,7 @@ function Test-P20PathWithin {
     $p = $Path.TrimEnd($sep)
     $r = $Root.TrimEnd($sep)
     $cmp = [System.StringComparison]::Ordinal
-    if (Test-P20CaseBlindDisk -Path $Root) { $cmp = [System.StringComparison]::OrdinalIgnoreCase }
+    if ($sep -eq [char]92) { $cmp = [System.StringComparison]::OrdinalIgnoreCase }
     if ([string]::Equals($p, $r, $cmp)) { return [bool]$OrSame }
     return $p.StartsWith($r + $sep, $cmp)
 }
@@ -163,13 +143,57 @@ function Get-P20HubLinkState {
     if (-not $real) { return 'missing' }
     if ($Folder) { if (-not [System.IO.Directory]::Exists($real)) { return 'missing' } }
     elseif (-not [System.IO.File]::Exists($real)) { return 'missing' }
-    if (-not $Root) { return 'ok' }
-    try { $full = [System.IO.Path]::GetFullPath($Path); $fullRoot = [System.IO.Path]::GetFullPath($Root) }
-    catch { return 'ok' }
-    if (-not (Test-P20PathWithin -Path $full -Root $fullRoot -OrSame:$Folder)) { return 'ok' }
+    if (-not (Test-P20UnderHub -Path $Path -Root $Root -OrSame:$Folder)) { return 'ok' }
     $realRoot = Resolve-P20RealPath -Path $Root
     if ($realRoot -and (Test-P20PathWithin -Path $real -Root $realRoot -OrSame:$Folder)) { return 'ok' }
     return 'outside'
+}
+
+function Test-P20UnderHub {
+    # Is -Path under the hub -Root as written (the root itself with -OrSame)?
+    param([string]$Path, [string]$Root, [switch]$OrSame)
+    if (-not $Path -or -not $Root) { return $false }
+    try { return (Test-P20PathWithin -Path ([System.IO.Path]::GetFullPath($Path)) -Root ([System.IO.Path]::GetFullPath($Root)) -OrSame:$OrSame) }
+    catch { return $false }
+}
+
+function Get-P20HubWriteState {
+    <#
+        Where a WRITE to -Path would land, against the hub -Root: `outside`
+        when -Path is under the hub as written and the file the write would
+        create or change is not inside the real hub, else `ok`. A link is
+        followed to its end even when the end is not there yet -- a broken
+        link's write creates its target -- and a link whose end cannot be
+        worked out reads as outside. With no -Root, nothing is outside.
+    #>
+    param([AllowEmptyString()][string]$Path, [AllowEmptyString()][string]$Root)
+    if (-not $Root -or -not (Test-P20UnderHub -Path $Path -Root $Root)) { return 'ok' }
+    $realRoot = Resolve-P20RealPath -Path $Root
+    if (-not $realRoot) { return 'outside' }
+    try {
+        $p = [System.IO.Path]::GetFullPath($Path)
+        $hops = 0
+        while ($true) {
+            $attrs = $null
+            try { $attrs = [System.IO.File]::GetAttributes($p) } catch { $attrs = $null }
+            if ($null -eq $attrs -or ($attrs -band [System.IO.FileAttributes]::ReparsePoint) -eq 0) { break }
+            $target = Get-P20LinkTarget -Path $p
+            if (-not $target) { break }
+            $hops++
+            if ($hops -gt 40) { return 'outside' }
+            if (-not [System.IO.Path]::IsPathRooted($target)) { $target = [System.IO.Path]::Combine([System.IO.Path]::GetDirectoryName($p), $target) }
+            $p = $target
+        }
+        $real = Resolve-P20RealPath -Path $p
+        if (-not $real) {
+            $parent = Resolve-P20RealPath -Path ([System.IO.Path]::GetDirectoryName($p))
+            if (-not $parent) { return 'outside' }
+            $real = [System.IO.Path]::Combine($parent, [System.IO.Path]::GetFileName($p))
+        }
+        if (Test-P20PathWithin -Path $real -Root $realRoot) { return 'ok' }
+        return 'outside'
+    }
+    catch { return 'outside' }
 }
 
 function Format-P20OutOfHubLine {
@@ -185,7 +209,8 @@ function Get-P20HubFiles {
         the hub, and a link when its real path is a file inside the hub. Returns
         @{ Files = FileInfo[]; Outside = string[] } -- Outside names the folder,
         when it leads out of the hub, and each link in it that does. -Filter is
-        Get-ChildItem's. With no -Root, the listing as the disk gives it.
+        Get-ChildItem's. With no -Root, or a folder that is not under the hub
+        as written, the listing as the disk gives it.
         Unless -Quiet, each name in Outside is said once as a warning.
     #>
     param(
@@ -197,7 +222,7 @@ function Get-P20HubFiles {
     $out = @{ Files = @(); Outside = @() }
     if (-not $Folder -or -not (Test-Path -LiteralPath $Folder -PathType Container)) { return $out }
     $listed = @(Get-ChildItem -LiteralPath $Folder -Filter $Filter -File -ErrorAction SilentlyContinue)
-    if (-not $Root) { $out.Files = $listed; return $out }
+    if (-not $Root -or -not (Test-P20UnderHub -Path $Folder -Root $Root -OrSame)) { $out.Files = $listed; return $out }
     $folderOk = ((Get-P20HubLinkState -Path $Folder -Root $Root -Folder) -ne 'outside')
     if (-not $folderOk) { $out.Outside += $Folder }
     $realRoot = Resolve-P20RealPath -Path $Root

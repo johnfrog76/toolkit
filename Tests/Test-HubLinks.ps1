@@ -9,10 +9,13 @@
                     Tests/fixtures/hub-links/table.json, which
                     Tests/test_hub_links.py asserts through the agent's
                     is_hub_file and hub_files: a file row through
-                    Get-P20HubLinkState, a folder row through Get-P20HubFiles.
-                    Plus the CLI's own: a hub root typed in another letter case
-                    on a disk that ignores case still holds an absolute link to
-                    a file inside it.
+                    Get-P20HubLinkState, a folder row through Get-P20HubFiles,
+                    a write row through Write-CardText itself -- refused, with
+                    nothing created or changed out of the hub, when the write
+                    would land there (a broken link's target included). Links
+                    are made in the order their targets exist, and a broken
+                    link is made to a target that is removed after, so Windows
+                    PowerShell 5.1, which will not link to nothing, makes them.
     2. The verbs    typed in a fresh shell over a scratch copy of the package
                     and of samples/hub (AGENTS.md: a suite that runs a script
                     directly does not test the verb): Status for a Space whose
@@ -23,7 +26,9 @@
                     linked out of the hub, exit 2, moving nothing; and Move
                     refusing a card whose current/ is linked out.
 
-    Every link case skips BY NAME on a host that cannot make a symbolic link.
+    Every link case skips BY NAME, with the host's own error, where a link
+    cannot be made; the letter-case row skips by name where the disk respects
+    case.
 
     Run:  pwsh -File Tests/Test-HubLinks.ps1
     Or:   {cliPrefix}TestToolkit -HubLinks
@@ -57,6 +62,7 @@ $tempBase = [System.IO.Path]::GetTempPath()
 $root = Join-Path $tempBase ("p20-hublinks-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $table = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'fixtures/hub-links/table.json')) | ConvertFrom-Json
 . (Join-Path $pkgRoot 'Scripts/Resolve-HubLink.ps1')
+. (Join-Path $pkgRoot 'Scripts/Write-CardText.ps1')
 
 function New-Link([string]$Link, [string]$Target) {
     # A symbolic link at $Link holding $Target as written: a relative target is
@@ -71,6 +77,43 @@ function New-Link([string]$Link, [string]$Target) {
     }
     catch { return $_.Exception.Message }
     finally { Pop-Location }
+}
+function New-RowLinks($Row, [string]$Base) {
+    # The row's links, each made once its target is there: a chain is built
+    # from its far end, and a broken link's target is made first and removed
+    # after. Returns '' or the host's own error for the first link it could
+    # not make.
+    $made = @()
+    foreach ($rel in @($Row.broken)) {
+        if (-not $rel) { continue }
+        $p = Join-Path $Base $rel
+        New-Item -ItemType Directory -Path (Split-Path $p -Parent) -Force | Out-Null
+        [System.IO.File]::WriteAllText($p, '', $utf8)
+        $made += $p
+    }
+    $pending = New-Object System.Collections.ArrayList
+    foreach ($pair in @($Row.links)) { [void]$pending.Add($pair) }
+    $why = ''
+    while ($pending.Count -gt 0 -and -not $why) {
+        $next = $null
+        foreach ($pair in $pending) {
+            $target = $pair[1].Replace('{base}', $Base)
+            $link = Join-Path $Base $pair[0]
+            $at = $target
+            if (-not [System.IO.Path]::IsPathRooted($target)) { $at = Join-Path (Split-Path $link -Parent) $target }
+            if (Test-Path -LiteralPath $at) { $next = $pair; break }
+        }
+        if (-not $next) { $next = $pending[0] }
+        $why = New-Link -Link (Join-Path $Base $next[0]) -Target ($next[1].Replace('{base}', $Base))
+        $pending.Remove($next)
+    }
+    foreach ($p in $made) { Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue }
+    return $why
+}
+function Get-Snapshot([string]$Dir) {
+    return ((@(Get-ChildItem -LiteralPath $Dir -Recurse -Force | Sort-Object FullName | ForEach-Object {
+                    if ($_.PSIsContainer) { "$($_.FullName)|dir" } else { "$($_.FullName)|$([System.IO.File]::ReadAllText($_.FullName))" }
+                })) -join "`n")
 }
 function New-Layout([string]$Base) {
     if (Test-Path -LiteralPath $Base) { Remove-Item -LiteralPath $Base -Recurse -Force }
@@ -98,16 +141,30 @@ try {
     Assert-True 'the table has rows' (@($table.rows).Count -ge 15) "$(@($table.rows).Count) rows"
     foreach ($row in $table.rows) {
         New-Layout $base
-        $why = ''
-        foreach ($pair in @($row.links)) {
-            $why = New-Link -Link (Join-Path $base $pair[0]) -Target ($pair[1].Replace('{base}', $base))
-            if ($why) { break }
+        if ($row.PSObject.Properties['caseBlindDisk'] -and $row.caseBlindDisk -and
+            -not [System.IO.Directory]::Exists((Join-Path $base ([string]$row.root).ToUpperInvariant()))) {
+            Write-Skip $row.case 'this disk respects letter case'
+            continue
         }
-        if ($why) { Write-Skip $row.case "this host cannot create a symbolic link ($why)"; continue }
+        $why = New-RowLinks -Row $row -Base $base
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
         $rootPath = Join-Path $base $row.root
         $path = Join-Path $base $row.path
         if ($row.kind -eq 'file') {
             $followed = ((Get-P20HubLinkState -Path $path -Root $rootPath) -eq 'ok')
+        }
+        elseif ($row.kind -eq 'write') {
+            $outBefore = Get-Snapshot (Join-Path $base 'out')
+            $saved = $global:P20Config
+            $global:P20Config = @{ PromptsRoot = $rootPath }
+            $refusal = ''
+            try { Write-CardText -Path $path -Content "written`n" -New; $followed = $true }
+            catch { $followed = $false; $refusal = $_.Exception.Message }
+            finally { $global:P20Config = $saved }
+            if (-not $followed) {
+                Assert-True "$($row.case): the refusal names the link" ($refusal -like '*is a link that leads out of the hub; nothing was written.') $refusal
+                Assert-True "$($row.case): nothing out of the hub is created or changed" ((Get-Snapshot (Join-Path $base 'out')) -ceq $outBefore)
+            }
         }
         else {
             $names = @((Get-P20HubFiles -Folder $path -Root $rootPath -Quiet).Files | ForEach-Object { $_.Name })
@@ -116,18 +173,6 @@ try {
         Assert-Equal "$($row.case): followed is $($row.followed)" ([string][bool]$row.followed) ([string]$followed)
     }
 
-    # The CLI's own: the hub root typed in another letter case.
-    New-Layout $base
-    $why = New-Link -Link (Join-Path $base 'hub/space/current/abs.md') -Target (Join-Path $base 'hub/note.md')
-    $upper = Join-Path $base 'HUB'
-    if ($why) { Write-Skip 'a hub root typed in another letter case' "this host cannot create a symbolic link ($why)" }
-    elseif (-not (Test-Path -LiteralPath $upper)) { Write-Skip 'a hub root typed in another letter case' 'this disk respects letter case, so HUB is another folder' }
-    else {
-        Assert-Equal 'a hub root typed in another letter case: an absolute link to a file inside is followed' 'ok' `
-            (Get-P20HubLinkState -Path (Join-Path $upper 'space/current/abs.md') -Root $upper)
-        Assert-Equal '  and a link out of it is still not' 'outside' `
-            (& { $null = New-Link -Link (Join-Path $base 'hub/space/current/out.md') -Target (Join-Path $base 'out/note.md'); Get-P20HubLinkState -Path (Join-Path $upper 'space/current/out.md') -Root $upper })
-    }
     Assert-Equal 'no hub to measure against: nothing is outside' 'ok' (Get-P20HubLinkState -Path (Join-Path $base 'hub/note.md') -Root '')
     Assert-Equal 'a path that is not there is missing' 'missing' (Get-P20HubLinkState -Path (Join-Path $base 'hub/nothing.md') -Root (Join-Path $base 'hub'))
     Assert-Equal 'the sentence names the path' 'X is a link that leads out of the hub; not followed.' (Format-P20OutOfHubLine -Path 'X')
@@ -195,7 +240,7 @@ $Snippet
     foreach ($row in $table.verbs.status) {
         $target = ([string]$row.current).Replace('{base}/out/folder', $outFolder)
         $why = & $replaceCurrent $target
-        if ($why) { Write-Skip "Status: $($row.case)" "this host cannot create a symbolic link ($why)"; continue }
+        if ($why) { Write-Skip "Status: $($row.case)" "a link could not be made: $why"; continue }
         $ran = & $invoke 'tkStatus'
         $files = @([regex]::Matches($ran.All, '(?m)^\s*File:\s+(.+)$') | ForEach-Object { Split-Path $_.Groups[1].Value.Trim() -Leaf })
         Assert-Equal "Status: $($row.case): the cards the board serves" (@($row.cards) -join ',') (($files | Sort-Object) -join ',') $ran.All
@@ -213,7 +258,7 @@ $Snippet
         New-Item -ItemType Directory -Path $outArchive -Force | Out-Null
         $why = New-Link -Link $archiveDir -Target $outArchive
     }
-    if ($why) { Write-Skip 'Archive into an archive/ linked out of the hub' "this host cannot create a symbolic link ($why)" }
+    if ($why) { Write-Skip 'Archive into an archive/ linked out of the hub' "a link could not be made: $why" }
     else {
         [System.IO.File]::WriteAllText((Join-Path $elsewhere $card), "# Task 901`n", $utf8)
         $ran = & $invoke 'tkArchive 901'
@@ -225,7 +270,7 @@ $Snippet
 
     # Archive and Move: a card whose current/ is linked out of the hub is not found.
     $why = & $replaceCurrent $outFolder
-    if ($why) { Write-Skip 'Archive and Move with current/ linked out of the hub' "this host cannot create a symbolic link ($why)" }
+    if ($why) { Write-Skip 'Archive and Move with current/ linked out of the hub' "a link could not be made: $why" }
     else {
         [System.IO.File]::WriteAllText((Join-Path $outFolder 'Task902-out.prompt.md'), "# Task 902`n", $utf8)
         foreach ($verb in @('tkArchive 902', 'tkMove 902 -To InProgress')) {
@@ -246,7 +291,7 @@ $Snippet
     foreach ($row in $table.verbs.orgChart) {
         if (Test-Path -LiteralPath $orgPath) { (Get-Item -LiteralPath $orgPath -Force).Delete() }
         $why = New-Link -Link $orgPath -Target ($row.orgJson.Replace('{base}/out', $outDir))
-        if ($why) { Write-Skip "OrgChart: $($row.case)" "this host cannot create a symbolic link ($why)"; continue }
+        if ($why) { Write-Skip "OrgChart: $($row.case)" "a link could not be made: $why"; continue }
         $ran = & $invoke 'tkOrgChart'
         Assert-Equal "OrgChart: $($row.case): found is $($row.found), as the Org route answers" ([string][bool]$row.found) ([string]($ran.Exit -eq '0' -and $ran.All.Contains('Org chart:'))) $ran.All
         if (-not $row.found) {

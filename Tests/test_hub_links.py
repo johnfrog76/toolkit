@@ -32,7 +32,7 @@ try:
 
     from agent.app import app
     from agent.core import config
-    from agent.core.config import hub_files, is_hub_file
+    from agent.core.config import _inside_root, hub_files, is_hub_file
     from agent.solitaire import org
 except Exception as e:  # pragma: no cover - environment without the deps
     skip_module(f"cannot import the agent ({type(e).__name__}: {e})")
@@ -76,12 +76,23 @@ class TheTable(_Scratch):
             with self.subTest(case=row["case"]):
                 self.tearDown()
                 self.setUp()
+                if row.get("caseBlindDisk") and not (self.base / row["root"].upper()).exists():
+                    self.skipTest(f"{row['case']}: this disk respects letter case")
                 for rel, target in row["links"]:
                     self.link(rel, target)
                 root = self.base / row["root"]
                 path = self.base / row["path"]
                 if row["kind"] == "file":
                     self.assertEqual(is_hub_file(path, root), row["followed"])
+                elif row["kind"] == "write":
+                    # An entry that is there is taken only through is_hub_file; a
+                    # new file only in a folder whose real path is inside the hub.
+                    if os.path.lexists(path):
+                        taken = is_hub_file(path, root)
+                    else:
+                        parent, real = os.path.realpath(path.parent), os.path.realpath(root)
+                        taken = parent == real or _inside_root(parent, real)
+                    self.assertEqual(taken, row["followed"])
                 else:
                     names = {p.name for p in hub_files(path, root)}
                     self.assertEqual(CARD in names, row["followed"])
