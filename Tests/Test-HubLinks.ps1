@@ -110,6 +110,29 @@ function New-RowLinks($Row, [string]$Base) {
     foreach ($p in $made) { Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue }
     return $why
 }
+function Get-Expected($Row) {
+    # The row's answer on this host: one value, or one per platform. Windows
+    # PowerShell 5.1 has no $IsWindows, so the OS variable decides.
+    $f = $Row.followed
+    if ($f -is [System.Management.Automation.PSCustomObject]) {
+        if ($env:OS -eq 'Windows_NT') { return [bool]$f.windows }
+        return [bool]$f.default
+    }
+    return [bool]$f
+}
+function Test-Printed([string]$All, [string]$Text) {
+    # Does the verb's output carry $Text? The console may wrap a long warning
+    # line (Windows PowerShell 5.1 wraps at its width), so whitespace is not
+    # compared; every other character of the sentence and the path must be
+    # there, separators in the host's own form, case ignored where the host's
+    # paths ignore it.
+    $sep = [string][System.IO.Path]::DirectorySeparatorChar
+    $have = ($All -replace '\s', '').Replace('/', $sep).Replace('\', $sep)
+    $want = ($Text -replace '\s', '').Replace('/', $sep).Replace('\', $sep)
+    $cmp = [System.StringComparison]::Ordinal
+    if ($sep -eq '\') { $cmp = [System.StringComparison]::OrdinalIgnoreCase }
+    return ($have.IndexOf($want, $cmp) -ge 0)
+}
 function Get-Snapshot([string]$Dir) {
     return ((@(Get-ChildItem -LiteralPath $Dir -Recurse -Force | Sort-Object FullName | ForEach-Object {
                     if ($_.PSIsContainer) { "$($_.FullName)|dir" } else { "$($_.FullName)|$([System.IO.File]::ReadAllText($_.FullName))" }
@@ -170,7 +193,8 @@ try {
             $names = @((Get-P20HubFiles -Folder $path -Root $rootPath -Quiet).Files | ForEach-Object { $_.Name })
             $followed = ($names -contains 'card.prompt.md')
         }
-        Assert-Equal "$($row.case): followed is $($row.followed)" ([string][bool]$row.followed) ([string]$followed)
+        $want = Get-Expected $row
+        Assert-Equal "$($row.case): followed is $want" ([string]$want) ([string]$followed)
     }
 
     Assert-Equal 'no hub to measure against: nothing is outside' 'ok' (Get-P20HubLinkState -Path (Join-Path $base 'hub/note.md') -Root '')
@@ -244,7 +268,7 @@ $Snippet
         $ran = & $invoke 'tkStatus'
         $files = @([regex]::Matches($ran.All, '(?m)^\s*File:\s+(.+)$') | ForEach-Object { Split-Path $_.Groups[1].Value.Trim() -Leaf })
         Assert-Equal "Status: $($row.case): the cards the board serves" (@($row.cards) -join ',') (($files | Sort-Object) -join ',') $ran.All
-        $named = $ran.All.Contains('is a link that leads out of the hub; not followed.')
+        $named = Test-Printed $ran.All "$currentDir is a link that leads out of the hub; not followed."
         Assert-Equal "  says so by name exactly when the folder leads out" ([string](@($row.cards).Count -eq 0)) ([string]$named) $ran.All
     }
 
@@ -263,7 +287,7 @@ $Snippet
         [System.IO.File]::WriteAllText((Join-Path $elsewhere $card), "# Task 901`n", $utf8)
         $ran = & $invoke 'tkArchive 901'
         Assert-Equal 'Archive into an archive/ linked out of the hub: exit 2' '2' $ran.Exit $ran.All
-        Assert-True '  names the folder and says it is not followed' ($ran.All.Contains("$archiveDir is a link that leads out of the hub; not followed.")) $ran.All
+        Assert-True '  names the folder and says it is not followed' (Test-Printed $ran.All "$archiveDir is a link that leads out of the hub; not followed.") $ran.All
         Assert-True '  the card stays where it was' (Test-Path -LiteralPath (Join-Path $elsewhere $card))
         Assert-True '  and nothing arrives out of the hub' (@(Get-ChildItem -LiteralPath (Join-Path $outDir 'archive') -Force).Count -eq 0)
     }
@@ -277,7 +301,7 @@ $Snippet
             $before = [System.IO.File]::ReadAllText((Join-Path $outFolder 'Task902-out.prompt.md'))
             $ran = & $invoke $verb
             Assert-Equal "$verb with current/ linked out of the hub: exit 2" '2' $ran.Exit $ran.All
-            Assert-True '  names current/ as a link that leads out of the hub' ($ran.All.Contains('current is a link that leads out of the hub; not followed.')) $ran.All
+            Assert-True '  names current/ as a link that leads out of the hub' (Test-Printed $ran.All "$currentDir is a link that leads out of the hub; not followed.") $ran.All
             Assert-True '  and the card out of the hub is untouched' ((Test-Path -LiteralPath (Join-Path $outFolder 'Task902-out.prompt.md')) -and ([System.IO.File]::ReadAllText((Join-Path $outFolder 'Task902-out.prompt.md')) -ceq $before))
         }
     }
@@ -296,7 +320,7 @@ $Snippet
         Assert-Equal "OrgChart: $($row.case): found is $($row.found), as the Org route answers" ([string][bool]$row.found) ([string]($ran.Exit -eq '0' -and $ran.All.Contains('Org chart:'))) $ran.All
         if (-not $row.found) {
             Assert-Equal '  exit 2' '2' $ran.Exit $ran.All
-            Assert-True '  names org.json as a link that leads out of the hub' ($ran.All.Contains("$orgPath is a link that leads out of the hub; not followed.")) $ran.All
+            Assert-True '  names org.json as a link that leads out of the hub' (Test-Printed $ran.All "$orgPath is a link that leads out of the hub; not followed.") $ran.All
         }
     }
 }

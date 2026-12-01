@@ -42,6 +42,14 @@ ORG_CHART = PKG_ROOT / "samples" / "hub" / "org.json"
 CARD = "card.prompt.md"
 
 
+def expected(row) -> bool:
+    """The row's answer on this host: one value, or one per platform."""
+    followed = row["followed"]
+    if isinstance(followed, dict):
+        return followed["windows"] if os.name == "nt" else followed["default"]
+    return followed
+
+
 class _Scratch(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -83,7 +91,7 @@ class TheTable(_Scratch):
                 root = self.base / row["root"]
                 path = self.base / row["path"]
                 if row["kind"] == "file":
-                    self.assertEqual(is_hub_file(path, root), row["followed"])
+                    self.assertEqual(is_hub_file(path, root), expected(row))
                 elif row["kind"] == "write":
                     # An entry that is there is taken only through is_hub_file; a
                     # new file only in a folder whose real path is inside the hub.
@@ -92,10 +100,10 @@ class TheTable(_Scratch):
                     else:
                         parent, real = os.path.realpath(path.parent), os.path.realpath(root)
                         taken = parent == real or _inside_root(parent, real)
-                    self.assertEqual(taken, row["followed"])
+                    self.assertEqual(taken, expected(row))
                 else:
                     names = {p.name for p in hub_files(path, root)}
-                    self.assertEqual(CARD in names, row["followed"])
+                    self.assertEqual(CARD in names, expected(row))
 
 
 class TheVerbs(_Scratch):
