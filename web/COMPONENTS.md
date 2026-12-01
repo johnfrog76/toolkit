@@ -156,11 +156,21 @@ record, not its text. A page that shows no document -- a goal, a 1:1 session, a 
 slots as before.
 
 **A file's front matter feeds the table.** A page whose file can open with front matter lifts it off with
-`frontMatterOf` (`shared/prepareMarkdown.ts`) and reads it with `shared/frontMatter.ts`. The keys the page names
-itself -- the `title`, drawn in the header, and the `description` and the `tags` (`frontMatterTags`: a list or one
-comma-separated string, trimmed, without empties or duplicates, joined with a comma), drawn as lead rows -- are
-left out of the rows that follow, so a role's `title:` is never a row under the header that already says it.
-Every other key goes to `MarkdownViewer`'s `frontMatter` prop (`leftoverFrontMatter`). The viewer draws one
+`frontMatterOf` (`shared/prepareMarkdown.ts`) and reads it with `shared/frontMatter.ts`. The keys a page names
+itself are left out of the rows that follow, and which keys those are is the page's own list:
+
+| Page | Front matter keys left out of the rows | Drawn as |
+| --- | --- | --- |
+| The Studio prompt page | `title`, `description`, `category`, `tags` | the title in the header; the rest as lead rows |
+| The design note page | `title`, `description`, `space`, `id`, `tags` | the title in the header; the rest as lead rows (`space` as `for`) |
+| A repo's design document | `title`, `id`, `description`, `tags` | the title in the header; the rest as lead rows |
+| A review | `title`, `period`, `generated`, `tags` | the title in the header, the period above the body, `tags` and `generated` as lead rows |
+| The docs viewer | `tags` | a lead row |
+
+So a role's `title:` is never a row under the header that already says it. A review's `description`, and a doc's
+`title` and `description`, are ordinary rows after the lead rows: those two pages take their title from the
+document, not its front matter. The tags are read by `frontMatterTags` (a list or one comma-separated string,
+trimmed, without empties or duplicates) and joined with a comma. Every other key goes to `MarkdownViewer`'s `frontMatter` prop (`leftoverFrontMatter`). The viewer draws one
 two-column table named "Front matter" at the top of the body, in its own table styles: the page's `leadRows`
 first, then the front matter's keys in file order, a list joined with a comma and a space, no table when nothing
 is left. A viewer given `frontMatter` draws those rows and leaves the body as it is, and one given none lifts the

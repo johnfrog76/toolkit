@@ -1501,10 +1501,13 @@ lets ts-jest compile exactly the markdown stack's ESM packages and React Router 
 A markdown page's header is its title and its actions; everything else it knows of the document is a small
 table at the top of the body (`COMPONENTS.md`, `DetailHeader`). A file that opens with front matter feeds that
 table (`frontMatterOf`, `shared/frontMatter.ts`): the Studio prompt page, the design note and design document
-pages, a review and the docs viewer lift it off, draw the `title` in the header and the `description` and the
-`tags` as the table's first rows (`leadRows`, beside the facts the header used to carry -- a prompt's owner,
-category, sender, a design's kind and id, a review's `generated` date), and hand the remaining keys
-(`argument-hint`, `agent`, `tools`) to `MarkdownViewer` as the rows after them, so the prose follows the table.
+pages, a review and the docs viewer lift it off and draw the keys they name themselves -- each page its own list
+-- in the header (the `title`) or as the table's first rows (`leadRows`, beside the facts the header used to carry
+-- a prompt's owner, category, sender, a design's kind and id, a review's `generated` date). The prompt and design
+pages name the `title`, the `description` and the `tags`; a review names the `title`, the `period`, `generated`
+and the `tags`; the docs viewer names the `tags` alone. The remaining keys (`argument-hint`, `agent`, `tools`; a
+review's `description`; a doc's `title` and `description`) go to `MarkdownViewer` as the rows after them, so the
+prose follows the table. `COMPONENTS.md`, `DetailHeader`, has the table of which page leaves out which key.
 
 `MarkdownViewer` is the page a card is READ on:
 
