@@ -75,7 +75,7 @@ import { VacantSeat } from "./VacantSeat";
 import { canZoomIn, canZoomOut, fitScale, zoomIn, zoomLabel, zoomOut } from "./orgZoom";
 
 // The Org tab (docs/modules/solitaire-agile.md, "The web UI"): Team Agile's
-// fourth page, after Standup, Triage and Releases. It draws the tree the agent
+// last page, after Standup, Releases and Triage. It draws the tree the agent
 // serves from the hub's org.json (GET /api/ritual/org) and nothing else: offices
 // by level, the walls coloured by level, each position centred over the ones
 // that report to it, each seat a card with a bust and a plate. A staffed seat is

@@ -537,7 +537,7 @@ The text is the shared fixture's golden (`Tests/fixtures/rituals/`), the same by
 
 ### Team Agile's triage (on; `web/src/modules/solitaireAgile/TriagePage.test.tsx`)
 
-The tab carries a **Standup | Triage** strip, each an address (`/solitaire-agile`, `/solitaire-agile/triage`);
+The tab carries a **Standup | Releases | Triage | Org** strip, each an address (`/solitaire-agile`, `/solitaire-agile/triage`);
 the nav keeps ONE Team Agile entry, lit on both, and Triage has the chrome (`scenarios.test.tsx`, "Triage
 is a page under Team Agile's one nav entry"; `RitualPage.test.tsx`).
 
@@ -556,7 +556,7 @@ status line is a fixed three lines.
 
 ### Team Agile's releases (on; `web/src/modules/solitaireAgile/MilestonesPage.test.tsx`)
 
-The strip reads **Standup | Triage | Releases | Org**; Releases is `/solitaire-agile/releases`, under the ONE
+The strip reads **Standup | Releases | Triage | Org**; Releases is `/solitaire-agile/releases`, under the ONE
 Team Agile entry, with the chrome, and absent with the flag off (`scenarios.test.tsx`, "Releases: a page
 under Team Agile's one entry"). The old `/solitaire-agile/milestones` address redirects to it. Until
 tag-based releases are built the rows are GitHub milestones, and the panel says so.
@@ -573,7 +573,7 @@ tag-based releases are built the rows are GitHub milestones, and the panel says 
 
 ### Team Agile's org chart (on; `web/src/modules/solitaireAgile/OrgPage.test.tsx`)
 
-The strip reads **Standup | Triage | Releases | Org**; Org is `/solitaire-agile/org`, under the ONE Team Agile
+The strip reads **Standup | Releases | Triage | Org**; Org is `/solitaire-agile/org`, under the ONE Team Agile
 entry, with the chrome, and absent with the flag off whatever `org.json` says (`scenarios.test.tsx`, "Org: a
 page under Team Agile's one entry"). Two dropdowns sit at the header's right: **View** picks the org shown -- the
 saved orgs, then the presets (`GET /api/ritual/org/presets`) as previews -- and **Active**, once an org is saved,

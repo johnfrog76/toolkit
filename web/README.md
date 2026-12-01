@@ -153,7 +153,7 @@ web/
     │   ├── index.tsx       export solitaireAgileModule: its routes (the standup, triage, releases, org, the old milestones address, the played view, chromeless), one nav entry, no cards elsewhere
     │   ├── paths.ts        the module's route paths and the played deck's id
     │   ├── api.solitaireAgile.ts   GET /api/ritual/standup, /triage and /milestones ?space=<slug>, and /org, read through @consts; POST /api/cmd/Route
-    │   ├── RitualPage      the Standup | Triage | Releases | Org strip, each tab an address, and the page under it (Org a chunk of its own)
+    │   ├── RitualPage      the Standup | Releases | Triage | Org strip, each tab an address, and the page under it (Org a chunk of its own)
     │   ├── StandupPage     Agenda first, then the agent's text verbatim on Detail | Work | Brief: line one the header, the rest monospace, #<n> linked; Copy and Play in the header
     │   ├── AgendaLanes     the Agenda: Since <day> and Waiting on you, tiles from the board's face pieces (or rows), one button a waiting tile
     │   ├── agenda.ts       the Agenda's words: the long day, the lane heading, each tile's one fact
@@ -308,8 +308,8 @@ The other modules each have a document that owns their detail:
   **Agenda** -- what moved since the last standup, and what is waiting on you as tiles built from the
   board's card face, each waiting one with **Work it now** or **Review it** -- and its Detail, Work and
   Brief tabs show the agent's `text` verbatim, its first line as the card's header and the rest in a
-  monospace block, each `#<n>` the response names linked to its issue. Under the tab, a Standup | Triage |
-  Releases | Org strip: Triage (`/solitaire-agile/triage`) asks the open issues one at a time -- milestone,
+  monospace block, each `#<n>` the response names linked to its issue. Under the tab, a Standup | Releases |
+  Triage | Org strip: Triage (`/solitaire-agile/triage`) asks the open issues one at a time -- milestone,
   severity, size -- and each answer is the CLI's `Route` through `POST /api/cmd/Route`.
 - **lounge** (`features.lounge`, [`../docs/modules/lounge.md`](../docs/modules/lounge.md)) -- web-only,
   like deck: `/lounge` and a **Lounge** nav entry, last by module order, and no cards anywhere else.
