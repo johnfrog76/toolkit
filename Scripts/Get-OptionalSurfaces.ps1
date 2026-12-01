@@ -622,6 +622,10 @@ function Get-P20OptionalSurfaces {
             $designNote = "$unstamped file$(if ($unstamped -ne 1) { 's' }) not stamped in this repository"
             $designLine = "$($Prefix)StampDesign"
         }
+        # A file the disk would not hand over is skipped by the reader and
+        # counted here, beside what was read -- never a stop.
+        $unreadable = @($tree.Skipped).Count
+        if ($unreadable -gt 0) { $designNote += "; $unreadable file$(if ($unreadable -ne 1) { 's' }) could not be read" }
     }
     if ($Config -and $Config.PromptsRoot) {
         $hubDesign = Get-P20HubFolder -Name 'design' -PromptsRoot ([string]$Config.PromptsRoot) -PackageRoot $PackageRoot
@@ -631,6 +635,8 @@ function Get-P20OptionalSurfaces {
             $hubUnstamped = @($hubTree.NotShown | Where-Object { $_.Reason -eq 'no id' }).Count
             if ($hubUnstamped -eq 0) { $designNote += "; the hub: $(@($hubTree.Designs).Count) designs" }
             else { $designNote += "; the hub: $hubUnstamped not stamped ($($Prefix)StampDesign -Hub)" }
+            $hubUnreadable = @($hubTree.Skipped).Count
+            if ($hubUnreadable -gt 0) { $designNote += ", $hubUnreadable could not be read" }
         }
     }
     $rows += New-P20SurfaceRow -Key 'design' -Title 'Design lifecycle' -State $designState `

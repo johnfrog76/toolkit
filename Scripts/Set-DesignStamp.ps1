@@ -174,6 +174,7 @@ function Get-P20RelPath {
 $stamped = 0
 $alreadyHad = 0
 $conflicts = 0
+$unreadable = 0
 $verb = if ($WhatIf) { 'would stamp' } else { 'stamped' }
 
 foreach ($tree in $trees) {
@@ -188,7 +189,15 @@ foreach ($tree in $trees) {
             if ($f.Name -ieq 'README.md') { continue }
             $stem = $f.Name.Substring(0, $f.Name.Length - 3)
             if ($spot.Kind -eq 'spec' -and $stem.EndsWith('.spec')) { $stem = $stem.Substring(0, $stem.Length - 5) }
-            $text = [System.IO.File]::ReadAllText($f.FullName)
+            # A file the disk will not hand over is named in one line and left
+            # alone; the others are stamped (Read-P20DesignFile, the tree's reader).
+            $read = Read-P20DesignFile -Path $f.FullName
+            if ($read.Reason) {
+                Write-P20SkippedNotes -Skipped @([pscustomobject]@{ Path = (Get-P20RelPath -Base $tree.Base -Path $f.FullName); Reason = $read.Reason })
+                $unreadable++
+                continue
+            }
+            $text = $read.Text
             $files += [pscustomobject]@{ Path = $f.FullName; Stem = $stem; Text = $text; Id = (Get-P20FileId -Text $text) }
         }
     }
@@ -217,6 +226,7 @@ foreach ($tree in $trees) {
 
 $summary = "$($verb.Substring(0,1).ToUpper())$($verb.Substring(1)) $stamped file$(if ($stamped -ne 1) { 's' }); $alreadyHad already had an id."
 if ($conflicts -gt 0) { $summary += " $conflicts pair$(if ($conflicts -ne 1) { 's' }) disagree." }
+if ($unreadable -gt 0) { $summary += " $unreadable could not be read." }
 Write-Host $summary -ForegroundColor Green
 if (Get-Command Write-ToolkitLog -ErrorAction SilentlyContinue) {
     Write-ToolkitLog -Type CMD -Source "$(Get-CliPrefix)StampDesign" -Detail "$verb $stamped"

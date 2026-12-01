@@ -310,15 +310,94 @@ function Resolve-P20DesignState {
     }
 }
 
+function Get-P20UnreadableReason {
+    <#
+      The short reason a file could not be read: the operating system's own
+      words, with no path in them -- the agent's strerror. .NET wraps the OS's
+      message (on macOS and Linux the innermost exception is "Permission
+      denied"); where the only message names the file, as on Windows, the
+      path is taken out of it.
+    #>
+    param([System.Exception]$Exception, [string]$Path = '')
+    $e = $Exception
+    while ($null -ne $e.InnerException) { $e = $e.InnerException }
+    $msg = [string]$e.Message
+    if ($Path) {
+        $msg = $msg.Replace("'$Path'", '').Replace("`"$Path`"", '').Replace($Path, '')
+    }
+    $msg = ($msg -replace '\s{2,}', ' ').Trim().TrimEnd('.').Trim()
+    if (-not $msg) { $msg = $e.GetType().Name }
+    return $msg
+}
+
+function Read-P20DesignFile {
+    <#
+      One design file's text, read as every design file is (UTF-8, a byte that
+      is not UTF-8 replaced). Returns Text and Reason: Reason is '' when the
+      file was read, else the short reason it could not be (Text is then $null).
+      A file the disk will not hand over is the caller's to skip and name.
+    #>
+    param([string]$Path)
+    try {
+        return [PSCustomObject]@{ Text = [System.IO.File]::ReadAllText($Path); Reason = '' }
+    }
+    catch {
+        return [PSCustomObject]@{ Text = $null; Reason = (Get-P20UnreadableReason -Exception $_.Exception -Path $Path) }
+    }
+}
+
+function Format-P20SkippedLine {
+    # The one line a design verb prints for a file it could not read and went on without.
+    param([string]$Path, [string]$Reason)
+    return "Note: $Path could not be read ($Reason); it was skipped."
+}
+
+function Write-P20SkippedNotes {
+    # Each skipped file's line, once -- what a design verb says before it carries on.
+    param([object[]]$Skipped = @())
+    foreach ($s in @($Skipped)) {
+        if ($null -eq $s) { continue }
+        Write-Host (Format-P20SkippedLine -Path $s.Path -Reason $s.Reason) -ForegroundColor Yellow
+    }
+}
+
+function Select-P20SkippedFile {
+    <#
+      The skipped file a person aimed at, or $null: one whose name or stem is
+      what they typed, or the stem of a file of the design they picked (a
+      design whose note could not be read must not move with its spec alone).
+    #>
+    param([object[]]$Skipped = @(), [string]$Name = '', [object]$Design = $null)
+    $stems = @()
+    $wanted = "$Name".Trim()
+    if ($wanted) { $stems += (Get-P20DesignStem -FileName $wanted).ToLowerInvariant() }
+    if ($null -ne $Design) {
+        foreach ($f in @($Design.Note, $Design.Spec)) {
+            if ($null -ne $f) { $stems += (Get-P20DesignStem -FileName ([string]$f.Name)).ToLowerInvariant() }
+        }
+    }
+    foreach ($s in @($Skipped)) {
+        if ($null -eq $s) { continue }
+        $leaf = (Split-Path -Leaf ([string]$s.Path))
+        if ($wanted -and ($leaf -ieq $wanted)) { return $s }
+        if ($stems -contains (Get-P20DesignStem -FileName $leaf).ToLowerInvariant()) { return $s }
+    }
+    return $null
+}
+
 function Read-P20DesignTree {
     <#
       One tree -- a design/ and a spec/ side by side, each with its archive/ --
       read into designs grouped by id, the files that are NOT shown (no id, or
-      an id two notes or two specs share), and which of the two folders exist.
+      an id two notes or two specs share), the files that could not be read at
+      all, and which of the two folders exist.
 
       Returns Structure (@{ design; spec }), Designs (one object per id, in
-      road order then by title) and NotShown (@{ Path; Reason }). A file's
-      Path is relative to -Base, forward slashes, when -Base is given.
+      road order then by title), NotShown (@{ Path; Reason }) and Skipped
+      (@{ Path; Reason }: a file the disk would not hand over, with the
+      operating system's short reason -- the agent's skipped: [{path, reason}]).
+      A skipped file is left out of everything else; the rest are read. A
+      file's Path is relative to -Base, forward slashes, when -Base is given.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Base', Justification = 'Read inside the $rel scriptblock, which the rule does not follow.')]
     param(
@@ -343,6 +422,7 @@ function Read-P20DesignTree {
     }
 
     $files = @()
+    $skipped = @()
     foreach ($spot in @(
             @{ Dir = $DesignDir; Kind = 'note'; Where = 'live' },
             @{ Dir = (Join-Path $DesignDir $archiveName); Kind = 'note'; Where = 'archive' },
@@ -351,7 +431,12 @@ function Read-P20DesignTree {
         if (-not (Test-Path -LiteralPath $spot.Dir -PathType Container)) { continue }
         foreach ($f in @(Get-ChildItem -LiteralPath $spot.Dir -Filter '*.md' -File | Sort-Object Name)) {
             if ($f.Name -ieq 'README.md') { continue }
-            $text = [System.IO.File]::ReadAllText($f.FullName)
+            $read = Read-P20DesignFile -Path $f.FullName
+            if ($read.Reason) {
+                $skipped += [PSCustomObject]@{ Path = (& $rel $f.FullName); Reason = $read.Reason }
+                continue
+            }
+            $text = $read.Text
             $files += [PSCustomObject]@{
                 Path  = (& $rel $f.FullName)
                 Full  = $f.FullName
@@ -450,6 +535,7 @@ function Read-P20DesignTree {
         }
         Designs  = $designs
         NotShown = @($notShown)
+        Skipped  = @($skipped)
     }
 }
 

@@ -21,7 +21,10 @@
       - the SURFACES ROW, "Design lifecycle" in Get-P20OptionalSurfaces: `not
         configured` with no design/ or with nothing but a README in it, `on`
         when every file is stamped, `off` with the count when one is not --
-        and its question.
+        and its question;
+      - a file that CANNOT BE READ: skipped and named by the tree read, counted
+        by the row, named in one line by StampDesign and MoveDesign typed in a
+        fresh shell, and refused when MoveDesign is aimed at it.
 
     Run:  pwsh -File Tests/Test-Design.ps1
     Or:   {cliPrefix}TestToolkit -Design
@@ -321,6 +324,97 @@ catch {
 }
 finally {
     Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# -- A design file that cannot be read -------------------------------------------
+# One file in the hub's design/ the disk will not hand over: the tree read skips
+# it and names it with the operating system's reason, the Design lifecycle row
+# counts it, a design verb typed in a fresh shell names it in one line and
+# finishes, and a verb aimed at it refuses. The agent's side is
+# Tests/test_studio.py's TheUnreadableNote. Removing the read permission does
+# not stop a read on Windows (and so on Windows PowerShell 5.1) or for root, so
+# there the cases are skipped by name.
+Write-Host ""
+Write-Host "-- An unreadable design file: skipped and named ---------" -ForegroundColor Cyan
+$uBase = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-design-u-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$uLocked = ''
+$uLock = {
+    param([string]$Path, [bool]$Lock)
+    if ($Lock) { $mode = [System.IO.UnixFileMode]::None }
+    else { $mode = [System.IO.UnixFileMode]'UserRead, UserWrite, GroupRead, OtherRead' }
+    [System.IO.File]::SetUnixFileMode($Path, $mode)
+}
+try {
+    $uWhy = ''
+    if ($PSVersionTable.PSEdition -eq 'Desktop' -or $env:OS -eq 'Windows_NT') { $uWhy = 'Windows: removing the read permission does not stop a read' }
+    elseif (-not ([System.IO.File].GetMethod('SetUnixFileMode', [type[]]@([string], [System.IO.UnixFileMode])))) { $uWhy = 'this PowerShell cannot set a file''s Unix mode' }
+    $uHub = Join-Path $uBase 'hub'
+    $idGood = 'bbbbbbbb-0000-4000-8000-000000000001'
+    $idLocked = 'bbbbbbbb-0000-4000-8000-000000000002'
+    Write-Lf (Join-Path $uHub 'demo/current/.keep') ''
+    Write-Lf (Join-Path $uHub 'hub.json') '{ "orgs": [ { "slug": "demo", "name": "Demo", "status": "local", "promptsFolder": "demo" } ] }'
+    Write-Lf (Join-Path $uHub 'design/good.md') "---`n${idKey}: $idGood`n---`n`n# A good note`n`n**Created:** 2026-11-01`n"
+    $uLocked = Join-Path $uHub 'design/locked.md'
+    Write-Lf $uLocked "---`n${idKey}: $idLocked`n---`n`n# Locked`n"
+    if (-not $uWhy) {
+        & $uLock $uLocked $true
+        $stillReads = $true
+        try { $null = [System.IO.File]::ReadAllText($uLocked); $stillReads = $true } catch { $stillReads = $false }
+        if ($stillReads) { $uWhy = 'removing the read permission does not stop this process reading (running as root)' }
+    }
+    if ($uWhy) {
+        Write-Host "  SKIP  the unreadable-file cases: $uWhy" -ForegroundColor Yellow
+    }
+    else {
+        $uRead = Read-P20DesignTree -DesignDir (Join-Path $uHub 'design') -SpecDir (Join-Path $uHub 'spec') -Base $uHub
+        Assert-Equal 'the tree read finishes and keeps the good note' 'A good note' (@($uRead.Designs | ForEach-Object { $_.Title }) -join ',')
+        Assert-Equal 'it names one skipped file' 1 @($uRead.Skipped).Count
+        Assert-Equal 'by its path relative to the hub' 'design/locked.md' ([string]@($uRead.Skipped)[0].Path)
+        $uReason = [string]@($uRead.Skipped)[0].Reason
+        Assert-True 'with the operating system''s reason' ([bool]$uReason) "reason: '$uReason'"
+        Assert-True 'and no path in the reason' (-not $uReason.Contains('/') -and -not $uReason.Contains('\')) "reason: '$uReason'"
+        Assert-True 'the skipped file is not among the files not shown' (-not (@($uRead.NotShown) | Where-Object { $_.Path -eq 'design/locked.md' }))
+        Assert-Equal 'the line a verb prints for it' "Note: design/locked.md could not be read ($uReason); it was skipped." (Format-P20SkippedLine -Path 'design/locked.md' -Reason $uReason)
+
+        . (Join-Path $pkgRoot 'Scripts/Get-OptionalSurfaces.ps1')
+        $uPlain = Join-Path $uBase 'plain'
+        New-Item -ItemType Directory -Path $uPlain -Force | Out-Null
+        Push-Location $uPlain
+        try { $uRow = Get-P20OptionalSurfaces -Prefix 'tk' -PackageRoot $pkgRoot -Config @{ PromptsRoot = $uHub } | Where-Object { $_.key -eq 'design' } }
+        finally { Pop-Location }
+        Assert-True 'the Design lifecycle row counts the file it could not read' ([string]$uRow.note -like '*the hub: 1 designs, 1 could not be read*') "note: '$($uRow.note)'"
+
+        # The verbs, typed in a fresh shell over this package and the scratch hub.
+        $uLog = Join-Path $uBase 'log'
+        New-Item -ItemType Directory -Path $uLog -Force | Out-Null
+        $uPrefix = (Get-Content (Join-Path $pkgRoot 'config.default.json') -Raw -Encoding UTF8 | ConvertFrom-Json).commandPrefix
+        $uVerb = {
+            param([string]$Commands)
+            $q = { param([string]$s) $s -replace "'", "''" }
+            $pre = "`$env:PSModulePath = '$(& $q $pkgRoot)'; `$env:PROMPTS_ROOT = '$(& $q $uHub)'; `$env:P20_USAGE_LOG_DIR = '$(& $q $uLog)'; " +
+                "Set-Location '$(& $q $uPlain)'; Import-Module '$(& $q $pkgRoot)/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null; "
+            return ((Invoke-P20TestHost -NonInteractive -Command ($pre + $Commands + "; 'EXIT=' + `$LASTEXITCODE") | ForEach-Object { "$_" }) -join "`n")
+        }
+        $uNote = "Note: design/locked.md could not be read ($uReason); it was skipped."
+        $out = & $uVerb "${uPrefix}StampDesign -Hub -WhatIf"
+        Assert-True 'StampDesign names the file in one line and finishes' (($out -match 'EXIT=0') -and $out.Contains($uNote) -and ($out -match 'could not be read\.')) $out
+        $out = & $uVerb "${uPrefix}MoveDesign good -To Spec -Hub -WhatIf"
+        Assert-True 'MoveDesign names the file in one line and moves the good note' (($out -match 'EXIT=0') -and $out.Contains($uNote) -and $out.Contains('Would scaffold spec/good.spec.md')) $out
+        $out = & $uVerb "${uPrefix}MoveDesign locked -To Spec -Hub -WhatIf"
+        Assert-True 'MoveDesign aimed at the file refuses with the reason' (($out -match 'EXIT=2') -and $out.Contains("design/locked.md could not be read ($uReason), so it cannot be moved.") -and (([regex]::Matches($out, 'Error:')).Count -eq 1)) $out
+        $out = & $uVerb "${uPrefix}Env"
+        Assert-True 'Env finishes and its Design lifecycle row counts the file' (($out -match 'EXIT=0') -and ($out -match '1 could not be read')) $out
+    }
+}
+catch {
+    Assert-True 'the unreadable-file cases ran to the end without a terminating error' $false $_.Exception.Message
+}
+finally {
+    # The permission back first: a file without it cannot always be removed.
+    if ($uLocked -and (Test-Path -LiteralPath $uLocked) -and -not ($PSVersionTable.PSEdition -eq 'Desktop' -or $env:OS -eq 'Windows_NT')) {
+        try { & $uLock $uLocked $false } catch { $null = $_ }
+    }
+    Remove-Item -LiteralPath $uBase -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 # -- The design a CARD names (toolkit card C3) -------------------------------------

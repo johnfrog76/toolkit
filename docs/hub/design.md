@@ -212,6 +212,19 @@ the repository you stand in has `design/` and every file in the four folders is 
 count of unstamped files when some are not, `not configured` when there is no `design/` to read -- and the
 hub's own count in the note. Its question is `How do I keep a design with its product?`.
 
+**A file the terminal cannot read is skipped and named, as the web skips it.** A file the disk would not
+hand over (a permission, a lock) is left out by the CLI's one reader of the tree, `Read-P20DesignTree`,
+which reads the others and returns the skipped ones as `Skipped: @{ Path; Reason }` -- the path relative
+to the tree, the reason the operating system's own words with no path in them (`Permission denied`), the
+shape of the agent's `skipped: [{ path, reason }]`. A file in another encoding is not skipped: it is read
+with U+FFFD for a byte that is not UTF-8. The `Design lifecycle` row counts them in its note (`1 file
+could not be read`, and for the hub `1 could not be read`). `StampDesign`, `MoveDesign` and
+`NewPrompt -Design` print one line for each and carry on with the others --
+`Note: design/x.md could not be read (Permission denied); it was skipped.` -- and refuse, exit 2, when the
+file they were asked to act on is the unreadable one: `MoveDesign` when the name, or the other file of the
+design named, is it, `NewPrompt -Design` when nothing else answers the name, `NewItem -FromDesign` for its
+note.
+
 **Identity is the `id:` line, and `StampDesign` is how a file gets one.** `NewDesign` writes it at birth.
 A note written before that, or by hand, has none; `{cliPrefix}StampDesign` adds one to every markdown
 file in the four folders that lacks it (`-Hub` for the hub's), creating a frontmatter block where there
