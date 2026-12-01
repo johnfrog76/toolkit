@@ -6,6 +6,13 @@
 #
 # PowerShell 5.1 clean: no ternary, no null-coalescing, ASCII hyphens only.
 
+# The lookup is Find-P20NativeTool's (Invoke-TrackerRead.ps1), so a machine with
+# no claude does not search every module path to say so. -ApplicationOnly: a
+# claude alias or wrapper function in a profile does not hide the binary.
+if (-not (Test-Path Function:\Find-P20NativeTool)) {
+    . (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
+}
+
 function Test-P20StartWorkLaunch {
-    return [bool](Get-Command claude -CommandType Application -ErrorAction SilentlyContinue)
+    return [bool](Find-P20NativeTool claude -ApplicationOnly)
 }

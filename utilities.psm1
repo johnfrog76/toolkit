@@ -713,7 +713,7 @@ function global:Get-P20SurfaceInventory {
     param()
     $s = Get-P20ModuleState
     $root = $s.PackageRoot
-    if (-not (Get-Command Get-P20OptionalSurfaces -ErrorAction SilentlyContinue)) { . (Join-Path $root 'Scripts/Get-OptionalSurfaces.ps1') }
+    if (-not (Test-Path Function:\Get-P20OptionalSurfaces)) { . (Join-Path $root 'Scripts/Get-OptionalSurfaces.ps1') }
     $surfaces = @(Get-P20OptionalSurfaces -Config $s.Config -Features (Get-P20Features) -NavAliases (Get-P20NavAliases) `
         -Prefix $s.CommandPrefix -PackageRoot $root)
     $entries = @(Get-P20SettingsWorkflows -PackageRoot $root)
