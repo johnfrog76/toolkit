@@ -41,25 +41,25 @@
 # PowerShell 5.1 clean: no ternary, no null-coalescing, ASCII hyphens only.
 #
 
-if (-not (Get-Command Get-P20HubManifestKeys -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20HubManifestKeys)) {
     . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
 }
 # The prefix, and the one rule for a bare nav alias key. Dot-sourced for the
 # same reason everything else here is: this file runs in a bare pwsh, with no
 # module, whenever a suite or the bridge exercises the verb.
-if (-not (Get-Command ConvertTo-P20BareAliasKey -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\ConvertTo-P20BareAliasKey)) {
     . (Join-Path $PSScriptRoot 'Resolve-CliPrefix.ps1')
 }
 # burn.weekStarts' shape: the one reader, shared with Burn (type 'weekstart').
-if (-not (Get-Command ConvertFrom-P20WeekStart -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\ConvertFrom-P20WeekStart)) {
     . (Join-Path $PSScriptRoot 'ConvertFrom-WeekStart.ps1')
 }
 # burn.cacheHours' range: the one reader, shared with Burn.
-if (-not (Get-Command Get-P20BurnCacheHours -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20BurnCacheHours)) {
     . (Join-Path $PSScriptRoot 'Read-BurnReadings.ps1')
 }
 # A Teams recipient's type words and the webhook variable's prefix: the contract's.
-if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20Consts)) {
     . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
 }
 

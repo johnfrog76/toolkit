@@ -21,14 +21,14 @@
 # scripts refuse from their own parameter checks. PowerShell 5.1 clean; reads
 # no module state.
 
-if (-not (Get-Command Get-CliPrefix -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-CliPrefix)) {
     function Get-CliPrefix {
         if ($global:P20Config -and $global:P20Config.CommandPrefix) { return $global:P20Config.CommandPrefix }
         return ''
     }
 }
 
-if (-not (Get-Command Write-CliError -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Write-CliError)) {
     function Write-CliError {
         param(
             [Parameter(Mandatory)][string]$Message,

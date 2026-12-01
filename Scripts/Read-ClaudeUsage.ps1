@@ -30,10 +30,10 @@
 # PowerShell 5.1 clean: no ternary, no null-coalescing, ASCII only.
 #
 
-if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20Consts)) {
     . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
 }
-if (-not (Get-Command ConvertFrom-P20WeekStart -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\ConvertFrom-P20WeekStart)) {
     . (Join-Path $PSScriptRoot 'ConvertFrom-WeekStart.ps1')
 }
 

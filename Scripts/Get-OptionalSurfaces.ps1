@@ -31,41 +31,41 @@
 #
 
 # The one test for "was a hub configured" (Resolve-HubConfig.ps1), shared with Start and Env.
-if (-not (Get-Command Get-P20ConfiguredHub -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20ConfiguredHub)) {
     . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
 }
-if (-not (Get-Command Get-P20EngineerFeatureKeys -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20EngineerFeatureKeys)) {
     . (Join-Path $PSScriptRoot 'Get-ConfigSchema.ps1')
 }
-if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20Consts)) {
     . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
 }
 # How do you want to work in this Space? -- the answer that gates Team Agile.
-if (-not (Get-Command Resolve-P20HowIWork -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Resolve-P20HowIWork)) {
     . (Join-Path $PSScriptRoot 'Resolve-HowIWork.ps1')
 }
 # The question each row answers, in the person's words (Config/settings-workflows.json).
-if (-not (Get-Command Get-P20SettingsWorkflows -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20SettingsWorkflows)) {
     . (Join-Path $PSScriptRoot 'Get-SettingsWorkflows.ps1')
 }
 # Where Claude Code keeps its session files -- the Claude Code usage row's question.
-if (-not (Get-Command Get-P20ClaudeProjectsRoot -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20ClaudeProjectsRoot)) {
     . (Join-Path $PSScriptRoot 'Read-ClaudeUsage.ps1')
 }
 # The Teams recipients registry -- the Teams delivery row names who is declared.
-if (-not (Get-Command Read-P20CommunicationConfig -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Read-P20CommunicationConfig)) {
     . (Join-Path $PSScriptRoot 'Read-CommunicationConfig.ps1')
 }
 # The org chart's reader -- the Org chart row's state (docs/hub/org.md).
-if (-not (Get-Command Read-P20OrgChart -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Read-P20OrgChart)) {
     . (Join-Path $PSScriptRoot 'Read-OrgChart.ps1')
 }
 # The one way this file calls git with stderr read as text (Invoke-TrackerRead.ps1).
-if (-not (Get-Command Invoke-P20TrackerRead -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Invoke-P20TrackerRead)) {
     . (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
 }
 # The standup room's size, read the one way (Resolve-TeamSize.ps1) -- the team size row.
-if (-not (Get-Command Get-P20SpaceTeamSize -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20SpaceTeamSize)) {
     . (Join-Path $PSScriptRoot 'Resolve-TeamSize.ps1')
 }
 
