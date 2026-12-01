@@ -750,9 +750,12 @@ What a release does, in one small pull request on main: fold the entries in, wit
 in `## [Unreleased]`, after any written there by hand, and its file is deleted; then rename
 `## [Unreleased]` to `## [x.y.z] - YYYY-MM-DD` and open a fresh empty `## [Unreleased]` above it; set the same version in the three places that state
 it, `Prompt20Toolkit/Prompt20Toolkit.psd1` (`ModuleVersion`), `consts.json` (`version`) and
-`web/package.json` (`version`); write the counts from a full `tkTest` run on that tree,
+`web/package.json` (`version`); write the counts with
 `pwsh -NoProfile -File Scripts/Write-TestCounts.ps1 -Path <the run's saved output>` (`-WhatIf` first), the
-only change `docs/TEST-COUNTS.md` gets; merge; then push the tag, `git tag vx.y.z && git push origin vx.y.z`.
+only change `docs/TEST-COUNTS.md` gets -- from a full `tkTest` run made on `main` at the commit the release
+is cut from, BEFORE anything is folded or the version set, because on the bumped tree DocCounts fails until
+the page names the version and the writer refuses a run with a failed suite; then a second full run on the
+finished head proves it (`docs/TESTING.md`, "The counts"); merge; then push the tag, `git tag vx.y.z && git push origin vx.y.z`.
 `.github/workflows/release.yml` makes the GitHub Release from the changelog section with that
 version and refuses a tag that has none, or one cut while `changelog.d/` still holds an entry, so a
 release never ships with empty or missing notes. Only the owner
