@@ -861,12 +861,16 @@ try {
     Assert-Equal '  and back again: the office is a team lead''s once more' 'team-lead.prompt.md' (Get-OrgPosition (Get-OrgTree (Read-Org) 'mine') 'team-lead').prompt $roleBack.All
 
     # An empty value takes the key away; -Merges MOVES the merge: set here, taken off the seat that had it.
+    $hqBefore = (Get-OrgTree (Read-Org) 'hq') | ConvertTo-Json -Depth 20 -Compress
     $cleared = Invoke-OrgChart "tkStaff -Seat team-lead.demo -Session '' -Space '' -Merges 3>`$null"
     $demo = @(@(Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'team-lead') | Where-Object { $_.id -eq 'demo' })[0]
     Assert-True 'an empty -Space takes the key away, and -Merges sets merges: true' (
         $cleared.Exit -eq '0' -and -not $demo.PSObject.Properties['space'] -and $demo.merges -eq $true) $cleared.All
     Assert-True '  and the merge moved: the VP of product''s seat no longer has the key, and the line names it' (
         -not (Get-OrgSeat (Get-OrgTree (Read-Org) 'mine') 'vp-product')[0].PSObject.Properties['merges'] -and $cleared.All.Contains('(the merge moved from vp-product.vp-product)') -and -not $cleared.All.Contains('Warning:')) $cleared.All
+    $hqAfter = Get-OrgTree (Read-Org) 'hq'
+    Assert-True '  a move on one tree leaves the other alone: hq keeps its merging seat, the tree as it was' (
+        (Get-OrgSeat $hqAfter 'vp-product')[0].merges -eq $true -and ($hqAfter | ConvertTo-Json -Depth 20 -Compress) -ceq $hqBefore) $cleared.All
 
     # A draft is staffed by -Tree; the tree in use stays.
     $draft = Invoke-OrgChart "tkStaff -Seat pm.pm -Tree hq -Model fable 3>`$null"
@@ -920,6 +924,8 @@ try {
         '-Seat with -Preset'               = @('tkStaff -Seat pm.pm -Preset S', '-Seat does not go with -Preset: it edits one seat of a tree that is already saved.')
         '-Seat with -Activate'             = @('tkStaff -Seat pm.pm -Activate', '-Seat does not go with -Activate: it edits one seat of a tree that is already saved.')
         '-Model without -Seat'             = @('tkStaff -Activate hq -Model opus', '-Model goes with -Seat: it changes the seat -Seat names.')
+        '-Merges:$false without -Seat'     = @('tkStaff -Activate hq -Merges:$false', '-Merges goes with -Seat: it changes the seat -Seat names.')
+        '-Merges:$false on the owner''s seat' = @('tkStaff -Seat owner.owner -Merges:$false', "The owner's seat takes -Person and -Portrait only: -Merges does not go on it.")
         '-Owner with -Seat'                = @('tkStaff -Seat pm.pm -Owner Sam', '-Owner goes with -Preset: it fills the tree -Preset adds.')
     }
     foreach ($name in $seatRefusals.Keys) {
@@ -1207,6 +1213,21 @@ try {
     $mineNow = Get-OrgTree (Read-Org) 'mine'
     Assert-True '  and given back: the flag moves home, off the seat that covered' (
         $back.Exit -eq '0' -and $back.All.Contains('(the merge moved from lead.beta)') -and (Get-OrgSeat $mineNow 'vp-product')[0].merges -eq $true -and -not @(@(Get-OrgSeat $mineNow 'lead') | Where-Object { $_.id -eq 'beta' })[0].PSObject.Properties['merges']) $back.All
+
+    # -Activate of a tree with no merging seat: the warning right after the change line, -WhatIf's too.
+    [System.IO.File]::WriteAllText($orgPath, '{"activeTree":"a","trees":[{"id":"a","positions":[{"id":"root","seats":[{"id":"root","person":"Sam"}]},{"id":"vp","reportsTo":"root","seats":[{"id":"vp","model":"opus","merges":true}]}]},{"id":"b","positions":[{"id":"root","seats":[{"id":"root","person":"Sam"}]},{"id":"vp","reportsTo":"root","seats":[{"id":"vp","model":"opus"}]}]}]}', $utf8)
+    $bWarning = "Warning: No seat in the tree 'b' holds the merge, and an org has exactly one: Staff -Seat <position>.<seat> -Merges gives it to one."
+    $before = Get-OrgBytes
+    $actDry = Invoke-OrgChart "tkStaff -Activate b -WhatIf 3>`$null"
+    $actDryLines = @($actDry.All -split "`r?`n")
+    $actDryAt = [array]::IndexOf($actDryLines, "What if: Staff would write $orgPath. 'b' is now the tree in use.")
+    Assert-True '-Activate -WhatIf of a tree with no merging seat: the change, then the warning, nothing written' (
+        $actDry.Exit -eq '0' -and $actDryAt -ge 0 -and $actDryLines[$actDryAt + 1] -ceq $bWarning -and (Test-SameBytes $before (Get-OrgBytes))) $actDry.All
+    $act = Invoke-OrgChart "tkStaff -Activate b 3>`$null"
+    $actLines = @($act.All -split "`r?`n")
+    $actAt = [array]::IndexOf($actLines, "'b' is now the tree in use.")
+    Assert-True '-Activate of a tree with no merging seat: exit 0, the change line, then the warning' (
+        $act.Exit -eq '0' -and $actAt -ge 0 -and $actLines[$actAt + 1] -ceq $bWarning -and (Read-Org).activeTree -ceq 'b') $act.All
 
     # Dotted ids: the change line names the position and the seat as resolved, each quoted
     # where either id holds a dot, plain <position>.<seat> where neither does.

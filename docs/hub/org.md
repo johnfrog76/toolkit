@@ -236,7 +236,9 @@ The tools hold the count at one:
   -- `pm.pm: PM · vacant -> PM · vacant · merges (the merge moved from vp-product.vp-product)`. It is not refused:
   one call brings a tree from none or two merging seats to exactly one, where a refusal would take two calls and
   pass through none.
-- **`Staff -Seat <seat> -Merges:$false` takes the flag off** that seat alone, with the usual change line.
+- **`Staff -Seat <seat> -Merges:$false` takes the flag off** that seat alone, with the usual change line. The
+  owner's seat takes neither: `-Merges` and `-Merges:$false` on it are refused, so a `merges` written on it by hand
+  is taken off by moving the merge to another seat, `Staff -Seat <other> -Merges`.
 - **A tree with none or several warns.** `OrgChart`'s text ends with one more line, after the count:
   `Warning: No seat in the tree 'mine' holds the merge, and an org has exactly one: Staff -Seat <position>.<seat> -Merges gives it to one.`,
   or, for several, `Warning: 2 seats in the tree 'mine' hold the merge (vp-product.vp-product and pm.pm), and an org
