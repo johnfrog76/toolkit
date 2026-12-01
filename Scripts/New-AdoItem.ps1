@@ -154,7 +154,13 @@ if ($PSBoundParameters.ContainsKey('FromDesign')) {
         Write-CliError -Message "No note $designFolderName/$FromDesign in the hub." -Hint "Write one with $(Get-CliPrefix)NewDesign -Title <text>."
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
-    $noteText = ([System.IO.File]::ReadAllText($designPath)) -replace "`r`n", "`n"
+    $noteRead = Read-P20DesignFile -Path $designPath
+    if ($noteRead.Reason) {
+        Write-CliError -Message "$designFolderName/$FromDesign could not be read ($($noteRead.Reason)), so it cannot be promoted." `
+            -Hint 'Give the file its read permission back, then promote it.'
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
+    $noteText = ([string]$noteRead.Text) -replace "`r`n", "`n"
     if ($noteText -match $studio.threadRegex) {
         Write-CliError -Message "$designFolderName/$FromDesign already has its thread: $($Matches[1])" -Hint 'Comment there; a note is promoted once.'
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"

@@ -329,6 +329,7 @@ if (-not [string]::IsNullOrWhiteSpace($Design)) {
     $hubSpecDir = Get-P20HubFolder -Name 'spec' -PromptsRoot $hubBase -PackageRoot $pkgForDesign
     $candidates = @()
     $repoIds = @{}
+    $designSkipped = @()
     # The repository you stand in -- only when it is this Space's.
     $spaceRepos = @(Get-P20TrackerRepos -OrgUrl $cfg.Org -Projects $cfg.Projects | ForEach-Object { "$_".ToLowerInvariant() })
     if ($spaceRepos.Count -gt 0) {
@@ -353,6 +354,7 @@ if (-not [string]::IsNullOrWhiteSpace($Design)) {
             catch { $originName = '' }
             if ($originName -and ($spaceRepos -contains $originName.ToLowerInvariant())) {
                 $repoTree = Read-P20DesignTree -DesignDir (Join-Path $top 'design') -SpecDir (Join-Path $top 'spec') -Base $top
+                $designSkipped += @($repoTree.Skipped)
                 foreach ($d in @($repoTree.Designs)) {
                     $repoIds[$d.Id] = $true
                     $candidates += [PSCustomObject]@{ Design = $d; Where = 'repo'; Base = $top; Repo = $originName }
@@ -361,11 +363,23 @@ if (-not [string]::IsNullOrWhiteSpace($Design)) {
         }
     }
     $hubTree = Read-P20DesignTree -DesignDir $hubDesignDir -SpecDir $hubSpecDir -Base $hubBase
+    $designSkipped += @($hubTree.Skipped)
     foreach ($d in @($hubTree.Designs)) {
         if ($repoIds.ContainsKey($d.Id)) { continue }
         $candidates += [PSCustomObject]@{ Design = $d; Where = 'hub'; Base = $hubBase; Repo = '' }
     }
     $picked = @(Select-P20Design -Designs @($candidates | ForEach-Object { $_.Design }) -Name $Design)
+    # A design file the disk would not hand over was skipped by the reader: the
+    # one named is a stated refusal, any other is named in one line.
+    if ($picked.Count -eq 0) {
+        $aimed = Select-P20SkippedFile -Skipped $designSkipped -Name $Design
+        if ($null -ne $aimed) {
+            Write-CliError -Message "$($aimed.Path) could not be read ($($aimed.Reason)). No card was written." `
+                -Hint 'Give the file its read permission back, then name it again.'
+            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
+    }
+    Write-P20SkippedNotes -Skipped $designSkipped
     if ($picked.Count -eq 0) {
         $whereSaid = "the hub's design/ and spec/"
         if ($repoIds.Count -gt 0) { $whereSaid = "this repository's design/ and spec/, or the hub's" }

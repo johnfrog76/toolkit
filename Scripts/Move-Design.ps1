@@ -282,6 +282,29 @@ $stemOf = {
 }
 # The one rule for what a person meant (Read-DesignTree.ps1), shared with NewPrompt -Design.
 $found = @(Select-P20Design -Designs $designs -Name $wanted)
+# A file the disk would not hand over was skipped by the reader. Aimed at --
+# by name, or as the other half of the design named -- it cannot be moved, and
+# that is a stated refusal; any other is named in one line and the move goes on.
+$aimedDesign = $null
+if ($found.Count -eq 1) { $aimedDesign = $found[0] }
+$aimed = Select-P20SkippedFile -Skipped @($tree.Skipped) -Name $wanted -Design $aimedDesign
+if ($null -ne $aimed) {
+    Write-CliError -Message "$($aimed.Path) could not be read ($($aimed.Reason)), so it cannot be moved." `
+        -Hint 'Give the file its read permission back, then move it.'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
+# The halves are paired by id, and an unreadable file's id is unknown: a design
+# missing a half cannot be moved while the other half's folder holds one.
+$unpaired = @(Select-P20UnpairedSkipped -Skipped @($tree.Skipped) -Design $aimedDesign)
+if ($unpaired.Count -gt 0) {
+    $half = 'spec'
+    if ($null -eq $aimedDesign.Note) { $half = 'note' }
+    $names = (@($unpaired | ForEach-Object { "$($_.Path) ($($_.Reason))" })) -join ', '
+    Write-CliError -Message "'$($aimedDesign.Title)' ($($aimedDesign.Short)) has no $half that could be read, and $names could not be read, so whether it is this design's $half cannot be checked." `
+        -Hint 'Give the file its read permission back, then move it.'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
+Write-P20SkippedNotes -Skipped @($tree.Skipped)
 if ($found.Count -gt 1) {
     $list = ($found | ForEach-Object { "$($_.Short) $($_.Title)" }) -join '; '
     Write-CliError -Message "'$Name' names $($found.Count) designs in ${where}: $list." `
