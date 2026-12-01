@@ -99,7 +99,7 @@ the source tag is how the ledger tells whose a reminder is.
 
 ## The routes
 
-**Every hub route reads a file the same way.** The reminders and reference routes, and the reminders' card index, take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way").
+**Every hub route reads a file the same way.** The reminders and reference routes, and the reminders' card index, take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way"). `Reminders` follows the same rule in the terminal: a reminder, or its folder, that is such a link is named and not read, and `Reminders -Archive` refuses an `archive/` that is one ([the hub](../hub/README.md), "The hub's folders are read in place, by one rule in both halves").
 
 | Route | Gate | Reads | Writes |
 | --- | --- | --- | --- |

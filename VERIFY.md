@@ -1433,6 +1433,18 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   start the agent with `promptsRoot` naming a junction to the hub: everything lists and opens as before. The macOS host
   proved the rule and every route with symbolic links.
 
+- [ ] **The terminal's link rule on Windows PowerShell 5.1, with a junction.** On the Windows PC, in
+  `powershell.exe` (5.1), `tkTestToolkit -HubLinks` passes, or skips each symbolic-link case by name where the
+  account cannot make one. Then in a scratch hub, make a Space's `current` folder a junction to a folder outside the
+  hub (`mklink /J`) with a card in it: `tkStatus` lists no card and prints `<path> is a link that leads out of the
+  hub; not followed.`, the board shows none, and `tkArchive <id>` and `tkMove <id> -To InProgress` name the same link
+  and exit 2. Point the junction at a folder inside the hub: `tkStatus` lists its cards, as the board does. Make the
+  Space's `archive` a junction out of the hub: `tkArchive <id>` exits 2 naming it and the card stays in `current`.
+  With `mklink` (Developer Mode or an elevated prompt), an `org.json` at the hub root linked to a file outside the
+  hub: `tkOrgChart` exits 2 naming it, as the Org page shows no chart. Closes
+  [#640](https://github.com/johnfrog76/toolkit/issues/640); the macOS host proved the rule and the verbs with symbolic
+  links on PowerShell 7.
+
 ## Recording a run
 
 Date it, name the machine, and note anything that needed a workaround. A gate passed on a

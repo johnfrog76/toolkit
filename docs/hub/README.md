@@ -60,14 +60,23 @@ and not inside one, and why their feature flags cannot be set by an org.
 and both halves resolve each through one accessor (`hub_folder()` in the agent, `Get-P20HubFolder` in the
 CLI). `current` and `archive` are constants (`consts.json` `folders`).
 
-**The hub's folders are read in place.** A link in the hub, to a file or to a folder, is followed when it
-leads to somewhere inside the hub, and a hub reached through a link is read as it is; a link that leads out
-of the hub is not followed by any of the agent's routes -- every hub route reads a file the same way; the one
-file read otherwise is `hub.json`, which is configuration. So a folder in the hub that is a link to a folder
-elsewhere on the machine -- one Space's cards kept on another drive -- is not served by any route: keep the
-folder in the hub, or put the whole hub where the folder is. The terminal's verbs read the folders as the disk
-gives them, so `Status` and `OrgChart` still follow such a link where the board and the Org page do not
-([The terminal follows a link out of the hub that the web does not](../KNOWN-GAPS.md#the-terminal-follows-a-link-out-of-the-hub-that-the-web-does-not)).
+**The hub's folders are read in place, by one rule in both halves.** A link in the hub, to a file or to a
+folder, is followed when it leads to somewhere inside the hub, and a hub reached through a link is read as it
+is; a link that leads out of the hub is not followed. "Inside" is decided on real paths: every link along the
+way resolved, in the entry and in each folder above it, and compared with the hub root resolved the same way.
+The agent applies it in every hub route (`is_hub_file` and `hub_files`, `agent/core/config.py`); the one file
+read otherwise is `hub.json`, which is configuration. The terminal applies the same rule
+(`Scripts/Resolve-HubLink.ps1`) today in `Status`, `Backlog`, `Reminders` and `OrgChart`, and in every verb
+that finds a card by id or name -- `Archive`, `Move`, `ThreadHash` and the rest -- and a verb that meets such a
+link names it: `<path> is a link that leads out of the hub; not followed.` The terminal's other readers of hub
+files still follow such a link, and
+[Some terminal verbs still follow a link out of the hub](../KNOWN-GAPS.md#some-terminal-verbs-still-follow-a-link-out-of-the-hub)
+lists them. A verb that moves, stamps or relinks a
+card does not write through one either: `Archive` refuses an `archive/` that leads out of the hub, and
+`Archive -Relink` and `Sync` skip a card folder that does, each naming it. So a Space's card folder that is a link
+to a folder elsewhere on the machine -- one Space's cards kept on another drive -- is read by neither half: keep
+the folder in the hub, or put the whole hub where the folder is. `Tests/fixtures/hub-links/table.json` is the
+one table of cases both suites assert.
 
 **Three rules hold for every folder here:**
 

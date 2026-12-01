@@ -227,6 +227,11 @@ if ($Id) {
     }
 
     # -Archive
+    if ((Get-P20HubLinkState -Path $archiveDir -Root $promptsRoot -Folder) -eq 'outside') {
+        Write-CliError -Message (Format-P20OutOfHubLine -Path $archiveDir) `
+            -Hint "Make it a folder inside the hub, or a link to one."
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
     if (-not (Test-Path -LiteralPath $archiveDir)) { New-Item -ItemType Directory -Path $archiveDir -Force | Out-Null }
     $dest = Join-Path $archiveDir $file.Name
     if (Test-Path -LiteralPath $dest) {
@@ -244,7 +249,9 @@ if ($Id) {
 # -- The ledger ------------------------------------------------------------------
 $open = @()
 if (Test-Path -LiteralPath $currentDir) {
-    $open = @(Get-ChildItem -LiteralPath $currentDir -Filter '*.md' -File | ForEach-Object { Read-P20Reminder -File $_ })
+    # The hub's link rule (Scripts/Resolve-HubLink.ps1): a reminder, or its
+    # folder, that is a link leading out of the hub is named and not read.
+    $open = @((Get-P20HubFiles -Folder $currentDir -Root $promptsRoot -Filter '*.md').Files | ForEach-Object { Read-P20Reminder -File $_ })
 }
 $order = @($consts.reminders.buckets)
 foreach ($r in $open) { $r.Bucket = Get-P20ReminderBucket -Due $r.Due -Now $now }
@@ -272,7 +279,7 @@ foreach ($bucket in $order) {
 if ($All) {
     $done = @()
     if (Test-Path -LiteralPath $archiveDir) {
-        $done = @(Get-ChildItem -LiteralPath $archiveDir -Filter '*.md' -File | ForEach-Object { Read-P20Reminder -File $_ })
+        $done = @((Get-P20HubFiles -Folder $archiveDir -Root $promptsRoot -Filter '*.md').Files | ForEach-Object { Read-P20Reminder -File $_ })
     }
     Write-Host ("  ARCHIVED ({0})" -f $done.Count) -ForegroundColor DarkGray
     foreach ($r in ($done | Sort-Object @{ Expression = { $_.Closed }; Descending = $true })) {
