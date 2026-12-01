@@ -2205,8 +2205,8 @@ Assert-True "Clause 21: the sweep names the line" ($rawCase.Line -eq 2) "line $(
 # for a function and searches nothing. Read as an AST: an `if` whose condition
 # holds `-not (Get-Command ...)` and whose body defines a function or
 # dot-sources a file. A native-tool probe is not a guard: it asks
-# Find-P20NativeTool (Scripts/Invoke-TrackerRead.ps1) or names -CommandType,
-# and its body defines nothing.
+# Find-P20NativeTool (Scripts/Invoke-TrackerRead.ps1) or names -CommandType
+# Application, or its body defines nothing. Clause 24 reads guards, not probes.
 #
 # The allow-list is the guards that run only when a verb runs, never on the
 # import or the bridge's path, each by file and name. It only shrinks: it may
@@ -2226,8 +2226,10 @@ function Get-P20OldGuards {
                 $asks = @($not.Child.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Get-Command' }, $true))
                 if ($asks.Count -eq 0) { continue }
                 $ask = $asks[0]
-                $named = @($ask.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] } | ForEach-Object { $_.ParameterName.ToLowerInvariant() })
-                if ($named -contains 'commandtype') { continue }
+                # -CommandType Application is a native-tool probe; any other type still
+                # searches the module paths, so it is a guard like the bare form.
+                $askText = $ask.Extent.Text
+                if ($askText -match '(?i)-CommandType\s*:?\s*[''"]?Application[''"]?(?![\w,])') { continue }
                 $name = ''
                 for ($i = 1; $i -lt $ask.CommandElements.Count; $i++) {
                     $el = $ask.CommandElements[$i]
@@ -2373,7 +2375,9 @@ $guardOldCases = @(
     @{ Hit = $true;  Why = 'a guard that names -Name'; Body = "if (-not (Get-Command -Name Get-P20Consts -ErrorAction SilentlyContinue)) { . `$f }" }
     @{ Hit = $false; Why = 'the same guard asking the function drive'; Body = "if (-not (Test-Path Function:\Get-P20Consts)) { . (Join-Path `$PSScriptRoot 'Get-Consts.ps1') }" }
     @{ Hit = $false; Why = 'a native-tool probe through Find-P20NativeTool'; Body = "if (-not (Find-P20NativeTool gh)) { Write-CliError -Message 'no gh' -Hint 'install it'; exit 2 }" }
-    @{ Hit = $false; Why = 'a native-tool probe that names -CommandType'; Body = "if (-not (Get-Command npm -CommandType Application -ErrorAction SilentlyContinue)) { . `$f }" }
+    @{ Hit = $true;  Why = 'a guard that names -CommandType Function, which still searches'; Body = "if (-not (Get-Command Get-P20Consts -CommandType Function -ErrorAction SilentlyContinue)) { . `$f }" }
+    @{ Hit = $true;  Why = 'a guard that names -CommandType Application, Function'; Body = "if (-not (Get-Command Get-P20Consts -CommandType Application, Function -ErrorAction SilentlyContinue)) { . `$f }" }
+    @{ Hit = $false; Why = 'a native-tool probe that names -CommandType Application'; Body = "if (-not (Get-Command npm -CommandType Application -ErrorAction SilentlyContinue)) { . `$f }" }
     @{ Hit = $false; Why = 'a probe whose body defines nothing'; Body = "if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { Write-CliError -Message 'no gh' -Hint 'install it'; exit 2 }" }
     @{ Hit = $false; Why = 'a comment that names the old guard'; Body = "# if (-not (Get-Command X -ErrorAction SilentlyContinue)) { . `$f }" }
 )
@@ -2393,6 +2397,21 @@ try {
     $null = New-Item -ItemType Directory -Force -Path $nativeScratch
     $cmdTool = 'p20probe' + [guid]::NewGuid().ToString('N').Substring(0, 8)
     [System.IO.File]::WriteAllText((Join-Path $nativeScratch "$cmdTool.cmd"), "@echo off`r`necho ok`r`n")
+    # A stand-in claude application in a folder of its own, and an empty folder:
+    # the launch rule is read with each alone on the PATH.
+    $claudeDir = Join-Path $nativeScratch 'with-claude'
+    $emptyDir = Join-Path $nativeScratch 'empty'
+    $null = New-Item -ItemType Directory -Force -Path $claudeDir
+    $null = New-Item -ItemType Directory -Force -Path $emptyDir
+    if ($IsWindows -or ($PSVersionTable.PSEdition -eq 'Desktop')) {
+        [System.IO.File]::WriteAllText((Join-Path $claudeDir 'claude.cmd'), "@echo off`r`necho ok`r`n")
+    }
+    else {
+        $claudeStub = Join-Path $claudeDir 'claude'
+        [System.IO.File]::WriteAllText($claudeStub, "#!/bin/sh`necho ok`n")
+        & chmod +x $claudeStub
+    }
+    $launchRule = Join-Path (Join-Path $pkgRoot 'Scripts') 'Test-StartWorkLaunch.ps1'
     $q = { param($s) $s -replace "'", "''" }
     $nativeCmd = @"
 . '$(& $q $nativeReader)'
@@ -2420,6 +2439,16 @@ Write-Output ('WHATIF|' + `$whatIfNow)
 `$cmdKind = ''
 if (`$cmd) { `$cmdKind = [string]`$cmd.CommandType + ':' + [System.IO.Path]::GetExtension(`$cmd.Source) }
 Write-Output ('CMDTOOL|' + `$cmdKind)
+. '$(& $q $launchRule)'
+function global:claude { 'a profile wrapper' }
+`$env:PATH = '$(& $q $claudeDir)'
+Write-Output ('LAUNCH|function|' + (Test-P20StartWorkLaunch) + '|' + [string](Find-P20NativeTool claude).CommandType)
+`$env:PATH = '$(& $q $emptyDir)'
+Write-Output ('LAUNCH|function-alone|' + (Test-P20StartWorkLaunch))
+Remove-Item -LiteralPath 'Function:\claude' -Force
+Set-Alias -Name claude -Value Write-Output -Scope Global
+`$env:PATH = '$(& $q $claudeDir)'
+Write-Output ('LAUNCH|alias|' + (Test-P20StartWorkLaunch))
 "@
     $nativeOut = @(Invoke-P20TestHost -Command $nativeCmd -NonInteractive | ForEach-Object { "$_" })
     foreach ($state in @('unset', 'All', 'ModuleQualified')) {
@@ -2435,6 +2464,12 @@ Write-Output ('CMDTOOL|' + `$cmdKind)
     }
     Assert-True "Clause 24: Find-P20NativeTool under -WhatIf still removes the preference it set (a verb run with -WhatIf calls it)" (
         @($nativeOut | Where-Object { $_ -ceq 'WHATIF|unset' }).Count -eq 1) ("child said: " + ($nativeOut -join ' / '))
+    Assert-True "Clause 24: StartWork's launch rule finds claude on the PATH when a profile defines a claude function too" (
+        @($nativeOut | Where-Object { $_ -ceq 'LAUNCH|function|True|Function' }).Count -eq 1) ("child said: " + ($nativeOut -join ' / '))
+    Assert-True "Clause 24: and a claude function with no claude on the PATH is not a launch" (
+        @($nativeOut | Where-Object { $_ -ceq 'LAUNCH|function-alone|False' }).Count -eq 1) ("child said: " + ($nativeOut -join ' / '))
+    Assert-True "Clause 24: StartWork's launch rule finds claude on the PATH when a profile defines a claude alias too" (
+        @($nativeOut | Where-Object { $_ -ceq 'LAUNCH|alias|True' }).Count -eq 1) ("child said: " + ($nativeOut -join ' / '))
     if ($IsWindows -or ($PSVersionTable.PSEdition -eq 'Desktop')) {
         $cmdRow = @($nativeOut | Where-Object { $_ -like 'CMDTOOL|*' })
         Assert-True "Clause 24: Find-P20NativeTool finds a .cmd on the PATH as an application (az is one)" (

@@ -1060,19 +1060,29 @@ paid the whole walk on every miss, `web/node_modules` and any sibling repository
 does not: about 2 s becomes about 0.2 s. A miss itself costs what it did before. The import just no
 longer makes one.
 
-**The rule, for every guard and every probe.** A guard that defines a helper once is written
-`if (-not (Test-Path Function:\<Name>)) { . ... }`, wherever it is. The import path, every verb and
-the bridge's path for `POST /api/cmd/{name}` make no command-search miss for a name the package
-defines. The guards on the way to `Env`, `Menu -All`, `Config` and the bridge's `Get-P20SurfaceInventory`
-were the last ones that missed. A probe for a native tool (`git`, `gh`, `az`, `claude`) asks
-`Find-P20NativeTool` (`Scripts/Invoke-TrackerRead.ps1`), never `Get-Command <tool>`. A tool that is not
-installed is a miss too, and `-CommandType Application` does not stop the search on its own. Neither does
-`-ListImported`, `$ExecutionContext.InvokeCommand.GetCommand` or a function-local
-`$PSModuleAutoLoadingPreference`. Each was measured at about 145 ms a miss with the package root on
-`PSModulePath`. Only the global autoload preference stops it. The helper sets it to `None` for its one
-lookup and puts the caller's value back exactly, or removes the variable if there was none, which
-brings a miss to about 13 ms. An alias or a function of the tool's name answers first, as it does for
-a bare `Get-Command`, because that is how a suite stands in for `gh` or `az`.
+**What else the rule covers, and what it does not yet.** The import path, the paths of `Env`,
+`Menu -All` and `Config`, and the bridge's `Get-P20SurfaceInventory` (`GET /api/surfaces`) and config
+writes make no command-search miss for a name the package defines. Their define-once guards ask the
+function drive. The guards on those paths were the last ones there that missed: `Read-P20DesignTree`,
+`Resolve-P20TestPython`, `Test-P20StartWorkLaunch` and `Write-CardText`. Other verbs still have guards
+of the old kind, the ones on Clause 24's allow-list below. `Standup`'s guard for `Test-P20StartWorkLaunch`,
+for one, misses on every run. They stay until each is moved, and the list only shrinks.
+
+A probe for a native tool is a miss too when the tool is not installed. On those same paths the probes
+ask `Find-P20NativeTool` (`Scripts/Invoke-TrackerRead.ps1`): `Get-Environment.ps1`'s `git`,
+tracker-tool, `gh` and `az` probes, the inventory's `git` and `claude` probes, and
+`Invoke-P20TrackerRead`'s own resolve. Other verbs' probes still ask `Get-Command <tool>`. Some
+examples are `Status`'s `az`, `Standup`'s and `Triage`'s `gh`, `Setup`'s and `Test-GitRoot.ps1`'s
+`git`, and `Test-TrackerSignIn.ps1`'s. Clause 24 does not read probes, only define-once guards.
+`-CommandType Application` does not stop the search on its own. Neither does `-ListImported`,
+`$ExecutionContext.InvokeCommand.GetCommand` or a function-local `$PSModuleAutoLoadingPreference`. Each
+was measured at about 145 ms a miss with the package root on `PSModulePath`. Only the global autoload
+preference stops it. The helper sets it to `None` for its one lookup and puts the caller's value back
+exactly, or removes the variable if there was none, which brings a miss to about 13 ms. By default an
+alias or a function of the tool's name answers first, as it does for a bare `Get-Command`, because that
+is how a suite stands in for `gh` or `az`. `-ApplicationOnly` skips that step for a caller that asks
+about the binary on the `PATH` whatever a profile wraps it in. `Test-P20StartWorkLaunch` is one, so a
+`claude` alias or function does not hide the `claude` that the agent's `/env` finds.
 
 What it bought, measured on a Mac with the package root on `PSModulePath` and `web/node_modules`
 present. Each figure is the median of seven fresh `pwsh` runs, timing `Import-Module` and the verb
@@ -1088,9 +1098,12 @@ together; a bridge call is timed whole, `pwsh` start included:
 `Test-Portability`'s Clause 24 holds the rule. It reads `Scripts/`, `utilities.psm1` and `Config/*.ps1`
 as an AST, looking for an `if` whose condition holds `-not (Get-Command <Name> ...)` and whose body
 defines a function or dot-sources a file. Each one fails, named by file and line. A probe that asks
-`Find-P20NativeTool` or names `-CommandType`, and a probe whose body defines nothing, is not a guard.
+`Find-P20NativeTool` or names `-CommandType Application`, and a probe whose body defines nothing, is not
+a guard. `-CommandType Function` still searches, so a guard that names it is one.
 The guards that run only when their own verb runs are on an allow-list by file and name. The list only
 shrinks: it may not grow past its first size, and an entry whose guard is gone fails as stale. The same
 clause runs `Find-P20NativeTool` in a fresh child with the preference unset, at `All` and at
 `ModuleQualified`, for a tool that is there and one that is not, and asserts the preference is exactly
-as it was. On Windows it also finds a `.cmd` on the `PATH` as an application, the shape `az` has.
+as it was. It also checks that StartWork's launch rule still finds a `claude` on the `PATH` when a `claude`
+function or alias is defined as well. On Windows it finds a `.cmd` on the `PATH` as an application, the
+shape `az` has.

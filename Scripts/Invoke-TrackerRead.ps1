@@ -58,9 +58,15 @@ if (-not (Test-Path Function:\ConvertTo-P20NativeArgument)) {
 # an import-path guard asks the function drive". An alias or a function of the
 # name answers first, as it would for a bare Get-Command: that is how a suite
 # stands in for gh or az, and asking the two drives searches nothing.
+# -ApplicationOnly skips that step and asks only for the application. A caller
+# needs it when the answer is about the binary on the PATH, whatever a profile
+# wraps it in: StartWork's launch, which the agent reads from the PATH alone.
 function Find-P20NativeTool {
-    param([Parameter(Mandatory = $true, Position = 0)][string]$Name)
-    if ((Test-Path -LiteralPath "Alias:\$Name") -or (Test-Path -LiteralPath "Function:\$Name")) {
+    param(
+        [Parameter(Mandatory = $true, Position = 0)][string]$Name,
+        [switch]$ApplicationOnly
+    )
+    if ((-not $ApplicationOnly) -and ((Test-Path -LiteralPath "Alias:\$Name") -or (Test-Path -LiteralPath "Function:\$Name"))) {
         return (Get-Command -Name $Name -CommandType Alias, Function -ErrorAction SilentlyContinue | Select-Object -First 1)
     }
     $had = Test-Path -LiteralPath 'Variable:\global:PSModuleAutoLoadingPreference'

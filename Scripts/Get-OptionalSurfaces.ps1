@@ -60,8 +60,10 @@ if (-not (Test-Path Function:\Read-P20CommunicationConfig)) {
 if (-not (Test-Path Function:\Read-P20OrgChart)) {
     . (Join-Path $PSScriptRoot 'Read-OrgChart.ps1')
 }
-# The one way this file calls git with stderr read as text (Invoke-TrackerRead.ps1).
-if (-not (Test-Path Function:\Invoke-P20TrackerRead)) {
+# The one way this file calls git with stderr read as text, and asks whether git
+# is installed (Invoke-TrackerRead.ps1). Both names, so a stand-in for the reader
+# cannot leave the probe undefined.
+if (-not (Test-Path Function:\Invoke-P20TrackerRead) -or -not (Test-Path Function:\Find-P20NativeTool)) {
     . (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
 }
 # The standup room's size, read the one way (Resolve-TeamSize.ps1) -- the team size row.
