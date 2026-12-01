@@ -28,6 +28,7 @@ from .config import (
     how_i_work,
     hub_configured,
     hub_detail,
+    hub_files,
     hub_manifest_detail,
     hub_root,
     in_play_limit,
@@ -174,9 +175,7 @@ async def _probe(cfg: dict, refresh: int) -> _Probe:
     active_count = 0
     current_dir, _ = resolve_dirs()
     if current_dir.exists():
-        for f in current_dir.iterdir():
-            if f.is_file() and f.name.endswith(".prompt.md"):
-                active_count += 1
+        active_count = sum(1 for f in hub_files(current_dir, hub_root()) if f.name.endswith(".prompt.md"))
 
     # Check 6 + tier: probe ADO and resolve tier via shared helper.
     #
@@ -372,6 +371,9 @@ def _config_block(cfg: dict) -> dict:
         # The first-run banner's switch. The web renders it only when this
         # is true AND the deck module is on.
         "firstRunWelcome": bool((cfg.get("firstRun") or {}).get("welcome", False)),
+        # firstRun.poet: the Azure demo Space's deck offer. True until closed,
+        # unlike welcome, because the offer is about the Space, not a fresh install.
+        "firstRunPoet": bool((cfg.get("firstRun") or {}).get("poet", True)),
         # deck.archived: the decks this machine has put away, by id. The Decks
         # card leaves them out of its default list; the deck file is untouched.
         "deckArchived": deck_archived(cfg),

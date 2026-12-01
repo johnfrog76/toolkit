@@ -353,6 +353,8 @@ order, and how to add a module -- is
 
 ## The routes
 
+**Every hub route reads a file the same way.** The growth, review and resume routes take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way").
+
 Mounted by `agent/growth/__init__.py`'s `growth_router()`, which declares the
 gate once on the router rather than repeating it per route -- a route added
 later is gated by existing.

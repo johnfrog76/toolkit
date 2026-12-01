@@ -23,7 +23,7 @@ import type { CardItemData } from "../../shell/CardItem";
 
 const ALL_TAGS = "all";
 
-// The Decks panel: every registered deck, newest first, each a card item whose
+// The Decks panel: every registered deck, in the registry's order, each a card item whose
 // one exposed action is its page and whose menu plays it. No deck carries an
 // address of its own (the Deck type has no field for one), so no item has a
 // link out to put last. Nothing to refresh and nothing to create: the decks
@@ -44,16 +44,14 @@ export function DeckPickerCard() {
     return [...tags].sort();
   }, []);
 
-  // Registration order in DECKS is chronological (oldest first) — reverse so
-  // the newest presentation shows first.
-  const newestFirst = useMemo(() => [...DECKS].reverse(), []);
-
+  // The decks are drawn in the order DECKS states (decks/index.ts): that list
+  // is the order, and changing the order is editing it.
   // The default list leaves out what this machine has put away; the archived
   // chip shows those. A filter that can only ever show everything is a control
   // that changes nothing -- the same rule as the Home drawer's -- so the state
   // chips wait until two decks in the list differ, and the archived chip until
   // a deck is put away (deckList.ts holds both).
-  const view = deckListView(newestFirst, archived, filter);
+  const view = deckListView(DECKS, archived, filter);
   // A filter left on a chip that has gone (the last archived deck brought back) reads as All.
   const active: DeckFilter =
     (filter === ARCHIVED_FILTER && !view.showArchived) ||

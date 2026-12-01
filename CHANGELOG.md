@@ -11,6 +11,100 @@ until the release folds them in here.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-11-30
+
+### Added
+
+- Empty a seat in one step: `Staff -Seat <seat> -Vacate`, or **Vacate this seat** in the Org tab's Change dialog,
+  takes away the seat's model and session and keeps everything else. A position with one seat can now be named
+  by its id alone (`Staff -Seat vp-product -Model fable`), and `OrgChart` ends with a count, `staffed: 4 of 10`.
+- The owner of an org can choose their portrait on the Team Agile org chart -- the default face or another
+  picture from the cast -- from the owner's Change dialog or with `Staff -Seat owner -Portrait <id>`.
+- Home on the Azure demo Space offers the deck The Prompt Poet Works the Board once, with a banner you can
+  close; the deck stays under Decks after that. The offer shows only while that Space is still the sample.
+
+### Changed
+
+- A Studio prompt's, design note's and design document's description now sits under its title with its tags as a row of chips beneath it, every record page with front matter (cards, references and docs included) now shows the rest of it as a small table at the top of the body instead of one quiet line, and a record page shows one title instead of repeating it in the body.
+- Start any seat in your org from one prompt, `agentic/org/seat.prompt.md`, with only its session's name: it finds
+  its seat in `OrgChart -AsJson`, its role, the seats beside it and the seat that merges. The roles are shorter and
+  share one set of headings, the merge is one duty file (`agentic/org/the-merge.md`) for whichever seat has
+  `merges`, and the starting orgs and the sample hub put the PM and the team leads under the VP of engineering,
+  with readies going straight to the seat that merges.
+
+### Fixed
+
+- The docs viewer, a design note, a repository's design document and a pull request's review comments now
+  carry the shared **Copy the file path** control in their header, right after the record's kind: its
+  tooltip shows the file's full path on this machine and a click copies it -- for a repository's document
+  where the Space's checkout is on this machine, else its link. The "Copied!" moment now replaces the
+  label in place, so nothing beside the control moves.
+- The Sprint Velocity card now draws each day's bar as the team's commits (yours are part of it, not added on top), dates "Recorded as of" by the last recorded day even when it was quiet, names the team count "team commits" rather than "merges", and no longer paints a busy week in the red reserved for failures.
+- On a Space whose board has five lanes (Backlog first), the Done lane now fits whole on a laptop-width window instead of being cut off at the right edge.
+- The Org page keeps the org you were viewing: Back from a role prompt, a reload or a link opens on the same view.
+- After you sign in to Azure DevOps and press Check again, the tracker cards fill in without a reload.
+- The Prompt Poet Works the Board and Introducing ToolKit no longer draw a vertical scrollbar beside their
+  copy: the copy column had overflowed by 40px on a wide screen. Every line of copy stays where it was.
+- The connected-deck trailer no longer draws a vertical scrollbar beside its copy: the copy column had
+  overflowed by 40px on a wide screen. Every line of copy stays where it was.
+- The design note route and the PR comments route agree: a link in the hub that leads out of the hub, to a file or to a folder, is not served, and the lists do not show it. A hub that keeps one of its folders as a link to a place outside the hub keeps that folder inside the hub, or puts the whole hub where the folder is.
+- Every hub route reads a file the same way: a link in the hub that leads out of the hub is not served, whichever route is asked. A hub that keeps one of its folders as a link to a place outside the hub keeps that folder inside the hub, or puts the whole hub where the folder is.
+
+## [1.9.0] - 2026-11-27
+
+### Added
+
+- Staff a seat from the Org tab: Assign on a vacant seat and Change on a staffed one open a dialog that is
+  already filled in -- the model, named as it is today ("Opus 5.5"), the session's name, and a team lead's
+  Space, with a different role title one click away -- and the owner's Change renames you. A seat that holds an
+  older model keeps it unless you choose another. In the terminal, `Staff -Seat <position>.<seat>` does the same, and a save made
+  after `org.json` changed underneath it is refused rather than written over.
+- An `org.json` seat can carry its own title, the session it is, and whether it holds the merge: the Org tab names a seat by its own title and its model by name ("Opus 5.5"), with the session on hover, and `OrgChart` prints the session. A tree is now named by `title` (an older file's `name` still reads), machines are no longer shown, and `Config/org.schema.json` describes the whole shape.
+- A new `Staff` verb starts your org chart from one of the three presets: `Staff -Preset S|M|L` saves the org into your hub's `org.json` with sensible default models in each seat (and your own name on the owner's), as a draft beside the org you already use, and `Staff -Activate <id>` puts a saved org in use. Your hand edits to the file are kept.
+- Each saved org on the Org tab now says its state: **Active**, **Draft** (saved, never in use) or **Inactive** (in use before), beside its title in the View dropdown and in the line under the heading; `OrgChart` lists a file's orgs with their states too.
+- The Org tab can save an org: on a preset, **Use this org** asks who you are and which models your two VPs use (each answer filled in already) and saves it to your hub, as a draft beside the org you use. A new **Active** dropdown, beside the one that picks what you look at, chooses which saved org is in use, and a line under the heading says when the org shown is a draft or a preview.
+- The Org tab has a zoom control over the chart: **Zoom out**, **Zoom in** and **Fit to width**, with the percentage beside them. A large org opens fitted to the page's width, and a zoomed-in chart pans inside its own box instead of stretching the page.
+- The Org tab can preview three starting orgs that ship with the toolkit -- Executive Suite (S), Branch Office (M) and Corporate Headquarters (L) -- each drawn as a chart with its short description and how the work flows in it. A preview writes nothing; your `org.json` stays your own.
+- The Decks launcher has a third narrated deck, The Prompt Poet Works the Board: a card on an Azure DevOps
+  board becomes one prompt and one pull request, told in a basement coffee house. Twelve slides, two voices.
+
+### Changed
+
+- On the Org tab, each office's role opens from a View button beside its title instead of from the whole
+  card.
+
+## [1.8.0] - 2026-11-25
+
+### Added
+
+- A sixth role ships in `agentic/org/`, the butler: run weekly as a routine you schedule, it gives every design note and spec with no id its own with `StampDesign` and reports what it stamped, which designs look finished with the evidence and the `MoveDesign` call that would archive them, and what it left and why. It archives nothing itself. The sample hub's `org.json` seats it under the VP of product.
+- Four more roles ship in `agentic/org/` beside the intern: the PM, who plans the work and keeps the record; the team lead, who briefs builders and hands on one pull request at a time, made ready; the VP of engineering, who holds the engineering standards and the merge; and the VP of product, who owns scope, voice and the release notes. Each names its neighbours by relationship and carries a section for whoever covers the seat, and the sample hub's `org.json` now names a role for every office.
+- The org's roles ship in `agentic/org/`, starting with the intern: a role that assists the seat planning the work by drafting milestones, breakdowns of a too-big story, close-outs with their evidence, a severity for each bug and the shipped designs to archive, and hands every draft to that seat to decide and write. A position in `org.json` can name a shipped role without copying it, and a role of your own in the hub's `agentic/org/` under the same name wins.
+- The web UI shows what's new in the version you just updated to: a **What's new** dialog with that release's notes opens the first time you open a new version, and **What's new** in the account menu, after All settings, opens it again whenever you like.
+
+### Changed
+
+- The toolkit's own plan for a set of cards is now called a release everywhere you read it -- `Plan`,
+  `Backlog`, the board's Release filter, the card menu's Plan release, the standup's suggestion and PM
+  Corner, and the docs -- and "milestone" on its own now always means a GitHub milestone. Nothing in a hub
+  needs to change: the card's `**Milestone:**` line, the `milestones/` folder and the `-Milestone` switches
+  keep their names and read exactly as before.
+- The intern now fetches the tracker's milestones and where each one stands for the team, still writing nothing, and no longer proposes designs to archive: that is the butler's round. Every role now opens by reading its situation -- the Space, the tracker, the open cards, what waits on whom -- before it does its job, and the roles page gives each role a short bio.
+- Every page that shows one record now has the same header. Its File line is a short **Copy the file path** or **Copy the file link** button, with the full address in its tooltip and the same width whatever the address; the docs viewer, the 1:1 session page and the issue page carry it, while the design note and a PR's review comments show no line yet.
+- A 1:1 session, a growth item, a card's review comments and a reference document are opened by their exact
+  file name, so on a disk that ignores letter case, a request that spells the name in other case is now not found.
+
+### Fixed
+
+- On Linux, `Web -Stop`, `-Restart` and `-Status` recognise a `node` dev server on the dev port, so an
+  orphaned dev server of this checkout is stopped instead of being called "not a dev server" and left running,
+  and a process holding a port is named by its program rather than by its main thread.
+- `Web -Dev -Fixture` serves a temporary copy of the fixture hub, removed by `Web -Stop`, so saving a
+  setting there no longer changes a file in the checkout; and `Config`, with the settings drawer that reads
+  it, now lists the Space the environment override names, as every other command does.
+- A real run's counts block is no longer refused by the counts writer when the pytest line ends `(via python3 (PATH))`, so release counts can be written from a run that used the PATH Python.
+- The agent's routes that open a hub file by its name take the file from the folder's own listing.
+
 ## [1.7.0] - 2026-11-22
 
 ### Added

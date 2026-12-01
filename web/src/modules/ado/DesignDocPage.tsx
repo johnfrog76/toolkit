@@ -1,18 +1,18 @@
 import { useMemo } from "react";
 import { useParams } from "react-router";
-import { Badge, Button, Caption1, Subtitle2, makeStyles, tokens } from "@fluentui/react-components";
+import { Badge, Button, Caption1, makeStyles, tokens } from "@fluentui/react-components";
 import { CommentRegular, LightbulbRegular, OpenRegular } from "@fluentui/react-icons";
 import { useGetDesignDocQuery, useGetIssueDetailQuery } from "./api.ado";
 import type { DesignDocDetail, IssueDetail } from "./api.ado";
 import { documentWithThread } from "./documentWithThread";
 import { repoLinkBase } from "./docRooms";
 import { FOLDERS } from "../../shell/consts";
-import { BackButton } from "../../shared/BackButton";
+import { DetailHeader } from "../../shared/DetailHeader";
 import { EmptyState } from "../../shared/EmptyState";
-import { FilePath } from "../../shared/FilePath";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
+import { frontMatterTags, leftoverFrontMatter } from "../../shared/frontMatter";
+import { frontMatterOf } from "../../shared/prepareMarkdown";
 import { PanelFrame } from "../../shared/PanelFrame";
-import { RefreshButton } from "../../shared/RefreshButton";
 
 // The reading room for ONE design or spec (Studio S2, D-S11) -- the house's
 // reading page, the same frame an issue or a card is read in: PanelFrame, the
@@ -20,22 +20,11 @@ import { RefreshButton } from "../../shared/RefreshButton";
 // MarkdownViewer. When the document names a thread (a `> GitHub:` line), the
 // thread is part of that one document, after the file -- read from the same
 // route the issue's own reading room reads, so one zoom, one "On this page".
+// What the header draws from the front matter itself; the rest is a table at the top of the body.
+const DOC_DRAWN_KEYS = ["title", "id", "description", "tags"] as const;
+
 const useStyles = makeStyles({
   page: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM, width: "100%" },
-  titleBlock: {
-    display: "flex",
-    flexDirection: "column",
-    rowGap: tokens.spacingVerticalXS,
-    minWidth: 0,
-  },
-  metaRow: {
-    display: "flex",
-    columnGap: tokens.spacingHorizontalS,
-    rowGap: tokens.spacingVerticalXXS,
-    flexWrap: "wrap",
-    alignItems: "center",
-    color: tokens.colorNeutralForeground3,
-  },
 });
 
 /** The document, then its thread when it has one and it could be read -- the
@@ -61,9 +50,14 @@ export function DesignDocPage({ archive = false }: { archive?: boolean }) {
     { id: data?.thread_number ?? 0, repo: data?.repo.split("/")[1] },
     { skip: !threadHere },
   );
+  // The front matter feeds the header (its id, its description); the body is the prose.
+  const parts = useMemo(() => frontMatterOf(data?.body ?? ""), [data?.body]);
   const content = useMemo(
-    () => (readable ? designDocument(data, threadHere ? thread : undefined) : ""),
-    [readable, data, threadHere, thread],
+    () =>
+      readable
+        ? designDocument({ ...data, body: parts.body }, threadHere ? thread : undefined)
+        : "",
+    [readable, data, parts.body, threadHere, thread],
   );
 
   // The document's place in the repo: its relative links resolve against it,
@@ -104,19 +98,25 @@ export function DesignDocPage({ archive = false }: { archive?: boolean }) {
         loadingLabel="Reading the document..."
         empty={empty}
         headerLeft={
-          <>
-            <BackButton />
-            {readable && (
-              <div className={styles.titleBlock}>
-                <Subtitle2 as="h1">{data.title}</Subtitle2>
-                <div className={styles.metaRow}>
-                  <Badge
-                    appearance="tint"
-                    size="small"
-                    color={data.folder.startsWith("design") ? "brand" : "informative"}
-                  >
-                    {data.folder}
-                  </Badge>
+          <DetailHeader
+            tags={readable ? frontMatterTags(parts.frontMatter) : undefined}
+            title={readable ? data.title : undefined}
+            description={readable ? data.description : undefined}
+            // The kind first, then the shared File line, then the rest.
+            metaLead={
+              readable ? (
+                <Badge
+                  appearance="tint"
+                  size="small"
+                  color={data.folder.startsWith("design") ? "brand" : "informative"}
+                >
+                  {data.folder}
+                </Badge>
+              ) : undefined
+            }
+            meta={
+              readable ? (
+                <>
                   {data.closed ? (
                     <Badge
                       appearance="tint"
@@ -138,17 +138,13 @@ export function DesignDocPage({ archive = false }: { archive?: boolean }) {
                   ) : null}
                   {data.id ? <Caption1 title={data.id}>{data.id.slice(0, 8)}</Caption1> : null}
                   <Caption1>{data.repo}</Caption1>
-                  {data.description ? <Caption1>{data.description}</Caption1> : null}
-                </div>
-                <FilePath path={data.url} what="document link" />
-              </div>
-            )}
-          </>
-        }
-        headerRight={
-          readable ? (
-            <>
-              {data.thread ? (
+                </>
+              ) : undefined
+            }
+            path={readable && data.file_path ? data.file_path : undefined}
+            url={readable ? data.url : undefined}
+            actions={
+              readable && data.thread ? (
                 <Button
                   size="small"
                   appearance="subtle"
@@ -159,25 +155,30 @@ export function DesignDocPage({ archive = false }: { archive?: boolean }) {
                   target="_blank"
                   rel="noopener noreferrer"
                 />
-              ) : null}
-              <Button
-                size="small"
-                appearance="subtle"
-                icon={<OpenRegular />}
-                title="Open on GitHub"
-                as="a"
-                href={data.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              />
-              <RefreshButton onClick={refetch} isFetching={isFetching} />
-            </>
-          ) : undefined
+              ) : undefined
+            }
+            refresh={readable ? { onClick: refetch, isFetching } : undefined}
+            external={
+              readable ? (
+                <Button
+                  size="small"
+                  appearance="subtle"
+                  icon={<OpenRegular />}
+                  title="Open on GitHub"
+                  as="a"
+                  href={data.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                />
+              ) : undefined
+            }
+          />
         }
       >
         {readable && (
           <MarkdownViewer
             content={content}
+            frontMatter={leftoverFrontMatter(parts.frontMatter, DOC_DRAWN_KEYS)}
             titleAbove={data.title}
             links={links}
             style={{ marginTop: tokens.spacingVerticalS }}

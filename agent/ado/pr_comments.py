@@ -27,8 +27,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..core import log_writer, model
-from ..core.config import AGENTIC_DIR, PROMPT_SUFFIX, resolve_dirs
+from ..core.config import AGENTIC_DIR, PROMPT_SUFFIX, file_in_folder, hub_files, hub_root, resolve_dirs
 from ..core.consts import token_pr_review_heading
+from .design import _inside
 
 api = APIRouter()
 
@@ -66,6 +67,10 @@ class PRCommentsListResponse(BaseModel):
 
 class PRCommentsDetailResponse(BaseModel):
     file: str
+    # The card's absolute path on this machine -- current/'s, or archive/'s when
+    # it fell back -- for the File line. Not a comment's ``file_path``, which is
+    # the reviewed file in the PR.
+    file_path: str = ""
     title: str
     pr_id: int
     round_num: int
@@ -287,8 +292,8 @@ async def list_pr_comments():
         return PRCommentsListResponse(count=0, items=[])
 
     items: list[PRCommentSummary] = []
-    for f in sorted(current_dir.iterdir()):
-        if not f.is_file() or not f.name.endswith(".prompt.md"):
+    for f in hub_files(current_dir, hub_root()):
+        if not f.name.endswith(".prompt.md"):
             continue
         content = f.read_text(encoding="utf-8-sig", errors="replace")
         if token_pr_review_heading() not in content:
@@ -322,11 +327,11 @@ async def get_pr_comments(filename: str):
     if ".." in filename or "/" in filename or "\\" in filename:
         raise HTTPException(status_code=400, detail="Invalid filename")
     current_dir, archive_dir = resolve_dirs()
-    f = current_dir / filename
-    if not f.exists():
-        # Fall back to archive/ — a triaged review still has viewable comments.
-        f = archive_dir / filename
-    if not f.exists():
+    # The card is an entry of current/ or, failing that, archive/ -- a triaged
+    # review still has viewable comments -- matched in each folder's listing.
+    root = hub_root()
+    f = file_in_folder(current_dir, filename, root) or file_in_folder(archive_dir, filename, root)
+    if f is None:
         log_writer.write_log("WARN", "agent/pr-comments/detail", f"not found: {filename}")
         raise HTTPException(status_code=404, detail=f"{filename} not found")
     content = f.read_text(encoding="utf-8-sig", errors="replace")
@@ -338,6 +343,7 @@ async def get_pr_comments(filename: str):
     log_writer.write_log("CMD", "agent/pr-comments/detail", f"{filename} — {len(comments)} comments, {open_count} open")
     return PRCommentsDetailResponse(
         file=filename,
+        file_path=str(f.resolve()) if _inside(root, f) else "",
         title=_get_prompt_title(content),
         pr_id=pr_id,
         round_num=round_num,

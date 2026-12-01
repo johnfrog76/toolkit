@@ -22,6 +22,9 @@ import consts from "@consts";
 /** The running version: what the package says it is (`consts.json`'s `version`). */
 export const VERSION = consts.version as string;
 
+/** The shipped Azure demo Space's slug (`consts.json` `spaces.azureDemo`): where the Prompt Poet deck is offered. */
+export const AZURE_DEMO_SPACE = (consts.spaces as { azureDemo: string }).azureDemo;
+
 /**
  * The derived state of a card. There is no status field -- these strings are it.
  * `backlog` and `done` are FOLDER states: a card in `backlog/` is planned, not in
@@ -212,6 +215,8 @@ export const RITUALS = consts.rituals as {
   milestonesRoute: string;
   /** The org chart's read: the tree in use, with each position's prompt title and reading-room ref. */
   orgRoute: string;
+  /** The org presets' read: the starting orgs the toolkit ships, each with its chart. */
+  orgPresetsRoute: string;
   /** "me": the one answer to who takes an item that is not a size (D-AR10) --
    *  what the Triage page sends as `Route -Assign`, and an item's `who` when it is yours. */
   assignMe: string;
@@ -507,10 +512,43 @@ export const USAGE = consts.usage as {
  * reads it; the agent serves it and the web will draw what the agent serves.
  * `rolesFolder` is the folder inside an agentic folder that holds the org's role
  * prompts; the CLI and the agent look a position's prompt up through it.
+ * `presetsFolder` is where the package keeps the org presets (the agent serves
+ * them; Staff -Preset copies one into the hub). `steps` are the Org tab's "Use
+ * this org" questions: the families each VP question offers, the ones offered
+ * without a "not recommended" note, each default, and the owner's default
+ * name -- Staff -Preset fills with the same defaults.
  */
 export const ORG = consts.org as {
   file: string;
   rolesFolder: string;
+  presetsFolder: string;
+  steps: {
+    owner: string;
+    vpEngineering: string;
+    vpProduct: string;
+    families: string[];
+    recommended: string[];
+  };
+  /** The role files (a position's prompt) asked about by name: each VP seat's,
+   *  keyed as `steps` keys its default, and the team lead's, whose seat has a Space. */
+  roles: { vpEngineering: string; vpProduct: string; teamLead: string };
+  /** Every other role's default family, by its role file. A role in neither starts vacant. */
+  roleDefaults: Record<string, string>;
+  /** The words of Staff -Seat's -IfMatch refusal: the org file changed since it was read. */
+  changedSince: string;
+  /** The ids a seat may carry as its portrait, in the order the picker offers
+   *  them after the default (no key: the face the seat always drew). */
+  portraits: string[];
+  /** Characters offered after every person while they are listed; may be empty.
+   *  A portrait is an id of `portraits` or of these. */
+  portraitCandidates: string[];
+  /** The one rule naming the seats that take a portrait: `root` (the root
+   *  position's seat) or a key of `roles` (the seats of a position with that role). */
+  portraitSeats: string[];
+  /** The executive seats, by the same entries (`root` or a key of `roles`), each
+   *  with the face it draws when it holds no portrait of its own. What an
+   *  executive reserves, staffed or vacant, is unique among them. */
+  executivePortraits: Record<string, string>;
 };
 
 /**
@@ -524,6 +562,8 @@ export const MODELS = consts.models as {
    *  (docs/hub/cards.md, "How a card's agent is worked out"). The agent works it
    *  out and serves the answer; this half states it. */
   agentSources: string[];
+  /** The ids Claude Code writes on a line no model produced (`<synthetic>`): not a model, known or unknown. */
+  notModels: string[];
 };
 
 /**
