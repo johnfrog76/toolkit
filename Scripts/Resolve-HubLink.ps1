@@ -28,10 +28,16 @@
     macOS is resolved on both sides, and a hub root reached through a link is
     still the hub.
 
-    Paths are compared as the agent compares them: letter case exact, except on
-    Windows, where case is ignored (Python's normcase). A real path keeps the
-    case it was typed in, on both sides, so a link that names the hub in another
-    letter case is not inside it -- in both halves alike.
+    Paths are compared as the agent compares them (`path_within`): as written
+    first -- letter case exact, except on Windows, where case is ignored
+    (Python's normcase) -- and, when that says no, again in the case the disk
+    reports. Get-P20DiskCasePath spells each segment the way its folder's
+    listing does, so a hub root typed `.../HUB` for a folder named `hub` still
+    holds a link to a file inside it, written in the real case, on a disk that
+    ignores case; where two entries differ only by case, the typed one stays.
+    Before either comparison `.` and `..` are taken out of both paths, and a
+    path is split on this platform's separators only, as Python's Path.parts
+    splits it: on macOS and Linux `hub\x` is a folder beside the hub.
 
         . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1')
 
@@ -48,6 +54,16 @@ function Get-P20LinkTarget {
     if (-not $item.PSObject.Properties['Target']) { return '' }
     foreach ($t in @($item.Target)) { if ($t) { return [string]$t } }
     return ''
+}
+
+function Split-P20PathSegment {
+    # The names along -Path, split on this platform's separators only, as
+    # Python's Path.parts splits: on macOS and Linux a backslash is an ordinary
+    # character in a name, so `hub\x` is one folder, not two.
+    param([AllowEmptyString()][AllowNull()][string]$Path)
+    if (-not $Path) { return @() }
+    $seps = [char[]]@([System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar)
+    return @($Path.Split($seps) | Where-Object { $_ })
 }
 
 function Resolve-P20RealPath {
@@ -67,7 +83,7 @@ function Resolve-P20RealPath {
         $current = [System.IO.Path]::GetPathRoot($Path)
         if (-not $current) { return $null }
         $rest = New-Object 'System.Collections.Generic.List[string]'
-        foreach ($s in ($Path.Substring($current.Length) -split '[\\/]')) { if ($s) { $rest.Add($s) } }
+        foreach ($s in (Split-P20PathSegment -Path $Path.Substring($current.Length))) { $rest.Add($s) }
         $hops = 0
         while ($rest.Count -gt 0) {
             $seg = $rest[0]
@@ -90,7 +106,7 @@ function Resolve-P20RealPath {
                 $current = [System.IO.Path]::GetPathRoot($target)
                 $target = $target.Substring($current.Length)
             }
-            $parts = @($target -split '[\\/]' | Where-Object { $_ })
+            $parts = @(Split-P20PathSegment -Path $target)
             for ($i = $parts.Count - 1; $i -ge 0; $i--) { $rest.Insert(0, $parts[$i]) }
         }
         if (-not ([System.IO.File]::Exists($current) -or [System.IO.Directory]::Exists($current))) { return $null }
@@ -99,13 +115,53 @@ function Resolve-P20RealPath {
     catch { return $null }
 }
 
-function Test-P20PathWithin {
+function Get-P20DiskCasePath {
     <#
-        Is -Path inside -Root, by whole segments? -OrSame counts the root itself.
-        Both are taken as written: pass real paths to compare real paths.
+        -Path with each folder and file along it spelled as its folder's
+        listing spells it: the agent's `disk_case`. A segment keeps its own
+        spelling when the listing holds it exactly, or when the listing holds
+        no other entry -- or more than one -- that differs from it only by
+        letter case: a disk that respects case may keep `hub` and `Hub` side by
+        side, and then the one typed is the one meant. Once a segment is not
+        there, it and every segment after it are kept as written. Nothing is
+        asked of the disk beyond its listings. Never throws.
     #>
+    param([AllowEmptyString()][AllowNull()][string]$Path)
+    if (-not $Path) { return $Path }
+    try {
+        $current = [System.IO.Path]::GetPathRoot($Path)
+        if (-not $current) { return $Path }
+        $listing = $true
+        foreach ($seg in (Split-P20PathSegment -Path $Path.Substring($current.Length))) {
+            $name = $seg
+            if ($listing) {
+                $names = $null
+                try { $names = @([System.IO.Directory]::GetFileSystemEntries($current) | ForEach-Object { [System.IO.Path]::GetFileName($_) }) }
+                catch { $names = $null }
+                if ($null -eq $names) { $listing = $false }
+                else {
+                    $exact = $false
+                    $hits = @()
+                    $key = $seg.Normalize()
+                    foreach ($n in $names) {
+                        if ([string]::Equals($n, $seg, [System.StringComparison]::Ordinal)) { $exact = $true; break }
+                        if ([string]::Equals($n.Normalize(), $key, [System.StringComparison]::OrdinalIgnoreCase)) { $hits += $n }
+                    }
+                    if (-not $exact) {
+                        if ($hits.Count -eq 1) { $name = $hits[0] } else { $listing = $false }
+                    }
+                }
+            }
+            $current = [System.IO.Path]::Combine($current, $name)
+        }
+        return $current
+    }
+    catch { return $Path }
+}
+
+function Test-P20PathWithinAsWritten {
+    # Test-P20PathWithin's first comparison: the two paths as they are spelled.
     param([string]$Path, [string]$Root, [switch]$OrSame)
-    if (-not $Path -or -not $Root) { return $false }
     $sep = [System.IO.Path]::DirectorySeparatorChar
     if ($sep -eq [char]92) { $Path = $Path.Replace('/', '\'); $Root = $Root.Replace('/', '\') }
     $p = $Path.TrimEnd($sep)
@@ -114,6 +170,31 @@ function Test-P20PathWithin {
     if ($sep -eq [char]92) { $cmp = [System.StringComparison]::OrdinalIgnoreCase }
     if ([string]::Equals($p, $r, $cmp)) { return [bool]$OrSame }
     return $p.StartsWith($r + $sep, $cmp)
+}
+
+function Test-P20PathWithin {
+    <#
+        Is -Path inside -Root, by whole segments? -OrSame counts the root itself.
+        Both are taken as given, `.` and `..` aside (removed from each by
+        GetFullPath, as the agent's normpath does): pass real paths to compare
+        real paths. A path is split on this platform's separators only
+        (Split-P20PathSegment). Compared
+        as written first, then -- when that says no -- in the case the disk
+        reports (Get-P20DiskCasePath), as the agent's `path_within` does. Where
+        case is already ignored (Windows) the second can only agree with the
+        first.
+    #>
+    param([string]$Path, [string]$Root, [switch]$OrSame)
+    if (-not $Path -or -not $Root) { return $false }
+    # `.` and `..` taken out of both first, without asking the disk, as the
+    # agent's os.path.normpath does: /x/HUB/../out/f is never inside /x/hub.
+    try {
+        $Path = [System.IO.Path]::GetFullPath($Path)
+        $Root = [System.IO.Path]::GetFullPath($Root)
+    }
+    catch { return $false }
+    if (Test-P20PathWithinAsWritten -Path $Path -Root $Root -OrSame:$OrSame) { return $true }
+    return (Test-P20PathWithinAsWritten -Path (Get-P20DiskCasePath -Path $Path) -Root (Get-P20DiskCasePath -Path $Root) -OrSame:$OrSame)
 }
 
 function Get-P20HubLinkRoot {

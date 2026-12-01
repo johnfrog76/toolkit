@@ -729,8 +729,9 @@ growth, 1:1 sessions (`GET` and `PUT /manager/{file}`), reference documents, rev
 how-we-work note (`/studio/prompts`), the org chart and its positions' prompts, and the stress files. The name
 is compared with the folder's entries, exactly, letter case included, so what is opened is always an entry of
 that folder. The entry's real path -- every link resolved, the entry's own and any folder's above it -- must be
-a regular file inside the hub's real path: a link to a file or a folder inside the hub works, and so does a
-hub reached through a link, while a link that leads out of the hub -- to a file or a folder -- a broken one and
+a regular file inside the hub's real path, compared as written and then in the letter case the disk reports
+(`path_within()`, so a `promptsRoot` typed in another case holds the files inside it): a link to a file or a folder
+inside the hub works, and so does a hub reached through a link, while a link that leads out of the hub -- to a file or a folder -- a broken one and
 a directory never match. `hub_files()` applies the same rule (`is_hub_file()`) to every entry, resolving the
 hub and each folder once and only a link on its own, so a list never offers a row its open would refuse; its
 pattern matches a name as the platform's `Path.glob` does (letter case exact on macOS and Linux, ignored on

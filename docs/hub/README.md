@@ -64,7 +64,11 @@ CLI). `current` and `archive` are constants (`consts.json` `folders`).
 folder, is followed when it leads to somewhere inside the hub, and a hub reached through a link is read as it
 is; a link that leads out of the hub is not followed. "Inside" is decided on real paths: every link along the
 way resolved, in the entry and in each folder above it, and compared with the hub root resolved the same way.
-The agent applies it in every hub route (`is_hub_file` and `hub_files`, `agent/core/config.py`); the one file
+The two are compared as written and, when that says no, again in the letter case the disk reports, each name
+spelled as its folder lists it (`path_within` in the agent, `Test-P20PathWithin` in the terminal) -- so a
+`promptsRoot` typed `.../HUB` for a folder named `hub`, on a disk that ignores case, still holds a link to a
+file inside the hub, relative or absolute; on a disk that respects case, where `hub` and `Hub` can be two
+folders, the one typed stays the hub. Windows compared ignoring case already. The agent applies it in every hub route (`is_hub_file` and `hub_files`, `agent/core/config.py`); the one file
 read otherwise is `hub.json`, which is configuration. The terminal applies the same rule
 (`Scripts/Resolve-HubLink.ps1`) today in `Status`, `Backlog`, `Reminders` and `OrgChart`, and in every verb
 that finds a card by id or name -- `Archive`, `Move`, `ThreadHash` and the rest -- and a verb that meets such a

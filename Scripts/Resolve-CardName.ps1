@@ -188,21 +188,20 @@ function Test-P20PathInside {
         prefix: ~/Repos/toolkit-hub is not inside ~/Repos/toolkit, one character
         short of a separator (the trap Start-Toolkit.ps1 names). Both sides are
         made absolute first, so a relative or a `..` spelling cannot step out.
-        Case is ignored on Windows and kept elsewhere -- the rule Start-Agent's
-        Test-SameHub applies to the same question about a hub path. An empty
-        root contains nothing.
+        Compared by the hub's one rule, Test-P20PathWithin
+        (Scripts/Resolve-HubLink.ps1): case ignored on Windows, and elsewhere
+        compared again in the case the disk reports, so a hub root typed in
+        another letter case still holds the cards inside it. An empty root
+        contains nothing.
     #>
     param([AllowEmptyString()][string]$Path, [AllowEmptyString()][string]$Root)
     if (-not $Path -or -not $Root) { return $false }
     try {
         $full = [System.IO.Path]::GetFullPath($Path)
-        $base = [System.IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
+        $base = [System.IO.Path]::GetFullPath($Root)
     }
     catch { return $false }
-    $isWin = ([System.IO.Path]::DirectorySeparatorChar -eq [char]92)
-    if ($isWin) { $full = $full.Replace('/', '\'); $base = $base.Replace('/', '\') }
-    $cmp = if ($isWin) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }
-    return $full.StartsWith($base + [System.IO.Path]::DirectorySeparatorChar, $cmp)
+    return (Test-P20PathWithin -Path $full -Root $base)
 }
 
 function Resolve-P20CardArgument {

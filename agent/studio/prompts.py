@@ -82,6 +82,7 @@ from ..core.config import (
     API_PREFIX,
     PROMPT_SUFFIX,
     agentic_extension_path,
+    disk_case,
     file_in_folder,
     hub_configured,
     hub_files,
@@ -257,8 +258,14 @@ def _label(folder: Path) -> str:
     """Where a folder of yours lives, as a person names it: hub-relative when it
     is inside the hub, else its absolute path."""
     if hub_configured():
+        here, hub = folder.resolve(), hub_root().resolve()
         try:
-            return folder.resolve().relative_to(hub_root().resolve()).as_posix()
+            return here.relative_to(hub).as_posix()
+        except ValueError:
+            pass
+        # A hub root typed in another letter case: compared in the disk's case.
+        try:
+            return Path(disk_case(str(here))).relative_to(disk_case(str(hub))).as_posix()
         except ValueError:
             pass
     return str(folder)
