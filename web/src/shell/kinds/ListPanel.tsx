@@ -20,6 +20,7 @@ import { HairlineDivider } from "../../shared/HairlineDivider";
 import { InfoTip } from "../../shared/InfoTip";
 import { PanelFrame } from "../../shared/PanelFrame";
 import { RefreshButton } from "../../shared/RefreshButton";
+import { StatChip, StatChips } from "../../shared/StatChip";
 import { StatTile, StatTiles } from "../../shared/StatTile";
 import { StatusMessage } from "../../shared/StatusMessage";
 import { CardItem, CompactItem, LineItem } from "../CardItem";
@@ -121,6 +122,12 @@ const useStyles = makeStyles({
   search: { minWidth: 0 },
   picker: { minWidth: 0 },
   foot: { color: tokens.colorNeutralForeground3 },
+  leadTag: {
+    display: "flex",
+    justifyContent: "center",
+    paddingTop: tokens.spacingVerticalXS,
+    minWidth: 0,
+  },
 });
 
 /** One filter chip. */
@@ -214,8 +221,24 @@ export interface StatRow {
   stats: StatSpec[];
 }
 
-/** What sits above the items: rows of summary figures, then a chart, either or both. */
+/** One verdict chip above the items: "Passed 100%", or "Web UI · 2 failures" in the failure colour. */
+export interface ChipSpec {
+  /** Stable among its row: a data-stat attribute, for a test. */
+  id: string;
+  label: string;
+  value?: string;
+  /** Above zero the chip is red and says the count in place of the value. */
+  failures?: number;
+  tone?: "pass" | "warn";
+  /** A sentence about the chip, as its native title. */
+  detail?: string;
+}
+
+/** What sits above the items: a featured tag, a row of chips, rows of summary figures, then a chart. */
 export interface ListLead {
+  /** A featured line under the header, centred. */
+  tag?: string;
+  chips?: ChipSpec[];
   stats?: StatRow[];
   chart?: ChartSpec;
   /** Px the chart's plot is taller than the default (`leadChartPlotHeightPx` in layoutTokens). */
@@ -558,6 +581,30 @@ export function ListPanel<T>(props: ListPanelProps<T>) {
                 {lead ? (
                   <>
                     <div data-panel-lead>
+                      {lead.tag ? (
+                        <div className={styles.leadTag} data-panel-tag="">
+                          <Badge size="large" appearance="tint" color="informative" shape="rounded">
+                            {lead.tag}
+                          </Badge>
+                        </div>
+                      ) : null}
+                      {lead.chips?.length ? (
+                        <div role="group" aria-label="Verdicts">
+                          <StatChips>
+                            {lead.chips.map((c) => (
+                              <StatChip
+                                key={c.id}
+                                label={c.label}
+                                value={c.value}
+                                failures={c.failures}
+                                tone={c.tone}
+                                title={c.detail}
+                                data-stat={c.id}
+                              />
+                            ))}
+                          </StatChips>
+                        </div>
+                      ) : null}
                       {lead.stats?.map((row) => (
                         <div key={row.label} role="group" aria-label={row.label}>
                           <StatTiles>

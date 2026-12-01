@@ -15,6 +15,8 @@ export interface HalfTile {
   half: HalfResult["half"];
   label: string;
   count: string;
+  passed: number;
+  failed: number;
   tone: HalfTone;
   /** The tooltip: the half's own words for what ran, or why it did not. */
   detail: string;
@@ -39,7 +41,15 @@ export function halfTiles(
     if (!rec) continue;
     const label = LABELS[half];
     if (rec.result === "skip") {
-      tiles.push({ half, label, count: "Skipped", tone: "skip", detail: rec.reason || "Skipped" });
+      tiles.push({
+        half,
+        label,
+        count: "Skipped",
+        passed: 0,
+        failed: 0,
+        tone: "skip",
+        detail: rec.reason || "Skipped",
+      });
       continue;
     }
     const parts = [`${formatCount(rec.passed)} passed`, `${formatCount(rec.failed)} failed`];
@@ -48,6 +58,8 @@ export function halfTiles(
       half,
       label,
       count: formatRatio(rec.passed, rec.passed + rec.failed),
+      passed: rec.passed,
+      failed: rec.failed,
       tone: rec.result === "pass" ? "pass" : "fail",
       detail: parts.join(", "),
     });

@@ -260,6 +260,8 @@ export interface LineItemData {
   primary?: PrimaryAction;
   menu?: MenuAction[];
   name?: string;
+  /** Set, the badges come before the meta, so a column of rows lines the badges up at the left. */
+  badgeFirst?: boolean;
 }
 
 function ItemBadge({ spec }: { spec: BadgeSpec }) {
@@ -421,20 +423,41 @@ export function LineItem({ data }: LineItemProps) {
   const { title, description, badges, meta } = data;
   return (
     <div className={mergeClasses(styles.item, styles.line)} data-card-item="" data-density="line">
-      {meta?.length ? (
-        <span className={mergeClasses(styles.meta, styles.lineMeta)} data-row-meta>
-          {meta.map((m, i) => (
-            <ItemMetaText key={i} item={m} />
-          ))}
-        </span>
-      ) : null}
-      {badges?.length ? (
-        <span className={styles.badges}>
-          {badges.map((b) => (
-            <ItemBadge key={b.label} spec={b} />
-          ))}
-        </span>
-      ) : null}
+      {data.badgeFirst ? (
+        <>
+          {badges?.length ? (
+            <span className={styles.badges}>
+              {badges.map((b) => (
+                <ItemBadge key={b.label} spec={b} />
+              ))}
+            </span>
+          ) : null}
+          {meta?.length ? (
+            <span className={mergeClasses(styles.meta, styles.lineMeta)} data-row-meta>
+              {meta.map((m, i) => (
+                <ItemMetaText key={i} item={m} />
+              ))}
+            </span>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {meta?.length ? (
+            <span className={mergeClasses(styles.meta, styles.lineMeta)} data-row-meta>
+              {meta.map((m, i) => (
+                <ItemMetaText key={i} item={m} />
+              ))}
+            </span>
+          ) : null}
+          {badges?.length ? (
+            <span className={styles.badges}>
+              {badges.map((b) => (
+                <ItemBadge key={b.label} spec={b} />
+              ))}
+            </span>
+          ) : null}
+        </>
+      )}
       <Caption1 className={styles.lineText} data-row-text>
         <strong>{title}</strong>
         {description ? ` ${description}` : ""}

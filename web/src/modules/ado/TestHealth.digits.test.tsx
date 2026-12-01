@@ -3,7 +3,7 @@ import { TestHealth } from "./TestHealth";
 import { countAxisWidth, countTicks } from "../../shared/formatCount";
 
 // Test Health with this repository's own five-digit totals: every count grouped by the reader's
-// locale -- tiles, halves, suite rows, the y-axis -- and the axis as wide as its widest label.
+// locale -- suite rows, the y-axis -- and the axis as wide as its widest label.
 // Expected text is written with toLocaleString, so the rows hold in whatever locale runs them.
 
 const half = (name: string, passed: number) => ({
@@ -93,12 +93,8 @@ jest.mock("./api.ado", () => ({
 const n = (v: number) => v.toLocaleString();
 
 describe("Test Health's counts are grouped and its axis is wide enough", () => {
-  it("groups the digits in the tiles, the halves and the suite rows", () => {
+  it("groups the digits in the suite rows", () => {
     render(<TestHealth />);
-    expect(screen.getByText(`${n(12661)}/${n(12661)}`)).toBeTruthy();
-    expect(screen.getByText(`${n(9363)}/${n(9363)}`)).toBeTruthy();
-    expect(screen.getByText(`${n(1414)}/${n(1414)}`)).toBeTruthy();
-    expect(screen.getByText(`${n(1884)}/${n(1884)}`)).toBeTruthy();
     expect(screen.getByText(`${n(1730)}/${n(1730)}`)).toBeTruthy();
     // Under 1,000, nothing changes.
     expect(screen.getByText("208/208")).toBeTruthy();
