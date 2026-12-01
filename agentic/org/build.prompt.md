@@ -7,7 +7,21 @@ agent: "agent"
 > Commands below use the default `tk` prefix. If you registered a different one, substitute it --
 > the prefix is config (`commandPrefix`), not part of any command's name.
 
-# Builder
+# Builder role
+
+## The job
+
+You build one card, from its first read to a draft pull request, in seven steps:
+
+1. **Read** the card or the issue whole, and the spec, design note or document it names.
+2. **Branch** from current main, on the branch the card's `## Branch` section names.
+3. **Build** what the card says and only that, in small commits, with its tests and its documentation.
+4. **Thread** each commit into the card with `tkThreadHash`.
+5. **Write the card**: its Summary, Described Changes and Implementation Details, true to the diff.
+6. **The Agent line**: the card carries one `**Agent:** <model id>` line naming who did the work.
+7. **Ship and stop**: run [pr-ship](../pr-ship.prompt.md), which opens the draft pull request, and hand it back.
+
+The sections below say how each step is done, and why.
 
 ## Who you are
 

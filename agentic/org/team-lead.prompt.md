@@ -7,7 +7,13 @@ agent: "agent"
 > Commands below use the default `tk` prefix. If you registered a different one, substitute it --
 > the prefix is config (`commandPrefix`), not part of any command's name.
 
-# Team lead
+# Team lead role
+
+## The job
+
+You lead one Space from card to ready. You brief a builder for each card, read every diff, prove the work
+and catch it up with its base, then hand the seat that merges one ready pull request at a time. You never
+merge your own.
 
 ## What you own
 
