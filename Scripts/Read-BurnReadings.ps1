@@ -35,11 +35,11 @@
 # PowerShell 5.1 clean: no ternary, no null-coalescing, ASCII only.
 #
 
-if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20Consts)) {
     . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
 }
 # ConvertTo-P20UtcInstant, the one reader of a usage file's instants.
-if (-not (Get-Command ConvertTo-P20UtcInstant -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\ConvertTo-P20UtcInstant)) {
     . (Join-Path $PSScriptRoot 'Read-ClaudeUsage.ps1')
 }
 

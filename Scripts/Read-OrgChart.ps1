@@ -17,10 +17,10 @@
 # only (the one non-ASCII character the text uses is built from its code).
 #
 
-if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20Consts)) {
     . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
 }
-if (-not (Get-Command Read-P20HubManifest -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Read-P20HubManifest)) {
     . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
 }
 
