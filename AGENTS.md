@@ -469,7 +469,7 @@ Each step already done is skipped, so it is safe to re-run.
 
 - **A `Get-Command` that misses walks every folder of every `PSModulePath` root.** The symptom is an
   import or a verb that is slow in proportion to what sits under `PSModulePath`: with the package root there
-  and `web/node_modules` installed, one miss cost about 140 ms, and `Env` paid seconds for a handful. When a
+  and `web/node_modules` installed, one miss cost about 140 ms, and `Env` paid about a second for a handful. When a
   name is not among the loaded commands, PowerShell searches every module folder for one that might export
   it -- for a helper the next line is about to dot-source as much as for a tool that is not installed.
   `-CommandType Application`, `-ListImported`, `$ExecutionContext.InvokeCommand.GetCommand` and a
@@ -477,8 +477,10 @@ Each step already done is skipped, so it is safe to re-run.
   guard is `if (-not (Test-Path Function:\<Name>)) { . ... }`, which searches nothing; a native tool (`git`,
   `gh`, `az`, `claude`) is asked of `Find-P20NativeTool` (`Scripts/Invoke-TrackerRead.ps1`), which sets the
   *global* autoload preference to `None` for the one lookup and puts the caller's value back exactly,
-  `-WhatIf` included. `Test-Portability`'s Clause 24 fails on a guard of the old kind, naming its file and
-  line, and its allow-list only shrinks. `docs/TESTING.md`, "Why an import-path guard asks the function drive".
+  `-WhatIf` included. It answers an alias or a function of that name before an executable, so a caller that
+  needs the real program checks the result's `CommandType`. `Test-Portability`'s Clause 24 fails on a
+  define-once guard of the old kind, naming its file and line, and its allow-list only shrinks; a bare
+  `Get-Command gh` probe is not a guard, so review holds those. `docs/TESTING.md`, "Why an import-path guard asks the function drive".
 
 ## The refusal contract
 
