@@ -74,7 +74,9 @@ M2c 1.8.0  The org                     cut 2026-11-25: the shipped roles, the bu
         |
 M2d 1.9.0  The staffed org             cut 2026-11-27: the Org tab's presets, save and activate, zoom and the seat dialog, the Staff verb, the Prompt Poet in Decks
         |
-M4b 1.10.0 The tour                   Kit's narrated tour, and the ten-minute walk on a machine that has never seen the product
+M2e 1.10.0 The org at work            cut 2026-11-30: one seat prompt, vacate and the owner's portrait, the shared Copy the file path, front matter on every record, the hub read in place
+        |
+M4b 1.11.0 The tour                   Kit's narrated tour, and the ten-minute walk on a machine that has never seen the product
         |
 M5         The rename                 a cards core and an ado module; no version
         :
@@ -234,7 +236,7 @@ on its own. **Cut 2026-11-25**, ahead of the tour, which carried on unchanged.
 The org chart stops being a file you edit by hand: you pick a starting org, save it, put it in use and staff
 its seats, from the Org tab or from the terminal. **Done when:** an org can be started from a preset, saved,
 made the one in use and staffed seat by seat without opening `org.json`. **Cut 2026-11-27**, ahead of the
-tour, which carries to 1.10.0 unchanged.
+tour, which carried on unchanged.
 
 - **The presets:** the Org tab previews three starting orgs that ship with the toolkit -- Executive Suite (S),
   Branch Office (M) and Corporate Headquarters (L) -- each with its description and how the work flows in it.
@@ -250,7 +252,27 @@ tour, which carries to 1.10.0 unchanged.
 - **Zoom:** a large org opens fitted to the page's width, and a zoomed-in chart pans inside its own box.
 - **The Prompt Poet Works the Board:** a third narrated deck in the Decks launcher.
 
-### M4b -- 1.10.0, the tour
+### M2e -- 1.10.0, the org at work -- cut 2026-11-30
+
+The org stops being a chart and starts running the work: any seat starts from one prompt with only its
+session's name, and the record pages it reads all draw the same way. **Done when:** a seat can be started from
+`agentic/org/seat.prompt.md` with its session's name alone, and every record page carries the shared **Copy the
+file path** control. **Cut 2026-11-30**, ahead of the tour, which carries to 1.11.0 unchanged.
+
+- **One seat prompt:** `agentic/org/seat.prompt.md` finds a seat in `OrgChart -AsJson`, its role, the seats
+  beside it and the seat that merges; the merge is one duty file, `agentic/org/the-merge.md`.
+- **Vacate and the owner's portrait:** `Staff -Seat <seat> -Vacate` or **Vacate this seat** empties a seat in one
+  step, and the owner chooses their portrait from the cast.
+- **One record header:** the docs viewer, a design note, a design document and a pull request's review comments
+  carry the shared **Copy the file path** control, and every record page with front matter shows it as a small
+  table under one title.
+- **The hub read in place:** every hub route reads a file the same way, and a link that leads out of the hub is
+  not served.
+- **Smaller fixes:** the Sprint Velocity card draws the record as it is, five board lanes fit, the Org page keeps
+  the org you were viewing, Check again fills the tracker cards after a sign-in, and two decks stop drawing a
+  scrollbar beside their copy.
+
+### M4b -- 1.11.0, the tour
 
 **Done when:** Kit's guided tour is narrated and in the launcher, and the ten-minute walk has been timed on a
 machine that has never seen the product (the `VERIFY.md` Gate 12 row 4D77 added, with the time on it).
