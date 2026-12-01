@@ -6,16 +6,21 @@
     will; Azure DevOps gets one, and it is DERIVED rather than defaulted so that
     a person with a real ADO org changes nothing and sees nothing change:
 
+        OFF  when  the active Space's tracker is GitHub ('github',
+                   Resolve-Tracker.ps1), whatever features.ado says
         ON   when  features.ado is true
              or    features.ado is absent AND the active Space's status is 'active'
-                   AND its tracker is Azure DevOps ('ado', Resolve-Tracker.ps1)
+                   AND its tracker is Azure DevOps ('ado')
         OFF  otherwise
 
     It follows the org you are in. A machine made by Start is in Demo, which is
     'local': OFF. Someone in their client's org is in an 'active' one: ON. A
     connected GitHub Space is 'active' too, and its tracker is GitHub: OFF --
     the GitHub row of the inventory is the one that says it is connected.
-    An explicit features.ado always wins, either way.
+    An explicit features.ado wins over the status either way, but not over a
+    GitHub tracker: such a Space has no Azure DevOps to show, so the flag --
+    the engineer's, kept in config.local.json -- waits for an Azure DevOps
+    Space and applies again there.
 
     A pure function over three values, in a file of its own, so that a module
     wrapper, a module-launched script and a test can all reach the SAME rule --
@@ -38,6 +43,7 @@ function Test-P20AdoEnabled {
         # 'ado', 'github', 'none', or '' when unknown. Only 'ado' is Azure DevOps.
         [AllowEmptyString()][AllowNull()][string]$Tracker
     )
+    if ($Tracker -eq 'github') { return $false }
     if ($null -ne $Flag -and "$Flag" -ne '') { return [bool]$Flag }
     return (($OrgStatus -eq 'active') -and ($Tracker -eq 'ado'))
 }

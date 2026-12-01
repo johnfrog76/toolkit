@@ -44,6 +44,18 @@ class TheRule(unittest.TestCase):
         rows = [r for r in TABLE if r["spaceStatus"] == "active" and r["flag"] is None]
         self.assertEqual({r["tracker"]: r["enabled"] for r in rows}, {"ado": True, "github": False, "none": False})
 
+    def test_a_github_tracker_is_off_whatever_the_flag_says(self):
+        """The one thing features.ado does not override: every GitHub row of the table is off."""
+        rows = [r for r in TABLE if r["tracker"] == "github"]
+        self.assertEqual(
+            {(r["spaceStatus"], r["flag"]) for r in rows if r["flag"] is True}, {("active", True), ("local", True)}
+        )
+        for row in rows:
+            with self.subTest(row["why"]):
+                self.assertFalse(row["enabled"])
+                self.assertTrue(config.ado_locked(row["tracker"]))
+        self.assertEqual([r for r in TABLE if r["tracker"] != "github" and config.ado_locked(r["tracker"])], [])
+
 
 class EnvServesIt(unittest.TestCase):
     """The web never re-derives the rule: it reads ``ado.enabled`` from ``/env``."""
@@ -98,26 +110,41 @@ class EnvServesIt(unittest.TestCase):
 
     @unreachable("az")
     def test_it_follows_the_org_you_are_in(self):
-        self.assertEqual(self._env({"activeSpace": "demo"})["ado"], {"enabled": False, "explicit": False})
+        self.assertEqual(
+            self._env({"activeSpace": "demo"})["ado"], {"enabled": False, "explicit": False, "locked": False}
+        )
 
     @unreachable("az")
     def test_an_active_space_is_on_without_anyone_saying_so(self):
-        self.assertEqual(self._env({})["ado"], {"enabled": True, "explicit": False})
+        self.assertEqual(self._env({})["ado"], {"enabled": True, "explicit": False, "locked": False})
 
     @unreachable("az", "gh")
     def test_a_connected_github_space_is_off_and_the_tracker_says_why(self):
         """Active, nobody has said, and the address is GitHub: the same answer the CLI's inventory prints."""
         env = self._env({"activeSpace": "gh"})
-        self.assertEqual(env["ado"], {"enabled": False, "explicit": False})
+        self.assertEqual(env["ado"], {"enabled": False, "explicit": False, "locked": True})
         self.assertEqual(env["tracker"], "github")
         self.assertEqual(env["spaceStatus"], "active")
+
+    @unreachable("az", "gh")
+    def test_a_github_tracker_wins_over_features_ado_true(self):
+        """The engineer's flag is kept, and read as set, but the Space's tracker decides: off, and locked."""
         self.assertEqual(
-            self._env({"activeSpace": "gh", "features": {"ado": True}})["ado"], {"enabled": True, "explicit": True}
+            self._env({"activeSpace": "gh", "features": {"ado": True}})["ado"],
+            {"enabled": False, "explicit": True, "locked": True},
+        )
+        # The same flag applies again in an Azure DevOps Space.
+        self.assertEqual(
+            self._env({"activeSpace": "demo", "features": {"ado": True}})["ado"],
+            {"enabled": True, "explicit": True, "locked": False},
         )
 
     @unreachable("az")
     def test_the_explicit_answer_wins_and_says_it_is_explicit(self):
-        self.assertEqual(self._env({"features": {"ado": False}})["ado"], {"enabled": False, "explicit": True})
         self.assertEqual(
-            self._env({"activeSpace": "demo", "features": {"ado": True}})["ado"], {"enabled": True, "explicit": True}
+            self._env({"features": {"ado": False}})["ado"], {"enabled": False, "explicit": True, "locked": False}
+        )
+        self.assertEqual(
+            self._env({"activeSpace": "demo", "features": {"ado": True}})["ado"],
+            {"enabled": True, "explicit": True, "locked": False},
         )

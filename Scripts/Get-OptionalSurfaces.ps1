@@ -299,11 +299,18 @@ function Get-P20OptionalSurfaces {
     elseif ($adoOrgStatus -eq 'active' -and $adoTracker -eq 'none') { $adoNote = "follows the org you are in: $adoSlug has no tracker address" }
     if (-not $adoOrgStatus) { $adoNote = 'follows the org you are in' }
     if ($null -ne $adoFlag) { $adoNote = 'set explicitly; unset it to follow the org you are in' }
+    # A GitHub tracker decides whatever the flag says, so the note names the
+    # tracker even where the flag is set: the value is kept, and waits for an
+    # Azure DevOps Space.
+    if ($adoTracker -eq 'github' -and $null -ne $adoFlag) { $adoNote = "set explicitly, but $adoSlug's tracker is GitHub: it applies in Azure DevOps Spaces only" }
+    elseif ($adoTracker -eq 'github') { $adoNote = "follows the org you are in: $adoSlug's tracker is GitHub" }
     # The line is the one that CHANGES the state, so it depends on the state --
     # and on an active Space it is the flag alone, since the status is already
-    # what the status line would set.
+    # what the status line would set. In a GitHub Space no setting here turns it
+    # on: the line is the Space switch.
     $adoLine = "$($Prefix)Config -Set spaces.$adoSlug.status=active -Hub   (or features.ado=true)"
     if ($adoOrgStatus -eq 'active') { $adoLine = "$($Prefix)Config -Set features.ado=true" }
+    if ($adoTracker -eq 'github') { $adoLine = "$($Prefix)Config -Set activeSpace=<an Azure DevOps Space>" }
     if ($adoState -eq $states.On) { $adoLine = "$($Prefix)Config -Set features.ado=false" }
     $rows += New-P20SurfaceRow -Key 'features.ado' -Title 'Azure DevOps' -State $adoState `
         -Config $adoLine -Note $adoNote

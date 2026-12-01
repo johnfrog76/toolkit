@@ -21,6 +21,7 @@ from .config import (
     LOCAL_CONFIG_PATH,
     REPO_ROOT,
     ado_enabled,
+    ado_locked,
     anthropic_configured,
     card_types,
     claude_usage,
@@ -433,10 +434,13 @@ async def get_env(refresh: int = 0):
         "features": cfg.get("features", {}),
         # Whether Azure DevOps is part of what is SHOWN -- derived here, once, so
         # the web never re-derives it. `explicit` says whether someone set
-        # features.ado or the org answered (docs/modules/ado.md).
+        # features.ado or the org answered; `locked` says the Space's tracker
+        # decides it whatever features.ado says -- a GitHub tracker -- so the
+        # settings drawer draws the switch disabled (docs/modules/ado.md).
         "ado": {
             "enabled": ado_on,
             "explicit": "ado" in (cfg.get("features") or {}),
+            "locked": ado_locked(tracker(org_url)),
         },
         # WHICH tracker the active board's address names -- "ado", "github" or
         # "none" -- derived here, once, so the web never re-derives it

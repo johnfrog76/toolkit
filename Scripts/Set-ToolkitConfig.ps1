@@ -100,6 +100,7 @@ $toolkitRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
 . (Join-Path $PSScriptRoot 'Get-ConfigSchema.ps1')
 . (Join-Path $PSScriptRoot 'Write-ConfigJson.ps1')
+. (Join-Path $PSScriptRoot 'Resolve-Tracker.ps1')
 
 # These scripts also run with no module in the session -- a test sandbox,
 # `pwsh -File`, a -Help before the first import -- so a missing module helper
@@ -1064,6 +1065,23 @@ $flagNote = @($changes | Where-Object { $_.Key -like 'features.*' })
 if ($flagNote.Count -gt 0) {
     Write-Host ''
     Write-Host '  Open shells keep their current menu until they re-import; the agent and the web UI see this on the next request.' -ForegroundColor Yellow
+}
+# features.ado is the engineer's flag and is written whatever Space this is,
+# but a Space whose tracker is GitHub has no Azure DevOps to show, so the value
+# waits for an Azure DevOps Space (Scripts/Test-AdoEnabled.ps1). Said once, as a
+# note: the write stands and the exit code is untouched. The Space is the one in
+# force after this call, so `-Set activeSpace=<slug>` in the same call counts.
+if (@($changes | Where-Object { $_.Key -eq 'features.ado' }).Count -gt 0) {
+    $adoSlug = Get-ActiveSlug
+    $spaceChange = @($changes | Where-Object { $_.Key -eq 'activeSpace' -and $_.New })
+    if ($spaceChange.Count -gt 0) { $adoSlug = [string]$spaceChange[-1].New }
+    if ($adoSlug) {
+        $adoOrg = (Get-SpaceSetting -Slug $adoSlug -Field 'org').Value
+        if ((Resolve-P20Tracker -OrgUrl ([string]$adoOrg)) -eq 'github') {
+            Write-Host ''
+            Write-Host "  Note: features.ado applies in Azure DevOps Spaces only; $adoSlug's tracker is GitHub." -ForegroundColor Yellow
+        }
+    }
 }
 Write-Host ''
 

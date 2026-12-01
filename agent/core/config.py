@@ -267,6 +267,17 @@ def _deep_merge(base: dict, patch: dict) -> dict:
 SPACE_FEATURES = space_scoped_features()
 
 
+def ado_locked(tracker_kind: str | None) -> bool:
+    """Does the Space's tracker decide Azure DevOps, whatever ``features.ado`` says?
+
+    True where the tracker is GitHub: there is no Azure DevOps to show there, so
+    ``ado_enabled`` is off and the settings drawer draws the switch disabled
+    (``/env`` ``ado.locked``). The CLI's half is the first line of
+    ``Scripts/Test-AdoEnabled.ps1``.
+    """
+    return tracker_kind == "github"
+
+
 def ado_enabled(space_status: str | None, flag: bool | None, tracker_kind: str | None) -> bool:
     """Is Azure DevOps part of what this machine SHOWS?
 
@@ -277,12 +288,17 @@ def ado_enabled(space_status: str | None, flag: bool | None, tracker_kind: str |
     are in, so the machine ``Start`` leaves (in Demo, ``local``) is off, a
     person in their client's org sees what they always saw, and a connected
     GitHub Space, active with a GitHub tracker, is off: its own row says it is
-    connected. One shared table, ``Tests/fixtures/ado-enabled/table.json``,
-    holds the two halves together.
+    connected. A GitHub tracker is the one thing ``features.ado`` does not
+    override: such a Space has no Azure DevOps to show, so it is off whatever
+    the flag says, and the flag applies again in an Azure DevOps Space. One
+    shared table, ``Tests/fixtures/ado-enabled/table.json``, holds the two
+    halves together.
 
     It decides what is shown. It gates no route: an ADO route on an org with no
     ADO already answers with its tier sentence, and that is unchanged.
     """
+    if ado_locked(tracker_kind):
+        return False
     if flag is not None:
         return bool(flag)
     return space_status == "active" and tracker_kind == "ado"

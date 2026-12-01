@@ -211,8 +211,19 @@ try {
         $missing = @($adoVerbs | Where-Object { $all -notmatch "(?m)^\s+${prefix}$_\b" })
         Assert-True 'every tracker verb is listed: the Space has a tracker, and it answers through gh' ($missing.Count -eq 0) ($missing -join ', ')
         Assert-True 'the inventory says Azure DevOps is off, and names the tracker as the reason' ($all -match "Azure DevOps\s+off \(follows the org you are in: azure-demo's tracker is GitHub\)") $all
-        Assert-True 'and the line that changes it is the flag alone: the status is already active' ($all -match 'features\.ado=true' -and $all -notmatch 'spaces\.azure-demo\.status=active') $all
+        Assert-True 'and the line that changes it is the Space switch: no setting here turns it on' ($all -match 'Config -Set activeSpace=<an Azure DevOps Space>' -and $all -notmatch 'features\.ado=true' -and $all -notmatch 'spaces\.azure-demo\.status=active') $all
         Assert-True 'GitHub issues reads on beside it' ($all -match 'GitHub issues\s+on') $all
+
+        # -- The same Space with features.ado=true: the tracker still decides -------------
+        # The flag is the engineer's and is kept, but a GitHub Space has no Azure DevOps
+        # to show: off, the menu calls the cards Cards, and the note says the flag waits.
+        Write-Host ""
+        Write-Host "-- features.ado=true on a connected GitHub Space: still off --" -ForegroundColor Cyan
+        $out = Invoke-Setup "{ `"promptsRoot`": `"$hubJson`", `"features`": { `"ado`": true }, $githubPatch }" $menuVerbs
+        $menu = [regex]::Match($out, '(?s)MENU-BEGIN(.*)MENU-END').Groups[1].Value
+        $all = [regex]::Match($out, '(?s)ALL-BEGIN(.*)ALL-END').Groups[1].Value
+        Assert-True 'the inventory says Azure DevOps is off, and that the flag waits for an Azure DevOps Space' ($all -match "Azure DevOps\s+off \(set explicitly, but azure-demo's tracker is GitHub: it applies in Azure DevOps Spaces only\)") $all
+        Assert-True 'the menu calls the cards Cards, not Prompts' ($menu -match '(?m)^\s+Cards\s*$' -and $menu -notmatch '(?m)^\s+Prompts\s*$') $menu
 
         # -- A nav alias of your own, set by path alone, is registered ----------------
         # The module used to default a local-only alias to hidden and skip it at
