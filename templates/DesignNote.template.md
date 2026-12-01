@@ -6,6 +6,10 @@ space: {SPACE}
 
 # {TITLE}
 
+## What is it
+
+Three or four sentences at most, saying what the design is and why it matters: the description above, in full.
+
 ## Problem
 
 What is missing, or wrong, and for whom.
