@@ -6,8 +6,9 @@
 # NOT a runnable verb: this file is DOT-SOURCED -- by Set-DesignStamp.ps1 (the
 # stamping pass reads a file's id through it), by Get-OptionalSurfaces.ps1 (the
 # "Design lifecycle" row counts unstamped files through it), by MoveDesign when
-# it is built (L3: the verb refuses by the same state rule), and by
-# Tests/Test-Design.ps1. The agent's agent/ado/design.py is the other
+# it is built (L3: the verb refuses by the same state rule), by NewDesign and
+# Promote (NewItem -FromDesign), which place their lines around the lead section
+# through it, and by Tests/Test-Design.ps1. The agent's agent/ado/design.py is the other
 # implementation of the same rule, and Tests/fixtures/design/states.json holds
 # the two to one table.
 #
@@ -128,6 +129,76 @@ function Get-P20DesignTitle {
     return $line.Trim()
 }
 
+function Get-P20DesignLeadHeading {
+    <#
+      The heading of the lead section a note or a spec opens with, under its
+      title: what the design is and why it matters, its text the frontmatter
+      description in full (docs/hub/design.md, "The file"). The templates carry
+      it; nothing READS it -- the writers below only place lines around it.
+    #>
+    return '## What is it'
+}
+
+function Get-P20DesignLeadEnd {
+    <#
+      Where a line written under the title goes, given the index it would go
+      after ($After: the title, or the frontmatter's close). When the first
+      line after it that is not blank is the lead heading, the answer is the
+      last line of the lead's first paragraph -- or the heading itself when the
+      section is empty -- so a status, origin or provenance line lands below
+      the lead and never between the title and it. Otherwise $After unchanged:
+      a file with no lead reads and is written exactly as before.
+    #>
+    param([string[]]$Lines, [int]$After)
+    $lead = Get-P20DesignLeadHeading
+    $i = $After + 1
+    while ($i -lt $Lines.Count -and -not $Lines[$i].TrimEnd("`r").Trim()) { $i++ }
+    if ($i -ge $Lines.Count -or $Lines[$i].TrimEnd("`r").TrimEnd() -cne $lead) { return $After }
+    $at = $i
+    $j = $i + 1
+    while ($j -lt $Lines.Count -and -not $Lines[$j].TrimEnd("`r").Trim()) { $j++ }
+    while ($j -lt $Lines.Count) {
+        $line = $Lines[$j].TrimEnd("`r")
+        if (-not $line.Trim() -or $line -match '^#{1,6}([ \t]|$)') { break }
+        $at = $j
+        $j++
+    }
+    return $at
+}
+
+function Set-P20DesignLeadText {
+    <#
+      The text of a new note or spec with its lead section's first paragraph
+      replaced by $Description -- the writers' half of "the section is never
+      empty": NewDesign and MoveDesign -To Spec fill it from the description
+      they write into the frontmatter. An empty description, or text with no
+      lead heading, comes back unchanged, so the template's placeholder stays
+      where there is nothing to say. LF in, LF out.
+    #>
+    param([string]$Text, [string]$Description)
+    $words = ([string]$Description -replace "\r?\n", ' ').Trim()
+    if (-not $words) { return $Text }
+    $lines = [System.Collections.Generic.List[string]]::new()
+    foreach ($l in ($Text -split "`n")) { $lines.Add($l) }
+    $lead = Get-P20DesignLeadHeading
+    $start = (Get-P20FrontEnd -Lines ([string[]]$lines)) + 1
+    $at = -1
+    for ($i = $start; $i -lt $lines.Count; $i++) {
+        if ($lines[$i].TrimEnd() -ceq $lead) { $at = $i; break }
+    }
+    if ($at -lt 0) { return $Text }
+    $first = $at + 1
+    while ($first -lt $lines.Count -and -not $lines[$first].Trim()) { $first++ }
+    $end = $first
+    while ($end -lt $lines.Count -and $lines[$end].Trim() -and $lines[$end] -notmatch '^#{1,6}([ \t]|$)') { $end++ }
+    if ($end -gt $first) { $lines.RemoveRange($first, $end - $first) }
+    $insert = @($words)
+    if ($first -eq $at + 1) { $insert = @('', $words) }
+    if ($first -lt $lines.Count -and $lines[$first].Trim()) { $insert += '' }
+    $lines.InsertRange($first, [string[]]$insert)
+    return ($lines -join "`n")
+}
+
 function Add-P20DocsLineText {
     <#
       The text of a spec with its Docs line added -- the text half of
@@ -138,6 +209,9 @@ function Add-P20DocsLineText {
            leading `# ` heading, or the title line under `## Title`;
         2. else as the first line of the body, after the frontmatter;
         3. else, with neither, at the top.
+      When the lead section (Get-P20DesignLeadHeading) opens the body there,
+      the line goes under the lead's first paragraph instead
+      (Get-P20DesignLeadEnd), so the lead stays the first thing after the title.
       Never above the frontmatter: a file that does not open with `---` has no
       id, and is no longer a design. Text that already carries a Docs line comes
       back unchanged. The answer is LF; the writer gives an edited file back
@@ -151,6 +225,7 @@ function Add-P20DocsLineText {
     foreach ($l in ($current -split "`n")) { $lines.Add($l) }
     $at = Get-P20DesignTitleIndex -Lines ([string[]]$lines)
     if ($at -lt 0) { $at = Get-P20FrontEnd -Lines ([string[]]$lines) }
+    $at = Get-P20DesignLeadEnd -Lines ([string[]]$lines) -After $at
     $insert = @('', $DocsLine)
     if ($at + 1 -lt $lines.Count -and $lines[$at + 1].Trim() -ne '') { $insert += '' }
     $lines.InsertRange($at + 1, [string[]]$insert)

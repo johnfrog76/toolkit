@@ -13,6 +13,7 @@ Run:  python3 -m pytest Tests/test_studio.py
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -710,9 +711,22 @@ class TheVerbTyped(unittest.TestCase):
         self.assertRegex(text, r'\A---\nid: [0-9a-f-]{36}\ndescription: "What the \'board\' could show"\n---\n')
         self.assertNotIn("space:", text.split("---")[1], "no -Space, no space line")
         self.assertIn("\n# Board ideas: the next lane\n", text)
+        # The lead section is the first heading after the title, its text the description in full.
+        headings = re.findall(r"(?m)^#{1,6} .*$", text)
+        self.assertEqual(headings[:3], ["# Board ideas: the next lane", "## What is it", "## Problem"], headings)
+        self.assertIn(
+            "\n# Board ideas: the next lane\n\n## What is it\n\nWhat the 'board' could show\n\n## Problem\n", text
+        )
         self.assertIn("## The idea", text)
         self.assertRegex(text, r"\*\*Created:\*\* \d{4}-\d{2}-\d{2}\n$")
         self.assertRegex(path.name, CONSTS["studio"]["noteName"])
+
+    def test_with_no_description_the_lead_keeps_the_templates_words(self):
+        self.run_verbs("tkNewDesign -Title 'Quiet one'")
+        text = (self.hub / "design" / "quiet-one.md").read_text(encoding="utf-8")
+        template = (PKG_ROOT / "templates" / "DesignNote.template.md").read_text(encoding="utf-8")
+        placeholder = template.replace("\r\n", "\n").split("## What is it\n\n", 1)[1].split("\n", 1)[0]
+        self.assertIn(f"\n# Quiet one\n\n## What is it\n\n{placeholder}\n\n## Problem\n", text)
 
     def test_it_never_overwrites(self):
         self.run_verbs("tkNewDesign -Title 'Board ideas'")
@@ -902,6 +916,20 @@ class ThePromote(unittest.TestCase):
         # And the agent reads it back as the note's thread.
         note = notes.read_note(text, "board-ideas.md", [])
         self.assertEqual((note.thread_number, note.thread_repo), (41, "acme/widgets"))
+
+    def test_a_note_that_opens_with_its_lead_gets_the_thread_under_the_lead(self):
+        # The lead stays the first thing after the title: the thread line goes under its paragraph.
+        self.note.write_bytes(
+            self.NOTE.replace("# Board ideas\n", "# Board ideas\n\n## What is it\n\nThe lead.\n").encode("utf-8")
+        )
+        out, _calls = self.promote("tkNewItem -FromDesign board-ideas.md")
+        self.assertIn("EXIT=0", out)
+        text = self.note.read_text(encoding="utf-8")
+        self.assertIn(
+            "# Board ideas\n\n## What is it\n\nThe lead.\n\n> GitHub: https://github.com/acme/widgets/issues/41\n\n"
+            "## Problem",
+            text,
+        )
 
     def test_a_crlf_note_keeps_its_endings(self):
         self.note.write_bytes(self.NOTE.replace("\n", "\r\n").encode("utf-8"))

@@ -5,6 +5,10 @@ description: "{DESCRIPTION}"
 
 # {TITLE} (spec)
 
+## What is it
+
+Three or four sentences at most, saying what the design is and why it matters: the description above, in full.
+
 {THREAD}
 
 Version 0.1 -- draft, not locked. A spec is a draft until its owner locks it; a locked spec changes by a
