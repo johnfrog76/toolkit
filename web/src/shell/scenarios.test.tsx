@@ -657,7 +657,7 @@ describe("the scenario grid: what each configuration shows", () => {
     expect(entryAnchor(entry, "x")).toBe("spaces.x.features.teamSize");
   });
 
-  // Team Agile's Triage is a second page under the ONE Team Agile
+  // Team Agile's Triage is a page under the ONE Team Agile
   // entry: the nav does not grow, the page has the chrome, and it is absent
   // with features.solitaireAgile off.
   it("Triage is a page under Team Agile's one nav entry, there only with the flag", () => {
