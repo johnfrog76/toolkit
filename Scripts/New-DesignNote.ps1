@@ -5,7 +5,8 @@
 .DESCRIPTION
     Writes <promptsRoot>/design/<slug>.md from templates/DesignNote.template.md:
     YAML frontmatter with the design's id (a UUID v4, consts.json design.idKey), the one-line description (and the Space it is for,
-    when -Space names one), the title as the H1, the template's headings, and
+    when -Space names one), the title as the H1, the lead section (## What is it)
+    holding that description in full, the template's other headings, and
     the house footer's **Created:** stamp. The folder is the hub's to name
     (hub.json folders.design, default 'design').
 
@@ -56,6 +57,7 @@ if ($Help) {
 
 . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
 . (Join-Path $PSScriptRoot 'Write-CardText.ps1')
+. (Join-Path $PSScriptRoot 'Read-DesignTree.ps1')
 $consts = Get-P20Consts
 
 function ConvertTo-P20DesignSlug {
@@ -123,6 +125,9 @@ $text = $text -replace "`r`n", "`n"
 if ($spaceValue) { $text = $text.Replace('{SPACE}', $spaceValue) }
 else { $text = ($text -split "`n" | Where-Object { $_ -ne 'space: {SPACE}' }) -join "`n" }
 $text = $text.Replace('{ID}', [guid]::NewGuid().ToString()).Replace('{DESCRIPTION}', $descriptionValue).Replace('{TITLE}', $Title)
+# The lead section under the title carries the description in full, so it is
+# never empty; with no -Description the template's placeholder stays.
+$text = Set-P20DesignLeadText -Text $text -Description $descriptionValue
 $text = $text.TrimEnd("`n") + "`n`n$($consts.stamps.created) $((Get-Date).ToString('yyyy-MM-dd'))`n"
 
 if (-not (Test-Path -LiteralPath $designDir)) { New-Item -ItemType Directory -Path $designDir -Force | Out-Null }

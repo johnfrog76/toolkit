@@ -9,7 +9,8 @@
     files, and this is the one thing that does:
 
       -To Spec      scaffolds spec/<stem>.spec.md from templates/Spec.template.md
-                    with the note's id, description and thread. The note stays.
+                    with the note's id, description and thread; the description
+                    is also the body of its lead section. The note stays.
       -To Archive   moves the note to design/archive/, stamps **Closed:** and
                     **Outcome:** shipped -- or dropped with -Dropped, which
                     needs -Reason: an idea that never made it is only worth
@@ -542,12 +543,15 @@ switch ($To) {
         }
         $text = Get-Content -LiteralPath $templatePath -Raw -Encoding UTF8
         $desc = ([string]$design.Description).Replace('"', "'")
-        # The thread line sits under the title with a blank line either side, the
-        # place the note carries it; with no thread the slot goes, blank line and all.
+        # The thread line sits under the lead section with a blank line either side,
+        # the place the note carries it; with no thread the slot goes, blank line and all.
         $text = $text -replace "`r`n", "`n"
         if ($design.Thread) { $text = $text.Replace("{THREAD}`n", "$threadLineWord $($design.Thread)`n") }
         else { $text = $text.Replace("{THREAD}`n`n", '').Replace("{THREAD}`n", '') }
         $text = $text.Replace('{ID}', $design.Id).Replace('{DESCRIPTION}', $desc).Replace('{TITLE}', $title)
+        # The lead section carries the note's description in full, as the note's
+        # own does; a note with none leaves the template's placeholder.
+        $text = Set-P20DesignLeadText -Text $text -Description $desc
         $line = "- $today $stateSpec`: became $specRel in $repoName.$reasonTail"
         Say 'scaffold' "$specRel from templates/Spec.template.md ($($design.Short))"
         Say 'append' "to $($note.Path): $line"

@@ -129,6 +129,25 @@ try {
         Assert-Equal "title: $($row.name)" ([string]$row.expected) (Get-P20DesignTitle -Text $text -Name ([string]$row.file))
     }
 
+    # The lead section: both templates open with it under the title, and the
+    # writers fill it from the description (docs/hub/design.md, "The file").
+    Write-Host ""
+    Write-Host "-- The lead section: the templates and its fill ----------" -ForegroundColor Cyan
+
+    $leadHeading = Get-P20DesignLeadHeading
+    foreach ($tpl in @('DesignNote.template.md', 'Spec.template.md')) {
+        $tplText = (Get-Content (Join-Path $pkgRoot "templates/$tpl") -Raw -Encoding UTF8) -replace "`r`n", "`n"
+        $heads = @([regex]::Matches($tplText, '(?m)^#{1,6} .*$') | ForEach-Object { $_.Value })
+        Assert-Equal "${tpl}: the first heading after the title is the lead" $leadHeading $heads[1]
+        $filled = Set-P20DesignLeadText -Text $tplText.Replace('{THREAD}', '> GitHub: u') -Description 'What it is. Why it matters.'
+        Assert-True "${tpl}: the fill puts the description under the lead" ($filled.Contains("$leadHeading`n`nWhat it is. Why it matters.`n`n"))
+        Assert-Equal "${tpl}: an empty description leaves the template's words" $tplText (Set-P20DesignLeadText -Text $tplText -Description '')
+        $docs = (Add-P20DocsLineText -Text $filled -DocsLine '> Docs: d.md') -split "`n"
+        $leadAt = [array]::IndexOf($docs, $leadHeading)
+        Assert-Equal "${tpl}: a Docs line goes under the lead's paragraph" '> Docs: d.md' $docs[$leadAt + 4]
+    }
+    Assert-True 'the spec template keeps its version line below the lead' ((Get-Content (Join-Path $pkgRoot 'templates/Spec.template.md') -Raw -Encoding UTF8) -match "(?s)## What is it.*Version 0\.1.*## 1\. Problem")
+
     # -- 2. The tree reader --------------------------------------------------
     Write-Host ""
     Write-Host "-- Read-P20DesignTree: a scratch tree ---------------------" -ForegroundColor Cyan
