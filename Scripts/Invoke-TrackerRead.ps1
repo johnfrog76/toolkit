@@ -43,7 +43,7 @@
 # a double quote never gets this far for a .cmd, an empty one becomes "", and a
 # doubled backslash is not syntax there.
 #
-if (-not (Get-Command ConvertTo-P20NativeArgument -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\ConvertTo-P20NativeArgument)) {
     . (Join-Path $PSScriptRoot 'ConvertTo-NativeArgument.ps1')
 }
 

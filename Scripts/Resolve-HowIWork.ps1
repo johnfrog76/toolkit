@@ -30,7 +30,7 @@
     PowerShell 5.1 clean: no ternary, no null-coalescing, ASCII only.
 #>
 
-if (-not (Get-Command Resolve-P20Tracker -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Resolve-P20Tracker)) {
     . (Join-Path $PSScriptRoot 'Resolve-Tracker.ps1')
 }
 
