@@ -1,16 +1,17 @@
 import { useMemo, useState } from "react";
 import { useParams } from "react-router";
-import { Badge, Button, Caption1, Subtitle2, makeStyles, tokens } from "@fluentui/react-components";
+import { Badge, Button, Caption1, makeStyles, tokens } from "@fluentui/react-components";
 import { CommentRegular, LightbulbRegular, ShareRegular } from "@fluentui/react-icons";
 import { CardActions, defineRowMoves } from "../../shared/CardActions";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { StatusMessage } from "../../shared/StatusMessage";
 import { STUDIO } from "../../shell/consts";
-import { BackButton } from "../../shared/BackButton";
+import { DetailHeader } from "../../shared/DetailHeader";
 import { EmptyState } from "../../shared/EmptyState";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
+import { frontMatterTags, frontMatterValue, leftoverFrontMatter } from "../../shared/frontMatter";
+import { frontMatterOf } from "../../shared/prepareMarkdown";
 import { PanelFrame } from "../../shared/PanelFrame";
-import { RefreshButton } from "../../shared/RefreshButton";
 import { useGetEnvQuery } from "../../shell/api";
 import { useGetIssueDetailQuery } from "../ado/api.ado";
 import { buildPromoteDesignParams, commandResultMessage } from "../ado/cliBridge";
@@ -55,22 +56,11 @@ export function promoteBlocked(
   return null;
 }
 
+// What the header draws from the front matter itself; the rest is a table at the top of the body.
+const NOTE_DRAWN_KEYS = ["title", "description", "space", "id", "tags"] as const;
+
 const useStyles = makeStyles({
   page: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM, width: "100%" },
-  titleBlock: {
-    display: "flex",
-    flexDirection: "column",
-    rowGap: tokens.spacingVerticalXS,
-    minWidth: 0,
-  },
-  metaRow: {
-    display: "flex",
-    columnGap: tokens.spacingHorizontalS,
-    rowGap: tokens.spacingVerticalXXS,
-    flexWrap: "wrap",
-    alignItems: "center",
-    color: tokens.colorNeutralForeground3,
-  },
 });
 
 export function DesignNotePage() {
@@ -95,9 +85,12 @@ export function DesignNotePage() {
     },
     { skip: !threadReadable },
   );
+  // The front matter feeds the header (its description, its Space); the body is the prose.
+  const parts = useMemo(() => frontMatterOf(data?.body ?? ""), [data?.body]);
+  const noteId = frontMatterValue(parts.frontMatter, "id");
   const content = useMemo(
-    () => (readable ? documentWithThread(data.body, threadReadable ? thread : undefined) : ""),
-    [readable, data, threadReadable, thread],
+    () => (readable ? documentWithThread(parts.body, threadReadable ? thread : undefined) : ""),
+    [readable, parts.body, threadReadable, thread],
   );
   // A sibling link resolves against the folder the document sits in.
   const folder = name.includes("/") ? name.slice(0, name.lastIndexOf("/")) : "design";
@@ -145,59 +138,67 @@ export function DesignNotePage() {
         loadingLabel="Reading the note..."
         empty={empty}
         headerLeft={
-          <>
-            <BackButton />
-            {readable && (
-              <div className={styles.titleBlock}>
-                <Subtitle2 as="h1">{data.title}</Subtitle2>
-                <div className={styles.metaRow}>
-                  <Badge
-                    appearance="tint"
-                    size="small"
-                    color={(data.kind ?? "note") === "note" ? "brand" : "informative"}
-                  >
-                    {(data.kind ?? "note") === "note" ? "design note" : "spec"}
-                  </Badge>
+          <DetailHeader
+            tags={readable ? frontMatterTags(parts.frontMatter) : undefined}
+            title={readable ? data.title : undefined}
+            description={readable ? data.description : undefined}
+            // The kind first, then the shared File line, then the rest. The
+            // hub-relative path is drawn only where there is no File line to hold it.
+            metaLead={
+              readable ? (
+                <Badge
+                  appearance="tint"
+                  size="small"
+                  color={(data.kind ?? "note") === "note" ? "brand" : "informative"}
+                >
+                  {(data.kind ?? "note") === "note" ? "design note" : "spec"}
+                </Badge>
+              ) : undefined
+            }
+            meta={
+              readable ? (
+                <>
                   {data.archived ? (
                     <Badge appearance="tint" size="small" color="subtle">
                       archived
                     </Badge>
                   ) : null}
-                  {data.path ? <Caption1>{data.path}</Caption1> : null}
+                  {data.path && !data.file_path ? <Caption1>{data.path}</Caption1> : null}
+                  {noteId ? <Caption1 title={noteId}>{noteId.slice(0, 8)}</Caption1> : null}
                   {data.space ? <Caption1>for {spaceName(data.space)}</Caption1> : null}
-                  {data.description ? <Caption1>{data.description}</Caption1> : null}
-                </div>
-              </div>
-            )}
-          </>
-        }
-        headerRight={
-          readable ? (
-            <>
-              {data.thread ? (
-                <Button
-                  size="small"
-                  appearance="subtle"
-                  icon={<CommentRegular />}
-                  title={`The thread, #${data.thread_number} on GitHub`}
-                  aria-label={`The thread, #${data.thread_number} on GitHub`}
-                  as="a"
-                  href={data.thread}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                />
-              ) : isLiveNote ? (
-                <CardActions
-                  primaryAction={NOTE_MOVES.promote.action({
-                    onClick: () => setConfirming(true),
-                    disabled: !!promoteBlocked(data, env) || promoting,
-                    whyNot: promoteBlocked(data, env) ?? undefined,
-                  })}
-                />
-              ) : null}
-              <RefreshButton onClick={refetch} isFetching={isFetching} />
-            </>
-          ) : undefined
+                </>
+              ) : undefined
+            }
+            path={readable && data.file_path ? data.file_path : undefined}
+            refresh={readable ? { onClick: refetch, isFetching } : undefined}
+            actions={
+              readable ? (
+                <>
+                  {data.thread ? (
+                    <Button
+                      size="small"
+                      appearance="subtle"
+                      icon={<CommentRegular />}
+                      title={`The thread, #${data.thread_number} on GitHub`}
+                      aria-label={`The thread, #${data.thread_number} on GitHub`}
+                      as="a"
+                      href={data.thread}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    />
+                  ) : isLiveNote ? (
+                    <CardActions
+                      primaryAction={NOTE_MOVES.promote.action({
+                        onClick: () => setConfirming(true),
+                        disabled: !!promoteBlocked(data, env) || promoting,
+                        whyNot: promoteBlocked(data, env) ?? undefined,
+                      })}
+                    />
+                  ) : null}
+                </>
+              ) : undefined
+            }
+          />
         }
       >
         {promoted ? (
@@ -208,6 +209,7 @@ export function DesignNotePage() {
         {readable && (
           <MarkdownViewer
             content={content}
+            frontMatter={leftoverFrontMatter(parts.frontMatter, NOTE_DRAWN_KEYS)}
             titleAbove={data.title}
             links={links}
             style={{ marginTop: tokens.spacingVerticalS }}

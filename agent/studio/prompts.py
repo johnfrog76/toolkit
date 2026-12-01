@@ -82,7 +82,9 @@ from ..core.config import (
     API_PREFIX,
     PROMPT_SUFFIX,
     agentic_extension_path,
+    file_in_folder,
     hub_configured,
+    hub_files,
     hub_folder,
     hub_root,
     load_config,
@@ -202,11 +204,23 @@ def listed(file_name: str) -> bool:
     return file_name.endswith(PROMPT_SUFFIX) and bool(_NAME.match(stem(file_name)))
 
 
+def prompt_root(folder: Path) -> Path:
+    """The root a prompt folder's files are held to: the package for the
+    toolkit's own ``agentic/`` and its roles, the machine's own folder
+    (``agenticExtensionPath``) for that one, and the hub for every other -- the
+    hub's ``agentic/`` and its roles, and a Space's ``agentic/``. Neither of the
+    first two is a hub folder, so neither is held to the hub."""
+    if Path(folder).is_relative_to(AGENTIC_DIR):
+        return AGENTIC_DIR.parent
+    ext = agentic_extension_path()
+    if ext is not None and Path(folder) == ext:
+        return ext
+    return hub_root()
+
+
 def _files(folder: Path) -> list[Path]:
-    if not folder.is_dir():
-        return []
     return sorted(
-        (p for p in folder.iterdir() if p.is_file() and listed(p.name)),
+        (p for p in hub_files(folder, prompt_root(folder)) if listed(p.name)),
         key=lambda p: p.name.lower(),
     )
 
@@ -339,7 +353,7 @@ def how_we_work_note() -> Path | None:
     root = hub_root()
     folder = str(load_config().get("promptsFolder") or "")
     note = (root / folder if folder else root) / startwork_how_we_work_note()
-    return note if note.is_file() else None
+    return file_in_folder(note.parent, note.name, root)
 
 
 def how_we_work_row() -> PromptRow | None:

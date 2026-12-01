@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router";
 import {
   Badge,
@@ -67,6 +67,18 @@ import { useRemindAbout } from "./useRemindAbout";
 //     says it has, and a refusal leaves it exactly where it was.
 
 const POLL_MS = 15_000;
+
+/** A lane's narrowest width. Five lanes (Backlog first: a GitHub Space, or one
+ * with no tracker) take the narrower one, so Done fits whole in the page's
+ * centre column; four (an Azure DevOps Space) keep the width they had. Below
+ * the centre column's width the lanes scroll sideways inside the board. */
+export const LANE_MIN_WIDTH = "240px";
+export const LANE_MIN_WIDTH_FIVE = "230px";
+const LANE_MIN_VAR = "--board-lane-min";
+
+export function laneMinWidth(laneCount: number): string {
+  return laneCount >= 5 ? LANE_MIN_WIDTH_FIVE : LANE_MIN_WIDTH;
+}
 const DRAG_TYPE = "application/x-toolkit-card";
 
 const useStyles = makeStyles({
@@ -104,7 +116,7 @@ const useStyles = makeStyles({
   lanes: {
     display: "grid",
     gridAutoFlow: "column",
-    gridAutoColumns: "minmax(240px, 1fr)",
+    gridAutoColumns: `minmax(var(${LANE_MIN_VAR}, ${LANE_MIN_WIDTH}), 1fr)`,
     gap: tokens.spacingHorizontalM,
     overflowX: "auto",
     scrollSnapType: "x proximity",
@@ -510,7 +522,10 @@ export function Board() {
         ) : null}
       </div>
 
-      <div className={styles.lanes}>
+      <div
+        className={styles.lanes}
+        style={{ [LANE_MIN_VAR]: laneMinWidth(lanes.length) } as CSSProperties}
+      >
         {lanes.map((lane) => {
           const isDone = lane === STATUS.done;
           const cards = isDone ? [] : byLane(lane);

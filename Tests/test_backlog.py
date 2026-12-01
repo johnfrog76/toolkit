@@ -123,6 +123,8 @@ class TheRoute(unittest.TestCase):
             mock.patch.object(backlog, "load_config", return_value=cfg),
             mock.patch.object(backlog, "resolve_dirs", return_value=(self.space / "current", self.space / "archive")),
             mock.patch.object(backlog, "org_folder", side_effect=lambda e: self.root / e["promptsFolder"]),
+            # The scratch root is the hub: every hub route reads a file the same way.
+            mock.patch.object(backlog, "hub_root", return_value=self.root),
             mock.patch.object(backlog, "date") as clock,
         ):
             clock.today.return_value.isoformat.return_value = self.case["today"]

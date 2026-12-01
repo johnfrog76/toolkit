@@ -70,7 +70,13 @@ M1b 1.6.0  The bar, held again   cut 2026-11-09: the request gate, names are nam
         |
 M2b 1.7.0  The standup seats the team   cut 2026-11-22: team size and the room, the org chart, the Agent line, the refined cast, one list shape, the settings drawer, the sign-in strip
         |
-M4b 1.8.0  The tour                    Kit's narrated tour, and the ten-minute walk on a machine that has never seen the product
+M2c 1.8.0  The org                     cut 2026-11-25: the shipped roles, the butler as a weekly bot, What's new, one record header
+        |
+M2d 1.9.0  The staffed org             cut 2026-11-27: the Org tab's presets, save and activate, zoom and the seat dialog, the Staff verb, the Prompt Poet in Decks
+        |
+M2e 1.10.0 The org at work            cut 2026-11-30: one seat prompt, vacate and the owner's portrait, the shared Copy the file path, front matter on every record, the hub read in place
+        |
+M4b 1.11.0 The tour                   Kit's narrated tour, and the ten-minute walk on a machine that has never seen the product
         |
 M5         The rename                 a cards core and an ado module; no version
         :
@@ -163,7 +169,7 @@ the release is not held on a deck.
 ### M4c -- 1.5.0, Team Agile says what it is -- cut 2026-10-26
 
 Team Agile's page says what it is for, and what it shows has a place of its own. **Cut 2026-10-26** with all
-three on main and green, ahead of the tour, which carries to 1.8.0 unchanged.
+three on main and green, ahead of the tour, which carries to 1.9.0 unchanged.
 
 - The standup page opens on an **Agenda**: what moved since the last standup, and what is waiting on you,
   as cards with one action, Work it now; the suggestion's row above them; the text stays on its own tabs (C6VH).
@@ -206,10 +212,67 @@ person, and a card names the model that works it. **Cut 2026-11-22.**
 - **The desk:** `Daily` in the terminal, `Burn -Reading` and the weekly burndown, `Test -Isolated`, the Python
   requirements floors, and the Windows PowerShell 5.1 fixes from the review queue.
 
-Carries to 1.8.0: the tour (M4b), unchanged; and two `VERIFY.md` Gate 12 rows wait for the Windows host, the
+Carries on: the tour (M4b), unchanged, now 1.9.0; and two `VERIFY.md` Gate 12 rows wait for the Windows host, the
 requirements floors under a real `py -3` and the sign-in strip against a real signed-out `az`.
 
-### M4b -- 1.8.0, the tour
+### M2c -- 1.8.0, the org -- cut 2026-11-25
+
+The org's seats get roles of their own, and each one reads the work at hand before it does its job.
+**Done when:** every office in the sample hub's `org.json` names a shipped role, and the butler runs weekly
+on its own. **Cut 2026-11-25**, ahead of the tour, which carried on unchanged.
+
+- **The roles:** `agentic/org/` ships the PM, the team lead, the VPs of engineering and product, the intern
+  and the butler; each opens by reading its situation -- the Space, the tracker, the open cards, what waits on
+  whom -- and a role of the hub's own under the same name wins.
+- **The butler as a weekly bot:** a routine you schedule stamps every design with no id and reports what
+  looks finished, with the evidence and the `MoveDesign` call that would archive it; it archives nothing itself.
+- **What's new:** the web UI opens the release's notes the first time it runs a new version, and again from
+  the account menu.
+- **One record header:** every page that shows one record draws the same header, its File line a button
+  that copies the path or the link.
+
+### M2d -- 1.9.0, the staffed org -- cut 2026-11-27
+
+The org chart stops being a file you edit by hand: you pick a starting org, save it, put it in use and staff
+its seats, from the Org tab or from the terminal. **Done when:** an org can be started from a preset, saved,
+made the one in use and staffed seat by seat without opening `org.json`. **Cut 2026-11-27**, ahead of the
+tour, which carried on unchanged.
+
+- **The presets:** the Org tab previews three starting orgs that ship with the toolkit -- Executive Suite (S),
+  Branch Office (M) and Corporate Headquarters (L) -- each with its description and how the work flows in it.
+- **Save and activate:** **Use this org** saves a preset to the hub as a draft beside the org in use, the
+  Active dropdown chooses which saved org is in use, and every saved org says its state: Active, Draft or
+  Inactive.
+- **The seat dialog:** Assign on a vacant seat and Change on a staffed one, already filled in; a save made
+  after `org.json` changed underneath it is refused rather than written over.
+- **`Staff`:** the one writer of `org.json` -- `-Preset`, `-Activate` and `-Seat` -- which keeps hand edits
+  to the file.
+- **The shape:** a seat carries its own title, its session and whether it holds the merge, and
+  `Config/org.schema.json` describes the whole file.
+- **Zoom:** a large org opens fitted to the page's width, and a zoomed-in chart pans inside its own box.
+- **The Prompt Poet Works the Board:** a third narrated deck in the Decks launcher.
+
+### M2e -- 1.10.0, the org at work -- cut 2026-11-30
+
+The org stops being a chart and starts running the work: any seat starts from one prompt with only its
+session's name, and the record pages it reads all draw the same way. **Done when:** a seat can be started from
+`agentic/org/seat.prompt.md` with its session's name alone, and every record page carries the shared **Copy the
+file path** control. **Cut 2026-11-30**, ahead of the tour, which carries to 1.11.0 unchanged.
+
+- **One seat prompt:** `agentic/org/seat.prompt.md` finds a seat in `OrgChart -AsJson`, its role, the seats
+  beside it and the seat that merges; the merge is one duty file, `agentic/org/the-merge.md`.
+- **Vacate and the owner's portrait:** `Staff -Seat <seat> -Vacate` or **Vacate this seat** empties a seat in one
+  step, and the owner chooses their portrait from the cast.
+- **One record header:** the docs viewer, a design note, a design document and a pull request's review comments
+  carry the shared **Copy the file path** control, and every record page with front matter shows it as a small
+  table under one title.
+- **The hub read in place:** every hub route reads a file the same way, and a link that leads out of the hub is
+  not served.
+- **Smaller fixes:** the Sprint Velocity card draws the record as it is, five board lanes fit, the Org page keeps
+  the org you were viewing, Check again fills the tracker cards after a sign-in, and two decks stop drawing a
+  scrollbar beside their copy.
+
+### M4b -- 1.11.0, the tour
 
 **Done when:** Kit's guided tour is narrated and in the launcher, and the ten-minute walk has been timed on a
 machine that has never seen the product (the `VERIFY.md` Gate 12 row 4D77 added, with the time on it).

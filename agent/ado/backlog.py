@@ -18,7 +18,7 @@ from datetime import date
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from ..core.config import backlog_dir, card_types, load_config, org_folder, resolve_dirs, tracker
+from ..core.config import backlog_dir, card_types, hub_files, hub_root, load_config, org_folder, resolve_dirs, tracker
 from ..core.consts import folder_backlog, folder_current, folder_milestones
 from ..core.parsers import backlog_card, backlog_rows
 from .accounting import space_entry
@@ -51,8 +51,8 @@ def _read_folder(folder, name: str, type_names, prefixes) -> list[dict]:
     if not folder.is_dir():
         return []
     cards = []
-    for f in sorted(folder.iterdir()):
-        if not f.is_file() or not f.name.endswith(".md") or f.name.startswith("."):
+    for f in hub_files(folder, hub_root()):
+        if not f.name.endswith(".md") or f.name.startswith("."):
             continue
         card = backlog_card(f.name, name, f.read_text(encoding="utf-8-sig", errors="replace"), type_names, prefixes)
         if card:
@@ -87,8 +87,8 @@ async def get_backlog(space: str = "", milestone: str = "", tag: str = "", card_
     files: dict[str, str] = {}
     milestones = space_dir / folder_milestones()
     if milestones.is_dir():
-        for f in sorted(milestones.iterdir()):
-            if f.is_file() and f.name.endswith(".md"):
+        for f in hub_files(milestones, hub_root()):
+            if f.name.endswith(".md"):
                 files[f.name] = f.read_text(encoding="utf-8-sig", errors="replace")
 
     rows = backlog_rows(cards, files, date.today().isoformat(), milestone, tag, card_type)

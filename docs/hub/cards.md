@@ -40,6 +40,10 @@ did not come from Azure DevOps is a card with no link on it, and nothing else ab
   (AGENTS.md, "`current/` is protected").
 - **Where the file is decides whether it is open.** A card in `archive/` is Done whatever it says inside,
   and a card in `backlog/` is Backlog -- planned, not in play -- whatever it says inside.
+- **A card folder is read in place.** The board, a card's page and every other agent route read a card only
+  where its real path is inside the hub, so a card, or a card folder, that is a link leading out of the hub is
+  not on the board; the terminal's verbs (`Status` among them) read the folders as the disk gives them and
+  still follow it ([the hub](README.md), "The hub's folders are read in place").
 - **`Sync` and the links treat `backlog/` as a card folder like the other two**: `Archive -Relink` and
   `Sync`'s link repair walk it (`Get-P20CardFolders`), and a card's `**Cover:**` resolves from it, because
   `assets/` is the card folder's sibling whichever folder that is.

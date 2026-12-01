@@ -43,7 +43,7 @@ Three files, and the split is the whole of it:
 
 A fourth file sits beside `hub.json` and is **not configuration**: `<promptsRoot>/org.json`, the hub's
 org chart -- positions, who reports to whom, which model or person sits in each seat. It is data the
-tool reads, hand-edited, and `Config` does not write it; see [The org chart in the hub](#the-org-chart-in-the-hub).
+tool reads, written by `Staff` or by hand, and `Config` does not write it; see [The org chart in the hub](#the-org-chart-in-the-hub).
 
 `config.default.json` ships a **template** org, not a real one -- no ADO URL, no tenant, no
 email. Nothing that identifies a person or an organisation is committed. Your real values go in
@@ -96,7 +96,7 @@ table; this is the shape of it:
 
 | Scope | Keys | Goes to |
 | --- | --- | --- |
-| **machine** | `email`, `branchUser`, `activeSpace`, `promptsRoot`, `wsRoot`, `agenticExtensionPath`, `commandPrefix`, `storeSync`, `quietStart`, `suppressDeprecationHints`, `menuResetTimestamp` (the stamp `{prefix}Menu -Reset` writes through this command; `-Schema` names it and `-List` leaves it out), `isDemoDismissed`, `firstRun.welcome`, `deck.archived`, `web.agentPort`, `web.corsOrigins`, `limits.inPlay`, `burn.weekStarts`, `burn.cacheHours`, `ai.model`, `features.<flag>`, `aliases.<Name>.path` / `.description` / `.display`, `spaceCheckouts.<slug>.path`, `managerWorkflow.communication.recipients.<key>.type` / `.display` / `.webhookEnv`, `startWork.prompts.<kind>` (one per kind the shipped config's `startWork.prompts` names) | `config.local.json`, created as a sparse patch if it is not there |
+| **machine** | `email`, `branchUser`, `activeSpace`, `promptsRoot`, `wsRoot`, `agenticExtensionPath`, `commandPrefix`, `storeSync`, `quietStart`, `suppressDeprecationHints`, `menuResetTimestamp` (the stamp `{prefix}Menu -Reset` writes through this command; `-Schema` names it and `-List` leaves it out), `isDemoDismissed`, `firstRun.welcome`, `firstRun.poet`, `deck.archived`, `web.agentPort`, `web.corsOrigins`, `limits.inPlay`, `burn.weekStarts`, `burn.cacheHours`, `ai.model`, `features.<flag>`, `aliases.<Name>.path` / `.description` / `.display`, `spaceCheckouts.<slug>.path`, `managerWorkflow.communication.recipients.<key>.type` / `.display` / `.webhookEnv`, `startWork.prompts.<kind>` (one per kind the shipped config's `startWork.prompts` names) | `config.local.json`, created as a sparse patch if it is not there |
 | **org** | `spaces.<slug>.name` / `.status` / `.orgType` / `.org` / `.tenant` / `.promptsFolder` / `.projects` / `.laneNames.<lane>` (`backlog`, `active`, `inProgress`, `codeReview`, `done`) / `.howIWork` / `.features.sprintAwareness` / `.features.suggestions` / `.features.trainingHoursPerQuarter` / `.features.teamSize` / `.communication.recipients.<key>.type` / `.display` / `.webhookEnv` | the hub's `hub.json` -- or `config.local.json`'s `spaces.<slug>` patch with **`-Local`** |
 | **hub** | `storeSync`, `folders.<name>` | the hub's `hub.json`, and only with **`-Hub`** |
 | **default** | `commands`, `workItemTypes`, `cliVersion`, `managerWorkflow` (all of it but its recipients) | nowhere. These are the team's, and a `-Set` on one is refused by name |
@@ -486,6 +486,22 @@ firstRun.welcome=true` brings the banner back, and so does turning off **Hide Ov
 which draws this key inverted. [`docs/modules/deck.md`](modules/deck.md), "The first-run
 banner".
 
+## `firstRun.poet` -- the Prompt Poet's offer
+
+A machine setting, `true` in the shipped config, for the Home banner that offers the deck *The Prompt
+Poet Works the Board*. It shows only on the shipped Azure demo Space (`azure-demo`, `consts.json`
+`spaces.azureDemo`) **while it is still the sample** -- `local`, with no address of its own -- and only
+while the deck module is on; the banner's **Get Started** and its close
+**x** both set it `false` through `Config`, and that is the end of it. `/env` serves it as
+`config.firstRunPoet`. Its default differs from `firstRun.welcome`'s on purpose: that one is about a
+fresh install, so `tkStart` turns it on, while this one is about the Space, so a person who switches to
+the sample Space next month still gets the offer once, and `tkStart` leaves it alone. While
+`firstRun.welcome` is on the Introducing ToolKit banner shows and this one waits. The moment the sample is
+connected the offer is gone: `Connect azure-demo -Address <url>` keeps the slug but gives it an address
+and makes it active, so it is the person's own organisation; `Connect -As` takes a new slug; and any
+other Azure DevOps Space shows nothing. `tkConfig -Set firstRun.poet=true`, or turning off **Hide Prompt Poet Deck** in Settings,
+brings it back. [`docs/modules/deck.md`](modules/deck.md), "The first-run banner".
+
 ## `deck.archived` -- the decks this machine has put away
 
 A machine setting: a JSON array of deck ids, empty in the shipped config. A deck's page puts a deck
@@ -758,6 +774,9 @@ and **how a card's agent is worked out** (`models.file`, the model map `Config/m
 worker label is a source a caller may ask for by passing an order that names it, and the shipped order does not read it;
 and `regex.coAuthorTrailer`, a commit's `Co-Authored-By` trailer with the key in any case -- `Resolve-P20CardAgent`
 and `resolve_card_agent` read all three, see [the card](hub/cards.md), "How a card's agent is worked out"),
+and **the ids that are not a model** (`models.notModels`, `["<synthetic>"]`: the id Claude Code writes on a line no
+model produced, which the usage reader does not count and the model object -- `Get-P20ModelObject`, `model_object` --
+answers no object for),
 and **the product's version** (`version`, the one top-level value that is not a group: `Env` prints it
 in its first block, `GET /api/env` serves it and the System page's Environment card shows it).
 Two files carry a copy because they must hold their own literal -- `ModuleVersion` in
@@ -947,7 +966,8 @@ the CLI, the agent and the web all read it from. `hub.json` stays as it is (orgs
 `storeSync`, "and nothing else"): positions and seats are not a Space's declaration, so they have a file of
 their own rather than a key a manifest would have to learn. It is found where the hub is (`PROMPTS_ROOT`,
 else `promptsRoot`), is read as UTF-8, and is validated whole before anything is drawn. Its shape, each
-field, the states and the checks are [`docs/hub/org.md`](hub/org.md); `OrgChart` prints it, and it is read
+field, the states and the checks are [`docs/hub/org.md`](hub/org.md), and its JSON Schema is
+[`Config/org.schema.json`](../Config/org.schema.json); `OrgChart` prints it, `Staff` is its one writer (hand edits keep working), and it is read
 only where Team Agile is on ([the scope](hub/org.md#the-scope----where-it-is-and-is-not-there)). No key in
 any config file turns it on: a file at the hub root is all it takes, and the inventory names it either way
 (`tkEnv`, the **Org chart** row).

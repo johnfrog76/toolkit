@@ -72,7 +72,7 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 from ..ado import accounting
 from ..core import disk_cache, log_writer, model
-from ..core.config import API_PREFIX, REPO_ROOT, load_config, org_folder, tracker
+from ..core.config import API_PREFIX, REPO_ROOT, hub_files, hub_root, load_config, org_folder, tracker
 from ..core.consts import (
     folder_archive,
     folder_current,
@@ -1050,8 +1050,8 @@ def read_cards(space_dir: Path, type_names: list[str], prefixes: list[str]) -> l
         d = space_dir / folder
         if not d.is_dir():
             continue
-        for f in sorted(d.iterdir()):
-            if not f.is_file() or f.name.startswith("."):
+        for f in hub_files(d, hub_root()):
+            if f.name.startswith("."):
                 continue
             cid = card_id(f.name, prefixes)
             if not cid:

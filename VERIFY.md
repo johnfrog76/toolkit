@@ -39,8 +39,8 @@ halves talking to each other, and the flag that makes a whole module appear and 
 three halves at once. A check that can be automated belongs in a suite; one that cannot is a gate here,
 or it is not verified.
 
-Every verb `config.default.json` defines is in the table below -- 49 always-on, and the 16 the modules
-contribute through `Config/*.commands.psd1` (65 in all; `docs/CLI.md` prints both counts) -- with the
+Every verb `config.default.json` defines is in the table below -- 49 always-on, and the 17 the modules
+contribute through `Config/*.commands.psd1` (66 in all; `docs/CLI.md` prints both counts) -- with the
 suite that types it and the gate that walks it. `Tests/Test-DocCounts.ps1` reads the table back, so a
 verb added without a row fails a suite. **A row that says "neither" is a verb nothing verifies**; it is
 left in the table rather than dropped, because a verb the reader cannot see in it is indistinguishable
@@ -118,6 +118,7 @@ present when its flag is on and absent when it is off, and nothing it does.
 | `Route` | `Triage` (typed, with `gh` stubbed -- the exact argv per switch, never a real write) | 12 (one real write against a GitHub Space) |
 | `StartWork` | `StartWork` (typed, the block byte for byte; `gh` stubbed for an issue) | 12 (the cold-agent walk) |
 | `OrgChart` | `OrgChart` (typed in a fresh shell over a scratch copy of `samples/hub`: off means no verb, the text and `-AsJson` against `Tests/fixtures/org/`, every refusal exit 2 writing nothing) | 12 (Windows PowerShell 5.1: the row under "Rows added by a fix") |
+| `Staff` | `OrgChart` (typed in a fresh shell over a scratch copy of `samples/hub`: off means no verb, the file created and added to with the defaults resolved through `Config/models.json`, a draft never put in use, a seat staffed by `-Seat` and refused by `-IfMatch` with a stale hash, hand edits and line endings kept, every refusal exit 2 writing nothing); `Tests/test_bridge.py` (through `POST /api/cmd/Staff`, `-Seat` with the etag and a dash-led name among it) | 12 (Windows PowerShell 5.1, the same bytes as 7: the row under "Rows added by a fix") |
 
 Gate numbers are this file's `## Gate N` headings (8c is gate 8c). The four `Test*` verbs after
 `Test` are the CLI runner itself, so their rows say what covers the runner.
@@ -1368,6 +1369,69 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   `Fixture hub copy removed (<path>)`, the folder and `.web.fixture` are gone, and no `Could not remove` line -- the
   removal waits for the stopped agent's handles. The macOS host proved the copy, the record, the removal and the
   `Config` read with the agent stubbed; a Windows temp path, a real agent holding the folder, and 5.1 are this row's.
+- [ ] **A hub file is opened from its folder's listing, on Windows (Refs #593).** On the Windows PC, with the hub on
+  one drive, `communication` and `growth` on and the agent up: request a 1:1 session, a growth item and a card's review
+  comments by a name that is not in the folder but holds a colon in second position --
+  `curl -s http://127.0.0.1:<agentPort>/api/manager/D:2026-01-08.md`, `.../api/growth/D:goal-2026-x.prompt.md` and
+  `.../api/pr-comments/D:62-x.prompt.md` -- and see a 404 naming the file each time. A `PUT` of the first, with
+  `{"since": "x"}`, is a 404 too and changes no file. The same three opened from the web UI by their listed names
+  still read, and a session still saves. `python -m pytest Tests/test_file_in_folder.py Tests/test_manager.py
+  Tests/test_growth.py Tests/test_pr_comments.py` passes, its link rows run or skipped by name. The macOS host proved
+  the rule and the routes; a Windows path is this row's.
+- [ ] **Staff writes the same `org.json` under Windows PowerShell 5.1 as under 7 (Refs #603).** On the Windows PC, in
+  `powershell` (5.1), run `tkTestToolkit -OrgChart`: green, its serializer rows among the passes and the schema half a
+  named `SKIP` (5.1 has no `Test-Json`). Then, in a Space answered `agents` with `features.solitaireAgile` on and
+  `PROMPTS_ROOT` at a scratch hub with no `org.json`: `tkStaff -Preset M -Owner Zoë` prints `Saved 'branch-office'`
+  and `it is the only org, so it is the one in use.`; copy the file aside, delete it, and run the same command in
+  `pwsh`: the two files are byte for byte the same (`fc /b`), no BOM, LF, two spaces a level, `Zoë` as itself and never
+  `\u00eb`. `tkStaff -Preset S` then says `as a draft; 'branch-office' stays active.`, and `tkOrgChart` still prints the
+  Branch Office. The macOS host proved the verb, the serializer and the bytes under 7; 5.1's `ConvertFrom-Json` and
+  its number and array shapes are this row's.
+- [ ] **Staff -Seat writes the same bytes under Windows PowerShell 5.1, and a dash-led name binds through the
+  bridge on 5.1 (Refs #603).** On the Windows PC, in `powershell` (5.1), with the same scratch hub after the row above:
+  `tkStaff -Seat owner.owner -Person Zoë` prints `owner.owner: Owner · You -> Owner · Zoë` (or the name the row above
+  left), and `tkStaff -Seat vp-engineering.vp-engineering -Session desk-one` prints its one change line; copy the
+  file aside, put the earlier copy back, run the same two commands in `pwsh`, and compare: byte for byte the same
+  (`fc /b`), no BOM, LF, `Zoë` as itself. Then `-IfMatch` with a stale hash: `tkStaff -Seat pm.pm -Model opus -IfMatch`
+  followed by 64 zeros exits 2 with `org.json changed since you read it; reload and try again.` and writes nothing.
+  Then the bridge on 5.1 -- a machine with no `pwsh`, or with the agent started under `powershell.exe` -- from the Org
+  tab, Change on the owner's seat, name `-WhatIf`, Save: the plate reads `-WhatIf` and `org.json`'s owner `person` is
+  `"-WhatIf"` (the page sends `-Person:-WhatIf`, the joined form, which 7 binds as the value and `Tests/test_bridge.py`
+  proves there; 5.1's `-File` argument binding is this row's). Then an empty argument through 5.1's `-File`, the way
+  the dialog clears a field: on a seat with a session and a team lead's seat with a Space, open Change, empty the
+  Session name and set the Space to None, Save: `org.json`'s seat has no `session` key and the lead's no `space` (the
+  page sends `-Session` and an empty argument, `-Space` and an empty argument; if 5.1 drops the empty argument the
+  verb answers `Missing an argument` instead, and that is this row failing). The same with `-Person:–WhatIf`, an en
+  dash. The macOS host proved the verb, the conflict, the empty argument and both argument forms under 7.
+- [ ] **Staff -Seat -Vacate and the short address write the same bytes under Windows PowerShell 5.1 (Refs #617).**
+  On the Windows PC, in `powershell` (5.1), with the same scratch hub after the rows above: `tkStaff -Seat
+  vp-engineering -Vacate` prints `vp-engineering.vp-engineering: ... -> VP of engineering · vacant` (the whole
+  address, though the short one was typed), and the seat in `org.json` has lost `model` and `session` and kept every
+  other key; run it again and it says `nothing changed, so nothing was written.`. Copy the file aside, put the earlier
+  copy back, run the same command in `pwsh`, and compare: byte for byte the same (`fc /b`), no BOM, LF. Then
+  `tkOrgChart` ends with an empty line and `staffed: <n> of <seats>`, one fewer staffed than before. Then
+  `tkStaff -Seat:–WhatIf -Model opus` (an en dash) exits 2 with `is not a seat of the tree` and writes nothing.
+  The macOS host proved the verb, the bytes and every refusal under 7.
+- [ ] **The File line copies a Windows path on the four pages that gained one (Refs #529).** On the Windows PC, with
+  the agent and the web UI up on a hub that has a design note, a GitHub Space whose checkout is on that machine, and a
+  card with a review round: open a Studio design note, a document in the Docs tab, a design document in the Design
+  tab and a pull request's review round. On each, the header's badges line carries `Copy the file path`; hovering it or
+  focusing it shows the file's full path with its drive letter and backslashes, and clicking it puts exactly that
+  text on the clipboard (paste it into a terminal and `Test-Path` answers `True`). On a Space with no checkout on
+  that machine the Docs tab shows `Copy the file link` with the document's address instead. The macOS host proved
+  the four routes, the containment checks and the control under POSIX paths.
+- [ ] **The hub's folders are read in place on Windows (every hub route reads a file the same way).** On the Windows PC,
+  with the agent up on a scratch hub: make the hub's `design` folder a junction to a folder outside the hub that holds
+  one note (`mklink /J`), and open the Design tab: the note is not listed, and asking for it by name answers 404, the
+  same answer as a name that does not exist. Do the same with a Space's `current` folder -- the board's cards and a card
+  page, a pull request's review comments, and the cards a design names -- and with its `backlog`, `archive` (the
+  engagement cards' counts) and `agentic` folders (the how-we-work note on the Prompts card); with the hub's `reviews`,
+  `resume`, `reminders`, `agentic` (your prompts, and the org chart's position prompts in `agentic/org`) and, where
+  those modules are on, `growth`, `manager` and `reference`. A junction is a folder link, so `org.json` and
+  `stress-log.json` at the hub's root are checked with `mklink` (a file link, which needs Developer Mode or an elevated
+  prompt) or not at all. Then point each junction at a folder inside the hub: its files are listed and open. Then
+  start the agent with `promptsRoot` naming a junction to the hub: everything lists and opens as before. The macOS host
+  proved the rule and every route with symbolic links.
 
 ## Recording a run
 

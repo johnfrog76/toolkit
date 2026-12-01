@@ -24,6 +24,7 @@ after ``config.default.json`` and before ``config.local.json`` -- see
 private org therefore never has to be written into the committed file.
 """
 
+import fnmatch
 import json
 import os
 import shutil
@@ -43,6 +44,7 @@ from .consts import (
     gh_read_limit_all_issues,
     gh_read_limit_labels,
     gh_read_limit_open_issues,
+    org_presets_folder,
     renamed_spaces,
     space_scoped_features,
 )
@@ -51,6 +53,9 @@ from .consts import (
 CORE_DIR = Path(__file__).resolve().parent
 AGENT_DIR = CORE_DIR.parent
 REPO_ROOT = AGENT_DIR.parent
+# The org presets the toolkit ships (docs/hub/org.md, "Org presets"): starting
+# trees read from the package, never copied into a hub.
+ORG_PRESETS_DIR = REPO_ROOT / org_presets_folder()
 
 DEFAULT_CONFIG_PATH = REPO_ROOT / "config.default.json"
 LOCAL_CONFIG_PATH = REPO_ROOT / "config.local.json"
@@ -921,6 +926,141 @@ def hub_folder(name: str) -> Path:
     string literal at every use.
     """
     return hub_root() / hub_folders().get(name, DEFAULT_HUB_FOLDERS.get(name, name))
+
+
+def _inside_root(path: str, root: str) -> bool:
+    """Whether ``path`` lies strictly inside ``root``; both already resolved."""
+    try:
+        path, root = os.path.normcase(path), os.path.normcase(root)
+        return path != root and os.path.commonpath([path, root]) == root
+    except ValueError:  # two drives, or a relative and an absolute path
+        return False
+
+
+def real_root(root: Path | str) -> str:
+    """``root`` with every link resolved, for ``is_hub_file(..., resolved=True)``:
+    a list resolves the hub once, not once per entry."""
+    return os.path.realpath(root)
+
+
+def is_hub_file(path: Path | str, root: Path | str | None = None, *, resolved: bool = False) -> bool:
+    """Whether the entry at ``path`` is a file a route may open.
+
+    With ``root`` given, it is when its real path -- every link resolved, in
+    the entry itself or in any folder above it -- is a regular file inside the
+    real ``root``. So a link to a file or a folder inside the root still
+    works, and so does a root that is itself reached through a link, while a
+    link that leads out of the root (the entry, or a folder it is in), a
+    broken link and a directory do not. ``resolved=True`` says ``root`` is
+    already ``real_root(root)``. With no ``root``, only a regular file that is
+    not a link is. The one rule a route's list and its open both apply, so a
+    list never offers a row the open would refuse. Never raises.
+    """
+    try:
+        if root is None:
+            return os.path.isfile(path) and not os.path.islink(path)
+        target = os.path.realpath(path)
+        return os.path.isfile(target) and _inside_root(target, root if resolved else os.path.realpath(root))
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def file_in_folder(folder: Path, name: str, root: Path | None = None) -> Path | None:
+    """The file in ``folder`` whose name is exactly ``name``, or None.
+
+    The name is compared with the entries of the folder's own listing and is
+    never joined onto the folder, so the file that is opened is always an
+    entry of that folder, whatever the requested name contains: a separator,
+    ``..``, a colon or an absolute path simply matches no entry. The match is
+    exact, letter case included, on every disk. The entry must pass
+    ``is_hub_file``: with ``root`` given, its real path -- links resolved,
+    the folder's own included -- is a regular file inside ``root``; with no
+    ``root``, a regular file that is not a link. A directory never matches. A
+    folder that is missing or cannot be read has no files, and nothing is
+    raised.
+    """
+    if not name or not isinstance(name, str):
+        return None
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if entry.name == name:
+                    return Path(entry.path) if is_hub_file(entry.path, root) else None
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+def name_matches(name: str, pattern: str, normcase=os.path.normcase) -> bool:
+    """Whether a file's ``name`` matches ``pattern`` the way this platform's
+    ``Path.glob`` matches it: letter case exact where the platform's paths
+    are (macOS and Linux), ignored where they are not (Windows, through its
+    ``normcase``). ``normcase`` is a parameter so the rule can be stated for
+    every platform on any one."""
+    return fnmatch.fnmatchcase(normcase(name), normcase(pattern))
+
+
+def hub_files(folder: Path | str, root: Path | str, pattern: str = "*", *, recursive: bool = False) -> list[Path]:
+    """The files of ``folder``'s own listing that ``is_hub_file`` takes against
+    ``root``, whose names match ``pattern`` as ``Path.glob`` would on this
+    platform (``name_matches``), sorted by path.
+
+    The one way a route lists a folder before it reads what is there, so a list
+    never offers a file the open would refuse. ``root`` is the hub's
+    (``hub_root()``) for a folder in the hub, and the root a folder belongs to
+    otherwise -- a clone's, the package's, the machine's own prompt folder.
+
+    ``recursive`` walks the folders below too, as ``Path.rglob`` did: a folder
+    that is a link is never entered, wherever it leads (a file that is a link
+    is taken by the usual rule). The hub is resolved once per call and each
+    folder once: a plain file in a folder whose real path is inside ``root``
+    is inside it too, so only a link is resolved on its own. A folder that is
+    missing or cannot be read has no files, and nothing is raised.
+    """
+    real = real_root(root)
+    out: list[Path] = []
+    # A pattern with no wildcard is a name, and Path.glob asks the disk for it,
+    # so a disk that ignores letter case (macOS's, by default) finds REVIEW.md
+    # for review.md: the same answer here.
+    literal = not any(c in pattern for c in "*?[")
+
+    def literal_here(where: str, name: str) -> bool:
+        if not literal or name.casefold() != pattern.casefold():
+            return False
+        try:
+            a, b = os.lstat(os.path.join(where, name)), os.lstat(os.path.join(where, pattern))
+        except OSError:
+            return False
+        return (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+
+    pending = [os.fspath(folder)]
+    while pending:
+        where = pending.pop()
+        here = os.path.realpath(where)
+        inside = here == real or _inside_root(here, real)
+        try:
+            with os.scandir(where) as listing:
+                entries = list(listing)
+        except (OSError, ValueError, TypeError):
+            continue
+        for entry in entries:
+            try:
+                link = entry.is_symlink()
+                if not link and entry.is_dir(follow_symlinks=False):
+                    if recursive:
+                        pending.append(entry.path)
+                    continue
+                if not name_matches(entry.name, pattern) and not literal_here(where, entry.name):
+                    continue
+                if link:
+                    ok = is_hub_file(entry.path, real, resolved=True)
+                else:
+                    ok = inside and entry.is_file(follow_symlinks=False)
+            except OSError:
+                continue
+            if ok:
+                out.append(Path(entry.path))
+    return sorted(out)
 
 
 def agentic_extension_path() -> Path | None:
