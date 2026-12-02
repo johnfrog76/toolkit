@@ -136,13 +136,17 @@ row for row from both suites (`tkTestToolkit -Design`, `Tests/test_design.py`).
 
 A design note is a private working document: it can hold links to private mock-ups, paths on the author's
 machine and notes about people. So `NewItem -FromDesign` posts the whole note -- its text without the
-frontmatter and the title -- only into a repository that is **private**. Into a **public** repository, or one
-whose visibility `gh` cannot answer, the issue's body is the note's lead paragraph (the first paragraph of its
-`## What is it` section, else its frontmatter `description`) and one line, `Design: <short id>`, the first eight
-characters of its `id:` -- and nothing else from the note. A note with no `id:` is refused there until
+frontmatter and the title -- only into a repository that is **private** (gh's `INTERNAL`, an enterprise
+repository, reads as private, as everywhere else the product reads visibility). Into a **public** repository, or
+one whose visibility `gh` cannot answer, the issue's body is the note's lead paragraph and one line,
+`Design: <short id>`, the first eight characters of its `id:` -- and nothing else from the note. The lead
+paragraph is the plain text under `## What is it` up to the first line that ends it or opens another block -- a
+blank line, a heading, a list item, a quote, a fence, a table row or markup -- with any HTML comment taken out;
+with none, the frontmatter `description`. The issue's title is the note's title by the one rule every reader
+uses ("How the title is read", above), so a `# ` line deeper in the note is never it. A note with no `id:` is refused there until
 `StampDesign -Hub` gives it one. `-WhatIf` prints the body it would post, in full, before anything is filed.
-The issue is labelled `design` where the repository has that label; where it does not, it is filed without it,
-and the verb says so in one line. Notes already promoted are not changed.
+The issue is labelled `design` where the repository has that label; where GitHub says it is not there, it is
+filed without it, and the verb says so in one line. Notes already promoted are not changed.
 
 ## State -- derived, never stored
 

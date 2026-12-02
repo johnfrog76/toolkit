@@ -123,7 +123,8 @@ if ($WhatIf) { $ReadOnly = [switch]$true }
 # -- Promote: a hub design note becomes its thread (Studio S2b) ----------------
 # NewItem -FromDesign <note>: the same verb the Backlog uses, one click from the
 # Studio's reading room (docs/modules/studio.md, "The verbs"). The issue's
-# title is the note's, its body the note's text, and it is labelled design
+# title is the note's, its body the note's text (only its lead paragraph and
+# short id where the repository is not private), and it is labelled design
 # (consts.json studio.promoteLabel); once GitHub has made it, its URL is written
 # back into the note as the > GitHub: line (studio.threadLine), through
 # Write-CardText -- an EDIT, so the note keeps its own line endings. The
@@ -186,10 +187,11 @@ if ($PSBoundParameters.ContainsKey('FromDesign')) {
             if ($noteLines[$i] -match '^space:\s*(.*)$') { $noteSpace = $Matches[1].Trim().Trim('"').Trim("'") }
         }
     }
-    $titleIndex = -1
-    for ($i = $bodyStart; $i -lt $noteLines.Count; $i++) {
-        if ($noteLines[$i] -match '^# (.+)$') { $titleIndex = $i; $Title = $Matches[1].Trim(); break }
-    }
+    # The title by the one rule every reader of a design uses
+    # (Get-P20DesignTitleIndex, Read-DesignTree.ps1): a `# ` line deep in the
+    # body -- a shell comment in a code fence -- is never the issue's title.
+    $titleIndex = Get-P20DesignTitleIndex -Lines ([string[]]$noteLines)
+    if ($titleIndex -ge 0) { $Title = Get-P20DesignTitle -Text $noteText -Name $FromDesign }
     if ($titleIndex -lt 0) {
         Write-CliError -Message "$designFolderName/$FromDesign has no '# ' title line to name the issue with." -Hint 'Give the note a title, then promote it.'
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
@@ -414,15 +416,28 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
                     -Hint "$(Get-CliPrefix)StampDesign -Hub gives it one; then promote it. Nothing was created."
                 exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
             }
-            $leadAt = Get-P20DesignLeadEnd -Lines ([string[]]$noteLines) -After $titleIndex
+            # The lead paragraph is the plain text under the lead heading up to
+            # the first line that ends it or opens another block: a blank line,
+            # a heading, a list item, a quote, a fence, a table row or markup.
+            # An HTML comment is taken out: it is invisible on the page and
+            # still in the issue's source.
             $leadText = ''
-            if ($leadAt -gt $titleIndex) {
+            $h = $titleIndex + 1
+            while ($h -lt $noteLines.Count -and -not $noteLines[$h].Trim()) { $h++ }
+            if ($h -lt $noteLines.Count -and $noteLines[$h].TrimEnd() -ceq (Get-P20DesignLeadHeading)) {
+                $j = $h + 1
+                while ($j -lt $noteLines.Count -and -not $noteLines[$j].Trim()) { $j++ }
                 $para = @()
-                for ($i = $titleIndex + 1; $i -le $leadAt; $i++) {
-                    $t = $noteLines[$i].Trim()
-                    if ($t -and $t -notmatch '^#{1,6}([ \t]|$)') { $para += $t }
+                while ($j -lt $noteLines.Count) {
+                    $t = $noteLines[$j].Trim()
+                    if (-not $t -or $t -match '^(#{1,6}([ \t]|$)|[-*+][ \t]|\d+[.)][ \t]|>|```|~~~|\||<)') { break }
+                    $para += $t
+                    $j++
                 }
-                $leadText = ($para -join ' ').Trim()
+                $leadText = ([regex]::Replace(($para -join ' '), '<!--.*?-->', '')).Trim()
+                $cut = $leadText.IndexOf('<!--')
+                if ($cut -ge 0) { $leadText = $leadText.Substring(0, $cut).Trim() }
+                $leadText = ($leadText -replace '\s{2,}', ' ').Trim()
             }
             if (-not $leadText) {
                 $fm = Get-P20FrontValue -Text $noteText -Key 'description'
@@ -454,8 +469,10 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     if ($designPath) {
         . (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
         $promoteLabel = [string]$studio.promoteLabel
-        $labelRead = Invoke-P20TrackerRead 'gh' @('api', "repos/$repoFull/labels/$promoteLabel")
-        if ($labelRead.Code -ne 0) {
+        $labelRead = Invoke-P20TrackerRead 'gh' @('api', "repos/$repoFull/labels/$([uri]::EscapeDataString($promoteLabel))")
+        # Only a label that is not there is dropped; any other failure leaves
+        # it on, and the create says what GitHub refused.
+        if ($labelRead.Code -ne 0 -and "$(@($labelRead.Lines) -join ' ')" -match '404|Not Found') {
             $labels = @($labels | Where-Object { $_ -ne $promoteLabel })
             Write-Host "[~] $repoFull has no '$promoteLabel' label, so the issue is filed without it." -ForegroundColor Yellow
         }
@@ -507,7 +524,9 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     # On stage: a new issue in a public repository is read by strangers,
     # and GitHub keeps its first wording. One line before it, and in -ReadOnly.
     . (Join-Path $PSScriptRoot 'Get-RepoVisibility.ps1')
-    Write-P20PublicLine -Repo $repoFull
+    # A promote asked once, above, and said its own line: asking gh again
+    # could answer otherwise than the answer the body was chosen by.
+    if (-not $designPath) { Write-P20PublicLine -Repo $repoFull }
 
     if ($ReadOnly) {
         Write-Host ""
