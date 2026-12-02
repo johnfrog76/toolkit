@@ -73,14 +73,19 @@ read otherwise is `hub.json`, which is configuration. The terminal applies the s
 (`Scripts/Resolve-HubLink.ps1`) today in `Status`, `Dashboard`, `Backlog`, `Reminders` and `OrgChart`, in every verb
 that finds a card by id or name -- `Archive`, `Move`, `ThreadHash` and the rest -- in the hub's designs as
 `MoveDesign -Hub`, `StampDesign -Hub`, `NewPrompt -Design`, `NewItem -FromDesign` and the design rows of `Env` and `Menu -All` read
-them, and in `Burn`'s readings and day records; a verb that meets such a
-link names it: `<path> is a link that leads out of the hub; not followed.` A design tree in a repository or a
-Space's checkout is outside the hub by design and is read as the disk gives it. The terminal's other readers of hub
-files still follow such a link, and
-[Some terminal verbs still follow a link out of the hub](../KNOWN-GAPS.md#some-terminal-verbs-still-follow-a-link-out-of-the-hub)
-lists them. A verb that moves, stamps or relinks a
+them, in `Burn`'s readings and day records, in the 1:1 sessions (`MeetingAgenda`), and in the growth items, work
+reviews and resume (`NewGrowth`, `WorkReview`, `PublishWorkReview -Preview`, `UpdateResume`) -- a work review's
+slug-set, year or range folder that is a link is never entered, wherever it leads, as the agent's listing never enters one; a verb that
+meets such a link names it: `<path> is a link that leads out of the hub; not followed.` A design tree in a
+repository or a Space's checkout is outside the hub by design and is read as the disk gives it. `NewMeeting` and
+`NewWorkReview` still follow such a link, and
+[Two terminal verbs still follow a link out of the hub](../KNOWN-GAPS.md#two-terminal-verbs-still-follow-a-link-out-of-the-hub)
+says how. A verb that moves,
+stamps or relinks a
 card does not write through one either: `Archive` refuses an `archive/` that leads out of the hub,
-`MoveDesign -Hub` refuses a move into a folder that does before it moves anything (`Get-P20HubMoveState`), and
+`MoveDesign -Hub`, `MeetingAgenda -Close`, `NewGrowth -Close` and `WorkReview -Archive` refuse a move out of the
+hub, into a folder that leads out of it or through a broken link before they move anything
+(`Get-P20HubMoveState`), `MeetingAgenda -Plan` and `NewGrowth` refuse to create a record there, and
 `Archive -Relink` and `Sync` skip a card folder that does, each naming it. So a Space's card folder that is a link
 to a folder elsewhere on the machine -- one Space's cards kept on another drive -- is read by neither half: keep
 the folder in the hub, or put the whole hub where the folder is. `Tests/fixtures/hub-links/table.json` is the

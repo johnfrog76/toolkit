@@ -54,6 +54,9 @@ if ($Help) {
 # Dot-sourced rather than reached through the module because this script also
 # runs with no module in the session (a test sandbox, pwsh -File).
 . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
+# The hub's link rule (Scripts/Resolve-HubLink.ps1): -Preview shows no file
+# that is a link leading out of the hub, as the web page reads none.
+if (-not (Test-Path Function:\Get-P20HubLinkState)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
 $promptsRoot = Get-P20PromptsRoot -PackageRoot $repoRoot
 
 # -- The hub-root folder's NAME is the hub's, not this script's ----------------
@@ -84,7 +87,7 @@ if ($Preview) {
             }
             foreach ($rel in $changedPaths) {
                 $full = Join-Path $promptsRoot $rel
-                if (Test-Path -LiteralPath $full -PathType Leaf) {
+                if ((Test-Path -LiteralPath $full -PathType Leaf) -and (Get-P20HubLinkState -Path $full -Root $promptsRoot) -ne 'outside') {
                     $content = Get-Content -LiteralPath $full -Raw -Encoding UTF8
                     if ($null -eq $content) { $content = '' }
                     $files += @{ file = $rel; content = $content }
@@ -106,6 +109,12 @@ if (-not $promptsRoot -or -not (Test-Path -LiteralPath $promptsRoot)) {
 }
 
 $resumePath = Join-Path (Join-Path $promptsRoot $resumeFolder) 'resume.md'
+if ((Get-P20HubLinkState -Path $resumePath -Root $promptsRoot) -eq 'outside') {
+    # The Resume page does not read it (file_in_folder), so neither does this.
+    Write-CliError -Message (Format-P20OutOfHubLine -Path $resumePath) `
+        -Hint "Nothing was committed. Keep $resumeFolder/resume.md in the hub."
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 if (-not (Test-Path -LiteralPath $resumePath)) {
     Write-Host "Error: there is no $resumeFolder/resume.md at '$resumePath'." -ForegroundColor Red
     Write-Host "Hint:  the hub owns this file -- create it and it will be picked up." -ForegroundColor Yellow
