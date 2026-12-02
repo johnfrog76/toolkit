@@ -70,13 +70,17 @@ spelled as its folder lists it (`path_within` in the agent, `Test-P20PathWithin`
 file inside the hub, relative or absolute; on a disk that respects case, where `hub` and `Hub` can be two
 folders, the one typed stays the hub. Windows compared ignoring case already. The agent applies it in every hub route (`is_hub_file` and `hub_files`, `agent/core/config.py`); the one file
 read otherwise is `hub.json`, which is configuration. The terminal applies the same rule
-(`Scripts/Resolve-HubLink.ps1`) today in `Status`, `Backlog`, `Reminders` and `OrgChart`, and in every verb
-that finds a card by id or name -- `Archive`, `Move`, `ThreadHash` and the rest -- and a verb that meets such a
-link names it: `<path> is a link that leads out of the hub; not followed.` The terminal's other readers of hub
+(`Scripts/Resolve-HubLink.ps1`) today in `Status`, `Dashboard`, `Backlog`, `Reminders` and `OrgChart`, in every verb
+that finds a card by id or name -- `Archive`, `Move`, `ThreadHash` and the rest -- in the hub's designs as
+`MoveDesign -Hub`, `StampDesign -Hub`, `NewPrompt -Design` and the design rows of `Env` and `Menu -All` read
+them, and in `Burn`'s readings and day records; a verb that meets such a
+link names it: `<path> is a link that leads out of the hub; not followed.` A design tree in a repository or a
+Space's checkout is outside the hub by design and is read as the disk gives it. The terminal's other readers of hub
 files still follow such a link, and
 [Some terminal verbs still follow a link out of the hub](../KNOWN-GAPS.md#some-terminal-verbs-still-follow-a-link-out-of-the-hub)
 lists them. A verb that moves, stamps or relinks a
-card does not write through one either: `Archive` refuses an `archive/` that leads out of the hub, and
+card does not write through one either: `Archive` refuses an `archive/` that leads out of the hub,
+`MoveDesign -Hub` refuses a move into a folder that does before it moves anything (`Get-P20HubMoveState`), and
 `Archive -Relink` and `Sync` skip a card folder that does, each naming it. So a Space's card folder that is a link
 to a folder elsewhere on the machine -- one Space's cards kept on another drive -- is read by neither half: keep
 the folder in the hub, or put the whole hub where the folder is. `Tests/fixtures/hub-links/table.json` is the
