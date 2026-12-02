@@ -104,7 +104,7 @@ migration.
 | frontmatter `description:` | `NewDesign -Description` -- one line, in double quotes; a `"` in it is written as `'` | the line under the title in the list. The note's line is the row's when there is a note; a spec standing alone lends its own |
 | frontmatter `space:` | `NewDesign -Space <slug>` -- a declared Space; absent when none is named | the Space the note is for: its chip in the list, and where Promote files the thread |
 | `# Title` | `NewDesign -Title` | the title, by the rule under this table: a leading `#` heading, else the line under `## Title`, else the file name |
-| `> GitHub: <issue url>` | `NewItem -FromDesign` (Promote), after the title -- after the lead section's first paragraph when the note opens with one -- through `Write-CardText` | the design's THREAD (`consts.json` `studio.threadRegex`): the issue's number and repo. Read from the note first, the spec when the note has none. Absent means not promoted yet, and a note published without it reads the same |
+| `> GitHub: <issue url>` | `NewItem -FromDesign` (Promote; what the issue's body holds depends on the repository: see "What a promote posts" below), after the title -- after the lead section's first paragraph when the note opens with one -- through `Write-CardText` | the design's THREAD (`consts.json` `studio.threadRegex`): the issue's number and repo. Read from the note first, the spec when the note has none. Absent means not promoted yet, and a note published without it reads the same |
 | `> Docs: <path>` | on a SPEC, by `MoveDesign -To Complete` (L3), from `-Doc <path>` -- a path that must already exist. The line goes under the title the title rule finds (the leading `#` heading, or the title line under `## Title`), else first in the body after the frontmatter, a blank line either side; when the lead section (`## What is it`) opens the body there, under its first paragraph instead -- never above the frontmatter, which would cost the spec its id; a spec that already has one keeps it. Where it is looked for follows where the design is: in a repository, that repository; `-Hub` alone, the hub; **`-Hub -Space <slug>`, the Space's own repository, not the hub** -- the hub holds the design, the product's repository holds its docs. That repository is the one the Space's address names (`spaces[].org`, or its one `projects[]` repo; on Azure DevOps the organisation, project and repository), found on this machine as a clone whose `origin` is that repository: the Space's configured checkout (`spaceCheckouts.<slug>.path`) first, then the folder you stand in, then the nav shortcuts' paths (`aliases.<Name>.path`), then `<wsRoot>/<repo>` (the machine's `wsRoot`, where code repositories are checked out). A `-Doc` missing from that clone is refused, naming the repository and where it is checked out; with no clone here (or a Space whose address names no single repository) there is nothing to check against, so the path is taken as written and one `Note:` line says why | where the durable part landed, shown on a Complete row (`consts.json` `design.docsLine`) |
 | `## What is it` | the template; its paragraph by `NewDesign -Description` (and `MoveDesign -To Spec` on a spec), the description in full | nothing -- the lead section a reader meets first, under the title |
 | the headings | the template, `templates/DesignNote.template.md` | nothing -- they are for the person writing |
@@ -131,6 +131,22 @@ read for a title. Both halves implement the rule -- `Get-P20DesignTitle` in
 `Scripts/Read-DesignTree.ps1` and `doc_title` (through `parse_doc`) in `agent/ado/design.py`, which the
 hub drawer and a repo's Design tab both read through -- and `Tests/fixtures/design/titles.json` pins it
 row for row from both suites (`tkTestToolkit -Design`, `Tests/test_design.py`).
+
+## What a promote posts
+
+A design note is a private working document: it can hold links to private mock-ups, paths on the author's
+machine and notes about people. So `NewItem -FromDesign` posts the whole note -- its text without the
+frontmatter and the title -- only into a repository that is **private** (gh's `INTERNAL`, an enterprise
+repository, reads as private, as everywhere else the product reads visibility). Into a **public** repository, or
+one whose visibility `gh` cannot answer, the issue's body is the note's lead paragraph and one line,
+`Design: <short id>`, the first eight characters of its `id:` -- and nothing else from the note. The lead
+paragraph is the plain text under `## What is it` up to the first line that ends it or opens another block -- a
+blank line, a heading, a list item, a quote, a fence, a table row or markup -- with any HTML comment taken out;
+with none, the frontmatter `description`. The issue's title is the note's title by the one rule every reader
+uses ("How the title is read", above), so a level-one heading deeper in the note is never it. A note with no `id:` is refused there until
+`StampDesign -Hub` gives it one. `-WhatIf` prints the body it would post, in full, before anything is filed.
+The issue is labelled `design` where the repository has that label; where GitHub says it is not there, it is
+filed without it, and the verb says so in one line. Notes already promoted are not changed.
 
 ## State -- derived, never stored
 

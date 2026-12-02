@@ -93,7 +93,9 @@ function Show-Help {
     Write-Host "    -ReproSteps <string>          Steps to reproduce (Bug)" -ForegroundColor Gray
     Write-Host "    -Tags <string>                Semicolon-separated tags (e.g. 'ux; accessibility')" -ForegroundColor Gray
     Write-Host "    -FromDesign <note>            Promote a hub design note (the Studio): an issue labelled design," -ForegroundColor Gray
-    Write-Host "                                  its body the note, its URL written back as the note's > GitHub: line" -ForegroundColor Gray
+    Write-Host "                                  its body the note -- to a repository that is not private, only the" -ForegroundColor Gray
+    Write-Host "                                  note's lead paragraph and its short id -- its URL written back as the" -ForegroundColor Gray
+    Write-Host "                                  note's > GitHub: line; -WhatIf prints the whole body first" -ForegroundColor Gray
     Write-Host "    -FromCard <id>                Publish a card made with no tracker: an issue from its title and Summary," -ForegroundColor Gray
     Write-Host "                                  its body ending 'Toolkit card: <id>', its URL written into the card's ADO Link" -ForegroundColor Gray
     Write-Host "    -ReadOnly                     Dry run -- print what would be created, no ADO call (on GitHub: the reads run," -ForegroundColor Gray
@@ -121,7 +123,8 @@ if ($WhatIf) { $ReadOnly = [switch]$true }
 # -- Promote: a hub design note becomes its thread (Studio S2b) ----------------
 # NewItem -FromDesign <note>: the same verb the Backlog uses, one click from the
 # Studio's reading room (docs/modules/studio.md, "The verbs"). The issue's
-# title is the note's, its body the note's text, and it is labelled design
+# title is the note's, its body the note's text (only its lead paragraph and
+# short id where the repository is not private), and it is labelled design
 # (consts.json studio.promoteLabel); once GitHub has made it, its URL is written
 # back into the note as the > GitHub: line (studio.threadLine), through
 # Write-CardText -- an EDIT, so the note keeps its own line endings. The
@@ -184,10 +187,11 @@ if ($PSBoundParameters.ContainsKey('FromDesign')) {
             if ($noteLines[$i] -match '^space:\s*(.*)$') { $noteSpace = $Matches[1].Trim().Trim('"').Trim("'") }
         }
     }
-    $titleIndex = -1
-    for ($i = $bodyStart; $i -lt $noteLines.Count; $i++) {
-        if ($noteLines[$i] -match '^# (.+)$') { $titleIndex = $i; $Title = $Matches[1].Trim(); break }
-    }
+    # The title by the one rule every reader of a design uses
+    # (Get-P20DesignTitleIndex, Read-DesignTree.ps1): a `# ` line deep in the
+    # body -- a shell comment in a code fence -- is never the issue's title.
+    $titleIndex = Get-P20DesignTitleIndex -Lines ([string[]]$noteLines)
+    if ($titleIndex -ge 0) { $Title = Get-P20DesignTitle -Text $noteText -Name $FromDesign }
     if ($titleIndex -lt 0) {
         Write-CliError -Message "$designFolderName/$FromDesign has no '# ' title line to name the issue with." -Hint 'Give the note a title, then promote it.'
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
@@ -393,6 +397,63 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     }
     $repoFull = $repoAnswer.Repo
 
+    # -- A design note is a private working document ---------------------------
+    # It may hold links to private mock-ups, paths on the author's machine and
+    # notes about people. So the whole note is posted only where the repository
+    # is private; anywhere else -- public, or a visibility gh could not answer,
+    # which is read as public -- the issue's body is the note's lead paragraph
+    # (its lead section, which NewDesign -Description writes; else the
+    # frontmatter description it mirrors) and one line naming the design's
+    # short id, and nothing else from the note.
+    if ($designPath) {
+        . (Join-Path $PSScriptRoot 'Get-RepoVisibility.ps1')
+        $visWords = (Get-P20Consts).visibility
+        $designVisibility = Get-P20RepoVisibility -Repo $repoFull
+        if ($designVisibility -ne [string]$visWords.private) {
+            $designId = Get-P20FileId -Text $noteText
+            if (-not $designId) {
+                Write-CliError -Message "$designFolderName/$FromDesign has no id: line, and a design promoted to a repository that is not private is named by its short id." `
+                    -Hint "$(Get-CliPrefix)StampDesign -Hub gives it one; then promote it. Nothing was created."
+                exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+            }
+            # The lead paragraph is the plain text under the lead heading up to
+            # the first line that ends it or opens another block: a blank line,
+            # a heading, a list item, a quote, a fence, a table row or markup.
+            # An HTML comment is taken out: it is invisible on the page and
+            # still in the issue's source.
+            $leadText = ''
+            $h = $titleIndex + 1
+            while ($h -lt $noteLines.Count -and -not $noteLines[$h].Trim()) { $h++ }
+            if ($h -lt $noteLines.Count -and $noteLines[$h].TrimEnd() -ceq (Get-P20DesignLeadHeading)) {
+                $j = $h + 1
+                while ($j -lt $noteLines.Count -and -not $noteLines[$j].Trim()) { $j++ }
+                $para = @()
+                while ($j -lt $noteLines.Count) {
+                    $t = $noteLines[$j].Trim()
+                    if (-not $t -or $t -match '^(#{1,6}([ \t]|$)|[-*+][ \t]|\d+[.)][ \t]|>|```|~~~|\||<)') { break }
+                    $para += $t
+                    $j++
+                }
+                $leadText = ([regex]::Replace(($para -join ' '), '<!--.*?-->', '')).Trim()
+                $cut = $leadText.IndexOf('<!--')
+                if ($cut -ge 0) { $leadText = $leadText.Substring(0, $cut).Trim() }
+                $leadText = ($leadText -replace '\s{2,}', ' ').Trim()
+            }
+            if (-not $leadText) {
+                $fm = Get-P20FrontValue -Text $noteText -Key 'description'
+                if ($fm) { $leadText = ([string]$fm).Trim() }
+            }
+            $shortId = $designId.Substring(0, [Math]::Min(8, $designId.Length))
+            $Description = (@($leadText, "Design: $shortId") | Where-Object { $_ }) -join "`n`n"
+            if ($designVisibility -eq [string]$visWords.public) {
+                Write-Host "[!] $repoFull is public: the issue's body is the note's lead paragraph and its short id, and nothing else from the note." -ForegroundColor Yellow
+            }
+            else {
+                Write-Host "[!] Whether $repoFull is public could not be asked, so it is read as public: the issue's body is the note's lead paragraph and its short id, and nothing else from the note." -ForegroundColor Yellow
+            }
+        }
+    }
+
     $kindLabel = switch ($Type) { 'Bug' { 'bug' } 'Feature' { 'enhancement' } default { '' } }
     # Only the ADO-flavored word earns the aside: the bridge always binds
     # -Type, so warning on 'Task' would print it on every plain issue.
@@ -402,6 +463,20 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     $labels = @()
     if ($kindLabel) { $labels += $kindLabel }
     if (-not [string]::IsNullOrWhiteSpace($Tags)) { $labels += ($Tags -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+    # The promote's label is asked for, not assumed: a repository without it
+    # still gets the issue, filed without the label, said in one line. The
+    # label is never created here. Asked in the dry run too.
+    if ($designPath) {
+        . (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
+        $promoteLabel = [string]$studio.promoteLabel
+        $labelRead = Invoke-P20TrackerRead 'gh' @('api', "repos/$repoFull/labels/$([uri]::EscapeDataString($promoteLabel))")
+        # Only a label that is not there is dropped; any other failure leaves
+        # it on, and the create says what GitHub refused.
+        if ($labelRead.Code -ne 0 -and "$(@($labelRead.Lines) -join ' ')" -match '404|Not Found') {
+            $labels = @($labels | Where-Object { $_ -ne $promoteLabel })
+            Write-Host "[~] $repoFull has no '$promoteLabel' label, so the issue is filed without it." -ForegroundColor Yellow
+        }
+    }
 
     $bodyText = ''
     if (-not [string]::IsNullOrWhiteSpace($Description))        { $bodyText = $Description }
@@ -449,13 +524,15 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     # On stage: a new issue in a public repository is read by strangers,
     # and GitHub keeps its first wording. One line before it, and in -ReadOnly.
     . (Join-Path $PSScriptRoot 'Get-RepoVisibility.ps1')
-    Write-P20PublicLine -Repo $repoFull
+    # A promote asked once, above, and said its own line: asking gh again
+    # could answer otherwise than the answer the body was chosen by.
+    if (-not $designPath) { Write-P20PublicLine -Repo $repoFull }
 
     if ($ReadOnly) {
         Write-Host ""
         Write-Host "  [DRY RUN] Would create issue in ${repoFull}:" -ForegroundColor Yellow
         Write-Host "    Title:     $Title" -ForegroundColor Gray
-        if ($bodyText)                                        { Write-Host "    Body:      $($bodyText -split "`n" | Select-Object -First 1) ..." -ForegroundColor Gray }
+        if ($bodyText -and -not $designPath)                  { Write-Host "    Body:      $($bodyText -split "`n" | Select-Object -First 1) ..." -ForegroundColor Gray }
         if ($labels.Count -gt 0)                              { Write-Host "    Labels:    $($labels -join ', ')" -ForegroundColor Gray }
         if (-not [string]::IsNullOrWhiteSpace($Sprint))       { Write-Host "    Milestone: $Sprint" -ForegroundColor Gray }
         Write-Host "    Assignee:  $ghAssignee" -ForegroundColor Gray
@@ -466,7 +543,12 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
             Write-Host "               gh api --method POST repos/$repoFull/issues/$Parent/sub_issues -F sub_issue_id=<id>" -ForegroundColor Gray
             Write-Host "    If GitHub refuses the sub-issue: gh issue edit $Parent --repo $repoFull --body <its body, then '- [ ] #<new>'>" -ForegroundColor Gray
         }
-        if ($designPath) { Write-Host "    Then:      its URL written into $designFolderName/$FromDesign as the thread line" -ForegroundColor Gray }
+        if ($designPath) {
+            # The whole body: what will be posted is what the author reads here.
+            Write-Host "    Body, in full:" -ForegroundColor Gray
+            foreach ($bl in ($bodyText -split "`n")) { Write-Host "      $bl" -ForegroundColor Gray }
+            Write-Host "    Then:      its URL written into $designFolderName/$FromDesign as the thread line" -ForegroundColor Gray
+        }
         if ($cardPath) {
             # The whole body, not its first line: the line that names the card is its last.
             Write-Host "    Body, in full:" -ForegroundColor Gray
