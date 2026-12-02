@@ -1445,7 +1445,7 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   [#640](https://github.com/johnfrog76/toolkit/issues/640); the macOS host proved the rule and the verbs with symbolic
   links on PowerShell 7.
 
-- [ ] **A design file the terminal cannot read, on Windows.** On the Windows PC, in `powershell.exe` (5.1) and then in
+- [x] **A design file the terminal cannot read, on Windows.** On the Windows PC, in `powershell.exe` (5.1) and then in
   `pwsh` (7), `tkTestToolkit -Design` passes with the unreadable-file cases RUN, not skipped: the suite holds the
   file open with `FileShare.None`, which is how Windows refuses a read. You should see, among its PASS lines, `and no
   path in the reason`, `StampDesign names the file in one line and finishes`, `MoveDesign aimed at the file refuses
@@ -1454,6 +1454,9 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   output names the file with the operating system's own words and no `C:\` path in them (`The process cannot access
   the file because it is being used by another process`). Closes
   [#676](https://github.com/johnfrog76/toolkit/issues/676); the macOS host proved it with the read permission removed.
+  Proved by CI rather than by hand: Verify run 46765062317 on the merged head, where both Windows jobs ran these
+  cases (each named PASS line once, no `SKIP  the unreadable-file cases`). A fix whose Windows proof is a suite
+  both Windows jobs run needs no row here; the row stays as the record.
 
 ## Recording a run
 
