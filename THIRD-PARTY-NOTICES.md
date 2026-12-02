@@ -30,20 +30,20 @@ lockfile does not mark as development-only.
 <!-- markdownlint-disable MD001 -- the generator below names each license group a level-four heading under this level-two one -->
 <!-- notices:npm begin -->
 
-What ships in the browser bundle: 251 packages, besides the web package itself (`toolkit-web`, MIT). Every one is under a permissive license.
+What ships in the browser bundle: 250 packages, besides the web package itself (`toolkit-web`, MIT). Every one is under a permissive license.
 
 | License | Packages |
 | --- | --- |
-| MIT | 233 |
+| MIT | 232 |
 | ISC | 12 |
 | 0BSD | 1 |
 | Apache-2.0 | 1 |
 | BSD | 1 |
 | BSD-2-Clause | 1 |
 | BSD-3-Clause | 1 |
-| MIT AND ISC | 1 |
+| MIT AND ISC AND BSD-3-Clause | 1 |
 
-#### MIT (233)
+#### MIT (232)
 
 | Package | Version |
 | --- | --- |
@@ -53,78 +53,78 @@ What ships in the browser bundle: 251 packages, besides the web package itself (
 | `@floating-ui/devtools` | 0.2.3 |
 | `@floating-ui/dom` | 1.8.0 |
 | `@floating-ui/utils` | 0.2.12 |
-| `@fluentui/keyboard-keys` | 9.0.9 |
-| `@fluentui/priority-overflow` | 9.4.3 |
-| `@fluentui/react-accordion` | 9.12.5 |
+| `@fluentui/keyboard-keys` | 9.0.10 |
+| `@fluentui/priority-overflow` | 9.4.4 |
+| `@fluentui/react-accordion` | 9.12.6 |
 | `@fluentui/react-alert` | 9.0.2-beta.1 |
-| `@fluentui/react-aria` | 9.17.16 |
-| `@fluentui/react-avatar` | 9.11.10 |
-| `@fluentui/react-badge` | 9.5.8 |
-| `@fluentui/react-breadcrumb` | 9.4.8 |
-| `@fluentui/react-button` | 9.11.3 |
-| `@fluentui/react-card` | 9.7.4 |
-| `@fluentui/react-carousel` | 9.9.16 |
-| `@fluentui/react-checkbox` | 9.6.6 |
-| `@fluentui/react-color-picker` | 9.3.3 |
-| `@fluentui/react-combobox` | 9.17.9 |
-| `@fluentui/react-components` | 9.75.2 |
-| `@fluentui/react-context-selector` | 9.2.21 |
-| `@fluentui/react-dialog` | 9.18.6 |
-| `@fluentui/react-divider` | 9.7.6 |
-| `@fluentui/react-drawer` | 9.13.5 |
-| `@fluentui/react-field` | 9.5.6 |
-| `@fluentui/react-icons` | 2.0.346 |
-| `@fluentui/react-image` | 9.4.6 |
+| `@fluentui/react-aria` | 9.17.17 |
+| `@fluentui/react-avatar` | 9.11.11 |
+| `@fluentui/react-badge` | 9.5.9 |
+| `@fluentui/react-breadcrumb` | 9.4.9 |
+| `@fluentui/react-button` | 9.11.4 |
+| `@fluentui/react-card` | 9.7.5 |
+| `@fluentui/react-carousel` | 9.9.17 |
+| `@fluentui/react-checkbox` | 9.6.7 |
+| `@fluentui/react-color-picker` | 9.3.4 |
+| `@fluentui/react-combobox` | 9.17.10 |
+| `@fluentui/react-components` | 9.75.3 |
+| `@fluentui/react-context-selector` | 9.2.22 |
+| `@fluentui/react-dialog` | 9.18.7 |
+| `@fluentui/react-divider` | 9.7.7 |
+| `@fluentui/react-drawer` | 9.13.6 |
+| `@fluentui/react-field` | 9.5.7 |
+| `@fluentui/react-icons` | 2.0.347 |
+| `@fluentui/react-image` | 9.4.7 |
 | `@fluentui/react-infobutton` | 9.0.1-beta.1 |
-| `@fluentui/react-infolabel` | 9.4.28 |
-| `@fluentui/react-input` | 9.8.9 |
-| `@fluentui/react-jsx-runtime` | 9.4.7 |
-| `@fluentui/react-label` | 9.4.6 |
-| `@fluentui/react-link` | 9.8.6 |
-| `@fluentui/react-list` | 9.7.0 |
-| `@fluentui/react-menu` | 9.25.9 |
-| `@fluentui/react-message-bar` | 9.7.9 |
-| `@fluentui/react-motion` | 9.16.5 |
-| `@fluentui/react-motion-components-preview` | 0.15.10 |
-| `@fluentui/react-nav` | 9.4.10 |
-| `@fluentui/react-overflow` | 9.9.5 |
-| `@fluentui/react-persona` | 9.7.12 |
-| `@fluentui/react-popover` | 9.14.10 |
-| `@fluentui/react-portal` | 9.8.17 |
-| `@fluentui/react-positioning` | 9.23.4 |
-| `@fluentui/react-progress` | 9.5.7 |
-| `@fluentui/react-provider` | 9.22.23 |
-| `@fluentui/react-radio` | 9.6.7 |
-| `@fluentui/react-rating` | 9.4.8 |
-| `@fluentui/react-search` | 9.4.9 |
-| `@fluentui/react-select` | 9.5.8 |
-| `@fluentui/react-shared-contexts` | 9.26.4 |
-| `@fluentui/react-skeleton` | 9.7.7 |
-| `@fluentui/react-slider` | 9.6.8 |
-| `@fluentui/react-spinbutton` | 9.6.8 |
-| `@fluentui/react-spinner` | 9.8.7 |
-| `@fluentui/react-swatch-picker` | 9.6.3 |
-| `@fluentui/react-switch` | 9.7.7 |
-| `@fluentui/react-table` | 9.19.24 |
-| `@fluentui/react-tabs` | 9.12.6 |
-| `@fluentui/react-tabster` | 9.26.19 |
-| `@fluentui/react-tag-picker` | 9.10.8 |
-| `@fluentui/react-tags` | 9.9.9 |
-| `@fluentui/react-teaching-popover` | 9.7.9 |
-| `@fluentui/react-text` | 9.6.21 |
-| `@fluentui/react-textarea` | 9.7.8 |
-| `@fluentui/react-theme` | 9.2.2 |
-| `@fluentui/react-toast` | 9.8.5 |
-| `@fluentui/react-toolbar` | 9.8.7 |
-| `@fluentui/react-tooltip` | 9.10.8 |
-| `@fluentui/react-tree` | 9.17.1 |
-| `@fluentui/react-utilities` | 9.27.0 |
+| `@fluentui/react-infolabel` | 9.4.29 |
+| `@fluentui/react-input` | 9.8.10 |
+| `@fluentui/react-jsx-runtime` | 9.4.8 |
+| `@fluentui/react-label` | 9.4.7 |
+| `@fluentui/react-link` | 9.8.7 |
+| `@fluentui/react-list` | 9.7.1 |
+| `@fluentui/react-menu` | 9.25.10 |
+| `@fluentui/react-message-bar` | 9.7.10 |
+| `@fluentui/react-motion` | 9.16.6 |
+| `@fluentui/react-motion-components-preview` | 0.15.11 |
+| `@fluentui/react-nav` | 9.4.11 |
+| `@fluentui/react-overflow` | 9.9.6 |
+| `@fluentui/react-persona` | 9.7.13 |
+| `@fluentui/react-popover` | 9.14.11 |
+| `@fluentui/react-portal` | 9.8.18 |
+| `@fluentui/react-positioning` | 9.23.5 |
+| `@fluentui/react-progress` | 9.5.8 |
+| `@fluentui/react-provider` | 9.22.24 |
+| `@fluentui/react-radio` | 9.6.8 |
+| `@fluentui/react-rating` | 9.4.9 |
+| `@fluentui/react-search` | 9.4.10 |
+| `@fluentui/react-select` | 9.5.9 |
+| `@fluentui/react-shared-contexts` | 9.26.5 |
+| `@fluentui/react-skeleton` | 9.7.8 |
+| `@fluentui/react-slider` | 9.6.9 |
+| `@fluentui/react-spinbutton` | 9.6.9 |
+| `@fluentui/react-spinner` | 9.8.8 |
+| `@fluentui/react-swatch-picker` | 9.6.4 |
+| `@fluentui/react-switch` | 9.7.8 |
+| `@fluentui/react-table` | 9.20.0 |
+| `@fluentui/react-tabs` | 9.12.7 |
+| `@fluentui/react-tabster` | 9.26.20 |
+| `@fluentui/react-tag-picker` | 9.11.0 |
+| `@fluentui/react-tags` | 9.9.10 |
+| `@fluentui/react-teaching-popover` | 9.7.10 |
+| `@fluentui/react-text` | 9.6.22 |
+| `@fluentui/react-textarea` | 9.7.9 |
+| `@fluentui/react-theme` | 9.2.3 |
+| `@fluentui/react-toast` | 9.8.6 |
+| `@fluentui/react-toolbar` | 9.8.8 |
+| `@fluentui/react-tooltip` | 9.10.9 |
+| `@fluentui/react-tree` | 9.17.2 |
+| `@fluentui/react-utilities` | 9.27.1 |
 | `@fluentui/react-virtualizer` | 9.0.0-alpha.116 |
-| `@fluentui/tokens` | 1.0.0-alpha.24 |
+| `@fluentui/tokens` | 1.0.0-alpha.25 |
 | `@griffel/core` | 1.21.4 |
 | `@griffel/react` | 1.7.8 |
 | `@griffel/style-types` | 1.4.3 |
-| `@reduxjs/toolkit` | 2.14.0 |
+| `@reduxjs/toolkit` | 2.15.0 |
 | `@remix-run/route-pattern` | 0.22.1 |
 | `@standard-schema/spec` | 1.1.0 |
 | `@standard-schema/utils` | 0.3.0 |
@@ -134,7 +134,7 @@ What ships in the browser bundle: 251 packages, besides the web package itself (
 | `@types/d3-interpolate` | 3.0.4 |
 | `@types/d3-path` | 3.1.1 |
 | `@types/d3-scale` | 4.0.9 |
-| `@types/d3-shape` | 3.1.8 |
+| `@types/d3-shape` | 3.2.0 |
 | `@types/d3-time` | 3.0.4 |
 | `@types/d3-timer` | 3.0.2 |
 | `@types/debug` | 4.1.13 |
@@ -143,7 +143,7 @@ What ships in the browser bundle: 251 packages, besides the web package itself (
 | `@types/hast` | 3.0.4 |
 | `@types/mdast` | 4.0.4 |
 | `@types/ms` | 2.1.0 |
-| `@types/react` | 19.3.0 |
+| `@types/react` | 19.3.3 |
 | `@types/react-dom` | 19.3.0 |
 | `@types/unist` | 2.0.11 |
 | `@types/unist` | 3.0.3 |
@@ -154,7 +154,6 @@ What ships in the browser bundle: 251 packages, besides the web package itself (
 | `character-entities-html4` | 2.1.0 |
 | `character-entities-legacy` | 3.0.0 |
 | `character-reference-invalid` | 2.0.1 |
-| `clsx` | 2.1.1 |
 | `comma-separated-tokens` | 2.0.3 |
 | `cookie-es` | 3.1.1 |
 | `csstype` | 3.2.3 |
@@ -246,8 +245,8 @@ What ships in the browser bundle: 251 packages, besides the web package itself (
 | `react-is` | 19.2.6 |
 | `react-markdown` | 10.1.0 |
 | `react-redux` | 9.3.1 |
-| `react-router` | 8.5.1 |
-| `recharts` | 3.10.1 |
+| `react-router` | 8.5.3 |
+| `recharts` | 3.11.2 |
 | `redux` | 5.0.1 |
 | `redux-thunk` | 3.1.0 |
 | `rehype-raw` | 7.0.0 |
@@ -286,16 +285,16 @@ What ships in the browser bundle: 251 packages, besides the web package itself (
 | Package | Version |
 | --- | --- |
 | `@ungap/structured-clone` | 1.3.0 |
-| `d3-array` | 3.2.4 |
-| `d3-color` | 3.1.0 |
-| `d3-format` | 3.1.2 |
-| `d3-interpolate` | 3.0.1 |
-| `d3-path` | 3.1.0 |
-| `d3-scale` | 4.0.2 |
-| `d3-shape` | 3.2.0 |
-| `d3-time` | 3.1.0 |
-| `d3-time-format` | 4.1.0 |
-| `d3-timer` | 3.0.1 |
+| `d3-array` | 3.2.5 |
+| `d3-color` | 3.1.1 |
+| `d3-format` | 3.1.3 |
+| `d3-interpolate` | 3.0.2 |
+| `d3-path` | 3.1.1 |
+| `d3-scale` | 4.0.3 |
+| `d3-shape` | 3.2.1 |
+| `d3-time` | 3.1.1 |
+| `d3-time-format` | 4.1.1 |
+| `d3-timer` | 3.0.2 |
 | `internmap` | 2.0.3 |
 
 #### 0BSD (1)
@@ -326,13 +325,13 @@ What ships in the browser bundle: 251 packages, besides the web package itself (
 
 | Package | Version |
 | --- | --- |
-| `d3-ease` | 3.0.1 |
+| `d3-ease` | 3.0.2 |
 
-#### MIT AND ISC (1)
+#### MIT AND ISC AND BSD-3-Clause (1)
 
 | Package | Version |
 | --- | --- |
-| `victory-vendor` | 37.3.6 |
+| `victory-vendor` | 38.1.1 |
 
 <!-- notices:npm end -->
 <!-- markdownlint-enable MD001 -->
