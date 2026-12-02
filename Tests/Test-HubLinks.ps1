@@ -565,8 +565,9 @@ $Snippet
         $end = $target
         if (-not [System.IO.Path]::IsPathRooted($target)) { $end = Join-Path (Split-Path $link -Parent) $target }
         if ($Row.PSObject.Properties['folder'] -and $Row.folder) {
-            New-Item -ItemType Directory -Path $end -Force | Out-Null
-            [System.IO.File]::WriteAllText((Join-Path $end ([string]$Row.entry)), $Text, $utf8)
+            $inside = Join-Path $end (([string]$Row.entry) -replace '/', [string][System.IO.Path]::DirectorySeparatorChar)
+            New-Item -ItemType Directory -Path (Split-Path $inside -Parent) -Force | Out-Null
+            [System.IO.File]::WriteAllText($inside, $Text, $utf8)
         }
         else {
             New-Item -ItemType Directory -Path (Split-Path $end -Parent) -Force | Out-Null
@@ -628,7 +629,7 @@ $Snippet
         $ran = & $invoke 'tkUpdateResume -NoPush'
         $named = Test-Printed $ran.All "$(& $toEntryPath ([string]$row.link[0])) is a link that leads out of the hub; not followed."
         if ($row.found) {
-            Assert-True "UpdateResume: $($row.case): read, as the Resume page serves it" (-not $named) $ran.All
+            Assert-True "UpdateResume: $($row.case): read, as the Resume page serves it" ((-not $named) -and $ran.All.Contains('Changes in')) $ran.All
         }
         else {
             Assert-True "UpdateResume: $($row.case): refused naming it, as the Resume page serves nothing (exit $($ran.Exit))" ($ran.Exit -eq '2' -and $named) $ran.All
@@ -667,7 +668,7 @@ $Snippet
             $source = Join-Path $folder 'review.md'
             [System.IO.File]::WriteAllText($source, "# Review`n", $utf8)
             $call = "tkWorkReview $slug/2026-04-01_2026-06-30 -Archive"
-            $leaf = ''
+            $leaf = "$slug/2026/2026-04-01_2026-06-30/review.md"
         }
         $ran = & $invoke $call
         if ($row.moved) {
@@ -683,6 +684,57 @@ $Snippet
             if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source -Force }
         }
         & $clearEntry $archiveAt
+    }
+
+    # The creates and the -DryRun close, each refused before anything is made
+    # or moved: MeetingAgenda -Plan with manager/current/ linked out of the hub,
+    # NewGrowth -Title with growth/current/ linked out, and MeetingAgenda -Close
+    # -DryRun into a manager/archive/ linked out.
+    $refusals = @(
+        @{ Folder = 'hub/manager/current'; Call = 'tkMeetingAgenda -Date 2026-07-08 -Plan'; What = 'MeetingAgenda -Plan with manager/current/ linked out of the hub' },
+        @{ Folder = 'hub/growth/current'; Call = "tkNewGrowth -Title 'Linked out' -Type goal"; What = 'NewGrowth with growth/current/ linked out of the hub' },
+        @{ Folder = 'hub/manager/archive'; Call = 'tkMeetingAgenda -Date 2026-07-09 -Close -DryRun'; What = 'MeetingAgenda -Close -DryRun into a manager/archive/ linked out of the hub'; Source = '2026-07-09.md' }
+    )
+    foreach ($r in $refusals) {
+        $at = & $toEntryPath $r.Folder
+        $saved = Join-Path $root ('saved-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+        $item = Get-Item -LiteralPath $at -Force -ErrorAction SilentlyContinue
+        if ($item -and ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0) { Move-Item -LiteralPath $at -Destination $saved }
+        else { & $clearEntry $at }
+        $outTarget = Join-Path $outDir ('refuse-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+        New-Item -ItemType Directory -Path $outTarget -Force | Out-Null
+        $why = New-Link -Link $at -Target $outTarget
+        if ($why) { Write-Skip $r.What "a link could not be made: $why" }
+        else {
+            if ($r.Source) { [System.IO.File]::WriteAllText((Join-Path (& $toEntryPath 'hub/manager/current') $r.Source), $sessionText, $utf8) }
+            $ran = & $invoke $r.Call
+            Assert-Equal "$($r.What): exit 2" '2' $ran.Exit $ran.All
+            Assert-True '  names the folder as leading out of the hub' (Test-Printed $ran.All "$at is a link that leads out of the hub; not followed.") $ran.All
+            Assert-Equal '  and nothing is made out of the hub' '0' ([string]@(Get-ChildItem -LiteralPath $outTarget -Force).Count) $ran.All
+            if ($r.Source) { Remove-Item -LiteralPath (Join-Path (& $toEntryPath 'hub/manager/current') $r.Source) -Force -ErrorAction SilentlyContinue }
+        }
+        & $clearEntry $at
+        if (Test-Path -LiteralPath $saved) { Move-Item -LiteralPath $saved -Destination $at }
+        else { New-Item -ItemType Directory -Path $at -Force | Out-Null }
+    }
+
+    # WorkReview -Delete: a review folder holding a link is not deleted, -WhatIf
+    # too, and what the link points at is untouched.
+    $delFolder = & $toEntryPath 'hub/reviews/{slug}/2026/2026-07-01_2026-09-30'
+    New-Item -ItemType Directory -Path $delFolder -Force | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $delFolder 'review.md'), "# Review`n", $utf8)
+    $keep = Join-Path $outDir 'keep-me'
+    New-Item -ItemType Directory -Path $keep -Force | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $keep 'precious.md'), "# Keep`n", $utf8)
+    $why = New-Link -Link (Join-Path $delFolder 'attachments') -Target $keep
+    if ($why) { Write-Skip 'WorkReview -Delete of a review folder holding a link' "a link could not be made: $why" }
+    else {
+        foreach ($call in @("tkWorkReview $slug/2026-07-01_2026-09-30 -Delete -WhatIf", "tkWorkReview $slug/2026-07-01_2026-09-30 -Delete")) {
+            $ran = & $invoke $call
+            Assert-Equal "$($call -replace '^tk', ''): a review folder holding a link is refused, exit 2" '2' $ran.Exit $ran.All
+            Assert-True '  the review and what the link points at are untouched' ((Test-Path -LiteralPath (Join-Path $delFolder 'review.md')) -and (Test-Path -LiteralPath (Join-Path $keep 'precious.md'))) $ran.All
+        }
+        (Get-Item -LiteralPath (Join-Path $delFolder 'attachments') -Force).Delete()
     }
 
     # PublishWorkReview -Preview, which the Reviews page shows through the

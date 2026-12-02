@@ -245,7 +245,7 @@ class TheVerbs(_Scratch):
         written = self.target(target)
         end = Path(written) if os.path.isabs(written) else where.parent / written
         if row.get("folder"):
-            end.mkdir(parents=True, exist_ok=True)
+            (end / row["entry"]).parent.mkdir(parents=True, exist_ok=True)
             (end / row["entry"]).write_text(text, encoding="utf-8")
         else:
             end.parent.mkdir(parents=True, exist_ok=True)
@@ -274,7 +274,7 @@ class TheVerbs(_Scratch):
         for row in TABLE["verbs"]["reviews"]:
             with self.subTest(case=row["case"]):
                 self.entry_row(row, "# Review\n")
-                found = [r for r in reporting._scan_reviews("space") if r[4].name == row["entry"]]
+                found = [r for r in reporting._scan_reviews("space") if r[4].name == Path(row["entry"]).name]
                 self.assertEqual(bool(found), row["found"], found)
 
     def test_the_resume_page_for_a_linked_resume(self):

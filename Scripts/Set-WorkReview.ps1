@@ -114,22 +114,46 @@ $activeBase = Join-Path $reviewsRoot $slugSet
 $archiveBase = Join-Path (Join-Path $reviewsRoot $archiveName) $slugSet
 
 function Test-P20IsLink {
+    # A link by the hub's one rule (Get-P20LinkTarget): an entry that holds a
+    # target. A reparse point of another kind -- a cloud file's placeholder --
+    # is not one.
     param([string]$Path)
-    try { return ((([System.IO.File]::GetAttributes($Path)) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) }
-    catch { return $false }
+    return [bool](Get-P20LinkTarget -Path $Path)
+}
+
+function Get-P20ReviewTree {
+    # Every file and every link under -Dir, walked without following a link:
+    # @{ Files = names; Links = paths }. A link is reported and never entered,
+    # so neither a listing nor a delete reaches through one.
+    param([string]$Dir)
+    $out = @{ Files = @(); Links = @() }
+    foreach ($entry in @([System.IO.Directory]::GetFileSystemEntries($Dir))) {
+        if (Test-P20IsLink $entry) { $out.Links += $entry; continue }
+        if ([System.IO.Directory]::Exists($entry)) {
+            $below = Get-P20ReviewTree -Dir $entry
+            $out.Files += @($below.Files)
+            $out.Links += @($below.Links)
+        }
+        else { $out.Files += [System.IO.Path]::GetFileName($entry) }
+    }
+    return $out
 }
 
 function Find-P20ReviewFolder {
     # <base>/<year>/<range>, any year: the year is the generator's to choose,
     # and a person names the review by what it covers. Found as the Reviews
-    # page finds it (hub_files, recursive): a year or range folder that is a
-    # link is never entered, wherever it leads, and review.md is taken by the
+    # page finds it (hub_files, recursive): a slug-set, year or range folder
+    # that is a link is never entered, wherever it leads, and review.md is taken by the
     # hub's link rule (Scripts/Resolve-HubLink.ps1) -- so a review reached
     # through a link out of the hub is never moved or deleted from here.
     param([string]$Base)
     if (-not (Test-Path -LiteralPath $Base -PathType Container)) { return @() }
     if ((Get-P20HubLinkState -Path $Base -Root $promptsRoot -Folder) -eq 'outside') {
         Write-Warning (Format-P20OutOfHubLine -Path $Base)
+        return @()
+    }
+    if (Test-P20IsLink $Base) {
+        Write-Warning "$Base is a link; a review's folder is read in place, not through a link."
         return @()
     }
     return @(Get-ChildItem -LiteralPath $Base -Directory | Where-Object { $_.Name -match '^\d{4}$' -and -not (Test-P20IsLink $_.FullName) } | ForEach-Object {
@@ -195,13 +219,24 @@ if ($Archive) {
     }
 }
 
+# -- -Delete removes what is in the hub, and nothing through a link ------------
+# A recursive remove that met a link to a folder would, on Windows PowerShell
+# 5.1, empty the folder it points at. So a review folder holding a link is not
+# deleted from here, -WhatIf included.
+$tree = Get-P20ReviewTree -Dir $source
+if (-not $Archive -and @($tree.Links).Count -gt 0) {
+    Write-CliError -Message "$sourceRel/ holds a link ($(@($tree.Links)[0])), and -Delete removes only what is in the hub." `
+        -Hint 'Nothing was deleted. Remove the link by hand first, then delete the review.'
+    exit 2
+}
+
 # -- -WhatIf: name the folder, write nothing ----------------------------------
 if ($WhatIf) {
     if ($Archive) {
         Write-Host "What if: move $sourceRel/ to $destRel/ and stamp $closedStamp into $destRel/$reviewFile. Nothing written." -ForegroundColor Cyan
     }
     else {
-        $files = @(Get-ChildItem -LiteralPath $source -Recurse -File | ForEach-Object { $_.Name })
+        $files = @($tree.Files)
         Write-Host "What if: remove $sourceRel/ and the $($files.Count) file(s) in it ($($files -join ', ')). Nothing written." -ForegroundColor Cyan
     }
     exit 0

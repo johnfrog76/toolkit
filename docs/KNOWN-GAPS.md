@@ -387,6 +387,19 @@ portrait picker does not offer that face as taken and `Staff -Portrait` does not
 
 **Issue:** [#626](https://github.com/johnfrog76/toolkit/issues/626)
 
+### Two terminal verbs still follow a link out of the hub
+
+**What you see:** In a hub that keeps one of their folders or files as a link to a place outside the hub,
+`NewMeeting` and `NewWorkReview` read or create what is there while the web page shows nothing. `NewMeeting`
+makes `manager/current/` and `manager/archive/` before it asks where they lead, so with `manager/` linked out of
+the hub it makes them outside the hub and the session's write then stops with an unstated error. `NewWorkReview`
+reads a Space's card that leads out of the hub into the review's text. Every other terminal verb already reads
+by the web's rule.
+
+**Where you meet it:** [The hub](hub/README.md#the-hub----what-is-in-it-and-which-document-owns-each-shape), "The hub -- what is in it, and which document owns each shape"
+
+**Issue:** [#702](https://github.com/johnfrog76/toolkit/issues/702)
+
 ## True by design
 
 Some things are true by design rather than by omission, and are not on that list. The deck narration

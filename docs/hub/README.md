@@ -75,9 +75,12 @@ that finds a card by id or name -- `Archive`, `Move`, `ThreadHash` and the rest 
 `MoveDesign -Hub`, `StampDesign -Hub`, `NewPrompt -Design`, `NewItem -FromDesign` and the design rows of `Env` and `Menu -All` read
 them, in `Burn`'s readings and day records, in the 1:1 sessions (`MeetingAgenda`), and in the growth items, work
 reviews and resume (`NewGrowth`, `WorkReview`, `PublishWorkReview -Preview`, `UpdateResume`) -- a work review's
-folder that is a link is never entered, wherever it leads, as the agent's listing never enters one; a verb that
+slug-set, year or range folder that is a link is never entered, wherever it leads, as the agent's listing never enters one; a verb that
 meets such a link names it: `<path> is a link that leads out of the hub; not followed.` A design tree in a
-repository or a Space's checkout is outside the hub by design and is read as the disk gives it. A verb that moves,
+repository or a Space's checkout is outside the hub by design and is read as the disk gives it. `NewMeeting` and
+`NewWorkReview` still follow such a link, and
+[Two terminal verbs still follow a link out of the hub](../KNOWN-GAPS.md#two-terminal-verbs-still-follow-a-link-out-of-the-hub)
+says how. A verb that moves,
 stamps or relinks a
 card does not write through one either: `Archive` refuses an `archive/` that leads out of the hub,
 `MoveDesign -Hub`, `MeetingAgenda -Close`, `NewGrowth -Close` and `WorkReview -Archive` refuse a move out of the
