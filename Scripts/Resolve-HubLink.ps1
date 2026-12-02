@@ -277,6 +277,35 @@ function Get-P20HubWriteState {
     catch { return 'outside' }
 }
 
+function Get-P20HubMoveState {
+    <#
+        Where a MOVE of -Source to -Destination (the file's new path) stands
+        against the hub -Root, asked before anything is moved: a move is not a
+        text write, so Write-CardText's check never sees it. Returns
+        @{ State = 'ok' | 'outside'; Path }: outside, with Path the entry that
+        leads out of the hub, when the source is such a link, when the nearest
+        folder of the destination that is there already leads out (a folder
+        the move would create is made inside it), or when the destination
+        itself would be a write that leads out. The terminal's alone -- the
+        agent moves nothing; it runs these verbs through the bridge. With no
+        -Root, nothing is outside. Never throws.
+    #>
+    param([AllowEmptyString()][string]$Source, [AllowEmptyString()][string]$Destination, [AllowEmptyString()][string]$Root)
+    $ok = @{ State = 'ok'; Path = '' }
+    if (-not $Root) { return $ok }
+    if ($Source -and (Get-P20HubLinkState -Path $Source -Root $Root) -eq 'outside') { return @{ State = 'outside'; Path = $Source } }
+    if (-not $Destination) { return $ok }
+    try {
+        $dir = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($Destination))
+        while ($dir -and -not [System.IO.Directory]::Exists($dir)) { $dir = [System.IO.Path]::GetDirectoryName($dir) }
+    }
+    catch { return @{ State = 'outside'; Path = $Destination } }
+    if ($dir -and (Get-P20HubLinkState -Path $dir -Root $Root -Folder) -eq 'outside') { return @{ State = 'outside'; Path = $dir } }
+    if ([System.IO.Directory]::Exists([System.IO.Path]::GetDirectoryName($Destination)) -and
+        (Get-P20HubWriteState -Path $Destination -Root $Root) -eq 'outside') { return @{ State = 'outside'; Path = $Destination } }
+    return $ok
+}
+
 function Format-P20OutOfHubLine {
     # The one sentence a verb says about such a link, naming it.
     param([string]$Path)

@@ -631,12 +631,15 @@ function Get-P20OptionalSurfaces {
         $hubDesign = Get-P20HubFolder -Name 'design' -PromptsRoot ([string]$Config.PromptsRoot) -PackageRoot $PackageRoot
         $hubSpec = Get-P20HubFolder -Name 'spec' -PromptsRoot ([string]$Config.PromptsRoot) -PackageRoot $PackageRoot
         if (Test-Path -LiteralPath $hubDesign -PathType Container) {
-            $hubTree = Read-P20DesignTree -DesignDir $hubDesign -SpecDir $hubSpec -Base ([string]$Config.PromptsRoot)
+            # By the hub's link rule, as the Design tab counts (Scripts/Resolve-HubLink.ps1).
+            $hubTree = Read-P20DesignTree -DesignDir $hubDesign -SpecDir $hubSpec -Base ([string]$Config.PromptsRoot) -HubRoot ([string]$Config.PromptsRoot)
             $hubUnstamped = @($hubTree.NotShown | Where-Object { $_.Reason -eq 'no id' }).Count
             if ($hubUnstamped -eq 0) { $designNote += "; the hub: $(@($hubTree.Designs).Count) designs" }
             else { $designNote += "; the hub: $hubUnstamped not stamped ($($Prefix)StampDesign -Hub)" }
             $hubUnreadable = @($hubTree.Skipped).Count
             if ($hubUnreadable -gt 0) { $designNote += ", $hubUnreadable could not be read" }
+            $hubOut = @($hubTree.OutOfHub).Count
+            if ($hubOut -gt 0) { $designNote += ", $hubOut leading out of the hub not read" }
         }
     }
     $rows += New-P20SurfaceRow -Key 'design' -Title 'Design lifecycle' -State $designState `

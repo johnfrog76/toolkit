@@ -142,7 +142,7 @@ The foyer's switch is not a verb of the Studio's: it is the one the avatar menu 
 
 ## The routes
 
-**Every hub route reads a file the same way.** The design notes, the cards a design names, and the hub's prompts and how-we-work note take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way").
+**Every hub route reads a file the same way.** The design notes, the cards a design names, and the hub's prompts and how-we-work note take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way"). The terminal reads the hub's designs by the same rule -- `MoveDesign -Hub`, `StampDesign -Hub`, `NewPrompt -Design` and the design row of `Env` -- names such a link, and `MoveDesign -Hub` refuses a move out of the hub or into a folder that leads out of it before it moves anything; a repository's or a Space's checkout's `design/` is outside the hub by design and is read as the disk gives it.
 
 The seed drawer's routes, the + dialog's one, the Prompts card's two and the Spaces card's ledger are the Studio's, mounted with no gate (D-S13):
 

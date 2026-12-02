@@ -362,8 +362,11 @@ if (-not [string]::IsNullOrWhiteSpace($Design)) {
             }
         }
     }
-    $hubTree = Read-P20DesignTree -DesignDir $hubDesignDir -SpecDir $hubSpecDir -Base $hubBase
+    # The hub's tree by the hub's link rule (Scripts/Resolve-HubLink.ps1): a
+    # note that is a link leading out of the hub is not offered, and is named.
+    $hubTree = Read-P20DesignTree -DesignDir $hubDesignDir -SpecDir $hubSpecDir -Base $hubBase -HubRoot $hubBase
     $designSkipped += @($hubTree.Skipped)
+    Write-P20OutOfHubNotes -Paths @($hubTree.OutOfHub)
     foreach ($d in @($hubTree.Designs)) {
         if ($repoIds.ContainsKey($d.Id)) { continue }
         $candidates += [PSCustomObject]@{ Design = $d; Where = 'hub'; Base = $hubBase; Repo = '' }
