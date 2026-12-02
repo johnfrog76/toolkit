@@ -245,6 +245,7 @@ if (-not $Log) {
         Write-Host "  [+] Recorded $typed at $($now.ToString('ddd d MMM HH:mm', $inv)) on $machine" -ForegroundColor Green
         Write-Host "      $verbWord the week's record ($($added.Count) reading(s) from this machine): $($added.Path)"
         $readBack = Read-P20BurnReadings -ReadingsDir $readingsDir -WeekKey $weekKey -HubRoot $hubRoot
+        foreach ($o in @(Select-P20OutermostPath -Paths @($readBack.Outside))) { Write-Host "      $(Format-P20OutOfHubLine -Path $o)" -ForegroundColor Yellow }
         $block = Get-P20Burndown -WeekStart ([DateTimeOffset]$windows.WeekStart) -WeekEnd ([DateTimeOffset]$windows.WeekEnd) -Now ([DateTimeOffset]$now) `
             -CacheHours $cache.Hours -Buckets $buckets -Entries $readBack.Entries -Product $product
         & $writeBurndown $block
@@ -316,7 +317,7 @@ if (-not $Log) {
     if ($sum.skipped.lines -gt 0) { Write-Host "  $($sum.skipped.lines) line(s) could not be read and were skipped." -ForegroundColor DarkGray }
     if ($weekReadings.Skipped -gt 0) { Write-Host "  $($weekReadings.Skipped) reading(s) or file(s) in usage/$((Get-P20Consts).usage.readingsFolder)/ could not be read and were skipped." -ForegroundColor DarkGray }
     if ($sum.skipped.records -gt 0) { Write-Host "  $($sum.skipped.records) file(s) in usage/ could not be read as a record and were skipped." -ForegroundColor DarkGray }
-    foreach ($o in @(@($read.Outside) + @($weekReadings.Outside) | Where-Object { $_ } | Select-Object -Unique)) { Write-Host "  $(Format-P20OutOfHubLine -Path $o)" -ForegroundColor Yellow }
+    foreach ($o in @(Select-P20OutermostPath -Paths (@($read.Outside) + @($weekReadings.Outside)))) { Write-Host "  $(Format-P20OutOfHubLine -Path $o)" -ForegroundColor Yellow }
     Write-Host "  Another machine's day record counts toward the week it starts in; ${prefix}Burn -Log writes this machine's." -ForegroundColor DarkGray
     Write-Host ""
     exit 0

@@ -297,13 +297,38 @@ function Get-P20HubMoveState {
     if (-not $Destination) { return $ok }
     try {
         $dir = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($Destination))
-        while ($dir -and -not [System.IO.Directory]::Exists($dir)) { $dir = [System.IO.Path]::GetDirectoryName($dir) }
+        while ($dir -and -not [System.IO.Directory]::Exists($dir)) {
+            # A link whose end is not a folder -- a broken one -- is not walked
+            # past: the move would be made through it, so it is asked as such.
+            $attrs = $null
+            try { $attrs = [System.IO.File]::GetAttributes($dir) } catch { $attrs = $null }
+            if ($null -ne $attrs -and ($attrs -band [System.IO.FileAttributes]::ReparsePoint) -ne 0 -and (Test-P20UnderHub -Path $dir -Root $Root)) {
+                return @{ State = 'outside'; Path = $dir }
+            }
+            $dir = [System.IO.Path]::GetDirectoryName($dir)
+        }
     }
     catch { return @{ State = 'outside'; Path = $Destination } }
     if ($dir -and (Get-P20HubLinkState -Path $dir -Root $Root -Folder) -eq 'outside') { return @{ State = 'outside'; Path = $dir } }
     if ([System.IO.Directory]::Exists([System.IO.Path]::GetDirectoryName($Destination)) -and
         (Get-P20HubWriteState -Path $Destination -Root $Root) -eq 'outside') { return @{ State = 'outside'; Path = $Destination } }
     return $ok
+}
+
+function Select-P20OutermostPath {
+    <#
+        The paths of -Paths that no other one holds, each once, shortest first:
+        a folder that leads out of the hub is named, and not each folder or
+        file under it again.
+    #>
+    param([string[]]$Paths = @())
+    $kept = @()
+    foreach ($p in @(@($Paths) | Where-Object { $_ } | Sort-Object Length)) {
+        $under = $false
+        foreach ($k in $kept) { if ($p -eq $k -or (Test-P20PathWithin -Path $p -Root $k)) { $under = $true; break } }
+        if (-not $under) { $kept += $p }
+    }
+    return $kept
 }
 
 function Format-P20OutOfHubLine {

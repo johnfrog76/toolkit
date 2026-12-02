@@ -72,7 +72,7 @@ folders, the one typed stays the hub. Windows compared ignoring case already. Th
 read otherwise is `hub.json`, which is configuration. The terminal applies the same rule
 (`Scripts/Resolve-HubLink.ps1`) today in `Status`, `Dashboard`, `Backlog`, `Reminders` and `OrgChart`, in every verb
 that finds a card by id or name -- `Archive`, `Move`, `ThreadHash` and the rest -- in the hub's designs as
-`MoveDesign -Hub`, `StampDesign -Hub`, `NewPrompt -Design` and the design rows of `Env` and `Menu -All` read
+`MoveDesign -Hub`, `StampDesign -Hub`, `NewPrompt -Design`, `NewItem -FromDesign` and the design rows of `Env` and `Menu -All` read
 them, and in `Burn`'s readings and day records; a verb that meets such a
 link names it: `<path> is a link that leads out of the hub; not followed.` A design tree in a repository or a
 Space's checkout is outside the hub by design and is read as the disk gives it. The terminal's other readers of hub

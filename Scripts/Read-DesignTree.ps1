@@ -606,12 +606,7 @@ function Write-P20OutOfHubNotes {
     # Each design file or folder not read because it leads out of the hub,
     # once: a design/ that leads out is named, and not its archive/ again.
     param([string[]]$Paths = @())
-    $said = @()
-    foreach ($p in @($Paths | Where-Object { $_ } | Sort-Object Length)) {
-        $under = $false
-        foreach ($s in $said) { if ($p -eq $s -or (Test-P20PathWithin -Path $p -Root $s)) { $under = $true; break } }
-        if ($under) { continue }
-        $said += $p
+    foreach ($p in @(Select-P20OutermostPath -Paths $Paths)) {
         Write-Host "Note: $(Format-P20OutOfHubLine -Path $p)" -ForegroundColor Yellow
     }
 }

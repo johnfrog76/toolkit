@@ -638,7 +638,7 @@ function Get-P20OptionalSurfaces {
             else { $designNote += "; the hub: $hubUnstamped not stamped ($($Prefix)StampDesign -Hub)" }
             $hubUnreadable = @($hubTree.Skipped).Count
             if ($hubUnreadable -gt 0) { $designNote += ", $hubUnreadable could not be read" }
-            $hubOut = @($hubTree.OutOfHub).Count
+            $hubOut = @(Select-P20OutermostPath -Paths @($hubTree.OutOfHub)).Count
             if ($hubOut -gt 0) { $designNote += ", $hubOut leading out of the hub not read" }
         }
     }
