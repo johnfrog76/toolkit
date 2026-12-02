@@ -190,7 +190,7 @@ switch.
 
 ## The routes
 
-**Every hub route reads a file the same way.** The card routes (`/status`, `/status/{filename}`, `/backlog`, `/pr-comments`), the engagement cards' counts and the stress files take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way").
+**Every hub route reads a file the same way.** The card routes (`/status`, `/status/{filename}`, `/backlog`, `/pr-comments`), the engagement cards' counts and the stress files take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way"). The terminal's verbs follow the same rule: `Status`, `Backlog` and every verb that finds a card by id or name read no card through such a link and name it, and `Archive` does not move a card into an `archive/` that is one ([the hub](../hub/README.md), "The hub's folders are read in place, by one rule in both halves").
 
 | Route | Tier | Reads |
 | --- | --- | --- |
@@ -204,6 +204,17 @@ switch.
 | `GET /api/dashboard` | 1 | ADO via `az`, plus local repo health |
 | `GET /api/dashboard/pipelines/{project}` | 1 | ADO via `az` |
 | `POST /api/cmd/{name}` | the verb's own | the bridge: runs any verb in the CLI's command table, so the verbs above are callable from the browser with no backend change |
+
+The Sprint tab's three routes -- `GET /api/stress-status`, `GET /api/stress-sprint-activity` and
+`GET /api/stress-repos` -- are gated on the Space's `features.sprintAwareness` and answer as off
+without reading anything where it is off. With it on, all three read the hub-root stress log
+one way, and no shape of it fails one of them (`stress-repos` takes only its default repository from
+it): a log that is missing, unreadable or not an object, or that names another Space, no Space,
+or another repository than the one asked for, is not used, and both routes say why in `detail`, in
+the same sentence; the activity route then draws the repository's committed history in its own
+window. Days left comes from the sprint's end date on the day it is read -- the log's, else the
+Space's `sprint.endDate` -- and from the log's stored number only when no date is known; with
+neither the card shows no countdown. [The agent's README](../../agent/README.md) has the detail.
 
 A Tier-1 route on a machine below Tier 1 answers with an empty list and a `reason` when the gap is one
 the reader can close (no identity), and with the honest empty otherwise. At Tier 1 the same field says
@@ -239,8 +250,10 @@ and `hub.json`), or the first `az` call that failed, as one sentence naming the 
   it. A row shows the title (a leading `#` heading, else the line under `## Title`, else the file's name -- `docs/hub/design.md`, "How the title is read"), the frontmatter
   `description`, the folder, and the thread its `> GitHub:` line names; it opens a reading room at
   `/design/{folder}/{name}` -- the house reading page, the document and then its thread in one viewer. Its header
-  reads the folder badge, then the shared **Copy the file path** control (the file in the Space's checkout on this
-  machine; **Copy the file link** when it was read from GitHub), then the short id and the repository.
+  is the title, the shared **Copy the file path** control (the file in the Space's checkout on this
+  machine; **Copy the file link** when it was read from GitHub) and its controls; the description, the tags, the
+  folder, the day it closed and its outcome, the id and the repository are the table at the top of the body, and
+  the document keeps its own H1, read as a level-2 heading.
   Gated by the tracker and Tier 1, nothing else: no flag, and an ADO or local Space has no such tab.
   The address must name a repo; an owner-grained one is refused with a sentence. The filter drawer
   narrows the list by text over the titles and by kind (design note | spec); the header says

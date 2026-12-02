@@ -34,6 +34,10 @@
     PowerShell 5.1 compatible (ASCII dashes only).
 #>
 
+# The hub's link rule: a card folder, or a card, that is a link leading out of
+# the hub is not a candidate (Scripts/Resolve-HubLink.ps1).
+. (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1')
+
 function Get-P20WorkItemTypes {
     <#
         Naming conventions per work-item type. These are HOUSE STYLE, not rules,
@@ -184,21 +188,20 @@ function Test-P20PathInside {
         prefix: ~/Repos/toolkit-hub is not inside ~/Repos/toolkit, one character
         short of a separator (the trap Start-Toolkit.ps1 names). Both sides are
         made absolute first, so a relative or a `..` spelling cannot step out.
-        Case is ignored on Windows and kept elsewhere -- the rule Start-Agent's
-        Test-SameHub applies to the same question about a hub path. An empty
-        root contains nothing.
+        Compared by the hub's one rule, Test-P20PathWithin
+        (Scripts/Resolve-HubLink.ps1): case ignored on Windows, and elsewhere
+        compared again in the case the disk reports, so a hub root typed in
+        another letter case still holds the cards inside it. An empty root
+        contains nothing.
     #>
     param([AllowEmptyString()][string]$Path, [AllowEmptyString()][string]$Root)
     if (-not $Path -or -not $Root) { return $false }
     try {
         $full = [System.IO.Path]::GetFullPath($Path)
-        $base = [System.IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
+        $base = [System.IO.Path]::GetFullPath($Root)
     }
     catch { return $false }
-    $isWin = ([System.IO.Path]::DirectorySeparatorChar -eq [char]92)
-    if ($isWin) { $full = $full.Replace('/', '\'); $base = $base.Replace('/', '\') }
-    $cmp = if ($isWin) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }
-    return $full.StartsWith($base + [System.IO.Path]::DirectorySeparatorChar, $cmp)
+    return (Test-P20PathWithin -Path $full -Root $base)
 }
 
 function Resolve-P20CardArgument {
@@ -252,6 +255,12 @@ function Resolve-P20CardArgument {
         otherwise pass, and Archive would then stage a file this tool does not
         own. Outside the hub, or with no hub to measure against, a path matches
         nothing -- the same answer as a path in no card folder.
+
+        The hub's link rule holds for every reading (Scripts/Resolve-HubLink.ps1):
+        a folder of -Folder, or a card in one, that is a link leading out of the
+        hub is not searched, and is named once in a warning; so is a path whose
+        real place is out of the hub. The verb then answers as it does for a card
+        that is not there.
     #>
     param(
         [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Argument,
@@ -262,10 +271,12 @@ function Resolve-P20CardArgument {
     )
 
     $result = @{ Match = @(); IsId = $false; Fuzzy = $false; IsPath = $false }
+    $hub = $PromptsRoot
+    if (-not $hub) { $hub = Get-P20HubLinkRoot }
     $candidates = @()
     foreach ($one in @($Folder)) {
         if ($one -and (Test-Path -LiteralPath $one)) {
-            $candidates += @(Get-ChildItem -LiteralPath $one -File -ErrorAction SilentlyContinue)
+            $candidates += @((Get-P20HubFiles -Folder $one -Root $hub).Files)
         }
     }
     if (Test-P20IsCardId $Argument) {
@@ -285,9 +296,10 @@ function Resolve-P20CardArgument {
             $kinds = @(@($Folder) | Where-Object { $_ } | ForEach-Object { Split-Path ($_.TrimEnd('/', '\')) -Leaf })
             $leaf = Split-Path $item.DirectoryName -Leaf
             $sameKind = @($kinds | Where-Object { [string]::Equals($_, $leaf, [System.StringComparison]::OrdinalIgnoreCase) })
-            $hub = $PromptsRoot
-            if (-not $hub -and (Get-Command Get-P20PromptsRoot -ErrorAction SilentlyContinue)) { $hub = Get-P20PromptsRoot }
-            if ($sameKind.Count -gt 0 -and (Test-P20PathInside -Path $item.FullName -Root $hub)) {
+            if ($sameKind.Count -gt 0 -and (Get-P20HubLinkState -Path $item.FullName -Root $hub) -eq 'outside') {
+                Write-Warning (Format-P20OutOfHubLine -Path $item.FullName)
+            }
+            elseif ($sameKind.Count -gt 0 -and (Test-P20PathInside -Path $item.FullName -Root $hub)) {
                 $result.Match = @($item)
                 $result.IsPath = $true
             }

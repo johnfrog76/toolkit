@@ -17,11 +17,16 @@
 # only (the one non-ASCII character the text uses is built from its code).
 #
 
-if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20Consts)) {
     . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
 }
-if (-not (Get-Command Read-P20HubManifest -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Read-P20HubManifest)) {
     . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
+}
+# The hub's link rule: an org.json that is a link leading out of the hub is not
+# read, as the Org route does not read it (Scripts/Resolve-HubLink.ps1).
+if (-not (Test-Path Function:\Get-P20HubLinkState)) {
+    . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1')
 }
 
 function Get-P20OrgFileName {
@@ -515,6 +520,18 @@ function ConvertTo-P20OrgChart {
         }
     }
     & $walk $root 0
+    # The seats that hold the merge, in tree order, each by its address as Staff
+    # -Seat takes it. An org has exactly one; any other count carries the sentence
+    # (docs/hub/org.md, "The merge: one seat").
+    $merging = New-Object System.Collections.Generic.List[string]
+    foreach ($position in $ordered) {
+        foreach ($seat in @($position['seats'])) {
+            if ($seat['merges'] -eq $true) { $merging.Add((Format-P20OrgSeatAddress ([string]$position['id']) ([string]$seat['id']))) }
+        }
+    }
+    $mergingSeats = @($merging.ToArray())
+    $mergingWarning = Get-P20OrgMergeWarning -TreeId $Tree.Id -Merging $mergingSeats
+    if (-not $mergingWarning) { $mergingWarning = $null }
     return [ordered]@{
         activeTree = $ActiveTree
         tree       = [ordered]@{
@@ -526,8 +543,48 @@ function ConvertTo-P20OrgChart {
             teamSize         = $Tree.TeamSize
             preset           = $(if ($Tree.Preset) { $Tree.Preset } else { $null })
             positions        = $ordered.ToArray()
+            merging          = $mergingSeats
+            mergingWarning   = $mergingWarning
         }
     }
+}
+
+function Join-P20OrgNames {
+    # Names with commas and one "and": a, b and c.
+    param([string[]]$Names)
+    $all = @($Names)
+    if ($all.Count -eq 0) { return '' }
+    if ($all.Count -eq 1) { return $all[0] }
+    return ((($all[0..($all.Count - 2)]) -join ', ') + " and $($all[-1])")
+}
+
+function Get-P20OrgMergeWarning {
+    # The sentence a tree carries when its count of merging seats is not one, else
+    # ''. agent/solitaire/org.py's merge_warning is the same sentence, and the
+    # shared table (Tests/fixtures/org/table.json) holds the two to it.
+    param([string]$TreeId, [string[]]$Merging = @())
+    $seats = @($Merging | Where-Object { $_ })
+    $fix = 'Staff -Seat <position>.<seat> -Merges'
+    if ($seats.Count -eq 0) {
+        return "No seat in the tree '$TreeId' holds the merge, and an org has exactly one: $fix gives it to one."
+    }
+    if ($seats.Count -gt 1) {
+        return "$($seats.Count) seats in the tree '$TreeId' hold the merge ($(Join-P20OrgNames $seats)), and an org has exactly one: $fix moves it to one."
+    }
+    return ''
+}
+
+function Format-P20OrgMergeLine {
+    # The line OrgChart's text ends with, and Staff prints after its change line,
+    # when a chart's tree does not hold exactly one merging seat; '' when it does.
+    param($Chart)
+    $sentence = ''
+    if ($Chart -and $Chart.tree) {
+        if ($Chart.tree -is [System.Collections.IDictionary]) { if ($Chart.tree.Contains('mergingWarning')) { $sentence = [string]$Chart.tree['mergingWarning'] } }
+        elseif ($Chart.tree.PSObject.Properties['mergingWarning']) { $sentence = [string]$Chart.tree.mergingWarning }
+    }
+    if (-not $sentence) { return '' }
+    return "Warning: $sentence"
 }
 
 function Get-P20OrgTreeState {
@@ -550,7 +607,8 @@ function Read-P20OrgChart {
       Trees is every tree of the file, in its order: @{ id; title; active; state;
       activatedAt } -- its state derived by Get-P20OrgTreeState.
       Status is `ok` (Chart is the response), `missing` (no file at the hub root:
-      Kind `missing`) or `invalid` (Kind and Message say what is wrong, in one
+      Kind `missing`; OutOfHub is $true when the file there is a link that leads
+      out of the hub, which is read as no file, as the Org route reads it) or `invalid` (Kind and Message say what is wrong, in one
       sentence). -TreeId asks for another tree of the same file; a name that is
       not a tree is `invalid` with Kind `unknown-tree`. Never throws, writes nothing.
     #>
@@ -565,6 +623,11 @@ function Read-P20OrgChart {
     if ($PromptsRoot) { $path = Join-Path $PromptsRoot $fileName }
     if (-not $PromptsRoot -or -not (Test-P20HubRoot $PromptsRoot) -or -not (Test-Path -LiteralPath $path -PathType Leaf)) {
         return (New-P20OrgResult -Status 'missing' -Path $path -Kind 'missing' -Message "There is no $fileName in the hub.")
+    }
+    if ((Get-P20HubLinkState -Path $path -Root $PromptsRoot) -eq 'outside') {
+        $result = New-P20OrgResult -Status 'missing' -Path $path -Kind 'missing' -Message "There is no $fileName in the hub."
+        $result | Add-Member -NotePropertyName OutOfHub -NotePropertyValue $true
+        return $result
     }
 
     $text = $null
@@ -670,7 +733,9 @@ function Format-P20OrgChartLines {
     # says vacant; an owner's seat shows its person; a position with no seats is
     # a pool, shown once with its default-model line. No machine is printed.
     # A seat's portrait, where the response carries one, follows: ". portrait: <id>".
-    # It ends with an empty line and the count, "staffed: <n> of <seats>": every
+    # It ends with an empty line and the count, "staffed: <n> of <seats>", and,
+    # where the tree does not hold exactly one merging seat, "Warning: <sentence>"
+    # (Format-P20OrgMergeLine). Every
     # seat of every position is a seat (the owner's too) and a pool has none; a
     # seat is staffed when its state is -- a model or a person named -- the same
     # state the Org tab draws a vacant desk from.
@@ -708,6 +773,8 @@ function Format-P20OrgChartLines {
     }
     $lines.Add('')
     $lines.Add("staffed: $staffedTotal of $seatTotal")
+    $mergeLine = Format-P20OrgMergeLine -Chart $Chart
+    if ($mergeLine) { $lines.Add($mergeLine) }
     return , @($lines.ToArray())
 }
 

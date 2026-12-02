@@ -70,6 +70,10 @@ space: toolkit
 
 # Board ideas
 
+## What is it
+
+What the board could show next
+
 > GitHub: https://github.com/<owner>/<repo>/issues/<n>
 
 ## Problem
@@ -83,14 +87,26 @@ space: toolkit
 **Created:** 2026-10-01
 ```
 
+**The lead section comes first.** `## What is it` is the first thing a reader sees after the title: what the
+design is and why it matters, in three or four sentences at most. Its text is the frontmatter `description:`
+in full -- the Design tab's row shows that line clamped to two lines, and the document shows all of it. Status,
+origin and provenance lines (the thread, a spec's version line, the `> Docs:` line) go below it. Both templates
+open with it, a spec's before its version line and `## 1. Problem`, whose numbers stay. `NewDesign -Description`
+writes the description in both places, so the section is never empty; `MoveDesign -To Spec` fills the spec's from
+the note's description, and with no description the template's placeholder stays for the author to replace.
+Nothing enforces the length; it is a writing rule for whoever drafts the note. **Nothing reads the heading**: a
+note or a spec without it reads exactly as before, and an existing file is rewritten by its owner, not by a
+migration.
+
 | Part | Written by | Read as |
 | --- | --- | --- |
 | frontmatter `id:` | `NewDesign` at birth -- a UUID v4, lowercase, hyphenated (`consts.json` `design.idKey` and `design.idRegex`); `StampDesign` for a file that has none. The first frontmatter line. Never changed once written | **the design's identity** (design lifecycle L1): it travels with the note when it is promoted into a repo, and a spec carries the SAME id as the note it graduated from -- that is the pairing, not the stem. The Design tab and the hub drawer group by it and show its first eight characters. **A file with no id is not a design**: it is counted (`notShown`, reason `no id`) and not shown. Two notes with one id, or two specs, are a conflict: all of them counted, none shown, the reason naming the id |
 | frontmatter `description:` | `NewDesign -Description` -- one line, in double quotes; a `"` in it is written as `'` | the line under the title in the list. The note's line is the row's when there is a note; a spec standing alone lends its own |
 | frontmatter `space:` | `NewDesign -Space <slug>` -- a declared Space; absent when none is named | the Space the note is for: its chip in the list, and where Promote files the thread |
 | `# Title` | `NewDesign -Title` | the title, by the rule under this table: a leading `#` heading, else the line under `## Title`, else the file name |
-| `> GitHub: <issue url>` | `NewItem -FromDesign` (Promote), after the title, through `Write-CardText` | the design's THREAD (`consts.json` `studio.threadRegex`): the issue's number and repo. Read from the note first, the spec when the note has none. Absent means not promoted yet, and a note published without it reads the same |
-| `> Docs: <path>` | on a SPEC, by `MoveDesign -To Complete` (L3), from `-Doc <path>` -- a path that must already exist. Where it is looked for follows where the design is: in a repository, that repository; `-Hub` alone, the hub; **`-Hub -Space <slug>`, the Space's own repository, not the hub** -- the hub holds the design, the product's repository holds its docs. That repository is the one the Space's address names (`spaces[].org`, or its one `projects[]` repo; on Azure DevOps the organisation, project and repository), found on this machine as a clone whose `origin` is that repository: the Space's configured checkout (`spaceCheckouts.<slug>.path`) first, then the folder you stand in, then the nav shortcuts' paths (`aliases.<Name>.path`), then `<wsRoot>/<repo>` (the machine's `wsRoot`, where code repositories are checked out). A `-Doc` missing from that clone is refused, naming the repository and where it is checked out; with no clone here (or a Space whose address names no single repository) there is nothing to check against, so the path is taken as written and one `Note:` line says why | where the durable part landed, shown on a Complete row (`consts.json` `design.docsLine`) |
+| `> GitHub: <issue url>` | `NewItem -FromDesign` (Promote), after the title -- after the lead section's first paragraph when the note opens with one -- through `Write-CardText` | the design's THREAD (`consts.json` `studio.threadRegex`): the issue's number and repo. Read from the note first, the spec when the note has none. Absent means not promoted yet, and a note published without it reads the same |
+| `> Docs: <path>` | on a SPEC, by `MoveDesign -To Complete` (L3), from `-Doc <path>` -- a path that must already exist. The line goes under the title the title rule finds (the leading `#` heading, or the title line under `## Title`), else first in the body after the frontmatter, a blank line either side; when the lead section (`## What is it`) opens the body there, under its first paragraph instead -- never above the frontmatter, which would cost the spec its id; a spec that already has one keeps it. Where it is looked for follows where the design is: in a repository, that repository; `-Hub` alone, the hub; **`-Hub -Space <slug>`, the Space's own repository, not the hub** -- the hub holds the design, the product's repository holds its docs. That repository is the one the Space's address names (`spaces[].org`, or its one `projects[]` repo; on Azure DevOps the organisation, project and repository), found on this machine as a clone whose `origin` is that repository: the Space's configured checkout (`spaceCheckouts.<slug>.path`) first, then the folder you stand in, then the nav shortcuts' paths (`aliases.<Name>.path`), then `<wsRoot>/<repo>` (the machine's `wsRoot`, where code repositories are checked out). A `-Doc` missing from that clone is refused, naming the repository and where it is checked out; with no clone here (or a Space whose address names no single repository) there is nothing to check against, so the path is taken as written and one `Note:` line says why | where the durable part landed, shown on a Complete row (`consts.json` `design.docsLine`) |
+| `## What is it` | the template; its paragraph by `NewDesign -Description` (and `MoveDesign -To Spec` on a spec), the description in full | nothing -- the lead section a reader meets first, under the title |
 | the headings | the template, `templates/DesignNote.template.md` | nothing -- they are for the person writing |
 | `**Created:**` | `NewDesign`, the day it ran | nothing yet |
 | `**Closed:** yyyy-MM-dd` | the move verb, when a file enters an archive folder, through `Add-ClosedStamp.ps1` | a FACT, not a state: the date on a Complete (the spec's) or Archived (the note's) design |
@@ -146,7 +162,10 @@ without `-Dropped` a live spec still refuses `-To Archive`. A design archived be
 from disk) answer the same shape: `designs` -- one row per id, `{ id, short, state, title, description,
 thread, thread_number, thread_repo, closed, outcome, mismatch, docs, note, spec }`, in road order then by
 title -- plus `notShown: [{ path, reason }]` and `structure: { design, spec }` (which roots exist), so the
-web decides nothing. A hub row carries two more words, `space` and `thread_space`. **Every row carries its
+web decides nothing. A hub row carries two more words, `space` and `thread_space`, and the hub's answer one
+more list, `skipped: [{ path, reason }]`: a file the disk would not hand over (a permission, a lock), left
+out so the others are served, with the operating system's reason. A file in another encoding is not skipped:
+it is read as UTF-8 with U+FFFD for a byte that is not, as a card is. **Every row carries its
 `cards`** (the Toolkit card's C3): `[{ file, id, title, status, space, archived }]`, every card whose
 `> Design:` line names the design's id -- `current/` first, then `archive/` read as Done. For a repo they are
 the active Space's cards; for the hub, every declared Space's, because a design that belongs to no product
@@ -192,6 +211,23 @@ filters by outcome: shipped, dropped, or nothing said.
 the repository you stand in has `design/` and every file in the four folders is stamped, `off` with the
 count of unstamped files when some are not, `not configured` when there is no `design/` to read -- and the
 hub's own count in the note. Its question is `How do I keep a design with its product?`.
+
+**A file the terminal cannot read is skipped and named, as the web skips it.** A file the disk would not
+hand over (a permission, a lock) is left out by the CLI's one reader of the tree, `Read-P20DesignTree`,
+which reads the others and returns the skipped ones as `Skipped: @{ Path; Reason }` -- the path relative
+to the tree, the reason the operating system's own words with no path in them (`Permission denied`), the
+shape of the agent's `skipped: [{ path, reason }]`. A file in another encoding is not skipped: it is read
+with U+FFFD for a byte that is not UTF-8. The `Design lifecycle` row counts them in its note (`1 file
+could not be read`, and for the hub `1 could not be read`). `StampDesign`, `MoveDesign` and
+`NewPrompt -Design` print one line for each and carry on with the others --
+`Note: design/x.md could not be read (Permission denied); it was skipped.` -- and refuse, exit 2, when the
+file they were asked to act on is the unreadable one: `MoveDesign` when the name, or the other file of the
+design named, is it, `NewPrompt -Design` when nothing else answers the name, `NewItem -FromDesign` for its
+note. An unreadable file's id cannot be read, so the halves it might pair with are not guessed at:
+`StampDesign` leaves alone the other file of its stem (`Note: spec/x.spec.md was left alone: the other file
+of its design could not be read.`) rather than give it an id that could disagree, and `MoveDesign` refuses a
+design missing a half -- a note with no spec, or a spec with no note -- while the other half's folder holds an
+unreadable file, because that file may be the half.
 
 **Identity is the `id:` line, and `StampDesign` is how a file gets one.** `NewDesign` writes it at birth.
 A note written before that, or by hand, has none; `{cliPrefix}StampDesign` adds one to every markdown

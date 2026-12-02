@@ -48,6 +48,7 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
 . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
 . (Join-Path $PSScriptRoot 'Add-ClosedStamp.ps1')
+if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
 
 if ($Help) {
     $p = Get-CliPrefix
@@ -112,14 +113,56 @@ $reviewsName = Split-Path -Leaf $reviewsRoot
 $activeBase = Join-Path $reviewsRoot $slugSet
 $archiveBase = Join-Path (Join-Path $reviewsRoot $archiveName) $slugSet
 
+function Test-P20IsLink {
+    # A link by the hub's one rule (Get-P20LinkTarget): an entry that holds a
+    # target. A reparse point of another kind -- a cloud file's placeholder --
+    # is not one.
+    param([string]$Path)
+    return [bool](Get-P20LinkTarget -Path $Path)
+}
+
+function Get-P20ReviewTree {
+    # Every file and every link under -Dir, walked without following a link:
+    # @{ Files = names; Links = paths }. A link is reported and never entered,
+    # so neither a listing nor a delete reaches through one.
+    param([string]$Dir)
+    $out = @{ Files = @(); Links = @() }
+    foreach ($entry in @([System.IO.Directory]::GetFileSystemEntries($Dir))) {
+        if (Test-P20IsLink $entry) { $out.Links += $entry; continue }
+        if ([System.IO.Directory]::Exists($entry)) {
+            $below = Get-P20ReviewTree -Dir $entry
+            $out.Files += @($below.Files)
+            $out.Links += @($below.Links)
+        }
+        else { $out.Files += [System.IO.Path]::GetFileName($entry) }
+    }
+    return $out
+}
+
 function Find-P20ReviewFolder {
     # <base>/<year>/<range>, any year: the year is the generator's to choose,
-    # and a person names the review by what it covers.
+    # and a person names the review by what it covers. Found as the Reviews
+    # page finds it (hub_files, recursive): a slug-set, year or range folder
+    # that is a link is never entered, wherever it leads, and review.md is taken by the
+    # hub's link rule (Scripts/Resolve-HubLink.ps1) -- so a review reached
+    # through a link out of the hub is never moved or deleted from here.
     param([string]$Base)
     if (-not (Test-Path -LiteralPath $Base -PathType Container)) { return @() }
-    return @(Get-ChildItem -LiteralPath $Base -Directory | Where-Object { $_.Name -match '^\d{4}$' } | ForEach-Object {
+    if ((Get-P20HubLinkState -Path $Base -Root $promptsRoot -Folder) -eq 'outside') {
+        Write-Warning (Format-P20OutOfHubLine -Path $Base)
+        return @()
+    }
+    if (Test-P20IsLink $Base) {
+        Write-Warning "$Base is a link; a review's folder is read in place, not through a link."
+        return @()
+    }
+    return @(Get-ChildItem -LiteralPath $Base -Directory | Where-Object { $_.Name -match '^\d{4}$' -and -not (Test-P20IsLink $_.FullName) } | ForEach-Object {
             $candidate = Join-Path $_.FullName $range
-            if (Test-Path -LiteralPath (Join-Path $candidate $reviewFile) -PathType Leaf) { $candidate }
+            $file = Join-Path $candidate $reviewFile
+            if ((Test-Path -LiteralPath $candidate -PathType Container) -and (Test-P20IsLink $candidate)) {
+                Write-Warning "$candidate is a link; a review's folder is read in place, not through a link."
+            }
+            elseif ((Test-Path -LiteralPath $file -PathType Leaf) -and (Get-P20HubLinkState -Path $file -Root $promptsRoot) -ne 'outside') { $candidate }
         })
 }
 
@@ -163,13 +206,37 @@ if ($Archive -and (Test-Path -LiteralPath $dest)) {
     exit 2
 }
 
+# -- In the hub, a move stays in the hub --------------------------------------
+# Asked before it is made or described (Scripts/Resolve-HubLink.ps1): a move is
+# not a text write, so the stamp's writer would refuse only after the review
+# had already moved.
+if ($Archive) {
+    $move = Get-P20HubMoveState -Source '' -Destination $dest -Root $promptsRoot
+    if ($move.State -eq 'outside') {
+        Write-CliError -Message (Format-P20OutOfHubLine -Path $move.Path) `
+            -Hint "Nothing was moved. Make $reviewsName/$archiveName/ a folder in the hub, then archive the review."
+        exit 2
+    }
+}
+
+# -- -Delete removes what is in the hub, and nothing through a link ------------
+# A recursive remove that met a link to a folder would, on Windows PowerShell
+# 5.1, empty the folder it points at. So a review folder holding a link is not
+# deleted from here, -WhatIf included.
+$tree = Get-P20ReviewTree -Dir $source
+if (-not $Archive -and @($tree.Links).Count -gt 0) {
+    Write-CliError -Message "$sourceRel/ holds a link ($(@($tree.Links)[0])), and -Delete removes only what is in the hub." `
+        -Hint 'Nothing was deleted. Remove the link by hand first, then delete the review.'
+    exit 2
+}
+
 # -- -WhatIf: name the folder, write nothing ----------------------------------
 if ($WhatIf) {
     if ($Archive) {
         Write-Host "What if: move $sourceRel/ to $destRel/ and stamp $closedStamp into $destRel/$reviewFile. Nothing written." -ForegroundColor Cyan
     }
     else {
-        $files = @(Get-ChildItem -LiteralPath $source -Recurse -File | ForEach-Object { $_.Name })
+        $files = @($tree.Files)
         Write-Host "What if: remove $sourceRel/ and the $($files.Count) file(s) in it ($($files -join ', ')). Nothing written." -ForegroundColor Cyan
     }
     exit 0

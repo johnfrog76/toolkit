@@ -60,14 +60,36 @@ and not inside one, and why their feature flags cannot be set by an org.
 and both halves resolve each through one accessor (`hub_folder()` in the agent, `Get-P20HubFolder` in the
 CLI). `current` and `archive` are constants (`consts.json` `folders`).
 
-**The hub's folders are read in place.** A link in the hub, to a file or to a folder, is followed when it
-leads to somewhere inside the hub, and a hub reached through a link is read as it is; a link that leads out
-of the hub is not followed by any of the agent's routes -- every hub route reads a file the same way; the one
-file read otherwise is `hub.json`, which is configuration. So a folder in the hub that is a link to a folder
-elsewhere on the machine -- one Space's cards kept on another drive -- is not served by any route: keep the
-folder in the hub, or put the whole hub where the folder is. The terminal's verbs read the folders as the disk
-gives them, so `Status` and `OrgChart` still follow such a link where the board and the Org page do not
-([The terminal follows a link out of the hub that the web does not](../KNOWN-GAPS.md#the-terminal-follows-a-link-out-of-the-hub-that-the-web-does-not)).
+**The hub's folders are read in place, by one rule in both halves.** A link in the hub, to a file or to a
+folder, is followed when it leads to somewhere inside the hub, and a hub reached through a link is read as it
+is; a link that leads out of the hub is not followed. "Inside" is decided on real paths: every link along the
+way resolved, in the entry and in each folder above it, and compared with the hub root resolved the same way.
+The two are compared as written and, when that says no, again in the letter case the disk reports, each name
+spelled as its folder lists it (`path_within` in the agent, `Test-P20PathWithin` in the terminal) -- so a
+`promptsRoot` typed `.../HUB` for a folder named `hub`, on a disk that ignores case, still holds a link to a
+file inside the hub, relative or absolute; on a disk that respects case, where `hub` and `Hub` can be two
+folders, the one typed stays the hub. Windows compared ignoring case already. The agent applies it in every hub route (`is_hub_file` and `hub_files`, `agent/core/config.py`); the one file
+read otherwise is `hub.json`, which is configuration. The terminal applies the same rule
+(`Scripts/Resolve-HubLink.ps1`) today in `Status`, `Dashboard`, `Backlog`, `Reminders` and `OrgChart`, in every verb
+that finds a card by id or name -- `Archive`, `Move`, `ThreadHash` and the rest -- in the hub's designs as
+`MoveDesign -Hub`, `StampDesign -Hub`, `NewPrompt -Design`, `NewItem -FromDesign` and the design rows of `Env` and `Menu -All` read
+them, in `Burn`'s readings and day records, in the 1:1 sessions (`MeetingAgenda`), and in the growth items, work
+reviews and resume (`NewGrowth`, `WorkReview`, `PublishWorkReview -Preview`, `UpdateResume`) -- a work review's
+slug-set, year or range folder that is a link is never entered, wherever it leads, as the agent's listing never enters one; a verb that
+meets such a link names it: `<path> is a link that leads out of the hub; not followed.` A design tree in a
+repository or a Space's checkout is outside the hub by design and is read as the disk gives it. `NewMeeting` and
+`NewWorkReview` still follow such a link, and
+[Two terminal verbs still follow a link out of the hub](../KNOWN-GAPS.md#two-terminal-verbs-still-follow-a-link-out-of-the-hub)
+says how. A verb that moves,
+stamps or relinks a
+card does not write through one either: `Archive` refuses an `archive/` that leads out of the hub,
+`MoveDesign -Hub`, `MeetingAgenda -Close`, `NewGrowth -Close` and `WorkReview -Archive` refuse a move out of the
+hub, into a folder that leads out of it or through a broken link before they move anything
+(`Get-P20HubMoveState`), `MeetingAgenda -Plan` and `NewGrowth` refuse to create a record there, and
+`Archive -Relink` and `Sync` skip a card folder that does, each naming it. So a Space's card folder that is a link
+to a folder elsewhere on the machine -- one Space's cards kept on another drive -- is read by neither half: keep
+the folder in the hub, or put the whole hub where the folder is. `Tests/fixtures/hub-links/table.json` is the
+one table of cases both suites assert.
 
 **Three rules hold for every folder here:**
 

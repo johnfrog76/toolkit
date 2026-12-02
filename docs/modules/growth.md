@@ -353,7 +353,7 @@ order, and how to add a module -- is
 
 ## The routes
 
-**Every hub route reads a file the same way.** The growth, review and resume routes take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way").
+**Every hub route reads a file the same way.** The growth, review and resume routes take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way"). The verbs read by the same rule: `NewGrowth -Close` and `-Complete` do not find such an item and name it, and `NewGrowth` does not create one there; `WorkReview` does not find a review whose `review.md` leads out of the hub, or whose slug-set, year or range folder is a link at all -- the Reviews page's listing never enters one -- so it is never archived or deleted from here, and `-Delete` refuses a review folder that holds a link, `-WhatIf` too, since a recursive remove on Windows PowerShell 5.1 would empty what the link points at; `PublishWorkReview -Preview` and `UpdateResume -Preview` show no file that leads out of the hub, and `UpdateResume` refuses a `resume.md` that does. `NewGrowth -Close` and `WorkReview -Archive` refuse to move into an archive folder that leads out of the hub, or is a broken link, before they move anything ([the hub](../hub/README.md), "The hub's folders are read in place, by one rule in both halves").
 
 Mounted by `agent/growth/__init__.py`'s `growth_router()`, which declares the
 gate once on the router rather than repeating it per route -- a route added
@@ -499,9 +499,10 @@ planned hours). The rules, one each:
 The line is plain text, not a tile: the Growth page has no StatTile to share a style with.
 
 **ReviewPage stays an ADO card** (spec D-RP (a)) and reads two of the routes
-above. Its header is the goal page's: Back, a `Review` badge, the review's own title (its first H1; the
-period if it has none) and `FilePath` with the `path` the route returns. The Pending view keeps its
-"Pending Review" title and has no single file, so no path. `SkillsPage` wears the same header with a
+above. Its header is Back, the review's own title (its first H1; the period if it has none) and `FilePath` with
+the `path` the route returns; its tags, its kind (`Review`) and its `generated` date are the first rows of the
+table at the top of the body, and the review keeps its own H1, read as a level-2 heading. The Pending view shows
+no single document: it keeps its "Pending Review" title and its `Review` badge, and has no single file, so no path. `SkillsPage` wears the same header with a
 `Resume` badge, the title "Resume", `FilePath` and, after it, the last-modified stamp. With growth off they are 404 and the page shows "No reviews yet" without
 an error -- verified in a browser, not assumed.
 

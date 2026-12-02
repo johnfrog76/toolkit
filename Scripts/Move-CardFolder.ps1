@@ -113,6 +113,15 @@ function Move-P20CardFile {
     )
     $name = Split-Path $Path -Leaf
     $target = Join-Path $Destination $name
+    # The hub's link rule: a folder that is a link leading out of the hub is not
+    # moved into, and a card that is one is not moved (Scripts/Resolve-HubLink.ps1).
+    $hubRoot = Get-P20HubLinkRoot
+    if ((Get-P20HubLinkState -Path $Destination -Root $hubRoot -Folder) -eq 'outside') {
+        return @{ Ok = $false; Path = $Path; Message = (Format-P20OutOfHubLine -Path $Destination) }
+    }
+    if ((Get-P20HubLinkState -Path $Path -Root $hubRoot) -eq 'outside') {
+        return @{ Ok = $false; Path = $Path; Message = (Format-P20OutOfHubLine -Path $Path) }
+    }
     if (Test-Path -LiteralPath $target) {
         return @{ Ok = $false; Path = $Path; Message = "$name is already in $(Split-Path $Destination -Leaf)/, and nothing overwrites a card." }
     }

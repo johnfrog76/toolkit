@@ -22,7 +22,7 @@ gap a prompt has to work around, the prompt says what to do in one line and link
 
 | Prompt | What it carries |
 |---|---|
-| `build` | Safety Contract. Build a card that already exists: its branch from current main, the work, each commit threaded in, its sections written as you go, then `pr-ship`. The prompt `tkStartWork`'s hand-off block carries for every kind. |
+| `build` | Safety Contract. The builder's role, in `org/`: build a card that already exists -- its branch from current main, the work, each commit threaded in, its sections written as you go, then `pr-ship`. The prompt `tkStartWork`'s hand-off block carries for every kind, for every way of working. |
 | `ado-comments` | Safety Contract. Two-pass PR comment triage. |
 | `pr-ship` | Safety Contract. Stage 1: context check, commit, draft PR. |
 | `pr-publish` | Safety Contract. Stage 2: draft → ready, comms. |
@@ -79,9 +79,11 @@ Every prompt here opens the same way, and `Tests/test_agentic_index.py` holds al
 1. **Frontmatter** on the first line, with three keys: `description` -- one sentence, written to
    you, which the Studio's Prompts card shows as the prompt's purpose; `argument-hint` -- what to
    give it; and `agent` -- `agent` for a prompt that runs commands, `ask` for the two the tools
-   send. `tools` is optional, for a prompt that names the tools it needs.
+   send. `tools` is optional, for a prompt that names the tools it needs. `title` is optional too: the
+   name the tools show for the prompt -- the Org chart's role title, the Prompts card's row -- where it
+   differs from the document's own `# ` heading. Every role in `agentic/org/` carries one.
 2. The **prefix note**, when the prompt types a `tk` command.
-3. One **`# ` title**, which the card shows as the prompt's title.
+3. One **`# ` title**, which the card shows as the prompt's title unless the frontmatter names a `title`.
 
 **One record for every prompt.** The Studio's Prompts card draws every row the same way, whether the
 prompt is ToolKit's, your hub's or the Space's -- four fields and nothing else:
@@ -111,11 +113,11 @@ ones it belongs with:
 | `design` | works a design note or a spec |
 | `org` | is a role in the org -- a job description a seat or a card's job is worked from -- or the entry every seat starts from |
 
-The shipped ones carry theirs in the index, not in their frontmatter: `build`, `pr-ship` and `pr-publish`
+The shipped ones carry theirs in the index, not in their frontmatter: `pr-ship` and `pr-publish`
 are `ship`; `ado-comments`, `pr-review` and `pr-suggest` are `review`; `new-bug`, `new-user-story`
 and `new-issue` are `tracker`; `generate-review`, `growth-create-training` and
 `growth-create-presentation` are `growth`; `manager1on1` is `meetings`; the entry prompt, `seat`, and the
-roles -- `pm`, `team-lead`, `vp-of-engineering`, `vp-of-product`, `intern` and `butler` -- are `org`.
+roles -- `build`, `pm`, `team-lead`, `vp-of-engineering`, `vp-of-product`, `intern` and `butler` -- are `org`.
 
 Below the title, a prompt you open by hand speaks to the assistant as "you" and to you as "the
 user". The two the tools send speak about the tool in the third person above the line, and the

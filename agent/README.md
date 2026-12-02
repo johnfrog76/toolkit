@@ -534,7 +534,7 @@ route list.
 | `GET /engagement/{slug}/skills` | `ado/reporting` | Tier 2+ | `archive/`, reviews | — |
 | `GET /engagement/{slug}/reviews` | `ado/reporting` | Tier 2+, `features.growth` | review folders in the hub, never `reviews/archive/`; `?archived=true` reads only that | — |
 | `GET /stress-status` | `ado/sprint` | `features.sprintAwareness` | `stress-log*.json` | — |
-| `GET /stress-sprint-activity` | `ado/sprint` | `features.sprintAwareness` | `stress-log*.json`, `git log` | — |
+| `GET /stress-sprint-activity` | `ado/sprint` | `features.sprintAwareness` | `stress-log*.json`, the Space's `stress-history.<repo>.json` | — |
 | `GET /stress-repos` | `ado/sprint` | `features.sprintAwareness` | config aliases, local checkouts | — |
 | `POST /cmd/{name}` | `ado/bridge` | the name must be a key in the CLI's `$script:ModuleState.CommandMap` | — | whatever the CLI verb writes |
 
@@ -577,9 +577,9 @@ And the modules', gated per request on their flag and 404 when it is off:
 
 | Route | Package | Gate | Reads | Writes |
 | --- | --- | --- | --- | --- |
-| `GET /studio/design` | `studio/notes` | none -- core (D-S13); a leftover `features.studio` is ignored | the hub's `design/` (`hub_folder("design")`): each note matching `consts.json` `studio.noteName` -- title, frontmatter `description` and `space`, the thread its `> GitHub:` line names, and `thread_space`, the declared GitHub Space whose repos hold that thread. A link whose target leaves the hub is not listed (`core/config.py` `is_hub_file`). No folder is an empty list with `exists: false`. Each design row carries `cards`, as `/design`'s do, read from EVERY declared Space's folders -- a hub design belongs to no product | — (a note is written by `NewDesign` through the bridge) |
-| `GET /studio/design/search` | `studio/notes` | as `/studio/design` | `?q=` -- the hub's four folders on disk (`design/`, `design/archive/`, `spec/`, `spec/archive/`): every word, any order, case ignored; a hit names the design, its state and the first matching line. Declared before the `{path}` read so "search" is not taken for a document's name | — |
-| `GET /studio/design/{path}` | `studio/notes` | as `/studio/design`; `{path}` is a path (`{path:path}`), one `.md` file in the hub's `design/`, `design/archive/`, `spec/` or `spec/archive/` -- anything else is **404** before the disk is read | one note's text and the same fields, the file matched by exact name in the folder's own listing (`core/config.py` `file_in_folder`; a link whose target leaves the hub is not opened, **404**, as `/pr-comments/{filename}` answers); `path` hub-relative, `file_path` its absolute path on this machine, where a link inside the hub resolves | — |
+| `GET /studio/design` | `studio/notes` | none -- core (D-S13); a leftover `features.studio` is ignored | the hub's `design/` (`hub_folder("design")`): each note matching `consts.json` `studio.noteName` -- title, frontmatter `description` and `space`, the thread its `> GitHub:` line names, and `thread_space`, the declared GitHub Space whose repos hold that thread. A link whose target leaves the hub is not listed (`core/config.py` `is_hub_file`). No folder is an empty list with `exists: false`. A file the disk will not hand over (a permission, a lock) is skipped, the others served, and named in `skipped: [{ path, reason }]` -- the `notShown` row's shape, the reason the operating system's words; a byte that is not UTF-8 is read as U+FFFD, as a card is, and the note listed as usual. Each design row carries `cards`, as `/design`'s do, read from EVERY declared Space's folders -- a hub design belongs to no product | — (a note is written by `NewDesign` through the bridge) |
+| `GET /studio/design/search` | `studio/notes` | as `/studio/design` | `?q=` -- the hub's four folders on disk (`design/`, `design/archive/`, `spec/`, `spec/archive/`): every word, any order, case ignored; a hit names the design, its state and the first matching line. A file that cannot be read is skipped, as the list skips it. Declared before the `{path}` read so "search" is not taken for a document's name | — |
+| `GET /studio/design/{path}` | `studio/notes` | as `/studio/design`; `{path}` is a path (`{path:path}`), one `.md` file in the hub's `design/`, `design/archive/`, `spec/` or `spec/archive/` -- anything else is **404** before the disk is read | one note's text and the same fields (a file the disk will not hand over answers **200** with an empty `body` and `reason`, `<path> could not be read: <why>`, as a clone's design read does -- never a 500), the file matched by exact name in the folder's own listing (`core/config.py` `file_in_folder`; a link whose target leaves the hub is not opened, **404**, as `/pr-comments/{filename}` answers); `path` hub-relative, `file_path` its absolute path on this machine, where a link inside the hub resolves | — |
 | `GET /studio/prompts` | `studio/prompts` | none -- core; a shipped prompt of an add-on that is off is left out | the package's `agentic/*.prompt.md` with `agentic/prompts.json`'s `workflows`, `sender`, `module`, `drives` and `category`; yours from `agenticExtensionPath` and the hub's `agentic/` (`hub_folder("agentic")`); every row's one record -- `title`, `purpose` (the frontmatter's `description`), `owner` (`toolkit`, `yours` or the Space's slug, from where the file lives) and `category` (the index's, else the frontmatter's, else `uncategorized`) -- its last change (one `git log` per folder, else the file's time) and its history URL when the clone's origin is GitHub, and no text (the list carries no `body`; `GET /studio/prompts/{ref}` serves the whole file, read when Copy prompt or the reading room asks); and the index's `categories`, in its order | — |
 | `GET /studio/ledger` | `studio/ledger` | none -- core (D-S13); per Space, what `/issue-report` gates on: a GitHub tracker, a hub, git, a status that is not `local` or `archive` -- `supported: false` otherwise with `gh` not asked -- and the tracker answering (the GraphQL call itself; only a call that does not answer at all resolves the tier the old way, so a signed-out `gh` is `supported: false`). `?refresh=1` goes past the disk cache | `spaces`, every declared GitHub Space by slug, each `{report, deploys, visibility}` in `/issue-report`'s, `/deploys`' and `/visibility`'s own shapes, plus `design` -- `{in_flight, specs, not_stamped}` from a repo-grained address's live `design/` and `spec/`, read in the same alias and grouped by the Design tab's `group_designs`, `null` with no `design/`: ONE `gh api graphql` call per twenty repositories (aliased `repository(owner:, name:)` -- `visibility`, open and closed `totalCount`, the open issues' labels and milestones newest-created first, the recently closed issues' `closedAt`; a backlog past a hundred reads its next pages; query in a file, values as `-f` fields) and `gh run list` per repository in parallel (`_github_deploys`). Each Space's answer is kept in [the agent's cache](../docs/CONFIGURATION.md#the-agents-cache) as `ledger-2/<slug>.json` for `VISIBILITY_TTL_SECONDS` (600), keyed by its repositories and status; one that did not fully answer is not kept. Each repository's record -- `visibility`, `hasIssuesEnabled`, `url` -- seeds `/visibility`'s cache, and is kept in the same file, so a disk hit after a restart seeds it again at the age it was read | the agent's cache only |
 | `GET /studio/prompts/{ref}` | `studio/prompts` | as `/studio/prompts`; `{ref}` is a path (`{ref:path}`), since a ref such as `yours/bench-billing` has a slash; a name outside the two places is **404**, and so is a shipped prompt of an add-on that is off, naming it | one prompt, the same fields | — |
@@ -624,6 +624,21 @@ read from the active Space. In this half the list is `ORG_FEATURES` in `core/con
 The sprint gate is the honest kind. With `features.sprintAwareness` off, `/stress-status` returns
 `{"enabled": false, "detail": "sprint awareness is off for this org"}` **without reading the log
 file** -- not a 404, not an empty success that looks like "no data this sprint".
+
+With it on, `/stress-status`, `/stress-sprint-activity` and `/stress-repos` read the log through
+one reader, `_read_log`, so one file reads one way on all three (`/stress-repos` takes only the
+log's `repoKey`, as its default repository, and says no reason). A missing file, one that is not UTF-8 or not JSON,
+and one that is not an object answer the route's no-reading shape with the reason in `detail` (the
+activity route's window then comes from the committed history alone). So does a log that is not the
+active Space's and the asked repository's (`_log_refusal`): one that names another Space, or none,
+and one whose `repoKey` -- else the last segment of its `sourceRepo` -- names another repository
+than `?repo=`, each in the same sentence on both routes. Every number the score compares is read by
+`_number` -- a JSON number, or nothing -- so `null`, a string, a boolean or a NaN is the field's
+default and never a 500. Days left is worked out at read time from the log's `sprint.endDate`, else
+the Space's `sprint.endDate`, never below 0; the log's stored `daysRemaining` is used only when no
+day is known, and with none of the three there is no countdown: `daysRemaining` is `null` and no
+reason is scored from it. `_today` is the clock seam the tests hold. `Tests/test_route_edges.py`
+pins each row.
 
 `/billing` degrades with a message rather than a parse error. If the script is missing, or produces
 nothing because there is no hub to read, the response is a `BillingResponse` whose `raw` says so:
@@ -714,8 +729,9 @@ growth, 1:1 sessions (`GET` and `PUT /manager/{file}`), reference documents, rev
 how-we-work note (`/studio/prompts`), the org chart and its positions' prompts, and the stress files. The name
 is compared with the folder's entries, exactly, letter case included, so what is opened is always an entry of
 that folder. The entry's real path -- every link resolved, the entry's own and any folder's above it -- must be
-a regular file inside the hub's real path: a link to a file or a folder inside the hub works, and so does a
-hub reached through a link, while a link that leads out of the hub -- to a file or a folder -- a broken one and
+a regular file inside the hub's real path, compared as written and then in the letter case the disk reports
+(`path_within()`, so a `promptsRoot` typed in another case holds the files inside it): a link to a file or a folder
+inside the hub works, and so does a hub reached through a link, while a link that leads out of the hub -- to a file or a folder -- a broken one and
 a directory never match. `hub_files()` applies the same rule (`is_hub_file()`) to every entry, resolving the
 hub and each folder once and only a link on its own, so a list never offers a row its open would refuse; its
 pattern matches a name as the platform's `Path.glob` does (letter case exact on macOS and Linux, ignored on
@@ -725,7 +741,9 @@ clone's design folders are held to the clone, the package's own `agentic/` to th
 `agenticExtensionPath` to itself. `Tests/test_file_in_folder.py` is the rule's table,
 `Tests/test_hub_routes_agree.py` runs one table of rows against every such route, and
 `Tests/test_hub_reads_guard.py` fails on a module under `agent/` that lists a folder or reads a path it built
-without them, naming the file and line. `GET /assets/{space}/{key}/{file}` takes two segments and
+without them, naming the file and line. The terminal's verbs read the hub by the same rule
+(`Scripts/Resolve-HubLink.ps1`), and `Tests/fixtures/hub-links/table.json` holds the two halves to one table
+(`Tests/test_hub_links.py` here, `tkTestToolkit -HubLinks` there). `GET /assets/{space}/{key}/{file}` takes two segments and
 keeps its own rule: the path is resolved, links followed, and must lie inside the Space's `assets/`.
 
 **`GET /env` serves `ado`** -- `{ enabled, explicit }`: whether Azure DevOps is part of what is SHOWN.

@@ -1,8 +1,14 @@
-import { render, screen, within } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { DesignDocPage } from "./DesignDocPage";
+import {
+  expectBareHeader,
+  expectBodyOpensWith,
+  tableRows,
+} from "../../shared/markdownPage.testHelper";
 
-// One h1 per page: the header's title, with a body that opens with a note then its title.
+// The header is the title and the controls; the rest is the table at the top of
+// the body, and the body keeps its own H1 after a note.
 jest.mock("./api.ado", () => ({
   useGetDesignDocQuery: () => ({
     data: {
@@ -29,7 +35,7 @@ jest.mock("./api.ado", () => ({
   useGetIssueDetailQuery: () => ({ data: undefined }),
 }));
 
-it("a design document shows its description under the title, not in the meta", () => {
+const open = () =>
   render(
     <MemoryRouter initialEntries={["/design/design/scale.md"]}>
       <Routes>
@@ -37,36 +43,20 @@ it("a design document shows its description under the title, not in the meta", (
       </Routes>
     </MemoryRouter>,
   );
-  const header = screen.getByTestId("detail-header");
-  expect(within(header).getByTestId("detail-description").textContent).toBe("Change the servings");
-  expect(
-    within(within(header).getByTestId("detail-meta")).queryByText("Change the servings"),
-  ).toBeNull();
-});
 
-it("a design document whose body opens with a note then its title has exactly one h1", () => {
-  render(
-    <MemoryRouter initialEntries={["/design/design/scale.md"]}>
-      <Routes>
-        <Route path="/design/:folder/:name" element={<DesignDocPage />} />
-      </Routes>
-    </MemoryRouter>,
-  );
-  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-});
-
-it("a design document draws its tags as a row under the description, not in the table", () => {
-  render(
-    <MemoryRouter initialEntries={["/design/design/scale.md"]}>
-      <Routes>
-        <Route path="/design/:folder/:name" element={<DesignDocPage />} />
-      </Routes>
-    </MemoryRouter>,
-  );
-  const list = within(screen.getByTestId("detail-header")).getByRole("list", { name: "Tags" });
-  expect(Array.from(list.querySelectorAll("li")).map((li) => li.textContent)).toEqual([
-    "recipes",
-    "scaling",
+it("a design document's header is its title; what it said is the table's first rows, in order", () => {
+  open();
+  expectBareHeader("Scale a recipe");
+  expect(tableRows()).toEqual([
+    ["description", "Change the servings"],
+    ["tags", "recipes, scaling"],
+    ["folder", "design"],
+    ["id", "4c9c2aee-fced-4114-8cb2-e3a8582251c0"],
+    ["repository", "acme/kit"],
   ]);
-  expect(screen.queryByTestId("front-matter-table")).toBeNull();
+});
+
+it("a design document keeps its own H1, read as a level-2 heading under the page's one h1", () => {
+  open();
+  expectBodyOpensWith("Scale a recipe");
 });

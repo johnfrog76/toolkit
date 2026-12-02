@@ -174,27 +174,58 @@ function Get-P20RelPath {
 $stamped = 0
 $alreadyHad = 0
 $conflicts = 0
+$unreadable = 0
+$leftAlone = 0
 $verb = if ($WhatIf) { 'would stamp' } else { 'stamped' }
 
+$hubRootForRule = ''
+if ($Hub) { $hubRootForRule = $promptsRoot }
+$outOfHub = @()
 foreach ($tree in $trees) {
     $files = @()
+    $skippedStems = @{}
     foreach ($spot in @(
             @{ Dir = $tree.Design; Kind = 'note' },
             @{ Dir = (Join-Path $tree.Design $archiveName); Kind = 'note' },
             @{ Dir = $tree.Spec; Kind = 'spec' },
             @{ Dir = (Join-Path $tree.Spec $archiveName); Kind = 'spec' })) {
         if (-not (Test-Path -LiteralPath $spot.Dir -PathType Container)) { continue }
-        foreach ($f in @(Get-ChildItem -LiteralPath $spot.Dir -Filter '*.md' -File | Sort-Object Name)) {
+        # In the hub, by the hub's link rule (Scripts/Resolve-HubLink.ps1): a
+        # file or folder that is a link leading out of the hub is named and
+        # left alone, as the Design tab does not read it. A repository is
+        # outside the hub by design and is read as the disk gives it.
+        $listed = Get-P20DesignFolderFiles -Dir $spot.Dir -HubRoot $hubRootForRule
+        $outOfHub += @($listed.Outside)
+        foreach ($f in @($listed.Files | Sort-Object Name)) {
             if ($f.Name -ieq 'README.md') { continue }
             $stem = $f.Name.Substring(0, $f.Name.Length - 3)
             if ($spot.Kind -eq 'spec' -and $stem.EndsWith('.spec')) { $stem = $stem.Substring(0, $stem.Length - 5) }
-            $text = [System.IO.File]::ReadAllText($f.FullName)
+            # A file the disk will not hand over is named in one line and left
+            # alone; the others are stamped (Read-P20DesignFile, the tree's reader).
+            $read = Read-P20DesignFile -Path $f.FullName
+            if ($read.Reason) {
+                Write-P20SkippedNotes -Skipped @([pscustomobject]@{ Path = (Get-P20RelPath -Base $tree.Base -Path $f.FullName); Reason = $read.Reason })
+                $unreadable++
+                # Its id is unknown, so the other file of its design is left
+                # alone too: a fresh id there could disagree with it for good.
+                $skippedStems[$stem.ToLowerInvariant()] = $true
+                continue
+            }
+            $text = $read.Text
             $files += [pscustomobject]@{ Path = $f.FullName; Stem = $stem; Text = $text; Id = (Get-P20FileId -Text $text) }
         }
     }
 
     foreach ($group in @($files | Group-Object Stem)) {
         $members = @($group.Group)
+        if ($skippedStems.ContainsKey(([string]$group.Name).ToLowerInvariant())) {
+            foreach ($m in $members) {
+                if ($null -ne $m.Id) { $alreadyHad++; continue }
+                Write-Host "Note: $(Get-P20RelPath -Base $tree.Base -Path $m.Path) was left alone: the other file of its design could not be read." -ForegroundColor Yellow
+                $leftAlone++
+            }
+            continue
+        }
         $present = @($members | Where-Object { $null -ne $_.Id } | ForEach-Object { $_.Id } | Select-Object -Unique)
         if ($present.Count -gt 1) {
             $conflicts++
@@ -215,8 +246,11 @@ foreach ($tree in $trees) {
     }
 }
 
+Write-P20OutOfHubNotes -Paths @($outOfHub)
 $summary = "$($verb.Substring(0,1).ToUpper())$($verb.Substring(1)) $stamped file$(if ($stamped -ne 1) { 's' }); $alreadyHad already had an id."
 if ($conflicts -gt 0) { $summary += " $conflicts pair$(if ($conflicts -ne 1) { 's' }) disagree." }
+if ($unreadable -gt 0) { $summary += " $unreadable could not be read." }
+if ($leftAlone -gt 0) { $summary += " $leftAlone left alone beside one." }
 Write-Host $summary -ForegroundColor Green
 if (Get-Command Write-ToolkitLog -ErrorAction SilentlyContinue) {
     Write-ToolkitLog -Type CMD -Source "$(Get-CliPrefix)StampDesign" -Detail "$verb $stamped"

@@ -271,6 +271,8 @@ have, one typed twice, a percent that is not a whole number from 0 to 100, no hu
 and nothing below, never meets one. **One file per week per machine**: `<yyyy-mm-dd>` is the local date the
 week starts on (`burn.weekStarts`), `<machine>` the short host name as above. Per machine, so two machines
 never write one synced file; the week's readings are every machine's files for that week, merged by time.
+A readings file or a day record that is a link leading out of the hub is not read, by `Burn` or the route that
+runs it, and `Burn` names it ([the hub](README.md), "The hub's folders are read in place, by one rule in both halves").
 
 ```json
 {

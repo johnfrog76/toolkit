@@ -39,7 +39,7 @@
 # PowerShell 5.1 clean: no ternary, no null-coalescing, ASCII hyphens only.
 #
 
-if (-not (Get-Command Write-CardText -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Write-CardText)) {
     . (Join-Path $PSScriptRoot 'Write-CardText.ps1')
 }
 

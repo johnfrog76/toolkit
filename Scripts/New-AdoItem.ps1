@@ -132,6 +132,7 @@ $designFolderName = ''
 if ($PSBoundParameters.ContainsKey('FromDesign')) {
     . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
     . (Join-Path $PSScriptRoot 'Write-CardText.ps1')
+    . (Join-Path $PSScriptRoot 'Read-DesignTree.ps1')
     $studio = (Get-P20Consts).studio
     foreach ($taken in @('Title', 'Description', 'AcceptanceCriteria', 'ReproSteps')) {
         if ($PSBoundParameters.ContainsKey($taken)) {
@@ -153,7 +154,21 @@ if ($PSBoundParameters.ContainsKey('FromDesign')) {
         Write-CliError -Message "No note $designFolderName/$FromDesign in the hub." -Hint "Write one with $(Get-CliPrefix)NewDesign -Title <text>."
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
-    $noteText = ([System.IO.File]::ReadAllText($designPath)) -replace "`r`n", "`n"
+    # The hub's link rule (Scripts/Resolve-HubLink.ps1), asked before the note
+    # is read: a note that is a link leading out of the hub is not the hub's,
+    # so its text never becomes an issue -- the Design tab does not list it.
+    if ((Get-P20HubLinkState -Path $designPath -Root $promptsRoot) -eq 'outside') {
+        Write-CliError -Message (Format-P20OutOfHubLine -Path $designPath) `
+            -Hint 'Nothing was posted. Keep the note in the hub to promote it.'
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
+    $noteRead = Read-P20DesignFile -Path $designPath
+    if ($noteRead.Reason) {
+        Write-CliError -Message "$designFolderName/$FromDesign could not be read ($($noteRead.Reason)), so it cannot be promoted." `
+            -Hint 'Give the file its read permission back, then promote it.'
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
+    $noteText = ([string]$noteRead.Text) -replace "`r`n", "`n"
     if ($noteText -match $studio.threadRegex) {
         Write-CliError -Message "$designFolderName/$FromDesign already has its thread: $($Matches[1])" -Hint 'Comment there; a note is promoted once.'
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
@@ -483,7 +498,9 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     Write-Host "    $issueUrl" -ForegroundColor Cyan
     if ($designPath -and $issueUrl) {
         # The thread line goes under the title, a blank line either side: the
-        # place every design note and issue file in the corpus carries it.
+        # place every design note and issue file in the corpus carries it. A note
+        # that opens with its lead section gets it under the lead's paragraph, so
+        # the lead stays the first thing after the title (Get-P20DesignLeadEnd).
         $current = ([System.IO.File]::ReadAllText($designPath)) -replace "`r`n", "`n"
         $lines = [System.Collections.Generic.List[string]]::new()
         foreach ($l in ($current -split "`n")) { $lines.Add($l) }
@@ -493,6 +510,7 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
             if ($inFront) { if ($i -gt 0 -and $lines[$i].Trim() -eq '---') { $inFront = $false }; continue }
             if ($lines[$i] -match '^# ') { $at = $i; break }
         }
+        $at = Get-P20DesignLeadEnd -Lines ([string[]]$lines) -After $at
         $insert = @('', "$($studio.threadLine) $issueUrl")
         if ($at + 1 -lt $lines.Count -and $lines[$at + 1].Trim() -ne '') { $insert += '' }
         $lines.InsertRange($at + 1, [string[]]$insert)

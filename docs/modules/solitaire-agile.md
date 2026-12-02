@@ -126,7 +126,7 @@ its one worker, and an active GitHub Space reads its cards beside its issues, jo
 | --- | --- | --- |
 | CLI | `Config/solitaireAgile.commands.psd1` + `.ps1` (six wrappers); `Scripts/Get-OrgChart.ps1` (the `OrgChart` verb: the hub, the file, the text or the response) and `Scripts/Read-OrgChart.ps1` (its one reader, which the inventory row, `Staff` and the suite use too); `Scripts/Set-Staff.ps1` (the `Staff` verb: the org file's one writer, through `Write-CardText` and the `ConvertTo-P20ConfigJson` serializer of `Scripts/Write-ConfigJson.ps1`); `Scripts/Start-Work.ps1` (the hand-off block: the id through `Resolve-P20CardArgument`, else the Space's issue; the Space's note or its `howIWork` sentence, `Get-P20HowIWorkSentence` in `Scripts/Resolve-HowIWork.ps1`; the kind's prompt); `Scripts/Get-Standup.ps1` (the verb: which Space, which source, the two `gh` reads or the card read, the printing); `Scripts/Standup-Rules.ps1` (the issues, cards and joined fills and the rendering, pure; the source rule; the card reader); `Scripts/Suggest-Rules.ps1` (the suggestion: the nearest milestone, the rule, the joined list as its items, the switch, pure); `Scripts/Resolve-TeamSize.ps1` (the room's size, a Space's `features.teamSize` read the one way, shared with the inventory row); `Scripts/Get-Triage.ps1` and `Scripts/Triage-Rules.ps1` (triage's read, and its grouping and text, pure); `Scripts/Set-Route.ps1` (the one write: one `gh issue edit` per switch); `Scripts/Ritual-Common.ps1` (the skeleton the three verb scripts share -- which Space, and the two-reads-to-`@{ ok; value }` gh layer Standup and Triage call; Route keeps its own gh-call shape but shares the Space resolution); the inventory row (from the psd1) and its question in `Config/settings-workflows.json`; the menu heading `Team Agile` (category `rituals`) | `Scripts/Resolve-Tracker.ps1` -- which repo a GitHub Space means, shared with every GitHub verb; the card rules a standup reads cards through -- `Resolve-CardName.ps1` (the id), `Get-PromptFileStatus.ps1` (the state, and `Test-P20CardBillable`) |
 | Agent | `agent/solitaire/standup.py` and `triage.py` -- one gated router, with `suggest.py` the suggestion's rule beside them, `GET /api/ritual/standup` and `GET /api/ritual/triage`, **reads only**; `org.py`, `GET /api/ritual/org`, the org chart's reader (a mirror of `Read-OrgChart.ps1`) on the same router, which reads the hub's `org.json` and no tracker; a triage answer reaches the tracker only as `POST /api/cmd/Route`, the bridge | `space_scope` in `agent/ado/accounting.py`, the `?space=` rule `/issue-report` uses; `card_id` and the state rule in `agent/core/parsers.py` |
-| Web | `web/src/modules/solitaireAgile/` -- the descriptor, the Standup \| Triage strip (`RitualPage.tsx`), the standup page, the Triage page, the hand-off's copy box (`StartWorkBox.tsx`, a `lazyPart`), the suggestion's dismiss (`suggestDismiss.ts`), and `stage/`: the cast's scenes, drawn in the refined cast (`cast.tsx`, `refined.tsx`), the room (`seats.ts`), the empty desk (`RefinedDesk.tsx`, its eight drinks and their deal in `EmptyDesk.tsx`), the generated deck and the played route | the shell; the deck engine (`web/src/modules/deck/engine/`) and its second resolver `GeneratedDeckHost.tsx`, which the played view borrows |
+| Web | `web/src/modules/solitaireAgile/` -- the descriptor, the Standup \| Releases \| Triage \| Org strip (`RitualPage.tsx`), the standup page, the Triage page, the hand-off's copy box (`StartWorkBox.tsx`, a `lazyPart`), the suggestion's dismiss (`suggestDismiss.ts`), and `stage/`: the cast's scenes, drawn in the refined cast (`cast.tsx`, `refined.tsx`), the room (`seats.ts`), the empty desk (`RefinedDesk.tsx`, its eight drinks and their deal in `EmptyDesk.tsx`), the generated deck and the played route | the shell; the deck engine (`web/src/modules/deck/engine/`) and its second resolver `GeneratedDeckHost.tsx`, which the played view borrows |
 | Data | `Config/ceremonies.json` (the standup's slots, queue kinds, registers and `kinds` -- the bug and feature kinds a dressed sentence may count by; triage's three question slots, its severities `sev1`-`sev3`, its `deepWaterLabel` and the words of its text) and `Config/standup-vocabulary.json` (`phrasebook`, `nothing`, `nothingToday`, `excuses`, `fakeWork`, and `verbs`, the standup register's words offered to the model), read by both halves, never typed in code (D-SA2) | the model profile, `agent/core/model.py` (`ai.model`, `ANTHROPIC_API_KEY`), which the dress calls through and the PR review and the notes tidy-up share |
 | Contract | `consts.json` `org.file`, the org chart's file name (read by all three halves), `org.rolesFolder`, the roles folder a position's prompt is looked up in (`agentic/org/`, the CLI and the agent), and `org.presetsFolder`, where the package keeps the org presets (the agent serves them, `Staff -Preset` copies one); `org.steps`, `org.roles` and `org.roleDefaults`, the default models `Staff` fills with and the seat dialog starts a vacant seat on, `org.portraits` and `org.portraitSeats`, the ids a seat's portrait may be and the one rule naming the seats that take one, and `org.changedSince`, the words of `Staff -Seat`'s `-IfMatch` refusal the dialog finds; and `rituals.orgRoute`; `consts.json` `rituals`: the route, `triageRoute`, the two data files, `workerLabelPrefix`, `walkLabel`, `labelWidth`, every fixed word of the text (the suggestion's among them, `rituals.text.suggest*`, with `rituals.suggestShapes` and `rituals.suggestExclusions`); `consts.json` `features.spaceScoped`'s `suggestions` and `teamSize`; `consts.json` `rituals.teamSizes` (3, 6, 9) and `rituals.teamSizeDefault` (9); `consts.json` `startWork.text`: the hand-off block's head line and three section headings | -- |
 | Configuration | `config.default.json` `startWork.prompts`: which `agentic/` prompt the hand-off carries for each kind, set with `Config -Set startWork.prompts.<kind>=<path>` | the prompts themselves, `agentic/`, which are the package's -- the org's roles among them, `agentic/org/` ([the roles](../../agentic/org/README.md)): `seat.prompt.md`, the entry every seat starts from (its seat found by its session's name in `OrgChart -AsJson`), and `the-merge.md`, the merge duty read by whichever seat has `merges`; the PM, which reports to the VP of engineering, the team lead, which sends its readies straight to the seat that merges, the VP of engineering, which the leads and the PM report to and which never merges, the VP of product, which holds the merge in every preset, the intern, which fetches the tracker's milestones and drafts milestones, breakdowns, close-outs and severities for the seat it assists, and the butler, which stamps the designs once a week and reports the finished-looking ones for its seat to archive -- listed in the Studio only where Team Agile is on |
@@ -317,7 +317,7 @@ sentence where the terminal says `gh`'s own refusal.
 
 ## The routes
 
-**Every hub route reads a file the same way.** The standup's cards, the org chart (`org.json`) and its positions' prompts take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way").
+**Every hub route reads a file the same way.** The standup's cards, the org chart (`org.json`) and its positions' prompts take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way"). `OrgChart` follows the same rule in the terminal: an `org.json` that is such a link is no file there either, and the refusal names it ([the hub](../hub/README.md), "The hub's folders are read in place, by one rule in both halves").
 
 | Route | Gate | Reads | Writes |
 | --- | --- | --- | --- |
@@ -414,8 +414,8 @@ to click is **Play**, quiet, in the header (V1, below), and beside it **Team siz
 page's text against the same golden files the CLI and the agent assert; `registry.solitaireAgile.test.tsx`
 holds the gate and the nav order.
 
-**Triage** is the tab's second page, at `/solitaire-agile/triage`. The tab keeps ONE nav entry,
-lit on both pages, and carries a **Standup | Triage** strip of in-page tabs, each an address
+**Triage** is the tab's third page, at `/solitaire-agile/triage`. The tab keeps ONE nav entry,
+lit on both pages, and carries a **Standup | Releases | Triage | Org** strip of in-page tabs, each an address
 (`RitualPage.tsx`, Home's shape; the standup page is drawn inside it unchanged). The page reads
 `GET /api/ritual/triage?space=<active Space>` (`rituals.triageRoute`) and asks about **one issue at a
 time**, in the read's order -- the group with no milestone first. The order is taken once, from the first
@@ -444,14 +444,14 @@ the page says `Triage reads a GitHub Space` and the reason, and asks nothing. `T
 builds the read from `Tests/fixtures/rituals/triage.json` and asserts the queue, the context line and
 the exact argv of every answer; `RitualPage.test.tsx` holds the strip.
 
-**Releases** is the third page, at `/solitaire-agile/releases`, and the strip reads **Standup | Triage |
-Releases**. The tab was named Milestones until it was renamed, and its old address, `/solitaire-agile/milestones`,
+**Releases** is the second page, at `/solitaire-agile/releases`, and the strip reads **Standup | Releases |
+Triage | Org**. The tab was named Milestones until it was renamed, and its old address, `/solitaire-agile/milestones`,
 redirects to the new one so a bookmark still lands on it. Until tag-based releases are built it still shows the
 Space's GitHub milestones, and says so: the panel's subtitle and every row read "GitHub milestone". It is
 [its own section](#milestones-the-tab-and-the-award): one row per GitHub milestone with its bar, and the
 award dialog -- the one place the module throws confetti.
 
-**Org** is the fourth page, at `/solitaire-agile/org`, and the strip reads **Standup | Triage | Releases |
+**Org** is the last page, at `/solitaire-agile/org`, and the strip reads **Standup | Releases | Triage |
 Org**. It is a chunk of its own, fetched when the tab is first opened, and like its siblings it is there only
 where Team Agile is on. It reads `GET /api/ritual/org` (`rituals.orgRoute`; [the response](../hub/org.md#the-response))
 and draws the tree it is given, in the refined cast: one office a position, a row a level from the owner down,
@@ -903,7 +903,7 @@ You work with agents here: the repository's GitHub issues are the backlog, ...
 ## The work: Task 23A3 (widgets/current/Task23A3-route-the-remaining-raw-git-calls.prompt.md)
 <the card's text, whole>
 
-## The prompt (agentic/build.prompt.md)
+## The prompt (agentic/org/build.prompt.md)
 <the prompt's text, whole>
 ```
 
@@ -949,7 +949,9 @@ card renders what came from the tracker: `# Issue #<n>: <title>`, `Tags:` (the l
 type, read from its filename by the `workItemTypes` table (its key with the spaces removed: `Bug`, `Task`,
 `UserStory`, `Feature`, `Spike`), or `issue`. A path is relative to the Toolkit package, or absolute; an
 `agentic/<name>` row goes through the one prompt lookup, so a tuned copy in `agenticExtensionPath` wins
-here as everywhere. The shipped rows hand every kind to `agentic/build.prompt.md`: read the card under
+here as everywhere; an `agentic/org/<role>` row is found where a position's role is, so a hub's own role
+wins ([`docs/CONFIGURATION.md`](../CONFIGURATION.md#startworkprompts----which-prompt-the-hand-off-carries)).
+The shipped rows hand every kind to the builder's role, `agentic/org/build.prompt.md`: read the card under
 **The work**, take its branch from current main, do what it says, thread each commit with `tkThreadHash`,
 fill Summary, Described Changes and Implementation Details as you go, and when the code is ready run
 `pr-ship`. Not `new-bug` or `new-user-story`, which create an item and a card the item being started
@@ -968,7 +970,7 @@ says so. No agent runs in the browser (D-AR1): the block is text you carry to yo
 
 **Proving it.** `Tests/fixtures/start-work/` holds a Space's answer, a card (with commit bullets, a
 `PR URL:` line and footer stamps), an issue's `gh` answer and the two expected blocks byte for byte, each
-up to the prompt's heading: the prompt section is the shipped `agentic/build.prompt.md` itself, appended by
+up to the prompt's heading: the prompt section is the shipped `agentic/org/build.prompt.md` itself, appended by
 every reader, so the golden and the prompt cannot drift. `tkTestToolkit -StartWork` types the verb in a fresh shell against them -- the card in LF and again
 in CRLF -- and `Tests/test_bridge.py` runs it through `POST /api/cmd/StartWork` and compares the same
 file. Whether a cold agent really starts without a question is a person's judgement, so it is a gate row
@@ -1410,7 +1412,7 @@ Corner end in the same `-Launch` -- whose goldens (`corner-<case>.brief.txt`) `T
 
 Where the work is going, and the one place Team Agile celebrates getting there. The Releases tab (named Milestones until it was renamed; the route, the reader and the
 section's anchor keep the older name) is the
-module's third page, after Standup and Triage, under the same one nav entry; off, it is absent like the
+module's second page, after Standup and before Triage, under the same one nav entry; off, it is absent like the
 rest -- no route, no strip entry, nothing fetched, and `GET /api/ritual/milestones` a **404**.
 
 **The read.** `GET /api/ritual/milestones?space=<slug>&refresh=1` (`consts.json` `rituals.milestonesRoute`,
@@ -2138,8 +2140,7 @@ Yesterday; `tkStandup -AsJson` parses and its `text` is the same lines; with the
 answered alone, `tkStandup` is not a command. From there, a Space with no tracker (`tkStandup -Space demo`
 on the sample hub): `tkStandup` names the Space as
 the one tile, a card in Code Review under `Waiting on you` and `Today`, and a card archived today under
-`Yesterday`.
-not a command. `tkTriage` shows the issues in no milestone first; `tkRoute <n> -Size opus -WhatIf`
+`Yesterday`. `tkTriage` shows the issues in no milestone first; `tkRoute <n> -Size opus -WhatIf`
 prints one `gh issue edit` and changes nothing (VERIFY.md, Gate 12, "Triage and Route, against a real
 repository", is the real write).
 
@@ -2254,8 +2255,10 @@ These are how the rituals read, on purpose, and are not on that list:
 - **A window keeps the slot's name.** Under `-Since` the `Yesterday` slot holds the whole window; the
   counts line names its first day, the brief says `<n> closed`, and the detail and work grains still say
   `Yesterday`.
-- **A card has no worker but the engineer.** A local Space's standup is one tile; a card's type is not a
-  worker, and a card cannot be a blocker (there is no walk label on a card).
+- **A card's type is not a worker.** A local Space has no worker labels, so a card is the engineer's unless
+  its `**Agent:**` line (or an older card's Assigned worker) names someone, and then it seats that member
+  ([the cards alone](#the-cards-alone)); with no card naming anyone the standup is one tile. A card cannot
+  be a blocker (there is no walk label on a card).
 - **The card read is every file in `archive/`.** Each archived card is read for its `**Closed:**` day on
   every standup; a hub with thousands of archived cards pays for it.
 - **Only the issue read's rows are candidates.** The suggestion reads the standup's read, capped like it:

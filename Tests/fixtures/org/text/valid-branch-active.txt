@@ -2,3 +2,4 @@ Owner · Sam
   Team lead · opus [alpha]
 
 staffed: 2 of 2
+Warning: No seat in the tree 'branch' holds the merge, and an org has exactly one: Staff -Seat <position>.<seat> -Merges gives it to one.

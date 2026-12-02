@@ -1,16 +1,19 @@
 import { useParams } from "react-router";
-import { Badge, Caption1, makeStyles, tokens } from "@fluentui/react-components";
+import { makeStyles, tokens } from "@fluentui/react-components";
 import { BookRegular } from "@fluentui/react-icons";
 import { DetailHeader } from "../../shared/DetailHeader";
 import { EmptyState } from "../../shared/EmptyState";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
+import { factRows } from "../../shared/frontMatter";
 import { PanelFrame } from "../../shared/PanelFrame";
 import { useGetReferenceDocumentQuery } from "./api.organize";
 
 // The reading room for ONE reference document, read only: the house's reading
 // page -- PanelFrame, the back arrow and the title on the left, the refresh on
 // the right, ONE MarkdownViewer. The document is read as it is filed; there is
-// nothing here that writes (docs/modules/organize.md, "Reference").
+// nothing here that writes (docs/modules/organize.md, "Reference"). Its kind,
+// how long it is valid and its source are the first rows of the table at the
+// top of the body; the header is the title, the File line and the refresh.
 const useStyles = makeStyles({
   page: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM, width: "100%" },
 });
@@ -43,17 +46,6 @@ export function ReferencePage() {
         headerLeft={
           <DetailHeader
             title={readable ? data.title : undefined}
-            meta={
-              readable ? (
-                <>
-                  <Badge appearance="tint" size="small" color="informative">
-                    reference
-                  </Badge>
-                  {data.valid ? <Caption1>Valid: {data.valid}</Caption1> : null}
-                  {data.source ? <Caption1>Source: {data.source}</Caption1> : null}
-                </>
-              ) : undefined
-            }
             path={readable ? data.path : undefined}
             refresh={readable ? { onClick: refetch, isFetching } : undefined}
           />
@@ -62,7 +54,12 @@ export function ReferencePage() {
         {readable && (
           <MarkdownViewer
             content={data.body}
-            titleAbove={data.title}
+            leadRows={factRows([
+              ["kind", "reference"],
+              ["valid", data.valid],
+              ["source", data.source],
+            ])}
+            pageTitled
             style={{ marginTop: tokens.spacingVerticalS }}
           />
         )}

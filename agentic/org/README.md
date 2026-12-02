@@ -15,9 +15,13 @@ card, so the roles share one shape and live together here. Two files beside them
   not a role and not in the Prompts card's list; a position that names it as its prompt is a mistake the lookup
   does not catch.
 
-**Every role has the same headings**, in this order: **What you own**, **What you decide**, **What you take in,
-and what you hand on**, **How you work**, **What you never do**, and **If you are covering this seat**. It reads
-like a job description written for a valued colleague, in prose, in the second person, with each standard
+**Every role has the same headings**, in this order: **The job**, **What you own**, **What you decide**, **What
+you take in, and what you hand on**, **How you work**, **What you never do**, and **If you are covering this
+seat**. The title names the role (`# VP of engineering role`), and **The job** comes straight under it: two or
+three plain sentences, written from the role's `drives` line in `agentic/prompts.json`, saying what the seat does
+and for whom. The frontmatter's `title:` keeps the name the tools show, the title without "role" (`VP of
+engineering`, the Org chart's role title). The builder's job is its loop, as seven numbered steps, which the sections below it explain. It
+reads like a job description written for a valued colleague, in prose, in the second person, with each standard
 carrying its reason and each hard limit stated plainly with why. It says what the role owns and nothing the
 org already says. It names no machine, no session, no repository and no product.
 
@@ -36,6 +40,7 @@ sets the standards and the judgement; the work supplies the specifics.
 
 | Role | Takes in | Hands on | Suggested model |
 |---|---|---|---|
+| `build` | one card, or an issue with no card, in the hand-off block `tkStartWork` prints, and the Space's how-we-work note | a draft pull request whose card says what it did (`tkThreadHash`, then `pr-ship`), to the seat that handed it the card, with anything it found and did not fix | chosen per card by the seat that hands it out |
 | `pm` | designs and specs ready to build, the owner's direction through the VP of engineering, the open issues (`tkTriage`) and the cards (`tkStatus`), the merges the seat that merges reports, and the drafts of a seat that assists it | a plan per product to the VP of engineering -- the milestones, and the cards in order, each ready or waiting on a named decision; and the board put right where it does not yet say what merged | Opus (`opus`) |
 | `team-lead` | cards from the seat it reports to, for one Space, and its builders' reports | a pull request made ready, one at a time, proved and caught up with its base, straight to the seat that merges; and each finding, with a way to reproduce it, to the seat it reports to | Opus (`opus`); its builders chosen per card |
 | `vp-of-engineering` | the owner's direction, the PM's plan per product, each lead's questions and findings, and the merges the seat that merges reports | each lead's queue and what it needs to do the work; the direction and priorities to the PM; the owner's decisions put to the owner one at a time; and the seats staffed to fit the machines and the budget (`tkStaff -Seat`, `-Vacate`) | the team's choice: a judgement seat |
@@ -64,26 +69,33 @@ with a card, `tkCloseItem <n> -Comment` naming the merge commit for an issue wit
 alone for work with neither. A tag or a release is never part of a merge, and a rule question goes to the VP of
 engineering. Every preset gives `merges` to the VP of product (`tkStaff -Preset` sets it), and the VP of
 engineering never merges. The other roles only ever say "the seat that merges", so they read the same wherever
-it sits. A seat that finds no seat with `merges`, or more than one, says so to the owner, and nobody merges
-until the owner says who; `tkOrgChart` shows `· merges` on every seat that has it and warns about neither case.
+it sits. A tree has exactly one seat with `merges`, and the tools hold it there: `tkStaff -Seat <seat> -Merges`
+MOVES the flag -- it is set on that seat and taken off every other seat of the tree, and the change line names the
+seat it came from -- and `tkStaff -Seat <seat> -Merges:$false` takes it off. `tkOrgChart` shows `· merges` on the
+seat that has it and ends with a warning, naming the seats, where a tree has none or more than one, and any
+`tkStaff` write that leaves the tree so prints the same warning. A seat that finds no seat with `merges`, or more
+than one, still says so to the owner, and nobody merges until the owner says who.
 
-**A merge stand-in takes the duty by covering, not by the file.** Corporate Headquarters' merge stand-in names
-no role and its seat has no `merges`, so nothing in `org.json` sends it to the duty. It starts from
-`seat.prompt.md` like any seat; its position names no role, so it asks the owner, and the owner's answer is that
-it covers the seat that merges. From then it holds the duty for as long as it covers: it reads `the-merge.md`
-and the covering section of the VP of product's role, and the owner tells the leads where to send their
-readies meanwhile, because the org still names the VP of product's seat as the one that merges. Giving the
-stand-in `merges` with `tkStaff -Seat merge-stand-in -Merges` would make two seats that merge, which the entry
-prompt sends to the owner, and the verb adds the flag but never takes it away.
+**A merge stand-in takes the duty by the flag moving to it.** Corporate Headquarters' merge stand-in names no
+role, and the preset keeps `merges` on the VP of product's seat. When the stand-in covers, the flag moves with
+the duty: `tkStaff -Seat merge-stand-in -Merges` for the cover -- the VP of product's seat loses the flag in the
+same write, so the tree still has exactly one seat that merges -- and `tkStaff -Seat vp-product -Merges` to give
+it back. There is no other field for it. While it covers, the org names the stand-in's seat as the one that
+merges, so every lead's "the seat that merges" reaches it with no word from anyone; it starts from
+`seat.prompt.md` like any seat, finds `merges` on its own seat, and reads `the-merge.md` and the covering section
+of the VP of product's role.
 
 **Every role carries a stand-in section**, headed "If you are covering this seat": what the seat's loop
 is, which a stand-in runs; what waits for the holder, the decisions a stand-in does not make; and the short
 list a stand-in keeps for the holder's return.
 
-**The builder's brief is not here yet.** A builder is handed one card rather than holding an office, so it
-is a pool in `org.json` rather than a seat, and the brief it works from is still `build.prompt.md` in the
-folder above, which `tkStartWork` carries. A hub that wants a role the toolkit does not ship writes its
-own and names it in `org.json` (see below).
+**The builder is a role here too.** A builder is handed one card rather than holding an office, so it is a
+pool in `org.json` rather than a seat, but the job it does on that card is written the same way, in
+`build.prompt.md`. It is the role `tkStartWork` carries at the end of every hand-off block, and it serves a
+person working alone as well as a team, so it is listed for every way of working, not only with Team Agile.
+`tkStartWork` finds it where a position's role is found (below), so a builder's role in your hub's
+`agentic/org/` is the one handed over. A hub that wants a role the toolkit does not ship writes its own and
+names it in `org.json` (see below).
 
 ## Who they are
 

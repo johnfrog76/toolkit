@@ -134,7 +134,7 @@ if ($List) {
     foreach ($pair in @(@('current', $currentDir), @('backlog', $backlogDir))) {
         $listed = @()
         if ($pair[1] -and (Test-Path -LiteralPath $pair[1])) {
-            $listed = @(Get-ChildItem -LiteralPath $pair[1] -File | Select-Object -ExpandProperty Name)
+            $listed = @((Get-P20HubFiles -Folder $pair[1] -Root $promptsRoot).Files | Select-Object -ExpandProperty Name)
         }
         $folderLabel = Split-Path $pair[1] -Leaf
         if ($listed.Count -eq 0) {
@@ -315,6 +315,13 @@ $ext = $Matches[2]
 # reads it: the scan used to run first and wrote a red Get-ChildItem error to
 # the console on a first archive, then succeeded anyway. Under -WhatIf nothing
 # is created and the scan below finds no prior rounds, which is the truth.
+# The hub's link rule (Scripts/Resolve-HubLink.ps1, through Write-CardText.ps1):
+# an archive/ that is a link leading out of the hub is not moved into.
+if ((Get-P20HubLinkState -Path $archiveDir -Root $promptsRoot -Folder) -eq 'outside') {
+    Write-CliError -Message (Format-P20OutOfHubLine -Path $archiveDir) `
+        -Hint "Make $(Split-Path $archiveDir -Leaf)/ a folder inside the hub, or a link to one, and run '$(Get-CliPrefix)Archive $File' again."
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 if (-not $WhatIfPreference -and -not (Test-Path -LiteralPath $archiveDir)) {
     New-Item -ItemType Directory -Path $archiveDir -Force | Out-Null
 }

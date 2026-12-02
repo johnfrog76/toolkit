@@ -1,0 +1,7 @@
+owner · Sam
+  VP of product · fable
+    Team lead · opus
+    Team lead · opus
+
+staffed: 4 of 4
+Warning: No seat in the tree 'crew' holds the merge, and an org has exactly one: Staff -Seat <position>.<seat> -Merges gives it to one.

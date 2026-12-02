@@ -467,6 +467,21 @@ Each step already done is skipped, so it is safe to re-run.
 - **`samples/hub` is read-only and is never used in place.** `Start` copies it out. A hub inside the
   package dirties the Toolkit's tree the first time a box is ticked, and `Update` refuses a dirty tree.
 
+- **A `Get-Command` that misses walks every folder of every `PSModulePath` root.** The symptom is an
+  import or a verb that is slow in proportion to what sits under `PSModulePath`: with the package root there
+  and `web/node_modules` installed, one miss cost about 140 ms, and `Env` paid about a second for a handful. When a
+  name is not among the loaded commands, PowerShell searches every module folder for one that might export
+  it -- for a helper the next line is about to dot-source as much as for a tool that is not installed.
+  `-CommandType Application`, `-ListImported`, `$ExecutionContext.InvokeCommand.GetCommand` and a
+  function-local `$PSModuleAutoLoadingPreference` all still search. **The idiom that holds:** a define-once
+  guard is `if (-not (Test-Path Function:\<Name>)) { . ... }`, which searches nothing; a native tool (`git`,
+  `gh`, `az`, `claude`) is asked of `Find-P20NativeTool` (`Scripts/Invoke-TrackerRead.ps1`), which sets the
+  *global* autoload preference to `None` for the one lookup and puts the caller's value back exactly,
+  `-WhatIf` included. It answers an alias or a function of that name before an executable, so a caller that
+  needs the real program passes `-ApplicationOnly`, as `Test-P20StartWorkLaunch` does. `Test-Portability`'s Clause 24 fails on a
+  define-once guard of the old kind, naming its file and line, and its allow-list only shrinks; a bare
+  `Get-Command gh` probe is not a guard, so review holds those. `docs/TESTING.md`, "Why an import-path guard asks the function drive".
+
 ## The refusal contract
 
 A command that refuses says why **once**. The exit code is what carries that across the boundary
@@ -750,9 +765,12 @@ What a release does, in one small pull request on main: fold the entries in, wit
 in `## [Unreleased]`, after any written there by hand, and its file is deleted; then rename
 `## [Unreleased]` to `## [x.y.z] - YYYY-MM-DD` and open a fresh empty `## [Unreleased]` above it; set the same version in the three places that state
 it, `Prompt20Toolkit/Prompt20Toolkit.psd1` (`ModuleVersion`), `consts.json` (`version`) and
-`web/package.json` (`version`); write the counts from a full `tkTest` run on that tree,
+`web/package.json` (`version`); write the counts with
 `pwsh -NoProfile -File Scripts/Write-TestCounts.ps1 -Path <the run's saved output>` (`-WhatIf` first), the
-only change `docs/TEST-COUNTS.md` gets; merge; then push the tag, `git tag vx.y.z && git push origin vx.y.z`.
+only change `docs/TEST-COUNTS.md` gets -- from a full `tkTest` run made on `main` at the commit the release
+is cut from, BEFORE anything is folded or the version set, because on the bumped tree DocCounts fails until
+the page names the version and the writer refuses a run with a failed suite; then a second full run on the
+finished head proves it (`docs/TESTING.md`, "The counts"); merge; then push the tag, `git tag vx.y.z && git push origin vx.y.z`.
 `.github/workflows/release.yml` makes the GitHub Release from the changelog section with that
 version and refuses a tag that has none, or one cut while `changelog.d/` still holds an entry, so a
 release never ships with empty or missing notes. Only the owner

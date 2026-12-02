@@ -62,6 +62,7 @@ from ..core.config import (
     hub_root,
     load_config,
     org_folder,
+    path_within,
     resolve_dirs,
     tracker,
     tracker_owner,
@@ -737,12 +738,12 @@ def checkout_branch(root: Path) -> str:
 
 
 def _inside(root: Path, path: Path) -> bool:
-    """``path``, links followed, is under ``root``: nothing outside the clone is read."""
+    """``path``, links followed, is under ``root``: nothing outside the clone is read.
+    Letter case is compared as the hub's rule compares it (``path_within``)."""
     try:
-        path.resolve().relative_to(root.resolve())
-    except (OSError, ValueError):
+        return path_within(str(path.resolve()), str(root.resolve()), or_same=True)
+    except (OSError, ValueError, RuntimeError):
         return False
-    return True
 
 
 def _blob_base(repo: str, branch: str) -> str:

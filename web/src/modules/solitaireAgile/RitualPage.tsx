@@ -7,7 +7,7 @@ import { ROUTES } from "./paths";
 import { TabRows } from "../../shared/TabRows";
 import { lazyPart } from "../../shell/lazy";
 
-// The Team Agile tab's pages, Standup | Triage | Releases | Org: one nav entry,
+// The Team Agile tab's pages, Standup | Releases | Triage | Org: one nav entry,
 // and under it a strip of in-page tabs, each an ADDRESS -- the shape Home's
 // Focus | Board | Sprint | Actions strip has, so a tab can be linked and
 // Back walks between them. The pages themselves know nothing about the strip:
@@ -24,8 +24,8 @@ const OrgPage = lazyPart(
 
 const CEREMONIES: { id: Ceremony; label: string; to: string }[] = [
   { id: "standup", label: "Standup", to: ROUTES.home },
-  { id: "triage", label: "Triage", to: ROUTES.triage },
   { id: "releases", label: "Releases", to: ROUTES.releases },
+  { id: "triage", label: "Triage", to: ROUTES.triage },
   { id: "org", label: "Org", to: ROUTES.org },
 ];
 

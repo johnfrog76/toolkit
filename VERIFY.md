@@ -1433,6 +1433,31 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   start the agent with `promptsRoot` naming a junction to the hub: everything lists and opens as before. The macOS host
   proved the rule and every route with symbolic links.
 
+- [ ] **The terminal's link rule on Windows PowerShell 5.1, with a junction.** On the Windows PC, in
+  `powershell.exe` (5.1), `tkTestToolkit -HubLinks` passes, or skips each symbolic-link case by name where the
+  account cannot make one. Then in a scratch hub, make a Space's `current` folder a junction to a folder outside the
+  hub (`mklink /J`) with a card in it: `tkStatus` lists no card and prints `<path> is a link that leads out of the
+  hub; not followed.`, the board shows none, and `tkArchive <id>` and `tkMove <id> -To InProgress` name the same link
+  and exit 2. Point the junction at a folder inside the hub: `tkStatus` lists its cards, as the board does. Make the
+  Space's `archive` a junction out of the hub: `tkArchive <id>` exits 2 naming it and the card stays in `current`.
+  With `mklink` (Developer Mode or an elevated prompt), an `org.json` at the hub root linked to a file outside the
+  hub: `tkOrgChart` exits 2 naming it, as the Org page shows no chart. Closes
+  [#640](https://github.com/johnfrog76/toolkit/issues/640); the macOS host proved the rule and the verbs with symbolic
+  links on PowerShell 7.
+
+- [x] **A design file the terminal cannot read, on Windows.** On the Windows PC, in `powershell.exe` (5.1) and then in
+  `pwsh` (7), `tkTestToolkit -Design` passes with the unreadable-file cases RUN, not skipped: the suite holds the
+  file open with `FileShare.None`, which is how Windows refuses a read. You should see, among its PASS lines, `and no
+  path in the reason`, `StampDesign names the file in one line and finishes`, `MoveDesign aimed at the file refuses
+  with the reason`, `StampDesign leaves alone the spec whose note could not be read, and says so` and `MoveDesign
+  refuses a spec whose note may be the unreadable one`, and no `SKIP  the unreadable-file cases` line. The verbs'
+  output names the file with the operating system's own words and no `C:\` path in them (`The process cannot access
+  the file because it is being used by another process`). Closes
+  [#676](https://github.com/johnfrog76/toolkit/issues/676); the macOS host proved it with the read permission removed.
+  Proved by CI rather than by hand: Verify run 46765062317 on the merged head, where both Windows jobs ran these
+  cases (each named PASS line once, no `SKIP  the unreadable-file cases`). A fix whose Windows proof is a suite
+  both Windows jobs run needs no row here; the row stays as the record.
+
 ## Recording a run
 
 Date it, name the machine, and note anything that needed a workaround. A gate passed on a

@@ -21,7 +21,7 @@
     5.1-safe: no ternary, no null-coalescing.
 #>
 
-if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20Consts)) {
     . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
 }
 

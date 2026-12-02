@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { RitualPage } from "./RitualPage";
 
-// The Team Agile tab's Standup | Triage | Releases | Org strip: each tab an
+// The Team Agile tab's Standup | Releases | Triage | Org strip: each tab an
 // address, the page under it the one that address names. The pages are
 // stand-ins here -- StandupPage.test.tsx, TriagePage.test.tsx,
 // MilestonesPage.test.tsx and OrgPage.test.tsx are about them.
@@ -24,11 +24,11 @@ function at(path: string) {
   );
 }
 
-describe("the Standup | Triage | Releases | Org strip", () => {
+describe("the Standup | Releases | Triage | Org strip", () => {
   it("names the four pages, in order, and selects the one you are on", () => {
     at("/solitaire-agile");
     expect(screen.getAllByRole("tab")).toEqual(
-      ["Standup", "Triage", "Releases", "Org"].map((name) => screen.getByRole("tab", { name })),
+      ["Standup", "Releases", "Triage", "Org"].map((name) => screen.getByRole("tab", { name })),
     );
     expect(screen.getByRole("tab", { name: "Triage" }).getAttribute("aria-selected")).toBe("false");
     expect(screen.getByRole("tab", { name: "Standup" }).getAttribute("aria-selected")).toBe("true");
@@ -43,7 +43,7 @@ describe("the Standup | Triage | Releases | Org strip", () => {
     expect(screen.getByText("the standup page")).toBeTruthy();
   });
 
-  it("Releases is the third address, after Standup and Triage", () => {
+  it("Releases is the second address, after Standup and before Triage", () => {
     at("/solitaire-agile/releases");
     expect(screen.getByRole("tab", { name: "Releases" }).getAttribute("aria-selected")).toBe(
       "true",
@@ -55,7 +55,7 @@ describe("the Standup | Triage | Releases | Org strip", () => {
     expect(screen.getByText("the milestones page")).toBeTruthy();
   });
 
-  it("Org is the fourth address, its page a chunk fetched when the tab is opened", async () => {
+  it("Org is the last address, its page a chunk fetched when the tab is opened", async () => {
     at("/solitaire-agile/org");
     expect(screen.getByRole("tab", { name: "Org" }).getAttribute("aria-selected")).toBe("true");
     expect(await screen.findByText("the org page")).toBeTruthy();

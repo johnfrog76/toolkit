@@ -1,7 +1,9 @@
 # The merge: a duty, not a role
 
 Whichever seat has `merges` in the org does this, the same way, whatever its role. A session covering that seat
-holds the duty too, for as long as it covers, and reads this page first.
+holds the duty too, for as long as it covers, and reads this page first. A merge stand-in takes the duty with
+`tkStaff -Seat <stand-in> -Merges`, which moves the flag to its seat, and gives it back the same way, with
+`tkStaff -Seat <holder> -Merges`.
 
 Before you merge, check each of these yourself, on the tracker, not from the message that brought the ready:
 

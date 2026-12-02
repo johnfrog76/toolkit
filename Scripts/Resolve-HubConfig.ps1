@@ -36,7 +36,7 @@
 # PowerShell 5.1 clean: no ternary, no null-coalescing, ASCII hyphens only.
 #
 
-if (-not (Get-Command Write-P20ConfigParseWarning -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'Write-ConfigParseWarning.ps1') }
+if (-not (Test-Path Function:\Write-P20ConfigParseWarning)) { . (Join-Path $PSScriptRoot 'Write-ConfigParseWarning.ps1') }
 
 function Get-P20HubManifestName {
     return 'hub.json'
@@ -377,7 +377,7 @@ function Get-P20PromptsRoot {
 
 function Get-P20EnvOverrideName {
     param([ValidateSet('activeSpace', 'features')][string]$Key)
-    if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path Function:\Get-P20Consts)) {
         . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
     }
     return [string](Get-P20Consts).env.$Key
@@ -438,7 +438,7 @@ function Get-P20FeaturesOverride {
 
 function Get-P20RenamedSpaceSlugs {
     # old slug -> new slug, as an ordered hashtable.
-    if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path Function:\Get-P20Consts)) {
         . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
     }
     $map = [ordered]@{}
