@@ -25,6 +25,17 @@
 # PowerShell 5.1 compatible (ASCII only, no ternary, no -AsHashtable).
 #
 
+# The hub's link rule (Scripts/Resolve-HubLink.ps1): a record, or a folder,
+# that is a link leading out of the hub is not one of the series' records, as
+# the 1:1 page's listing (hub_files) does not count it.
+if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
+
+function Get-P20SessionFolderFiles {
+    # One meeting folder's *.md records, by the hub's link rule; said nothing.
+    param([string]$Dir)
+    return @((Get-P20HubFiles -Folder $Dir -Root (Get-P20HubLinkRoot) -Filter '*.md' -Quiet).Files)
+}
+
 function Get-P20SessionNameParts {
     # (series, date) from a record's file name by the contract's rule; $null for
     # a file that is not a record. The 1:1 -- the default series -- is '1on1'.
@@ -113,8 +124,7 @@ function Get-P20CarriedFromCheck {
     param([string]$Path, [string[]]$Folders, [string[]]$Also = @())
     $names = @($Also)
     foreach ($dir in $Folders) {
-        if (-not (Test-Path -LiteralPath $dir)) { continue }
-        foreach ($f in (Get-ChildItem -LiteralPath $dir -Filter '*.md' -File)) { $names += $f.Name }
+        foreach ($f in (Get-P20SessionFolderFiles -Dir $dir)) { $names += $f.Name }
     }
     $lines = @(Get-Content -LiteralPath $Path -Encoding UTF8)
     return (Resolve-P20CarriedFrom -SessionName (Split-Path $Path -Leaf) -Heading (Get-P20CarriedFromHeading $lines) -Names $names)
@@ -141,8 +151,7 @@ function Get-P20NextSessionPath {
     $best = $null
     $bestDate = $null
     foreach ($dir in $Folders) {
-        if (-not (Test-Path -LiteralPath $dir)) { continue }
-        foreach ($f in (Get-ChildItem -LiteralPath $dir -Filter '*.md' -File)) {
+        foreach ($f in (Get-P20SessionFolderFiles -Dir $dir)) {
             $r = Get-P20SessionNameParts $f.Name
             if (-not $r -or $r.Series -ne $Series -or $r.Date -le $Date) { continue }
             if (-not $bestDate -or $r.Date -lt $bestDate) { $bestDate = $r.Date; $best = $f.FullName }

@@ -185,14 +185,26 @@ function Get-NextSessionNote {
     return "$(Split-Path $next -Leaf) -- $note"
 }
 
+# The hub's link rule (Scripts/Resolve-HubLink.ps1, through Resolve-CarriedFrom.ps1):
+# a record that is a link leading out of the hub is not a session here, as the
+# 1:1 page does not read it (file_in_folder), and it is named.
+function Test-SessionFile {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return $false }
+    if ((Get-P20HubLinkState -Path $Path -Root $promptsRoot) -eq 'outside') {
+        Write-Warning (Format-P20OutOfHubLine -Path $Path)
+        return $false
+    }
+    return $true
+}
+
 function Get-PriorSessionDate {
     # The most recent record IN THIS SERIES before $Date, across both folders.
     # Carry-forward means "last time with these people", so a client weekly
     # never carries from the 1:1.
     $all = @()
     foreach ($dir in @($currentDir, $archiveDir)) {
-        if (-not (Test-Path -LiteralPath $dir)) { continue }
-        foreach ($f in (Get-ChildItem -LiteralPath $dir -Filter '*.md' -File)) {
+        foreach ($f in (Get-P20SessionFolderFiles -Dir $dir)) {
             $r = Get-SessionSeries $f.Name
             if ($r -and $r.Series -eq $Type -and $r.Date -lt $Date) { $all += $r.Date }
         }
@@ -242,6 +254,15 @@ function Get-SectionValue {
 }
 
 function New-SessionFile {
+    # Asked before anything is made: a session is not created through a link,
+    # or in a folder, that leads out of the hub (Get-P20HubMoveState, with
+    # nothing to move -- only where the new file would land).
+    $landing = Get-P20HubMoveState -Source '' -Destination (Join-Path $currentDir $sessionName) -Root $promptsRoot
+    if ($landing.State -eq 'outside') {
+        Write-CliError -Message (Format-P20OutOfHubLine -Path $landing.Path) `
+            -Hint "Nothing was written. Keep $managerFolder/ and its sessions in the hub."
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
     if (-not (Test-Path -LiteralPath $currentDir)) { New-Item -Path $currentDir -ItemType Directory -Force | Out-Null }
     if (-not (Test-Path -LiteralPath $archiveDir)) { New-Item -Path $archiveDir -ItemType Directory -Force | Out-Null }
 
@@ -315,7 +336,7 @@ if (-not $Plan -and -not $Prep -and -not $Retro -and -not $Close) {
     # With one series it is the block it always was.
     if (-not $PSBoundParameters.ContainsKey('Date') -and -not $PSBoundParameters.ContainsKey('Type') -and (Test-Path -LiteralPath $currentDir)) {
         $open = @()
-        foreach ($f in (Get-ChildItem -LiteralPath $currentDir -Filter '*.md' -File)) {
+        foreach ($f in @((Get-P20HubFiles -Folder $currentDir -Root $promptsRoot -Filter '*.md').Files)) {
             $r = Get-SessionSeries $f.Name
             if ($r) { $open += $r }
         }
@@ -338,7 +359,7 @@ if (-not $Plan -and -not $Prep -and -not $Retro -and -not $Close) {
     }
 
     $filePath = Join-Path $currentDir $sessionName
-    if (-not (Test-Path -LiteralPath $filePath)) {
+    if (-not (Test-SessionFile $filePath)) {
         Write-Host ""
         Write-Host "  No session for $Date." -ForegroundColor DarkGray
         Write-Host "  Run: $(Get-CliPrefix)MeetingAgenda -Plan" -ForegroundColor DarkGray
@@ -393,7 +414,7 @@ if ($Plan) {
         $priorPath = $null
         foreach ($dir in @($currentDir, $archiveDir)) {
             $p = Join-Path $dir $priorName
-            if (Test-Path -LiteralPath $p) { $priorPath = $p; break }
+            if (Test-SessionFile $p) { $priorPath = $p; break }
         }
         if ($priorPath) {
             $retroText = Get-SectionValue -Lines (Read-CardText -Path $priorPath -Lines) -Heading 'Retro'
@@ -428,7 +449,7 @@ if ($Plan) {
 
 if ($Prep) {
     $filePath = Join-Path $currentDir $sessionName
-    if (-not (Test-Path -LiteralPath $filePath)) {
+    if (-not (Test-SessionFile $filePath)) {
         Write-Host "No session for $Date. Run '$(Get-CliPrefix)MeetingAgenda -Plan' first." -ForegroundColor Yellow
         return
     }
@@ -450,7 +471,7 @@ if ($Prep) {
 
 if ($Retro) {
     $filePath = Join-Path $currentDir $sessionName
-    if (-not (Test-Path -LiteralPath $filePath)) {
+    if (-not (Test-SessionFile $filePath)) {
         Write-Host "No session for $Date. Run '$(Get-CliPrefix)MeetingAgenda -Plan' first." -ForegroundColor Yellow
         return
     }
@@ -481,16 +502,26 @@ if ($Close) {
     $filePath = Join-Path $currentDir $sessionName
     $destPath = Join-Path $archiveDir $sessionName
 
-    if (-not (Test-Path -LiteralPath $filePath)) {
+    if (-not (Test-SessionFile $filePath)) {
         # Idempotent: a second -Close on a session already retired is a report,
         # not an error. The state is derived from where the file is, exactly as
         # a prompt card's is.
-        if (Test-Path -LiteralPath $destPath) {
+        if (Test-SessionFile $destPath) {
             Write-Host "Already closed: $managerFolder/archive/$sessionName" -ForegroundColor DarkGray
             return
         }
         Write-Host "No session for $Date. Run '$(Get-CliPrefix)MeetingAgenda -Plan' first." -ForegroundColor Yellow
         return
+    }
+
+    # The move, asked of the hub's link rule before it is made (or described):
+    # a move is not a text write, so the stamp's writer would refuse only
+    # after the session had already left current/.
+    $move = Get-P20HubMoveState -Source $filePath -Destination $destPath -Root $promptsRoot
+    if ($move.State -eq 'outside') {
+        Write-CliError -Message (Format-P20OutOfHubLine -Path $move.Path) `
+            -Hint "Nothing was moved. Make $managerFolder/archive/ a folder in the hub, then close the session."
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
 
     if ($DryRun) {
