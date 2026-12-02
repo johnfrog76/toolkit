@@ -40,14 +40,16 @@ $os = if ($IsWindows -or ($PSVersionTable.PSEdition -eq 'Desktop')) { 'Windows' 
 elseif ($PSVersionTable.PSEdition -ne 'Desktop' -and $IsMacOS) { 'macOS' }
 else { 'Linux' }
 
-$gitInstalled = [bool](Get-Command git -ErrorAction SilentlyContinue)
+# The native-tool probes ask Find-P20NativeTool (Invoke-TrackerRead.ps1): a
+# missing tool must not send the lookup through every module path on every import.
+. (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
+$gitInstalled = [bool](Find-P20NativeTool git)
 $repoFound = [bool]($cfg.PromptsRoot -and (Test-Path -LiteralPath $cfg.PromptsRoot))
 
 # WHICH tracker the board's address names (D-G2): the probes, the tier's inputs and the report's rows all follow it. An
 # ADO board (and a local one, whose rows keep their exact words) walks the az
 # path below, byte for byte what it always was; a GitHub board probes gh.
 . (Join-Path $PSScriptRoot 'Resolve-Tracker.ps1')
-. (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
 $trackerKind = Resolve-P20Tracker -OrgUrl $cfg.Org
 $trackerName = if ($trackerKind -eq 'github') { 'GitHub' } else { 'Azure DevOps' }
 
@@ -67,7 +69,7 @@ if ($Startup) {
         if (-not $Quiet) { Write-Host "  [!] Minimal mode -- repo not found or git missing  ($(Get-CliPrefix)Env for details)" -ForegroundColor Red }
         Write-ToolkitLog -Type INFO -Source "$(Get-CliPrefix)Env" -Detail "$machine -- Tier 3 (minimal mode)"
     }
-    elseif (-not $startupQuietOrg -and -not (Get-Command $startupTool -ErrorAction SilentlyContinue)) {
+    elseif (-not $startupQuietOrg -and -not (Find-P20NativeTool $startupTool)) {
         # Yellow only when something WANTED is missing: an active Space whose
         # tracker's tool is not on this machine. A local or archived Space
         # opens every shell with nothing missing, so nothing is said.
@@ -93,7 +95,7 @@ $ghIdentity = ''
 $trackerOwner = Get-P20TrackerOwner -OrgUrl $cfg.Org
 
 if ($trackerKind -eq 'github') {
-    $ghCliInstalled = [bool](Get-Command gh -ErrorAction SilentlyContinue)
+    $ghCliInstalled = [bool](Find-P20NativeTool gh)
     if ($ghCliInstalled) {
         $ghAuthenticated = ((Invoke-P20TrackerRead 'gh' @('auth', 'status')).Code -eq 0)
         if ($ghAuthenticated) {
@@ -110,7 +112,7 @@ if ($trackerKind -eq 'github') {
     }
 }
 else {
-    $azCliInstalled = [bool](Get-Command az -ErrorAction SilentlyContinue)
+    $azCliInstalled = [bool](Find-P20NativeTool az)
 }
 
 if ($azCliInstalled) {
@@ -223,7 +225,7 @@ function Write-Check {
 
 # Which build this is: consts.json's version, the one place it is typed, so the
 # line here, /api/env and the System page cannot say three different things.
-if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20Consts)) {
     . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
 }
 Write-Host ""
@@ -260,7 +262,7 @@ Write-Check $gitInstalled    'Git'          $(if ($gitInstalled) { 'installed' }
 # falls back to the folder above the package, which exists everywhere, and a
 # green tick on it contradicted the Optional surfaces block below. The
 # same test Start uses, from Resolve-HubConfig.ps1 -- not a second copy.
-if (-not (Get-Command Get-P20ConfiguredHub -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20ConfiguredHub)) {
     . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
 }
 if (Get-P20ConfiguredHub -PackageRoot (Split-Path $PSScriptRoot -Parent)) {
@@ -338,7 +340,7 @@ if ($azCliInstalled) {
 # the interpreter the Test verb would hand pytest to -- the same check, from the
 # same file, as that run's summary (Get-P20RequirementFloors). Below a floor is a
 # note, not a failure: the agent may still start, and nothing is installed here.
-if (-not (Get-Command Resolve-P20TestPython -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Resolve-P20TestPython)) {
     . (Join-Path $PSScriptRoot 'Resolve-Python.ps1')
 }
 $floorRoot = Split-Path $PSScriptRoot -Parent
@@ -367,7 +369,7 @@ else {
 # (AGENTS.md, "Opt in by configuration"). The menu shows what you can use now;
 # this shows what exists. One list behind both, Scripts/Get-OptionalSurfaces.ps1,
 # and it mirrors the `features` block GET /api/env serves.
-if (-not (Get-Command Get-P20OptionalSurfaces -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20OptionalSurfaces)) {
     . (Join-Path $PSScriptRoot 'Get-OptionalSurfaces.ps1')
 }
 $envFeatures = @{}

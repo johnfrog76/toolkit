@@ -98,9 +98,11 @@ that the foot holds the bottom), and `panelStructure.test.ts` for who may import
 ## `DetailHeader`
 
 **What it is for:** the header of every page that shows one record, and of every markdown viewer: back,
-the title (the page's one `h1`), a meta line, an extra slot under it, the File line, and the controls
+the title (the page's one `h1`), a description line, a meta line, an extra slot under it, the File line, and the controls
 on the right in the house order. A page that draws its own cannot keep the others' order; this is the
-one that does.
+one that does. Its slots show whatever a page passes; a page that shows a markdown document passes only the
+title, the File line (`path` or `url`) and its controls (`actions`, `refresh`, `external`) -- see "A markdown
+page's header is its title and its actions", below.
 
 **Use it** as `PanelFrame`'s `headerLeft` on a record page (a card, an issue, a document, a session, a
 reference file) and pass no `headerRight`: it draws its own right side. **Do not use it** on a list, a
@@ -109,19 +111,81 @@ fails on a module page that owns an `h1` without it.
 
 Props:
 
-| Prop       | Type                               | Notes                                                                                               |
-| ---------- | ---------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `title`    | `ReactNode`                        | The `h1`. Leave it out while there is no record; the back button then stands alone.                 |
-| `meta`     | `ReactNode`                        | Badges and captions beside each other under the title.                                              |
-| `extra`    | `ReactNode`                        | Anything custom under the meta line.                                                                |
-| `path`     | `string`                           | The record's absolute path on this machine, when it is a local file.                                |
-| `url`      | `string`                           | Its address when it is not; read only when there is no `path`. With neither, there is no File line. |
-| `actions`  | `ReactNode`                        | Controls before refresh.                                                                            |
-| `refresh`  | `{ onClick, isFetching?, title? }` | The house refresh button, after `actions`.                                                          |
-| `external` | `ReactNode`                        | The link out, always the last control.                                                              |
+| Prop          | Type                               | Notes                                                                                               |
+| ------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `title`       | `ReactNode`                        | The `h1`. Leave it out while there is no record; the back button then stands alone.                 |
+| `description` | `ReactNode`                        | One line of prose directly under the title, above the meta (a prompt's `description`).              |
+| `tags`        | `string[]`                         | The record's tags (`frontMatterTags`): small chips in a named list under the description.           |
+| `meta`        | `ReactNode`                        | Badges and captions beside each other under the title.                                              |
+| `metaLead`    | `ReactNode`                        | The record's kind, first in the meta row. Given, the File line moves into the meta row after it.    |
+| `extra`       | `ReactNode`                        | Anything custom under the meta line.                                                                |
+| `path`        | `string`                           | The record's absolute path on this machine, when it is a local file.                                |
+| `url`         | `string`                           | Its address when it is not; read only when there is no `path`. With neither, there is no File line. |
+| `actions`     | `ReactNode`                        | Controls before refresh.                                                                            |
+| `refresh`     | `{ onClick, isFetching?, title? }` | The house refresh button, after `actions`.                                                          |
+| `external`    | `ReactNode`                        | The link out, always the last control.                                                              |
+
+**Where the File line sits.** On its own line under the meta, by default. A page whose header should read
+"kind, then the copy control, then the rest" passes the kind as `metaLead` (a badge, or what stands for one) and the
+rest as `meta`: the line is drawn in the meta row between them, and nowhere else. It is the same `FilePath` either way,
+so a change to the control reaches every page; a page never draws a `FilePath` of its own beside the header. A PR's
+review round uses `metaLead`, and its File line takes the place of the relative path it used to show. A markdown page
+passes no `metaLead` (below): its File line is on its own under the title, and where it has none the relative path is
+a `path` row of the table at the top of the body. The copied moment takes no width: "Copied!" replaces the label inside the button, which is always as wide as
+the longer of the two, and a live region no wider than nothing says the copy to a screen reader -- so a row the control
+sits in never moves when it is clicked.
 
 **Used by:** every record page under `src/modules/`. **Pattern:** `FilePath` for the line (a fixed label with the copy icon and the address in its tooltip), `BackButton`
 and `RefreshButton` for the controls. **Test:** `DetailHeader.test.tsx`.
+
+**A markdown page's header is its title and its actions.** The Studio prompt page, the design note page, the
+card page, a repo's design document, the docs viewer and the Docs tab, a review and a reference pass `DetailHeader`
+the back arrow (always there), the `title`, the File line and their controls -- no `description`, `tags`,
+`meta`, `metaLead` or `extra`. What the header used to carry is the first rows of the table at the top of the body,
+in the same words, each only where the page has a value (`factRows` in `shared/frontMatter.ts` drops an empty
+one): on the prompt page the `description`, the `tags`, `whose` it is, the `category`, `sent by`, the `add-on`
+(not `core`), the `ways of working`, what it `drives`, when it `changed` (a link to its history where there is
+one) and `on this machine` when a copy of yours runs instead of ToolKit's; on the other pages their
+description, their tags and their kind (the design note's `kind`, a design document's `folder`, a review's
+`kind`, a reference's `kind`), then the rest the header said -- a design document's `closed`, `outcome`, `id` and
+`repository`, a design note's hub `path` (only where there is no File line), its `id` and who it is `for`, a
+doc's `repository` and its `path` (only where there is no address), a review's `generated` date, a reference's
+`valid` and `source`, and on a card its `checklist`, `status`, `sprint` and `design`. An issue is read through the
+same viewer and keeps its state, labels and who opened it in the header: the tracker's state is the issue's
+record, not its text. A page that shows no document -- a goal, a 1:1 session, a review still pending -- uses the
+slots as before.
+
+**A file's front matter feeds the table.** A page whose file can open with front matter lifts it off with
+`frontMatterOf` (`shared/prepareMarkdown.ts`) and reads it with `shared/frontMatter.ts`. The keys a page names
+itself are left out of the rows that follow, and which keys those are is the page's own list:
+
+| Page                     | Front matter keys left out of the rows        | Drawn as                                                                                |
+| ------------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------- |
+| The Studio prompt page   | `title`, `description`, `category`, `tags`    | the title in the header; the rest as lead rows                                          |
+| The design note page     | `title`, `description`, `space`, `id`, `tags` | the title in the header; the rest as lead rows (`space` as `for`)                       |
+| A repo's design document | `title`, `id`, `description`, `tags`          | the title in the header; the rest as lead rows                                          |
+| A review                 | `title`, `period`, `generated`, `tags`        | the title in the header, the period above the body, `tags` and `generated` as lead rows |
+| The docs viewer          | `tags`                                        | a lead row                                                                              |
+
+So a role's `title:` is never a row under the header that already says it. A review's `description`, and a doc's
+`title` and `description`, are ordinary rows after the lead rows: those two pages take their title from the
+document, not its front matter. The tags are read by `frontMatterTags` (a list or one comma-separated string,
+trimmed, without empties or duplicates) and joined with a comma. Every other key goes to `MarkdownViewer`'s `frontMatter` prop (`leftoverFrontMatter`). The viewer draws one
+two-column table named "Front matter" at the top of the body, in its own table styles: the page's `leadRows`
+first, then the front matter's keys in file order, a list joined with a comma and a space, no table when nothing
+is left. A viewer given `frontMatter` draws those rows and leaves the body as it is, and one given none lifts the
+front matter off its own `content` and draws every key. The table is not a heading, so "On this page" never lists
+it.
+
+**One `h1` per page, and the document keeps its own.** A page that passes `pageTitled` to `MarkdownViewer` owns the
+`h1` (its header's title). The body's opening `# Title` is kept -- it is the first thing a reader, person or model,
+scans a document for -- and it and any other body top-level heading are drawn as an H1 and read as a level-2
+heading. The title in the header and again as the document's first heading is intended. The Docs tab's own title
+is its `h1` for the same reason.
+
+**"On this page"** is `MarkdownViewer`'s, so every page that renders its body through it has it: a list of
+the h2/h3 headings (drawn at three or more), the zoom above it, a fold above the text under 1100px. A page
+does not draw its own. **Test:** `MarkdownViewer.test.tsx`.
 
 ## `ListPanel`
 
@@ -164,7 +228,7 @@ Props:
 | `refresh`        | `RefreshSlot`                   | `{ onClick, isFetching?, disabled? }`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `count`          | `number \| string`              | The count chip. A string is a count that needs a word: `latest 500`.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `countLabel`     | `string`                        | The count chip's accessible name: `12 prompts`.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `lead`           | `ListLead`                      | What sits above the items, either or both: rows of figures, `stats: [{ label, stats: [{ id, count, label, tone?, detail? }] }]`, drawn as `StatTile`s with `detail` as the native title, then a chart, `chart: { label, chart }`.                                                                                                                                                                                                                                                                      |
+| `lead`           | `ListLead`                      | What sits above the items, either or both: rows of figures, `stats: [{ label, stats: [{ id, count, label, tone?, detail? }] }]`, drawn as `StatTile`s with `detail` as the native title, then a chart, `chart: { label, chart }`. Also, opt-in: `tag`, a centred featured line under the header, and `chips: [{ id, label, value?, failures?, tone?, detail? }]`, a row of `StatChip`s above the figures. A line item's data takes `badgeFirst` to put its badges before its meta.                     |
 | `status`         | `PanelStatus`                   | What a write came to (`success` or `error`, dismissable) or what the panel is doing (`busy`).                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `create`         | `CreateSlot`                    | The foot's **+**: `{ label, onClick }`; the label is the title of the dialog it opens.                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `footLeft`       | `string`                        | Words at the foot's left.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -368,7 +432,11 @@ Props (its parameters):
 **Use it** as `<DialogTitle action={<DialogDismiss />}>` in every dialog. **Do not use it** outside a
 dialog title, and do not draw a close button of your own.
 
-**Props:** none.
+Props:
+
+| Prop       | Type      | Notes                                                                             |
+| ---------- | --------- | --------------------------------------------------------------------------------- |
+| `disabled` | `boolean` | Default `false`. The dialog's act is running, so closing it waits (UseOrgDialog). |
 
 **Used by:** every dialog that draws a title. **Pattern:** a fixed control in a named slot.
 **Test:** none of its own; it is exercised through
@@ -520,7 +588,7 @@ Props:
 | `children`  | `ReactNode` | The tiles, or a tile wrapped in a `Tooltip`. |
 | `className` | `string`    | Merged onto the row.                         |
 
-**Used by:** Milestones, Test Health and the engagement summary. **Pattern:** a layout wrapper. **Test:**
+**Used by:** Milestones and the engagement summary. **Pattern:** a layout wrapper. **Test:**
 [`StatTile.test.tsx`](src/shared/StatTile.test.tsx).
 
 ## `StatTile`
@@ -539,8 +607,44 @@ Props:
 | `label` | `ReactNode` | What it counts.                                              |
 | `color` | `string`    | A health colour for the number, when the count is a verdict. |
 
-**Used by:** Milestones, Burn, the issue report, and `ListPanel`'s lead (Test Health's figures). **Pattern:** a ref-forwarding presentational box. **Test:**
+**Used by:** Milestones, Burn, the issue report, and `ListPanel`'s lead (a card's figures). **Pattern:** a ref-forwarding presentational box. **Test:**
 [`StatTile.test.tsx`](src/shared/StatTile.test.tsx).
+
+## `StatChips`
+
+**What it is for:** the row a panel's `StatChip`s sit in.
+
+**Use it** around the chips so they wrap and centre the same way everywhere.
+
+Props:
+
+| Prop        | Type        | Notes                |
+| ----------- | ----------- | -------------------- |
+| `children`  | `ReactNode` | The chips.           |
+| `className` | `string`    | Merged onto the row. |
+
+**Used by:** `ListPanel`'s lead (Test Health's verdicts). **Pattern:** a layout wrapper. **Test:**
+[`StatChip.test.tsx`](src/shared/StatChip.test.tsx).
+
+## `StatChip`
+
+**What it is for:** one verdict as a chip: `Passed 100%`, or `Web UI · 2 failures` in the failure colour.
+
+**Use it** for a row of verdicts a person reads at a glance. **Do not use it** for a count that is
+scanned (that is a `StatTile`). The chip is text, so its accessible name is its visible text. It
+spreads the rest of its props onto the badge.
+
+Props:
+
+| Prop       | Type               | Notes                                                                           |
+| ---------- | ------------------ | ------------------------------------------------------------------------------- |
+| `label`    | `string`           | What it is a verdict on: `Passed`, `Agent`.                                     |
+| `value`    | `string`           | The figure, already formatted: `100%`.                                          |
+| `failures` | `number`           | Above zero the chip is red and says `<n> failures` in place of the value.       |
+| `tone`     | `"pass" \| "warn"` | The colour of a chip with no failures: green, orange, or neutral when left out. |
+
+**Used by:** `ListPanel`'s lead (Test Health's verdicts). **Pattern:** a ref-forwarding badge. **Test:**
+[`StatChip.test.tsx`](src/shared/StatChip.test.tsx).
 
 ## `StatusMessage`
 

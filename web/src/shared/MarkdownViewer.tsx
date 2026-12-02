@@ -8,14 +8,9 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  dropLeadingTitle,
-  headingIdsOf,
-  headingsOf,
-  prepareMarkdown,
-  sectionOf,
-  slugOf,
-} from "./prepareMarkdown";
+import { headingIdsOf, headingsOf, prepareMarkdown, sectionOf, slugOf } from "./prepareMarkdown";
+import { leftoverFrontMatter } from "./frontMatter";
+import type { FactRow } from "./frontMatter";
 import { usePersistedState } from "./usePersistedState";
 import ReactMarkdown from "react-markdown";
 import { alignRules, markdownPlugins, markdownPluginsWithIssues } from "./markdownPlugins";
@@ -123,20 +118,6 @@ const useStyles = makeStyles({
     "& > *:last-child": { marginBottom: 0 },
     ...alignRules,
   },
-  // A generated card's front matter: facts about the file, not part of what it
-  // says. Quiet, one line, above the title -- never the page's biggest heading.
-  frontMatter: {
-    display: "flex",
-    flexWrap: "wrap",
-    columnGap: tokens.spacingHorizontalL,
-    rowGap: tokens.spacingVerticalXXS,
-    margin: `0 0 ${tokens.spacingVerticalM}`,
-    fontSize: tokens.fontSizeBase200,
-    color: tokens.colorNeutralForeground3,
-    "& div": { display: "flex", gap: tokens.spacingHorizontalXS },
-    "& dt": { fontWeight: tokens.fontWeightSemibold },
-    "& dd": { margin: 0 },
-  },
   backToTop: {
     display: "flex",
     justifyContent: "flex-end",
@@ -224,6 +205,10 @@ const useStyles = makeStyles({
     overflowX: "auto",
     marginBottom: tokens.spacingVerticalL,
   },
+  // The front matter table's cells wrap a long unbroken value (an address, a path).
+  fmCell: { overflowWrap: "anywhere", wordBreak: "break-word" },
+  // A key stays on one line and takes only the width it needs; the value takes the rest.
+  fmKey: { whiteSpace: "nowrap", width: "1%" },
   table: {
     width: "100%",
     borderCollapse: "collapse" as const,
@@ -263,9 +248,10 @@ const CONTENTS_FROM = 3; // fewer headings than this and a list is just noise
 
 interface Props {
   content: string;
-  /** The title the page's own header already shows. The card's opening h1 is
-   *  dropped when it says exactly the same thing. */
-  titleAbove?: string;
+  /** The page's own header holds its one h1 (DetailHeader's title). The body
+   *  keeps its own opening heading -- the title a reader scans for first -- and
+   *  every body h1 is drawn as one and read as a level-2 heading. */
+  pageTitled?: boolean;
   maxHeight?: string | number;
   style?: React.CSSProperties;
   /** A repo's document: where it sits in the repo and which paths have
@@ -275,12 +261,29 @@ interface Props {
    *  issues in it, a `#N` in the text opens that issue's room. Absent, links
    *  are as ever. */
   links?: DocLinkBase;
+  /** The front matter a page has lifted off and whose keys its header does not
+   *  draw (leftoverFrontMatter), drawn as a table above the prose. Absent, the
+   *  viewer lifts the front matter off `content` itself and draws every key. */
+  frontMatter?: [string, string][];
+  /** The facts the page names itself (factRows): the description, the tags, the
+   *  kind and the rest a header used to carry. Drawn first in the same table,
+   *  before the front matter's rows. */
+  leadRows?: FactRow[];
   /** A heading id to bring into view once the text is drawn -- the `#anchor`
    *  a room link carried in its address. */
   anchor?: string;
 }
 
-export function MarkdownViewer({ content, titleAbove, maxHeight, style, links, anchor }: Props) {
+export function MarkdownViewer({
+  content,
+  pageTitled,
+  maxHeight,
+  style,
+  links,
+  anchor,
+  frontMatter,
+  leadRows,
+}: Props) {
   const styles = useStyles();
   // Remembered: someone who reads at 125% reads everything at 125%.
   const { value: zoom, setValue: storeZoom } = usePersistedState<number>(
@@ -290,10 +293,15 @@ export function MarkdownViewer({ content, titleAbove, maxHeight, style, links, a
   );
   // ZoomControl speaks in updater functions; the store takes a value.
   const setZoom = (fn: (z: number) => number) => storeZoom(fn(zoom));
-  const prepared = useMemo(() => {
-    const p = prepareMarkdown(content);
-    return { ...p, body: dropLeadingTitle(p.body, titleAbove) };
-  }, [content, titleAbove]);
+  // A page that hands over its front matter has already lifted it off the body.
+  const prepared = useMemo(
+    () => prepareMarkdown(content, frontMatter === undefined),
+    [content, frontMatter],
+  );
+  const tableRows: FactRow[] = useMemo(
+    () => [...(leadRows ?? []), ...(frontMatter ?? leftoverFrontMatter(prepared.frontMatter, []))],
+    [leadRows, frontMatter, prepared.frontMatter],
+  );
   // A repository's document whose issues are known links its `#N` mentions;
   // everything else renders with the one shared configuration.
   const issuesUrl = links?.issues?.url ?? "";
@@ -320,6 +328,7 @@ export function MarkdownViewer({ content, titleAbove, maxHeight, style, links, a
         : new Map(headings.map((h) => [h.line, h.id])),
     [idStyle, prepared.body, headings],
   );
+  const hasPageTitle = !!pageTitled;
   const [here, setHere] = useState<string | null>(null);
   // Inside a part of a section, the section is marked too.
   const hereSection = useMemo(() => sectionOf(headings, here), [headings, here]);
@@ -404,13 +413,21 @@ export function MarkdownViewer({ content, titleAbove, maxHeight, style, links, a
   // focus a contents link had just put on a heading.
   const components: Components = useMemo(
     () => ({
-      h1({ node, ...props }) {
+      h1({ node, children, ...props }) {
+        const id = idByLine.get(node?.position?.start.line ?? -1);
+        // A page that titles itself (`pageTitled`) owns the page's one h1: a
+        // body h1 -- the document's own title included -- is drawn the same and
+        // read as a level-2 heading.
+        if (hasPageTitle)
+          return (
+            <div role="heading" aria-level={2} className={styles.h1} id={id} tabIndex={-1}>
+              {children}
+            </div>
+          );
         return (
-          <h1
-            className={styles.h1}
-            id={idByLine.get(node?.position?.start.line ?? -1)}
-            {...props}
-          />
+          <h1 className={styles.h1} id={id} {...props}>
+            {children}
+          </h1>
         );
       },
       h2({ node, children, ...props }) {
@@ -521,7 +538,7 @@ export function MarkdownViewer({ content, titleAbove, maxHeight, style, links, a
         return <hr className={styles.hr} />;
       },
     }),
-    [styles, idByLine, links, jumpTo],
+    [styles, idByLine, links, jumpTo, hasPageTitle],
   );
 
   return (
@@ -555,15 +572,25 @@ export function MarkdownViewer({ content, titleAbove, maxHeight, style, links, a
             ...(maxHeight !== undefined ? { maxHeight, overflowY: "auto" } : {}),
           }}
         >
-          {prepared.frontMatter.length > 0 ? (
-            <dl className={styles.frontMatter}>
-              {prepared.frontMatter.map(([key, value]) => (
-                <div key={key}>
-                  <dt>{key}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-            </dl>
+          {tableRows.length > 0 ? (
+            <div className={styles.tableWrapper}>
+              <table
+                className={styles.table}
+                aria-label="Front matter"
+                data-testid="front-matter-table"
+              >
+                <tbody>
+                  {tableRows.map(([key, value], i) => (
+                    <tr key={`${i}:${key}`}>
+                      <th scope="row" className={mergeClasses(styles.th, styles.fmKey)}>
+                        {key}
+                      </th>
+                      <td className={mergeClasses(styles.td, styles.fmCell)}>{value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : null}
           <ReactMarkdown {...plugins} components={components}>
             {prepared.body}

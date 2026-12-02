@@ -53,7 +53,7 @@ from fastapi import APIRouter, HTTPException
 
 from ..ado import bridge
 from . import disk_cache
-from .config import API_PREFIX, claude_usage, hub_folder, hub_root
+from .config import API_PREFIX, claude_usage, hub_files, hub_folder, hub_root
 from .consts import usage_burn_route, usage_readings_folder
 from .log_writer import write_log
 
@@ -97,10 +97,7 @@ def _readings_key() -> tuple:
     """The typed plan readings as they stand: each file's name, size and last
     write under ``usage/<readingsFolder>/``. Not opened: a change is enough."""
     folder = hub_folder("usage") / usage_readings_folder()
-    try:
-        files = sorted(p for p in folder.iterdir() if p.is_file())
-    except OSError:
-        return ()
+    files = hub_files(folder, hub_root())
     out = []
     for p in files:
         try:

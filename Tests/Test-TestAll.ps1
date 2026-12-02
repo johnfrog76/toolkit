@@ -368,6 +368,8 @@ catch {
 }
 Assert-True 'a scheduled run has a concurrency group of its own and cancel-in-progress is only for pull requests' `
     (($workflow -match "group: verify-\$\{\{ github\.event_name == 'schedule'") -and ($workflow -match "cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}"))
+Assert-True 'a push to main has the concurrency group of its own commit, so no run on main queues behind or replaces another' `
+    ($workflow -match "(?m)^\s+group: verify-\$\{\{ github\.event_name == 'schedule' && 'schedule' \|\| \(github\.event_name == 'push' && github\.sha \|\| github\.ref\) \}\}\s*$")
 Assert-True 'every job in verify.yml has a timeout' (($jobCount -eq $wfJobs.Count) -and ([regex]::Matches($workflow, '(?m)^\s+timeout-minutes: \d+').Count -eq $jobCount)) "$jobCount runs-on, $($wfJobs.Count) jobs"
 
 # -- 1c. CI's scope and the counts file -----------------------------------------

@@ -9,7 +9,8 @@
     files, and this is the one thing that does:
 
       -To Spec      scaffolds spec/<stem>.spec.md from templates/Spec.template.md
-                    with the note's id, description and thread. The note stays.
+                    with the note's id, description and thread; the description
+                    is also the body of its lead section. The note stays.
       -To Archive   moves the note to design/archive/, stamps **Closed:** and
                     **Outcome:** shipped -- or dropped with -Dropped, which
                     needs -Reason: an idea that never made it is only worth
@@ -268,7 +269,13 @@ else {
 }
 
 # -- The design --------------------------------------------------------------------
-$tree = Read-P20DesignTree -DesignDir $designDir -SpecDir $specDir -Base $base
+# In the hub, by the hub's link rule (Scripts/Resolve-HubLink.ps1): a note,
+# or a folder, that is a link leading out of the hub is not read, as the
+# Design tab does not read it. A repository or a Space's checkout is outside
+# the hub by design and is read as the disk gives it.
+$hubRootForRule = ''
+if ($Hub) { $hubRootForRule = $promptsRoot }
+$tree = Read-P20DesignTree -DesignDir $designDir -SpecDir $specDir -Base $base -HubRoot $hubRootForRule
 $designs = @($tree.Designs)
 $wanted = $Name.Trim()
 $wantedLower = $wanted.ToLowerInvariant()
@@ -281,6 +288,30 @@ $stemOf = {
 }
 # The one rule for what a person meant (Read-DesignTree.ps1), shared with NewPrompt -Design.
 $found = @(Select-P20Design -Designs $designs -Name $wanted)
+# A file the disk would not hand over was skipped by the reader. Aimed at --
+# by name, or as the other half of the design named -- it cannot be moved, and
+# that is a stated refusal; any other is named in one line and the move goes on.
+$aimedDesign = $null
+if ($found.Count -eq 1) { $aimedDesign = $found[0] }
+$aimed = Select-P20SkippedFile -Skipped @($tree.Skipped) -Name $wanted -Design $aimedDesign
+if ($null -ne $aimed) {
+    Write-CliError -Message "$($aimed.Path) could not be read ($($aimed.Reason)), so it cannot be moved." `
+        -Hint 'Give the file its read permission back, then move it.'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
+# The halves are paired by id, and an unreadable file's id is unknown: a design
+# missing a half cannot be moved while the other half's folder holds one.
+$unpaired = @(Select-P20UnpairedSkipped -Skipped @($tree.Skipped) -Design $aimedDesign)
+if ($unpaired.Count -gt 0) {
+    $half = 'spec'
+    if ($null -eq $aimedDesign.Note) { $half = 'note' }
+    $names = (@($unpaired | ForEach-Object { "$($_.Path) ($($_.Reason))" })) -join ', '
+    Write-CliError -Message "'$($aimedDesign.Title)' ($($aimedDesign.Short)) has no $half that could be read, and $names could not be read, so whether it is this design's $half cannot be checked." `
+        -Hint 'Give the file its read permission back, then move it.'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
+Write-P20SkippedNotes -Skipped @($tree.Skipped)
+Write-P20OutOfHubNotes -Paths @($tree.OutOfHub)
 if ($found.Count -gt 1) {
     $list = ($found | ForEach-Object { "$($_.Short) $($_.Title)" }) -join '; '
     Write-CliError -Message "'$Name' names $($found.Count) designs in ${where}: $list." `
@@ -393,22 +424,14 @@ function Add-P20OutcomeLine {
 
 function Add-P20DocsLine {
     # `> Docs: <path>` under the spec's title, a blank line either side -- the
-    # place the thread line sits; left alone when the spec already has one.
+    # place the thread line sits -- else first in the body after the
+    # frontmatter, never above it; left alone when the spec already has one.
+    # The placement is Add-P20DocsLineText's (Read-DesignTree.ps1), beside the
+    # title rule it reads; the file keeps its endings through Write-CardText.
     param([string]$Path, [string]$DocPath)
-    $current = ([System.IO.File]::ReadAllText($Path)) -replace "`r`n", "`n"
-    if ($current -match ('(?m)^' + [regex]::Escape($docsLine))) { return }
-    $lines = [System.Collections.Generic.List[string]]::new()
-    foreach ($l in ($current -split "`n")) { $lines.Add($l) }
-    $at = -1
-    $inFront = ($lines.Count -gt 0 -and $lines[0].Trim() -eq '---')
-    for ($i = 0; $i -lt $lines.Count; $i++) {
-        if ($inFront) { if ($i -gt 0 -and $lines[$i].Trim() -eq '---') { $inFront = $false }; continue }
-        if ($lines[$i] -match '^# ') { $at = $i; break }
-    }
-    $insert = @('', "$docsLine $DocPath")
-    if ($at + 1 -lt $lines.Count -and $lines[$at + 1].Trim() -ne '') { $insert += '' }
-    $lines.InsertRange($at + 1, [string[]]$insert)
-    Write-CardText -Path $Path -Content ($lines -join "`n")
+    $current = [System.IO.File]::ReadAllText($Path)
+    if (($current -replace "`r`n", "`n") -match ('(?m)^' + [regex]::Escape($docsLine))) { return }
+    Write-CardText -Path $Path -Content (Add-P20DocsLineText -Text $current -DocsLine "$docsLine $DocPath")
 }
 
 function Add-P20BlankBeforeStamp {
@@ -425,6 +448,28 @@ function Add-P20BlankBeforeStamp {
     if ($last.StartsWith('**')) { return }
     if ($current.EndsWith($eol + $eol)) { return }
     Write-CardText -Path $Path -Content ($trimmed + $eol + $eol)
+}
+
+# -- In the hub, a move stays in the hub ---------------------------------------------
+# Each move this verb is about to make, and each file it is about to create,
+# asked of the hub's link rule before the first of them: a file is not moved
+# out of the hub, or into a folder that leads out of it, and nothing is written
+# first and refused after. Only under -Hub; a repository is outside the hub by
+# design.
+function Assert-P20DesignMovesInHub {
+    param([object[]]$Moves = @(), [string[]]$Creates = @())
+    if (-not $Hub) { return }
+    $checks = @()
+    foreach ($m in @($Moves)) { if ($m) { $checks += , @((& $full $m[0]), (& $full $m[1])) } }
+    foreach ($c in @($Creates)) { if ($c) { $checks += , @('', (& $full $c)) } }
+    foreach ($c in $checks) {
+        $state = Get-P20HubMoveState -Source $c[0] -Destination $c[1] -Root $promptsRoot
+        if ($state.State -eq 'outside') {
+            Write-CliError -Message (Format-P20OutOfHubLine -Path $state.Path) `
+                -Hint 'Nothing was moved. Make it a folder in the hub, or move the design by hand.'
+            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
+    }
 }
 
 # -- Staging: a repo stages and never commits; the hub follows storeSync -----------
@@ -550,13 +595,17 @@ switch ($To) {
         }
         $text = Get-Content -LiteralPath $templatePath -Raw -Encoding UTF8
         $desc = ([string]$design.Description).Replace('"', "'")
-        # The thread line sits under the title with a blank line either side, the
-        # place the note carries it; with no thread the slot goes, blank line and all.
+        # The thread line sits under the lead section with a blank line either side,
+        # the place the note carries it; with no thread the slot goes, blank line and all.
         $text = $text -replace "`r`n", "`n"
         if ($design.Thread) { $text = $text.Replace("{THREAD}`n", "$threadLineWord $($design.Thread)`n") }
         else { $text = $text.Replace("{THREAD}`n`n", '').Replace("{THREAD}`n", '') }
         $text = $text.Replace('{ID}', $design.Id).Replace('{DESCRIPTION}', $desc).Replace('{TITLE}', $title)
+        # The lead section carries the note's description in full, as the note's
+        # own does; a note with none leaves the template's placeholder.
+        $text = Set-P20DesignLeadText -Text $text -Description $desc
         $line = "- $today $stateSpec`: became $specRel in $repoName.$reasonTail"
+        Assert-P20DesignMovesInHub -Creates @($specRel)
         Say 'scaffold' "$specRel from templates/Spec.template.md ($($design.Short))"
         Say 'append' "to $($note.Path): $line"
         if (-not $WhatIf) {
@@ -594,6 +643,9 @@ switch ($To) {
             $line = "- $today $label`:$reasonTail"
             if ($notePathAfter) { $line += " This note is now $notePathAfter and the spec is $specDest, in $repoName." }
             else { $line += " The spec is now $specDest in $repoName." }
+            $noteMove = $null
+            if ($noteDest) { $noteMove = @($note.Path, $noteDest) }
+            Assert-P20DesignMovesInHub -Moves (@(, @($spec.Path, $specDest)) + @(, $noteMove))
             Say 'move' "$($spec.Path) -> $specDest"
             if ($noteDest) { Say 'move' "$($note.Path) -> $noteDest" }
             Say 'stamp' "$specDest with $($consts.stamps.closed) $today and $outcomeStamp $word"
@@ -641,6 +693,7 @@ switch ($To) {
             $label = $word.Substring(0, 1).ToUpperInvariant() + $word.Substring(1)
             if ($Dropped) { $line = "- $today $label`:$reasonTail This note is now $destRel in $repoName." }
             else { $line = "- $today $label`: shipped as written.$reasonTail This note is now $destRel in $repoName." }
+            Assert-P20DesignMovesInHub -Moves @(, @($note.Path, $destRel))
             Say 'move' "$($note.Path) -> $destRel"
             Say 'stamp' "$destRel with $($consts.stamps.closed) $today and $outcomeStamp $word"
             Say 'append' "to $destRel`: $line"
@@ -713,6 +766,9 @@ switch ($To) {
         $line = "- $today $stateComplete`: built. The docs are $docRel.$reasonTail"
         if ($notePathAfter) { $line += " This note is now $notePathAfter and the spec is $specDest, in $repoName." }
         else { $line += " The spec is now $specDest in $repoName." }
+        $noteMove = $null
+        if ($noteDest) { $noteMove = @($note.Path, $noteDest) }
+        Assert-P20DesignMovesInHub -Moves (@(, @($spec.Path, $specDest)) + @(, $noteMove))
         Say 'move' "$($spec.Path) -> $specDest"
         if ($noteDest) { Say 'move' "$($note.Path) -> $noteDest" }
         Say 'write' "'$docsLine $docRel' into $specDest and stamp both with $($consts.stamps.closed) $today"

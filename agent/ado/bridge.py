@@ -166,6 +166,9 @@ def _map_key_now() -> tuple:
         _mtime(UTILITIES),
         _mtime(_config.DEFAULT_CONFIG_PATH),
         _mtime(_config.LOCAL_CONFIG_PATH),
+        # hub.json is configuration, read as the config loader reads it
+        # (read_hub_manifest), and only its identity is kept here, never its
+        # text: so it is named directly, as that loader names it.
         _mtime(_config.hub_root() / _config.HUB_MANIFEST_NAME),
         tuple(modules),
     )

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useParams } from "react-router";
-import { Badge, Button, Caption1, makeStyles, tokens } from "@fluentui/react-components";
+import { Button, makeStyles, tokens } from "@fluentui/react-components";
 import { CommentRegular, LightbulbRegular, ShareRegular } from "@fluentui/react-icons";
 import { CardActions, defineRowMoves } from "../../shared/CardActions";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
@@ -9,6 +9,14 @@ import { STUDIO } from "../../shell/consts";
 import { DetailHeader } from "../../shared/DetailHeader";
 import { EmptyState } from "../../shared/EmptyState";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
+import {
+  factRows,
+  frontMatterTags,
+  frontMatterValue,
+  leftoverFrontMatter,
+  tagsValue,
+} from "../../shared/frontMatter";
+import { frontMatterOf } from "../../shared/prepareMarkdown";
 import { PanelFrame } from "../../shared/PanelFrame";
 import { useGetEnvQuery } from "../../shell/api";
 import { useGetIssueDetailQuery } from "../ado/api.ado";
@@ -54,6 +62,12 @@ export function promoteBlocked(
   return null;
 }
 
+// The front matter keys the page draws itself: the title in the header, the rest
+// as the first rows of the table at the top of the body (with the kind, the
+// hub-relative path where there is no File line, and whether it is archived). The
+// keys nobody names follow them.
+const NOTE_DRAWN_KEYS = ["title", "description", "space", "id", "tags"] as const;
+
 const useStyles = makeStyles({
   page: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM, width: "100%" },
 });
@@ -66,11 +80,13 @@ export function DesignNotePage() {
   const params = useParams();
   const name = params["*"] ?? params.name ?? "";
   const { data, isLoading, isFetching, error, refetch } = useGetDesignNoteQuery(name);
-  // Promote and the "design note" badge are a LIVE note's: a spec, or anything
+  // Promote and the "design note" kind are a LIVE note's: a spec, or anything
   // in an archive, is read and not promoted (its road is MoveDesign's, L3).
   const isLiveNote = !!data && (data.kind ?? "note") === "note" && !data.archived;
   const { data: env } = useGetEnvQuery();
-  const readable = !!data && !error;
+  // A note the disk would not hand over answers 200 with its reason, not its text.
+  const unreadable = !error && data?.reason ? data.reason : "";
+  const readable = !!data && !error && !unreadable;
   const threadReadable = !!(readable && data.thread_number && data.thread_space);
   const { data: thread } = useGetIssueDetailQuery(
     {
@@ -80,9 +96,12 @@ export function DesignNotePage() {
     },
     { skip: !threadReadable },
   );
+  // The front matter feeds the table at the top of the body; the body is the prose.
+  const parts = useMemo(() => frontMatterOf(data?.body ?? ""), [data?.body]);
+  const noteId = frontMatterValue(parts.frontMatter, "id");
   const content = useMemo(
-    () => (readable ? documentWithThread(data.body, threadReadable ? thread : undefined) : ""),
-    [readable, data, threadReadable, thread],
+    () => (readable ? documentWithThread(parts.body, threadReadable ? thread : undefined) : ""),
+    [readable, parts.body, threadReadable, thread],
   );
   // A sibling link resolves against the folder the document sits in.
   const folder = name.includes("/") ? name.slice(0, name.lastIndexOf("/")) : "design";
@@ -110,7 +129,14 @@ export function DesignNotePage() {
     env?.config?.spaces.find((s) => s.slug === slug)?.name || slug;
 
   const missing = error && "status" in error && error.status === 404;
-  const empty = readable ? undefined : (
+  const empty = readable ? undefined : unreadable ? (
+    // A fact about one file, drawn plainly: the agent answered, the file did not.
+    <EmptyState
+      icon={<LightbulbRegular />}
+      title="This note could not be read"
+      detail={`${unreadable}. The other notes are still listed.`}
+    />
+  ) : (
     <EmptyState
       icon={<LightbulbRegular />}
       tone="error"
@@ -132,27 +158,7 @@ export function DesignNotePage() {
         headerLeft={
           <DetailHeader
             title={readable ? data.title : undefined}
-            meta={
-              readable ? (
-                <>
-                  <Badge
-                    appearance="tint"
-                    size="small"
-                    color={(data.kind ?? "note") === "note" ? "brand" : "informative"}
-                  >
-                    {(data.kind ?? "note") === "note" ? "design note" : "spec"}
-                  </Badge>
-                  {data.archived ? (
-                    <Badge appearance="tint" size="small" color="subtle">
-                      archived
-                    </Badge>
-                  ) : null}
-                  {data.path ? <Caption1>{data.path}</Caption1> : null}
-                  {data.space ? <Caption1>for {spaceName(data.space)}</Caption1> : null}
-                  {data.description ? <Caption1>{data.description}</Caption1> : null}
-                </>
-              ) : undefined
-            }
+            path={readable && data.file_path ? data.file_path : undefined}
             refresh={readable ? { onClick: refetch, isFetching } : undefined}
             actions={
               readable ? (
@@ -192,7 +198,22 @@ export function DesignNotePage() {
         {readable && (
           <MarkdownViewer
             content={content}
-            titleAbove={data.title}
+            leadRows={factRows([
+              ["description", data.description],
+              ["tags", tagsValue(frontMatterTags(parts.frontMatter))],
+              [
+                "kind",
+                [(data.kind ?? "note") === "note" ? "design note" : "spec"]
+                  .concat(data.archived ? ["archived"] : [])
+                  .join(", "),
+              ],
+              // Only where there is no File line to hold the address.
+              ["path", data.path && !data.file_path ? data.path : ""],
+              ["id", noteId],
+              ["for", data.space ? spaceName(data.space) : ""],
+            ])}
+            frontMatter={leftoverFrontMatter(parts.frontMatter, NOTE_DRAWN_KEYS)}
+            pageTitled
             links={links}
             style={{ marginTop: tokens.spacingVerticalS }}
           />

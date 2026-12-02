@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useParams } from "react-router";
-import { Badge, Button, Caption1, makeStyles, tokens } from "@fluentui/react-components";
+import { Button, makeStyles, tokens } from "@fluentui/react-components";
 import { CommentRegular, LightbulbRegular, OpenRegular } from "@fluentui/react-icons";
 import { useGetDesignDocQuery, useGetIssueDetailQuery } from "./api.ado";
 import type { DesignDocDetail, IssueDetail } from "./api.ado";
@@ -10,6 +10,13 @@ import { FOLDERS } from "../../shell/consts";
 import { DetailHeader } from "../../shared/DetailHeader";
 import { EmptyState } from "../../shared/EmptyState";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
+import {
+  factRows,
+  frontMatterTags,
+  leftoverFrontMatter,
+  tagsValue,
+} from "../../shared/frontMatter";
+import { frontMatterOf } from "../../shared/prepareMarkdown";
 import { PanelFrame } from "../../shared/PanelFrame";
 
 // The reading room for ONE design or spec (Studio S2, D-S11) -- the house's
@@ -18,6 +25,11 @@ import { PanelFrame } from "../../shared/PanelFrame";
 // MarkdownViewer. When the document names a thread (a `> GitHub:` line), the
 // thread is part of that one document, after the file -- read from the same
 // route the issue's own reading room reads, so one zoom, one "On this page".
+// The front matter keys the page draws itself: the title in the header, the rest
+// as the first rows of the table at the top of the body, with the folder, the
+// day it was closed, its outcome and the repository. The keys nobody names follow.
+const DOC_DRAWN_KEYS = ["title", "id", "description", "tags"] as const;
+
 const useStyles = makeStyles({
   page: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM, width: "100%" },
 });
@@ -45,9 +57,14 @@ export function DesignDocPage({ archive = false }: { archive?: boolean }) {
     { id: data?.thread_number ?? 0, repo: data?.repo.split("/")[1] },
     { skip: !threadHere },
   );
+  // The front matter feeds the table at the top of the body; the body is the prose.
+  const parts = useMemo(() => frontMatterOf(data?.body ?? ""), [data?.body]);
   const content = useMemo(
-    () => (readable ? designDocument(data, threadHere ? thread : undefined) : ""),
-    [readable, data, threadHere, thread],
+    () =>
+      readable
+        ? designDocument({ ...data, body: parts.body }, threadHere ? thread : undefined)
+        : "",
+    [readable, data, parts.body, threadHere, thread],
   );
 
   // The document's place in the repo: its relative links resolve against it,
@@ -90,41 +107,7 @@ export function DesignDocPage({ archive = false }: { archive?: boolean }) {
         headerLeft={
           <DetailHeader
             title={readable ? data.title : undefined}
-            meta={
-              readable ? (
-                <>
-                  <Badge
-                    appearance="tint"
-                    size="small"
-                    color={data.folder.startsWith("design") ? "brand" : "informative"}
-                  >
-                    {data.folder}
-                  </Badge>
-                  {data.closed ? (
-                    <Badge
-                      appearance="tint"
-                      size="small"
-                      color="subtle"
-                      title="The day it entered the archive"
-                    >
-                      Closed {data.closed}
-                    </Badge>
-                  ) : null}
-                  {data.outcome ? (
-                    <Badge
-                      appearance="outline"
-                      size="small"
-                      color={data.outcome === "dropped" ? "warning" : "success"}
-                    >
-                      {data.outcome}
-                    </Badge>
-                  ) : null}
-                  {data.id ? <Caption1 title={data.id}>{data.id.slice(0, 8)}</Caption1> : null}
-                  <Caption1>{data.repo}</Caption1>
-                  {data.description ? <Caption1>{data.description}</Caption1> : null}
-                </>
-              ) : undefined
-            }
+            path={readable && data.file_path ? data.file_path : undefined}
             url={readable ? data.url : undefined}
             actions={
               readable && data.thread ? (
@@ -161,7 +144,17 @@ export function DesignDocPage({ archive = false }: { archive?: boolean }) {
         {readable && (
           <MarkdownViewer
             content={content}
-            titleAbove={data.title}
+            leadRows={factRows([
+              ["description", data.description],
+              ["tags", tagsValue(frontMatterTags(parts.frontMatter))],
+              ["folder", data.folder],
+              ["closed", data.closed],
+              ["outcome", data.outcome],
+              ["id", data.id],
+              ["repository", data.repo],
+            ])}
+            frontMatter={leftoverFrontMatter(parts.frontMatter, DOC_DRAWN_KEYS)}
+            pageTitled
             links={links}
             style={{ marginTop: tokens.spacingVerticalS }}
           />

@@ -25,6 +25,10 @@
     (docs/hub/org.md). It rides Team Agile, so it is absent wherever Team
     Agile is off, and it writes nothing.
 
+    Staff is the org file's one writer: -Preset saves a tree from one of the
+    package's presets, with the default models filled in, as a draft;
+    -Seat staffs one seat of a saved tree; -Activate chooses the tree in use. It rides Team Agile like OrgChart, and writes only org.json.
+
     Commands is a PLAIN hashtable: Import-PowerShellDataFile, the only reader
     the loader uses, refuses a type cast such as [ordered].
 #>
@@ -37,8 +41,9 @@
         'Route'   = 'Set-P20Route'
         'StartWork' = 'Get-P20StartWork'
         'OrgChart' = 'Get-P20OrgChart'
+        'Staff'    = 'Set-P20Staff'
     }
-    Order = @('Standup', 'Triage', 'Route', 'StartWork', 'OrgChart')
+    Order = @('Standup', 'Triage', 'Route', 'StartWork', 'OrgChart', 'Staff')
 
     Help     = @{
         'Standup' = @{
@@ -124,15 +129,42 @@
             category    = 'rituals'
             description = 'The org''s tree: who sits in each seat'
             notes       = @(
-                'One line per seat -- the position, a middle dot, the model, then [space] and (machine) -- indented by level. A vacant seat says vacant; the owner''s line shows the person and no model; a position with no seats is a pool, one line with its default-model text. The positions are the hub''s org file (org.json at the hub root, beside hub.json; docs/hub/org.md), one tree of it in use.',
-                '-Tree <id> prints another tree of the file by id. -AsJson prints the tree as the agent serves it: the active tree''s id, and the tree with its machines and its positions in tree order, each with its level, prompt, reports-to, default model and seats, a seat''s state derived (staffed when a model or a person is named, vacant when neither is).',
-                'Reads one file and writes nothing. The file is checked first -- a duplicate id, a reportsTo that names no position, a loop, not exactly one root, a prompt that is not a file in the hub''s agentic folder -- and a file that fails is a stated refusal naming what is wrong. No hub configured, or no org file in it, is refused too. A key the tool does not read is ignored with a warning.'
+                'One line per seat -- the position (or the seat''s own roleTitle), a middle dot, the model as the file writes it, then [space] and (session), and a middle dot and merges on the seat that holds the merge -- indented by level. A vacant seat -- one with no model and no person -- says vacant; the owner''s line shows the person and no model; a position with no seats is a pool, one line with its default-model text. No machine is printed. The text ends with an empty line and the count, staffed: <n> of <seats> -- every seat of every position, the owner''s too, a pool counting none, and a seat staffed when it names a model or a person. An org has exactly one seat that merges: where the tree has none or more than one, the text ends with one more line, Warning: and a sentence naming the seats and the Staff call that fixes it. The positions are the hub''s org file (org.json at the hub root, beside hub.json; docs/hub/org.md), one tree of it in use.',
+                '-Tree <id> prints another tree of the file by id. -AsJson prints the tree as the agent serves it, less the fields only the agent adds: the active tree''s id, and the tree with its title, size, descriptions, room and preset and its positions in tree order, each with its level, prompt, reports-to, default model, recommend and seats, a seat''s state derived (staffed when a model or a person is named, vacant when neither is), and the tree''s merging -- the addresses of the seats that hold the merge, in tree order -- and mergingWarning, the warning''s sentence, or null where exactly one seat merges.',
+                'Reads one file and writes nothing; Staff is the file''s writer. The file is checked first -- a duplicate id, a reportsTo that names no position, a loop, not exactly one root, a prompt that is not a file in the hub''s agentic folder -- and a file that fails is a stated refusal naming what is wrong. No hub configured, or no org file in it, is refused too. A key the tool does not read is ignored with a warning.'
             )
             usage       = '{cliPrefix}OrgChart [-Tree <id>] [-AsJson] [-Help]'
             examples    = @(
                 '{cliPrefix}OrgChart',
                 '{cliPrefix}OrgChart -AsJson',
                 '{cliPrefix}OrgChart -Tree branch'
+            )
+        }
+        'Staff' = @{
+            category    = 'rituals'
+            description = 'Save an org, staff a seat, or choose the one in use'
+            notes       = @(
+                '-Preset S|M|L saves a tree in the hub''s org file (org.json at the hub root; docs/hub/org.md) from the preset of that size, creating the file when there is none. The tree carries preset: <the preset''s id>, and the default models, each stored as a model id from Config/models.json (a family resolves through its current block): the VP of engineering and the team leads Opus, the VP of product Fable with merges: true on its seat, the intern and the butler Haiku, and every builder pool''s line Sonnet (each default by the role a position names, not its id). The PM, the test runner and the merge stand-in start vacant.',
+                '-VpEngineering and -VpProduct put another model in those two seats (a family or a model id). -Owner names the owner, the root''s seat, a person and never a model ("You" otherwise). -Title names the tree in place of the preset''s title.',
+                'The tree''s id is -Tree, else the preset''s id, then <id>-2 and <id>-3. An id that is already a tree is refused, never overwritten, and so is a fourth tree. A saved tree is a draft: -Preset never changes the tree in use, and -Activate <tree-id> is the one way to choose it (not with -Preset). The first tree of a new file is the only one, so it is the one in use; adding a second to a file that names none in use names the one that was, never the draft.',
+                '-Seat <position>.<seat> -- or the position''s id alone, where the position has exactly one seat (refused, naming its seats, where it has more) -- edits one seat of a saved tree, active or not: the tree in use, or the one -Tree names. -Model (a family or a model id, stored as the id), -Person, -Session (the session''s name), -Space (a Space the toolkit knows, a team lead''s) and -Merges are the seat''s own; -RoleName (the role file) and -RoleTitle are the position''s, so they change every seat of it. The owner''s seat, the root''s, takes -Person and -Portrait only: -Model on it is refused. An empty value takes that key away. It prints one line, <position>.<seat>: <before> -> <after> -- each id quoted, ''x.y''.''z'', where either holds a dot -- and a call that changes nothing writes nothing.',
+                'An org has exactly one seat that merges (docs/hub/org.md, "The merge: one seat"). -Merges gives the seat the merge by MOVING it: the flag is set on this seat and taken off every other seat of the same tree that holds it, and the change line ends (the merge moved from <seat>), naming each -- so one call brings a tree from none or two merging seats to exactly one, where a refusal would take two calls and pass through none. -Merges:$false takes the flag off this seat alone. A stand-in covers the merge the same way: Staff -Seat <stand-in> -Merges for the cover, then Staff -Seat <holder> -Merges to give it back. Any write that leaves the tree with no merging seat or more than one prints OrgChart''s warning on the line after its change line, -WhatIf''s included.',
+                '-Vacate empties the seat: it takes the seat''s model and its session away, and nothing else -- a person, the seat''s Space, its own role title, its merge and every other key stay, so a seat with a person still reads staffed. It goes alone: with -Model, -Person or -Session it is refused as a contradiction, and beside -Space, -RoleName, -RoleTitle, -Merges or -Portrait as a second change (a portrait is kept, as a person is). The owner''s seat is never vacated. A seat with no model and no session writes nothing. -IfMatch and -WhatIf work with it as with any -Seat edit.',
+                '-Portrait <id> chooses a seat''s picture on the Org page, on a seat consts.json org.portraitSeats names -- today the owner''s alone -- and an id is refused on any other, naming the seats that take one: one of consts.json org.portraits -- the cast''s people (minimalist, pm, dev-hero, designer, ultrawide, ops-dev, new-hire, vibemancer, qa) and the candidate characters of consts.json org.portraitCandidates while it lists any. An id that is not one of those portraits is refused, naming them. Executives'' portraits are unique (consts.json org.executivePortraits): an id another executive seat of the tree reserves -- its own portrait, else its executive face, whether the seat is staffed or vacant -- is refused, naming that seat; the id the seat already stores is a re-choice and writes nothing. Any write after which a portrait would be reserved by two or more seats, and by more than before -- a -RoleName that gives a position a VP''s role file included -- is refused the same way, naming the seats. -Portrait '''' takes the key away on any seat, so a hand-written portrait the reader ignores can be removed: the seat''s own default picture. The seat''s name and its position''s title do not change with it. OrgChart prints it after the seat''s line.',
+                '-IfMatch <sha256> is the SHA-256 of the org file''s bytes as you read them (the Org page sends the etag GET /api/ritual/org served): a file that has changed since is refused, and nothing is written. Without it, -Seat edits the file as it is now.',
+                'Every write keeps every other tree, key and note in its order, is checked with OrgChart''s own checks before it lands, and goes out as two-space JSON, UTF-8 with no BOM -- a created file LF, an edited one with its own line ending. -WhatIf prints the file it would write and writes nothing. A refusal writes nothing. Hand edits to the file keep working.'
+            )
+            usage       = '{cliPrefix}Staff [-Preset <S|M|L>] [-Tree <id>] [-Title <text>] [-Owner <name>] [-VpEngineering <model>] [-VpProduct <model>] [-Seat <position[.seat]>] [-Model <model>] [-Person <name>] [-Session <name>] [-Space <slug>] [-RoleName <file>] [-RoleTitle <text>] [-Portrait <id>] [-Merges] [-Vacate] [-IfMatch <sha256>] [-Activate] [-WhatIf] [-Help]'
+            examples    = @(
+                '{cliPrefix}Staff -Preset S -Owner Sam',
+                '{cliPrefix}Staff -Preset M -Tree branch -VpProduct opus -WhatIf',
+                '{cliPrefix}Staff -Seat vp-engineering.vp-engineering -Model opus -Session desk-one',
+                '{cliPrefix}Staff -Seat merge-stand-in -Merges',
+                '{cliPrefix}Staff -Seat owner.owner -Person Sam',
+                '{cliPrefix}Staff -Seat owner -Portrait new-hire',
+                '{cliPrefix}Staff -Seat vp-product -Model fable',
+                '{cliPrefix}Staff -Seat vp-engineering -Vacate',
+                '{cliPrefix}Staff -Activate branch'
             )
         }
     }

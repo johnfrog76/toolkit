@@ -1,0 +1,116 @@
+{
+  "_comment": "One rule for a link in the hub, two readers: a link inside the hub is followed, and a link that leads out of the hub is not (docs/hub/README.md, \"The hub's folders are read in place, by one rule in both halves\"). Tests/Test-HubLinks.ps1 runs the CLI's Scripts/Resolve-HubLink.ps1 over it and Tests/test_hub_links.py runs the agent's is_hub_file and hub_files (agent/core/config.py). Each row is built in a scratch folder {base}: first the layout's files and folders, then the row's links, each [link, target] -- the target is written into the link as it stands, so a relative target is relative to the link's folder and {base} is the scratch folder's real path. root is the hub as configured (hub, or hub-link: the hub reached through a link). path is the entry asked about, relative to {base}. A file row is followed when the entry is a file the hub rule takes (is_hub_file; Get-P20HubLinkState answers ok). A folder row is followed when the folder's own card.prompt.md is in its listing (hub_files; Get-P20HubFiles). A write row is followed when a write to the entry stays in the hub: the CLI's Write-CardText writes it (Get-P20HubWriteState answers ok), and refuses otherwise, creating nothing; the agent takes an entry that is there only through is_hub_file, and a new file only in a folder whose real path is inside the hub. broken names the targets a row's broken links point at: each is made before its link and removed after, so every host can make the link, and none may exist after a write is refused. files names extra files a row makes after the layout. A within row is followed when the path, as given, lies inside the root by the comparison both halves use (path_within; Test-P20PathWithin): nothing is resolved but . and .., and a path is split on the platform separators only. A row with posixOnly is skipped on Windows. A row with caseBlindDisk is only asked where the disk ignores letter case, and one with caseSensitiveDisk only where it respects case: the disk ignores case when {base}/HUB is the layout hub folder. followed may be an object, one answer per platform: windows where the host is Windows, default everywhere else. The verbs block is the same rule seen through a verb: the cards Status and Dashboard list and the board serves for a Space whose current/ is a link; the chart OrgChart prints and the Org route serves for a linked org.json; the hub's designs (design) MoveDesign -Hub finds, StampDesign -Hub and Env read and the Design tab's reader (list_hub_designs) serves, for a note or the design/ folder that is a link -- link is [path, target] as a row's links are, shown is whether the note titled Linked idea is read; Burn's readings (burn) Burn reads and the Burn route's readings key lists, for a readings file that is a link -- shown is whether its reading counts. the 1:1 sessions (meetings) MeetingAgenda reads and the 1:1 page lists (GET /api/manager), the growth items (growth) NewGrowth -Close finds and the Growth page lists (the growth route), the work reviews (reviews) WorkReview finds and the Reviews page reads (_scan_reviews), and the resume (resume) UpdateResume commits and the Resume page serves (GET /api/resume) -- in each, link is [path, target], entry is the file the verb is asked for (a path below a folder row's target), a folder row (folder: true) links a folder and puts the entry in its target, {slug} is the Space's slug, and found is whether the entry is read; a review's folder that is a link is never entered, wherever it leads, as the agent's recursive listing never enters one; moves are the terminal's alone, as moveDesign's are: MeetingAgenda -Close, NewGrowth -Close and WorkReview -Archive into an archive folder linked inside the hub, linked out of it, or a broken link (broken: true). moveDesign is the terminal's alone, since the agent moves nothing (it runs MoveDesign through the bridge): under -Hub a move into design/archive/ linked out of the hub, or through a broken link (broken: the target is made for the link and removed after), is refused before anything moves, and one linked inside goes ahead; without -Hub a Space's checkout outside the hub is not the hub's, and a move in it goes ahead. If the two halves ever disagree about a row, one of them is wrong.",
+  "layout": {
+    "files": [
+      "hub/space/current/card.prompt.md",
+      "hub/space/archive/old.prompt.md",
+      "hub/elsewhere/card.prompt.md",
+      "hub/note.md",
+      "out/card.prompt.md",
+      "out/note.md",
+      "out/folder/card.prompt.md"
+    ],
+    "folders": ["hub/empty"]
+  },
+  "rows": [
+    { "case": "a plain file in the hub", "links": [], "root": "hub", "path": "hub/space/current/card.prompt.md", "kind": "file", "followed": true },
+    { "case": "a relative link to a file inside the hub", "links": [["hub/space/current/up.md", "../../note.md"]], "root": "hub", "path": "hub/space/current/up.md", "kind": "file", "followed": true },
+    { "case": "an absolute link to a file inside the hub", "links": [["hub/space/current/abs.md", "{base}/hub/note.md"]], "root": "hub", "path": "hub/space/current/abs.md", "kind": "file", "followed": true },
+    { "case": "an absolute link to a file outside the hub", "links": [["hub/space/current/out.md", "{base}/out/note.md"]], "root": "hub", "path": "hub/space/current/out.md", "kind": "file", "followed": false },
+    { "case": "a relative link that climbs out of the hub", "links": [["hub/space/current/climb.md", "../../../out/note.md"]], "root": "hub", "path": "hub/space/current/climb.md", "kind": "file", "followed": false },
+    { "case": "a link chain that stays inside the hub", "links": [["hub/space/current/one.md", "two.md"], ["hub/space/current/two.md", "../../note.md"]], "root": "hub", "path": "hub/space/current/one.md", "kind": "file", "followed": true },
+    { "case": "a link chain that leads out of the hub", "links": [["hub/space/current/one.md", "two.md"], ["hub/space/current/two.md", "{base}/out/note.md"]], "root": "hub", "path": "hub/space/current/one.md", "kind": "file", "followed": false },
+    { "case": "a link chain that goes out and comes back", "links": [["hub/space/current/away.md", "{base}/out/back.md"], ["out/back.md", "{base}/hub/note.md"]], "root": "hub", "path": "hub/space/current/away.md", "kind": "file", "followed": true },
+    { "case": "a broken link", "links": [["hub/space/current/gone.md", "nothing-here.md"]], "root": "hub", "path": "hub/space/current/gone.md", "kind": "file", "followed": false, "broken": ["hub/space/current/nothing-here.md"] },
+    { "case": "a link to a folder, asked as a file", "links": [["hub/space/current/dir.md", "../../elsewhere"]], "root": "hub", "path": "hub/space/current/dir.md", "kind": "file", "followed": false },
+    { "case": "a link to the hub root, asked as a file", "links": [["hub/space/current/root.md", "{base}/hub"]], "root": "hub", "path": "hub/space/current/root.md", "kind": "file", "followed": false },
+    { "case": "a plain folder in the hub", "links": [], "root": "hub", "path": "hub/space/current", "kind": "folder", "followed": true },
+    { "case": "a folder linked to a folder inside the hub", "links": [["hub/space/linked-in", "../elsewhere"]], "root": "hub", "path": "hub/space/linked-in", "kind": "folder", "followed": true },
+    { "case": "a folder linked out of the hub", "links": [["hub/space/linked-out", "{base}/out/folder"]], "root": "hub", "path": "hub/space/linked-out", "kind": "folder", "followed": false },
+    { "case": "a file in a folder linked out of the hub", "links": [["hub/space/linked-out", "{base}/out/folder"]], "root": "hub", "path": "hub/space/linked-out/card.prompt.md", "kind": "file", "followed": false },
+    { "case": "a folder above the folder linked out of the hub", "links": [["hub/away", "{base}/out"]], "root": "hub", "path": "hub/away/folder", "kind": "folder", "followed": false },
+    { "case": "the hub reached through a link: a file", "links": [["hub-link", "hub"]], "root": "hub-link", "path": "hub-link/space/current/card.prompt.md", "kind": "file", "followed": true },
+    { "case": "the hub reached through a link: a folder", "links": [["hub-link", "hub"]], "root": "hub-link", "path": "hub-link/space/current", "kind": "folder", "followed": true },
+    { "case": "the hub reached through a link: an absolute link to a file inside", "links": [["hub-link", "hub"], ["hub/space/current/abs.md", "{base}/hub/note.md"]], "root": "hub-link", "path": "hub-link/space/current/abs.md", "kind": "file", "followed": true },
+    { "case": "org.json at the hub root linked to a file inside the hub", "links": [["hub/org.json", "note.md"]], "root": "hub", "path": "hub/org.json", "kind": "file", "followed": true },
+    { "case": "org.json at the hub root linked out of the hub", "links": [["hub/org.json", "{base}/out/note.md"]], "root": "hub", "path": "hub/org.json", "kind": "file", "followed": false },
+    { "case": "an absolute link naming the hub in another letter case", "links": [["hub/space/current/casey.md", "{base}/HUB/note.md"]], "root": "hub", "path": "hub/space/current/casey.md", "kind": "file", "followed": true, "caseBlindDisk": true, "_note": "On a disk that ignores letter case, HUB is the hub: both halves compare a path as written and, when that says no, again in the case the disk reports, so the link is followed on every such disk (Windows compared ignoring case already). Skipped by name where the disk respects case, where HUB is not the hub." },
+    { "case": "a hub root typed in another letter case: a plain file read through it", "links": [], "root": "HUB", "path": "HUB/space/current/card.prompt.md", "kind": "file", "followed": true, "caseBlindDisk": true },
+    { "case": "a hub root typed in another letter case: a plain folder read through it", "links": [], "root": "HUB", "path": "HUB/space/current", "kind": "folder", "followed": true, "caseBlindDisk": true },
+    { "case": "a hub root typed in another letter case: a relative link to a file inside", "links": [["hub/space/current/up.md", "../../note.md"]], "root": "HUB", "path": "HUB/space/current/up.md", "kind": "file", "followed": true, "caseBlindDisk": true },
+    { "case": "a hub root typed in another letter case: an absolute link to a file inside, in the real case", "links": [["hub/space/current/abs.md", "{base}/hub/note.md"]], "root": "HUB", "path": "HUB/space/current/abs.md", "kind": "file", "followed": true, "caseBlindDisk": true },
+    { "case": "a hub root typed in another letter case: a folder linked to a folder inside, in the real case", "links": [["hub/space/linked-in", "{base}/hub/elsewhere"]], "root": "HUB", "path": "HUB/space/linked-in", "kind": "folder", "followed": true, "caseBlindDisk": true },
+    { "case": "a hub root typed in another letter case: an absolute link that leads out of the hub", "links": [["hub/space/current/out.md", "{base}/out/note.md"]], "root": "HUB", "path": "HUB/space/current/out.md", "kind": "file", "followed": false, "caseBlindDisk": true },
+    { "case": "a hub root typed in another letter case: a relative link that climbs out of the hub", "links": [["hub/space/current/climb.md", "../../../OUT/note.md"]], "root": "HUB", "path": "HUB/space/current/climb.md", "kind": "file", "followed": false, "caseBlindDisk": true },
+    { "case": "a hub root typed in another letter case: a link to a file inside, asked for a write", "links": [["hub/space/current/abs.md", "{base}/hub/note.md"]], "root": "HUB", "path": "HUB/space/current/abs.md", "kind": "write", "followed": true, "caseBlindDisk": true },
+    { "case": "two folders that differ only by letter case: the one typed stays the hub, a plain file", "files": ["Hub/note.md"], "links": [], "root": "Hub", "path": "Hub/note.md", "kind": "file", "followed": true, "caseSensitiveDisk": true },
+    { "case": "two folders that differ only by letter case: a link to the other one leads out of the hub", "files": ["Hub/note.md"], "links": [["Hub/other.md", "{base}/hub/note.md"]], "root": "Hub", "path": "Hub/other.md", "kind": "file", "followed": false, "caseSensitiveDisk": true, "_note": "A disk that respects case keeps hub and Hub side by side; each segment's listing holds the typed name exactly, so neither half spells it as the other. Skipped by name where the disk ignores case, where the two cannot both be made." },
+    { "case": "a path whose .. stays in the hub, asked whether it is inside", "links": [], "root": "hub", "path": "hub/space/../note.md", "kind": "within", "followed": true },
+    { "case": "a path whose .. leads out of the hub, asked whether it is inside", "links": [], "root": "hub", "path": "hub/../out/note.md", "kind": "within", "followed": false },
+    { "case": "a path in another letter case whose .. leads out of the hub, asked whether it is inside", "links": [], "root": "hub", "path": "HUB/../out/note.md", "kind": "within", "followed": false },
+    { "case": "a sibling folder whose name holds a backslash, asked whether it is inside the hub", "files": ["hub\\x/card.prompt.md"], "links": [], "root": "hub", "path": "hub\\x/card.prompt.md", "kind": "within", "followed": false, "posixOnly": true, "_note": "On macOS and Linux a backslash is a character in a name, so hub\\x is a folder beside the hub, not one in it. Skipped by name on Windows, where a name cannot hold one." },
+    { "case": "a new file in the hub, asked for a write", "links": [], "root": "hub", "path": "hub/space/current/new.prompt.md", "kind": "write", "followed": true },
+    { "case": "a link to a file inside the hub, asked for a write", "links": [["hub/space/current/up.md", "../../note.md"]], "root": "hub", "path": "hub/space/current/up.md", "kind": "write", "followed": true },
+    { "case": "a link to a file out of the hub, asked for a write", "links": [["hub/space/current/out.md", "{base}/out/note.md"]], "root": "hub", "path": "hub/space/current/out.md", "kind": "write", "followed": false },
+    { "case": "a broken link out of the hub, asked for a write", "links": [["hub/space/current/dangling.md", "{base}/out/new.md"]], "root": "hub", "path": "hub/space/current/dangling.md", "kind": "write", "followed": false, "broken": ["out/new.md"] },
+    { "case": "a new file in a folder linked out of the hub, asked for a write", "links": [["hub/space/linked-out", "{base}/out/folder"]], "root": "hub", "path": "hub/space/linked-out/new.prompt.md", "kind": "write", "followed": false }
+  ],
+  "verbs": {
+    "status": [
+      { "case": "a Space's current/ linked to a folder inside the hub", "current": "../elsewhere", "cards": ["card.prompt.md"] },
+      { "case": "a Space's current/ linked out of the hub", "current": "{base}/out/folder", "cards": [] }
+    ],
+    "orgChart": [
+      { "case": "org.json linked to a file inside the hub", "orgJson": "data/org.json", "found": true },
+      { "case": "org.json linked out of the hub", "orgJson": "{base}/out/org.json", "found": false }
+    ],
+    "design": [
+      { "case": "a design note linked to a note inside the hub", "link": ["hub/design/linked.md", "../elsewhere/idea.md"], "shown": true },
+      { "case": "a design note linked out of the hub", "link": ["hub/design/linked.md", "{base}/out/idea.md"], "shown": false },
+      { "case": "the hub's design/ linked to a folder inside the hub", "link": ["hub/design", "elsewhere/design"], "shown": true },
+      { "case": "the hub's design/ linked out of the hub", "link": ["hub/design", "{base}/out/design"], "shown": false }
+    ],
+    "burn": [
+      { "case": "a readings file linked to a file inside the hub", "target": "../../elsewhere/readings.json", "shown": true },
+      { "case": "a readings file linked out of the hub", "target": "{base}/out/readings.json", "shown": false }
+    ],
+    "moveDesign": [
+      { "case": "-Hub: design/archive/ linked to a folder inside the hub", "hub": true, "archive": "../elsewhere/archive", "moved": true },
+      { "case": "-Hub: design/archive/ linked out of the hub", "hub": true, "archive": "{base}/out/archive", "moved": false },
+      { "case": "-Hub: design/archive/ a broken link", "hub": true, "archive": "{base}/out/gone", "broken": true, "moved": false },
+      { "case": "-Space: a move in the Space's checkout outside the hub", "hub": false, "moved": true }
+    ],
+    "meetings": [
+      {"case": "a 1:1 session linked to a file inside the hub", "link": ["hub/manager/current/2026-07-06.md", "../../elsewhere/session.md"], "entry": "2026-07-06.md", "found": true},
+      {"case": "a 1:1 session linked out of the hub", "link": ["hub/manager/current/2026-07-06.md", "{base}/out/session.md"], "entry": "2026-07-06.md", "found": false},
+      {"case": "the 1:1 current/ linked out of the hub", "link": ["hub/manager/current", "{base}/out/manager-current"], "folder": true, "entry": "2026-07-06.md", "found": false}
+    ],
+    "growth": [
+      {"case": "a growth item linked to a file inside the hub", "link": ["hub/growth/current/training-2026-07-06-linked-item.prompt.md", "../../elsewhere/growth-item.prompt.md"], "entry": "training-2026-07-06-linked-item.prompt.md", "found": true},
+      {"case": "a growth item linked out of the hub", "link": ["hub/growth/current/training-2026-07-06-linked-item.prompt.md", "{base}/out/growth-item.prompt.md"], "entry": "training-2026-07-06-linked-item.prompt.md", "found": false},
+      {"case": "the growth current/ linked out of the hub", "link": ["hub/growth/current", "{base}/out/growth-current"], "folder": true, "entry": "training-2026-07-06-linked-item.prompt.md", "found": false}
+    ],
+    "reviews": [
+      {"case": "a review.md linked to a file inside the hub", "link": ["hub/reviews/{slug}/2026/2026-01-01_2026-03-31/review.md", "../../../../elsewhere/review.md"], "entry": "review.md", "found": true},
+      {"case": "a review.md linked out of the hub", "link": ["hub/reviews/{slug}/2026/2026-01-01_2026-03-31/review.md", "{base}/out/review.md"], "entry": "review.md", "found": false},
+      {"case": "a review's folder linked to a folder inside the hub", "link": ["hub/reviews/{slug}/2026/2026-01-01_2026-03-31", "../../../elsewhere/review-folder"], "folder": true, "entry": "review.md", "found": false},
+      {"case": "a review's folder linked out of the hub", "link": ["hub/reviews/{slug}/2026/2026-01-01_2026-03-31", "{base}/out/review-folder"], "folder": true, "entry": "review.md", "found": false},
+      {"case": "a review's slug-set folder linked to a folder inside the hub", "link": ["hub/reviews/{slug}", "../elsewhere/reviews-slug"], "folder": true, "entry": "2026/2026-01-01_2026-03-31/review.md", "found": false}
+    ],
+    "resume": [
+      {"case": "resume.md linked to a file inside the hub", "link": ["hub/resume/resume.md", "../elsewhere/resume.md"], "entry": "resume.md", "found": true},
+      {"case": "resume.md linked out of the hub", "link": ["hub/resume/resume.md", "{base}/out/resume.md"], "entry": "resume.md", "found": false}
+    ],
+    "moves": [
+      {"case": "MeetingAgenda -Close into a manager/archive/ linked inside the hub", "verb": "meetingAgenda", "archive": ["hub/manager/archive", "../elsewhere/manager-archive"], "moved": true},
+      {"case": "MeetingAgenda -Close into a manager/archive/ linked out of the hub", "verb": "meetingAgenda", "archive": ["hub/manager/archive", "{base}/out/manager-archive"], "moved": false},
+      {"case": "MeetingAgenda -Close through a broken manager/archive/ link", "verb": "meetingAgenda", "archive": ["hub/manager/archive", "{base}/out/gone"], "broken": true, "moved": false},
+      {"case": "NewGrowth -Close into a growth/archive/ linked inside the hub", "verb": "newGrowth", "archive": ["hub/growth/archive", "../elsewhere/growth-archive"], "moved": true},
+      {"case": "NewGrowth -Close into a growth/archive/ linked out of the hub", "verb": "newGrowth", "archive": ["hub/growth/archive", "{base}/out/growth-archive"], "moved": false},
+      {"case": "NewGrowth -Close through a broken growth/archive/ link", "verb": "newGrowth", "archive": ["hub/growth/archive", "{base}/out/gone"], "broken": true, "moved": false},
+      {"case": "WorkReview -Archive into a reviews/archive/ linked inside the hub", "verb": "workReview", "archive": ["hub/reviews/archive", "../elsewhere/reviews-archive"], "moved": true},
+      {"case": "WorkReview -Archive into a reviews/archive/ linked out of the hub", "verb": "workReview", "archive": ["hub/reviews/archive", "{base}/out/reviews-archive"], "moved": false},
+      {"case": "WorkReview -Archive through a broken reviews/archive/ link", "verb": "workReview", "archive": ["hub/reviews/archive", "{base}/out/gone"], "broken": true, "moved": false}
+    ]
+  }
+}

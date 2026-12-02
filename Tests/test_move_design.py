@@ -31,12 +31,21 @@ CONSTS = json.loads((PKG_ROOT / "consts.json").read_text(encoding="utf-8"))
 CLOSED = CONSTS["stamps"]["closed"]
 OUTCOME = CONSTS["stamps"]["outcome"]
 DOCS = CONSTS["design"]["docsLine"]
+# The spec template's lead section, left as written when the note has no description.
+LEAD_PLACEHOLDER = (
+    (PKG_ROOT / "templates" / "Spec.template.md")
+    .read_text(encoding="utf-8")
+    .replace("\r\n", "\n")
+    .split("## What is it\n\n", 1)[1]
+    .split("\n", 1)[0]
+)
 
 ID_A = "aaaaaaaa-0000-4000-8000-000000000001"
 ID_B = "bbbbbbbb-0000-4000-8000-000000000002"
 ID_C = "cccccccc-0000-4000-8000-000000000003"
 ID_D = "dddddddd-0000-4000-8000-000000000004"
 ID_E = "eeeeeeee-0000-4000-8000-000000000005"
+ID_F = "ffffffff-0000-4000-8000-000000000006"
 TODAY_RX = r"\d{4}-\d{2}-\d{2}"
 
 
@@ -217,10 +226,15 @@ class TheMoveDesignVerb(unittest.TestCase):
         self.assertTrue(
             text.startswith(
                 f'---\nid: {ID_A}\ndescription: "What the board could show next"\n---\n\n'
-                "# Board ideas (spec)\n\n> GitHub: https://github.com/o/r/issues/90\n\nVersion 0.1"
+                "# Board ideas (spec)\n\n## What is it\n\nWhat the board could show next\n\n"
+                "> GitHub: https://github.com/o/r/issues/90\n\nVersion 0.1"
             ),
-            text[:260],
+            text[:320],
         )
+        # The lead section opens the spec, before the thread and the version lines, and
+        # the numbered sections keep their numbers.
+        headings = re.findall(r"(?m)^#{1,6} .*$", text)
+        self.assertEqual(headings[:3], ["# Board ideas (spec)", "## What is it", "## 1. Problem"], headings)
         note = self.read(self.repo / "design/board-ideas.md")
         self.assertRegex(
             note,
@@ -239,8 +253,11 @@ class TheMoveDesignVerb(unittest.TestCase):
         self.move("a-second-room -To Spec")
         text = self.read(self.repo / "spec/a-second-room.spec.md")
         self.assertTrue(
-            text.startswith(f'---\nid: {ID_B}\ndescription: ""\n---\n\n# A second room (spec)\n\nVersion 0.1'),
-            text[:200],
+            text.startswith(
+                f'---\nid: {ID_B}\ndescription: ""\n---\n\n# A second room (spec)\n\n## What is it\n\n'
+                f"{LEAD_PLACEHOLDER}\n\nVersion 0.1"
+            ),
+            text[:320],
         )
         self.assertNotIn("> GitHub:", text)
         # The CRLF note keeps its endings, journey and all; no Created line, so the
@@ -338,6 +355,132 @@ class TheMoveDesignVerb(unittest.TestCase):
         self.assertIn("X=0", out)
         self.assertTrue((self.repo / "spec/archive/lonely.spec.md").exists())
         self.assertIn(f"{DOCS} docs/board.md", self.read(self.repo / "spec/archive/lonely.spec.md"))
+
+    # -- The Docs line: under the title the title rule finds (and under the lead section when
+    # it opens the body), never above the frontmatter --
+
+    TITLED_NOTE = f"---\nid: {ID_F}\n---\n\n# Titled\n"
+
+    def complete_spec(self, spec_text: str) -> bytes:
+        """A stamped note and its spec (the spec's text as given), completed: the archived spec's bytes."""
+        self.write(self.repo / "design/titled.md", self.TITLED_NOTE)
+        self.write(self.repo / "spec/titled.spec.md", spec_text)
+        self.commit(self.repo)
+        out = self.move("ffffffff -To Complete -Doc docs/board.md")
+        self.assertIn("X=0", out)
+        self.assertNotIn("Error:", out)
+        return (self.repo / "spec/archive/titled.spec.md").read_bytes()
+
+    def read_id(self, path: Path) -> str:
+        """The id the CLI's reader takes from the file, '' for none."""
+        scripts = str(self.pkg / "Scripts").replace("'", "''")
+        file = str(path).replace("'", "''")
+        out = self.run_verbs(
+            f". (Join-Path '{scripts}' 'Read-DesignTree.ps1'); "
+            f"'ID=' + (Get-P20FileId -Text ([System.IO.File]::ReadAllText('{file}')))"
+        )
+        m = re.search(r"ID=(\S*)", out)
+        return m.group(1) if m else ""
+
+    def test_a_spec_titled_by_a_second_level_heading_keeps_its_frontmatter_and_its_id(self):
+        raw = self.complete_spec(f"---\nid: {ID_F}\n---\n\n## Title\nThe titled spec\n\n## Contract\n\nWords.\n")
+        text = raw.decode("utf-8")
+        self.assertTrue(text.startswith(f"---\nid: {ID_F}\n---\n"), text)
+        self.assertEqual(text.count(DOCS), 1, text)
+        self.assertTrue(
+            text.startswith(
+                f"---\nid: {ID_F}\n---\n\n## Title\nThe titled spec\n\n{DOCS} docs/board.md\n\n## Contract\n"
+            ),
+            text,
+        )
+        self.assertEqual(self.read_id(self.repo / "spec/archive/titled.spec.md"), ID_F)
+
+    def test_a_crlf_spec_titled_by_a_second_level_heading_stays_crlf(self):
+        raw = self.complete_spec(f"---\r\nid: {ID_F}\r\n---\r\n\r\n## Title\r\nThe titled spec\r\n\r\nWords.\r\n")
+        self.assertNotIn(b"\n", raw.replace(b"\r\n", b""), "a bare LF line in a CRLF spec")
+        self.assertTrue(
+            raw.startswith(
+                f"---\r\nid: {ID_F}\r\n---\r\n\r\n## Title\r\nThe titled spec\r\n\r\n{DOCS} docs/board.md\r\n\r\n"
+                "Words.\r\n".encode()
+            ),
+            raw,
+        )
+        self.assertEqual(self.read_id(self.repo / "spec/archive/titled.spec.md"), ID_F)
+
+    def test_a_spec_with_frontmatter_and_no_title_gets_the_line_as_its_first_body_line(self):
+        raw = self.complete_spec(f"---\nid: {ID_F}\n---\n\n## Contract\n\nWords.\n")
+        text = raw.decode("utf-8")
+        self.assertTrue(text.startswith(f"---\nid: {ID_F}\n---\n\n{DOCS} docs/board.md\n\n## Contract\n"), text)
+        self.assertEqual(self.read_id(self.repo / "spec/archive/titled.spec.md"), ID_F)
+
+    def test_the_docs_line_placement_table(self):
+        """The placement rule row by row, text in and text out, over the writer's own text half."""
+        rows = [
+            # A '# ' title: under it, as before.
+            ("---\nid: x\n---\n\n# T\n\nWords.\n", "---\nid: x\n---\n\n# T\n\nD\n\nWords.\n"),
+            ("---\nid: x\n---\n\n# T\nWords.\n", "---\nid: x\n---\n\n# T\n\nD\n\nWords.\n"),
+            # A '## Title' section: under the title line, so the title still reads.
+            ("---\nid: x\n---\n\n## Title\nT\n\n## C\n", "---\nid: x\n---\n\n## Title\nT\n\nD\n\n## C\n"),
+            ("## Title\n\nT\n## C\n", "## Title\n\nT\n\nD\n\n## C\n"),
+            # Frontmatter and no title the rule reads: the body's first line.
+            ("---\nid: x\n---\n\n## C\n", "---\nid: x\n---\n\nD\n\n## C\n"),
+            ("---\nid: x\n---\n## C\n\n# Deep\n", "---\nid: x\n---\n\nD\n\n## C\n\n# Deep\n"),
+            ("---\nid: x\n---\n\n## Title\n\n## C\n", "---\nid: x\n---\n\nD\n\n## Title\n\n## C\n"),
+            ("---\nid: x\n---\n", "---\nid: x\n---\n\nD\n"),
+            # No frontmatter, no heading: the top, as before.
+            ("Just words.\n", "\nD\n\nJust words.\n"),
+            # The lead section opens the body: under its first paragraph, so it stays first.
+            (
+                "---\nid: x\n---\n\n# T\n\n## What is it\n\nL.\n\n> GitHub: u\n\nV\n",
+                "---\nid: x\n---\n\n# T\n\n## What is it\n\nL.\n\nD\n\n> GitHub: u\n\nV\n",
+            ),
+            ("# T\n\n## What is it\n\nL one\nL two\n## C\n", "# T\n\n## What is it\n\nL one\nL two\n\nD\n\n## C\n"),
+            ("# T\n\n## What is it\n\n## C\n", "# T\n\n## What is it\n\nD\n\n## C\n"),
+            # A lead that is not the first thing after the title is passed over: under the title.
+            ("# T\n\nWords.\n\n## What is it\n\nL.\n", "# T\n\nD\n\nWords.\n\n## What is it\n\nL.\n"),
+            # The line is there already: nothing changes.
+            ("---\nid: x\n---\n\n> Docs: a.md\n", "---\nid: x\n---\n\n> Docs: a.md\n"),
+        ]
+        payload = json.dumps([r[0] for r in rows]).replace("'", "''")
+        scripts = str(self.pkg / "Scripts").replace("'", "''")
+        out = self.run_verbs(
+            f". (Join-Path '{scripts}' 'Read-DesignTree.ps1'); "
+            f"$rows = '{payload}' | ConvertFrom-Json; "
+            "$res = @(foreach ($r in $rows) { Add-P20DocsLineText -Text $r -DocsLine 'D' }); "
+            "'JSON=' + (ConvertTo-Json -InputObject $res -Compress)"
+        )
+        got = json.loads(out[out.index("JSON=") + 5 :].strip().splitlines()[0])
+        for (given, want), have in zip(rows, got, strict=True):
+            self.assertEqual(have, want, given)
+
+    def test_the_lead_section_fill_table(self):
+        """The lead section's first paragraph becomes the description, row by row, over the writers' text half."""
+        rows = [
+            # The placeholder paragraph is replaced; the rest of the file is not touched.
+            (("# T\n\n## What is it\n\nPlaceholder.\n\n## P\n", "Desc."), "# T\n\n## What is it\n\nDesc.\n\n## P\n"),
+            (("# T\n\n## What is it\n\nOne\nTwo\n\nKept.\n", "Desc."), "# T\n\n## What is it\n\nDesc.\n\nKept.\n"),
+            # An empty section, or one at the end of the file, gets the paragraph.
+            (("# T\n\n## What is it\n## P\n", "Desc."), "# T\n\n## What is it\n\nDesc.\n\n## P\n"),
+            (("# T\n\n## What is it", "Desc."), "# T\n\n## What is it\n\nDesc."),
+            # A description over several lines is one paragraph.
+            (("# T\n\n## What is it\n\nP.\n", "One.\nTwo."), "# T\n\n## What is it\n\nOne. Two.\n"),
+            # No description, or no lead heading: unchanged.
+            (("# T\n\n## What is it\n\nPlaceholder.\n", ""), "# T\n\n## What is it\n\nPlaceholder.\n"),
+            (("# T\n\n## Problem\n\nP.\n", "Desc."), "# T\n\n## Problem\n\nP.\n"),
+            # The heading is matched as written, case and all.
+            (("# T\n\n## What Is It\n\nP.\n", "Desc."), "# T\n\n## What Is It\n\nP.\n"),
+        ]
+        payload = json.dumps([{"t": r[0][0], "d": r[0][1]} for r in rows]).replace("'", "''")
+        scripts = str(self.pkg / "Scripts").replace("'", "''")
+        out = self.run_verbs(
+            f". (Join-Path '{scripts}' 'Read-DesignTree.ps1'); "
+            f"$rows = '{payload}' | ConvertFrom-Json; "
+            "$res = @(foreach ($r in $rows) { Set-P20DesignLeadText -Text $r.t -Description $r.d }); "
+            "'JSON=' + (ConvertTo-Json -InputObject $res -Compress)"
+        )
+        got = json.loads(out[out.index("JSON=") + 5 :].strip().splitlines()[0])
+        for (given, want), have in zip(rows, got, strict=True):
+            self.assertEqual(have, want, given)
 
     def test_to_complete_refusals(self):
         self.assert_refused("the-pair -To Complete", "-Doc <path> names the document it landed in")

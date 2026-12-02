@@ -162,6 +162,7 @@ EXPECTED = {
     ("docs", "segment"): r"^[A-Za-z0-9_][A-Za-z0-9._-]*$",
     ("docs", "landingUrl"): "https://johnfrog76.github.io/toolkit/",
     ("spaces", "renamed"): {"test": "azure-demo"},
+    ("spaces", "azureDemo"): "azure-demo",
     ("studio", "noteName"): r"^[A-Za-z0-9][A-Za-z0-9._-]*\.md$",
     ("studio", "threadLine"): "> GitHub:",
     ("studio", "promoteLabel"): "design",
@@ -182,6 +183,7 @@ EXPECTED = {
     ("rituals", "triageRoute"): "/api/ritual/triage",
     ("rituals", "milestonesRoute"): "/api/ritual/milestones",
     ("rituals", "orgRoute"): "/api/ritual/org",
+    ("rituals", "orgPresetsRoute"): "/api/ritual/org/presets",
     ("rituals", "assignMe"): "me",
     ("rituals", "ceremoniesFile"): "Config/ceremonies.json",
     ("rituals", "vocabularyFile"): "Config/standup-vocabulary.json",
@@ -443,6 +445,44 @@ EXPECTED = {
     ("org", "file"): "org.json",
     # The role prompts' folder inside an agentic folder: read through org_roles_folder().
     ("org", "rolesFolder"): "org",
+    # Where the package keeps the org presets: config.ORG_PRESETS_DIR is read through org_presets_folder().
+    ("org", "presetsFolder"): "samples/org-presets",
+    # The Org tab's "Use this org" steps and Staff -Preset's VP defaults: the web asks, the CLI fills.
+    ("org", "steps"): {
+        "owner": "You",
+        "vpEngineering": "opus",
+        "vpProduct": "fable",
+        "families": ["opus", "fable", "sonnet"],
+        "recommended": ["opus", "fable"],
+    },
+    # The role files asked about by name, and every other role's default family:
+    # Staff fills with them, the web's seat dialog too.
+    ("org", "roles"): {
+        "vpEngineering": "vp-of-engineering.prompt.md",
+        "vpProduct": "vp-of-product.prompt.md",
+        "teamLead": "team-lead.prompt.md",
+    },
+    ("org", "roleDefaults"): {"team-lead.prompt.md": "opus", "intern.prompt.md": "haiku", "butler.prompt.md": "haiku"},
+    # Staff -Seat's -IfMatch refusal, which the seat dialog finds in the verb's answer.
+    ("org", "changedSince"): "changed since you read it",
+    # The ids the owner's seat may carry as its portrait: Staff -Portrait checks them, the readers serve them.
+    ("org", "portraits"): [
+        "minimalist",
+        "pm",
+        "dev-hero",
+        "designer",
+        "ultrawide",
+        "ops-dev",
+        "new-hire",
+        "vibemancer",
+        "qa",
+    ],
+    # The candidate characters, offered after every person while listed (may be emptied).
+    ("org", "portraitCandidates"): ["robot", "alien", "kubernetes-wizard"],
+    # The executive seats, by the rule's entry, and the face each draws with no portrait.
+    ("org", "executivePortraits"): {"root": "owner", "vpEngineering": "ultrawide", "vpProduct": "designer"},
+    # The one rule naming the seats that take a portrait: the root's seat today.
+    ("org", "portraitSeats"): ["root"],
     # The model map a card's Agent id is looked up in: the agent reads it through models_file().
     ("models", "file"): "Config/models.json",
     # The order a card's agent is worked out in: the agent reads it through model_agent_sources().
@@ -514,7 +554,7 @@ class TheFileParses(unittest.TestCase):
 # The product's version, typed once in consts.json. The module manifest and the
 # web package carry their own literal, so each is held to it here by name.
 # MUST match Tests/Test-Consts.ps1's and web/src/shell/consts.test.ts's.
-EXPECTED_VERSION = "1.8.0"
+EXPECTED_VERSION = "1.10.0"
 
 
 class OneVersion(unittest.TestCase):
@@ -581,6 +621,7 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertFalse(C.re_docs_segment().match(".."))
         self.assertEqual(C.docs_landing_url(), EXPECTED[("docs", "landingUrl")])
         self.assertEqual(C.renamed_spaces(), EXPECTED[("spaces", "renamed")])
+        self.assertEqual(C.azure_demo_space(), EXPECTED[("spaces", "azureDemo")])
         self.assertEqual(C.visibility_public(), EXPECTED[("visibility", "public")])
         self.assertEqual(C.visibility_private(), EXPECTED[("visibility", "private")])
         self.assertEqual(C.visibility_unknown(), EXPECTED[("visibility", "unknown")])
@@ -617,6 +658,7 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.rituals_triage_route(), EXPECTED[("rituals", "triageRoute")])
         self.assertEqual(C.rituals_milestones_route(), EXPECTED[("rituals", "milestonesRoute")])
         self.assertEqual(C.rituals_org_route(), EXPECTED[("rituals", "orgRoute")])
+        self.assertEqual(C.rituals_org_presets_route(), EXPECTED[("rituals", "orgPresetsRoute")])
         self.assertEqual(C.rituals_ceremonies_file(), EXPECTED[("rituals", "ceremoniesFile")])
         self.assertEqual(C.rituals_vocabulary_file(), EXPECTED[("rituals", "vocabularyFile")])
         self.assertEqual(C.rituals_worker_label_prefix(), EXPECTED[("rituals", "workerLabelPrefix")])
@@ -656,6 +698,21 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.usage_readings_folder(), EXPECTED[("usage", "readingsFolder")])
         self.assertEqual(C.org_file(), EXPECTED[("org", "file")])
         self.assertEqual(C.org_roles_folder(), EXPECTED[("org", "rolesFolder")])
+        self.assertEqual(C.org_presets_folder(), EXPECTED[("org", "presetsFolder")])
+        self.assertEqual(C.consts()["org"]["steps"], EXPECTED[("org", "steps")])
+        for key in (
+            "roles",
+            "roleDefaults",
+            "changedSince",
+            "portraits",
+            "portraitCandidates",
+            "portraitSeats",
+            "executivePortraits",
+        ):
+            self.assertEqual(C.consts()["org"][key], EXPECTED[("org", key)])
+        self.assertEqual(C.org_portraits(), tuple(EXPECTED[("org", "portraits")]))
+        self.assertEqual(C.org_portrait_candidates(), tuple(EXPECTED[("org", "portraitCandidates")]))
+        self.assertEqual(C.org_portrait_seats(), tuple(EXPECTED[("org", "portraitSeats")]))
         self.assertEqual(C.models_file(), EXPECTED[("models", "file")])
         self.assertEqual(C.model_agent_sources(), tuple(EXPECTED[("models", "agentSources")]))
         self.assertEqual(C.model_not_models(), tuple(EXPECTED[("models", "notModels")]))
@@ -921,6 +978,20 @@ class TheAgentListensOnTheLoopbackOnly(unittest.TestCase):
         config = json.loads(self.DEFAULT_CONFIG.read_text(encoding="utf-8-sig"))
         agent = json.dumps(config["commands"]["Agent"]["switches"]) + config["commands"]["Agent"]["usage"]
         self.assertNotRegex(agent, r"(?i)-(host|bind\w*|listen|interface)\b")
+
+    def test_the_azure_demo_constant_names_a_space_the_shipped_config_declares(self):
+        """spaces.azureDemo is typed in consts.json and the Space in config.default.json,
+        and nothing else ties them. The web's Prompt Poet offer reads the constant and
+        means the shipped sample: an example, local, with no address of its own."""
+        shipped = json.loads((PKG_ROOT / "config.default.json").read_text(encoding="utf-8"))
+        slug = C.azure_demo_space()
+        match = [sp for sp in shipped["spaces"] if sp.get("slug") == slug]
+        self.assertEqual(
+            len(match), 1, f"consts.json spaces.azureDemo is '{slug}', which config.default.json does not declare"
+        )
+        self.assertIs(match[0].get("example"), True)
+        self.assertEqual(match[0].get("status"), "local")
+        self.assertFalse(match[0].get("org"))
 
     def test_the_dev_server_sets_no_host(self):
         # Vite listens on localhost when it is given none. A `host:` here would

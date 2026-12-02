@@ -9,6 +9,7 @@ import { docsRoomPath, repoLinkBase } from "./docRooms";
 import { CardSpinner } from "../../shared/CardSpinner";
 import { EmptyState } from "../../shared/EmptyState";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
+import { factRows } from "../../shared/frontMatter";
 import { PanelFrame } from "../../shared/PanelFrame";
 import { ALL, docMatches, filterSummary, useDocsFilters } from "./docFilters";
 
@@ -151,8 +152,14 @@ export function DocsLanding() {
         <>
           {icon}
           <div className={styles.titleBlock}>
-            <Subtitle2>{readable ? data.title : "Docs"}</Subtitle2>
-            {list.data?.repo ? <Caption1 className={styles.meta}>{list.data.repo}</Caption1> : null}
+            <Subtitle2 as="h1" style={{ margin: 0 }}>
+              {readable ? data.title : "Docs"}
+            </Subtitle2>
+            {/* With the README read, the repository is the first row of its table;
+                with none, the header still names it. */}
+            {list.data?.repo && !readable ? (
+              <Caption1 className={styles.meta}>{list.data.repo}</Caption1>
+            ) : null}
             {summary ? <Caption1 className={styles.meta}>{summary}</Caption1> : null}
           </div>
         </>
@@ -171,7 +178,8 @@ export function DocsLanding() {
       {readable ? (
         <MarkdownViewer
           content={data.body.trim() || "_This README is empty._"}
-          titleAbove={data.title}
+          leadRows={factRows([["repository", data.repo]])}
+          pageTitled
           links={links}
         />
       ) : list.isFetching || doc.isFetching ? (

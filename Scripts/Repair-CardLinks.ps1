@@ -346,6 +346,11 @@ function Get-P20CardFolders {
     $out = @()
     foreach ($c in $candidates) {
         if (-not (Test-Path -LiteralPath $c -PathType Container)) { continue }
+        # A card folder that is a link leading out of the hub is not walked.
+        if ($Root -and (Get-P20HubLinkState -Path $c -Root $Root -Folder) -eq 'outside') {
+            Write-Warning (Format-P20OutOfHubLine -Path $c)
+            continue
+        }
         $key = ((Resolve-Path -LiteralPath $c).Path -replace '\\', '/').TrimEnd('/').ToLowerInvariant()
         if ($seen.ContainsKey($key)) { continue }
         $seen[$key] = $true
@@ -363,7 +368,9 @@ function Repair-P20FolderLinks {
 
     $changed = 0
     if (-not (Test-Path -LiteralPath $Folder)) { return 0 }
-    foreach ($f in (Get-ChildItem -LiteralPath $Folder -Filter '*.prompt.md' -File -ErrorAction SilentlyContinue)) {
+    # The hub's link rule: a card that is a link leading out of the hub is named
+    # and not rewritten.
+    foreach ($f in @((Get-P20HubFiles -Folder $Folder -Root (Get-P20HubLinkRoot) -Filter '*.prompt.md').Files)) {
         if (Repair-P20CardLinks -Path $f.FullName) { $changed++ }
     }
     return $changed

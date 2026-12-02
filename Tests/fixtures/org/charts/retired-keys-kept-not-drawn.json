@@ -1,0 +1,38 @@
+{
+  "activeTree": "t",
+  "tree": {
+    "id": "t",
+    "title": "t",
+    "size": null,
+    "shortDescription": null,
+    "description": null,
+    "teamSize": null,
+    "preset": null,
+    "positions": [
+      {
+        "id": "root",
+        "title": "root",
+        "prompt": null,
+        "reportsTo": null,
+        "defaultModel": null,
+        "recommend": [],
+        "level": 0,
+        "seats": [
+          {
+            "id": "a",
+            "roleTitle": null,
+            "model": "m",
+            "person": null,
+            "session": "s1",
+            "merges": null,
+            "space": null,
+            "state": "staffed",
+            "reserves": "owner"
+          }
+        ]
+      }
+    ],
+    "merging": [],
+    "mergingWarning": "No seat in the tree 't' holds the merge, and an org has exactly one: Staff -Seat <position>.<seat> -Merges gives it to one."
+  }
+}

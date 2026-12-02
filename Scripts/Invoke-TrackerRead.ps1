@@ -43,8 +43,46 @@
 # a double quote never gets this far for a .cmd, an empty one becomes "", and a
 # doubled backslash is not syntax there.
 #
-if (-not (Get-Command ConvertTo-P20NativeArgument -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\ConvertTo-P20NativeArgument)) {
     . (Join-Path $PSScriptRoot 'ConvertTo-NativeArgument.ps1')
+}
+
+# Find-P20NativeTool: the one way a script asks whether a native tool (git, gh,
+# az, claude) is on the PATH. Returns the first application of that name, or
+# $null. A miss of `Get-Command <tool>` searches every folder under every
+# PSModulePath root for a module that might export the name, and
+# `-CommandType Application` alone does not stop that search: only the GLOBAL
+# module autoload preference does (a function-local one is not read). So it is
+# 'None' for the one lookup, and the caller's state is put back exactly: the
+# value it had, or no variable at all if there was none. docs/TESTING.md, "Why
+# an import-path guard asks the function drive". An alias or a function of the
+# name answers first, as it would for a bare Get-Command: that is how a suite
+# stands in for gh or az, and asking the two drives searches nothing.
+# -ApplicationOnly skips that step and asks only for the application. A caller
+# needs it when the answer is about the binary on the PATH, whatever a profile
+# wraps it in: StartWork's launch, which the agent reads from the PATH alone.
+function Find-P20NativeTool {
+    param(
+        [Parameter(Mandatory = $true, Position = 0)][string]$Name,
+        [switch]$ApplicationOnly
+    )
+    if ((-not $ApplicationOnly) -and ((Test-Path -LiteralPath "Alias:\$Name") -or (Test-Path -LiteralPath "Function:\$Name"))) {
+        return (Get-Command -Name $Name -CommandType Alias, Function -ErrorAction SilentlyContinue | Select-Object -First 1)
+    }
+    $had = Test-Path -LiteralPath 'Variable:\global:PSModuleAutoLoadingPreference'
+    $was = $null
+    if ($had) { $was = $global:PSModuleAutoLoadingPreference }
+    $found = @()
+    try {
+        $global:PSModuleAutoLoadingPreference = 'None'
+        $found = @(Get-Command -Name $Name -CommandType Application -ErrorAction SilentlyContinue)
+    }
+    finally {
+        if ($had) { $global:PSModuleAutoLoadingPreference = $was }
+        else { Remove-Item -LiteralPath 'Variable:\global:PSModuleAutoLoadingPreference' -Force -WhatIf:$false -Confirm:$false -ErrorAction SilentlyContinue }
+    }
+    if ($found.Count -gt 0) { return $found[0] }
+    return $null
 }
 
 function Test-P20CmdArgument {
@@ -62,7 +100,7 @@ function Invoke-P20TrackerRead {
         [Parameter(Position = 1)][string[]]$Arguments = @()
     )
     $ErrorActionPreference = 'Continue'
-    $resolved = Get-Command $Tool -ErrorAction SilentlyContinue | Select-Object -First 1
+    $resolved = Find-P20NativeTool $Tool
     if ($resolved -and "$($resolved.Source)" -match '\.(cmd|bat)$') {
         foreach ($argument in $Arguments) {
             if (Test-P20CmdArgument $argument) { continue }

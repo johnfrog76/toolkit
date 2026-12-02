@@ -31,41 +31,43 @@
 #
 
 # The one test for "was a hub configured" (Resolve-HubConfig.ps1), shared with Start and Env.
-if (-not (Get-Command Get-P20ConfiguredHub -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20ConfiguredHub)) {
     . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
 }
-if (-not (Get-Command Get-P20EngineerFeatureKeys -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20EngineerFeatureKeys)) {
     . (Join-Path $PSScriptRoot 'Get-ConfigSchema.ps1')
 }
-if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20Consts)) {
     . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
 }
 # How do you want to work in this Space? -- the answer that gates Team Agile.
-if (-not (Get-Command Resolve-P20HowIWork -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Resolve-P20HowIWork)) {
     . (Join-Path $PSScriptRoot 'Resolve-HowIWork.ps1')
 }
 # The question each row answers, in the person's words (Config/settings-workflows.json).
-if (-not (Get-Command Get-P20SettingsWorkflows -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20SettingsWorkflows)) {
     . (Join-Path $PSScriptRoot 'Get-SettingsWorkflows.ps1')
 }
 # Where Claude Code keeps its session files -- the Claude Code usage row's question.
-if (-not (Get-Command Get-P20ClaudeProjectsRoot -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20ClaudeProjectsRoot)) {
     . (Join-Path $PSScriptRoot 'Read-ClaudeUsage.ps1')
 }
 # The Teams recipients registry -- the Teams delivery row names who is declared.
-if (-not (Get-Command Read-P20CommunicationConfig -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Read-P20CommunicationConfig)) {
     . (Join-Path $PSScriptRoot 'Read-CommunicationConfig.ps1')
 }
 # The org chart's reader -- the Org chart row's state (docs/hub/org.md).
-if (-not (Get-Command Read-P20OrgChart -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Read-P20OrgChart)) {
     . (Join-Path $PSScriptRoot 'Read-OrgChart.ps1')
 }
-# The one way this file calls git with stderr read as text (Invoke-TrackerRead.ps1).
-if (-not (Get-Command Invoke-P20TrackerRead -ErrorAction SilentlyContinue)) {
+# The one way this file calls git with stderr read as text, and asks whether git
+# is installed (Invoke-TrackerRead.ps1). Both names, so a stand-in for the reader
+# cannot leave the probe undefined.
+if (-not (Test-Path Function:\Invoke-P20TrackerRead) -or -not (Test-Path Function:\Find-P20NativeTool)) {
     . (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
 }
 # The standup room's size, read the one way (Resolve-TeamSize.ps1) -- the team size row.
-if (-not (Get-Command Get-P20SpaceTeamSize -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20SpaceTeamSize)) {
     . (Join-Path $PSScriptRoot 'Resolve-TeamSize.ps1')
 }
 
@@ -276,10 +278,10 @@ function Get-P20OptionalSurfaces {
     # somebody made, on a machine where nobody has decided anything, and "off"
     # on a connected GitHub Space has to name the tracker, not the status: the
     # Space IS active, and the GitHub row below is the one that says so.
-    if (-not (Get-Command Test-P20AdoEnabled -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path Function:\Test-P20AdoEnabled)) {
         . (Join-Path $PSScriptRoot 'Test-AdoEnabled.ps1')
     }
-    if (-not (Get-Command Resolve-P20Tracker -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path Function:\Resolve-P20Tracker)) {
         . (Join-Path $PSScriptRoot 'Resolve-Tracker.ps1')
     }
     $adoFlag = $null
@@ -316,7 +318,7 @@ function Get-P20OptionalSurfaces {
     # GitHub demo carries an address but is local until the wizard connects it --
     # so `not configured`, never `off`: nobody answered no. One rule for which
     # tracker an address names, Scripts/Resolve-Tracker.ps1.
-    if (-not (Get-Command Resolve-P20Tracker -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path Function:\Resolve-P20Tracker)) {
         . (Join-Path $PSScriptRoot 'Resolve-Tracker.ps1')
     }
     $ghConnected = @()
@@ -469,17 +471,17 @@ function Get-P20OptionalSurfaces {
         $orgRoot = ''
         if ($Config -and $Config.PromptsRoot) { $orgRoot = [string]$Config.PromptsRoot }
         $orgRead = Read-P20OrgChart -PromptsRoot $orgRoot -PackageRoot $PackageRoot
-        $orgLine = "add $orgFile at the hub root, beside hub.json (docs/hub/org.md)"
+        $orgLine = "$($Prefix)Staff -Preset S|M|L, or add $orgFile at the hub root by hand (docs/hub/org.md)"
         if ($orgRead.Status -eq 'missing') {
             $orgState = $states.Unset
-            $orgNote = "no $orgFile in the hub; samples/hub/$orgFile is one to copy"
+            $orgNote = "no $orgFile in the hub; $($Prefix)Staff -Preset S|M|L starts one"
         }
         elseif ($orgRead.Status -eq 'ok') {
             $orgState = $states.On
-            $orgLine = "edit $orgFile at the hub root (docs/hub/org.md)"
+            $orgLine = "$($Prefix)Staff -Preset S|M|L adds a tree, $($Prefix)Staff -Activate <tree-id> chooses one (docs/hub/org.md)"
             $seatWord = 'seats'
             if ($orgRead.SeatCount -eq 1) { $seatWord = 'seat' }
-            $orgNote = "$($orgRead.Chart.tree.name), $($orgRead.SeatCount) $seatWord; $($Prefix)OrgChart prints it"
+            $orgNote = "$($orgRead.Chart.tree.title), $($orgRead.SeatCount) $seatWord; $($Prefix)OrgChart prints it"
         }
         else {
             $orgNote = "$orgFile is there but not valid: $($orgRead.Message)"
@@ -591,17 +593,17 @@ function Get-P20OptionalSurfaces {
     # the same way and said in the note, never a second state: the row is one.
     # One reader for the tree, Scripts/Read-DesignTree.ps1 -- the same one the
     # stamp and the agent's /api/design share through the states fixture.
-    if (-not (Get-Command Read-P20DesignTree -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path Function:\Read-P20DesignTree)) {
         . (Join-Path $PSScriptRoot 'Read-DesignTree.ps1')
     }
-    if (-not (Get-Command Get-P20HubFolder -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path Function:\Get-P20HubFolder)) {
         . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
     }
     $designState = $states.Unset
     $designNote = 'no design/ in this repository'
     $designLine = "mkdir design; $($Prefix)StampDesign   (or -Hub for the hub's)"
     $repoTop = ''
-    if (Get-Command git -ErrorAction SilentlyContinue) {
+    if (Find-P20NativeTool git) {
         try { $repoTop = "$((Invoke-P20TrackerRead 'git' @('rev-parse', '--show-toplevel')).Out)".Trim() } catch { $repoTop = '' }
     }
     if ($repoTop -and (Test-Path -LiteralPath (Join-Path $repoTop 'design') -PathType Container)) {
@@ -620,15 +622,24 @@ function Get-P20OptionalSurfaces {
             $designNote = "$unstamped file$(if ($unstamped -ne 1) { 's' }) not stamped in this repository"
             $designLine = "$($Prefix)StampDesign"
         }
+        # A file the disk would not hand over is skipped by the reader and
+        # counted here, beside what was read -- never a stop.
+        $unreadable = @($tree.Skipped).Count
+        if ($unreadable -gt 0) { $designNote += "; $unreadable file$(if ($unreadable -ne 1) { 's' }) could not be read" }
     }
     if ($Config -and $Config.PromptsRoot) {
         $hubDesign = Get-P20HubFolder -Name 'design' -PromptsRoot ([string]$Config.PromptsRoot) -PackageRoot $PackageRoot
         $hubSpec = Get-P20HubFolder -Name 'spec' -PromptsRoot ([string]$Config.PromptsRoot) -PackageRoot $PackageRoot
         if (Test-Path -LiteralPath $hubDesign -PathType Container) {
-            $hubTree = Read-P20DesignTree -DesignDir $hubDesign -SpecDir $hubSpec -Base ([string]$Config.PromptsRoot)
+            # By the hub's link rule, as the Design tab counts (Scripts/Resolve-HubLink.ps1).
+            $hubTree = Read-P20DesignTree -DesignDir $hubDesign -SpecDir $hubSpec -Base ([string]$Config.PromptsRoot) -HubRoot ([string]$Config.PromptsRoot)
             $hubUnstamped = @($hubTree.NotShown | Where-Object { $_.Reason -eq 'no id' }).Count
             if ($hubUnstamped -eq 0) { $designNote += "; the hub: $(@($hubTree.Designs).Count) designs" }
             else { $designNote += "; the hub: $hubUnstamped not stamped ($($Prefix)StampDesign -Hub)" }
+            $hubUnreadable = @($hubTree.Skipped).Count
+            if ($hubUnreadable -gt 0) { $designNote += ", $hubUnreadable could not be read" }
+            $hubOut = @(Select-P20OutermostPath -Paths @($hubTree.OutOfHub)).Count
+            if ($hubOut -gt 0) { $designNote += ", $hubOut leading out of the hub not read" }
         }
     }
     $rows += New-P20SurfaceRow -Key 'design' -Title 'Design lifecycle' -State $designState `
@@ -669,7 +680,7 @@ function Get-P20OptionalSurfaces {
     # key IS that flag's name: consts.json startWork.launchEnvFlag.
     $launchState = $states.Unset
     $launchNote = $Prefix + 'StartWork <id> -Launch: a session in a worktree; the block works without it'
-    if (-not (Get-Command Test-P20StartWorkLaunch -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'Test-StartWorkLaunch.ps1') }
+    if (-not (Test-Path Function:\Test-P20StartWorkLaunch)) { . (Join-Path $PSScriptRoot 'Test-StartWorkLaunch.ps1') }
     if (Test-P20StartWorkLaunch) { $launchState = $states.On }
     $rows += New-P20SurfaceRow -Key (Get-P20Consts).startWork.launchEnvFlag -Title 'StartWork launch' -State $launchState `
         -Config 'claude on the PATH (install Claude Code)' -Note $launchNote

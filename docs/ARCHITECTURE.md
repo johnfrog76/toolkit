@@ -139,7 +139,8 @@ with no reachable GitHub tracker still answers 200 with the ritual and the reaso
 `GET /api/ritual/milestones` is the Releases tab's read, the ado core's milestone reader and its one
 reached rule under the same gate, kept a minute, against `Tests/fixtures/rituals/milestones.json`.
 `GET /api/ritual/org` is the org chart's read: the hub's `org.json` through `agent/solitaire/org.py`, a mirror of the CLI's reader held to
-`Tests/fixtures/org/table.json`, under the same gate, with each position's prompt title and reading-room ref from the Studio's prompt record.
+`Tests/fixtures/org/table.json`, under the same gate, with each position's prompt title and reading-room ref from the Studio's prompt record and each seat's model by its model-map name.
+`GET /api/ritual/org/presets` serves the org presets the package ships in `samples/org-presets/`, each read by the same reader and served in the same shape, for the Org tab to preview; it needs no hub and writes nothing.
 `GET /api/ritual/triage` (V1) is the same shape for triage, against `Tests/fixtures/rituals/triage.json`;
 its answers are the CLI's `Route`, which the web runs only as `POST /api/cmd/Route` -- the module's
 first write is a tracker label, through the bridge like every other. The hand-off block (`StartWork`)
@@ -196,6 +197,16 @@ field, every module's own surface, and the production path in full.
 The shared components every panel is built from -- the frame, the row menu, the dialog parts, the
 empty state -- are documented in one place, [`web/COMPONENTS.md`](../web/COMPONENTS.md), which a test
 holds to the code.
+**Every page that shows a markdown document** -- a Studio prompt, a design note, a card, a repo's design
+document, a doc and the Docs tab, a review, an issue, a reference -- passes the shared `DetailHeader` the
+same four things and no more: the back arrow, the title (the page's one `h1`), "Copy the file path" (the
+shared `FilePath`) and the page's actions. What else the page knows of the document -- its description,
+its tags, its kind, and the facts a header used to carry -- is the first rows of the table at the top of
+the body (`MarkdownViewer`'s `leadRows`), each only where the page has a value, before the front matter's
+own rows. The document keeps its opening `# Title`, drawn as an H1 and read as a level-2 heading under the
+page's title. An issue keeps its state, its labels and who opened it in the header; a page that shows no
+document (a goal, a 1:1 session) uses the header's slots as before. [`web/COMPONENTS.md`,
+`DetailHeader`](../web/COMPONENTS.md#detailheader) has the rule.
 
 ```bash
 cd web && npm ci && npm run dev        # http://localhost:5174 -- or the next free port, which it prints
@@ -498,6 +509,7 @@ web/                    The React shell + modules -- see web/README.md
   tests/smokeStudio.mjs   --studio: the Studio's contract on those servers
   tests/smokeMatrix.mjs   --matrix: each module flag alone, the flip, fresh and hostile storage
   tests/smokeFirstRun.mjs --first-run: the first tutorial card dragged to To do, on a copy of samples/hub
+  tests/smokeOrg.mjs      --org: the Org tab saves a preset as a draft, then makes it active, on a copy of samples/hub
 Tests/                  Suites -- Test-*.ps1 (PowerShell) and test_*.py (the agent)
   fixtures/parsers/       The prompt files both parsers are pinned against, and the shared tables,
                           card-ids.json among them

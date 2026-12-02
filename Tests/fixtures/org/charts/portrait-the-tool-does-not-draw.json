@@ -1,0 +1,69 @@
+{
+  "activeTree": "t",
+  "tree": {
+    "id": "t",
+    "title": "t",
+    "size": null,
+    "shortDescription": null,
+    "description": null,
+    "teamSize": null,
+    "preset": null,
+    "positions": [
+      {
+        "id": "owner",
+        "title": "Owner",
+        "prompt": null,
+        "reportsTo": null,
+        "defaultModel": null,
+        "recommend": [],
+        "level": 0,
+        "seats": [
+          {
+            "id": "owner",
+            "roleTitle": null,
+            "model": null,
+            "person": "Sam",
+            "session": null,
+            "merges": null,
+            "space": null,
+            "state": "staffed",
+            "reserves": "owner"
+          }
+        ]
+      },
+      {
+        "id": "pm",
+        "title": "PM",
+        "prompt": null,
+        "reportsTo": "owner",
+        "defaultModel": null,
+        "recommend": [],
+        "level": 1,
+        "seats": [
+          {
+            "id": "pm",
+            "roleTitle": null,
+            "model": "opus",
+            "person": null,
+            "session": null,
+            "merges": null,
+            "space": null,
+            "state": "staffed"
+          },
+          {
+            "id": "pm-2",
+            "roleTitle": null,
+            "model": null,
+            "person": null,
+            "session": null,
+            "merges": null,
+            "space": null,
+            "state": "vacant"
+          }
+        ]
+      }
+    ],
+    "merging": [],
+    "mergingWarning": "No seat in the tree 't' holds the merge, and an org has exactly one: Staff -Seat <position>.<seat> -Merges gives it to one."
+  }
+}

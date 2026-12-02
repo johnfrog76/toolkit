@@ -30,6 +30,7 @@ Run directly:  python3 Tests/test_bridge.py
 Under pytest:  python3 -m pytest Tests/
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -53,6 +54,7 @@ try:
     from agent.ado import bridge
     from agent.app import app
     from agent.core import config, hosts
+    from agent.core import consts as C
 except Exception as e:  # pragma: no cover - environment without the deps
     skip_module(f"cannot import the app ({type(e).__name__}: {e})")
 
@@ -465,24 +467,16 @@ class CreatePrRunsInTheCardsOwnCheckout(unittest.TestCase):
         self.assertNotIn("toolkit-branch", out)
 
 
-class StartWorkThroughTheBridge(unittest.TestCase):
-    """Team Agile's hand-off block (AR-1 of the agent in the room): the web's one
-    call is ``POST /api/cmd/StartWork`` and no native route builds the block
-    (D-AR6). So the verb is in the table exactly when Team Agile is on -- the
-    flag AND the Space's ``howIWork`` answer -- refused (``rejected``) when it is
-    off, and through the bridge it prints the shared fixture's block byte for
-    byte (``Tests/fixtures/start-work/``, the same file ``tkTestToolkit -StartWork``
-    compares). A refusal reaches the page as ``status: error`` with the verb's
-    own sentence. Run for real in a scratch package over a scratch hub; the
-    card path never asks ``gh``.
-    """
+class TeamAgileScratchPackage(unittest.TestCase):
+    """A scratch package over a scratch hub with Team Agile's switch in reach:
+    the set-up StartWork's and Staff's bridge cases share. No test of its own."""
 
     FIXTURES = PKG_ROOT / "Tests" / "fixtures" / "start-work"
     CARD = "Task23A3-route-the-remaining-raw-git-calls.prompt.md"
 
     def setUp(self):
         if not HAVE_PWSH:
-            self.skipTest("needs pwsh to run StartWork for real")
+            self.skipTest("needs pwsh to run a Team Agile verb for real")
         self._tmp = tempfile.TemporaryDirectory()
         root = Path(self._tmp.name)
         self.pkg = root / "pkg"
@@ -493,7 +487,8 @@ class StartWorkThroughTheBridge(unittest.TestCase):
             shutil.copytree(PKG_ROOT / folder, self.pkg / folder)
         (self.pkg / "agent" / "ado").mkdir(parents=True)
         shutil.copy(bridge.BRIDGE_PS1, self.pkg / "agent" / "ado" / "bridge.ps1")
-        # The shipped startWork.prompts rows name agentic/build.prompt.md, and the block carries it.
+        # The shipped startWork.prompts rows name the builder's role, agentic/org/build.prompt.md,
+        # and the block carries it.
         shutil.copytree(PKG_ROOT / "agentic", self.pkg / "agentic")
 
         self.hub = root / "hub"
@@ -535,6 +530,19 @@ class StartWorkThroughTheBridge(unittest.TestCase):
         }
         (self.pkg / "config.local.json").write_text(json.dumps(local), encoding="utf-8")
 
+
+class StartWorkThroughTheBridge(TeamAgileScratchPackage):
+    """Team Agile's hand-off block (AR-1 of the agent in the room): the web's one
+    call is ``POST /api/cmd/StartWork`` and no native route builds the block
+    (D-AR6). So the verb is in the table exactly when Team Agile is on -- the
+    flag AND the Space's ``howIWork`` answer -- refused (``rejected``) when it is
+    off, and through the bridge it prints the shared fixture's block byte for
+    byte (``Tests/fixtures/start-work/``, the same file ``tkTestToolkit -StartWork``
+    compares). A refusal reaches the page as ``status: error`` with the verb's
+    own sentence. Run for real in a scratch package over a scratch hub; the
+    card path never asks ``gh``.
+    """
+
     def test_off_the_verb_is_not_in_the_table_and_is_refused(self):
         self._config(False)
         self.assertNotIn("StartWork", bridge.command_map(force=True))
@@ -548,7 +556,8 @@ class StartWorkThroughTheBridge(unittest.TestCase):
         self.assertEqual(body["status"], "success", body.get("error") or body["output"])
         # The golden runs to the prompt's heading; the prompt is the shipped file's own text.
         golden = (self.FIXTURES / "expected-card.md").read_text("utf-8").replace("\r\n", "\n").rstrip("\n")
-        prompt = (PKG_ROOT / "agentic" / "build.prompt.md").read_text("utf-8").replace("\r\n", "\n").rstrip("\n")
+        role = PKG_ROOT / "agentic" / "org" / "build.prompt.md"
+        prompt = role.read_text("utf-8").replace("\r\n", "\n").rstrip("\n")
         want = f"{golden}\n{prompt}"
         self.assertEqual(body["output"].replace("\r\n", "\n").strip("\n"), want)
         # The hand-off asks an agent to name itself on the card (docs/hub/cards.md, "The Agent line").
@@ -559,6 +568,159 @@ class StartWorkThroughTheBridge(unittest.TestCase):
         body = client.post("/api/cmd/StartWork", json={"params": ["X9X9"]}).json()
         self.assertEqual(body["status"], "error", body)
         self.assertIn("No card with id 'X9X9' in current/.", body.get("error") or "")
+
+
+class StaffThroughTheBridge(TeamAgileScratchPackage):
+    """Staff, the org file's one writer, through ``POST /api/cmd/Staff``: in the
+    table exactly where Team Agile is on, ``rejected`` where it is off, and run
+    for real -- the same scratch package (with the org presets) over the same
+    scratch hub. ``-WhatIf`` prints the file and writes nothing; a real call
+    writes ``org.json``, and a refusal is ``status: error`` with its sentence."""
+
+    def setUp(self):
+        super().setUp()
+        presets = C.org_presets_folder()
+        shutil.copytree(PKG_ROOT / presets, self.pkg / presets)
+
+    def test_off_the_verb_is_not_in_the_table_and_is_refused(self):
+        self._config(False)
+        self.assertNotIn("Staff", bridge.command_map(force=True))
+        body = client.post("/api/cmd/Staff", json={"params": ["-Preset", "S"]}).json()
+        self.assertEqual(body["status"], "rejected", body)
+        self.assertFalse((self.hub / C.org_file()).exists())
+
+    def test_on_whatif_prints_the_file_and_writes_nothing(self):
+        self._config(True)
+        self.assertEqual(bridge.command_map(force=True).get("Staff"), "Set-P20Staff")
+        body = client.post("/api/cmd/Staff", json={"params": ["-Preset", "S", "-WhatIf"]}).json()
+        self.assertEqual(body["status"], "success", body.get("error") or body["output"])
+        self.assertIn('"preset": "executive-suite"', body["output"])
+        self.assertFalse((self.hub / C.org_file()).exists())
+
+    def test_on_it_writes_the_file_and_a_refusal_is_an_error(self):
+        self._config(True)
+        body = client.post("/api/cmd/Staff", json={"params": ["-Preset", "S", "-Owner", "Sam"]}).json()
+        self.assertEqual(body["status"], "success", body.get("error") or body["output"])
+        doc = json.loads((self.hub / C.org_file()).read_text("utf-8"))
+        self.assertEqual([t["id"] for t in doc["trees"]], ["executive-suite"])
+        body = client.post("/api/cmd/Staff", json={"params": ["-Activate", "nope"]}).json()
+        self.assertEqual(body["status"], "error", body)
+        self.assertIn("-Activate names 'nope', which is not a tree in org.json.", body.get("error") or "")
+
+    def _seat(self, *params: str) -> dict:
+        return client.post("/api/cmd/Staff", json={"params": ["-Seat", *params]}).json()
+
+    def _hash(self) -> str:
+        return hashlib.sha256((self.hub / C.org_file()).read_bytes()).hexdigest()
+
+    def test_seat_with_the_etag_writes_and_a_stale_one_is_refused(self):
+        # The page's call: -Seat ... -IfMatch <the etag it read>.
+        self._config(True)
+        self.assertEqual(self._post_preset(), "success")
+        etag = self._hash()
+        body = self._seat("vp-engineering.vp-engineering", "-Model", "sonnet", "-Session", "desk-two", "-IfMatch", etag)
+        self.assertEqual(body["status"], "success", body.get("error") or body["output"])
+        self.assertIn("vp-engineering.vp-engineering: VP of engineering", body["output"])
+        seat = self._seat_of("vp-engineering")
+        sonnet = json.loads((PKG_ROOT / "Config" / "models.json").read_text("utf-8"))["current"]["sonnet"]
+        self.assertEqual((seat["model"], seat["session"]), (sonnet, "desk-two"))
+        # The etag the page holds is from before that write: refused, nothing written.
+        before = (self.hub / C.org_file()).read_bytes()
+        body = self._seat("vp-engineering.vp-engineering", "-Session", "other", "-IfMatch", etag)
+        self.assertEqual(body["status"], "error", body)
+        self.assertIn("org.json changed since you read it; reload and try again.", body.get("error") or "")
+        self.assertEqual((self.hub / C.org_file()).read_bytes(), before)
+
+    def test_a_name_that_starts_with_a_dash_is_a_name(self):
+        # A bare "-Sam" after -Person binds as its value: the bridge's argv is a
+        # script's, and the binder takes a token it has no parameter for as one.
+        # A name that IS one of the verb's switches ("-WhatIf") would be read as
+        # the switch, so the page sends every such value joined, "-Person:-WhatIf".
+        self._config(True)
+        self.assertEqual(self._post_preset(), "success")
+        body = self._seat("owner.owner", "-Person", "-Sam")
+        self.assertEqual(body["status"], "success", body.get("error") or body["output"])
+        self.assertEqual(self._seat_of("owner")["person"], "-Sam")
+        body = self._seat("owner.owner", "-Person:-WhatIf")
+        self.assertEqual(body["status"], "success", body.get("error") or body["output"])
+        self.assertEqual(self._seat_of("owner")["person"], "-WhatIf")
+
+    def test_every_dash_the_binder_reads_travels_joined_and_is_a_name(self):
+        # The binder reads a hyphen, an en dash, an em dash and a horizontal bar
+        # alike as a parameter's dash, so the page joins a value that starts with
+        # any of them to its name -- for every typed field, a person among them.
+        self._config(True)
+        self.assertEqual(self._post_preset(), "success")
+        for dash in ("-", "\u2013", "\u2014", "\u2015"):
+            with self.subTest(hex(ord(dash))):
+                name = f"{dash}WhatIf"
+                body = self._seat("owner.owner", f"-Person:{name}")
+                self.assertEqual(body["status"], "success", body.get("error") or body["output"])
+                self.assertEqual(self._seat_of("owner")["person"], name)
+                body = self._seat("vp-engineering.vp-engineering", f"-Session:{dash}Model")
+                self.assertEqual(body["status"], "success", body.get("error") or body["output"])
+                self.assertEqual(self._seat_of("vp-engineering")["session"], f"{dash}Model")
+
+    def test_an_empty_argument_takes_the_key_away(self):
+        # How the seat dialog clears a session or a Space: the switch, then an empty argument.
+        self._config(True)
+        self.assertEqual(self._post_preset(), "success")
+        body = self._seat("vp-engineering.vp-engineering", "-Session", "desk-one")
+        self.assertEqual(body["status"], "success", body.get("error") or body["output"])
+        body = self._seat("vp-engineering.vp-engineering", "-Session", "")
+        self.assertEqual(body["status"], "success", body.get("error") or body["output"])
+        self.assertNotIn("session", self._seat_of("vp-engineering"))
+
+    def test_vacate_takes_the_model_and_the_session_and_nothing_else(self):
+        # The page's vacate: -Seat ... -Vacate -IfMatch <the etag it read>.
+        self._config(True)
+        self.assertEqual(self._post_preset(), "success")
+        body = self._seat("vp-product", "-Session", "desk-one")
+        self.assertEqual(body["status"], "success", body.get("error") or body["output"])
+        self.assertIn("vp-product.vp-product: ", body["output"])
+        before = self._seat_of("vp-product")
+        self.assertTrue(before.get("model") and before.get("merges"), before)
+        body = self._seat("vp-product.vp-product", "-Vacate", "-IfMatch", self._hash())
+        self.assertEqual(body["status"], "success", body.get("error") or body["output"])
+        after = self._seat_of("vp-product")
+        self.assertEqual(after, {k: v for k, v in before.items() if k not in ("model", "session")})
+        # Already vacant: nothing written, and still a success.
+        raw = (self.hub / C.org_file()).read_bytes()
+        body = self._seat("vp-product", "-Vacate")
+        self.assertEqual(body["status"], "success", body.get("error") or body["output"])
+        self.assertIn("nothing changed", body["output"])
+        self.assertEqual((self.hub / C.org_file()).read_bytes(), raw)
+        # The owner's seat is never vacated.
+        body = self._seat("owner.owner", "-Vacate")
+        self.assertEqual(body["status"], "error", body)
+        self.assertIn("The owner's seat cannot be vacated", body.get("error") or "")
+        self.assertEqual((self.hub / C.org_file()).read_bytes(), raw)
+
+    def test_an_address_that_starts_with_a_dash_is_refused_and_writes_nothing(self):
+        # Joined to -Seat, a dash-led address binds as the address and names no seat:
+        # a stated refusal, never a switch. Bare after -Seat, the binder refuses it.
+        self._config(True)
+        self.assertEqual(self._post_preset(), "success")
+        raw = (self.hub / C.org_file()).read_bytes()
+        for dash in ("-", "–", "—", "―"):
+            with self.subTest(hex(ord(dash))):
+                body = client.post("/api/cmd/Staff", json={"params": [f"-Seat:{dash}WhatIf", "-Model", "opus"]}).json()
+                self.assertEqual(body["status"], "error", body)
+                self.assertIn("WhatIf' is not a seat of the tree", body.get("error") or "")
+                self.assertNotIn("What if:", body.get("output") or "")
+                self.assertEqual((self.hub / C.org_file()).read_bytes(), raw)
+        body = self._seat("-WhatIf", "-Model", "opus")
+        self.assertNotEqual(body["status"], "success", body)
+        self.assertNotIn("What if:", body.get("output") or "")
+        self.assertEqual((self.hub / C.org_file()).read_bytes(), raw)
+
+    def _post_preset(self) -> str:
+        return client.post("/api/cmd/Staff", json={"params": ["-Preset", "S"]}).json()["status"]
+
+    def _seat_of(self, position: str) -> dict:
+        doc = json.loads((self.hub / C.org_file()).read_text("utf-8"))
+        tree = doc["trees"][0]
+        return next(p for p in tree["positions"] if p["id"] == position)["seats"][0]
 
 
 class ParametersTravelAsArgv(unittest.TestCase):

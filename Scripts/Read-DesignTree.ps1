@@ -6,8 +6,9 @@
 # NOT a runnable verb: this file is DOT-SOURCED -- by Set-DesignStamp.ps1 (the
 # stamping pass reads a file's id through it), by Get-OptionalSurfaces.ps1 (the
 # "Design lifecycle" row counts unstamped files through it), by MoveDesign when
-# it is built (L3: the verb refuses by the same state rule), and by
-# Tests/Test-Design.ps1. The agent's agent/ado/design.py is the other
+# it is built (L3: the verb refuses by the same state rule), by NewDesign and
+# Promote (NewItem -FromDesign), which place their lines around the lead section
+# through it, and by Tests/Test-Design.ps1. The agent's agent/ado/design.py is the other
 # implementation of the same rule, and Tests/fixtures/design/states.json holds
 # the two to one table.
 #
@@ -31,6 +32,11 @@
 
 if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
+}
+# The hub's link rule (Scripts/Resolve-HubLink.ps1), for a tree in the hub:
+# Read-P20DesignTree -HubRoot reads its folders as the agent's notes route does.
+if (-not (Test-Path Function:\Get-P20HubFiles)) {
+    . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1')
 }
 
 function Get-P20FrontEnd {
@@ -74,40 +80,161 @@ function Get-P20FileId {
     return (Get-P20FrontValue -Text $Text -Key ([string](Get-P20Consts).design.idKey))
 }
 
-function Get-P20DesignTitle {
+function Get-P20DesignTitleIndex {
     <#
-      A note's or a spec's title, read after the frontmatter -- the ONE rule,
+      The index of the line a note's or a spec's title is read from, or -1 when
+      the rule reads none (the title is then the file's name) -- the ONE rule,
       pinned row for row by Tests/fixtures/design/titles.json (agent/ado/design.py
       doc_title is the agent's side):
-        1. the FIRST heading, when it is level one (`# Title`) -- a `# ` deeper in
-           the body, after any other heading, is a sentence, not the title;
+        1. the FIRST heading after the frontmatter, when it is level one
+           (`# Title`) -- a `# ` deeper in the body, after any other heading, is
+           a sentence, not the title;
         2. else the first non-empty line after the first `## Title` heading,
            unless that line is itself a heading;
-        3. else the file's name.
+        3. else none.
+      Lines may carry a trailing CR; both endings read the same.
     #>
-    param([string]$Text, [string]$Name)
+    param([string[]]$Lines)
     $heading = '^(#{1,6})(?:[ \t]+(.*?))?[ \t]*$'
-    $lines = $Text -split "`n"
-    $start = (Get-P20FrontEnd -Lines $lines) + 1
+    $start = (Get-P20FrontEnd -Lines $Lines) + 1
     $first = $true
-    for ($i = $start; $i -lt $lines.Count; $i++) {
-        $m = [regex]::Match($lines[$i].TrimEnd("`r"), $heading)
+    for ($i = $start; $i -lt $Lines.Count; $i++) {
+        $m = [regex]::Match($Lines[$i].TrimEnd("`r"), $heading)
         if (-not $m.Success) { continue }
         $hashes = $m.Groups[1].Value
         $words = $m.Groups[2].Value.Trim()
-        if ($first -and $hashes -eq '#' -and $words) { return $words }
+        if ($first -and $hashes -eq '#' -and $words) { return $i }
         $first = $false
         if ($hashes -ceq '##' -and $words -ceq 'Title') {
-            for ($j = $i + 1; $j -lt $lines.Count; $j++) {
-                $next = $lines[$j].TrimEnd("`r")
+            for ($j = $i + 1; $j -lt $Lines.Count; $j++) {
+                $next = $Lines[$j].TrimEnd("`r")
                 if (-not $next.Trim()) { continue }
-                if ([regex]::IsMatch($next, $heading)) { return $Name }
-                return $next.Trim()
+                if ([regex]::IsMatch($next, $heading)) { return -1 }
+                return $j
             }
-            return $Name
+            return -1
         }
     }
-    return $Name
+    return -1
+}
+
+function Get-P20DesignTitle {
+    <#
+      A note's or a spec's title, read after the frontmatter by the one rule
+      (Get-P20DesignTitleIndex): the leading `# ` heading's words, else the line
+      under `## Title`, else the file's name.
+    #>
+    param([string]$Text, [string]$Name)
+    $lines = $Text -split "`n"
+    $at = Get-P20DesignTitleIndex -Lines $lines
+    if ($at -lt 0) { return $Name }
+    $line = $lines[$at].TrimEnd("`r")
+    $m = [regex]::Match($line, '^#[ \t]+(.*?)[ \t]*$')
+    if ($m.Success) { return $m.Groups[1].Value.Trim() }
+    return $line.Trim()
+}
+
+function Get-P20DesignLeadHeading {
+    <#
+      The heading of the lead section a note or a spec opens with, under its
+      title: what the design is and why it matters, its text the frontmatter
+      description in full (docs/hub/design.md, "The file"). The templates carry
+      it; nothing READS it -- the writers below only place lines around it.
+    #>
+    return '## What is it'
+}
+
+function Get-P20DesignLeadEnd {
+    <#
+      Where a line written under the title goes, given the index it would go
+      after ($After: the title, or the frontmatter's close). When the first
+      line after it that is not blank is the lead heading, the answer is the
+      last line of the lead's first paragraph -- or the heading itself when the
+      section is empty -- so a status, origin or provenance line lands below
+      the lead and never between the title and it. Otherwise $After unchanged:
+      a file with no lead reads and is written exactly as before.
+    #>
+    param([string[]]$Lines, [int]$After)
+    $lead = Get-P20DesignLeadHeading
+    $i = $After + 1
+    while ($i -lt $Lines.Count -and -not $Lines[$i].TrimEnd("`r").Trim()) { $i++ }
+    if ($i -ge $Lines.Count -or $Lines[$i].TrimEnd("`r").TrimEnd() -cne $lead) { return $After }
+    $at = $i
+    $j = $i + 1
+    while ($j -lt $Lines.Count -and -not $Lines[$j].TrimEnd("`r").Trim()) { $j++ }
+    while ($j -lt $Lines.Count) {
+        $line = $Lines[$j].TrimEnd("`r")
+        if (-not $line.Trim() -or $line -match '^#{1,6}([ \t]|$)') { break }
+        $at = $j
+        $j++
+    }
+    return $at
+}
+
+function Set-P20DesignLeadText {
+    <#
+      The text of a new note or spec with its lead section's first paragraph
+      replaced by $Description -- the writers' half of "the section is never
+      empty": NewDesign and MoveDesign -To Spec fill it from the description
+      they write into the frontmatter. An empty description, or text with no
+      lead heading, comes back unchanged, so the template's placeholder stays
+      where there is nothing to say. LF in, LF out.
+    #>
+    param([string]$Text, [string]$Description)
+    $words = ([string]$Description -replace "\r?\n", ' ').Trim()
+    if (-not $words) { return $Text }
+    $lines = [System.Collections.Generic.List[string]]::new()
+    foreach ($l in ($Text -split "`n")) { $lines.Add($l) }
+    $lead = Get-P20DesignLeadHeading
+    $start = (Get-P20FrontEnd -Lines ([string[]]$lines)) + 1
+    $at = -1
+    for ($i = $start; $i -lt $lines.Count; $i++) {
+        if ($lines[$i].TrimEnd() -ceq $lead) { $at = $i; break }
+    }
+    if ($at -lt 0) { return $Text }
+    $first = $at + 1
+    while ($first -lt $lines.Count -and -not $lines[$first].Trim()) { $first++ }
+    $end = $first
+    while ($end -lt $lines.Count -and $lines[$end].Trim() -and $lines[$end] -notmatch '^#{1,6}([ \t]|$)') { $end++ }
+    if ($end -gt $first) { $lines.RemoveRange($first, $end - $first) }
+    $insert = @($words)
+    if ($first -eq $at + 1) { $insert = @('', $words) }
+    if ($first -lt $lines.Count -and $lines[$first].Trim()) { $insert += '' }
+    $lines.InsertRange($first, [string[]]$insert)
+    return ($lines -join "`n")
+}
+
+function Add-P20DocsLineText {
+    <#
+      The text of a spec with its Docs line added -- the text half of
+      MoveDesign -To Complete's writer, which reads the file and writes the
+      answer back through Write-CardText. The line goes, with a blank line
+      either side:
+        1. under the title the title rule finds (Get-P20DesignTitleIndex): the
+           leading `# ` heading, or the title line under `## Title`;
+        2. else as the first line of the body, after the frontmatter;
+        3. else, with neither, at the top.
+      When the lead section (Get-P20DesignLeadHeading) opens the body there,
+      the line goes under the lead's first paragraph instead
+      (Get-P20DesignLeadEnd), so the lead stays the first thing after the title.
+      Never above the frontmatter: a file that does not open with `---` has no
+      id, and is no longer a design. Text that already carries a Docs line comes
+      back unchanged. The answer is LF; the writer gives an edited file back
+      the endings it had.
+    #>
+    param([string]$Text, [string]$DocsLine)
+    $current = $Text -replace "`r`n", "`n"
+    $stamp = [string](Get-P20Consts).design.docsLine
+    if ($current -match ('(?m)^' + [regex]::Escape($stamp))) { return $current }
+    $lines = [System.Collections.Generic.List[string]]::new()
+    foreach ($l in ($current -split "`n")) { $lines.Add($l) }
+    $at = Get-P20DesignTitleIndex -Lines ([string[]]$lines)
+    if ($at -lt 0) { $at = Get-P20FrontEnd -Lines ([string[]]$lines) }
+    $at = Get-P20DesignLeadEnd -Lines ([string[]]$lines) -After $at
+    $insert = @('', $DocsLine)
+    if ($at + 1 -lt $lines.Count -and $lines[$at + 1].Trim() -ne '') { $insert += '' }
+    $lines.InsertRange($at + 1, [string[]]$insert)
+    return ($lines -join "`n")
 }
 
 function Get-P20StampValue {
@@ -188,21 +315,140 @@ function Resolve-P20DesignState {
     }
 }
 
+function Get-P20UnreadableReason {
+    <#
+      The short reason a file could not be read: the operating system's own
+      words, with no path in them -- the agent's strerror. .NET wraps the OS's
+      message (on macOS and Linux the innermost exception is "Permission
+      denied"); where the only message names the file, as on Windows, the
+      path is taken out of it.
+    #>
+    param([System.Exception]$Exception, [string]$Path = '')
+    $e = $Exception
+    while ($null -ne $e.InnerException) { $e = $e.InnerException }
+    $msg = [string]$e.Message
+    # The path as given, and as .NET spells it once it has normalised it
+    # (relative made absolute, .. and doubled separators collapsed).
+    $spellings = @()
+    if ($Path) {
+        $spellings += $Path
+        try { $spellings += [System.IO.Path]::GetFullPath($Path) } catch { $null = $_ }
+    }
+    foreach ($p in $spellings) {
+        if (-not $p) { continue }
+        $msg = $msg.Replace("'$p'", '').Replace("`"$p`"", '').Replace($p, '')
+    }
+    # A last resort for a spelling not foreseen (a separator turned round, an
+    # 8.3 name expanded): any quoted run holding a separator, and a bare
+    # drive-letter path, are a path and come out.
+    $msg = $msg -replace "\s*'[^']*[\\/][^']*'", ''
+    $msg = $msg -replace '\s*"[^"]*[\\/][^"]*"', ''
+    $msg = $msg -replace '\s*\b[A-Za-z]:[\\/]\S*', ''
+    $msg = ($msg -replace '\s{2,}', ' ').Trim().TrimEnd('.').Trim()
+    if (-not $msg) { $msg = $e.GetType().Name }
+    return $msg
+}
+
+function Read-P20DesignFile {
+    <#
+      One design file's text, read as every design file is (UTF-8, a byte that
+      is not UTF-8 replaced). Returns Text and Reason: Reason is '' when the
+      file was read, else the short reason it could not be (Text is then $null).
+      A file the disk will not hand over is the caller's to skip and name.
+    #>
+    param([string]$Path)
+    try {
+        return [PSCustomObject]@{ Text = [System.IO.File]::ReadAllText($Path); Reason = '' }
+    }
+    catch {
+        return [PSCustomObject]@{ Text = $null; Reason = (Get-P20UnreadableReason -Exception $_.Exception -Path $Path) }
+    }
+}
+
+function Format-P20SkippedLine {
+    # The one line a design verb prints for a file it could not read and went on without.
+    param([string]$Path, [string]$Reason)
+    return "Note: $Path could not be read ($Reason); it was skipped."
+}
+
+function Write-P20SkippedNotes {
+    # Each skipped file's line, once -- what a design verb says before it carries on.
+    param([object[]]$Skipped = @())
+    foreach ($s in @($Skipped)) {
+        if ($null -eq $s) { continue }
+        Write-Host (Format-P20SkippedLine -Path $s.Path -Reason $s.Reason) -ForegroundColor Yellow
+    }
+}
+
+function Select-P20SkippedFile {
+    <#
+      The skipped file a person aimed at, or $null: one whose file name is
+      what they typed, or -- in a live folder, never an archive -- whose stem
+      is what they typed or the stem of a file of the design they picked.
+    #>
+    param([object[]]$Skipped = @(), [string]$Name = '', [object]$Design = $null)
+    $stems = @()
+    $wanted = "$Name".Trim()
+    if ($wanted) { $stems += (Get-P20DesignStem -FileName $wanted).ToLowerInvariant() }
+    if ($null -ne $Design) {
+        foreach ($f in @($Design.Note, $Design.Spec)) {
+            if ($null -ne $f) { $stems += (Get-P20DesignStem -FileName ([string]$f.Name)).ToLowerInvariant() }
+        }
+    }
+    foreach ($s in @($Skipped)) {
+        if ($null -eq $s) { continue }
+        $leaf = (Split-Path -Leaf ([string]$s.Path))
+        if ($wanted -and ($leaf -ieq $wanted)) { return $s }
+        if ([string]$s.Where -eq 'archive') { continue }
+        if ($stems -contains (Get-P20DesignStem -FileName $leaf).ToLowerInvariant()) { return $s }
+    }
+    return $null
+}
+
+function Select-P20UnpairedSkipped {
+    <#
+      The design is paired by id, and a skipped file's id cannot be read. So a
+      design missing a half -- a note with no spec, or a spec with no note --
+      cannot be told complete while the other half's folder (live or archive)
+      holds a skipped file: it may be that half. Returns those files, or none.
+    #>
+    param([object[]]$Skipped = @(), [object]$Design = $null)
+    if ($null -eq $Design) { return @() }
+    $other = ''
+    if ($null -ne $Design.Note -and $null -eq $Design.Spec) { $other = 'spec' }
+    elseif ($null -eq $Design.Note -and $null -ne $Design.Spec) { $other = 'note' }
+    if (-not $other) { return @() }
+    return @(@($Skipped) | Where-Object { $null -ne $_ -and [string]$_.Kind -eq $other })
+}
+
 function Read-P20DesignTree {
     <#
       One tree -- a design/ and a spec/ side by side, each with its archive/ --
       read into designs grouped by id, the files that are NOT shown (no id, or
-      an id two notes or two specs share), and which of the two folders exist.
+      an id two notes or two specs share), the files that could not be read at
+      all, and which of the two folders exist.
 
       Returns Structure (@{ design; spec }), Designs (one object per id, in
-      road order then by title) and NotShown (@{ Path; Reason }). A file's
-      Path is relative to -Base, forward slashes, when -Base is given.
+      road order then by title), NotShown (@{ Path; Reason }) and Skipped
+      (@{ Path; Reason; Kind; Where }: a file the disk would not hand over,
+      with the operating system's short reason -- the agent's
+      skipped: [{path, reason}] -- and which folder it was in).
+      A skipped file is left out of everything else; the rest are read. A
+      file's Path is relative to -Base, forward slashes, when -Base is given.
+
+      -HubRoot is the hub, for a tree in it: each folder is listed by the
+      hub's link rule (Get-P20HubFiles), as the agent's notes route lists it,
+      so a note, or a whole folder, that is a link leading out of the hub is
+      not read. OutOfHub names each one, as Format-P20OutOfHubLine writes it,
+      for the verb to say. Without -HubRoot -- a repository, a Space's
+      checkout -- the folders are read as the disk gives them.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Base', Justification = 'Read inside the $rel scriptblock, which the rule does not follow.')]
     param(
         [Parameter(Mandatory = $true)][string]$DesignDir,
         [Parameter(Mandatory = $true)][string]$SpecDir,
-        [string]$Base = ''
+        [string]$Base = '',
+        [string]$HubRoot = ''
     )
     $consts = Get-P20Consts
     $archiveName = [string]$consts.folders.archive
@@ -221,15 +467,24 @@ function Read-P20DesignTree {
     }
 
     $files = @()
+    $skipped = @()
+    $outOfHub = @()
     foreach ($spot in @(
             @{ Dir = $DesignDir; Kind = 'note'; Where = 'live' },
             @{ Dir = (Join-Path $DesignDir $archiveName); Kind = 'note'; Where = 'archive' },
             @{ Dir = $SpecDir; Kind = 'spec'; Where = 'live' },
             @{ Dir = (Join-Path $SpecDir $archiveName); Kind = 'spec'; Where = 'archive' })) {
         if (-not (Test-Path -LiteralPath $spot.Dir -PathType Container)) { continue }
-        foreach ($f in @(Get-ChildItem -LiteralPath $spot.Dir -Filter '*.md' -File | Sort-Object Name)) {
+        $listed = Get-P20DesignFolderFiles -Dir $spot.Dir -HubRoot $HubRoot
+        $outOfHub += @($listed.Outside)
+        foreach ($f in @($listed.Files | Sort-Object Name)) {
             if ($f.Name -ieq 'README.md') { continue }
-            $text = [System.IO.File]::ReadAllText($f.FullName)
+            $read = Read-P20DesignFile -Path $f.FullName
+            if ($read.Reason) {
+                $skipped += [PSCustomObject]@{ Path = (& $rel $f.FullName); Reason = $read.Reason; Kind = $spot.Kind; Where = $spot.Where }
+                continue
+            }
+            $text = $read.Text
             $files += [PSCustomObject]@{
                 Path  = (& $rel $f.FullName)
                 Full  = $f.FullName
@@ -328,6 +583,31 @@ function Read-P20DesignTree {
         }
         Designs  = $designs
         NotShown = @($notShown)
+        Skipped  = @($skipped)
+        OutOfHub = @($outOfHub)
+    }
+}
+
+function Get-P20DesignFolderFiles {
+    <#
+      One design folder's *.md files: @{ Files = FileInfo[]; Outside = string[] }.
+      With -HubRoot, by the hub's link rule (Get-P20HubFiles, said nothing --
+      the verb names Outside itself); without, as the disk lists them.
+    #>
+    param([string]$Dir, [string]$HubRoot = '')
+    if ($HubRoot) {
+        $hub = Get-P20HubFiles -Folder $Dir -Root $HubRoot -Filter '*.md' -Quiet
+        return @{ Files = @($hub.Files); Outside = @($hub.Outside) }
+    }
+    return @{ Files = @(Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File); Outside = @() }
+}
+
+function Write-P20OutOfHubNotes {
+    # Each design file or folder not read because it leads out of the hub,
+    # once: a design/ that leads out is named, and not its archive/ again.
+    param([string[]]$Paths = @())
+    foreach ($p in @(Select-P20OutermostPath -Paths $Paths)) {
+        Write-Host "Note: $(Format-P20OutOfHubLine -Path $p)" -ForegroundColor Yellow
     }
 }
 

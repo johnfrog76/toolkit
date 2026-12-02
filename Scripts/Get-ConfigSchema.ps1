@@ -41,25 +41,25 @@
 # PowerShell 5.1 clean: no ternary, no null-coalescing, ASCII hyphens only.
 #
 
-if (-not (Get-Command Get-P20HubManifestKeys -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20HubManifestKeys)) {
     . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
 }
 # The prefix, and the one rule for a bare nav alias key. Dot-sourced for the
 # same reason everything else here is: this file runs in a bare pwsh, with no
 # module, whenever a suite or the bridge exercises the verb.
-if (-not (Get-Command ConvertTo-P20BareAliasKey -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\ConvertTo-P20BareAliasKey)) {
     . (Join-Path $PSScriptRoot 'Resolve-CliPrefix.ps1')
 }
 # burn.weekStarts' shape: the one reader, shared with Burn (type 'weekstart').
-if (-not (Get-Command ConvertFrom-P20WeekStart -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\ConvertFrom-P20WeekStart)) {
     . (Join-Path $PSScriptRoot 'ConvertFrom-WeekStart.ps1')
 }
 # burn.cacheHours' range: the one reader, shared with Burn.
-if (-not (Get-Command Get-P20BurnCacheHours -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20BurnCacheHours)) {
     . (Join-Path $PSScriptRoot 'Read-BurnReadings.ps1')
 }
 # A Teams recipient's type words and the webhook variable's prefix: the contract's.
-if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20Consts)) {
     . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
 }
 
@@ -295,6 +295,7 @@ function Get-P20ConfigSchema {
     $rows += New-P20SchemaRow -Key 'menuResetTimestamp' -Scope 'machine' -Type 'string' -Help 'When the menu''s usage scores last started over, yyyy-MM-ddTHH:mm:ss local time: the menu counts only the commands used since. Menu -Reset writes it; a value that is not a date is named and ignored.'
     $rows += New-P20SchemaRow -Key 'isDemoDismissed' -Scope 'machine' -Type 'bool' -Help "Hide the shipped demo Spaces (example: true -- Demo, the GitHub demo, the Azure demo) from the orgs you pick from -- the web's switcher and Settings, SwitchOrg Status. Nothing is removed from config, and the org you are in is always shown."
     $rows += New-P20SchemaRow -Key 'firstRun.welcome' -Scope 'machine' -Type 'bool' -Help "The Home banner that offers the deck Introducing ToolKit. Start sets it true; Get Started or Dismiss sets it false, and then it is gone for good. Shown only while the deck module is on."
+    $rows += New-P20SchemaRow -Key 'firstRun.poet' -Scope 'machine' -Type 'bool' -Help "The Home banner that offers the deck The Prompt Poet Works the Board on the shipped Azure demo Space. True until Get Started or the close x sets it false, and then it is gone for good; it waits while the Introducing ToolKit banner shows. Shown only while the deck module is on."
     $rows += New-P20SchemaRow -Key 'deck.archived' -Scope 'machine' -Type 'array' -Help 'The decks this machine has put away, by deck id, as a JSON array. The Decks card leaves them out of its default list and shows them under its archived filter; the deck file is never edited. The deck page''s Archive writes it.'
     $rows += New-P20SchemaRow -Key 'web.agentPort' -Scope 'machine' -Type 'int' -Help 'The port the agent listens on and the web half proxies to.'
     $rows += New-P20SchemaRow -Key 'web.corsOrigins' -Scope 'machine' -Type 'array' -Help 'Dev-server origins allowed to call the agent, as a JSON array. Empty accepts the two defaults (5173, 5174).'

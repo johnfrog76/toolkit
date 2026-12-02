@@ -2,10 +2,12 @@
   "activeTree": "branch",
   "tree": {
     "id": "branch",
-    "name": "One machine",
-    "machines": [
-      "mini"
-    ],
+    "title": "One machine",
+    "size": null,
+    "shortDescription": null,
+    "description": null,
+    "teamSize": null,
+    "preset": null,
     "positions": [
       {
         "id": "owner",
@@ -13,16 +15,19 @@
         "prompt": null,
         "reportsTo": null,
         "defaultModel": null,
+        "recommend": [],
         "level": 0,
         "seats": [
           {
             "id": "owner",
+            "roleTitle": null,
             "model": null,
             "person": "Sam",
-            "machine": null,
+            "session": null,
+            "merges": null,
             "space": null,
-            "active": null,
-            "state": "staffed"
+            "state": "staffed",
+            "reserves": "owner"
           }
         ]
       },
@@ -32,19 +37,23 @@
         "prompt": "team-lead.prompt.md",
         "reportsTo": "owner",
         "defaultModel": "opus",
+        "recommend": [],
         "level": 1,
         "seats": [
           {
             "id": "alpha",
+            "roleTitle": null,
             "model": "opus",
             "person": null,
-            "machine": "mini",
+            "session": null,
+            "merges": null,
             "space": "alpha",
-            "active": true,
             "state": "staffed"
           }
         ]
       }
-    ]
+    ],
+    "merging": [],
+    "mergingWarning": "No seat in the tree 'branch' holds the merge, and an org has exactly one: Staff -Seat <position>.<seat> -Merges gives it to one."
   }
 }

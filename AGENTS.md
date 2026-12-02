@@ -80,7 +80,7 @@ is refused), its verbs `NewDesign`, `StampDesign`, `MoveDesign`, `NewSpace`, `Re
 autoload manifest, its agent routes ungated, its web descriptor with no `feature` (its pages still lazy);
 `docs/modules/studio.md`. **solitaireAgile** (Team Agile in the web UI) is a
 team's rituals with the tracker as the board -- the standup, `Standup` and its route, both halves,
-writing nothing; triage -- `Triage`, `GET /api/ritual/triage` and a Triage page; and `Route`, its one write, a real label, assignee or milestone on the tracker through `gh`, and on a card one `**Assigned:**` line; and `StartWork`, the hand-off block a cold agent starts from, which the Team Agile page copies through the bridge; and `OrgChart`, the org's tree -- positions, who reports to whom, which model or person sits in each seat -- read from `org.json` at the hub root (`consts.json` `org.file`, `docs/hub/org.md`), a CLI read for now that writes nothing and is absent wherever Team Agile is off; `docs/modules/solitaire-agile.md`.
+writing nothing; triage -- `Triage`, `GET /api/ritual/triage` and a Triage page; and `Route`, its one write to the tracker, a real label, assignee or milestone through `gh`, and on a card one `**Assigned:**` line; and `StartWork`, the hand-off block a cold agent starts from, which the Team Agile page copies through the bridge; and `OrgChart`, the org's tree -- positions, who reports to whom, which model or person sits in each seat -- read from `org.json` at the hub root (`consts.json` `org.file`, `docs/hub/org.md`), with `GET /api/ritual/org` and an Org page; and `Staff`, its one writer (save an org from a preset, choose the one in use, staff or vacate a seat), both absent wherever Team Agile is off; `docs/modules/solitaire-agile.md`.
 
 One flag switches a whole module, in all three halves at once:
 
@@ -117,9 +117,9 @@ exception and is not: the gate is checked **per request**, so flipping a flag in
 needs no restart **of the agent or the web UI**; a shell that is already open keeps the verbs it
 registered at import (`docs/CONFIGURATION.md`, "A module flag and an open shell").
 
-The sixteen verbs the modules contribute: `NewGrowth`, `NewWorkReview`, `PublishWorkReview`,
+The seventeen verbs the modules contribute: `NewGrowth`, `NewWorkReview`, `PublishWorkReview`,
 `WorkReview`, `LogPeerReview`, `UpdateResume` (growth); `SendTeams`, `NewMeeting`, `MeetingAgenda`
-(communication); `NewReminder`, `Reminders` (organize); `Standup`, `Triage`, `Route`, `StartWork`, `OrgChart` (solitaireAgile).
+(communication); `NewReminder`, `Reminders` (organize); `Standup`, `Triage`, `Route`, `StartWork`, `OrgChart`, `Staff` (solitaireAgile).
 (`NewDesign`, `StampDesign`, `MoveDesign`, `NewSpace`, `RetireSpace`, `RemoveSpace` and `HowWeWork` are the Studio's, and core.) **A module closes its own data.** `Archive` is org-scoped and cannot see a hub-root
 sibling like `manager/` or `growth/`, and the answer is not to teach it: it is
 `MeetingAgenda -Close`, which moves the session to `manager/archive/` and stamps `**Closed:**` from
@@ -222,11 +222,11 @@ anywhere).
 | deck module | `features.deck` | `config.local.json`, top-level -- web UI only, it adds no verbs |
 | lounge module | `features.lounge` | `config.local.json`, top-level -- web UI only, the ambient room; while NOT CONFIGURED, Home's foot carries its discovery tip |
 | organize module | `features.organize` | `config.local.json`, top-level -- both halves: `NewReminder`, `Reminders` and the Organize tab |
-| Team Agile module | `features.solitaireAgile`, and the Space's `howIWork` | the switch in `config.local.json`, top-level; the answer in `hub.json` -- on only where both say so: `on`, `off` (derived or chosen) or `not configured` (a GitHub Space nobody has answered). Both halves: `Standup`, `Triage`, `Route` and `StartWork`, `GET /api/ritual/standup` and `/triage`, and its tab; and `OrgChart`, a CLI read of the hub's `org.json` so far; writes only what `Route` writes -- a label, an assignee or a milestone on the tracker, and on a card one `**Assigned:**` line |
+| Team Agile module | `features.solitaireAgile`, and the Space's `howIWork` | the switch in `config.local.json`, top-level; the answer in `hub.json` -- on only where both say so: `on`, `off` (derived or chosen) or `not configured` (a GitHub Space nobody has answered). Both halves: `Standup`, `Triage`, `Route` and `StartWork`, `GET /api/ritual/standup` and `/triage`, and its tab; `OrgChart`, `GET /api/ritual/org` and the Org page, which read the hub's `org.json`; and `Staff`, that file's one writer. It writes what `Route` writes -- a label, an assignee or a milestone on the tracker, and on a card one `**Assigned:**` line -- and what `Staff` writes, the hub's `org.json` |
 | Design lifecycle | `design` | DERIVED (`Scripts/Read-DesignTree.ps1`, through `Get-OptionalSurfaces.ps1`): `on` when the repository you stand in has `design/` and every file in the four folders carries an `id:`, `off` with the count when some do not, `not configured` with no `design/` to read, or none with a note in it; the hub's own count in the note. `docs/hub/design.md`, "The CLI names it" |
 | Sprint awareness | `spaces[].features.sprintAwareness` | `hub.json` -- a Space-scoped flag (the other Space-scoped switches are `howIWork`, above, and `suggestions`, below) |
 | Suggestions | `spaces[].features.suggestions` | `hub.json` -- a Space-scoped switch riding Team Agile: `not configured` (on, by default, where Team Agile is on), `on`, or `off` (set false, or Team Agile off in that Space); `false` turns the chair's Next line back to `Next: nothing is waiting on you.` |
-| Org chart | `org.json` at the hub root | DERIVED, riding Team Agile like the Suggestions row: `off` where Team Agile is off in the Space (or where the file is there and fails its checks, the note carrying the sentence), `not configured` with no file, `on` with the active tree's name and its seat count. The file is the hub's, hand-edited and read-only to the tool -- its name is `consts.json` `org.file`, its shape `docs/hub/org.md`; `OrgChart` prints it |
+| Org chart | `org.json` at the hub root | DERIVED, riding Team Agile like the Suggestions row: `off` where Team Agile is off in the Space (or where the file is there and fails its checks, the note carrying the sentence), `not configured` with no file, `on` with the active tree's name and its seat count. The file is the hub's, written by `Staff` or by hand and only read by everything else -- its name is `consts.json` `org.file`, its shape `docs/hub/org.md`; `OrgChart` prints it |
 | Team size | `spaces[].features.teamSize` | `hub.json` -- `Config -Set spaces.<slug>.features.teamSize=<3\|6\|9> -Hub`, any other number refused by name. A Space-scoped NUMBER, not a switch: how many people are in the standup, the chair counted. Its row rides Team Agile as `Suggestions` does: `off` where Team Agile is off in that Space; where it is on, `on` with the number, `not configured` while unset, when the room is nine. The size is the team: the seats go to the engineer, the workers with work, then the idle, each marked `present`, and seats still open are filled by invented cast members from `consts.json` `rituals.room`, so the empty desks are only the windows past the size. The round -- `Standup -Grain work` -- speaks the room; the detail and the brief keep every worker and never an invented one. Asked in the drawer as "How many are in my standup in `<Space>`?", four radios: Default (9), which unsets it, then 3, 6 and 9. `docs/modules/solitaire-agile.md`, "The team size: who is in the room" |
 | Prompt store git sync | `storeSync` | `hub.json`, overridable per machine |
 | ADO identity | `email` | `config.local.json`, else `az login` |
@@ -466,6 +466,21 @@ Each step already done is skipped, so it is safe to re-run.
   child starts through `Scripts/Start-Detached.ps1`, which keeps every pipe but stdin from crossing.
 - **`samples/hub` is read-only and is never used in place.** `Start` copies it out. A hub inside the
   package dirties the Toolkit's tree the first time a box is ticked, and `Update` refuses a dirty tree.
+
+- **A `Get-Command` that misses walks every folder of every `PSModulePath` root.** The symptom is an
+  import or a verb that is slow in proportion to what sits under `PSModulePath`: with the package root there
+  and `web/node_modules` installed, one miss cost about 140 ms, and `Env` paid about a second for a handful. When a
+  name is not among the loaded commands, PowerShell searches every module folder for one that might export
+  it -- for a helper the next line is about to dot-source as much as for a tool that is not installed.
+  `-CommandType Application`, `-ListImported`, `$ExecutionContext.InvokeCommand.GetCommand` and a
+  function-local `$PSModuleAutoLoadingPreference` all still search. **The idiom that holds:** a define-once
+  guard is `if (-not (Test-Path Function:\<Name>)) { . ... }`, which searches nothing; a native tool (`git`,
+  `gh`, `az`, `claude`) is asked of `Find-P20NativeTool` (`Scripts/Invoke-TrackerRead.ps1`), which sets the
+  *global* autoload preference to `None` for the one lookup and puts the caller's value back exactly,
+  `-WhatIf` included. It answers an alias or a function of that name before an executable, so a caller that
+  needs the real program passes `-ApplicationOnly`, as `Test-P20StartWorkLaunch` does. `Test-Portability`'s Clause 24 fails on a
+  define-once guard of the old kind, naming its file and line, and its allow-list only shrinks; a bare
+  `Get-Command gh` probe is not a guard, so review holds those. `docs/TESTING.md`, "Why an import-path guard asks the function drive".
 
 ## The refusal contract
 
@@ -750,9 +765,12 @@ What a release does, in one small pull request on main: fold the entries in, wit
 in `## [Unreleased]`, after any written there by hand, and its file is deleted; then rename
 `## [Unreleased]` to `## [x.y.z] - YYYY-MM-DD` and open a fresh empty `## [Unreleased]` above it; set the same version in the three places that state
 it, `Prompt20Toolkit/Prompt20Toolkit.psd1` (`ModuleVersion`), `consts.json` (`version`) and
-`web/package.json` (`version`); write the counts from a full `tkTest` run on that tree,
+`web/package.json` (`version`); write the counts with
 `pwsh -NoProfile -File Scripts/Write-TestCounts.ps1 -Path <the run's saved output>` (`-WhatIf` first), the
-only change `docs/TEST-COUNTS.md` gets; merge; then push the tag, `git tag vx.y.z && git push origin vx.y.z`.
+only change `docs/TEST-COUNTS.md` gets -- from a full `tkTest` run made on `main` at the commit the release
+is cut from, BEFORE anything is folded or the version set, because on the bumped tree DocCounts fails until
+the page names the version and the writer refuses a run with a failed suite; then a second full run on the
+finished head proves it (`docs/TESTING.md`, "The counts"); merge; then push the tag, `git tag vx.y.z && git push origin vx.y.z`.
 `.github/workflows/release.yml` makes the GitHub Release from the changelog section with that
 version and refuses a tag that has none, or one cut while `changelog.d/` still holds an entry, so a
 release never ships with empty or missing notes. Only the owner

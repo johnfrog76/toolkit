@@ -24,9 +24,11 @@ after ``config.default.json`` and before ``config.local.json`` -- see
 private org therefore never has to be written into the committed file.
 """
 
+import fnmatch
 import json
 import os
 import shutil
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +45,7 @@ from .consts import (
     gh_read_limit_all_issues,
     gh_read_limit_labels,
     gh_read_limit_open_issues,
+    org_presets_folder,
     renamed_spaces,
     space_scoped_features,
 )
@@ -51,6 +54,9 @@ from .consts import (
 CORE_DIR = Path(__file__).resolve().parent
 AGENT_DIR = CORE_DIR.parent
 REPO_ROOT = AGENT_DIR.parent
+# The org presets the toolkit ships (docs/hub/org.md, "Org presets"): starting
+# trees read from the package, never copied into a hub.
+ORG_PRESETS_DIR = REPO_ROOT / org_presets_folder()
 
 DEFAULT_CONFIG_PATH = REPO_ROOT / "config.default.json"
 LOCAL_CONFIG_PATH = REPO_ROOT / "config.local.json"
@@ -923,31 +929,114 @@ def hub_folder(name: str) -> Path:
     return hub_root() / hub_folders().get(name, DEFAULT_HUB_FOLDERS.get(name, name))
 
 
-def _inside_root(path: str, root: str) -> bool:
-    """Whether ``path`` lies strictly inside ``root``; both already resolved."""
+def _fold(name: str) -> str:
+    """A name as a disk that ignores letter case compares it."""
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def disk_case(path: str) -> str:
+    """``path`` with each folder and file along it spelled as its folder's
+    listing spells it, so a hub typed ``.../HUB`` for a folder named ``hub``
+    reads ``.../hub``.
+
+    A segment keeps its own spelling when the listing holds it exactly, or
+    when the listing holds no other entry -- or more than one -- that differs
+    from it only by letter case: a disk that respects case may keep ``hub``
+    and ``Hub`` side by side, and then the one typed is the one meant. Once a
+    segment is not there, it and every segment after it are kept as written.
+    Nothing is asked of the disk beyond its listings, so there is no guess
+    about whether it ignores case: a disk that respects case lists the exact
+    name for every path that is there. Never raises.
+    """
+    try:
+        parts = Path(path).parts
+    except (TypeError, ValueError):
+        return path
+    if not parts:
+        return path
+    current = parts[0]
+    listing = True
+    for seg in parts[1:]:
+        name = seg
+        if listing:
+            try:
+                names = os.listdir(current)
+            except (OSError, ValueError):
+                names = None
+            if names is None or seg in names:
+                listing = names is not None
+            else:
+                key = _fold(seg)
+                hits = [n for n in names if _fold(n) == key]
+                if len(hits) == 1:
+                    name = hits[0]
+                else:
+                    listing = False
+        current = os.path.join(current, name)
+    return current
+
+
+def _within_as_written(path: str, root: str, or_same: bool) -> bool:
     try:
         path, root = os.path.normcase(path), os.path.normcase(root)
-        return path != root and os.path.commonpath([path, root]) == root
+        if path == root:
+            return or_same
+        return os.path.commonpath([path, root]) == root
     except ValueError:  # two drives, or a relative and an absolute path
         return False
 
 
-def is_hub_file(path: Path | str, root: Path | str | None = None) -> bool:
+def path_within(path: str, root: str, *, or_same: bool = False) -> bool:
+    """Whether ``path`` lies inside ``root`` by whole segments (``or_same``:
+    or is the root itself); both already resolved.
+
+    Compared as written first -- letter case ignored on Windows, through
+    ``normcase``, and exact elsewhere -- and, when that says no, again in the
+    case the disk reports (``disk_case``), so a hub root typed in another
+    letter case still holds the files inside it. Where case is already
+    ignored the second comparison can only agree with the first. The CLI's
+    ``Test-P20PathWithin`` (Scripts/Resolve-HubLink.ps1) is the same rule.
+
+    ``.`` and ``..`` are taken out of both first, without asking the disk
+    (``os.path.normpath``), so ``/x/HUB/../out/f`` is never inside ``/x/hub``."""
+    try:
+        path, root = os.path.normpath(path), os.path.normpath(root)
+    except (TypeError, ValueError):
+        return False
+    if _within_as_written(path, root, or_same):
+        return True
+    return _within_as_written(disk_case(path), disk_case(root), or_same)
+
+
+def _inside_root(path: str, root: str) -> bool:
+    """Whether ``path`` lies strictly inside ``root``; both already resolved."""
+    return path_within(path, root)
+
+
+def real_root(root: Path | str) -> str:
+    """``root`` with every link resolved, for ``is_hub_file(..., resolved=True)``:
+    a list resolves the hub once, not once per entry."""
+    return os.path.realpath(root)
+
+
+def is_hub_file(path: Path | str, root: Path | str | None = None, *, resolved: bool = False) -> bool:
     """Whether the entry at ``path`` is a file a route may open.
 
-    A regular file always is. A link is only when ``root`` is given and the
-    link, every link resolved, ends at a regular file inside ``root``; a link
-    that leaves the root, is broken, or ends at a directory is not. The one
-    rule a route's list and its open both apply, so a list never offers a row
-    the open would refuse. Never raises.
+    With ``root`` given, it is when its real path -- every link resolved, in
+    the entry itself or in any folder above it -- is a regular file inside the
+    real ``root``. So a link to a file or a folder inside the root still
+    works, and so does a root that is itself reached through a link, while a
+    link that leads out of the root (the entry, or a folder it is in), a
+    broken link and a directory do not. ``resolved=True`` says ``root`` is
+    already ``real_root(root)``. With no ``root``, only a regular file that is
+    not a link is. The one rule a route's list and its open both apply, so a
+    list never offers a row the open would refuse. Never raises.
     """
     try:
-        if os.path.isfile(path) and not os.path.islink(path):
-            return True
-        if root is None or not os.path.islink(path):
-            return False
+        if root is None:
+            return os.path.isfile(path) and not os.path.islink(path)
         target = os.path.realpath(path)
-        return os.path.isfile(target) and _inside_root(target, os.path.realpath(root))
+        return os.path.isfile(target) and _inside_root(target, root if resolved else os.path.realpath(root))
     except (OSError, ValueError, TypeError):
         return False
 
@@ -960,10 +1049,11 @@ def file_in_folder(folder: Path, name: str, root: Path | None = None) -> Path | 
     entry of that folder, whatever the requested name contains: a separator,
     ``..``, a colon or an absolute path simply matches no entry. The match is
     exact, letter case included, on every disk. The entry must pass
-    ``is_hub_file``: a regular file, or -- with ``root`` given -- a link whose
-    target, links resolved, is a regular file inside ``root``, so what it
-    resolves to is inside the root too. A directory never matches. A folder
-    that is missing or cannot be read has no files, and nothing is raised.
+    ``is_hub_file``: with ``root`` given, its real path -- links resolved,
+    the folder's own included -- is a regular file inside ``root``; with no
+    ``root``, a regular file that is not a link. A directory never matches. A
+    folder that is missing or cannot be read has no files, and nothing is
+    raised.
     """
     if not name or not isinstance(name, str):
         return None
@@ -975,6 +1065,88 @@ def file_in_folder(folder: Path, name: str, root: Path | None = None) -> Path | 
     except (OSError, ValueError):
         return None
     return None
+
+
+def name_matches(name: str, pattern: str, normcase=os.path.normcase) -> bool:
+    """Whether a file's ``name`` matches ``pattern`` the way this platform's
+    ``Path.glob`` matches it: letter case exact where the platform's paths
+    are (macOS and Linux), ignored where they are not (Windows, through its
+    ``normcase``). ``normcase`` is a parameter so the rule can be stated for
+    every platform on any one."""
+    return fnmatch.fnmatchcase(normcase(name), normcase(pattern))
+
+
+def hub_files(folder: Path | str, root: Path | str, pattern: str = "*", *, recursive: bool = False) -> list[Path]:
+    """The files of ``folder``'s own listing that ``is_hub_file`` takes against
+    ``root``, whose names match ``pattern`` as ``Path.glob`` would on this
+    platform (``name_matches``), sorted by path.
+
+    The one way a route lists a folder before it reads what is there, so a list
+    never offers a file the open would refuse. ``root`` is the hub's
+    (``hub_root()``) for a folder in the hub, and the root a folder belongs to
+    otherwise -- a clone's, the package's, the machine's own prompt folder.
+
+    ``recursive`` walks the folders below too, as ``Path.rglob`` did: a folder
+    that is a link is never entered, wherever it leads (a file that is a link
+    is taken by the usual rule). The hub is resolved once per call and each
+    folder once: a plain file in a folder whose real path is inside ``root``
+    is inside it too, so only a link is resolved on its own. A folder that is
+    missing or cannot be read has no files, and nothing is raised.
+    """
+    real = real_root(root)
+    real_cased: list[str] = []  # the hub in the disk's case, worked out once, when first needed
+    out: list[Path] = []
+
+    def inside_hub(here: str) -> bool:
+        # path_within(here, real, or_same=True), with the hub spelled once per call.
+        if _within_as_written(here, real, True):
+            return True
+        if not real_cased:
+            real_cased.append(disk_case(real))
+        return _within_as_written(disk_case(here), real_cased[0], True)
+
+    # A pattern with no wildcard is a name, and Path.glob asks the disk for it,
+    # so a disk that ignores letter case (macOS's, by default) finds REVIEW.md
+    # for review.md: the same answer here.
+    literal = not any(c in pattern for c in "*?[")
+
+    def literal_here(where: str, name: str) -> bool:
+        if not literal or name.casefold() != pattern.casefold():
+            return False
+        try:
+            a, b = os.lstat(os.path.join(where, name)), os.lstat(os.path.join(where, pattern))
+        except OSError:
+            return False
+        return (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+
+    pending = [os.fspath(folder)]
+    while pending:
+        where = pending.pop()
+        here = os.path.realpath(where)
+        inside = inside_hub(here)
+        try:
+            with os.scandir(where) as listing:
+                entries = list(listing)
+        except (OSError, ValueError, TypeError):
+            continue
+        for entry in entries:
+            try:
+                link = entry.is_symlink()
+                if not link and entry.is_dir(follow_symlinks=False):
+                    if recursive:
+                        pending.append(entry.path)
+                    continue
+                if not name_matches(entry.name, pattern) and not literal_here(where, entry.name):
+                    continue
+                if link:
+                    ok = is_hub_file(entry.path, real, resolved=True)
+                else:
+                    ok = inside and entry.is_file(follow_symlinks=False)
+            except OSError:
+                continue
+            if ok:
+                out.append(Path(entry.path))
+    return sorted(out)
 
 
 def agentic_extension_path() -> Path | None:

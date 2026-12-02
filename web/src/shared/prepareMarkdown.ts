@@ -16,6 +16,8 @@
 //
 // Nothing here changes the file. It is a view of it.
 
+import { scalar } from "./frontMatter";
+
 export interface PreparedMarkdown {
   body: string;
   /** Front matter as written, in order. Empty when the card has none. */
@@ -35,12 +37,31 @@ function splitFrontMatter(text: string): [string, PreparedMarkdown["frontMatter"
   // Only a block that IS key: value lines. A card that opens with a rule and
   // prose is a card that opens with a rule.
   const pairs: PreparedMarkdown["frontMatter"] = [];
+  // A block list (`key:` then `- item` lines) is folded into the flow form
+  // (`[a, b]`) the rest of the reading already understands.
+  let items: string[] | null = null;
+  const closeList = () => {
+    if (items && items.length > 0) {
+      // Each item is read once and written back single-quoted, the one form
+      // whose only escape (`''`) the flow reader undoes.
+      pairs[pairs.length - 1][1] = `[${items.map((i) => `'${i.replace(/'/g, "''")}'`).join(", ")}]`;
+    }
+    items = null;
+  };
   for (const line of block) {
     if (!line.trim()) continue;
+    const item = /^\s*-\s+(.*)$/.exec(line);
+    if (item && pairs.length > 0 && (items || pairs[pairs.length - 1][1] === "")) {
+      items = items ?? [];
+      items.push(scalar(item[1]));
+      continue;
+    }
+    closeList();
     const m = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(line);
     if (!m) return [text, []];
     pairs.push([m[1], m[2].trim()]);
   }
+  closeList();
   return [
     lines
       .slice(end + 1)
@@ -113,8 +134,18 @@ function breakFieldLines(text: string): string {
   return lines.join("\n");
 }
 
-export function prepareMarkdown(text: string): PreparedMarkdown {
-  const [withoutFront, frontMatter] = splitFrontMatter(text ?? "");
+/** A file's front matter lifted off its text: the text without it, and the
+ *  pairs as written. A page whose header already carries the facts draws the
+ *  text alone, so the body starts with the document's own prose. */
+export function frontMatterOf(text: string): PreparedMarkdown {
+  const [body, frontMatter] = splitFrontMatter(text ?? "");
+  return { body, frontMatter };
+}
+
+export function prepareMarkdown(text: string, liftFrontMatter = true): PreparedMarkdown {
+  const [withoutFront, frontMatter] = liftFrontMatter
+    ? splitFrontMatter(text ?? "")
+    : [text ?? "", []];
   return { body: breakFieldLines(stripComments(withoutFront)), frontMatter };
 }
 
@@ -252,21 +283,4 @@ export function sectionOf(headings: Heading[], id: string | null): string | null
     if (h.id === id) return h.level === 2 ? h.id : section;
   }
   return null;
-}
-
-/** Drop the card's opening h1 when the page's own header already says it. A
- *  detail page prints the title in its header, then the card printed it again
- *  as the biggest thing on the page. Only an EXACT match goes: a card whose h1
- *  says something else keeps it. */
-export function dropLeadingTitle(body: string, titleAbove: string | undefined): string {
-  if (!titleAbove) return body;
-  const lines = body.split("\n");
-  const first = lines.findIndex((l) => l.trim() !== "");
-  if (first < 0 || !/^#\s+\S/.test(lines[first])) return body;
-  const same = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
-  if (same(headingText(lines[first])) !== same(titleAbove)) return body;
-  return lines
-    .slice(first + 1)
-    .join("\n")
-    .replace(/^\n+/, "");
 }

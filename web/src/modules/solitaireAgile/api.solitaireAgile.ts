@@ -513,21 +513,40 @@ export const { useGetRitualMilestonesQuery } = milestonesEndpoints;
 //
 // The hub's org.json, the tree in use, as GET /api/ritual/org serves it
 // (docs/hub/org.md, "The response"): the positions in tree order, each with its
-// level and seats, and the two fields only the agent adds -- the prompt's title
-// and the ref that opens it in the Studio's reading room. A READ: nothing here
-// writes, and there is no Space parameter -- the file is the engineer's.
+// level and seats, and the fields only the agent adds -- the prompt's title and
+// the ref that opens it in the Studio's reading room, and each seat's model by
+// its models.json name. A READ: nothing here writes, and there is no Space
+// parameter -- the file is the engineer's. No machine is served: a machine is
+// not a boundary in an org, so the file's retired machine keys never reach here.
 
 /** One seat of a position: a model, or a person (the owner), or nobody. */
 export interface OrgSeat {
   id: string;
+  /** The seat's own label where it differs from the position's title; the plate shows it instead. */
+  roleTitle: string | null;
+  /** As the file says it: a models.json id, a family, or any text. Never parsed. */
   model: string | null;
+  /** What the model is called: models.json's name, looked up by the agent; as written with no row. */
+  modelName: string | null;
+  /** The model's family (models.json's, looked up by the agent), for the seat
+   *  dialog's picker; null with no model, or one the map does not know. */
+  modelFamily?: string | null;
   person: string | null;
-  machine: string | null;
+  /** The session's name: the address readies and messages route to. Shown on hover. */
+  session: string | null;
+  /** True on the seat that holds the merge; null when the file does not say. */
+  merges: boolean | null;
   space: string | null;
-  /** Allowed by the file's shape; nothing draws it yet. */
-  active: boolean | null;
   /** Derived by the reader: vacant is a seat with no model and no person. */
   state: "staffed" | "vacant";
+  /** The seat's portrait (consts.json org.portraits), served only on a seat
+   *  consts.json org.portraitSeats names and only where the file chooses one:
+   *  absent is the seat's own default face. */
+  portrait?: string;
+  /** What an executive seat reserves -- its own portrait, else its executive
+   *  face -- served on every seat of an executive position, staffed or vacant:
+   *  what makes a portrait "taken". A staffed one is the face the page draws. */
+  reserves?: string;
 }
 
 export interface OrgPosition {
@@ -536,6 +555,8 @@ export interface OrgPosition {
   prompt: string | null;
   reportsTo: string | null;
   defaultModel: string | null;
+  /** The model families the picker offers without a "not recommended" note. */
+  recommend: string[];
   /** The root is 0. */
   level: number;
   /** Empty for a pool (the builders): its default-model line is what it says. */
@@ -545,18 +566,64 @@ export interface OrgPosition {
   /** The address after /studio/prompts/ (promptPath); null with no prompt, or one
    *  the reading room does not list. */
   promptRef: string | null;
+  /** The defaultModel line by its models.json name where it is a model id or a
+   *  family (a pool's id reads as the model's name); as written otherwise; null with none. */
+  defaultModelName: string | null;
+  /** The defaultModel line's family, where the model map knows it; null otherwise. */
+  defaultModelFamily?: string | null;
 }
 
 export interface OrgTree {
   id: string;
-  name: string;
-  machines: string[];
+  /** What the org is called: the file's title, else an older file's name, else the id. */
+  title: string;
+  size: string | null;
+  shortDescription: string | null;
+  description: string | null;
+  teamSize: number | null;
+  /** The preset the tree was started from. */
+  preset: string | null;
   positions: OrgPosition[];
+  /** The seats that hold the merge, in tree order, each by its Staff -Seat address
+   *  (docs/hub/org.md, "The merge: one seat"). An org has exactly one. */
+  merging?: string[];
+  /** The warning's sentence where `merging` does not hold exactly one seat; null where it does. */
+  mergingWarning?: string | null;
 }
+
+/** One tree of the hub's file, as the route lists them: every saved org. */
+export interface OrgTreeSummary {
+  id: string;
+  title: string;
+  size: string | null;
+  /** The preset the tree was saved from. */
+  preset: string | null;
+  /** True on the one tree in use (the file's activeTree, or its only tree). */
+  active: boolean;
+  /** Derived by the reader, never stored: active (in use), draft (never in use)
+   *  or inactive (in use before) -- docs/hub/org.md, "An org's state". */
+  state: OrgState;
+  /** The day the tree last became the org in use, YYYY-MM-DD; null if never stamped. */
+  activatedAt: string | null;
+}
+
+export type OrgState = "active" | "draft" | "inactive";
 
 export interface OrgResponse {
   activeTree: string;
   tree: OrgTree;
+  /** Every tree of the file, in its order: added by GET /api/ritual/org alone
+   *  (a preset's chart has none). */
+  trees?: OrgTreeSummary[];
+  /** The SHA-256 of org.json's bytes as this read saw them: the seat dialog
+   *  sends it back as Staff -Seat's -IfMatch. GET /api/ritual/org alone. */
+  etag?: string;
+  /** The model families a seat can be staffed with, the model map's current
+   *  block in its order. GET /api/ritual/org alone. */
+  families?: string[];
+  /** Each of `families` by the name of the model it resolves to today, versioned,
+   *  looked up by the agent: the seat dialog's labels. GET /api/ritual/org alone. */
+  familyNames?: Record<string, string>;
 }
 
 /** A refusal's detail: the kind is the contract, the message the sentence. */
@@ -567,14 +634,63 @@ export interface OrgRefusal {
 
 export const ORG_QUERY = underBase(RITUALS.orgRoute);
 
-export const orgEndpoints = api.injectEndpoints({
+/** The org file's tag: Staff's writes invalidate every chart read. */
+const orgApi = api.enhanceEndpoints({ addTagTypes: ["Org"] });
+
+export const orgEndpoints = orgApi.injectEndpoints({
   endpoints: (builder) => ({
-    // GET /api/ritual/org -- the tree in use, read from the hub's org.json
-    getOrgChart: builder.query<OrgResponse, void>({
-      query: () => ORG_QUERY,
+    // GET /api/ritual/org[?tree=<id>] -- the tree in use (""), or another saved
+    // tree of the hub's org.json; each answer lists every tree of the file.
+    getOrgChart: builder.query<OrgResponse, string>({
+      query: (tree) => (tree ? `${ORG_QUERY}?tree=${encodeURIComponent(tree)}` : ORG_QUERY),
+      keepUnusedDataFor: CACHE_TTL,
+      providesTags: ["Org"],
+    }),
+
+    // POST /api/cmd/Staff -- the org file's one writer, through the bridge: a
+    // preset saved as a draft (buildStaffPresetParams), one seat staffed
+    // (buildStaffSeatParams) or the tree in use chosen (buildStaffActivateParams).
+    // Every way, every chart is read again.
+    runStaff: builder.mutation<CommandResponse, { params: string[] }>({
+      query: ({ params }) => ({ url: "cmd/Staff", method: "POST", body: { params } }),
+      invalidatesTags: ["Org"],
+    }),
+  }),
+});
+
+export const { useGetOrgChartQuery, useRunStaffMutation } = orgEndpoints;
+
+// -- The org presets (the Org tab's dropdown) ------------------------------
+//
+// The starting orgs the toolkit ships (docs/hub/org.md, "Org presets"), as
+// GET /api/ritual/org/presets serves them: each with its words and its chart in
+// the response shape above. The page previews one; nothing writes it.
+
+export interface OrgPreset {
+  id: string;
+  size: string;
+  title: string;
+  shortDescription: string;
+  description: string;
+  /** The standup room it suggests (3, 6 or 9); the Space's own setting decides. */
+  teamSize: number | null;
+  chart: OrgResponse;
+}
+
+export interface OrgPresetsResponse {
+  presets: OrgPreset[];
+}
+
+export const ORG_PRESETS_QUERY = underBase(RITUALS.orgPresetsRoute);
+
+export const orgPresetEndpoints = api.injectEndpoints({
+  endpoints: (builder) => ({
+    // GET /api/ritual/org/presets -- the shipped presets, read from the package
+    getOrgPresets: builder.query<OrgPresetsResponse, void>({
+      query: () => ORG_PRESETS_QUERY,
       keepUnusedDataFor: CACHE_TTL,
     }),
   }),
 });
 
-export const { useGetOrgChartQuery } = orgEndpoints;
+export const { useGetOrgPresetsQuery } = orgPresetEndpoints;

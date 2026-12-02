@@ -1,1 +1,4 @@
 x · no seats
+
+staffed: 0 of 0
+Warning: No seat in the tree 'a' holds the merge, and an org has exactly one: Staff -Seat <position>.<seat> -Merges gives it to one.

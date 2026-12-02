@@ -1,0 +1,4 @@
+root · m (s1)
+
+staffed: 1 of 1
+Warning: No seat in the tree 't' holds the merge, and an org has exactly one: Staff -Seat <position>.<seat> -Merges gives it to one.

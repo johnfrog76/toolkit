@@ -19,6 +19,9 @@ from ..core.assets import card_images
 from ..core.config import (
     backlog_dir,
     card_types,
+    file_in_folder,
+    hub_files,
+    hub_root,
     load_config,
     org_folder,
     resolve_dirs,
@@ -248,7 +251,8 @@ async def get_status(space: str = ""):
     if not folders:
         return StatusResponse(count=0, prompts=[])
 
-    files = [f for d in folders for f in sorted(d.iterdir())]
+    root = hub_root()
+    files = [f for d in folders for f in hub_files(d, root)]
     type_names, prefixes = card_types()
     space = space or active
     prompts: list[PromptInfo] = []
@@ -263,7 +267,7 @@ async def get_status(space: str = ""):
     days = await asyncio.to_thread(folder_changes, space_dir, [d.name for d in folders]) or {}
 
     for f in files:
-        if not f.is_file() or f.name.startswith("."):
+        if f.name.startswith("."):
             continue
         content = f.read_text(encoding="utf-8-sig", errors="replace")
         meta = _parse_status_metadata(content, type_names, folder=f.parent.name)
@@ -297,12 +301,11 @@ async def get_status_detail(filename: str):
     if "/" in filename or "\\" in filename or ".." in filename:
         raise HTTPException(status_code=400, detail="Invalid filename")
     current_dir, _ = resolve_dirs()
-    # current/ first, then backlog/: a card is in one of them, planned or in play.
-    path = next(
-        (p for p in (current_dir / filename, backlog_dir(current_dir) / filename) if p.is_file()),
-        current_dir / filename,
-    )
-    if not path.exists() or not path.is_file():
+    # current/ first, then backlog/: a card is in one of them, planned or in play,
+    # taken from the folder's own listing (file_in_folder).
+    root = hub_root()
+    path = file_in_folder(current_dir, filename, root) or file_in_folder(backlog_dir(current_dir), filename, root)
+    if path is None:
         raise HTTPException(status_code=404, detail=f"{filename} not found")
     content = path.read_text(encoding="utf-8-sig", errors="replace")
     type_names, prefixes = card_types()

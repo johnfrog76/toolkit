@@ -41,6 +41,7 @@ from ..ado.design import (
     DesignSearchResponse,
     NotShown,
     Structure,
+    _inside,
     attach_cards,
     group_designs,
     hits_from_matches,
@@ -51,7 +52,15 @@ from ..ado.design import (
     space_card_folders,
 )
 from ..core import log_writer
-from ..core.config import hub_folder, load_config, tracker, tracker_repos
+from ..core.config import (
+    file_in_folder,
+    hub_files,
+    hub_folder,
+    hub_root,
+    load_config,
+    tracker,
+    tracker_repos,
+)
 from ..core.consts import folder_archive, re_studio_note_name
 
 # The Studio is core, from day one (D-S13):
@@ -81,14 +90,38 @@ class DesignNotesResponse(BaseModel):
     items: list[DesignNote] = []  # the live notes in design/, as before (the + and Promote read these)
     designs: list[Design] = []  # grouped by id, in road order -- the drawer's groups (L2)
     notShown: list[NotShown] = []
+    # The files that could not be read at all -- a permission, a lock, an entry
+    # the disk refused -- each with the operating system's reason. The rest are
+    # served; a note in another encoding is not one of these, it is read with
+    # replacement characters, as a card is.
+    skipped: list[NotShown] = []
     structure: Structure = Structure()
 
 
 class DesignNoteDetail(DesignNote):
     path: str = ""  # the file's hub-relative path, e.g. design/archive/old.md
+    file_path: str = ""  # its absolute path on this machine, for the File line; "" when it leads out of the hub
     kind: str = ""  # note | spec
     archived: bool = False
     body: str = ""
+    reason: str = ""  # why the file could not be read; "" when it was -- the answer is still 200
+
+
+def unreadable_reason(exc: OSError) -> str:
+    """The short reason a note could not be read: the operating system's own words."""
+    return exc.strerror or type(exc).__name__
+
+
+def read_hub_note(path: Path) -> tuple[str, str]:
+    """(text, "") for a note, or ("", reason) when it cannot be read.
+
+    Read as a card is read (UTF-8, a BOM dropped): a byte that is not UTF-8
+    becomes U+FFFD and the note is served; only a file the disk will not hand
+    over has a reason."""
+    try:
+        return path.read_text(encoding="utf-8-sig", errors="replace"), ""
+    except OSError as exc:
+        return "", unreadable_reason(exc)
 
 
 def front_space(text: str) -> str:
@@ -155,7 +188,9 @@ def hub_design_folders() -> list[tuple[Path, str, str, str]]:
 def resolve_hub_doc(path: str) -> tuple[Path, str, str, str] | None:
     """A hub-relative path -- a bare name (the live note, as the route always
     took), or ``<folder>/<name>`` in one of the four -- to (file, label, kind,
-    where), or None when it is not one the drawer could have listed."""
+    where), or None when it is not one the drawer could have listed. Nothing
+    on disk is asked: the route takes the file from the folder's own listing
+    (``file_in_folder``)."""
     rule = re_studio_note_name()
     folders = hub_design_folders()
     if "/" not in path:
@@ -173,33 +208,45 @@ def resolve_hub_doc(path: str) -> tuple[Path, str, str, str] | None:
     return None
 
 
-def _hub_docs(spaces: list[dict]) -> tuple[list[DesignDoc], list[DesignNote], Structure, dict[str, str]]:
+def _hub_docs(
+    spaces: list[dict],
+) -> tuple[list[DesignDoc], list[DesignNote], Structure, dict[str, str], list[NotShown]]:
     """The hub's four folders read once: the docs, the live notes (the + and
-    Promote's), which roots exist, and each file's text by its hub path (for
-    search inside, which runs over the text on disk)."""
+    Promote's), which roots exist, each file's text by its hub path (for
+    search inside, which runs over the text on disk), and the files that could
+    not be read, each with its reason -- skipped, so the others are served.
+
+    An entry is read only when ``is_hub_file`` takes it -- a regular file, or
+    a link that resolves to a file inside the hub -- the same rule the note
+    route opens by, as the PR comments list and detail share theirs."""
     rule = re_studio_note_name()
+    root = hub_root()
     docs: list[DesignDoc] = []
     live_notes: list[DesignNote] = []
     texts: dict[str, str] = {}
+    skipped: list[NotShown] = []
     structure = Structure()
     for folder, label, kind, where in hub_design_folders():
         if not folder.is_dir():
             continue
         if where == LIVE:
             setattr(structure, "design" if kind == NOTE else "spec", True)
-        for path in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
-            if not path.is_file() or not rule.match(path.name) or path.name.lower() == "readme.md":
+        for path in sorted(hub_files(folder, root), key=lambda p: p.name.lower()):
+            if not rule.match(path.name) or path.name.lower() == "readme.md":
                 continue
-            text = path.read_text(encoding="utf-8-sig")
+            text, why = read_hub_note(path)
+            if why:
+                skipped.append(NotShown(path=f"{label}/{path.name}", reason=why))
+                continue
             docs.append(parse_design_doc(text, f"{label}/{path.name}", kind=kind, archived=(where == ARCHIVE)))
             texts[f"{label}/{path.name}"] = text
             if kind == NOTE and where == LIVE:
                 live_notes.append(read_note(text, path.name, spaces))
-    return docs, live_notes, structure, texts
+    return docs, live_notes, structure, texts, skipped
 
 
 def list_hub_designs(spaces: list[dict], with_cards: bool = True) -> DesignNotesResponse:
-    docs, live_notes, structure, _texts = _hub_docs(spaces)
+    docs, live_notes, structure, _texts, skipped = _hub_docs(spaces)
     designs, not_shown = group_designs(docs)
     # A hub design belongs to no product, so a card in ANY Space may name it:
     # every declared Space's cards are read for the rows' cards (toolkit card C3).
@@ -222,6 +269,7 @@ def list_hub_designs(spaces: list[dict], with_cards: bool = True) -> DesignNotes
         items=live_notes,
         designs=designs,
         notShown=not_shown,
+        skipped=skipped,
         structure=structure,
     )
 
@@ -230,7 +278,11 @@ def list_hub_designs(spaces: list[dict], with_cards: bool = True) -> DesignNotes
 async def list_notes():
     spaces = load_config().get("spaces", []) or []
     resp = list_hub_designs(spaces)
-    log_writer.write_log("CMD", "agent/studio", f"{len(resp.designs)} hub designs, {len(resp.notShown)} not shown")
+    log_writer.write_log(
+        "CMD",
+        "agent/studio",
+        f"{len(resp.designs)} hub designs, {len(resp.notShown)} not shown, {len(resp.skipped)} not readable",
+    )
     return resp
 
 
@@ -242,7 +294,7 @@ def search_hub_designs(spaces: list[dict], q: str) -> DesignSearchResponse:
     any order, case ignored -- over each file's text on disk; a hit names the
     design, its state and the first matching line."""
     words = search_words(q)
-    docs, _live, _structure, texts = _hub_docs(spaces)
+    docs, _live, _structure, texts, _skipped = _hub_docs(spaces)
     designs, _not_shown = group_designs(docs)
     matches: list[tuple[str, str]] = []
     if words:
@@ -273,11 +325,34 @@ async def get_note(path: str):
             status_code=404,
             detail=f"No {path} -- a hub design is one .md file in design/, design/archive/, spec/ or spec/archive/.",
         )
-    file, label, kind, where = found
-    if not file.is_file():
+    candidate, label, kind, where = found
+    # Taken from the folder's own listing, as the PR comments route takes its
+    # card: a link that leads out of the hub answers as a name that is not there.
+    root = hub_root()
+    file = file_in_folder(candidate.parent, candidate.name, root)
+    if file is None:
         raise HTTPException(status_code=404, detail=f"No {path} in the hub's {label}/.")
-    text = file.read_text(encoding="utf-8-sig")
+    hub_path = f"{label}/{file.name}"
+    text, why = read_hub_note(file)
+    if why:
+        # Not a 500: the note is there and the disk would not hand it over.
+        # The answer names it and says why, as a clone's design read does.
+        log_writer.write_log("WARN", "agent/studio", f"{hub_path} could not be read: {why}")
+        return DesignNoteDetail(
+            name=file.name,
+            title=file.name,
+            path=hub_path,
+            file_path=str(file.resolve()) if _inside(root, file) else "",
+            kind=kind,
+            archived=(where == ARCHIVE),
+            reason=f"{hub_path} could not be read: {why}",
+        )
     note = read_note(text, file.name, load_config().get("spaces", []) or [])
     return DesignNoteDetail(
-        **note.model_dump(), path=f"{label}/{file.name}", kind=kind, archived=(where == ARCHIVE), body=text
+        **note.model_dump(),
+        path=hub_path,
+        file_path=str(file.resolve()) if _inside(root, file) else "",
+        kind=kind,
+        archived=(where == ARCHIVE),
+        body=text,
     )

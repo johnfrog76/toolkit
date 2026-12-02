@@ -79,12 +79,15 @@ permissions:
   contents: read
 
 # A newer push to the same pull request replaces the run in progress. A push to
-# main never cancels the run before it: at merge cadence a cancelled run is a
-# run that never reports, and main's checks have to complete to mean anything.
-# A scheduled run has a group of its own, so a push to main cannot take its place
-# in the queue: a scheduled run is never cancelled.
+# main never cancels the run before it, and never waits behind one either: a
+# group holds one running and one pending run, and a newer pending run replaces
+# the older, so merges in quick succession would leave a cancelled run that
+# never reports. Each push to main has the group of its own commit, so every
+# merge gets a finished run and the README badge (pushes to main only) never
+# reads a cancelled one. A scheduled run has a group of its own, so a push to
+# main cannot take its place in the queue: a scheduled run is never cancelled.
 concurrency:
-  group: verify-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
+  group: verify-${{ github.event_name == 'schedule' && 'schedule' || (github.event_name == 'push' && github.sha || github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -470,8 +473,9 @@ jobs:
     # to main and an ordinary pull request skip it.
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci')) }}
     runs-on: windows-latest
-    # The CLI runner starts a shell per case, which Windows does more slowly.
-    timeout-minutes: 120
+    # The smokes take about a quarter of an hour and the CLI half the rest; the
+    # limit is the 5.1 job's. docs/TESTING.md, "In CI", says how long each part takes.
+    timeout-minutes: 150
     defaults:
       run:
         shell: pwsh
@@ -558,6 +562,17 @@ jobs:
           $code = $LASTEXITCODE
           pwsh -NoProfile -File ../Scripts/Test-CiHalf.ps1 -Half smoke -Path $log -ExitCode $code
 
+      # The smokes are done with web/node_modules, and no CLI suite reads it: a suite
+      # that needs one builds its own scratch package. Left under the package it is
+      # the CLI half's largest cost. Every child shell sets PSModulePath to the package
+      # root, and a command lookup that misses -- the module's own import makes about
+      # a dozen -- walks every folder under that root, node_modules included. So the
+      # CLI half runs with it moved out, as the Ubuntu cli job runs with none.
+      - name: Move web/node_modules out of the package for the CLI half
+        if: ${{ !cancelled() }}
+        run: |
+          if (Test-Path web/node_modules) { Move-Item web/node_modules (Join-Path $env:RUNNER_TEMP 'node_modules') }
+
       # The CLI in PowerShell 7 on Windows. The module is imported and tkTest typed
       # in powershell.exe, with PSModulePath set inside that shell before anything
       # loads, so a module path PowerShell 7 handed down cannot answer for a name
@@ -620,6 +635,13 @@ jobs:
         run: |
           powershell.exe -NoProfile -Command '"powershell " + $PSVersionTable.PSVersion.ToString()'
           powershell.exe -NoProfile -Command '"Windows PowerShell 5.1 reads a script without a BOM in code page " + [System.Text.Encoding]::Default.CodePage'
+
+      # As in the windows job: under the package, node_modules is walked by every
+      # command lookup that misses in a child shell whose PSModulePath is the
+      # package root, and no CLI suite reads it.
+      - name: Move web/node_modules out of the package for the CLI half
+        run: |
+          if (Test-Path web/node_modules) { Move-Item web/node_modules (Join-Path $env:RUNNER_TEMP 'node_modules') }
 
       # The runner itself in powershell.exe, with no suite switch: it starts every
       # suite in the host it is running in, so every suite's own code runs in 5.1.

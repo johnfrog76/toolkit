@@ -2,8 +2,12 @@
   "activeTree": "a",
   "tree": {
     "id": "a",
-    "name": "a",
-    "machines": [],
+    "title": "a",
+    "size": null,
+    "shortDescription": null,
+    "description": null,
+    "teamSize": null,
+    "preset": null,
     "positions": [
       {
         "id": "x",
@@ -11,9 +15,12 @@
         "prompt": null,
         "reportsTo": null,
         "defaultModel": null,
+        "recommend": [],
         "level": 0,
         "seats": []
       }
-    ]
+    ],
+    "merging": [],
+    "mergingWarning": "No seat in the tree 'a' holds the merge, and an org has exactly one: Staff -Seat <position>.<seat> -Merges gives it to one."
   }
 }

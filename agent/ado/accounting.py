@@ -37,6 +37,7 @@ from ..core.config import (
     ISSUE_LIMIT_LABELS,
     ISSUE_LIMIT_OPEN,
     REPO_ROOT,
+    hub_files,
     hub_root,
     load_config,
     resolve_dirs,
@@ -1290,7 +1291,7 @@ async def get_dashboard():
     tier, _ = await asyncio.to_thread(_resolve_tier, org, cfg.get("status", ""))
 
     current_dir, _ = resolve_dirs()
-    prompt_count = len(list(current_dir.glob("*.prompt.md"))) if current_dir.exists() else 0
+    prompt_count = len(hub_files(current_dir, hub_root(), "*.prompt.md"))
 
     # Repo health (always available)
     repo = await asyncio.to_thread(_get_repo_health)

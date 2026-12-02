@@ -59,8 +59,7 @@ describe("prepareMarkdown", () => {
 });
 
 describe("reading a long card", () => {
-  const { headingsOf, sectionOf, slugOf, dropLeadingTitle } =
-    jest.requireActual("./prepareMarkdown");
+  const { headingsOf, sectionOf, slugOf } = jest.requireActual("./prepareMarkdown");
 
   it("lists the h2s and h3s, in order, with a level and the id each one gets", () => {
     const body = "# Title\n\n## Work Item Info\ntext\n### A part of it\n## **Repro** steps\n";
@@ -118,14 +117,6 @@ describe("reading a long card", () => {
     expect(slugOf("📊 By the Numbers")).toBe("by-the-numbers");
     expect(slugOf("Questions / Blockers")).toBe("questions-blockers");
     expect(slugOf("!!!")).toBe("section");
-  });
-
-  it("drops the opening h1 only when the header above already says exactly that", () => {
-    const body = "# Bug 141: Search returns duplicates\n\n## Branch\nx";
-    expect(dropLeadingTitle(body, "Bug 141:  search returns duplicates")).toBe("## Branch\nx");
-    expect(dropLeadingTitle(body, "Something else")).toBe(body);
-    expect(dropLeadingTitle(body, undefined)).toBe(body);
-    expect(dropLeadingTitle("## No h1 here\n", "No h1 here")).toBe("## No h1 here\n");
   });
 });
 

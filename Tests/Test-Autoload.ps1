@@ -26,6 +26,10 @@
         trace that looks like the toolkit is broken.
       - InstallAutoload answers -Help and carries a config entry (CLI.md
         clauses 7 and 11).
+      - Importing the module makes no command-search miss for a name the
+        package defines: a define-once guard on the import path asks the
+        function drive, not Get-Command, whose miss walks every folder on
+        PSModulePath (docs/TESTING.md).
 
     Real end-to-end auto-loading (resolving a command in a cold shell) is
     deliberately NOT tested here -- the developer's own module path is where the
@@ -597,6 +601,78 @@ catch {
 }
 finally {
     Remove-Item -Path $scratch -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# --- The import makes no command-search miss ----------------------------------
+#
+# A define-once guard written as Get-Command asks the command search, and a name
+# it does not find sends PowerShell through every module path looking for a
+# module that might export it: every folder under every root on PSModulePath.
+# The suites set PSModulePath to the package root in every child, so each miss
+# walked the whole package, web/node_modules included, and an import made about
+# a dozen. The guards on the import path ask the function drive instead
+# (Test-Path Function:\<Name>), which searches nothing (docs/TESTING.md, "Why an
+# import-path guard asks the function drive").
+#
+# The child imports with PSModulePath at the package root plus a decoy tree of
+# many folders, the shape the suites run in, and traces command discovery: a
+# miss is a CommandDiscovery "is not recognized" line. A miss of a name the
+# package defines as a function is a guard that still asks the search. The
+# probe's own miss after the import proves the counter reads this host's trace.
+# Names the package does not define (git, gh, az: a tool on PATH) are probes of
+# the machine, not guards, and are listed but not asserted.
+. (Join-Path $scriptDir 'Get-TestHost.ps1')
+$missScratch = Join-Path ([System.IO.Path]::GetTempPath()) "autoload-miss-$([guid]::NewGuid())"
+try {
+    $decoy = Join-Path $missScratch 'decoy'
+    foreach ($i in 1..40) {
+        foreach ($j in 1..5) {
+            $null = New-Item -ItemType Directory -Path (Join-Path (Join-Path $decoy "pkg$i") "sub$j") -Force
+        }
+    }
+    $traceFile = Join-Path $missScratch 'discovery.txt'
+    $probeName = 'No-SuchP20ImportProbe'
+    $q = { param($s) $s -replace "'", "''" }
+    $missCmd = @"
+`$env:PSModulePath = '$(& $q $pkgRoot)' + [System.IO.Path]::PathSeparator + '$(& $q $decoy)'
+Trace-Command -Name CommandDiscovery -FilePath '$(& $q $traceFile)' -Expression {
+    Import-Module '$(& $q $manifest)' -Force -DisableNameChecking 3>`$null 6>`$null
+    `$null = Get-Command $probeName -ErrorAction SilentlyContinue
+}
+"@
+    $missOut = Invoke-P20TestHost -Command $missCmd -NonInteractive | Out-String
+    $traceText = if (Test-Path -LiteralPath $traceFile) { [System.IO.File]::ReadAllText($traceFile) } else { '' }
+    $missed = @([regex]::Matches($traceText, "ERROR: '([^']+)' is not recognized") | ForEach-Object { $_.Groups[1].Value })
+
+    # Every function the package defines, by name: function bodies by AST, and
+    # the closures utilities.psm1 sets through the function drive.
+    $defined = @{}
+    $pkgFiles = @($modPath) + @(Get-ChildItem -LiteralPath (Join-Path $pkgRoot 'Scripts') -Filter '*.ps1' | ForEach-Object { $_.FullName }) +
+        @(Get-ChildItem -LiteralPath (Join-Path $pkgRoot 'Config') -Filter '*.ps1' | ForEach-Object { $_.FullName })
+    foreach ($pf in $pkgFiles) {
+        $pfAst = [System.Management.Automation.Language.Parser]::ParseFile($pf, [ref]$null, [ref]$null)
+        foreach ($fd in $pfAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
+            $defined[($fd.Name -replace '^(?i:global|script|local):', '')] = $true
+        }
+    }
+    foreach ($m in [regex]::Matches([System.IO.File]::ReadAllText($modPath), '(?i)function:(?:global:)?([A-Za-z][A-Za-z0-9-]*)')) {
+        $defined[$m.Groups[1].Value] = $true
+    }
+
+    $guardMisses = @($missed | Where-Object { $defined.ContainsKey($_) } | Sort-Object -Unique)
+    $otherMisses = @($missed | Where-Object { -not $defined.ContainsKey($_) -and $_ -ne $probeName } | Sort-Object -Unique)
+    Assert-True 'the discovery trace counts a miss on this host (the probe after the import is one)' `
+        ($missed -contains $probeName) "misses read: $($missed -join ', '); child said: $($missOut.Trim())"
+    Assert-True 'the trace covers the import (it looked up the scripts the module loads)' `
+        ($traceText -match 'Get-OptionalSurfaces\.ps1') "trace bytes: $($traceText.Length)"
+    Assert-True 'importing the module makes no command-search miss for a name the package defines' `
+        ($guardMisses.Count -eq 0) "missed: $($guardMisses -join ', '); other misses (machine probes, not asserted): $($otherMisses -join ', ')"
+}
+catch {
+    Assert-True 'the import-miss case ran to the end without a terminating error' $false $_.Exception.Message
+}
+finally {
+    Remove-Item -LiteralPath $missScratch -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 # --- CLI contract (CLI.md clauses 7 and 11) -----------------------------------

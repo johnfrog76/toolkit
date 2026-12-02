@@ -35,11 +35,11 @@
 # PowerShell 5.1 clean: no ternary, no null-coalescing, ASCII only.
 #
 
-if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\Get-P20Consts)) {
     . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
 }
 # ConvertTo-P20UtcInstant, the one reader of a usage file's instants.
-if (-not (Get-Command ConvertTo-P20UtcInstant -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path Function:\ConvertTo-P20UtcInstant)) {
     . (Join-Path $PSScriptRoot 'Read-ClaudeUsage.ps1')
 }
 
@@ -165,14 +165,26 @@ function Read-P20BurnReadings {
       (yyyy-mm-dd): the files <ReadingsDir>/<WeekKey>-*.json. Returns
       @{ Entries; Skipped } -- Skipped counts a file that is not a record and an
       entry that cannot be read.
+
+      -HubRoot is the hub: the folder is listed by the hub's link rule
+      (Scripts/Resolve-HubLink.ps1), as the Burn tile's route lists it, so a
+      readings file -- or the folder -- that is a link leading out of the hub
+      is not read; Outside names each one. Without it, as the disk lists them.
     #>
-    param([string]$ReadingsDir, [Parameter(Mandatory = $true)][string]$WeekKey)
+    param([string]$ReadingsDir, [Parameter(Mandatory = $true)][string]$WeekKey, [string]$HubRoot = '')
     $entries = @()
     $skipped = 0
-    if (-not $ReadingsDir -or -not (Test-Path -LiteralPath $ReadingsDir -PathType Container)) { return @{ Entries = @(); Skipped = 0 } }
+    if (-not $ReadingsDir -or -not (Test-Path -LiteralPath $ReadingsDir -PathType Container)) { return @{ Entries = @(); Skipped = 0; Outside = @() } }
+    $outside = @()
+    if ($HubRoot) {
+        $hub = Get-P20HubFiles -Folder $ReadingsDir -Root $HubRoot -Filter "$WeekKey-*.json" -Quiet
+        $listed = @($hub.Files)
+        $outside = @($hub.Outside)
+    }
+    else { $listed = @(Get-ChildItem -LiteralPath $ReadingsDir -Filter "$WeekKey-*.json" -File -ErrorAction SilentlyContinue) }
     $jsonArgs = @{}
     if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) { $jsonArgs['DateKind'] = 'String' }
-    foreach ($f in @(Get-ChildItem -LiteralPath $ReadingsDir -Filter "$WeekKey-*.json" -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
+    foreach ($f in @($listed | Sort-Object Name)) {
         $r = $null
         try { $r = [System.IO.File]::ReadAllText($f.FullName, [System.Text.UTF8Encoding]::new($false)) | ConvertFrom-Json @jsonArgs -ErrorAction Stop }
         catch { $skipped++; continue }
@@ -184,7 +196,7 @@ function Read-P20BurnReadings {
         $entries += @($read.Entries)
         $skipped += $read.Skipped
     }
-    return @{ Entries = $entries; Skipped = $skipped }
+    return @{ Entries = $entries; Skipped = $skipped; Outside = $outside }
 }
 
 function Get-P20Burndown {

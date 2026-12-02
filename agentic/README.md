@@ -22,7 +22,7 @@ gap a prompt has to work around, the prompt says what to do in one line and link
 
 | Prompt | What it carries |
 |---|---|
-| `build` | Safety Contract. Build a card that already exists: its branch from current main, the work, each commit threaded in, its sections written as you go, then `pr-ship`. The prompt `tkStartWork`'s hand-off block carries for every kind. |
+| `build` | Safety Contract. The builder's role, in `org/`: build a card that already exists -- its branch from current main, the work, each commit threaded in, its sections written as you go, then `pr-ship`. The prompt `tkStartWork`'s hand-off block carries for every kind, for every way of working. |
 | `ado-comments` | Safety Contract. Two-pass PR comment triage. |
 | `pr-ship` | Safety Contract. Stage 1: context check, commit, draft PR. |
 | `pr-publish` | Safety Contract. Stage 2: draft → ready, comms. |
@@ -57,16 +57,18 @@ listed only while it is on:
 | `manager1on1` | communication | Work a 1:1 session file end to end. `tkMeetingAgenda -Plan` and `-Retro` point at it |
 
 **The org's roles** -- `agentic/org/`, one `<role>.prompt.md` each, written as a job description for
-a seat a team staffs when it works a Space with agents. The hub's `org.json` names a role for a
+a seat a team staffs when it works a Space with agents, beside `seat`, the entry prompt every seat starts
+from, and `the-merge.md`, the merge duty, which is not a prompt. The hub's `org.json` names a role for a
 position; [`org/README.md`](org/README.md) is the one-page view of the roles and how work moves
 between them. They ride Team Agile, so like the add-ons' prompts they are listed only while it is on:
 
 | Prompt | Add-on | What it drives |
 |---|---|---|
-| `pm` | solitaireAgile | Plans the work and keeps the record straight: turns the owner's direction into a queue of cards whose specs are ready, carries each ready pull request to the seat that merges, records what merged and closed with `tkLand`, and decides on the drafts of a seat that assists it, making the writes itself. Suggested model: Opus |
-| `team-lead` | solitaireAgile | Leads one lane or Space: briefs a builder per card from `tkStartWork` with the stop rule, reads every diff, proves the work and catches it up with its base by merge, and hands on one ready pull request at a time. Never merges its own work. Suggested model: Opus |
-| `vp-of-engineering` | solitaireAgile | Owns how the work is built across lanes, and holds the merge duty unless the how-we-work note gives it to another seat: checks a ready pull request for itself, then merges and reports the hash, or sends it back with a finding |
-| `vp-of-product` | solitaireAgile | Owns what the product is for and how it reads: decisions written where they belong, a design made a spec ready to build with `tkNewDesign` and `tkMoveDesign`, a read of anything a user will see before it merges, and the release notes for the owner's word |
+| `seat` | solitaireAgile | The entry prompt every seat starts from, whatever its role: find your seat in `tkOrgChart -AsJson` by your session's name, read your role, note the seat you report to, the seats that report to you and the seat that merges (each with its session), read your Space's `AGENTS.md` and how-we-work note, then the day's queue |
+| `pm` | solitaireAgile | Plans each product's work and keeps the record true: milestones per product, designs broken down into cards a builder can pick up cold, a plan per product to the VP of engineering, and the board checked against what the seat that merges recorded. Reports to the VP of engineering, which holds the role where an org has no PM. Suggested model: Opus |
+| `team-lead` | solitaireAgile | Leads one Space from card to ready: briefs a builder per card from `tkStartWork` with the stop rule, reads every diff, proves the work and catches it up with its base by merge, and hands the seat that merges one ready pull request at a time. Never merges its own work. Suggested model: Opus |
+| `vp-of-engineering` | solitaireAgile | Owns delivery across the org: the team leads and the PM report to it; it decides who works on what and how many work at once, to the machines and the budget, staffs seats with `tkStaff -Seat`, and talks direction with the VP of product and the owner. Never merges |
+| `vp-of-product` | solitaireAgile | Owns the product's judgement: whether a change is right for the people who will use it, as a second reader; where its seat has `merges`, it holds the merge, by the merge duty (`org/the-merge.md`); and what comes next, with the VP of engineering and the owner |
 | `intern` | solitaireAgile | Assists the seat that plans the work and writes nothing: fetches the tracker's milestones and where each one stands for the team, and proposes milestones for a Space that has none, breakdowns of an issue or user story too big for one card, close-outs with their evidence, and a severity for each bug. That seat decides and writes, with `tkRoute` and on the tracker. Suggested model: Haiku |
 | `butler` | solitaireAgile | Keeps the org's designs once a week, unattended: gives every unstamped note and spec its id with `tkStampDesign`, and reports to the seat above it what it stamped, the designs whose work has shipped with their evidence and the `tkMoveDesign` call that seat would run, and what it left and why. Archives nothing itself. Never commits to a main line or merges. Suggested model: Haiku |
 
@@ -77,9 +79,11 @@ Every prompt here opens the same way, and `Tests/test_agentic_index.py` holds al
 1. **Frontmatter** on the first line, with three keys: `description` -- one sentence, written to
    you, which the Studio's Prompts card shows as the prompt's purpose; `argument-hint` -- what to
    give it; and `agent` -- `agent` for a prompt that runs commands, `ask` for the two the tools
-   send. `tools` is optional, for a prompt that names the tools it needs.
+   send. `tools` is optional, for a prompt that names the tools it needs. `title` is optional too: the
+   name the tools show for the prompt -- the Org chart's role title, the Prompts card's row -- where it
+   differs from the document's own `# ` heading. Every role in `agentic/org/` carries one.
 2. The **prefix note**, when the prompt types a `tk` command.
-3. One **`# ` title**, which the card shows as the prompt's title.
+3. One **`# ` title**, which the card shows as the prompt's title unless the frontmatter names a `title`.
 
 **One record for every prompt.** The Studio's Prompts card draws every row the same way, whether the
 prompt is ToolKit's, your hub's or the Space's -- four fields and nothing else:
@@ -107,13 +111,13 @@ ones it belongs with:
 | `meetings` | prepares or closes a meeting |
 | `rituals` | runs a team's ritual -- a standup, a triage |
 | `design` | works a design note or a spec |
-| `org` | is a role in the org -- a job description a seat or a card's job is worked from |
+| `org` | is a role in the org -- a job description a seat or a card's job is worked from -- or the entry every seat starts from |
 
-The shipped ones carry theirs in the index, not in their frontmatter: `build`, `pr-ship` and `pr-publish`
+The shipped ones carry theirs in the index, not in their frontmatter: `pr-ship` and `pr-publish`
 are `ship`; `ado-comments`, `pr-review` and `pr-suggest` are `review`; `new-bug`, `new-user-story`
 and `new-issue` are `tracker`; `generate-review`, `growth-create-training` and
-`growth-create-presentation` are `growth`; `manager1on1` is `meetings`; the roles -- `pm`, `team-lead`,
-`vp-of-engineering`, `vp-of-product`, `intern` and `butler` -- are `org`.
+`growth-create-presentation` are `growth`; `manager1on1` is `meetings`; the entry prompt, `seat`, and the
+roles -- `build`, `pm`, `team-lead`, `vp-of-engineering`, `vp-of-product`, `intern` and `butler` -- are `org`.
 
 Below the title, a prompt you open by hand speaks to the assistant as "you" and to you as "the
 user". The two the tools send speak about the tool in the third person above the line, and the

@@ -13,6 +13,7 @@ Run:  python3 -m pytest Tests/test_studio.py
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -523,6 +524,27 @@ class TheSeedDrawer(HubCase):
         # "search" is the route, not a note's name: the document read still answers for real names.
         self.assertEqual(self.client.get("/api/studio/design/board-ideas.md").status_code, 200)
 
+    def test_one_note_answers_with_its_path_on_this_machine(self):
+        self._write("design/archive/old.md", f"---\nid: {self.ID}2\n---\n\n# Old\n")
+        bare = self.client.get("/api/studio/design/board-ideas.md").json()
+        self.assertEqual(bare["file_path"], str((self.hub / "design" / "board-ideas.md").resolve()))
+        old = self.client.get("/api/studio/design/design/archive/old.md").json()
+        self.assertEqual(old["file_path"], str((self.hub / "design" / "archive" / "old.md").resolve()))
+
+    def test_a_note_that_leads_out_of_the_hub_is_not_served(self):
+        outside = Path(self._tmp.name) / "outside.md"
+        outside.write_text("# Outside\n", encoding="utf-8")
+        (self.hub / "design" / "linked.md").symlink_to(outside)
+        res = self.client.get("/api/studio/design/linked.md")
+        # Not served: the answer is a name that is not there, as the PR comments
+        # route gives (Tests/test_hub_routes_agree.py holds the two together).
+        self.assertEqual(res.status_code, 404)
+        self.assertEqual(res.json(), {"detail": "No linked.md in the hub's design/."})
+        self.assertNotIn("linked.md", [n["name"] for n in self.client.get("/api/studio/design").json()["items"]])
+        self.assertNotIn(str(outside), res.text)
+        self.assertNotIn(str(outside.resolve()), res.text)
+        self.assertEqual(self.client.get("/api/studio/design/design/%2E%2E/hub.json").status_code, 404)
+
     def test_the_thread_space_rule(self):
         spaces = [
             {"slug": "acme", "org": "https://dev.azure.com/acme", "projects": [{"repo": "toolkit"}]},
@@ -533,6 +555,99 @@ class TheSeedDrawer(HubCase):
         self.assertEqual(notes.thread_space("johnfrog76/wasteland", spaces), "w")  # case is GitHub's business
         self.assertEqual(notes.thread_space("someone/else", spaces), "")
         self.assertEqual(notes.thread_space("", spaces), "")
+
+
+def _chmod_stops_reading(path: Path) -> bool:
+    """Whether removing a file's read permission stops THIS process reading it --
+    not as root, and not on Windows, where chmod does not take the read bit away."""
+    try:
+        path.read_bytes()
+    except OSError:
+        return True
+    return False
+
+
+class TheUnreadableNote(HubCase):
+    """One file in the hub's design/ that cannot be read does not take the list
+    down: it is skipped and named with its reason, and the others are served. A
+    byte that is not UTF-8 is read with a replacement character, as a card is."""
+
+    def setUp(self):
+        super().setUp()
+        design = self.hub / "design"
+        self.latin = design / "latin.md"
+        self.latin.write_bytes(b"\xe9")  # one byte, not UTF-8 on its own
+        self.locked = design / "locked.md"
+        self.locked.write_text("# Locked\n", encoding="utf-8")
+        self.locked.chmod(0)
+        self.locks = _chmod_stops_reading(self.locked)
+
+    def tearDown(self):
+        if self.locked.exists():
+            self.locked.chmod(0o644)  # so the scratch hub can be removed on every host
+        super().tearDown()
+
+    def _need_the_lock(self):
+        if not self.locks:
+            self.skipTest("removing the read permission does not stop this process reading (root, or Windows)")
+
+    def test_the_list_serves_the_good_note_and_the_one_not_in_utf8(self):
+        res = self.client.get("/api/studio/design")
+        self.assertEqual(res.status_code, 200)
+        names = [n["name"] for n in res.json()["items"]]
+        self.assertIn("board-ideas.md", names)
+        self.assertIn("latin.md", names)
+
+    def test_the_note_not_in_utf8_reads_with_a_replacement_character(self):
+        res = self.client.get("/api/studio/design/latin.md")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["body"], "�")
+        self.assertEqual(res.json()["reason"], "")
+
+    def test_the_list_names_the_unreadable_note_and_why(self):
+        self._need_the_lock()
+        body = self.client.get("/api/studio/design").json()
+        self.assertNotIn("locked.md", [n["name"] for n in body["items"]])
+        self.assertEqual(len(body["skipped"]), 1)
+        self.assertEqual(body["skipped"][0]["path"], "design/locked.md")
+        self.assertTrue(body["skipped"][0]["reason"])
+        self.assertNotIn("design/locked.md", [n["path"] for n in body["notShown"]])
+
+    def test_with_every_note_readable_nothing_is_skipped(self):
+        # Give the permission back first: on Windows, chmod(0) sets the read-only
+        # attribute, and a read-only file cannot be unlinked.
+        self.locked.chmod(0o644)
+        self.locked.unlink()
+        self.assertEqual(self.client.get("/api/studio/design").json()["skipped"], [])
+
+    def test_search_skips_the_unreadable_note_and_finds_the_rest(self):
+        self._need_the_lock()
+        res = self.client.get("/api/studio/design/search", params={"q": "idea"})
+        self.assertEqual(res.status_code, 200)
+        paths = [h["path"] for h in res.json()["hits"]]
+        self.assertIn("design/board-ideas.md", paths)
+        self.assertNotIn("design/locked.md", paths)
+
+    def test_the_unreadable_note_s_page_states_the_reason(self):
+        self._need_the_lock()
+        res = self.client.get("/api/studio/design/locked.md")
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertIn("design/locked.md could not be read", body["reason"])
+        self.assertEqual((body["name"], body["path"], body["body"]), ("locked.md", "design/locked.md", ""))
+
+    def test_no_design_route_answers_500_for_these_files(self):
+        client = TestClient(app, raise_server_exceptions=False)
+        for path in (
+            "/api/studio/design",
+            "/api/studio/design/search?q=locked",
+            "/api/studio/design/search?q=%C3%A9",
+            "/api/studio/design/locked.md",
+            "/api/studio/design/latin.md",
+            "/api/studio/design/board-ideas.md",
+        ):
+            with self.subTest(path=path):
+                self.assertLess(client.get(path).status_code, 500)
 
 
 class TheStudioIsCore(HubCase):
@@ -689,9 +804,22 @@ class TheVerbTyped(unittest.TestCase):
         self.assertRegex(text, r'\A---\nid: [0-9a-f-]{36}\ndescription: "What the \'board\' could show"\n---\n')
         self.assertNotIn("space:", text.split("---")[1], "no -Space, no space line")
         self.assertIn("\n# Board ideas: the next lane\n", text)
+        # The lead section is the first heading after the title, its text the description in full.
+        headings = re.findall(r"(?m)^#{1,6} .*$", text)
+        self.assertEqual(headings[:3], ["# Board ideas: the next lane", "## What is it", "## Problem"], headings)
+        self.assertIn(
+            "\n# Board ideas: the next lane\n\n## What is it\n\nWhat the 'board' could show\n\n## Problem\n", text
+        )
         self.assertIn("## The idea", text)
         self.assertRegex(text, r"\*\*Created:\*\* \d{4}-\d{2}-\d{2}\n$")
         self.assertRegex(path.name, CONSTS["studio"]["noteName"])
+
+    def test_with_no_description_the_lead_keeps_the_templates_words(self):
+        self.run_verbs("tkNewDesign -Title 'Quiet one'")
+        text = (self.hub / "design" / "quiet-one.md").read_text(encoding="utf-8")
+        template = (PKG_ROOT / "templates" / "DesignNote.template.md").read_text(encoding="utf-8")
+        placeholder = template.replace("\r\n", "\n").split("## What is it\n\n", 1)[1].split("\n", 1)[0]
+        self.assertIn(f"\n# Quiet one\n\n## What is it\n\n{placeholder}\n\n## Problem\n", text)
 
     def test_it_never_overwrites(self):
         self.run_verbs("tkNewDesign -Title 'Board ideas'")
@@ -881,6 +1009,20 @@ class ThePromote(unittest.TestCase):
         # And the agent reads it back as the note's thread.
         note = notes.read_note(text, "board-ideas.md", [])
         self.assertEqual((note.thread_number, note.thread_repo), (41, "acme/widgets"))
+
+    def test_a_note_that_opens_with_its_lead_gets_the_thread_under_the_lead(self):
+        # The lead stays the first thing after the title: the thread line goes under its paragraph.
+        self.note.write_bytes(
+            self.NOTE.replace("# Board ideas\n", "# Board ideas\n\n## What is it\n\nThe lead.\n").encode("utf-8")
+        )
+        out, _calls = self.promote("tkNewItem -FromDesign board-ideas.md")
+        self.assertIn("EXIT=0", out)
+        text = self.note.read_text(encoding="utf-8")
+        self.assertIn(
+            "# Board ideas\n\n## What is it\n\nThe lead.\n\n> GitHub: https://github.com/acme/widgets/issues/41\n\n"
+            "## Problem",
+            text,
+        )
 
     def test_a_crlf_note_keeps_its_endings(self):
         self.note.write_bytes(self.NOTE.replace("\n", "\r\n").encode("utf-8"))

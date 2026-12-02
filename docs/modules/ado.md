@@ -66,7 +66,7 @@ GitHub Space, where they answer through `gh`.
 
 | Half | Azure DevOps's | NOT Azure DevOps's, though it sits beside it |
 | --- | --- | --- |
-| CLI | twelve verbs and the work-item form of `NewPrompt` (below), the `Scripts/` they run, the tier check | `NewPrompt -Title`, `Archive`, `Billable`, `Status`, `Sync`, `ThreadHash` |
+| CLI | eleven verbs and the work-item form of `NewPrompt` (below), the `Scripts/` they run, the tier check | `NewPrompt -Title`, `Archive`, `Billable`, `Status`, `Sync`, `ThreadHash` |
 | Agent | `ado/accounting.py` -- `/prs`, `/work-items`, `/dashboard`, `/dashboard/pipelines/{project}`; the identity those filter by | `ado/status.py`, `ado/reporting.py` (Daily, engagement), `ado/pr_comments.py` (reads files), `ado/bridge.py` |
 | Web | `MyWork`, `MyPRs`, `Dashboard`, the work-item tab of the New card dialog, *Open on Azure DevOps* and *Create PR* on a card, the repo filter, `ConnectAdoCard` | `Board`, `PromptStatus`, `PromptDetailPage`, `Billing` (Daily), `EnvCard`, `ConfigSettings` |
 | A card | the `**ADO Link:**` line, the `PR URL:` line, the review rounds | everything else ([the card](../hub/cards.md)) |
@@ -157,12 +157,13 @@ the card's `reason` line, never an error (`gh_repo_reason` in `agent/ado/account
 
 ## The verbs
 
-Twelve verbs are on the add-on's list, `$script:ModuleState.AdoCommands` in `utilities.psm1`, plus ONE FORM of a thirteenth:
-`NewPrompt <id>` needs ADO, `NewPrompt -Title` does not, so the verb itself is not on the list. Ten of them
+Twelve verbs are on `$script:ModuleState.AdoCommands` in `utilities.psm1` -- eleven of them this add-on's, and `LogPeerReview`,
+which is growth's -- plus ONE FORM of a twelfth of the add-on's: `NewPrompt <id>` needs ADO, `NewPrompt -Title` does not, so
+the verb itself is not on the list. Ten of the twelve
 check the tier ONCE, before running, and say what is unavailable and why -- never a silent empty result,
 never a raw API error. `Dashboard` has its own Tier 2 view of local cards and repo status, and `LogPeerReview` has no tier check at all.
 
-Eleven of the twelve are in the table below; the twelfth is `LogPeerReview`, a growth verb that logs a review of a colleague's pull request and is org-scoped. Being on the list does one thing: `Menu` leaves its row out where no tracker is shown, and marks it `(unavailable)` at Tier 2 or 3. It is not a tier check on the verb itself.
+The table below has the eleven that are the add-on's, and the `NewPrompt <id>` form; the twelfth name on the list is `LogPeerReview`, a growth verb that logs a review of a colleague's pull request and is org-scoped. Being on the list does one thing: `Menu` leaves its row out where no tracker is shown, and marks it `(unavailable)` at Tier 2 or 3. It is not a tier check on the verb itself.
 
 | Verb | Does | Touches a card? |
 | --- | --- | --- |
@@ -189,6 +190,8 @@ switch.
 
 ## The routes
 
+**Every hub route reads a file the same way.** The card routes (`/status`, `/status/{filename}`, `/backlog`, `/pr-comments`), the engagement cards' counts and the stress files take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way"). The terminal's verbs follow the same rule: `Status`, `Backlog` and every verb that finds a card by id or name read no card through such a link and name it, and `Archive` does not move a card into an `archive/` that is one ([the hub](../hub/README.md), "The hub's folders are read in place, by one rule in both halves").
+
 | Route | Tier | Reads |
 | --- | --- | --- |
 | `GET /api/prs` | 1 | ADO via `az`, filtered by the resolved identity |
@@ -196,11 +199,22 @@ switch.
 | `GET /api/backlog` | 2+ | the Backlog's rows, a folder read ([releases](../hub/milestones.md#the-backlog-the-order-as-a-table)); on an Azure DevOps Space a **404** naming `MyWork` -- the company's backlog is in Azure DevOps, so ToolKit shows none, and `Backlog` refuses the same way |
 | `GET /api/work-items` | 1 | ADO via `az` (WIQL); on a GitHub Space `gh issue list`, with `?state=open\|closed\|all` and `?all=1` as the Issues tab's two agent axes; a gh row carries `pinned`, GitHub's own `isPinned` |
 | `GET /api/issue-report`, `GET /api/milestones` | 1, GitHub only | the Stats tab: the report read from the Studio ledger's entry for the Space ([the Studio](studio.md)) -- no `gh` call of its own -- and `gh api .../milestones?state=all` with `reached` derived -- every issue closed and at least one |
-| `GET /api/design`, `GET /api/design/{folder}/{name}` | 1, GitHub only | the repo's `design/` and `spec/` via `gh api .../contents` (Studio S2); an owner-grained address is a 400. The list also carries `checkout`: the active Space's `spaceCheckouts.<slug>.path` checked against the repo on every request (`space`, `key`, `path`, `root`, `ready`, `reason`; `agent/core/checkout.py`), which decides whether a row offers `MoveDesign`'s roads ([Studio](studio.md), "The web UI") |
-| `GET /api/docs`, `GET /api/docs/{path}`, `GET /api/docs/asset/{path}` | 1, GitHub only | the repo's `README.md` and `docs/` tree, one document (with `issues`, the repository's issues on github.com, or `""` when it has them turned off), one image's bytes -- via `gh api .../contents`, the same gate and cache as `/api/design` (D-S12); an image past the 1 MB the contents route inlines is read from `gh api .../git/blobs/<sha>`, up to 10 MB, and past that is a 413 with a sentence; a document path that is not `README.md` or a `.md` under `docs/`, an image path that is not an image, or any path with a `..` in it, is a 404 before `gh` is asked |
+| `GET /api/design`, `GET /api/design/{folder}/{name}` | 1, GitHub only | the repo's `design/` and `spec/` via `gh api .../contents` (Studio S2); an owner-grained address is a 400. The list also carries `checkout`: the active Space's `spaceCheckouts.<slug>.path` checked against the repo on every request (`space`, `key`, `path`, `root`, `ready`, `reason`; `agent/core/checkout.py`), which decides whether a row offers `MoveDesign`'s roads ([Studio](studio.md), "The web UI"). One document carries `file_path`, its absolute path on this machine where it was read from the Space's ready checkout, else `""` |
+| `GET /api/docs`, `GET /api/docs/{path}`, `GET /api/docs/asset/{path}` | 1, GitHub only | the repo's `README.md` and `docs/` tree, one document (with `issues`, the repository's issues on github.com, or `""` when it has them turned off; and `file_path`, its absolute path on this machine where the Space's checkout is ready here and holds it, else `""`), one image's bytes -- via `gh api .../contents`, the same gate and cache as `/api/design` (D-S12); an image past the 1 MB the contents route inlines is read from `gh api .../git/blobs/<sha>`, up to 10 MB, and past that is a 413 with a sentence; a document path that is not `README.md` or a `.md` under `docs/`, an image path that is not an image, or any path with a `..` in it, is a 404 before `gh` is asked |
 | `GET /api/dashboard` | 1 | ADO via `az`, plus local repo health |
 | `GET /api/dashboard/pipelines/{project}` | 1 | ADO via `az` |
 | `POST /api/cmd/{name}` | the verb's own | the bridge: runs any verb in the CLI's command table, so the verbs above are callable from the browser with no backend change |
+
+The Sprint tab's three routes -- `GET /api/stress-status`, `GET /api/stress-sprint-activity` and
+`GET /api/stress-repos` -- are gated on the Space's `features.sprintAwareness` and answer as off
+without reading anything where it is off. With it on, all three read the hub-root stress log
+one way, and no shape of it fails one of them (`stress-repos` takes only its default repository from
+it): a log that is missing, unreadable or not an object, or that names another Space, no Space,
+or another repository than the one asked for, is not used, and both routes say why in `detail`, in
+the same sentence; the activity route then draws the repository's committed history in its own
+window. Days left comes from the sprint's end date on the day it is read -- the log's, else the
+Space's `sprint.endDate` -- and from the log's stored number only when no date is known; with
+neither the card shows no countdown. [The agent's README](../../agent/README.md) has the detail.
 
 A Tier-1 route on a machine below Tier 1 answers with an empty list and a `reason` when the gap is one
 the reader can close (no identity), and with the honest empty otherwise. At Tier 1 the same field says
@@ -235,7 +249,11 @@ and `hub.json`), or the first `az` call that failed, as one sentence naming the 
   (`GET /api/design`, `gh api repos/{owner}/{repo}/contents/...`), the note first and the spec beside
   it. A row shows the title (a leading `#` heading, else the line under `## Title`, else the file's name -- `docs/hub/design.md`, "How the title is read"), the frontmatter
   `description`, the folder, and the thread its `> GitHub:` line names; it opens a reading room at
-  `/design/{folder}/{name}` -- the house reading page, the document and then its thread in one viewer.
+  `/design/{folder}/{name}` -- the house reading page, the document and then its thread in one viewer. Its header
+  is the title, the shared **Copy the file path** control (the file in the Space's checkout on this
+  machine; **Copy the file link** when it was read from GitHub) and its controls; the description, the tags, the
+  folder, the day it closed and its outcome, the id and the repository are the table at the top of the body, and
+  the document keeps its own H1, read as a level-2 heading.
   Gated by the tracker and Tier 1, nothing else: no flag, and an ADO or local Space has no such tab.
   The address must name a repo; an owner-grained one is refused with a sentence. The filter drawer
   narrows the list by text over the titles and by kind (design note | spec); the header says
@@ -282,7 +300,9 @@ and `hub.json`), or the first `az` call that failed, as one sentence naming the 
   **reached, not closed** -- the one thing left to do on the tracker -- and a closed one wears its closed
   date. In flight first (most complete at the top), then reached, then empty; one tile row above the list
   (reached, in flight, issues left). Read only: a milestone is made and closed on GitHub.
-- **Dashboard** -- a Home card at Tier 1 (not a page of its own): the terminal's morning view --
+- **Dashboard** -- a card on Home's **Sprint** tab (not a page of its own), drawn only at Tier 1 on an
+  active Azure DevOps Space, so the board has to be answering: after Engagement Summary and Work Breakdown,
+  and after Sprint Velocity where sprint awareness is on. It is the terminal's morning view --
   pull requests across projects, assigned items with staleness, recent pipeline runs.
 - **Settings** -- the org's address, tenant and status; the **Azure DevOps** row (`features.ado`), whose
   switch shows what is in effect when unset.
