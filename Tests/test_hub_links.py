@@ -35,9 +35,8 @@ try:
     from fastapi.testclient import TestClient
 
     from agent.app import app
-    from agent.core import config
+    from agent.core import config, usage
     from agent.core.config import disk_case, hub_files, is_hub_file, path_within
-    from agent.core import usage
     from agent.solitaire import org
     from agent.studio import notes
 except Exception as e:  # pragma: no cover - environment without the deps
@@ -193,7 +192,6 @@ class TheVerbs(_Scratch):
                 self.assertEqual(result.status == "ok", row["found"], result.message)
                 if not row["found"]:
                     self.assertEqual(result.status, "missing")
-
 
     def test_the_design_tab_for_a_linked_note_or_design_folder(self):
         for row in TABLE["verbs"]["design"]:

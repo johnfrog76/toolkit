@@ -297,13 +297,20 @@ function Get-P20HubMoveState {
     if (-not $Destination) { return $ok }
     try {
         $dir = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($Destination))
-        while ($dir -and -not [System.IO.Directory]::Exists($dir)) {
-            # A link whose end is not a folder -- a broken one -- is not walked
-            # past: the move would be made through it, so it is asked as such.
+        while ($dir) {
+            # Each folder up from the destination's own, asked for what the
+            # entry itself is: a link whose end is not a folder -- a broken
+            # one -- is not walked past, since the move would be made through
+            # it. Windows reports a broken folder link as a folder that is
+            # there, macOS and Linux as nothing, so the link is asked first.
             $attrs = $null
             try { $attrs = [System.IO.File]::GetAttributes($dir) } catch { $attrs = $null }
-            if ($null -ne $attrs -and ($attrs -band [System.IO.FileAttributes]::ReparsePoint) -ne 0 -and (Test-P20UnderHub -Path $dir -Root $Root)) {
-                return @{ State = 'outside'; Path = $dir }
+            if ($null -ne $attrs) {
+                if (($attrs -band [System.IO.FileAttributes]::ReparsePoint) -ne 0 -and (Test-P20UnderHub -Path $dir -Root $Root)) {
+                    $end = Resolve-P20RealPath -Path $dir
+                    if (-not $end -or -not [System.IO.Directory]::Exists($end)) { return @{ State = 'outside'; Path = $dir } }
+                }
+                if ([System.IO.Directory]::Exists($dir)) { break }
             }
             $dir = [System.IO.Path]::GetDirectoryName($dir)
         }
