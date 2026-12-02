@@ -243,7 +243,7 @@ dynamic expressions"*), and the loader reads with nothing else on purpose. The w
 
 ## The backend
 
-**Every hub route reads a file the same way.** The 1:1 session routes, the save included, take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way").
+**Every hub route reads a file the same way.** The 1:1 session routes, the save included, take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way"). `MeetingAgenda` reads by the same rule: such a session is not there, and is named; `-Plan` refuses to create a session through such a link or in such a folder, and `-Close` refuses to move a session into a `manager/archive/` that leads out of the hub, or is a broken link, before it moves anything ([the hub](../hub/README.md), "The hub's folders are read in place, by one rule in both halves").
 
 | Route | Reads / writes | Notes |
 | --- | --- | --- |
