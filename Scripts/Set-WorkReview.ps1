@@ -48,6 +48,7 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
 . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
 . (Join-Path $PSScriptRoot 'Add-ClosedStamp.ps1')
+if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
 
 if ($Help) {
     $p = Get-CliPrefix
@@ -112,14 +113,32 @@ $reviewsName = Split-Path -Leaf $reviewsRoot
 $activeBase = Join-Path $reviewsRoot $slugSet
 $archiveBase = Join-Path (Join-Path $reviewsRoot $archiveName) $slugSet
 
+function Test-P20IsLink {
+    param([string]$Path)
+    try { return ((([System.IO.File]::GetAttributes($Path)) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) }
+    catch { return $false }
+}
+
 function Find-P20ReviewFolder {
     # <base>/<year>/<range>, any year: the year is the generator's to choose,
-    # and a person names the review by what it covers.
+    # and a person names the review by what it covers. Found as the Reviews
+    # page finds it (hub_files, recursive): a year or range folder that is a
+    # link is never entered, wherever it leads, and review.md is taken by the
+    # hub's link rule (Scripts/Resolve-HubLink.ps1) -- so a review reached
+    # through a link out of the hub is never moved or deleted from here.
     param([string]$Base)
     if (-not (Test-Path -LiteralPath $Base -PathType Container)) { return @() }
-    return @(Get-ChildItem -LiteralPath $Base -Directory | Where-Object { $_.Name -match '^\d{4}$' } | ForEach-Object {
+    if ((Get-P20HubLinkState -Path $Base -Root $promptsRoot -Folder) -eq 'outside') {
+        Write-Warning (Format-P20OutOfHubLine -Path $Base)
+        return @()
+    }
+    return @(Get-ChildItem -LiteralPath $Base -Directory | Where-Object { $_.Name -match '^\d{4}$' -and -not (Test-P20IsLink $_.FullName) } | ForEach-Object {
             $candidate = Join-Path $_.FullName $range
-            if (Test-Path -LiteralPath (Join-Path $candidate $reviewFile) -PathType Leaf) { $candidate }
+            $file = Join-Path $candidate $reviewFile
+            if ((Test-Path -LiteralPath $candidate -PathType Container) -and (Test-P20IsLink $candidate)) {
+                Write-Warning "$candidate is a link; a review's folder is read in place, not through a link."
+            }
+            elseif ((Test-Path -LiteralPath $file -PathType Leaf) -and (Get-P20HubLinkState -Path $file -Root $promptsRoot) -ne 'outside') { $candidate }
         })
 }
 
@@ -161,6 +180,19 @@ $destRel = ConvertTo-P20HubRel $dest
 if ($Archive -and (Test-Path -LiteralPath $dest)) {
     Write-CliError -Message "an archived review of $label is already at $destRel -- nothing in the archive is overwritten." -Hint "Delete one of the two first: $($p)WorkReview $archiveName/$label -Delete, or $($p)WorkReview $label -Delete."
     exit 2
+}
+
+# -- In the hub, a move stays in the hub --------------------------------------
+# Asked before it is made or described (Scripts/Resolve-HubLink.ps1): a move is
+# not a text write, so the stamp's writer would refuse only after the review
+# had already moved.
+if ($Archive) {
+    $move = Get-P20HubMoveState -Source '' -Destination $dest -Root $promptsRoot
+    if ($move.State -eq 'outside') {
+        Write-CliError -Message (Format-P20OutOfHubLine -Path $move.Path) `
+            -Hint "Nothing was moved. Make $reviewsName/$archiveName/ a folder in the hub, then archive the review."
+        exit 2
+    }
 }
 
 # -- -WhatIf: name the folder, write nothing ----------------------------------

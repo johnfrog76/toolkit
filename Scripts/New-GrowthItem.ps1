@@ -156,16 +156,18 @@ if ($target) {
     $growthArchive = Join-Path $growthRoot ([string](Get-P20Consts).folders.archive)
     $wanted = [System.IO.Path]::GetFileName($target)
     if ($wanted -notmatch '\.prompt\.md$') { $wanted = "$wanted.prompt.md" }
-    $hits = @()
-    if (Test-Path -LiteralPath $growthCurrent) {
-        $hits = @(Get-ChildItem -LiteralPath $growthCurrent -Filter '*.prompt.md' -File | Where-Object { $_.Name -eq $wanted })
-        if ($hits.Count -eq 0) {
-            $stem = $wanted -replace '\.prompt\.md$', ''
-            $hits = @(Get-ChildItem -LiteralPath $growthCurrent -Filter '*.prompt.md' -File | Where-Object { $_.Name -like "*$stem*" })
-        }
+    # By the hub's link rule (Scripts/Resolve-HubLink.ps1, through
+    # Write-CardText.ps1), as the Growth page lists them: an item, or the
+    # folder, that is a link leading out of the hub is not offered, and is named.
+    $listed = @((Get-P20HubFiles -Folder $growthCurrent -Root $promptsRoot -Filter '*.prompt.md').Files)
+    $hits = @($listed | Where-Object { $_.Name -eq $wanted })
+    if ($hits.Count -eq 0) {
+        $stem = $wanted -replace '\.prompt\.md$', ''
+        $hits = @($listed | Where-Object { $_.Name -like "*$stem*" })
     }
     if ($hits.Count -eq 0) {
-        $archived = (Test-Path -LiteralPath $growthArchive) -and (Test-Path -LiteralPath (Join-Path $growthArchive $wanted))
+        $archivedPath = Join-Path $growthArchive $wanted
+        $archived = (Test-Path -LiteralPath $archivedPath) -and ((Get-P20HubLinkState -Path $archivedPath -Root $promptsRoot) -ne 'outside')
         # Idempotent: already archived is a report, not an error -- the state is
         # where the file is, exactly as a card's and a session's are.
         if ($Close -and $archived) {
@@ -254,6 +256,15 @@ if ($target) {
 
     $source = $hits[0].FullName
     $dest = Join-Path $growthArchive $hits[0].Name
+    # The move, asked of the hub's link rule before it is made or described: a
+    # move is not a text write, so the stamp's writer would refuse only after
+    # the item had already left current/.
+    $move = Get-P20HubMoveState -Source $source -Destination $dest -Root $promptsRoot
+    if ($move.State -eq 'outside') {
+        Write-CliError -Message (Format-P20OutOfHubLine -Path $move.Path) `
+            -Hint "Nothing was moved. Make growth/archive/ a folder in the hub, then close the item."
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
     if (Test-Path -LiteralPath $dest) {
         Write-CliError -Message "growth/archive/$($hits[0].Name) already exists. Not overwriting it." `
             -Hint "The archived copy is the record. Compare the two and delete whichever is the duplicate."
@@ -321,6 +332,14 @@ else {
 $currentDir = Join-Path (Get-P20HubFolder -Name 'growth' -PromptsRoot $promptsRoot -PackageRoot $repoRoot) ([string](Get-P20Consts).folders.current)
 $filePath = Join-Path $currentDir $fileName
 
+# Asked before anything is made: an item is not created through a link, or in
+# a folder, that leads out of the hub.
+$landing = Get-P20HubMoveState -Source '' -Destination $filePath -Root $promptsRoot
+if ($landing.State -eq 'outside') {
+    Write-CliError -Message (Format-P20OutOfHubLine -Path $landing.Path) `
+        -Hint "Nothing was written. Keep growth/ and its items in the hub."
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 if (Test-Path -LiteralPath $filePath) {
     Write-Host "Already there: $filePath" -ForegroundColor Yellow
     Write-Host "    FILE: $filePath"
