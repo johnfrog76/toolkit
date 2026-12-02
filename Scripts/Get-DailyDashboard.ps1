@@ -10,6 +10,8 @@ param()
 
 . (Join-Path $PSScriptRoot 'Initialize-CliFallbacks.ps1')
 . (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
+# The hub's link rule (Scripts/Resolve-HubLink.ps1), the one Status and the board read by.
+if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
 
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -41,7 +43,9 @@ if ($tier -ge 2) {
     $folders = Get-PromptFolders
     $currentDir = $folders.Current
     if (Test-Path -LiteralPath $currentDir) {
-        $prompts = Get-ChildItem -LiteralPath $currentDir -File | Sort-Object LastWriteTime -Descending
+        # As Status lists them: a card, or current/ itself, that is a link
+        # leading out of the hub is not listed, and is named.
+        $prompts = @((Get-P20HubFiles -Folder $currentDir -Root (Get-P20HubLinkRoot)).Files | Sort-Object LastWriteTime -Descending)
         if ($prompts.Count -eq 0) {
             Write-Host "  (none)" -ForegroundColor DarkGray
         } else {
