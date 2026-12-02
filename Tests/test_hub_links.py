@@ -8,7 +8,10 @@ the routes the CLI's verbs answer beside: the board (``/api/status``) for
 Status and Dashboard, the Org route's reader (``find_org_chart``) for
 OrgChart, the Design tab's reader (``list_hub_designs``) for MoveDesign,
 StampDesign and Env, and the Burn route's readings key (``_readings_key``)
-for Burn. The moveDesign rows are the terminal's alone: the agent moves
+for Burn; the 1:1 page (``/api/manager``), the Growth page's reader, the
+Reviews page's reader (``_scan_reviews``) and the Resume page
+(``/api/resume``) for MeetingAgenda, NewGrowth, WorkReview and UpdateResume.
+The moveDesign and moves rows are the terminal's alone: the agent moves
 nothing.
 
 A link row skips, by name, on a host that cannot make a symbolic link.
@@ -34,9 +37,11 @@ from _skipguard import skip_module  # noqa: E402
 try:
     from fastapi.testclient import TestClient
 
+    from agent.ado import reporting
     from agent.app import app
     from agent.core import config, usage
     from agent.core.config import disk_case, hub_files, is_hub_file, path_within
+    from agent.growth import growth
     from agent.solitaire import org
     from agent.studio import notes
 except Exception as e:  # pragma: no cover - environment without the deps
@@ -44,6 +49,7 @@ except Exception as e:  # pragma: no cover - environment without the deps
 
 TABLE = json.loads((PKG_ROOT / "Tests" / "fixtures" / "hub-links" / "table.json").read_text(encoding="utf-8"))
 ORG_CHART = PKG_ROOT / "samples" / "hub" / "org.json"
+SAMPLES = PKG_ROOT / "samples" / "hub"
 CARD = "card.prompt.md"
 LINKED_IDEA = "---\nid: 6f1c2a9e-0d4b-4c1e-9a77-1b2c3d4e5f60\n---\n\n# Linked idea\n"
 
@@ -140,7 +146,7 @@ class TheVerbs(_Scratch):
                 {
                     "activeSpace": "space",
                     "promptsRoot": str(self.hub),
-                    "features": {"solitaireAgile": True},
+                    "features": {"solitaireAgile": True, "communication": True, "growth": True},
                     "spaces": [{"slug": "space", "name": "Space", "status": "local", "promptsFolder": "space"}],
                 }
             ),
@@ -225,6 +231,57 @@ class TheVerbs(_Scratch):
                 self.link(str((readings / name).relative_to(self.base)), row["target"])
                 listed = [n for n, *_ in usage._readings_key()]
                 self.assertEqual(name in listed, row["shown"], listed)
+
+    def entry_row(self, row: dict, text: str) -> None:
+        """A verbs row's link, made after its target: a file with ``text``, or a
+        folder holding the entry. Whatever stood at the link's path goes first."""
+        rel, target = (part.replace("{slug}", "space") for part in row["link"])
+        where = self.base / rel
+        if where.is_symlink() or where.is_file():
+            where.unlink()
+        elif where.exists():
+            shutil.rmtree(where)
+        where.parent.mkdir(parents=True, exist_ok=True)
+        written = self.target(target)
+        end = Path(written) if os.path.isabs(written) else where.parent / written
+        if row.get("folder"):
+            end.mkdir(parents=True, exist_ok=True)
+            (end / row["entry"]).write_text(text, encoding="utf-8")
+        else:
+            end.parent.mkdir(parents=True, exist_ok=True)
+            end.write_text(text, encoding="utf-8")
+        self.link(rel, target)
+
+    def test_the_1on1_page_for_a_linked_session(self):
+        text = (SAMPLES / "manager" / "current" / "2026-01-22.md").read_text(encoding="utf-8")
+        for row in TABLE["verbs"]["meetings"]:
+            with self.subTest(case=row["case"]):
+                self.entry_row(row, text)
+                names = [i["filename"] for i in self.client.get("/api/manager").json()["items"]]
+                self.assertEqual(row["entry"] in names, row["found"], names)
+
+    def test_the_growth_page_for_a_linked_item(self):
+        text = (
+            SAMPLES / "growth" / "current" / "training-2026-03-02-distributed-systems-fundamentals.prompt.md"
+        ).read_text(encoding="utf-8")
+        for row in TABLE["verbs"]["growth"]:
+            with self.subTest(case=row["case"]):
+                self.entry_row(row, text)
+                names = [i.filename for i in growth._read_all()]
+                self.assertEqual(row["entry"] in names, row["found"], names)
+
+    def test_the_reviews_page_for_a_linked_review(self):
+        for row in TABLE["verbs"]["reviews"]:
+            with self.subTest(case=row["case"]):
+                self.entry_row(row, "# Review\n")
+                found = [r for r in reporting._scan_reviews("space") if r[4].name == row["entry"]]
+                self.assertEqual(bool(found), row["found"], found)
+
+    def test_the_resume_page_for_a_linked_resume(self):
+        for row in TABLE["verbs"]["resume"]:
+            with self.subTest(case=row["case"]):
+                self.entry_row(row, "# Resume\n")
+                self.assertEqual(self.client.get("/api/resume").status_code == 200, row["found"])
 
 
 class TheDiskCase(unittest.TestCase):

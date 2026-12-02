@@ -535,6 +535,176 @@ $Snippet
         Assert-True '  and is named' (Test-Printed $ran.All "$(Join-Path $usageDir '2026-07-13-outside-box.json') is a link that leads out of the hub; not followed.") $ran.All
     }
 
+    # -- The 1:1, growth, review and resume verbs ----------------------------------
+    # Typed with the growth and communication modules on, over the table's
+    # meetings, growth, reviews and resume rows -- the same rows the agent's
+    # 1:1, Growth, Reviews and Resume pages answer -- then its moves rows.
+    [System.IO.File]::WriteAllText($localPath,
+        "{ $localBase, `"features`": { `"solitaireAgile`": true, `"communication`": true, `"growth`": true } }", $utf8)
+    $slug = 'github-demo'
+    $toEntryPath = {
+        param([string]$Rel)
+        return ((& $toVerbPath ($Rel.Replace('{slug}', $slug))) -replace '/', [string][System.IO.Path]::DirectorySeparatorChar)
+    }
+    $clearEntry = {
+        param([string]$Path)
+        $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+        if (-not $item) { return }
+        if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { $item.Delete() }
+        elseif ($item.PSIsContainer) { Remove-Item -LiteralPath $Path -Recurse -Force }
+        else { Remove-Item -LiteralPath $Path -Force }
+    }
+    $makeEntryRow = {
+        # The row's link, made after its target: a file holding $Text, or a
+        # folder holding the entry. Returns '' or why the link could not be made.
+        param($Row, [string]$Text)
+        $link = & $toEntryPath ([string]$Row.link[0])
+        $target = (([string]$Row.link[1]).Replace('{slug}', $slug)).Replace('{base}/out', $outDir)
+        & $clearEntry $link
+        New-Item -ItemType Directory -Path (Split-Path $link -Parent) -Force | Out-Null
+        $end = $target
+        if (-not [System.IO.Path]::IsPathRooted($target)) { $end = Join-Path (Split-Path $link -Parent) $target }
+        if ($Row.PSObject.Properties['folder'] -and $Row.folder) {
+            New-Item -ItemType Directory -Path $end -Force | Out-Null
+            [System.IO.File]::WriteAllText((Join-Path $end ([string]$Row.entry)), $Text, $utf8)
+        }
+        else {
+            New-Item -ItemType Directory -Path (Split-Path $end -Parent) -Force | Out-Null
+            [System.IO.File]::WriteAllText($end, $Text, $utf8)
+        }
+        return (New-Link -Link $link -Target $target)
+    }
+    $sessionText = [System.IO.File]::ReadAllText((Join-Path $pkgRoot 'samples/hub/manager/current/2026-01-22.md'))
+    $growthText = [System.IO.File]::ReadAllText((Join-Path $pkgRoot 'samples/hub/growth/current/training-2026-03-02-distributed-systems-fundamentals.prompt.md'))
+
+    foreach ($row in $table.verbs.meetings) {
+        $why = & $makeEntryRow $row $sessionText
+        if ($why) { Write-Skip "MeetingAgenda: $($row.case)" "a link could not be made: $why"; continue }
+        $ran = & $invoke 'tkMeetingAgenda -Date 2026-07-06'
+        $entryPath = Join-Path (& $toEntryPath 'hub/manager/current') ([string]$row.entry)
+        if ($row.found) {
+            Assert-True "MeetingAgenda: $($row.case): read, as the 1:1 page lists it (exit $($ran.Exit))" ($ran.All.Contains('Agenda (') -and $ran.All.Contains('2026-07-06') -and -not $ran.All.Contains('No session for')) $ran.All
+        }
+        else {
+            Assert-True "MeetingAgenda: $($row.case): no session, as the 1:1 page lists none" $ran.All.Contains('No session for 2026-07-06') $ran.All
+            Assert-True '  and names it as leading out of the hub' (Test-Printed $ran.All "$entryPath is a link that leads out of the hub; not followed.") $ran.All
+        }
+        & $clearEntry (& $toEntryPath ([string]$row.link[0]))
+    }
+    New-Item -ItemType Directory -Path (& $toEntryPath 'hub/manager/current') -Force | Out-Null
+
+    foreach ($row in $table.verbs.growth) {
+        $why = & $makeEntryRow $row $growthText
+        if ($why) { Write-Skip "NewGrowth -Close: $($row.case)" "a link could not be made: $why"; continue }
+        $ran = & $invoke "tkNewGrowth -Close $([string]$row.entry) -WhatIf"
+        $named = (& $toEntryPath ([string]$row.link[0]))
+        if ($row.found) {
+            Assert-True "NewGrowth -Close: $($row.case): found, as the Growth page lists it (exit $($ran.Exit))" ($ran.Exit -eq '0' -and $ran.All.Contains('[WhatIf]')) $ran.All
+        }
+        else {
+            Assert-True "NewGrowth -Close: $($row.case): not found, as the Growth page does not list it (exit $($ran.Exit))" ($ran.Exit -eq '2' -and $ran.All.Contains('No growth item matches')) $ran.All
+            Assert-True '  and names it as leading out of the hub' (Test-Printed $ran.All "$named is a link that leads out of the hub; not followed.") $ran.All
+        }
+        & $clearEntry $named
+    }
+    New-Item -ItemType Directory -Path (& $toEntryPath 'hub/growth/current') -Force | Out-Null
+
+    foreach ($row in $table.verbs.reviews) {
+        $why = & $makeEntryRow $row "# Review`n"
+        if ($why) { Write-Skip "WorkReview: $($row.case)" "a link could not be made: $why"; continue }
+        $ran = & $invoke "tkWorkReview $slug/2026-01-01_2026-03-31 -Archive -WhatIf"
+        if ($row.found) {
+            Assert-True "WorkReview: $($row.case): found, as the Reviews page reads it (exit $($ran.Exit))" ($ran.Exit -eq '0' -and $ran.All.Contains('What if')) $ran.All
+        }
+        else {
+            Assert-True "WorkReview: $($row.case): not found, as the Reviews page does not read it (exit $($ran.Exit))" ($ran.Exit -eq '2' -and $ran.All.Contains('no review')) $ran.All
+        }
+        & $clearEntry (& $toEntryPath ([string]$row.link[0]))
+    }
+
+    foreach ($row in $table.verbs.resume) {
+        $why = & $makeEntryRow $row "# Resume`n"
+        if ($why) { Write-Skip "UpdateResume: $($row.case)" "a link could not be made: $why"; continue }
+        $ran = & $invoke 'tkUpdateResume -NoPush'
+        $named = Test-Printed $ran.All "$(& $toEntryPath ([string]$row.link[0])) is a link that leads out of the hub; not followed."
+        if ($row.found) {
+            Assert-True "UpdateResume: $($row.case): read, as the Resume page serves it" (-not $named) $ran.All
+        }
+        else {
+            Assert-True "UpdateResume: $($row.case): refused naming it, as the Resume page serves nothing (exit $($ran.Exit))" ($ran.Exit -eq '2' -and $named) $ran.All
+        }
+    }
+
+    # The moves (the table's moves rows, the terminal's alone): nothing leaves
+    # the hub, and nothing moves into an archive folder linked out of it or
+    # through a broken link.
+    foreach ($row in $table.verbs.moves) {
+        $archiveAt = & $toEntryPath ([string]$row.archive[0])
+        $target = ([string]$row.archive[1]).Replace('{base}/out', $outDir)
+        $end = $target
+        if (-not [System.IO.Path]::IsPathRooted($target)) { $end = Join-Path (Split-Path $archiveAt -Parent) $target }
+        & $clearEntry $archiveAt
+        New-Item -ItemType Directory -Path $end -Force | Out-Null
+        $why = New-Link -Link $archiveAt -Target $target
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $broken = ($row.PSObject.Properties['broken'] -and $row.broken)
+        if ($broken) { Remove-Item -LiteralPath $end -Recurse -Force }
+        if ($row.verb -eq 'meetingAgenda') {
+            $source = Join-Path (& $toEntryPath 'hub/manager/current') '2026-07-07.md'
+            [System.IO.File]::WriteAllText($source, $sessionText, $utf8)
+            $call = 'tkMeetingAgenda -Date 2026-07-07 -Close'
+            $leaf = '2026-07-07.md'
+        }
+        elseif ($row.verb -eq 'newGrowth') {
+            $source = Join-Path (& $toEntryPath 'hub/growth/current') 'training-2026-07-07-close-me.prompt.md'
+            [System.IO.File]::WriteAllText($source, $growthText, $utf8)
+            $call = 'tkNewGrowth -Close training-2026-07-07-close-me.prompt.md'
+            $leaf = 'training-2026-07-07-close-me.prompt.md'
+        }
+        else {
+            $folder = & $toEntryPath "hub/reviews/{slug}/2026/2026-04-01_2026-06-30"
+            New-Item -ItemType Directory -Path $folder -Force | Out-Null
+            $source = Join-Path $folder 'review.md'
+            [System.IO.File]::WriteAllText($source, "# Review`n", $utf8)
+            $call = "tkWorkReview $slug/2026-04-01_2026-06-30 -Archive"
+            $leaf = ''
+        }
+        $ran = & $invoke $call
+        if ($row.moved) {
+            Assert-Equal "$($row.case): exit 0" '0' $ran.Exit $ran.All
+            Assert-True '  the record is in the archive, inside the hub' ((Test-Path -LiteralPath (Join-Path $end $leaf)) -and -not (Test-Path -LiteralPath $source)) $ran.All
+        }
+        else {
+            Assert-Equal "$($row.case): exit 2" '2' $ran.Exit $ran.All
+            Assert-True '  names the archive folder as leading out of the hub' (Test-Printed $ran.All "$archiveAt is a link that leads out of the hub; not followed.") $ran.All
+            Assert-True '  the record stays where it was' (Test-Path -LiteralPath $source) $ran.All
+            if ($broken) { Assert-True '  and nothing is made where the link points' (-not (Test-Path -LiteralPath $end)) $ran.All }
+            else { Assert-Equal '  and nothing arrives out of the hub' '0' ([string]@(Get-ChildItem -LiteralPath $end -Force).Count) $ran.All }
+            if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source -Force }
+        }
+        & $clearEntry $archiveAt
+    }
+
+    # PublishWorkReview -Preview, which the Reviews page shows through the
+    # bridge: a changed file that is a link out of the hub is not shown.
+    $git = Invoke-P20TestGit -C $hubDir init -q
+    if ($git.Code -ne 0) { Write-Skip 'PublishWorkReview -Preview with a file linked out of the hub' "git could not make a repository: $($git.Err)" }
+    else {
+        $previewDir = & $toEntryPath 'hub/reviews/{slug}'
+        New-Item -ItemType Directory -Path $previewDir -Force | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $previewDir 'preview-in.md'), "# In`n", $utf8)
+        [System.IO.File]::WriteAllText((Join-Path $outDir 'preview-out.md'), "# Out of the hub`n", $utf8)
+        $why = New-Link -Link (Join-Path $previewDir 'preview-out.md') -Target (Join-Path $outDir 'preview-out.md')
+        if ($why) { Write-Skip 'PublishWorkReview -Preview with a file linked out of the hub' "a link could not be made: $why" }
+        else {
+            $ran = & $invoke 'tkPublishWorkReview -Preview'
+            Assert-True 'PublishWorkReview -Preview shows the review file in the hub' $ran.All.Contains('preview-in.md') $ran.All
+            Assert-True '  and not the one linked out of the hub, nor its text' (-not $ran.All.Contains('preview-out.md') -and -not $ran.All.Contains('Out of the hub')) $ran.All
+        }
+        Remove-Item -LiteralPath (Join-Path $hubDir '.git') -Recurse -Force
+    }
+    [System.IO.File]::WriteAllText($localPath, "{ $localBase }", $utf8)
+
     # A sibling folder whose name holds a backslash is beside the hub, not in
     # it: Move handed a card's path there, through -AllowPath, touches nothing.
     if ($env:OS -eq 'Windows_NT') {
