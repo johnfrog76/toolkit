@@ -277,6 +277,67 @@ function Get-P20HubWriteState {
     catch { return 'outside' }
 }
 
+function Get-P20HubMoveState {
+    <#
+        Where a MOVE of -Source to -Destination (the file's new path) stands
+        against the hub -Root, asked before anything is moved: a move is not a
+        text write, so Write-CardText's check never sees it. Returns
+        @{ State = 'ok' | 'outside'; Path }: outside, with Path the entry that
+        leads out of the hub, when the source is such a link, when the nearest
+        folder of the destination that is there already leads out (a folder
+        the move would create is made inside it), or when the destination
+        itself would be a write that leads out. The terminal's alone -- the
+        agent moves nothing; it runs these verbs through the bridge. With no
+        -Root, nothing is outside. Never throws.
+    #>
+    param([AllowEmptyString()][string]$Source, [AllowEmptyString()][string]$Destination, [AllowEmptyString()][string]$Root)
+    $ok = @{ State = 'ok'; Path = '' }
+    if (-not $Root) { return $ok }
+    if ($Source -and (Get-P20HubLinkState -Path $Source -Root $Root) -eq 'outside') { return @{ State = 'outside'; Path = $Source } }
+    if (-not $Destination) { return $ok }
+    try {
+        $dir = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($Destination))
+        while ($dir) {
+            # Each folder up from the destination's own, asked for what the
+            # entry itself is: a link whose end is not a folder -- a broken
+            # one -- is not walked past, since the move would be made through
+            # it. Windows reports a broken folder link as a folder that is
+            # there, macOS and Linux as nothing, so the link is asked first.
+            $attrs = $null
+            try { $attrs = [System.IO.File]::GetAttributes($dir) } catch { $attrs = $null }
+            if ($null -ne $attrs) {
+                if (($attrs -band [System.IO.FileAttributes]::ReparsePoint) -ne 0 -and (Test-P20UnderHub -Path $dir -Root $Root)) {
+                    $end = Resolve-P20RealPath -Path $dir
+                    if (-not $end -or -not [System.IO.Directory]::Exists($end)) { return @{ State = 'outside'; Path = $dir } }
+                }
+                if ([System.IO.Directory]::Exists($dir)) { break }
+            }
+            $dir = [System.IO.Path]::GetDirectoryName($dir)
+        }
+    }
+    catch { return @{ State = 'outside'; Path = $Destination } }
+    if ($dir -and (Get-P20HubLinkState -Path $dir -Root $Root -Folder) -eq 'outside') { return @{ State = 'outside'; Path = $dir } }
+    if ([System.IO.Directory]::Exists([System.IO.Path]::GetDirectoryName($Destination)) -and
+        (Get-P20HubWriteState -Path $Destination -Root $Root) -eq 'outside') { return @{ State = 'outside'; Path = $Destination } }
+    return $ok
+}
+
+function Select-P20OutermostPath {
+    <#
+        The paths of -Paths that no other one holds, each once, shortest first:
+        a folder that leads out of the hub is named, and not each folder or
+        file under it again.
+    #>
+    param([string[]]$Paths = @())
+    $kept = @()
+    foreach ($p in @(@($Paths) | Where-Object { $_ } | Sort-Object Length)) {
+        $under = $false
+        foreach ($k in $kept) { if ($p -eq $k -or (Test-P20PathWithin -Path $p -Root $k)) { $under = $true; break } }
+        if (-not $under) { $kept += $p }
+    }
+    return $kept
+}
+
 function Format-P20OutOfHubLine {
     # The one sentence a verb says about such a link, naming it.
     param([string]$Path)

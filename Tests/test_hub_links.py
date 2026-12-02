@@ -4,8 +4,12 @@ Tests/fixtures/hub-links/table.json is the table; Tests/Test-HubLinks.ps1
 asserts the same rows through the CLI's Scripts/Resolve-HubLink.ps1, so the
 two halves cannot drift apart. Here a file row is asked of ``is_hub_file`` and
 a folder row of ``hub_files`` (agent/core/config.py), and the verbs block of
-the routes the CLI's Status and OrgChart answer beside: the board
-(``/api/status``) and the Org route's reader (``find_org_chart``).
+the routes the CLI's verbs answer beside: the board (``/api/status``) for
+Status and Dashboard, the Org route's reader (``find_org_chart``) for
+OrgChart, the Design tab's reader (``list_hub_designs``) for MoveDesign,
+StampDesign and Env, and the Burn route's readings key (``_readings_key``)
+for Burn. The moveDesign rows are the terminal's alone: the agent moves
+nothing.
 
 A link row skips, by name, on a host that cannot make a symbolic link.
 
@@ -31,15 +35,17 @@ try:
     from fastapi.testclient import TestClient
 
     from agent.app import app
-    from agent.core import config
+    from agent.core import config, usage
     from agent.core.config import disk_case, hub_files, is_hub_file, path_within
     from agent.solitaire import org
+    from agent.studio import notes
 except Exception as e:  # pragma: no cover - environment without the deps
     skip_module(f"cannot import the agent ({type(e).__name__}: {e})")
 
 TABLE = json.loads((PKG_ROOT / "Tests" / "fixtures" / "hub-links" / "table.json").read_text(encoding="utf-8"))
 ORG_CHART = PKG_ROOT / "samples" / "hub" / "org.json"
 CARD = "card.prompt.md"
+LINKED_IDEA = "---\nid: 6f1c2a9e-0d4b-4c1e-9a77-1b2c3d4e5f60\n---\n\n# Linked idea\n"
 
 
 def expected(row) -> bool:
@@ -186,6 +192,39 @@ class TheVerbs(_Scratch):
                 self.assertEqual(result.status == "ok", row["found"], result.message)
                 if not row["found"]:
                     self.assertEqual(result.status, "missing")
+
+    def test_the_design_tab_for_a_linked_note_or_design_folder(self):
+        for row in TABLE["verbs"]["design"]:
+            with self.subTest(case=row["case"]):
+                design = self.hub / "design"
+                if design.is_symlink():
+                    design.unlink()
+                elif design.exists():
+                    shutil.rmtree(design)
+                for folder in (self.hub / "elsewhere", self.base / "out"):
+                    (folder / "idea.md").write_text(LINKED_IDEA, encoding="utf-8")
+                    (folder / "design").mkdir(exist_ok=True)
+                    (folder / "design" / "linked-idea.md").write_text(LINKED_IDEA, encoding="utf-8")
+                link, target = row["link"]
+                if link != "hub/design":
+                    design.mkdir()
+                self.link(link, target)
+                titles = [d.title for d in notes.list_hub_designs([], with_cards=False).designs]
+                self.assertEqual("Linked idea" in titles, row["shown"], titles)
+
+    def test_the_burn_route_for_a_linked_readings_file(self):
+        readings = config.hub_folder("usage") / usage.usage_readings_folder()
+        readings.mkdir(parents=True)
+        for folder in (self.hub / "elsewhere", self.base / "out"):
+            (folder / "readings.json").write_text('{"entries": []}\n', encoding="utf-8")
+        for row in TABLE["verbs"]["burn"]:
+            with self.subTest(case=row["case"]):
+                name = "2026-01-05-linked.json"
+                if (readings / name).is_symlink():
+                    (readings / name).unlink()
+                self.link(str((readings / name).relative_to(self.base)), row["target"])
+                listed = [n for n, *_ in usage._readings_key()]
+                self.assertEqual(name in listed, row["shown"], listed)
 
 
 class TheDiskCase(unittest.TestCase):

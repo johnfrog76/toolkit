@@ -510,15 +510,27 @@ function Read-P20OtherMachineRecords {
       @{ Records = @(@{ Machine; Date; ByModel }); Skipped }. A file that is not
       a record (unreadable, or no date) is skipped and counted; this machine's
       own records are left out.
+
+      -HubRoot is the hub: the folder is listed by the hub's link rule
+      (Scripts/Resolve-HubLink.ps1), as the Burn tile's route lists it, so a
+      record -- or the folder -- that is a link leading out of the hub is not
+      read; Outside names each one. Without it, as the disk lists them.
     #>
-    param([string]$UsageDir, [Parameter(Mandatory = $true)][string]$Machine)
+    param([string]$UsageDir, [Parameter(Mandatory = $true)][string]$Machine, [string]$HubRoot = '')
     $records = @()
     $skipped = 0
     # A bare yyyy-mm-dd must stay a string: PowerShell 7 would read it as a date.
     $jsonArgs = @{}
     if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) { $jsonArgs['DateKind'] = 'String' }
-    if (-not $UsageDir -or -not (Test-Path -LiteralPath $UsageDir -PathType Container)) { return @{ Records = @(); Skipped = 0 } }
-    foreach ($f in @(Get-ChildItem -LiteralPath $UsageDir -Filter '*.json' -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
+    if (-not $UsageDir -or -not (Test-Path -LiteralPath $UsageDir -PathType Container)) { return @{ Records = @(); Skipped = 0; Outside = @() } }
+    $outside = @()
+    if ($HubRoot) {
+        $hub = Get-P20HubFiles -Folder $UsageDir -Root $HubRoot -Filter '*.json' -Quiet
+        $listed = @($hub.Files)
+        $outside = @($hub.Outside)
+    }
+    else { $listed = @(Get-ChildItem -LiteralPath $UsageDir -Filter '*.json' -File -ErrorAction SilentlyContinue) }
+    foreach ($f in @($listed | Sort-Object Name)) {
         $r = $null
         try { $r = [System.IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json @jsonArgs -ErrorAction Stop }
         catch { $skipped++; continue }
@@ -532,7 +544,7 @@ function Read-P20OtherMachineRecords {
         if ($who -ieq $Machine) { continue }
         $records += @{ Machine = $who; Date = $date; ByModel = @($r.byModel) }
     }
-    return @{ Records = $records; Skipped = $skipped }
+    return @{ Records = $records; Skipped = $skipped; Outside = $outside }
 }
 
 function ConvertTo-P20BurnWindow {
@@ -636,7 +648,8 @@ function Read-P20BurnSummary {
         [Parameter(Mandatory = $true)][DateTime]$Now,
         [Parameter(Mandatory = $true)]$WeekStart,
         [Parameter(Mandatory = $true)]$PriceTable,
-        [Parameter(Mandatory = $true)][string]$Machine
+        [Parameter(Mandatory = $true)][string]$Machine,
+        [string]$HubRoot = ''
     )
     $inv = [System.Globalization.CultureInfo]::InvariantCulture
     $stamp = 'yyyy-MM-ddTHH:mm:ss.fffZ'
@@ -659,7 +672,7 @@ function Read-P20BurnSummary {
     $mineToday = @($mine | Where-Object { $_.at -ge $todayUtc -and $_.at -le $nowUtc })
     $mineWeek = @($mine | Where-Object { $_.at -ge $weekUtc -and $_.at -le $nowUtc })
 
-    $others = Read-P20OtherMachineRecords -UsageDir $UsageDir -Machine $Machine
+    $others = Read-P20OtherMachineRecords -UsageDir $UsageDir -Machine $Machine -HubRoot $HubRoot
     $othersToday = @($others.Records | Where-Object { $_.Date -eq $w.TodayKey })
     # Today's and this week's records, up to -Now: a record that starts after it is not yet.
     $othersWeek = @($others.Records | Where-Object { $_.Date -le $w.TodayKey -and (Test-P20RecordInWeek -DayKey $_.Date -WeekStart $w.WeekStart) })
@@ -695,5 +708,5 @@ function Read-P20BurnSummary {
         }
         skipped        = [ordered]@{ lines = [long]$skippedLines; records = [long]$others.Skipped }
     }
-    return @{ Summary = $summary; Files = $files; Skipped = $skippedLines }
+    return @{ Summary = $summary; Files = $files; Skipped = $skippedLines; Outside = @($others.Outside) }
 }

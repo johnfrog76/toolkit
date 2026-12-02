@@ -295,6 +295,15 @@ $Snippet
         Assert-Equal "Status: $($row.case): the cards the board serves" (@($row.cards) -join ',') (($files | Sort-Object) -join ',') $ran.All
         $named = Test-Printed $ran.All "$currentDir is a link that leads out of the hub; not followed."
         Assert-Equal "  says so by name exactly when the folder leads out" ([string](@($row.cards).Count -eq 0)) ([string]$named) $ran.All
+        # Dashboard's card list is the same list, in its local view.
+        $ran = & $invoke 'tkDashboard'
+        if (-not $ran.All.Contains('== Active Prompts ==')) {
+            Write-Skip "Dashboard: $($row.case)" 'this host has the tracker, so Dashboard shows its full view and no card list'
+            continue
+        }
+        $listed = @(@('card.prompt.md') | Where-Object { [regex]::IsMatch($ran.All, "(?m)^\s+$([regex]::Escape($_))\s+modified") })
+        Assert-Equal "Dashboard: $($row.case): the cards the board serves" (@($row.cards) -join ',') ($listed -join ',') $ran.All
+        Assert-Equal '  says so by name exactly when the folder leads out' ([string](@($row.cards).Count -eq 0)) ([string](Test-Printed $ran.All "$currentDir is a link that leads out of the hub; not followed.")) $ran.All
     }
 
     # Archive: an archive/ linked out of the hub is not moved into.
@@ -347,6 +356,183 @@ $Snippet
             Assert-Equal '  exit 2' '2' $ran.Exit $ran.All
             Assert-True '  names org.json as a link that leads out of the hub' (Test-Printed $ran.All "$orgPath is a link that leads out of the hub; not followed.") $ran.All
         }
+    }
+
+    # The hub's designs, against the Design tab's reader (the table's
+    # verbs.design rows): MoveDesign -Hub finds the note titled Linked idea,
+    # by its id, or does not, and names the link when it does not; Env's design row counts it.
+    $linkedIdea = "---`nid: 6f1c2a9e-0d4b-4c1e-9a77-1b2c3d4e5f60`n---`n`n# Linked idea`n"
+    $hubDesign = Join-Path $hubDir 'design'
+    $toVerbPath = {
+        param([string]$Rel)
+        return ($Rel.Replace('{base}/out', $outDir) -replace '^hub(?=/|$)', ($hubDir -replace '\\', '/'))
+    }
+    $resetDesign = {
+        $item = Get-Item -LiteralPath $hubDesign -Force -ErrorAction SilentlyContinue
+        if ($item -and ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { $item.Delete(); $item = $null }
+        if (-not $item) { New-Item -ItemType Directory -Path $hubDesign -Force | Out-Null }
+        $old = Join-Path $hubDesign 'linked.md'
+        if (Test-Path -LiteralPath $old) { (Get-Item -LiteralPath $old -Force).Delete() }
+    }
+    foreach ($folder in @($elsewhere, $outDir)) {
+        New-Item -ItemType Directory -Path (Join-Path $folder 'design') -Force | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $folder 'idea.md'), $linkedIdea, $utf8)
+        [System.IO.File]::WriteAllText((Join-Path $folder 'design/linked-idea.md'), $linkedIdea, $utf8)
+    }
+    foreach ($row in $table.verbs.design) {
+        & $resetDesign
+        $link = & $toVerbPath ([string]$row.link[0])
+        if ($row.link[0] -eq 'hub/design') { Remove-Item -LiteralPath $hubDesign -Recurse -Force }
+        $why = New-Link -Link $link -Target (& $toVerbPath ([string]$row.link[1]))
+        if ($why) { Write-Skip "MoveDesign -Hub: $($row.case)" "a link could not be made: $why"; continue }
+        $ran = & $invoke "tkMoveDesign 6f1c2a9e-0d4b-4c1e-9a77-1b2c3d4e5f60 -To Archive -Hub -WhatIf"
+        $named = Test-Printed $ran.All "$link is a link that leads out of the hub; not followed."
+        if ($row.shown) {
+            Assert-True "MoveDesign -Hub: $($row.case): found, as the Design tab lists it (exit $($ran.Exit))" ($ran.Exit -eq '0' -and $ran.All.Contains('Would move')) $ran.All
+            Assert-True '  and names no link' (-not $named) $ran.All
+        }
+        else {
+            Assert-True "MoveDesign -Hub: $($row.case): not found, as the Design tab does not list it (exit $($ran.Exit))" ($ran.Exit -eq '2' -and $ran.All.Contains("No design named '6f1c2a9e-0d4b-4c1e-9a77-1b2c3d4e5f60'")) $ran.All
+            Assert-True '  names the link as leading out of the hub' $named $ran.All
+            # NewPrompt -Design does not offer it; NewItem -FromDesign does not
+            # read it, so its text never reaches the tracker (gh stubbed, Tier 1).
+            $ran = & $invoke "tkNewPrompt -Title 'From a design' -Design 6f1c2a9e-0d4b-4c1e-9a77-1b2c3d4e5f60"
+            Assert-True "NewPrompt -Design: $($row.case): no design, the link named (exit $($ran.Exit))" ($ran.Exit -eq '2' -and (Test-Printed $ran.All "$link is a link that leads out of the hub; not followed.")) $ran.All
+            $noteName = 'linked.md'
+            if ($row.link[0] -eq 'hub/design') { $noteName = 'linked-idea.md' }
+            $ran = & $invoke "function global:gh { 'GH-CALLED'; `$global:LASTEXITCODE = 1 }; `$global:P20Env = [pscustomobject]@{ Tier = 1; Tracker = 'github' }; tkNewItem -FromDesign $noteName"
+            Assert-True "NewItem -FromDesign: $($row.case): refused naming the note, the tracker never asked (exit $($ran.Exit))" ($ran.Exit -eq '2' -and (Test-Printed $ran.All "$(Join-Path $hubDesign $noteName) is a link that leads out of the hub; not followed.") -and -not $ran.All.Contains('GH-CALLED')) $ran.All
+        }
+        $ran = & $invoke 'tkEnv'
+        Assert-Equal "Env: $($row.case): the design row says a file leads out of the hub exactly when it is not read" ([string](-not $row.shown)) ([string]$ran.All.Contains('leading out of the hub not read')) $ran.All
+    }
+    & $resetDesign
+
+    # StampDesign -Hub: a note that is a link out of the hub is named and left
+    # alone; one that is a link inside the hub is stamped through the link.
+    $unstampedIn = Join-Path $elsewhere 'unstamped-in.md'
+    $unstampedOut = Join-Path $outDir 'unstamped-out.md'
+    foreach ($t in @($unstampedIn, $unstampedOut)) { [System.IO.File]::WriteAllText($t, "# $(Split-Path $t -Leaf)`n", $utf8) }
+    $why = New-Link -Link (Join-Path $hubDesign 'stamp-in.md') -Target $unstampedIn
+    if (-not $why) { $why = New-Link -Link (Join-Path $hubDesign 'stamp-out.md') -Target $unstampedOut }
+    if ($why) { Write-Skip 'StampDesign -Hub with a note linked in and one linked out' "a link could not be made: $why" }
+    else {
+        $ran = & $invoke 'tkStampDesign -Hub'
+        Assert-Equal 'StampDesign -Hub with a note linked in and one linked out: exit 0' '0' $ran.Exit $ran.All
+        Assert-True '  stamps the note inside the hub, through its link' ([System.IO.File]::ReadAllText($unstampedIn).Contains('id: ')) $ran.All
+        Assert-True '  leaves the note out of the hub as it was' ([System.IO.File]::ReadAllText($unstampedOut) -ceq "# unstamped-out.md`n") $ran.All
+        Assert-True '  and names it' (Test-Printed $ran.All "$(Join-Path $hubDesign 'stamp-out.md') is a link that leads out of the hub; not followed.") $ran.All
+        foreach ($l in @('stamp-in.md', 'stamp-out.md')) { (Get-Item -LiteralPath (Join-Path $hubDesign $l) -Force).Delete() }
+    }
+
+    # MoveDesign's moves (the table's verbs.moveDesign rows, the terminal's
+    # alone): under -Hub, nothing is moved into a design/archive/ linked out of
+    # the hub; without it, a Space's checkout outside the hub is not the hub's.
+    $localBase = "`"promptsRoot`": `"$($hubDir -replace '\\', '/')`", `"activeSpace`": `"github-demo`", `"quietStart`": true, `"features`": { `"solitaireAgile`": true }"
+    $localPath = Join-Path $pkgDir 'config.local.json'
+    $archiveLink = Join-Path $hubDesign 'archive'
+    $note = "---`nid: 0b8e9f3a-5c2d-4e7f-8a1b-2c3d4e5f6a7b`n---`n`n# Archive me`n"
+    foreach ($row in $table.verbs.moveDesign) {
+        if ($row.hub) {
+            $item = Get-Item -LiteralPath $archiveLink -Force -ErrorAction SilentlyContinue
+            if ($item) {
+                if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { $item.Delete() }
+                else { Remove-Item -LiteralPath $archiveLink -Recurse -Force }
+            }
+            $target = ([string]$row.archive).Replace('{base}/out', $outDir)
+            $at = $target
+            if (-not [System.IO.Path]::IsPathRooted($target)) { $at = Join-Path $hubDesign $target }
+            New-Item -ItemType Directory -Path $at -Force | Out-Null
+            $why = New-Link -Link $archiveLink -Target $target
+            if ($why) { Write-Skip "MoveDesign: $($row.case)" "a link could not be made: $why"; continue }
+            # A broken link is made to a folder removed after, so 5.1 makes it too.
+            $broken = ($row.PSObject.Properties['broken'] -and $row.broken)
+            if ($broken) { Remove-Item -LiteralPath $at -Recurse -Force }
+            $source = Join-Path $hubDesign 'archive-me.md'
+            [System.IO.File]::WriteAllText($source, $note, $utf8)
+            $before = 0
+            if (-not $broken) { $before = @(Get-ChildItem -LiteralPath $at -Force).Count }
+            $ran = & $invoke "tkMoveDesign 0b8e9f3a-5c2d-4e7f-8a1b-2c3d4e5f6a7b -To Archive -Hub"
+            if ($row.moved) {
+                Assert-Equal "MoveDesign: $($row.case): exit 0" '0' $ran.Exit $ran.All
+                Assert-True '  the note is in the archive, inside the hub' ((Test-Path -LiteralPath (Join-Path $at 'archive-me.md')) -and -not (Test-Path -LiteralPath $source)) $ran.All
+            }
+            else {
+                Assert-Equal "MoveDesign: $($row.case): exit 2" '2' $ran.Exit $ran.All
+                Assert-True '  names the folder as leading out of the hub' (Test-Printed $ran.All "$archiveLink is a link that leads out of the hub; not followed.") $ran.All
+                Assert-True '  the note stays where it was, unchanged' ((Test-Path -LiteralPath $source) -and [System.IO.File]::ReadAllText($source) -ceq $note) $ran.All
+                if ($broken) { Assert-True '  and nothing is made where the link points' (-not (Test-Path -LiteralPath $at)) $ran.All }
+                else { Assert-Equal '  and nothing arrives out of the hub' ([string]$before) ([string]@(Get-ChildItem -LiteralPath $at -Force).Count) $ran.All }
+                $ranWhatIf = & $invoke "tkMoveDesign 0b8e9f3a-5c2d-4e7f-8a1b-2c3d4e5f6a7b -To Archive -Hub -WhatIf"
+                Assert-Equal '  refused the same under -WhatIf' '2' $ranWhatIf.Exit $ranWhatIf.All
+                Remove-Item -LiteralPath $source -Force
+            }
+            (Get-Item -LiteralPath $archiveLink -Force).Delete()
+        }
+        else {
+            # A clone of the demo Space's repository, outside the hub, named in
+            # spaceCheckouts.github-demo.path: the road the Design tab's product rows take.
+            $checkout = Join-Path $outDir 'checkout'
+            New-Item -ItemType Directory -Path (Join-Path $checkout 'design') -Force | Out-Null
+            [System.IO.File]::WriteAllText((Join-Path $checkout 'design/archive-me.md'), $note, $utf8)
+            $git = Invoke-P20TestGit -C $checkout init -q
+            if ($git.Code -ne 0) { Write-Skip "MoveDesign: $($row.case)" "git could not make a repository: $($git.Err)"; continue }
+            $null = Invoke-P20TestGit -C $checkout config core.autocrlf false
+            $null = Invoke-P20TestGit -C $checkout remote add origin ([string]$space.org + '.git')
+            $null = Invoke-P20TestGit -C $checkout add -A
+            $null = Invoke-P20TestGit -C $checkout -c user.name=Test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m one
+            [System.IO.File]::WriteAllText($localPath,
+                "{ $localBase, `"spaceCheckouts`": { `"github-demo`": { `"path`": `"$($checkout -replace '\\', '/')`" } } }", $utf8)
+            $ran = & $invoke "tkMoveDesign 0b8e9f3a-5c2d-4e7f-8a1b-2c3d4e5f6a7b -To Archive -Space github-demo"
+            [System.IO.File]::WriteAllText($localPath, "{ $localBase }", $utf8)
+            Assert-Equal "MoveDesign: $($row.case): exit 0" '0' $ran.Exit $ran.All
+            Assert-True '  the note is in the checkout''s design/archive/' ((Test-Path -LiteralPath (Join-Path $checkout 'design/archive/archive-me.md')) -and $ran.All.Contains('Staged, not committed')) $ran.All
+            Assert-True '  and no link is named' (-not $ran.All.Contains('leads out of the hub')) $ran.All
+        }
+    }
+
+    # Burn's readings, against the Burn route's readings key (the table's
+    # verbs.burn rows): a readings file that is a link counts when it stays in
+    # the hub, and is named and not counted when it leads out.
+    $readingsDir = Join-Path $hubDir 'usage/readings'
+    New-Item -ItemType Directory -Path $readingsDir -Force | Out-Null
+    $reading = '{ "readings": 1, "machine": "linked", "entries": [ { "at": "2026-07-12T12:00:00.000Z", "buckets": { "general": 10 } } ] }'
+    foreach ($folder in @($elsewhere, $outDir)) { [System.IO.File]::WriteAllText((Join-Path $folder 'readings.json'), $reading, $utf8) }
+    $noSessions = Join-Path $root 'no-claude'
+    New-Item -ItemType Directory -Path (Join-Path $noSessions 'projects') -Force | Out-Null
+    $burnEnv = "`$env:CLAUDE_CONFIG_DIR = '$($noSessions -replace "'", "''")'`n"
+    foreach ($row in $table.verbs.burn) {
+        $linkPath = Join-Path $readingsDir '2026-07-10-linked.json'
+        if (Test-Path -LiteralPath $linkPath) { (Get-Item -LiteralPath $linkPath -Force).Delete() }
+        $why = New-Link -Link $linkPath -Target (([string]$row.target).Replace('{base}/out', $outDir))
+        if ($why) { Write-Skip "Burn: $($row.case)" "a link could not be made: $why"; continue }
+        $ran = & $invoke ($burnEnv + "tkBurn -AsJson -At '2026-07-14 09:10'")
+        $j = $null
+        $start = $ran.All.IndexOf('{')
+        $end = $ran.All.LastIndexOf('}')
+        if ($start -ge 0 -and $end -gt $start) { try { $j = $ran.All.Substring($start, $end - $start + 1) | ConvertFrom-Json } catch { $j = $null } }
+        $counted = ($null -ne $j -and @($j.burndown.readings).Count -gt 0)
+        Assert-Equal "Burn: $($row.case): the reading counts exactly when the route lists it" ([string][bool]$row.shown) ([string]$counted) $ran.All
+        $ran = & $invoke ($burnEnv + "tkBurn -At '2026-07-14 09:10'")
+        Assert-Equal '  says so by name exactly when the file leads out' ([string](-not $row.shown)) ([string](Test-Printed $ran.All "$linkPath is a link that leads out of the hub; not followed.")) $ran.All
+    }
+
+    # Burn's day records, by the same rule: another machine's record that is a
+    # link counts toward the week when it stays in the hub, and is named and
+    # not counted when it leads out.
+    $usageDir = Join-Path $hubDir 'usage'
+    $dayIn = Join-Path $elsewhere 'day-in.json'
+    $dayOut = Join-Path $outDir 'day-out.json'
+    [System.IO.File]::WriteAllText($dayIn, '{ "date": "2026-07-13", "machine": "inside-box", "byModel": [] }', $utf8)
+    [System.IO.File]::WriteAllText($dayOut, '{ "date": "2026-07-13", "machine": "outside-box", "byModel": [] }', $utf8)
+    $why = New-Link -Link (Join-Path $usageDir '2026-07-13-inside-box.json') -Target $dayIn
+    if (-not $why) { $why = New-Link -Link (Join-Path $usageDir '2026-07-13-outside-box.json') -Target $dayOut }
+    if ($why) { Write-Skip "Burn: another machine's day records linked in and out" "a link could not be made: $why" }
+    else {
+        $ran = & $invoke ($burnEnv + "tkBurn -At '2026-07-14 09:10'")
+        Assert-True "Burn: another machine's day record linked inside the hub counts" $ran.All.Contains('inside-box (1 day record(s)') $ran.All
+        Assert-True '  one linked out of the hub does not' (-not $ran.All.Contains('outside-box (')) $ran.All
+        Assert-True '  and is named' (Test-Printed $ran.All "$(Join-Path $usageDir '2026-07-13-outside-box.json') is a link that leads out of the hub; not followed.") $ran.All
     }
 
     # A sibling folder whose name holds a backslash is beside the hub, not in

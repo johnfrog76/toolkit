@@ -33,6 +33,11 @@
 if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
 }
+# The hub's link rule (Scripts/Resolve-HubLink.ps1), for a tree in the hub:
+# Read-P20DesignTree -HubRoot reads its folders as the agent's notes route does.
+if (-not (Test-Path Function:\Get-P20HubFiles)) {
+    . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1')
+}
 
 function Get-P20FrontEnd {
     <#
@@ -430,12 +435,20 @@ function Read-P20DesignTree {
       skipped: [{path, reason}] -- and which folder it was in).
       A skipped file is left out of everything else; the rest are read. A
       file's Path is relative to -Base, forward slashes, when -Base is given.
+
+      -HubRoot is the hub, for a tree in it: each folder is listed by the
+      hub's link rule (Get-P20HubFiles), as the agent's notes route lists it,
+      so a note, or a whole folder, that is a link leading out of the hub is
+      not read. OutOfHub names each one, as Format-P20OutOfHubLine writes it,
+      for the verb to say. Without -HubRoot -- a repository, a Space's
+      checkout -- the folders are read as the disk gives them.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Base', Justification = 'Read inside the $rel scriptblock, which the rule does not follow.')]
     param(
         [Parameter(Mandatory = $true)][string]$DesignDir,
         [Parameter(Mandatory = $true)][string]$SpecDir,
-        [string]$Base = ''
+        [string]$Base = '',
+        [string]$HubRoot = ''
     )
     $consts = Get-P20Consts
     $archiveName = [string]$consts.folders.archive
@@ -455,13 +468,16 @@ function Read-P20DesignTree {
 
     $files = @()
     $skipped = @()
+    $outOfHub = @()
     foreach ($spot in @(
             @{ Dir = $DesignDir; Kind = 'note'; Where = 'live' },
             @{ Dir = (Join-Path $DesignDir $archiveName); Kind = 'note'; Where = 'archive' },
             @{ Dir = $SpecDir; Kind = 'spec'; Where = 'live' },
             @{ Dir = (Join-Path $SpecDir $archiveName); Kind = 'spec'; Where = 'archive' })) {
         if (-not (Test-Path -LiteralPath $spot.Dir -PathType Container)) { continue }
-        foreach ($f in @(Get-ChildItem -LiteralPath $spot.Dir -Filter '*.md' -File | Sort-Object Name)) {
+        $listed = Get-P20DesignFolderFiles -Dir $spot.Dir -HubRoot $HubRoot
+        $outOfHub += @($listed.Outside)
+        foreach ($f in @($listed.Files | Sort-Object Name)) {
             if ($f.Name -ieq 'README.md') { continue }
             $read = Read-P20DesignFile -Path $f.FullName
             if ($read.Reason) {
@@ -568,6 +584,30 @@ function Read-P20DesignTree {
         Designs  = $designs
         NotShown = @($notShown)
         Skipped  = @($skipped)
+        OutOfHub = @($outOfHub)
+    }
+}
+
+function Get-P20DesignFolderFiles {
+    <#
+      One design folder's *.md files: @{ Files = FileInfo[]; Outside = string[] }.
+      With -HubRoot, by the hub's link rule (Get-P20HubFiles, said nothing --
+      the verb names Outside itself); without, as the disk lists them.
+    #>
+    param([string]$Dir, [string]$HubRoot = '')
+    if ($HubRoot) {
+        $hub = Get-P20HubFiles -Folder $Dir -Root $HubRoot -Filter '*.md' -Quiet
+        return @{ Files = @($hub.Files); Outside = @($hub.Outside) }
+    }
+    return @{ Files = @(Get-ChildItem -LiteralPath $Dir -Filter '*.md' -File); Outside = @() }
+}
+
+function Write-P20OutOfHubNotes {
+    # Each design file or folder not read because it leads out of the hub,
+    # once: a design/ that leads out is named, and not its archive/ again.
+    param([string[]]$Paths = @())
+    foreach ($p in @(Select-P20OutermostPath -Paths $Paths)) {
+        Write-Host "Note: $(Format-P20OutOfHubLine -Path $p)" -ForegroundColor Yellow
     }
 }
 

@@ -84,7 +84,7 @@ if ($Help) {
     exit 0
 }
 
-foreach ($helper in @('Resolve-HubConfig.ps1', 'Get-Consts.ps1', 'Write-ConfigJson.ps1', 'Read-ClaudeUsage.ps1', 'Read-BurnReadings.ps1')) {
+foreach ($helper in @('Resolve-HubConfig.ps1', 'Get-Consts.ps1', 'Write-ConfigJson.ps1', 'Resolve-HubLink.ps1', 'Read-ClaudeUsage.ps1', 'Read-BurnReadings.ps1')) {
     . (Join-Path $scriptsDir $helper)
 }
 
@@ -165,6 +165,10 @@ if (-not $Log) {
     if (Test-P20HubRoot $promptsRoot) { $usageDir = Get-P20HubFolder -Name 'usage' -PromptsRoot $promptsRoot -PackageRoot $packageRoot }
     $readingsDir = ''
     if ($usageDir) { $readingsDir = Get-P20BurnReadingsDir -UsageDir $usageDir }
+    # The hub's link rule (Scripts/Resolve-HubLink.ps1): a reading or a day
+    # record that is a link leading out of the hub is not read, and is named.
+    $hubRoot = ''
+    if ($usageDir) { $hubRoot = $promptsRoot }
     $windows = Get-P20BurnWindows -Now $now -WeekStart $weekStart
     $weekKey = $windows.WeekStart.ToString('yyyy-MM-dd', $inv)
 
@@ -240,7 +244,8 @@ if (-not $Log) {
         Write-Host ""
         Write-Host "  [+] Recorded $typed at $($now.ToString('ddd d MMM HH:mm', $inv)) on $machine" -ForegroundColor Green
         Write-Host "      $verbWord the week's record ($($added.Count) reading(s) from this machine): $($added.Path)"
-        $readBack = Read-P20BurnReadings -ReadingsDir $readingsDir -WeekKey $weekKey
+        $readBack = Read-P20BurnReadings -ReadingsDir $readingsDir -WeekKey $weekKey -HubRoot $hubRoot
+        foreach ($o in @(Select-P20OutermostPath -Paths @($readBack.Outside))) { Write-Host "      $(Format-P20OutOfHubLine -Path $o)" -ForegroundColor Yellow }
         $block = Get-P20Burndown -WeekStart ([DateTimeOffset]$windows.WeekStart) -WeekEnd ([DateTimeOffset]$windows.WeekEnd) -Now ([DateTimeOffset]$now) `
             -CacheHours $cache.Hours -Buckets $buckets -Entries $readBack.Entries -Product $product
         & $writeBurndown $block
@@ -250,9 +255,9 @@ if (-not $Log) {
 
     $projectsRoot = Get-P20ClaudeProjectsRoot
     $read = Read-P20BurnSummary -ProjectsRoot $projectsRoot -UsageDir $usageDir -Now $now -WeekStart $weekStart `
-        -PriceTable (Get-P20ClaudePriceTable -PackageRoot $packageRoot) -Machine $machine
+        -PriceTable (Get-P20ClaudePriceTable -PackageRoot $packageRoot) -Machine $machine -HubRoot $hubRoot
     $sum = $read.Summary
-    $weekReadings = Read-P20BurnReadings -ReadingsDir $readingsDir -WeekKey $weekKey
+    $weekReadings = Read-P20BurnReadings -ReadingsDir $readingsDir -WeekKey $weekKey -HubRoot $hubRoot
     $burndown = Get-P20Burndown -WeekStart ([DateTimeOffset]$windows.WeekStart) -WeekEnd ([DateTimeOffset]$windows.WeekEnd) -Now ([DateTimeOffset]$now) `
         -CacheHours $cache.Hours -Buckets $buckets -Entries $weekReadings.Entries -Product $product
     $sum['burndown'] = $burndown
@@ -312,6 +317,7 @@ if (-not $Log) {
     if ($sum.skipped.lines -gt 0) { Write-Host "  $($sum.skipped.lines) line(s) could not be read and were skipped." -ForegroundColor DarkGray }
     if ($weekReadings.Skipped -gt 0) { Write-Host "  $($weekReadings.Skipped) reading(s) or file(s) in usage/$((Get-P20Consts).usage.readingsFolder)/ could not be read and were skipped." -ForegroundColor DarkGray }
     if ($sum.skipped.records -gt 0) { Write-Host "  $($sum.skipped.records) file(s) in usage/ could not be read as a record and were skipped." -ForegroundColor DarkGray }
+    foreach ($o in @(Select-P20OutermostPath -Paths (@($read.Outside) + @($weekReadings.Outside)))) { Write-Host "  $(Format-P20OutOfHubLine -Path $o)" -ForegroundColor Yellow }
     Write-Host "  Another machine's day record counts toward the week it starts in; ${prefix}Burn -Log writes this machine's." -ForegroundColor DarkGray
     Write-Host ""
     exit 0

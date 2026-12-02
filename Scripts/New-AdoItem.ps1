@@ -154,6 +154,14 @@ if ($PSBoundParameters.ContainsKey('FromDesign')) {
         Write-CliError -Message "No note $designFolderName/$FromDesign in the hub." -Hint "Write one with $(Get-CliPrefix)NewDesign -Title <text>."
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
+    # The hub's link rule (Scripts/Resolve-HubLink.ps1), asked before the note
+    # is read: a note that is a link leading out of the hub is not the hub's,
+    # so its text never becomes an issue -- the Design tab does not list it.
+    if ((Get-P20HubLinkState -Path $designPath -Root $promptsRoot) -eq 'outside') {
+        Write-CliError -Message (Format-P20OutOfHubLine -Path $designPath) `
+            -Hint 'Nothing was posted. Keep the note in the hub to promote it.'
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
     $noteRead = Read-P20DesignFile -Path $designPath
     if ($noteRead.Reason) {
         Write-CliError -Message "$designFolderName/$FromDesign could not be read ($($noteRead.Reason)), so it cannot be promoted." `
