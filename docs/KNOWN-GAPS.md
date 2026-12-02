@@ -387,22 +387,6 @@ portrait picker does not offer that face as taken and `Staff -Portrait` does not
 
 **Issue:** [#626](https://github.com/johnfrog76/toolkit/issues/626)
 
-### Some terminal verbs still follow a link out of the hub
-
-**What you see:** In a hub that keeps one of these folders or files as a link to a place outside the hub, the
-terminal verb lists or reads what is there while the web page shows nothing: the 1:1 sessions (`MeetingAgenda`)
-and the growth and work-review verbs (`NewGrowth`, `WorkReview`, `PublishWorkReview`, `UpdateResume`).
-`Status`, `Dashboard`, `Backlog`, `Reminders`, `OrgChart`, the design verbs, `Burn` and every verb that finds a
-card by id or name already read by the web's rule. Their text writes are still held: every one goes through
-`Write-CardText`, which refuses a file, or a new file's folder, that leads out of the hub and names it. A move
-is not a text write, so the moves these verbs make -- `MeetingAgenda -Close` and the archive steps of
-`NewGrowth` and `WorkReview` -- can still move a file into a folder that is such a link before the stamp after
-it refuses.
-
-**Where you meet it:** [The hub](hub/README.md#the-hub----what-is-in-it-and-which-document-owns-each-shape), "The hub -- what is in it, and which document owns each shape"
-
-**Issue:** [#667](https://github.com/johnfrog76/toolkit/issues/667)
-
 ## True by design
 
 Some things are true by design rather than by omission, and are not on that list. The deck narration
