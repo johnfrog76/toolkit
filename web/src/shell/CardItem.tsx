@@ -1,13 +1,16 @@
-import type { ReactElement } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { KeyboardEvent, ReactElement } from "react";
 import {
   Badge,
   Body1,
   Caption1,
   ProgressBar,
+  Text,
   makeStyles,
   mergeClasses,
   tokens,
 } from "@fluentui/react-components";
+import { ChevronRightRegular } from "@fluentui/react-icons";
 import { CardActions } from "../shared/CardActions";
 import type { CardAction } from "../shared/CardActions";
 import {
@@ -90,6 +93,47 @@ const useStyles = makeStyles({
     borderBottomColor: tokens.colorNeutralStroke3,
     borderRadius: 0,
     backgroundColor: "transparent",
+  },
+  // A line row opened in place: the whole text, wrapped and selectable, the
+  // time and the badge kept on its first line. The row grows inside the list,
+  // which scrolls; ListPanel's own height does not change.
+  lineOpen: {
+    height: "auto",
+    minHeight: `${CARD_ITEM_LINE_HEIGHT_PX}px`,
+    alignItems: "flex-start",
+    paddingTop: tokens.spacingVerticalXS,
+    paddingBottom: tokens.spacingVerticalXS,
+  },
+  lineTextOpen: {
+    overflow: "visible",
+    textOverflow: "clip",
+    whiteSpace: "normal",
+    overflowWrap: "anywhere",
+    userSelect: "text",
+  },
+  // A cut-off row, and only one: the card bodies' neutral hover, and nothing
+  // that changes the row's height (no border, no padding).
+  lineExpandable: {
+    ":hover": { backgroundColor: tokens.colorNeutralBackground1Hover },
+  },
+  // The muted chevron at the row's end: right when closed, turned down when open.
+  lineChevron: {
+    flexShrink: 0,
+    display: "flex",
+    alignItems: "center",
+    color: tokens.colorNeutralForeground3,
+    transitionProperty: "transform",
+    transitionDuration: tokens.durationFaster,
+  },
+  lineChevronOpen: { transform: "rotate(90deg)" },
+  lineTextButton: {
+    cursor: "pointer",
+    ":focus-visible": {
+      outlineStyle: "solid",
+      outlineWidth: tokens.strokeWidthThick,
+      outlineColor: tokens.colorStrokeFocus2,
+      outlineOffset: `-${tokens.strokeWidthThick}`,
+    },
   },
   titleLine: {
     display: "flex",
@@ -264,6 +308,13 @@ export interface LineItemData {
   badgeFirst?: boolean;
 }
 
+/** What ListPanel adds to a line row: whether it is the open one, and the toggle. */
+export interface LineItemOpen {
+  open: boolean;
+  /** Called with the next state: true to open this row, false to close it. */
+  onOpenChange: (open: boolean) => void;
+}
+
 function ItemBadge({ spec }: { spec: BadgeSpec }) {
   return (
     <Badge
@@ -416,13 +467,63 @@ export function CompactItem({ data }: CompactItemProps) {
 
 export interface LineItemProps {
   data: LineItemData;
+  /** Given, a row whose text is cut off can be opened in place; the list holds which one is open. */
+  disclosure?: LineItemOpen;
 }
 
-export function LineItem({ data }: LineItemProps) {
+export function LineItem({ data, disclosure }: LineItemProps) {
   const styles = useStyles();
   const { title, description, badges, meta } = data;
+  const textRef = useRef<HTMLElement>(null);
+  const [cutOff, setCutOff] = useState(false);
+  const open = disclosure?.open === true;
+  // Is the text cut off? Asked of the element when its text changes and
+  // whenever it resizes. Not asked while the row is open: its text is wrapped
+  // then, and nothing is cut off, but the row must stay a button to be closed.
+  const hasDisclosure = disclosure != null;
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el || !hasDisclosure || open) return;
+    // One px of slack: Chromium rounds a subpixel width up on one side.
+    const measure = () => setCutOff(el.scrollWidth > el.clientWidth + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasDisclosure, open, title, description]);
+  const expandable = hasDisclosure && (cutOff || open);
+  const toggle = (byMouse: boolean) => {
+    // A drag that selected some of the text is not a click to close it. Only a
+    // mouse click is held to that; Enter and Space always toggle.
+    if (byMouse && open && (window.getSelection?.()?.toString() ?? "") !== "") return;
+    disclosure?.onOpenChange(!open);
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      if (!e.repeat) toggle(false);
+    }
+  };
+  // Escape closes the open row from anywhere in it, its action button included.
+  const onRowKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && open) {
+      e.stopPropagation();
+      disclosure?.onOpenChange(false);
+    }
+  };
   return (
-    <div className={mergeClasses(styles.item, styles.line)} data-card-item="" data-density="line">
+    <div
+      className={mergeClasses(
+        styles.item,
+        styles.line,
+        open && styles.lineOpen,
+        expandable && styles.lineExpandable,
+      )}
+      data-card-item=""
+      data-density="line"
+      onKeyDown={disclosure ? onRowKeyDown : undefined}
+    >
       {data.badgeFirst ? (
         <>
           {badges?.length ? (
@@ -458,10 +559,37 @@ export function LineItem({ data }: LineItemProps) {
           ) : null}
         </>
       )}
-      <Caption1 className={styles.lineText} data-row-text>
+      <Text
+        size={200}
+        ref={textRef}
+        className={mergeClasses(
+          styles.lineText,
+          expandable && styles.lineTextButton,
+          open && styles.lineTextOpen,
+        )}
+        data-row-text
+        {...(expandable
+          ? {
+              role: "button",
+              tabIndex: 0,
+              "aria-expanded": open,
+              onClick: () => toggle(true),
+              onKeyDown,
+            }
+          : {})}
+      >
         <strong>{title}</strong>
         {description ? ` ${description}` : ""}
-      </Caption1>
+      </Text>
+      {expandable ? (
+        <span
+          className={mergeClasses(styles.lineChevron, open && styles.lineChevronOpen)}
+          aria-hidden="true"
+          data-row-chevron={open ? "open" : "closed"}
+        >
+          <ChevronRightRegular />
+        </span>
+      ) : null}
       <ItemControls title={title} name={data.name} primary={data.primary} menu={data.menu} />
     </div>
   );

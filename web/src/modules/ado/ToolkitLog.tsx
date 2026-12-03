@@ -19,9 +19,10 @@ function typeBadgeColor(type: string): BadgeSpec["color"] {
 }
 
 /** A log entry, as a line item: the time, the type, then who said what. */
-function toItem(entry: LogEntry): LineItemData {
+function toItem(entry: LogEntry, id: string | undefined): LineItemData {
   const time = entry.timestamp.length >= 19 ? entry.timestamp.slice(11, 19) : entry.timestamp;
   return {
+    id,
     title: entry.source,
     description: entry.detail,
     meta: [{ text: time, mono: true }],
@@ -50,6 +51,13 @@ export function ToolkitLog() {
 
   // The log's timestamps are local; so is its "today" (never the UTC date).
   const today = localToday();
+
+  // A row's id: where it is in what the agent served, with its time and source,
+  // so it names the same entry through a filter, a search or a refetch.
+  const ids = useMemo(
+    () => new Map((data?.entries ?? []).map((e, i) => [e, `${i}|${e.timestamp}|${e.source}`])),
+    [data],
+  );
 
   const filtered = useMemo(() => {
     let entries = data?.entries ?? [];
@@ -99,7 +107,7 @@ export function ToolkitLog() {
       title="Log"
       density="line"
       items={error ? [] : filtered}
-      item={toItem}
+      item={(entry) => toItem(entry, ids.get(entry))}
       empty={empty}
       filteredEmpty={
         !error && served > 0
