@@ -559,9 +559,12 @@ if ($adopted) {
     $cur = Join-Path $folder ([string](Get-P20Consts).folders.current)
     $arc = Join-Path $folder ([string](Get-P20Consts).folders.archive)
     $blg = Join-Path $folder 'backlog'
-    if (Test-Path -LiteralPath $blg) { $cardsBacklog = @(Get-ChildItem -LiteralPath $blg -File -Filter '*.md' -ErrorAction SilentlyContinue).Count }
-    if (Test-Path -LiteralPath $cur) { $cardsCurrent = @(Get-ChildItem -LiteralPath $cur -File -Filter '*.md' -ErrorAction SilentlyContinue).Count }
-    if (Test-Path -LiteralPath $arc) { $cardsArchive = @(Get-ChildItem -LiteralPath $arc -File -Filter '*.md' -ErrorAction SilentlyContinue).Count }
+    # By the hub's link rule (Scripts/Resolve-HubLink.ps1), as the board counts: a
+    # card, or a folder, that is a link leading out of the hub is named, not counted.
+    if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
+    if (Test-Path -LiteralPath $blg) { $cardsBacklog = @((Get-P20HubFiles -Folder $blg -Root $hubRoot -Filter '*.md').Files).Count }
+    if (Test-Path -LiteralPath $cur) { $cardsCurrent = @((Get-P20HubFiles -Folder $cur -Root $hubRoot -Filter '*.md').Files).Count }
+    if (Test-Path -LiteralPath $arc) { $cardsArchive = @((Get-P20HubFiles -Folder $arc -Root $hubRoot -Filter '*.md').Files).Count }
 }
 $cards = $cardsCurrent + $cardsArchive + $cardsBacklog
 # backlog/ is said only when it holds a card, so a Space without one reads as it always did.

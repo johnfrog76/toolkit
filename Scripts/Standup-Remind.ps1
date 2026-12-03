@@ -37,6 +37,7 @@ if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
 }
 . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
 . (Join-Path $PSScriptRoot 'Resolve-CardName.ps1')
+if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
 . (Join-Path $PSScriptRoot 'Reminder-Rules.ps1')
 
 # -- The rule (pure) -------------------------------------------------------------
@@ -213,7 +214,10 @@ function Get-P20StandupReminders {
     $dir = Join-Path (Get-P20HubFolder -Name 'reminders' -PromptsRoot $promptsRoot -PackageRoot $PackageRoot) $c.folders.current
     if (-not (Test-Path -LiteralPath $dir)) { return @() }
     $source = [string]$c.rituals.remindSource
-    $found = @(Get-ChildItem -LiteralPath $dir -Filter '*.md' -File | ForEach-Object { Read-P20Reminder -File $_ } |
+    # By the hub's link rule (Scripts/Resolve-HubLink.ps1), as Reminders lists them: a
+    # reminder, or its folder, that is a link leading out of the hub is not read. Quiet: this runs on
+    # every Standup read, and Reminders is the verb that names such a link.
+    $found = @((Get-P20HubFiles -Folder $dir -Root $promptsRoot -Filter '*.md' -Quiet).Files | ForEach-Object { Read-P20Reminder -File $_ } |
             Where-Object { $_.Id -and $_.Source -eq $source })
     return @($found | Sort-Object @{ Expression = { if ($_.Due) { $_.Due } else { '9999' } } })
 }

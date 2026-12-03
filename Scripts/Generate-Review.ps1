@@ -264,7 +264,8 @@ try {
     # Each card or folder not read because it is a link leading out of the
     # hub, named in the answer itself -- outside_hub, each as
     # Format-P20OutOfHubLine says it -- so nothing is printed ahead of the
-    # JSON the agent reads, and the Reviews page has the names too.
+    # JSON the agent reads. (The agent's route does not serve outside_hub, so the
+    # names reach whoever runs the verb, not the Reviews page.)
     $outsideHub = [System.Collections.Generic.HashSet[string]]::new()
     $outsideLines = { @(Select-P20OutermostPath -Paths @($outsideHub) | ForEach-Object { Format-P20OutOfHubLine -Path $_ }) }
     $stampSelected = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
