@@ -78,7 +78,9 @@ export function milestoneItem(
   const due = dayWords(m.due);
   if (due) meta.push({ text: `due ${due}` });
   const left = milestoneStateWords(m);
-  if (left) meta.push(m.state === "closed" ? { text: left } : { text: left, tone: "warning" });
+  // Plain, as every meta word: a nudge, not a failure -- the warning tone is kept
+  // for what went wrong.
+  if (left) meta.push({ text: left });
   return {
     id: `${m.repo}#${m.number}`,
     title: m.title,
