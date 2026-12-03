@@ -2,6 +2,8 @@ import { createDarkTheme, createLightTheme } from "@fluentui/react-components";
 import type { BrandVariants, Theme } from "@fluentui/react-components";
 import { CHIP_APPEARANCES, chipToken, themeById } from "./themeList";
 import type { ToolkitTheme } from "./themeList";
+import { ROLE_SOURCES, THEME_ROLES, roleToken } from "./themeRoles";
+import type { RoleSource, RoleToken, ToolkitFluentTheme } from "./themeRoles";
 
 // A named theme (themeList.ts, plain data) made into a Fluent theme. Fluent's
 // own web themes carry everything; a Toolkit theme changes the accent and, for
@@ -46,13 +48,34 @@ export function brandRamp(accent: string): BrandVariants {
   return ramp;
 }
 
-const built = new Map<string, Theme>();
+// The one shared gold a reached release wears (themeRoles.ts, `trophyReached`): the award
+// trophy's cup gold (modules/solitaireAgile/Trophy.tsx reads it from here), and a ramp built
+// from it the way a theme's is from its accent, so the prize is the same gold in every theme
+// and only its step follows the mode.
+export const REACHED_GOLD = "#e2b44a";
+const goldRamp = brandRamp(REACHED_GOLD);
 
-export function fluentThemeFor(t: ToolkitTheme): Theme {
+/** Every role, resolved against one built Fluent theme and its ramp (themeRoles.ts). */
+function resolveRoles(
+  t: ToolkitTheme,
+  fluent: Theme,
+  ramp: BrandVariants,
+): Record<RoleToken, string> {
+  const value = (s: RoleSource): string =>
+    "token" in s ? fluent[s.token] : "ramp" in s ? ramp[s.ramp[t.mode]] : goldRamp[s.gold[t.mode]];
+  // Complete because ROLE_SOURCES is a Record over every role, which the compiler holds.
+  return Object.fromEntries(
+    THEME_ROLES.map((r) => [roleToken(r), value(ROLE_SOURCES[r])]),
+  ) as Record<RoleToken, string>;
+}
+
+const built = new Map<string, ToolkitFluentTheme>();
+
+export function fluentThemeFor(t: ToolkitTheme): ToolkitFluentTheme {
   const hit = built.get(t.id);
   if (hit) return hit;
   const ramp = brandRamp(t.brand.background);
-  const theme: Theme = {
+  const fluent: Theme = {
     ...(t.mode === "dark" ? createDarkTheme(ramp) : createLightTheme(ramp)),
     colorBrandBackground: t.brand.background,
     colorBrandBackgroundHover: t.brand.hover,
@@ -70,13 +93,15 @@ export function fluentThemeFor(t: ToolkitTheme): Theme {
       ? { colorNeutralBackgroundAlpha: t.card, colorNeutralBackgroundAlpha2: t.card }
       : {}),
   };
+  // The surface roles, as tokens of the same theme (see roleToken), read from what is above.
+  const theme: ToolkitFluentTheme = { ...fluent, ...resolveRoles(t, fluent, ramp) };
   built.set(t.id, theme);
   return theme;
 }
 
 // A deck is a room of its own and its stage is always dark, whatever the page
 // is wearing -- so it asks for a theme by name, not for "the current one".
-export const darkTheme: Theme = fluentThemeFor(themeById("aurora")!);
+export const darkTheme: ToolkitFluentTheme = fluentThemeFor(themeById("aurora")!);
 
 export const noiseSvgUrl =
   `data:image/svg+xml,` +

@@ -11,6 +11,7 @@ import {
 } from "./themeList";
 import type { ToolkitTheme } from "./themeList";
 import { brandRamp, fluentThemeFor } from "./theme";
+import { THEME_ROLES, roleToken } from "./themeRoles";
 import { AA_TEXT, contrastRatio } from "../shared/accent";
 
 const EVERY_THEME: ToolkitTheme[] = [...THEMES, ...Object.values(SKIN_THEMES)];
@@ -121,7 +122,9 @@ describe("themes", () => {
   // replaced themes-93d9d88.json (the 1.4.0 themes, before the one-accent
   // change), whose every value it holds, plus `chips` and the four chip tokens.
   // A theme that changes on purpose regenerates the fixture the same way and
-  // says so in its commit.
+  // says so in its commit. The surface roles (themeRoles.ts) are derived tokens
+  // added beside the fixture's, so they are compared without, and every token
+  // the fixture holds is still exactly as it was.
   it("every theme renders exactly as the fixture says, chips included", () => {
     const before = JSON.parse(
       fs.readFileSync(path.join(__dirname, "fixtures", "themes-364.json"), "utf8"),
@@ -132,7 +135,13 @@ describe("themes", () => {
         id: t.id,
         record: before[t.id].record,
       });
-      expect({ id: t.id, fluent: JSON.parse(JSON.stringify(fluentThemeFor(t))) }).toEqual({
+      // The surface roles (#701) are new tokens beside these and change none of them, so the
+      // theme is compared with its role tokens taken off; themeRoles.test.ts holds the roles.
+      const roles = new Set<string>(THEME_ROLES.map(roleToken));
+      const unchanged = Object.fromEntries(
+        Object.entries(fluentThemeFor(t)).filter(([k]) => !roles.has(k)),
+      );
+      expect({ id: t.id, fluent: JSON.parse(JSON.stringify(unchanged)) }).toEqual({
         id: t.id,
         fluent: before[t.id].fluent,
       });

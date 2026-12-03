@@ -33,6 +33,13 @@ never an index signature, and never `ComponentProps<typeof X>` standing in for a
 rule (`@typescript-eslint/no-explicit-any` as an error under `src/shell/` and `src/shared/`) holds
 the first of those.
 
+## Colours
+
+A shared piece, like a page, draws with Fluent's `tokens`, a filter chip's appearance, or a surface
+role (`roleTokens` in `src/shell/themeRoles.ts`): never a hex value or a ramp step, and a check fails
+on a new hex in a component. The roles, what each is for and how to read one are in
+[the web README, "Themes"](README.md#themes).
+
 ## `PanelFrame`
 
 **What it is for:** the frame every panel is drawn in, and the private base of the panel kinds. It is
