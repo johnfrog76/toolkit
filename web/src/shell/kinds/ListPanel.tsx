@@ -18,6 +18,7 @@ import type { EmptyMessage } from "../../shared/EmptyState";
 import { FilterBadge } from "../../shared/FilterBadge";
 import { HairlineDivider } from "../../shared/HairlineDivider";
 import { InfoTip } from "../../shared/InfoTip";
+import { thinScrollbar } from "../../shared/thinScrollbar";
 import { PanelFrame } from "../../shared/PanelFrame";
 import { RefreshButton } from "../../shared/RefreshButton";
 import { StatChip, StatChips } from "../../shared/StatChip";
@@ -38,8 +39,9 @@ import { usePanelMinHeightClass } from "./panelMinHeight";
 // it cannot draw its own card item (`item` returns data), and it says nothing
 // about paging: the page size is the shell's sum over the panel's own chrome
 // and density, and the pager, the page state and its reset are here. A list
-// panel is one fixed height on a wide page, and its body is paged, never
-// scrolled: a full page always fits.
+// panel is one fixed height on a wide page, and its body is paged: a full page
+// always fits. The one scroll is a line row opened in place, which pins the
+// list's height while it is open and scrolls the list inside it.
 
 /** The class the item list wears, so the collection can be found by name. */
 export const CARD_LIST_CLASS = "cardList";
@@ -50,7 +52,8 @@ const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", minWidth: 0 },
   frame: { flex: "1 1 auto", minHeight: 0 },
   // The body: the items, a page at a time. It takes what the header and the
-  // foot leave and never scrolls -- the page is sized to fit it.
+  // foot leave and does not scroll -- the page is sized to fit it; only the
+  // list inside it does, while a line row is open.
   body: { display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0, minWidth: 0 },
   // The filters: the chip rows in one column, spaced by its gap. A row has no
   // margin, so the space between two rows is there only while both are.
@@ -99,6 +102,17 @@ const useStyles = makeStyles({
     paddingLeft: 0,
   },
   listItem: { display: "block", minWidth: 0 },
+  // A line list: the last row draws no divider under it, whatever the panel.
+  // And the list scrolls when a row is opened in place: it may shrink to the
+  // room it has (the page is measured from the list's top and never from its
+  // height), so an open row never changes the panel's height or its pages.
+  listLineEnd: {
+    flexShrink: 1,
+    minHeight: 0,
+    overflowY: "auto",
+    ...thinScrollbar,
+    "& > li:last-child > [data-density='line']": { borderBottomStyle: "none" },
+  },
   listFull: { rowGap: cardListGap.full, paddingTop: cardListPaddingTop.full },
   listCompact: {
     rowGap: cardListGap.compact,
@@ -386,7 +400,25 @@ export function ListPanel<T>(props: ListPanelProps<T>) {
     seen === signature ? Math.floor(chosenFirst / pageSize) : 0,
     totalPages - 1,
   );
+  // The line row opened in place, one at a time: the list's state, by key.
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  // The list's height in px, pinned the moment a row opens and held while one is
+  // open, so the panel is exactly as tall as it was at any width -- under 900 px
+  // the panel has no fixed height and would otherwise grow with the open row.
+  const [pinnedPx, setPinnedPx] = useState<number | null>(null);
   const pageItems = items.slice(page * pageSize, (page + 1) * pageSize);
+  // An open row is named by what is on the page. When the rows on it change --
+  // a filter, a search, a refetch, a page or a page size -- nothing is open.
+  const pageKey =
+    props.density === "line"
+      ? pageItems.map((entry, i) => props.item(entry).id ?? `${page}-${i}`).join("\u0000")
+      : "";
+  const [seenPageKey, setSeenPageKey] = useState(pageKey);
+  if (seenPageKey !== pageKey) {
+    setSeenPageKey(pageKey);
+    setOpenKey(null);
+    setPinnedPx(null);
+  }
   const hasFoot = Boolean(footLeft) || create != null || (totalPages > 1 && !loading);
 
   // Measure after every draw, and again whenever the panel or anything above
@@ -415,10 +447,23 @@ export function ListPanel<T>(props: ListPanelProps<T>) {
   });
 
   // One entry, drawn at the panel's density from the data its `item` returns.
-  const drawItem = (entry: T): { id?: string; element: ReactElement } => {
+  const drawItem = (entry: T, index: number): { id?: string; element: ReactElement } => {
     if (props.density === "line") {
       const data = props.item(entry);
-      return { id: data.id, element: <LineItem data={data} /> };
+      const key = data.id ?? `${page}-${index}`;
+      const disclosure = {
+        open: openKey === key,
+        onOpenChange: (next: boolean) => {
+          // Pin the list at its height now, before the row grows; a second row
+          // opening while one is open keeps the pin it has.
+          if (next && openKey === null) {
+            setPinnedPx(listRef.current?.getBoundingClientRect().height ?? null);
+          }
+          if (!next) setPinnedPx(null);
+          setOpenKey(next ? key : null);
+        },
+      };
+      return { id: data.id, element: <LineItem data={data} disclosure={disclosure} /> };
     }
     if (props.density === "compact") {
       const data = props.item(entry);
@@ -636,12 +681,18 @@ export function ListPanel<T>(props: ListPanelProps<T>) {
                         : density === "compact"
                           ? styles.listCompact
                           : styles.listFull,
+                      density === "line" && styles.listLineEnd,
                       underFilters && styles.listUnderFilters,
                     )}
                     data-card-list=""
+                    style={
+                      pinnedPx === null
+                        ? undefined
+                        : { height: pinnedPx, maxHeight: pinnedPx, overflowY: "auto" }
+                    }
                   >
                     {pageItems.map((entry, i) => {
-                      const drawn = drawItem(entry);
+                      const drawn = drawItem(entry, i);
                       return (
                         <li key={drawn.id ?? `${page}-${i}`} className={styles.listItem}>
                           {drawn.element}

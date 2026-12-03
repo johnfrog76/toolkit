@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ToolkitLog } from "./ToolkitLog";
-import { expectListPanelShape } from "../../shell/kinds/panelShapeAssert";
+import { expectListPanelShape, rulesOf } from "../../shell/kinds/panelShapeAssert";
 
 // The Log card's two filters are native <select>s with no visible label,
 // and axe's select-name (critical) found them nameless on the System page. A
@@ -70,5 +70,14 @@ describe("ToolkitLog's filters", () => {
     expect(items[0].textContent).toContain("CMD");
     expect(items[0].textContent).toContain("Status ok");
     expect(items[0].querySelector("[title]")).toBeNull();
+  });
+
+  it("draws no divider under its last row, and a row that fits is not a button", () => {
+    const { container } = render(<ToolkitLog />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Period" }), { target: { value: "0" } });
+    expect(rulesOf(container.querySelector("[data-card-list]")!)).toMatch(
+      /:last-child[^{]*\{[^}]*border-bottom-style:\s*none/,
+    );
+    expect(screen.queryByRole("button", { name: /Status/ })).toBeNull();
   });
 });
