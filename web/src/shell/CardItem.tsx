@@ -10,6 +10,7 @@ import {
   mergeClasses,
   tokens,
 } from "@fluentui/react-components";
+import { ChevronRightRegular } from "@fluentui/react-icons";
 import { CardActions } from "../shared/CardActions";
 import type { CardAction } from "../shared/CardActions";
 import {
@@ -110,6 +111,21 @@ const useStyles = makeStyles({
     overflowWrap: "anywhere",
     userSelect: "text",
   },
+  // A cut-off row, and only one: the card bodies' neutral hover, and nothing
+  // that changes the row's height (no border, no padding).
+  lineExpandable: {
+    ":hover": { backgroundColor: tokens.colorNeutralBackground1Hover },
+  },
+  // The muted chevron at the row's end: right when closed, turned down when open.
+  lineChevron: {
+    flexShrink: 0,
+    display: "flex",
+    alignItems: "center",
+    color: tokens.colorNeutralForeground3,
+    transitionProperty: "transform",
+    transitionDuration: tokens.durationFaster,
+  },
+  lineChevronOpen: { transform: "rotate(90deg)" },
   lineTextButton: {
     cursor: "pointer",
     ":focus-visible": {
@@ -498,7 +514,12 @@ export function LineItem({ data, disclosure }: LineItemProps) {
   };
   return (
     <div
-      className={mergeClasses(styles.item, styles.line, open && styles.lineOpen)}
+      className={mergeClasses(
+        styles.item,
+        styles.line,
+        open && styles.lineOpen,
+        expandable && styles.lineExpandable,
+      )}
       data-card-item=""
       data-density="line"
       onKeyDown={disclosure ? onRowKeyDown : undefined}
@@ -560,6 +581,15 @@ export function LineItem({ data, disclosure }: LineItemProps) {
         <strong>{title}</strong>
         {description ? ` ${description}` : ""}
       </Text>
+      {expandable ? (
+        <span
+          className={mergeClasses(styles.lineChevron, open && styles.lineChevronOpen)}
+          aria-hidden="true"
+          data-row-chevron={open ? "open" : "closed"}
+        >
+          <ChevronRightRegular />
+        </span>
+      ) : null}
       <ItemControls title={title} name={data.name} primary={data.primary} menu={data.menu} />
     </div>
   );

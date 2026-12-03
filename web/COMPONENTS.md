@@ -304,7 +304,9 @@ optional: a line that opens nothing, such as a log entry, has no action.
 A line list draws no divider under its last row (one rule on the list, so every `density="line"` panel
 has it, the Log and the Test Health suite list included). A line row whose text is cut off -- measured on the text element, `scrollWidth` over
 `clientWidth`, kept current as the panel resizes -- is a button with `aria-expanded`: a click, Enter or
-Space opens it in place, with the whole text wrapped and selectable and the time and badge on its first
+Space opens it in place, with a muted chevron at its end (`ChevronRightRegular`, `colorNeutralForeground3`,
+aria-hidden, turned down when open) and the card bodies' hover (`colorNeutralBackground1Hover`) -- both on a
+cut-off row alone, neither changing its height -- with the whole text wrapped and selectable and the time and badge on its first
 line, and a click or Escape closes it. A row that fits is not a button. `ListPanel` holds which row is
 open, so only one is, and none is open once the rows on the page change. An open row never changes the
 panel's height or its pages, at any width: the list's height is pinned at the moment a row opens and

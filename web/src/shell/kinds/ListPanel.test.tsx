@@ -867,4 +867,25 @@ describe("a line list: the last row's divider, and a cut-off row opened in place
     expect(screen.queryByRole("button", { expanded: true })).toBeNull();
     expect(panel().querySelector<HTMLElement>("[data-card-list]")!.style.height).toBe("");
   });
+
+  it("a cut-off row has the muted chevron, right when closed and turned down when open; a row that fits has none", () => {
+    drawLines();
+    const chevron = (name: string) =>
+      rowText(name).closest("[data-card-item]")!.querySelector("[data-row-chevron]");
+    expect(chevron("short b")).toBeNull();
+    expect(chevron("long a")?.getAttribute("data-row-chevron")).toBe("closed");
+    expect(chevron("long a")?.getAttribute("aria-hidden")).toBe("true");
+    expect(rulesOf(chevron("long a")!)).not.toMatch(/rotate/);
+    fireEvent.click(rowText("long a"));
+    expect(chevron("long a")?.getAttribute("data-row-chevron")).toBe("open");
+    expect(rulesOf(chevron("long a")!)).toMatch(/rotate\(90deg\)/);
+  });
+
+  it("the hover background belongs to a cut-off row alone, and changes no height", () => {
+    drawLines();
+    const row = (name: string) => rowText(name).closest("[data-card-item]")!;
+    expect(rulesOf(row("long a"))).toMatch(/:hover[^{]*\{[^}]*background-color/);
+    expect(rulesOf(row("short b"))).not.toMatch(/:hover/);
+    expect(rulesOf(row("long a"))).not.toMatch(/:hover[^{]*\{[^}]*(height|padding|border)/);
+  });
 });
