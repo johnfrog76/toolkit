@@ -354,34 +354,34 @@ same change, from an environment with the requirements installed.
 
 <!-- notices:pip begin -->
 
-From `agent/requirements.txt`, with the packages they pull in: 27 packages, as resolved from the installed packages on Python 3.15.0 (macOS) on 2026-11-21. The requirements are lower bounds, so a later install may resolve newer versions, and a package behind a platform marker is listed as it resolved on that platform.
+From `agent/requirements.txt`, with the packages they pull in: 27 packages, as resolved from the installed packages on Python 3.15.0 (macOS) on 2026-12-02. The requirements are lower bounds, so a later install may resolve newer versions, and a package behind a platform marker is listed as it resolved on that platform.
 
 | License | Package | Version |
 | --- | --- | --- |
-| MIT | `annotated-doc` | 0.0.5 |
+| MIT | `annotated-doc` | 0.0.7 |
 | MIT | `annotated-types` | 0.8.0 |
-| MIT | `anyio` | 4.15.1 |
+| MIT | `anyio` | 4.16.0 |
 | MIT | `docstring_parser` | 0.18.0 |
 | MIT | `fastapi` | 0.165.0 |
 | MIT | `h11` | 0.16.0 |
 | MIT | `httptools` | 0.9.0 |
-| MIT | `jiter` | 0.17.0 |
+| MIT | `jiter` | 0.19.0 |
 | MIT | `pydantic` | 2.14.4 |
 | MIT | `pydantic_core` | 2.50.5 |
-| MIT | `PyYAML` | 6.0.3 |
+| MIT | `PyYAML` | 6.0.4 |
 | MIT | `truststore` | 0.10.5 |
-| MIT | `typing-inspection` | 0.4.4 |
+| MIT | `typing-inspection` | 0.4.5 |
 | MIT | `watchfiles` | 1.3.0 |
-| BSD-3-Clause | `click` | 8.5.0 |
-| BSD-3-Clause | `httpcore2` | 2.13.1 |
-| BSD-3-Clause | `httpx2` | 2.13.1 |
+| BSD-3-Clause | `click` | 8.5.1 |
+| BSD-3-Clause | `httpcore2` | 2.17.0 |
+| BSD-3-Clause | `httpx2` | 2.17.0 |
 | BSD-3-Clause | `idna` | 3.20 |
 | BSD-3-Clause | `python-dotenv` | 1.2.4 |
-| BSD-3-Clause | `starlette` | 1.8.0 |
-| BSD-3-Clause | `uvicorn` | 0.54.0 |
-| BSD-3-Clause | `websockets` | 17.2 |
-| Apache-2.0 | `anthropic` | 2.11.0 |
-| Apache-2.0 | `opentelemetry-api` | 1.45.1 |
+| BSD-3-Clause | `starlette` | 1.10.0 |
+| BSD-3-Clause | `uvicorn` | 0.55.0 |
+| BSD-3-Clause | `websockets` | 17.4 |
+| Apache-2.0 | `anthropic` | 2.16.0 |
+| Apache-2.0 | `opentelemetry-api` | 1.45.3 |
 | MIT OR Apache-2.0 | `sniffio` | 1.3.1 |
 | MIT OR Apache-2.0 | `uvloop` | 0.23.0 |
 | PSF-2.0 | `typing_extensions` | 4.16.0 |
