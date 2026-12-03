@@ -886,7 +886,7 @@ $Snippet
         else {
             Assert-True "$($row.case): not found, so a second reminder is added (exit $($ran.Exit))" ($ran.Exit -eq '0' -and $count -eq 2) $ran.All
             Assert-True '  the file out of the hub is unchanged' ($after -ceq $before) $ran.All
-            Assert-True '  and the link is named' $named $ran.All
+            Assert-True '  and says nothing of the link, which Reminders names' (-not $named) $ran.All
         }
     }
     & $clearEntry $remindersCurrent
@@ -918,6 +918,56 @@ $Snippet
     }
     & $resetCurrent
 
+    # Standup reads and -Remind sets name no unrelated reminder linked out of the
+    # hub (Reminders does), and -AsJson stays JSON with nothing after it.
+    foreach ($row in $table.verbs.standupNoise) {
+        & $clearEntry $remindersCurrent
+        New-Item -ItemType Directory -Path $remindersCurrent -Force | Out-Null
+        $other = & $makeTarget ([string]$row.target) $remindersCurrent "# Unrelated`n"
+        $why = New-Link -Link (Join-Path $remindersCurrent 'Q7R2-unrelated.md') -Target $other.Target
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $ran = & $invoke 'tkStandup -AsJson'
+        $body = $ran.All -replace '(?m)\r?\n?EXIT=\d*\s*$', ''
+        $parsed = $null
+        try { $parsed = $body | ConvertFrom-Json } catch { $parsed = $null }
+        Assert-True "Standup -AsJson: $($row.case): the output is JSON and nothing else (exit $($ran.Exit))" ($ran.Exit -eq '0' -and $null -ne $parsed) $ran.All
+        Assert-True '  and names no link' (-not $ran.All.Contains('leads out of the hub')) $ran.All
+        $ran = & $invoke 'tkStandup -Remind 09:00'
+        Assert-True "Standup -Remind: $($row.case): sets the reminder (exit $($ran.Exit))" ($ran.Exit -eq '0') $ran.All
+        Assert-True '  and names no link' (-not $ran.All.Contains('leads out of the hub')) $ran.All
+    }
+    & $clearEntry $remindersCurrent
+
+    # NewPrompt -Title: the planned card's own name is a link out of the hub, or a
+    # broken one -- refused before anything is written, the link named.
+    $plannedName = ''
+    & $resetCurrent
+    & $clearEntry $backlogAt
+    $ran = & $invoke "tkNewPrompt -Title 'Planned card' -Id P7Q2"
+    $madePlanned = @(Get-ChildItem -LiteralPath $spaceDir -Recurse -File -Filter '*P7Q2*.prompt.md' -ErrorAction SilentlyContinue)
+    if ($madePlanned.Count -eq 1) { $plannedName = $madePlanned[0].Name; $plannedDir = $madePlanned[0].DirectoryName; Remove-Item -LiteralPath $madePlanned[0].FullName -Force }
+    foreach ($row in $table.verbs.newPromptPlanned) {
+        if (-not $plannedName) { Write-Skip $row.case 'the planned name could not be learned'; continue }
+        $linkPath = Join-Path $plannedDir $plannedName
+        & $clearEntry $linkPath
+        $t = ([string]$row.target).Replace('{base}/out', $outDir)
+        New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+        [System.IO.File]::WriteAllText($t, "# Out of the hub`n", $utf8)
+        $why = New-Link -Link $linkPath -Target $t
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $broken = ($row.PSObject.Properties['broken'] -and $row.broken)
+        if ($broken) { Remove-Item -LiteralPath $t -Force }
+        $ran = & $invoke "tkNewPrompt -Title 'Planned card' -Id P7Q2"
+        Assert-Equal "$($row.case): exit 2" '2' $ran.Exit $ran.All
+        Assert-True '  names the link as leading out of the hub, and says nothing was written' ((Test-Printed $ran.All "$linkPath is a link that leads out of the hub; not followed.") -and $ran.All.Contains('Nothing was written')) $ran.All
+        if ($broken) { Assert-True '  and nothing is made where the link points' (-not (Test-Path -LiteralPath $t)) $ran.All }
+        else { Assert-True '  and the file out of the hub is unchanged' ([System.IO.File]::ReadAllText($t) -ceq "# Out of the hub`n") $ran.All }
+        & $clearEntry $linkPath
+        if (Test-Path -LiteralPath $t) { Remove-Item -LiteralPath $t -Force }
+    }
+    & $resetCurrent
+    & $clearEntry $backlogAt
+
     # GetPRComments: the card for the issue a pull request closes is found among
     # the cards the board shows (gh stubbed: PR 5 closes issue 8, no comments).
     $ghStub = @'
@@ -943,6 +993,22 @@ $global:P20Env = [pscustomobject]@{ Tier = 1; Tracker = 'github' }
         Assert-Equal "$($row.case): the card is matched exactly when the rule takes it" ([string][bool]$row.matched) ([string]$ran.All.Contains('Matched prompt file: 8-linked-card')) $ran.All
         Assert-Equal '  and the link is named exactly when it is not followed' ([string](-not $row.matched)) ([string]$named) $ran.All
         if (-not $row.matched) { Assert-True '  the file out of the hub is unchanged' ([System.IO.File]::ReadAllText($linked.At) -ceq "# Bug 8: A linked card`n") $ran.All }
+    }
+    & $resetCurrent
+
+    # GetPRComments' first match, the card whose PR URL line names the pull request.
+    foreach ($row in $table.verbs.getPRCommentsByUrl) {
+        & $resetCurrent
+        $linkName = '8-linked-card.prompt.md'
+        $cardText = "# Bug 8: A linked card`n`nPR URL: https://github.com/johnfrog76/recipe-box-demo/pull/5`n"
+        $linked = & $makeTarget ([string]$row.target) $currentDir $cardText
+        $why = New-Link -Link (Join-Path $currentDir $linkName) -Target $linked.Target
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $ran = & $invoke "$ghStub`ntkGetPRComments 5 -Repository johnfrog76/recipe-box-demo"
+        $named = Test-Printed $ran.All "$(Join-Path $currentDir $linkName) is a link that leads out of the hub; not followed."
+        Assert-Equal "$($row.case): the card is matched exactly when the rule takes it" ([string][bool]$row.matched) ([string]($ran.All.Contains('The card names it: 8-linked-card') -or $ran.All.Contains('Matched prompt file: 8-linked-card'))) $ran.All
+        Assert-Equal '  and the link is named exactly when it is not followed' ([string](-not $row.matched)) ([string]$named) $ran.All
+        if (-not $row.matched) { Assert-True '  the file out of the hub is unchanged' ([System.IO.File]::ReadAllText($linked.At) -ceq $cardText) $ran.All }
     }
     & $resetCurrent
 

@@ -262,7 +262,10 @@ function Find-P20CardsForGitHubPR {
     )
     $hits = @()
     foreach ($dir in @($Folder | Where-Object { $_ -and (Test-Path -LiteralPath $_) })) {
-        foreach ($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.prompt.md' -File -ErrorAction SilentlyContinue)) {
+        # By the hub's link rule (Scripts/Resolve-HubLink.ps1), as the board lists: a card, or
+        # the folder, that is a link leading out of the hub is named and is not the card.
+        if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
+        foreach ($f in @((Get-P20HubFiles -Folder $dir -Root (Get-P20HubLinkRoot) -Filter '*.prompt.md').Files)) {
             $text = [System.IO.File]::ReadAllText($f.FullName)
             foreach ($m in [regex]::Matches($text, '(?m)^' + [regex]::Escape($Token) + '[ \t]*(https://\S+)')) {
                 $ref = ConvertFrom-P20GitHubPRUrl $m.Groups[1].Value.TrimEnd("`r")

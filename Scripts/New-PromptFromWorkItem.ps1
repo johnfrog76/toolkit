@@ -938,13 +938,16 @@ if ($WorkItemId) {
 # so every write asks the file itself. No switch overwrites.
 function Stop-P20IfCardExists {
     param([string]$Path, [string]$Hint)
-    if (-not (Test-Path -LiteralPath $Path)) { return }
     # A card that is a link leading out of the hub is not one the board shows; it is not
     # "already here", and the write would go through it, so the refusal names the link.
-    if ((Get-P20HubLinkState -Path $Path -Root $promptsRoot) -eq 'outside') {
+    # Asked as a WRITE, so a broken link (Test-Path says nothing is there) counts too: the
+    # write would create its target, and on the tracker path the item is assigned first.
+    # (A folder not made yet has nothing to lead out of the hub.)
+    if ((Test-Path -LiteralPath (Split-Path $Path -Parent) -PathType Container) -and (Get-P20HubWriteState -Path $Path -Root $promptsRoot) -eq 'outside') {
         Write-CliError -Message (Format-P20OutOfHubLine -Path $Path) -Hint 'Nothing was written. Pick another title or pass -Id, or keep the card in the hub.'
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
+    if (-not (Test-Path -LiteralPath $Path)) { return }
     Write-CliError -Message "$(Split-Path $Path -Leaf) already exists in $OutputFolder/. Nothing was written." -Hint $Hint
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }

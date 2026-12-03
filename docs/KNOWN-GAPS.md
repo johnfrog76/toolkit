@@ -387,6 +387,17 @@ portrait picker does not offer that face as taken and `Staff -Portrait` does not
 
 **Issue:** [#626](https://github.com/johnfrog76/toolkit/issues/626)
 
+### A few terminal readers still follow a link out of the hub
+
+**What you see:** In a hub that keeps a card folder as a link to a place outside the hub, the terminal still lists
+what is there while the web page shows nothing: `ReplyPR`'s Azure DevOps path, `CloseItem`'s auto-detect of a card,
+`Standup`'s card rows, the milestone order, the relink walk and `Archive`'s round count. Every other verb that reads
+the hub reads it by the web's rule.
+
+**Where you meet it:** [The hub](hub/README.md#the-hub----what-is-in-it-and-which-document-owns-each-shape), "The hub -- what is in it, and which document owns each shape"
+
+**Issue:** [#710](https://github.com/johnfrog76/toolkit/issues/710)
+
 ## True by design
 
 Some things are true by design rather than by omission, and are not on that list. The deck narration

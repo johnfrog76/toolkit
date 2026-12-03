@@ -215,8 +215,9 @@ function Get-P20StandupReminders {
     if (-not (Test-Path -LiteralPath $dir)) { return @() }
     $source = [string]$c.rituals.remindSource
     # By the hub's link rule (Scripts/Resolve-HubLink.ps1), as Reminders lists them: a
-    # reminder, or its folder, that is a link leading out of the hub is named and not read.
-    $found = @((Get-P20HubFiles -Folder $dir -Root $promptsRoot -Filter '*.md').Files | ForEach-Object { Read-P20Reminder -File $_ } |
+    # reminder, or its folder, that is a link leading out of the hub is not read. Quiet: this runs on
+    # every Standup read, and Reminders is the verb that names such a link.
+    $found = @((Get-P20HubFiles -Folder $dir -Root $promptsRoot -Filter '*.md' -Quiet).Files | ForEach-Object { Read-P20Reminder -File $_ } |
             Where-Object { $_.Id -and $_.Source -eq $source })
     return @($found | Sort-Object @{ Expression = { if ($_.Due) { $_.Due } else { '9999' } } })
 }

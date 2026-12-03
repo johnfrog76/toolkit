@@ -71,7 +71,7 @@ file inside the hub, relative or absolute; on a disk that respects case, where `
 folders, the one typed stays the hub. Windows compared ignoring case already. The agent applies it in every hub route (`is_hub_file` and `hub_files`, `agent/core/config.py`); the one file
 read otherwise is `hub.json`, which is configuration. The terminal applies the same rule
 (`Scripts/Resolve-HubLink.ps1`) in `Status`, `Dashboard`, `Backlog`, `Reminders` and `OrgChart`, in `Standup`'s reminders,
-in the card counts of `RetireSpace`, `RemoveSpace`, `HowWeWork` and `NewSpace`, in every verb
+in the card counts of `RetireSpace`, `RemoveSpace` and `NewSpace`, in every verb
 that finds a card by id or name -- `Archive`, `Move`, `ThreadHash` and the rest -- in the hub's designs as
 `MoveDesign -Hub`, `StampDesign -Hub`, `NewPrompt -Design`, `NewItem -FromDesign` and the design rows of `Env` and `Menu -All` read
 them, in `Burn`'s readings and day records, in the 1:1 sessions (`MeetingAgenda`, `NewMeeting`), and in the growth
@@ -79,9 +79,12 @@ items, work reviews and resume (`NewGrowth`, `WorkReview`, `NewWorkReview`, `Pub
 `UpdateResume`) -- a work review's
 slug-set, year or range folder that is a link is never entered, wherever it leads, as the agent's listing never enters one; a verb that
 meets such a link names it: `<path> is a link that leads out of the hub; not followed.` A design tree in a
-repository or a Space's checkout is outside the hub by design and is read as the disk gives it. Every
-terminal reader of the hub follows the rule: `NewPrompt`'s check of `current/` and its next free id, and
-`GetPRComments` finding a card by its linked issue, take a card the board shows and no other. A verb that moves,
+repository or a Space's checkout is outside the hub by design and is read as the disk gives it. `NewPrompt`'s
+check of `current/` and `GetPRComments` finding a card by its linked issue or its pull request take a card the
+board shows and no other, and `NewPrompt` refuses to write a card whose own name is such a link. A few terminal
+readers still list a card folder directly, and
+[A few terminal readers still follow a link out of the hub](../KNOWN-GAPS.md#a-few-terminal-readers-still-follow-a-link-out-of-the-hub)
+lists them. A verb that moves,
 stamps or relinks a
 card does not write through one either: `Archive` refuses an `archive/` that leads out of the hub,
 `MoveDesign -Hub`, `MeetingAgenda -Close`, `NewGrowth -Close` and `WorkReview -Archive` refuse a move out of the
