@@ -124,7 +124,7 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `@griffel/core` | 1.21.4 |
 | `@griffel/react` | 1.7.8 |
 | `@griffel/style-types` | 1.4.3 |
-| `@reduxjs/toolkit` | 2.15.0 |
+| `@reduxjs/toolkit` | 2.16.0 |
 | `@remix-run/route-pattern` | 0.22.1 |
 | `@standard-schema/spec` | 1.1.0 |
 | `@standard-schema/utils` | 0.3.0 |
@@ -180,7 +180,7 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `hastscript` | 9.0.1 |
 | `html-url-attributes` | 3.0.1 |
 | `html-void-elements` | 3.0.0 |
-| `immer` | 11.2.10 |
+| `immer` | 11.2.14 |
 | `inline-style-parser` | 0.2.7 |
 | `is-alphabetical` | 2.0.1 |
 | `is-alphanumerical` | 2.0.1 |
@@ -246,7 +246,7 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `react-markdown` | 10.1.0 |
 | `react-redux` | 9.3.1 |
 | `react-router` | 8.5.3 |
-| `recharts` | 3.11.2 |
+| `recharts` | 3.11.3 |
 | `redux` | 5.0.1 |
 | `redux-thunk` | 3.1.0 |
 | `rehype-raw` | 7.0.0 |
