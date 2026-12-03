@@ -461,30 +461,37 @@ export function LineItem({ data, disclosure }: LineItemProps) {
   const textRef = useRef<HTMLElement>(null);
   const [cutOff, setCutOff] = useState(false);
   const open = disclosure?.open === true;
-  // Is the text cut off? Asked of the element after every draw and whenever it
-  // resizes. Not asked while the row is open: its text is wrapped then, and
-  // nothing is cut off, but the row must stay a button to be closed.
+  // Is the text cut off? Asked of the element when its text changes and
+  // whenever it resizes. Not asked while the row is open: its text is wrapped
+  // then, and nothing is cut off, but the row must stay a button to be closed.
+  const hasDisclosure = disclosure != null;
   useLayoutEffect(() => {
     const el = textRef.current;
-    if (!el || !disclosure || open) return;
-    const measure = () => setCutOff(el.scrollWidth > el.clientWidth);
+    if (!el || !hasDisclosure || open) return;
+    // One px of slack: Chromium rounds a subpixel width up on one side.
+    const measure = () => setCutOff(el.scrollWidth > el.clientWidth + 1);
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  });
-  const expandable = disclosure != null && (cutOff || open);
-  const toggle = () => {
-    // A drag that selected some of the text is not a click to close it.
-    if (open && (window.getSelection?.()?.toString() ?? "") !== "") return;
+  }, [hasDisclosure, open, title, description]);
+  const expandable = hasDisclosure && (cutOff || open);
+  const toggle = (byMouse: boolean) => {
+    // A drag that selected some of the text is not a click to close it. Only a
+    // mouse click is held to that; Enter and Space always toggle.
+    if (byMouse && open && (window.getSelection?.()?.toString() ?? "") !== "") return;
     disclosure?.onOpenChange(!open);
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      toggle();
-    } else if (e.key === "Escape" && open) {
+      if (!e.repeat) toggle(false);
+    }
+  };
+  // Escape closes the open row from anywhere in it, its action button included.
+  const onRowKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && open) {
       e.stopPropagation();
       disclosure?.onOpenChange(false);
     }
@@ -494,6 +501,7 @@ export function LineItem({ data, disclosure }: LineItemProps) {
       className={mergeClasses(styles.item, styles.line, open && styles.lineOpen)}
       data-card-item=""
       data-density="line"
+      onKeyDown={disclosure ? onRowKeyDown : undefined}
     >
       {data.badgeFirst ? (
         <>
@@ -544,7 +552,7 @@ export function LineItem({ data, disclosure }: LineItemProps) {
               role: "button",
               tabIndex: 0,
               "aria-expanded": open,
-              onClick: toggle,
+              onClick: () => toggle(true),
               onKeyDown,
             }
           : {})}

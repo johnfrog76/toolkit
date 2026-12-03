@@ -302,12 +302,13 @@ texts, `badges`, then the title in bold and the description on one clamped line)
 optional: a line that opens nothing, such as a log entry, has no action.
 
 A line list draws no divider under its last row (one rule on the list, so every `density="line"` panel
-has it). A line row whose text is cut off -- measured on the text element, `scrollWidth` over
+has it, the Log and the Test Health suite list included). A line row whose text is cut off -- measured on the text element, `scrollWidth` over
 `clientWidth`, kept current as the panel resizes -- is a button with `aria-expanded`: a click, Enter or
 Space opens it in place, with the whole text wrapped and selectable and the time and badge on its first
 line, and a click or Escape closes it. A row that fits is not a button. `ListPanel` holds which row is
-open, so only one is, and an open row never changes the panel's height or its pages: the page is
-measured from the list's top, and the list scrolls (the thin scrollbar) instead.
+open, so only one is, and none is open once the rows on the page change. An open row never changes the
+panel's height or its pages, at any width: the list's height is pinned at the moment a row opens and
+released when it closes, and the list scrolls (the thin scrollbar) inside it.
 
 Every length inside an item is a token in `src/shell/cardItemTokens.ts`, and each size's height is
 their sum, so a change to a padding or a band changes the height with it:

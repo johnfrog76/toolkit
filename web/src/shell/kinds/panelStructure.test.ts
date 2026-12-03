@@ -582,8 +582,9 @@ describe("the panel rules, over every source file", () => {
     expect(text).not.toMatch(/\bscrollable\b/);
     // The one overflow is the line list's safety valve: a row opened in place
     // may outgrow the room, and the list scrolls so the panel's height and
-    // pages do not change. It is in that rule alone.
-    expect(text.match(/overflowY|overflow:\s/g)).toHaveLength(1);
+    // pages do not change. It is in that rule and in the inline pin
+    // the open row sets on the list, and nowhere else.
+    expect(text.match(/overflowY|overflow:\s/g)).toHaveLength(2);
     expect(text).toMatch(/listLineEnd: \{[^}]*overflowY: "auto"/);
     expect(text).toMatch(/data-panel-body=\{PANEL_BODY\.list\}/);
     expect(text).toMatch(/listPageSize\(chrome\)/);
