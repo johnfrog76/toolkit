@@ -261,6 +261,12 @@ try {
     $beforeDate = ([datetime]::Parse($EndDate)).AddDays(1).ToString("yyyy-MM-dd") + "T00:00:00"
 
     $allPaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    # Each card or folder not read because it is a link leading out of the
+    # hub, named in the answer itself -- outside_hub, each as
+    # Format-P20OutOfHubLine says it -- so nothing is printed ahead of the
+    # JSON the agent reads, and the Reviews page has the names too.
+    $outsideHub = [System.Collections.Generic.HashSet[string]]::new()
+    $outsideLines = { @(Select-P20OutermostPath -Paths @($outsideHub) | ForEach-Object { Format-P20OutOfHubLine -Path $_ }) }
     $stampSelected = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 
     foreach ($slug in $selectedSlugs) {
@@ -304,7 +310,12 @@ try {
             foreach ($kindFolder in @('archive', 'current')) {
                 $cardDir = Join-Path (Join-Path $promptsRoot $folderPrefix) $kindFolder
                 if (-not (Test-Path -LiteralPath $cardDir)) { continue }
-                foreach ($cardFile in (Get-ChildItem -LiteralPath $cardDir -Filter '*.md' -File -ErrorAction SilentlyContinue)) {
+                # By the hub's link rule (Scripts/Resolve-HubLink.ps1), as the
+                # card routes list them: a card, or the folder, that is a link
+                # leading out of the hub is not read into the review, and is named.
+                $listedCards = Get-P20HubFiles -Folder $cardDir -Root $promptsRoot -Filter '*.md' -Quiet
+                foreach ($o in @($listedCards.Outside)) { [void]$outsideHub.Add($o) }
+                foreach ($cardFile in @($listedCards.Files)) {
                     if ($cardFile.Name -eq 'README.md') { continue }
                     $cardRel = "$folderPrefix/$kindFolder/$($cardFile.Name)"
                     $cardText = Get-Content -LiteralPath $cardFile.FullName -Raw -Encoding UTF8
@@ -332,7 +343,7 @@ try {
     $paths = @($allPaths | Sort-Object)
 
     if ($paths.Count -eq 0) {
-        @{ error = "No work artifacts found between $StartDate and $EndDate" } | ConvertTo-Json
+        @{ error = "No work artifacts found between $StartDate and $EndDate"; outside_hub = @(& $outsideLines) } | ConvertTo-Json
         return
     }
 
@@ -344,6 +355,13 @@ try {
 
     $items = @()
     $seenPaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    # A file the history names is read only where the hub's link rule takes it.
+    $inHub = {
+        param([string]$Path)
+        if (-not (Test-Path -LiteralPath $Path)) { return $false }
+        if ((Get-P20HubLinkState -Path $Path -Root $promptsRoot) -eq 'outside') { [void]$outsideHub.Add($Path); return $false }
+        return $true
+    }
 
     foreach ($rel in $paths) {
         # Try each selected slug's folder prefix to resolve the file
@@ -367,7 +385,7 @@ try {
         if ($matchedPrefix) {
             # Path already has the slug prefix
             $candidate = Join-Path $promptsRoot $rel
-            if (Test-Path -LiteralPath $candidate) {
+            if (& $inHub $candidate) {
                 $resolvedFull = $candidate
                 $resolvedRel  = $rel
             }
@@ -376,7 +394,7 @@ try {
         if (-not $resolvedFull) {
             # Try to resolve relative to root (legacy/bare paths)
             $candidate = Join-Path $promptsRoot $rel
-            if (Test-Path -LiteralPath $candidate) {
+            if (& $inHub $candidate) {
                 $resolvedFull = $candidate
                 $resolvedRel  = $rel
             }
@@ -386,7 +404,7 @@ try {
                 $resolved = $false
                 foreach ($sub in @("$growthFolder/archive/", "$growthFolder/current/")) {
                     $c2 = Join-Path $promptsRoot "$sub$basename"
-                    if (Test-Path -LiteralPath $c2) {
+                    if (& $inHub $c2) {
                         $resolvedFull = $c2
                         $resolvedRel  = "$sub$basename"
                         $resolved = $true
@@ -472,7 +490,7 @@ try {
     }
 
     if ($items.Count -eq 0) {
-        @{ error = "No readable files found in date range" } | ConvertTo-Json
+        @{ error = "No readable files found in date range"; outside_hub = @(& $outsideLines) } | ConvertTo-Json
         return
     }
 
@@ -590,6 +608,14 @@ try {
     # scratch hub without touching a real one; unset, nothing changes.
     $reviewsRoot = if ($env:PROMPTS_REVIEWS_DIR) { $env:PROMPTS_REVIEWS_DIR } else { Join-Path $promptsRoot $reviewsFolder }
     $outDir = Join-Path $reviewsRoot "$slugSetStr/$year/$folderRange"
+    # Where the review lands, asked before its folder is made (the hub's link
+    # rule): nothing is made through a link, or in a folder, that leads out of
+    # the hub.
+    $landing = Get-P20HubMoveState -Source '' -Destination (Join-Path $outDir $script:Consts.reviews.fileName) -Root $promptsRoot
+    if ($landing.State -eq 'outside') {
+        @{ error = "$(Format-P20OutOfHubLine -Path $landing.Path) Nothing was written." } | ConvertTo-Json
+        return
+    }
     if (-not (Test-Path -LiteralPath $outDir)) {
         New-Item -ItemType Directory -Path $outDir -Force | Out-Null
     }
@@ -624,6 +650,7 @@ try {
         file_path      = $relPath
         files_scanned  = $paths.Count
         files_included = $items.Count
+        outside_hub    = @(& $outsideLines)
         # How the window was filled, counted over the items that are IN the
         # review: by their own dates, and by git for what has no stamp (unstamped
         # files, the growth folder). 0 by git on a hub that is not a repository.
