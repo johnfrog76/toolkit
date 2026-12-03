@@ -93,18 +93,17 @@ class TheGuard(unittest.TestCase):
         self.assertIsNone(tpn.generated_only(text, text))
 
 
-try:
-    import yaml
-except ImportError:  # pragma: no cover - PyYAML is an agent requirement
-    yaml = None
-
-
-@unittest.skipIf(yaml is None, "PyYAML is not installed (pip install -r agent/requirements.txt)")
 class TheWorkflow(unittest.TestCase):
     """The workflow's shape: which job may write, and what it never touches."""
 
     @classmethod
     def setUpClass(cls):
+        # Not skipped when PyYAML is missing: the agent's install brings it
+        # (through uvicorn[standard]), and a shape check that quietly skipped
+        # would hold nothing.
+        import yaml
+
+        cls.yaml = yaml
         cls.text = WORKFLOW.read_text(encoding="utf-8")
         cls.flow = yaml.safe_load(cls.text)
         cls.jobs = cls.flow["jobs"]
@@ -121,6 +120,9 @@ class TheWorkflow(unittest.TestCase):
         self.assertIn("dependabot[bot]", self.jobs["regenerate"]["if"])
         self.assertIn("github.actor == 'dependabot[bot]'", self.jobs["regenerate"]["if"])
         self.assertEqual(self.jobs["commit"]["needs"], "regenerate")
+        # The write job is reached only through the gated one: no always(),
+        # which would run it when the gate skipped regenerate.
+        self.assertNotIn("always()", self.jobs["commit"]["if"])
 
     def test_the_job_that_installs_holds_a_read_only_token(self):
         self.assertEqual(self.jobs["regenerate"]["permissions"], {"contents": "read"})
@@ -134,26 +136,56 @@ class TheWorkflow(unittest.TestCase):
         checkouts = [s for s in self.jobs["commit"]["steps"] if "actions/checkout" in str(s.get("uses", ""))]
         self.assertEqual(len(checkouts), 1)
         self.assertEqual(checkouts[0]["with"]["ref"], "${{ github.event.pull_request.base.ref }}")
-        commit_text = yaml.safe_dump(self.jobs["commit"])
-        self.assertNotIn("head.sha", commit_text)
+        commit_text = self.yaml.safe_dump(self.jobs["commit"])
+        self.assertNotIn("${{ github.event.pull_request.head.sha }}\n", str(checkouts[0]))
         self.assertNotIn("pip install", commit_text)
         self.assertNotIn("--write", self.run_lines("commit").replace("--guard", ""))
 
     def test_the_write_job_guards_then_commits_one_file_then_starts_verify(self):
         lines = self.run_lines("commit")
         guard = lines.index("third_party_notices.py --guard")
-        put = lines.index("--method PUT")
+        commit = lines.index('repos/$REPO/git/commits"')
+        ref = lines.index("--method PATCH")
         verify = lines.index("gh workflow run verify.yml")
-        self.assertLess(guard, put)
-        self.assertLess(put, verify)
-        self.assertIn('"repos/$REPO/contents/THIRD-PARTY-NOTICES.md"', lines)
+        self.assertLess(guard, commit)
+        self.assertLess(commit, ref)
+        self.assertLess(ref, verify)
+        self.assertIn("'tree[][path]=THIRD-PARTY-NOTICES.md'", lines)
 
-    def test_branch_names_reach_the_shell_through_the_environment(self):
-        # A branch name is text someone chose: it is passed in env, never
-        # pasted into a script, so it cannot become a command.
+    def test_the_bytes_committed_are_the_bytes_the_guard_passed(self):
+        # The page from the read-only job is untrusted: it is decoded once, the
+        # guard reads that file, and the blob is made from that same file --
+        # never from the job output again.
+        lines = self.run_lines("commit")
+        self.assertIn('--guard "$RUNNER_TEMP/old.md" "$RUNNER_TEMP/new.md"', lines)
+        self.assertIn('base64 -w0 "$RUNNER_TEMP/new.md" > "$RUNNER_TEMP/new.b64"', lines)
+        self.assertIn('-F content=@"$RUNNER_TEMP/new.b64"', lines)
+        steps = self.jobs["commit"]["steps"]
+        blob_steps = [s for s in steps if "git/blobs" in str(s.get("run", ""))]
+        self.assertEqual(len(blob_steps), 1)
+        self.assertNotIn("PAGE", blob_steps[0].get("env", {}))
+        self.assertNotIn("$PAGE", blob_steps[0]["run"])
+
+    def test_the_read_and_the_commit_are_pinned_to_the_head_commit(self):
+        lines = self.run_lines("commit")
+        self.assertIn('-f ref="$HEAD_SHA"', lines)
+        self.assertIn('-f "parents[]=$HEAD_SHA"', lines)
+        self.assertIn("-F force=false", lines)
+        self.assertNotIn("contents/THIRD-PARTY-NOTICES.md?ref=", lines)
+        self.assertNotIn("--method PUT", lines)
+
+    def test_a_change_is_read_from_the_merge_base(self):
+        # Three dots: what the pull request changed, not what main changed since.
+        lines = self.run_lines("regenerate")
+        self.assertEqual(lines.count('"$BASE_SHA...HEAD"'), 2)
+
+    def test_nothing_from_the_event_or_a_job_is_pasted_into_a_script(self):
+        # A branch name, a title or a job's output is text someone else chose:
+        # it reaches a script through env, never as ${{ }} inside run:, so it
+        # cannot become a command. No script holds an expression at all.
         for job in self.jobs.values():
             for step in job["steps"]:
-                self.assertNotIn("head.ref }}", str(step.get("run", "")), step)
+                self.assertNotIn("${{", str(step.get("run", "")), step)
 
 
 if __name__ == "__main__":
