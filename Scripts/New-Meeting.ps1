@@ -82,9 +82,6 @@ $managerRoot = Join-Path $promptsRoot $managerFolder
 if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'Get-Consts.ps1') }
 $currentDir = Join-Path $managerRoot ([string](Get-P20Consts).folders.current)
 $archiveDir = Join-Path $managerRoot ([string](Get-P20Consts).folders.archive)
-foreach ($dir in @($currentDir, $archiveDir)) {
-    if (-not (Test-Path -LiteralPath $dir)) { New-Item -Path $dir -ItemType Directory -Force | Out-Null }
-}
 
 $defaultSeries = '1on1'
 if ($Type -ne $defaultSeries -and $Type -notmatch '^[a-z0-9]+(-[a-z0-9]+)*$') {
@@ -99,6 +96,22 @@ $isDefaultSeries = ($Type -eq $defaultSeries)
 . (Join-Path $PSScriptRoot 'Resolve-CarriedFrom.ps1')
 $fileName = New-P20SessionFileName -Series $Type -Date $Date
 $filePath = Join-Path $currentDir $fileName
+
+# The hub's link rule (Scripts/Resolve-HubLink.ps1, through
+# Resolve-CarriedFrom.ps1), asked before any folder is made: a session is not
+# created through a link, or in a folder, that leads out of the hub -- current/
+# where it is written, archive/ where -Close will put it. Nothing is made there.
+foreach ($landing in @($filePath, (Join-Path $archiveDir $fileName))) {
+    $state = Get-P20HubMoveState -Source '' -Destination $landing -Root $promptsRoot
+    if ($state.State -eq 'outside') {
+        Write-CliError -Message (Format-P20OutOfHubLine -Path $state.Path) `
+            -Hint "Nothing was written. Keep $managerFolder/ and its sessions in the hub."
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
+}
+foreach ($dir in @($currentDir, $archiveDir)) {
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -Path $dir -ItemType Directory -Force | Out-Null }
+}
 
 if (Test-Path -LiteralPath $filePath) {
     Write-Host "Session for $Date already exists: $managerFolder/current/$fileName" -ForegroundColor Yellow
@@ -131,8 +144,8 @@ if (Test-Path -LiteralPath $archivedPath) {
 $nameRx = (Get-P20Consts).regex.sessionName
 $allSessions = @()
 foreach ($dir in @($currentDir, $archiveDir)) {
-    if (-not (Test-Path -LiteralPath $dir)) { continue }
-    foreach ($f in (Get-ChildItem -LiteralPath $dir -Filter '*.md' -File)) {
+    # By the hub's link rule, as the 1:1 page lists them (Resolve-CarriedFrom.ps1).
+    foreach ($f in (Get-P20SessionFolderFiles -Dir $dir)) {
         $m = [regex]::Match($f.Name, $nameRx)
         if (-not $m.Success) { continue }
         $series = if ($m.Groups[1].Success -and $m.Groups[1].Value) { $m.Groups[1].Value } else { $defaultSeries }
