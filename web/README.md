@@ -114,7 +114,8 @@ web/
     │   ├── ConfettiProvider.tsx  the app's one confetti mount: the burst over the viewport, a lazy part, thrown through useConfetti()
     │   ├── layers.ts       the stacking layers, named once: Fluent's portal layer and the confetti's above it
     │   ├── themeList.ts    the named themes, as plain data -- adding one is adding a record
-    │   ├── theme.ts        a named theme made into a Fluent theme (the accent ramp), and the noise overlay
+    │   ├── theme.ts        a named theme made into a Fluent theme (the accent ramp, the surface roles), and the noise overlay
+    │   ├── themeRoles.ts   the surface roles: their names, where each comes from, and `roleTokens`
     │   ├── ThemePicker.tsx the first section of the settings drawer
     │   ├── store.ts        one Redux store: the api slice and the filters slice
     │   ├── filtersSlice.ts the filter drawer's six values; a successful Space switch clears them, and the Docs and Design filters with them
@@ -984,6 +985,78 @@ wordmark's default blob, and by no theme.
 - **`shell/theme.ts`** makes a record into a Fluent theme. Fluent derives some forty tokens from a
   sixteen-step brand ramp; overriding the five obvious ones left the rest Fluent's blue, so the ramp
   is generated from the theme's accent (`brandRamp`) and the five are set on top.
+- **The surface roles** (`shell/themeRoles.ts`) are the vocabulary a page draws a surface with
+  that no theme names: an index card and the stack behind it, a pressed stamp, a drop target, an undo
+  countdown, a new mark, a release trophy and the progress toward it. A page names a ROLE, never a
+  colour, and a role means the same thing, with the same weight, in every theme; only the hue and
+  the tonal step change. No theme states one: each is derived from what a theme already has, so
+  adding a theme is still adding a record.
+
+  | Role | What it is | Light theme | Dark theme |
+  | --- | --- | --- | --- |
+  | `paperFace` | the card's face, and the surface most roles sit on | `colorNeutralBackground1` | the same token, dark |
+  | `paperLine` | a rule on the card | `colorNeutralStroke2` | the same |
+  | `paperEdge` | the stack's edge, behind the card | `colorNeutralBackground2` | the same |
+  | `paperShadow` | the stack's shadow colour | `colorNeutralShadowKey` | the same |
+  | `stampIdle` | a stamp not pressed | `colorNeutralForeground3` | the same |
+  | `stampInk` | a stamp pressed: its text and border, on its fill | tone 32 (`onTint`) | tone 94 (`onTint`) |
+  | `stampInkTint` | a stamp pressed: its fill | tone 88 | tone 38 |
+  | `onTint` | text or a border on a tint (Material's on-container colour) | tone 32 | tone 94 |
+  | `zoneRest` | a drop target with nothing dragged | `colorNeutralStroke1` | the same |
+  | `zoneArmed` | a drop target while a card is dragged | `brand.foreground1` | the same |
+  | `zoneHot` | the target under the pointer: its edge | `brand.foreground1` | the same |
+  | `zoneHotFill` | the target under the pointer: its fill | tone 80 | tone 44 |
+  | `holdSurface` | an action held for undo | `colorNeutralBackground1` (the paper face) | the same |
+  | `holdCountdown` | the hold's countdown | `brand.foreground1` | the same |
+  | `markNew` | a new mark: its ink, on its fill | tone 32 (`onTint`) | tone 94 (`onTint`) |
+  | `markNewFill` | a new mark: its fill | tone 88 | tone 38 |
+  | `trophyLocked` | a release not yet reached | `colorNeutralForeground3` | the same |
+  | `trophyReached` | a release reached | gold ramp 80 | gold ramp 80 |
+  | `progressTrack` | a progress bar's track | tone 88 | tone 38 |
+  | `progressFill` | a progress bar's fill | `brand.foreground1` | the same |
+
+  "Tone" is a step of the theme's TONAL ramp (`tonalRamp` in `shell/theme.ts`): a second ramp from
+  the same accent, its hue and chroma at a fixed OKLCH lightness, the step's number in percent
+  (`TONES`, every two from 10 to 98), with the maths in `shared/oklch.ts`, which the product's accent
+  ramp uses too. The brand ramp (`brandRamp`) fixes an HSL lightness, which is not a perceived one
+  -- a step of it is bright in cyan and near black in indigo -- so it stays as it was for Fluent's
+  brand tokens and the roles draw from the tonal ramp. Its steps are chosen by the contrast they land
+  at on the paper face, the same step for every theme of a mode: about 1.4:1 for a tint, a track and
+  a new mark's fill, about 1.8:1 for the hot fill; `onTint` at least 4.5:1 on the tint and about
+  the same in both modes (about 9:1). Ink on a tint is `onTint`; ink on paper is the theme's
+  `brand.foreground1`. "Gold ramp 80" is a step of the ramp built from the cup gold: `brandRamp` of
+  `REACHED_GOLD` in `shell/theme.ts` (the award trophy's cup gold), at step 80 in both modes -- a
+  deeper gold than the cup itself, about 4:1 on either face, so a dark theme's trophy is no louder
+  than a light one's.
+  `paperShadow` is the shadow's colour, for a surface that draws its own; a paper card itself still
+  casts Fluent's `shadow16`. A refused action is not a role: it is Fluent's
+  error red in every theme. `theme.ts` resolves every role where a record becomes a Fluent theme and
+  writes it as a token of that theme (`toolkitRoleStampInk`), as it does the chips' colours. The
+  built theme is typed as Fluent's `Theme` plus every role (`ToolkitFluentTheme`), and the sources
+  are a `Record` over the role names, so a role with no source does not compile.
+
+  **A component reads a role through `roleTokens`**, as it reads Fluent's `tokens`:
+  `roleTokens.stampInk` is `var(--toolkitRoleStampInk)`, the colour of whichever theme it is drawn
+  under; `roleToken("stampInk")` is the bare name. Both take the typed union, so a misspelt role
+  fails to compile rather than drawing nothing. A component never reads a ramp step or types a hex.
+  `themeRoles.test.ts` resolves every role in all six themes and measures each against its surface
+  (the paper face, or the fill an ink sits on) as log-contrast, the natural log of the WCAG ratio;
+  a theme fails, naming the role and the theme, when it is more than twice or less than half the
+  median theme's, or when a role is invisible in every theme. Beside parity are floors, which fail the
+  same way: text at 4.5:1 (`onTint`, and so `stampInk` and `markNew`, on the tint; `holdCountdown` on
+  the hold) and a shape at 3:1 (`zoneArmed`, `trophyReached`, `progressFill` on its track,
+  `stampIdle`). Every role passes in all six themes, and there is no exception list.
+- **No hex colour in a component.** `shell/noHexColours.test.ts` parses every `.ts` and `.tsx` under
+  `src/` but the tests and `shell/theme.ts` and `shell/themeList.ts`, and fails on a hex colour in a
+  string, a template or JSX text, naming the file and the line; comments are not read, so an issue
+  number is not a colour. The colours already there are listed once, by file and count. The test
+  holds each count to exactly what its file holds (a file off the list holds none, a count above
+  its file's fails until lowered, and a file down to none leaves the list), the list's files to a
+  second, frozen list (`LISTED_FILES`), and the counts' sum to `FIRST_TOTAL`, so lowering a count
+  lowers that constant in the same diff. Raising a count or adding a file therefore shows as
+  `FIRST_TOTAL` going up or `LISTED_FILES` growing, which review refuses: the test makes the raise
+  visible, it cannot forbid an edit to itself. A new surface reads a role, a chip appearance or a
+  Fluent token.
 - **`shared/accent.ts`** is the product's accent, and the one place it is typed. One key colour,
   `ACCENT_KEY` (rose, `#c0285e`), is the ramp's 80, and `accentRamp` generates the other fifteen
   steps from it, dark at 10 and light at 160, in OKLCH -- no step is edited by hand; wine is its
