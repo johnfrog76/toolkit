@@ -275,8 +275,9 @@ export interface ProgressSpec {
   /** What the bar counts, in words ("5 of 8 closed"): the bar's native title, and its
    *  accessible name after the item's title. Left out, a checklist's words. */
   label?: string;
-  /** `release`: progress toward a release, drawn in the trophy roles' track and fill.
-   *  Left out, a checklist's: brand, and success once every item is done. */
+  /** `release`: progress toward a release, drawn in the trophy roles' track and fill, and
+   *  counted in words beside it ("5 of 8"). Left out, a checklist's: brand, and success once
+   *  every item is done, counted "5/8". */
   tone?: "release";
 }
 
@@ -456,7 +457,11 @@ function Bands({ data, description }: { data: CompactItemData; description?: str
               color={progress.done === progress.total ? "success" : "brand"}
               aria-label={progress.label ? `${title}: ${progress.label}` : undefined}
             />
-            <Caption1>{`${progress.done}/${progress.total}`}</Caption1>
+            <Caption1>
+              {progress.tone === "release"
+                ? `${progress.done} of ${progress.total}`
+                : `${progress.done}/${progress.total}`}
+            </Caption1>
           </span>
         ) : null}
         {meta?.map((m, i) =>

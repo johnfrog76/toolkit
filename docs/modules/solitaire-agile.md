@@ -1427,10 +1427,14 @@ is. The tab reads no card: a card's release line feeds the suggestion and the PM
 the one card reader, and never these counts, which are the tracker's own. What the route adds is Team Agile's shape around it: the module's gate, `?space=`, the tracker state
 the ceremonies answer with (any repo that fails fails the read, with its reason, never a raise). The read
 itself is the core's, **one kept read for both routes**: `accounting.kept_milestone_rows` keeps each repo's
-rows a minute, so one `gh` call answers this route and `GET /api/milestones` alike and the two pages never show
-different moments; `?refresh=1` on either reads again and keeps the new answer for both; a failed read is
-never kept; and a verb through the bridge forgets it (`accounting.forget_milestones`, which the rituals'
-`tracker.forget` calls too). The query travels as `-f`/`-F` fields, never in the URL.
+rows a minute, so one `gh` call answers this route and `GET /api/milestones` alike; `?refresh=1` on either
+reads again and keeps the new answer for both; a failed read is never kept; and a verb through the bridge
+forgets it -- `accounting.forget_milestones`, called first, before the bridge imports Team Agile, so the
+core's forget never depends on the module (the rituals' `tracker.forget` calls it too). The browser keeps
+ONE answer to match: both pages' reads provide one store tag, the core's `MILESTONES_TAG`
+(`ado/milestones.ts`), and either page's Refresh, and every write that can move an issue between
+milestones -- `NewItem`, `EditItem`, `CloseItem`, `Route` -- invalidates it, so the two pages refetch
+together and never hold different moments. The query travels as `-f`/`-F` fields, never in the URL.
 
 **A milestone with no issues is never reached.** 0 of 0 is not an achievement: an empty milestone reads
 `no issues yet`, open or closed on the tracker, and is never awarded.
@@ -1439,17 +1443,21 @@ never kept; and a verb through the bridge forgets it (`accounting.forget_milesto
 panel the Stats tab's card draws, so a milestone reads the same in both places (#321). The module imports
 the core's panel; the core imports nothing of the module, so with Team Agile off none of this tab's code is
 loaded. The panel is titled `GitHub milestones` and every row says `GitHub milestone`, so it never claims
-to be a release, the toolkit's own word; the page's level-one heading is the shell's, the tab's name. The
+to be a release, the toolkit's own word. The page draws its own level-one heading, `Releases`, visually
+hidden (the strip already says it), as Standup, Triage and Org each draw theirs. The
 empty state reads `No GitHub milestones yet`: GitHub milestones are made on GitHub, and each one shows here
 with how far along it is. A compact list panel, paged like every list: one tile row (reached, in flight,
 issues left), then one card item per GitHub milestone, in the shared order (`ado/milestones.ts`: in flight,
 most complete first; then reached, the one GitHub still shows open first; then empty) -- the title and a
-state badge, a bar of closed over total in the release roles (the tracker's own two numbers, `5/8` beside
+state badge, a bar of closed over total in the release roles (the tracker's own two numbers, `5 of 8` beside
 it and `5 of 8 closed` its name), the due day where there is one, `reached, not closed` or the day GitHub
-closed it, and **Open on GitHub**, its one action. The badge is one of four words: `in flight`, `reached`,
+closed it, and **Open on GitHub**, its one action (named `Open on GitHub: <title>`, so a list of them is told apart). The badge is one of four words: `in flight`, `reached`,
 `awarded` (a reached milestone whose award this browser has shown, with a trophy in the `trophyReached`
 role) and `no issues yet`. `awarded` is the one thing only this tab can say: it answers the panel's
-`stageOf`, and the Stats card, which never does, reads `reached`. Refresh reads past the kept read.
+`stageOf`, and the Stats card, which never does, reads `reached`. Refresh reads past the kept read; a
+Refresh that could not read (`tracker.ok` false in its answer, or no answer) shows the read's error with
+its reason, never the kept rows as though they were new. The link's accessible name carries the
+milestone -- `Open on GitHub: M2` -- while the visible words stay **Open on GitHub**.
 
 **The award.** When a milestone is reached and the person next opens the tab, a dialog opens for it:
 `Congratulations: <title> reached!`, one line of what it took -- `12 issues closed, 1 October 2026 to

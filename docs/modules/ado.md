@@ -299,13 +299,14 @@ and `hub.json`), or the first `az` call that failed, as one sentence naming the 
   milestone reads the same in both places. It is a compact list panel: one tile row above the list
   (reached, in flight, issues left), then one card item per GitHub milestone -- the title and its stage
   badge (`in flight`, `reached`, `no issues yet`), a bar of closed over total in the release roles
-  (`progressTrack`, `progressFill`) with `5/8` beside it and `5 of 8 closed` as its name, `GitHub milestone`,
-  the due day when one is set (`due 15 November 2026`), and **Open on GitHub**, its one action.
+  (`progressTrack`, `progressFill`) with `5 of 8` beside it and `5 of 8 closed` as its name, `GitHub milestone`,
+  the due day when one is set (`due 15 November 2026`), and **Open on GitHub**, its one action (named `Open on GitHub: <title>`, so a list of them is told apart).
   **Reached** is derived, the way a card's state is: every issue closed and at least one issue; a reached
   milestone GitHub still shows open says **reached, not closed** -- the one thing left to do on the tracker
   -- and a closed one wears its closed day. In flight first (most complete at the top), then reached, then
   empty, paged like every list panel. Refresh reads past the agent's kept read (`GET
-  /api/milestones?refresh=1`). Read only: a milestone is made and closed on GitHub. The words stay the
+  /api/milestones?refresh=1`) and refetches the Releases tab with it (one store tag, `MILESTONES_TAG`);
+  a Refresh that could not read shows the error with its reason, never the kept rows as new. Read only: a milestone is made and closed on GitHub. The words stay the
   tracker's: the panel is labelled as GitHub's and never as a release, the toolkit's own word.
 - **Dashboard** -- a card on Home's **Sprint** tab (not a page of its own), drawn only at Tier 1 on an
   active Azure DevOps Space, so the board has to be answering: after Engagement Summary and Work Breakdown,

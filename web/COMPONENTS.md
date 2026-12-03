@@ -306,7 +306,8 @@ tokens, not a Fluent `Card`.
 `ProgressSpec` is `{ done, total, label?, tone? }`. `label` says what the bar counts in words
 (`5 of 8 closed`): the bar's native title, and its accessible name after the item's title; left out, a
 checklist's words. `tone: "release"` draws progress toward a release in the theme roles `progressTrack`
-and `progressFill` (`src/shell/themeRoles.ts`); left out, a checklist's brand, then success once done.
+and `progressFill` (`src/shell/themeRoles.ts`) and counts it in words beside the bar, `5 of 8`; left out,
+a checklist's brand, then success once done, counted `5/8`.
 
 `CompactItemData` (`density="compact"`) is `CardItemData` without `description`: the title band and the
 meta band. My Work, GitHub Issues and the GitHub milestones panel use it. `LineItemData` (`density="line"`) is one band (`meta`
@@ -402,6 +403,7 @@ Props:
 | `disabled`      | `boolean`      | Shown and explained, not removed.                                                 |
 | `whyNot`        | `string`       | Why a disabled action cannot be taken yet.                                        |
 | `dividerBefore` | `boolean`      | A divider above this item in the menu.                                            |
+| `subject`       | `string`       | What it acts on, after the label in its accessible name: `Open on GitHub: M2`.    |
 
 **Used by:** every file that builds a row menu (see `ROW`). **Pattern:** a record built by a
 vocabulary function. **Test:** [`CardActions.test.tsx`](src/shared/CardActions.test.tsx).

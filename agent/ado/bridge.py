@@ -354,13 +354,13 @@ async def run_command(name: str, req: CommandRequest | None = None):
     finally:
         for p in req.params if req else []:
             remove_upload(p)
+        # The milestones read is the core's, kept for the Stats card and the
+        # Releases tab alike: forgotten FIRST, before the module is imported, so
+        # the core's forget never depends on Team Agile importing.
+        accounting.forget_milestones()
         from ..solitaire import tracker as ritual_tracker  # here: solitaire imports ado
 
         ritual_tracker.forget()
-        # The milestones read is the core's, kept for the Stats card and the
-        # Releases tab alike: forgotten here too, so a write never waits on Team
-        # Agile being importable to be seen.
-        accounting.forget_milestones()
         if name.lower() in {v.lower() for v in TRACKER_WRITE_VERBS}:
             from ..studio import ledger  # here: studio imports ado
 

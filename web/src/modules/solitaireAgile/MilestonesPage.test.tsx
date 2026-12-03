@@ -63,6 +63,10 @@ let response: { data?: MilestonesResponse; isLoading: boolean; error?: unknown }
 };
 let asked: string[] = [];
 const refreshed: string[] = [];
+// What the tab's latest Refresh answered: nothing yet, by default.
+let refreshAnswer: { isLoading: boolean; data?: MilestonesResponse; error?: unknown } = {
+  isLoading: false,
+};
 jest.mock("./api.solitaireAgile", () => ({
   useGetRitualMilestonesQuery: (space: string) => {
     asked.push(space);
@@ -70,7 +74,7 @@ jest.mock("./api.solitaireAgile", () => ({
   },
   useRefreshRitualMilestonesMutation: () => [
     (space: string) => refreshed.push(space),
-    { isLoading: false },
+    refreshAnswer,
   ],
 }));
 jest.mock("../../shell/api", () => ({
@@ -263,6 +267,48 @@ describe("the Releases tab", () => {
     // Nothing waiting: no dialog, no confetti.
     expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
     expect(bursts).toHaveLength(0);
+  });
+
+  it("the page owns its h1, Releases, drawn nowhere; the panel's visible title is GitHub's", () => {
+    localStorage.setItem(
+      AWARD_SEEN_KEY,
+      JSON.stringify(table.expected.map((m) => awardKey(SPACE, m))),
+    );
+    render(<MilestonesPage />);
+    const h1 = screen.getByRole("heading", { level: 1, name: "Releases" });
+    expect(h1.tagName).toBe("H1");
+    expect(h1.className).not.toBe("");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
+  it("a Refresh that could not read says so, rather than the kept rows looking refreshed", () => {
+    localStorage.setItem(
+      AWARD_SEEN_KEY,
+      JSON.stringify(table.expected.map((m) => awardKey(SPACE, m))),
+    );
+    for (const [answer, sentence] of [
+      [
+        {
+          isLoading: false,
+          data: {
+            ceremony: "milestones",
+            space: SPACE,
+            tracker: { ok: false, reason: "p20-fixture/widgets: gh: Not logged in" },
+            milestones: [],
+          },
+        },
+        "p20-fixture/widgets: gh: Not logged in",
+      ],
+      [{ isLoading: false, error: { status: 500 } }, "The agent did not answer. Nothing was read."],
+    ] as const) {
+      refreshAnswer = answer as typeof refreshAnswer;
+      const { unmount } = render(<MilestonesPage />);
+      expect(screen.getByText("Could not read the GitHub milestones")).toBeTruthy();
+      expect(screen.getByText(sentence)).toBeTruthy();
+      expect(rows()).toHaveLength(0);
+      unmount();
+    }
+    refreshAnswer = { isLoading: false };
   });
 
   it("Refresh asks the agent for this Space past its kept read", () => {

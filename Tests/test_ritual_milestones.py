@@ -294,6 +294,29 @@ class TheRoute(unittest.TestCase):
         _res, calls = self._get("/api/milestones")
         self.assertEqual(len(calls), 1)
 
+    def test_the_bridge_forgets_the_read_before_it_imports_team_agile(self):
+        """The core's forget comes first: a Team Agile that fails to import still
+        leaves the milestones read forgotten. Remove the bridge's direct call and
+        this fails, because tracker.forget() never runs."""
+        import agent.solitaire as solitaire_pkg
+        from agent.ado import bridge
+
+        async def ran(name, req=None):
+            return None
+
+        self._get("/api/milestones")
+        with (
+            mock.patch.object(bridge, "_run_command", ran),
+            mock.patch.dict(sys.modules, {"agent.solitaire.tracker": None}),
+            # Held and put back on exit; taken off inside, so the import must load it.
+            mock.patch.object(solitaire_pkg, "tracker", solitaire_tracker),
+        ):
+            delattr(solitaire_pkg, "tracker")
+            with self.assertRaises(ImportError):
+                asyncio.run(bridge.run_command("Status", None))
+        _res, calls = self._get("/api/milestones")
+        self.assertEqual(len(calls), 1, "the read was forgotten although Team Agile did not import")
+
     def test_nothing_is_written_to_the_hub(self):
         hub = Path(self.tmp.name) / "hub"
         before = sorted(p.relative_to(hub).as_posix() for p in hub.rglob("*"))
@@ -321,6 +344,7 @@ class TheRouteWithTheFlagOff(TheRoute):
     test_one_gh_call_serves_both_routes_inside_the_minute = None
     test_a_refresh_on_either_route_is_seen_by_the_other = None
     test_a_verb_through_the_bridge_forgets_the_read_for_both = None
+    test_the_bridge_forgets_the_read_before_it_imports_team_agile = None
 
     def test_the_stats_card_is_core_and_reads_with_the_flag_off(self):
         """Team Agile off: its route is absent, and the core's still answers the table."""

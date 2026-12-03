@@ -20,6 +20,7 @@ const NOT_A_RECORD: Record<string, string> = {
   "solitaireAgile/StandupPage.tsx": "today's round, derived; not a file",
   "solitaireAgile/TriagePage.tsx": "the tracker's queue, a list",
   "solitaireAgile/OrgPage.tsx": "the org's tree, a view over many seats",
+  "solitaireAgile/MilestonesPage.tsx": "the releases, a list; its h1 is visually hidden",
   "ado/DocsLanding.tsx":
     "the Docs tab, a landing page: its title is the page's h1, with the README under it",
   "deck/engine/PresenterNotes.tsx":

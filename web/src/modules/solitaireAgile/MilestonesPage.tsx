@@ -35,7 +35,25 @@ const AwardDialog = lazyPart(
 
 const useStyles = makeStyles({
   page: { display: "flex", flexDirection: "column", minWidth: 0 },
+  // The page's own level-one heading, read by a screen reader and drawn nowhere: the
+  // strip already says Releases, and the panel's visible title is GitHub's. Its own, as
+  // Standup, Triage and Org each have theirs -- the shell's fallback would say the nav
+  // entry, "Team Agile".
+  heading: {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    margin: "-1px",
+    padding: 0,
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+    whiteSpace: "nowrap",
+    border: 0,
+  },
 });
+
+/** The page's level-one heading: the tab's name. */
+export const RELEASES_HEADING = "Releases";
 
 /** What a row's state badge says: the panel's own words (ado/milestones.ts). */
 export const STAGE_WORDS: Record<AwardStage, string> = MILESTONE_STAGE_WORDS;
@@ -47,7 +65,8 @@ export function MilestonesPage() {
   const { data, isLoading, isFetching, error } = useGetRitualMilestonesQuery(space, {
     skip: envLoading,
   });
-  const [refreshMilestones, { isLoading: refreshing }] = useRefreshRitualMilestonesMutation();
+  const [refreshMilestones, refresh] = useRefreshRitualMilestonesMutation();
+  const refreshing = refresh.isLoading;
   const readable = !!data && !error && data.tracker.ok;
   const slug = data?.space || space;
   const list = useMemo(() => (readable ? orderMilestones(data.milestones) : []), [readable, data]);
@@ -80,10 +99,17 @@ export function MilestonesPage() {
       ? "The agent did not answer. Nothing was read."
       : !data.tracker.ok
         ? data.tracker.reason
-        : undefined;
+        : // The latest Refresh did not read: say so, rather than the kept rows looking
+          // refreshed (the agent keeps the older read when a refresh fails).
+          refresh.error
+          ? "The agent did not answer. Nothing was read."
+          : refresh.data && !refresh.data.tracker.ok
+            ? refresh.data.tracker.reason
+            : undefined;
 
   return (
     <div className={styles.page}>
+      <h1 className={styles.heading}>{RELEASES_HEADING}</h1>
       <MilestonesPanel
         milestones={list}
         loading={loading}

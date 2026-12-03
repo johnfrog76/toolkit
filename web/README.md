@@ -520,7 +520,11 @@ defines each standard move once, in `ROW`, and every row's menu in the product b
 those entries -- `ROW.archive.action({ onClick })`, `ROW.external.action({ detail: "GitHub", href })`.
 `CardAction.move` is required, so an action typed by hand does not compile. A detail, where the move
 takes one, follows the word: **Open the note**, **Archive as shipped**, **Move to In Progress**,
-**Copy reference**, **Open on Azure DevOps**.
+**Copy reference**, **Open on Azure DevOps**. Where one row holds several of the same move -- a list of
+GitHub milestones, each with its link out -- the action may also name a `subject`, which joins its
+accessible name after the label and changes nothing a person sees: `ROW.external.action({ detail:
+"GitHub", href, subject: m.title })` is drawn **Open on GitHub** and named "Open on GitHub: M2". An action
+with no subject is named by its label alone, as before.
 
 | Move | Word | Icon | Tooltip |
 | --- | --- | --- | --- |
@@ -1189,8 +1193,13 @@ wordmark's default blob, and by no theme.
   are pure, in `milestones.ts`: `orderMilestones` (in flight most complete first, then reached -- still
   open on GitHub first, then newest closed -- then empty), `milestoneStateWords` ("reached, not closed",
   `closed <day>`), `dayWords` and `countWords`. No milestones is the shared empty state, saying they are
-  made on GitHub. It reads the `Issues` tag, so a close or an edit through the bridge refetches it, and its
-  Refresh is a mutation asking `?refresh=1`, past the agent's one kept read. `MilestonesCard.test.tsx` pins
+  made on GitHub. Its read and the Releases tab's provide ONE tag, the core's `MILESTONES_TAG`
+  (`milestones.ts`, a plain string the module reads without importing anything else of the core's
+  pages): each page's Refresh -- a mutation asking `?refresh=1`, past the agent's one kept read -- and
+  every write that can move an issue between milestones (NewItem, EditItem, CloseItem, Route) invalidate
+  it, so the two pages refetch together (`solitaireAgile/api.milestonesTag.test.ts`). A Refresh whose
+  answer says it could not read shows the error with its reason, not the kept rows. Each row's link is
+  `ROW.external` with the milestone as its `subject`: named "Open on GitHub: M2". `MilestonesCard.test.tsx` pins
   the order, the tiles and the sentence against this repo's own seven; `MilestonesPanel.shared.test.tsx`
   holds the card and the tab to one panel over `Tests/fixtures/rituals/milestones.json`.
 - **A GitHub Space has a Design tab** (Studio S2, D-S11): `design` in `HOME_TABS`, filled

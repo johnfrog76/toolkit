@@ -559,15 +559,17 @@ The strip reads **Standup | Releases | Triage | Org**; Releases is `/solitaire-a
 Team Agile entry, with the chrome, and absent with the flag off (`scenarios.test.tsx`, "Releases: a page
 under Team Agile's one entry"). The old `/solitaire-agile/milestones` address redirects to it. Until
 tag-based releases are built the tab is the core's GitHub milestones panel, the one the Stats card draws,
-and it says so: titled `GitHub milestones`, with the tab's name the page's level-one heading.
+and it says so: titled `GitHub milestones`. The page draws its own level-one heading, `Releases`, visually
+hidden, as Standup, Triage and Org each draw theirs.
 
 | `GET /api/ritual/milestones` answers | The page shows |
 | --- | --- |
-| milestones, none reached and not yet awarded | the panel `GitHub milestones` with its tile row (reached, in flight, issues left) and Refresh; one card item each, in flight first, paged: the title and its state (`in flight`, `awarded` with a trophy, `no issues yet`), a bar of closed over total with `5/8` beside it (`5 of 8 closed` its name), `GitHub milestone`, `due <day>` where there is one, `reached, not closed` or `closed <day>`, and Open on GitHub; no dialog, no confetti |
+| milestones, none reached and not yet awarded | the panel `GitHub milestones` with its tile row (reached, in flight, issues left) and Refresh; one card item each, in flight first, paged: the title and its state (`in flight`, `awarded` with a trophy, `no issues yet`), a bar of closed over total with `5 of 8` beside it (`5 of 8 closed` its name), `GitHub milestone`, `due <day>` where there is one, `reached, not closed` or `closed <day>`, and Open on GitHub (named `Open on GitHub: <title>`); no dialog, no confetti |
 | a reached milestone this browser has not awarded | the award dialog over the tab: `Congratulations: <title> reached!`, `12 issues closed, 1 October 2026 to 24 October 2026.`, a gold trophy, and confetti once over the whole app -- nothing rains under reduced motion. Close: the next one waiting, else the tab with it `awarded` |
 | the same, a later visit (the browser's mark set) | the tab, the milestone `awarded`, no dialog, no confetti |
 | a milestone with no issues | `no issues yet`, open or closed on GitHub; never reached, never awarded |
 | no tracker (`tracker.ok` false) | `Could not read the GitHub milestones`, with the reason |
+| a Refresh that could not read (its answer `tracker.ok` false, or none) | `Could not read the GitHub milestones`, with the reason -- never the kept rows as though refreshed |
 | no milestones | `No GitHub milestones yet`, with `GitHub milestones are made on GitHub; each one shows here with how far along it is.` |
 | nothing (the agent is away) | `Could not read the GitHub milestones` -- an error |
 

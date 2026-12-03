@@ -12,6 +12,14 @@ export const GITHUB_MILESTONE = "GitHub milestone";
 /** The panel's title, in both places it is drawn. */
 export const GITHUB_MILESTONES = "GitHub milestones";
 
+/** The ONE store tag both milestone reads provide -- the Stats card's GET /api/milestones and
+ *  Team Agile's GET /api/ritual/milestones, which the agent serves from one kept read. Either
+ *  page's Refresh, and every write that can move an issue between milestones (NewItem,
+ *  EditItem, CloseItem, Route), invalidates it, so the two pages refetch together and never
+ *  hold different moments. A plain string here, in the core, so the module reads it without
+ *  importing anything it should not. */
+export const MILESTONES_TAG = "Milestones";
+
 /** Where a milestone stands: on its way, arrived, or holding nothing yet. */
 export type MilestoneStage = "in flight" | "reached" | "empty";
 

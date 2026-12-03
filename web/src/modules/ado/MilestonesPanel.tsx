@@ -90,7 +90,8 @@ export function milestoneItem(
       tone: "release",
     },
     meta,
-    primary: ROW.external.action({ detail: "GitHub", href: m.url }),
+    // Visible "Open on GitHub"; named "Open on GitHub: <title>", so a list of them is told apart.
+    primary: ROW.external.action({ detail: "GitHub", href: m.url, subject: m.title }),
   };
 }
 

@@ -40,9 +40,11 @@ const REPO: Milestone[] = [
 
 const useGetMilestonesQuery = jest.fn();
 const refreshMilestones = jest.fn();
+// What the card's latest Refresh answered: nothing yet, by default.
+let refreshState: { isLoading: boolean; data?: unknown; error?: unknown } = { isLoading: false };
 jest.mock("./api.ado", () => ({
   useGetMilestonesQuery: () => useGetMilestonesQuery(),
-  useRefreshMilestonesMutation: () => [refreshMilestones, { isLoading: false }],
+  useRefreshMilestonesMutation: () => [refreshMilestones, refreshState],
 }));
 
 /** The card items' titles, in the order drawn. */
@@ -124,10 +126,12 @@ describe("the Milestones card", () => {
     expect(screen.getAllByText("reached, not closed")).toHaveLength(2);
   });
 
-  it("links each milestone to GitHub, its one action", () => {
+  it("links each milestone to GitHub, its one action, named for the milestone", () => {
     answer([ms(1, "Next three: GitHub tracker", 7, 0)]);
     render(<MilestonesCard />);
-    const link = screen.getByRole("link", { name: "Open on GitHub" });
+    // Visible "Open on GitHub"; its name carries the milestone, so a list of them is told apart.
+    const link = screen.getByRole("link", { name: "Open on GitHub: Next three: GitHub tracker" });
+    expect(link.getAttribute("aria-label")).toBe("Open on GitHub: Next three: GitHub tracker");
     expect(link.getAttribute("href")).toBe("https://github.com/johnfrog76/toolkit/milestone/1");
   });
 
@@ -137,6 +141,32 @@ describe("the Milestones card", () => {
     render(<MilestonesCard />);
     fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
     expect(refreshMilestones).toHaveBeenCalledTimes(1);
+  });
+
+  it("a Refresh that could not read says so, rather than the kept rows looking refreshed", () => {
+    answer(REPO);
+    for (const [state, sentence] of [
+      [
+        {
+          isLoading: false,
+          data: { supported: true, milestones: [], reason: "gh: Not logged in" },
+        },
+        "gh: Not logged in",
+      ],
+      [{ isLoading: false, error: { status: 500 } }, "GitHub did not answer. Nothing was read."],
+    ] as const) {
+      refreshState = state;
+      const { container, unmount } = render(<MilestonesCard />);
+      expect(screen.getByText("Could not read the GitHub milestones")).toBeTruthy();
+      expect(screen.getByText(sentence)).toBeTruthy();
+      expect(titles(container)).toEqual([]);
+      unmount();
+    }
+    // A Refresh that read: the rows.
+    refreshState = { isLoading: false, data: { supported: true, milestones: REPO, reason: null } };
+    const { container } = render(<MilestonesCard />);
+    expect(titles(container).length).toBeGreaterThan(0);
+    refreshState = { isLoading: false };
   });
 
   it("says where milestones are made when there are none", () => {

@@ -19,6 +19,7 @@
 import { API_BASE, api, CACHE_TTL } from "../../shell/api";
 import { RITUALS } from "../../shell/consts";
 import type { CommandResponse, Milestone } from "../ado/api.ado";
+import { MILESTONES_TAG } from "../ado/milestones";
 
 /** One item in a slot, as the route serves it: an issue (a number and a url)
  *  or, from a local Space, a card (an id and a path, number null, url ""). */
@@ -415,7 +416,9 @@ export function triageQuery(space: string, refresh = false): string {
   return params.length ? `${TRIAGE_QUERY}?${params.join("&")}` : TRIAGE_QUERY;
 }
 
-const triageApi = api.enhanceEndpoints({ addTagTypes: ["Triage"] });
+// The milestones tag too: Route -Milestone moves an issue to another milestone, so it
+// refetches the Releases tab and the Stats card as well as the triage.
+const triageApi = api.enhanceEndpoints({ addTagTypes: ["Triage", MILESTONES_TAG] });
 
 export const triageEndpoints = triageApi.injectEndpoints({
   endpoints: (builder) => ({
@@ -439,7 +442,7 @@ export const triageEndpoints = triageApi.injectEndpoints({
     // POST /api/cmd/Route -- one answer; the argv is buildRouteParams
     runRoute: builder.mutation<CommandResponse, { params: string[] }>({
       query: ({ params }) => ({ url: "cmd/Route", method: "POST", body: { params } }),
-      invalidatesTags: ["Triage"],
+      invalidatesTags: ["Triage", MILESTONES_TAG],
     }),
   }),
 });
@@ -502,23 +505,26 @@ export function milestonesQuery(space: string, refresh = false): string {
   return params.length ? `${MILESTONES_QUERY}?${params.join("&")}` : MILESTONES_QUERY;
 }
 
-const milestonesApi = api.enhanceEndpoints({ addTagTypes: ["RitualMilestones"] });
+// The core's one milestones tag (ado/milestones.ts): the Stats card's read provides it
+// too, so a Refresh on either page, or a write that moves an issue, refetches both.
+const milestonesApi = api.enhanceEndpoints({ addTagTypes: [MILESTONES_TAG] });
 
 export const milestonesEndpoints = milestonesApi.injectEndpoints({
   endpoints: (builder) => ({
     // GET /api/ritual/milestones?space=<slug> -- every milestone, the tracker's counts
     getRitualMilestones: builder.query<MilestonesResponse, string>({
       query: (space) => milestonesQuery(space),
-      providesTags: ["RitualMilestones"],
+      providesTags: [MILESTONES_TAG],
       keepUnusedDataFor: CACHE_TTL,
     }),
 
     // GET /api/ritual/milestones?space=<slug>&refresh=1 -- the panel's Refresh. The
     // agent keeps one milestones read a minute, shared with the Stats card, so a
-    // plain refetch would be that read again; a mutation, as Triage's refresh is.
+    // plain refetch would be that read again; a mutation, as Triage's refresh is. It
+    // invalidates the shared tag, so the Stats card refetches with this tab.
     refreshRitualMilestones: builder.mutation<MilestonesResponse, string>({
       query: (space) => ({ url: milestonesQuery(space, true), method: "GET" }),
-      invalidatesTags: ["RitualMilestones"],
+      invalidatesTags: [MILESTONES_TAG],
     }),
   }),
 });

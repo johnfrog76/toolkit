@@ -8,6 +8,7 @@ import { milestoneItem } from "../ado/MilestonesPanel";
 import { GITHUB_MILESTONE, orderMilestones } from "../ado/milestones";
 import { ConfettiProvider } from "../../shell/ConfettiProvider";
 import type { MilestonesResponse } from "./api.solitaireAgile";
+import { AWARD_SEEN_KEY, awardKey } from "./award";
 import { resetCelebrateMemory } from "./celebrate";
 import { MilestonesPage } from "./MilestonesPage";
 
@@ -18,6 +19,11 @@ import { MilestonesPage } from "./MilestonesPage";
 // fed those rows and must draw the same panel: the same title, the same tally, and the
 // same card item for every milestone, page by page. The one mapping is pinned too,
 // one row a shape.
+//
+// That both routes serve these rows from ONE kept read -- one gh call answering both
+// inside the minute, a refresh on either seen by the other, the bridge forgetting it for
+// both -- is proven on the agent's side, by Tests/test_ritual_milestones.py; here the
+// rows are handed to each page, and what is held is the drawing.
 //
 // This test lives in the module because it draws the module's page; the core's card
 // and panel import nothing from here.
@@ -109,8 +115,39 @@ describe("one panel, two places", () => {
     const tabPages = panelPages(tab.container);
     expect(statsPages.length).toBeGreaterThan(1);
     expect(tabPages).toEqual(statsPages);
+    // Beside each bar, the count in words: "5 of 8", the accepted mock's "n of m".
+    expect(statsPages[0]).toContain(">5 of 8<");
+    expect(statsPages.join("")).not.toMatch(/>\d+\/\d+</);
     // The award this visit owes opens beside the panel, never inside it.
     await screen.findByRole("dialog");
+  });
+
+  it("an award already seen is the one difference: the tab reads awarded where the card reads reached", () => {
+    // The two reached milestones' dialogs were seen on an earlier visit.
+    const reached = table.expected.filter((m) => m.reached);
+    localStorage.setItem(
+      AWARD_SEEN_KEY,
+      JSON.stringify(reached.map((m) => awardKey("widgets", m))),
+    );
+    const stats = render(<MilestonesCard />);
+    const statsPages = panelPages(stats.container);
+    stats.unmount();
+    const tab = render(<MilestonesPage />);
+    const tabPages = panelPages(tab.container);
+    // Nothing is waiting, so no dialog opens.
+    expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
+    expect(tabPages).not.toEqual(statsPages);
+    // The badge, and only the badge: with "awarded" read as "reached" and its trophy
+    // taken out, the tab's pages are the card's.
+    const asReached = (html: string) =>
+      html
+        .replace(/<span[^>]*class="[^"]*fui-Badge__icon[^"]*"[^>]*>[\s\S]*?<\/span>/g, "")
+        .replace(/>awarded</g, ">reached<");
+    const badgeless = (html: string) =>
+      html.replace(/class="[^"]*fui-Badge[^"]*"/g, 'class="badge"');
+    expect(tabPages.map((p) => badgeless(asReached(p)))).toEqual(statsPages.map(badgeless));
+    expect(tabPages.join("").match(/>awarded</g)).toHaveLength(reached.length);
+    expect(statsPages.join("")).not.toContain(">awarded<");
   });
 
   it("both are labelled as GitHub's milestones", () => {
@@ -160,6 +197,7 @@ describe("the one mapping, over the shared table", () => {
     expect(item.meta?.map((x) => ("text" in x ? x.text : x.badge.label))).toEqual(meta);
     expect(item.primary.href).toBe(m.url);
     expect(item.primary.label).toBe("Open on GitHub");
+    expect(item.primary.subject).toBe(title);
   });
 
   it("an awarded row wears the trophy; no other does", () => {
