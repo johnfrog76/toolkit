@@ -73,6 +73,7 @@ const SURFACE: Record<Exclude<ThemeRole, "paperFace" | "holdSurface">, ThemeRole
   stampIdle: "paperFace",
   stampInk: "stampInkTint",
   stampInkTint: "paperFace",
+  onTint: "stampInkTint",
   zoneRest: "paperFace",
   zoneArmed: "paperFace",
   zoneHot: "zoneHotFill",
@@ -88,8 +89,33 @@ const SURFACE: Record<Exclude<ThemeRole, "paperFace" | "holdSurface">, ThemeRole
 const MEASURED = Object.keys(SURFACE) as (keyof typeof SURFACE)[];
 
 /** A theme may stand a role off its surface by up to this factor of the median theme's
- *  log-contrast, either way. */
+ *  log-contrast, either way.
+ *
+ *  Two things to know when it fails. With three light themes and three dark ones the median sits
+ *  BETWEEN the modes, so where a role is one token in each mode (the Fluent neutrals) the check is
+ *  in effect light against dark, within about 3x of each other (2 either side of a middle). The
+ *  closest today is `paperEdge`, Fluent's own Background2 on Background1, whose light themes sit at
+ *  0.511 of the median against the 0.5 line: a Fluent upgrade that moves those two tokens could
+ *  trip it, and the answer is then a design call on the role, not a wider factor. And
+ *  `paperShadow` is measured as its alpha black laid flat over the face, an approximation of a
+ *  shadow, which falls off; it says the two modes' shadows are of one weight, not how one looks. */
 const PARITY_FACTOR = 2;
+
+/** The floors, beside parity: parity holds a role's weight level across themes, a floor holds the
+ *  level itself. Text on its surface at WCAG AA for text; a shape a person must see -- a border,
+ *  an icon, a bar -- at WCAG's 3:1 for non-text (1.4.11). */
+const TEXT_FLOOR = 4.5;
+const NON_TEXT_FLOOR = 3;
+const FLOORS: Partial<Record<keyof typeof SURFACE, number>> = {
+  onTint: TEXT_FLOOR,
+  stampInk: TEXT_FLOOR,
+  markNew: TEXT_FLOOR,
+  holdCountdown: TEXT_FLOOR,
+  zoneArmed: NON_TEXT_FLOOR,
+  trophyReached: NON_TEXT_FLOOR,
+  progressFill: NON_TEXT_FLOOR,
+  stampIdle: NON_TEXT_FLOOR,
+};
 
 const tokenOf = (t: (typeof THEMES)[number], r: ThemeRole): string =>
   (fluentThemeFor(t) as unknown as Record<string, string>)[roleToken(r)];
@@ -110,6 +136,18 @@ function median(xs: number[]): number {
   const s = [...xs].sort((a, b) => a - b);
   const mid = s.length / 2;
   return s.length % 2 ? s[Math.floor(mid)] : (s[mid - 1] + s[mid]) / 2;
+}
+
+/** Every `role in theme` below its floor, with its numbers. */
+function underFloor(): string[] {
+  const out: string[] = [];
+  for (const [role, byTheme] of Object.entries(contrasts())) {
+    const floor = FLOORS[role as keyof typeof SURFACE];
+    if (floor === undefined) continue;
+    for (const [theme, ratio] of Object.entries(byTheme))
+      if (ratio < floor) out.push(`${role} in ${theme}: ${ratio.toFixed(2)}:1, under ${floor}:1`);
+  }
+  return out;
 }
 
 /** Every `role in theme` whose log-contrast strays past PARITY_FACTOR, with its numbers. */
@@ -196,14 +234,7 @@ describe("theme roles", () => {
           ratio: Number(ratio.toFixed(2)),
           near: true,
         });
-    for (const r of [
-      "stampInk",
-      "zoneArmed",
-      "zoneHot",
-      "holdCountdown",
-      "markNew",
-      "progressFill",
-    ] as const)
+    for (const r of ["zoneArmed", "zoneHot", "holdCountdown", "progressFill"] as const)
       expect({ r, s: ROLE_SOURCES[r] }).toEqual({ r, s: { token: "colorBrandForeground1" } });
   });
 
@@ -224,7 +255,51 @@ describe("theme roles", () => {
   // The parity check itself: a role that strays fails here, naming the role, the theme and its
   // numbers. There is no exception list.
   it("every role carries the same weight in every theme, within PARITY_FACTOR of the median", () => {
+    // Not vacuous: a role invisible in every theme has a median of 0 and no weight to compare,
+    // so every measured role must stand off its surface somewhere, and none is left unmeasured.
+    const c = contrasts();
+    expect(Object.keys(c).sort()).toEqual([...MEASURED].sort());
+    for (const [role, byTheme] of Object.entries(c)) {
+      expect({ role, themes: Object.keys(byTheme).length }).toEqual({
+        role,
+        themes: THEMES.length,
+      });
+      const mid = median(Object.values(byTheme).map(Math.log));
+      expect({ role, visible: mid > 0 }).toEqual({ role, visible: true });
+    }
     expect(strays()).toEqual([]);
+  });
+
+  it("every floored role clears its floor in every theme: text 4.5:1, a shape 3:1", () => {
+    expect(Object.keys(FLOORS).sort()).toEqual(
+      [
+        "holdCountdown",
+        "markNew",
+        "onTint",
+        "progressFill",
+        "stampIdle",
+        "stampInk",
+        "trophyReached",
+        "zoneArmed",
+      ].sort(),
+    );
+    expect(underFloor()).toEqual([]);
+  });
+
+  it("ink on a tint is the tint's own ink; ink on paper is the theme's link colour", () => {
+    expect(ROLE_SOURCES.onTint).toEqual({ tone: { light: 32, dark: 94 } });
+    expect(ROLE_SOURCES.stampInk).toEqual(ROLE_SOURCES.onTint);
+    expect(ROLE_SOURCES.markNew).toEqual(ROLE_SOURCES.onTint);
+    // About equal across the modes: the light themes' median and the dark themes' within 10%.
+    const c = contrasts().onTint;
+    const byMode = (m: string) =>
+      Math.exp(median(THEMES.filter((t) => t.mode === m).map((t) => Math.log(c[t.id]))));
+    const [light, dark] = [byMode("light"), byMode("dark")];
+    expect({
+      light: +light.toFixed(2),
+      dark: +dark.toFixed(2),
+      even: Math.abs(Math.log(light / dark)) <= Math.log(1.1),
+    }).toEqual({ light: +light.toFixed(2), dark: +dark.toFixed(2), even: true });
   });
 
   it("a misspelt role, or a theme or table that leaves one out, does not compile", () => {

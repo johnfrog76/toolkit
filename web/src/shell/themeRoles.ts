@@ -25,6 +25,8 @@ export const THEME_ROLES = [
   "stampIdle",
   "stampInk",
   "stampInkTint",
+  // on a tint -- text or a border drawn on a tinted fill (Material's on-container colour)
+  "onTint",
   // drop zone -- a target for a dragged card: at rest, armed by a drag, hot under the pointer
   "zoneRest",
   "zoneArmed",
@@ -88,6 +90,9 @@ export type RoleSource =
 const TINT: RoleTone = { light: 88, dark: 38 };
 /** About 1.8:1 on the paper face: the drop target under the pointer. */
 const HOT_FILL: RoleTone = { light: 80, dark: 44 };
+/** On a tint: at least 4.5:1 on it, and about the same in both modes (about 9:1). */
+const ON_TINT: RoleTone = { light: 32, dark: 94 };
+/** The ink on paper: the theme's own link colour. */
 const INK = { token: "colorBrandForeground1" } as const;
 
 /** Every role's source. A `Record` over the union, so a role with no source fails to compile. */
@@ -99,8 +104,10 @@ export const ROLE_SOURCES: Record<ThemeRole, RoleSource> = {
   // deeper in a dark theme), so the stack's shadow is the shadow everything else has.
   paperShadow: { token: "colorNeutralShadowKey" },
   stampIdle: { token: "colorNeutralForeground3" },
-  stampInk: INK,
+  // A pressed stamp's text and border sit on its tint, so they are the tint's own ink.
+  stampInk: { tone: ON_TINT },
   stampInkTint: { tone: TINT },
+  onTint: { tone: ON_TINT },
   zoneRest: { token: "colorNeutralStroke1" },
   zoneArmed: INK,
   zoneHot: INK,
@@ -109,7 +116,7 @@ export const ROLE_SOURCES: Record<ThemeRole, RoleSource> = {
   // colour on it -- carries the meaning.
   holdSurface: { token: "colorNeutralBackground1" },
   holdCountdown: INK,
-  markNew: INK,
+  markNew: { tone: ON_TINT },
   markNewFill: { tone: TINT },
   trophyLocked: { token: "colorNeutralForeground3" },
   // One gold level in both modes, about 4:1 on either face, so a dark theme's trophy is no

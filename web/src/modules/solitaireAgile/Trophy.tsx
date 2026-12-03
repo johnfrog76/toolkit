@@ -10,8 +10,9 @@ import { REACHED_GOLD } from "../../shell/theme";
 // The golds are named once and do not follow the theme: a gold trophy is gold in every
 // theme. They hold up on both surfaces -- the deep gold outlines the cup and the plinth,
 // so the shape still reads on a dark dialog where the plinth's brown alone would sink
-// into it. The cup's gold is the shell's REACHED_GOLD (shell/theme.ts), the key the
-// `trophyReached` role's ramp is built from, so the picture and the role are one gold.
+// into it. The cup's gold is the shell's REACHED_GOLD (shell/theme.ts). The `trophyReached`
+// role is a step of the ramp built from the cup gold, not the cup gold itself, so the picture
+// and the role are one family of gold.
 
 /** The cup's and handles' gold. */
 export const TROPHY_GOLD = REACHED_GOLD;

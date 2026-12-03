@@ -49,9 +49,10 @@ export function brandRamp(accent: string): BrandVariants {
   return ramp;
 }
 
-// The one shared gold a reached release wears (themeRoles.ts, `trophyReached`): the award
-// trophy's cup gold (modules/solitaireAgile/Trophy.tsx reads it from here), and a ramp built
-// from it the way a theme's is from its accent, so the prize is the same gold in every theme
+// The one shared gold a reached release wears (themeRoles.ts, `trophyReached`): a step of the
+// ramp built from the award trophy's cup gold (modules/solitaireAgile/Trophy.tsx reads the cup
+// gold from here) the way a theme's is from its accent -- step 80, a deeper gold than the cup
+// itself -- so the prize is the same gold in every theme
 // at the same step in both modes.
 export const REACHED_GOLD = "#e2b44a";
 const goldRamp = brandRamp(REACHED_GOLD);
