@@ -997,27 +997,35 @@ wordmark's default blob, and by no theme.
   | `paperFace` | the card's face, and the surface most roles sit on | `colorNeutralBackground1` | the same token, dark |
   | `paperLine` | a rule on the card | `colorNeutralStroke2` | the same |
   | `paperEdge` | the stack's edge, behind the card | `colorNeutralBackground2` | the same |
-  | `paperShadow` | the stack's shadow | `colorNeutralShadowKey` | the same |
+  | `paperShadow` | the stack's shadow colour | `colorNeutralShadowKey` | the same |
   | `stampIdle` | a stamp not pressed | `colorNeutralForeground3` | the same |
   | `stampInk` | a stamp pressed: its ink | `brand.foreground1` | the same |
-  | `stampInkTint` | a stamp pressed: its fill | ramp 150 | ramp 70 |
+  | `stampInkTint` | a stamp pressed: its fill | tone 88 | tone 38 |
   | `zoneRest` | a drop target with nothing dragged | `colorNeutralStroke1` | the same |
   | `zoneArmed` | a drop target while a card is dragged | `brand.foreground1` | the same |
   | `zoneHot` | the target under the pointer: its edge | `brand.foreground1` | the same |
-  | `zoneHotFill` | the target under the pointer: its fill | ramp 140 | ramp 80 |
-  | `holdSurface` | an action held for undo | `colorNeutralBackground3` | the same |
+  | `zoneHotFill` | the target under the pointer: its fill | tone 80 | tone 44 |
+  | `holdSurface` | an action held for undo | `colorNeutralBackground1` (the paper face) | the same |
   | `holdCountdown` | the hold's countdown | `brand.foreground1` | the same |
   | `markNew` | a new mark: its ink | `brand.foreground1` | the same |
-  | `markNewFill` | a new mark: its fill | ramp 150 | ramp 70 |
+  | `markNewFill` | a new mark: its fill | tone 88 | tone 38 |
   | `trophyLocked` | a release not yet reached | `colorNeutralForeground3` | the same |
-  | `trophyReached` | a release reached | gold ramp 80 | gold ramp 140 |
-  | `progressTrack` | a progress bar's track | ramp 150 | ramp 70 |
+  | `trophyReached` | a release reached | gold ramp 80 | gold ramp 80 |
+  | `progressTrack` | a progress bar's track | tone 88 | tone 38 |
   | `progressFill` | a progress bar's fill | `brand.foreground1` | the same |
 
-  "Ramp" is the theme's brand ramp (`brandRamp`); "gold ramp" is the same ramp built from one fixed
-  gold, `REACHED_GOLD` in `shell/theme.ts` (the award trophy's cup gold), so a reached release is the
-  same gold in every theme. A tint takes a pale step in a light theme and a deep one in a dark theme,
-  so it sits about as far from its surface in both. A refused action is not a role: it is Fluent's
+  "Tone" is a step of the theme's TONAL ramp (`tonalRamp` in `shell/theme.ts`): a second ramp from
+  the same accent, its hue and chroma at a fixed OKLCH lightness, the step's number in percent
+  (`TONES`, every two from 10 to 98), with the maths in `shared/oklch.ts`, which the product's accent
+  ramp uses too. The brand ramp (`brandRamp`) fixes an HSL lightness, which is not a perceived one
+  -- a step of it is bright in cyan and near black in indigo -- so it stays as it was for Fluent's
+  brand tokens and the roles draw from the tonal ramp. Its steps are chosen by the contrast they land
+  at on the paper face, the same step for every theme of a mode: about 1.4:1 for a tint, a track and
+  a new mark's fill, about 1.8:1 for the hot fill. "Gold ramp" is `brandRamp` built from one fixed
+  gold, `REACHED_GOLD` in `shell/theme.ts` (the award trophy's cup gold), at step 80 in both modes,
+  about 4:1 on either face, so a dark theme's trophy is no louder than a light one's.
+  `paperShadow` is the shadow's colour, for a surface that draws its own; a paper card itself still
+  casts Fluent's `shadow16`. A refused action is not a role: it is Fluent's
   error red in every theme. `theme.ts` resolves every role where a record becomes a Fluent theme and
   writes it as a token of that theme (`toolkitRoleStampInk`), as it does the chips' colours. The
   built theme is typed as Fluent's `Theme` plus every role (`ToolkitFluentTheme`), and the sources
@@ -1030,9 +1038,7 @@ wordmark's default blob, and by no theme.
   `themeRoles.test.ts` resolves every role in all six themes and measures each against its surface
   (the paper face, or the fill an ink sits on) as log-contrast, the natural log of the WCAG ratio;
   a theme fails, naming the role and the theme, when it is more than twice or less than half the
-  median theme's. Its `KNOWN_STRAYS` are the ramp tints in the dark themes, where one HSL step is
-  not one luminance across hues (Aurora's indigo 70 is 1.06:1 on the face, Atlantis's cyan 2.63:1);
-  that list only shrinks.
+  median theme's. Every role passes in all six themes, and there is no exception list.
 - **No hex colour in a component.** `shell/noHexColours.test.ts` parses every `.ts` and `.tsx` under
   `src/` but the tests and `shell/theme.ts` and `shell/themeList.ts`, and fails on a hex colour in a
   string, a template or JSX text, naming the file and the line; comments are not read, so an issue

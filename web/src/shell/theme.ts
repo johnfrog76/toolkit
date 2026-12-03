@@ -2,8 +2,9 @@ import { createDarkTheme, createLightTheme } from "@fluentui/react-components";
 import type { BrandVariants, Theme } from "@fluentui/react-components";
 import { CHIP_APPEARANCES, chipToken, themeById } from "./themeList";
 import type { ToolkitTheme } from "./themeList";
-import { ROLE_SOURCES, THEME_ROLES, roleToken } from "./themeRoles";
-import type { RoleSource, RoleToken, ToolkitFluentTheme } from "./themeRoles";
+import { ROLE_SOURCES, THEME_ROLES, TONES, roleToken } from "./themeRoles";
+import type { RoleSource, RoleToken, TonalRamp, ToolkitFluentTheme } from "./themeRoles";
+import { oklchToHex, toOklch } from "../shared/oklch";
 
 // A named theme (themeList.ts, plain data) made into a Fluent theme. Fluent's
 // own web themes carry everything; a Toolkit theme changes the accent and, for
@@ -51,18 +52,27 @@ export function brandRamp(accent: string): BrandVariants {
 // The one shared gold a reached release wears (themeRoles.ts, `trophyReached`): the award
 // trophy's cup gold (modules/solitaireAgile/Trophy.tsx reads it from here), and a ramp built
 // from it the way a theme's is from its accent, so the prize is the same gold in every theme
-// and only its step follows the mode.
+// at the same step in both modes.
 export const REACHED_GOLD = "#e2b44a";
 const goldRamp = brandRamp(REACHED_GOLD);
 
-/** Every role, resolved against one built Fluent theme and its ramp (themeRoles.ts). */
-function resolveRoles(
-  t: ToolkitTheme,
-  fluent: Theme,
-  ramp: BrandVariants,
-): Record<RoleToken, string> {
+// The TONAL ramp: a second ramp from the same accent, for the surface roles. The brand ramp
+// above fixes each step's HSL lightness, which is not a perceived lightness -- one step of it is
+// bright in cyan and near black in indigo -- so it stays as it is for Fluent's brand tokens, and
+// the roles draw from this one instead: the accent's hue and chroma at fixed OKLCH lightnesses
+// (themeRoles.ts, TONES), a colour outside sRGB losing chroma until it fits. One tone is then
+// about one contrast on the paper face in every theme of a mode.
+export function tonalRamp(accent: string): TonalRamp {
+  const [, chroma, hue] = toOklch(accent);
+  return Object.fromEntries(
+    TONES.map((tone) => [tone, oklchToHex(tone / 100, chroma, hue)]),
+  ) as TonalRamp;
+}
+
+/** Every role, resolved against one built Fluent theme and its tonal ramp (themeRoles.ts). */
+function resolveRoles(t: ToolkitTheme, fluent: Theme, tones: TonalRamp): Record<RoleToken, string> {
   const value = (s: RoleSource): string =>
-    "token" in s ? fluent[s.token] : "ramp" in s ? ramp[s.ramp[t.mode]] : goldRamp[s.gold[t.mode]];
+    "token" in s ? fluent[s.token] : "tone" in s ? tones[s.tone[t.mode]] : goldRamp[s.gold];
   // Complete because ROLE_SOURCES is a Record over every role, which the compiler holds.
   return Object.fromEntries(
     THEME_ROLES.map((r) => [roleToken(r), value(ROLE_SOURCES[r])]),
@@ -94,7 +104,10 @@ export function fluentThemeFor(t: ToolkitTheme): ToolkitFluentTheme {
       : {}),
   };
   // The surface roles, as tokens of the same theme (see roleToken), read from what is above.
-  const theme: ToolkitFluentTheme = { ...fluent, ...resolveRoles(t, fluent, ramp) };
+  const theme: ToolkitFluentTheme = {
+    ...fluent,
+    ...resolveRoles(t, fluent, tonalRamp(t.brand.background)),
+  };
   built.set(t.id, theme);
   return theme;
 }

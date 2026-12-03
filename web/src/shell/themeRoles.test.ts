@@ -12,10 +12,10 @@
  * is about the gap between a hairline (1.3:1) and a border a person looks for (1.7:1), or between
  * WCAG's 3:1 and 9:1; past it a role reads as a different thing.
  */
-import { webLightTheme } from "@fluentui/react-components";
+import { createDarkTheme, createLightTheme, webLightTheme } from "@fluentui/react-components";
 import { THEMES } from "./themeList";
-import { REACHED_GOLD, brandRamp, fluentThemeFor } from "./theme";
-import { ROLE_SOURCES, THEME_ROLES, roleToken, roleTokens } from "./themeRoles";
+import { REACHED_GOLD, brandRamp, fluentThemeFor, tonalRamp } from "./theme";
+import { ROLE_SOURCES, THEME_ROLES, TONES, roleToken, roleTokens } from "./themeRoles";
 import type { RoleSource, ThemeRole, ToolkitFluentTheme } from "./themeRoles";
 
 type Rgba = [r: number, g: number, b: number, a: number];
@@ -59,9 +59,14 @@ function contrast(fg: string, bg: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** Fluent's own theme from a record's brand ramp, before anything is set on top. */
+const createLightOrDark = (t: (typeof THEMES)[number]) =>
+  (t.mode === "dark" ? createDarkTheme : createLightTheme)(brandRamp(t.brand.background));
+
 /** What each role is measured against: the surface it is drawn on. Most sit on the paper face;
- *  an ink sits on its own fill. `paperFace` is the surface, and is not measured. */
-const SURFACE: Record<Exclude<ThemeRole, "paperFace">, ThemeRole> = {
+ *  an ink sits on its own fill. `paperFace` is the surface, and `holdSurface` IS the paper face,
+ *  so neither is measured; the countdown is measured on the hold. */
+const SURFACE: Record<Exclude<ThemeRole, "paperFace" | "holdSurface">, ThemeRole> = {
   paperLine: "paperFace",
   paperEdge: "paperFace",
   paperShadow: "paperFace",
@@ -72,7 +77,6 @@ const SURFACE: Record<Exclude<ThemeRole, "paperFace">, ThemeRole> = {
   zoneArmed: "paperFace",
   zoneHot: "zoneHotFill",
   zoneHotFill: "paperFace",
-  holdSurface: "paperFace",
   holdCountdown: "holdSurface",
   markNew: "markNewFill",
   markNewFill: "paperFace",
@@ -86,28 +90,6 @@ const MEASURED = Object.keys(SURFACE) as (keyof typeof SURFACE)[];
 /** A theme may stand a role off its surface by up to this factor of the median theme's
  *  log-contrast, either way. */
 const PARITY_FACTOR = 2;
-
-/**
- * The roles that stray today, as `role in theme`, with the issue's steps. Every one is a brand-ramp
- * tint in a DARK theme: the ramp (theme.ts, `brandRamp`) gives each step one HSL lightness, and an
- * HSL lightness is not a luminance -- cyan at 31% is bright, indigo at 31% is near black. So no one
- * dark step holds: ramp 70 is 2.63:1 on the face in Atlantis, 2.15:1 in Basement and 1.06:1 in
- * Aurora, against 1.26-1.58:1 for 150 in the light themes. Which step, or which ramp, is a design
- * call; until it is made the strays are listed here, and this list only shrinks.
- */
-const KNOWN_STRAYS = [
-  "stampInkTint in atlantis",
-  "stampInkTint in aurora",
-  "stampInkTint in basement",
-  "zoneHotFill in atlantis",
-  "zoneHotFill in aurora",
-  "markNewFill in atlantis",
-  "markNewFill in aurora",
-  "markNewFill in basement",
-  "progressTrack in atlantis",
-  "progressTrack in aurora",
-  "progressTrack in basement",
-];
 
 const tokenOf = (t: (typeof THEMES)[number], r: ThemeRole): string =>
   (fluentThemeFor(t) as unknown as Record<string, string>)[roleToken(r)];
@@ -162,28 +144,58 @@ describe("theme roles", () => {
     "%s: every role resolves to a colour, and is the source the table names",
     (_id, t) => {
       const fluent = fluentThemeFor(t) as unknown as Record<string, string>;
-      const ramp = brandRamp(t.brand.background);
+      const tones = tonalRamp(t.brand.background);
       const gold = brandRamp(REACHED_GOLD);
       for (const r of THEME_ROLES) {
         const s = ROLE_SOURCES[r];
         const want =
-          "token" in s
-            ? fluent[s.token]
-            : "ramp" in s
-              ? ramp[s.ramp[t.mode]]
-              : gold[s.gold[t.mode]];
+          "token" in s ? fluent[s.token] : "tone" in s ? tones[s.tone[t.mode]] : gold[s.gold];
         expect({ r, value: fluent[roleToken(r)] }).toEqual({ r, value: want });
         expect(() => parse(fluent[roleToken(r)])).not.toThrow();
       }
     },
   );
 
-  it("the issue's steps: a tint at 150 light and 70 dark, a hot fill at 140 and 80, gold at 80 and 140", () => {
-    expect(ROLE_SOURCES.stampInkTint).toEqual({ ramp: { light: 150, dark: 70 } });
-    expect(ROLE_SOURCES.markNewFill).toEqual({ ramp: { light: 150, dark: 70 } });
-    expect(ROLE_SOURCES.progressTrack).toEqual({ ramp: { light: 150, dark: 70 } });
-    expect(ROLE_SOURCES.zoneHotFill).toEqual({ ramp: { light: 140, dark: 80 } });
-    expect(ROLE_SOURCES.trophyReached).toEqual({ gold: { light: 80, dark: 140 } });
+  it("the tonal ramp is the accent's hue at fixed lightnesses, and the brand ramp is untouched", () => {
+    for (const t of THEMES) {
+      const tones = tonalRamp(t.brand.background);
+      expect(Object.keys(tones).map(Number)).toEqual([...TONES]);
+      // Darker to lighter, every step: a perceived lightness rises with its step.
+      for (let i = 1; i < TONES.length; i++) {
+        const [lo, hi] = [tones[TONES[i - 1]], tones[TONES[i]]];
+        expect({
+          t: t.id,
+          step: TONES[i],
+          lighter: contrast(hi, "#000000") > contrast(lo, "#000000"),
+        }).toEqual({ t: t.id, step: TONES[i], lighter: true });
+      }
+      // Fluent's brand tokens still come from brandRamp, as they did.
+      expect(fluentThemeFor(t).colorBrandBackground2).toBe(
+        (createLightOrDark(t) as unknown as Record<string, string>).colorBrandBackground2,
+      );
+    }
+  });
+
+  it("the steps by target: tints about 1.4:1 and the hot fill about 1.8:1 on the paper face, in every theme", () => {
+    expect(ROLE_SOURCES.stampInkTint).toEqual({ tone: { light: 88, dark: 38 } });
+    expect(ROLE_SOURCES.markNewFill).toEqual({ tone: { light: 88, dark: 38 } });
+    expect(ROLE_SOURCES.progressTrack).toEqual({ tone: { light: 88, dark: 38 } });
+    expect(ROLE_SOURCES.zoneHotFill).toEqual({ tone: { light: 80, dark: 44 } });
+    const near = (x: number, target: number) => Math.abs(Math.log(x / target)) <= Math.log(1.15);
+    const c = contrasts();
+    for (const [r, target] of [
+      ["stampInkTint", 1.4],
+      ["markNewFill", 1.4],
+      ["progressTrack", 1.4],
+      ["zoneHotFill", 1.8],
+    ] as const)
+      for (const [theme, ratio] of Object.entries(c[r]))
+        expect({ r, theme, ratio: Number(ratio.toFixed(2)), near: near(ratio, target) }).toEqual({
+          r,
+          theme,
+          ratio: Number(ratio.toFixed(2)),
+          near: true,
+        });
     for (const r of [
       "stampInk",
       "zoneArmed",
@@ -195,27 +207,24 @@ describe("theme roles", () => {
       expect({ r, s: ROLE_SOURCES[r] }).toEqual({ r, s: { token: "colorBrandForeground1" } });
   });
 
-  it("the reached gold is one gold: the same in every theme of a mode", () => {
-    for (const mode of ["light", "dark"] as const) {
-      const golds = new Set(
-        THEMES.filter((t) => t.mode === mode).map((t) => tokenOf(t, "trophyReached")),
-      );
-      expect({ mode, golds: golds.size }).toEqual({ mode, golds: 1 });
-    }
+  it("the reached gold is one gold, at one step in both modes", () => {
+    expect(ROLE_SOURCES.trophyReached).toEqual({ gold: 80 });
+    expect(new Set(THEMES.map((t) => tokenOf(t, "trophyReached"))).size).toBe(1);
+  });
+
+  it("the hold is the paper face", () => {
+    expect(ROLE_SOURCES.holdSurface).toEqual({ token: "colorNeutralBackground1" });
+    for (const t of THEMES) expect(tokenOf(t, "holdSurface")).toBe(tokenOf(t, "paperFace"));
   });
 
   it("every measured role has a surface, and every surface is a role", () => {
-    expect([...MEASURED, "paperFace"].sort()).toEqual([...THEME_ROLES].sort());
+    expect([...MEASURED, "paperFace", "holdSurface"].sort()).toEqual([...THEME_ROLES].sort());
   });
 
-  // The parity check itself. A role that strays fails here, naming the role, the theme and its
-  // numbers -- unless it is in KNOWN_STRAYS, and a known stray that stops straying fails too, so
-  // the list only shrinks.
+  // The parity check itself: a role that strays fails here, naming the role, the theme and its
+  // numbers. There is no exception list.
   it("every role carries the same weight in every theme, within PARITY_FACTOR of the median", () => {
-    const found = strays();
-    const unexpected = found.filter((s) => !KNOWN_STRAYS.includes(s.split(":")[0]));
-    const healed = KNOWN_STRAYS.filter((k) => !found.some((s) => s.startsWith(`${k}:`)));
-    expect({ unexpected, healed }).toEqual({ unexpected: [], healed: [] });
+    expect(strays()).toEqual([]);
   });
 
   it("a misspelt role, or a theme or table that leaves one out, does not compile", () => {
