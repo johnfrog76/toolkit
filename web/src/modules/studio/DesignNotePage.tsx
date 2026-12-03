@@ -226,9 +226,10 @@ export function DesignNotePage() {
           readable ? (
             <>
               Open an issue in {spaceName(env?.config?.activeSpace ?? "")}, labelled{" "}
-              {STUDIO.promoteLabel}: its title &ldquo;{data.title}&rdquo;, its body the note. The
-              issue&apos;s URL is written back into the note as its thread, and review happens
-              there.
+              {STUDIO.promoteLabel}: its title &ldquo;{data.title}&rdquo;, its body the note where
+              the repository is private &mdash; anywhere else, only the note&apos;s lead paragraph
+              and its short id. The issue&apos;s URL is written back into the note as its thread,
+              and review happens there.
             </>
           ) : (
             ""

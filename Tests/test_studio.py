@@ -888,6 +888,22 @@ function global:gh {{
         $global:LASTEXITCODE = 0
         return 'https://github.com/acme/widgets/issues/41'
     }}
+    # The repository's visibility ($env:STUB_VISIBILITY: private unless a test
+    # says public, or 'none' for a gh that does not answer) and its labels
+    # ($env:STUB_NO_LABEL set: the promote's label is not there).
+    if ($args[0] -eq 'api' -and "$($args[1])" -match '^repos/[^/]+/[^/]+$') {{
+        if ($env:STUB_VISIBILITY -eq 'none') {{ $global:LASTEXITCODE = 1; return 'gh: not answering' }}
+        $v = 'private'
+        if ($env:STUB_VISIBILITY) {{ $v = $env:STUB_VISIBILITY }}
+        $global:LASTEXITCODE = 0
+        return ('{{"full_name":"acme/widgets","visibility":"' + $v + '"}}')
+    }}
+    if ($args[0] -eq 'api' -and "$($args[1])" -match '/labels/') {{
+        if ($env:STUB_NO_LABEL -eq 'down') {{ $global:LASTEXITCODE = 1; return 'gh: error connecting to api.github.com' }}
+        if ($env:STUB_NO_LABEL) {{ $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }}
+        $global:LASTEXITCODE = 0
+        return '{{"name":"design"}}'
+    }}
     $global:LASTEXITCODE = 0
 }}
 Import-Module '{pkg}/utilities.psm1' -Force -DisableNameChecking *>$null
@@ -952,7 +968,7 @@ class ThePromote(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def promote(self, snippet: str, space: str = "widgets"):
+    def promote(self, snippet: str, space: str = "widgets", visibility: str = "", no_label: bool | str = False):
         (self.pkg / "config.local.json").write_text(
             json.dumps(
                 {
@@ -978,6 +994,12 @@ class ThePromote(unittest.TestCase):
             encoding="utf-8",
         )
         env = {k: v for k, v in os.environ.items() if not k.startswith("TEAMS_WEBHOOK_")}
+        env.pop("STUB_VISIBILITY", None)
+        env.pop("STUB_NO_LABEL", None)
+        if visibility:
+            env["STUB_VISIBILITY"] = visibility
+        if no_label:
+            env["STUB_NO_LABEL"] = no_label if isinstance(no_label, str) else "1"
         out = subprocess.run(
             [_pwsh(), "-NoProfile", "-File", str(runner)],
             capture_output=True,
@@ -1009,6 +1031,136 @@ class ThePromote(unittest.TestCase):
         # And the agent reads it back as the note's thread.
         note = notes.read_note(text, "board-ideas.md", [])
         self.assertEqual((note.thread_number, note.thread_repo), (41, "acme/widgets"))
+
+    # -- What reaches a repository that is not private ------------------------------
+
+    PUBLIC_NOTE = (
+        '---\nid: bf3e38f7-cfb5-4ffc-981a-05c6e160dd20\ndescription: "What the board could show next"\n'
+        "space: widgets\n---\n\n# Board ideas\n\n## What is it\n\nThe board shows lanes.\nAnd swimlanes, later.\n\n"
+        "## Problem\n\nSee /Users/someone/mockups/board.png and ask Pat.\n\n**Created:** 2026-10-01\n"
+    )
+
+    def created_body(self, calls):
+        creates = [c for c in calls if c.startswith("gh issue | create")]
+        self.assertEqual(len(creates), 1, calls)
+        args = creates[0].split(" | ")
+        return args, args[args.index("--body") + 1]
+
+    def test_a_public_repository_gets_only_the_lead_paragraph_and_the_short_id(self):
+        self.note.write_bytes(self.PUBLIC_NOTE.encode("utf-8"))
+        out, calls = self.promote("tkNewItem -FromDesign board-ideas.md", visibility="public")
+        self.assertIn("EXIT=0", out)
+        _args, body = self.created_body(calls)
+        self.assertEqual(body, "The board shows lanes. And swimlanes, later.\\n\\nDesign: bf3e38f7")
+        for private in ("Problem", "/Users/", "Pat", "mockups", "Created", "description"):
+            self.assertNotIn(private, body)
+        self.assertIn("is public: the issue's body is the note's lead paragraph and its short id", out)
+        self.assertIn("> GitHub: https://github.com/acme/widgets/issues/41", self.note.read_text(encoding="utf-8"))
+
+    def test_a_note_with_no_lead_section_posts_its_description_to_a_public_repository(self):
+        noted = self.PUBLIC_NOTE.replace("## What is it\n\nThe board shows lanes.\nAnd swimlanes, later.\n\n", "")
+        self.note.write_bytes(noted.encode("utf-8"))
+        out, calls = self.promote("tkNewItem -FromDesign board-ideas.md", visibility="public")
+        self.assertIn("EXIT=0", out)
+        _args, body = self.created_body(calls)
+        self.assertEqual(body, "What the board could show next\\n\\nDesign: bf3e38f7")
+
+    def test_a_visibility_gh_cannot_answer_is_read_as_public(self):
+        self.note.write_bytes(self.PUBLIC_NOTE.encode("utf-8"))
+        out, calls = self.promote("tkNewItem -FromDesign board-ideas.md", visibility="none")
+        self.assertIn("EXIT=0", out)
+        _args, body = self.created_body(calls)
+        self.assertEqual(body, "The board shows lanes. And swimlanes, later.\\n\\nDesign: bf3e38f7")
+        self.assertIn("could not be asked, so it is read as public", out)
+
+    def test_a_private_repository_still_gets_the_whole_note(self):
+        self.note.write_bytes(self.PUBLIC_NOTE.encode("utf-8"))
+        out, calls = self.promote("tkNewItem -FromDesign board-ideas.md", visibility="private")
+        self.assertIn("EXIT=0", out)
+        _args, body = self.created_body(calls)
+        self.assertTrue(body.startswith("## What is it"), body)
+        self.assertIn("ask Pat", body)
+        self.assertNotIn("Design: bf3e38f7", body)
+        self.assertNotIn("is public", out)
+
+    def test_a_public_promote_of_a_note_with_no_id_is_refused_and_creates_nothing(self):
+        out, calls = self.promote("tkNewItem -FromDesign board-ideas.md", visibility="public")
+        self.assertIn("EXIT=2", out)
+        self.assertIn("has no id: line", out)
+        self.assertEqual([c for c in calls if "create" in c], [])
+        self.assertEqual(self.note.read_text(encoding="utf-8"), self.NOTE)
+
+    def test_a_repository_without_the_label_still_gets_the_issue_without_it(self):
+        out, calls = self.promote("tkNewItem -FromDesign board-ideas.md", no_label=True)
+        self.assertIn("EXIT=0", out)
+        args, _body = self.created_body(calls)
+        self.assertNotIn("--label", args)
+        self.assertIn("has no 'design' label, so the issue is filed without it", out)
+        self.assertEqual([c for c in calls if c.startswith("gh label")], [], "the label is never created")
+
+    def test_text_glued_onto_the_lead_paragraph_is_not_posted(self):
+        # A list, a fence or a comment written straight after the lead, with no
+        # blank line, is another block, not the paragraph.
+        lead = "## What is it\n\nThe board shows lanes.\nAnd swimlanes, later.\n"
+        for glued in (
+            "- /Users/someone/secret.png\n- ask Pat\n",
+            "```\nsecret token abc\n```\n",
+            "> quoted from Pat\n",
+            "| who | Pat |\n",
+        ):
+            with self.subTest(glued=glued.split("\n")[0]):
+                self.note.write_bytes(self.PUBLIC_NOTE.replace(lead, lead + glued).encode("utf-8"))
+                out, calls = self.promote("tkNewItem -FromDesign board-ideas.md", visibility="public")
+                self.assertIn("EXIT=0", out)
+                _args, body = self.created_body(calls)
+                self.assertEqual(body, "The board shows lanes. And swimlanes, later.\\n\\nDesign: bf3e38f7")
+        mid_line = "The board shows lanes. <!-- Pat is leaving -->\n"
+        commented = self.PUBLIC_NOTE.replace("The board shows lanes.\n", mid_line)
+        self.note.write_bytes(commented.encode("utf-8"))
+        out, calls = self.promote("tkNewItem -FromDesign board-ideas.md", visibility="public")
+        _args, body = self.created_body(calls)
+        self.assertNotIn("Pat", body)
+        self.assertEqual(body, "The board shows lanes. And swimlanes, later.\\n\\nDesign: bf3e38f7")
+
+    def test_a_heading_deep_in_the_note_is_never_the_public_title(self):
+        # The title by the one rule (Get-P20DesignTitleIndex): the line under
+        # ## Title, not a shell comment in a fence further down.
+        note = (
+            "---\nid: bf3e38f7-cfb5-4ffc-981a-05c6e160dd20\nspace: widgets\n---\n\n## Title\n\nBoard ideas\n\n"
+            "## Problem\n\n```\n# scp /Users/someone/private-keys to pat@host\n```\n"
+        )
+        self.note.write_bytes(note.encode("utf-8"))
+        out, calls = self.promote("tkNewItem -FromDesign board-ideas.md", visibility="public")
+        self.assertIn("EXIT=0", out)
+        args, _body = self.created_body(calls)
+        self.assertEqual(args[args.index("--title") + 1], "Board ideas")
+        self.assertNotIn("private-keys", " ".join(args))
+
+    def test_a_label_read_that_fails_for_another_reason_keeps_the_label(self):
+        out, calls = self.promote("tkNewItem -FromDesign board-ideas.md", no_label="down")
+        self.assertIn("EXIT=0", out)
+        args, _body = self.created_body(calls)
+        self.assertEqual(args[args.index("--label") + 1], CONSTS["studio"]["promoteLabel"])
+        self.assertNotIn("has no 'design' label", out)
+
+    def test_an_internal_repository_is_read_as_private(self):
+        # gh's INTERNAL is the contract's private (Get-RepoVisibility.ps1): an
+        # enterprise repository is not read by strangers, so it gets the whole note.
+        self.note.write_bytes(self.PUBLIC_NOTE.encode("utf-8"))
+        out, calls = self.promote("tkNewItem -FromDesign board-ideas.md", visibility="internal")
+        self.assertIn("EXIT=0", out)
+        _args, body = self.created_body(calls)
+        self.assertTrue(body.startswith("## What is it"), body)
+
+    def test_the_dry_run_prints_the_body_it_would_post(self):
+        self.note.write_bytes(self.PUBLIC_NOTE.encode("utf-8"))
+        out, calls = self.promote("tkNewItem -FromDesign board-ideas.md -WhatIf", visibility="public")
+        self.assertIn("EXIT=0", out)
+        self.assertIn("Body, in full:", out)
+        self.assertIn("      The board shows lanes. And swimlanes, later.", out)
+        self.assertIn("      Design: bf3e38f7", out)
+        self.assertNotIn("ask Pat", out)
+        self.assertEqual([c for c in calls if "create" in c], [])
 
     def test_a_note_that_opens_with_its_lead_gets_the_thread_under_the_lead(self):
         # The lead stays the first thing after the title: the thread line goes under its paragraph.
