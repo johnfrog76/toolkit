@@ -27,6 +27,7 @@ environment of the interpreter that runs it.
     python Scripts/third_party_notices.py --check
     python Scripts/third_party_notices.py --write
     python Scripts/third_party_notices.py --write-agent
+    python Scripts/third_party_notices.py --guard OLD NEW
 """
 
 import argparse
@@ -118,6 +119,35 @@ def split_block(text, begin=BEGIN, end=END):
     head, rest = text.split(begin, 1)
     inside, tail = rest.split(end, 1)
     return head, inside, tail
+
+
+def outside_generated(text):
+    """``text`` with what is between each pair of markers taken out -- the page as a person
+    wrote it -- or None when a pair is missing or out of order."""
+    for begin, end in ((BEGIN, END), (PIP_BEGIN, PIP_END)):
+        parts = split_block(text, begin, end)
+        if parts is None:
+            return None
+        text = parts[0] + begin + end + parts[2]
+    return text
+
+
+def generated_only(old, new):
+    """Why ``new`` is more than ``old`` with its generated blocks rewritten, or None when it is not.
+
+    The guard the Dependabot workflow's write job runs before it commits a regenerated page to a
+    Dependabot branch (.github/workflows/dependabot-notices.yml): the page may change between the
+    npm markers and between the pip markers, and nowhere else, byte for byte."""
+    before, after = outside_generated(old), outside_generated(new)
+    if before is None:
+        return f"{NOTICES} on the branch has its markers missing or out of order"
+    if after is None:
+        return f"the regenerated {NOTICES} has its markers missing or out of order"
+    if before == after:
+        return None
+    a, b = before.split("\n"), after.split("\n")
+    at = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    return f"the regenerated {NOTICES} changes text outside its generated blocks (first at line {at + 1} of that text)"
 
 
 def section(text, heading):
@@ -547,7 +577,18 @@ def main(argv=None):
         help="regenerate the agent's dependency list from the packages installed for agent/requirements.txt",
     )
     ap.add_argument("--check", action="store_true", help="fail when the notices disagree with the repository")
+    ap.add_argument(
+        "--guard",
+        nargs=2,
+        metavar=("OLD", "NEW"),
+        help="fail unless NEW differs from OLD only inside the generated npm and pip blocks",
+    )
     args = ap.parse_args(argv)
+    if args.guard:
+        old, new = (Path(p).read_bytes().decode("utf-8") for p in args.guard)
+        why = generated_only(old, new)
+        print(why or f"{NOTICES}: only the generated blocks change")
+        return 1 if why else 0
     if args.write or args.write_agent:
         if args.write:
             write()
