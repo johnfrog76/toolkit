@@ -2,7 +2,7 @@
 # (docs/CONTRIBUTING.md, "Dependencies and the audit"). Dependabot moves them.
 # Python 3.12 or newer (docs/QUICKSTART.md, "Requirements"); nothing older is run.
 fastapi>=0.165.0
-uvicorn[standard]>=0.54.0
+uvicorn[standard]>=0.55.0
 pydantic>=2.14.4
 # The model-assisted routes (suggest, rewrite) call the model through the
 # official SDK; agent/core/model.py imports it lazily, so an agent without it
