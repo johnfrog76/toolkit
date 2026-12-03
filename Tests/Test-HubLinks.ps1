@@ -1208,38 +1208,103 @@ $global:P20Env = [pscustomobject]@{ Tier = 1; Tracker = 'ado' }
     & $clearEntry $milestoneDir
     & $resetCurrent
 
-    # Cover: the card's picture folder is read as the board reads it. A picture
-    # already there as a link inside the hub holds its name (the new one is
-    # cover-r2); one that is a link out of the hub is named, and the write that
-    # would land through it is refused, nothing copied.
-    $assetsKey = Join-Path (Join-Path $spaceDir 'assets') 'K7M4'
+    # Cover: a name already in the card's picture folder is taken whatever holds it -- a link inside the
+    # hub, a link out of it, a broken one -- so the new picture is the next free name. It is refused only
+    # when the chosen destination would be written through a folder that leads out of the hub; and the
+    # cleanup after -Remove never deletes a folder that is a link.
+    $assetsDir = Join-Path $spaceDir 'assets'
+    $assetsKey = Join-Path $assetsDir 'K7M4'
     $srcPng = Join-Path $outDir 'src/after.png'
     New-Item -ItemType Directory -Path (Split-Path $srcPng -Parent) -Force | Out-Null
     [System.IO.File]::WriteAllBytes($srcPng, [byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + (New-Object byte[] 24))
+    $srcArg = $srcPng -replace "'", "''"
     foreach ($row in $table.verbs.cover) {
         & $resetCurrent
-        & $clearEntry (Join-Path $spaceDir 'assets')
+        & $clearEntry $assetsDir
         [System.IO.File]::WriteAllText((Join-Path $currentDir 'K7M4-cover-card.prompt.md'), "# Task K7M4: A cover card`n", $utf8)
-        $linkPath = Join-Path $assetsKey 'cover.png'
-        $linked = & $makeTarget ([string]$row.target) $assetsKey 'taken'
-        $why = New-Link -Link $linkPath -Target $linked.Target
-        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
-        $srcArg = $srcPng -replace "'", "''"
-        $ran = & $invoke "tkCover K7M4 '$srcArg'"
-        $named = Test-Printed $ran.All "$linkPath is a link that leads out of the hub; not followed."
-        $copied = Test-Path -LiteralPath (Join-Path $assetsKey 'cover-r2.png')
-        if ($row.ok) {
-            Assert-True "Cover: $($row.case): the name is taken, so the picture is cover-r2 (exit $($ran.Exit))" ($ran.Exit -eq '0' -and $copied) $ran.All
-            Assert-True '  and no link is named' (-not $named) $ran.All
+        $why = ''
+        $keyTarget = ''
+        $keyEnd = ''
+        if ($row.PSObject.Properties['keyFolder']) {
+            $keyTarget = ([string]$row.keyFolder).Replace('{base}/out', $outDir)
+            $keyEnd = $keyTarget
+            if (-not [System.IO.Path]::IsPathRooted($keyTarget)) { $keyEnd = Join-Path $assetsDir $keyTarget }
+            New-Item -ItemType Directory -Path $keyEnd -Force | Out-Null
+            if ($row.PSObject.Properties['other']) { [System.IO.File]::WriteAllText((Join-Path $keyEnd ([string]$row.other)), 'keep', $utf8) }
+            New-Item -ItemType Directory -Path $assetsDir -Force | Out-Null
+            $why = New-Link -Link $assetsKey -Target $keyTarget
         }
         else {
+            $targets = @()
+            foreach ($pair in @($row.files)) {
+                $t = ([string]$pair[1]).Replace('{base}/out', $outDir)
+                $at = $t
+                if (-not [System.IO.Path]::IsPathRooted($t)) { $at = Join-Path $assetsKey $t }
+                New-Item -ItemType Directory -Path (Split-Path $at -Parent) -Force | Out-Null
+                [System.IO.File]::WriteAllText($at, 'taken', $utf8)
+                if (-not $why) { $why = New-Link -Link (Join-Path $assetsKey ([string]$pair[0])) -Target $t }
+                $targets += $at
+            }
+            if ($row.PSObject.Properties['broken'] -and $row.broken) { foreach ($at in $targets) { Remove-Item -LiteralPath $at -Force } }
+        }
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $ran = & $invoke "tkCover K7M4 '$srcArg'"
+        if ($row.picture) {
+            $copied = Test-Path -LiteralPath (Join-Path $assetsKey ([string]$row.picture))
+            Assert-True "Cover: $($row.case): the picture is $($row.picture) (exit $($ran.Exit))" ($ran.Exit -eq '0' -and $copied) $ran.All
+            if ($row.PSObject.Properties['files']) {
+                $unchanged = $true
+                foreach ($pair in @($row.files)) {
+                    $t = ([string]$pair[1]).Replace('{base}/out', $outDir)
+                    $at = $t
+                    if (-not [System.IO.Path]::IsPathRooted($t)) { $at = Join-Path $assetsKey $t }
+                    if ((Test-Path -LiteralPath $at) -and ([System.IO.File]::ReadAllText($at) -cne 'taken')) { $unchanged = $false }
+                }
+                Assert-True '  and nothing a link points at was changed' $unchanged $ran.All
+            }
+        }
+        else {
+            $link = $assetsKey
             Assert-Equal "Cover: $($row.case): exit 2" '2' $ran.Exit $ran.All
-            Assert-True '  the link is named' $named $ran.All
-            Assert-True '  nothing is copied, and the file out of the hub is unchanged' ((-not $copied) -and ([System.IO.File]::ReadAllText($linked.At) -ceq 'taken')) $ran.All
+            Assert-True '  the link is named' (Test-Printed $ran.All "$link is a link that leads out of the hub; not followed.") $ran.All
+            Assert-True '  and nothing is copied out of the hub' (@(Get-ChildItem -LiteralPath $keyEnd -Force).Count -eq 0) $ran.All
+        }
+        if ($row.PSObject.Properties['linkStays'] -and $row.linkStays) {
+            $ran = & $invoke 'tkCover K7M4 -Remove'
+            $stillLink = ($null -ne (Get-Item -LiteralPath $assetsKey -Force -ErrorAction SilentlyContinue)) -and
+                (([System.IO.File]::GetAttributes($assetsKey) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)
+            Assert-True "Cover -Remove: $($row.case): the picture is removed (exit $($ran.Exit))" ($ran.Exit -eq '0' -and -not (Test-Path -LiteralPath (Join-Path $keyEnd ([string]$row.picture)))) $ran.All
+            Assert-True '  the folder that is a link stays' $stillLink $ran.All
+            Assert-True '  and so does the other picture it holds' ((Test-Path -LiteralPath (Join-Path $keyEnd ([string]$row.other))) -and (Test-Path -LiteralPath (Join-Path $assetsKey ([string]$row.other)))) $ran.All
         }
     }
-    & $clearEntry (Join-Path $spaceDir 'assets')
+    & $clearEntry $assetsDir
     & $resetCurrent
+
+    # Archive: the name it would archive to, or a round past it, held by a link out of the hub or a
+    # broken one is taken: nothing throws, and the card is archived as the next round past every name.
+    foreach ($row in $table.verbs.archiveCollisions) {
+        & $resetCurrent
+        & $resetArchive
+        $linkPath = Join-Path $archiveDir ([string]$row.name)
+        $linked = & $makeTarget ([string]$row.target) $archiveDir "# Task 963: held`n"
+        $why = New-Link -Link $linkPath -Target $linked.Target
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        if ($row.PSObject.Properties['broken'] -and $row.broken) { Remove-Item -LiteralPath $linked.At -Force }
+        if ($row.PSObject.Properties['plain'] -and $row.plain) { [System.IO.File]::WriteAllText((Join-Path $archiveDir 'Task963-same.prompt.md'), "# Task 963: earlier`n", $utf8) }
+        [System.IO.File]::WriteAllText((Join-Path $currentDir 'Task963-same.prompt.md'), "# Task 963: same`n", $utf8)
+        # An unrelated card's round linked out of the hub is not this card's to name.
+        $other = & $makeTarget '{base}/out/other.prompt.md' $archiveDir "# Task 964`n"
+        $why = New-Link -Link (Join-Path $archiveDir 'Task964-other.prompt.md') -Target $other.Target
+        $ran = & $invoke 'tkArchive 963'
+        Assert-Equal "Archive: $($row.case): exit 0" '0' $ran.Exit $ran.All
+        Assert-True "  the card is archived as $($row.archived), and nothing throws" ((Test-Path -LiteralPath (Join-Path $archiveDir ([string]$row.archived))) -and -not $ran.All.Contains('already exists') -and -not $ran.All.Contains('Exception')) $ran.All
+        Assert-True '  the link is left as it was' ($null -ne (Get-Item -LiteralPath $linkPath -Force -ErrorAction SilentlyContinue)) $ran.All
+        if (-not $why) { Assert-True "  and says nothing of an unrelated card's link" (-not $ran.All.Contains('Task964-other')) $ran.All }
+        if (-not ($row.PSObject.Properties['broken'] -and $row.broken)) { Assert-True '  and what it points at is unchanged' ([System.IO.File]::ReadAllText($linked.At) -ceq "# Task 963: held`n") $ran.All }
+    }
+    & $resetCurrent
+    & $resetArchive
 
     # A sibling folder whose name holds a backslash is beside the hub, not in
     # it: Move handed a card's path there, through -AllowPath, touches nothing.

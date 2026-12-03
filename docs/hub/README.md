@@ -84,9 +84,11 @@ check of `current/` and `GetPRComments` finding a card by its linked issue or it
 board shows and no other, and `NewPrompt` refuses to write a card whose own name is such a link. `ReplyPR` on
 Azure DevOps and `CloseItem` find a card, `Standup`'s card rows and the milestone order read the cards, `Archive` counts
 earlier rounds, `NewPrompt` and the relink pass find them, and `Cover` reads a card's picture folder, all the same way.
-No terminal verb lists a hub folder as the disk gives it, and `Test-Portability`'s Clause 25 keeps it so: it fails on a direct
-folder listing in `Scripts/`, `Config/` or the module that is not on its allow-list, which holds the listings that are
-not of the hub and the deliberate ones (folder listings only, not single-file reads). A verb that moves,
+Every reader of the hub's cards goes through the rule, and `Test-Portability`'s Clause 25 holds new folder listings to it: it
+fails on a direct folder listing in `Scripts/`, `Config/` or the module that is not on its allow-list, a frozen list of the
+listings that are not of the hub and the deliberate ones (folder listings only, not single-file reads). The deliberate ones
+list names, not contents: a new id's and an archived round's check of which names are taken, Cover's spelling of a key folder,
+and the no-hub fallbacks. A verb that moves,
 stamps or relinks a
 card does not write through one either: `Archive` refuses an `archive/` that leads out of the hub,
 `MoveDesign -Hub`, `MeetingAgenda -Close`, `NewGrowth -Close` and `WorkReview -Archive` refuse a move out of the

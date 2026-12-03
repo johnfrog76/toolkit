@@ -336,25 +336,43 @@ $stem = if ($baseName -match '^(.+)-r\d+$') { $Matches[1] } else { $baseName }
 $roundIdPattern = Get-P20CardIdPattern -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg)
 $thisCardId = Get-P20CardId -Name $fileName -Pattern $roundIdPattern
 $existingRounds = @()
-if (Test-Path -LiteralPath $archiveDir) {
+$archiveNames = @(Get-P20FolderEntryNames -Folder $archiveDir)
+$takenNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($n in $archiveNames) { [void]$takenNames.Add($n) }
+$belongsToCard = {
+    param([string]$Name)
+    ($Name -match "^$([regex]::Escape($stem))(-r\d+)?$([regex]::Escape($ext))$") -or
+    ($thisCardId -and $Name -match "$([regex]::Escape($ext))$" -and
+        (Get-P20CardId -Name ($Name -replace '-r\d+(?=\.prompt\.md$)', '') -Pattern $roundIdPattern) -eq $thisCardId)
+}
+# This card's names on disk, whatever holds them: a round that is a link leading out of the hub, or
+# a broken one, is not read or renamed below, but its name is taken, so it is never the destination
+# and the next round counts past it.
+$cardNames = @($archiveNames | Where-Object { & $belongsToCard $_ })
+if ($archiveNames.Count -gt 0) {
     # By the hub's link rule (Scripts/Resolve-HubLink.ps1, loaded through Write-CardText.ps1): an
-    # earlier round that is a link leading out of the hub is named and is not counted.
-    $existingRounds = @((Get-P20HubFiles -Folder $archiveDir -Root (Get-P20HubLinkRoot)).Files | Where-Object {
-        ($_.Name -match "^$([regex]::Escape($stem))(-r\d+)?$([regex]::Escape($ext))$") -or
-        ($thisCardId -and $_.Name -match "$([regex]::Escape($ext))$" -and
-            (Get-P20CardId -Name ($_.Name -replace '-r\d+(?=\.prompt\.md$)', '') -Pattern $roundIdPattern) -eq $thisCardId)
-    })
+    # earlier round that is a link leading out of the hub is not read. Listed quietly: only a name
+    # that belongs to THIS card is named, below.
+    $ruleFiles = @((Get-P20HubFiles -Folder $archiveDir -Root (Get-P20HubLinkRoot) -Quiet).Files)
+    $existingRounds = @($ruleFiles | Where-Object { & $belongsToCard $_.Name })
+    $ruleNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($f in $ruleFiles) { [void]$ruleNames.Add($f.Name) }
+    foreach ($n in $cardNames) {
+        if (-not $ruleNames.Contains($n)) { Write-Warning (Format-P20OutOfHubLine -Path (Join-Path $archiveDir $n)) }
+    }
 }
 
-if ($existingRounds -and $existingRounds.Count -gt 0) {
-    # Determine the highest existing round number
+if (($existingRounds -and $existingRounds.Count -gt 0) -or $takenNames.Contains($fileName)) {
+    # Determine the highest round number any of this card's names holds
     $maxRound = 0
-    foreach ($f in $existingRounds) {
-        if ($f.Name -match '-r(\d+)') {
+    foreach ($n in $cardNames) {
+        if ($n -match '-r(\d+)') {
             $round = [int]$Matches[1]
             if ($round -gt $maxRound) { $maxRound = $round }
         }
     }
+    # A plain name nothing the rule reads holds is still a round 1 before this one.
+    if ($maxRound -lt 1 -and $cardNames.Count -gt 0 -and $takenNames.Contains($fileName)) { $maxRound = 1 }
 
     # If an existing round has no round suffix, rename it to -r1 -- under ITS
     # OWN stem, so an earlier round keeps the title it was archived with.
@@ -370,6 +388,11 @@ if ($existingRounds -and $existingRounds.Count -gt 0) {
     $renameFailure = $null
     if ($plainArchive -and (Test-Path -LiteralPath $plainArchive)) {
         $r1Name = "$plainStem-r1$ext"
+        if ($takenNames.Contains($r1Name)) {
+            Write-CliError -Message "$r1Name is already in $archiveDir, held by something this card's earlier round cannot be renamed over." `
+                -Hint "Nothing was moved. Rename or remove $r1Name (a link out of the hub, or a broken one, holds it), then run '$(Get-CliPrefix)Archive $File' again."
+            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
         $r1Path = Join-Path $archiveDir $r1Name
         $r1Rel = $r1Path.Replace('\', '/')
         if ($r1Rel.StartsWith($rootNorm, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -406,6 +429,7 @@ if ($existingRounds -and $existingRounds.Count -gt 0) {
 
     # New file gets the next round number
     $nextRound = $maxRound + 1
+    while ($takenNames.Contains("$stem-r$nextRound$ext")) { $nextRound++ }
     $fileName = "$stem-r$nextRound$ext"
     $destPath = Join-Path $archiveDir $fileName
     $archiveRel = $destPath.Replace('\', '/')

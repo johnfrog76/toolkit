@@ -214,10 +214,12 @@ function Get-P20ImageLeaf {
 function Get-P20CardKeyDir {
     # The card key's folder under assets/: an existing one that differs only in case is used as it is.
     param([string]$AssetsDir, [string]$Key)
-    # The spelling the disk's own listing gives it (Get-P20DiskCasePath), asked of no listing here.
+    # The one listing here that is not routed through the hub rule, on purpose: it reads key-folder
+    # NAMES only (to spell the folder as the disk does), and everything read inside one goes through the rule.
     if (Test-Path -LiteralPath $AssetsDir) {
-        $spelled = [System.IO.Path]::GetFileName((Get-P20DiskCasePath -Path (Join-Path $AssetsDir $Key)))
-        if ($spelled) { return $spelled }
+        $existing = @(Get-ChildItem -LiteralPath $AssetsDir -Directory -ErrorAction SilentlyContinue |
+            Where-Object { [string]::Equals($_.Name, $Key, [System.StringComparison]::OrdinalIgnoreCase) })
+        if ($existing.Count -gt 0) { return $existing[0].Name }
     }
     return $Key
 }
@@ -269,11 +271,11 @@ function Add-P20CardImage {
     }
     # Stems a file already has on disk -- a mock someone put there by hand is not ours.
     $onDisk = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-    if (Test-Path -LiteralPath $keyPath) {
-        foreach ($f in @((Get-P20HubFiles -Folder $keyPath -Root (Get-P20HubLinkRoot)).Files)) {
-            if ($ownLeaf -and [string]::Equals($f.Name, $ownLeaf, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
-            [void]$onDisk.Add($f.BaseName)
-        }
+    # Every name there, whatever holds it: a file the hub's rule does not take -- a link leading out of
+    # the hub, a broken one -- still holds its name, so the new picture never takes it.
+    foreach ($name in (Get-P20FolderEntryNames -Folder $keyPath)) {
+        if ($ownLeaf -and [string]::Equals($name, $ownLeaf, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+        [void]$onDisk.Add([System.IO.Path]::GetFileNameWithoutExtension($name))
     }
 
     $stem = $null
@@ -299,9 +301,9 @@ function Add-P20CardImage {
     $result.Line = "$stamp $line"
     $result.Path = $dest
     # A write through a link that leads out of the hub is refused, as the one card writer refuses it:
-    # the picture would land outside the hub, and a name held by such a link is not on disk by the
-    # board's rule (listed above), so it is the name the picture would take.
-    # The folders the copy would make are asked about too (Get-P20HubMoveState: the nearest one there already).
+    # the picture would land outside the hub. Only the chosen destination is asked -- the name itself, and
+    # the folders the copy would make (Get-P20HubMoveState: the nearest one there already); a name some
+    # other link holds is already taken above.
     $leads = Get-P20HubMoveState -Source '' -Destination $dest -Root (Get-P20HubLinkRoot)
     if ($leads.State -eq 'outside') {
         $result.Message = Format-P20OutOfHubLine -Path $leads.Path
@@ -377,8 +379,11 @@ function Remove-P20CardImage {
         # The key's folder goes too when this was the last thing in it.
         $folder = Split-Path -Parent $target
         # A non-recursive delete takes an empty folder and refuses one with anything in it, so no
-        # listing is needed; a folder that leads out of the hub is left alone.
-        if ((Test-Path -LiteralPath $folder) -and (Get-P20HubLinkState -Path $folder -Root (Get-P20HubLinkRoot) -Folder) -ne 'outside') {
+        # listing is needed -- but it would take a link to a folder whole, empty or not, so a folder
+        # that is a link (to a folder inside the hub too) is left alone.
+        $isLink = $false
+        try { $isLink = (([System.IO.File]::GetAttributes($folder) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) } catch { $isLink = $false }
+        if ((Test-Path -LiteralPath $folder) -and -not $isLink) {
             try { [System.IO.Directory]::Delete($folder, $false) } catch { $null = $_ }
         }
     }
