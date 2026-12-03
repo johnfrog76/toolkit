@@ -839,6 +839,218 @@ $Snippet
     }
     [System.IO.File]::WriteAllText($localPath, "{ $localBase }", $utf8)
 
+    # -- Standup, NewPrompt, GetPRComments and the card counts (the table's
+    # standup, newPrompt, getPRComments and spaceCards rows, the terminal's
+    # alone: the agent answers with the same verbs) -----------------------------
+    [System.IO.File]::WriteAllText($localPath,
+        "{ $localBase, `"features`": { `"solitaireAgile`": true, `"organize`": true } }", $utf8)
+    $resetCurrent = {
+        & $clearEntry $currentDir
+        New-Item -ItemType Directory -Path $currentDir -Force | Out-Null
+    }
+    $makeTarget = {
+        # The row's target as a path, made as a file holding $Text; its folder is made.
+        param([string]$Target, [string]$From, [string]$Text)
+        $t = $Target.Replace('{base}/out', $outDir)
+        $at = $t
+        if (-not [System.IO.Path]::IsPathRooted($t)) { $at = Join-Path $From $t }
+        New-Item -ItemType Directory -Path (Split-Path $at -Parent) -Force | Out-Null
+        [System.IO.File]::WriteAllText($at, $Text, $utf8)
+        return @{ Target = $t; At = $at }
+    }
+
+    # Standup -Remind: the standup's open reminder is found only where the hub's
+    # rule takes it; one linked out of the hub is named, and a second is added.
+    $remindersCurrent = & $toEntryPath 'hub/reminders/current'
+    foreach ($row in $table.verbs.standup) {
+        & $clearEntry $remindersCurrent
+        New-Item -ItemType Directory -Path $remindersCurrent -Force | Out-Null
+        $ran = & $invoke 'tkStandup -Remind 09:00'
+        $made = @(Get-ChildItem -LiteralPath $remindersCurrent -Filter '*.md' -File)
+        Assert-True "$($row.case): -Remind makes the standup's reminder (exit $($ran.Exit))" ($ran.Exit -eq '0' -and $made.Count -eq 1) $ran.All
+        if ($made.Count -ne 1) { continue }
+        $name = $made[0].Name
+        $moved = & $makeTarget ([string]$row.target) $remindersCurrent ([System.IO.File]::ReadAllText($made[0].FullName))
+        Remove-Item -LiteralPath $made[0].FullName -Force
+        $why = New-Link -Link (Join-Path $remindersCurrent $name) -Target $moved.Target
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $before = [System.IO.File]::ReadAllText($moved.At)
+        $ran = & $invoke 'tkStandup -Remind 10:30'
+        $after = [System.IO.File]::ReadAllText($moved.At)
+        $count = @(Get-ChildItem -LiteralPath $remindersCurrent -Filter '*.md' -File -Force).Count
+        $named = Test-Printed $ran.All "$(Join-Path $remindersCurrent $name) is a link that leads out of the hub; not followed."
+        if ($row.followed) {
+            Assert-True "$($row.case): the reminder is rewritten in place, no second one (exit $($ran.Exit))" ($ran.Exit -eq '0' -and $count -eq 1 -and $after -cne $before -and $after.Contains('10:30')) $ran.All
+            Assert-True '  and no link is named' (-not $named) $ran.All
+        }
+        else {
+            Assert-True "$($row.case): not found, so a second reminder is added (exit $($ran.Exit))" ($ran.Exit -eq '0' -and $count -eq 2) $ran.All
+            Assert-True '  the file out of the hub is unchanged' ($after -ceq $before) $ran.All
+            Assert-True '  and says nothing of the link, which Reminders names' (-not $named) $ran.All
+        }
+    }
+    & $clearEntry $remindersCurrent
+
+    # NewPrompt for an id: a card in current/ that is a link out of the hub is
+    # not a card the board shows, so it is not "already here".
+    $backlogAt = Join-Path $spaceDir 'backlog'
+    foreach ($row in $table.verbs.newPrompt) {
+        & $resetCurrent
+        & $clearEntry $backlogAt
+        $linkName = 'K7M2-linked-card.prompt.md'
+        $linked = & $makeTarget ([string]$row.target) $currentDir "# Task K7M2: A linked card`n"
+        $why = New-Link -Link (Join-Path $currentDir $linkName) -Target $linked.Target
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $ran = & $invoke "tkNewPrompt -Title 'A linked card' -Id K7M2"
+        $others = @(@(Get-ChildItem -LiteralPath $spaceDir -Recurse -File -Filter '*K7M2*.prompt.md' -Force -ErrorAction SilentlyContinue) |
+                Where-Object { $_.Name -ne $linkName -and $_.DirectoryName -ne (Split-Path $linked.At -Parent) })
+        $named = Test-Printed $ran.All "$(Join-Path $currentDir $linkName) is a link that leads out of the hub; not followed."
+        if ($row.found) {
+            Assert-True "$($row.case): says the card is already there, writes nothing (exit $($ran.Exit))" ($ran.Exit -eq '0' -and $ran.All.Contains('is already in') -and $others.Count -eq 0) $ran.All
+            Assert-True '  and names no link' (-not $named) $ran.All
+        }
+        else {
+            Assert-True "$($row.case): not stopped, a card is written (exit $($ran.Exit))" ($ran.Exit -eq '0' -and -not $ran.All.Contains('is already in') -and $others.Count -eq 1) $ran.All
+            Assert-True '  the file out of the hub is unchanged' ([System.IO.File]::ReadAllText($linked.At) -ceq "# Task K7M2: A linked card`n") $ran.All
+            Assert-True '  and the link is named' $named $ran.All
+        }
+        & $clearEntry $backlogAt
+    }
+    & $resetCurrent
+
+    # Standup reads and -Remind sets name no unrelated reminder linked out of the
+    # hub (Reminders does), and -AsJson stays JSON with nothing after it.
+    foreach ($row in $table.verbs.standupNoise) {
+        & $clearEntry $remindersCurrent
+        New-Item -ItemType Directory -Path $remindersCurrent -Force | Out-Null
+        $other = & $makeTarget ([string]$row.target) $remindersCurrent "# Unrelated`n"
+        $why = New-Link -Link (Join-Path $remindersCurrent 'Q7R2-unrelated.md') -Target $other.Target
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $ran = & $invoke 'tkStandup -AsJson'
+        $body = $ran.All -replace '(?m)\r?\n?EXIT=\d*\s*$', ''
+        $parsed = $null
+        try { $parsed = $body | ConvertFrom-Json } catch { $parsed = $null }
+        Assert-True "Standup -AsJson: $($row.case): the output is JSON and nothing else (exit $($ran.Exit))" ($ran.Exit -eq '0' -and $null -ne $parsed) $ran.All
+        Assert-True '  and names no link' (-not $ran.All.Contains('leads out of the hub')) $ran.All
+        $ran = & $invoke 'tkStandup -Remind 09:00'
+        Assert-True "Standup -Remind: $($row.case): sets the reminder (exit $($ran.Exit))" ($ran.Exit -eq '0') $ran.All
+        Assert-True '  and names no link' (-not $ran.All.Contains('leads out of the hub')) $ran.All
+    }
+    & $clearEntry $remindersCurrent
+
+    # NewPrompt -Title: the planned card's own name is a link out of the hub, or a
+    # broken one -- refused before anything is written, the link named.
+    $plannedName = ''
+    & $resetCurrent
+    & $clearEntry $backlogAt
+    $ran = & $invoke "tkNewPrompt -Title 'Planned card' -Id P7Q2"
+    $madePlanned = @(Get-ChildItem -LiteralPath $spaceDir -Recurse -File -Filter '*P7Q2*.prompt.md' -ErrorAction SilentlyContinue)
+    if ($madePlanned.Count -eq 1) { $plannedName = $madePlanned[0].Name; $plannedDir = $madePlanned[0].DirectoryName; Remove-Item -LiteralPath $madePlanned[0].FullName -Force }
+    foreach ($row in $table.verbs.newPromptPlanned) {
+        if (-not $plannedName) { Write-Skip $row.case 'the planned name could not be learned'; continue }
+        $linkPath = Join-Path $plannedDir $plannedName
+        & $clearEntry $linkPath
+        $t = ([string]$row.target).Replace('{base}/out', $outDir)
+        New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+        [System.IO.File]::WriteAllText($t, "# Out of the hub`n", $utf8)
+        $why = New-Link -Link $linkPath -Target $t
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $broken = ($row.PSObject.Properties['broken'] -and $row.broken)
+        if ($broken) { Remove-Item -LiteralPath $t -Force }
+        $ran = & $invoke "tkNewPrompt -Title 'Planned card' -Id P7Q2"
+        Assert-Equal "$($row.case): exit 2" '2' $ran.Exit $ran.All
+        Assert-True '  names the link as leading out of the hub, and says nothing was written' ((Test-Printed $ran.All "$linkPath is a link that leads out of the hub; not followed.") -and $ran.All.Contains('Nothing was written')) $ran.All
+        if ($broken) { Assert-True '  and nothing is made where the link points' (-not (Test-Path -LiteralPath $t)) $ran.All }
+        else { Assert-True '  and the file out of the hub is unchanged' ([System.IO.File]::ReadAllText($t) -ceq "# Out of the hub`n") $ran.All }
+        & $clearEntry $linkPath
+        if (Test-Path -LiteralPath $t) { Remove-Item -LiteralPath $t -Force }
+    }
+    & $resetCurrent
+    & $clearEntry $backlogAt
+
+    # GetPRComments: the card for the issue a pull request closes is found among
+    # the cards the board shows (gh stubbed: PR 5 closes issue 8, no comments).
+    $ghStub = @'
+function global:gh {
+    $a = @($args | ForEach-Object { "$_" })
+    $path = @($a | Where-Object { $_ -like 'repos/*' })[0]
+    $global:LASTEXITCODE = 0
+    if ($path -like '*/pulls/5') { return '{"number":5,"title":"Fix it","html_url":"https://github.com/johnfrog76/recipe-box-demo/pull/5","head":{"ref":"someone/unrelated"},"body":"Fixes #8"}' }
+    if ($path) { return '[]' }
+    $global:LASTEXITCODE = 1
+    return 'gh: Not Found (HTTP 404)'
+}
+$global:P20Env = [pscustomobject]@{ Tier = 1; Tracker = 'github' }
+'@
+    foreach ($row in $table.verbs.getPRComments) {
+        & $resetCurrent
+        $linkName = '8-linked-card.prompt.md'
+        $linked = & $makeTarget ([string]$row.target) $currentDir "# Bug 8: A linked card`n"
+        $why = New-Link -Link (Join-Path $currentDir $linkName) -Target $linked.Target
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $ran = & $invoke "$ghStub`ntkGetPRComments 5 -Repository johnfrog76/recipe-box-demo"
+        $named = Test-Printed $ran.All "$(Join-Path $currentDir $linkName) is a link that leads out of the hub; not followed."
+        Assert-Equal "$($row.case): the card is matched exactly when the rule takes it" ([string][bool]$row.matched) ([string]$ran.All.Contains('Matched prompt file: 8-linked-card')) $ran.All
+        Assert-Equal '  and the link is named exactly when it is not followed' ([string](-not $row.matched)) ([string]$named) $ran.All
+        if (-not $row.matched) { Assert-True '  the file out of the hub is unchanged' ([System.IO.File]::ReadAllText($linked.At) -ceq "# Bug 8: A linked card`n") $ran.All }
+    }
+    & $resetCurrent
+
+    # GetPRComments' first match, the card whose PR URL line names the pull request.
+    foreach ($row in $table.verbs.getPRCommentsByUrl) {
+        & $resetCurrent
+        $linkName = '8-linked-card.prompt.md'
+        $cardText = "# Bug 8: A linked card`n`nPR URL: https://github.com/johnfrog76/recipe-box-demo/pull/5`n"
+        $linked = & $makeTarget ([string]$row.target) $currentDir $cardText
+        $why = New-Link -Link (Join-Path $currentDir $linkName) -Target $linked.Target
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $ran = & $invoke "$ghStub`ntkGetPRComments 5 -Repository johnfrog76/recipe-box-demo"
+        $named = Test-Printed $ran.All "$(Join-Path $currentDir $linkName) is a link that leads out of the hub; not followed."
+        Assert-Equal "$($row.case): the card is matched exactly when the rule takes it" ([string][bool]$row.matched) ([string]($ran.All.Contains('The card names it: 8-linked-card') -or $ran.All.Contains('Matched prompt file: 8-linked-card'))) $ran.All
+        Assert-Equal '  and the link is named exactly when it is not followed' ([string](-not $row.matched)) ([string]$named) $ran.All
+        if (-not $row.matched) { Assert-True '  the file out of the hub is unchanged' ([System.IO.File]::ReadAllText($linked.At) -ceq $cardText) $ran.All }
+    }
+    & $resetCurrent
+
+    # The card counts RetireSpace and NewSpace print (RemoveSpace and HowWeWork
+    # call the same counter, and RemoveSpace refuses the Space you are in): counted the
+    # way the board lists, so a card or a folder that leads out is not counted.
+    $adoptedAt = Join-Path $hubDir 'adopted-space'
+    foreach ($row in $table.verbs.spaceCards) {
+        & $resetCurrent
+        [System.IO.File]::WriteAllText((Join-Path $currentDir 'Task950-real.prompt.md'), "# Task 950`n", $utf8)
+        if ($row.PSObject.Properties['current']) {
+            $folderTarget = ([string]$row.current).Replace('{base}/out/folder', $outFolder)
+            $why = & $replaceCurrent $folderTarget
+        }
+        else {
+            $linked = & $makeTarget ([string]$row.card) $currentDir "# Task 951`n"
+            $why = New-Link -Link (Join-Path $currentDir 'Task951-linked.prompt.md') -Target $linked.Target
+        }
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $want = "$($row.counted) current, "
+        $ran = & $invoke 'tkRetireSpace github-demo -WhatIf'
+        Assert-True "RetireSpace: $($row.case): counts $($row.counted) in current/ (exit $($ran.Exit))" ($ran.Exit -eq '0' -and $ran.All.Contains($want)) $ran.All
+        # NewSpace adopts a folder with the same layout under another slug.
+        & $clearEntry $adoptedAt
+        New-Item -ItemType Directory -Path (Join-Path $adoptedAt 'archive') -Force | Out-Null
+        $adoptedCurrent = Join-Path $adoptedAt 'current'
+        if ($row.PSObject.Properties['current']) { $why = New-Link -Link $adoptedCurrent -Target $folderTarget.Replace('../elsewhere', $elsewhere) }
+        else {
+            New-Item -ItemType Directory -Path $adoptedCurrent -Force | Out-Null
+            [System.IO.File]::WriteAllText((Join-Path $adoptedCurrent 'Task950-real.prompt.md'), "# Task 950`n", $utf8)
+            $why = New-Link -Link (Join-Path $adoptedCurrent 'Task951-linked.prompt.md') -Target $linked.Target.Replace('../../elsewhere', $elsewhere)
+        }
+        if ($why) { Write-Skip "NewSpace: $($row.case)" "a link could not be made: $why" }
+        else {
+            $ran = & $invoke 'tkNewSpace adopted-space -WhatIf'
+            Assert-True "NewSpace: $($row.case): adopts with $($row.counted) in current/ (exit $($ran.Exit))" ($ran.Exit -eq '0' -and $ran.All.Contains($want)) $ran.All
+        }
+        & $clearEntry $adoptedAt
+    }
+    & $resetCurrent
+    [System.IO.File]::WriteAllText($localPath, "{ $localBase }", $utf8)
+
     # A sibling folder whose name holds a backslash is beside the hub, not in
     # it: Move handed a card's path there, through -AllowPath, touches nothing.
     if ($env:OS -eq 'Windows_NT') {

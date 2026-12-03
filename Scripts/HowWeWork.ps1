@@ -100,7 +100,7 @@ if ($how.answer -ne 'agents') {
     exit 0
 }
 
-$folder = (Get-P20SpaceFolderCount -HubRoot $state.HubRoot -Space $space).Folder
+$folder = (Get-P20SpaceFolderCount -HubRoot $state.HubRoot -Space $space -Quiet).Folder
 $notePath = Join-Path $folder $noteRel
 if (Test-Path -LiteralPath $notePath) {
     Write-CliError -Message "$notePath is already there; ${prefix}HowWeWork never writes over it." `

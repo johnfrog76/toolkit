@@ -387,17 +387,16 @@ portrait picker does not offer that face as taken and `Staff -Portrait` does not
 
 **Issue:** [#626](https://github.com/johnfrog76/toolkit/issues/626)
 
-### Some terminal readers still follow a link out of the hub
+### A few terminal readers still follow a link out of the hub
 
-**What you see:** In a hub that keeps one of these folders or files as a link to a place outside the hub, the
-terminal counts, finds or reads what is there while the web page shows nothing: `Standup`'s reminders, `NewPrompt`'s
-check of `current/` (a card there that leads out of the hub stops it with "nothing was written") and its next free
-id, `GetPRComments` finding a card by its linked issue, and the card counts `RetireSpace`, `RemoveSpace`, `HowWeWork`
-and `NewSpace` print. Every other verb that reads the hub reads it by the web's rule.
+**What you see:** In a hub that keeps a card folder as a link to a place outside the hub, the terminal still lists
+what is there while the web page shows nothing: `ReplyPR`'s Azure DevOps path, `CloseItem`'s auto-detect of a card,
+`Standup`'s card rows, the milestone order, the relink walk and `Archive`'s round count. Every other verb that reads
+the hub reads it by the web's rule.
 
 **Where you meet it:** [The hub](hub/README.md#the-hub----what-is-in-it-and-which-document-owns-each-shape), "The hub -- what is in it, and which document owns each shape"
 
-**Issue:** [#707](https://github.com/johnfrog76/toolkit/issues/707)
+**Issue:** [#710](https://github.com/johnfrog76/toolkit/issues/710)
 
 ## True by design
 

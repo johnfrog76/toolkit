@@ -128,6 +128,10 @@ $promptsRoot = $cfg.PromptsRoot
 # it whether -Id is an id at all (it is dot-sourced again further down, harmlessly,
 # beside the type table that has always lived next to it).
 . (Join-Path $PSScriptRoot 'Resolve-CardName.ps1')
+# The hub's link rule (Scripts/Resolve-HubLink.ps1): a card, or a card folder, that is a
+# link leading out of the hub is not a card the board shows, so it is not one NewPrompt
+# stops for or counts; it is named, as Status names it.
+if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
 
 function Resolve-TargetFolder {
     param([string]$Folder)
@@ -852,7 +856,7 @@ function Get-NextLocalId {
     if ($parent) { $roots += (Join-Path $parent $folderNames.archive), (Join-Path $parent $folderNames.current), (Join-Path $parent $folderNames.backlog) }
     foreach ($r in ($roots | Select-Object -Unique)) {
         if (-not (Test-Path -LiteralPath $r)) { continue }
-        foreach ($f in (Get-ChildItem -LiteralPath $r -Filter '*.prompt.md' -File -ErrorAction SilentlyContinue)) {
+        foreach ($f in @((Get-P20HubFiles -Folder $r -Root $promptsRoot -Filter '*.prompt.md').Files)) {
             # Get-P20CardId returns a STRING. Only a number takes
             # part in highest-plus-one: "99" -gt "100" is true for strings.
             $n = Get-P20CardId -Name $f.Name -Pattern $pattern
@@ -896,7 +900,7 @@ if ($WorkItemId) {
     foreach ($relFolder in $existingFolders) {
         $existingFolder = Resolve-TargetFolder $relFolder
         if (-not (Test-Path -LiteralPath $existingFolder)) { continue }
-        $existingCards = @(Get-ChildItem -LiteralPath $existingFolder -Filter '*.prompt.md' -File -ErrorAction SilentlyContinue |
+        $existingCards = @((Get-P20HubFiles -Folder $existingFolder -Root $promptsRoot -Filter '*.prompt.md').Files |
             Where-Object { (Get-P20CardId -Name $_.Name -Pattern $idPattern) -eq [string]$WorkItemId } |
             Sort-Object Name)
         if ($existingCards.Count -gt 0) { $existingIn = $relFolder; break }
@@ -934,6 +938,15 @@ if ($WorkItemId) {
 # so every write asks the file itself. No switch overwrites.
 function Stop-P20IfCardExists {
     param([string]$Path, [string]$Hint)
+    # A card that is a link leading out of the hub is not one the board shows; it is not
+    # "already here", and the write would go through it, so the refusal names the link.
+    # Asked as a WRITE, so a broken link (Test-Path says nothing is there) counts too: the
+    # write would create its target, and on the tracker path the item is assigned first.
+    # (A folder not made yet has nothing to lead out of the hub.)
+    if ((Test-Path -LiteralPath (Split-Path $Path -Parent) -PathType Container) -and (Get-P20HubWriteState -Path $Path -Root $promptsRoot) -eq 'outside') {
+        Write-CliError -Message (Format-P20OutOfHubLine -Path $Path) -Hint 'Nothing was written. Pick another title or pass -Id, or keep the card in the hub.'
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
     if (-not (Test-Path -LiteralPath $Path)) { return }
     Write-CliError -Message "$(Split-Path $Path -Leaf) already exists in $OutputFolder/. Nothing was written." -Hint $Hint
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"

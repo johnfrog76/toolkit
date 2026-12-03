@@ -189,6 +189,9 @@ if ($Help) { Show-Help }
 
 # The one card-filename rule: the type table and how an id is read from a name.
 . (Join-Path $PSScriptRoot 'Resolve-CardName.ps1')
+# The card is found by the hub's link rule (Scripts/Resolve-HubLink.ps1), as the board lists it:
+# one that is a link leading out of the hub is named and is not the card.
+if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
 
 # The one byte contract for a card this script writes into.
 . (Join-Path $PSScriptRoot 'Write-CardText.ps1')
@@ -520,7 +523,7 @@ try {
                 $issueIds = @(Get-P20GitHubLinkedIssues -Body ([string]$pr.body))
                 if ($issueIds.Count -gt 0) {
                     Write-Host "Linked issue(s): $($issueIds -join ', ')" -ForegroundColor DarkGray
-                    $promptFiles = Get-ChildItem -LiteralPath $currentDir -Filter "*.prompt.md" -File
+                    $promptFiles = @((Get-P20HubFiles -Folder $currentDir -Root (Get-P20HubLinkRoot) -Filter '*.prompt.md').Files)
                     foreach ($issueId in $issueIds) {
                         $match = Find-P20CardForWorkItem -PromptFiles $promptFiles -WorkItemId ([string]$issueId) -Config $cfg
                         if ($match) {
@@ -693,7 +696,7 @@ try {
 
             if ($workItemIds.Count -gt 0) {
                 Write-Host "Linked work item(s): $($workItemIds -join ', ')" -ForegroundColor DarkGray
-                $promptFiles = Get-ChildItem -LiteralPath $currentDir -Filter "*.prompt.md" -File
+                $promptFiles = @((Get-P20HubFiles -Folder $currentDir -Root (Get-P20HubLinkRoot) -Filter '*.prompt.md').Files)
                 foreach ($wiId in $workItemIds) {
                     $match = Find-P20CardForWorkItem -PromptFiles $promptFiles -WorkItemId ([string]$wiId) -Config $cfg
                     if ($match) {
