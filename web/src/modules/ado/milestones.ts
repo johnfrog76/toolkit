@@ -1,10 +1,58 @@
-// The Milestones card's rules, pure so a table can hold them without a
-// store. "Reached" is the agent's derived word (every issue closed, at least
-// one issue); this file says what a row is CALLED and in what ORDER rows go.
+// The GitHub milestones panel's rules (MilestonesPanel.tsx), pure so a table can
+// hold them without a store. "Reached" is the agent's derived word (every issue
+// closed, at least one issue); this file says what a row is CALLED and in what
+// ORDER rows go. The panel is drawn in two places -- the Stats tab's card (core)
+// and Team Agile's Releases tab -- and both read these, so a milestone reads the
+// same in each (#321).
 import type { Milestone } from "./api.ado";
+
+/** What the panel and each row call their source: the tracker's milestone, never
+ *  the toolkit's own release (the releases design, "Two words, never mixed"). */
+export const GITHUB_MILESTONE = "GitHub milestone";
+/** The panel's title, in both places it is drawn. */
+export const GITHUB_MILESTONES = "GitHub milestones";
 
 /** Where a milestone stands: on its way, arrived, or holding nothing yet. */
 export type MilestoneStage = "in flight" | "reached" | "empty";
+
+/** A row's badge: its stage, or `awarded` -- a reached milestone whose award this
+ *  browser has shown. Only Team Agile answers `awarded` (its award.ts); the core's
+ *  card never does, so the word is here and the rule is the module's. */
+export type MilestoneBadgeStage = MilestoneStage | "awarded";
+
+/** What a row's badge says. */
+export const MILESTONE_STAGE_WORDS: Record<MilestoneBadgeStage, string> = {
+  "in flight": "in flight",
+  reached: "reached",
+  awarded: "awarded",
+  empty: "no issues yet",
+};
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** A YYYY-MM-DD day as "D Month YYYY"; "" for anything that is not a day. */
+export function dayWords(day: string | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day ?? "");
+  if (!m) return "";
+  const month = MONTHS[Number(m[2]) - 1];
+  return month ? `${Number(m[3])} ${month} ${m[1]}` : "";
+}
+
+/** "5 of 8 closed" -- the tracker's own two numbers. */
+export const countWords = (m: Milestone): string => `${m.closed} of ${m.open + m.closed} closed`;
 
 export function milestoneStage(m: Milestone): MilestoneStage {
   if (m.reached) return "reached";
@@ -21,7 +69,10 @@ export function milestoneProgress(m: Milestone): number {
  *  A reached milestone GitHub still shows open is the one thing left on the
  *  tracker, so it says so; a closed one wears its closed date. */
 export function milestoneStateWords(m: Milestone): string {
-  if (m.state === "closed") return m.closed_at ? `closed ${m.closed_at}` : "closed";
+  if (m.state === "closed") {
+    const day = dayWords(m.closed_at);
+    return day ? `closed ${day}` : "closed";
+  }
   if (m.reached) return "reached, not closed";
   return "";
 }

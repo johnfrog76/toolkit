@@ -198,7 +198,7 @@ switch.
 | `GET /api/status` | 2+ | the Card model; on a GitHub Space at Tier 1 each card also carries `pinned` -- its issue is in the repository's pinned set, asked once per repo by `gh api graphql` and dropped when `EditItem` runs; at Tier 2, on Azure DevOps and with no tracker `gh` is not asked and `pinned` is false |
 | `GET /api/backlog` | 2+ | the Backlog's rows, a folder read ([releases](../hub/milestones.md#the-backlog-the-order-as-a-table)); on an Azure DevOps Space a **404** naming `MyWork` -- the company's backlog is in Azure DevOps, so ToolKit shows none, and `Backlog` refuses the same way |
 | `GET /api/work-items` | 1 | ADO via `az` (WIQL); on a GitHub Space `gh issue list`, with `?state=open\|closed\|all` and `?all=1` as the Issues tab's two agent axes; a gh row carries `pinned`, GitHub's own `isPinned` |
-| `GET /api/issue-report`, `GET /api/milestones` | 1, GitHub only | the Stats tab: the report read from the Studio ledger's entry for the Space ([the Studio](studio.md)) -- no `gh` call of its own -- and `gh api .../milestones?state=all` with `reached` derived -- every issue closed and at least one |
+| `GET /api/issue-report`, `GET /api/milestones` | 1, GitHub only | the Stats tab: the report read from the Studio ledger's entry for the Space ([the Studio](studio.md)) -- no `gh` call of its own -- and `gh api .../milestones?state=all` with `reached` derived -- every issue closed and at least one -- through the core's one kept milestones read (`accounting.kept_milestone_rows`, a minute per repo, shared with Team Agile's `GET /api/ritual/milestones`, read again on `?refresh=1` and forgotten when a verb runs through the bridge) |
 | `GET /api/design`, `GET /api/design/{folder}/{name}` | 1, GitHub only | the repo's `design/` and `spec/` via `gh api .../contents` (Studio S2); an owner-grained address is a 400. The list also carries `checkout`: the active Space's `spaceCheckouts.<slug>.path` checked against the repo on every request (`space`, `key`, `path`, `root`, `ready`, `reason`; `agent/core/checkout.py`), which decides whether a row offers `MoveDesign`'s roads ([Studio](studio.md), "The web UI"). One document carries `file_path`, its absolute path on this machine where it was read from the Space's ready checkout, else `""` |
 | `GET /api/docs`, `GET /api/docs/{path}`, `GET /api/docs/asset/{path}` | 1, GitHub only | the repo's `README.md` and `docs/` tree, one document (with `issues`, the repository's issues on github.com, or `""` when it has them turned off; and `file_path`, its absolute path on this machine where the Space's checkout is ready here and holds it, else `""`), one image's bytes -- via `gh api .../contents`, the same gate and cache as `/api/design` (D-S12); an image past the 1 MB the contents route inlines is read from `gh api .../git/blobs/<sha>`, up to 10 MB, and past that is a 413 with a sentence; a document path that is not `README.md` or a `.md` under `docs/`, an image path that is not an image, or any path with a `..` in it, is a 404 before `gh` is asked |
 | `GET /api/dashboard` | 1 | ADO via `az`, plus local repo health |
@@ -293,13 +293,20 @@ and `hub.json`), or the first `az` call that failed, as one sentence naming the 
   control is drawn on every tab of a strip: on a tab with no sections (Stats) it is disabled, with
   the tooltip `No filters on this tab`, so the strip never changes height between tabs. Design's kind and
   Docs' folder are the same chip rows (`DocFilterRows.tsx`), declared as the `kind` and `folder` sections.
-- **Stats, on a GitHub Space** -- the Issue Report, then **Milestones**, then Deploys. Milestones
-  is one row per GitHub milestone: the title, a progress bar (closed of total), the two counts, the due
-  date when one is set, and Open on GitHub last in the row. **Reached** is derived, the way a card's
-  state is: every issue closed and at least one issue; a reached milestone GitHub still shows open reads
-  **reached, not closed** -- the one thing left to do on the tracker -- and a closed one wears its closed
-  date. In flight first (most complete at the top), then reached, then empty; one tile row above the list
-  (reached, in flight, issues left). Read only: a milestone is made and closed on GitHub.
+- **Stats, on a GitHub Space** -- the Issue Report, then **GitHub milestones**, then Deploys. The
+  milestones card is the **GitHub milestones panel** (`MilestonesPanel.tsx`), the one panel Team Agile's
+  Releases tab draws too ([solitaire-agile](solitaire-agile.md#milestones-the-tab-and-the-award)), so a
+  milestone reads the same in both places. It is a compact list panel: one tile row above the list
+  (reached, in flight, issues left), then one card item per GitHub milestone -- the title and its stage
+  badge (`in flight`, `reached`, `no issues yet`), a bar of closed over total in the release roles
+  (`progressTrack`, `progressFill`) with `5/8` beside it and `5 of 8 closed` as its name, `GitHub milestone`,
+  the due day when one is set (`due 15 November 2026`), and **Open on GitHub**, its one action.
+  **Reached** is derived, the way a card's state is: every issue closed and at least one issue; a reached
+  milestone GitHub still shows open says **reached, not closed** -- the one thing left to do on the tracker
+  -- and a closed one wears its closed day. In flight first (most complete at the top), then reached, then
+  empty, paged like every list panel. Refresh reads past the agent's kept read (`GET
+  /api/milestones?refresh=1`). Read only: a milestone is made and closed on GitHub. The words stay the
+  tracker's: the panel is labelled as GitHub's and never as a release, the toolkit's own word.
 - **Dashboard** -- a card on Home's **Sprint** tab (not a page of its own), drawn only at Tier 1 on an
   active Azure DevOps Space, so the board has to be answering: after Engagement Summary and Work Breakdown,
   and after Sprint Velocity where sprint awareness is on. It is the terminal's morning view --

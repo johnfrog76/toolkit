@@ -54,5 +54,8 @@ describe("the milestones query", () => {
   it("asks about a Space by slug, and the one you are in with none", () => {
     expect(milestonesQuery("toolkit")).toBe(`${MILESTONES_QUERY}?space=toolkit`);
     expect(milestonesQuery("")).toBe(MILESTONES_QUERY);
+    // The panel's Refresh: past the agent's kept read, which the Stats card shares.
+    expect(milestonesQuery("toolkit", true)).toBe(`${MILESTONES_QUERY}?space=toolkit&refresh=1`);
+    expect(milestonesQuery("", true)).toBe(`${MILESTONES_QUERY}?refresh=1`);
   });
 });

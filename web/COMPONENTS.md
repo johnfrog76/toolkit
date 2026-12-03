@@ -297,14 +297,19 @@ tokens, not a Fluent `Card`.
 | `badges`                | `BadgeSpec[]`                     | Status badges beside the title: `{ label, color?, appearance?, shape?, glyph?, title? }`. |
 | `meta`                  | `MetaItem[]`                      | The meta band: `{ badge: BadgeSpec }` or `{ text, title?, shrink?, tone?, mono? }`.       |
 | `thumb`                 | `ThumbSpec`                       | A small picture at the start of the meta band: `{ url, label }`.                          |
-| `progress`              | `{ done: number; total: number }` | A bar and `done/total` in the meta band; nothing when `total` is 0.                       |
+| `progress`              | `ProgressSpec`                    | A bar and `done/total` in the meta band; nothing when `total` is 0. See below.            |
 | `primary`               | `PrimaryAction`                   | Required. The one exposed action, Open, built from `ROW.open.action()`.                   |
 | `menu`                  | `MenuAction[]`                    | Every other action, in the `...` menu; an external link is drawn last.                    |
 | `name`                  | `string`                          | The menu's accessible name is `Actions for <name>`; the title when left out.              |
 | `busy`                  | `boolean`                         | A write on this item is running: the menu trigger spins.                                  |
 
+`ProgressSpec` is `{ done, total, label?, tone? }`. `label` says what the bar counts in words
+(`5 of 8 closed`): the bar's native title, and its accessible name after the item's title; left out, a
+checklist's words. `tone: "release"` draws progress toward a release in the theme roles `progressTrack`
+and `progressFill` (`src/shell/themeRoles.ts`); left out, a checklist's brand, then success once done.
+
 `CompactItemData` (`density="compact"`) is `CardItemData` without `description`: the title band and the
-meta band. My Work and GitHub Issues use it. `LineItemData` (`density="line"`) is one band (`meta`
+meta band. My Work, GitHub Issues and the GitHub milestones panel use it. `LineItemData` (`density="line"`) is one band (`meta`
 texts, `badges`, then the title in bold and the description on one clamped line), and its `primary` is
 optional: a line that opens nothing, such as a log entry, has no action.
 

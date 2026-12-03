@@ -492,22 +492,39 @@ export interface MilestonesResponse {
 
 export const MILESTONES_QUERY = underBase(RITUALS.milestonesRoute);
 
-/** The query for one Space's milestones; "" asks for the Space you are in. */
-export function milestonesQuery(space: string): string {
-  return space ? `${MILESTONES_QUERY}?space=${encodeURIComponent(space)}` : MILESTONES_QUERY;
+/** The query for one Space's milestones; "" asks for the Space you are in.
+ *  `refresh` asks the agent to read the tracker again past its kept read. */
+export function milestonesQuery(space: string, refresh = false): string {
+  const params = [
+    ...(space ? [`space=${encodeURIComponent(space)}`] : []),
+    ...(refresh ? ["refresh=1"] : []),
+  ];
+  return params.length ? `${MILESTONES_QUERY}?${params.join("&")}` : MILESTONES_QUERY;
 }
 
-export const milestonesEndpoints = api.injectEndpoints({
+const milestonesApi = api.enhanceEndpoints({ addTagTypes: ["RitualMilestones"] });
+
+export const milestonesEndpoints = milestonesApi.injectEndpoints({
   endpoints: (builder) => ({
     // GET /api/ritual/milestones?space=<slug> -- every milestone, the tracker's counts
     getRitualMilestones: builder.query<MilestonesResponse, string>({
-      query: milestonesQuery,
+      query: (space) => milestonesQuery(space),
+      providesTags: ["RitualMilestones"],
       keepUnusedDataFor: CACHE_TTL,
+    }),
+
+    // GET /api/ritual/milestones?space=<slug>&refresh=1 -- the panel's Refresh. The
+    // agent keeps one milestones read a minute, shared with the Stats card, so a
+    // plain refetch would be that read again; a mutation, as Triage's refresh is.
+    refreshRitualMilestones: builder.mutation<MilestonesResponse, string>({
+      query: (space) => ({ url: milestonesQuery(space, true), method: "GET" }),
+      invalidatesTags: ["RitualMilestones"],
     }),
   }),
 });
 
-export const { useGetRitualMilestonesQuery } = milestonesEndpoints;
+export const { useGetRitualMilestonesQuery, useRefreshRitualMilestonesMutation } =
+  milestonesEndpoints;
 
 // -- The org chart (the Org tab) ------------------------------------------
 //

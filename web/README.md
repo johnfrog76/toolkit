@@ -1175,16 +1175,24 @@ wordmark's default blob, and by no theme.
   comes from ("An issue gets a card from the Issues tab: Make a card."; Azure DevOps: "A work item gets a
   card from the Focus tab: Make a card."). A GitHub Space's intro lines are functions of the tracker's
   name (`ghExplain.ts`), so the Design and Docs lines' "GitHub" is read from the Space, not typed.
-- **Stats has a Milestones card on a GitHub Space**: `MilestonesCard.tsx`, beside
+- **Stats has a GitHub milestones card on a GitHub Space**: `MilestonesCard.tsx`, beside
   the Issue Report and before Deploys in `homeTabPlan`'s GitHub branch at Tier 1, so an ADO or local
-  Space never mounts it and nothing fetches `GET /api/milestones` there. One `StatTiles` row -- reached,
-  in flight, issues left, the shared `StatTile` -- then one row per milestone: title, a Fluent
-  `ProgressBar` (closed of total), the two counts, the due date, the state words, and Open on GitHub
-  last. The rules are pure, in `milestones.ts`: `orderMilestones` (in flight most complete first, then
-  reached -- still open on GitHub first, then newest closed -- then empty) and `milestoneStateWords`
-  ("reached, not closed", `closed <date>`). No milestones is the shared empty state, saying they are
-  made on GitHub. It reads the `Issues` tag, so a close or an edit through the bridge refetches it.
-  `MilestonesCard.test.tsx` pins the order, the tiles and the sentence against this repo's own seven.
+  Space never mounts it and nothing fetches `GET /api/milestones` there. It draws the **GitHub
+  milestones panel**, `MilestonesPanel.tsx` -- ONE panel, which Team Agile's Releases tab draws too
+  (#321), so a milestone reads the same in both places; the module imports the core's panel and the core
+  imports nothing of the module. A compact `ListPanel`: a lead tile row -- reached, in flight, issues left
+  -- then one card item per milestone from the one mapping, `milestoneItem`: the title, a stage badge
+  (`in flight`, `reached`, `no issues yet`, and `awarded` with a trophy in `trophyReached` where Team
+  Agile answers the panel's `stageOf`), a bar of closed over total in the release roles
+  (`progress.tone: "release"`, `progressTrack` and `progressFill`), `GitHub milestone`, the due day, the
+  state words, and Open on GitHub, its one action. Titled `GitHub milestones`, never a release. The rules
+  are pure, in `milestones.ts`: `orderMilestones` (in flight most complete first, then reached -- still
+  open on GitHub first, then newest closed -- then empty), `milestoneStateWords` ("reached, not closed",
+  `closed <day>`), `dayWords` and `countWords`. No milestones is the shared empty state, saying they are
+  made on GitHub. It reads the `Issues` tag, so a close or an edit through the bridge refetches it, and its
+  Refresh is a mutation asking `?refresh=1`, past the agent's one kept read. `MilestonesCard.test.tsx` pins
+  the order, the tiles and the sentence against this repo's own seven; `MilestonesPanel.shared.test.tsx`
+  holds the card and the tab to one panel over `Tests/fixtures/rituals/milestones.json`.
 - **A GitHub Space has a Design tab** (Studio S2, D-S11): `design` in `HOME_TABS`, filled
   only by `homeTabPlan`'s GitHub branch at Tier 1, so an ADO or local Space never shows it -- no flag,
   it is the core's tab. `DesignList.tsx` lists `GET /api/design` in the agent's order, the repo's

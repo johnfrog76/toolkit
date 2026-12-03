@@ -879,7 +879,16 @@ export interface StressReposResponse {
 // the Issue Report and the open reading room are never a page reload behind
 // the ledger ("if I close issue it should update the store").
 const adoApi = api.enhanceEndpoints({
-  addTagTypes: ["Status", "PrComments", "Config", "Billing", "Issues", "Issue", "Connect"],
+  addTagTypes: [
+    "Status",
+    "PrComments",
+    "Config",
+    "Billing",
+    "Issues",
+    "Issue",
+    "Connect",
+    "Milestones",
+  ],
 });
 
 export const adoEndpoints = adoApi.injectEndpoints({
@@ -915,7 +924,15 @@ export const adoEndpoints = adoApi.injectEndpoints({
     getMilestones: builder.query<MilestonesResponse, void>({
       query: () => "milestones",
       keepUnusedDataFor: CACHE_TTL,
-      providesTags: ["Issues"],
+      providesTags: ["Issues", "Milestones"],
+    }),
+    // GET /api/milestones?refresh=1 -- the card's Refresh. The agent keeps one
+    // milestones read a minute for this card and the Releases tab alike, so a plain
+    // refetch would be that read again. A mutation, as Triage's refresh is; it
+    // invalidates getMilestones, whose refetch is then served the read it just made.
+    refreshMilestones: builder.mutation<MilestonesResponse, void>({
+      query: () => ({ url: "milestones?refresh=1", method: "GET" }),
+      invalidatesTags: ["Milestones"],
     }),
     // GET /api/deploys -- the last-deploy face
     // GET /api/design -- the Design tab (Studio S2): the repo's design/ then spec/
@@ -1382,6 +1399,7 @@ export const {
   useGetWorkItemsQuery,
   useGetIssueReportQuery,
   useGetMilestonesQuery,
+  useRefreshMilestonesMutation,
   useGetDeploysQuery,
   useGetDesignQuery,
   useGetDesignDocQuery,
