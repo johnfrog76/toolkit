@@ -1,0 +1,122 @@
+# THIRD-PARTY-NOTICES.md is checked against web/package-lock.json and
+# agent/requirements.txt, and Dependabot edits only those two. So a Dependabot
+# update of a listed package used to arrive with a red Verify until someone
+# regenerated the page on its branch. This workflow does that, on Dependabot's own
+# pull requests only, in two jobs that never share a token:
+#
+#   regenerate  read-only. Checks out the pull request's head, regenerates the
+#               page -- the web list with --write (stdlib, nothing installed), the
+#               agent list with --write-agent from a clean install of
+#               agent/requirements.txt -- runs --check on it, and hands the page on
+#               as a job output. Installing a package can run that package's own
+#               code, so this job holds no write permission at all.
+#   commit      contents: write and actions: write. Never checks out or runs the
+#               pull request's code: it checks out the base branch for the guard,
+#               reads the page as it stands on the pull request's branch through
+#               the API, refuses unless the regenerated page differs only inside
+#               its generated blocks (third_party_notices.py --guard), commits that
+#               one file to the branch through the API, and starts Verify on the
+#               new head -- a commit made with this token starts no workflow of its
+#               own, and a dispatch is the one event it may start.
+#
+# A commit from someone else stops Dependabot rebasing the pull request by itself;
+# "@dependabot recreate" rebuilds it without this commit, and this workflow runs
+# again on the rebuilt branch. docs/CONTRIBUTING.md, "Dependencies and the audit",
+# is the reader's version.
+name: dependabot-notices
+
+on:
+  pull_request:
+    paths:
+      - web/package-lock.json
+      - agent/requirements.txt
+
+permissions: {}
+
+concurrency:
+  group: dependabot-notices-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  regenerate:
+    name: Regenerate the notices page (read-only)
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.page.outputs.changed }}
+      page: ${{ steps.page.outputs.page }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+      - name: The web list, from the lockfile
+        run: |
+          if ! git diff --quiet "${{ github.event.pull_request.base.sha }}" HEAD -- web/package-lock.json; then
+            python Scripts/third_party_notices.py --write
+          fi
+      - name: The agent list, from a clean install of the requirements
+        run: |
+          if ! git diff --quiet "${{ github.event.pull_request.base.sha }}" HEAD -- agent/requirements.txt; then
+            python -m venv "$RUNNER_TEMP/notices-venv"
+            "$RUNNER_TEMP/notices-venv/bin/pip" install --quiet -r agent/requirements.txt
+            "$RUNNER_TEMP/notices-venv/bin/python" Scripts/third_party_notices.py --write-agent
+          fi
+      - name: The page, checked and handed on
+        id: page
+        run: |
+          python Scripts/third_party_notices.py --check
+          if git diff --quiet -- THIRD-PARTY-NOTICES.md; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "page=$(base64 -w0 THIRD-PARTY-NOTICES.md)" >> "$GITHUB_OUTPUT"
+          fi
+
+  commit:
+    name: Commit the regenerated page (never runs the pull request's code)
+    needs: regenerate
+    if: needs.regenerate.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          persist-credentials: false
+      - name: The guard, from the base branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PAGE: ${{ needs.regenerate.outputs.page }}
+        run: |
+          gh api "repos/$REPO/contents/THIRD-PARTY-NOTICES.md?ref=$HEAD_REF" > "$RUNNER_TEMP/current.json"
+          python -c "import base64,json,sys; open(sys.argv[2],'wb').write(base64.b64decode(json.load(open(sys.argv[1]))['content']))" "$RUNNER_TEMP/current.json" "$RUNNER_TEMP/old.md"
+          printf '%s' "$PAGE" | base64 -d > "$RUNNER_TEMP/new.md"
+          python Scripts/third_party_notices.py --guard "$RUNNER_TEMP/old.md" "$RUNNER_TEMP/new.md"
+      - name: Commit the page to the pull request's branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PAGE: ${{ needs.regenerate.outputs.page }}
+        run: |
+          blob=$(python -c "import json,sys; print(json.load(open(sys.argv[1]))['sha'])" "$RUNNER_TEMP/current.json")
+          gh api --method PUT "repos/$REPO/contents/THIRD-PARTY-NOTICES.md" \
+            -f message="THIRD-PARTY-NOTICES.md regenerated for this dependency update" \
+            -f content="$PAGE" -f branch="$HEAD_REF" -f sha="$blob" > /dev/null
+      - name: Start Verify on the new head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: gh workflow run verify.yml --repo "$REPO" --ref "$HEAD_REF"
