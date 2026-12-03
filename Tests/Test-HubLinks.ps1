@@ -757,6 +757,88 @@ $Snippet
     }
     [System.IO.File]::WriteAllText($localPath, "{ $localBase }", $utf8)
 
+    # -- NewMeeting and NewWorkReview (the table's newMeeting and newWorkReview
+    # rows, the terminal's alone: the agent answers with the same verbs) --------
+    [System.IO.File]::WriteAllText($localPath,
+        "{ $localBase, `"features`": { `"solitaireAgile`": true, `"communication`": true, `"growth`": true } }", $utf8)
+    $managerAt = & $toEntryPath 'hub/manager'
+    $managerSaved = Join-Path $root 'manager-saved'
+    if (Test-Path -LiteralPath $managerAt) { Move-Item -LiteralPath $managerAt -Destination $managerSaved }
+    foreach ($row in $table.verbs.newMeeting) {
+        & $clearEntry $managerAt
+        New-Item -ItemType Directory -Path (Join-Path $managerAt 'current'), (Join-Path $managerAt 'archive') -Force | Out-Null
+        $link = & $toEntryPath ([string]$row.link[0])
+        & $clearEntry $link
+        $target = ([string]$row.link[1]).Replace('{base}/out', $outDir)
+        $end = $target
+        if (-not [System.IO.Path]::IsPathRooted($target)) { $end = Join-Path (Split-Path $link -Parent) $target }
+        if (Test-Path -LiteralPath $end) { Remove-Item -LiteralPath $end -Recurse -Force }
+        New-Item -ItemType Directory -Path $end -Force | Out-Null
+        $why = New-Link -Link $link -Target $target
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $ran = & $invoke 'tkNewMeeting -Date 2026-07-20'
+        if ($row.made) {
+            Assert-Equal "$($row.case): exit 0" '0' $ran.Exit $ran.All
+            Assert-True '  the session is made, in the folder inside the hub' (Test-Path -LiteralPath (Join-Path $end '2026-07-20.md')) $ran.All
+        }
+        else {
+            Assert-Equal "$($row.case): exit 2" '2' $ran.Exit $ran.All
+            Assert-True '  names the link as leading out of the hub' (Test-Printed $ran.All "$link is a link that leads out of the hub; not followed.") $ran.All
+            Assert-Equal '  and nothing is made out of the hub' '0' ([string]@(Get-ChildItem -LiteralPath $end -Force).Count) $ran.All
+        }
+        & $clearEntry $link
+    }
+    # Its carry-forward reads earlier sessions by the same rule: one in
+    # archive/ that is a link out of the hub is not the session it carries from.
+    & $clearEntry $managerAt
+    New-Item -ItemType Directory -Path (Join-Path $managerAt 'current'), (Join-Path $managerAt 'archive') -Force | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $managerAt 'archive/2026-07-01.md'), $sessionText, $utf8)
+    [System.IO.File]::WriteAllText((Join-Path $outDir 'prior-session.md'), $sessionText, $utf8)
+    $why = New-Link -Link (Join-Path $managerAt 'archive/2026-07-10.md') -Target (Join-Path $outDir 'prior-session.md')
+    if ($why) { Write-Skip 'NewMeeting carries from an earlier session in the hub only' "a link could not be made: $why" }
+    else {
+        $ran = & $invoke 'tkNewMeeting -Date 2026-07-21'
+        $made = Join-Path $managerAt 'current/2026-07-21.md'
+        $text = ''
+        if (Test-Path -LiteralPath $made) { $text = [System.IO.File]::ReadAllText($made) }
+        Assert-True 'NewMeeting carries from the latest earlier session in the hub, not one linked out of it' ($ran.Exit -eq '0' -and $text.Contains('Carried from 2026-07-01') -and -not $text.Contains('2026-07-10')) $ran.All
+    }
+    & $clearEntry $managerAt
+    if (Test-Path -LiteralPath $managerSaved) { Move-Item -LiteralPath $managerSaved -Destination $managerAt }
+
+    # NewWorkReview reads a Space's archived card into the review only where
+    # the hub's rule takes it; one linked out of the hub is named and left out.
+    $cardArchive = Join-Path $spaceDir 'archive'
+    & $clearEntry $cardArchive
+    New-Item -ItemType Directory -Path $cardArchive -Force | Out-Null
+    $reviewCard = "# Task 913: A card for the review`n`n**Created:** 2026-07-02`n**Closed:** 2026-07-03`n"
+    foreach ($row in $table.verbs.newWorkReview) {
+        $cardLink = Join-Path $cardArchive 'Task913-review-card.prompt.md'
+        & $clearEntry $cardLink
+        $target = ([string]$row.target).Replace('{base}/out', $outDir)
+        $end = $target
+        if (-not [System.IO.Path]::IsPathRooted($target)) { $end = Join-Path $cardArchive $target }
+        New-Item -ItemType Directory -Path (Split-Path $end -Parent) -Force | Out-Null
+        [System.IO.File]::WriteAllText($end, $reviewCard, $utf8)
+        $why = New-Link -Link $cardLink -Target $target
+        if ($why) { Write-Skip "NewWorkReview: $($row.case)" "a link could not be made: $why"; continue }
+        $reviewsAt = & $toEntryPath 'hub/reviews/{slug}/2026/2026-07-01_2026-07-31'
+        if (Test-Path -LiteralPath $reviewsAt) { Remove-Item -LiteralPath $reviewsAt -Recurse -Force }
+        $ran = & $invoke "tkNewWorkReview -StartDate 2026-07-01 -EndDate 2026-07-31 -Slugs $slug"
+        # The answer is JSON (the agent reads it through the bridge): its review,
+        # and outside_hub naming what was left out.
+        $j = $null
+        $start = $ran.All.IndexOf('{')
+        $end = $ran.All.LastIndexOf('}')
+        if ($start -ge 0 -and $end -gt $start) { try { $j = $ran.All.Substring($start, $end - $start + 1) | ConvertFrom-Json } catch { $j = $null } }
+        $inReview = ($null -ne $j -and "$($j.review)".Contains('A card for the review'))
+        Assert-Equal "NewWorkReview: $($row.case): in the review exactly when the rule takes it" ([string][bool]$row.included) ([string]$inReview) $ran.All
+        $named = ($null -ne $j -and @($j.outside_hub) -contains (Format-P20OutOfHubLine -Path $cardLink))
+        Assert-Equal '  outside_hub names it exactly when it is left out' ([string](-not $row.included)) ([string]$named) $ran.All
+        & $clearEntry $cardLink
+    }
+    [System.IO.File]::WriteAllText($localPath, "{ $localBase }", $utf8)
+
     # A sibling folder whose name holds a backslash is beside the hub, not in
     # it: Move handed a card's path there, through -AllowPath, touches nothing.
     if ($env:OS -eq 'Windows_NT') {
