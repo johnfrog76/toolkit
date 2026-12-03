@@ -17,6 +17,9 @@
 if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
 }
+# The hub's link rule (Scripts/Resolve-HubLink.ps1): a card, or a card folder, that
+# is a link leading out of the hub is named and not counted, as the board does.
+if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
 
 function Read-P20SpaceLifecycleJson {
     param([string]$Path)
@@ -92,7 +95,7 @@ function Get-P20SpaceLifecycleState {
 
 function Get-P20SpaceFolderCount {
     <# @{ Folder; Exists; Current; Archive; Backlog; Total; Breakdown } for one Space's cards folder. #>
-    param([string]$HubRoot, $Space)
+    param([string]$HubRoot, $Space, [switch]$Quiet)
     $folderName = [string]$Space.promptsFolder
     if (-not $folderName) { $folderName = [string]$Space.slug }
     $folder = Join-Path $HubRoot $folderName
@@ -103,10 +106,10 @@ function Get-P20SpaceFolderCount {
     if ($exists) {
         $cur = Join-Path $folder ([string](Get-P20Consts).folders.current)
         $arc = Join-Path $folder ([string](Get-P20Consts).folders.archive)
-        if (Test-Path -LiteralPath $cur) { $current = @(Get-ChildItem -LiteralPath $cur -File -Filter '*.md' -ErrorAction SilentlyContinue).Count }
-        if (Test-Path -LiteralPath $arc) { $archive = @(Get-ChildItem -LiteralPath $arc -File -Filter '*.md' -ErrorAction SilentlyContinue).Count }
+        if (Test-Path -LiteralPath $cur) { $current = @((Get-P20HubFiles -Folder $cur -Root $HubRoot -Filter '*.md' -Quiet:$Quiet).Files).Count }
+        if (Test-Path -LiteralPath $arc) { $archive = @((Get-P20HubFiles -Folder $arc -Root $HubRoot -Filter '*.md' -Quiet:$Quiet).Files).Count }
         $blg = Join-Path $folder 'backlog'
-        if (Test-Path -LiteralPath $blg) { $backlog = @(Get-ChildItem -LiteralPath $blg -File -Filter '*.md' -ErrorAction SilentlyContinue).Count }
+        if (Test-Path -LiteralPath $blg) { $backlog = @((Get-P20HubFiles -Folder $blg -Root $HubRoot -Filter '*.md' -Quiet:$Quiet).Files).Count }
     }
     # backlog/ is said only when it holds a card, so a Space without one reads as it always did.
     $breakdown = "$current current, $archive archive"
