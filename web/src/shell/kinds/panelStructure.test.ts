@@ -381,8 +381,10 @@ describe("the panel rules, over every source file", () => {
     const item = fs.readFileSync(path.join(SRC, "shell/CardItem.tsx"), "utf8");
     expect(item.match(/paddingTop: tokens\.spacingVerticalM,/g)).toHaveLength(2);
     expect(item.match(/paddingBottom: tokens\.spacingVerticalM,/g)).toHaveLength(2);
-    expect(item.match(/paddingTop:/g)).toHaveLength(3);
-    expect(item.match(/paddingBottom:/g)).toHaveLength(3);
+    // Four: the full and compact rows, the line row's zero, and the open line row's XS pair.
+    expect(item.match(/paddingTop:/g)).toHaveLength(4);
+    expect(item.match(/paddingBottom:/g)).toHaveLength(4);
+    expect(item).toContain("paddingTop: tokens.spacingVerticalXS,");
     expect(item).not.toMatch(/padding: /);
     // The title's line is its band, and the meta band is a small badge's
     // height, which is a caption's line: each band's content fills it.
@@ -578,7 +580,11 @@ describe("the panel rules, over every source file", () => {
     // Paged: the frame's scroll area is not asked for, nothing scrolls up and
     // down, and the page size is the shell's sum over the panel's chrome.
     expect(text).not.toMatch(/\bscrollable\b/);
-    expect(text).not.toMatch(/overflowY|overflow:\s/);
+    // The one overflow is the line list's safety valve: a row opened in place
+    // may outgrow the room, and the list scrolls so the panel's height and
+    // pages do not change. It is in that rule alone.
+    expect(text.match(/overflowY|overflow:\s/g)).toHaveLength(1);
+    expect(text).toMatch(/listLineEnd: \{[^}]*overflowY: "auto"/);
     expect(text).toMatch(/data-panel-body=\{PANEL_BODY\.list\}/);
     expect(text).toMatch(/listPageSize\(chrome\)/);
     // The scroll form is PanelFrame's own `scrollable`, and nothing else's.

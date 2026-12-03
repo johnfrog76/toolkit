@@ -19,7 +19,12 @@ import { cardListGapPx, cardListPaddingTopPx } from "../layoutTokens";
 import { CARD_ITEM_HEIGHTS_PX } from "../cardItemTokens";
 import * as listRoom from "./listRoom";
 import { PANEL_HEIGHT_PX, PANEL_MAX_HEIGHT_PX, PANEL_MIN_HEIGHT_PX } from "../panelHeight";
-import { expectListPanelShape, expectSentenceInInfoTip, panelOf } from "./panelShapeAssert";
+import {
+  expectListPanelShape,
+  expectSentenceInInfoTip,
+  panelOf,
+  rulesOf,
+} from "./panelShapeAssert";
 
 interface Note {
   name: string;
@@ -689,5 +694,113 @@ describe("where the pickers and the search sit", () => {
     const plain = { density: "line", lead: true } as const;
     expect(listPageSize({ ...plain, controlsRow: true })).toBeLessThanOrEqual(listPageSize(plain));
     expect(listChromePx({ ...plain, controlsRow: true })).toBeGreaterThan(listChromePx(plain));
+  });
+});
+
+describe("a line list: the last row's divider, and a cut-off row opened in place", () => {
+  // jsdom lays nothing out: a row's text is "cut off" where the test says so,
+  // by the width the element reports for the text that holds "long".
+  const widths = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth");
+  beforeEach(() => {
+    const cut = (el: HTMLElement) =>
+      el.matches("[data-row-text]") && /long/.test(el.textContent ?? "");
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+      configurable: true,
+      get() {
+        return cut(this as HTMLElement) &&
+          (this as HTMLElement).getAttribute("aria-expanded") !== "true"
+          ? 400
+          : 100;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get: () => 100,
+    });
+  });
+  afterEach(() => {
+    if (widths) Object.defineProperty(HTMLElement.prototype, "scrollWidth", widths);
+    else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth;
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+  });
+
+  const lineItems = [
+    { id: "a", name: "long a", group: "a" },
+    { id: "b", name: "short b", group: "a" },
+    { id: "c", name: "long c", group: "a" },
+  ];
+  const drawLines = () =>
+    render(
+      <ListPanel
+        title="Notes"
+        density="line"
+        items={lineItems}
+        item={(n) => ({ id: n.id, title: n.name })}
+        empty={none}
+      />,
+    );
+  const rowText = (name: string) =>
+    screen.getByText(name).closest("[data-row-text]") as HTMLElement;
+
+  it("the last row of the page draws no divider under it, by the list's own rule", () => {
+    drawLines();
+    const list = panel().querySelector("[data-card-list]")!;
+    expect(rulesOf(list)).toMatch(/:last-child[^{]*\{[^}]*border-bottom-style:\s*none/);
+  });
+
+  it("only a row whose text is cut off is a button; a row that fits is not", () => {
+    drawLines();
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["long a", "long c"]);
+    expect(rowText("short b").getAttribute("role")).toBeNull();
+    expect(rowText("short b").getAttribute("aria-expanded")).toBeNull();
+  });
+
+  it("a click, Enter or Space opens it, a click or Escape closes it, and aria-expanded follows", () => {
+    drawLines();
+    const a = () => rowText("long a");
+    expect(a().getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(a());
+    expect(a().getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(a());
+    expect(a().getAttribute("aria-expanded")).toBe("false");
+    fireEvent.keyDown(a(), { key: "Enter" });
+    expect(a().getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(a(), { key: "Escape" });
+    expect(a().getAttribute("aria-expanded")).toBe("false");
+    fireEvent.keyDown(a(), { key: " " });
+    expect(a().getAttribute("aria-expanded")).toBe("true");
+    // Open, it stays a button even though nothing is cut off now.
+    expect(screen.getByRole("button", { name: "long a", expanded: true })).toBeTruthy();
+  });
+
+  it("one row is open at a time", () => {
+    drawLines();
+    fireEvent.click(rowText("long a"));
+    fireEvent.click(rowText("long c"));
+    expect(rowText("long a").getAttribute("aria-expanded")).toBe("false");
+    expect(rowText("long c").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("an open row changes neither the page nor the panel's height rule", () => {
+    const many = Array.from({ length: listPageSize({ density: "line" }) + 1 }, (_, i) => ({
+      id: `r${i}`,
+      name: `long ${i}`,
+      group: "a" as const,
+    }));
+    render(
+      <ListPanel
+        title="Notes"
+        density="line"
+        items={many}
+        item={(n) => ({ id: n.id, title: n.name })}
+        empty={none}
+      />,
+    );
+    const rows = () => panel().querySelectorAll("[data-card-item]").length;
+    const before = [rows(), screen.getByText(/Page 1 of 2/).textContent, rulesOf(panel())];
+    fireEvent.click(rowText("long 0"));
+    expect([rows(), screen.getByText(/Page 1 of 2/).textContent, rulesOf(panel())]).toEqual(before);
+    // The list is what scrolls.
+    expect(rulesOf(panel().querySelector("[data-card-list]")!)).toMatch(/overflow-y:\s*auto/);
   });
 });

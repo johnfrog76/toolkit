@@ -18,6 +18,7 @@ import type { EmptyMessage } from "../../shared/EmptyState";
 import { FilterBadge } from "../../shared/FilterBadge";
 import { HairlineDivider } from "../../shared/HairlineDivider";
 import { InfoTip } from "../../shared/InfoTip";
+import { thinScrollbar } from "../../shared/thinScrollbar";
 import { PanelFrame } from "../../shared/PanelFrame";
 import { RefreshButton } from "../../shared/RefreshButton";
 import { StatChip, StatChips } from "../../shared/StatChip";
@@ -99,6 +100,17 @@ const useStyles = makeStyles({
     paddingLeft: 0,
   },
   listItem: { display: "block", minWidth: 0 },
+  // A line list: the last row draws no divider under it, whatever the panel.
+  // And the list scrolls when a row is opened in place: it may shrink to the
+  // room it has (the page is measured from the list's top and never from its
+  // height), so an open row never changes the panel's height or its pages.
+  listLineEnd: {
+    flexShrink: 1,
+    minHeight: 0,
+    overflowY: "auto",
+    ...thinScrollbar,
+    "& > li:last-child > [data-density='line']": { borderBottomStyle: "none" },
+  },
   listFull: { rowGap: cardListGap.full, paddingTop: cardListPaddingTop.full },
   listCompact: {
     rowGap: cardListGap.compact,
@@ -386,6 +398,8 @@ export function ListPanel<T>(props: ListPanelProps<T>) {
     seen === signature ? Math.floor(chosenFirst / pageSize) : 0,
     totalPages - 1,
   );
+  // The line row opened in place, one at a time: the list's state, by key.
+  const [openKey, setOpenKey] = useState<string | null>(null);
   const pageItems = items.slice(page * pageSize, (page + 1) * pageSize);
   const hasFoot = Boolean(footLeft) || create != null || (totalPages > 1 && !loading);
 
@@ -415,10 +429,15 @@ export function ListPanel<T>(props: ListPanelProps<T>) {
   });
 
   // One entry, drawn at the panel's density from the data its `item` returns.
-  const drawItem = (entry: T): { id?: string; element: ReactElement } => {
+  const drawItem = (entry: T, index: number): { id?: string; element: ReactElement } => {
     if (props.density === "line") {
       const data = props.item(entry);
-      return { id: data.id, element: <LineItem data={data} /> };
+      const key = data.id ?? `${page}-${index}`;
+      const disclosure = {
+        open: openKey === key,
+        onOpenChange: (next: boolean) => setOpenKey(next ? key : null),
+      };
+      return { id: data.id, element: <LineItem data={data} disclosure={disclosure} /> };
     }
     if (props.density === "compact") {
       const data = props.item(entry);
@@ -636,12 +655,13 @@ export function ListPanel<T>(props: ListPanelProps<T>) {
                         : density === "compact"
                           ? styles.listCompact
                           : styles.listFull,
+                      density === "line" && styles.listLineEnd,
                       underFilters && styles.listUnderFilters,
                     )}
                     data-card-list=""
                   >
                     {pageItems.map((entry, i) => {
-                      const drawn = drawItem(entry);
+                      const drawn = drawItem(entry, i);
                       return (
                         <li key={drawn.id ?? `${page}-${i}`} className={styles.listItem}>
                           {drawn.element}
