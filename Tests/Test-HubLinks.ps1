@@ -825,11 +825,16 @@ $Snippet
         $reviewsAt = & $toEntryPath 'hub/reviews/{slug}/2026/2026-07-01_2026-07-31'
         if (Test-Path -LiteralPath $reviewsAt) { Remove-Item -LiteralPath $reviewsAt -Recurse -Force }
         $ran = & $invoke "tkNewWorkReview -StartDate 2026-07-01 -EndDate 2026-07-31 -Slugs $slug"
-        $inReview = $ran.All.Contains('A card for the review')
+        # The answer is JSON (the agent reads it through the bridge): its review,
+        # and outside_hub naming what was left out.
+        $j = $null
+        $start = $ran.All.IndexOf('{')
+        $end = $ran.All.LastIndexOf('}')
+        if ($start -ge 0 -and $end -gt $start) { try { $j = $ran.All.Substring($start, $end - $start + 1) | ConvertFrom-Json } catch { $j = $null } }
+        $inReview = ($null -ne $j -and "$($j.review)".Contains('A card for the review'))
         Assert-Equal "NewWorkReview: $($row.case): in the review exactly when the rule takes it" ([string][bool]$row.included) ([string]$inReview) $ran.All
-        if (-not $row.included) {
-            Assert-True '  and names it as leading out of the hub' (Test-Printed $ran.All "$cardLink is a link that leads out of the hub; not followed.") $ran.All
-        }
+        $named = ($null -ne $j -and @($j.outside_hub) -contains (Format-P20OutOfHubLine -Path $cardLink))
+        Assert-Equal '  outside_hub names it exactly when it is left out' ([string](-not $row.included)) ([string]$named) $ran.All
         & $clearEntry $cardLink
     }
     [System.IO.File]::WriteAllText($localPath, "{ $localBase }", $utf8)

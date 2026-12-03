@@ -262,15 +262,11 @@ try {
 
     $allPaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     # Each card or folder not read because it is a link leading out of the
-    # hub, named once as a warning -- before the JSON, which the agent reads
-    # from its first brace.
+    # hub, named in the answer itself -- outside_hub, each as
+    # Format-P20OutOfHubLine says it -- so nothing is printed ahead of the
+    # JSON the agent reads, and the Reviews page has the names too.
     $outsideHub = [System.Collections.Generic.HashSet[string]]::new()
-    $saidOutside = [System.Collections.Generic.HashSet[string]]::new()
-    $sayOutside = {
-        foreach ($o in @(Select-P20OutermostPath -Paths @($outsideHub))) {
-            if ($saidOutside.Add($o)) { Write-Warning (Format-P20OutOfHubLine -Path $o) }
-        }
-    }
+    $outsideLines = { @(Select-P20OutermostPath -Paths @($outsideHub) | ForEach-Object { Format-P20OutOfHubLine -Path $_ }) }
     $stampSelected = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 
     foreach ($slug in $selectedSlugs) {
@@ -345,10 +341,9 @@ try {
     }
 
     $paths = @($allPaths | Sort-Object)
-    & $sayOutside
 
     if ($paths.Count -eq 0) {
-        @{ error = "No work artifacts found between $StartDate and $EndDate" } | ConvertTo-Json
+        @{ error = "No work artifacts found between $StartDate and $EndDate"; outside_hub = @(& $outsideLines) } | ConvertTo-Json
         return
     }
 
@@ -494,9 +489,8 @@ try {
         }
     }
 
-    & $sayOutside
     if ($items.Count -eq 0) {
-        @{ error = "No readable files found in date range" } | ConvertTo-Json
+        @{ error = "No readable files found in date range"; outside_hub = @(& $outsideLines) } | ConvertTo-Json
         return
     }
 
@@ -656,6 +650,7 @@ try {
         file_path      = $relPath
         files_scanned  = $paths.Count
         files_included = $items.Count
+        outside_hub    = @(& $outsideLines)
         # How the window was filled, counted over the items that are IN the
         # review: by their own dates, and by git for what has no stamp (unstamped
         # files, the growth folder). 0 by git on a hub that is not a repository.

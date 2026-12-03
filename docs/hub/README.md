@@ -78,8 +78,10 @@ items, work reviews and resume (`NewGrowth`, `WorkReview`, `NewWorkReview`, `Pub
 `UpdateResume`) -- a work review's
 slug-set, year or range folder that is a link is never entered, wherever it leads, as the agent's listing never enters one; a verb that
 meets such a link names it: `<path> is a link that leads out of the hub; not followed.` A design tree in a
-repository or a Space's checkout is outside the hub by design and is read as the disk gives it. Every terminal
-verb that reads the hub now reads it by this rule. A verb that moves,
+repository or a Space's checkout is outside the hub by design and is read as the disk gives it. A few terminal
+readers still follow such a link, and
+[Some terminal readers still follow a link out of the hub](../KNOWN-GAPS.md#some-terminal-readers-still-follow-a-link-out-of-the-hub)
+lists them. A verb that moves,
 stamps or relinks a
 card does not write through one either: `Archive` refuses an `archive/` that leads out of the hub,
 `MoveDesign -Hub`, `MeetingAgenda -Close`, `NewGrowth -Close` and `WorkReview -Archive` refuse a move out of the
