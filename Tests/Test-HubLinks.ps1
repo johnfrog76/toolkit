@@ -1051,6 +1051,196 @@ $global:P20Env = [pscustomobject]@{ Tier = 1; Tracker = 'github' }
     & $resetCurrent
     [System.IO.File]::WriteAllText($localPath, "{ $localBase }", $utf8)
 
+    # -- The last terminal readers (#710): Archive's count of earlier rounds,
+    # NewPrompt's round notice, CloseItem's lookup, ReplyPR on Azure DevOps,
+    # Standup's card rows, the milestone order and Cover -----------------------
+    $resetArchive = {
+        & $clearEntry $archiveDir
+        New-Item -ItemType Directory -Path $archiveDir -Force | Out-Null
+    }
+
+    # Archive: an earlier round of the card that is a link out of the hub is not
+    # one the board shows, so it is not counted -- the card is archived plainly.
+    foreach ($row in $table.verbs.archiveRounds) {
+        & $resetCurrent
+        & $resetArchive
+        $linkPath = Join-Path $archiveDir 'Task960-old-title.prompt.md'
+        $linked = & $makeTarget ([string]$row.target) $archiveDir "# Task 960: old`n"
+        $why = New-Link -Link $linkPath -Target $linked.Target
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        [System.IO.File]::WriteAllText((Join-Path $currentDir 'Task960-new-title.prompt.md'), "# Task 960: new`n", $utf8)
+        $ran = & $invoke 'tkArchive 960'
+        $plain = Test-Path -LiteralPath (Join-Path $archiveDir 'Task960-new-title.prompt.md')
+        $round2 = Test-Path -LiteralPath (Join-Path $archiveDir 'Task960-new-title-r2.prompt.md')
+        $named = Test-Printed $ran.All "$linkPath is a link that leads out of the hub; not followed."
+        Assert-Equal "Archive: $($row.case): exit 0" '0' $ran.Exit $ran.All
+        if ($row.counted) {
+            Assert-True '  the card is archived as round 2, the earlier round counted' ($round2 -and -not $plain) $ran.All
+            Assert-True '  and no link is named' (-not $named) $ran.All
+        }
+        else {
+            Assert-True '  the card is archived plainly, the link not counted' ($plain -and -not $round2) $ran.All
+            Assert-True '  the link is named' $named $ran.All
+            Assert-True '  and the file out of the hub is unchanged' ([System.IO.File]::ReadAllText($linked.At) -ceq "# Task 960: old`n") $ran.All
+        }
+    }
+    & $resetCurrent
+    & $resetArchive
+
+    # NewPrompt: the round notice reads the earlier rounds by the same rule (the
+    # relink pass reads them through the same function).
+    foreach ($row in $table.verbs.newPromptRounds) {
+        & $resetCurrent
+        & $resetArchive
+        & $clearEntry $backlogAt
+        $linkPath = Join-Path $archiveDir 'K7M3-old-title.prompt.md'
+        $linked = & $makeTarget ([string]$row.target) $archiveDir "# Task K7M3: old`n"
+        $why = New-Link -Link $linkPath -Target $linked.Target
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $ran = & $invoke "tkNewPrompt -Title 'New title' -Id K7M3"
+        Assert-Equal "NewPrompt: $($row.case): exit 0" '0' $ran.Exit $ran.All
+        Assert-Equal '  says it is round 2 exactly when the earlier round is counted' ([string][bool]$row.counted) ([string]$ran.All.Contains('Round 2 of this card')) $ran.All
+        & $clearEntry $backlogAt
+    }
+    & $resetCurrent
+    & $resetArchive
+
+    # CloseItem with no id: the one card in current/ that has a work item, found
+    # only when the board shows it (WhatIf, gh stubbed: the transition is not run).
+    foreach ($row in $table.verbs.closeItem) {
+        & $resetCurrent
+        $linkPath = Join-Path $currentDir '960-linked-card.prompt.md'
+        $linked = & $makeTarget ([string]$row.target) $currentDir "# Bug 960: A linked card`n"
+        $why = New-Link -Link $linkPath -Target $linked.Target
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $ran = & $invoke "$ghStub`ntkCloseItem -Comment 'Done.' -WhatIf"
+        $named = Test-Printed $ran.All "$linkPath is a link that leads out of the hub; not followed."
+        if ($row.found) {
+            Assert-True "CloseItem: $($row.case): auto-detects the work item" $ran.All.Contains('Auto-detected work item ID 960') $ran.All
+            Assert-True '  and names no link' (-not $named) $ran.All
+        }
+        else {
+            Assert-Equal "CloseItem: $($row.case): exit 2" '2' $ran.Exit $ran.All
+            Assert-True '  says no card in current/ has a work item' $ran.All.Contains('No card in current/ has a work item to close') $ran.All
+            Assert-True '  and names the link' $named $ran.All
+        }
+    }
+    & $resetCurrent
+
+    # ReplyPR on an Azure DevOps Space (the demo Space's address swapped for the
+    # run; az and Invoke-RestMethod stubbed): the card whose PR URL line names
+    # the pull request is matched only when the board shows it.
+    $adoStub = @'
+function global:az {
+    $global:LASTEXITCODE = 0
+    if ($args[0] -eq 'account' -and $args[1] -eq 'get-access-token') { return 'stub-token' }
+}
+function global:Invoke-RestMethod {
+    param($Uri, $Headers, $Method, $Body)
+    return [pscustomobject]@{ id = 1 }
+}
+$global:P20Env = [pscustomobject]@{ Tier = 1; Tracker = 'ado' }
+'@
+    $hubJsonText = [System.IO.File]::ReadAllText($hubJsonPath)
+    $adoHub = [System.IO.File]::ReadAllText($hubJsonPath) | ConvertFrom-Json
+    foreach ($s in @($adoHub.spaces)) {
+        if ($s.slug -eq 'github-demo') {
+            $s.org = 'https://dev.azure.com/acme-org'
+            $s.status = 'active'
+            $s | Add-Member -NotePropertyName projects -NotePropertyValue @(@{ name = 'P'; repo = 'R'; defaultBranch = 'main' }) -Force
+        }
+    }
+    [System.IO.File]::WriteAllText($hubJsonPath, ($adoHub | ConvertTo-Json -Depth 10), $utf8)
+    foreach ($row in $table.verbs.replyPR) {
+        & $resetCurrent
+        $linkName = '8-linked-card.prompt.md'
+        $cardText = "# Bug 8: A linked card`n`nPR URL: https://dev.azure.com/acme-org/P/_git/R/pullrequest/5`n"
+        $linked = & $makeTarget ([string]$row.target) $currentDir $cardText
+        $why = New-Link -Link (Join-Path $currentDir $linkName) -Target $linked.Target
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $ran = & $invoke "$adoStub`ntkReplyPR 5 1342 -Reply 'Fixed.' -Project P -Repository R"
+        $named = Test-Printed $ran.All "$(Join-Path $currentDir $linkName) is a link that leads out of the hub; not followed."
+        $matchedCard = ($ran.All.Contains('8-linked-card.prompt.md') -and -not $ran.All.Contains('no card in current/ names PR #5'))
+        Assert-Equal "ReplyPR: $($row.case): the card is matched exactly when the rule takes it" ([string][bool]$row.matched) ([string]$matchedCard) $ran.All
+        Assert-Equal '  and the link is named exactly when it is not followed' ([string](-not $row.matched)) ([string]$named) $ran.All
+        if (-not $row.matched) { Assert-True '  the file out of the hub is unchanged' ([System.IO.File]::ReadAllText($linked.At) -ceq $cardText) $ran.All }
+    }
+    [System.IO.File]::WriteAllText($hubJsonPath, $hubJsonText, $utf8)
+    & $resetCurrent
+
+    # Standup -AsJson: a card in current/ is a row only when the board shows it,
+    # and the output stays JSON with nothing after it (Status names the link).
+    foreach ($row in $table.verbs.standupRows) {
+        & $resetCurrent
+        $linkName = '961-linked-card.prompt.md'
+        $linked = & $makeTarget ([string]$row.target) $currentDir "# Bug 961: Standup linked card`n"
+        $why = New-Link -Link (Join-Path $currentDir $linkName) -Target $linked.Target
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $ran = & $invoke 'tkStandup -AsJson'
+        $body = $ran.All -replace '(?m)\r?\n?EXIT=\d*\s*$', ''
+        $parsed = $null
+        try { $parsed = $body | ConvertFrom-Json } catch { $parsed = $null }
+        Assert-True "Standup -AsJson: $($row.case): the output is JSON and nothing else (exit $($ran.Exit))" ($ran.Exit -eq '0' -and $null -ne $parsed) $ran.All
+        Assert-Equal '  the card is a row exactly when the rule takes it' ([string][bool]$row.shown) ([string]$body.Contains('"ref": "961"')) $ran.All
+        Assert-True '  and names no link' (-not $ran.All.Contains('leads out of the hub')) $ran.All
+    }
+    & $resetCurrent
+
+    # The milestone order: the Space's open cards and its milestone files, read
+    # as the board lists them (Plan -Rank reads the same two).
+    $milestoneDir = Join-Path $spaceDir 'milestones'
+    foreach ($row in $table.verbs.milestoneOrder) {
+        & $resetCurrent
+        & $clearEntry $milestoneDir
+        New-Item -ItemType Directory -Path $milestoneDir -Force | Out-Null
+        $linkedCard = & $makeTarget ([string]$row.card) $currentDir "# Bug 962: A linked card`n`n**Milestone:** R1`n"
+        $why = New-Link -Link (Join-Path $currentDir '962-linked-card.prompt.md') -Target $linkedCard.Target
+        $linkedFile = & $makeTarget ([string]$row.milestone) $milestoneDir "# R2`n`n## Order`n"
+        if (-not $why) { $why = New-Link -Link (Join-Path $milestoneDir 'r2.md') -Target $linkedFile.Target }
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $spaceArg = $spaceDir -replace "'", "''"
+        $scriptArg = (Join-Path $pkgDir 'Scripts/Get-MilestoneOrder.ps1') -replace "'", "''"
+        $ran = & $invoke ". '$scriptArg'; 'IDS=' + ((Get-P20SpaceOpenCards -SpaceDir '$spaceArg' | ForEach-Object { `$_.Id }) -join ','); 'TITLES=' + ((Get-P20SpaceMilestoneOrders -SpaceDir '$spaceArg' | ForEach-Object { `$_.Title }) -join ',')"
+        Assert-Equal "Open cards: $($row.case): the card is listed exactly when the rule takes it" ([string][bool]$row.shown) ([string]$ran.All.Contains('IDS=962')) $ran.All
+        Assert-Equal "Milestone files: $($row.case): its title, and its card's, are read exactly when the rule takes them" ([string][bool]$row.shown) ([string]($ran.All.Contains('R1') -and $ran.All.Contains('R2'))) $ran.All
+        Assert-True '  and no link is named' (-not $ran.All.Contains('leads out of the hub')) $ran.All
+    }
+    & $clearEntry $milestoneDir
+    & $resetCurrent
+
+    # Cover: the card's picture folder is read as the board reads it. A picture
+    # already there as a link inside the hub holds its name (the new one is
+    # cover-r2); one that is a link out of the hub is named, and the write that
+    # would land through it is refused, nothing copied.
+    $assetsKey = Join-Path (Join-Path $spaceDir 'assets') 'K7M4'
+    $srcPng = Join-Path $outDir 'src/after.png'
+    New-Item -ItemType Directory -Path (Split-Path $srcPng -Parent) -Force | Out-Null
+    [System.IO.File]::WriteAllBytes($srcPng, [byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + (New-Object byte[] 24))
+    foreach ($row in $table.verbs.cover) {
+        & $resetCurrent
+        & $clearEntry (Join-Path $spaceDir 'assets')
+        [System.IO.File]::WriteAllText((Join-Path $currentDir 'K7M4-cover-card.prompt.md'), "# Task K7M4: A cover card`n", $utf8)
+        $linkPath = Join-Path $assetsKey 'cover.png'
+        $linked = & $makeTarget ([string]$row.target) $assetsKey 'taken'
+        $why = New-Link -Link $linkPath -Target $linked.Target
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; continue }
+        $srcArg = $srcPng -replace "'", "''"
+        $ran = & $invoke "tkCover K7M4 '$srcArg'"
+        $named = Test-Printed $ran.All "$linkPath is a link that leads out of the hub; not followed."
+        $copied = Test-Path -LiteralPath (Join-Path $assetsKey 'cover-r2.png')
+        if ($row.ok) {
+            Assert-True "Cover: $($row.case): the name is taken, so the picture is cover-r2 (exit $($ran.Exit))" ($ran.Exit -eq '0' -and $copied) $ran.All
+            Assert-True '  and no link is named' (-not $named) $ran.All
+        }
+        else {
+            Assert-Equal "Cover: $($row.case): exit 2" '2' $ran.Exit $ran.All
+            Assert-True '  the link is named' $named $ran.All
+            Assert-True '  nothing is copied, and the file out of the hub is unchanged' ((-not $copied) -and ([System.IO.File]::ReadAllText($linked.At) -ceq 'taken')) $ran.All
+        }
+    }
+    & $clearEntry (Join-Path $spaceDir 'assets')
+    & $resetCurrent
+
     # A sibling folder whose name holds a backslash is beside the hub, not in
     # it: Move handed a card's path there, through -AllowPath, touches nothing.
     if ($env:OS -eq 'Windows_NT') {

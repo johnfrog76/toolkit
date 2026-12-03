@@ -337,7 +337,9 @@ $roundIdPattern = Get-P20CardIdPattern -WorkItemTypes (Get-P20WorkItemTypes -Con
 $thisCardId = Get-P20CardId -Name $fileName -Pattern $roundIdPattern
 $existingRounds = @()
 if (Test-Path -LiteralPath $archiveDir) {
-    $existingRounds = @(Get-ChildItem -LiteralPath $archiveDir -File | Where-Object {
+    # By the hub's link rule (Scripts/Resolve-HubLink.ps1, loaded through Write-CardText.ps1): an
+    # earlier round that is a link leading out of the hub is named and is not counted.
+    $existingRounds = @((Get-P20HubFiles -Folder $archiveDir -Root (Get-P20HubLinkRoot)).Files | Where-Object {
         ($_.Name -match "^$([regex]::Escape($stem))(-r\d+)?$([regex]::Escape($ext))$") -or
         ($thisCardId -and $_.Name -match "$([regex]::Escape($ext))$" -and
             (Get-P20CardId -Name ($_.Name -replace '-r\d+(?=\.prompt\.md$)', '') -Pattern $roundIdPattern) -eq $thisCardId)

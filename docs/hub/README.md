@@ -81,10 +81,12 @@ slug-set, year or range folder that is a link is never entered, wherever it lead
 meets such a link names it: `<path> is a link that leads out of the hub; not followed.` A design tree in a
 repository or a Space's checkout is outside the hub by design and is read as the disk gives it. `NewPrompt`'s
 check of `current/` and `GetPRComments` finding a card by its linked issue or its pull request take a card the
-board shows and no other, and `NewPrompt` refuses to write a card whose own name is such a link. A few terminal
-readers still list a card folder directly, and
-[A few terminal readers still follow a link out of the hub](../KNOWN-GAPS.md#a-few-terminal-readers-still-follow-a-link-out-of-the-hub)
-lists them. A verb that moves,
+board shows and no other, and `NewPrompt` refuses to write a card whose own name is such a link. `ReplyPR` on
+Azure DevOps and `CloseItem` find a card, `Standup`'s card rows and the milestone order read the cards, `Archive` counts
+earlier rounds, `NewPrompt` and the relink pass find them, and `Cover` reads a card's picture folder, all the same way.
+No terminal verb lists a hub folder as the disk gives it, and `Test-Portability`'s Clause 25 keeps it so: it fails on a direct
+folder listing in `Scripts/`, `Config/` or the module that is not on its allow-list, which holds the listings that are
+not of the hub and the deliberate ones (folder listings only, not single-file reads). A verb that moves,
 stamps or relinks a
 card does not write through one either: `Archive` refuses an `archive/` that leads out of the hub,
 `MoveDesign -Hub`, `MeetingAgenda -Close`, `NewGrowth -Close` and `WorkReview -Archive` refuse a move out of the

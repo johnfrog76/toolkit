@@ -51,6 +51,9 @@ if ($Help) {
   Clause 24 No define-once guard asks Get-Command, which searches every module path
             on a miss: it asks the function drive (ratchet: the allow-list only
             shrinks); a native-tool probe asks Find-P20NativeTool
+  Clause 25 No direct folder listing in Scripts/, Config/ or the module that is not on a short
+            allow-list of listings that are not of the hub or are deliberate: a hub folder is
+            listed through Get-P20HubFiles (ratchet: the allow-list only shrinks)
   Clause 16 No script in Scripts/ carries its own Get-CliPrefix or Write-CliError fallback;
             Scripts/Initialize-CliFallbacks.ps1 is the one copy
   Clause 18 Every Azure DevOps request takes its headers from Get-P20AdoHeaders -OrgUrl `$org
@@ -2487,6 +2490,121 @@ catch {
 finally {
     Remove-Item -LiteralPath $nativeScratch -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+# -- Clause 25: a hub folder is listed through Get-P20HubFiles -----------------
+# docs/hub/README.md, "The hub's folders are read in place, by one rule in both
+# halves". This clause covers folder listings only, not single-file reads.
+# A listing of a folder the disk gives as it is, in a script, finds or counts a
+# card the board does not show when the folder, or a card in it, is a link that
+# leads out of the hub; Get-P20HubFiles (Scripts/Resolve-HubLink.ps1) is the one
+# listing that applies the rule. Read as an AST: a command that is Get-ChildItem
+# (or an alias of it) on a folder, and a call of a .NET listing member --
+# GetFiles, GetDirectories, GetFileSystemEntries, GetFileSystemInfos and their
+# Enumerate twins -- on anything. A drive that is not a folder (Env:, Function:,
+# Variable:, Alias:) is not a listing.
+#
+# The allow-list is the listings that are not of the hub (the log files, the
+# Claude session files, the sample hub and the new hub's folder, the installer, the
+# package's own folders) and the deliberate ones, each by file with its count. It
+# only shrinks: it may not grow past its first size, a count is the exact number
+# there now, and an entry with fewer listings left than its count is stale.
+Write-ClauseProgress 'Clause 25'
+function Get-P20DirectListings {
+    param([string]$Text)
+    $parsed = [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$null, [ref]$null)
+    $hits = @()
+    $listers = @('Get-ChildItem', 'gci', 'ls', 'dir')
+    $members = @('GetFiles', 'GetDirectories', 'GetFileSystemEntries', 'GetFileSystemInfos', 'EnumerateFiles', 'EnumerateDirectories', 'EnumerateFileSystemEntries', 'EnumerateFileSystemInfos')
+    foreach ($cmd in $parsed.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+        $name = $cmd.GetCommandName()
+        if (-not $name -or $listers -notcontains $name) { continue }
+        $drive = $false
+        for ($i = 1; $i -lt $cmd.CommandElements.Count; $i++) {
+            $el = $cmd.CommandElements[$i]
+            if ($el -is [System.Management.Automation.Language.CommandParameterAst]) { continue }
+            if ($el.Extent.Text.Trim("'", '"') -match '(?i)^(Env|Function|Variable|Alias|HKLM|HKCU|Cert):') { $drive = $true }
+        }
+        if ($drive) { continue }
+        $hits += [PSCustomObject]@{ Line = $cmd.Extent.StartLineNumber; Name = $name }
+    }
+    foreach ($call in $parsed.FindAll({ param($n) $n -is [System.Management.Automation.Language.InvokeMemberExpressionAst] }, $true)) {
+        $member = $call.Member.Extent.Text
+        if ($members -notcontains $member) { continue }
+        $hits += [PSCustomObject]@{ Line = $call.Extent.StartLineNumber; Name = $member }
+    }
+    return $hits
+}
+$listReasonNotHub = 'not a listing of the hub'
+$listReasonDeliberate = 'a deliberate listing'
+$listAllowed = @{
+    'Scripts/Get-DailyDashboard.ps1'      = @{ Count = 1; Reason = $listReasonNotHub }
+    'Scripts/Get-ToolkitLog.ps1'          = @{ Count = 1; Reason = $listReasonNotHub }
+    'utilities.psm1'                      = @{ Count = 4; Reason = $listReasonNotHub }
+    'Scripts/Read-ClaudeUsage.ps1'        = @{ Count = 5; Reason = $listReasonNotHub }
+    'Scripts/Start-Toolkit.ps1'           = @{ Count = 3; Reason = $listReasonNotHub }
+    'Scripts/Get-SampleCoverGaps.ps1'     = @{ Count = 2; Reason = $listReasonNotHub }
+    'Scripts/Install-ToolkitAutoload.ps1' = @{ Count = 2; Reason = $listReasonNotHub }
+    'Scripts/Set-Staff.ps1'               = @{ Count = 1; Reason = $listReasonNotHub }
+    'Scripts/Start-Work.ps1'              = @{ Count = 1; Reason = $listReasonNotHub }
+    'Scripts/TestAll-Isolated.ps1'        = @{ Count = 1; Reason = $listReasonNotHub }
+    'Scripts/Fold-Changelog.ps1'          = @{ Count = 1; Reason = $listReasonNotHub }
+    'Scripts/Get-OptionalSurfaces.ps1'    = @{ Count = 1; Reason = $listReasonNotHub }
+    'Scripts/Resolve-CardName.ps1'        = @{ Count = 1; Reason = $listReasonDeliberate }
+    'Scripts/Read-DesignTree.ps1'         = @{ Count = 1; Reason = $listReasonDeliberate }
+    'Scripts/Read-BurnReadings.ps1'       = @{ Count = 1; Reason = $listReasonDeliberate }
+    'Scripts/Set-WorkReview.ps1'          = @{ Count = 2; Reason = $listReasonDeliberate }
+    'Scripts/Resolve-HubLink.ps1'         = @{ Count = 2; Reason = $listReasonDeliberate }
+    'Scripts/Backfill-CardStamps.ps1'     = @{ Count = 1; Reason = $listReasonDeliberate }
+}
+$listFirstSize = 18
+$listFirstTotal = 31
+$listFiles = @(Get-ChildItem (Join-Path $pkgRoot 'Scripts') -Filter '*.ps1' -Recurse -File) +
+    @(Get-Item -LiteralPath (Join-Path $pkgRoot 'utilities.psm1')) +
+    @(Get-ChildItem (Join-Path $pkgRoot 'Prompt20Toolkit') -Filter '*.psm1' -File) +
+    @(Get-ChildItem (Join-Path $pkgRoot 'Config') -Filter '*.ps1' -File)
+$listHits = @()
+$listStale = @()
+foreach ($f in $listFiles) {
+    $rel = Get-RelPath $f
+    $found = @(Get-P20DirectListings ([System.IO.File]::ReadAllText($f.FullName)))
+    $allowed = 0
+    if ($listAllowed.ContainsKey($rel)) { $allowed = [int]$listAllowed[$rel].Count }
+    if ($found.Count -gt $allowed) {
+        foreach ($h in ($found | Select-Object -Skip $allowed)) { $listHits += "${rel}:$($h.Line) $($h.Name)" }
+    }
+    elseif ($found.Count -lt $allowed) { $listStale += "$rel (lists $($found.Count), allowed $allowed)" }
+}
+foreach ($k in @($listAllowed.Keys)) { if (-not (Test-Path -LiteralPath (Join-Path $pkgRoot $k))) { $listStale += "$k (no such file)" } }
+$listDetail = "read $($listFiles.Count) files"
+if ($listHits.Count -gt 0) {
+    $listDetail = "list a hub folder through Get-P20HubFiles (Scripts/Resolve-HubLink.ps1); a listing that is not of the hub, or is deliberate, goes on the allow-list with its reason: " + ($listHits -join '; ')
+}
+Assert-True "Clause 25: no direct folder listing off the allow-list in Scripts/, Config/ or the module" (($listHits.Count -eq 0) -and ($listFiles.Count -ge 120)) $listDetail
+Assert-True "Clause 25: every allow-list entry still lists as many folders as it says (a moved one leaves the list)" ($listStale.Count -eq 0) ("stale: " + ($listStale -join ', '))
+$listTotal = 0
+foreach ($e in $listAllowed.Values) { $listTotal += [int]$e.Count }
+Assert-True "Clause 25: the allow-list only shrinks: $($listAllowed.Count) files and $listTotal listings, of its first $listFirstSize and $listFirstTotal" (($listAllowed.Count -le $listFirstSize) -and ($listTotal -le $listFirstTotal)) 'lower the list, never raise the size'
+Assert-True "Clause 25: every entry gives why it may stay" (@($listAllowed.Values | Where-Object { $_.Reason -ne $listReasonNotHub -and $_.Reason -ne $listReasonDeliberate }).Count -eq 0) 'an entry carries another reason'
+
+# The sweep's own cases.
+$listCases = @(
+    @{ Hit = $true;  Why = 'Get-ChildItem on a folder'; Body = "`$x = Get-ChildItem -LiteralPath `$dir -File" }
+    @{ Hit = $true;  Why = 'an alias of Get-ChildItem'; Body = "`$x = gci `$dir" }
+    @{ Hit = $true;  Why = 'a static GetFiles call'; Body = "`$x = [System.IO.Directory]::GetFiles(`$dir)" }
+    @{ Hit = $true;  Why = 'a static GetFileSystemEntries call'; Body = "`$x = [System.IO.Directory]::GetFileSystemEntries(`$dir)" }
+    @{ Hit = $true;  Why = 'an instance EnumerateFiles call'; Body = "`$x = (Get-Item `$dir).EnumerateFiles()" }
+    @{ Hit = $false; Why = 'a listing of a drive that is not a folder'; Body = "`$x = Get-ChildItem Env:" }
+    @{ Hit = $false; Why = 'the hub listing'; Body = "`$x = (Get-P20HubFiles -Folder `$dir -Root `$root).Files" }
+    @{ Hit = $false; Why = 'a comment that names Get-ChildItem'; Body = "# Get-ChildItem -LiteralPath `$dir`n`$x = 1" }
+    @{ Hit = $false; Why = 'a string that names GetFiles'; Body = "`$x = 'call [System.IO.Directory]::GetFiles(dir)'" }
+    @{ Hit = $false; Why = 'a single-file read'; Body = "`$x = [System.IO.File]::ReadAllText(`$path)" }
+)
+foreach ($case in $listCases) {
+    $caseHits = @(Get-P20DirectListings $case.Body).Count
+    Assert-True "Clause 25: the sweep $(if ($case.Hit) { 'finds' } else { 'leaves alone' }) $($case.Why)" (($caseHits -gt 0) -eq $case.Hit) "hits: $caseHits"
+}
+$listLine = @(Get-P20DirectListings "`$a = 1`n`$b = 2`n`$x = Get-ChildItem -LiteralPath `$planted")
+Assert-True "Clause 25: the sweep names the line and the name" (($listLine.Count -eq 1) -and ($listLine[0].Line -eq 3) -and ($listLine[0].Name -eq 'Get-ChildItem')) ("got: " + (($listLine | ForEach-Object { "$($_.Line) $($_.Name)" }) -join ', '))
 
 # ── The scan exclusions are relative to the package root ─────────────────────
 # A checkout whose own path runs through an excluded name (an agent worktree

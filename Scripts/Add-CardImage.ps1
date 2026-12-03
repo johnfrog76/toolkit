@@ -55,6 +55,9 @@ if (-not (Get-Command Get-P20CardIdPattern -ErrorAction SilentlyContinue)) {
 if (-not (Get-Command Set-P20CardLine -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Set-CardLine.ps1')
 }
+# The hub's link rule (Scripts/Resolve-HubLink.ps1): a card's picture folder is read as the board
+# reads it, so a folder or a file that is a link leading out of the hub is named and is not counted.
+if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
 
 function Get-P20CardImageStamp {
     # 'cover' -> **Cover:**, 'before' -> **Before:**, from the contract.
@@ -211,10 +214,10 @@ function Get-P20ImageLeaf {
 function Get-P20CardKeyDir {
     # The card key's folder under assets/: an existing one that differs only in case is used as it is.
     param([string]$AssetsDir, [string]$Key)
+    # The spelling the disk's own listing gives it (Get-P20DiskCasePath), asked of no listing here.
     if (Test-Path -LiteralPath $AssetsDir) {
-        $existing = @(Get-ChildItem -LiteralPath $AssetsDir -Directory -ErrorAction SilentlyContinue |
-            Where-Object { [string]::Equals($_.Name, $Key, [System.StringComparison]::OrdinalIgnoreCase) })
-        if ($existing.Count -gt 0) { return $existing[0].Name }
+        $spelled = [System.IO.Path]::GetFileName((Get-P20DiskCasePath -Path (Join-Path $AssetsDir $Key)))
+        if ($spelled) { return $spelled }
     }
     return $Key
 }
@@ -267,7 +270,7 @@ function Add-P20CardImage {
     # Stems a file already has on disk -- a mock someone put there by hand is not ours.
     $onDisk = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     if (Test-Path -LiteralPath $keyPath) {
-        foreach ($f in (Get-ChildItem -LiteralPath $keyPath -File -ErrorAction SilentlyContinue)) {
+        foreach ($f in @((Get-P20HubFiles -Folder $keyPath -Root (Get-P20HubLinkRoot)).Files)) {
             if ($ownLeaf -and [string]::Equals($f.Name, $ownLeaf, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
             [void]$onDisk.Add($f.BaseName)
         }
@@ -295,6 +298,16 @@ function Add-P20CardImage {
     $result.File = $leafName
     $result.Line = "$stamp $line"
     $result.Path = $dest
+    # A write through a link that leads out of the hub is refused, as the one card writer refuses it:
+    # the picture would land outside the hub, and a name held by such a link is not on disk by the
+    # board's rule (listed above), so it is the name the picture would take.
+    # The folders the copy would make are asked about too (Get-P20HubMoveState: the nearest one there already).
+    $leads = Get-P20HubMoveState -Source '' -Destination $dest -Root (Get-P20HubLinkRoot)
+    if ($leads.State -eq 'outside') {
+        $result.Message = Format-P20OutOfHubLine -Path $leads.Path
+        $result.Hint = 'Nothing was copied. Replace the link with a plain file or folder inside the hub, or remove it.'
+        return $result
+    }
     # Only this card's OWN picture is replaced: one another round's line also names is left alone.
     if ($ownLeaf -and -not $taken.Contains([System.IO.Path]::GetFileNameWithoutExtension($ownLeaf)) -and
         (Test-Path -LiteralPath (Join-Path $keyPath $ownLeaf))) { $result.Replaced = $ownLeaf }
@@ -363,8 +376,10 @@ function Remove-P20CardImage {
         $changed += $target
         # The key's folder goes too when this was the last thing in it.
         $folder = Split-Path -Parent $target
-        if ((Test-Path -LiteralPath $folder) -and @(Get-ChildItem -LiteralPath $folder -Force -ErrorAction SilentlyContinue).Count -eq 0) {
-            Remove-Item -LiteralPath $folder -Force -ErrorAction SilentlyContinue
+        # A non-recursive delete takes an empty folder and refuses one with anything in it, so no
+        # listing is needed; a folder that leads out of the hub is left alone.
+        if ((Test-Path -LiteralPath $folder) -and (Get-P20HubLinkState -Path $folder -Root (Get-P20HubLinkRoot) -Folder) -ne 'outside') {
+            try { [System.IO.Directory]::Delete($folder, $false) } catch { $null = $_ }
         }
     }
     [void](Set-P20CardLine -Path $CardFile.FullName -Stamp $stamp -Remove)
