@@ -35,7 +35,7 @@ from pydantic import BaseModel
 
 from ..ado import accounting, bridge
 from ..core.config import API_PREFIX, load_config
-from ..core.consts import rituals_releases_route
+from ..core.consts import agent_stated_refusal_exit, rituals_releases_route
 from ..core.log_writer import write_log
 from .standup import api
 
@@ -47,6 +47,7 @@ RELEASES_COMMAND = "Releases"
 class ReleaseCardRef(BaseModel):
     id: str = ""
     file: str = ""
+    folder: str = ""  # current or archive: a card is its folder and its file
     title: str = ""
 
 
@@ -98,8 +99,9 @@ def _json_object(stdout: str) -> dict | None:
 
 def read_releases(space: str = "", card: str = "") -> dict:
     """``Releases -AsJson`` through the bridge's runner, parsed. Blocking:
-    PowerShell runs here. A refusal -- a card that names nothing -- is 404 with
-    the verb's sentence; a verb that did not answer is 502."""
+    PowerShell runs here. The verb's STATED refusal of a ``-Card`` -- a card
+    that names nothing, which the bridge exits ``agent.statedRefusalExit`` for
+    -- is 404 with the verb's sentence; any other failure is 502."""
     function = bridge.command_map().get(RELEASES_COMMAND)
     if not function:
         raise HTTPException(status_code=503, detail=f"'{RELEASES_COMMAND}' is not in this CLI's command table.")
@@ -119,8 +121,10 @@ def read_releases(space: str = "", card: str = "") -> dict:
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip() or f"{RELEASES_COMMAND} exited {result.returncode}"
         write_log("ERR", f"Agent/{RELEASES_COMMAND}", detail[:200])
-        # The verb's one refusal a reader can cause is a card that names nothing.
-        raise HTTPException(status_code=404 if card else 502, detail=detail)
+        # The verb's one refusal a reader can cause is a card that names nothing;
+        # only that stated refusal is "not there". A failure stays a failure.
+        refused = card and result.returncode == agent_stated_refusal_exit()
+        raise HTTPException(status_code=404 if refused else 502, detail=detail)
     data = _json_object(result.stdout or "")
     if data is None:
         raise HTTPException(status_code=502, detail=f"{RELEASES_COMMAND} -AsJson produced no readable JSON object")

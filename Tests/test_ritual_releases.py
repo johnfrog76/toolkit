@@ -61,7 +61,7 @@ def _answer() -> dict:
             {
                 "tag": "v1.1.0",
                 "date": "2026-11-20",
-                "cards": [{"id": "K7M2", "file": "K7M2-landed.prompt.md", "title": "Landed"}],
+                "cards": [{"id": "K7M2", "file": "K7M2-landed.prompt.md", "folder": "archive", "title": "Landed"}],
             },
             {"tag": "v1.0.0", "date": "2026-10-01", "cards": []},
         ],
@@ -236,10 +236,21 @@ class TheRoute(unittest.TestCase):
         self.assertEqual(body["cards"], [])
 
     def test_a_card_that_names_nothing_is_404_with_the_verbs_words(self):
-        self.code, self.err = 1, "No card 10 in Widgets's current/ or archive/."
+        # The verb's stated refusal: the bridge's agent.statedRefusalExit.
+        self.code, self.err = C.agent_stated_refusal_exit(), "No card 10 in Widgets's current/ or archive/."
         res = self.client.get(f"{self.path}?card=10")
         self.assertEqual(res.status_code, 404)
         self.assertIn("No card 10", res.json()["detail"])
+
+    def test_with_a_card_a_failure_that_is_no_stated_refusal_stays_502(self):
+        self.code, self.err = 1, "Error: it broke"
+        res = self.client.get(f"{self.path}?card=K7M2")
+        self.assertEqual(res.status_code, 502)
+        self.assertIn("it broke", res.json()["detail"])
+
+    def test_a_tags_card_carries_its_folder(self):
+        body = self.client.get(self.path).json()
+        self.assertEqual(body["tags"][0]["cards"][0]["folder"], "archive")
 
     def test_a_verb_that_fails_is_502_with_what_it_said(self):
         self.code, self.err = 1, "Error: it broke"
@@ -280,6 +291,8 @@ class TheRouteWithTheFlagOff(TheRoute):
     test_an_unknown_space_is_404_naming_it_and_no_verb_runs = None
     test_a_missing_part_is_the_verbs_sentence_served_200 = None
     test_a_card_that_names_nothing_is_404_with_the_verbs_words = None
+    test_with_a_card_a_failure_that_is_no_stated_refusal_stays_502 = None
+    test_a_tags_card_carries_its_folder = None
     test_a_verb_that_fails_is_502_with_what_it_said = None
     test_no_json_is_502 = None
     test_a_verb_not_in_the_table_is_503 = None

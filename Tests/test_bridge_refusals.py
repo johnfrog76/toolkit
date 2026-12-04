@@ -43,6 +43,7 @@ try:
 
     from agent.app import app
     from agent.core.config import resolve_dirs
+    from agent.core.consts import agent_stated_refusal_exit
 except Exception as e:  # pragma: no cover - environment without the deps
     skip_module(f"cannot import the app ({type(e).__name__}: {e})")
 
@@ -78,6 +79,10 @@ class ArchiveWithNoMatchIsAnError(unittest.TestCase):
 
     def test_the_exit_code_is_not_zero(self):
         self.assertNotEqual(self.body["exit_code"], 0)
+
+    def test_a_stated_refusal_crosses_the_bridge_as_its_own_code(self):
+        """Not 1, which is any other failure: a route can tell "not there" from "it broke"."""
+        self.assertEqual(self.body["exit_code"], agent_stated_refusal_exit(), self.body)
 
     def test_the_stated_message_comes_back(self):
         """The reason, not "exit code 2" and not an empty error field."""

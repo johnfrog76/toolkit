@@ -43,8 +43,8 @@ jest.mock("../../shell/cards", () => ({
   },
 }));
 
-function Probe({ filename }: { filename?: string }) {
-  return <p data-testid="probe">{`about ${filename}`}</p>;
+function Probe({ filename, folder }: { filename?: string; folder?: string }) {
+  return <p data-testid="probe">{`about ${folder}/${filename}`}</p>;
 }
 
 const page = () =>
@@ -61,12 +61,12 @@ describe("PromptDetailPage's card-line slot", () => {
     asked.length = 0;
   });
 
-  it("draws each line it is given, handed the card's file name", () => {
+  it("draws each line it is given, handed the card's folder and file name", () => {
     filled = [<Probe key="probe" />];
     page();
     expect(asked).toContain(CARD_LINE_SLOT);
     expect(screen.getByTestId("probe").textContent).toBe(
-      "about Task401-add-retry-to-upload.prompt.md",
+      "about current/Task401-add-retry-to-upload.prompt.md",
     );
   });
 

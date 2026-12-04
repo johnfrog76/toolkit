@@ -533,8 +533,9 @@ machine, and answers which release tag (`v<major>.<minor>.<patch>`, no prereleas
 
 | What | Read from | Rule |
 | --- | --- | --- |
-| which hash stands for it | the commit bullets, anywhere in the card (`regex.commitBullet`) | the landed bullet `Land` writes (`- <hash> #<n> squash-merged to <base> <day>`, above) first, the last such the clone has; else the last other bullet the clone has. A hash the clone does not have is skipped |
-| shipped in | that hash and the clone's local tags | the earliest release, by version, whose commits include it |
+| which hashes stand for it | the commit bullets, anywhere in the card (`regex.commitBullet`) | the landed bullets `Land` writes (`- <hash> #<n> squash-merged to <base> <day>`, above) when the clone has any; else the card's other bullets the clone has. A hash the clone does not have is skipped, and a hash in prose is not a bullet. The order the bullets are written in decides nothing |
+| shipped in | those hashes and the clone's local tags | each hash is in its earliest release, by version; the card shipped in the LATEST of those, because a card ships when its last commit ships. While any of them is in no release, the card reads `Not in a release yet` |
+| which card | its folder and its file | a fresh card `NewPrompt` put in `current/` beside an archived round of the same name is a second card, with its own line; the release keeps the archived one |
 | `Its commits are not in this clone` (`notInClone`) | the commit bullets | bullet hashes, none of which the clone has -- branch commits gone with their branch, or not fetched. The card had commits, so it is never `No commit`, and the clone cannot say whether they shipped, so it is never `Not in a release yet`; still listed, never dropped |
 | `No commit` (`noCommit`) | -- | no commit bullet at all; the card is still listed, never dropped |
 

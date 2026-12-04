@@ -705,6 +705,8 @@ export const { useGetOrgPresetsQuery } = orgPresetEndpoints;
 export interface ReleaseCardRef {
   id: string;
   file: string;
+  /** current or archive: a card is its folder and its file. */
+  folder: string;
   title: string;
 }
 
@@ -715,7 +717,6 @@ export interface ReleaseTag {
 }
 
 export interface ReleaseCard extends ReleaseCardRef {
-  folder: string;
   /** shipped, unreleased, notInClone or noCommit. */
   state: string;
   shippedIn: string | null;
@@ -762,7 +763,10 @@ export const { useGetReleasesQuery } = releasesEndpoints;
 export function shippedLine(
   read: ReleasesResponse | undefined,
   filename: string | undefined,
+  folder: string | undefined,
 ): string {
-  if (!read || !read.ok || !filename) return "";
-  return read.cards.find((c) => c.file === filename)?.line ?? "";
+  // A card is its folder AND its file: a fresh card in current/ may share an
+  // archived round's name, and each has its own line.
+  if (!read || !read.ok || !filename || !folder) return "";
+  return read.cards.find((c) => c.file === filename && c.folder === folder)?.line ?? "";
 }

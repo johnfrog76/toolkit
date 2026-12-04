@@ -74,36 +74,48 @@ $card = "# Task 9: x`n`n## Git`nCommits:`n- 1111111 branch work`n$bullet`n- 2222
 Assert-True 'its reader finds what the writer wrote, a note after the day too, in card order' ((@(Get-P20CardSquashHashes -Content $card) -join ',') -ceq 'c84c6e3,3333333') (@(Get-P20CardSquashHashes -Content $card) -join ',')
 Assert-True 'a plain bullet is not a squash bullet' (@(Get-P20CardSquashHashes -Content "- 1111111 squash-merged to main`n- 2222222 #12 merged to main 2026-01-01`n").Count -eq 0)
 
-$known = @{ '1111111' = '1111111aaaa'; 'c84c6e3' = 'c84c6e3bbbb'; '2222222' = '2222222cccc' }
-$pick = Select-P20CardReleaseHash -Squash @('c84c6e3', '3333333') -Bullets @('1111111', '2222222') -Known $known
-Assert-True 'which hash: the squash bullet first, the last one the clone has (3333333 is not here)' ($pick.hash -ceq 'c84c6e3' -and $pick.source -ceq 'squash' -and $pick.full -ceq 'c84c6e3bbbb') "$($pick.hash) $($pick.source)"
-$pick = Select-P20CardReleaseHash -Squash @('3333333') -Bullets @('1111111', '2222222', '4444444') -Known $known
-Assert-True 'which hash: no squash bullet here, the LAST other bullet the clone has' ($pick.hash -ceq '2222222' -and $pick.source -ceq 'bullet') "$($pick.hash) $($pick.source)"
-$pick = Select-P20CardReleaseHash -Squash @() -Bullets @('4444444') -Known $known
-Assert-True 'which hash: none the clone has is none' ($pick.hash -ceq '' -and $pick.source -ceq '')
+foreach ($row in @(@('v1.7.0', '1.7.0'), @('v2147483647.0.0', '2147483647.0.0'), @('v3000000000.0.0', ''), @('v1.99999999999.0', ''))) {
+    $v = Get-P20ReleaseVersion $row[0]
+    Assert-True "a version: '$($row[0])' reads $(if ($row[1]) { $row[1] } else { 'as none, never an overflow' })" ("$v" -ceq $row[1]) "$v"
+}
+$big = @(ConvertFrom-P20TagRefs -Lines @("v3000000000.0.0`t2026-12-01", "v1.0.0`t2026-01-01"))
+Assert-True 'tags: one whose version does not fit is skipped, the rest kept' ((@($big | ForEach-Object { $_.tag }) -join ',') -ceq 'v1.0.0')
 
-$set1 = New-Object 'System.Collections.Generic.HashSet[string]'; [void]$set1.Add('aaa1')
-$set2 = New-Object 'System.Collections.Generic.HashSet[string]'; foreach ($h in @('aaa1', 'bbb2')) { [void]$set2.Add($h) }
-$set3 = New-Object 'System.Collections.Generic.HashSet[string]'; foreach ($h in @('aaa1', 'bbb2', 'ccc3')) { [void]$set3.Add($h) }
+# Each hash's earliest release, as Read-P20ReleaseFirstIn maps it.
 $tagRows = @(ConvertFrom-P20TagRefs -Lines @("v1.0.0`t2026-01-01", "v1.1.0`t2026-02-01", "v2.0.0`t2026-03-01"))
-$sets = @{ 'v1.0.0' = $set1; 'v1.1.0' = $set2; 'v2.0.0' = $set3 }
-Assert-True 'shipped in: the earliest release holding the hash' ((Get-P20ShippedIn -Full 'bbb2' -Tags $tagRows -Sets $sets) -ceq 'v1.1.0')
-Assert-True 'shipped in: held by every release, it shipped in the first' ((Get-P20ShippedIn -Full 'aaa1' -Tags $tagRows -Sets $sets) -ceq 'v1.0.0')
-Assert-True 'shipped in: held by none is none' ((Get-P20ShippedIn -Full 'ddd4' -Tags $tagRows -Sets $sets) -ceq '')
+$firstIn = @{ 'aaa1' = 'v1.0.0'; 'bbb2' = 'v1.1.0'; 'ccc3' = 'v2.0.0'; 'c84c6e3bbbb' = 'v1.0.0' }
+$known = @{ '1111111' = '1111111aaaa'; 'c84c6e3' = 'c84c6e3bbbb'; '2222222' = '2222222cccc'; 'aaa1' = 'aaa1'; 'bbb2' = 'bbb2'; 'ccc3' = 'ccc3'; 'ddd4' = 'ddd4' }
+foreach ($row in @(
+        # label, squash, bullets, hash, source, tag
+        @('the squash bullet first, though a bullet is in a later release (3333333 is not here)', @('c84c6e3', '3333333'), @('ccc3'), 'c84c6e3', 'squash', 'v1.0.0'),
+        @('two squash bullets: the later release of the two', @('ccc3', 'aaa1'), @(), 'ccc3', 'squash', 'v2.0.0'),
+        @('no squash bullet here: the LATEST release among the bullets, not the last bullet', @('3333333'), @('bbb2', 'aaa1'), 'bbb2', 'bullet', 'v1.1.0'),
+        @('one bullet in no release: the card is in none', @(), @('aaa1', 'ddd4', 'bbb2'), 'ddd4', 'bullet', ''),
+        @('a hash the clone lacks is skipped', @(), @('aaa1', '4444444'), 'aaa1', 'bullet', 'v1.0.0'),
+        @('none the clone has is none', @(), @('4444444'), '', '', ''))) {
+    $pick = Get-P20CardRelease -Squash $row[1] -Bullets $row[2] -Known $known -FirstIn $firstIn -Tags $tagRows
+    Assert-True "which release: $($row[0])" ($pick.hash -ceq $row[3] -and $pick.source -ceq $row[4] -and $pick.tag -ceq $row[5]) "$($pick.hash) $($pick.source) $($pick.tag)"
+}
 
 $fillCards = @(
     @{ id = '2'; file = 'Task2-b.prompt.md'; title = 'B'; folder = 'archive'; squash = @(); bullets = @('bbb2') },
     @{ id = '1'; file = 'Task1-a.prompt.md'; title = 'A'; folder = 'archive'; squash = @(); bullets = @('aaa1') },
     @{ id = '3'; file = 'Task3-c.prompt.md'; title = 'C'; folder = 'current'; squash = @(); bullets = @('ddd4') },
     @{ id = '4'; file = 'Task4-d.prompt.md'; title = 'D'; folder = 'current'; squash = @(); bullets = @() },
-    @{ id = '5'; file = 'Task5-e.prompt.md'; title = 'E'; folder = 'archive'; squash = @('eee5'); bullets = @('fff6') }
+    @{ id = '5'; file = 'Task5-e.prompt.md'; title = 'E'; folder = 'archive'; squash = @('eee5'); bullets = @('fff6') },
+    # A fresh card NewPrompt put in current/ under an archived round's name: two cards.
+    @{ id = '1'; file = 'Task1-a.prompt.md'; title = 'A again'; folder = 'current'; squash = @(); bullets = @() }
 )
 $fillKnown = @{ 'aaa1' = 'aaa1'; 'bbb2' = 'bbb2'; 'ddd4' = 'ddd4' }
-$fill = Invoke-P20ReleasesFill -Cards $fillCards -Tags $tagRows -Sets $sets -Known $fillKnown
+$fill = Invoke-P20ReleasesFill -Cards $fillCards -Tags $tagRows -FirstIn $firstIn -Known $fillKnown
 $fillTags = @($fill.tags | ForEach-Object { "$($_.tag):" + (@($_.cards | ForEach-Object { $_.id }) -join '+') })
 Assert-True 'the fill: each tag its own cards, newest first, a tag with none kept' (($fillTags -join ' ') -ceq 'v2.0.0: v1.1.0:2 v1.0.0:1') ($fillTags -join ' ')
 $fillStates = @($fill.cards | ForEach-Object { "$($_.id)=$($_.state)/$($_.shippedIn)/$($_.line)" })
-Assert-True 'the fill: every card kept, in file order, with its state and line' (($fillStates -join ' | ') -ceq '1=shipped/v1.0.0/Shipped in v1.0.0 | 2=shipped/v1.1.0/Shipped in v1.1.0 | 3=unreleased//Not in a release yet | 4=noCommit//No commit | 5=notInClone//Its commits are not in this clone') ($fillStates -join ' | ')
+$sameName = @($fill.cards | Where-Object { $_.file -eq 'Task1-a.prompt.md' } | ForEach-Object { "$($_.folder)=$($_.state)/$($_.shippedIn)" })
+Assert-True 'the fill: a fresh current/ card beside an archived one of its name -- both kept, each its own state' (($sameName -join ' ') -ceq 'archive=shipped/v1.0.0 current=noCommit/') ($sameName -join ' ')
+$v100 = @($fill.tags | Where-Object { $_.tag -eq 'v1.0.0' })[0]
+Assert-True 'the fill: the release keeps the archived round, by its folder' ((@($v100.cards | ForEach-Object { "$($_.folder)/$($_.file)" }) -join ',') -ceq 'archive/Task1-a.prompt.md') (@($v100.cards | ForEach-Object { "$($_.folder)/$($_.file)" }) -join ',')
+Assert-True 'the fill: every card kept, in file order, with its state and line' (($fillStates -join ' | ') -ceq '1=shipped/v1.0.0/Shipped in v1.0.0 | 1=noCommit//No commit | 2=shipped/v1.1.0/Shipped in v1.1.0 | 3=unreleased//Not in a release yet | 4=noCommit//No commit | 5=notInClone//Its commits are not in this clone') ($fillStates -join ' | ')
 
 # -- 2. Typed ------------------------------------------------------------------------
 $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-releases-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -242,6 +254,8 @@ try {
     New-Card 'widgets' 'archive' '104-gone.prompt.md' 'Bug 104: Its hash is not here' @('- abcdef0 never in this clone')
     New-Card 'widgets' 'archive' 'Task105-two-commits.prompt.md' 'Task 105: Work across two releases' @("- $c1 the start", "- $c3 the end")
     New-Card 'widgets' 'archive' 'Task106-squash-not-here.prompt.md' 'Task 106: Its squash hash is not here' @("- $c2 the branch", '- 0000000 #9 squash-merged to main 2026-11-01')
+    New-Card 'widgets' 'archive' 'Task107-older-last.prompt.md' 'Task 107: An older hash written last' @("- $c3 the end", "- $c1 the start, noted again below")
+    New-Card 'widgets' 'current' 'Task101-the-first.prompt.md' 'Task 101: The first, worked again' @()
     New-Card 'plain' 'current' 'Task201-plain.prompt.md' 'Task 201: In a clone with no tags' @("- $p1 the only commit")
     [System.IO.File]::WriteAllText((Join-Path $hub 'widgets/archive/2026-10-02-PR42.prompt.md'), "# PR 42 comments`n- $c1 not a card`n", $utf8)
 
@@ -253,12 +267,12 @@ try {
     Assert-True 'the title names the Space' ($r.Inner -match '(?m)^Releases -- widgets$') $r.Inner
     Assert-True 'it says where it read and that nothing is fetched' ($r.Inner -match 'the clone of acme/widgets on this machine\. Nothing is fetched\.') $r.Inner
     Assert-True 'FETCH_HEAD absent: the tags may be behind, and the clone never fetched' ($r.Inner -match 'may be behind the remote: never fetched\.') $r.Inner
-    Assert-True 'releases newest first; the rc and the tag that is no release are not releases' ($r.Inner -match '(?s)\nv1\.1\.0  \d{4}-\d{2}-\d{2}  4 cards\n.*\nv1\.0\.0  \d{4}-\d{2}-\d{2}  1 card\n' -and $r.Inner -notmatch 'rc\.1' -and $r.Inner -notmatch 'nightly') $r.Inner
+    Assert-True 'releases newest first; the rc and the tag that is no release are not releases' ($r.Inner -match '(?s)\nv1\.1\.0  \d{4}-\d{2}-\d{2}  5 cards\n.*\nv1\.0\.0  \d{4}-\d{2}-\d{2}  1 card\n' -and $r.Inner -notmatch 'rc\.1' -and $r.Inner -notmatch 'nightly') $r.Inner
     Assert-True 'v1.1.0 lists the cards it shipped first, the card behind the rc among them' ($r.Inner -match '(?s)v1\.1\.0 .*  102  Behind the rc tag.*  K7M2  Landed by Land.*  105  Work across two releases.*  106  Its squash hash is not here.*v1\.0\.0') $r.Inner
     Assert-True 'v1.0.0 lists the first card' ($r.Inner -match '(?s)v1\.0\.0  [^\n]*\n  101  The first') $r.Inner
     Assert-True 'cards no release holds yet are listed, never dropped' ($r.Inner -match '(?s)Not in a release yet  2 cards\n  K7M2  Landed again\n  P4Q7  Not tagged yet') $r.Inner
     Assert-True 'cards whose commits the clone does not have are their own group, listed, never dropped' ($r.Inner -match '(?s)Commits not in this clone  1 card\n  104  Its hash is not here\n') $r.Inner
-    Assert-True 'a card with no commit bullet at all reads No commit, and only it' ($r.Inner -match '(?s)No commit  1 card\n  103  A card with no commit' -and $r.Inner -notmatch '(?s)No commit[^\n]*\n(  [^\n]*\n)*  104 ') $r.Inner
+    Assert-True 'a card with no commit bullet at all reads No commit, and only it' ($r.Inner -match '(?s)No commit  2 cards\n  101  The first, worked again\n  103  A card with no commit' -and $r.Inner -notmatch '(?s)No commit[^\n]*\n(  [^\n]*\n)*  104 ') $r.Inner
     Assert-True 'a dated PR record is not a card' ($r.Inner -notmatch 'PR 42') $r.Inner
 
     # -- The JSON the route serves ----------------------------------------------
@@ -270,25 +284,27 @@ try {
         Assert-True '-AsJson: fetchedAt is null where the clone never fetched' ($null -eq $j.fetchedAt)
         Assert-True '-AsJson: the release tags, newest version first' ((@($j.tags | ForEach-Object { $_.tag }) -join ',') -ceq 'v1.1.0,v1.0.0')
         $byFile = @{}
-        foreach ($c in @($j.cards)) { $byFile[[string]$c.file] = $c }
-        Assert-True '-AsJson: every card of current/ and archive/, nothing else' ($byFile.Count -eq 9) (@($byFile.Keys) -join ', ')
+        foreach ($c in @($j.cards)) { $byFile[[string]$c.folder + '/' + [string]$c.file] = $c }
+        Assert-True '-AsJson: every card of current/ and archive/, nothing else' ($byFile.Count -eq 11) (@($byFile.Keys) -join ', ')
         $expect = @(
-            @('Task101-the-first.prompt.md', 'shipped', 'v1.0.0', $c1, 'bullet', 'Shipped in v1.0.0'),
-            @('K7M2-landed.prompt.md', 'shipped', 'v1.1.0', $c3, 'squash', 'Shipped in v1.1.0'),
-            @('K7M2-landed-r1.prompt.md', 'unreleased', $null, $c4, 'bullet', 'Not in a release yet'),
-            @('102-behind-the-rc.prompt.md', 'shipped', 'v1.1.0', $c2, 'bullet', 'Shipped in v1.1.0'),
-            @('P4Q7-not-yet.prompt.md', 'unreleased', $null, $c4, 'bullet', 'Not in a release yet'),
-            @('Task103-no-commit.prompt.md', 'noCommit', $null, $null, $null, 'No commit'),
-            @('104-gone.prompt.md', 'notInClone', $null, $null, $null, 'Its commits are not in this clone'),
-            @('Task105-two-commits.prompt.md', 'shipped', 'v1.1.0', $c3, 'bullet', 'Shipped in v1.1.0'),
-            @('Task106-squash-not-here.prompt.md', 'shipped', 'v1.1.0', $c2, 'bullet', 'Shipped in v1.1.0'))
+            @('archive/Task101-the-first.prompt.md', 'shipped', 'v1.0.0', $c1, 'bullet', 'Shipped in v1.0.0'),
+            @('archive/K7M2-landed.prompt.md', 'shipped', 'v1.1.0', $c3, 'squash', 'Shipped in v1.1.0'),
+            @('archive/K7M2-landed-r1.prompt.md', 'unreleased', $null, $c4, 'bullet', 'Not in a release yet'),
+            @('current/102-behind-the-rc.prompt.md', 'shipped', 'v1.1.0', $c2, 'bullet', 'Shipped in v1.1.0'),
+            @('current/P4Q7-not-yet.prompt.md', 'unreleased', $null, $c4, 'bullet', 'Not in a release yet'),
+            @('current/Task103-no-commit.prompt.md', 'noCommit', $null, $null, $null, 'No commit'),
+            @('archive/104-gone.prompt.md', 'notInClone', $null, $null, $null, 'Its commits are not in this clone'),
+            @('archive/Task105-two-commits.prompt.md', 'shipped', 'v1.1.0', $c3, 'bullet', 'Shipped in v1.1.0'),
+            @('archive/Task106-squash-not-here.prompt.md', 'shipped', 'v1.1.0', $c2, 'bullet', 'Shipped in v1.1.0'),
+            @('archive/Task107-older-last.prompt.md', 'shipped', 'v1.1.0', $c3, 'bullet', 'Shipped in v1.1.0'),
+            @('current/Task101-the-first.prompt.md', 'noCommit', $null, $null, $null, 'No commit'))
         foreach ($e in $expect) {
             $c = $byFile[$e[0]]
             $got = if ($c) { "$($c.state)|$($c.shippedIn)|$($c.hash)|$($c.hashSource)|$($c.line)" } else { 'missing' }
             Assert-True "-AsJson: $($e[0]) reads $($e[1]) $($e[2]), by its $($e[4]) hash" ($got -ceq "$($e[1])|$($e[2])|$($e[3])|$($e[4])|$($e[5])") $got
         }
         $v110 = @($j.tags | Where-Object { $_.tag -eq 'v1.1.0' })[0]
-        Assert-True '-AsJson: a tag carries its day and its cards by id, file and title' ($v110.date -match '^\d{4}-\d{2}-\d{2}$' -and (@($v110.cards | ForEach-Object { $_.id }) -join ',') -ceq '102,K7M2,105,106' -and $v110.cards[0].title -ceq 'Behind the rc tag') ((@($v110.cards | ForEach-Object { $_.id }) -join ','))
+        Assert-True '-AsJson: a tag carries its day and its cards by id, file and title' ($v110.date -match '^\d{4}-\d{2}-\d{2}$' -and (@($v110.cards | ForEach-Object { $_.id }) -join ',') -ceq '102,K7M2,105,106,107' -and $v110.cards[0].title -ceq 'Behind the rc tag') ((@($v110.cards | ForEach-Object { $_.id }) -join ','))
         Assert-True '-AsJson: the text rides along' ($j.text -match '^Releases -- widgets')
     }
 
@@ -306,7 +322,14 @@ try {
 
     # -- One card ---------------------------------------------------------------------
     $r = Invoke-Verb 'tkReleases -Card 101'
-    Assert-True '-Card 101: exit 0, the one card''s line' ($r.Exit -eq '0' -and $r.Inner -match '(?m)^101  The first -- Shipped in v1\.0\.0$' -and $r.Inner -notmatch 'P4Q7') $r.Inner
+    Assert-True '-Card 101: exit 0, the archived round and the fresh card of its name, each its own line' ($r.Exit -eq '0' -and $r.Inner -match '(?m)^101  The first -- Shipped in v1\.0\.0$' -and $r.Inner -match '(?m)^101  The first, worked again -- No commit$' -and $r.Inner -notmatch 'P4Q7') $r.Inner
+    $r = Invoke-Verb 'tkReleases -Card 101 -AsJson'
+    $j = ConvertFrom-RunJson $r
+    Assert-True '-Card 101 -AsJson: both cards, told apart by folder' ($j -and (@($j.cards | ForEach-Object { "$($_.folder)=$($_.state)" }) -join ',') -ceq 'archive=shipped,current=noCommit') $r.All
+    $firstInRead = Read-P20ReleaseFirstIn -Root $clone -Tags @(Read-P20ReleaseTags -Root $clone)
+    $firstInRows = @(@($c1, $c2, $c3, $c4) | ForEach-Object { $h = $_; $full = @($firstInRead.Keys | Where-Object { $_.StartsWith($h) })[0]; if ($full) { [string]$firstInRead[$full] } else { 'none' } })
+    Assert-True 'the range read: each commit kept with its earliest release, a commit after the last none' (($firstInRows -join ',') -ceq 'v1.0.0,v1.1.0,v1.1.0,none') ($firstInRows -join ',')
+    Assert-True 'the range read: each commit listed once' ($firstInRead.Count -eq 3) "$($firstInRead.Count)"
     $r = Invoke-Verb 'tkReleases -Card K7M2'
     Assert-True '-Card K7M2: each round of an archived card is said, in file order' ($r.Exit -eq '0' -and $r.Inner -match '(?m)^K7M2  Landed again -- Not in a release yet\nK7M2  Landed by Land -- Shipped in v1\.1\.0$') $r.Inner
     $r = Invoke-Verb 'tkReleases -Card Task103-no-commit.prompt.md -AsJson'

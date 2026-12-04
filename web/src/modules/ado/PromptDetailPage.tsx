@@ -33,6 +33,14 @@ const useStyles = makeStyles({
   },
 });
 
+/** The folder a card's file sits in -- current/ or backlog/, the two this page
+ *  reads -- from the path the agent serves; undefined from an older agent. */
+function cardFolder(path: string | undefined): string | undefined {
+  if (!path) return undefined;
+  const parts = path.split(/[\\/]/);
+  return parts.length > 1 ? parts[parts.length - 2] : undefined;
+}
+
 export function PromptDetailPage() {
   const styles = useStyles();
   const { filename } = useParams<{ filename: string }>();
@@ -121,7 +129,10 @@ export function PromptDetailPage() {
         )}
         {data &&
           cardLines.map((line) =>
-            cloneElement(line as ReactElement<{ filename?: string }>, { filename: data.filename }),
+            cloneElement(line as ReactElement<{ filename?: string; folder?: string }>, {
+              filename: data.filename,
+              folder: cardFolder(data.path),
+            }),
           )}
         {/* What the header used to carry beside its actions -- the checklist, the
             state, the sprint and the design it is bound to -- is the first rows

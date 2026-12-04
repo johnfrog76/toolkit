@@ -15,15 +15,16 @@
       - A RELEASE TAG is a local tag named v<major>.<minor>.<patch> and nothing
         else (Test-P20ReleaseTag). A prerelease tag (v1.7.0-rc.1) is not a
         release. Tags are ordered by version, never by date or name.
-      - WHICH HASH stands for a card (Select-P20CardReleaseHash): the bullet
-        Land writes, `- <hash> #<n> squash-merged to <base> <day>`, first --
-        the last such bullet the repository has; otherwise the last of the
-        card's other commit bullets the repository has. A hash the repository
-        does not have is skipped. A card's bullets are written in order, so the
-        last is the newest: the work was complete when it went in.
-      - SHIPPED IN is the earliest release, by version, whose commits include
-        that hash. A tag's cards are the cards whose shipped-in is that tag --
-        those it contains and no earlier release does.
+      - WHICH HASHES stand for a card (Get-P20CardRelease): the bullets Land
+        writes, `- <hash> #<n> squash-merged to <base> <day>`, when the
+        repository has any of them; otherwise every other commit bullet of the
+        card the repository has. A hash the repository does not have is
+        skipped. A hash cited in prose is never a bullet, and the order the
+        bullets are written in decides nothing.
+      - SHIPPED IN: each of those hashes is in an earliest release, by version;
+        the card shipped in the LATEST of them, because a card ships when its
+        last commit ships. If any of them is in no release yet, neither is the
+        card. A release's cards are the cards whose shipped-in is that release.
       - A card with no commit bullet at all reads "No commit". A card with
         bullet hashes none of which the clone has had commits -- they are
         branch commits since gone, or not fetched -- and reads "Its commits are
@@ -32,10 +33,12 @@
         a release yet". None is ever dropped.
 
     The reads are local and never fetch: one `git for-each-ref` for the tags,
-    one `git rev-list <tag>` per release tag (every commit it contains, held as
-    a set), and one `git rev-list --no-walk --ignore-missing` per hundred card
-    hashes to learn which the repository has. So the cost is a process per
-    release, not a process per card per release. Every git call goes through
+    one `git rev-list <previous release>..<release>` per release tag, oldest
+    first (the oldest read whole), so each commit is listed once and kept with
+    the first release that holds it, and one `git rev-list --no-walk
+    --ignore-missing` per hundred card hashes to learn which the repository
+    has. So the cost is a process per release, and the lines read are the
+    repository's commits once, not once per release. Every git call goes through
     Invoke-P20TrackerRead (AGENTS.md, "Traps worth knowing"), which the caller
     dot-sources.
 
@@ -97,15 +100,23 @@ function Get-P20ReleaseVersion {
     # A release tag's version, as a System.Version to sort by; $null for any other name.
     param([AllowEmptyString()][AllowNull()][string]$Name)
     if (-not (Test-P20ReleaseTag $Name)) { return $null }
+    # Each part must fit an Int32 (System.Version's own limit): a tag that does
+    # not -- v3000000000.0.0 -- is no release, rather than an overflow.
     $parts = "$Name".Substring(1).Split('.')
-    return (New-Object System.Version([int]$parts[0], [int]$parts[1], [int]$parts[2]))
+    $n = @(0, 0, 0)
+    for ($i = 0; $i -lt 3; $i++) {
+        $v = 0
+        if (-not [int]::TryParse($parts[$i], [System.Globalization.NumberStyles]::None, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$v)) { return $null }
+        $n[$i] = $v
+    }
+    return (New-Object System.Version($n[0], $n[1], $n[2]))
 }
 
 function ConvertFrom-P20TagRefs {
     <#
-      `git for-each-ref` lines -- name, a tab, its day (yyyy-MM-dd), a tab, the
-      commit it points at -- into the release tags, newest version first:
-      @{ tag; date; version }. Anything that is not a release tag is left out.
+      `git for-each-ref` lines -- name, a tab, its day (yyyy-MM-dd) -- into the
+      release tags, newest version first: @{ tag; date; version }. Anything
+      that is not a release tag, or whose version does not parse, is left out.
     #>
     param([string[]]$Lines = @())
     $rows = @()
@@ -122,69 +133,73 @@ function ConvertFrom-P20TagRefs {
     return @($rows | Sort-Object -Property @{ Expression = { $_.version }; Descending = $true })
 }
 
-function Select-P20CardReleaseHash {
+function Get-P20CardRelease {
     <#
-      Which hash stands for a card: the last squash bullet the repository has,
-      else the last other bullet it has. -Known maps a card's short hash to the
-      repository's full one (Find-P20RepoHashes); a hash not in it is skipped.
-      Returns @{ hash; full; source } -- source 'squash' or 'bullet' -- or
-      @{ hash = ''; full = ''; source = '' } when no bullet's hash is here.
+      Which release a card shipped in. -Squash and -Bullets are the card's
+      hashes (Get-P20CardSquashHashes, Get-P20CardBulletHashes); -Known maps a
+      short hash to the repository's full one (Find-P20RepoHashes), and a hash
+      not in it is skipped; -FirstIn maps a full hash to the earliest release
+      holding it (Read-P20ReleaseFirstIn); -Tags is ConvertFrom-P20TagRefs's.
+      The hashes are the squash bullets the repository has, else the other
+      bullets it has. Each is in its earliest release or in none; the card
+      shipped in the LATEST of those, and in none if any hash is in none.
+      Returns @{ hash; full; source; tag } -- hash the one that decided (the
+      last in the card of those that did), source 'squash' or 'bullet', tag ''
+      when the card is not in a release -- or every field '' when no hash is here.
     #>
-    param([string[]]$Squash = @(), [string[]]$Bullets = @(), [hashtable]$Known = @{})
+    param([string[]]$Squash = @(), [string[]]$Bullets = @(), [hashtable]$Known = @{}, $FirstIn = @{}, $Tags = @())
+    $version = @{}
+    foreach ($t in @($Tags)) { $version[[string]$t.tag] = $t.version }
     foreach ($pair in @(@('squash', @($Squash)), @('bullet', @($Bullets)))) {
-        $list = @($pair[1] | Where-Object { $_ })
-        for ($i = $list.Count - 1; $i -ge 0; $i--) {
-            $h = [string]$list[$i]
-            if ($Known.ContainsKey($h)) { return @{ hash = $h; full = [string]$Known[$h]; source = $pair[0] } }
+        $here = @(@($pair[1]) | Where-Object { $_ -and $Known.ContainsKey([string]$_) })
+        if ($here.Count -eq 0) { continue }
+        $best = $null
+        foreach ($h in $here) {
+            $full = [string]$Known[[string]$h]
+            $tag = ''
+            if ($FirstIn.ContainsKey($full)) { $tag = [string]$FirstIn[$full] }
+            $row = @{ hash = [string]$h; full = $full; source = $pair[0]; tag = $tag }
+            if ($null -eq $best) { $best = $row; continue }
+            if ($best.tag -eq '') { if ($tag -eq '') { $best = $row }; continue }
+            if ($tag -eq '' -or $version[$tag] -ge $version[$best.tag]) { $best = $row }
         }
+        return $best
     }
-    return @{ hash = ''; full = ''; source = '' }
-}
-
-function Get-P20ShippedIn {
-    <#
-      The earliest release, by version, whose commit set holds -Full; '' for none.
-      -Tags is ConvertFrom-P20TagRefs's list (newest first); -Sets maps a tag to
-      its HashSet of full hashes.
-    #>
-    param([string]$Full, $Tags = @(), [hashtable]$Sets = @{})
-    if (-not $Full) { return '' }
-    $found = ''
-    foreach ($t in @($Tags)) {
-        $set = $Sets[[string]$t.tag]
-        if ($set -and $set.Contains($Full)) { $found = [string]$t.tag }
-    }
-    return $found
+    return @{ hash = ''; full = ''; source = ''; tag = '' }
 }
 
 function Invoke-P20ReleasesFill {
     <#
       PURE: the cards and the tags into the read. -Cards are rows of
       @{ id; file; title; folder; squash; bullets }; -Tags ConvertFrom-P20TagRefs's;
-      -Sets each tag's commit set; -Known a short hash -> full hash map of what
-      the repository has. Returns @{ tags; cards }: each tag newest first with
-      its cards in file order (ordinal), and each card with its state
+      -FirstIn each full hash's earliest release; -Known a short hash -> full
+      hash map of what the repository has. A card is its folder AND its file: a
+      fresh card in current/ beside an archived one of the same name is two.
+      Returns @{ tags; cards }: each tag newest first with its cards in file
+      order (ordinal, then folder), and each card with its state
       (shipped, unreleased, notInClone, noCommit), shippedIn, the hash that stood for it and
       its source, and the line the card view prints.
     #>
-    param($Cards = @(), $Tags = @(), [hashtable]$Sets = @{}, [hashtable]$Known = @{})
+    param($Cards = @(), $Tags = @(), $FirstIn = @{}, [hashtable]$Known = @{})
     $names = New-Object 'System.Collections.Generic.List[string]'
     $byFile = @{}
     foreach ($c in @($Cards)) {
         if ($null -eq $c) { continue }
-        $f = [string]$c.file
-        if ($byFile.ContainsKey($f)) { continue }
-        $byFile[$f] = $c
-        $names.Add($f)
+        # File first, then folder, so the ordinal sort is by file name.
+        $key = [string]$c.file + [char]0 + [string]$c.folder
+        if ($byFile.ContainsKey($key)) { continue }
+        $byFile[$key] = $c
+        $names.Add($key)
     }
     $names.Sort([System.StringComparer]::Ordinal)
     $outCards = @()
     $perTag = @{}
     foreach ($t in @($Tags)) { $perTag[[string]$t.tag] = @() }
-    foreach ($f in $names) {
-        $c = $byFile[$f]
-        $pick = Select-P20CardReleaseHash -Squash @($c.squash) -Bullets @($c.bullets) -Known $Known
-        $tag = Get-P20ShippedIn -Full $pick.full -Tags $Tags -Sets $Sets
+    foreach ($key in $names) {
+        $c = $byFile[$key]
+        $f = [string]$c.file
+        $pick = Get-P20CardRelease -Squash @($c.squash) -Bullets @($c.bullets) -Known $Known -FirstIn $FirstIn -Tags $Tags
+        $tag = [string]$pick.tag
         $state = 'noCommit'
         $line = Format-P20ReleasesWord 'noCommit'
         if ($tag) { $state = 'shipped'; $line = Format-P20ReleasesWord 'shipped' @{ tag = $tag } }
@@ -211,7 +226,7 @@ function Invoke-P20ReleasesFill {
             line       = $line
         }
         $outCards += , $row
-        if ($tag) { $perTag[$tag] += , ([ordered]@{ id = $row.id; file = $f; title = $row.title }) }
+        if ($tag) { $perTag[$tag] += , ([ordered]@{ id = $row.id; file = $f; folder = $row.folder; title = $row.title }) }
     }
     $outTags = @()
     foreach ($t in @($Tags)) {
@@ -228,19 +243,34 @@ function Read-P20ReleaseTags {
     return @(ConvertFrom-P20TagRefs -Lines @($read.Out))
 }
 
-function Read-P20ReleaseSets {
-    # Each release tag's commits, as a HashSet of full hashes: one rev-list per tag.
+function Read-P20ReleaseFirstIn {
+    <#
+      Each commit a release tag holds, mapped to the EARLIEST release (by
+      version) that holds it: a Dictionary of full hash -> tag. Oldest release
+      first, each read as `<previous release>..<release>` (the oldest whole), so
+      a commit is listed once on a straight history. A commit listed again --
+      a release cut from a branch -- keeps the release it was first seen in,
+      which is the earliest: a commit in a release and not in the one before it
+      is listed by that release's range. One rev-list per release.
+    #>
     param([string]$Root, $Tags = @())
-    $sets = @{}
-    foreach ($t in @($Tags)) {
-        $set = New-Object 'System.Collections.Generic.HashSet[string]'
-        $read = Invoke-P20TrackerRead 'git' @('-C', $Root, 'rev-list', ('refs/tags/' + [string]$t.tag))
+    $first = New-Object 'System.Collections.Generic.Dictionary[string,string]'
+    $oldestFirst = @(@($Tags) | Sort-Object -Property @{ Expression = { $_.version } })
+    $prev = ''
+    foreach ($t in $oldestFirst) {
+        $tag = [string]$t.tag
+        $range = 'refs/tags/' + $tag
+        if ($prev) { $range = 'refs/tags/' + $prev + '..' + $range }
+        $read = Invoke-P20TrackerRead 'git' @('-C', $Root, 'rev-list', $range)
         if ($read.Code -eq 0) {
-            foreach ($line in @($read.Out)) { $h = "$line".Trim(); if ($h) { [void]$set.Add($h) } }
+            foreach ($line in @($read.Out)) {
+                $h = "$line".Trim()
+                if ($h -and -not $first.ContainsKey($h)) { $first[$h] = $tag }
+            }
         }
-        $sets[[string]$t.tag] = $set
+        $prev = $tag
     }
-    return $sets
+    return $first
 }
 
 function Find-P20RepoHashes {

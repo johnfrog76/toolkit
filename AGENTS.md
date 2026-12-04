@@ -518,7 +518,9 @@ One consequence worth knowing: `agent/ado/bridge.ps1` exits on whether the **fun
 on `$LASTEXITCODE`, so a verb that catches its own failure and returns cleanly would report
 `success` to the browser. The guard therefore re-raises a stated refusal -- unreported -- when
 `TOOLKIT_QUIET_STARTUP` marks a non-interactive caller, and `POST /api/cmd/{name}` answers
-`status: error` with the stated sentence. In a terminal it is never re-raised: there the exit code
+`status: error` with the stated sentence. The guard marks that re-raise (`$global:P20StatedRefusal`), so the
+bridge exits `consts.json` `agent.statedRefusalExit` (2) for a stated refusal and 1 for any other failure, and a
+route can answer "not there" rather than "it broke". In a terminal it is never re-raised: there the exit code
 is readable, and a raw error record is exactly what this contract removes.
 
 ## One place for magic strings
