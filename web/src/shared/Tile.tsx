@@ -28,6 +28,7 @@
 import type { ReactNode } from "react";
 import { Caption1, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { ChevronRightRegular } from "@fluentui/react-icons";
+import { cardBorder, cardSurface } from "./cardSurface";
 
 /** The narrowest a tile's column may be, in px: the longest real title a tile
  *  carries ("Team Agile", "Hub git history"), its 28 px icon and the gap after
@@ -62,9 +63,8 @@ const useStyles = makeStyles({
     display: "flex",
     flexDirection: "column",
     minWidth: 0,
-    backgroundColor: tokens.colorNeutralBackground1,
-    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
-    borderRadius: tokens.borderRadiusLarge,
+    ...cardSurface,
+    ...cardBorder(tokens.strokeWidthThin),
     ":hover": {
       borderTopColor: tokens.colorNeutralStroke1Hover,
       borderRightColor: tokens.colorNeutralStroke1Hover,
@@ -87,7 +87,7 @@ const useStyles = makeStyles({
     cursor: "pointer",
     color: tokens.colorNeutralForeground1,
     backgroundColor: "transparent",
-    borderRadius: tokens.borderRadiusLarge,
+    borderRadius: "inherit",
     fontFamily: "inherit",
     padding: tokens.spacingVerticalM,
     borderTopStyle: "none",
