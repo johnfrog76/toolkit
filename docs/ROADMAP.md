@@ -14,8 +14,8 @@ or with agents, and the cards are the record either way.
 ## How the work is carried
 
 - **Internal work is a card** in the hub's toolkit Space, never a public issue. GitHub issues are for
-  what strangers report and ask for. A card names the release it belongs to on its `**Milestone:**`
-  line -- an older card on its `**Sprint:**` line, which still reads the same -- so the board's Release
+  what strangers report and ask for. A card names the release it belongs to on its `**Release:**`
+  line (`**Milestone:**` on an older card) -- an older card still on its `**Sprint:**` line, which still reads the same -- so the board's Release
   filter shows a release's cards without a tracker.
 - **A release is the tag it aims for**: a semantic version, its section in [CHANGELOG.md](../CHANGELOG.md),
   a tag on main. Before the tag it is the plan below; after it, the record. The one exception is the
@@ -325,6 +325,6 @@ go into this file:
 
 When a release's "done when" is met, mark it with the date, here, in the same commit as the tag's
 release pull request or the refactor's merge. When the order changes, change it here and say why. A card
-names its release on its `**Milestone:**` line (an older card on its `**Sprint:**` line); this file names
+names its release on its `**Release:**` line (`**Milestone:**` on an older card, and an older one still on its `**Sprint:**` line); this file names
 the releases. This is the only place their order is written down; the GitHub milestones group the open
 issues by theme and carry no order of their own.

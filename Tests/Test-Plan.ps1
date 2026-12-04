@@ -80,6 +80,7 @@ function Assert-Equal {
 $consts = Get-P20Consts
 $sprint = [string]$consts.stamps.sprint
 $milestone = [string]$consts.stamps.milestone
+$release = [string]$consts.stamps.release
 . (Join-Path $pkgRoot 'Scripts/Get-PromptFileStatus.ps1')
 $created = $consts.stamps.created
 
@@ -103,6 +104,33 @@ foreach ($row in $orderTable.rows) {
 $orderNames = @($orderTable.rows | ForEach-Object { [string]$_.name })
 foreach ($shape in @('ranked', 'unranked', 'stale', 'another milestone', 'no file', 'empty file', 'free text', 'CRLF')) {
     Assert-True "the order table has a row for: $shape" (@($orderNames | Where-Object { $_.Contains($shape) }).Count -gt 0)
+}
+Write-Host ""
+
+# -- The new names and the old, over the shared table ------------------------------
+Write-Host "-- A card's release line and its order file: the shared table" -ForegroundColor Cyan
+$releaseTable = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'fixtures/parsers/card-release.json')) | ConvertFrom-Json
+foreach ($row in $releaseTable.lines) {
+    $eol = if ($row.crlf) { "`r`n" } else { "`n" }
+    $text = (@($row.lines) | ForEach-Object { [string]$_ }) -join $eol
+    $line = Get-P20CardReleaseLine $text
+    $seen = "$([bool]$line.Present)|$($line.Stamp)|$(Get-P20CardMilestone $text)|$([bool](Test-P20CardMilestoneFromGitHub $text))"
+    $want = "$([bool]$row.present)|$([string]$consts.stamps.([string]$row.stamp))|$($row.release)|$([bool]$row.github)"
+    Assert-True "line: $($row.name)" ($seen -ceq $want) "got [$seen] want [$want]"
+}
+foreach ($row in $releaseTable.folders) {
+    $files = @{}
+    foreach ($p in $row.files.PSObject.Properties) { $files[$p.Name] = (@($p.Value) | ForEach-Object { [string]$_ }) -join "`n" }
+    $got = Select-P20ReleaseOrderFile -Files $files -Title ([string]$row.title)
+    $seen = "$($got.Key)|$([bool]$got.Exists)|$($got.Other)|$($got.OtherKey)"
+    $want = "$($row.key)|$([bool]$row.exists)|$($row.other)|$($row.otherKey)"
+    Assert-True "folder: $($row.name)" ($seen -ceq $want) "got [$seen] want [$want]"
+    if ($got.Exists) { Assert-True "folder: $($row.name): the text is that file's" ($got.Text -ceq $files[[string]$row.key]) }
+}
+$releaseNames = (@($releaseTable.lines + $releaseTable.folders + $releaseTable.plan | ForEach-Object { [string]$_.name })) -join ' | '
+foreach ($shape in @('the new line', 'the old line', 'both lines', 'neither line', 'only the new folder', 'only the old folder', 'both folders', 'the same title in both',
+        'no file anywhere', 'a first write', 'an edit')) {
+    Assert-True "the release table has a row for: $shape" ($releaseNames.Contains($shape))
 }
 Write-Host ""
 
@@ -161,7 +189,7 @@ try {
     # ("(not linked)", docs/hub/cards.md) -- so "untouched" means byte for byte
     # unchanged, not "carries no Sprint line at all".
     Assert-True 'the card already carries the offline placeholder line' ($original -match [regex]::Escape("$sprint (not linked)"))
-    Assert-True 'and no milestone line -- a card is born with none' ($original -notmatch [regex]::Escape($milestone))
+    Assert-True 'and no release line -- a card is born with none' ($original -notmatch [regex]::Escape($release) -and $original -notmatch [regex]::Escape($milestone))
     $afterRefusals = [System.IO.File]::ReadAllText($spike[0].FullName)
     Assert-Equal 'and no refusal changed it' $original $afterRefusals
     $backlogCard = Find-Card 'TaskQ4R9-*.prompt.md' $consts.folders.backlog
@@ -180,10 +208,10 @@ try {
     Assert-True "'Plan k7m2 -Milestone' exits 0, the id typed in any case" ($out -match 'SET-EXIT=0') $out
     Assert-True 'and says what it planned' ($out -match [regex]::Escape("K7M2 is planned into $long")) $out
     $marked = [System.IO.File]::ReadAllText($spike[0].FullName)
-    $mLines = @(Get-Lines $marked $milestone)
-    Assert-True 'the card carries the WHOLE title on a Milestone line of its own' ($mLines.Count -eq 1 -and $mLines[0] -ceq "$milestone $long") $marked
+    $mLines = @(Get-Lines $marked $release)
+    Assert-True 'the card carries the WHOLE title on a Release line of its own, the label a first write gives' ($mLines.Count -eq 1 -and $mLines[0] -ceq "$release $long") $marked
     Assert-True 'the Sprint line is untouched -- -Milestone never writes it' (@(Get-Lines $marked $sprint).Count -eq 1 -and @(Get-Lines $marked $sprint)[0] -ceq "$sprint (not linked)") $marked
-    Assert-True 'Created is still the LAST footer line -- the new line went above it' ($marked.IndexOf($milestone) -lt $marked.IndexOf($created))
+    Assert-True 'Created is still the LAST footer line -- the new line went above it' ($marked.IndexOf($release) -lt $marked.IndexOf($created))
     Assert-True 'the card it CREATED is still LF' (-not $marked.Contains("`r"))
     Assert-Equal 'the one reader reads the milestone' $long (Get-P20CardMilestone $marked)
 
@@ -194,8 +222,8 @@ try {
     $out = Invoke-Verbs ("${prefix}Plan K7M2 -Milestone 'M3'; 'REPLACE-EXIT=' + `$LASTEXITCODE")
     Assert-True "'Plan K7M2 -Milestone M3' exits 0" ($out -match 'REPLACE-EXIT=0') $out
     $replaced = [System.IO.File]::ReadAllText($spike[0].FullName)
-    $mLines = @(Get-Lines $replaced $milestone)
-    Assert-True 'still exactly one Milestone line, replaced in place' ($mLines.Count -eq 1 -and $mLines[0] -ceq "$milestone M3") $replaced
+    $mLines = @(Get-Lines $replaced $release)
+    Assert-True 'still exactly one Release line, replaced in place' ($mLines.Count -eq 1 -and $mLines[0] -ceq "$release M3") $replaced
 
     Write-Host ""
     Write-Host "-- -Sprint writes its own line; a card holds both -----" -ForegroundColor Cyan
@@ -204,14 +232,14 @@ try {
     Assert-True "'Plan K7M2 -Sprint' exits 0 and says so" ($out -match 'SPRINT-EXIT=0' -and $out -match [regex]::Escape('K7M2 is in sprint Sprint 9')) $out
     $both = [System.IO.File]::ReadAllText($spike[0].FullName)
     Assert-True 'the Sprint line is replaced in place, and still one' (@(Get-Lines $both $sprint).Count -eq 1 -and @(Get-Lines $both $sprint)[0] -ceq "$sprint Sprint 9") $both
-    Assert-True 'the Milestone line is untouched' (@(Get-Lines $both $milestone).Count -eq 1 -and @(Get-Lines $both $milestone)[0] -ceq "$milestone M3") $both
+    Assert-True 'the Release line is untouched' (@(Get-Lines $both $release).Count -eq 1 -and @(Get-Lines $both $release)[0] -ceq "$release M3") $both
     Assert-True 'the card reads both: milestone M3, sprint Sprint 9' ((Get-P20CardMilestone $both) -ceq 'M3' -and (Get-P20CardSprint $both) -ceq 'Sprint 9')
     $out = Invoke-Verbs ("${prefix}Plan K7M2 -Sprint 'Sprint 9'; 'SPRINTAGAIN-EXIT=' + `$LASTEXITCODE")
     Assert-True 'the same sprint again writes nothing' ($out -match 'SPRINTAGAIN-EXIT=0' -and $out -match 'already in sprint Sprint 9') $out
     Assert-Equal 'byte for byte' $both ([System.IO.File]::ReadAllText($spike[0].FullName))
     $out = Invoke-Verbs ("${prefix}Plan K7M2 -Milestone 'M4' -Sprint 'Sprint 10'; 'PAIR-EXIT=' + `$LASTEXITCODE")
     $pair = [System.IO.File]::ReadAllText($spike[0].FullName)
-    Assert-True 'both in one call: each line its own value' ($out -match 'PAIR-EXIT=0' -and (Get-P20CardMilestone $pair) -ceq 'M4' -and (Get-P20CardSprint $pair) -ceq 'Sprint 10' -and @(Get-Lines $pair $milestone).Count -eq 1 -and @(Get-Lines $pair $sprint).Count -eq 1) $pair
+    Assert-True 'both in one call: each line its own value' ($out -match 'PAIR-EXIT=0' -and (Get-P20CardMilestone $pair) -ceq 'M4' -and (Get-P20CardSprint $pair) -ceq 'Sprint 10' -and @(Get-Lines $pair $release).Count -eq 1 -and @(Get-Lines $pair $sprint).Count -eq 1) $pair
 
     Write-Host ""
     Write-Host "-- -Remove -Only takes the card out of one ------------" -ForegroundColor Cyan
@@ -223,7 +251,7 @@ try {
     Assert-True 'again: no sprint, nothing written' ($out -match 'ONLYSAGAIN-EXIT=0' -and $out -match 'carries no sprint -- nothing written') $out
     $out = Invoke-Verbs ("${prefix}Plan K7M2 -Remove -Only Milestone; 'ONLYM-EXIT=' + `$LASTEXITCODE")
     $noMilestone = [System.IO.File]::ReadAllText($spike[0].FullName)
-    Assert-True "'-Remove -Only Milestone' with no sprint left deletes the line" ($out -match 'ONLYM-EXIT=0' -and $out -match 'K7M2 is out of its release' -and @(Get-Lines $noMilestone $milestone).Count -eq 0 -and -not (Get-P20CardMilestone $noMilestone)) $noMilestone
+    Assert-True "'-Remove -Only Milestone' with no sprint left deletes the line" ($out -match 'ONLYM-EXIT=0' -and $out -match 'K7M2 is out of its release' -and @(Get-Lines $noMilestone $release).Count -eq 0 -and -not (Get-P20CardMilestone $noMilestone)) $noMilestone
 
     Write-Host ""
     Write-Host "-- A sprint on a card with no milestone is not one ----" -ForegroundColor Cyan
@@ -231,10 +259,10 @@ try {
     $out = Invoke-Verbs ("${prefix}Plan K7M2 -Sprint 'Sprint 11'; 'FRESH-EXIT=' + `$LASTEXITCODE")
     $fresh = [System.IO.File]::ReadAllText($spike[0].FullName)
     Assert-True 'the sprint is written and the card is still in no milestone' ($out -match 'FRESH-EXIT=0' -and (Get-P20CardSprint $fresh) -ceq 'Sprint 11' -and -not (Get-P20CardMilestone $fresh)) $fresh
-    Assert-True 'because a placeholder Milestone line says none' (@(Get-Lines $fresh $milestone).Count -eq 1 -and @(Get-Lines $fresh $milestone)[0] -ceq "$milestone (none)") $fresh
+    Assert-True 'because a placeholder Release line says none' (@(Get-Lines $fresh $release).Count -eq 1 -and @(Get-Lines $fresh $release)[0] -ceq "$release (none)") $fresh
     $out = Invoke-Verbs ("${prefix}Plan K7M2 -Remove -Only Sprint | Out-Null; 'X'")
     $clean = [System.IO.File]::ReadAllText($spike[0].FullName)
-    Assert-True 'and with the sprint gone the placeholder goes too' (@(Get-Lines $clean $milestone).Count -eq 0 -and @(Get-Lines $clean $sprint).Count -eq 0) $clean
+    Assert-True 'and with the sprint gone the placeholder goes too' (@(Get-Lines $clean $release).Count -eq 0 -and @(Get-Lines $clean $sprint).Count -eq 0) $clean
 
     Write-Host ""
     Write-Host "-- An OLD card: its one Sprint line names its milestone" -ForegroundColor Cyan
@@ -243,13 +271,13 @@ try {
     # like that reads its milestone from it -- and keeps it through every write.
     $oldText = ($clean -replace [regex]::Escape($created), ("$sprint M2 -- the old line`n" + $created))
     [System.IO.File]::WriteAllText($spike[0].FullName, $oldText)
-    Assert-True 'the old card reads its Sprint line as its milestone, as it always did' ((Get-P20CardMilestone $oldText) -ceq 'M2 -- the old line' -and @(Get-Lines $oldText $milestone).Count -eq 0)
+    Assert-True 'the old card reads its Sprint line as its milestone, as it always did' ((Get-P20CardMilestone $oldText) -ceq 'M2 -- the old line' -and @(Get-Lines $oldText $release).Count -eq 0)
     $out = Invoke-Verbs ("${prefix}Plan K7M2 -Milestone 'M2 -- the old line'; 'OLDSAME-EXIT=' + `$LASTEXITCODE")
     Assert-True 'planning it into the milestone it already reads writes nothing' ($out -match 'OLDSAME-EXIT=0' -and $out -match 'already planned into') $out
     Assert-Equal 'byte for byte' $oldText ([System.IO.File]::ReadAllText($spike[0].FullName))
     $out = Invoke-Verbs ("${prefix}Plan K7M2 -Sprint 'Sprint 12'; 'OLDSPRINT-EXIT=' + `$LASTEXITCODE")
     $oldSprint = [System.IO.File]::ReadAllText($spike[0].FullName)
-    Assert-True '-Sprint keeps the milestone it read on a line of its own' ($out -match 'OLDSPRINT-EXIT=0' -and (Get-P20CardMilestone $oldSprint) -ceq 'M2 -- the old line' -and (Get-P20CardSprint $oldSprint) -ceq 'Sprint 12' -and @(Get-Lines $oldSprint $milestone)[0] -ceq "$milestone M2 -- the old line") $oldSprint
+    Assert-True '-Sprint keeps the milestone it read on a line of its own' ($out -match 'OLDSPRINT-EXIT=0' -and (Get-P20CardMilestone $oldSprint) -ceq 'M2 -- the old line' -and (Get-P20CardSprint $oldSprint) -ceq 'Sprint 12' -and @(Get-Lines $oldSprint $release)[0] -ceq "$release M2 -- the old line") $oldSprint
     [System.IO.File]::WriteAllText($spike[0].FullName, $oldText)
     $out = Invoke-Verbs ("${prefix}Plan K7M2 -Remove -Only Sprint; 'OLDONLYS-EXIT=' + `$LASTEXITCODE")
     $oldNoSprint = [System.IO.File]::ReadAllText($spike[0].FullName)
@@ -272,11 +300,31 @@ try {
     [System.IO.File]::WriteAllText($spike[0].FullName, $pair)
     $out = Invoke-Verbs ("${prefix}Plan K7M2 -Remove | Out-Null; 'X'")
     $afterRemoveBoth = [System.IO.File]::ReadAllText($spike[0].FullName)
-    Assert-True 'on a card with both, both lines go' (@(Get-Lines $afterRemoveBoth $milestone).Count -eq 0 -and @(Get-Lines $afterRemoveBoth $sprint).Count -eq 0) $afterRemoveBoth
+    Assert-True 'on a card with both, both lines go' (@(Get-Lines $afterRemoveBoth $release).Count -eq 0 -and @(Get-Lines $afterRemoveBoth $sprint).Count -eq 0) $afterRemoveBoth
 
     $out = Invoke-Verbs ("${prefix}Plan K7M2 -Remove; 'REMOVEAGAIN-EXIT=' + `$LASTEXITCODE")
     Assert-True 'removing again exits 0 and writes nothing' ($out -match 'REMOVEAGAIN-EXIT=0' -and $out -match 'carries no release or sprint') $out
     Assert-Equal 'still exactly as it was' $afterRemoveBoth ([System.IO.File]::ReadAllText($spike[0].FullName))
+
+    Write-Host ""
+    Write-Host "-- An older card's Milestone line is its release line --" -ForegroundColor Cyan
+
+    # A card written before the line was called Release keeps the line it has: every
+    # write edits it in place, and none adds a Release line beside it.
+    $oldLine = ($clean -replace [regex]::Escape($created), ("$sprint Sprint 9`n$milestone M1`n" + $created))
+    [System.IO.File]::WriteAllText($spike[0].FullName, $oldLine)
+    $out = Invoke-Verbs ("${prefix}Plan K7M2 -Milestone 'M5'; 'OLDLINE-EXIT=' + `$LASTEXITCODE")
+    $oldEdited = [System.IO.File]::ReadAllText($spike[0].FullName)
+    Assert-True '-Milestone rewrites the Milestone line in place, and adds no Release line' ($out -match 'OLDLINE-EXIT=0' -and @(Get-Lines $oldEdited $milestone).Count -eq 1 -and @(Get-Lines $oldEdited $milestone)[0] -ceq "$milestone M5" -and @(Get-Lines $oldEdited $release).Count -eq 0 -and (Get-P20CardMilestone $oldEdited) -ceq 'M5') $oldEdited
+    Assert-Equal 'one line changed, nothing else moved' ($oldLine -replace "$([regex]::Escape($milestone)) M1", "$milestone M5") $oldEdited
+    $out = Invoke-Verbs ("${prefix}Plan K7M2 -Remove -Only Milestone; 'OLDLINEOUT-EXIT=' + `$LASTEXITCODE")
+    $oldOut = [System.IO.File]::ReadAllText($spike[0].FullName)
+    Assert-True '-Remove -Only Milestone with a sprint left: the Milestone line says none, in place' ($out -match 'OLDLINEOUT-EXIT=0' -and @(Get-Lines $oldOut $milestone)[0] -ceq "$milestone (none)" -and @(Get-Lines $oldOut $release).Count -eq 0 -and -not (Get-P20CardMilestone $oldOut) -and (Get-P20CardSprint $oldOut) -ceq 'Sprint 9') $oldOut
+    $bothLines = ($clean -replace [regex]::Escape($created), ("$milestone M1`n$release M2`n" + $created))
+    [System.IO.File]::WriteAllText($spike[0].FullName, $bothLines)
+    $out = Invoke-Verbs ("${prefix}Plan K7M2 -Remove; 'BOTHLINES-EXIT=' + `$LASTEXITCODE")
+    $bothGone = [System.IO.File]::ReadAllText($spike[0].FullName)
+    Assert-True '-Remove on a card with both lines takes both, so neither is left to be read' ($out -match 'BOTHLINES-EXIT=0' -and @(Get-Lines $bothGone $milestone).Count -eq 0 -and @(Get-Lines $bothGone $release).Count -eq 0 -and $bothGone -ceq $clean) $bothGone
 
     Write-Host ""
     Write-Host "-- A backlog card is planned WHERE it sits, never pulled -" -ForegroundColor Cyan
@@ -286,7 +334,7 @@ try {
     Assert-Equal 'the card stayed in backlog/ -- Plan never pulls a card into play' 1 (Find-Card 'TaskQ4R9-*.prompt.md' $consts.folders.backlog).Count
     Assert-Equal 'and never landed in current/' 0 (Find-Card 'TaskQ4R9-*.prompt.md' 'current').Count
     $plannedBacklog = [System.IO.File]::ReadAllText($backlogCard[0].FullName)
-    Assert-True 'the backlog card carries the Milestone line' ($plannedBacklog -match [regex]::Escape("$milestone M2"))
+    Assert-True 'the backlog card carries the Release line' ($plannedBacklog -match [regex]::Escape("$release M2"))
 
     Write-Host ""
     Write-Host "-- An archived card is not found -- planning is forward --" -ForegroundColor Cyan
@@ -296,13 +344,13 @@ try {
     Assert-Equal 'the card is in archive/' 1 $archived.Count
     Assert-True "'Plan Q4R9' does not find it there, exit 2" ($out -match "No card with id 'Q4R9' in current/ or backlog/" -and $out -match 'ARCHIVED-EXIT=2') $out
     $closedText = [System.IO.File]::ReadAllText($archived[0].FullName)
-    Assert-True 'the archived card keeps its planned Milestone line untouched' ($closedText -match [regex]::Escape("$milestone M2"))
+    Assert-True 'the archived card keeps its planned Release line untouched' ($closedText -match [regex]::Escape("$release M2"))
 
     Write-Host ""
     Write-Host "-- A release's order: one file, one writer ------------" -ForegroundColor Cyan
 
     $space = Split-Path $spike[0].DirectoryName -Parent
-    $msDir = Join-Path $space ([string]$consts.folders.milestones)
+    $msDir = Join-Path $space ([string]$consts.folders.releases)
     $m2Path = Join-Path $msDir 'm2-1-2-0.md'
     $m3Path = Join-Path $msDir 'm3-1-3-0.md'
     function Get-Order { param([string]$Path) return ((Get-P20MilestoneOrderIds ([System.IO.File]::ReadAllText($Path))) -join ',') }
@@ -316,7 +364,7 @@ try {
 
     $out = Invoke-Verbs ("${prefix}Plan T3MX -Milestone 'M2 -- 1.2.0'; 'ADD1-EXIT=' + `$LASTEXITCODE; " +
         "${prefix}Plan W4CY -Milestone 'M2 -- 1.2.0' | Out-Null; ${prefix}Plan H6PN -Milestone 'M2 -- 1.2.0' | Out-Null; 'X'")
-    Assert-True "'Plan T3MX -Milestone' creates milestones/m2-1-2-0.md and says so" ($out -match 'ADD1-EXIT=0' -and (Test-Path -LiteralPath $m2Path) -and $out -match [regex]::Escape('T3MX is at the bottom of M2 -- 1.2.0''s order')) $out
+    Assert-True "'Plan T3MX -Milestone' creates releases/m2-1-2-0.md -- a new order file's folder -- and says so" ($out -match 'ADD1-EXIT=0' -and (Test-Path -LiteralPath $m2Path) -and $out -match [regex]::Escape('T3MX is at the bottom of M2 -- 1.2.0''s order')) $out
     $bytes = [System.IO.File]::ReadAllBytes($m2Path)
     $m2Text = [System.IO.File]::ReadAllText($m2Path)
     Assert-True 'the file it created is UTF-8 with no BOM, and LF' (-not ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB) -and -not $m2Text.Contains("`r"))
@@ -372,13 +420,47 @@ try {
     $out = Invoke-Verbs ("${prefix}Plan T3MX -Milestone '-- !'; 'NOSLUG-EXIT=' + `$LASTEXITCODE")
     Assert-True "a title with no letter or digit refuses, exit 2: it cannot name an order file" ($out -match 'NOSLUG-EXIT=2' -and $out -match [regex]::Escape("'-- !' has no letter or digit to name its order file with.") -and $out -match [regex]::Escape('Give the release a title with a word in it.')) $out
     $out = Invoke-Verbs ("${prefix}Plan T3MX -Milestone 'M2 1.2.0'; 'SLUGTAKEN-EXIT=' + `$LASTEXITCODE")
-    Assert-True "a title that slugs to another title's file refuses, exit 2, naming both" ($out -match 'SLUGTAKEN-EXIT=2' -and $out -match [regex]::Escape("$([string]$consts.folders.milestones)/m2-1-2-0.md is the order of 'M2 -- 1.2.0', not 'M2 1.2.0'.") -and $out -match [regex]::Escape('Two release titles slug to the same file. Rename one release, on its cards and in that file''s heading.')) $out
+    Assert-True "a title that slugs to another title's file refuses, exit 2, naming both" ($out -match 'SLUGTAKEN-EXIT=2' -and $out -match [regex]::Escape("$([string]$consts.folders.releases)/m2-1-2-0.md is the order of 'M2 -- 1.2.0', not 'M2 1.2.0'.") -and $out -match [regex]::Escape('Two release titles slug to the same file. Rename one release, on its cards and in that file''s heading.')) $out
     Assert-True 'and neither refusal changed the card or the order' (([System.IO.File]::ReadAllText($t3mx)) -ceq $t3Before -and ([System.IO.File]::ReadAllText($m2Path)) -ceq $m2Before)
 
     $read = Get-P20SpaceMilestoneOrders -SpaceDir $space
     $m2Read = @($read | Where-Object { $_.Title -ceq 'M2 -- 1.2.0' })
     Assert-True 'the disk reader reads the order back: one ranked, the stale line counted' ($m2Read.Count -eq 1 -and (@($m2Read[0].Ranked) -join ',') -ceq 'T3MX' -and $m2Read[0].Stale -eq 1) ''
     Assert-Equal 'and on an Azure DevOps Space it reads nothing' 0 @(Get-P20SpaceMilestoneOrders -SpaceDir $space -TrackerKind 'ado').Count
+    Assert-True 'nothing was written in the older milestones/ folder' (-not (Test-Path -LiteralPath (Join-Path $space ([string]$consts.folders.milestones))))
+
+    Write-Host ""
+    Write-Host "-- The new names and the old: Plan over the shared table" -ForegroundColor Cyan
+
+    foreach ($row in $releaseTable.plan) {
+        $eol = if ($row.crlf) { "`r`n" } else { "`n" }
+        foreach ($name in (Get-P20ReleaseFolderNames)) {
+            $dir = Join-Path $space $name
+            if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+        }
+        foreach ($p in $row.files.PSObject.Properties) {
+            $path = Join-Path $space $p.Name
+            New-Item -ItemType Directory -Path (Split-Path $path -Parent) -Force | Out-Null
+            [System.IO.File]::WriteAllText($path, ((@($p.Value) | ForEach-Object { [string]$_ }) -join "`n"))
+        }
+        $cardPath = Join-Path (Join-Path $space ([string]$consts.folders.current)) ([string]$row.file)
+        [System.IO.File]::WriteAllText($cardPath, ((@($row.before) | ForEach-Object { [string]$_ }) -join $eol))
+        $id = ([string]$row.file).Substring(4, 4)
+        $out = Invoke-Verbs ("${prefix}Plan $id -Milestone '$($row.milestone)'; 'ROW-EXIT=' + `$LASTEXITCODE")
+        $want = (@($row.after) | ForEach-Object { [string]$_ }) -join $eol
+        Assert-True "plan: $($row.name): exit 0" ($out -match 'ROW-EXIT=0') $out
+        Assert-Equal "plan: $($row.name): the card" $want ([System.IO.File]::ReadAllText($cardPath))
+        $orderPath = Join-Path $space ([string]$row.orderKey)
+        Assert-True "plan: $($row.name): its id is in $($row.orderKey)" ((Test-Path -LiteralPath $orderPath) -and (Get-Order $orderPath) -ceq (@($row.order) -join ',')) $out
+        foreach ($p in $row.filesAfter.PSObject.Properties) {
+            Assert-Equal "plan: $($row.name): $($p.Name) reads exactly so" ((@($p.Value) | ForEach-Object { [string]$_ }) -join "`n") ([System.IO.File]::ReadAllText((Join-Path $space $p.Name)))
+        }
+        $other = @(Get-P20ReleaseFolderNames | Where-Object { -not ([string]$row.orderKey).StartsWith("$_/") })[0]
+        if (@($row.files.PSObject.Properties | Where-Object { $_.Name.StartsWith("$other/") }).Count -eq 0) {
+            Assert-True "plan: $($row.name): nothing was written in $other/" (-not (Test-Path -LiteralPath (Join-Path $space $other)))
+        }
+        Remove-Item -LiteralPath $cardPath -Force
+    }
 
     Write-Host ""
     Write-Host "-- On an Azure DevOps Space the board keeps the order -" -ForegroundColor Cyan
@@ -394,8 +476,8 @@ try {
             "${prefix}Plan J7RT -Milestone 'Sprint 9'; 'AMS-EXIT=' + `$LASTEXITCODE; ${prefix}Plan J7RT -Rank top; 'ARANK-EXIT=' + `$LASTEXITCODE") 2>&1 | ForEach-Object { "$_" }) -join "`n"
     Assert-True "'Plan -Rank' refuses on an Azure DevOps Space, exit 2, naming MyWork" ($out -match 'ARANK-EXIT=2' -and $out -match 'ranking lives in Azure DevOps' -and $out -match [regex]::Escape("${prefix}MyWork")) $out
     $aCard = @(Get-ChildItem $aHub -Recurse -Filter 'TaskJ7RT-*.prompt.md')
-    Assert-True "'Plan -Milestone' still writes the card's line there" ($out -match 'AMS-EXIT=0' -and $aCard.Count -eq 1 -and ([System.IO.File]::ReadAllText($aCard[0].FullName)) -match [regex]::Escape("$milestone Sprint 9")) $out
-    Assert-True 'and no order file is written on that Space' (@(Get-ChildItem $aHub -Recurse -Directory -Filter ([string]$consts.folders.milestones)).Count -eq 0)
+    Assert-True "'Plan -Milestone' still writes the card's line there" ($out -match 'AMS-EXIT=0' -and $aCard.Count -eq 1 -and ([System.IO.File]::ReadAllText($aCard[0].FullName)) -match [regex]::Escape("$release Sprint 9")) $out
+    Assert-True 'and no order file is written on that Space' (@(Get-ChildItem $aHub -Recurse -Directory | Where-Object { @(Get-P20ReleaseFolderNames) -contains $_.Name }).Count -eq 0)
 
     Write-Host ""
     Write-Host "-- A path into another Space reads that Space's tracker -" -ForegroundColor Cyan
@@ -415,7 +497,7 @@ try {
     $homeCard = @(Get-ChildItem (Join-Path $xHub 'home') -Recurse -Filter 'TaskH6MX-*.prompt.md')
     Assert-True 'the two cards are made, one in each Space' ($acmeCard.Count -eq 1 -and $homeCard.Count -eq 1) "$($acmeCard.Count) $($homeCard.Count)"
     if ($acmeCard.Count -eq 1 -and $homeCard.Count -eq 1) {
-        $msDir = [string]$consts.folders.milestones
+        $msDir = [string]$consts.folders.releases
         $out = (& pwsh -NoProfile -NonInteractive -Command ((& $xPre 'acme') + "${prefix}Plan '$($homeCard[0].FullName)' -Milestone 'M1'; 'XH-EXIT=' + `$LASTEXITCODE") 2>&1 | ForEach-Object { "$_" }) -join "`n"
         $homeOrders = @(Get-ChildItem (Join-Path (Join-Path $xHub 'home') $msDir) -Filter '*.md' -ErrorAction SilentlyContinue)
         Assert-True 'from an Azure DevOps Space, a card in a Space with no tracker still gets its order line' ($out -match 'XH-EXIT=0' -and $homeOrders.Count -eq 1) $out

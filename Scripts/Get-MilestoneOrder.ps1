@@ -5,9 +5,15 @@
 .DESCRIPTION
     Not a command -- no alias, no menu row, no help entry of its own.
 
-    A milestone's MEMBERSHIP is on each card, its **Milestone:** line. Its ORDER is
-    one small file per milestone, `<Space>/milestones/<slug>.md` (consts.json
-    folders.milestones; docs/hub/milestones.md):
+    A release's MEMBERSHIP is on each card, its release line (Get-P20CardReleaseLine:
+    **Release:**, else the older **Milestone:**). Its ORDER is one small file per
+    release, `<Space>/releases/<slug>.md` (consts.json folders.releases;
+    docs/hub/milestones.md) -- or, in a hub written before the folder had that
+    name, `<Space>/milestones/<slug>.md` (folders.milestones), read forever and never
+    moved. Select-P20ReleaseOrderFile is the one rule for which file is a title's:
+    releases/ first, then milestones/, and only a file whose heading names the
+    title; agent/core/parsers.py release_order_file() is the same rule, and
+    Tests/fixtures/parsers/card-release.json holds the two to one table.
 
         # M2 -- 1.2.0
         **Theme:** (not set)
@@ -23,7 +29,7 @@
 
     The reader, Get-P20MilestoneOrder, is a pure function over the file's text and
     the Space's open cards. The ranked list is the file's ids that a card carrying
-    that **Milestone:** line still answers, in file order; then the members the
+    that release on its release line still answers, in file order; then the members the
     file does not list, by **Created:** oldest first (unranked, never dropped). An
     id with no card, or whose card names another milestone, is skipped and counted
     as stale -- a reader never deletes it. agent/core/parsers.py milestone_order()
@@ -149,10 +155,80 @@ function Get-P20MilestoneOrder {
     return @{ Ranked = $ranked; Unranked = $unranked; Stale = $stale }
 }
 
-function Get-P20MilestoneFolder {
-    # A Space's milestones/ folder, beside current/, backlog/ and archive/.
-    param([Parameter(Mandatory = $true)][string]$SpaceDir)
-    return (Join-Path $SpaceDir ([string](Get-P20Consts).folders.milestones))
+function Get-P20ReleaseFolderNames {
+    # The folders a Space's release orders are read from, in the order a title's
+    # file is looked for: releases/, then the older milestones/. agent/core/consts.py
+    # release_folders().
+    $c = Get-P20Consts
+    return @([string]$c.folders.releases, [string]$c.folders.milestones)
+}
+
+function Select-P20ReleaseOrderFile {
+    <#
+      Which order file is a release's -- the one rule, a pure function. -Files maps
+      '<folder>/<name>' (a folder of Get-P20ReleaseFolderNames) to the file's text.
+      The title's file is <slug>.md in releases/, else in milestones/, and only when
+      its # heading names the title exactly, so a title with a file in both reads
+      the one in releases/. Returns @{ Key; Text; Exists; Other; OtherKey }: with no
+      file naming the title, Key is where a new one goes (releases/<slug>.md), and
+      Other the heading of the first file at the slug that names another title
+      (OtherKey its key), which Plan refuses to write beside. A title with no slug
+      has no Key. agent/core/parsers.py release_order_file(); the same table.
+    #>
+    param([hashtable]$Files = @{}, [AllowEmptyString()][string]$Title)
+    $slug = ConvertTo-P20MilestoneSlug $Title
+    if (-not $slug) { return @{ Key = ''; Text = ''; Exists = $false; Other = ''; OtherKey = '' } }
+    $names = Get-P20ReleaseFolderNames
+    foreach ($folder in $names) {
+        $key = "$folder/$slug.md"
+        if ($Files.ContainsKey($key) -and (Get-P20MilestoneTitle ([string]$Files[$key])) -ceq $Title) {
+            return @{ Key = $key; Text = [string]$Files[$key]; Exists = $true; Other = ''; OtherKey = '' }
+        }
+    }
+    $other = ''
+    $otherKey = ''
+    foreach ($folder in $names) {
+        $key = "$folder/$slug.md"
+        if ($Files.ContainsKey($key)) { $other = Get-P20MilestoneTitle ([string]$Files[$key]); $otherKey = $key; break }
+    }
+    return @{ Key = "$($names[0])/$slug.md"; Text = ''; Exists = $false; Other = $other; OtherKey = $otherKey }
+}
+
+function Read-P20ReleaseOrderFiles {
+    <#
+      A Space's order files from disk, for Select-P20ReleaseOrderFile: every *.md in
+      releases/ and milestones/ the hub's link rule takes (Get-P20HubFiles), keyed
+      '<folder>/<name>', read as UTF-8 (a BOM, if any, dropped). -Quiet
+      names no link: the standup and triage read this through their -AsJson.
+    #>
+    param([Parameter(Mandatory = $true)][string]$SpaceDir, [switch]$Quiet)
+    $files = @{}
+    foreach ($name in (Get-P20ReleaseFolderNames)) {
+        $folder = Join-Path $SpaceDir $name
+        if (-not (Test-Path -LiteralPath $folder)) { continue }
+        foreach ($f in @((Get-P20HubFiles -Folder $folder -Root (Get-P20HubLinkRoot) -Filter '*.md' -Quiet:$Quiet).Files | Sort-Object Name)) {
+            $files["$name/$($f.Name)"] = [System.IO.File]::ReadAllText($f.FullName, [System.Text.Encoding]::UTF8)
+        }
+    }
+    return $files
+}
+
+function Get-P20ReleaseOrderCandidates {
+    <#
+      The order files a title could have, read straight from their paths -- the
+      title's <slug>.md in releases/ and in milestones/, each only if it is there --
+      keyed as Select-P20ReleaseOrderFile wants them. Plan's own read: it writes the
+      file it resolves to, so it reads exactly the two it could write.
+    #>
+    param([Parameter(Mandatory = $true)][string]$SpaceDir, [AllowEmptyString()][string]$Title)
+    $files = @{}
+    $slug = ConvertTo-P20MilestoneSlug $Title
+    if (-not $slug) { return $files }
+    foreach ($name in (Get-P20ReleaseFolderNames)) {
+        $path = Join-Path (Join-Path $SpaceDir $name) "$slug.md"
+        if (Test-Path -LiteralPath $path -PathType Leaf) { $files["$name/$slug.md"] = [System.IO.File]::ReadAllText($path) }
+    }
+    return $files
 }
 
 function Get-P20SpaceOpenCards {
@@ -197,31 +273,28 @@ function Get-P20SpaceMilestoneOrders {
     )
     if ($TrackerKind -eq 'ado') { return }
     if ($null -eq $Cards) { $Cards = @(Get-P20SpaceOpenCards -SpaceDir $SpaceDir -WorkItemTypes $WorkItemTypes) }
-    $folder = Get-P20MilestoneFolder -SpaceDir $SpaceDir
+    $files = Read-P20ReleaseOrderFiles -SpaceDir $SpaceDir -Quiet
     $titles = New-Object System.Collections.Generic.List[string]
     foreach ($card in @($Cards)) {
         $t = [string]$card.Milestone
         if ($t -and -not $titles.Contains($t)) { [void]$titles.Add($t) }
     }
-    if (Test-Path -LiteralPath $folder) {
-        foreach ($f in @((Get-P20HubFiles -Folder $folder -Root (Get-P20HubLinkRoot) -Filter '*.md' -Quiet).Files | Sort-Object Name)) {
-            $t = Get-P20MilestoneTitle ([System.IO.File]::ReadAllText($f.FullName))
+    # The files' own titles: releases/ first, then milestones/, each by name.
+    foreach ($name in (Get-P20ReleaseFolderNames)) {
+        foreach ($key in @($files.Keys | Where-Object { $_.StartsWith("$name/") } | Sort-Object)) {
+            $t = Get-P20MilestoneTitle ([string]$files[$key])
             if ($t -and -not $titles.Contains($t)) { [void]$titles.Add($t) }
         }
     }
     $out = @()
     foreach ($t in $titles) {
         $slug = ConvertTo-P20MilestoneSlug $t
-        $path = Join-Path $folder "$slug.md"
-        $text = ''
-        $exists = $false
-        if ($slug -and (Test-Path -LiteralPath $path)) {
-            $raw = [System.IO.File]::ReadAllText($path)
-            # The file is this milestone's only when its heading names it.
-            if ((Get-P20MilestoneTitle $raw) -ceq $t) { $text = $raw; $exists = $true }
-        }
-        $r = Get-P20MilestoneOrder -Text $text -Title $t -Cards $Cards
-        $out += @{ Title = $t; Slug = $slug; Path = $path; Exists = $exists; Ranked = $r.Ranked; Unranked = $r.Unranked; Stale = $r.Stale }
+        # The file is this release's only when its heading names it (Select-P20ReleaseOrderFile).
+        $found = Select-P20ReleaseOrderFile -Files $files -Title $t
+        $path = ''
+        if ($found.Key) { $path = Join-Path $SpaceDir $found.Key }
+        $r = Get-P20MilestoneOrder -Text $found.Text -Title $t -Cards $Cards
+        $out += @{ Title = $t; Slug = $slug; Path = $path; Exists = $found.Exists; Ranked = $r.Ranked; Unranked = $r.Unranked; Stale = $r.Stale }
     }
     return $out
 }

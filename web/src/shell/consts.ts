@@ -50,7 +50,9 @@ export const STAMPS = consts.stamps as {
   assigned: string;
   /** The meeting record an agenda line came from: `**From:** <series>-YYYY-MM-DD` (NewPrompt -From). */
   from: string;
-  /** A card's two planning lines, each its own: `**Milestone:**` (Plan -Milestone) and `**Sprint:**` (Plan -Sprint). */
+  /** A card's two planning lines, each its own: `**Release:**` (Plan -Milestone) and `**Sprint:**` (Plan -Sprint).
+   *  `milestone` is the release line's older name, read forever; the agent reads the card, so this half reads neither. */
+  release: string;
   milestone: string;
   sprint: string;
   /** Who did the work on a card an agent worked: `**Agent:** <model id>`, beside the Assigned line. */
@@ -114,12 +116,14 @@ export const TOKENS = consts.tokens as {
   tags: string;
 };
 
-/** The folders a card lives in -- in play, done, planned -- the Space's folder for its pictures, and its folder of milestone orders. */
+/** The folders a card lives in -- in play, done, planned -- the Space's folder for its pictures, and its folder of release orders
+ *  (`releases`, and its older name `milestones`, read forever). */
 export const FOLDERS = consts.folders as {
   current: string;
   archive: string;
   backlog: string;
   assets: string;
+  releases: string;
   milestones: string;
 };
 

@@ -8,8 +8,8 @@
     A milestone is a group when a card in the Space's backlog/ names it, and every
     member of a group is a row in its place -- a card in current/ too, marked InPlay
     -- so the ranks read 1, 2, 3. A card in play with no milestone, or in a milestone
-    with no waiting card, is no row. Groups go milestone by milestone: milestones with a file -- milestones/<slug>.md whose # heading names
-    the title exactly -- by the file's **Created:** day (a file with none after the
+    with no waiting card, is no row. Groups go milestone by milestone: milestones with a file -- releases/<slug>.md, else the older
+    milestones/<slug>.md (Select-P20ReleaseOrderFile), whose # heading names the title exactly -- by the file's **Created:** day (a file with none after the
     dated ones), ties by title; then milestones with no file, by title. Inside a
     milestone, its order's ranked ids, then its unranked ones (Get-P20MilestoneOrder).
     Then the backlog/ cards with no milestone: oldest **Created:** first, no date last, ties
@@ -118,8 +118,9 @@ function Get-P20BacklogAge {
 function Get-P20BacklogRows {
     <#
       The rows. -Cards are the Space's open cards (ConvertTo-P20BacklogCard, from
-      current/ and backlog/); -MilestoneFiles maps a file's name in milestones/ to its
-      text; -Today is yyyy-MM-dd. Returns @{ Rank; Id; Title; Type; Milestone; Tags;
+      current/ and backlog/); -MilestoneFiles maps an order file's '<folder>/<name>',
+      in releases/ or the older milestones/, to its text, and Select-P20ReleaseOrderFile
+      picks a title's; -Today is yyyy-MM-dd. Returns @{ Rank; Id; Title; Type; Milestone; Tags;
       Age; Created; File; InPlay } in order, Rank and Age $null when there is none.
     #>
     param(
@@ -143,13 +144,9 @@ function Get-P20BacklogRows {
 
     $groups = New-Object System.Collections.Generic.List[object]
     foreach ($t in $titles) {
-        $file = "$(ConvertTo-P20MilestoneSlug $t).md"
-        $text = ''
-        $exists = $false
-        if ($MilestoneFiles.ContainsKey($file) -and ((Get-P20MilestoneTitle ([string]$MilestoneFiles[$file])) -ceq $t)) {
-            $text = [string]$MilestoneFiles[$file]
-            $exists = $true
-        }
+        $found = Select-P20ReleaseOrderFile -Files $MilestoneFiles -Title $t
+        $text = [string]$found.Text
+        $exists = [bool]$found.Exists
         $created = ''
         if ($exists) { $created = Get-P20CardCreated $text }
         [void]$groups.Add(@{ Title = $t; Text = $text; Exists = $exists; Created = $created })
@@ -224,8 +221,8 @@ function Get-P20BacklogRows {
 function Read-P20SpaceBacklog {
     <#
       The rows for a Space, read from disk: current/ and backlog/ as cards (through
-      Read-CardText, so a BOM-less UTF-8 card reads right on 5.1), milestones/ as
-      files. Read-only.
+      Read-CardText, so a BOM-less UTF-8 card reads right on 5.1), releases/ and the
+      older milestones/ as files (Read-P20ReleaseOrderFiles). Read-only.
     #>
     param(
         [Parameter(Mandatory = $true)][string]$SpaceDir,
@@ -252,13 +249,7 @@ function Read-P20SpaceBacklog {
             if ($card) { $cards += $card }
         }
     }
-    $files = @{}
-    $folder = Get-P20MilestoneFolder -SpaceDir $SpaceDir
-    if (Test-Path -LiteralPath $folder) {
-        foreach ($f in @((Get-P20HubFiles -Folder $folder -Root $hubRoot -Filter '*.md').Files)) {
-            $files[$f.Name] = Read-CardText -Path $f.FullName
-        }
-    }
+    $files = Read-P20ReleaseOrderFiles -SpaceDir $SpaceDir
     $rows = Get-P20BacklogRows -Cards $cards -MilestoneFiles $files -Today $Today -Milestone $Milestone -Tag $Tag -Type $Type
     return , $rows
 }

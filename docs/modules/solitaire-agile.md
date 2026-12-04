@@ -1240,7 +1240,7 @@ size are its labels (the triage ceremony's `sev1`-`sev3`, the worker labels), wh
 -- else its size; the standup asks `gh api user` once per call, the read Triage makes, and only while the
 suggestion is on), its milestone and due date are the tracker's, its age is
 `createdAt`. A card's severity and size are on its `Tags:` line, who has it is its worker -- its `**Agent:**`
-line's family, else its `**Assigned:**` line -- (else its size), its release is its `**Milestone:**` line read WHOLE -- or, on a card with none, its
+line's family, else its `**Assigned:**` line -- (else its size), its release is its release line read WHOLE -- `**Release:**`, else an older card's `**Milestone:**` -- or, on a card with none, its
 `**Sprint:**` line, as every card read before the two were separate -- and its age is its `**Created:**` day
 ([cards](../hub/cards.md#what-the-suggestion-reads)). A title's open count is its billable items, once
 per id.
@@ -1249,7 +1249,7 @@ per id.
 card's release with the same title are one destination, and the order below treats them as one. The words
 say which it is. A title is a **GitHub milestone** when any item in the joined list has it from GitHub: an
 open issue's milestone, or a card made from an issue that the read does not hold, whose `**Sprint:**` line
-carries that issue's milestone title (no `**Milestone:**` line, its own link a GitHub issue -- the
+carries that issue's milestone title (no release line, its own link a GitHub issue -- the
 `github` column of `Tests/fixtures/parsers/card-milestone.json`, read by `Test-P20CardMilestoneFromGitHub`
 and `card_milestone_from_github`). Every other title is a **release**, the card's own. An issue and a card
 that name one title make it a GitHub milestone: the tracker has a milestone of that name, so the word is
@@ -1275,7 +1275,7 @@ that row together.
 | --- | --- | --- | --- | --- |
 | `alone`, or `agents` with it yours: `me`, or sized `fable` -- the owner's own seat, never the crew (D-AR10; `rituals.suggestOwnerSeat`) | -- | start | `23A3 is the last open card in release B -- start it?` | `StartWork 23A3` |
 | `agents` | a crew size, and the item has a milestone or a release | delegate | `#4 is sonnet-sized and well defined -- send it to the crew?` | `StartWork 4`; `StartWork 4 -Launch` where [the launch](#the-launch-the-block-handed-to-a-session) is on (`rituals.text.suggestCommandLaunch`) |
-| `agents` | a crew size, and neither | place | `#5 is sonnet-sized but has no milestone -- place it?` on an issue; `K7M2 is opus-sized but has no release -- place it?` on a card (`suggestPlaceCard`) | `Route 5 -Milestone <title>` on an issue; `Plan K7M2 -Milestone <title>` on a card, which writes its release on its `**Milestone:**` line |
+| `agents` | a crew size, and neither | place | `#5 is sonnet-sized but has no milestone -- place it?` on an issue; `K7M2 is opus-sized but has no release -- place it?` on a card (`suggestPlaceCard`) | `Route 5 -Milestone <title>` on an issue; `Plan K7M2 -Milestone <title>` on a card, which writes its release line |
 | `agents` | nobody | route | `#4 is the oldest open sev2 in milestone B and nobody has it -- route it?` | `Route 4 -Assign <me\|size>` |
 | any | nothing left after the exclusions | -- | `Next: nothing is waiting on you.` (today's line) | -- |
 
@@ -1332,7 +1332,7 @@ Corner: 3 more issues to get milestone B - start #5 now > (tkStartWork 5)
 
 **The destination** (D-AR11) is a GitHub milestone or a release, by the suggestion's rule ([a GitHub
 milestone or a release](#the-suggestion-one-next-move-derived)). An issue names its milestone on the tracker; a card names its release on its
-`**Milestone:**` line -- or, with none, its `**Sprint:**` line
+release line (`**Release:**`, else `**Milestone:**`) -- or, with none, its `**Sprint:**` line
 ([cards](../hub/cards.md#milestone-and-sprint-two-lines)) -- read WHOLE through the one card reader each half has -- never the card model's
 `sprint`, which cuts the value to eighteen characters for the board, so a long title would split one
 destination into two ([cards](../hub/cards.md#what-the-suggestion-reads)).
@@ -1403,7 +1403,7 @@ the agent's, and the brief's last line -- is unchanged.
 start from the raw read (gh's issues, and each card as its file's lines), so the join, the window and the
 whole `**Sprint:**` line are exercised -- one left, several left (issues, and cards in a release), reached by
 an issue, by a card and by a card made from an issue, a card made from an issue the read does not hold (a
-milestone) beside the same card with its own `**Milestone:**` line (a release), closed
+milestone) beside the same card with its own release line (a release), closed
 before the window, closed in it with one still open, nothing in reach, a card and its issue counted once, a
 card and an issue in one milestone whose title is longer than twenty characters, in flight counted but not
 picked, the pick inside the nearest destination rather than the suggestion's own, and a delegation with the

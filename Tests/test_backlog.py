@@ -49,7 +49,8 @@ def _case_rows(case):
         )
         if c
     ]
-    files = {m["file"]: eol.join(m["lines"]) for m in case["milestones"]}
+    # Keyed <folder>/<name>, as the route reads them from releases/ and milestones/.
+    files = {f"{m['folder']}/{m['file']}": eol.join(m["lines"]) for m in case["milestones"]}
     f = case["filter"]
     rows = backlog_rows(cards, files, case["today"], f["milestone"], f["tag"], f["type"])
     return [{k: r[k] for k in KEYS} for r in rows]
@@ -83,6 +84,7 @@ class TheSharedTable(unittest.TestCase):
             "CRLF",
             "cards are all in play is no group",
             "an empty Space",
+            "releases/ and milestones/",
         ):
             self.assertIn(shape, names)
 
@@ -105,7 +107,7 @@ class TheRoute(unittest.TestCase):
         for k in case["cards"]:
             _write(self.space / k["folder"] / k["file"], k["lines"])
         for m in case["milestones"]:
-            _write(self.space / "milestones" / m["file"], m["lines"])
+            _write(self.space / m["folder"] / m["file"], m["lines"])
         # A file that is not a card is not a row.
         _write(self.space / "backlog" / "notes.md", ["# Notes"])
         app = FastAPI()
@@ -168,6 +170,20 @@ class TheRoute(unittest.TestCase):
         self.assertEqual(len(r.json()["rows"]), len(self.case["rows"]))
         spaces[1]["org"] = ADO_ORG
         self.assertEqual(self._get(org=GH_ORG, query="?space=product", spaces=spaces).status_code, 404)
+
+    def test_order_files_are_read_from_releases_and_the_older_milestones(self):
+        # The case with a file in each folder, written to disk: the route reads both,
+        # and the title's file in releases/ wins over the same title's in milestones/.
+        case = next(c for c in TABLE["cases"] if c["name"].startswith("releases/ and milestones/"))
+        for name in ("current", "backlog", "releases", "milestones"):
+            shutil.rmtree(self.space / name, ignore_errors=True)
+        for k in case["cards"]:
+            _write(self.space / k["folder"] / k["file"], k["lines"])
+        for m in case["milestones"]:
+            _write(self.space / m["folder"] / m["file"], m["lines"])
+        r = self._get()
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual([{k: row[k] for k in KEYS} for row in r.json()["rows"]], case["rows"])
 
     def test_an_undeclared_space_is_a_404_naming_it(self):
         r = self._get(query="?space=nowhere")

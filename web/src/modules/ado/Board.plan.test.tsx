@@ -7,7 +7,7 @@ import type { PromptInfo } from "./api.ado";
 // and the form runs the CLI's verb through the bridge (POST /api/cmd/Plan,
 // /api/cmd/Tag) -- the argv is cliBridge.ts's, and nothing here writes a card.
 // The board's filter row gains a Release and a Tag dropdown beside Sprint. A card's
-// release is its **Milestone:** line, so the argv still says -Milestone.
+// release is its release line, and the switch keeps its older name, so the argv still says -Milestone.
 
 const card: PromptInfo = {
   file: "Task401-add-retry.prompt.md",

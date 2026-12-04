@@ -83,7 +83,8 @@ foreach ($case in $table.cases) {
         if ($card) { $cards += $card }
     }
     $files = @{}
-    foreach ($m in @($case.milestones)) { $files[[string]$m.file] = (@($m.lines) | ForEach-Object { [string]$_ }) -join $eol }
+    # Keyed <folder>/<name>, as Read-P20ReleaseOrderFiles reads them from releases/ and milestones/.
+    foreach ($m in @($case.milestones)) { $files["$([string]$m.folder)/$([string]$m.file)"] = (@($m.lines) | ForEach-Object { [string]$_ }) -join $eol }
     $rows = Get-P20BacklogRows -Cards $cards -MilestoneFiles $files -Today ([string]$case.today) `
         -Milestone ([string]$case.filter.milestone) -Tag ([string]$case.filter.tag) -Type ([string]$case.filter.type)
     $got = (@($rows) | ForEach-Object { "$($_.Rank)|$($_.Id)|$($_.Title)|$($_.Type)|$($_.Milestone)|$(@($_.Tags) -join ',')|$($_.Age)|$([bool]$_.InPlay)" }) -join ' ; '
@@ -93,7 +94,7 @@ foreach ($case in $table.cases) {
 $names = (@($table.cases | ForEach-Object { [string]$_.name })) -join ' | '
 foreach ($shape in @('with a file first', 'a card in play is a row in its ranked place', 'a card in play the order does not list', 'stale id', "not at the title's slug", 'no Created',
         'no milestone', 'impossible date', 'emoji', 'BMP symbol', 'accented letter', 'Sprint line', 'filter by milestone', 'filter by tag', 'filter by type',
-        'filters AND', 'CRLF', 'cards are all in play is no group', 'an empty Space')) {
+        'filters AND', 'CRLF', 'cards are all in play is no group', 'an empty Space', 'releases/ and milestones/')) {
     Assert-True "the table has a case for: $shape" ($names.Contains($shape))
 }
 Write-Host ""

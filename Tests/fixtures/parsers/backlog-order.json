@@ -1,5 +1,5 @@
 {
-  "_": "ONE table, read by both readers of the Backlog's rows (docs/hub/milestones.md, \"The Backlog: the order as a table\"). A milestone is a group when a card in backlog/ names it; inside a group every member is a row -- a card in current/ too, in its place, in_play true -- so the ranks read 1, 2, 3. A card in current/ with no milestone, or whose milestone has no waiting card, is no row. Groups go milestone by milestone: milestones that have a file -- milestones/<slug of the title>.md whose # heading names the title exactly -- by the file's **Created:** day (a file with none after the dated ones), ties by title; then milestones with no file, by title (ordinal). Inside a group: the order's ranked ids, then its unranked ones (milestone-order.json's rule). Then the cards in backlog/ with no milestone: oldest **Created:** first, no date last, ties by id (ordinal). rank is the card's place among the milestone's ranked ids, 1-based, the same count Plan -Rank uses; null when unranked. title and type come from the card's # heading (a configured type name, any id, a colon; an emoji first is dropped); no known type is type \"\" and the whole heading is the title. age is whole days from **Created:** to today, 0 for a future day, null for no date or an impossible one. filter: milestone and type match ignoring case (type ignoring spaces too, so userstory is User Story), tag is one of the card's tags ignoring case; filters AND, and a filtered row keeps its rank. Each case's files are joined with LF, or CRLF when crlf is true. typeNames and prefixes are the shipped workItemTypes in config order. Scripts/Read-Backlog.ps1 Get-P20BacklogRows (tkTestToolkit -Backlog) and agent/core/parsers.py backlog_rows() (Tests/test_backlog.py).",
+  "_": "ONE table, read by both readers of the Backlog's rows (docs/hub/milestones.md, \"The Backlog: the order as a table\"). A milestone is a group when a card in backlog/ names it; inside a group every member is a row -- a card in current/ too, in its place, in_play true -- so the ranks read 1, 2, 3. A card in current/ with no milestone, or whose milestone has no waiting card, is no row. Groups go milestone by milestone: milestones that have a file -- <slug of the title>.md in releases/, else in the older milestones/, whose # heading names the title exactly (card-release.json's folders rule; a milestones entry's folder and file are its <folder>/<name>) -- by the file's **Created:** day (a file with none after the dated ones), ties by title; then milestones with no file, by title (ordinal). Inside a group: the order's ranked ids, then its unranked ones (milestone-order.json's rule). Then the cards in backlog/ with no milestone: oldest **Created:** first, no date last, ties by id (ordinal). rank is the card's place among the milestone's ranked ids, 1-based, the same count Plan -Rank uses; null when unranked. title and type come from the card's # heading (a configured type name, any id, a colon; an emoji first is dropped); no known type is type \"\" and the whole heading is the title. age is whole days from **Created:** to today, 0 for a future day, null for no date or an impossible one. filter: milestone and type match ignoring case (type ignoring spaces too, so userstory is User Story), tag is one of the card's tags ignoring case; filters AND, and a filtered row keeps its rank. Each case's files are joined with LF, or CRLF when crlf is true. typeNames and prefixes are the shipped workItemTypes in config order. Scripts/Read-Backlog.ps1 Get-P20BacklogRows (tkTestToolkit -Backlog) and agent/core/parsers.py backlog_rows() (Tests/test_backlog.py).",
   "typeNames": [
     "User Story",
     "Task",
@@ -26,6 +26,7 @@
       },
       "milestones": [
         {
+          "folder": "milestones",
           "file": "m3.md",
           "lines": [
             "# M3",
@@ -39,6 +40,7 @@
           ]
         },
         {
+          "folder": "milestones",
           "file": "m2.md",
           "lines": [
             "# M2",
@@ -202,6 +204,7 @@
       },
       "milestones": [
         {
+          "folder": "milestones",
           "file": "m2.md",
           "lines": [
             "# M2",
@@ -369,6 +372,7 @@
       },
       "milestones": [
         {
+          "folder": "milestones",
           "file": "m2.md",
           "lines": [
             "# M2",
@@ -455,6 +459,7 @@
       },
       "milestones": [
         {
+          "folder": "milestones",
           "file": "m2.md",
           "lines": [
             "# M2 -- old",
@@ -469,6 +474,7 @@
           ]
         },
         {
+          "folder": "milestones",
           "file": "other.md",
           "lines": [
             "# M5",
@@ -483,6 +489,7 @@
           ]
         },
         {
+          "folder": "milestones",
           "file": "m4.md",
           "lines": [
             "# M4",
@@ -584,6 +591,150 @@
       ]
     },
     {
+      "name": "releases/ and milestones/: a title's file in releases/ is read before the same title's in milestones/, and an old hub's file and line still read",
+      "today": "2026-11-09",
+      "crlf": false,
+      "filter": {
+        "milestone": "",
+        "tag": "",
+        "type": ""
+      },
+      "milestones": [
+        {
+          "folder": "releases",
+          "file": "m2.md",
+          "lines": [
+            "# M2",
+            "",
+            "**Theme:** (not set)",
+            "**Created:** 2026-10-20",
+            "",
+            "## Order",
+            "",
+            "- K7M2",
+            "- W3X7",
+            ""
+          ]
+        },
+        {
+          "folder": "milestones",
+          "file": "m2.md",
+          "lines": [
+            "# M2",
+            "",
+            "**Theme:** (not set)",
+            "**Created:** 2026-01-01",
+            "",
+            "## Order",
+            "",
+            "- W3X7",
+            "- K7M2",
+            ""
+          ]
+        },
+        {
+          "folder": "milestones",
+          "file": "m3.md",
+          "lines": [
+            "# M3",
+            "",
+            "**Theme:** (not set)",
+            "**Created:** 2026-10-25",
+            "",
+            "## Order",
+            "",
+            "- Q4R9",
+            ""
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "file": "TaskK7M2-a.prompt.md",
+          "folder": "backlog",
+          "lines": [
+            "# Task K7M2: A",
+            "",
+            "## Work Item Info",
+            "Priority: (Not set)",
+            "Tags: (None)",
+            "",
+            "---",
+            "",
+            "**Release:** M2",
+            "**Created:** 2026-11-01",
+            ""
+          ]
+        },
+        {
+          "file": "TaskQ4R9-b.prompt.md",
+          "folder": "backlog",
+          "lines": [
+            "# Task Q4R9: B",
+            "",
+            "## Work Item Info",
+            "Priority: (Not set)",
+            "Tags: (None)",
+            "",
+            "---",
+            "",
+            "**Milestone:** M3",
+            "**Created:** 2026-11-02",
+            ""
+          ]
+        },
+        {
+          "file": "TaskW3X7-c.prompt.md",
+          "folder": "backlog",
+          "lines": [
+            "# Task W3X7: C",
+            "",
+            "## Work Item Info",
+            "Priority: (Not set)",
+            "Tags: (None)",
+            "",
+            "---",
+            "",
+            "**Release:** M2",
+            "**Created:** 2026-10-01",
+            ""
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "rank": 1,
+          "id": "K7M2",
+          "title": "A",
+          "type": "Task",
+          "milestone": "M2",
+          "tags": [],
+          "age": 8,
+          "in_play": false
+        },
+        {
+          "rank": 2,
+          "id": "W3X7",
+          "title": "C",
+          "type": "Task",
+          "milestone": "M2",
+          "tags": [],
+          "age": 39,
+          "in_play": false
+        },
+        {
+          "rank": 1,
+          "id": "Q4R9",
+          "title": "B",
+          "type": "Task",
+          "milestone": "M3",
+          "tags": [],
+          "age": 7,
+          "in_play": false
+        }
+      ]
+    },
+    {
       "name": "milestone files with the same Created go by title, and a file with no Created comes after the dated ones",
       "today": "2026-11-09",
       "crlf": false,
@@ -594,6 +745,7 @@
       },
       "milestones": [
         {
+          "folder": "milestones",
           "file": "b.md",
           "lines": [
             "# B",
@@ -608,6 +760,7 @@
           ]
         },
         {
+          "folder": "milestones",
           "file": "a.md",
           "lines": [
             "# A",
@@ -622,6 +775,7 @@
           ]
         },
         {
+          "folder": "milestones",
           "file": "c.md",
           "lines": [
             "# C",
@@ -1168,6 +1322,7 @@
       },
       "milestones": [
         {
+          "folder": "milestones",
           "file": "m2.md",
           "lines": [
             "# M2",
@@ -1317,6 +1472,7 @@
       },
       "milestones": [
         {
+          "folder": "milestones",
           "file": "m2.md",
           "lines": [
             "# M2",
@@ -1453,6 +1609,7 @@
       },
       "milestones": [
         {
+          "folder": "milestones",
           "file": "m2.md",
           "lines": [
             "# M2",
@@ -1590,6 +1747,7 @@
       },
       "milestones": [
         {
+          "folder": "milestones",
           "file": "m2.md",
           "lines": [
             "# M2",
@@ -1701,6 +1859,7 @@
       },
       "milestones": [
         {
+          "folder": "milestones",
           "file": "m2.md",
           "lines": [
             "# M2",
@@ -1813,6 +1972,7 @@
       },
       "milestones": [
         {
+          "folder": "milestones",
           "file": "m2.md",
           "lines": [
             "# M2",
@@ -1937,6 +2097,7 @@
       },
       "milestones": [
         {
+          "folder": "milestones",
           "file": "m2.md",
           "lines": [
             "# M2",
@@ -2035,6 +2196,7 @@
       },
       "milestones": [
         {
+          "folder": "milestones",
           "file": "m2.md",
           "lines": [
             "# M2",
@@ -2120,6 +2282,7 @@
       },
       "milestones": [
         {
+          "folder": "milestones",
           "file": "m2.md",
           "lines": [
             "# M2",
@@ -2220,6 +2383,7 @@
       },
       "milestones": [
         {
+          "folder": "milestones",
           "file": "m2.md",
           "lines": [
             "# M2",
