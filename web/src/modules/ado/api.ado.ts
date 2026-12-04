@@ -96,7 +96,7 @@ export interface PromptInfo {
   agent?: string;
   title: string;
   sprint: string;
-  /** The card's milestone, WHOLE: its `**Milestone:**` line, else -- a card with none,
+  /** The card's milestone, WHOLE: its release line (`**Release:**`, else `**Milestone:**`), else -- a card with none,
    *  every card written before the two lines were separate -- its `**Sprint:**` line,
    *  as it always read (docs/hub/cards.md). "" for none. Absent from an older agent. */
   milestone?: string;

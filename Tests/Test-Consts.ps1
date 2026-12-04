@@ -98,6 +98,8 @@ $expected = [ordered]@{
     # The meeting record an agenda line came from: NewPrompt -From writes it.
     'stamps.from'             = '**From:**'
     # A card's two planning lines, each its own: Plan -Milestone and Plan -Sprint write them.
+    # The release line's older name, milestone, is read forever and edited in place.
+    'stamps.release'          = '**Release:**'
     'stamps.milestone'        = '**Milestone:**'
     'stamps.sprint'           = '**Sprint:**'
     # Who did the work on a card an agent worked: its model id, beside the Assigned line.
@@ -157,7 +159,8 @@ $expected = [ordered]@{
     'stamps.cover'            = '**Cover:**'
     'stamps.before'           = '**Before:**'
     'folders.assets'          = 'assets'
-    # A milestone's order: one file per milestone, beside the card folders.
+    # A release's order: one file per release, beside the card folders; milestones is its older name, read forever.
+    'folders.releases'        = 'releases'
     'folders.milestones'      = 'milestones'
     'assets.coverExtensions'  = 'png,jpg,jpeg,webp,gif'
     'assets.coverMaxBytes'    = '5242880'
@@ -563,7 +566,8 @@ $guarded = [ordered]@{
     'stamps.outcome'         = '**Outcome:**'
     # New-PromptFromWorkItem.ps1 writes the line from (Get-P20Consts).stamps.from.
     'stamps.from'            = '**From:**'
-    # Plan-Card.ps1 and the reader build the line from (Get-P20Consts).stamps.milestone.
+    # Plan-Card.ps1 and the reader build the line from (Get-P20Consts).stamps.release and stamps.milestone.
+    'stamps.release'         = '**Release:**'
     'stamps.milestone'       = '**Milestone:**'
     # Get-P20CardAgent builds the line's pattern from (Get-P20Consts).stamps.agent.
     'stamps.agent'           = '**Agent:**'

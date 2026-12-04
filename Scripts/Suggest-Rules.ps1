@@ -190,7 +190,7 @@ function Get-P20SuggestionSentence {
             return @{ shape = $shapes[1]; sentence = (Format-P20SuggestTemplate ([string]$t.suggestDelegate) @{ ref = $ref; size = $size }); command = $delegateCommand }
         }
         # Sized, but no destination: an issue has no milestone (Route's write on the
-        # tracker), a card no release (Plan's **Milestone:** line; Route takes only
+        # tracker), a card no release (Plan's release line; Route takes only
         # -Assign there).
         $placeTemplate = [string]$t.suggestCommandPlace
         $placeSentence = [string]$t.suggestPlace

@@ -75,6 +75,8 @@ describe("consts.json", () => {
     // The meeting record an agenda line came from (NewPrompt -From).
     expect(STAMPS.from).toBe("**From:**");
     // A card's two planning lines, each its own (Plan -Milestone, Plan -Sprint).
+    expect(STAMPS.release).toBe("**Release:**");
+    // The release line's older name, read forever.
     expect(STAMPS.milestone).toBe("**Milestone:**");
     expect(STAMPS.sprint).toBe("**Sprint:**");
     // Who did the work on a card an agent worked: its model id, beside the Assigned line.
@@ -134,7 +136,8 @@ describe("consts.json", () => {
     expect(STAMPS.cover).toBe("**Cover:**");
     expect(STAMPS.before).toBe("**Before:**");
     expect(FOLDERS.assets).toBe("assets");
-    // A milestone's order: one file per milestone, the Space's sibling of the card folders.
+    // A release's order: one file per release, the Space's sibling of the card folders; milestones is its older name.
+    expect(FOLDERS.releases).toBe("releases");
     expect(FOLDERS.milestones).toBe("milestones");
     expect(ASSETS.coverExtensions).toEqual(["png", "jpg", "jpeg", "webp", "gif"]);
     expect(ASSETS.coverMaxBytes).toBe(5242880);
@@ -767,6 +770,7 @@ describe("no half retypes a contract literal", () => {
     ["stamps.billable", STAMPS.billable],
     ["stamps.assigned", STAMPS.assigned],
     ["stamps.from", STAMPS.from],
+    ["stamps.release", STAMPS.release],
     ["stamps.milestone", STAMPS.milestone],
     ["stamps.agent", STAMPS.agent],
     ["stamps.started", STAMPS.started],

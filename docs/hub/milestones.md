@@ -1,8 +1,8 @@
 # Releases -- the order file
 
 A **release** is the toolkit's own plan: the cards a Space means to ship together, in order. It is two
-things, and they live in two places. Its **membership** is on each card: the card's `**Milestone:**` line
-([the card](cards.md#milestone-and-sprint-two-lines)). Its **order** -- which card comes first -- is one
+things, and they live in two places. Its **membership** is on each card: the card's `**Release:**` line,
+or on an older card its `**Milestone:**` line ([the card](cards.md#milestone-and-sprint-two-lines)). Its **order** -- which card comes first -- is one
 small file per release. The file holds only the order, so moving a card edits one line of one file and
 never touches a card: no rank line on every card, nothing for two machines to conflict over when the hub
 syncs.
@@ -10,19 +10,42 @@ syncs.
 Two words, two owners. A **release** is the hub's: the order file and the card's line, written by `Plan`.
 A **GitHub milestone** is the tracker's, written by `Route -Milestone`, and shown on the Stats tab and Team
 Agile's Releases tab. The two can name the same title, and can differ: nothing here writes the tracker, and
-nothing on the tracker writes a card's line. The release kept older names where a hub already holds them --
-the card's `**Milestone:**` line, the `milestones/` folder, the `-Milestone` switch and this file's own
-name -- so every hub written before the word changed reads exactly as it did.
+nothing on the tracker writes a card's line.
+
+**New names, and the old ones read forever.** A new card's line is `**Release:**` and a new order file goes in
+`releases/`. A hub written before has `**Milestone:**` lines and a `milestones/` folder, and nothing migrates
+them: every reader accepts both names, and `Plan` edits a card's line and an order file where they are. The
+`-Milestone` switch and this file's own name keep their older names too.
 
 ## Where
 
-`<promptsRoot>/<promptsFolder>/milestones/<slug>.md` -- a sibling of the Space's `current/`, `backlog/`
-and `archive/`. The folder name is `consts.json` `folders.milestones`. It belongs to a Space: a hub-root
+`<promptsRoot>/<promptsFolder>/releases/<slug>.md` -- a sibling of the Space's `current/`, `backlog/`
+and `archive/`. The folder name is `consts.json` `folders.releases`; `folders.milestones` is its older name,
+`milestones/`, where a hub written before keeps its files. It belongs to a Space: a hub-root
 sibling such as `growth/` or `manager/` has none. A Space where no card has been ranked has no folder,
 and that is not an error.
 
 `<slug>` is the release's title slugged the way a card's slug is: lowercased, every run of anything but
 `a-z` and `0-9` one hyphen, trimmed, at most 60 characters. `M2 -- 1.2.0` is `m2-1-2-0.md`.
+
+### Where the order file is
+
+A release's file is the title's `<slug>.md` in `releases/`, else in the older `milestones/`, and only a file
+whose `#` heading names the title exactly is that release's. So a hub that has both folders reads both, and a
+title with a file in each reads the one in `releases/`.
+
+| The Space holds, for the title's slug | The release's file |
+| --- | --- |
+| a file in `releases/` naming the title | that one |
+| a file in `milestones/` naming the title, none in `releases/` | that one, read and edited where it is |
+| a file in both naming the title | the one in `releases/` |
+| a file in `releases/` naming another title, one in `milestones/` naming this title | the one in `milestones/`: the heading decides |
+| none naming the title | none yet; `Plan` creates `releases/<slug>.md` |
+
+`Select-P20ReleaseOrderFile` (`Scripts/Get-MilestoneOrder.ps1`) and `release_order_file()`
+(`agent/core/parsers.py`) are the rule, held to one table, `Tests/fixtures/parsers/card-release.json`
+(`tkTestToolkit -Plan` and `Tests/test_parsers.py`); `Plan`, `Backlog`, the Backlog route and `Plan -Rank`'s
+disk read all go through it.
 
 ## One release, one file
 
@@ -41,7 +64,7 @@ and that is not an error.
 
 | Part | What it is |
 | --- | --- |
-| `# <title>` | the exact string a card's `**Milestone:**` line names, case and all. A file whose heading names a different release is not this release's |
+| `# <title>` | the exact string a card's release line names, case and all. A file whose heading names a different release is not this release's |
 | `**Theme:**` | one line on what the release is for. `Plan` writes `(not set)`, and the line is a person's to fill in |
 | `**Created:**` | the day the file was made |
 | `## Order` | one bullet per card, `- <cardId>`, with an optional note after the id. **The line order is the rank**: there are no numbers, so a move is one line removed and one inserted |
@@ -53,7 +76,7 @@ and an edit keeps the terminator the file already has (`Write-CardText`).
 
 ## How the order is read
 
-The ranked list is the file's ids that a card carrying that `**Milestone:**` line still answers, in file
+The ranked list is the file's ids that a card naming that release on its release line still answers, in file
 order. Then come the members the file does not list, by their `**Created:**` day, oldest first (a card with
 no date last, a tie broken by id) -- **unranked, never dropped**. On the first day every member is unranked.
 
@@ -81,14 +104,14 @@ slug rule is in the same table.
 
 | Call | What it does to the order |
 | --- | --- |
-| `Plan <id> -Milestone "<title>"` | appends the id at the bottom of that release's order, creating the file if there is none; if the card was in another release, its line leaves that file. A card already listed is not added twice |
+| `Plan <id> -Milestone "<title>"` | appends the id at the bottom of that release's order -- in the file the rule above finds, wherever it is, else a new one it creates in `releases/`; if the card was in another release, its line leaves that file. A card already listed is not added twice |
 | `Plan <id> -Rank top` / `up` / `down` / `<n>` | moves the card's line within its release's order. A position counts the cards the order ranks, from 1, so a stale line is never a step; past the bottom is the bottom. A card the file does not list yet joins it at the bottom first. No card is touched |
 | `Plan <id> -Remove`, `Plan <id> -Remove -Only Milestone` | the id's line leaves the order, with the card's line |
 | `Plan <id> -Sprint "<title>"`, `-Remove -Only Sprint` | nothing: a sprint is not a release |
 
 `-Rank` on a card with no release refuses, exit 2, naming `Plan <id> -Milestone`. So does `-Milestone`
 with a title that has no letter or digit to slug, and with a title whose slug is a file already holding
-another release's order (`milestones/<slug>.md is the order of 'X', not 'Y'.`): two titles cannot share one
+another release's order, in either folder (`releases/<slug>.md is the order of 'X', not 'Y'.`): two titles cannot share one
 file, so one of them is renamed, on its cards and in that file's heading. Nothing else writes
 this file: it is a hub file a person may also edit by hand, and editing the order by hand is a legitimate
 way to rank.
@@ -105,8 +128,9 @@ the same rule:
 
 1. **Release by release.** A release is in the table when a card in `backlog/` names it. Releases that have a file go first, by the file's `**Created:**` day (a
    file with none after the dated ones), a tie by title. Then the releases that have no file yet, by
-   title. A release has a file when `milestones/<slug>.md` exists and its `#` heading names the title
-   exactly -- the same lookup `Plan` makes.
+   title. A release has a file when the rule finds one ([Where the order file is](#where-the-order-file-is)):
+   `releases/<slug>.md`, else `milestones/<slug>.md`, whose `#` heading names the title exactly -- the same
+   lookup `Plan` makes.
 2. **Inside a release**, every member in its order -- the ranked cards, then the unranked, as "How the
    order is read" says -- the ones in `current/` among them, marked in play.
 3. **Then the cards in `backlog/` with no release**, oldest `**Created:**` first, no date last, a tie by id.

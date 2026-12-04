@@ -1,0 +1,541 @@
+{
+  "_": "ONE table for a card's release line and a release's order file, read by both halves (docs/hub/cards.md, \"Milestone and sprint: two lines\"; docs/hub/milestones.md, \"Where the order file is\"). The stored names changed: a card's release line is **Release:** and a Space's order files live in releases/, and the older names, **Milestone:** and milestones/, are read forever and never migrated. lines: a card (joined with LF, or CRLF when crlf is true) and its release line by Get-P20CardReleaseLine / card_release_line -- present, whether it carries one; release, what Get-P20CardMilestone / card_milestone read (the line's value, a placeholder none; with no line, the old Sprint fallback); stamp, the consts.json stamps key of the label an edit rewrites in place (release with no line: a first write's label); github, Test-P20CardMilestoneFromGitHub / card_milestone_from_github. The Release line wins when a card has both. folders: files maps <folder>/<name> to the file's lines (LF); Select-P20ReleaseOrderFile / release_order_file picks the title's file -- <slug>.md in releases/, else milestones/, only when its # heading names the title exactly -- as key and exists; with none, key is where a new file goes (releases/<slug>.md) and other / otherKey the heading and key of the first file at the slug naming another title, which Plan refuses to write beside. plan: Plan <id> -Milestone <milestone> typed as a verb over a Space holding the card (file, in current/, before) and files; after is the card it leaves (the same terminator), orderKey the order file the card's id ends up in and order its ## Order ids, filesAfter the order files that must read exactly so afterwards. The CLI runs it (tkTestToolkit -Plan); the agent asserts the same rule over after and filesAfter (Tests/test_parsers.py).",
+  "lines": [
+    {
+      "name": "the new line: a Release line is the card's release",
+      "crlf": false,
+      "lines": [
+        "# Task K7M2: Bench notes",
+        "",
+        "**Sprint:** (not linked)",
+        "**Release:** v1.7.0",
+        "**Created:** 2026-12-03"
+      ],
+      "present": true,
+      "release": "v1.7.0",
+      "stamp": "release",
+      "github": false
+    },
+    {
+      "name": "the old line: a Milestone line is read as it always was, and an edit keeps it",
+      "crlf": false,
+      "lines": [
+        "# Task K7M2: Bench notes",
+        "",
+        "**Sprint:** (not linked)",
+        "**Milestone:** v1.6.0",
+        "**Created:** 2026-11-03"
+      ],
+      "present": true,
+      "release": "v1.6.0",
+      "stamp": "milestone",
+      "github": false
+    },
+    {
+      "name": "both lines: the Release line wins, wherever it sits",
+      "crlf": false,
+      "lines": [
+        "# Task K7M2: Bench notes",
+        "",
+        "**Milestone:** v1.6.0",
+        "**Release:** v1.7.0",
+        "**Created:** 2026-11-03"
+      ],
+      "present": true,
+      "release": "v1.7.0",
+      "stamp": "release",
+      "github": false
+    },
+    {
+      "name": "both lines: a Release placeholder wins too, so the card is in no release",
+      "crlf": false,
+      "lines": [
+        "# Task K7M2: Bench notes",
+        "",
+        "**Sprint:** Sprint 9",
+        "**Release:** (none)",
+        "**Milestone:** v1.6.0",
+        "**Created:** 2026-11-03"
+      ],
+      "present": true,
+      "release": "",
+      "stamp": "release",
+      "github": false
+    },
+    {
+      "name": "neither line: an old card's Sprint line names its release, and a first write gives a Release line",
+      "crlf": false,
+      "lines": [
+        "# Task K7M2: Bench notes",
+        "",
+        "**Sprint:** M2 -- the old line",
+        "**Created:** 2026-10-17"
+      ],
+      "present": false,
+      "release": "M2 -- the old line",
+      "stamp": "release",
+      "github": false
+    },
+    {
+      "name": "neither line, and nothing else: no release",
+      "crlf": false,
+      "lines": [
+        "# Task K7M2: Bench notes",
+        "",
+        "**Created:** 2026-10-17"
+      ],
+      "present": false,
+      "release": "",
+      "stamp": "release",
+      "github": false
+    },
+    {
+      "name": "neither line on a GitHub card: the Sprint line is its issue's milestone",
+      "crlf": false,
+      "lines": [
+        "# Task 141: Bench notes",
+        "",
+        "**ADO Link:** https://github.com/acme/widgets/issues/141",
+        "**Sprint:** Phase 6",
+        "**Created:** 2026-10-17"
+      ],
+      "present": false,
+      "release": "Phase 6",
+      "stamp": "release",
+      "github": true
+    },
+    {
+      "name": "a Release line on a GitHub card is its own release, not the issue's milestone",
+      "crlf": false,
+      "lines": [
+        "# Task 141: Bench notes",
+        "",
+        "**ADO Link:** https://github.com/acme/widgets/issues/141",
+        "**Sprint:** Phase 6",
+        "**Release:** v1.7.0",
+        "**Created:** 2026-10-17"
+      ],
+      "present": true,
+      "release": "v1.7.0",
+      "stamp": "release",
+      "github": false
+    },
+    {
+      "name": "CRLF: the new line and the old line read the same",
+      "crlf": true,
+      "lines": [
+        "# Task K7M2: Bench notes",
+        "",
+        "**Milestone:** v1.6.0  ",
+        "**Release:**   v1.7.0  ",
+        "**Created:** 2026-11-03"
+      ],
+      "present": true,
+      "release": "v1.7.0",
+      "stamp": "release",
+      "github": false
+    }
+  ],
+  "folders": [
+    {
+      "name": "only the new folder: the title's file in releases/",
+      "title": "M2 -- 1.2.0",
+      "files": {
+        "releases/m2-1-2-0.md": [
+          "# M2 -- 1.2.0",
+          "",
+          "**Theme:** (not set)",
+          "**Created:** 2026-11-01",
+          "",
+          "## Order",
+          "",
+          "- K7M2",
+          ""
+        ]
+      },
+      "key": "releases/m2-1-2-0.md",
+      "exists": true,
+      "other": "",
+      "otherKey": ""
+    },
+    {
+      "name": "only the old folder: the title's file in milestones/ is read where it is",
+      "title": "M2 -- 1.2.0",
+      "files": {
+        "milestones/m2-1-2-0.md": [
+          "# M2 -- 1.2.0",
+          "",
+          "**Theme:** (not set)",
+          "**Created:** 2026-11-01",
+          "",
+          "## Order",
+          "",
+          "- K7M2",
+          ""
+        ]
+      },
+      "key": "milestones/m2-1-2-0.md",
+      "exists": true,
+      "other": "",
+      "otherKey": ""
+    },
+    {
+      "name": "both folders, other titles: each title reads its own file",
+      "title": "M2 -- 1.2.0",
+      "files": {
+        "releases/m3-1-3-0.md": [
+          "# M3 -- 1.3.0",
+          "",
+          "**Theme:** (not set)",
+          "**Created:** 2026-11-01",
+          "",
+          "## Order",
+          "",
+          "- Q4R9",
+          ""
+        ],
+        "milestones/m2-1-2-0.md": [
+          "# M2 -- 1.2.0",
+          "",
+          "**Theme:** (not set)",
+          "**Created:** 2026-11-01",
+          "",
+          "## Order",
+          "",
+          "- K7M2",
+          ""
+        ]
+      },
+      "key": "milestones/m2-1-2-0.md",
+      "exists": true,
+      "other": "",
+      "otherKey": ""
+    },
+    {
+      "name": "both folders, other titles: the new folder's title reads from releases/",
+      "title": "M3 -- 1.3.0",
+      "files": {
+        "releases/m3-1-3-0.md": [
+          "# M3 -- 1.3.0",
+          "",
+          "**Theme:** (not set)",
+          "**Created:** 2026-11-01",
+          "",
+          "## Order",
+          "",
+          "- Q4R9",
+          ""
+        ],
+        "milestones/m2-1-2-0.md": [
+          "# M2 -- 1.2.0",
+          "",
+          "**Theme:** (not set)",
+          "**Created:** 2026-11-01",
+          "",
+          "## Order",
+          "",
+          "- K7M2",
+          ""
+        ]
+      },
+      "key": "releases/m3-1-3-0.md",
+      "exists": true,
+      "other": "",
+      "otherKey": ""
+    },
+    {
+      "name": "the same title in both: releases/ wins",
+      "title": "M2 -- 1.2.0",
+      "files": {
+        "releases/m2-1-2-0.md": [
+          "# M2 -- 1.2.0",
+          "",
+          "**Theme:** (not set)",
+          "**Created:** 2026-11-01",
+          "",
+          "## Order",
+          "",
+          "- Q4R9",
+          "- K7M2",
+          ""
+        ],
+        "milestones/m2-1-2-0.md": [
+          "# M2 -- 1.2.0",
+          "",
+          "**Theme:** (not set)",
+          "**Created:** 2026-11-01",
+          "",
+          "## Order",
+          "",
+          "- K7M2",
+          "- Q4R9",
+          ""
+        ]
+      },
+      "key": "releases/m2-1-2-0.md",
+      "exists": true,
+      "other": "",
+      "otherKey": ""
+    },
+    {
+      "name": "no file anywhere: a new one goes in releases/",
+      "title": "M2 -- 1.2.0",
+      "files": {},
+      "key": "releases/m2-1-2-0.md",
+      "exists": false,
+      "other": "",
+      "otherKey": ""
+    },
+    {
+      "name": "a file at the slug in releases/ names another title: not this title's, and named",
+      "title": "M2 1.2.0",
+      "files": {
+        "releases/m2-1-2-0.md": [
+          "# M2 -- 1.2.0",
+          "",
+          "**Theme:** (not set)",
+          "**Created:** 2026-11-01",
+          "",
+          "## Order",
+          "",
+          "- K7M2",
+          ""
+        ]
+      },
+      "key": "releases/m2-1-2-0.md",
+      "exists": false,
+      "other": "M2 -- 1.2.0",
+      "otherKey": "releases/m2-1-2-0.md"
+    },
+    {
+      "name": "a file at the slug in milestones/ names another title: not this title's, and named",
+      "title": "M2 1.2.0",
+      "files": {
+        "milestones/m2-1-2-0.md": [
+          "# M2 -- 1.2.0",
+          "",
+          "**Theme:** (not set)",
+          "**Created:** 2026-11-01",
+          "",
+          "## Order",
+          "",
+          "- K7M2",
+          ""
+        ]
+      },
+      "key": "releases/m2-1-2-0.md",
+      "exists": false,
+      "other": "M2 -- 1.2.0",
+      "otherKey": "milestones/m2-1-2-0.md"
+    },
+    {
+      "name": "the heading decides, not the folder: releases/ names another title, milestones/ names this one",
+      "title": "M2 -- 1.2.0",
+      "files": {
+        "releases/m2-1-2-0.md": [
+          "# M2 1.2.0",
+          "",
+          "**Theme:** (not set)",
+          "**Created:** 2026-11-01",
+          "",
+          "## Order",
+          "",
+          "- Q4R9",
+          ""
+        ],
+        "milestones/m2-1-2-0.md": [
+          "# M2 -- 1.2.0",
+          "",
+          "**Theme:** (not set)",
+          "**Created:** 2026-11-01",
+          "",
+          "## Order",
+          "",
+          "- K7M2",
+          ""
+        ]
+      },
+      "key": "milestones/m2-1-2-0.md",
+      "exists": true,
+      "other": "",
+      "otherKey": ""
+    },
+    {
+      "name": "a title with no letter or digit has no file",
+      "title": "-- !",
+      "files": {
+        "releases/m2-1-2-0.md": [
+          "# M2 -- 1.2.0",
+          "",
+          "**Theme:** (not set)",
+          "**Created:** 2026-11-01",
+          "",
+          "## Order",
+          "",
+          "- K7M2",
+          ""
+        ]
+      },
+      "key": "",
+      "exists": false,
+      "other": "",
+      "otherKey": ""
+    }
+  ],
+  "plan": [
+    {
+      "name": "a first write: a card with no release line gets a Release line, and a new order file goes in releases/",
+      "crlf": false,
+      "file": "TaskR4KW-release-row.prompt.md",
+      "milestone": "R2 -- 2.0.0",
+      "before": [
+        "# Task R4KW: Release row",
+        "",
+        "**Sprint:** (not linked)",
+        "**Created:** 2026-10-17"
+      ],
+      "files": {},
+      "after": [
+        "# Task R4KW: Release row",
+        "",
+        "**Sprint:** (not linked)",
+        "**Release:** R2 -- 2.0.0",
+        "**Created:** 2026-10-17"
+      ],
+      "orderKey": "releases/r2-2-0-0.md",
+      "order": [
+        "R4KW"
+      ],
+      "filesAfter": {}
+    },
+    {
+      "name": "an edit: an old card's Milestone line is rewritten in place, and its old hub's order files are edited where they are",
+      "crlf": false,
+      "file": "TaskR6MQ-release-row.prompt.md",
+      "milestone": "R2 -- 2.0.0",
+      "before": [
+        "# Task R6MQ: Release row",
+        "",
+        "**Sprint:** (not linked)",
+        "**Milestone:** R1 -- 1.0.0",
+        "**Created:** 2026-10-17"
+      ],
+      "files": {
+        "milestones/r1-1-0-0.md": [
+          "# R1 -- 1.0.0",
+          "",
+          "**Theme:** (not set)",
+          "**Created:** 2026-11-01",
+          "",
+          "## Order",
+          "",
+          "- R6MQ",
+          "- Q4R9",
+          ""
+        ],
+        "milestones/r2-2-0-0.md": [
+          "# R2 -- 2.0.0",
+          "",
+          "**Theme:** (not set)",
+          "**Created:** 2026-11-01",
+          "",
+          "## Order",
+          "",
+          "- Q4R9",
+          ""
+        ]
+      },
+      "after": [
+        "# Task R6MQ: Release row",
+        "",
+        "**Sprint:** (not linked)",
+        "**Milestone:** R2 -- 2.0.0",
+        "**Created:** 2026-10-17"
+      ],
+      "orderKey": "milestones/r2-2-0-0.md",
+      "order": [
+        "Q4R9",
+        "R6MQ"
+      ],
+      "filesAfter": {
+        "milestones/r1-1-0-0.md": [
+          "# R1 -- 1.0.0",
+          "",
+          "**Theme:** (not set)",
+          "**Created:** 2026-11-01",
+          "",
+          "## Order",
+          "",
+          "- Q4R9",
+          ""
+        ],
+        "milestones/r2-2-0-0.md": [
+          "# R2 -- 2.0.0",
+          "",
+          "**Theme:** (not set)",
+          "**Created:** 2026-11-01",
+          "",
+          "## Order",
+          "",
+          "- Q4R9",
+          "- R6MQ",
+          ""
+        ]
+      }
+    },
+    {
+      "name": "an edit on a CRLF card: the old line in place, and the card stays CRLF",
+      "crlf": true,
+      "file": "TaskR7NW-release-row.prompt.md",
+      "milestone": "R3 -- 3.0.0",
+      "before": [
+        "# Task R7NW: Release row",
+        "",
+        "**Sprint:** (not linked)",
+        "**Milestone:** R1 -- 1.0.0",
+        "**Created:** 2026-10-17"
+      ],
+      "files": {},
+      "after": [
+        "# Task R7NW: Release row",
+        "",
+        "**Sprint:** (not linked)",
+        "**Milestone:** R3 -- 3.0.0",
+        "**Created:** 2026-10-17"
+      ],
+      "orderKey": "releases/r3-3-0-0.md",
+      "order": [
+        "R7NW"
+      ],
+      "filesAfter": {}
+    },
+    {
+      "name": "both lines: the Release line, the one read, is rewritten and the Milestone line is left alone",
+      "crlf": false,
+      "file": "TaskR9PX-release-row.prompt.md",
+      "milestone": "R3 -- 3.0.0",
+      "before": [
+        "# Task R9PX: Release row",
+        "",
+        "**Sprint:** (not linked)",
+        "**Milestone:** R1 -- 1.0.0",
+        "**Release:** R2 -- 2.0.0",
+        "**Created:** 2026-10-17"
+      ],
+      "files": {},
+      "after": [
+        "# Task R9PX: Release row",
+        "",
+        "**Sprint:** (not linked)",
+        "**Milestone:** R1 -- 1.0.0",
+        "**Release:** R3 -- 3.0.0",
+        "**Created:** 2026-10-17"
+      ],
+      "orderKey": "releases/r3-3-0-0.md",
+      "order": [
+        "R9PX"
+      ],
+      "filesAfter": {}
+    }
+  ]
+}

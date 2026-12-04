@@ -124,7 +124,7 @@ so the container cannot reach the agent -- by Docker's own networking model. On 
 
 ### A release's order is not drawn
 
-**What you see:** `Plan <id> -Rank` keeps a release's order in `milestones/<slug>.md`, the CLI and the agent read
+**What you see:** `Plan <id> -Rank` keeps a release's order in `releases/<slug>.md` (an older hub's `milestones/<slug>.md`), the CLI and the agent read
 it the same way, and `Backlog` and `GET /api/backlog` serve it as a table, but no page shows it: Team
 Agile's Releases tab lists the Space's GitHub milestones and their issues, not a release's order, and the
 order is not mirrored into a GitHub milestone's description. A card that is archived leaves a stale line in
