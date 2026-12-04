@@ -1700,8 +1700,8 @@ opens on the release in progress**. The look is the owner's, accepted on 2026-12
   milestone to a release yet (#325 will), so the frame on the release in progress says `No GitHub milestone
   is attached to this release yet.` and on a shipped release `No GitHub milestone was attached to this
   release.` -- a shipped release is over, so nothing "yet". The row it will hold is built (`ReleaseMilestoneRow`): a trophy tile -- locked, in the
-  `trophyLocked` role with a padlock badge, named `Locked`; or reached, gold in the `trophyReached` role,
-  named `Reached` -- the GitHub milestone's name, `n of m cards`, a bar in the `progressTrack` and
+  `trophyLocked` role with a padlock badge, named `Locked`; or reached, gold in the `trophyReached` role
+  (a deeper gold on a light theme, about 3.5:1, and a pale one on a dark theme, about 10:1), named `Reached` -- the GitHub milestone's name, `n of m cards`, a bar in the `progressTrack` and
   `progressFill` roles (named `<name>: n of m cards`), and Open on GitHub, named for the milestone. Only its
   tests draw it until #325 (`ReleaseFieldset.test.tsx`, over the shared table's `milestones`;
   [A release's GitHub milestones frame is empty](../KNOWN-GAPS.md#a-releases-github-milestones-frame-is-empty)).

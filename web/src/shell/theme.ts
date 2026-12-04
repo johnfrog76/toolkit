@@ -49,12 +49,15 @@ export function brandRamp(accent: string): BrandVariants {
   return ramp;
 }
 
-// The one shared gold a reached release wears (themeRoles.ts, `trophyReached`): a step of the
-// ramp built from the award trophy's cup gold (modules/solitaireAgile/Trophy.tsx reads the cup
-// gold from here) the way a theme's is from its accent -- step 80, a deeper gold than the cup
-// itself -- so the prize is the same gold in every theme
-// at the same step in both modes.
-export const REACHED_GOLD = "#e2b44a";
+// The award trophy's cup gold (modules/solitaireAgile/Trophy.tsx reads it from here): the picture's
+// own gold, the same in every theme.
+export const TROPHY_CUP_GOLD = "#e2b44a";
+
+// The gold a reached release wears (themeRoles.ts, `trophyReached`): a step of the ramp built from
+// this gold the way a theme's is from its accent, so the prize is the same gold in every theme of a
+// mode. The step is the mode's own -- a deeper gold on a light face, a pale one on a dark face --
+// so it is NOT the cup's gold, and the two modes do not match in contrast on purpose.
+export const REACHED_GOLD = "#ca8a04";
 const goldRamp = brandRamp(REACHED_GOLD);
 
 // The TONAL ramp: a second ramp from the same accent, for the surface roles. The brand ramp
@@ -73,7 +76,7 @@ export function tonalRamp(accent: string): TonalRamp {
 /** Every role, resolved against one built Fluent theme and its tonal ramp (themeRoles.ts). */
 function resolveRoles(t: ToolkitTheme, fluent: Theme, tones: TonalRamp): Record<RoleToken, string> {
   const value = (s: RoleSource): string =>
-    "token" in s ? fluent[s.token] : "tone" in s ? tones[s.tone[t.mode]] : goldRamp[s.gold];
+    "token" in s ? fluent[s.token] : "tone" in s ? tones[s.tone[t.mode]] : goldRamp[s.gold[t.mode]];
   // Complete because ROLE_SOURCES is a Record over every role, which the compiler holds.
   return Object.fromEntries(
     THEME_ROLES.map((r) => [roleToken(r), value(ROLE_SOURCES[r])]),

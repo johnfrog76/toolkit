@@ -1015,7 +1015,7 @@ wordmark's default blob, and by no theme.
   | `markNew` | a new mark: its ink, on its fill | tone 32 (`onTint`) | tone 94 (`onTint`) |
   | `markNewFill` | a new mark: its fill | tone 88 | tone 38 |
   | `trophyLocked` | a release not yet reached | `colorNeutralForeground3` | the same |
-  | `trophyReached` | a release reached | gold ramp 80 | gold ramp 80 |
+  | `trophyReached` | a release reached | gold ramp 80 | gold ramp 140 |
   | `progressTrack` | a progress bar's track | tone 88 | tone 38 |
   | `progressFill` | a progress bar's fill | `brand.foreground1` | the same |
 
@@ -1028,10 +1028,11 @@ wordmark's default blob, and by no theme.
   at on the paper face, the same step for every theme of a mode: about 1.4:1 for a tint, a track and
   a new mark's fill, about 1.8:1 for the hot fill; `onTint` at least 4.5:1 on the tint and about
   the same in both modes (about 9:1). Ink on a tint is `onTint`; ink on paper is the theme's
-  `brand.foreground1`. "Gold ramp 80" is a step of the ramp built from the cup gold: `brandRamp` of
-  `REACHED_GOLD` in `shell/theme.ts` (the award trophy's cup gold), at step 80 in both modes -- a
-  deeper gold than the cup itself, about 4:1 on either face, so a dark theme's trophy is no louder
-  than a light one's.
+  `brand.foreground1`. The reached gold is a step of the ramp built from `REACHED_GOLD` in
+  `shell/theme.ts` (`#ca8a04`), one step per mode: 80 in a light theme, a deeper gold at about
+  3.4:1 on white, and 140 in a dark one, a pale gold at about 10:1. The two modes differ in contrast
+  on purpose -- the owner's pick -- and both clear the 3:1 floor for a shape. The award trophy's cup
+  keeps its own gold, `TROPHY_CUP_GOLD`.
   `paperShadow` is the shadow's colour, for a surface that draws its own; a paper card itself still
   casts Fluent's `shadow16`. A refused action is not a role: it is Fluent's
   error red in every theme. `theme.ts` resolves every role where a record becomes a Fluent theme and

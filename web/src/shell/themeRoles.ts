@@ -80,11 +80,12 @@ export type RoleTone = Record<ThemeMode, Tone>;
 /** Where a role comes from. `token`: a token of the built Fluent theme -- one of Fluent's neutrals,
  *  which are already the mode's own, or `colorBrandForeground1`, the theme's `brand.foreground1`.
  *  `tone`: a step of the theme's tonal ramp (theme.ts, `tonalRamp`), its accent's hue at a fixed
- *  perceived lightness. `gold`: a step of the one shared gold's ramp, the same in both modes. */
+ *  perceived lightness. `gold`: a step of the reached gold's ramp (theme.ts, `REACHED_GOLD`), one
+ *  step per mode. */
 export type RoleSource =
   | { token: Extract<keyof Theme, `colorNeutral${string}`> | "colorBrandForeground1" }
   | { tone: RoleTone }
-  | { gold: keyof BrandVariants };
+  | { gold: Record<ThemeMode, keyof BrandVariants> };
 
 /** About 1.4:1 on the paper face: a tint, a progress track, a new mark's fill. */
 const TINT: RoleTone = { light: 88, dark: 38 };
@@ -119,9 +120,9 @@ export const ROLE_SOURCES: Record<ThemeRole, RoleSource> = {
   markNew: { tone: ON_TINT },
   markNewFill: { tone: TINT },
   trophyLocked: { token: "colorNeutralForeground3" },
-  // One gold level in both modes, about 4:1 on either face, so a dark theme's trophy is no
-  // louder than a light one's.
-  trophyReached: { gold: 80 },
+  // A deeper gold on a light face (step 80, about 3.4:1, over the 3:1 floor) and a pale gold on a
+  // dark one (step 140, about 10:1): the owner's pick, so the modes differ in contrast on purpose.
+  trophyReached: { gold: { light: 80, dark: 140 } },
   progressTrack: { tone: TINT },
   progressFill: INK,
 };

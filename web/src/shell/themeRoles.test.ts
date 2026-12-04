@@ -14,7 +14,7 @@
  */
 import { createDarkTheme, createLightTheme, webLightTheme } from "@fluentui/react-components";
 import { THEMES } from "./themeList";
-import { REACHED_GOLD, brandRamp, fluentThemeFor, tonalRamp } from "./theme";
+import { REACHED_GOLD, TROPHY_CUP_GOLD, brandRamp, fluentThemeFor, tonalRamp } from "./theme";
 import { ROLE_SOURCES, THEME_ROLES, TONES, roleToken, roleTokens } from "./themeRoles";
 import type { RoleSource, ThemeRole, ToolkitFluentTheme } from "./themeRoles";
 
@@ -187,7 +187,7 @@ describe("theme roles", () => {
       for (const r of THEME_ROLES) {
         const s = ROLE_SOURCES[r];
         const want =
-          "token" in s ? fluent[s.token] : "tone" in s ? tones[s.tone[t.mode]] : gold[s.gold];
+          "token" in s ? fluent[s.token] : "tone" in s ? tones[s.tone[t.mode]] : gold[s.gold[t.mode]];
         expect({ r, value: fluent[roleToken(r)] }).toEqual({ r, value: want });
         expect(() => parse(fluent[roleToken(r)])).not.toThrow();
       }
@@ -238,9 +238,22 @@ describe("theme roles", () => {
       expect({ r, s: ROLE_SOURCES[r] }).toEqual({ r, s: { token: "colorBrandForeground1" } });
   });
 
-  it("the reached gold is one gold, at one step in both modes", () => {
-    expect(ROLE_SOURCES.trophyReached).toEqual({ gold: 80 });
-    expect(new Set(THEMES.map((t) => tokenOf(t, "trophyReached"))).size).toBe(1);
+  it("the reached gold is one gold per mode: deeper on a light face, pale on a dark one", () => {
+    expect(REACHED_GOLD).toBe("#ca8a04");
+    expect(ROLE_SOURCES.trophyReached).toEqual({ gold: { light: 80, dark: 140 } });
+    // The owner's pick, as colours: rgb(183,127,6) in a light theme, rgb(238,212,154) in a dark one,
+    // each channel within one step -- the ramp's hsl lands on a half, which a browser and this
+    // parser may round either way.
+    for (const t of THEMES) {
+      const want = t.mode === "light" ? [183, 127, 6] : [238, 212, 154];
+      const got = parse(tokenOf(t, "trophyReached")).slice(0, 3);
+      expect({ t: t.id, near: got.every((v, i) => Math.abs(v - want[i]) <= 1) }).toEqual({
+        t: t.id,
+        near: true,
+      });
+    }
+    // The cup keeps its own gold; the badge no longer shares it.
+    expect(TROPHY_CUP_GOLD).toBe("#e2b44a");
   });
 
   it("the hold is the paper face", () => {
