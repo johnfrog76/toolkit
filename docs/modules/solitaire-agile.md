@@ -1662,7 +1662,8 @@ verb printed, so it exists once.
   `## [Unreleased]` in the branch's `CHANGELOG.md`, which the count already counts, each under its `###`
   heading. An entry is a line that starts with a dash and a space -- the lines the count counts -- with the
   indented lines under it joined on. They are grouped under the headings the fold will put them under, in the
-  fold's order: `Added`, `Changed`, `Removed`, `Fixed`; then a heading written by hand that is none of those,
+  fold's order: `Added`, `Changed`, `Removed`, `Fixed`, from the one table the fold itself reads
+  (`Get-P20ChangelogKinds`, `Scripts/Get-ChangelogKinds.ps1`); then a heading written by hand that is none of those,
   as written; then `Other`, for an entry with no heading or a kind the fold has none for. Inside a heading, the
   entries written by hand come first, as the fold leaves them (`ConvertTo-P20ReleaseNotes`).
 

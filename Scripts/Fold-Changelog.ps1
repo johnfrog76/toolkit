@@ -81,6 +81,7 @@ $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'Initialize-CliFallbacks.ps1')
 . (Join-Path $PSScriptRoot 'Write-CardText.ps1')
+if (-not (Test-Path Function:\Get-P20ChangelogKinds)) { . (Join-Path $PSScriptRoot 'Get-ChangelogKinds.ps1') }
 
 if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }
 
@@ -88,8 +89,9 @@ $changelogPath = Join-Path $Root 'CHANGELOG.md'
 $fragmentDir = Join-Path $Root 'changelog.d'
 $recipe = 'changelog.d/README.md has the shape; AGENTS.md, "A release is a tag on main", has the release.'
 
-# Keep a Changelog's order, restricted to the four headings this project uses.
-$kindTitles = [ordered]@{ added = 'Added'; changed = 'Changed'; removed = 'Removed'; fixed = 'Fixed' }
+# Keep a Changelog's order, restricted to the four headings this project uses: the
+# one table, which the Releases read groups the waiting entries by too.
+$kindTitles = Get-P20ChangelogKinds
 $kindNames = @($kindTitles.Keys)
 
 # -- Read every fragment, and every reason one cannot fold ----------------------

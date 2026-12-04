@@ -56,6 +56,8 @@ if (-not (Test-Path Function:\Get-P20Consts)) { . (Join-Path $PSScriptRoot 'Get-
 if (-not (Test-Path Function:\Get-P20CardSquashHashes)) { . (Join-Path $PSScriptRoot 'Add-CommitBullet.ps1') }
 # The order files and the one state rule's helpers: the plan reads releases/ by them.
 if (-not (Test-Path Function:\Get-P20MilestoneOrder)) { . (Join-Path $PSScriptRoot 'Get-MilestoneOrder.ps1') }
+# The changelog kinds and their headings, the fold's own table: the notes so far group by it.
+if (-not (Test-Path Function:\Get-P20ChangelogKinds)) { . (Join-Path $PSScriptRoot 'Get-ChangelogKinds.ps1') }
 
 function Get-P20ReleasesWords {
     <#
@@ -648,12 +650,6 @@ function Get-P20EntryDirCount {
         $n += [int]$m.Groups[2].Value
     }
     return $n
-}
-
-function Get-P20ChangelogKinds {
-    # A changelog.d/ entry's kind -> the Keep a Changelog heading the fold puts it
-    # under, in the order the fold writes them (Scripts/Fold-Changelog.ps1).
-    return [ordered]@{ added = 'Added'; changed = 'Changed'; removed = 'Removed'; fixed = 'Fixed' }
 }
 
 function ConvertTo-P20ReleaseNotes {
