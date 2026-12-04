@@ -12,6 +12,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { CardSpinner } from "../../shared/CardSpinner";
+import { CountChip } from "../../shared/CountChip";
 import { CreateButton } from "../../shared/CreateButton";
 import { EmptyState } from "../../shared/EmptyState";
 import type { EmptyMessage } from "../../shared/EmptyState";
@@ -552,17 +553,7 @@ export function ListPanel<T>(props: ListPanelProps<T>) {
                 disabled={refresh.disabled}
               />
             ) : null}
-            {count != null ? (
-              <Badge
-                color="informative"
-                appearance="filled"
-                size="large"
-                aria-label={props.countLabel}
-                data-panel-count
-              >
-                {count}
-              </Badge>
-            ) : null}
+            {count != null ? <CountChip count={count} label={props.countLabel} /> : null}
           </>
         }
         footerLeft={footLeft ? <Caption1 className={styles.foot}>{footLeft}</Caption1> : undefined}

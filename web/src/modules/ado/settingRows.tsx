@@ -2,8 +2,7 @@
  * The row grammar the System cards share: an icon, a bold label, a quiet
  * detail, and -- for a row that REPORTS a setting -- a Change link at the
  * end that opens Settings at that key. The Environment card reports the
- * machine's checks this way and the Modules card the add-ons' flags;
- * one file so the two cannot drift apart.
+ * machine's checks this way; one file so its rows cannot drift apart.
  */
 import { Button, makeStyles, tokens } from "@fluentui/react-components";
 import { useOpenSettings } from "../../shell/cards";

@@ -664,6 +664,6 @@ it takes five minutes and needs no data:
 2. Switch to Demo from the avatar menu: the anchor's face changes with it; Home is the Board alone, no strip; the demo Spaces' tips at the foot.
 3. Switch to a GitHub Space: Issues | Board | Stats | Design | Docs; Home lands on the Issues, Design lists the repo's designs grouped by state, and Docs opens on the README -- a link in it to `docs/` opens that document in the same room.
 4. Settings, Modules: turn each add-on off and on. The nav entry leaves and returns at once, with no
-   reload; the Modules card on System says `on` / `off` as you go; Lounge on shows four cards.
+   reload; the Modules panel on System, a tile per add-on with its own switch, says `on` / `off` as you go (a switch there turns an add-on on or off without the drawer); Lounge on shows four cards.
 5. With the Lounge on, wear a skin from its dialog: every page, the face picker and the charts take
    the skin's palette; pick a theme from the avatar menu and the skin comes off.
