@@ -737,6 +737,36 @@ export interface ReleaseTag {
   tag: string;
   date: string;
   cards: ReleaseCardRef[];
+  /** The tag's GitHub Release. Absent from an agent that predates it. */
+  url?: string;
+  /** Its entries in CHANGELOG.md at the tag; null where there is no file or no section. */
+  entries?: number | null;
+  /** "3 changelog entries", or why there is no count -- the verb's words. */
+  entriesLine?: string;
+}
+
+/** The release in progress: after the newest tag, to the tip of the clone's local
+ *  default branch -- the whole branch where there is no tag. A count that could not
+ *  be read is null with its sentence, never 0. Every line is the verb's. */
+export interface ReleaseNext {
+  /** "Unreleased": it has no tag yet. */
+  label: string;
+  /** The newest release tag; null with no tag. */
+  since: string | null;
+  /** The default branch read (origin/HEAD's, else main, else master); null: none here. */
+  branch: string | null;
+  /** The newest tag is not on the branch yet (fetched, not pulled): nothing counted. */
+  behind: boolean;
+  commits: number | null;
+  /** "12 commits since v1.10.0", or why there is no count. */
+  commitsLine: string;
+  /** The entries waiting in changelog.d/ on main. */
+  entries: number | null;
+  entriesLine: string;
+  /** The compare view from the last tag to the branch, else the branch's commits. */
+  url: string;
+  /** "From v1.10.0 to the tip of main. The tag moves this release to Shipped." */
+  closing: string;
 }
 
 export interface ReleaseCard extends ReleaseCardRef {
@@ -762,6 +792,8 @@ export interface ReleasesResponse {
   fetchedAt: string | null;
   /** The tags may be behind the remote, and when they were last fetched. */
   stale: string;
+  /** The release in progress; null (or absent, from an older agent) where the read could not happen. */
+  next?: ReleaseNext | null;
   tags: ReleaseTag[];
   cards: ReleaseCard[];
   text: string;

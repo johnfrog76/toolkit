@@ -12,6 +12,9 @@ agent/solitaire/releases.py. Holds:
    is 404 before any verb runs. ``?card=`` is filtered here from the whole read
    -- a row whose id or file is exactly it, each folder kept -- until the bridge can
    tell the verb's stated refusal from a failure.
+   Each release's GitHub Release, its changelog entry count and ``next``, the
+   release in progress, pass through whole, the shared table's reads
+   (``Tests/fixtures/rituals/releases.json``, which the web's tab draws) unchanged.
 3. The failures: a missing part is the verb's own ``ok`` false and its sentence,
    served 200; a card that names nothing is 404; a verb that fails, card or no
    card, or answers no JSON, is 502; a verb not in the table 503.
@@ -59,13 +62,35 @@ def _answer() -> dict:
         "checkoutSource": "configured",
         "fetchedAt": "2026-11-30T09:15:00-08:00",
         "stale": "Tags are this clone's own and may be behind the remote: last fetched 2026-11-30 09:15.",
+        "next": {
+            "label": "Unreleased",
+            "since": "v1.1.0",
+            "branch": "main",
+            "behind": False,
+            "commits": 12,
+            "commitsLine": "12 commits since v1.1.0",
+            "entries": 4,
+            "entriesLine": "4 changelog entries",
+            "url": "https://github.com/acme/widgets/compare/v1.1.0...main",
+            "closing": "From v1.1.0 to the tip of main. The tag moves this release to Shipped.",
+        },
         "tags": [
             {
                 "tag": "v1.1.0",
                 "date": "2026-11-20",
                 "cards": [{"id": "K7M2", "file": "K7M2-landed.prompt.md", "folder": "archive", "title": "Landed"}],
+                "url": "https://github.com/acme/widgets/releases/tag/v1.1.0",
+                "entries": 3,
+                "entriesLine": "3 changelog entries",
             },
-            {"tag": "v1.0.0", "date": "2026-10-01", "cards": []},
+            {
+                "tag": "v1.0.0",
+                "date": "2026-10-01",
+                "cards": [],
+                "url": "https://github.com/acme/widgets/releases/tag/v1.0.0",
+                "entries": None,
+                "entriesLine": "no CHANGELOG.md at v1.0.0",
+            },
         ],
         "cards": [
             {
@@ -196,6 +221,60 @@ class TheRoute(unittest.TestCase):
         self.assertEqual(body["fetchedAt"], "2026-11-30T09:15:00-08:00")
         self.assertIn("may be behind the remote", body["stale"])
 
+    def test_each_release_carries_its_page_and_its_notes(self):
+        tags = self.client.get(self.path).json()["tags"]
+        self.assertEqual(
+            [(t["tag"], t["url"], t["entries"], t["entriesLine"]) for t in tags],
+            [
+                ("v1.1.0", "https://github.com/acme/widgets/releases/tag/v1.1.0", 3, "3 changelog entries"),
+                ("v1.0.0", "https://github.com/acme/widgets/releases/tag/v1.0.0", None, "no CHANGELOG.md at v1.0.0"),
+            ],
+        )
+
+    def test_the_release_in_progress_is_served_whole(self):
+        self.assertEqual(self.client.get(self.path).json()["next"], _answer()["next"])
+
+    def test_no_branch_and_no_tag_are_sentences_with_null_counts(self):
+        self.reply = {
+            **_answer(),
+            "tags": [],
+            "next": {
+                "label": "Unreleased",
+                "since": None,
+                "branch": None,
+                "behind": False,
+                "commits": None,
+                "commitsLine": "no local main or master branch in this clone",
+                "entries": None,
+                "entriesLine": "no local branch to read changelog.d/ from",
+                "url": "https://github.com/acme/widgets/commits/main",
+                "closing": "From the first commit to the tip of main. The tag moves this release to Shipped.",
+            },
+        }
+        body = self.client.get(self.path).json()
+        self.assertEqual(body["next"], self.reply["next"])
+        self.assertEqual(body["tags"], [])
+
+    def test_the_shared_tables_reads_are_served_unchanged(self):
+        # Tests/fixtures/rituals/releases.json: the reads the web's Releases tab draws.
+        fixture = Path(__file__).resolve().parent / "fixtures" / "rituals" / "releases.json"
+        table = json.loads(fixture.read_text("utf-8"))
+        for name, read in table["reads"].items():
+            self.reply = read
+            body = self.client.get(self.path).json()
+            self.assertEqual(body, read, name)
+
+    def test_a_verb_that_predates_the_fields_still_reads(self):
+        old = _answer()
+        del old["next"]
+        for t in old["tags"]:
+            for key in ("url", "entries", "entriesLine"):
+                del t[key]
+        self.reply = old
+        body = self.client.get(self.path).json()
+        self.assertIsNone(body["next"])
+        self.assertEqual([(t["url"], t["entries"], t["entriesLine"]) for t in body["tags"]], [("", None, "")] * 2)
+
     def test_each_card_carries_its_state_and_the_verbs_line(self):
         cards = {c["file"]: c for c in self.client.get(self.path).json()["cards"]}
         self.assertEqual(
@@ -247,6 +326,7 @@ class TheRoute(unittest.TestCase):
             "hint": "Name the clone with tkConfig -Set spaceCheckouts.widgets.path=<the folder of your clone>.",
             "checkout": "",
             "fetchedAt": None,
+            "next": None,
             "tags": [],
             "cards": [],
         }
@@ -254,6 +334,7 @@ class TheRoute(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         body = res.json()
         self.assertFalse(body["ok"])
+        self.assertIsNone(body["next"])
         self.assertIn("spaceCheckouts.widgets.path", body["hint"])
         self.assertEqual(body["cards"], [])
 
@@ -315,6 +396,11 @@ class TheRouteWithTheFlagOff(TheRoute):
 
     test_one_reader_releases_asjson_through_the_bridge = None
     test_each_card_carries_its_state_and_the_verbs_line = None
+    test_each_release_carries_its_page_and_its_notes = None
+    test_the_release_in_progress_is_served_whole = None
+    test_no_branch_and_no_tag_are_sentences_with_null_counts = None
+    test_a_verb_that_predates_the_fields_still_reads = None
+    test_the_shared_tables_reads_are_served_unchanged = None
     test_space_passes_through_and_card_is_filtered_here_not_passed = None
     test_a_card_found_is_its_rows_by_id_or_exact_file_each_folder_kept = None
     test_with_a_card_a_missing_part_is_still_its_sentence_200 = None

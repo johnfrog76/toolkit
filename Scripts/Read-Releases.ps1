@@ -75,6 +75,31 @@ function Get-P20ReleasesWords {
         tagNoCards   = 'no cards'
         unknownCard  = 'No card {card} in {space}''s current/ or archive/.'
         unknownHint  = 'Name a card by its id (an id is never a partial name), or leave -Card out for every card.'
+        # A release's notes: the dash lines under its section of CHANGELOG.md at
+        # its tag, or the entries waiting in changelog.d/ on main for the release
+        # in progress. Lower case: each is one part of a release's line.
+        entries      = '{n} changelog entries'
+        oneEntry     = '1 changelog entry'
+        noEntries    = 'no changelog entries'
+        noChangelog  = 'no CHANGELOG.md at {tag}'
+        noSection    = 'no [{version}] section in CHANGELOG.md at {tag}'
+        noEntryDir   = 'no changelog.d/ on {branch}'
+        # The release in progress: after the newest tag, to the tip of the clone's
+        # default branch (origin/HEAD's, else main, else master). It has no tag
+        # yet, so it goes by the changelog's own word.
+        nextLabel    = 'Unreleased'
+        commits      = '{n} commits since {tag}'
+        oneCommit    = '1 commit since {tag}'
+        noCommits    = 'no commits since {tag}'
+        commitsAll   = '{n} commits on {branch}, and no release tag yet'
+        oneCommitAll = '1 commit on {branch}, and no release tag yet'
+        noBranch     = 'no local {branch} branch in this clone'
+        noBranchNotes = 'no local branch to read changelog.d/ from'
+        behind       = 'this clone''s {branch} is behind {tag}, so the release in progress cannot be read until {branch} is pulled'
+        noCount      = 'the commits could not be counted'
+        noEntryCount = 'the changelog entries could not be counted'
+        closing      = 'From {tag} to the tip of {branch}. The tag moves this release to Shipped.'
+        closingAll   = 'From the first commit to the tip of {branch}. The tag moves this release to Shipped.'
     }
 }
 
@@ -320,6 +345,227 @@ function Get-P20ReleasesFetchedAt {
     return $newest
 }
 
+function Get-P20ReleaseUrl {
+    # A shipped release's page on GitHub: the tag's GitHub Release.
+    param([string]$Repo, [string]$Tag)
+    return ('https://github.com/' + $Repo + '/releases/tag/' + $Tag)
+}
+
+function Get-P20NextReleaseUrl {
+    # The release in progress on GitHub: the compare view from the last tag to
+    # the default branch, or the branch's commits when there is no tag.
+    param([string]$Repo, [string]$Since = '', [string]$Branch = 'main')
+    if (-not $Branch) { $Branch = 'main' }
+    if ($Since) { return ('https://github.com/' + $Repo + '/compare/' + $Since + '...' + $Branch) }
+    return ('https://github.com/' + $Repo + '/commits/' + $Branch)
+}
+
+function Resolve-P20ReleaseBranch {
+    <#
+      The clone's default branch, as a LOCAL branch: the one origin/HEAD names
+      (`symbolic-ref --short refs/remotes/origin/HEAD`, its `origin/` taken
+      off), else main, else master. Returns @{ branch; named }: branch '' when
+      no such local branch exists, named the branch(es) that were looked for --
+      what the sentence says. Nothing is fetched.
+    #>
+    param([string]$Root)
+    $candidates = @('main', 'master')
+    $head = Invoke-P20TrackerRead 'git' @('-C', $Root, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD')
+    if ($head.Code -eq 0) {
+        $name = "$(@($head.Out) | Select-Object -First 1)".Trim()
+        if ($name.StartsWith('origin/')) { $name = $name.Substring(7) }
+        if ($name) { $candidates = @($name) }
+    }
+    foreach ($b in $candidates) {
+        $there = Invoke-P20TrackerRead 'git' @('-C', $Root, 'rev-parse', '--verify', '--quiet', ('refs/heads/' + $b))
+        if ($there.Code -eq 0) { return @{ branch = $b; named = $b } }
+    }
+    return @{ branch = ''; named = ($candidates -join ' or ') }
+}
+
+function Get-P20ChangelogEntryCount {
+    <#
+      PURE. How many entries a release's section of CHANGELOG.md holds: the
+      lines that start with a dash and a space under its `## [<version>]`
+      heading (any date after it), up to the next `## ` heading. A wrapped
+      entry's indented lines and the `### Added` headings are not entries.
+      $null when the text has no such section. Either line ending reads.
+    #>
+    param([AllowEmptyString()][AllowNull()][string]$Text, [string]$Version)
+    $head = '^##\s+\[' + [regex]::Escape($Version) + '\]'
+    $inside = $false
+    $n = 0
+    foreach ($line in @("$Text" -split "\r?\n")) {
+        if ($line -match '^##\s') {
+            if ($inside) { break }
+            if ($line -match $head) { $inside = $true }
+            continue
+        }
+        if ($inside -and $line.StartsWith('- ')) { $n++ }
+    }
+    if (-not $inside) { return $null }
+    return $n
+}
+
+function Get-P20EntryDirCount {
+    <#
+      PURE. The entries waiting in changelog.d/, counted the way a shipped
+      release's are: the lines that start with a dash and a space, in its *.md
+      files, the folder's own README.md not among them (changelog.d/README.md
+      says so) -- the fold puts every such line under a heading. -Lines is
+      `git grep -c` output, `<rev>:changelog.d/<file>:<count>`, one per file
+      with a match.
+    #>
+    param([string[]]$Lines = @())
+    $n = 0
+    foreach ($line in @($Lines)) {
+        $m = [regex]::Match("$line".Trim(), 'changelog\.d/([^/:]+):(\d+)$')
+        if (-not $m.Success) { continue }
+        $name = $m.Groups[1].Value
+        if ($name -notmatch '\.md$' -or $name -eq 'README.md') { continue }
+        $n += [int]$m.Groups[2].Value
+    }
+    return $n
+}
+
+function Format-P20EntriesWord {
+    # "3 changelog entries", "1 changelog entry", "no changelog entries".
+    param([int]$N)
+    if ($N -eq 0) { return (Format-P20ReleasesWord 'noEntries') }
+    if ($N -eq 1) { return (Format-P20ReleasesWord 'oneEntry') }
+    return (Format-P20ReleasesWord 'entries' @{ n = $N })
+}
+
+function Read-P20ReleaseNotes {
+    <#
+      A shipped release's changelog entry count, read from CHANGELOG.md as it
+      stood AT ITS TAG (`git show <tag>:CHANGELOG.md`; the release folds its
+      entries in before the tag, so the section is there). Returns
+      @{ entries; line }: entries $null with its sentence when the tag has no
+      CHANGELOG.md or the file has no section for it -- a state, never an error.
+    #>
+    param([string]$Root, [string]$Tag)
+    $version = "$Tag".Substring(1)
+    $read = Invoke-P20TrackerRead 'git' @('-C', $Root, 'show', ('refs/tags/' + $Tag + ':CHANGELOG.md'))
+    if ($read.Code -ne 0) { return @{ entries = $null; line = (Format-P20ReleasesWord 'noChangelog' @{ tag = $Tag }) } }
+    $n = Get-P20ChangelogEntryCount -Text (@($read.Out) -join "`n") -Version $version
+    if ($null -eq $n) { return @{ entries = $null; line = (Format-P20ReleasesWord 'noSection' @{ version = $version; tag = $Tag }) } }
+    return @{ entries = [int]$n; line = (Format-P20EntriesWord $n) }
+}
+
+function Read-P20NextRelease {
+    <#
+      The release in progress: everything after the newest release tag on the
+      clone's LOCAL default branch (Resolve-P20ReleaseBranch; nothing is
+      fetched), or the whole branch when there is no tag. The reads, in order:
+      the branch (origin/HEAD's symbolic ref, then a rev-parse per candidate);
+      `merge-base --is-ancestor <tag> <branch>` -- a tag fetched but not yet
+      pulled is not on the branch, and then nothing is counted, one sentence
+      says so; `rev-list --count <tag>..<branch>`; `ls-tree <branch>:changelog.d`
+      for whether the folder is there and one `git grep -c` for its dash lines;
+      and `show <branch>:CHANGELOG.md` for the entries written by hand under
+      `## [Unreleased]`, which the fold keeps and a shipped count includes. A
+      read that fails is a null count and a sentence, never 0. Returns the
+      ordered row the JSON carries as `next`.
+    #>
+    param([string]$Root, [string]$Repo, $Tags = @())
+    $since = ''
+    if (@($Tags).Count -gt 0) { $since = [string]@($Tags)[0].tag }
+    $found = Resolve-P20ReleaseBranch -Root $Root
+    $branch = [string]$found.branch
+    $shown = $branch
+    if (-not $shown) { $shown = 'main' }
+    $row = [ordered]@{
+        label       = (Format-P20ReleasesWord 'nextLabel')
+        since       = $null
+        branch      = $null
+        behind      = $false
+        commits     = $null
+        commitsLine = ''
+        entries     = $null
+        entriesLine = ''
+        url         = (Get-P20NextReleaseUrl -Repo $Repo -Since $since -Branch $shown)
+        closing     = (Format-P20ReleasesWord 'closingAll' @{ branch = $shown })
+    }
+    if ($since) {
+        $row.since = $since
+        $row.closing = Format-P20ReleasesWord 'closing' @{ tag = $since; branch = $shown }
+    }
+    if (-not $branch) {
+        $row.commitsLine = Format-P20ReleasesWord 'noBranch' @{ branch = $found.named }
+        $row.entriesLine = Format-P20ReleasesWord 'noBranchNotes'
+        return $row
+    }
+    $row.branch = $branch
+    $ref = 'refs/heads/' + $branch
+
+    # -- The commits since the tag, once the tag is on the branch ---------------------
+    $range = $ref
+    if ($since) {
+        $on = Invoke-P20TrackerRead 'git' @('-C', $Root, 'merge-base', '--is-ancestor', ('refs/tags/' + $since), $ref)
+        if ($on.Code -eq 1) {
+            $row.behind = $true
+            $row.commitsLine = Format-P20ReleasesWord 'behind' @{ branch = $branch; tag = $since }
+            return $row
+        }
+        if ($on.Code -ne 0) {
+            $row.commitsLine = Format-P20ReleasesWord 'noCount'
+            $range = ''
+        }
+        else { $range = 'refs/tags/' + $since + '..' + $ref }
+    }
+    if ($range) {
+        $count = Invoke-P20TrackerRead 'git' @('-C', $Root, 'rev-list', '--count', $range)
+        $n = 0
+        $text = "$(@($count.Out) | Select-Object -First 1)".Trim()
+        if ($count.Code -ne 0 -or -not [int]::TryParse($text, [ref]$n)) {
+            $row.commitsLine = Format-P20ReleasesWord 'noCount'
+        }
+        else {
+            $row.commits = $n
+            if ($since) {
+                if ($n -eq 0) { $row.commitsLine = Format-P20ReleasesWord 'noCommits' @{ tag = $since } }
+                elseif ($n -eq 1) { $row.commitsLine = Format-P20ReleasesWord 'oneCommit' @{ tag = $since } }
+                else { $row.commitsLine = Format-P20ReleasesWord 'commits' @{ n = $n; tag = $since } }
+            }
+            elseif ($n -eq 1) { $row.commitsLine = Format-P20ReleasesWord 'oneCommitAll' @{ branch = $branch } }
+            else { $row.commitsLine = Format-P20ReleasesWord 'commitsAll' @{ n = $n; branch = $branch } }
+        }
+    }
+
+    # -- The entries waiting: changelog.d/'s dash lines, and [Unreleased]'s ----------
+    $waiting = $null
+    $failed = $false
+    $dir = Invoke-P20TrackerRead 'git' @('-C', $Root, 'ls-tree', '--name-only', ($ref + ':changelog.d'))
+    if ($dir.Code -eq 0) {
+        # git grep exits 1 when no line matches: none waiting, not a failure.
+        $grep = Invoke-P20TrackerRead 'git' @('-C', $Root, 'grep', '-c', '-e', '^- ', $ref, '--', 'changelog.d/')
+        if ($grep.Code -eq 0) { $waiting = Get-P20EntryDirCount -Lines @($grep.Out) }
+        elseif ($grep.Code -eq 1) { $waiting = 0 }
+        else { $failed = $true }
+    }
+    $log = Invoke-P20TrackerRead 'git' @('-C', $Root, 'show', ($ref + ':CHANGELOG.md'))
+    if ($log.Code -eq 0) {
+        $byHand = Get-P20ChangelogEntryCount -Text (@($log.Out) -join "`n") -Version 'Unreleased'
+        if ($null -ne $byHand -and $byHand -gt 0) {
+            if ($null -eq $waiting) { $waiting = 0 }
+            $waiting += [int]$byHand
+        }
+    }
+    elseif (-not ((@($log.Err) -join ' ') -match 'does not exist|exists on disk, but not in')) { $failed = $true }
+    if ($failed) {
+        $row.entriesLine = Format-P20ReleasesWord 'noEntryCount'
+        return $row
+    }
+    if ($null -eq $waiting) {
+        $row.entriesLine = Format-P20ReleasesWord 'noEntryDir' @{ branch = $branch }
+        return $row
+    }
+    $row.entries = [int]$waiting
+    $row.entriesLine = Format-P20EntriesWord $waiting
+    return $row
+}
+
 function Format-P20ReleasesText {
     <#
       The read as text: the title, where it was read from and when the clone last
@@ -342,6 +588,11 @@ function Format-P20ReleasesText {
         foreach ($c in @($Read.cards)) { $lines.Add(('{0}  {1} -- {2}' -f $c.id, $c.title, $c.line)) }
         return (($lines.ToArray()) -join "`n")
     }
+    if ($Read.next) {
+        $parts = @([string]$Read.next.label, [string]$Read.next.commitsLine, [string]$Read.next.entriesLine) | Where-Object { $_ }
+        $lines.Add((@($parts) -join '  '))
+        $lines.Add('  ' + [string]$Read.next.closing)
+    }
     if (@($Read.tags).Count -eq 0) { $lines.Add((Format-P20ReleasesWord 'noTags')) }
     $count = {
         param([int]$N)
@@ -350,7 +601,9 @@ function Format-P20ReleasesText {
         return (Format-P20ReleasesWord 'tagCards' @{ n = $N })
     }
     foreach ($t in @($Read.tags)) {
-        $lines.Add(('{0}  {1}  {2}' -f $t.tag, $t.date, (& $count @($t.cards).Count)))
+        $head = '{0}  {1}  {2}' -f $t.tag, $t.date, (& $count @($t.cards).Count)
+        if ($t.entriesLine) { $head += '  ' + [string]$t.entriesLine }
+        $lines.Add($head)
         foreach ($c in @($t.cards)) { $lines.Add(('  {0}  {1}' -f $c.id, $c.title)) }
     }
     foreach ($group in @(@('unreleased', 'unreleased'), @('notInClone', 'notInClone'), @('noCommit', 'noCommit'))) {

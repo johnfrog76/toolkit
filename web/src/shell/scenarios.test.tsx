@@ -89,6 +89,8 @@ import { chairSuggestion } from "../modules/solitaireAgile/suggestion";
 import { briefSansCorner, cornerOf, hasChevron, isReached } from "../modules/solitaireAgile/corner";
 import { pendingAwards, awardStage, AWARD_SEEN_KEY } from "../modules/solitaireAgile/award";
 import { resetCelebrateMemory } from "../modules/solitaireAgile/celebrate";
+import { pageIndex, releasePages } from "../modules/solitaireAgile/releases";
+import type { ReleasesResponse } from "../modules/solitaireAgile/api.solitaireAgile";
 import type { Milestone } from "../modules/ado/api.ado";
 import type { AgendaItem, StandupResponse } from "../modules/solitaireAgile/api.solitaireAgile";
 import { agendaArg, agendaFact, sinceHeading } from "../modules/solitaireAgile/agenda";
@@ -824,7 +826,7 @@ describe("the scenario grid: what each configuration shows", () => {
   // table (Tests/fixtures/rituals/milestones.json) a reached milestone first seen in
   // this browser is the award -- once -- and then reads awarded; an empty one is
   // never awarded.
-  it("Releases: a page under Team Agile's one entry; reached is the award once, then awarded; empty never", () => {
+  it("Releases: a page under Team Agile's one entry; one release per page, opening on the one in progress; reached is the award once, then awarded; empty never", () => {
     const at = (features: Record<string, boolean>) => {
       const e = env({ status: "active", tier: 1, tracker: "github", features });
       const active = activeModules(modules, e);
@@ -861,6 +863,30 @@ describe("the scenario grid: what each configuration shows", () => {
     expect(empty.map((m) => awardStage("widgets", m))).toEqual(["empty", "empty"]);
     localStorage.clear();
     resetCelebrateMemory();
+
+    // Above the panel, the releases (docs/SCENARIOS.md, "Team Agile's releases"): one
+    // per page over the shared table (Tests/fixtures/rituals/releases.json), oldest
+    // first and the release in progress last, which the page opens on; a read that
+    // could not happen -- no clone here -- has no page, only its sentence.
+    const reads = (
+      JSON.parse(
+        fs.readFileSync(
+          path.resolve(__dirname, "../../../Tests/fixtures/rituals/releases.json"),
+          "utf8",
+        ),
+      ) as { reads: Record<string, ReleasesResponse> }
+    ).reads;
+    const opens = (name: string) => {
+      const pages = releasePages(reads[name]);
+      const at = pageIndex(pages, null);
+      return { pages: pages.map((p) => `${p.label}:${p.state}`), opens: pages[at]?.label ?? "" };
+    };
+    expect(opens("shipped")).toEqual({
+      pages: ["v1.0.0:shipped", "v1.9.0:shipped", "v1.10.0:shipped", "Unreleased:inProgress"],
+      opens: "Unreleased",
+    });
+    expect(opens("noTags")).toEqual({ pages: ["Unreleased:inProgress"], opens: "Unreleased" });
+    expect(opens("noClone")).toEqual({ pages: [], opens: "" });
   });
 
   // Team Agile's Org (docs/SCENARIOS.md, "Team Agile's org chart"): a fourth page
