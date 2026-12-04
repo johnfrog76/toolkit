@@ -85,6 +85,8 @@ if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
 # the one id rule and the status verb's state rule, each from its own file.
 if (-not (Get-Command Resolve-P20Tracker -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'Resolve-Tracker.ps1') }
 if (-not (Get-Command Get-P20CardId -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'Resolve-CardName.ps1') }
+# The hub's link rule, for the card rows (Scripts/Resolve-HubLink.ps1).
+if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
 # Get-PromptFileStatus.ps1 also holds Test-P20CardBillable, the one reader of **Billable:**.
 if (-not (Get-Command Test-P20CardBillable -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'Get-PromptFileStatus.ps1') }
 # The room's size, a Space's features.teamSize read the one way.
@@ -1026,7 +1028,10 @@ function Get-P20StandupCards {
         $folder = $pair[0]
         $dir = $pair[1]
         if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
-        foreach ($f in @(Get-ChildItem -LiteralPath $dir -File | Where-Object { $_.Name -notlike '.*' })) {
+        # By the hub's link rule (Scripts/Resolve-HubLink.ps1), as the board lists: a card, or its
+        # folder, that is a link leading out of the hub is not a row. Quiet: this feeds
+        # Standup -AsJson, and Status is the verb that names such a link.
+        foreach ($f in @((Get-P20HubFiles -Folder $dir -Root (Get-P20HubLinkRoot) -Quiet).Files | Where-Object { $_.Name -notlike '.*' })) {
             $id = Get-P20CardId -Name $f.Name -Pattern $Pattern
             if (-not $id) { continue }
             $content = [System.IO.File]::ReadAllText($f.FullName)

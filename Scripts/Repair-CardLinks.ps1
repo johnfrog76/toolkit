@@ -190,7 +190,9 @@ function Get-P20PriorRounds {
     )
     if (-not $CardId -or -not $ArchiveDirectory -or -not (Test-Path -LiteralPath $ArchiveDirectory -PathType Container)) { return @() }
     $pattern = Get-P20CardIdPattern -WorkItemTypes $WorkItemTypes
-    $found = @(Get-ChildItem -LiteralPath $ArchiveDirectory -Filter '*.prompt.md' -File -ErrorAction SilentlyContinue | Where-Object {
+    # By the hub's link rule (Scripts/Resolve-HubLink.ps1): an earlier round that is a link leading
+    # out of the hub is not read. Quiet -- this runs once per card on Archive and Sync.
+    $found = @((Get-P20HubFiles -Folder $ArchiveDirectory -Root (Get-P20HubLinkRoot) -Filter '*.prompt.md' -Quiet).Files | Where-Object {
         $_.Name -ne $ExcludeName -and
         (Get-P20CardId -Name ($_.Name -replace '-r\d+(?=\.prompt\.md$)', '') -Pattern $pattern) -eq $CardId
     })
