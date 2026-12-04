@@ -570,8 +570,11 @@ hidden, as Standup, Triage and Org each draw theirs.
 | any release, today | the GitHub milestones frame says `No GitHub milestone is attached to this release yet.` -- GitHub milestones are mapped to releases with #325 |
 | a tag with no `CHANGELOG.md`, or none with its section | `no CHANGELOG.md at <tag>` / `no [x.y.z] section in CHANGELOG.md at <tag>` in place of the count |
 | no release tag | one page, `1 of 1`: the release in progress is the whole of main, `<n> commits on main, and no release tag yet`, its link main's commits, and `From the first commit to the tip of main. ...`; with no `changelog.d/` on main, `no changelog.d/ on main` |
-| no local `main` in the clone | `no local main branch in this clone` · `no local main to read changelog.d/ from`, nothing counted |
+| no default branch, `main` or `master` in the clone | `no local main or master branch in this clone` · `no local branch to read changelog.d/ from`, nothing counted |
+| the clone's main behind the newest tag (fetched, not pulled) | one sentence and no counts: `this clone's main is behind v1.11.0, so the release in progress cannot be read until main is pulled` |
+| paged to an end | the end button reads `Previous` or `Next`, disabled and still focusable: the keyboard stays on it |
 | a missing part (`ok` false: no clone here, a Space not on GitHub) | the verb's sentence and its hint, plain -- no release, no pager |
+| the agent answers that the read failed (502, 503) | `Could not read the releases` with the agent's detail, else `The agent answered <status>, and nothing was read.` -- plain, not an error |
 | nothing (the agent is away) | `Could not read the releases`, `The agent did not answer. Nothing was read.` -- an error |
 
 | `GET /api/ritual/milestones` answers | The page shows |

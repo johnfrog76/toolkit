@@ -65,7 +65,8 @@ def _answer() -> dict:
         "next": {
             "label": "Unreleased",
             "since": "v1.1.0",
-            "hasMain": True,
+            "branch": "main",
+            "behind": False,
             "commits": 12,
             "commitsLine": "12 commits since v1.1.0",
             "entries": 4,
@@ -233,18 +234,19 @@ class TheRoute(unittest.TestCase):
     def test_the_release_in_progress_is_served_whole(self):
         self.assertEqual(self.client.get(self.path).json()["next"], _answer()["next"])
 
-    def test_no_local_main_and_no_tag_are_sentences_with_null_counts(self):
+    def test_no_branch_and_no_tag_are_sentences_with_null_counts(self):
         self.reply = {
             **_answer(),
             "tags": [],
             "next": {
                 "label": "Unreleased",
                 "since": None,
-                "hasMain": False,
+                "branch": None,
+                "behind": False,
                 "commits": None,
-                "commitsLine": "no local main branch in this clone",
+                "commitsLine": "no local main or master branch in this clone",
                 "entries": None,
-                "entriesLine": "no local main to read changelog.d/ from",
+                "entriesLine": "no local branch to read changelog.d/ from",
                 "url": "https://github.com/acme/widgets/commits/main",
                 "closing": "From the first commit to the tip of main. The tag moves this release to Shipped.",
             },
@@ -396,7 +398,7 @@ class TheRouteWithTheFlagOff(TheRoute):
     test_each_card_carries_its_state_and_the_verbs_line = None
     test_each_release_carries_its_page_and_its_notes = None
     test_the_release_in_progress_is_served_whole = None
-    test_no_local_main_and_no_tag_are_sentences_with_null_counts = None
+    test_no_branch_and_no_tag_are_sentences_with_null_counts = None
     test_a_verb_that_predates_the_fields_still_reads = None
     test_the_shared_tables_reads_are_served_unchanged = None
     test_space_passes_through_and_card_is_filtered_here_not_passed = None

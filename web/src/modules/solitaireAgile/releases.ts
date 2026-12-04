@@ -26,6 +26,22 @@ export const NO_RELEASE_MILESTONE = "No GitHub milestone is attached to this rel
 /** The tab's sentences where the read did not answer. */
 export const RELEASES_UNREAD = "Could not read the releases";
 export const RELEASES_AGENT_AWAY = "The agent did not answer. Nothing was read.";
+
+/** Why the read failed, when the agent answered: its detail, else its status. */
+export function releasesFailure(error: unknown): { answered: boolean; detail: string } {
+  const e = error as { status?: unknown; data?: { detail?: unknown } } | undefined;
+  // A number is an HTTP status: the agent answered, and the read failed (502, 503).
+  // Anything else -- a fetch that never reached it, a timeout -- is losing the agent.
+  if (typeof e?.status !== "number") return { answered: false, detail: RELEASES_AGENT_AWAY };
+  const said = e.data?.detail;
+  return {
+    answered: true,
+    detail:
+      typeof said === "string" && said.trim()
+        ? said
+        : `The agent answered ${e.status}, and nothing was read.`,
+  };
+}
 export const RELEASES_LOADING = "Reading the releases...";
 
 /** The pager's landmark name. */

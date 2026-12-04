@@ -137,7 +137,8 @@ foreach ($row in @(
         @('CRLF reads the same', ($changelog -replace "`n", "`r`n"), '1.1.0', '3'),
         @('no section for the version is none, never 0', $changelog, '2.0.0', ''),
         @('a section with no entries is 0', "## [3.0.0] - 2026-12-01`n`n### Added`n`n## [2.0.0]`n- x`n", '3.0.0', '0'),
-        @('an empty file is none', '', '1.0.0', ''))) {
+        @('an empty file is none', '', '1.0.0', ''),
+        @('[Unreleased] is read by the same rule: the entries written by hand, waiting', $changelog, 'Unreleased', '1'))) {
     $got = Get-P20ChangelogEntryCount -Text $row[1] -Version $row[2]
     Assert-True "the CHANGELOG.md count: $($row[0])" ("$got" -ceq $row[3]) "$got"
 }
@@ -157,6 +158,54 @@ foreach ($row in @(@(0, 'no changelog entries'), @(1, '1 changelog entry'), @(4,
 Assert-True 'a release''s page: the tag''s GitHub Release' ((Get-P20ReleaseUrl -Repo 'acme/widgets' -Tag 'v1.1.0') -ceq 'https://github.com/acme/widgets/releases/tag/v1.1.0')
 Assert-True 'the release in progress: the compare view from the last tag to main' ((Get-P20NextReleaseUrl -Repo 'acme/widgets' -Since 'v1.1.0') -ceq 'https://github.com/acme/widgets/compare/v1.1.0...main')
 Assert-True 'the release in progress with no tag: main''s commits' ((Get-P20NextReleaseUrl -Repo 'acme/widgets') -ceq 'https://github.com/acme/widgets/commits/main')
+Assert-True 'the release in progress on master: the compare view to master' ((Get-P20NextReleaseUrl -Repo 'acme/widgets' -Since 'v1.1.0' -Branch 'master') -ceq 'https://github.com/acme/widgets/compare/v1.1.0...master')
+Assert-True 'with no tag on master: master''s commits' ((Get-P20NextReleaseUrl -Repo 'acme/widgets' -Branch 'master') -ceq 'https://github.com/acme/widgets/commits/master')
+
+# A read that fails is a null count and a sentence, never 0: git stood in for by a
+# table of answers, keyed by the subcommand (a function here shadows the reader).
+function Invoke-NextWith {
+    param([hashtable]$Answers)
+    function Invoke-P20TrackerRead {
+        param([string]$Tool, [string[]]$GitArgs)
+        $verb = [string]$GitArgs[2]
+        $a = $Answers[$verb]
+        if ($null -eq $a) { $a = @{ Code = 0; Out = @() } }
+        $err = @()
+        if ($a.ContainsKey('Err')) { $err = @($a.Err) }
+        return [pscustomobject]@{ Code = $a.Code; Out = @($a.Out); Err = $err; Lines = @($a.Out) + $err }
+    }
+    $tags = @(@{ tag = 'v1.1.0'; date = '2026-11-20'; version = (Get-P20ReleaseVersion 'v1.1.0') })
+    return (Read-P20NextRelease -Root '/nowhere' -Repo 'acme/widgets' -Tags $tags)
+}
+$ok = @{
+    'symbolic-ref' = @{ Code = 1; Out = @() }
+    'rev-parse'    = @{ Code = 0; Out = @('abc') }
+    'merge-base'   = @{ Code = 0; Out = @() }
+    'rev-list'     = @{ Code = 0; Out = @('5') }
+    'ls-tree'      = @{ Code = 0; Out = @('7.added.md') }
+    'grep'         = @{ Code = 0; Out = @('refs/heads/main:changelog.d/7.added.md:2') }
+    'show'         = @{ Code = 0; Out = @('## [Unreleased]', '', '- by hand') }
+}
+$with = { param($Key, $Answer) $t = @{}; foreach ($k in $ok.Keys) { $t[$k] = $ok[$k] }; $t[$Key] = $Answer; return $t }
+$n = Invoke-NextWith $ok
+Assert-True 'the counts when every read answers: commits, changelog.d/ and [Unreleased] together' ($n.commits -eq 5 -and $n.entries -eq 3 -and $n.branch -ceq 'main') "$($n.commits) $($n.entries) $($n.branch)"
+$n = Invoke-NextWith (& $with 'rev-list' @{ Code = 128; Out = @() })
+Assert-True 'rev-list --count failing: commits null and a sentence, never 0' ($null -eq $n.commits -and $n.commitsLine -ceq 'the commits could not be counted' -and $n.entries -eq 3) "$($n.commits) $($n.commitsLine)"
+$n = Invoke-NextWith (& $with 'merge-base' @{ Code = 128; Out = @() })
+Assert-True 'merge-base failing: commits null and a sentence' ($null -eq $n.commits -and $n.commitsLine -ceq 'the commits could not be counted' -and $n.behind -eq $false) "$($n.commits) $($n.commitsLine)"
+$n = Invoke-NextWith (& $with 'grep' @{ Code = 2; Out = @() })
+Assert-True 'git grep failing (exit 2): entries null and a sentence, never 0' ($null -eq $n.entries -and $n.entriesLine -ceq 'the changelog entries could not be counted' -and $n.commits -eq 5) "$($n.entries) $($n.entriesLine)"
+$n = Invoke-NextWith (& $with 'grep' @{ Code = 1; Out = @() })
+Assert-True 'git grep matching nothing (exit 1): no changelog.d/ entries, [Unreleased]''s still counted' ($n.entries -eq 1 -and $n.entriesLine -ceq '1 changelog entry') "$($n.entries) $($n.entriesLine)"
+$n = Invoke-NextWith (& $with 'show' @{ Code = 128; Out = @(); Err = @('fatal: bad object') })
+Assert-True 'CHANGELOG.md unreadable: entries null and a sentence' ($null -eq $n.entries -and $n.entriesLine -ceq 'the changelog entries could not be counted') "$($n.entries) $($n.entriesLine)"
+$n = Invoke-NextWith (& $with 'show' @{ Code = 128; Out = @(); Err = @("fatal: path 'CHANGELOG.md' does not exist in 'refs/heads/main'") })
+Assert-True 'no CHANGELOG.md on the branch: changelog.d/ alone' ($n.entries -eq 2) "$($n.entries)"
+$n = Invoke-NextWith (& $with 'merge-base' @{ Code = 1; Out = @() })
+Assert-True 'the newest tag not on the branch: behind, nothing counted, one sentence' ($n.behind -eq $true -and $null -eq $n.commits -and $null -eq $n.entries -and $n.commitsLine -ceq 'this clone''s main is behind v1.1.0, so the release in progress cannot be read until main is pulled' -and $n.entriesLine -ceq '') "$($n.commitsLine)|$($n.entriesLine)"
+$n = Invoke-NextWith (& $with 'symbolic-ref' @{ Code = 0; Out = @('origin/trunk') })
+Assert-True 'origin/HEAD names the default branch, origin/ taken off' ($n.branch -ceq 'trunk' -and $n.url -ceq 'https://github.com/acme/widgets/compare/v1.1.0...trunk' -and $n.closing -ceq 'From v1.1.0 to the tip of trunk. The tag moves this release to Shipped.') "$($n.branch) $($n.url)"
+
 
 # -- 2. Typed ------------------------------------------------------------------------
 $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-releases-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -166,6 +215,9 @@ $logDir = Join-Path $scratch 'log'
 $clone = Join-Path $scratch 'widgets'
 $plain = Join-Path $scratch 'plain'
 $trunk = Join-Path $scratch 'trunk'
+$mastered = Join-Path $scratch 'mastered'
+$behind = Join-Path $scratch 'behind'
+$nobranch = Join-Path $scratch 'nobranch'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
 function New-Clone {
@@ -225,7 +277,8 @@ function Invoke-Verb {
     $features = '{}'
     if ($On) { $features = '{ "solitaireAgile": true }' }
     $local = "{ `"promptsRoot`": `"$($hub -replace '\\', '/')`", `"activeSpace`": `"widgets`", `"quietStart`": true, `"features`": $features, " +
-    "`"spaceCheckouts`": { `"widgets`": { `"path`": `"$($clone -replace '\\', '/')`" }, `"plain`": { `"path`": `"$($plain -replace '\\', '/')`" }, `"trunk`": { `"path`": `"$($trunk -replace '\\', '/')`" } } }"
+    "`"spaceCheckouts`": { `"widgets`": { `"path`": `"$($clone -replace '\\', '/')`" }, `"plain`": { `"path`": `"$($plain -replace '\\', '/')`" }, `"trunk`": { `"path`": `"$($trunk -replace '\\', '/')`" }, " +
+    "`"mastered`": { `"path`": `"$($mastered -replace '\\', '/')`" }, `"behind`": { `"path`": `"$($behind -replace '\\', '/')`" }, `"nobranch`": { `"path`": `"$($nobranch -replace '\\', '/')`" } } }"
     [System.IO.File]::WriteAllText((Join-Path $pkg 'config.local.json'), $local, $utf8)
     $q = { param($p) $p -replace "'", "''" }
     $body = @"
@@ -272,6 +325,9 @@ try {
     { "slug": "widgets", "name": "Widgets", "status": "active", "promptsFolder": "widgets", "org": "https://github.com/acme/widgets", "howIWork": "agents" },
     { "slug": "plain", "name": "Plain", "status": "active", "promptsFolder": "plain", "org": "https://github.com/acme/plain" },
     { "slug": "trunk", "name": "Trunk", "status": "active", "promptsFolder": "trunk", "org": "https://github.com/acme/trunk" },
+    { "slug": "mastered", "name": "Mastered", "status": "active", "promptsFolder": "mastered", "org": "https://github.com/acme/mastered" },
+    { "slug": "behind", "name": "Behind", "status": "active", "promptsFolder": "behind", "org": "https://github.com/acme/behind" },
+    { "slug": "nobranch", "name": "No branch", "status": "active", "promptsFolder": "nobranch", "org": "https://github.com/acme/nobranch" },
     { "slug": "gadgets", "name": "Gadgets", "status": "active", "promptsFolder": "gadgets", "org": "https://github.com/acme/gadgets" },
     { "slug": "board", "name": "Board", "status": "active", "promptsFolder": "board", "org": "https://dev.azure.com/acme-org" }
   ]
@@ -292,7 +348,7 @@ try {
     $null = Invoke-P20TestGit '-C' $clone 'tag' '-a' 'v1.1.0' '-m' 'Release 1.1.0'
     $c4 = Add-Commit $clone 'four'
     $null = Invoke-P20TestGit '-C' $clone 'tag' 'nightly'
-    $null = Add-Commit $clone 'five' @{ 'changelog.d/README.md' = "# changelog.d`n`n- not an entry`n"; 'changelog.d/7.added.md' = "- seven`n"; 'changelog.d/8.fixed.md' = "- eight`n- eight again, one file two entries`n"; 'changelog.d/notes.txt' = "- not an entry, not .md`n" }
+    $null = Add-Commit $clone 'five' @{ 'changelog.d/README.md' = "# changelog.d`n`n- not an entry`n"; 'changelog.d/7.added.md' = "- seven`n"; 'changelog.d/8.fixed.md' = "- eight`n- eight again, one file two entries`n"; 'changelog.d/notes.txt' = "- not an entry, not .md`n"; 'CHANGELOG.md' = "# Changelog`n`n## [Unreleased]`n`n- written by hand, waiting`n`n## [1.1.0] - 2026-11-20`n`n### Added`n`n- one`n  wrapped`n- two`n`n### Fixed`n`n- three`n" }
     Assert-True 'the scratch clone has its four commits' (@($c1, $c2, $c3, $c4 | Where-Object { $_ -match '^[0-9a-f]{7}$' }).Count -eq 4) "$c1 $c2 $c3 $c4"
 
     New-Clone -Path $plain -Origin 'https://github.com/acme/plain.git'
@@ -304,6 +360,32 @@ try {
     $null = Add-Commit $trunk 'first'
     $null = Invoke-P20TestGit '-C' $trunk 'tag' 'v0.1.0'
     $null = Add-Commit $trunk 'second'
+
+    # origin/HEAD names master, and both main and master are local: master's counts.
+    New-Clone -Path $mastered -Origin 'https://github.com/acme/mastered.git'
+    $null = Add-Commit $mastered 'm1'
+    $null = Invoke-P20TestGit '-C' $mastered 'tag' 'v1.0.0'
+    $null = Add-Commit $mastered 'm2'
+    $null = Invoke-P20TestGit '-C' $mastered 'checkout' '-q' '-b' 'master'
+    $null = Add-Commit $mastered 'm3'
+    $null = Add-Commit $mastered 'm4'
+    $null = Invoke-P20TestGit '-C' $mastered 'update-ref' 'refs/remotes/origin/master' 'refs/heads/master'
+    $null = Invoke-P20TestGit '-C' $mastered 'symbolic-ref' 'refs/remotes/origin/HEAD' 'refs/remotes/origin/master'
+
+    # A tag fetched that main does not have yet: tagged on a commit main lacks.
+    New-Clone -Path $behind -Origin 'https://github.com/acme/behind.git'
+    $null = Add-Commit $behind 'b1'
+    $null = Invoke-P20TestGit '-C' $behind 'tag' 'v1.0.0'
+    $null = Invoke-P20TestGit '-C' $behind 'checkout' '-q' '-b' 'upstream'
+    $null = Add-Commit $behind 'b2' @{ 'changelog.d/9.added.md' = "- shipped already`n" }
+    $null = Invoke-P20TestGit '-C' $behind 'tag' 'v2.0.0'
+    $null = Invoke-P20TestGit '-C' $behind 'checkout' '-q' 'main'
+
+    # Neither main nor master, and no origin/HEAD.
+    New-Clone -Path $nobranch -Origin 'https://github.com/acme/nobranch.git'
+    $null = Invoke-P20TestGit '-C' $nobranch 'symbolic-ref' 'HEAD' 'refs/heads/develop'
+    $null = Add-Commit $nobranch 'd1'
+    $null = Invoke-P20TestGit '-C' $nobranch 'tag' 'v0.1.0'
 
     New-Card 'widgets' 'archive' 'Task101-the-first.prompt.md' 'Task 101: The first' @("- $c1 the first")
     New-Card 'widgets' 'archive' 'K7M2-landed.prompt.md' 'Task K7M2: Landed by Land' @('- deadbee branch work, gone with the branch', (Format-P20SquashBullet -Hash $c3 -Number '7' -Base 'main' -Day '2026-11-01'))
@@ -319,7 +401,7 @@ try {
     New-Card 'plain' 'current' 'Task201-plain.prompt.md' 'Task 201: In a clone with no tags' @("- $p1 the only commit")
     [System.IO.File]::WriteAllText((Join-Path $hub 'widgets/archive/2026-10-02-PR42.prompt.md'), "# PR 42 comments`n- $c1 not a card`n", $utf8)
 
-    $before = Get-Snapshot @($hub, (Join-Path $clone '.git'), (Join-Path $plain '.git'), (Join-Path $trunk '.git'))
+    $before = Get-Snapshot @($hub, (Join-Path $clone '.git'), (Join-Path $plain '.git'), (Join-Path $trunk '.git'), (Join-Path $mastered '.git'), (Join-Path $behind '.git'), (Join-Path $nobranch '.git'))
 
     # -- The text -----------------------------------------------------------------
     $r = Invoke-Verb 'tkReleases'
@@ -327,7 +409,7 @@ try {
     Assert-True 'the title names the Space' ($r.Inner -match '(?m)^Releases -- widgets$') $r.Inner
     Assert-True 'it says where it read and that nothing is fetched' ($r.Inner -match 'the clone of acme/widgets on this machine\. Nothing is fetched\.') $r.Inner
     Assert-True 'FETCH_HEAD absent: the tags may be behind, and the clone never fetched' ($r.Inner -match 'may be behind the remote: never fetched\.') $r.Inner
-    Assert-True 'the release in progress first: its commits since the last tag, its waiting entries, where it runs' ($r.Inner -match '(?s)never fetched\.\n\nUnreleased  2 commits since v1\.1\.0  3 changelog entries\n  From v1\.1\.0 to the tip of main\. The tag moves this release to Shipped\.\nv1\.1\.0 ') $r.Inner
+    Assert-True 'the release in progress first: its commits since the last tag, its waiting entries, where it runs' ($r.Inner -match '(?s)never fetched\.\n\nUnreleased  2 commits since v1\.1\.0  4 changelog entries\n  From v1\.1\.0 to the tip of main\. The tag moves this release to Shipped\.\nv1\.1\.0 ') $r.Inner
     Assert-True 'releases newest first, each with its notes; the rc and the tag that is no release are not releases' ($r.Inner -match '(?s)\nv1\.1\.0  \d{4}-\d{2}-\d{2}  5 cards  3 changelog entries\n.*\nv1\.0\.0  \d{4}-\d{2}-\d{2}  1 card  no \[1\.0\.0\] section in CHANGELOG\.md at v1\.0\.0\n' -and $r.Inner -notmatch 'rc\.1' -and $r.Inner -notmatch 'nightly') $r.Inner
     Assert-True 'v1.1.0 lists the cards it shipped first, the card behind the rc among them' ($r.Inner -match '(?s)v1\.1\.0 .*  102  Behind the rc tag.*  K7M2  Landed by Land.*  105  Work across two releases.*  106  Its squash hash is not here.*v1\.0\.0') $r.Inner
     Assert-True 'v1.0.0 lists the first card' ($r.Inner -match '(?s)v1\.0\.0  [^\n]*\n  101  The first') $r.Inner
@@ -372,9 +454,32 @@ try {
         Assert-True '-AsJson: its entries, counted at its tag' ($v110.entries -eq 3 -and $v110.entriesLine -ceq '3 changelog entries') "$($v110.entries) $($v110.entriesLine)"
         Assert-True '-AsJson: a tag whose CHANGELOG.md has no section for it: null, and says so' ($null -eq $v100.entries -and $v100.entriesLine -ceq 'no [1.0.0] section in CHANGELOG.md at v1.0.0') "$($v100.entries) $($v100.entriesLine)"
         $n = $j.next
-        Assert-True '-AsJson: the release in progress, after the newest tag' ($n -and $n.label -ceq 'Unreleased' -and $n.since -ceq 'v1.1.0' -and $n.hasMain -eq $true) $r.Inner
+        Assert-True '-AsJson: the release in progress, after the newest tag' ($n -and $n.label -ceq 'Unreleased' -and $n.since -ceq 'v1.1.0' -and $n.branch -ceq 'main' -and $n.behind -eq $false) $r.Inner
         Assert-True '-AsJson: its commits since the last tag on local main' ($n.commits -eq 2 -and $n.commitsLine -ceq '2 commits since v1.1.0') "$($n.commits) $($n.commitsLine)"
-        Assert-True '-AsJson: its entries waiting in changelog.d/ by their dash lines, a file holding two counting two, README.md and a .txt not among them' ($n.entries -eq 3 -and $n.entriesLine -ceq '3 changelog entries') "$($n.entries) $($n.entriesLine)"
+        Assert-True '-AsJson: its entries waiting -- changelog.d/ by their dash lines (a file holding two counting two, README.md and a .txt not among them) and the one under [Unreleased] by hand' ($n.entries -eq 4 -and $n.entriesLine -ceq '4 changelog entries') "$($n.entries) $($n.entriesLine)"
+        # The fixture the web and the route are held to has the verb's shape: the same
+        # keys, and the same type wherever both have a value.
+        $fixture = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures/rituals/releases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        $shape = {
+            param($A, $B, [string]$Where)
+            $kind = { param($v) if ($null -eq $v) { 'null' } elseif ($v -is [bool]) { 'bool' } elseif ($v -is [string] -or $v -is [datetime]) { 'string' } elseif ($v -is [int] -or $v -is [long] -or $v -is [double] -or $v -is [decimal]) { 'number' } elseif ($v -is [array]) { 'array' } else { 'object' } }
+            $ka = @($A.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object)
+            $kb = @($B.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object)
+            $diff = @()
+            if (($ka -join ',') -cne ($kb -join ',')) { $diff += "$Where keys: verb [$($ka -join ',')] fixture [$($kb -join ',')]" }
+            foreach ($k in $ka) {
+                if ($kb -notcontains $k) { continue }
+                $ta = & $kind $A.$k
+                $tb = & $kind $B.$k
+                if ($ta -ne 'null' -and $tb -ne 'null' -and $ta -ne $tb) { $diff += "$Where.$k`: verb $ta, fixture $tb" }
+            }
+            return $diff
+        }
+        $drift = @()
+        $drift += & $shape $j $fixture.reads.shipped 'top'
+        $drift += & $shape $j.next $fixture.reads.shipped.next 'next'
+        $drift += & $shape @($j.tags)[0] @($fixture.reads.shipped.tags)[0] 'tag'
+        Assert-True 'the shared fixture''s shipped read has the verb''s keys and types: top level, next and a tag' ($drift.Count -eq 0) ($drift -join '; ')
         Assert-True '-AsJson: the compare view from the last tag to main' ($n.url -ceq 'https://github.com/acme/widgets/compare/v1.1.0...main') $n.url
         Assert-True '-AsJson: its closing line' ($n.closing -ceq 'From v1.1.0 to the tip of main. The tag moves this release to Shipped.') $n.closing
     }
@@ -412,6 +517,18 @@ try {
     # -- Missing parts are sentences, exit 0 --------------------------------------------
     $r = Invoke-Verb 'tkReleases -Space gadgets'
     Assert-True 'no clone here: exit 0, a sentence, and the key that names one' ($r.Exit -eq '0' -and $r.Inner -match 'No release can be read here: no clone of acme/gadgets was found on this machine' -and $r.Inner -match 'tkConfig -Set spaceCheckouts\.gadgets\.path=<the folder of your clone>' -and $r.All -notmatch '(?m)^Error:') $r.All
+    $r = Invoke-Verb 'tkReleases -Space mastered -AsJson'
+    $j = ConvertFrom-RunJson $r
+    $n = if ($j) { $j.next } else { $null }
+    Assert-True 'origin/HEAD names master: master read, not main, though both are local' ($n -and $n.branch -ceq 'master' -and $n.commits -eq 3 -and $n.commitsLine -ceq '3 commits since v1.0.0' -and $n.url -ceq 'https://github.com/acme/mastered/compare/v1.0.0...master') $r.Inner
+    $r = Invoke-Verb 'tkReleases -Space behind -AsJson'
+    $j = ConvertFrom-RunJson $r
+    $n = if ($j) { $j.next } else { $null }
+    Assert-True 'a tag fetched that main lacks: behind, nothing counted (no shipped note counted again), one sentence' ($r.Exit -eq '0' -and $n -and $n.behind -eq $true -and $n.since -ceq 'v2.0.0' -and $null -eq $n.commits -and $null -eq $n.entries -and $n.commitsLine -ceq 'this clone''s main is behind v2.0.0, so the release in progress cannot be read until main is pulled' -and $n.entriesLine -ceq '') $r.Inner
+    $r = Invoke-Verb 'tkReleases -Space nobranch -AsJson'
+    $j = ConvertFrom-RunJson $r
+    $n = if ($j) { $j.next } else { $null }
+    Assert-True 'neither main nor master, no origin/HEAD: nothing counted, each part a sentence' ($r.Exit -eq '0' -and $n -and $null -eq $n.branch -and $null -eq $n.commits -and $n.commitsLine -ceq 'no local main or master branch in this clone' -and $null -eq $n.entries -and $n.entriesLine -ceq 'no local branch to read changelog.d/ from' -and $n.url -ceq 'https://github.com/acme/nobranch/compare/v0.1.0...main') $r.Inner
     $r = Invoke-Verb 'tkReleases -Space gadgets -AsJson'
     $j = ConvertFrom-RunJson $r
     Assert-True 'no clone here, -AsJson: ok false, the reason and the hint, no tags and no cards' ($j -and $j.ok -eq $false -and $j.reason -match 'no clone of acme/gadgets' -and $j.hint -match 'spaceCheckouts\.gadgets\.path' -and @($j.tags).Count -eq 0 -and @($j.cards).Count -eq 0) $r.All
@@ -427,11 +544,11 @@ try {
     $r = Invoke-Verb 'tkReleases -Space trunk -AsJson'
     $j = ConvertFrom-RunJson $r
     $n = if ($j) { $j.next } else { $null }
-    Assert-True 'no local main: exit 0, nothing counted, each part a sentence' ($r.Exit -eq '0' -and $n -and $n.hasMain -eq $false -and $null -eq $n.commits -and $n.commitsLine -ceq 'no local main branch in this clone' -and $null -eq $n.entries -and $n.entriesLine -ceq 'no local main to read changelog.d/ from' -and $n.since -ceq 'v0.1.0' -and $n.url -ceq 'https://github.com/acme/trunk/compare/v0.1.0...main') $r.Inner
+    Assert-True 'no main, no origin/HEAD: master is the branch read, its commits counted' ($r.Exit -eq '0' -and $n -and $n.branch -ceq 'master' -and $n.commits -eq 1 -and $n.commitsLine -ceq '1 commit since v0.1.0' -and $null -eq $n.entries -and $n.entriesLine -ceq 'no changelog.d/ on master' -and $n.since -ceq 'v0.1.0' -and $n.url -ceq 'https://github.com/acme/trunk/compare/v0.1.0...master' -and $n.closing -ceq 'From v0.1.0 to the tip of master. The tag moves this release to Shipped.') $r.Inner
     $t010 = if ($j) { @($j.tags)[0] } else { $null }
     Assert-True 'a tag with no CHANGELOG.md: null, and says so' ($t010 -and $t010.tag -ceq 'v0.1.0' -and $null -eq $t010.entries -and $t010.entriesLine -ceq 'no CHANGELOG.md at v0.1.0') $r.Inner
     $r = Invoke-Verb 'tkReleases -Space trunk'
-    Assert-True 'no local main, the text: the release in progress says so' ($r.Inner -match '(?m)^Unreleased  no local main branch in this clone  no local main to read changelog\.d/ from$' -and $r.Inner -match '(?m)^v0\.1\.0  \d{4}-\d{2}-\d{2}  no cards  no CHANGELOG\.md at v0\.1\.0$') $r.Inner
+    Assert-True 'master, the text: the release in progress on master' ($r.Inner -match '(?m)^Unreleased  1 commit since v0\.1\.0  no changelog\.d/ on master$' -and $r.Inner -match '(?m)^v0\.1\.0  \d{4}-\d{2}-\d{2}  no cards  no CHANGELOG\.md at v0\.1\.0$') $r.Inner
     $r = Invoke-Verb 'tkReleases -Space gadgets -AsJson'
     $j = ConvertFrom-RunJson $r
     Assert-True 'no clone here: no release in progress either' ($j -and $null -eq $j.next) $r.All
@@ -446,7 +563,7 @@ try {
     Assert-True 'Team Agile off: no Releases verb and no function' ($r.Inner -match 'ABSENT' -and $r.Inner -match 'NOFN') $r.Inner
 
     # -- A read writes nothing and fetches nothing ------------------------------------------
-    $after = Get-Snapshot @($hub, (Join-Path $clone '.git'), (Join-Path $plain '.git'), (Join-Path $trunk '.git'))
+    $after = Get-Snapshot @($hub, (Join-Path $clone '.git'), (Join-Path $plain '.git'), (Join-Path $trunk '.git'), (Join-Path $mastered '.git'), (Join-Path $behind '.git'), (Join-Path $nobranch '.git'))
     Assert-True 'nothing under the hub or either clone''s .git changed, and no FETCH_HEAD appeared' ($after -ceq $before -and -not (Test-Path -LiteralPath $fetchHead)) 'a file changed'
 }
 catch {

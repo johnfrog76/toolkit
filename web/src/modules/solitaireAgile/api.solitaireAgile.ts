@@ -746,21 +746,24 @@ export interface ReleaseTag {
 }
 
 /** The release in progress: after the newest tag, to the tip of the clone's local
- *  main -- the whole of main where there is no tag. Every line is the verb's. */
+ *  default branch -- the whole branch where there is no tag. A count that could not
+ *  be read is null with its sentence, never 0. Every line is the verb's. */
 export interface ReleaseNext {
   /** "Unreleased": it has no tag yet. */
   label: string;
   /** The newest release tag; null with no tag. */
   since: string | null;
-  /** The clone has a local main; without one nothing is counted. */
-  hasMain: boolean;
+  /** The default branch read (origin/HEAD's, else main, else master); null: none here. */
+  branch: string | null;
+  /** The newest tag is not on the branch yet (fetched, not pulled): nothing counted. */
+  behind: boolean;
   commits: number | null;
   /** "12 commits since v1.10.0", or why there is no count. */
   commitsLine: string;
   /** The entries waiting in changelog.d/ on main. */
   entries: number | null;
   entriesLine: string;
-  /** The compare view from the last tag to main, else main's commits. */
+  /** The compare view from the last tag to the branch, else the branch's commits. */
   url: string;
   /** "From v1.10.0 to the tip of main. The tag moves this release to Shipped." */
   closing: string;

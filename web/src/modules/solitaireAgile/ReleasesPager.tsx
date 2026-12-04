@@ -5,7 +5,6 @@ import { EmptyState } from "../../shared/EmptyState";
 import { useGetReleasesQuery } from "./api.solitaireAgile";
 import { ReleaseFieldset } from "./ReleaseFieldset";
 import {
-  RELEASES_AGENT_AWAY,
   RELEASES_LOADING,
   RELEASES_PAGER,
   RELEASES_UNREAD,
@@ -14,6 +13,7 @@ import {
   pageWords,
   previousName,
   releasePages,
+  releasesFailure,
 } from "./releases";
 
 // The Releases tab's releases (docs/modules/solitaire-agile.md, "The Releases tab:
@@ -44,15 +44,19 @@ export function ReleasesPager() {
   const [chosen, setChosen] = useState<string | null>(null);
 
   if (isLoading) return <Spinner size="tiny" label={RELEASES_LOADING} />;
-  if (error || !data)
+  if (error || !data) {
+    // The error tone is for losing the agent; an agent that answered that the read
+    // failed (502, 503) is said plainly, in its own words where it gave some.
+    const failure = releasesFailure(error);
     return (
       <EmptyState
         icon={<TagRegular />}
-        tone="error"
+        tone={failure.answered ? "empty" : "error"}
         title={RELEASES_UNREAD}
-        detail={RELEASES_AGENT_AWAY}
+        detail={failure.detail}
       />
     );
+  }
   // A missing part -- no clone here, a Space not on GitHub -- is the verb's sentence.
   if (!data.ok || pages.length === 0)
     return <EmptyState icon={<TagRegular />} title={data.reason} detail={data.hint || undefined} />;
@@ -65,10 +69,12 @@ export function ReleasesPager() {
     <section className={styles.root} aria-label="Releases" data-releases="">
       <ReleaseFieldset key={page.key} page={page} />
       <nav className={styles.pager} aria-label={RELEASES_PAGER}>
+        {/* disabledFocusable, not disabled: paging to an end must not drop the
+            keyboard's focus to the page. */}
         <Button
           appearance="subtle"
           icon={<ChevronLeftRegular />}
-          disabled={!before}
+          disabledFocusable={!before}
           onClick={() => before && setChosen(before.key)}
         >
           {before ? previousName(before.label) : "Previous"}
@@ -80,7 +86,7 @@ export function ReleasesPager() {
           appearance="subtle"
           icon={<ChevronRightRegular />}
           iconPosition="after"
-          disabled={!after}
+          disabledFocusable={!after}
           onClick={() => after && setChosen(after.key)}
         >
           {after ? nextName(after.label) : "Next"}

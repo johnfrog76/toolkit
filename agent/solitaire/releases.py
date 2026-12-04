@@ -65,16 +65,18 @@ class ReleaseTag(BaseModel):
 
 class ReleaseNext(BaseModel):
     """The release in progress: after the newest tag, to the tip of the clone's
-    local main (the whole of main with no tag). Every line is the verb's."""
+    local default branch (the whole branch with no tag). A count that could not
+    be read is None with its sentence, never 0. Every line is the verb's."""
 
     label: str = ""  # "Unreleased": it has no tag yet
     since: str | None = None  # the newest release tag, None with no tag
-    hasMain: bool = False  # the clone has a local main; without one nothing is counted
+    branch: str | None = None  # the default branch read (origin/HEAD's, else main, else master); None: none here
+    behind: bool = False  # the newest tag is not on the branch yet (fetched, not pulled): nothing counted
     commits: int | None = None
     commitsLine: str = ""  # "12 commits since v1.10.0", or why there is no count
     entries: int | None = None  # the entries waiting in changelog.d/ on main
     entriesLine: str = ""
-    url: str = ""  # the compare view from the last tag to main, else main's commits
+    url: str = ""  # the compare view from the last tag to the branch, else the branch's commits
     closing: str = ""  # "From v1.10.0 to the tip of main. The tag moves this release to Shipped."
 
 
