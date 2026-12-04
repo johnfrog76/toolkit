@@ -10,7 +10,7 @@
  *   - the body is one `<button>`, named by what it SHOWS -- its title -- with
  *     the words around it (`nameBefore` "Open ", `nameAfter` " settings") said
  *     but not drawn, so the name holds the visible text (WCAG 2.5.3, axe's
- *     label-content-name-mismatch; #731). It carries no aria-label;
+ *     label-content-name-mismatch). It carries no aria-label;
  *   - it is described by the subtitle, present in full for assistive tech
  *     (and polite live, so a changed line is heard) in a span BESIDE the
  *     button, never in it, so the description is not part of the name; the
