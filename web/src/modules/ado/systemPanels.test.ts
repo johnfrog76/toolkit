@@ -22,7 +22,7 @@ const HERE = __dirname;
 /** Not a ListPanel, and drawing a fixed set of rows: why that is right. */
 const FIXED_ROWS: Record<string, string> = {
   EnvCard: "the machine's checks: a fixed set of status rows, the status kind's",
-  ModulesCard: "the add-ons: one fixed status row each, the status kind's",
+  ModulesCard: "the add-ons: one tile each, a fixed set, the status kind's",
   BurnCard: "the week's figures: a table of a few models and their notes, the stat kind's",
 };
 

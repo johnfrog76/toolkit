@@ -39,7 +39,7 @@ const FIXED_ROWS: Record<string, string> = {
   "ado/EnvCard.tsx": "the machine's checks: a fixed set of status rows, the status kind's",
   "ado/FacePicker.tsx": "the board's faces: a fixed set of tiles to choose from, a scene",
   "ado/IssueReportCard.tsx": "the tracker's figures: stat tiles and a short table of milestones",
-  "ado/ModulesCard.tsx": "the add-ons: one fixed status row each, the status kind's",
+  "ado/ModulesCard.tsx": "the add-ons: one tile each, a fixed set, the status kind's",
   "ado/SprintVelocity.tsx": "charts: the rows are a chart's series and its legend",
   "ado/WorkBreakdown.tsx": "a chart: the rows are its series and its legend",
   "growth/SkillsSnapshot.tsx": "the skill tags by group: a legend, not records",
