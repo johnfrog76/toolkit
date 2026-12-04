@@ -3,7 +3,7 @@
 # Python 3.12 or newer (docs/QUICKSTART.md, "Requirements"); nothing older is run.
 fastapi>=0.165.0
 # A ceiling, not a floor: FastAPI's telemetry calls opentelemetry's get_logger with
-# arguments 1.46.0 no longer takes, so every request answers 500 (#733). Lift it once a
+# arguments 1.46.0 no longer takes, so every request answers 500 (#733). #736 lifts it once a
 # FastAPI or OpenTelemetry release makes them agree again.
 opentelemetry-api<1.46
 uvicorn[standard]>=0.54.0
