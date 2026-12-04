@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from "react";
-import { makeStyles } from "@fluentui/react-components";
+import { makeStyles, tokens } from "@fluentui/react-components";
 import { useGetEnvQuery } from "../../shell/api";
 import { lazyPart } from "../../shell/lazy";
 import type { Milestone } from "../ado/api.ado";
@@ -11,9 +11,12 @@ import {
 } from "./api.solitaireAgile";
 import type { AwardStage } from "./award";
 import { awardKey, awardStage, markAwarded, pickAwards } from "./award";
+import { ReleasesPager } from "./ReleasesPager";
 
-// The Releases tab (docs/modules/solitaire-agile.md, "Milestones: the tab and the
-// award"): Team Agile's second page, after Standup and before Triage. It draws the
+// The Releases tab (docs/modules/solitaire-agile.md, "The Releases tab: one release
+// per page", and "Milestones: the tab and the award"): Team Agile's second page,
+// after Standup and before Triage. It opens with the releases, one per page
+// (ReleasesPager.tsx, over GET /api/ritual/releases). Below them it draws the
 // core's GitHub milestones panel (ado/MilestonesPanel.tsx) -- the one the Stats tab's
 // card draws (#321) -- over GET /api/ritual/milestones, which reads through the same
 // kept read: one row per GitHub milestone of the Space's tracker, each with a bar of
@@ -34,7 +37,12 @@ const AwardDialog = lazyPart(
 );
 
 const useStyles = makeStyles({
-  page: { display: "flex", flexDirection: "column", minWidth: 0 },
+  page: {
+    display: "flex",
+    flexDirection: "column",
+    rowGap: tokens.spacingVerticalXL,
+    minWidth: 0,
+  },
   // The page's own level-one heading, read by a screen reader and drawn nowhere: the
   // strip already says Releases, and the panel's visible title is GitHub's. Its own, as
   // Standup, Triage and Org each have theirs -- the shell's fallback would say the nav
@@ -110,6 +118,7 @@ export function MilestonesPage() {
   return (
     <div className={styles.page}>
       <h1 className={styles.heading}>{RELEASES_HEADING}</h1>
+      <ReleasesPager />
       <MilestonesPanel
         milestones={list}
         loading={loading}

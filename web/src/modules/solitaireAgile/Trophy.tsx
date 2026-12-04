@@ -1,4 +1,4 @@
-import { REACHED_GOLD } from "../../shell/theme";
+import { TROPHY_CUP_GOLD } from "../../shell/theme";
 
 // The award's picture (docs/modules/solitaire-agile.md, "Milestones: the tab and the
 // award"): a gold trophy -- a cup with two handles, a stem and a plinth -- drawn as an
@@ -10,12 +10,12 @@ import { REACHED_GOLD } from "../../shell/theme";
 // The golds are named once and do not follow the theme: a gold trophy is gold in every
 // theme. They hold up on both surfaces -- the deep gold outlines the cup and the plinth,
 // so the shape still reads on a dark dialog where the plinth's brown alone would sink
-// into it. The cup's gold is the shell's REACHED_GOLD (shell/theme.ts). The `trophyReached`
-// role is a step of the ramp built from the cup gold, not the cup gold itself, so the picture
-// and the role are one family of gold.
+// into it. The cup's gold is the shell's TROPHY_CUP_GOLD (shell/theme.ts). The `trophyReached`
+// role is a separate gold, REACHED_GOLD's ramp at one step per mode, so the badge reads on
+// both faces while the picture keeps its own gold.
 
 /** The cup's and handles' gold. */
-export const TROPHY_GOLD = REACHED_GOLD;
+export const TROPHY_GOLD = TROPHY_CUP_GOLD;
 /** The deep gold: the cup's outline, the stem, and the plinth's outline. */
 export const TROPHY_GOLD_DEEP = "#a87f2c";
 /** The plinth's wood. */
