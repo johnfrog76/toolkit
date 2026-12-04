@@ -280,13 +280,15 @@ function ModuleTile({
   const described = subtitle === WAITS_SHORT ? WAITS_FULL : subtitle;
   return (
     <div className={styles.tile} data-module-tile={m.id} data-state={state}>
+      {/* The button is named by what it shows -- its title -- with "Open" and "settings" said but not
+          drawn, so the name holds the visible text (WCAG 2.5.3, the smoke's label-content-name-mismatch). */}
       <button
         type="button"
         className={styles.open}
-        aria-label={`Open ${name} settings`}
         aria-describedby={subId}
         onClick={() => openSettings(`features.${feature}`)}
       >
+        <span className={styles.described}>Open </span>
         <span className={styles.titleRow}>
           <span
             className={mergeClasses(styles.icon, on ? styles.iconOn : styles.iconOff)}
@@ -296,16 +298,18 @@ function ModuleTile({
           </span>
           <span className={styles.title}>{name}</span>
         </span>
+        <span className={styles.described}> settings</span>
         <span className={styles.subLine}>
           <Caption1 className={styles.sub} title={described} aria-hidden>
             {subtitle}
           </Caption1>
-          <span id={subId} className={styles.described} aria-live="polite">
-            {described}
-          </span>
           <ChevronRightRegular className={styles.chevron} data-tile-chevron aria-hidden />
         </span>
       </button>
+      {/* The description lives beside the button, not in it, so it is not part of the name. */}
+      <span id={subId} className={styles.described} aria-live="polite">
+        {described}
+      </span>
       <span className={styles.switchBox}>
         <Switch
           aria-label={name}
