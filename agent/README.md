@@ -705,9 +705,14 @@ The fields a reader of these two routes needs beyond the overview in
 **`GET /env`'s check rows tell "never asked" from "tried and failed".** An `archive` org and a `local` one
 are never probed, so `adoReachable` -- the **ADO Add-on** row -- cannot FAIL there: it reads `not contacted
 -- archived`, or `not configured (expected)` for a local org, `ok: true`. Only an `active` org can be
-`unreachable (<org>)`; one that answers is `connected (<org>)`. `tkEnv` prints the same words. And
-`activePrompts` is `ok` at zero for an archived org, which is supposed to have nothing in flight
-(`Tests/test_env_org_state.py`).
+`unreachable (<org>)`; one that answers is `connected (<org>)`. `tkEnv` prints the same words.
+
+**A row marked `info: true` is information, not a check** (#689): `hubManifest`, `orgState` and
+`activePrompts` are always `ok` and the Environment panel never counts them. `activePrompts` stopped
+being a check -- it failed at zero cards, and a Space with no active cards is a normal state -- and
+carries its number as `count`; `promptsVolume` carries the hub's `path`, the home folder written `~`.
+Every other row is a check that can fail, so a check added here is counted with no web change
+(`Tests/test_env_org_state.py`, "TheChecksAndTheInformation").
 
 **`GET /env` serves `config.laneNames`** -- `{contract word: display name}` for the active Space's four lanes,
 from `spaces[].laneNames` (`lane_names()` in `core/config.py`; the contract's words where the org says

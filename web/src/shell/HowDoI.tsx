@@ -57,6 +57,8 @@ import {
   entryQuestion,
   entryRoute,
   entryState,
+  howDoIAnchor,
+  isHowDoIAnchor,
 } from "./settingsWorkflows";
 import type { SurfaceState, TrackerKind, WorkflowEntry } from "./settingsWorkflows";
 
@@ -307,9 +309,10 @@ export function HowDoI({ anchor }: { anchor?: string }) {
   // when it is here, and yours when it is not.
   const { data: env } = useGetEnvQuery();
   const declared = env?.config?.spaces ?? [];
-  // Folded on arrival at an anchor (D-W11); a click unfolds, and the choice
-  // lasts for this opening of the drawer.
-  const [folded, setFolded] = useState(Boolean(anchor));
+  // Folded on arrival at a key's anchor (D-W11); a click unfolds, and the choice
+  // lasts for this opening of the drawer. An anchor that names one of these
+  // questions (howDoIAnchor) arrives unfolded, on that question.
+  const [folded, setFolded] = useState(Boolean(anchor) && !isHowDoIAnchor(anchor));
   const surfaces = data?.surfaces ?? [];
   const activeSpace = data?.activeSpace ?? env?.config?.activeSpace ?? "";
   // The Space's own name for a question that names it ({space}).
@@ -346,7 +349,14 @@ export function HowDoI({ anchor }: { anchor?: string }) {
             const question = entryQuestion(entry, spaceName);
             const answerKey = answerTarget(entry, activeSpace);
             return (
-              <div key={entry.id} className={styles.row} data-workflow-entry={entry.id}>
+              <div
+                key={entry.id}
+                className={styles.row}
+                data-workflow-entry={entry.id}
+                data-settings-anchor={howDoIAnchor(entry.id)}
+                // A question with no door still takes the arrival's focus.
+                tabIndex={label && (page || target) ? undefined : -1}
+              >
                 <Tooltip
                   content={<span style={{ whiteSpace: "pre-line" }}>{tip}</span>}
                   relationship="description"

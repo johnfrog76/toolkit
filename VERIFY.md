@@ -494,7 +494,7 @@ cd web && npm run smoke
 ```
 
 **Expect from `/env`:** `promptsVolume` reads `<path> -- readable`, `activePrompts` reads
-`2 active prompts`, and `displayName` is `Toolkit` on a clone with no personal config -- not
+`2 active prompts` with `count` 2 and `info: true`, and `displayName` is `Toolkit` on a clone with no personal config -- not
 anyone's name.
 
 **Expect from the smoke:** every line `PASS` (the count for each mode is in `docs/TESTING.md`) and

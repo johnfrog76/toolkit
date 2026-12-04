@@ -63,7 +63,11 @@ this machine, the **Claude Code usage** inventory row's rule) --, `azSignIn` (`{
 (which tracker the active board's address names -- `"ado"`, `"github"` or `"none"`), `howIWork` (the
 active Space's answer to "How do you want to work here?", `answer`, `source`, `tracker`, `locked` and
 Team Agile's `switch` as set -- `features` already carries the gate), `identity`
-(`{email, source}`, who the ADO routes filter by), the named checks the Environment card lists, and the active Space's config
+(`{email, source}`, who the ADO routes filter by), the named rows the Environment panel reads (`checks`: each `{ok, detail}`; a row that is
+information rather than a check -- `hubManifest`, `orgState` and `activePrompts` -- carries
+`info: true`, is always ok and is never counted, so the panel's count of checks is the data's;
+`activePrompts` carries its `count` and `promptsVolume` the hub's `path` with the home folder written
+`~`), and the active Space's config
 including the full `spaces` list -- each Space with its `tracker` and its own `laneNames`. `agent/README.md`'s Tier and identity sections have each field's
 fallback chain and why the tier probe runs off the event loop, cached 45 seconds, keyed by the owner for a GitHub address, with concurrent misses merged into one probe.
 
@@ -74,7 +78,7 @@ last fetch's `behind` and `checkedAt`, null until a fetch has happened, with `ch
 when the latest fetch did not work. **`/env` never fetches.** The one route that does is
 `POST /api/hub-sync/check`, which the System page sends once when it opens and again after **Sync the
 hub** (the `Sync` verb through the bridge); its answer is written into the web's cached `/env`, where
-the Environment card's Store sync row and the foot line on the cards that write into the hub read it.
+the Environment panel's Store sync card and the foot line on the cards that write into the hub read it.
 [`docs/CONFIGURATION.md`, "Syncing the hub from the web app"](CONFIGURATION.md#syncing-the-hub-from-the-web-app)
 has the states and the words.
 

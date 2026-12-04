@@ -312,7 +312,7 @@ that step with the same verb, and says how far the hub is from its remote. Two s
 `storeSync` row (`{prefix}Env`, "Optional surfaces"): **on** for `git`, **off** for anything else. There
 is no "not configured": the shipped config answers `none`.
 
-**The System page's Environment card** has a **Store sync** row, whose Change link opens the setting.
+**The System page's Environment panel** has a **Store sync** card, whose `›` opens the setting.
 
 - **on** (`git`): the row says how far the hub is from its remote, and **Sync the hub** runs the `Sync`
   verb through the bridge (`POST /api/cmd/Sync`) and shows what the verb printed, in its own words --

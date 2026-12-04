@@ -12,6 +12,7 @@ import platform
 import socket
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -263,8 +264,26 @@ def _org_state_label(space_status: str, tier: int) -> str:
     return "local"
 
 
+# A row marked with this key is INFORMATION, not a check: it is always ok and
+# the Environment panel's summary does not count it (#689). Every row without
+# it is a check that can fail, so the count is the data's, never typed.
+INFO = "info"
+
+
+def _home_short(path: Path) -> str:
+    """A path with this user's home folder written `~`, as a terminal shows it."""
+    try:
+        rest = path.relative_to(Path.home())
+    except ValueError:
+        return str(path)
+    return "~" if str(rest) == "." else f"~{os.sep}{rest}"
+
+
 def _checks(cfg: dict, probe: _Probe, ado_on: bool) -> dict:
-    """The ``checks`` rows -- one {ok, detail} per row the Environment card lists."""
+    """The ``checks`` rows -- one {ok, detail} per row the Environment card lists.
+
+    A row carrying ``info: true`` reports a fact and is always ok; the rest are
+    the checks that can fail, and only they are counted."""
     org_url = cfg.get("org", "")
     space_status = cfg.get("status", "local")
 
@@ -278,12 +297,16 @@ def _checks(cfg: dict, probe: _Probe, ado_on: bool) -> dict:
         "promptsVolume": {
             "ok": probe.prompts_readable,
             "detail": hub_detail(),
+            # The folder alone, the home folder written `~`, for the
+            # Environment panel's Hub folder card; empty when none is set.
+            "path": _home_short(hub_root()) if hub_configured() else "",
         },
         # Whether the hub declared its own orgs. Informational, never a
         # failure: a hub with no hub.json is the ordinary case and every
         # org then comes from config alone.
         "hubManifest": {
             "ok": True,
+            INFO: True,
             "detail": hub_manifest_detail(),
         },
         "promptsWritable": {
@@ -301,10 +324,13 @@ def _checks(cfg: dict, probe: _Probe, ado_on: bool) -> dict:
             ),
         },
         "gitHistory": _git_history_check(probe.git_history, str(cfg.get("storeSync") or "none")),
-        # An ARCHIVED org is supposed to have nothing in flight: none is the
-        # expected answer there, not a failure.
+        # How many cards are in play. Information, never a failure (#689): a
+        # Space with no active cards is a normal state, archived or not. The
+        # count travels as a number so a reader never parses the sentence.
         "activePrompts": {
-            "ok": active_count > 0 or space_status == "archive",
+            "ok": True,
+            INFO: True,
+            "count": active_count,
             "detail": (
                 "none -- an archived organisation has nothing in flight"
                 if space_status == "archive" and active_count == 0
@@ -319,6 +345,7 @@ def _checks(cfg: dict, probe: _Probe, ado_on: bool) -> dict:
         "adoReachable": _ado_access_check(space_status, org_url, probe.ado_reachable),
         "orgState": {
             "ok": True,
+            INFO: True,
             "detail": _org_state_label(space_status, probe.tier),
         },
         # Not ok when nothing resolved: the PR routes filter by this address

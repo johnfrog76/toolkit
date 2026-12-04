@@ -1,6 +1,8 @@
-import { Body1, Caption1, tokens } from "@fluentui/react-components";
+import { Caption1, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { InfoTip } from "../../shared/InfoTip";
-import { useRowStyles } from "../ado/settingRows";
+import { Tile } from "../../shared/Tile";
+import { useOpenSettings } from "../../shell/cards";
+import { TEAMS_MESSAGES_OPENS } from "../ado/envCards";
 import type { CommunicationEnv, CommunicationRecipient } from "./api.communication";
 import {
   RECIPIENTS_TITLE,
@@ -16,50 +18,81 @@ export const SCOPE_LABEL: Record<CommunicationRecipient["scope"], string> = {
   org: "This Space",
 };
 
+const useStyles = makeStyles({
+  row: {
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    columnGap: tokens.spacingHorizontalXS,
+    minWidth: 0,
+  },
+  name: { color: tokens.colorNeutralForeground2, flexBasis: "100%" },
+  state: { color: tokens.colorNeutralForeground3 },
+  dot: {
+    display: "inline-block",
+    width: "8px",
+    height: "8px",
+    flexShrink: 0,
+    borderRadius: tokens.borderRadiusCircular,
+    backgroundColor: tokens.colorNeutralForeground3,
+  },
+  // Ready is the one state with a colour, and its word says so too.
+  dotReady: { backgroundColor: tokens.colorStatusSuccessBackground3 },
+});
+
 /**
- * One row per Teams recipient /env serves, drawn on the Environment card.
+ * The Environment panel's Teams messages card (#689), one of its two grouped
+ * cards: its title, the recipient, and the recipient's state in a few neutral
+ * words with where it was declared (recipientState.ts, shared with the send
+ * button). With more than one recipient the line counts them and each row
+ * names its own.
  *
- * A row says what the recipient does and which of its states it is in, in a
- * few neutral words (recipientState.ts, shared with the send button). None is
- * red and none is an instruction: how to set a webhook up, and the variable's
- * name, are behind the row's info icon. The webhook URL never reaches the page.
+ * None is red and none is an instruction: how to set a webhook up, and the
+ * variable's name, are behind each row's info icon, and the card's `›` opens
+ * the Settings drawer on "Can it post to Teams for me?". A webhook is an
+ * environment variable the toolkit never writes, so it is never offered as a
+ * field. The webhook URL never reaches the page.
  */
 export function EnvRecipients({ communication }: { communication: CommunicationEnv }) {
-  const styles = useRowStyles();
+  const styles = useStyles();
+  const openSettings = useOpenSettings();
   const { recipients, retroChannel, sendingOff } = communication;
   if (recipients.length === 0) return null;
+  const one = recipients.length === 1;
+  const subtitle = one
+    ? recipientLabel(recipients[0], retroChannel)
+    : `${recipients.length} recipients`;
   return (
-    <div style={{ marginTop: tokens.spacingVerticalS }}>
-      <Caption1 as="h3" block style={{ margin: 0, color: tokens.colorNeutralForeground3 }}>
-        {RECIPIENTS_TITLE}
-      </Caption1>
+    <Tile
+      id="env-teams"
+      title={RECIPIENTS_TITLE}
+      label={`Open ${RECIPIENTS_TITLE} settings`}
+      subtitle={subtitle}
+      onOpen={() => openSettings(TEAMS_MESSAGES_OPENS)}
+      data={{ "data-env-card": "teams" }}
+    >
       {recipients.map((r) => {
         const state = recipientState(r, sendingOff);
         const label = recipientLabel(r, retroChannel);
         return (
           <div
             key={`${r.scope}:${r.key}`}
-            className={styles.checkRow}
-            style={{ flexWrap: "wrap" }}
+            className={styles.row}
             data-recipient={r.key}
             data-state={state}
           >
-            <span className={styles.checkIcon} aria-hidden="true">
-              {state === "ready" ? "✓" : "–"}
-            </span>
-            <Body1>
-              <strong>{label}</strong>
-            </Body1>
-            <Caption1 style={{ color: tokens.colorNeutralForeground3 }}>
-              {SCOPE_LABEL[r.scope]}
-            </Caption1>
-            <Caption1 style={{ color: tokens.colorNeutralForeground3 }}>
-              {RECIPIENT_STATE_LABEL[state]}
+            {one ? null : <Caption1 className={styles.name}>{label}</Caption1>}
+            <span
+              className={mergeClasses(styles.dot, state === "ready" && styles.dotReady)}
+              aria-hidden="true"
+            />
+            <Caption1 className={styles.state}>
+              {RECIPIENT_STATE_LABEL[state]} · {SCOPE_LABEL[r.scope]}
             </Caption1>
             <InfoTip label={`About ${label}`} content={recipientHowTo(r, state)} />
           </div>
         );
       })}
-    </div>
+    </Tile>
   );
 }

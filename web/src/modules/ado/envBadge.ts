@@ -88,3 +88,21 @@ export function envBadge(
     tooltip: `Offline -- this machine has the repo and git, but this Space's ${name} could not be reached`,
   };
 }
+
+/**
+ * The Environment panel's tier pill (#689): the tier in one word, and never the
+ * error colour -- a failure's colour lives on its own card. Full is green; Local
+ * and Archive, by choice or because the tracker did not answer, and Minimal are
+ * neutral. The tooltip is envBadge's sentence, which says which of those it is.
+ */
+export function envPill(
+  env: Pick<EnvStatus, "tier" | "spaceStatus"> & Partial<Pick<EnvStatus, "tracker">>,
+): EnvBadge {
+  const badge = envBadge(env);
+  if (badge.label === "Full") return badge;
+  return {
+    label: badge.label === "Offline" ? "Local" : badge.label,
+    color: "informative",
+    tooltip: badge.tooltip,
+  };
+}

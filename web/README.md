@@ -630,11 +630,11 @@ defect, not a style question. What the pass settled, beside the intro lines and 
 - **The board's repo-filter note** says "no GitHub issue ... the GitHub link" on a gh space.
 - **The card list is Active Cards**, the word the UI uses for a card everywhere else; the CLI's `Daily`
   dashboard keeps its own heading.
-- **The settings and system surfaces.** The Environment card names the hub and its cards
-  (**Hub folder**, **Hub is writable**, **Hub git history**, **Settings files**, **Cards in this Space**), and its tracker row wears the Space's tracker
+- **The settings and system surfaces.** The Environment panel names the hub and its checks
+  (**Hub folder**, **Hub is writable**, **Hub git history**, **Settings files**), and its tracker tile wears the Space's tracker
   (**GitHub**, **Azure DevOps**, or **Tracker** on a Space with none);
-  its **Store sync** row is `HubSyncRow.tsx` -- under `git`, ahead and behind and **Sync the hub**, one
-  fetch when the page opens; under `none`, what carries the folder -- and the cards that write into the
+  its **Store sync** tile is `HubSyncRow.tsx` -- under `git`, ahead and behind and **Sync the hub**, one
+  fetch when the page opens; under `none`, `Off` -- and the cards that write into the
   hub share one foot line, `HubSyncLine.tsx`, through `PanelFrame`'s `footNote`, both worded by `hubSync.ts`
   (`docs/CONFIGURATION.md`, "Syncing the hub from the web app");
   its badge's sentence names the tracker too ("this Space's GitHub answered", never "az CLI, and ADO" on gh;
@@ -862,8 +862,8 @@ page that is not a panel -- a detail or document page, the Docs reader, the Acti
 Connect, Standup and Triage pages -- is on `FRAME_EXEMPT` with its reason. Each list is held exact: a
 file that moves comes off its list, and a new one cannot join quietly. On the kinds today: Active
 Cards, My Work / GitHub Issues, the Log, Decks, and the Studio's Spaces, Hub Designs and Prompts. The
-Environment panel wears the status kind's minimum height and is still on the frame; with no cap it has
-nothing to scroll, and takes the scroll form when the status kind is built.
+Environment panel wears the status kind's minimum height and is still on the frame; the one thing in
+it that scrolls is its own body, pinned at the height it had while the checks are open in place.
 
 ## The settings drawer
 
@@ -1317,8 +1317,11 @@ hunt through -- in the owner's words, *"find a way to get the user there when th
   The shell names no setting. The ADO core lists *This organisation*, *Modules* and *Shortcuts*;
   every row is also marked with its own config key.
 - **`useOpenSettings()`** (from `shell/cards`) gives any page that REPORTS a setting the way to the
-  place that changes it: `openSettings(anchor?)`. The Environment card's rows use it -- Identity to
-  your email, Hub folder to the hub folder setting, a module's row to its switch. "That page is switched off" uses it to land on
+  place that changes it: `openSettings(anchor?)`. The Environment panel's tiles use it -- Identity to
+  your email, Hub folder to the hub folder setting, a module's tile to its switch. The same one
+  parameter opens the drawer on a How do I… question: `howDoIAnchor(<entry id>)`
+  (`shell/settingsWorkflows.ts`) is the anchor every question's row is marked with, and the section
+  arrives unfolded at it rather than folded, as it does for a key (the Teams messages tile uses it). "That page is switched off" uses it to land on
   that module's switch. The drawer scrolls the place to the top, puts focus in its first control,
   and washes it with the accent for a moment (`prefers-reduced-motion` respected). Rows come from a
   query, so it looks for the place for three seconds and then stays quietly at the top: an anchor
@@ -1776,9 +1779,17 @@ year of use behind it.
 | `local` | `PRCommentsList`, `PromptStatus`, and `SprintVelocity` if `features.sprintAwareness` |
 | active | Tier-gated: `PRCommentsList` (Tier ≤ 2), `MyPRs` (Tier 1), `PromptStatus` (always), `MyWork`, `EngagementSummary`, `WorkBreakdown`, `Dashboard`, `PromptActions` (all Tier 1), plus `SprintVelocity` on its flag |
 
-`systemCards`: `EnvCard`, `ModulesCard`, `ToolkitLog`, `TestHealth` (Tier ≤ 2) -- four (the owner: "system tab four and lounge tab four"). `EnvCard` is the machine's story, its checks and the footer's metadata; `ModulesCard` is a two-column grid of tiles, one per add-on, named as the nav names it (Meetings, Team Agile -- the config ids stay in config and the CLI): an icon, a line on where it shows up (`Not configured · off until set` while nothing has set the flag, drawn as off), a Fluent `Switch` that writes `features.<id>` through the one config writer (`PUT /api/config`; it shows the new position, dimmed and disabled, while the write runs, and goes back with the refusal's sentence as its subtitle if refused), and a body button that opens Settings at the flag. Its header carries `N of M on`, the same `CountChip` the list kind draws (`shared/CountChip.tsx`) -- the CLI's `Opt in by configuration` block in web form. The switch shows one write at a time (every switch is disabled while one runs) and holds its new position until `/env` shows it too. Team Agile's switch reads the flag as set (`/env` `howIWork.switch`, the drawer's own source), not the resolved `features.solitaireAgile`, which stays false unless the Space's answer is `agents`; when the switch is on and the module is still off, the subtitle says `Waits on how you work` (the whole sentence, `... in this Space`, is its tooltip and its accessible description), and the header count is of modules effectively on. Each subtitle's "where" follows the nav entry's own `hidden` rule (`Decks, under Growth`, `Meetings, under Organize`). Verb counts are not shown: nothing the agent serves carries them. What the panel holds is said behind the info icon beside its title, not in a sentence at its foot. There is no
-Space dropdown here: the avatar menu is the one place a Space is switched. `settingRows.tsx` is the
-row grammar both cards share. `FacePicker` is drawn by the Lounge (spec D-L24) and nowhere else.
+`systemCards`: `EnvCard`, `ModulesCard`, `ToolkitLog`, `TestHealth` (Tier ≤ 2) -- four (the owner: "system tab four and lounge tab four"). `EnvCard` is the machine's story, drawn as tiles (#689): one summary tile for the checks that can fail -- `All N checks pass`, or the failure named in the check's own words (`Hub folder is read-only`) over `M of N checks pass` muted, the count read from `/env` (a row marked `info` is never counted, `envCards.ts`) -- whose `›` opens the checks in place, the body pinned at the height it had and scrolling, so the panel's height never moves (the Log's rule, #711); under it one muted line of information, `16 Spaces · 3 active prompts`, which is never a check and never coloured; then a failing check's tile, the setting tile that owns it moved out of the grid (Hub folder owns both disk checks) or a tile of the check's own (Settings files, Hub git history), drawn with a red dot and its reason in the error colour -- the one place the panel uses it -- and named `Fix <title> in Settings`; then the setting tiles, Hub folder (the folder, home written `~`), the Space's tracker, Identity and Bridge host, each body a button into Settings at its key (Bridge host, which has no setting, at `web.agentPort`); then the grouped row, **Store sync** (`HubSyncRow.tsx`: `git · <distance>` with **Sync the hub** beside its button, or `Off`) and, with communication on, **Teams messages** (`EnvRecipients`, its `›` the drawer on the How do I… question "Can it post to Teams for me?", `howDoIAnchor("teams")`, because a webhook is an environment variable no field writes); and the runtime line at the foot, under a hairline. The header's pill states the tier and never wears the error colour (`envPill`: Full green; Local, Archive and Minimal neutral). The three `›` destinations that have no setting of their own are named constants, `BRIDGE_HOST_OPENS` and `TEAMS_MESSAGES_OPENS` in `envCards.ts` and the summary's in-place list. `ModulesCard` is a two-column grid of tiles, one per add-on, named as the nav names it (Meetings, Team Agile -- the config ids stay in config and the CLI): an icon, a line on where it shows up (`Not configured · off until set` while nothing has set the flag, drawn as off), a Fluent `Switch` that writes `features.<id>` through the one config writer (`PUT /api/config`; it shows the new position, dimmed and disabled, while the write runs, and goes back with the refusal's sentence as its subtitle if refused), and a body button that opens Settings at the flag. Its header carries `N of M on`, the same `CountChip` the list kind draws (`shared/CountChip.tsx`) -- the CLI's `Opt in by configuration` block in web form. The switch shows one write at a time (every switch is disabled while one runs) and holds its new position until `/env` shows it too. Team Agile's switch reads the flag as set (`/env` `howIWork.switch`, the drawer's own source), not the resolved `features.solitaireAgile`, which stays false unless the Space's answer is `agents`; when the switch is on and the module is still off, the subtitle says `Waits on how you work` (the whole sentence, `... in this Space`, is its tooltip and its accessible description), and the header count is of modules effectively on. Each subtitle's "where" follows the nav entry's own `hidden` rule (`Decks, under Growth`, `Meetings, under Organize`). Verb counts are not shown: nothing the agent serves carries them. What the panel holds is said behind the info icon beside its title, not in a sentence at its foot. There is no
+Space dropdown here: the avatar menu is the one place a Space is switched. **Both panels draw one
+shared tile, `shared/Tile.tsx`** (`Tile` and `TileGrid`): the bordered card, the body button with its
+title row (a boxed icon or a small marker) and its subtitle line with the `›`, an optional `corner`
+control beside the button (Modules' switch) and `children` under it (Sync the hub, the Teams rows) --
+every variant a prop, never a per-panel copy, so an improvement lands in both. The grid is at most two
+equal columns, judged from the panel's own width rather than the viewport -- `repeat(auto-fit,
+minmax(max(TILE_MIN_WIDTH_PX, calc((100% - gap) / 2)), 1fr))`, one column when half the panel is
+narrower than `TILE_MIN_WIDTH_PX` -- with rows of one height (`grid-auto-rows: 1fr`). The Environment
+panel's setting tiles and its grouped row are tile grids; its summary and its failing tiles are tiles
+outside a grid, full width, because each is a single line of the panel's story rather than one of a set. `FacePicker` is drawn by the Lounge (spec D-L24) and nowhere else.
 Configuration is a section of [the settings drawer](#the-settings-drawer), not a card.
 
 Every card picks its own page size as a local constant, and nothing relates that number to the

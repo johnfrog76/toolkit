@@ -6,7 +6,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { FluentProvider } from "@fluentui/react-components";
 import { HowDoI, doorLabel } from "./HowDoI";
-import { WORKFLOW_ENTRIES } from "./settingsWorkflows";
+import { WORKFLOW_ENTRIES, howDoIAnchor, isHowDoIAnchor } from "./settingsWorkflows";
 import { RITUALS } from "./consts";
 import type { SurfaceInventory } from "./api";
 import { fluentThemeFor } from "./theme";
@@ -596,5 +596,19 @@ describe("HowDoI", () => {
     expect(screen.queryByText("Where do my cards live, and can I move them?")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /How do I/ }));
     expect(screen.getByText("Where do my cards live, and can I move them?")).toBeTruthy();
+  });
+
+  it("arrives unfolded at a question's own anchor, and marks every question with one (#689)", () => {
+    renderWith(howDoIAnchor("teams"));
+    expect(screen.getByRole("button", { name: /How do I/ }).getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+    const teams = document.querySelector(`[data-settings-anchor~="${howDoIAnchor("teams")}"]`);
+    expect(teams?.getAttribute("data-workflow-entry")).toBe("teams");
+    expect(teams?.textContent).toContain("Can it post to Teams for me?");
+    // A question with no door of its own still takes the arrival's focus.
+    expect(teams?.getAttribute("tabindex")).toBe("-1");
+    expect(isHowDoIAnchor(howDoIAnchor("teams"))).toBe(true);
+    expect(isHowDoIAnchor("web.agentPort")).toBe(false);
   });
 });
