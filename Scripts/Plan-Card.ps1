@@ -4,14 +4,19 @@
     planning lines.
 .DESCRIPTION
     A card carries its release and its sprint on two footer lines, each its own
-    (docs/hub/cards.md, "Milestone and sprint: two lines"): `**Milestone:**` and
-    `**Sprint:**` -- the release line keeps its older name, and so does the -Milestone
-    switch. -Milestone writes the first, -Sprint the second, through
+    (docs/hub/cards.md, "Milestone and sprint: two lines"): the release line and
+    `**Sprint:**`. -Milestone writes the first, -Sprint the second, through
     `Set-P20CardLine`: a line is replaced in place if the card already carries one, or
-    inserted directly above `**Created:**` if not. A card can be in both at once.
+    inserted directly above `**Created:**` if not. A card can be in both at once. The
+    -Milestone switch keeps its older name.
+
+    The release line a card gets for the first time is `**Release:**`. A card written
+    before that carries `**Milestone:**`, the line's older name: it is read forever
+    (Get-P20CardReleaseLine) and edited where it is -- a write replaces that line in
+    place and never adds a second -- so no card is migrated.
 
     Before the two were separate, ONE `**Sprint:**` line held a sprint OR a release, and
-    a card with no `**Milestone:**` line still reads its release from that line
+    a card with no release line still reads its release from that line
     (Get-P20CardMilestone) -- files outlive their templates. So each write keeps the OTHER
     reading as it was:
 
@@ -22,10 +27,12 @@
       - a write that leaves both readings as they were writes nothing.
 
     A release is also an ORDER: one small file per release,
-    `<Space>/milestones/<slug>.md` (docs/hub/milestones.md; the folder keeps its
-    name), whose `## Order` bullets are the rank. This verb is that file's one
-    writer. -Milestone appends the card's id to the bottom of its release's order
-    (creating the file if there is none) and takes it out of the order of the
+    `<Space>/releases/<slug>.md` (docs/hub/milestones.md), whose `## Order` bullets
+    are the rank. A hub written before the folder had that name keeps its files in
+    `<Space>/milestones/`, read forever: an existing file is edited where it is
+    (Select-P20ReleaseOrderFile), and only a new one goes in releases/. This verb is
+    that file's one writer. -Milestone appends the card's id to the bottom of its
+    release's order (creating the file in releases/ if there is none) and takes it out of the order of the
     release it left; -Remove takes it out of the order with the line;
     -Rank top|up|down|<n> moves it within its release's order, one line removed and one inserted, and never touches a
     card. On an Azure DevOps Space the board keeps the order: -Rank refuses and no
@@ -51,7 +58,8 @@
 .PARAMETER Card
     The card's ID, or its filename. An ID matches that id and no other.
 .PARAMETER Milestone
-    The release title, written whole into `**Milestone:**`. Goes with -Sprint; not with
+    The release title, written whole into the card's release line -- `**Release:**`,
+    or the `**Milestone:**` line an older card already carries. Goes with -Sprint; not with
     -Remove.
 .PARAMETER Sprint
     The sprint title, written whole into `**Sprint:**`. Goes with -Milestone; not with
@@ -103,15 +111,17 @@ if ($Help) {
     Write-Host "  ${p}Plan <id|file> -Remove -Only Sprint    Take it out of one (-Only Milestone for the release), keep the other" -ForegroundColor Cyan
     Write-Host "  ${p}Plan -Help                             Show this help" -ForegroundColor Cyan
     Write-Host ""
-    Write-Host "  Writes the card's release and sprint, its Milestone and Sprint footer lines, each" -ForegroundColor Gray
-    Write-Host "  its own, through Set-P20CardLine. A card with no Milestone line reads its release" -ForegroundColor Gray
+    Write-Host "  Writes the card's release and sprint, its Release and Sprint footer lines, each" -ForegroundColor Gray
+    Write-Host "  its own, through Set-P20CardLine. An older card's Milestone line is its release" -ForegroundColor Gray
+    Write-Host "  line, edited in place. A card with no release line reads its release" -ForegroundColor Gray
     Write-Host "  from its Sprint line, as it always did; -Sprint keeps that release on its own line." -ForegroundColor Gray
     Write-Host "  Titles are written whole, never truncated. This never touches the tracker --" -ForegroundColor Gray
     Write-Host "  NewItem / EditItem have their own -Sprint, which sets a milestone through gh / az." -ForegroundColor Gray
     Write-Host "  Found in current/ or backlog/, and never pulled into play: a backlog card is" -ForegroundColor Gray
     Write-Host "  planned into a release before it is ever pulled into play." -ForegroundColor Gray
-    Write-Host "  A release's order is one file, milestones/<slug>.md beside current/: -Milestone" -ForegroundColor Gray
-    Write-Host "  adds the card at its bottom, -Rank moves it, -Remove takes it out. On an Azure" -ForegroundColor Gray
+    Write-Host "  A release's order is one file, releases/<slug>.md beside current/ (an older" -ForegroundColor Gray
+    Write-Host "  hub's milestones/<slug>.md is edited where it is): -Milestone adds the card at" -ForegroundColor Gray
+    Write-Host "  its bottom, -Rank moves it, -Remove takes it out. On an Azure" -ForegroundColor Gray
     Write-Host "  DevOps Space the board keeps the order: -Rank refuses, and no order file is written." -ForegroundColor Gray
     Write-Host ""
     return
@@ -204,7 +214,6 @@ if ($found.Count -gt 1) {
 
 $file = $found[0]
 $c = Get-P20Consts
-$milestoneStamp = [string]$c.stamps.milestone
 $sprintStamp = [string]$c.stamps.sprint
 # What a milestone line says when the card is in no milestone and its sprint line must
 # not be read as one -- a placeholder, which every reader reads as none.
@@ -214,7 +223,6 @@ if (-not $label) { $label = $file.Name }
 
 # A milestone's order lives beside the card folders of the card's own Space.
 $spaceDir = Split-Path (Split-Path $file.FullName -Parent) -Parent
-$milestonesDir = Get-P20MilestoneFolder -SpaceDir $spaceDir
 
 # On an Azure DevOps Space the board owns the order, and ToolKit keeps none: -Rank
 # refuses, and no order file is written by any switch (docs/hub/milestones.md).
@@ -240,16 +248,15 @@ if ($Rank -and -not $keepsOrder) {
 $cardId = Get-P20CardId -Name $file.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes $types)
 
 function Get-OrderPath {
-    # milestones/<slug>.md, and whether a file there names a DIFFERENT milestone.
+    # The release's order file by the one rule (Select-P20ReleaseOrderFile): the one
+    # in releases/ or the older milestones/ whose heading names it, edited where it
+    # is; else where a new one goes, releases/<slug>.md -- and whether a file at the
+    # slug names a DIFFERENT release.
     param([string]$Title)
     $slug = ConvertTo-P20MilestoneSlug $Title
-    $path = if ($slug) { Join-Path $milestonesDir "$slug.md" } else { '' }
-    $other = ''
-    if ($path -and (Test-Path -LiteralPath $path)) {
-        $heading = Get-P20MilestoneTitle ([System.IO.File]::ReadAllText($path))
-        if ($heading -cne $Title) { $other = $heading }
-    }
-    return @{ Slug = $slug; Path = $path; Other = $other }
+    $found = Select-P20ReleaseOrderFile -Files (Get-P20ReleaseOrderCandidates -SpaceDir $spaceDir -Title $Title) -Title $Title
+    $path = if ($found.Key) { Join-Path $spaceDir $found.Key } else { '' }
+    return @{ Slug = $slug; Path = $path; Exists = $found.Exists; Other = $found.Other; OtherKey = $found.OtherKey }
 }
 
 function Update-Order {
@@ -266,21 +273,36 @@ function Update-Order {
         return $true
     }
     if ($Action -eq 'Remove') { return $false }
-    New-Item -ItemType Directory -Path $milestonesDir -Force | Out-Null
+    New-Item -ItemType Directory -Path (Split-Path $o.Path -Parent) -Force | Out-Null
     Write-CardText -Path $o.Path -Content (New-P20MilestoneOrderText -Title $Title -Id $cardId) -New
     return $true
 }
 
 function Read-PlanState {
-    # The card's two readings now, and whether it carries its own milestone line.
+    # The card's two readings now, whether it carries its own release line, and the
+    # label that line has -- Release, or an older card's Milestone, which a write
+    # edits in place -- else Release, the label a first write gives.
     param([string]$Path)
     $text = [System.IO.File]::ReadAllText($Path)
+    $line = Get-P20CardReleaseLine $text
     return @{
         Milestone    = (Get-P20CardMilestone $text)
         Sprint       = (Get-P20CardSprint $text)
-        HasMilestone = (Get-P20CardLineValue -Content $text -Stamp $milestoneStamp).Present
+        HasMilestone = $line.Present
+        Stamp        = $line.Stamp
         HasSprint    = (Get-P20CardLineValue -Content $text -Stamp $sprintStamp).Present
     }
+}
+
+function Remove-ReleaseLines {
+    # Out of its release: every release line goes -- a Release line and an older
+    # Milestone line both, so neither is left to be read. $true when one went.
+    param([string]$Path)
+    $gone = $false
+    foreach ($stamp in @([string]$c.stamps.release, [string]$c.stamps.milestone)) {
+        if (Set-P20CardLine -Path $Path -Stamp $stamp -Remove) { $gone = $true }
+    }
+    return $gone
 }
 
 $changed = $false
@@ -297,7 +319,7 @@ if ($keepsOrder -and $cardId) {
             exit 2  # stated refusal
         }
         if ($o.Other) {
-            Write-CliError -Message "$((Get-P20Consts).folders.milestones)/$($o.Slug).md is the order of '$($o.Other)', not '$Milestone'." `
+            Write-CliError -Message "$($o.OtherKey) is the order of '$($o.Other)', not '$Milestone'." `
                 -Hint "Two release titles slug to the same file. Rename one release, on its cards and in that file's heading."
             exit 2  # stated refusal
         }
@@ -336,7 +358,7 @@ if ($Remove) {
     if (-not $which) {
         # Out of both: the two lines go, as the one line always went.
         if (Set-P20CardLine -Path $file.FullName -Stamp $sprintStamp -Remove) { $changed = $true }
-        if (Set-P20CardLine -Path $file.FullName -Stamp $milestoneStamp -Remove) { $changed = $true }
+        if (Remove-ReleaseLines $file.FullName) { $changed = $true }
         if ($changed) { Write-Host "[+] $label is out of its release and sprint. ($($file.Name))" -ForegroundColor Green }
         else { Write-Host "$label carries no release or sprint -- nothing written." -ForegroundColor Gray }
     }
@@ -344,8 +366,8 @@ if ($Remove) {
         if ($state.Milestone) {
             # A sprint line stays, and must not be read as the milestone: a placeholder
             # line says none. With no sprint either, the line simply goes.
-            if ($state.Sprint) { $changed = Set-P20CardLine -Path $file.FullName -Stamp $milestoneStamp -Value $noMilestone }
-            else { $changed = Set-P20CardLine -Path $file.FullName -Stamp $milestoneStamp -Remove }
+            if ($state.Sprint) { $changed = Set-P20CardLine -Path $file.FullName -Stamp $state.Stamp -Value $noMilestone }
+            else { $changed = Remove-ReleaseLines $file.FullName }
         }
         if ($changed) { Write-Host "[+] $label is out of its release. ($($file.Name))" -ForegroundColor Green }
         else { Write-Host "$label carries no release -- nothing written." -ForegroundColor Gray }
@@ -354,14 +376,14 @@ if ($Remove) {
         if ($state.HasSprint) {
             # The milestone an old card read from this line stays, on its own line.
             if (-not $state.HasMilestone -and $state.Milestone) {
-                [void](Set-P20CardLine -Path $file.FullName -Stamp $milestoneStamp -Value $state.Milestone)
+                [void](Set-P20CardLine -Path $file.FullName -Stamp $state.Stamp -Value $state.Milestone)
             }
             $changed = Set-P20CardLine -Path $file.FullName -Stamp $sprintStamp -Remove
             # A placeholder milestone line was only there to keep the sprint line from
             # reading as a milestone; with the sprint gone, it goes too.
             $after = Read-PlanState $file.FullName
             if ($after.HasMilestone -and -not $after.Milestone) {
-                [void](Set-P20CardLine -Path $file.FullName -Stamp $milestoneStamp -Remove)
+                [void](Remove-ReleaseLines $file.FullName)
             }
         }
         if ($changed) { Write-Host "[+] $label is out of its sprint. ($($file.Name))" -ForegroundColor Green }
@@ -376,7 +398,7 @@ if ($Milestone) {
         Write-Host "$label is already planned into $Milestone -- nothing written." -ForegroundColor Gray
     }
     else {
-        [void](Set-P20CardLine -Path $file.FullName -Stamp $milestoneStamp -Value $Milestone)
+        [void](Set-P20CardLine -Path $file.FullName -Stamp $state.Stamp -Value $Milestone)
         Write-Host "[+] $label is planned into $Milestone. ($($file.Name))" -ForegroundColor Green
     }
     $state = Read-PlanState $file.FullName
@@ -391,7 +413,7 @@ if ($Sprint) {
         if (-not $state.HasMilestone -and $state.Milestone -cne $Sprint) {
             $keep = $state.Milestone
             if (-not $keep) { $keep = $noMilestone }
-            [void](Set-P20CardLine -Path $file.FullName -Stamp $milestoneStamp -Value $keep)
+            [void](Set-P20CardLine -Path $file.FullName -Stamp $state.Stamp -Value $keep)
         }
         [void](Set-P20CardLine -Path $file.FullName -Stamp $sprintStamp -Value $Sprint)
         Write-Host "[+] $label is in sprint $Sprint. ($($file.Name))" -ForegroundColor Green

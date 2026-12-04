@@ -425,6 +425,85 @@ class StatusMetadataTests(unittest.TestCase):
                 got = milestone_order(text, row["title"], row["cards"])
                 self.assertEqual(got, {"ranked": row["ranked"], "unranked": row["unranked"], "stale": row["stale"]})
 
+    def test_a_cards_release_line_and_its_order_file_by_the_shared_table(self):
+        """The new stored names and the old (docs/hub/cards.md, "Milestone and
+        sprint: two lines"; docs/hub/milestones.md, "Where the order file is"): a
+        card's release line is its ``**Release:**`` line, else its older
+        ``**Milestone:**`` line, the first winning when a card has both; a release's
+        order file is the title's ``<slug>.md`` in ``releases/``, else in the older
+        ``milestones/``, whose heading names the title. The plan rows are what Plan
+        leaves behind, read by the same rule. The CLI reads it with
+        Get-P20CardReleaseLine and Select-P20ReleaseOrderFile and runs Plan over the
+        plan rows; tkTestToolkit -Plan asserts the SAME table,
+        Tests/fixtures/parsers/card-release.json."""
+        import json
+
+        from agent.core import consts as C
+        from agent.core.parsers import (
+            _parse_status_metadata,
+            card_milestone,
+            card_milestone_from_github,
+            card_release_line,
+            milestone_order_ids,
+            release_order_file,
+        )
+
+        table = json.loads((FIXTURES / "card-release.json").read_text(encoding="utf-8"))
+        for row in table["lines"]:
+            with self.subTest(line=row["name"]):
+                eol = "\r\n" if row["crlf"] else "\n"
+                text = eol.join(row["lines"])
+                present, value, stamp = card_release_line(text)
+                self.assertEqual((present, stamp), (row["present"], C.consts()["stamps"][row["stamp"]]))
+                self.assertEqual(card_milestone(text), row["release"])
+                self.assertIs(card_milestone_from_github(text), row["github"])
+                self.assertEqual(_parse_status_metadata(text)["milestone"], row["release"])
+                if present:
+                    self.assertEqual(value, row["release"])
+        for row in table["folders"]:
+            with self.subTest(folder=row["name"]):
+                files = {k: "\n".join(v) for k, v in row["files"].items()}
+                got = release_order_file(files, row["title"])
+                self.assertEqual(
+                    (got["key"], got["exists"], got["other"], got["other_key"]),
+                    (row["key"], row["exists"], row["other"], row["otherKey"]),
+                )
+                if got["exists"]:
+                    self.assertEqual(got["text"], files[row["key"]])
+        for row in table["plan"]:
+            with self.subTest(plan=row["name"]):
+                eol = "\r\n" if row["crlf"] else "\n"
+                before, after = eol.join(row["before"]), eol.join(row["after"])
+                # An edit keeps the label the card had; a first write gives the new one.
+                had, _v, before_stamp = card_release_line(before)
+                _p, _v, after_stamp = card_release_line(after)
+                self.assertEqual(after_stamp, before_stamp)
+                self.assertEqual(after_stamp, C.stamp_release() if not had else before_stamp)
+                self.assertEqual(card_milestone(after), row["milestone"])
+                # The order file the card's id ends up in is the one the rule reads.
+                files = {k: "\n".join(v) for k, v in {**row["files"], **row["filesAfter"]}.items()}
+                # A file Plan created holds its day, so the row names its ids, not its text.
+                made = [f"# {row['milestone']}", "", "## Order", ""] + [f"- {i}" for i in row["order"]]
+                files.setdefault(row["orderKey"], "\n".join(made))
+                found = release_order_file(files, row["milestone"])
+                self.assertEqual(found["key"], row["orderKey"])
+                self.assertEqual(milestone_order_ids(found["text"]), row["order"])
+        names = " | ".join(r["name"] for r in table["lines"] + table["folders"] + table["plan"])
+        for shape in (
+            "the new line",
+            "the old line",
+            "both lines",
+            "neither line",
+            "only the new folder",
+            "only the old folder",
+            "both folders",
+            "the same title in both",
+            "no file anywhere",
+            "a first write",
+            "an edit",
+        ):
+            self.assertIn(shape, names)
+
     def test_in_progress_status(self):
         meta = _parse_status_metadata(_read("in-progress.md"))
         self.assertEqual(meta["status"], "In Progress")

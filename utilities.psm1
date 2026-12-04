@@ -2146,7 +2146,7 @@ function global:Set-P20CardCover {
 }
 
 function global:Set-P20CardSprint {
-    <# Plan -- the write side of a card's two planning lines and its release's order: -Milestone (the release) and -Sprint, each its own line; -Rank moves the card in milestones/<slug>.md; -Remove [-Only Milestone|Sprint] clears them. Never touches the tracker. #>
+    <# Plan -- the write side of a card's two planning lines and its release's order: -Milestone (the release) and -Sprint, each its own line; -Rank moves the card in releases/<slug>.md (an older hub's milestones/<slug>.md); -Remove [-Only Milestone|Sprint] clears them. Never touches the tracker. #>
     [CmdletBinding()]
     param(
         [Parameter(Position = 0)][string]$Card,

@@ -518,16 +518,35 @@ function Get-P20CardAdoUrl {
     return ''
 }
 
+function Get-P20CardReleaseLine {
+    <#
+      A card's release line: @{ Present; Value; Stamp }. Its first `**Release:**`
+      line, else its first `**Milestone:**` line -- the line's older name, read
+      forever, so no hub is migrated -- and the Release line wins when a card has
+      both. Stamp is the label the line carries, the one an edit rewrites in place;
+      with no line it is stamps.release, the label a first write gives (Plan).
+      agent/core/parsers.py's card_release_line is the same rule;
+      Tests/fixtures/parsers/card-release.json holds the two to one table.
+    #>
+    param([AllowEmptyString()][AllowNull()][string]$Content)
+    $c = Get-P20Consts
+    foreach ($stamp in @([string]$c.stamps.release, [string]$c.stamps.milestone)) {
+        $line = Get-P20CardLineValue -Content $Content -Stamp $stamp
+        if ($line.Present) { return @{ Present = $true; Value = $line.Value; Stamp = $stamp } }
+    }
+    return @{ Present = $false; Value = ''; Stamp = [string]$c.stamps.release }
+}
+
 function Get-P20CardMilestone {
     <#
       The milestone a card names, WHOLE and trimmed -- never the board's shortened
       sprint column -- and '' for none or a template's parenthesised placeholder.
-      A card's milestone and its sprint are two lines (stamps.milestone,
+      A card's release and its sprint are two lines (Get-P20CardReleaseLine,
       stamps.sprint; docs/hub/cards.md, "Milestone and sprint: two lines"):
 
-        - a `**Milestone:**` line            -> its value (a placeholder is none,
-                                                and the sprint line is a sprint only)
-        - no `**Milestone:**` line at all    -> the first `**Sprint:**` line's value,
+        - a release line (`**Release:**`,    -> its value (a placeholder is none,
+          else the older `**Milestone:**`)      and the sprint line is a sprint only)
+        - no release line at all             -> the first `**Sprint:**` line's value,
                                                 exactly as every card read before
                                                 the two were separate
         - ...except on an Azure DevOps card  -> '' (its own ADO Link reads 'ado' by
@@ -542,7 +561,7 @@ function Get-P20CardMilestone {
     #>
     param([AllowEmptyString()][AllowNull()][string]$Content)
     $c = Get-P20Consts
-    $own = Get-P20CardLineValue -Content $Content -Stamp ([string]$c.stamps.milestone)
+    $own = Get-P20CardReleaseLine $Content
     if ($own.Present) { return $own.Value }
     if ((Resolve-P20Tracker -OrgUrl (Get-P20CardAdoUrl $Content)) -eq 'ado') { return '' }
     return (Get-P20CardLineValue -Content $Content -Stamp ([string]$c.stamps.sprint)).Value
@@ -551,17 +570,17 @@ function Get-P20CardMilestone {
 function Test-P20CardMilestoneFromGitHub {
     <#
       Whether the title Get-P20CardMilestone reads is a GitHub issue's milestone
-      rather than the card's own release. True only for a card with NO
-      `**Milestone:**` line whose own ADO Link names a GitHub issue
+      rather than the card's own release. True only for a card with NO release
+      line (Get-P20CardReleaseLine) whose own ADO Link names a GitHub issue
       (Resolve-P20Tracker reads 'github') and whose `**Sprint:**` line names
       something: NewPrompt and StartWork copy the issue's milestone title onto
-      that line. A `**Milestone:**` line is the card's own release, written by
+      that line. A release line is the card's own release, written by
       Plan, whatever the card is linked to. card_milestone_from_github in the
       agent; Tests/fixtures/parsers/card-milestone.json's github column.
     #>
     param([AllowEmptyString()][AllowNull()][string]$Content)
     $c = Get-P20Consts
-    if ((Get-P20CardLineValue -Content $Content -Stamp ([string]$c.stamps.milestone)).Present) { return $false }
+    if ((Get-P20CardReleaseLine $Content).Present) { return $false }
     if ((Resolve-P20Tracker -OrgUrl (Get-P20CardAdoUrl $Content)) -ne 'github') { return $false }
     return [bool](Get-P20CardLineValue -Content $Content -Stamp ([string]$c.stamps.sprint)).Value
 }

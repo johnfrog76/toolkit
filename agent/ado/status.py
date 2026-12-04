@@ -83,7 +83,7 @@ class PromptInfo(BaseModel):
     from_record: str | None = None
     title: str
     sprint: str
-    # The card's milestone, WHOLE -- its **Milestone:** line, else an old card's
+    # The card's milestone, WHOLE -- its release line (card_release_line), else an old card's
     # **Sprint:** line (card_milestone) -- and its Tags: line, split. "" and [] for
     # none. The board's milestone and tag filters read them. docs/hub/cards.md.
     milestone: str = ""

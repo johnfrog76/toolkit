@@ -5,7 +5,8 @@ The same rows the CLI's ``Backlog`` prints, from the same rule
 (``backlog_rows`` in ``agent/core/parsers.py``; ``Get-P20BacklogRows`` in
 ``Scripts/Read-Backlog.ps1``), held together by
 ``Tests/fixtures/parsers/backlog-order.json``. A folder read: the Space's
-``current/`` and ``backlog/`` and its ``milestones/`` files. No tracker is
+``current/`` and ``backlog/`` and its release order files, in ``releases/`` and
+the older ``milestones/`` (``release_order_file`` picks a title's). No tracker is
 asked, nothing is written, and it answers offline.
 
 On an Azure DevOps Space there is no backlog in ToolKit -- the company's is in
@@ -19,7 +20,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from ..core.config import backlog_dir, card_types, hub_files, hub_root, load_config, org_folder, resolve_dirs, tracker
-from ..core.consts import folder_backlog, folder_current, folder_milestones
+from ..core.consts import folder_backlog, folder_current, release_folders
 from ..core.parsers import backlog_card, backlog_rows
 from .accounting import space_entry
 
@@ -84,12 +85,14 @@ async def get_backlog(space: str = "", milestone: str = "", tag: str = "", card_
     space_dir = current_dir.parent
     cards = _read_folder(current_dir, folder_current(), type_names, prefixes)
     cards += _read_folder(backlog_dir(current_dir), folder_backlog(), type_names, prefixes)
+    # Every order file, keyed <folder>/<name>, from releases/ and the older milestones/.
     files: dict[str, str] = {}
-    milestones = space_dir / folder_milestones()
-    if milestones.is_dir():
-        for f in hub_files(milestones, hub_root()):
-            if f.name.endswith(".md"):
-                files[f.name] = f.read_text(encoding="utf-8-sig", errors="replace")
+    for name in release_folders():
+        folder = space_dir / name
+        if folder.is_dir():
+            for f in hub_files(folder, hub_root()):
+                if f.name.endswith(".md"):
+                    files[f"{name}/{f.name}"] = f.read_text(encoding="utf-8-sig", errors="replace")
 
     rows = backlog_rows(cards, files, date.today().isoformat(), milestone, tag, card_type)
     return BacklogResponse(space=space or active, count=len(rows), rows=[BacklogRow(**r) for r in rows])

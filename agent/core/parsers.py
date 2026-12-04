@@ -19,6 +19,7 @@ from .consts import (
     card_id_shape,
     folder_archive,
     folder_backlog,
+    folder_releases,
     model_agent_sources,
     re_card_design_line,
     re_co_author_trailer,
@@ -28,6 +29,7 @@ from .consts import (
     re_review_line,
     re_started_line,
     re_tag_separator,
+    release_folders,
     rituals_assign_me,
     stamp_agent,
     stamp_assigned,
@@ -35,6 +37,7 @@ from .consts import (
     stamp_created,
     stamp_from,
     stamp_milestone,
+    stamp_release,
     stamp_sprint,
     status_active,
     status_backlog,
@@ -410,25 +413,40 @@ def card_ado_url(content: str) -> str | None:
     return m.group(1).strip() if m else None
 
 
+def card_release_line(content: str) -> tuple[bool, str, str]:
+    """A card's release line: ``(present, value, stamp)``. Its first ``**Release:**``
+    line, else its first ``**Milestone:**`` line -- the line's older name, read
+    forever, so no hub is migrated -- and the ``**Release:**`` line wins when a card
+    has both. ``stamp`` is the label the line carries, the one an edit rewrites in
+    place; with no line it is ``**Release:**``, the label a first write gives.
+    Mirror: ``Get-P20CardReleaseLine``; ``Tests/fixtures/parsers/card-release.json``."""
+    for stamp in (stamp_release(), stamp_milestone()):
+        present, value = _card_line(content, stamp)
+        if present:
+            return True, value, stamp
+    return False, "", stamp_release()
+
+
 def card_milestone(content: str) -> str:
     """The milestone a card names, WHOLE and trimmed -- never the card model's
     ``sprint``, which keeps the last path segment and cuts it at eighteen
     characters for the board. "" when it has none, or a placeholder.
 
-    A card's milestone and its sprint are two lines (``stamps.milestone``,
+    A card's release and its sprint are two lines (``card_release_line``,
     ``stamps.sprint``; docs/hub/cards.md, "Milestone and sprint: two lines"): a
-    ``**Milestone:**`` line is the milestone -- a placeholder is none, and the
-    sprint line is then a sprint only; a card with NO milestone line reads its
+    release line -- ``**Release:**``, else the older ``**Milestone:**`` -- is the
+    milestone; a placeholder is none, and the sprint line is then a sprint only;
+    a card with NO release line reads its
     first ``**Sprint:**`` line, exactly as every card read before the two were
     separate -- files outlive their templates. Except on an Azure DevOps card (its
     own ``**ADO Link:**`` reads ``ado`` by ``tracker()``): there the sprint line is
     the board's iteration path, which was never a milestone, so such a card's
-    milestone is its ``**Milestone:**`` line alone.
+    milestone is its release line alone.
 
     D-AR11: the milestone is the destination. The CLI's mirror is
     ``Get-P20CardMilestone`` in ``Scripts/Get-PromptFileStatus.ps1``;
     ``Tests/fixtures/parsers/card-milestone.json`` holds the two to one table."""
-    present, value = _card_line(content, stamp_milestone())
+    present, value, _stamp = card_release_line(content)
     if present:
         return value
     if tracker(card_ado_url(content)) == "ado":
@@ -438,14 +456,14 @@ def card_milestone(content: str) -> str:
 
 def card_milestone_from_github(content: str) -> bool:
     """Whether the title ``card_milestone`` reads is a GitHub issue's milestone
-    rather than the card's own release. True only for a card with NO
-    ``**Milestone:**`` line whose own ``**ADO Link:**`` names a GitHub issue
+    rather than the card's own release. True only for a card with NO release line
+    (``card_release_line``) whose own ``**ADO Link:**`` names a GitHub issue
     (``tracker()`` reads ``github``) and whose ``**Sprint:**`` line names something:
     ``NewPrompt`` and ``StartWork`` copy the issue's milestone title onto that line.
-    A ``**Milestone:**`` line is the card's own release, written by ``Plan``, whatever
+    A release line is the card's own release, written by ``Plan``, whatever
     the card is linked to. Mirror: ``Test-P20CardMilestoneFromGitHub``; the
     ``github`` column of ``Tests/fixtures/parsers/card-milestone.json``."""
-    if _card_line(content, stamp_milestone())[0]:
+    if card_release_line(content)[0]:
         return False
     if tracker(card_ado_url(content)) != "github":
         return False
@@ -511,8 +529,8 @@ def milestone_order(text: str, title: str, cards: list[dict]) -> dict:
 
     ``text`` is the milestone file ("" when there is none), ``title`` the
     milestone, ``cards`` the Space's open cards as ``{id, milestone, created}``.
-    The ranked list is the file's ids that a card carrying that **Milestone:**
-    line still answers, in file order; then the members the file does not list,
+    The ranked list is the file's ids that a card carrying that release on its
+    release line still answers, in file order; then the members the file does not list,
     by created day, oldest first (a card with no date last, ties by id) --
     unranked, never dropped. An id with no card, or whose card names another
     milestone, is skipped and counted as ``stale``; a reader never deletes it.
@@ -558,6 +576,35 @@ def milestone_file_title(text: str) -> str:
     none. Mirror: ``Get-P20MilestoneTitle``."""
     m = re.search(r"(?m)^#[ \t]+([^\r\n]*?)[ \t]*\r?$", text or "")
     return m.group(1) if m else ""
+
+
+def release_order_file(files: dict[str, str], title: str) -> dict:
+    """Which order file is a release's (docs/hub/milestones.md, "Where the order
+    file is"). ``files`` maps ``<folder>/<name>`` -- a folder of ``release_folders()``
+    -- to the file's text. The title's file is ``<slug>.md`` in ``releases/``, else
+    in the older ``milestones/``, and only when its ``# `` heading names the title
+    exactly: a title with a file in both reads the one in ``releases/``. Returns
+    ``{key, text, exists, other, other_key}``: with no file naming the title, ``key``
+    is where a new one goes -- ``releases/<slug>.md`` -- and ``other`` the heading of
+    the first file at the slug that names another title (``other_key`` its key),
+    which Plan refuses to write beside. A title with no slug has no key.
+    Mirror: ``Select-P20ReleaseOrderFile``; ``Tests/fixtures/parsers/card-release.json``."""
+    slug = milestone_slug(title)
+    if not slug:
+        return {"key": "", "text": "", "exists": False, "other": "", "other_key": ""}
+    for folder in release_folders():
+        key = f"{folder}/{slug}.md"
+        text = files.get(key)
+        if text is not None and milestone_file_title(text) == title:
+            return {"key": key, "text": text, "exists": True, "other": "", "other_key": ""}
+    other, other_key = "", ""
+    for folder in release_folders():
+        key = f"{folder}/{slug}.md"
+        if key in files:
+            other, other_key = milestone_file_title(files[key]), key
+            break
+    new_key = f"{folder_releases()}/{slug}.md"
+    return {"key": new_key, "text": "", "exists": False, "other": other, "other_key": other_key}
 
 
 def backlog_card(name: str, folder: str, content: str, type_names, prefixes) -> dict | None:
@@ -610,9 +657,10 @@ def backlog_rows(
     A milestone is a group when a card in backlog/ names it, and every member of
     a group is a row in its place -- a card in play too, ``in_play`` True -- so
     the ranks read 1, 2, 3. A card in play with no milestone, or in a milestone
-    with no waiting card, is no row. ``milestone_files`` maps a file's name in ``milestones/``
-    to its text. Milestones with a file -- at the title's slug, its heading the
-    title exactly -- go first, by the file's created day (none after the
+    with no waiting card, is no row. ``milestone_files`` maps a file's
+    ``<folder>/<name>`` in ``releases/`` or ``milestones/`` to its text, and
+    ``release_order_file`` picks a title's. Milestones with a file -- at the
+    title's slug, its heading the title exactly -- go first, by the file's created day (none after the
     dated), ties by title; then milestones with no file, by title; inside each,
     ``milestone_order``'s ranked ids then its unranked; then the cards with no
     milestone, oldest first, no date last, ties by id. ``rank`` is the place among
@@ -632,11 +680,11 @@ def backlog_rows(
 
     groups = []
     for t in titles:
-        text = milestone_files.get(f"{milestone_slug(t)}.md")
-        exists = text is not None and milestone_file_title(text) == t
-        created = card_created(text) if exists else ""
+        found = release_order_file(milestone_files, t)
+        exists = found["exists"]
+        created = card_created(found["text"]) if exists else ""
         key = (0, created == "", created, t) if exists else (1, False, "", t)
-        groups.append((key, t, text if exists else ""))
+        groups.append((key, t, found["text"]))
     groups.sort(key=lambda g: g[0])
 
     rows: list[dict] = []

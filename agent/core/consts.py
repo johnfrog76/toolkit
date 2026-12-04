@@ -108,10 +108,23 @@ def folder_assets() -> str:
     return consts()["folders"]["assets"]
 
 
+def folder_releases() -> str:
+    """The Space's folder for a release's order: one file per release, where Plan
+    creates a new one (docs/hub/milestones.md)."""
+    return consts()["folders"]["releases"]
+
+
 def folder_milestones() -> str:
-    """The Space's folder for a milestone's order: one file per milestone
-    (docs/hub/milestones.md)."""
+    """The older name of the Space's folder of release orders, read forever and
+    never migrated (docs/hub/milestones.md)."""
     return consts()["folders"]["milestones"]
+
+
+def release_folders() -> list[str]:
+    """The folders a Space's release orders are read from, the first that holds a
+    title's file winning: ``releases/``, then the older ``milestones/``. Mirror:
+    ``Get-P20ReleaseFolderNames``."""
+    return [folder_releases(), folder_milestones()]
 
 
 def stamp_cover() -> str:
@@ -212,8 +225,15 @@ def stamp_from() -> str:
     return consts()["stamps"]["from"]
 
 
+def stamp_release() -> str:
+    """``**Release:**`` -- the release a card is planned into. Plan -Milestone writes it
+    on a card that carries no release line yet."""
+    return consts()["stamps"]["release"]
+
+
 def stamp_milestone() -> str:
-    """``**Milestone:**`` -- the milestone a card is planned into. Plan -Milestone writes it."""
+    """``**Milestone:**`` -- the release line's older name, read forever when a card
+    has no ``**Release:**`` line, and edited in place by Plan (docs/hub/cards.md)."""
     return consts()["stamps"]["milestone"]
 
 

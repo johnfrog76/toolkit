@@ -26,7 +26,8 @@ import type { CommandResponse, PromptInfo } from "./api.ado";
 import { commandResultMessage } from "./cliBridge";
 
 /** Which of the card's lines the form edits. `milestone` is the card's release, on its
- *  `**Milestone:**` line: the kind keeps the line's name, the words say release. */
+ *  release line (`**Release:**`, or an older card's `**Milestone:**`): the kind keeps the older
+ *  name, the words say release. */
 export type PlanKind = "milestone" | "sprint" | "tags";
 
 const NOUN: Record<PlanKind, string> = { milestone: "Release", sprint: "Sprint", tags: "Tags" };

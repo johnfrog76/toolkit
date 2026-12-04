@@ -137,7 +137,7 @@ def _sentence(item: dict, how: str, launch: bool = False) -> tuple[str, str, str
                 _command("suggestCommandLaunch" if launch else "suggestCommandStart", ref),
             )
         # Sized, but no destination: an issue has no milestone (Route's write on the
-        # tracker), a card no release (Plan's **Milestone:** line; Route takes only
+        # tracker), a card no release (Plan's release line; Route takes only
         # -Assign there).
         card = item.get("kind") == "card"
         key = "suggestCommandPlaceCard" if card else "suggestCommandPlace"

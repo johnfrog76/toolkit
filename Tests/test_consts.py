@@ -45,6 +45,7 @@ EXPECTED = {
     # The meeting record an agenda line came from: NewPrompt -From writes it.
     ("stamps", "from"): "**From:**",
     # A card's two planning lines, each its own: Plan -Milestone and Plan -Sprint write them.
+    ("stamps", "release"): "**Release:**",
     ("stamps", "milestone"): "**Milestone:**",
     ("stamps", "sprint"): "**Sprint:**",
     # Who did the work on a card an agent worked: its model id, beside the Assigned line.
@@ -108,6 +109,7 @@ EXPECTED = {
     ("stamps", "cover"): "**Cover:**",
     ("stamps", "before"): "**Before:**",
     ("folders", "assets"): "assets",
+    ("folders", "releases"): "releases",
     ("folders", "milestones"): "milestones",
     ("assets", "coverExtensions"): ["png", "jpg", "jpeg", "webp", "gif"],
     ("assets", "coverMaxBytes"): 5242880,
@@ -607,6 +609,8 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.status_backlog(), EXPECTED[("status", "backlog")])
         self.assertEqual(C.folder_assets(), EXPECTED[("folders", "assets")])
         self.assertEqual(C.folder_milestones(), EXPECTED[("folders", "milestones")])
+        self.assertEqual(C.folder_releases(), EXPECTED[("folders", "releases")])
+        self.assertEqual(C.release_folders(), [EXPECTED[("folders", "releases")], EXPECTED[("folders", "milestones")]])
         self.assertEqual(C.stamp_cover(), EXPECTED[("stamps", "cover")])
         self.assertEqual(C.stamp_before(), EXPECTED[("stamps", "before")])
         self.assertEqual(list(C.cover_extensions()), EXPECTED[("assets", "coverExtensions")])
@@ -793,6 +797,7 @@ class NoPythonSourceRetypesIt(unittest.TestCase):
         ("stamps.before", "**Before:**"),
         ("stamps.outcome", "**Outcome:**"),
         ("stamps.from", "**From:**"),
+        ("stamps.release", "**Release:**"),
         ("stamps.milestone", "**Milestone:**"),
         ("stamps.agent", "**Agent:**"),
         ("studio.threadLine", "GitHub:\\s*(https"),
