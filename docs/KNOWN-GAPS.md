@@ -151,7 +151,7 @@ back instead.
 
 ### Most CLI suites run their verbs on PowerShell 7 under 5.1
 
-**What you see:** 18 of 54 CLI suites start every child in the host they run in. The rest start `pwsh`
+**What you see:** 19 of 55 CLI suites start every child in the host they run in. The rest start `pwsh`
 by name, so a run of the CLI suites in Windows PowerShell 5.1 proves their own code on 5.1 but the verbs
 they type on PowerShell 7, and a defect only 5.1 shows can pass there; Clause 22 of
 `Tests/Test-Portability.ps1` lists them and holds this count to its list. The `ps51` CI job runs every

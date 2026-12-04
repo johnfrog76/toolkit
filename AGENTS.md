@@ -80,7 +80,7 @@ is refused), its verbs `NewDesign`, `StampDesign`, `MoveDesign`, `NewSpace`, `Re
 autoload manifest, its agent routes ungated, its web descriptor with no `feature` (its pages still lazy);
 `docs/modules/studio.md`. **solitaireAgile** (Team Agile in the web UI) is a
 team's rituals with the tracker as the board -- the standup, `Standup` and its route, both halves,
-writing nothing; triage -- `Triage`, `GET /api/ritual/triage` and a Triage page; and `Route`, its one write to the tracker, a real label, assignee or milestone through `gh`, and on a card one `**Assigned:**` line; and `StartWork`, the hand-off block a cold agent starts from, which the Team Agile page copies through the bridge; and `OrgChart`, the org's tree -- positions, who reports to whom, which model or person sits in each seat -- read from `org.json` at the hub root (`consts.json` `org.file`, `docs/hub/org.md`), with `GET /api/ritual/org` and an Org page; and `Staff`, its one writer (save an org from a preset, choose the one in use, staff or vacate a seat), both absent wherever Team Agile is off; `docs/modules/solitaire-agile.md`.
+writing nothing; triage -- `Triage`, `GET /api/ritual/triage` and a Triage page; and `Route`, its one write to the tracker, a real label, assignee or milestone through `gh`, and on a card one `**Assigned:**` line; and `StartWork`, the hand-off block a cold agent starts from, which the Team Agile page copies through the bridge; and `OrgChart`, the org's tree -- positions, who reports to whom, which model or person sits in each seat -- read from `org.json` at the hub root (`consts.json` `org.file`, `docs/hub/org.md`), with `GET /api/ritual/org` and an Org page; and `Staff`, its one writer (save an org from a preset, choose the one in use, staff or vacate a seat), both absent wherever Team Agile is off; and `Releases`, which release each card shipped in, read from the Space's clone's local tags with `GET /api/ritual/releases` and a card page's "Shipped in" line, writing nothing; `docs/modules/solitaire-agile.md`.
 
 One flag switches a whole module, in all three halves at once:
 
@@ -117,9 +117,9 @@ exception and is not: the gate is checked **per request**, so flipping a flag in
 needs no restart **of the agent or the web UI**; a shell that is already open keeps the verbs it
 registered at import (`docs/CONFIGURATION.md`, "A module flag and an open shell").
 
-The seventeen verbs the modules contribute: `NewGrowth`, `NewWorkReview`, `PublishWorkReview`,
+The eighteen verbs the modules contribute: `NewGrowth`, `NewWorkReview`, `PublishWorkReview`,
 `WorkReview`, `LogPeerReview`, `UpdateResume` (growth); `SendTeams`, `NewMeeting`, `MeetingAgenda`
-(communication); `NewReminder`, `Reminders` (organize); `Standup`, `Triage`, `Route`, `StartWork`, `OrgChart`, `Staff` (solitaireAgile).
+(communication); `NewReminder`, `Reminders` (organize); `Standup`, `Triage`, `Route`, `StartWork`, `OrgChart`, `Staff`, `Releases` (solitaireAgile).
 (`NewDesign`, `StampDesign`, `MoveDesign`, `NewSpace`, `RetireSpace`, `RemoveSpace` and `HowWeWork` are the Studio's, and core.) **A module closes its own data.** `Archive` is org-scoped and cannot see a hub-root
 sibling like `manager/` or `growth/`, and the answer is not to teach it: it is
 `MeetingAgenda -Close`, which moves the session to `manager/archive/` and stamps `**Closed:**` from

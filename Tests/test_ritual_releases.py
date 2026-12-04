@@ -1,0 +1,297 @@
+"""Team Agile's GET /api/ritual/releases -- one reader, the CLI's, behind the gate.
+
+docs/modules/solitaire-agile.md, "Releases: what shipped, read from git";
+agent/solitaire/releases.py. Holds:
+
+1. The gate: the route is the standup's router's, so it is 404 wherever Team
+   Agile is off -- the switch unset, or the Space answered ``alone`` -- and no
+   verb runs.
+2. One reader: the route runs ``Releases -AsJson`` through the bridge's runner,
+   by the function the CLI's command table names, and serves what it printed in
+   the model's shape. ``?space=`` and ``?card=`` pass through as ``-Space`` and
+   ``-Card``; an unknown Space is 404 before any verb runs.
+3. The failures: a missing part is the verb's own ``ok`` false and its sentence,
+   served 200; a card that names nothing is 404 with the verb's words; a verb
+   that does not answer, or answers no JSON, is 502; a verb not in the table 503.
+
+The rule itself -- which hash, which tag -- is the CLI's, held by
+``tkTestToolkit -Releases``; nothing here reads git.
+
+Run:  python3 -m pytest Tests/test_ritual_releases.py
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from _skipguard import skip_module
+
+try:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from agent.core import config
+    from agent.core import consts as C
+    from agent.solitaire import api as solitaire_api
+except Exception as e:  # pragma: no cover - environment without the deps
+    skip_module(f"cannot import the app ({type(e).__name__}: {e})")
+
+
+def _answer() -> dict:
+    """What ``Releases -AsJson`` prints for a Space with one release and three cards."""
+    return {
+        "space": "widgets",
+        "repo": "acme/widgets",
+        "ok": True,
+        "reason": "",
+        "hint": "",
+        "checkout": "/clones/widgets",
+        "checkoutSource": "configured",
+        "fetchedAt": "2026-11-30T09:15:00-08:00",
+        "stale": "Tags are this clone's own and may be behind the remote: last fetched 2026-11-30 09:15.",
+        "tags": [
+            {
+                "tag": "v1.1.0",
+                "date": "2026-11-20",
+                "cards": [{"id": "K7M2", "file": "K7M2-landed.prompt.md", "title": "Landed"}],
+            },
+            {"tag": "v1.0.0", "date": "2026-10-01", "cards": []},
+        ],
+        "cards": [
+            {
+                "id": "K7M2",
+                "file": "K7M2-landed.prompt.md",
+                "title": "Landed",
+                "folder": "archive",
+                "state": "shipped",
+                "shippedIn": "v1.1.0",
+                "hash": "c84c6e3",
+                "hashSource": "squash",
+                "line": "Shipped in v1.1.0",
+            },
+            {
+                "id": "P4Q7",
+                "file": "P4Q7-not-yet.prompt.md",
+                "title": "Not yet",
+                "folder": "current",
+                "state": "unreleased",
+                "shippedIn": None,
+                "hash": "1a2b3c4",
+                "hashSource": "bullet",
+                "line": "Not in a release yet",
+            },
+            {
+                "id": "103",
+                "file": "Task103-no-commit.prompt.md",
+                "title": "No commit",
+                "folder": "current",
+                "state": "noCommit",
+                "shippedIn": None,
+                "hash": None,
+                "hashSource": None,
+                "line": "No commit",
+            },
+        ],
+        "text": "Releases -- widgets\n...",
+    }
+
+
+class TheRoute(unittest.TestCase):
+    features = {"solitaireAgile": True}
+    how = "agents"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        hub = base / "hub"
+        (hub / "widgets" / "current").mkdir(parents=True)
+        default = base / "config.default.json"
+        local = base / "config.local.json"
+        default.write_text(
+            json.dumps(
+                {
+                    "activeSpace": "widgets",
+                    "features": self.features,
+                    "promptsRoot": str(hub),
+                    "spaces": [
+                        {
+                            "slug": "widgets",
+                            "status": "active",
+                            "promptsFolder": "widgets",
+                            "org": "https://github.com/acme/widgets",
+                            "howIWork": self.how,
+                        },
+                        {"slug": "gadgets", "status": "active", "org": "https://github.com/acme/gadgets"},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        local.write_text("{}", encoding="utf-8")
+        self.calls: list[tuple[str, list[str]]] = []
+        self.reply: dict | None = _answer()
+        self.code = 0
+        self.err = ""
+        self.patches = [
+            mock.patch.object(config, "DEFAULT_CONFIG_PATH", default),
+            mock.patch.object(config, "LOCAL_CONFIG_PATH", local),
+            mock.patch.dict(os.environ, {}, clear=False),
+            mock.patch("agent.ado.bridge.command_map", return_value={"Releases": "Get-P20Releases"}),
+            mock.patch("agent.ado.bridge.command_timeout", return_value=120),
+            mock.patch("agent.ado.bridge._run", side_effect=self._run),
+        ]
+        for p in self.patches:
+            p.start()
+        for var in ("PROMPTS_ROOT", C.env_active_space(), C.env_features()):
+            os.environ.pop(var, None)
+        app = FastAPI()
+        app.include_router(solitaire_api, prefix="/api")
+        self.client = TestClient(app)
+        self.path = C.rituals_releases_route()
+
+    def tearDown(self):
+        for p in reversed(self.patches):
+            p.stop()
+        self.tmp.cleanup()
+
+    def _run(self, function, params, timeout, extra_env=None):
+        self.calls.append((function, list(params)))
+        out = ""
+        if self.code == 0 and self.reply is not None:
+            out = "WARNING: a word on the way up\n" + json.dumps(self.reply, indent=2)
+        return subprocess.CompletedProcess(["pwsh"], self.code, stdout=out, stderr=self.err)
+
+    def test_the_route_is_the_contract_path(self):
+        self.assertEqual(self.path, "/api/ritual/releases")
+
+    def test_one_reader_releases_asjson_through_the_bridge(self):
+        res = self.client.get(self.path)
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(self.calls, [("Get-P20Releases", ["-AsJson"])])
+        body = res.json()
+        self.assertTrue(body["ok"])
+        self.assertEqual([t["tag"] for t in body["tags"]], ["v1.1.0", "v1.0.0"])
+        self.assertEqual(body["tags"][0]["cards"][0]["file"], "K7M2-landed.prompt.md")
+        self.assertEqual(body["fetchedAt"], "2026-11-30T09:15:00-08:00")
+        self.assertIn("may be behind the remote", body["stale"])
+
+    def test_each_card_carries_its_state_and_the_verbs_line(self):
+        cards = {c["file"]: c for c in self.client.get(self.path).json()["cards"]}
+        self.assertEqual(
+            {f: (c["state"], c["shippedIn"], c["line"]) for f, c in cards.items()},
+            {
+                "K7M2-landed.prompt.md": ("shipped", "v1.1.0", "Shipped in v1.1.0"),
+                "P4Q7-not-yet.prompt.md": ("unreleased", None, "Not in a release yet"),
+                "Task103-no-commit.prompt.md": ("noCommit", None, "No commit"),
+            },
+        )
+        self.assertEqual(cards["K7M2-landed.prompt.md"]["hashSource"], "squash")
+
+    def test_space_and_card_pass_through_as_the_verbs_parameters(self):
+        self.client.get(f"{self.path}?space=gadgets&card=K7M2")
+        self.assertEqual(self.calls, [("Get-P20Releases", ["-AsJson", "-Space", "gadgets", "-Card", "K7M2"])])
+
+    def test_an_unknown_space_is_404_naming_it_and_no_verb_runs(self):
+        res = self.client.get(f"{self.path}?space=nowhere")
+        self.assertEqual(res.status_code, 404)
+        self.assertIn("nowhere", res.json()["detail"])
+        self.assertEqual(self.calls, [])
+
+    def test_a_missing_part_is_the_verbs_sentence_served_200(self):
+        self.reply = {
+            **_answer(),
+            "ok": False,
+            "reason": "No release can be read here: no clone of acme/widgets was found on this machine.",
+            "hint": "Name the clone with tkConfig -Set spaceCheckouts.widgets.path=<the folder of your clone>.",
+            "checkout": "",
+            "fetchedAt": None,
+            "tags": [],
+            "cards": [],
+        }
+        res = self.client.get(self.path)
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertFalse(body["ok"])
+        self.assertIn("spaceCheckouts.widgets.path", body["hint"])
+        self.assertEqual(body["cards"], [])
+
+    def test_a_card_that_names_nothing_is_404_with_the_verbs_words(self):
+        self.code, self.err = 1, "No card 10 in Widgets's current/ or archive/."
+        res = self.client.get(f"{self.path}?card=10")
+        self.assertEqual(res.status_code, 404)
+        self.assertIn("No card 10", res.json()["detail"])
+
+    def test_a_verb_that_fails_is_502_with_what_it_said(self):
+        self.code, self.err = 1, "Error: it broke"
+        res = self.client.get(self.path)
+        self.assertEqual(res.status_code, 502)
+        self.assertIn("it broke", res.json()["detail"])
+
+    def test_no_json_is_502(self):
+        self.reply = None
+        res = self.client.get(self.path)
+        self.assertEqual(res.status_code, 502)
+
+    def test_a_verb_not_in_the_table_is_503(self):
+        with mock.patch("agent.ado.bridge.command_map", return_value={}):
+            res = self.client.get(self.path)
+        self.assertEqual(res.status_code, 503)
+        self.assertEqual(self.calls, [])
+
+    def test_nothing_is_written_to_the_hub(self):
+        hub = Path(self.tmp.name) / "hub"
+        before = sorted(p.relative_to(hub).as_posix() for p in hub.rglob("*"))
+        self.client.get(self.path)
+        self.assertEqual(sorted(p.relative_to(hub).as_posix() for p in hub.rglob("*")), before)
+
+
+class TheRouteWithTheFlagOff(TheRoute):
+    features = {}
+
+    def test_off_is_404_not_403_and_no_verb_runs(self):
+        res = self.client.get(self.path)
+        self.assertEqual(res.status_code, 404)
+        self.assertIn("features.solitaireAgile", res.json()["detail"])
+        self.assertEqual(self.calls, [])
+
+    test_one_reader_releases_asjson_through_the_bridge = None
+    test_each_card_carries_its_state_and_the_verbs_line = None
+    test_space_and_card_pass_through_as_the_verbs_parameters = None
+    test_an_unknown_space_is_404_naming_it_and_no_verb_runs = None
+    test_a_missing_part_is_the_verbs_sentence_served_200 = None
+    test_a_card_that_names_nothing_is_404_with_the_verbs_words = None
+    test_a_verb_that_fails_is_502_with_what_it_said = None
+    test_no_json_is_502 = None
+    test_a_verb_not_in_the_table_is_503 = None
+
+
+class TheRouteWhereTheSpaceWorksAlone(TheRouteWithTheFlagOff):
+    """The switch is on, but the Space answered ``alone``: Team Agile is off there."""
+
+    features = {"solitaireAgile": True}
+    how = "alone"
+
+    def test_off_is_404_not_403_and_no_verb_runs(self):
+        res = self.client.get(self.path)
+        self.assertEqual(res.status_code, 404)
+        self.assertIn("howIWork", res.json()["detail"])
+        self.assertEqual(self.calls, [])
+
+
+class TheAppMountsIt(unittest.TestCase):
+    def test_the_app_serves_the_route(self):
+        from agent.app import app
+
+        self.assertIn(C.rituals_releases_route(), set(app.openapi()["paths"]))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

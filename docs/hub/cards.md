@@ -524,6 +524,23 @@ reads the same release through the same readers, and one more thing: an archived
 `**Closed:**` day, so a release whose last card was archived in the standup's window reads reached. It
 writes nothing either.
 
+### The release a card shipped in
+
+Derived from git, never stored: no card gains a line for it, and nothing is written when a tag appears.
+Team Agile's `Releases` ([Team Agile](../modules/solitaire-agile.md#releases-what-shipped-read-from-git))
+reads a card in `current/` or `archive/` -- one with an id, by the one id rule -- and the Space's clone on this
+machine, and answers which release tag (`v<major>.<minor>.<patch>`, no prerelease) shipped it.
+
+| What | Read from | Rule |
+| --- | --- | --- |
+| which hash stands for it | the commit bullets, anywhere in the card (`regex.commitBullet`) | the landed bullet `Land` writes (`- <hash> #<n> squash-merged to <base> <day>`, above) first, the last such the clone has; else the last other bullet the clone has. A hash the clone does not have is skipped |
+| shipped in | that hash and the clone's local tags | the earliest release, by version, whose commits include it |
+| `No commit` | -- | no bullet, or none the clone has; the card is still listed, never dropped |
+
+`Format-P20SquashBullet` and `Get-P20CardSquashHashes` (`Scripts/Add-CommitBullet.ps1`) are the landed
+bullet's one writer and its reader; the rule is `Scripts/Read-Releases.ps1`, and the agent serves the CLI's
+answer rather than a copy of it.
+
 ### What the Agenda reads
 
 The Team Agile page's Agenda ([Team Agile](../modules/solitaire-agile.md#the-page)) draws a card in `current/`

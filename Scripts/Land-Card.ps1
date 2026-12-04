@@ -299,7 +299,7 @@ if ($mergeHash -notmatch '^[0-9a-fA-F]{7,}$') {
 $shortHash = $mergeHash.Substring(0, 7).ToLowerInvariant()
 if (-not $mergeDay) { $mergeDay = (Get-Date).ToString('yyyy-MM-dd') }
 if (-not $baseBranch) { $baseBranch = 'main' }
-$bullet = "- $shortHash #$prNumber squash-merged to $baseBranch $mergeDay"
+$bullet = Format-P20SquashBullet -Hash $shortHash -Number $prNumber -Base $baseBranch -Day $mergeDay
 Write-Host "[*] Pull request $prLabel is merged: $shortHash, $mergeDay." -ForegroundColor Cyan
 
 # -- Step 1: the plan for the bullet ------------------------------------------

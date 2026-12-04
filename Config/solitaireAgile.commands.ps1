@@ -1,5 +1,5 @@
 # The Solitaire Agile add-on's wrappers: Standup (M0), Triage and Route (V1),
-# StartWork (AR-1), OrgChart, Staff.
+# StartWork (AR-1), OrgChart, Staff, Releases.
 #
 # Dot-sourced by the module-command loader, and only when the top-level
 # features.solitaireAgile is true -- so a switched-off module defines no
@@ -141,4 +141,21 @@ function global:Set-P20Staff {
     if ($Help) { Show-CommandHelp 'Staff'; return }
     Invoke-ToolkitScript -Path (Join-Path $global:P20SolitaireAgileRoot 'Scripts/Set-Staff.ps1') `
         -Parameters $PSBoundParameters -Name "$(Get-CliPrefix)Staff" -Prefix (Get-CliPrefix)
+}
+
+# Releases: what shipped, read from git. A read like OrgChart -- the Space's
+# clone and its cards in, text or JSON out, nothing written anywhere.
+
+function global:Get-P20Releases {
+    <# Releases -- each release tag with the cards it shipped, and each card's shipped-in, from the Space's clone. Writes nothing. #>
+    [CmdletBinding()]
+    param(
+        [string]$Space,
+        [string]$Card,
+        [switch]$AsJson,
+        [switch]$Help
+    )
+    if ($Help) { Show-CommandHelp 'Releases'; return }
+    Invoke-ToolkitScript -Path (Join-Path $global:P20SolitaireAgileRoot 'Scripts/Get-Releases.ps1') `
+        -Parameters $PSBoundParameters -Name "$(Get-CliPrefix)Releases" -Prefix (Get-CliPrefix)
 }

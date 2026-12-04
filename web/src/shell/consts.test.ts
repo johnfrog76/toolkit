@@ -269,6 +269,7 @@ describe("consts.json", () => {
       route: "/api/ritual/standup",
       triageRoute: "/api/ritual/triage",
       milestonesRoute: "/api/ritual/milestones",
+      releasesRoute: "/api/ritual/releases",
       orgRoute: "/api/ritual/org",
       orgPresetsRoute: "/api/ritual/org/presets",
       assignMe: "me",

@@ -64,6 +64,43 @@ function Get-P20CardBulletHashes {
     return $found
 }
 
+function Format-P20SquashBullet {
+    <#
+        The bullet Land writes for a merged pull request:
+        `- <hash> #<n> squash-merged to <base> <yyyy-MM-dd>`. Written here, and
+        read back by Get-P20CardSquashHashes below, so the words exist once:
+        Releases (Scripts/Read-Releases.ps1) takes this bullet's hash first
+        when it asks which release a card shipped in.
+    #>
+    param([string]$Hash, [string]$Number, [string]$Base, [string]$Day)
+    return "- $Hash #$Number $(Get-P20SquashPhrase) $Base $Day"
+}
+
+function Get-P20SquashPhrase {
+    # The words between the pull request's number and the base branch.
+    return 'squash-merged to'
+}
+
+function Get-P20CardSquashHashes {
+    <#
+        The hash of every bullet Format-P20SquashBullet's shape anywhere in a
+        card, lowercased, in the order the card writes them. A hand-written
+        landed bullet with words after the date still counts.
+    #>
+    param([AllowEmptyString()][AllowNull()][string]$Content)
+    # The bullet is the contract's pattern (regex.commitBullet); what follows
+    # its hash is this bullet's own words.
+    $found = @()
+    $bulletRx = [string](Get-P20Consts).regex.commitBullet
+    $after = '^\s+#\d+\s+' + [regex]::Escape((Get-P20SquashPhrase)) + '\s+\S'
+    foreach ($line in ("$Content" -replace "`r`n", "`n") -split "`n") {
+        $m = [regex]::Match($line, $bulletRx)
+        if (-not $m.Success) { continue }
+        if ($line.Substring($m.Index + $m.Length) -match $after) { $found += (Get-P20BulletHash $line) }
+    }
+    return $found
+}
+
 function Add-P20CommitBullets {
     <#
         Insert $Bullets into the Git section of $Content (LF): after the last

@@ -182,6 +182,7 @@ EXPECTED = {
     ("rituals", "route"): "/api/ritual/standup",
     ("rituals", "triageRoute"): "/api/ritual/triage",
     ("rituals", "milestonesRoute"): "/api/ritual/milestones",
+    ("rituals", "releasesRoute"): "/api/ritual/releases",
     ("rituals", "orgRoute"): "/api/ritual/org",
     ("rituals", "orgPresetsRoute"): "/api/ritual/org/presets",
     ("rituals", "assignMe"): "me",
@@ -657,6 +658,7 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.rituals_route(), EXPECTED[("rituals", "route")])
         self.assertEqual(C.rituals_triage_route(), EXPECTED[("rituals", "triageRoute")])
         self.assertEqual(C.rituals_milestones_route(), EXPECTED[("rituals", "milestonesRoute")])
+        self.assertEqual(C.rituals_releases_route(), EXPECTED[("rituals", "releasesRoute")])
         self.assertEqual(C.rituals_org_route(), EXPECTED[("rituals", "orgRoute")])
         self.assertEqual(C.rituals_org_presets_route(), EXPECTED[("rituals", "orgPresetsRoute")])
         self.assertEqual(C.rituals_ceremonies_file(), EXPECTED[("rituals", "ceremoniesFile")])

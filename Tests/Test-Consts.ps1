@@ -235,6 +235,7 @@ $expected = [ordered]@{
     'rituals.route'             = '/api/ritual/standup'
     'rituals.triageRoute'       = '/api/ritual/triage'
     'rituals.milestonesRoute'   = '/api/ritual/milestones'
+    'rituals.releasesRoute'     = '/api/ritual/releases'
     'rituals.orgRoute'          = '/api/ritual/org'
     'rituals.orgPresetsRoute'   = '/api/ritual/org/presets'
     'rituals.assignMe'          = 'me'

@@ -694,3 +694,75 @@ export const orgPresetEndpoints = api.injectEndpoints({
 });
 
 export const { useGetOrgPresetsQuery } = orgPresetEndpoints;
+
+// -- Releases (what shipped, read from git) --------------------------------
+//
+// Which release each card shipped in, as the CLI's `Releases -AsJson` answers it:
+// the agent runs the verb and serves what it printed, so every word here --
+// each card's `line` ("Shipped in v1.7.0", "No commit") and the reasons -- is
+// the CLI's. One read for the Space you are in serves every card's page.
+
+export interface ReleaseCardRef {
+  id: string;
+  file: string;
+  title: string;
+}
+
+export interface ReleaseTag {
+  tag: string;
+  date: string;
+  cards: ReleaseCardRef[];
+}
+
+export interface ReleaseCard extends ReleaseCardRef {
+  folder: string;
+  /** shipped, unreleased or noCommit. */
+  state: string;
+  shippedIn: string | null;
+  hash: string | null;
+  hashSource: string | null;
+  /** The sentence a card's page shows, the verb's words. */
+  line: string;
+}
+
+export interface ReleasesResponse {
+  space: string;
+  repo: string;
+  /** false: the read could not happen here (no clone, no GitHub); `reason` says why. */
+  ok: boolean;
+  reason: string;
+  hint: string;
+  checkout: string;
+  checkoutSource: string;
+  /** When the clone last fetched (its FETCH_HEAD), or null for never. */
+  fetchedAt: string | null;
+  /** The tags may be behind the remote, and when they were last fetched. */
+  stale: string;
+  tags: ReleaseTag[];
+  cards: ReleaseCard[];
+  text: string;
+}
+
+export const RELEASES_QUERY = underBase(RITUALS.releasesRoute);
+
+export const releasesEndpoints = api.injectEndpoints({
+  endpoints: (builder) => ({
+    // GET /api/ritual/releases -- the Space you are in; a PowerShell start, so kept
+    getReleases: builder.query<ReleasesResponse, void>({
+      query: () => RELEASES_QUERY,
+      keepUnusedDataFor: CACHE_TTL,
+    }),
+  }),
+});
+
+export const { useGetReleasesQuery } = releasesEndpoints;
+
+/** The line a card's page shows: the verb's own, for the card with this file
+ *  name; "" where the read could not happen or does not know the card. */
+export function shippedLine(
+  read: ReleasesResponse | undefined,
+  filename: string | undefined,
+): string {
+  if (!read || !read.ok || !filename) return "";
+  return read.cards.find((c) => c.file === filename)?.line ?? "";
+}
