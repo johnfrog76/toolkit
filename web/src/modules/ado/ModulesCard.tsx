@@ -94,6 +94,10 @@ function onLine(m: ToolkitModule, name: string, env: EnvStatus | undefined): str
 /** The width the switch's box takes. The title's reserve is this same number, so a title never runs under it. */
 const SWITCH_BOX_PX = 64;
 
+/** Team Agile switched on, held off by how the Space works: the line, and the whole sentence. */
+const WAITS_SHORT = "Waits on how you work";
+const WAITS_FULL = "Waits on how you work in this Space";
+
 /** What a switch is waiting on: the position it was sent to, once the write has answered. */
 interface Inflight {
   id: string;
@@ -197,6 +201,15 @@ const useStyles = makeStyles({
     flexGrow: 1,
     minWidth: 0,
   },
+  // The subtitle in full for assistive tech: present, not drawn.
+  described: {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+    whiteSpace: "nowrap",
+  },
   chevron: {
     flexShrink: 0,
     fontSize: "16px",
@@ -204,10 +217,12 @@ const useStyles = makeStyles({
     transitionProperty: "transform, color",
     transitionDuration: tokens.durationFast,
   },
-  // 44 x 44 hit area pinned to the tile's top-right corner.
+  // 44 px tall hit area at the tile's top-right, centred on the title row: the row is the 28 px
+  // icon below the tile's top padding, so its centre is the padding plus 14 px, and the box's
+  // centre (22 px) sits there.
   switchBox: {
     position: "absolute",
-    top: 0,
+    top: `calc(${tokens.spacingVerticalM} - 8px)`,
     right: 0,
     width: `${SWITCH_BOX_PX}px`,
     height: "44px",
@@ -255,12 +270,14 @@ function ModuleTile({
     (on
       ? onLine(m, name, env)
       : set
-        ? "On · waits on how you work in this Space"
+        ? WAITS_SHORT
         : state === "off"
           ? NO_VERBS.has(m.id)
             ? "No tab"
             : "No tab, no verbs"
           : "Not configured · off until set");
+  // What a screen reader hears and the tooltip shows: the subtitle, whole where the line is short.
+  const described = subtitle === WAITS_SHORT ? WAITS_FULL : subtitle;
   return (
     <div className={styles.tile} data-module-tile={m.id} data-state={state}>
       <button
@@ -280,9 +297,12 @@ function ModuleTile({
           <span className={styles.title}>{name}</span>
         </span>
         <span className={styles.subLine}>
-          <Caption1 id={subId} className={styles.sub} title={subtitle} aria-live="polite">
+          <Caption1 className={styles.sub} title={described} aria-hidden>
             {subtitle}
           </Caption1>
+          <span id={subId} className={styles.described} aria-live="polite">
+            {described}
+          </span>
           <ChevronRightRegular className={styles.chevron} data-tile-chevron aria-hidden />
         </span>
       </button>

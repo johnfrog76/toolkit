@@ -169,9 +169,15 @@ describe("the Modules panel", () => {
     render(<ModulesCard />);
     const sw = screen.getByRole("switch", { name: "Team Agile" }) as HTMLInputElement;
     expect(sw.checked).toBe(true);
-    expect(tile("solitaireAgile").textContent).toContain(
-      "On · waits on how you work in this Space",
-    );
+    // The line drawn is short; the whole sentence is the description and the tooltip.
+    const drawn = tile("solitaireAgile").querySelector(
+      "[aria-hidden='true'][title]",
+    ) as HTMLElement;
+    expect(drawn.textContent).toBe("Waits on how you work");
+    expect(drawn.getAttribute("title")).toBe("Waits on how you work in this Space");
+    const described = tile("solitaireAgile").querySelector("[aria-live='polite']") as HTMLElement;
+    expect(described.textContent).toBe("Waits on how you work in this Space");
+    expect(sw.getAttribute("aria-describedby")).toBe(described.id);
     expect(screen.getByLabelText("1 of 5 modules on")).toBeTruthy();
     fireEvent.click(sw);
     expect(writeConfig).toHaveBeenCalledWith({
