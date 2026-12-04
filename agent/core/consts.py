@@ -278,11 +278,6 @@ def agent_bind_host() -> str:
     return consts()["agent"]["bindHost"]
 
 
-def agent_stated_refusal_exit() -> int:
-    """bridge.ps1's exit code for a verb's stated refusal; any other failure is 1."""
-    return int(consts()["agent"]["statedRefusalExit"])
-
-
 def env_active_space() -> str:
     """Names a Space slug that stands in for config.local.json's ``activeSpace``."""
     return consts()["env"]["activeSpace"]

@@ -8,11 +8,13 @@ agent/solitaire/releases.py. Holds:
    verb runs.
 2. One reader: the route runs ``Releases -AsJson`` through the bridge's runner,
    by the function the CLI's command table names, and serves what it printed in
-   the model's shape. ``?space=`` and ``?card=`` pass through as ``-Space`` and
-   ``-Card``; an unknown Space is 404 before any verb runs.
+   the model's shape. ``?space=`` passes through as ``-Space``; an unknown Space
+   is 404 before any verb runs. ``?card=`` is filtered here from the whole read
+   -- a row whose id or file is exactly it, each folder kept -- until the bridge can
+   tell the verb's stated refusal from a failure.
 3. The failures: a missing part is the verb's own ``ok`` false and its sentence,
-   served 200; a card that names nothing is 404 with the verb's words; a verb
-   that does not answer, or answers no JSON, is 502; a verb not in the table 503.
+   served 200; a card that names nothing is 404; a verb that fails, card or no
+   card, or answers no JSON, is 502; a verb not in the table 503.
 
 The rule itself -- which hash, which tag -- is the CLI's, held by
 ``tkTestToolkit -Releases``; nothing here reads git.
@@ -207,9 +209,29 @@ class TheRoute(unittest.TestCase):
         )
         self.assertEqual(cards["K7M2-landed.prompt.md"]["hashSource"], "squash")
 
-    def test_space_and_card_pass_through_as_the_verbs_parameters(self):
+    def test_space_passes_through_and_card_is_filtered_here_not_passed(self):
         self.client.get(f"{self.path}?space=gadgets&card=K7M2")
-        self.assertEqual(self.calls, [("Get-P20Releases", ["-AsJson", "-Space", "gadgets", "-Card", "K7M2"])])
+        self.assertEqual(self.calls, [("Get-P20Releases", ["-AsJson", "-Space", "gadgets"])])
+
+    def test_a_card_found_is_its_rows_by_id_or_exact_file_each_folder_kept(self):
+        fresh = {
+            **_answer()["cards"][0],
+            "folder": "current",
+            "state": "noCommit",
+            "shippedIn": None,
+            "line": "No commit",
+        }
+        self.reply = {**_answer(), "cards": [*_answer()["cards"], fresh]}
+        for asked in ("K7M2", "K7M2-landed.prompt.md"):
+            body = self.client.get(f"{self.path}?card={asked}").json()
+            self.assertEqual(
+                [(c["folder"], c["line"]) for c in body["cards"]],
+                [("archive", "Shipped in v1.1.0"), ("current", "No commit")],
+                asked,
+            )
+            self.assertEqual(len(body["tags"]), 2, "the tags are the whole read")
+        body = self.client.get(f"{self.path}?card=P4Q7").json()
+        self.assertEqual([c["file"] for c in body["cards"]], ["P4Q7-not-yet.prompt.md"])
 
     def test_an_unknown_space_is_404_naming_it_and_no_verb_runs(self):
         res = self.client.get(f"{self.path}?space=nowhere")
@@ -235,18 +257,24 @@ class TheRoute(unittest.TestCase):
         self.assertIn("spaceCheckouts.widgets.path", body["hint"])
         self.assertEqual(body["cards"], [])
 
-    def test_a_card_that_names_nothing_is_404_with_the_verbs_words(self):
-        # The verb's stated refusal: the bridge's agent.statedRefusalExit.
-        self.code, self.err = C.agent_stated_refusal_exit(), "No card 10 in Widgets's current/ or archive/."
-        res = self.client.get(f"{self.path}?card=10")
-        self.assertEqual(res.status_code, 404)
-        self.assertIn("No card 10", res.json()["detail"])
+    def test_a_card_that_names_nothing_is_404_never_a_partial_name(self):
+        for asked in ("10", "K7M", "landed"):
+            res = self.client.get(f"{self.path}?card={asked}")
+            self.assertEqual(res.status_code, 404, asked)
+            self.assertIn(f"No card {asked}", res.json()["detail"])
 
-    def test_with_a_card_a_failure_that_is_no_stated_refusal_stays_502(self):
-        self.code, self.err = 1, "Error: it broke"
+    def test_with_a_card_any_failure_of_the_verb_is_502(self):
+        for code in (1, 2):
+            self.code, self.err = code, "Error: it broke"
+            res = self.client.get(f"{self.path}?card=K7M2")
+            self.assertEqual(res.status_code, 502, code)
+            self.assertIn("it broke", res.json()["detail"])
+
+    def test_with_a_card_a_missing_part_is_still_its_sentence_200(self):
+        self.reply = {**_answer(), "ok": False, "reason": "No release tags yet.", "tags": [], "cards": []}
         res = self.client.get(f"{self.path}?card=K7M2")
-        self.assertEqual(res.status_code, 502)
-        self.assertIn("it broke", res.json()["detail"])
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.json()["ok"])
 
     def test_a_tags_card_carries_its_folder(self):
         body = self.client.get(self.path).json()
@@ -287,11 +315,13 @@ class TheRouteWithTheFlagOff(TheRoute):
 
     test_one_reader_releases_asjson_through_the_bridge = None
     test_each_card_carries_its_state_and_the_verbs_line = None
-    test_space_and_card_pass_through_as_the_verbs_parameters = None
+    test_space_passes_through_and_card_is_filtered_here_not_passed = None
+    test_a_card_found_is_its_rows_by_id_or_exact_file_each_folder_kept = None
+    test_with_a_card_a_missing_part_is_still_its_sentence_200 = None
     test_an_unknown_space_is_404_naming_it_and_no_verb_runs = None
     test_a_missing_part_is_the_verbs_sentence_served_200 = None
-    test_a_card_that_names_nothing_is_404_with_the_verbs_words = None
-    test_with_a_card_a_failure_that_is_no_stated_refusal_stays_502 = None
+    test_a_card_that_names_nothing_is_404_never_a_partial_name = None
+    test_with_a_card_any_failure_of_the_verb_is_502 = None
     test_a_tags_card_carries_its_folder = None
     test_a_verb_that_fails_is_502_with_what_it_said = None
     test_no_json_is_502 = None

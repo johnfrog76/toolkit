@@ -42,10 +42,7 @@
     Exit code is the contract. 0 is success; anything else is the failure the
     caller reports. A terminating error becomes exit 1 with its message on
     stderr, because an unhandled exception's stack trace is not an error
-    message -- except a STATED refusal, which the CLI's guard re-raises with
-    $global:P20StatedRefusal set (Scripts/Invoke-CommandScript.ps1): that is
-    exit 2 (consts.json agent.statedRefusalExit), with the stated sentence on
-    stderr, so a route can answer "not there" rather than "it broke".
+    message.
 
 .EXAMPLE
     pwsh -NoProfile -File bridge.ps1 Get-P20CommandMap
@@ -131,11 +128,6 @@ try {
 }
 catch {
     [Console]::Error.WriteLine($_.Exception.Message)
-    if ($global:P20StatedRefusal) {
-        # The contract's code (consts.json agent.statedRefusalExit), which the agent reads too.
-        . (Join-Path (Join-Path $repoRoot 'Scripts') 'Get-Consts.ps1')
-        exit ([int](Get-P20Consts).agent.statedRefusalExit)
-    }
     exit 1
 }
 

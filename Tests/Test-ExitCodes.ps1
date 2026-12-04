@@ -297,23 +297,6 @@ $bridged = Invoke-Guard $script:statedProbe -Environment @{ TOOLKIT_QUIET_STARTU
 Assert-True "the refusal is re-raised for a non-interactive caller" ($bridged.ExitCode -ne 0)
 Assert-True "the re-raise carries the stated sentence" ($bridged.Output -match 'the card is not in current/')
 
-# bridge.ps1 exits consts.json agent.statedRefusalExit for a stated refusal and 1
-# for any other failure; the guard's mark is what tells it which.
-function Get-StatedMark {
-    param([string]$ProbePath)
-    $snippet = @"
-`$m = Get-Module | Where-Object { `$_.Path -eq '$modPath' } | Select-Object -First 1
-try { & `$m { param(`$p) Invoke-ToolkitScript -Path `$p -Name 'zzProbe' -Prefix 'zz' } '$ProbePath' } catch { `$null = `$_ }
-Write-Host "STATED=[`$global:P20StatedRefusal]"
-exit 0
-"@
-    return Invoke-ChildRun $snippet -Environment @{ TOOLKIT_QUIET_STARTUP = '1' }
-}
-$markRefused = Get-StatedMark $script:statedProbe
-Assert-True "a re-raised stated refusal is marked, with its sentence" ($markRefused.Output -match 'STATED=\[[^\]]*the card is not in current/') $markRefused.Output
-$markThrew = Get-StatedMark $script:throwsProbe
-Assert-True "a re-raised failure is not marked a refusal" ($markThrew.Output -match 'STATED=\[\]') $markThrew.Output
-
 
 # ── The Tier-1 gate is a stated refusal, and -Help is never behind it ────────
 # Every ADO verb asks Test-AdoAvailable first. It used to print a page of one

@@ -36,11 +36,6 @@ $script:StatedRefusalExitCode = 2
 # non-zero with the stated sentence on stderr and the browser is told `error`.
 # It is never re-raised in a terminal: there the exit code is readable and a
 # raw error record is exactly what this contract exists to remove.
-#
-# Re-raised, a stated refusal also leaves $global:P20StatedRefusal set to its
-# sentence -- and a failure leaves it $null -- so bridge.ps1 can exit 2 for the
-# one and 1 for the other, and a route can tell "you asked for something that
-# is not there" from "it broke" (GET /api/ritual/releases: 404 against 502).
 function Invoke-ToolkitScript {
     param(
         [Parameter(Mandatory)][string]$Path,
@@ -62,7 +57,6 @@ function Invoke-ToolkitScript {
         # The guard below must read this script's outcome, not a stale one.
         $global:LASTEXITCODE = 0
         $global:P20StatedError = $null
-        $global:P20StatedRefusal = $null
 
         & $Path @Parameters @Arguments
 
@@ -97,10 +91,7 @@ function Invoke-ToolkitScript {
 
     if ($refusal) {
         $global:LASTEXITCODE = $script:StatedRefusalExitCode
-        if ($env:TOOLKIT_QUIET_STARTUP) {
-            $global:P20StatedRefusal = $refusal
-            throw $refusal
-        }
+        if ($env:TOOLKIT_QUIET_STARTUP) { throw $refusal }
     }
 }
 
@@ -115,8 +106,5 @@ function Write-WrapperRefusal {
     Write-ToolkitLog -Type ERR -Source $Name -Detail $Message
     Write-CliError -Message $Message -Hint $Hint
     $global:LASTEXITCODE = $script:StatedRefusalExitCode
-    if ($env:TOOLKIT_QUIET_STARTUP) {
-        $global:P20StatedRefusal = $Message
-        throw $Message
-    }
+    if ($env:TOOLKIT_QUIET_STARTUP) { throw $Message }
 }

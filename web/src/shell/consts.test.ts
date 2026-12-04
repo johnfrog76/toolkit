@@ -105,8 +105,6 @@ describe("consts.json", () => {
     expect(consts.env.testRunMarker).toBe("P20_TEST_RUN");
     // Where the agent listens: Start-Agent.ps1 reads it, the web only states it.
     expect(consts.agent.bindHost).toBe("127.0.0.1");
-    // The bridge's exit code for a stated refusal; the agent reads it, the web only states it.
-    expect(consts.agent.statedRefusalExit).toBe(2);
     expect(consts.agent.apiPrefix).toBe("/api");
     expect(consts.agent.responseHeaders["X-Frame-Options"]).toBe("DENY");
     expect(consts.agent.framablePrefix).toBe("/lounge/");
