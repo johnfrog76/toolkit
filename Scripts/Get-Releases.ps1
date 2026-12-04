@@ -10,12 +10,18 @@
     (Resolve-P20SpaceCheckout: spaceCheckouts.<slug>.path first) -- its LOCAL
     tags, never a fetch -- and the Space's cards in current/ and archive/, and
     answers both questions at once: each release tag, newest first, with the
-    cards it shipped, and each card's shipped-in. The rule is
+    cards it shipped, and each card's shipped-in. Each release also carries its
+    GitHub Release page and its changelog entry count (its section of
+    CHANGELOG.md at the tag), and one release IN PROGRESS follows the newest
+    tag: the commits since it on the clone's local main, the compare view, and
+    the entries waiting in changelog.d/ on main. The rule is
     Scripts/Read-Releases.ps1's.
 
     Each missing part is a sentence and exit 0, never an error: a Space that is
     not on GitHub, a Space with no clone here (naming spaceCheckouts.<slug>.path),
-    a clone with no release tags. A card with no commit bullet at all reads
+    a clone with no release tags (then the release in progress is the whole of
+    main), a tag with no CHANGELOG.md, a main with no changelog.d/, a clone
+    with no local main. A card with no commit bullet at all reads
     "No commit" and is never dropped. The output always says the tags may be
     behind the remote, and when the clone last fetched (its FETCH_HEAD). A card
     whose bullets name only commits the clone does not have reads "Commits not
@@ -100,6 +106,7 @@ $read = [ordered]@{
     checkoutSource = ''
     fetchedAt      = $null
     stale          = ''
+    next           = $null
     tags           = @()
     cards          = @()
     text           = ''
@@ -212,6 +219,15 @@ foreach ($c in $cards) { $asked += @($c.squash) + @($c.bullets) }
 $known = Find-P20RepoHashes -Root $root -Hashes $asked
 
 $fill = Invoke-P20ReleasesFill -Cards $cards -Tags $tags -FirstIn $firstIn -Known $known
+
+# -- Each release's page and notes, and the release in progress after the last tag ---
+foreach ($t in @($fill.tags)) {
+    $notes = Read-P20ReleaseNotes -Root $root -Tag ([string]$t.tag)
+    $t['url'] = Get-P20ReleaseUrl -Repo $read.repo -Tag ([string]$t.tag)
+    $t['entries'] = $notes.entries
+    $t['entriesLine'] = [string]$notes.line
+}
+$read.next = Read-P20NextRelease -Root $root -Repo $read.repo -Tags $tags
 $read.ok = $true
 $read.tags = [object[]]@($fill.tags)
 $read.cards = [object[]]@($fill.cards)

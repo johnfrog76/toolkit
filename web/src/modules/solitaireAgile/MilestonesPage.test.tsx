@@ -76,6 +76,8 @@ jest.mock("./api.solitaireAgile", () => ({
     (space: string) => refreshed.push(space),
     refreshAnswer,
   ],
+  // The releases above the panel (ReleasesPager.test.tsx holds them): still reading here.
+  useGetReleasesQuery: () => ({ isLoading: true }),
 }));
 jest.mock("../../shell/api", () => ({
   useGetEnvQuery: () => ({ isLoading: false, data: { config: { activeSpace: "widgets" } } }),

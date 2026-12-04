@@ -53,6 +53,7 @@ jest.mock("./api.solitaireAgile", () => ({
     isLoading: false,
   }),
   useRefreshRitualMilestonesMutation: () => [() => undefined, { isLoading: false }],
+  useGetReleasesQuery: () => ({ isLoading: true }),
 }));
 jest.mock("../../shell/api", () => ({
   useGetEnvQuery: () => ({ isLoading: false, data: { config: { activeSpace: "widgets" } } }),

@@ -51,9 +51,10 @@ says why its slots are empty.
 11. [The PM Corner: the line, the chevron, the confetti](#the-pm-corner-the-line-the-chevron-the-confetti)
 12. [Milestones: the tab and the award](#milestones-the-tab-and-the-award)
 13. [Releases: what shipped, read from git](#releases-what-shipped-read-from-git)
-14. [The file shape, and how a standup is read](#the-file-shape-and-how-a-standup-is-read)
-15. [The tests](#the-tests)
-16. [Known gaps](#known-gaps)
+14. [The Releases tab: one release per page](#the-releases-tab-one-release-per-page)
+15. [The file shape, and how a standup is read](#the-file-shape-and-how-a-standup-is-read)
+16. [The tests](#the-tests)
+17. [Known gaps](#known-gaps)
 
 ## The switch, and its scope
 
@@ -181,7 +182,7 @@ every module is off), so it answers once any `tk*` command has loaded the module
 | `StartWork <id> [-Clip] [-Prompt <path>] [-Space <slug>] [-Launch] [-WhatIf]` | prints the hand-off block for a card in `current/`, or for the Space's GitHub issue `<id>` when no card carries it ([below](#startwork-the-hand-off-block)). `-Clip` puts it on the clipboard and says so in one line; `-Prompt` carries another prompt for this call. `-Launch` hands the same block to a session in a new worktree of the Space's repository, the model from the item's size, and returns with its PID and log ([-Launch](#the-launch-the-block-handed-to-a-session)); `-WhatIf` prints what a launch would run | none -- it reads. With `-Launch`, in the repository you stand in: a worktree under `.claude/worktrees/`, three `*.log` files in its git folder (`git rev-parse --git-path startwork`, never the working tree), and `/.claude/worktrees/` added to its local exclude file unless a rule already ignores it |
 | `OrgChart [-Tree <id>] [-AsJson]` | prints the org as a tree from the hub's `org.json`, one line per seat -- `Position · model [space] (session)`, indented by level, a seat's own `roleTitle` in place of the position's title and `· merges` after the seat that holds the merge; a vacant seat says `vacant`, the owner's line shows the person, a position with no seats is a pool shown once with its default-model text; no machine is printed. The text ends with one count, `staffed: <n> of <seats>` -- a pool counting no seat, a seat staffed where it names a model or a person ([the count](../hub/org.md#positions-seats-and-the-three-shapes)). `-Tree` prints another tree of the file by id; `-AsJson` prints the response the agent serves at `GET /api/ritual/org`, less the fields only the agent adds (the prompt fields and a seat's `modelName`) ([the shape](../hub/org.md#the-response)). The file is checked whole first, and a failing one is refused with the sentence ([what is checked](../hub/org.md#what-is-checked)); no hub configured and no `org.json` are refused too, all exit 2. A read like `StartWork`'s | no -- one file in, nothing written |
 | `Staff [-Preset <S\|M\|L>] [-Tree <id>] [-Title <text>] [-Owner <name>] [-VpEngineering <model>] [-VpProduct <model>] [-Seat <position[.seat]>] [-Vacate] [-Activate] [-WhatIf]` | the org file's one writer ([the one writer](../hub/org.md#the-one-writer-staff)). `-Preset S\|M\|L` saves a tree from the preset of that size -- creating `org.json` when there is none -- with `preset` set and the default models filled in as model ids (the VP of engineering and the team leads Opus, the VP of product Fable with `merges: true`, the intern and the butler Haiku, every builder pool's line Sonnet, each by the role a position names; the rest vacant); `-VpEngineering`, `-VpProduct`, `-Owner` and `-Title` change those. A saved tree is a draft: `-Activate <tree-id>`, alone, is the one way to choose the tree in use. Its id is `-Tree`, else the preset's id, then `-2`, `-3`; an existing id, a fourth tree, an unknown `-Activate` id, a model not in the map and a file that fails its checks are refused, exit 2, writing nothing. `-Seat <position>.<seat>` -- or the position's id alone where it has one seat -- staffs one seat, and `-Seat ... -Vacate` takes its model and session away and nothing else, never on the owner's seat ([the one writer](../hub/org.md#the-one-writer-staff)). Every other tree, key and note is kept; the result is checked with `OrgChart`'s checks before it lands; two-space JSON, UTF-8 with no BOM, through `Write-CardText`. `-WhatIf` prints the file and writes nothing | yes -- `org.json` at the hub root, and nothing else |
-| `Releases [-Space <slug>] [-Card <id>] [-AsJson]` | prints each release tag of the Space's clone on this machine, newest version first, with its day and the cards it shipped, then the cards not in a release yet, the cards whose commits the clone does not have and the cards with no commit; `-Card` prints one card's line -- `Shipped in v1.7.0`, `Not in a release yet`, `Commits not in this clone` or `No commit` ([Releases](#releases-what-shipped-read-from-git)). Local tags only, never a fetch, and it always says the tags may be behind the remote and when the clone last fetched. No clone here, a clone with no release tags and a Space that is not on GitHub are each a sentence and exit 0; an undeclared `-Space` and a `-Card` that names no card are refused, exit 2. `-AsJson` prints what `GET /api/ritual/releases` serves | no -- the clone and the cards are read, nothing written |
+| `Releases [-Space <slug>] [-Card <id>] [-AsJson]` | prints the release in progress after the newest tag (its commits since that tag on the clone's local `main` and the changelog entries waiting in `changelog.d/`), then each release tag of the Space's clone on this machine, newest version first, with its day, its changelog entry count and the cards it shipped, then the cards not in a release yet, the cards whose commits the clone does not have and the cards with no commit; `-Card` prints one card's line -- `Shipped in v1.7.0`, `Not in a release yet`, `Commits not in this clone` or `No commit` ([Releases](#releases-what-shipped-read-from-git)). Local tags only, never a fetch, and it always says the tags may be behind the remote and when the clone last fetched. No clone here, a clone with no release tags and a Space that is not on GitHub are each a sentence and exit 0; an undeclared `-Space` and a `-Card` that names no card are refused, exit 2. `-AsJson` prints what `GET /api/ritual/releases` serves | no -- the clone and the cards are read, nothing written |
 
 **The walk list** (`Standup -Walk`). The PC's morning as one printout: the standup's title line, then
 one block per open `verify-close` issue by number, each the line the standup prints (`  Walk       #<n> <title>`) <!-- markdownlint-disable-line MD038 -- the span shows the printed line with its indent, which is the point -->
@@ -449,10 +450,11 @@ the exact argv of every answer; `RitualPage.test.tsx` holds the strip.
 
 **Releases** is the second page, at `/solitaire-agile/releases`, and the strip reads **Standup | Releases |
 Triage | Org**. The tab was named Milestones until it was renamed, and its old address, `/solitaire-agile/milestones`,
-redirects to the new one so a bookmark still lands on it. Until tag-based releases are built it still shows the
-Space's GitHub milestones, and says so: the panel's subtitle and every row read "GitHub milestone". It is
-[its own section](#milestones-the-tab-and-the-award): one row per GitHub milestone with its bar, and the
-award dialog -- the one place the module throws confetti.
+redirects to the new one so a bookmark still lands on it. It opens with the releases, one per page, each a
+fieldset, on the release in progress ([its own section](#the-releases-tab-one-release-per-page)). Below them
+it shows the Space's GitHub milestones, and says so: the panel's subtitle and every row read "GitHub
+milestone". That is [a section too](#milestones-the-tab-and-the-award): one row per GitHub milestone with its
+bar, and the award dialog -- the one place the module throws confetti.
 
 **Org** is the last page, at `/solitaire-agile/org`, and the strip reads **Standup | Releases | Triage |
 Org**. It is a chunk of its own, fetched when the tab is first opened, and like its siblings it is there only
@@ -1442,7 +1444,8 @@ together and never hold different moments. The query travels as `-f`/`-F` fields
 **A milestone with no issues is never reached.** 0 of 0 is not an achievement: an empty milestone reads
 `no issues yet`, open or closed on the tracker, and is never awarded.
 
-**The tab.** The tab draws the core's **GitHub milestones panel** (`ado/MilestonesPanel.tsx`) -- the same
+**The tab.** Under the releases ([one per page](#the-releases-tab-one-release-per-page)), the tab draws the
+core's **GitHub milestones panel** (`ado/MilestonesPanel.tsx`) -- the same
 panel the Stats tab's card draws, so a milestone reads the same in both places (#321). The module imports
 the core's panel; the core imports nothing of the module, so with Team Agile off none of this tab's code is
 loaded. The panel is titled `GitHub milestones` and every row says `GitHub milestone`, so it never claims
@@ -1569,7 +1572,34 @@ record is not a card. An archived card's rounds (`-r1`, `-r2`) are each a card.
 and one `git rev-list --no-walk --ignore-missing` per hundred card hashes to learn which the clone has. The
 cost is a process per release, and the lines read are the repository's commits once rather than once per
 release: over eleven release tags and about two hundred cards the verb answers in about one and a half
-seconds after the import, the range reads a quarter of a second of it.
+seconds after the import, the range reads a quarter of a second of it. Each release's notes add one
+`git show <tag>:CHANGELOG.md` per tag, and the release in progress three reads at most, below.
+
+**A release's page and notes.** Each release tag carries its GitHub Release,
+`https://github.com/<owner>/<repo>/releases/tag/<tag>`, built from the Space's repository address, and its
+**changelog entry count**: the lines that start with a dash and a space under its `## [x.y.z]` heading of
+`CHANGELOG.md` **as it stood at the tag** (`git show <tag>:CHANGELOG.md` -- a release folds its entries in
+before it is tagged), up to the next level-two heading. A wrapped entry's indented lines and the `### Added`
+headings are not entries (`Get-P20ChangelogEntryCount`). `entries` is the number and `entriesLine` its words
+(`3 changelog entries`, `1 changelog entry`, `no changelog entries`); a tag with no `CHANGELOG.md`, or a file
+with no section for it, has `entries` null and says so in `entriesLine` -- a state, never an error.
+
+**The release in progress** (`next`) is everything after the newest release tag on the clone's **local
+`main`** (`refs/heads/main`; nothing is fetched), and with no tag at all the whole of main
+(`Read-P20NextRelease`). It has no tag yet, so its `label` is the changelog's own word, `Unreleased`; `since`
+is the newest tag (null with none); `commits` is `git rev-list --count <tag>..main` (or main's whole count)
+and `commitsLine` its words; `entries` counts the entries waiting in `changelog.d/` on main -- its `*.md`
+files, the folder's own `README.md` not among them (`git ls-tree main:changelog.d`) -- with `entriesLine`;
+`url` is the compare view, `https://github.com/<owner>/<repo>/compare/<tag>...main`, or main's commits with no
+tag; and `closing` is its last line. A clone with no local `main` counts nothing (`hasMain` false) and says
+so in both lines.
+
+| The release in progress | `commitsLine` | `entriesLine` | `closing` |
+| --- | --- | --- | --- |
+| after a tag | `12 commits since v1.10.0` (`1 commit since ...`, `no commits since ...`) | `4 changelog entries` | `From v1.10.0 to the tip of main. The tag moves this release to Shipped.` |
+| no release tag | `7 commits on main, and no release tag yet` | the same | `From the first commit to the tip of main. The tag moves this release to Shipped.` |
+| no `changelog.d/` on main | as above | `no changelog.d/ on main` | as above |
+| no local `main` | `no local main branch in this clone` | `no local main to read changelog.d/ from` | as above |
 
 **The text**, then **the JSON**:
 
@@ -1578,10 +1608,12 @@ Releases -- toolkit
 Read from /Users/you/Repos/toolkit, the clone of johnfrog76/toolkit on this machine. Nothing is fetched.
 Tags are this clone's own and may be behind the remote: last fetched 2026-12-03 16:24.
 
-v1.1.0  2026-11-20  2 cards
+Unreleased  2 commits since v1.1.0  2 changelog entries
+  From v1.1.0 to the tip of main. The tag moves this release to Shipped.
+v1.1.0  2026-11-20  2 cards  3 changelog entries
   102  Behind the rc tag
   K7M2  Landed by Land
-v1.0.0  2026-10-01  no cards
+v1.0.0  2026-10-01  no cards  no [1.0.0] section in CHANGELOG.md at v1.0.0
 
 Not in a release yet  1 card
   P4Q7  Not tagged yet
@@ -1595,8 +1627,9 @@ No commit  1 card
 
 `-AsJson` (what the route serves) carries `space`, `repo`, `ok`, `reason` and `hint` (a missing part's
 sentence and the key that fixes it), `checkout` and `checkoutSource` (`configured` or `found`), `fetchedAt`
-(local time with its offset, or null), `stale` (the line above), `tags` (each `tag`, `date` and its `cards` by
-`id`, `file`, `folder` and `title`, newest first), `cards` (each `id`, `file`, `title`, `folder`, `state` -- `shipped`,
+(local time with its offset, or null), `stale` (the line above), `next` (the release in progress, below; null
+where the read could not happen), `tags` (each `tag`, `date`, its `cards` by `id`, `file`, `folder` and
+`title`, its `url` -- the tag's GitHub Release -- and its `entries` and `entriesLine`, below, newest first), `cards` (each `id`, `file`, `title`, `folder`, `state` -- `shipped`,
 `unreleased`, `notInClone` or `noCommit` -- `shippedIn`, `hash`, `hashSource` -- `squash` or `bullet` -- and `line`, the
 sentence a card's page shows) and `text`. `-Card <id>` narrows `cards` to that card (every round of it).
 
@@ -1621,6 +1654,52 @@ release. The page reads `GET /api/ritual/releases` once for the Space you are in
 card's page shares it, kept with the house's cache time. While the read runs, where it cannot happen (no clone
 here), or for a card it does not list (a planned card in `backlog/`), nothing is drawn, the separator
 included: `Releases` in a terminal says why. Off, the slot is empty and nothing is fetched.
+
+## The Releases tab: one release per page
+
+The Releases tab opens with the releases, drawn from `GET /api/ritual/releases` -- the same read every card
+page's "Shipped in" line shares, kept with the house's cache time (`ReleasesPager.tsx`). **One release per
+page**, each a fieldset (`ReleaseFieldset.tsx`), oldest first and the release in progress last, and **the tab
+opens on the release in progress**. The look is the owner's, accepted on 2026-12-01: the releases design note's
+"The look" in the hub.
+
+- **The fieldset.** A border with padding, the release's name and a state pill knocked out of the top border
+  as the legend: `Unreleased` and `In progress` for the release in progress, in the brand border
+  (`colorBrandStroke1`); the tag and `Shipped` for a shipped release, in a quiet neutral border
+  (`colorNeutralStroke2`). The release in progress has no tag yet, so its legend is the verb's `label`; a
+  release has no name of its own until plans come with #324, and none is drawn.
+- **The line under the legend.** For a shipped release, `Tagged <day>` (a day as the GitHub milestones panel
+  writes one, `30 November 2026`) and its `entriesLine`; for the release in progress, its `commitsLine` and
+  `entriesLine`. Last, the shared **Open on GitHub** control (`ROW.external`, the one every row uses), to the
+  tag's GitHub Release or to the compare view, named for the release -- `Open on GitHub: v1.10.0`,
+  `Open on GitHub: Unreleased` -- so the visible words stay **Open on GitHub**. Each missing part is its own
+  words in its place: `no CHANGELOG.md at v1.0.0`, `no changelog.d/ on main`, `no local main branch in this
+  clone`.
+- **The GitHub milestones frame.** Inside every release, labelled `GitHub milestones`. Nothing maps a GitHub
+  milestone to a release yet (#325 will), so every release's frame says `No GitHub milestone is attached to
+  this release yet.` The row it will hold is built (`ReleaseMilestoneRow`): a trophy tile -- locked, in the
+  `trophyLocked` role with a padlock badge, named `Locked`; or reached, gold in the `trophyReached` role,
+  named `Reached` -- the GitHub milestone's name, `n of m cards`, a bar in the `progressTrack` and
+  `progressFill` roles (named `<name>: n of m cards`), and Open on GitHub, named for the milestone. Only its
+  tests draw it until #325 (`ReleaseFieldset.test.tsx`, over the shared table's `milestones`;
+  [A release's GitHub milestones frame is empty](../KNOWN-GAPS.md#a-releases-github-milestones-frame-is-empty)).
+- **The release in progress ends** with the verb's `closing`: `From <last tag> to the tip of main. The tag
+  moves this release to Shipped.`, or `From the first commit ...` with no tag.
+- **Paging.** Under the fieldset, a navigation landmark (`Releases, one per page`): **Previous** and **Next**,
+  each named for the neighbouring release -- `Previous: v1.9.0`, `Next: Unreleased` -- with `i of n` between
+  them, said politely when it changes. At either end the button reads `Previous` or `Next` and is disabled.
+- **Stale tags.** Under the pager, the read's own line: the tags are the clone's and may be behind the
+  remote, with when the clone last fetched (`never fetched` where it has not). The tab has no fetch action:
+  a read stays a read.
+
+A read that could not happen (`ok` false: no clone of the Space's repository here, a Space not on GitHub)
+shows the verb's sentence and its hint, plain, and no release or pager; an agent that did not answer is an
+error, `Could not read the releases`. Below the releases, the GitHub milestones panel is unchanged
+([Milestones: the tab and the award](#milestones-the-tab-and-the-award)). Off, none of it is there and
+nothing is fetched. Every colour is a token: Fluent's for the borders and text, and a #701 role, by name,
+for the trophy and the bar. The words the browser adds are in `releases.ts`; every count and sentence is the
+verb's. `Tests/fixtures/rituals/releases.json` is the table: `Tests/test_ritual_releases.py` holds the route
+to serve each read in it unchanged, and `ReleasesPager.test.tsx` and `ReleaseFieldset.test.tsx` draw them.
 
 ## The reminder to attend
 
@@ -2240,8 +2319,9 @@ standup is complete and correct; nothing on screen says a dress was skipped.
 | `web/src/modules/solitaireAgile/MilestonesPage.test.tsx`, `RitualPage.test.tsx` | the tab over the same table: the Stats card's order, each bar's value the tracker's closed over total, the due date where there is one, the state words; the award rule as a table (every milestone's state, marked and not -- an empty one never awarded); the award: the first reached with no mark opens its dialog with the title, the line and the gold trophy by its accessible name (the only drawing in the box), one burst at the app's root and NOT inside the dialog, closing it opening the next, then both `awarded` and marked, a new visit no dialog and no burst; leaving mid-award never shows that one again; another Space's milestone its own; reduced motion the dialog and no rain; no tracker, no milestones, the agent away; and the confetti's one caller -- no file but `AwardDialog.tsx` imports `Confetti.tsx`, none but it imports `react-confetti`. The strip: three tabs, each an address; `registry.solitaireAgile.test.tsx` holds the old `/milestones` address redirecting to `/releases`. Dialog queries are awaited and by role, as a screen reader reaches them; a query that says there is no dialog passes `hidden: true`, so it means none in the tree at all |
 | `web/src/shell/ConfettiProvider.test.tsx`, and `MilestonesPage.test.tsx`'s "one mount, one hook, one caller" | the root's burst: a throw draws one, a throw while it rains is absorbed, the next throw after it ends is a fresh burst, reduced motion draws nothing, and with no provider the hook is a no-op; the package imported by `shared/Confetti.tsx` alone, the wrapper mounted (as a lazy part) by `shell/ConfettiProvider.tsx` alone, the provider mounted once in `shell/main.tsx`, and `AwardDialog.tsx` the one file that calls `useConfetti()` |
 | `tkTestToolkit -Triage` | every case of `Tests/fixtures/rituals/triage.json` -- the groups in order, each group's counts, context and numbers, each issue's worker, size, who, severity and deep-water, the sizes -- and the text against `triage-<name>.txt` byte for byte, again after a JSON round trip; the who rule; `Tests/fixtures/parsers/assigned-lines.json` through `Get-P20CardAssigned`; off is no `Triage`, no `Route`, no `-Assign`, no bridge entry; `Triage` typed with `gh` stubbed (who: `me`, `@<login>`, `nobody`); **`Route` typed with `gh` stubbed as a function that writes down every call**: the exact `gh issue edit` argv for each switch, alone and all four in order, `-Assign me` (`--add-assignee @me`, and under `-WhatIf` printed and not made), `-Assign <size>` the `-Size` write byte for byte, `-WhatIf` writing nothing, the two moves printed, every refusal exit 2 with one `Error:` block and no write, the hub untouched; `-Assign` on a card -- the `**Assigned:**` line above `**Created:**`, LF and CRLF kept, no BOM, an unchanged card not written, the sizes from the repo, a local Space's card taking `-Assign me` alone, and its refusals (a size with no repository to read labels from among them) |
-| `tkTestToolkit -Releases` | the rule over a table -- what a release tag is, tags by version, a version too large to parse skipped, which hashes stand for a card (`Land`'s squash bullets first, their writer and reader agreeing, else the other bullets the clone has) and the latest of their earliest releases, a fresh `current/` card beside an archived one of its name kept as two, a tag's cards; and `Releases` typed in a fresh shell over a scratch clone built with git (a lightweight, an annotated, an `-rc` and a non-release tag) and a scratch hub: the text and `-AsJson` card by card, a squash hash the clone lacks falling to a bullet, a card whose hashes the clone lacks reading `Commits not in this clone` and a card with no commit bullet reading `No commit`, `FETCH_HEAD` absent and present, `-Card` by id (the archived round and the fresh card of its name both), by file and an archived card's rounds, the range read listing each commit once with its earliest release, an older hash written last not pulling a card back a release, a partial id exit 2, no clone here, an Azure DevOps Space and a clone with no release tags each a sentence and exit 0, an undeclared `-Space` exit 2, off no verb, the hub and the clones untouched and nothing fetched |
-| `Tests/test_ritual_releases.py` | `GET /api/ritual/releases`: one reader, `Releases -AsJson` through the bridge by the command table's function, `space` passed through as `-Space` and `card` filtered by the route, never passed, an unknown Space 404 before anything runs, a missing part served 200 with the verb's sentence (a card asked or not), a card found by its id or its exact file with every folder's row, a card that names nothing or only part of a name 404, any failure of the verb with a card 502, a tag's card carrying its folder, a verb that fails or prints no JSON 502, a verb not in the table 503; 404 with the switch off and in a Space that works alone, no verb run; the hub unwritten |
+| `tkTestToolkit -Releases` | the rule over a table -- what a release tag is, tags by version, a version too large to parse skipped, which hashes stand for a card (`Land`'s squash bullets first, their writer and reader agreeing, else the other bullets the clone has) and the latest of their earliest releases, a fresh `current/` card beside an archived one of its name kept as two, a tag's cards; and `Releases` typed in a fresh shell over a scratch clone built with git (a lightweight, an annotated, an `-rc` and a non-release tag) and a scratch hub: the text and `-AsJson` card by card, a squash hash the clone lacks falling to a bullet, a card whose hashes the clone lacks reading `Commits not in this clone` and a card with no commit bullet reading `No commit`, `FETCH_HEAD` absent and present, `-Card` by id (the archived round and the fresh card of its name both), by file and an archived card's rounds, the range read listing each commit once with its earliest release, an older hash written last not pulling a card back a release, a partial id exit 2, no clone here, an Azure DevOps Space and a clone with no release tags each a sentence and exit 0, an undeclared `-Space` exit 2, off no verb, the hub and the clones untouched and nothing fetched; a release's notes -- the `CHANGELOG.md` count over a table (wrapped lines and `###` headings not counted, `1.1.0` not `1.10.0`, either line ending, no section none and an empty one 0), `changelog.d/`'s entries without its `README.md`, the GitHub Release and compare addresses -- and, typed, each tag's address and its count at the tag (one with no section for it saying so), the release in progress after the last tag (its commits on local main, its waiting entries, the compare view, its closing line), the whole of main with no tag and no `changelog.d/`, and a clone with no local `main` and a tag with no `CHANGELOG.md`, each a sentence |
+| `Tests/test_ritual_releases.py` | `GET /api/ritual/releases`: one reader, `Releases -AsJson` through the bridge by the command table's function, `space` passed through as `-Space` and `card` filtered by the route, never passed, an unknown Space 404 before anything runs, a missing part served 200 with the verb's sentence (a card asked or not), a card found by its id or its exact file with every folder's row, a card that names nothing or only part of a name 404, any failure of the verb with a card 502, a tag's card carrying its folder, a verb that fails or prints no JSON 502, a verb not in the table 503; each release's `url`, `entries` and `entriesLine` and `next`, the release in progress, served whole, null counts with their sentences, and an older verb's answer without them still read; every read of `Tests/fixtures/rituals/releases.json` served unchanged; 404 with the switch off and in a Space that works alone, no verb run; the hub unwritten |
+| `web/src/modules/solitaireAgile/ReleasesPager.test.tsx`, `ReleaseFieldset.test.tsx` | the Releases tab's releases over `Tests/fixtures/rituals/releases.json`: one per page, opening on the release in progress (`n of n`), Previous and Next named for the neighbouring releases and disabled at the ends, paging back and forward; each fieldset's legend (`Unreleased` and `In progress`, a tag and `Shipped`), its state, its line (`Tagged <day>` or the commits, the entries, each missing part in its words), Open on GitHub named for the release with its address, the closing line on the release in progress alone; the stale line; no tag, no local `main`, no clone here (the verb's sentence, no release, no pager) and the agent away (an error); an older agent with no `next`; the empty GitHub milestones frame and its sentence; and the milestone row with the table's `milestones` -- locked (its tile `Locked`, the padlock) and reached (`Reached`, none), `n of m cards`, the bar's value and name, and its link |
 | `web/src/modules/solitaireAgile/ShippedInLine.test.tsx`, `web/src/modules/ado/PromptDetailPage.slot.test.tsx` | the card page's line: the verb's line for each state, one row each (shipped, not in a release yet, its commits not in this clone, no commit), a fresh `current/` card and the archived round of its name told apart by folder, nothing without a folder, nothing for a card the read does not list, a read that could not happen or has not answered; the card page handing each slot element the card's folder and file name, and drawing nothing with no module filling it |
 | `tkTestToolkit -Rituals`, `Tests/test_rituals.py` -- the suggestion | who "me" is (the viewer's assignee `me` and a candidate, another's `@<login>` excluded `theirs`, no viewer every assignee theirs; the route asking `gh api user` once with the suggestion on, never with it off); `Tests/fixtures/suggestion/table.json` from both halves: every `nearest` row (the order and the nearest), every `rows` row (the candidates in order, the pick, its shape, sentence and command, each excluded ref with the first exclusion it met), every shape and every exclusion of the contract reached by a row, every `switch` row, and the three `briefs` cases end to end -- the joined fill, the suggestion attached, the candidates, the pick and `suggestion-<case>.brief.txt` byte for byte (with something waiting the Next line is the queue's; switched off it is today's), again after a JSON round trip; the card reader's milestone (whole), Created day, Tags and Assigned, and `Tests/fixtures/parsers/card-milestone.json` through both halves' readers; typed, `Standup -AsJson` carrying the rule's candidates with each line naming the prefixed command, the brief's Next line staying the queue's while walks wait, and `spaces.<slug>.features.suggestions=false` in the hub leaving no candidate; the agent's route carrying `suggestions` (the fields, the order, the line) and none with the Space's switch off |
 | `tkTestToolkit -Rituals`, `Tests/test_rituals.py` -- the team size | `Tests/fixtures/rituals/standup-team.json` from both halves: every `sizes` row (a stored `teamSize` read as the room -- 3, 6 and 9 themselves, unset, another number, a string, a boolean and a fraction 9 -- and whether it was set), the sizes and the default the contract's, every `seats` row (labels only -- who sits: fewer members than seats, the work-first order with an idle member earlier in label order absent while a working one later sits, the first idle taking a seat the working leave, more members with work than seats, nine in the full grid, a room of six, none), and every `room` row -- who sits, each speaker's window and the desks left: the three walk rows (no labels, the engineer with work, at 3, 6 and 9), no labels with an idle engineer at each size, two and one members short of the size and exactly the size, working and idle labels together, an idle engineer ahead of three working labels, more workers with work than the size, a kept window an invented member skips, a kept window beating the engineer's, a label that is a cast id, an absent label keeping its window, a family with no kept window dealt the next free one, and a fill with no engineer -- with every seat the size counts filled, the desks the windows past it, and no window or label shared; [the room's rules](#the-rooms-rules) over every `room` row and every case, one helper each -- the size seen is the size picked, everyone speaks in the rendered work grain (an idle member its made-up pair), the desks only the windows past the size, the engineer first under the Space's name -- and a day with no work a case at every size; the ten cases end to end -- `team.size`, every worker of the record kept with its `empty` and `present`, the round the seated in seat order then the invented cast members, the counts every worker and never an invented one, an invented member named in the work and in neither the detail nor the brief, and the detail, work and brief against `standup-team-<case>*.txt` byte for byte, the work again after a JSON round trip; the ten cases of where the members come from -- each worker's `plate`, the one reader's answer for each card and its source, and each member's window by the room's own rule; a full idle room never repeating a made-up line on any day of a year, the chair's among them; an absent worker's made-up items unmoved by the size; the cards fill seating the engineer and filling the room; typed, `spaces.<slug>.features.teamSize=3` in the hub giving `team.size` 3, every worker kept, two present and the round those two -- the engineer, then the first worker with work --, and no `teamSize` the room of nine with everyone present and the invented filling the seats left; the agent's route carrying `team`, each worker's `present` and each speaker's `cast` -- in a room of three the engineer and Fable in `work`, Opus and Sonnet absent from it and kept in `text` and the brief |
@@ -2288,6 +2368,10 @@ Each of these is a block on [Known gaps](../KNOWN-GAPS.md), with its issue:
 - **The bell and Home's tips do not suggest yet.** They are the suggestion's later surfaces, behind the
   same switch; the chair's line and [the PM Corner](#the-pm-corner-the-line-the-chevron-the-confetti) are the two built
   ([The bell and Home's tips carry no suggestion](../KNOWN-GAPS.md#the-bell-and-homes-tips-carry-no-suggestion)).
+- **A release's GitHub milestones frame is empty.** Every release on the Releases tab says `No GitHub
+  milestone is attached to this release yet.`: nothing maps a GitHub milestone to a release until #325. The
+  row it will draw is built and tested, and nothing feeds it
+  ([A release's GitHub milestones frame is empty](../KNOWN-GAPS.md#a-releases-github-milestones-frame-is-empty)).
 - **The celebration's mark is per browser.** Another browser, or one whose site data was cleared, celebrates a
   reached milestone once more on first sight
   ([A reached milestone celebrates once per browser](../KNOWN-GAPS.md#a-reached-milestone-celebrates-once-per-browser)).

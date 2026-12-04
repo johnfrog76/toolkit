@@ -1,0 +1,111 @@
+import { render, screen, within } from "@testing-library/react";
+import { ReleaseFieldset, ReleaseMilestoneRow, TILE_NAMES } from "./ReleaseFieldset";
+import { RELEASE_MILESTONES, RELEASE_READS } from "./releaseFixture";
+import { NO_RELEASE_MILESTONE, RELEASE_MILESTONES_LABEL, releasePages } from "./releases";
+import type { ReleasePage } from "./releases";
+
+// One release as a fieldset (docs/modules/solitaire-agile.md, "The Releases tab: one
+// release per page"), over the shared table's reads (Tests/fixtures/rituals/releases.json):
+// the legend with its tag and state, the line under it, Open on GitHub named for the
+// release, the empty GitHub milestones frame, and the in-progress release's last line.
+// The milestone rows are drawn here from the table's `milestones`: nothing in the app
+// feeds them until GitHub milestones are mapped to releases.
+
+const pages = releasePages(RELEASE_READS.shipped);
+const byKey = (key: string) => pages.find((p) => p.key === key)!;
+
+const text = (el: Element | null | undefined): string => el?.textContent ?? "";
+
+describe("a release, as a fieldset", () => {
+  it("the release in progress: its legend, its line, the compare view and where it runs", () => {
+    render(<ReleaseFieldset page={byKey("next")} />);
+    const group = screen.getByRole("group", { name: /Unreleased/ });
+    expect(group.tagName).toBe("FIELDSET");
+    expect(group.getAttribute("data-release-state")).toBe("inProgress");
+    const legend = group.querySelector("legend")!;
+    expect(text(legend)).toContain("UnreleasedIn progress");
+    const line = group.querySelector("[data-release-line]")!;
+    expect(text(line)).toContain("32 commits since v1.10.0·21 changelog entries");
+    const link = within(group).getByRole("link", { name: "Open on GitHub: Unreleased" });
+    expect(link.getAttribute("href")).toBe(
+      "https://github.com/acme/widgets/compare/v1.10.0...main",
+    );
+    expect(text(group)).toContain(
+      "From v1.10.0 to the tip of main. The tag moves this release to Shipped.",
+    );
+  });
+
+  it("a shipped release: Shipped, the day it was tagged, its entries and its GitHub Release", () => {
+    render(<ReleaseFieldset page={byKey("v1.10.0")} />);
+    const group = screen.getByRole("group", { name: /v1\.10\.0/ });
+    expect(group.getAttribute("data-release-state")).toBe("shipped");
+    expect(text(group.querySelector("legend"))).toContain("v1.10.0Shipped");
+    expect(text(group.querySelector("[data-release-line]"))).toContain(
+      "Tagged 30 November 2026·14 changelog entries",
+    );
+    expect(
+      within(group).getByRole("link", { name: "Open on GitHub: v1.10.0" }).getAttribute("href"),
+    ).toBe("https://github.com/acme/widgets/releases/tag/v1.10.0");
+    // No closing line: it is the release in progress's.
+    expect(text(group)).not.toMatch(/The tag moves this release/);
+  });
+
+  it("each missing part says so in its place", () => {
+    render(<ReleaseFieldset page={byKey("v1.0.0")} />);
+    expect(text(screen.getByRole("group").querySelector("[data-release-line]"))).toContain(
+      "Tagged 1 October 2026·no [1.0.0] section in CHANGELOG.md at v1.0.0",
+    );
+  });
+
+  it("the GitHub milestones frame is empty, and says so", () => {
+    render(<ReleaseFieldset page={byKey("v1.9.0")} />);
+    const frame = screen.getByRole("group").querySelector("[data-release-milestones]")!;
+    expect(text(frame)).toContain(RELEASE_MILESTONES_LABEL);
+    expect(text(frame)).toContain(NO_RELEASE_MILESTONE);
+    expect(frame.querySelectorAll("[data-release-milestone]")).toHaveLength(0);
+  });
+
+  it("a release given GitHub milestones draws one row each, in place of the sentence", () => {
+    const page: ReleasePage = { ...byKey("v1.9.0"), milestones: RELEASE_MILESTONES };
+    render(<ReleaseFieldset page={page} />);
+    const list = screen.getByRole("list", { name: `${RELEASE_MILESTONES_LABEL} in v1.9.0` });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByText(NO_RELEASE_MILESTONE)).toBeNull();
+  });
+});
+
+describe("a GitHub milestone's row inside a release", () => {
+  const [locked, reached] = RELEASE_MILESTONES;
+  const row = (m: (typeof RELEASE_MILESTONES)[number]) => {
+    render(
+      <ul>
+        <ReleaseMilestoneRow milestone={m} />
+      </ul>,
+    );
+    return screen.getByRole("listitem");
+  };
+
+  it("locked: the trophy tile with its padlock, the name, n of m cards, the bar and the link", () => {
+    const li = row(locked);
+    expect(li.getAttribute("data-release-milestone")).toBe("locked");
+    expect(within(li).getByRole("img", { name: TILE_NAMES.locked })).toBeTruthy();
+    expect(li.querySelector("[data-padlock]")).not.toBeNull();
+    expect(text(li)).toContain("M3 -- the release tab");
+    expect(text(li)).toContain("3 of 8 cards");
+    const bar = within(li).getByRole("progressbar", {
+      name: "M3 -- the release tab: 3 of 8 cards",
+    });
+    expect(bar.getAttribute("aria-valuenow")).toBe("0.375");
+    const link = within(li).getByRole("link", { name: "Open on GitHub: M3 -- the release tab" });
+    expect(link.getAttribute("href")).toBe("https://github.com/acme/widgets/milestone/3");
+  });
+
+  it("reached: the gold trophy, no padlock, the bar full", () => {
+    const li = row(reached);
+    expect(li.getAttribute("data-release-milestone")).toBe("reached");
+    expect(within(li).getByRole("img", { name: TILE_NAMES.reached })).toBeTruthy();
+    expect(li.querySelector("[data-padlock]")).toBeNull();
+    expect(text(li)).toContain("5 of 5 cards");
+    expect(within(li).getByRole("progressbar").getAttribute("aria-valuenow")).toBe("1");
+  });
+});

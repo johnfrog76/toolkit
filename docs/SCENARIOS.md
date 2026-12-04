@@ -557,10 +557,22 @@ status line is a fixed three lines.
 
 The strip reads **Standup | Releases | Triage | Org**; Releases is `/solitaire-agile/releases`, under the ONE
 Team Agile entry, with the chrome, and absent with the flag off (`scenarios.test.tsx`, "Releases: a page
-under Team Agile's one entry"). The old `/solitaire-agile/milestones` address redirects to it. Until
-tag-based releases are built the tab is the core's GitHub milestones panel, the one the Stats card draws,
-and it says so: titled `GitHub milestones`. The page draws its own level-one heading, `Releases`, visually
+under Team Agile's one entry"). The old `/solitaire-agile/milestones` address redirects to it. The tab opens
+with the releases, one per page, each a fieldset (`ReleasesPager.test.tsx`, `ReleaseFieldset.test.tsx`, over
+`Tests/fixtures/rituals/releases.json`); below them is the core's GitHub milestones panel, the one the Stats
+card draws, titled `GitHub milestones`. The page draws its own level-one heading, `Releases`, visually
 hidden, as Standup, Triage and Org each draw theirs.
+
+| `GET /api/ritual/releases` answers | The releases show |
+| --- | --- |
+| release tags and the release in progress | one release per page, opening on the release in progress, the last of `n`: a fieldset in the brand border, its legend `Unreleased` and an `In progress` pill, the line `<n> commits since <last tag>` · `<n> changelog entries` and Open on GitHub (named `Open on GitHub: Unreleased`) to the compare view, the GitHub milestones frame, and `From <last tag> to the tip of main. The tag moves this release to Shipped.` Under it the pager -- `Previous: <the newest tag>`, `<i> of <n>`, `Next` (disabled) -- and the read's line that the tags may be behind the remote, `last fetched <when>` |
+| the same, paged back | a shipped release in a quiet neutral border, its legend the tag and a `Shipped` pill, the line `Tagged <day>` · `<n> changelog entries` and Open on GitHub (named `Open on GitHub: <tag>`) to its GitHub Release; no last line. Each button names its neighbour (`Previous: v1.9.0`, `Next: Unreleased`); at the oldest, `Previous` is disabled |
+| any release, today | the GitHub milestones frame says `No GitHub milestone is attached to this release yet.` -- GitHub milestones are mapped to releases with #325 |
+| a tag with no `CHANGELOG.md`, or none with its section | `no CHANGELOG.md at <tag>` / `no [x.y.z] section in CHANGELOG.md at <tag>` in place of the count |
+| no release tag | one page, `1 of 1`: the release in progress is the whole of main, `<n> commits on main, and no release tag yet`, its link main's commits, and `From the first commit to the tip of main. ...`; with no `changelog.d/` on main, `no changelog.d/ on main` |
+| no local `main` in the clone | `no local main branch in this clone` · `no local main to read changelog.d/ from`, nothing counted |
+| a missing part (`ok` false: no clone here, a Space not on GitHub) | the verb's sentence and its hint, plain -- no release, no pager |
+| nothing (the agent is away) | `Could not read the releases`, `The agent did not answer. Nothing was read.` -- an error |
 
 | `GET /api/ritual/milestones` answers | The page shows |
 | --- | --- |

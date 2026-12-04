@@ -8,8 +8,9 @@
  *  deck module's first-run banner. */
 export const HOME_BANNER_SLOT = "home-banner";
 
-/** A card page's line under its pictures: rendered by the ADO module's card
- *  page, filled by Team Agile's "Shipped in" line. The page hands each element
- *  the card's `filename` (cloneElement), so the line knows which card it is
- *  about; an element with nothing to say renders nothing. */
+/** A card page's line in its header, beside the file line ("Copy the file
+ *  path"): rendered by the ADO module's card page as `DetailHeader`'s
+ *  `fileTrail`, filled by Team Agile's "Shipped in" line. The page hands each
+ *  element the card's `filename` and `folder` (cloneElement), so the line knows
+ *  which card it is about; an element with nothing to say renders nothing. */
 export const CARD_LINE_SLOT = "card-line";

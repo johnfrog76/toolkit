@@ -737,6 +737,33 @@ export interface ReleaseTag {
   tag: string;
   date: string;
   cards: ReleaseCardRef[];
+  /** The tag's GitHub Release. Absent from an agent that predates it. */
+  url?: string;
+  /** Its entries in CHANGELOG.md at the tag; null where there is no file or no section. */
+  entries?: number | null;
+  /** "3 changelog entries", or why there is no count -- the verb's words. */
+  entriesLine?: string;
+}
+
+/** The release in progress: after the newest tag, to the tip of the clone's local
+ *  main -- the whole of main where there is no tag. Every line is the verb's. */
+export interface ReleaseNext {
+  /** "Unreleased": it has no tag yet. */
+  label: string;
+  /** The newest release tag; null with no tag. */
+  since: string | null;
+  /** The clone has a local main; without one nothing is counted. */
+  hasMain: boolean;
+  commits: number | null;
+  /** "12 commits since v1.10.0", or why there is no count. */
+  commitsLine: string;
+  /** The entries waiting in changelog.d/ on main. */
+  entries: number | null;
+  entriesLine: string;
+  /** The compare view from the last tag to main, else main's commits. */
+  url: string;
+  /** "From v1.10.0 to the tip of main. The tag moves this release to Shipped." */
+  closing: string;
 }
 
 export interface ReleaseCard extends ReleaseCardRef {
@@ -762,6 +789,8 @@ export interface ReleasesResponse {
   fetchedAt: string | null;
   /** The tags may be behind the remote, and when they were last fetched. */
   stale: string;
+  /** The release in progress; null (or absent, from an older agent) where the read could not happen. */
+  next?: ReleaseNext | null;
   tags: ReleaseTag[];
   cards: ReleaseCard[];
   text: string;

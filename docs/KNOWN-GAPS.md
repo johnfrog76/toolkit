@@ -134,6 +134,20 @@ the file until a person deletes it.
 
 **Issue:** [#301](https://github.com/johnfrog76/toolkit/issues/301)
 
+### A release's GitHub milestones frame is empty
+
+**What you see:** On Team Agile's Releases tab every release, shipped or in progress, has a frame labelled
+`GitHub milestones` that says `No GitHub milestone is attached to this release yet.` Nothing maps a GitHub
+milestone to a release yet, so the frame has nothing to hold. The row it will draw -- a trophy tile, locked
+or reached, the GitHub milestone's name, `n of m cards`, its bar and Open on GitHub -- is built and tested,
+and nothing in the app feeds it. The GitHub milestones themselves are still listed under the releases, in
+the panel the Stats tab draws too.
+
+**Where you meet it:** [Team Agile](modules/solitaire-agile.md#the-releases-tab-one-release-per-page), "The
+Releases tab: one release per page"
+
+**Issue:** [#325](https://github.com/johnfrog76/toolkit/issues/325)
+
 ### A webhook set after the agent started is not seen
 
 **What you see:** `SendTeams` posts through the running agent, and the agent reads `TEAMS_WEBHOOK_*` from
