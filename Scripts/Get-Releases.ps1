@@ -15,9 +15,11 @@
 
     Each missing part is a sentence and exit 0, never an error: a Space that is
     not on GitHub, a Space with no clone here (naming spaceCheckouts.<slug>.path),
-    a clone with no release tags. A card with no commit the clone has reads
+    a clone with no release tags. A card with no commit bullet at all reads
     "No commit" and is never dropped. The output always says the tags may be
-    behind the remote, and when the clone last fetched (its FETCH_HEAD).
+    behind the remote, and when the clone last fetched (its FETCH_HEAD). A card
+    whose bullets name only commits the clone does not have reads "Its commits
+    are not in this clone", never "No commit".
 
     The refusals, exit 2: a -Space nobody declared, and a -Card that names no
     card of the Space.

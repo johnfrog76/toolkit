@@ -535,7 +535,8 @@ machine, and answers which release tag (`v<major>.<minor>.<patch>`, no prereleas
 | --- | --- | --- |
 | which hash stands for it | the commit bullets, anywhere in the card (`regex.commitBullet`) | the landed bullet `Land` writes (`- <hash> #<n> squash-merged to <base> <day>`, above) first, the last such the clone has; else the last other bullet the clone has. A hash the clone does not have is skipped |
 | shipped in | that hash and the clone's local tags | the earliest release, by version, whose commits include it |
-| `No commit` | -- | no bullet, or none the clone has; the card is still listed, never dropped |
+| `Its commits are not in this clone` (`notInClone`) | the commit bullets | bullet hashes, none of which the clone has -- branch commits gone with their branch, or not fetched. The card had commits, so it is never `No commit`, and the clone cannot say whether they shipped, so it is never `Not in a release yet`; still listed, never dropped |
+| `No commit` (`noCommit`) | -- | no commit bullet at all; the card is still listed, never dropped |
 
 `Format-P20SquashBullet` and `Get-P20CardSquashHashes` (`Scripts/Add-CommitBullet.ps1`) are the landed
 bullet's one writer and its reader; the rule is `Scripts/Read-Releases.ps1`, and the agent serves the CLI's

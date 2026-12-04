@@ -13,8 +13,10 @@
                       bullet the clone has), the squash bullet's one writer
                       and reader agreeing, and the fill: shipped in is the
                       earliest release holding the hash, a tag's cards are the
-                      cards it shipped first, and a card with no usable hash
-                      reads No commit and is never dropped.
+                      cards it shipped first, a card with no commit bullet
+                      reads No commit, one whose commits the clone lacks
+                      reads Its commits are not in this clone, and neither
+                      is ever dropped.
     2. Typed          a scratch package and hub, and a scratch clone built
                       through Invoke-P20TestGit with a lightweight tag, an
                       annotated tag, an -rc tag and a tag that is no release:
@@ -93,14 +95,15 @@ $fillCards = @(
     @{ id = '2'; file = 'Task2-b.prompt.md'; title = 'B'; folder = 'archive'; squash = @(); bullets = @('bbb2') },
     @{ id = '1'; file = 'Task1-a.prompt.md'; title = 'A'; folder = 'archive'; squash = @(); bullets = @('aaa1') },
     @{ id = '3'; file = 'Task3-c.prompt.md'; title = 'C'; folder = 'current'; squash = @(); bullets = @('ddd4') },
-    @{ id = '4'; file = 'Task4-d.prompt.md'; title = 'D'; folder = 'current'; squash = @(); bullets = @() }
+    @{ id = '4'; file = 'Task4-d.prompt.md'; title = 'D'; folder = 'current'; squash = @(); bullets = @() },
+    @{ id = '5'; file = 'Task5-e.prompt.md'; title = 'E'; folder = 'archive'; squash = @('eee5'); bullets = @('fff6') }
 )
 $fillKnown = @{ 'aaa1' = 'aaa1'; 'bbb2' = 'bbb2'; 'ddd4' = 'ddd4' }
 $fill = Invoke-P20ReleasesFill -Cards $fillCards -Tags $tagRows -Sets $sets -Known $fillKnown
 $fillTags = @($fill.tags | ForEach-Object { "$($_.tag):" + (@($_.cards | ForEach-Object { $_.id }) -join '+') })
 Assert-True 'the fill: each tag its own cards, newest first, a tag with none kept' (($fillTags -join ' ') -ceq 'v2.0.0: v1.1.0:2 v1.0.0:1') ($fillTags -join ' ')
 $fillStates = @($fill.cards | ForEach-Object { "$($_.id)=$($_.state)/$($_.shippedIn)/$($_.line)" })
-Assert-True 'the fill: every card kept, in file order, with its state and line' (($fillStates -join ' | ') -ceq '1=shipped/v1.0.0/Shipped in v1.0.0 | 2=shipped/v1.1.0/Shipped in v1.1.0 | 3=unreleased//Not in a release yet | 4=noCommit//No commit') ($fillStates -join ' | ')
+Assert-True 'the fill: every card kept, in file order, with its state and line' (($fillStates -join ' | ') -ceq '1=shipped/v1.0.0/Shipped in v1.0.0 | 2=shipped/v1.1.0/Shipped in v1.1.0 | 3=unreleased//Not in a release yet | 4=noCommit//No commit | 5=notInClone//Its commits are not in this clone') ($fillStates -join ' | ')
 
 # -- 2. Typed ------------------------------------------------------------------------
 $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-releases-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -254,7 +257,8 @@ try {
     Assert-True 'v1.1.0 lists the cards it shipped first, the card behind the rc among them' ($r.Inner -match '(?s)v1\.1\.0 .*  102  Behind the rc tag.*  K7M2  Landed by Land.*  105  Work across two releases.*  106  Its squash hash is not here.*v1\.0\.0') $r.Inner
     Assert-True 'v1.0.0 lists the first card' ($r.Inner -match '(?s)v1\.0\.0  [^\n]*\n  101  The first') $r.Inner
     Assert-True 'cards no release holds yet are listed, never dropped' ($r.Inner -match '(?s)Not in a release yet  2 cards\n  K7M2  Landed again\n  P4Q7  Not tagged yet') $r.Inner
-    Assert-True 'cards with no commit -- none written, or none the clone has -- are listed, never dropped' ($r.Inner -match '(?s)No commit  2 cards\n  104  Its hash is not here\n  103  A card with no commit') $r.Inner
+    Assert-True 'cards whose commits the clone does not have are their own group, listed, never dropped' ($r.Inner -match '(?s)Commits not in this clone  1 card\n  104  Its hash is not here\n') $r.Inner
+    Assert-True 'a card with no commit bullet at all reads No commit, and only it' ($r.Inner -match '(?s)No commit  1 card\n  103  A card with no commit' -and $r.Inner -notmatch '(?s)No commit[^\n]*\n(  [^\n]*\n)*  104 ') $r.Inner
     Assert-True 'a dated PR record is not a card' ($r.Inner -notmatch 'PR 42') $r.Inner
 
     # -- The JSON the route serves ----------------------------------------------
@@ -275,7 +279,7 @@ try {
             @('102-behind-the-rc.prompt.md', 'shipped', 'v1.1.0', $c2, 'bullet', 'Shipped in v1.1.0'),
             @('P4Q7-not-yet.prompt.md', 'unreleased', $null, $c4, 'bullet', 'Not in a release yet'),
             @('Task103-no-commit.prompt.md', 'noCommit', $null, $null, $null, 'No commit'),
-            @('104-gone.prompt.md', 'noCommit', $null, $null, $null, 'No commit'),
+            @('104-gone.prompt.md', 'notInClone', $null, $null, $null, 'Its commits are not in this clone'),
             @('Task105-two-commits.prompt.md', 'shipped', 'v1.1.0', $c3, 'bullet', 'Shipped in v1.1.0'),
             @('Task106-squash-not-here.prompt.md', 'shipped', 'v1.1.0', $c2, 'bullet', 'Shipped in v1.1.0'))
         foreach ($e in $expect) {

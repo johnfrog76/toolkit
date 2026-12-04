@@ -24,8 +24,12 @@
       - SHIPPED IN is the earliest release, by version, whose commits include
         that hash. A tag's cards are the cards whose shipped-in is that tag --
         those it contains and no earlier release does.
-      - A card with no usable hash reads "No commit"; one whose hash no release
-        contains yet reads "Not in a release yet". Neither is ever dropped.
+      - A card with no commit bullet at all reads "No commit". A card with
+        bullet hashes none of which the clone has had commits -- they are
+        branch commits since gone, or not fetched -- and reads "Its commits are
+        not in this clone" (state notInClone), which is not "unreleased": the
+        clone cannot say. One whose hash no release contains yet reads "Not in
+        a release yet". None is ever dropped.
 
     The reads are local and never fetch: one `git for-each-ref` for the tags,
     one `git rev-list <tag>` per release tag (every commit it contains, held as
@@ -53,6 +57,7 @@ function Get-P20ReleasesWords {
         shipped      = 'Shipped in {tag}'
         unreleased   = 'Not in a release yet'
         noCommit     = 'No commit'
+        notInClone   = 'Its commits are not in this clone'
         readFrom     = 'Read from {root}, the clone of {repo} on this machine. Nothing is fetched.'
         fetched      = 'Tags are this clone''s own and may be behind the remote: last fetched {when}.'
         neverFetched = 'Tags are this clone''s own and may be behind the remote: never fetched.'
@@ -67,6 +72,7 @@ function Get-P20ReleasesWords {
         tagNoCards   = 'no cards'
         notReleased  = 'Not in a release yet'
         noCommitHead = 'No commit'
+        notInCloneHead = 'Commits not in this clone'
         unknownCard  = 'No card {card} in {space}''s current/ or archive/.'
         unknownHint  = 'Name a card by its id (an id is never a partial name), or leave -Card out for every card.'
     }
@@ -158,7 +164,7 @@ function Invoke-P20ReleasesFill {
       -Sets each tag's commit set; -Known a short hash -> full hash map of what
       the repository has. Returns @{ tags; cards }: each tag newest first with
       its cards in file order (ordinal), and each card with its state
-      (shipped, unreleased, noCommit), shippedIn, the hash that stood for it and
+      (shipped, unreleased, notInClone, noCommit), shippedIn, the hash that stood for it and
       its source, and the line the card view prints.
     #>
     param($Cards = @(), $Tags = @(), [hashtable]$Sets = @{}, [hashtable]$Known = @{})
@@ -183,6 +189,11 @@ function Invoke-P20ReleasesFill {
         $line = Format-P20ReleasesWord 'noCommit'
         if ($tag) { $state = 'shipped'; $line = Format-P20ReleasesWord 'shipped' @{ tag = $tag } }
         elseif ($pick.hash) { $state = 'unreleased'; $line = Format-P20ReleasesWord 'unreleased' }
+        elseif ((@($c.squash) + @($c.bullets) | Where-Object { $_ }).Count -gt 0) {
+            # It had commits; the clone has none of them. Not "No commit", which
+            # would be false, and not unreleased, which the clone cannot say.
+            $state = 'notInClone'; $line = Format-P20ReleasesWord 'notInClone'
+        }
         $hash = $null
         $source = $null
         if ($pick.hash) { $hash = [string]$pick.hash; $source = [string]$pick.source }
@@ -315,7 +326,7 @@ function Format-P20ReleasesText {
         $lines.Add(('{0}  {1}  {2}' -f $t.tag, $t.date, (& $count @($t.cards).Count)))
         foreach ($c in @($t.cards)) { $lines.Add(('  {0}  {1}' -f $c.id, $c.title)) }
     }
-    foreach ($group in @(@('unreleased', 'notReleased'), @('noCommit', 'noCommitHead'))) {
+    foreach ($group in @(@('unreleased', 'notReleased'), @('notInClone', 'notInCloneHead'), @('noCommit', 'noCommitHead'))) {
         $members = @($Read.cards | Where-Object { $_.state -eq $group[0] })
         if ($members.Count -eq 0) { continue }
         $lines.Add('')

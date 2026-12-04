@@ -16,7 +16,8 @@ const useStyles = makeStyles({
  * shipped, read from git"): the card page's CARD_LINE_SLOT, filled only where
  * Team Agile is on. The words are the CLI's -- each card's `line` from
  * `Releases -AsJson`, through GET /api/ritual/releases -- so this draws
- * "Shipped in v1.7.0", "Not in a release yet" or "No commit" as it is given.
+ * "Shipped in v1.7.0", "Not in a release yet", "Its commits are not in this
+ * clone" or "No commit" as it is given.
  * Nothing while the read runs, where it could not happen (no clone of the
  * Space here: the CLI's `Releases` says why), or for a card it does not know.
  */

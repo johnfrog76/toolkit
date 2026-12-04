@@ -716,7 +716,7 @@ export interface ReleaseTag {
 
 export interface ReleaseCard extends ReleaseCardRef {
   folder: string;
-  /** shipped, unreleased or noCommit. */
+  /** shipped, unreleased, notInClone or noCommit. */
   state: string;
   shippedIn: string | null;
   hash: string | null;

@@ -38,6 +38,8 @@ const read = (over: Partial<ReleasesResponse> = {}): ReleasesResponse => ({
   tags: [],
   cards: [
     card("K7M2-landed.prompt.md", "shipped", "Shipped in v1.7.0", "v1.7.0"),
+    card("P4Q7-not-yet.prompt.md", "unreleased", "Not in a release yet"),
+    card("104-gone.prompt.md", "notInClone", "Its commits are not in this clone"),
     card("Task103-no-commit.prompt.md", "noCommit", "No commit"),
   ],
   text: "",
@@ -45,21 +47,21 @@ const read = (over: Partial<ReleasesResponse> = {}): ReleasesResponse => ({
 });
 
 describe("ShippedInLine", () => {
-  it("draws the verb's line for a card that shipped", () => {
+  // One row per state the verb gives a card: each draws the verb's own line.
+  it.each([
+    ["shipped", "K7M2-landed.prompt.md", "Shipped in v1.7.0"],
+    ["unreleased", "P4Q7-not-yet.prompt.md", "Not in a release yet"],
+    ["notInClone", "104-gone.prompt.md", "Its commits are not in this clone"],
+    ["noCommit", "Task103-no-commit.prompt.md", "No commit"],
+  ])("%s: draws the verb's line, never dropping the card", (_state, filename, line) => {
     response = { data: read() };
-    render(<ShippedInLine filename="K7M2-landed.prompt.md" />);
-    expect(screen.getByTestId("shipped-in").textContent).toBe("Shipped in v1.7.0");
-  });
-
-  it("draws No commit for a card with none, never dropping it", () => {
-    response = { data: read() };
-    render(<ShippedInLine filename="Task103-no-commit.prompt.md" />);
-    expect(screen.getByTestId("shipped-in").textContent).toBe("No commit");
+    render(<ShippedInLine filename={filename} />);
+    expect(screen.getByTestId("shipped-in").textContent).toBe(line);
   });
 
   it("draws nothing for a card the read does not know", () => {
     response = { data: read() };
-    const { container } = render(<ShippedInLine filename="P4Q7-in-the-backlog.prompt.md" />);
+    const { container } = render(<ShippedInLine filename="Z9Z9-in-the-backlog.prompt.md" />);
     expect(container.textContent).toBe("");
   });
 
