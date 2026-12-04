@@ -187,7 +187,11 @@ describe("theme roles", () => {
       for (const r of THEME_ROLES) {
         const s = ROLE_SOURCES[r];
         const want =
-          "token" in s ? fluent[s.token] : "tone" in s ? tones[s.tone[t.mode]] : gold[s.gold[t.mode]];
+          "token" in s
+            ? fluent[s.token]
+            : "tone" in s
+              ? tones[s.tone[t.mode]]
+              : gold[s.gold[t.mode]];
         expect({ r, value: fluent[roleToken(r)] }).toEqual({ r, value: want });
         expect(() => parse(fluent[roleToken(r)])).not.toThrow();
       }
