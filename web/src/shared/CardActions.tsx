@@ -50,6 +50,17 @@ export interface CardAction {
   whyNot?: string;
   /** Draw a divider above this item in the menu. Ignored for a flat button. */
   dividerBefore?: boolean;
+  /**
+   * What the action acts on, when the row holds several of the same action: added to its
+   * accessible name after the label -- "Open on GitHub: M2" -- while the visible words stay
+   * the label. Left out, the name is the label alone.
+   */
+  subject?: string;
+}
+
+/** An action's accessible name: the label, visible text first, then its subject if it has one. */
+function actionName(action: Pick<CardAction, "label" | "subject">): string {
+  return action.subject ? `${action.label}: ${action.subject}` : action.label;
 }
 
 // ---------------------------------------------------------------------------
@@ -95,6 +106,8 @@ export interface RowActionOptions {
   dividerBefore?: boolean;
   /** The action is running: a spinner with this accessible name stands in for the icon. */
   busy?: string;
+  /** What it acts on, in its accessible name after the label ("Open on GitHub: M2"). */
+  subject?: string;
 }
 
 export interface RowMove {
@@ -222,6 +235,7 @@ export interface CardActionsProps {
 
 function FlatButton({ action }: { action: CardAction }) {
   const tip = action.tooltip ?? action.label;
+  const name = actionName(action);
   // disabledFocusable, not disabled, when there is a reason: a disabled button
   // takes no pointer or focus, so its tooltip -- the reason -- could never show.
   const disabledProps = action.disabled
@@ -238,7 +252,7 @@ function FlatButton({ action }: { action: CardAction }) {
       icon={action.icon}
       size="small"
       appearance="subtle"
-      aria-label={action.label}
+      aria-label={name}
       {...disabledProps}
     />
   ) : (
@@ -246,17 +260,20 @@ function FlatButton({ action }: { action: CardAction }) {
       icon={action.icon}
       size="small"
       appearance="subtle"
-      aria-label={action.label}
+      aria-label={name}
       {...disabledProps}
       onClick={action.onClick}
     />
   );
   return (
     <Tooltip
-      content={action.disabled && action.whyNot ? `${action.label} -- ${action.whyNot}` : tip}
-      // The button's name is its label (aria-label); a tooltip that says more describes it.
+      content={action.disabled && action.whyNot ? `${name} -- ${action.whyNot}` : tip}
+      // The button's name is its label and subject (aria-label); a tooltip that says more
+      // describes it. One that only repeats the label names it -- unless a subject would be lost.
       relationship={
-        tip === action.label || (action.disabled && action.whyNot) ? "label" : "description"
+        (tip === action.label && !action.subject) || (action.disabled && action.whyNot)
+          ? "label"
+          : "description"
       }
     >
       {btn}
@@ -315,6 +332,7 @@ export function CardActions({
                 <MenuItem
                   key={a.label}
                   icon={a.icon}
+                  aria-label={a.subject ? actionName(a) : undefined}
                   title={a.tooltip && a.tooltip !== a.label ? a.tooltip : undefined}
                   disabled={a.disabled}
                   secondaryContent={a.disabled ? a.whyNot : undefined}

@@ -26,6 +26,7 @@ import {
   CARD_ITEM_THUMB_WIDTH_PX,
   CARD_ITEM_TITLE_BAND_PX,
 } from "./cardItemTokens";
+import { roleTokens } from "./themeRoles";
 
 // The card item: one entry inside a list panel, drawn by ListPanel from data.
 // A panel never draws its own. In `full` density it is three fixed bands -- the
@@ -221,6 +222,10 @@ const useStyles = makeStyles({
     columnGap: tokens.spacingHorizontalXS,
   },
   progressBar: { width: `${CARD_ITEM_PROGRESS_WIDTH_PX}px` },
+  // Progress toward a release: the trophy roles' track and fill (#701), whatever
+  // the share, in place of the checklist's brand and success.
+  releaseTrack: { backgroundColor: roleTokens.progressTrack },
+  releaseFill: { backgroundColor: roleTokens.progressFill },
 });
 
 /** A badge, as data: the item draws it small. */
@@ -263,6 +268,19 @@ export type PrimaryAction = CardAction;
 /** Any other action, in the `...` menu, from the row vocabulary. */
 export type MenuAction = CardAction;
 
+/** A bar in the meta band: how much of something is done. */
+export interface ProgressSpec {
+  done: number;
+  total: number;
+  /** What the bar counts, in words ("5 of 8 closed"): the bar's native title, and its
+   *  accessible name after the item's title. Left out, a checklist's words. */
+  label?: string;
+  /** `release`: progress toward a release, drawn in the trophy roles' track and fill, and
+   *  counted in words beside it ("5 of 8"). Left out, a checklist's: brand, and success once
+   *  every item is done, counted "5/8". */
+  tone?: "release";
+}
+
 /** A `compact` item: the title line and the meta band. It has no description:
  *  a panel whose items have one is a `full` panel. */
 export interface CompactItemData {
@@ -274,8 +292,8 @@ export interface CompactItemData {
   /** The meta band: the kind badge, a hash, a file name. */
   meta?: MetaItem[];
   thumb?: ThumbSpec;
-  /** Checklist progress, drawn as a bar in the meta band. */
-  progress?: { done: number; total: number };
+  /** Progress, drawn as a bar and `done/total` in the meta band; nothing when `total` is 0. */
+  progress?: ProgressSpec;
   /** Exactly one exposed action. */
   primary: PrimaryAction;
   /** Every other action. */
@@ -424,15 +442,26 @@ function Bands({ data, description }: { data: CompactItemData; description?: str
           <span
             className={styles.progress}
             data-row-progress
-            title={`${progress.done} of ${progress.total} checklist items completed`}
+            title={
+              progress.label ?? `${progress.done} of ${progress.total} checklist items completed`
+            }
           >
             <ProgressBar
-              className={styles.progressBar}
+              className={mergeClasses(
+                styles.progressBar,
+                progress.tone === "release" && styles.releaseTrack,
+              )}
+              bar={progress.tone === "release" ? { className: styles.releaseFill } : undefined}
               value={progress.done / progress.total}
               thickness="large"
               color={progress.done === progress.total ? "success" : "brand"}
+              aria-label={progress.label ? `${title}: ${progress.label}` : undefined}
             />
-            <Caption1>{`${progress.done}/${progress.total}`}</Caption1>
+            <Caption1>
+              {progress.tone === "release"
+                ? `${progress.done} of ${progress.total}`
+                : `${progress.done}/${progress.total}`}
+            </Caption1>
           </span>
         ) : null}
         {meta?.map((m, i) =>

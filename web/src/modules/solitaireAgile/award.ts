@@ -1,6 +1,6 @@
 import type { Milestone } from "../ado/api.ado";
-import { milestoneStage } from "../ado/milestones";
-import type { MilestoneStage } from "../ado/milestones";
+import { dayWords, milestoneStage } from "../ado/milestones";
+import type { MilestoneBadgeStage } from "../ado/milestones";
 import { hasSeen, markSeen } from "./celebrate";
 
 // The award (docs/modules/solitaire-agile.md, "Milestones: the tab and the award"):
@@ -19,8 +19,9 @@ import { hasSeen, markSeen } from "./celebrate";
  *  not the PM Corner's old confetti mark: the award has never been shown. */
 export const AWARD_SEEN_KEY = "p20.solitaireAgile.milestones.awarded";
 
-/** What a row on the tab reads as: the Stats card's stage, or awarded. */
-export type AwardStage = MilestoneStage | "awarded";
+/** What a row on the tab reads as: the Stats card's stage, or awarded. The panel's
+ *  own word for it (ado/milestones.ts), which only this module ever answers. */
+export type AwardStage = MilestoneBadgeStage;
 
 /** The id a milestone is remembered by: the Space slug (never a colon in it), a
  *  colon, then the milestone's repository and number. A number is the tracker's
@@ -68,28 +69,9 @@ export function markAwarded(space: string, shown: Milestone[]): void {
   for (const m of shown) markSeen(AWARD_SEEN_KEY, awardKey(space, m));
 }
 
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
-/** A YYYY-MM-DD day as "D Month YYYY"; "" for anything that is not a day. */
-export function dayWords(day: string | undefined): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day ?? "");
-  if (!m) return "";
-  const month = MONTHS[Number(m[2]) - 1];
-  return month ? `${Number(m[3])} ${month} ${m[1]}` : "";
-}
+/** A YYYY-MM-DD day as "D Month YYYY": the milestones' one way of saying a day
+ *  (ado/milestones.ts), which the dialog says its dates in too. */
+export { dayWords };
 
 /** The dialog's heading: one title, or "A and B", or "A, B and C". */
 export function awardTitle(ms: Milestone[]): string {

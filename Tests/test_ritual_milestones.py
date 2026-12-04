@@ -1,5 +1,10 @@
 """Team Agile's GET /api/ritual/milestones -- the table, the kept read, the gate.
 
+And the ONE read (#321): GET /api/milestones (the Stats card, core) and this route
+serve the same rows from the core's one kept read, accounting.kept_milestone_rows,
+so one gh call answers both inside the TTL, and a verb through the bridge forgets it
+for both. The same table is asserted against both routes.
+
 The Releases tab's read (docs/modules/solitaire-agile.md, "Milestones: the tab
 and the award"). Its rows are the ado core's own (accounting.github_milestone_rows,
 the reader behind GET /api/milestones, whose reached rule Tests/test_milestones.py
@@ -14,6 +19,7 @@ No network: gh and the tier probe are stubbed.
 Run:  python3 -m pytest Tests/test_ritual_milestones.py
 """
 
+import asyncio
 import json
 import os
 import subprocess
@@ -110,6 +116,7 @@ class TheRoute(unittest.TestCase):
 
     def setUp(self):
         solitaire_tracker.forget()
+        accounting.forget_milestones()
         self.tmp = tempfile.TemporaryDirectory()
         base = Path(self.tmp.name)
         hub = base / "hub"
@@ -154,6 +161,8 @@ class TheRoute(unittest.TestCase):
             os.environ.pop(var, None)
         app = FastAPI()
         app.include_router(solitaire_api, prefix="/api")
+        # The core's route too: the Stats card's read, which shares the one kept read.
+        app.include_router(accounting.api, prefix="/api")
         self.client = TestClient(app)
 
     def tearDown(self):
@@ -161,6 +170,7 @@ class TheRoute(unittest.TestCase):
             p.stop()
         self.tmp.cleanup()
         solitaire_tracker.forget()
+        accounting.forget_milestones()
 
     def _get(self, path: str, tier: int = 1, gh_fails: bool = False):
         calls: list[list[str]] = []
@@ -173,6 +183,7 @@ class TheRoute(unittest.TestCase):
 
         with (
             mock.patch.object(solitaire_tracker, "_resolve_tier", return_value=(tier, True)),
+            mock.patch.object(accounting, "_resolve_tier", return_value=(tier, True)),
             mock.patch.object(accounting.subprocess, "run", side_effect=fake_run),
         ):
             res = self.client.get(path)
@@ -238,6 +249,74 @@ class TheRoute(unittest.TestCase):
         self.assertIn("nowhere", res.json()["detail"])
         self.assertEqual(calls, [])
 
+    def test_the_stats_cards_route_answers_the_same_table(self):
+        res, calls = self._get("/api/milestones")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json(), {"supported": True, "milestones": TABLE["expected"], "reason": None})
+        self.assertEqual(len(calls), 1)
+
+    def test_one_gh_call_serves_both_routes_inside_the_minute(self):
+        """The one kept read: whichever page reads first, the other is served what it read."""
+        for first, second in (
+            ("/api/ritual/milestones", "/api/milestones"),
+            ("/api/milestones", "/api/ritual/milestones?space=widgets"),
+        ):
+            with self.subTest(first=first):
+                accounting.forget_milestones()
+                one, calls_one = self._get(first)
+                two, calls_two = self._get(second)
+                self.assertEqual((len(calls_one), len(calls_two)), (1, 0))
+                self.assertEqual(one.json()["milestones"], two.json()["milestones"])
+                self.assertEqual(two.json()["milestones"], TABLE["expected"])
+
+    def test_a_refresh_on_either_route_is_seen_by_the_other(self):
+        self._get("/api/milestones")
+        _res, calls = self._get("/api/ritual/milestones?refresh=1")
+        self.assertEqual(len(calls), 1)
+        _res, calls = self._get("/api/milestones?refresh=1")
+        self.assertEqual(len(calls), 1)
+        _res, calls = self._get("/api/ritual/milestones")
+        self.assertEqual(calls, [])
+
+    def test_a_verb_through_the_bridge_forgets_the_read_for_both(self):
+        from agent.ado import bridge
+
+        async def ran(name, req=None):
+            return None
+
+        self._get("/api/milestones")
+        with mock.patch.object(bridge, "_run_command", ran):
+            asyncio.run(bridge.run_command("Route", None))
+        _res, calls = self._get("/api/ritual/milestones")
+        self.assertEqual(len(calls), 1, "a Route may have moved an issue: the next read asks again")
+        with mock.patch.object(bridge, "_run_command", ran):
+            asyncio.run(bridge.run_command("Status", None))
+        _res, calls = self._get("/api/milestones")
+        self.assertEqual(len(calls), 1)
+
+    def test_the_bridge_forgets_the_read_before_it_imports_team_agile(self):
+        """The core's forget comes first: a Team Agile that fails to import still
+        leaves the milestones read forgotten. Remove the bridge's direct call and
+        this fails, because tracker.forget() never runs."""
+        import agent.solitaire as solitaire_pkg
+        from agent.ado import bridge
+
+        async def ran(name, req=None):
+            return None
+
+        self._get("/api/milestones")
+        with (
+            mock.patch.object(bridge, "_run_command", ran),
+            mock.patch.dict(sys.modules, {"agent.solitaire.tracker": None}),
+            # Held and put back on exit; taken off inside, so the import must load it.
+            mock.patch.object(solitaire_pkg, "tracker", solitaire_tracker),
+        ):
+            delattr(solitaire_pkg, "tracker")
+            with self.assertRaises(ImportError):
+                asyncio.run(bridge.run_command("Status", None))
+        _res, calls = self._get("/api/milestones")
+        self.assertEqual(len(calls), 1, "the read was forgotten although Team Agile did not import")
+
     def test_nothing_is_written_to_the_hub(self):
         hub = Path(self.tmp.name) / "hub"
         before = sorted(p.relative_to(hub).as_posix() for p in hub.rglob("*"))
@@ -262,6 +341,16 @@ class TheRouteWithTheFlagOff(TheRoute):
     test_below_tier_1_is_a_tracker_line = None
     test_gh_not_answering_is_a_reason_and_is_not_kept = None
     test_an_unknown_space_is_404_naming_it = None
+    test_one_gh_call_serves_both_routes_inside_the_minute = None
+    test_a_refresh_on_either_route_is_seen_by_the_other = None
+    test_a_verb_through_the_bridge_forgets_the_read_for_both = None
+    test_the_bridge_forgets_the_read_before_it_imports_team_agile = None
+
+    def test_the_stats_card_is_core_and_reads_with_the_flag_off(self):
+        """Team Agile off: its route is absent, and the core's still answers the table."""
+        res, calls = self._get("/api/milestones")
+        self.assertEqual(res.json()["milestones"], TABLE["expected"])
+        self.assertEqual(len(calls), 1)
 
 
 class TheAppMountsIt(unittest.TestCase):

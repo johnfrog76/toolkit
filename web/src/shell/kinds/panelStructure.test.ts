@@ -80,7 +80,6 @@ const FRAME_NOT_YET_MOVED: Record<string, string> = {
   "modules/ado/EnvCard.tsx": "StatusPanel",
   "modules/ado/FacePicker.tsx": "ScenePanel",
   "modules/ado/IssueReportCard.tsx": "StatPanel",
-  "modules/ado/MilestonesCard.tsx": "ListPanel",
   "modules/ado/ModulesCard.tsx": "StatusPanel",
   "modules/ado/MyPRs.tsx": "ListPanel",
   "modules/ado/PRCommentsList.tsx": "ListPanel",
@@ -90,7 +89,6 @@ const FRAME_NOT_YET_MOVED: Record<string, string> = {
   "modules/lounge/GoBoard.tsx": "ScenePanel",
   "modules/lounge/TicTacToe.tsx": "ScenePanel",
   "modules/lounge/WordRing.tsx": "ScenePanel",
-  "modules/solitaireAgile/MilestonesPage.tsx": "ListPanel",
 };
 
 /** Pages that are not panels, each with its reason. They keep the frame. */
@@ -308,6 +306,7 @@ describe("the panel rules, over every source file", () => {
   it("a panel on a kind is on no to-do list", () => {
     const moved = filesWhere((f, file) => f.kinds.length > 0 && !file.startsWith(KINDS_DIR));
     expect(moved).toEqual([
+      "modules/ado/MilestonesPanel.tsx",
       "modules/ado/MyWork.tsx",
       "modules/ado/PromptStatus.tsx",
       "modules/ado/TestHealth.tsx",
@@ -625,11 +624,11 @@ describe("the panel rules, over every source file", () => {
     }
   });
 
-  it("the compact panels are My Work and GitHub Issues, and no other", () => {
+  it("the compact panels are My Work and GitHub Issues, and the GitHub milestones panel, and no other", () => {
     const compact = Array.from(facts.keys())
       .filter((file) => !file.startsWith(KINDS_DIR))
       .filter((file) => /density="compact"/.test(fs.readFileSync(path.join(SRC, file), "utf8")));
-    expect(compact).toEqual(["modules/ado/MyWork.tsx"]);
+    expect(compact).toEqual(["modules/ado/MilestonesPanel.tsx", "modules/ado/MyWork.tsx"]);
   });
 
   it("the card item and the kinds carry no tooltip", () => {

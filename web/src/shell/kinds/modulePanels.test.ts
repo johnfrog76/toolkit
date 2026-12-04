@@ -67,10 +67,8 @@ const NOT_YET_MOVED: Record<string, string> = {
   "ado/Dashboard.tsx": "Home's Build: pipeline runs, a line list",
   "ado/DeploysCard.tsx": "Home's Deploys: a line list",
   "ado/DesignSearchInside.tsx": "Home's Designs and specs: the matches inside, with the list",
-  "ado/MilestonesCard.tsx": "Home's Milestones: waits on one shape for milestones",
   "ado/MyPRs.tsx": "Home's My PRs",
   "ado/PRCommentsList.tsx": "Home's PR Comments",
-  "solitaireAgile/MilestonesPage.tsx": "Team Agile's Releases: moves with the tab's timeline, #326",
 };
 
 /** Lists of records split across files, which the main check cannot see:
@@ -106,6 +104,7 @@ describe("every module's panels and pages", () => {
     );
     const onKind = [...facts].filter(([, f]) => f.listPanel).map(([file]) => file);
     expect(onKind.sort()).toEqual([
+      "ado/MilestonesPanel.tsx",
       "ado/MyWork.tsx",
       "ado/PromptStatus.tsx",
       "ado/TestHealth.tsx",

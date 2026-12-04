@@ -64,4 +64,30 @@ describe("CardActions", () => {
     expect(item.getAttribute("title")).toBe(ROW.archive.tooltip());
     expect(ROW.open.tooltip("the note")).toBe("Open the note here, in ToolKit");
   });
+
+  it("a subject joins the accessible name after the label; the visible words stay the label", async () => {
+    const link = ROW.external.action({
+      detail: "GitHub",
+      href: "https://github.com/x/y/milestone/2",
+      subject: "M2",
+    });
+    render(
+      <CardActions
+        primaryAction={link}
+        secondaryActions={[{ ...link, subject: "M3" }]}
+        menuLabel="Actions for M2"
+      />,
+    );
+    const button = screen.getByRole("link", { name: "Open on GitHub: M2" });
+    expect(button.getAttribute("href")).toBe("https://github.com/x/y/milestone/2");
+    expect(link.label).toBe("Open on GitHub");
+    fireEvent.click(screen.getByRole("button", { name: "Actions for M2" }));
+    const item = await screen.findByRole("menuitem", { name: "Open on GitHub: M3" });
+    expect(item.textContent).toBe("Open on GitHub");
+  });
+
+  it("with no subject, the name is the label alone, as before", () => {
+    render(<CardActions primaryAction={ROW.external.action({ detail: "GitHub", href: "x" })} />);
+    expect(screen.getByRole("link", { name: "Open on GitHub" })).toBeTruthy();
+  });
 });

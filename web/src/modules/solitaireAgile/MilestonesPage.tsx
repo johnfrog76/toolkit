@@ -1,40 +1,31 @@
 import { useLayoutEffect, useMemo, useState } from "react";
-import {
-  Badge,
-  Body1,
-  Button,
-  Caption1,
-  ProgressBar,
-  Subtitle2,
-  makeStyles,
-  tokens,
-} from "@fluentui/react-components";
-import { FlagRegular, OpenRegular, TrophyRegular } from "@fluentui/react-icons";
+import { makeStyles } from "@fluentui/react-components";
 import { useGetEnvQuery } from "../../shell/api";
 import { lazyPart } from "../../shell/lazy";
-import { EmptyState } from "../../shared/EmptyState";
-import { PanelFrame } from "../../shared/PanelFrame";
 import type { Milestone } from "../ado/api.ado";
-import { milestoneProgress, milestoneStage, orderMilestones } from "../ado/milestones";
-import { useGetRitualMilestonesQuery } from "./api.solitaireAgile";
+import { MilestonesPanel } from "../ado/MilestonesPanel";
+import { MILESTONE_STAGE_WORDS, milestoneStage, orderMilestones } from "../ado/milestones";
+import {
+  useGetRitualMilestonesQuery,
+  useRefreshRitualMilestonesMutation,
+} from "./api.solitaireAgile";
 import type { AwardStage } from "./award";
-import { awardKey, awardStage, dayWords, markAwarded, pickAwards } from "./award";
+import { awardKey, awardStage, markAwarded, pickAwards } from "./award";
 
 // The Releases tab (docs/modules/solitaire-agile.md, "Milestones: the tab and the
-// award"): Team Agile's second page, after Standup and before Triage. One row per GitHub
-// milestone of the Space's tracker, each with a bar -- closed over total issues, the tracker's
-// own numbers through GET /api/ritual/milestones --, the due date where there is one,
-// and its state: open, reached, or awarded (this browser has shown its dialog).
+// award"): Team Agile's second page, after Standup and before Triage. It draws the
+// core's GitHub milestones panel (ado/MilestonesPanel.tsx) -- the one the Stats tab's
+// card draws (#321) -- over GET /api/ritual/milestones, which reads through the same
+// kept read: one row per GitHub milestone of the Space's tracker, each with a bar of
+// the tracker's own numbers, the due date where there is one, and its state: in
+// flight, reached, or awarded (this browser has shown its dialog) -- the one badge
+// only this module answers, through the panel's `stageOf`.
 //
 // When a milestone is reached and the person next opens the tab, the award dialog
 // opens for it -- once per Space and milestone per browser (award.ts) -- and is the
 // one place the module throws confetti. Several waiting are awarded one after
 // another, in the list's order. The queue is taken once, when the tab first reads
 // the list: a milestone reached while you watch is awarded on your next visit.
-//
-// The rows are the Stats card's rules (ado/milestones.ts): the same order (in
-// flight, then reached, then empty) and the same reached word, so the two
-// surfaces cannot disagree about a milestone.
 
 // The dialog and the confetti package are fetched when an award is first drawn.
 const AwardDialog = lazyPart(
@@ -43,113 +34,39 @@ const AwardDialog = lazyPart(
 );
 
 const useStyles = makeStyles({
-  row: {
-    display: "grid",
-    gridTemplateColumns: "minmax(0, 1fr) auto",
-    alignItems: "center",
-    columnGap: tokens.spacingHorizontalM,
-    paddingTop: tokens.spacingVerticalS,
-    paddingBottom: tokens.spacingVerticalS,
-    borderBottom: `1px solid ${tokens.colorNeutralStroke3}`,
+  page: { display: "flex", flexDirection: "column", minWidth: 0 },
+  // The page's own level-one heading, read by a screen reader and drawn nowhere: the
+  // strip already says Releases, and the panel's visible title is GitHub's. Its own, as
+  // Standup, Triage and Org each have theirs -- the shell's fallback would say the nav
+  // entry, "Team Agile".
+  heading: {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    margin: "-1px",
+    padding: 0,
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+    whiteSpace: "nowrap",
+    border: 0,
   },
-  body: {
-    display: "flex",
-    flexDirection: "column",
-    rowGap: tokens.spacingVerticalXXS,
-    minWidth: 0,
-  },
-  head: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: tokens.spacingHorizontalS,
-  },
-  meta: {
-    display: "flex",
-    flexWrap: "wrap",
-    columnGap: tokens.spacingHorizontalM,
-    color: tokens.colorNeutralForeground3,
-  },
-  source: { color: tokens.colorNeutralForeground3 },
-  subtitle: { color: tokens.colorNeutralForeground3, alignSelf: "center" },
 });
 
-/** What a row's state badge says. */
-export const STAGE_WORDS: Record<AwardStage, string> = {
-  "in flight": "open",
-  reached: "reached",
-  awarded: "awarded",
-  empty: "no issues yet",
-};
+/** The page's level-one heading: the tab's name. */
+export const RELEASES_HEADING = "Releases";
 
-const STAGE_COLOR: Record<AwardStage, "brand" | "success" | "informative" | "subtle"> = {
-  "in flight": "brand",
-  reached: "success",
-  awarded: "success",
-  empty: "subtle",
-};
-
-/** What the panel and each row call their source until releases are read from tags. */
-export const SOURCE_WORDS = "GitHub milestone";
-
-/** "5 of 8 closed" -- the tracker's own two numbers. */
-export const countWords = (m: Milestone): string => `${m.closed} of ${m.open + m.closed} closed`;
-
-function MilestoneRow({ m, stage }: { m: Milestone; stage: AwardStage }) {
-  const styles = useStyles();
-  const due = dayWords(m.due);
-  return (
-    <div className={styles.row} data-testid="milestone-row" data-milestone={m.title}>
-      <div className={styles.body}>
-        <div className={styles.head}>
-          <Body1>
-            <strong>{m.title}</strong>
-          </Body1>
-          <Caption1 className={styles.source} data-testid="milestone-source">
-            {SOURCE_WORDS}
-          </Caption1>
-          <Badge
-            appearance={stage === "awarded" ? "filled" : "tint"}
-            color={STAGE_COLOR[stage]}
-            icon={stage === "awarded" ? <TrophyRegular /> : undefined}
-            data-testid="milestone-state"
-          >
-            {STAGE_WORDS[stage]}
-          </Badge>
-        </div>
-        <ProgressBar
-          value={milestoneProgress(m)}
-          thickness="large"
-          color={m.reached ? "success" : "brand"}
-          aria-label={`${m.title}: ${countWords(m)}`}
-        />
-        <div className={styles.meta}>
-          <Caption1>{countWords(m)}</Caption1>
-          {due ? <Caption1>due {due}</Caption1> : null}
-          {m.state === "closed" ? <Caption1>closed on the tracker</Caption1> : null}
-        </div>
-      </div>
-      {/* The external link, last in the row, as external links are. */}
-      <Button
-        size="small"
-        appearance="subtle"
-        icon={<OpenRegular />}
-        title="Open on GitHub"
-        aria-label={`Open ${m.title} on GitHub`}
-        as="a"
-        href={m.url}
-        target="_blank"
-        rel="noopener noreferrer"
-      />
-    </div>
-  );
-}
+/** What a row's state badge says: the panel's own words (ado/milestones.ts). */
+export const STAGE_WORDS: Record<AwardStage, string> = MILESTONE_STAGE_WORDS;
 
 export function MilestonesPage() {
   const styles = useStyles();
   const { data: env, isLoading: envLoading } = useGetEnvQuery();
   const space = env?.config?.activeSpace ?? "";
-  const { data, isLoading, error } = useGetRitualMilestonesQuery(space, { skip: envLoading });
+  const { data, isLoading, isFetching, error } = useGetRitualMilestonesQuery(space, {
+    skip: envLoading,
+  });
+  const [refreshMilestones, refresh] = useRefreshRitualMilestonesMutation();
+  const refreshing = refresh.isLoading;
   const readable = !!data && !error && data.tracker.ok;
   const slug = data?.space || space;
   const list = useMemo(() => (readable ? orderMilestones(data.milestones) : []), [readable, data]);
@@ -175,50 +92,35 @@ export function MilestonesPage() {
       ? milestoneStage(m)
       : awardStage(slug, m);
 
-  const icon = <FlagRegular />;
-  const empty =
-    isLoading || envLoading ? undefined : error || !data ? (
-      <EmptyState
-        icon={icon}
-        tone="error"
-        title="Could not read the milestones"
-        detail="The agent did not answer. Nothing was read."
-      />
-    ) : !data.tracker.ok ? (
-      <EmptyState
-        icon={icon}
-        tone="error"
-        title="Could not read the milestones"
-        detail={data.tracker.reason}
-      />
-    ) : list.length === 0 ? (
-      <EmptyState
-        icon={icon}
-        title="No GitHub milestones yet"
-        detail="GitHub milestones are made on the tracker; each one shows here with its progress."
-      />
-    ) : undefined;
+  const loading = envLoading || isLoading;
+  const failure = loading
+    ? undefined
+    : error || !data
+      ? "The agent did not answer. Nothing was read."
+      : !data.tracker.ok
+        ? data.tracker.reason
+        : // The latest Refresh did not read: say so, rather than the kept rows looking
+          // refreshed (the agent keeps the older read when a refresh fails).
+          refresh.error
+          ? "The agent did not answer. Nothing was read."
+          : refresh.data && !refresh.data.tracker.ok
+            ? refresh.data.tracker.reason
+            : undefined;
 
   return (
-    <div className={styles.body}>
-      <PanelFrame
-        loading={envLoading || isLoading}
-        loadingLabel="Reading the milestones..."
-        empty={empty}
-        headerLeft={
-          <>
-            {icon}
-            <Subtitle2 as="h1">Releases</Subtitle2>
-            <Caption1 className={styles.subtitle} data-testid="releases-subtitle">
-              {SOURCE_WORDS}s, with how far along each is
-            </Caption1>
-          </>
-        }
-      >
-        {list.map((m) => (
-          <MilestoneRow key={`${m.repo}-${m.number}`} m={m} stage={stageOf(m)} />
-        ))}
-      </PanelFrame>
+    <div className={styles.page}>
+      <h1 className={styles.heading}>{RELEASES_HEADING}</h1>
+      <MilestonesPanel
+        milestones={list}
+        loading={loading}
+        failure={failure}
+        stageOf={stageOf}
+        refresh={{
+          onClick: () => void refreshMilestones(space),
+          isFetching: isFetching || refreshing,
+          disabled: loading,
+        }}
+      />
       {awarding.length > 0 && (
         <AwardDialog
           milestones={awarding}

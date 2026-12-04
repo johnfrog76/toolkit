@@ -60,6 +60,7 @@ from ..core.child import run_tree
 from ..core.config import ACTIVE_LEDGER_KEY, REPO_ROOT, TRACKER_WRITE_VERBS, load_config
 from ..core.hosts import NO_HOST_ERROR, host_argv, resolve_host
 from ..core.log_writer import write_log
+from . import accounting
 from .status import pinned_cache_clear
 
 api = APIRouter()
@@ -343,8 +344,9 @@ async def run_command(name: str, req: CommandRequest | None = None):
     is not a ``p20-upload-`` folder directly under the system temp.
 
     A verb may have written to the tracker (``Route`` moves a label), so the
-    rituals' kept tracker reads are forgotten either way: the next standup or
-    triage reads again rather than serve what the write changed. A verb that
+    rituals' kept tracker reads, and the one kept GitHub milestones read the Stats
+    card and the Releases tab share, are forgotten either way: the next read asks
+    the tracker again rather than serve what the write changed. A verb that
     writes an issue (``TRACKER_WRITE_VERBS``) also drops the active Space's
     Studio ledger entry, which the pane's ``/issue-report`` serves."""
     try:
@@ -352,6 +354,10 @@ async def run_command(name: str, req: CommandRequest | None = None):
     finally:
         for p in req.params if req else []:
             remove_upload(p)
+        # The milestones read is the core's, kept for the Stats card and the
+        # Releases tab alike: forgotten FIRST, before the module is imported, so
+        # the core's forget never depends on Team Agile importing.
+        accounting.forget_milestones()
         from ..solitaire import tracker as ritual_tracker  # here: solitaire imports ado
 
         ritual_tracker.forget()

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MilestonesCard } from "./MilestonesCard";
 import { orderMilestones, milestoneStateWords } from "./milestones";
 import type { Milestone } from "./api.ado";
@@ -39,9 +39,17 @@ const REPO: Milestone[] = [
 ];
 
 const useGetMilestonesQuery = jest.fn();
+const refreshMilestones = jest.fn();
+// What the card's latest Refresh answered: nothing yet, by default.
+let refreshState: { isLoading: boolean; data?: unknown; error?: unknown } = { isLoading: false };
 jest.mock("./api.ado", () => ({
   useGetMilestonesQuery: () => useGetMilestonesQuery(),
+  useRefreshMilestonesMutation: () => [refreshMilestones, refreshState],
 }));
+
+/** The card items' titles, in the order drawn. */
+const titles = (container: HTMLElement) =>
+  Array.from(container.querySelectorAll("[data-card-item] strong")).map((t) => t.textContent);
 
 function answer(milestones: Milestone[], extra: object = {}) {
   useGetMilestonesQuery.mockReturnValue({
@@ -88,39 +96,91 @@ describe("orderMilestones: in flight (most complete first), then reached, then e
     expect(milestoneStateWords(ms(1, "a", 7, 0))).toBe("reached, not closed");
     expect(
       milestoneStateWords(ms(1, "a", 7, 0, { state: "closed", closed_at: "2026-09-03" })),
-    ).toBe("closed 2026-09-03");
+    ).toBe("closed 3 September 2026");
     expect(milestoneStateWords(ms(1, "a", 1, 1))).toBe("");
   });
 });
 
 describe("the Milestones card", () => {
-  it("counts reached, in flight and issues left in the shared tile, then lists the rows in order", () => {
+  it("is the GitHub milestones panel: the tally in the shared tile, then the rows in order", () => {
     answer(REPO);
     const { container } = render(<MilestonesCard />);
+    expect(screen.getByText("GitHub milestones")).toBeTruthy();
     const tiles = Array.from(container.querySelectorAll("[data-stat-tile]")).map(
       (t) => t.textContent,
     );
     expect(tiles).toEqual(["2reached", "5in flight", "8issues left"]);
-    const rows = Array.from(container.querySelectorAll("[data-milestone]")).map((r) =>
-      r.getAttribute("data-milestone"),
+    // A list panel: the first page of the shared order (orderMilestones).
+    const drawn = titles(container);
+    expect(drawn.length).toBeGreaterThan(0);
+    expect(drawn).toEqual(
+      orderMilestones(REPO)
+        .slice(0, drawn.length)
+        .map((m) => m.title),
     );
-    expect(rows[0]).toBe("Next three: workflow settings");
-    expect(rows.slice(-2)).toEqual(["Next three: GitHub tracker", "Phase 8: the rename"]);
+  });
+
+  it("a reached milestone still open on GitHub says the one thing left", () => {
+    answer([ms(1, "Next three: GitHub tracker", 7, 0), ms(6, "Phase 8: the rename", 1, 0)]);
+    render(<MilestonesCard />);
     expect(screen.getAllByText("reached, not closed")).toHaveLength(2);
   });
 
-  it("links each milestone to GitHub, last in its row", () => {
+  it("links each milestone to GitHub, its one action, named for the milestone", () => {
     answer([ms(1, "Next three: GitHub tracker", 7, 0)]);
     render(<MilestonesCard />);
-    const link = screen.getByRole("link", { name: "Open Next three: GitHub tracker on GitHub" });
+    // Visible "Open on GitHub"; its name carries the milestone, so a list of them is told apart.
+    const link = screen.getByRole("link", { name: "Open on GitHub: Next three: GitHub tracker" });
+    expect(link.getAttribute("aria-label")).toBe("Open on GitHub: Next three: GitHub tracker");
     expect(link.getAttribute("href")).toBe("https://github.com/johnfrog76/toolkit/milestone/1");
+  });
+
+  it("Refresh reads past the agent's kept read", () => {
+    answer(REPO);
+    refreshMilestones.mockClear();
+    render(<MilestonesCard />);
+    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    expect(refreshMilestones).toHaveBeenCalledTimes(1);
+  });
+
+  it("a Refresh that could not read says so, rather than the kept rows looking refreshed", () => {
+    answer(REPO);
+    for (const [state, sentence] of [
+      [
+        {
+          isLoading: false,
+          data: { supported: true, milestones: [], reason: "gh: Not logged in" },
+        },
+        "gh: Not logged in",
+      ],
+      [{ isLoading: false, error: { status: 500 } }, "GitHub did not answer. Nothing was read."],
+    ] as const) {
+      refreshState = state;
+      const { container, unmount } = render(<MilestonesCard />);
+      expect(screen.getByText("Could not read the GitHub milestones")).toBeTruthy();
+      expect(screen.getByText(sentence)).toBeTruthy();
+      expect(titles(container)).toEqual([]);
+      unmount();
+    }
+    // A Refresh that read: the rows.
+    refreshState = { isLoading: false, data: { supported: true, milestones: REPO, reason: null } };
+    const { container } = render(<MilestonesCard />);
+    expect(titles(container).length).toBeGreaterThan(0);
+    refreshState = { isLoading: false };
   });
 
   it("says where milestones are made when there are none", () => {
     answer([]);
     render(<MilestonesCard />);
     expect(screen.getByText("No GitHub milestones yet")).toBeTruthy();
-    expect(screen.getByText(/Milestones are made on GitHub/)).toBeTruthy();
+    expect(screen.getByText(/GitHub milestones are made on GitHub/)).toBeTruthy();
+  });
+
+  it("a reason with no rows is the error, never an empty list", () => {
+    answer([], { data: { supported: true, milestones: [], reason: "gh: Not logged in" } });
+    render(<MilestonesCard />);
+    expect(screen.getByText("Could not read the GitHub milestones")).toBeTruthy();
+    expect(screen.getByText("gh: Not logged in")).toBeTruthy();
   });
 
   it("is absent where the route says unsupported", () => {
