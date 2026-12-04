@@ -520,6 +520,11 @@ def rituals_milestones_route() -> str:
     return consts()["rituals"]["milestonesRoute"]
 
 
+def rituals_releases_route() -> str:
+    """The Releases read, with the /api prefix: ``/api/ritual/releases``."""
+    return consts()["rituals"]["releasesRoute"]
+
+
 def rituals_org_route() -> str:
     """The org chart's route, with the /api prefix: ``/api/ritual/org``."""
     return consts()["rituals"]["orgRoute"]

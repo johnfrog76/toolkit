@@ -17,7 +17,10 @@ import { RefreshButton } from "./RefreshButton";
  * The line is compact (FilePath): a label, the address in its tooltip. It has two
  * places: its own line under the meta, or -- when the page gives `metaLead`, the
  * record's kind -- inside the meta row, after the kind and before the rest of the
- * meta. Either way it is the one FilePath, never a page's copy. Hand the whole thing
+ * meta. Either way it is the one FilePath, never a page's copy. `fileTrail` sits
+ * beside it on the same line (a card's "Shipped in"), wrapping under it when the
+ * header is narrow; it draws its own separator, so an empty trail adds nothing.
+ * Hand the whole thing
  * to PanelFrame's `headerLeft` -- it draws its own right side, so a page passes
  * no `headerRight`.
  *
@@ -125,6 +128,12 @@ export interface DetailHeaderProps {
   metaLead?: ReactNode;
   /** Anything custom under the meta line (a 1:1 session's Retro, Agenda, Prep). */
   extra?: ReactNode;
+  /**
+   * Beside the File line, on its line: what another module says about the
+   * record (Team Agile's "Shipped in"). It brings its own separator and draws
+   * nothing when it has nothing to say. Wraps to its own line when narrow.
+   */
+  fileTrail?: ReactNode;
   /** The record's absolute path on this machine, when it is a local file. */
   path?: string;
   /** Its address when it is not: a URL. Used only when there is no `path`. */
@@ -147,6 +156,7 @@ export function DetailHeader({
   meta,
   metaLead,
   extra,
+  fileTrail,
   path,
   url,
   actions,
@@ -156,7 +166,17 @@ export function DetailHeader({
   const styles = useStyles();
   const address = path || url;
   const fileInMeta = present(metaLead);
-  const fileLine = address ? <FilePath path={address} /> : null;
+  const hasTrail = present(fileTrail);
+  const fileLine = address ? (
+    hasTrail && !fileInMeta ? (
+      <div className={styles.meta} data-testid="detail-file-line">
+        <FilePath path={address} />
+        {fileTrail}
+      </div>
+    ) : (
+      <FilePath path={address} />
+    )
+  ) : null;
   const hasRight = present(actions) || refresh != null || present(external);
   return (
     <div className={styles.row} data-testid="detail-header">
@@ -194,6 +214,7 @@ export function DetailHeader({
                   <>
                     {metaLead}
                     {fileLine}
+                    {hasTrail ? fileTrail : null}
                   </>
                 ) : null}
                 {meta}

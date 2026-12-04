@@ -29,6 +29,10 @@
     package's presets, with the default models filled in, as a draft;
     -Seat staffs one seat of a saved tree; -Activate chooses the tree in use. It rides Team Agile like OrgChart, and writes only org.json.
 
+    Releases reads what shipped from git: each release tag of the Space's
+    clone on this machine with the cards it shipped, and each card's
+    shipped-in. Local tags only, never a fetch; it writes nothing.
+
     Commands is a PLAIN hashtable: Import-PowerShellDataFile, the only reader
     the loader uses, refuses a type cast such as [ordered].
 #>
@@ -42,8 +46,9 @@
         'StartWork' = 'Get-P20StartWork'
         'OrgChart' = 'Get-P20OrgChart'
         'Staff'    = 'Set-P20Staff'
+        'Releases' = 'Get-P20Releases'
     }
-    Order = @('Standup', 'Triage', 'Route', 'StartWork', 'OrgChart', 'Staff')
+    Order = @('Standup', 'Triage', 'Route', 'StartWork', 'OrgChart', 'Staff', 'Releases')
 
     Help     = @{
         'Standup' = @{
@@ -138,6 +143,22 @@
                 '{cliPrefix}OrgChart',
                 '{cliPrefix}OrgChart -AsJson',
                 '{cliPrefix}OrgChart -Tree branch'
+            )
+        }
+        'Releases' = @{
+            category    = 'rituals'
+            description = 'Which release each card shipped in, read from git'
+            notes       = @(
+                'A release is a tag named v<major>.<minor>.<patch> in the Space''s clone on this machine -- spaceCheckouts.<slug>.path, else the folder you stand in, a nav shortcut or <wsRoot>/<repo> (the one checkout resolver). A prerelease tag (v1.7.0-rc.1) is not a release. Local tags only: it never fetches, and it always says the tags may be behind the remote and when the clone last fetched (its FETCH_HEAD), or that it never has.',
+                'Which hashes stand for a card: the bullets Land writes, - <hash> #<n> squash-merged to <base> <day>, when the clone has any; otherwise its other commit bullets the clone has. A hash the clone does not have is skipped. Each is in its earliest release, by version; the card shipped in the LATEST of those, because a card ships when its last commit ships, and in none while any of them is in none. A release''s cards are the cards it shipped first. A card is its folder and its file: a fresh card in current/ beside an archived round of its name is two cards.',
+                'Prints each release newest first with its date and its cards, then the cards not in a release yet (a hash the clone has, in no release), then the cards whose commits are not in this clone (bullets, none the clone has), then the cards with no commit (no commit bullet at all) -- never dropped. -Card <id> prints that card''s line alone, for each card of that id: Shipped in v1.7.0, Not in a release yet, Commits not in this clone, or No commit.',
+                'Each missing part is a sentence and exit 0: a Space that is not on GitHub, no clone of its repository here (naming spaceCheckouts.<slug>.path), a clone with no release tags. Refused, exit 2: an undeclared -Space, a -Card that names no card of the Space''s current/ or archive/ (an id is never a partial name). -AsJson prints what the agent''s GET /api/ritual/releases serves, text included. Writes nothing.'
+            )
+            usage       = '{cliPrefix}Releases [-Space <slug>] [-Card <id>] [-AsJson] [-Help]'
+            examples    = @(
+                '{cliPrefix}Releases',
+                '{cliPrefix}Releases -Card K7M2',
+                '{cliPrefix}Releases -Space toolkit -AsJson'
             )
         }
         'Staff' = @{

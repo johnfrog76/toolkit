@@ -126,6 +126,7 @@ Props:
 | `meta`        | `ReactNode`                        | Badges and captions beside each other under the title.                                              |
 | `metaLead`    | `ReactNode`                        | The record's kind, first in the meta row. Given, the File line moves into the meta row after it.    |
 | `extra`       | `ReactNode`                        | Anything custom under the meta line.                                                                |
+| `fileTrail`   | `ReactNode`                        | Beside the File line, on its line (a card's Shipped in); its own separator; wraps when narrow.      |
 | `path`        | `string`                           | The record's absolute path on this machine, when it is a local file.                                |
 | `url`         | `string`                           | Its address when it is not; read only when there is no `path`. With neither, there is no File line. |
 | `actions`     | `ReactNode`                        | Controls before refresh.                                                                            |

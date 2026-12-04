@@ -86,6 +86,7 @@ param(
     [switch]$Triage,
     [switch]$StartWork,
     [switch]$OrgChart,
+    [switch]$Releases,
     [switch]$HubLinks,
     [switch]$SendTeams,
     [switch]$NewMeeting,

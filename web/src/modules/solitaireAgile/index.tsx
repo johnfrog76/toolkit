@@ -2,6 +2,7 @@ import { Navigate } from "react-router";
 import type { ToolkitModule } from "../../shell/registry";
 import { lazyPart } from "../../shell/lazy";
 import { ROUTES } from "./paths";
+import { CARD_LINE_SLOT } from "../../shell/slots";
 
 // The pages are chunks fetched when first drawn (shell/lazy.tsx): this file is
 // the module's DESCRIPTOR and imports no component of its own.
@@ -18,6 +19,13 @@ const RitualPage = lazyPart(
 const StandupPlay = lazyPart(
   () => import("./stage/StandupPlay"),
   (m) => m.StandupPlay,
+);
+// A card page's "Shipped in" line: its own small chunk, and no spinner while it
+// loads -- a line that has nothing to say yet says nothing.
+const ShippedInLine = lazyPart(
+  () => import("./ShippedInLine"),
+  (m) => m.ShippedInLine,
+  null,
 );
 const StandupRemindSettings = lazyPart(
   () => import("./StandupRemindSettings"),
@@ -53,6 +61,10 @@ const StandupRemindSettings = lazyPart(
  * with its plate, and a click on an office opens its prompt in the Studio's
  * reading room. A read; it writes nothing.
  *
+ * On a card's own page it adds one line, "Shipped in v1.7.0" (or "No commit"),
+ * in the page's card-line slot: the CLI's `Releases` read through
+ * GET /api/ritual/releases. Off, the slot is empty and nothing is fetched.
+ *
  * Its settings section is the reminder to attend (D-TA15): a time and
  * the days, saved as `Standup -Remind` through the bridge. The reminder is
  * Organize's, so the row needs `features.organize` and says so without it.
@@ -80,4 +92,7 @@ export const solitaireAgileModule: ToolkitModule = {
   // The anchor it marks, `standup.remind`, is where the "How do I…" entry
   // "Can it remind me to attend?" opens the drawer (Config/settings-workflows.json).
   settingsSections: () => [<StandupRemindSettings key="solitaireAgile.remind" />],
+  slotCards: {
+    [CARD_LINE_SLOT]: () => [<ShippedInLine key="solitaireAgile.shippedIn" />],
+  },
 };

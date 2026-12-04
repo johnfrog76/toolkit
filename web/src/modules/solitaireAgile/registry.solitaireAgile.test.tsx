@@ -49,6 +49,7 @@ import {
 import type { CardContext } from "../../shell/registry";
 import type { EnvStatus } from "../../shell/api";
 import { solitaireAgileModule } from "./index";
+import { CARD_LINE_SLOT } from "../../shell/slots";
 import { WORKFLOW_ENTRIES } from "../../shell/settingsWorkflows";
 
 const ctx: CardContext = {
@@ -102,7 +103,8 @@ describe("the solitaireAgile module's registry contract", () => {
     expect(moduleNav(active, ctx).map((n) => n.label)).toEqual(["Team Agile"]);
     expect(moduleCards(active, ctx, "home")).toEqual([]);
     expect(moduleCards(active, ctx, "system")).toEqual([]);
-    expect(solitaireAgileModule.slotCards).toBeUndefined();
+    // One slot, on another module's page: a card page's "Shipped in" line.
+    expect(Object.keys(solitaireAgileModule.slotCards ?? {})).toEqual([CARD_LINE_SLOT]);
     expect(solitaireAgileModule.headerItems).toBeUndefined();
   });
 

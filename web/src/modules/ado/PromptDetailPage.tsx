@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { cloneElement, useState } from "react";
+import type { ReactElement } from "react";
 import { useParams } from "react-router";
 import { Caption1, ProgressBar, Tooltip, makeStyles, tokens } from "@fluentui/react-components";
 import { DetailHeader } from "../../shared/DetailHeader";
@@ -12,6 +13,8 @@ import { CardPictures, imageLine } from "./CardCover";
 import { AttachActions, AttachZone } from "./AttachCover";
 import { STAMPS } from "../../shell/consts";
 import { DesignChip } from "./DesignBindings";
+import { useShellSlot } from "../../shell/cards";
+import { CARD_LINE_SLOT } from "../../shell/slots";
 
 const useStyles = makeStyles({
   page: {
@@ -30,6 +33,14 @@ const useStyles = makeStyles({
   },
 });
 
+/** The folder a card's file sits in -- current/ or backlog/, the two this page
+ *  reads -- from the path the agent serves; undefined from an older agent. */
+function cardFolder(path: string | undefined): string | undefined {
+  if (!path) return undefined;
+  const parts = path.split(/[\\/]/);
+  return parts.length > 1 ? parts[parts.length - 2] : undefined;
+}
+
 export function PromptDetailPage() {
   const styles = useStyles();
   const { filename } = useParams<{ filename: string }>();
@@ -41,6 +52,9 @@ export function PromptDetailPage() {
   // for it is drawn under the pictures until it is attached or cancelled (C2).
   const [asking, setAsking] = useState<"cover" | "before" | null>(null);
   const hasCover = !!data && !!imageLine(data.content, STAMPS.cover);
+  // Lines another module adds about this card (Team Agile's "Shipped in"): none
+  // where that module is off, so nothing is drawn and nothing is fetched.
+  const cardLines = useShellSlot(CARD_LINE_SLOT);
 
   return (
     <div className={styles.page}>
@@ -65,6 +79,16 @@ export function PromptDetailPage() {
           <DetailHeader
             title={data ? data.title || data.filename : undefined}
             path={data?.path}
+            fileTrail={
+              data && cardLines.length > 0
+                ? cardLines.map((line) =>
+                    cloneElement(line as ReactElement<{ filename?: string; folder?: string }>, {
+                      filename: data.filename,
+                      folder: cardFolder(data.path),
+                    }),
+                  )
+                : undefined
+            }
             actions={
               data ? (
                 <>

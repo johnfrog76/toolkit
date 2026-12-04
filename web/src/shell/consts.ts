@@ -213,6 +213,8 @@ export const RITUALS = consts.rituals as {
   triageRoute: string;
   /** The Releases tab's read: the tracker's milestones with its own counts. */
   milestonesRoute: string;
+  /** The Releases read: which release each card shipped in, from the CLI's `Releases -AsJson`. */
+  releasesRoute: string;
   /** The org chart's read: the tree in use, with each position's prompt title and reading-room ref. */
   orgRoute: string;
   /** The org presets' read: the starting orgs the toolkit ships, each with its chart. */

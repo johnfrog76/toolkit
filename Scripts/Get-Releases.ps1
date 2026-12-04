@@ -1,0 +1,219 @@
+<#
+.SYNOPSIS
+    Releases -- which release each card shipped in, and which cards each release
+    shipped, read from git (the Team Agile add-on).
+
+.DESCRIPTION
+    A release is a tag on main, and what shipped in it is derived from git each
+    time, never stored (docs/modules/solitaire-agile.md, "Releases: what shipped,
+    read from git"). This verb reads the Space's own clone on this machine
+    (Resolve-P20SpaceCheckout: spaceCheckouts.<slug>.path first) -- its LOCAL
+    tags, never a fetch -- and the Space's cards in current/ and archive/, and
+    answers both questions at once: each release tag, newest first, with the
+    cards it shipped, and each card's shipped-in. The rule is
+    Scripts/Read-Releases.ps1's.
+
+    Each missing part is a sentence and exit 0, never an error: a Space that is
+    not on GitHub, a Space with no clone here (naming spaceCheckouts.<slug>.path),
+    a clone with no release tags. A card with no commit bullet at all reads
+    "No commit" and is never dropped. The output always says the tags may be
+    behind the remote, and when the clone last fetched (its FETCH_HEAD). A card
+    whose bullets name only commits the clone does not have reads "Commits not
+    in this clone", never "No commit".
+
+    The refusals, exit 2: a -Space nobody declared, and a -Card that names no
+    card of the Space.
+
+    Writes nothing: not the hub, not the clone, not the tracker.
+
+.PARAMETER Space
+    A declared Space's slug, to read instead of the one you are in.
+.PARAMETER Card
+    One card, by its id or its file name: print only its line.
+.PARAMETER AsJson
+    Print what GET /api/ritual/releases serves -- text included -- as JSON.
+
+.EXAMPLE
+    {cliPrefix}Releases
+.EXAMPLE
+    {cliPrefix}Releases -Card K7M2
+.EXAMPLE
+    {cliPrefix}Releases -Space toolkit -AsJson
+
+.NOTES
+    PowerShell 5.1 compatible (ASCII dashes only).
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $false)]
+    [string]$Space,
+    [Parameter(Mandatory = $false)]
+    [string]$Card,
+    [Parameter(Mandatory = $false)]
+    [switch]$AsJson,
+    [Parameter(Mandatory = $false)]
+    [switch]$Help
+)
+
+. (Join-Path $PSScriptRoot 'Initialize-CliFallbacks.ps1')
+
+if ($Help) {
+    $p = Get-CliPrefix
+    Write-Host ""
+    Write-Host "  ${p}Releases -- which release each card shipped in, read from git" -ForegroundColor Cyan
+    Write-Host ""
+    Write-Host "  Usage:" -ForegroundColor Yellow
+    Write-Host "    ${p}Releases [-Space <slug>] [-Card <id>] [-AsJson]"
+    Write-Host ""
+    Write-Host "  Each release tag (v<major>.<minor>.<patch>) with the cards it shipped, from the Space's clone on this machine. Never fetches; writes nothing."
+    Write-Host ""
+    return
+}
+
+. (Join-Path $PSScriptRoot 'Get-Consts.ps1')
+. (Join-Path $PSScriptRoot 'Resolve-Tracker.ps1')
+. (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
+. (Join-Path $PSScriptRoot 'Resolve-SpaceCheckout.ps1')
+. (Join-Path $PSScriptRoot 'Ritual-Common.ps1')
+. (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1')
+. (Join-Path $PSScriptRoot 'Resolve-CardName.ps1')
+. (Join-Path $PSScriptRoot 'Write-CardText.ps1')
+. (Join-Path $PSScriptRoot 'Read-Backlog.ps1')
+. (Join-Path $PSScriptRoot 'Read-Releases.ps1')
+
+$p = Get-CliPrefix
+$cfg = $global:P20Config
+# Not $space: PowerShell variables are case-insensitive, and $space is the
+# -Space parameter (the $help/[switch]$Help trap in AGENTS.md).
+$resolvedSpace = Resolve-P20RitualSpace -Space $Space -Config $cfg
+$slug = [string]$resolvedSpace.slug
+$spaceLabel = [string]$resolvedSpace.spaceName
+if (-not $spaceLabel) { $spaceLabel = $slug }
+
+$read = [ordered]@{
+    space          = $slug
+    repo           = ''
+    ok             = $false
+    reason         = ''
+    hint           = ''
+    checkout       = ''
+    checkoutSource = ''
+    fetchedAt      = $null
+    stale          = ''
+    tags           = @()
+    cards          = @()
+    text           = ''
+}
+
+$emit = {
+    $read.text = Format-P20ReleasesText -Read $read -Card $Card
+    if ($AsJson) { Write-Output ($read | ConvertTo-Json -Depth 8) }
+    else { Write-Output $read.text }
+    exit 0
+}
+
+# -- Which repository, and its clone here -----------------------------------------
+$kind = Resolve-P20Tracker -OrgUrl ([string]$resolvedSpace.org)
+if ($kind -ne 'github') {
+    if ($kind -eq 'ado') { $read.reason = Format-P20ReleasesWord 'notGitHub' @{ space = $spaceLabel; kind = 'Azure DevOps' } }
+    else { $read.reason = Format-P20ReleasesWord 'noTracker' @{ space = $spaceLabel } }
+    & $emit
+}
+$target = Resolve-P20TrackerRepo -OrgUrl ([string]$resolvedSpace.org) -Projects $resolvedSpace.projects -CliPrefix $p
+if (-not $target.Repo) {
+    $read.reason = Format-P20ReleasesWord 'noRepo' @{ space = $spaceLabel; why = ([string]$target.Reason).TrimEnd('.') }
+    & $emit
+}
+$read.repo = [string]$target.Repo
+$checkoutKey = Get-P20SpaceCheckoutKey -Slug $slug
+$checkout = Resolve-P20SpaceCheckout -OrgUrl ([string]$resolvedSpace.org) -Projects $resolvedSpace.projects `
+    -Configured (Get-P20ConfiguredCheckout -Slug $slug) -ConfiguredKey $checkoutKey `
+    -Candidates (Get-P20SpaceCheckoutCandidates)
+if (-not $checkout.Root) {
+    $read.reason = Format-P20ReleasesWord 'noCheckout' @{ reason = [string]$checkout.Reason }
+    $read.hint = Format-P20ReleasesWord 'noCheckoutHint' @{ prefix = $p; key = $checkoutKey }
+    & $emit
+}
+$root = [string]$checkout.Root
+$read.checkout = $root
+$read.checkoutSource = [string]$checkout.Source
+
+# -- When the clone last fetched: its FETCH_HEAD, read and never refreshed ----------
+$fetched = Get-P20ReleasesFetchedAt -Root $root
+if ($null -ne $fetched) {
+    $read.fetchedAt = $fetched.ToString('yyyy-MM-ddTHH:mm:sszzz', [System.Globalization.CultureInfo]::InvariantCulture)
+    $read.stale = Format-P20ReleasesWord 'fetched' @{ when = $fetched.ToString('yyyy-MM-dd HH:mm', [System.Globalization.CultureInfo]::InvariantCulture) }
+}
+else { $read.stale = Format-P20ReleasesWord 'neverFetched' }
+
+# -- The Space's cards: current/ and archive/, by the hub's rules ------------------
+$hubRoot = ''
+if ($cfg) { $hubRoot = [string]$cfg.PromptsRoot }
+$folderName = [string]$resolvedSpace.promptsFolder
+if (-not $folderName) { $folderName = $slug }
+$folders = (Get-P20Consts).folders
+$currentDir = ''
+$archiveDir = ''
+if ($hubRoot) {
+    $currentDir = Join-Path (Join-Path $hubRoot $folderName) ([string]$folders.current)
+    $archiveDir = Join-Path (Join-Path $hubRoot $folderName) ([string]$folders.archive)
+}
+$linkRoot = Get-P20HubLinkRoot
+$types = Get-P20WorkItemTypes -Config $cfg
+$pattern = Get-P20CardIdPattern -WorkItemTypes $types
+
+$only = $null
+if ($Card) {
+    # An id, or a file's exact name; never a partial name. An id may match more
+    # than one file -- an archived card keeps every round (-r1, -r2), and a
+    # fresh card in current/ may share an archived one's name -- and each is
+    # said. A card is its folder and its file, so each folder is asked alone.
+    $only = @()
+    $fuzzy = $false
+    foreach ($pair in @(@([string]$folders.current, $currentDir), @([string]$folders.archive, $archiveDir))) {
+        if (-not $pair[1]) { continue }
+        $found = Resolve-P20CardArgument -Argument $Card -Folder @($pair[1]) -WorkItemTypes $types -PromptsRoot $linkRoot
+        if ($found.Fuzzy) { $fuzzy = $true }
+        foreach ($m in @($found.Match)) { if ($m) { $only += ($pair[0] + '/' + [string]$m.Name) } }
+    }
+    if ($only.Count -eq 0 -or $fuzzy) {
+        Write-CliError -Message (Format-P20ReleasesWord 'unknownCard' @{ card = $Card; space = $spaceLabel }) -Hint (Format-P20ReleasesWord 'unknownHint')
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
+}
+
+$typeNames = @($types.Keys | ForEach-Object { [string]$_ })
+$cards = @()
+foreach ($pair in @(@([string]$folders.current, $currentDir), @([string]$folders.archive, $archiveDir))) {
+    if (-not $pair[1]) { continue }
+    foreach ($f in @((Get-P20HubFiles -Folder $pair[1] -Root $linkRoot).Files | Where-Object { $_.Name -notlike '.*' })) {
+        $id = Get-P20CardId -Name $f.Name -Pattern $pattern
+        if (-not $id) { continue }
+        $content = Read-CardText -Path $f.FullName
+        $heading = Get-P20CardHeading $content
+        $title = [string](Split-P20CardHeading -Heading $heading -TypeNames $typeNames).Name
+        if (-not $title) { $title = $f.Name }
+        $cards += , @{
+            id      = $id
+            file    = $f.Name
+            title   = $title
+            folder  = $pair[0]
+            squash  = @(Get-P20CardSquashHashes -Content $content)
+            bullets = @(Get-P20CardBulletHashes -Content $content)
+        }
+    }
+}
+
+# -- Git: the release tags, each one's commits, and which card hashes are here --------
+$tags = @(Read-P20ReleaseTags -Root $root)
+$firstIn = Read-P20ReleaseFirstIn -Root $root -Tags $tags
+$asked = @()
+foreach ($c in $cards) { $asked += @($c.squash) + @($c.bullets) }
+$known = Find-P20RepoHashes -Root $root -Hashes $asked
+
+$fill = Invoke-P20ReleasesFill -Cards $cards -Tags $tags -FirstIn $firstIn -Known $known
+$read.ok = $true
+$read.tags = [object[]]@($fill.tags)
+$read.cards = [object[]]@($fill.cards)
+if ($only) { $read.cards = [object[]]@($fill.cards | Where-Object { $only -contains ($_.folder + '/' + $_.file) }) }
+& $emit

@@ -55,7 +55,7 @@ import { countInPlay, inPlayLine } from "../modules/ado/inPlay";
 import { ARCHIVED_FILTER, deckListView } from "../modules/deck/deckList";
 import { DeckState } from "../modules/deck/decks/types";
 import { AZURE_DEMO_SPACE } from "./consts";
-import { HOME_BANNER_SLOT } from "./slots";
+import { CARD_LINE_SLOT, HOME_BANNER_SLOT } from "./slots";
 import type { StatusResponse } from "../modules/ado/api.ado";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { AvatarMenu } from "./AvatarMenu";
@@ -885,6 +885,18 @@ describe("the scenario grid: what each configuration shows", () => {
       nav: ["Team Agile"],
     });
     expect(at({ solitaireAgile: false })).toEqual({ route: false, chromeless: false, nav: [] });
+  });
+
+  it("a card's page: Team Agile's Shipped in line in its card-line slot, there only with the flag", () => {
+    const at = (features: Record<string, boolean>) => {
+      const e = env({ status: "active", tier: 1, tracker: "github", features });
+      const active = activeModules(modules, e);
+      return moduleSlot(active, { env: e } as CardContext, CARD_LINE_SLOT).map((el) =>
+        String(el.key),
+      );
+    };
+    expect(at({ solitaireAgile: true })).toEqual(["solitaireAgile.shippedIn"]);
+    expect(at({ solitaireAgile: false })).toEqual([]);
   });
 
   // "How do you want to work in <Space>?" (docs/SCENARIOS.md, the "How do

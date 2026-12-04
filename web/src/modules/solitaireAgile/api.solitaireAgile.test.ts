@@ -3,6 +3,7 @@ import { RITUALS } from "../../shell/consts";
 import {
   ATTEND_QUERY,
   MILESTONES_QUERY,
+  RELEASES_QUERY,
   REMIND_QUERY,
   STANDUP_QUERY,
   TRIAGE_QUERY,
@@ -57,5 +58,11 @@ describe("the milestones query", () => {
     // The panel's Refresh: past the agent's kept read, which the Stats card shares.
     expect(milestonesQuery("toolkit", true)).toBe(`${MILESTONES_QUERY}?space=toolkit&refresh=1`);
     expect(milestonesQuery("", true)).toBe(`${MILESTONES_QUERY}?refresh=1`);
+  });
+});
+
+describe("the releases query", () => {
+  it("is the contract's releasesRoute under the slice's base", () => {
+    expect(`${API_BASE}/${RELEASES_QUERY}`).toBe(RITUALS.releasesRoute);
   });
 });
