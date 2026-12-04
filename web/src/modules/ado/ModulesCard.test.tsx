@@ -7,18 +7,37 @@ jest.mock("../../shell/registry", () => ({
   modules: [
     { id: "ado", routes: [], nav: [{ label: "Home" }] },
     { id: "growth", feature: "growth", routes: [], nav: [{ label: "Growth" }] },
-    { id: "communication", feature: "communication", routes: [], nav: [{ label: "Meetings" }] },
+    {
+      id: "communication",
+      feature: "communication",
+      routes: [],
+      nav: [
+        {
+          label: "Meetings",
+          hidden: (ctx: { env?: { features?: Record<string, boolean> } }) =>
+            ctx.env?.features?.organize === true,
+        },
+      ],
+    },
     { id: "lounge", feature: "lounge", routes: [], nav: [{ label: "Lounge" }] },
-    { id: "deck", feature: "deck", routes: [], nav: [{ label: "Decks" }] },
+    {
+      id: "deck",
+      feature: "deck",
+      routes: [],
+      nav: [
+        {
+          label: "Decks",
+          hidden: (ctx: { env?: { features?: Record<string, boolean> } }) =>
+            ctx.env?.features?.growth === true,
+        },
+      ],
+    },
     { id: "solitaireAgile", feature: "solitaireAgile", routes: [], nav: [{ label: "Team Agile" }] },
   ],
 }));
 const openSettings = jest.fn();
 jest.mock("../../shell/cards", () => ({ useOpenSettings: () => openSettings }));
-let envState: { data?: unknown; isLoading: boolean } = {
-  data: { features: { growth: true, communication: true, lounge: false, solitaireAgile: false } },
-  isLoading: false,
-};
+let envState: { data?: unknown; isLoading: boolean } = { isLoading: false };
 jest.mock("../../shell/api", () => ({ useGetEnvQuery: () => envState }));
 const unwrap = jest.fn();
 const writeConfig = jest.fn(() => ({ unwrap }));
@@ -60,7 +79,7 @@ describe("the Modules panel", () => {
     render(<ModulesCard />);
     expect(tile("growth").textContent).toContain("Growth tab");
     expect(tile("deck").textContent).toContain("Not configured · off until set");
-    expect(tile("lounge").textContent).toContain("No tab, no verbs");
+    expect(tile("solitaireAgile").textContent).toContain("No tab, no verbs");
     expect(tile("growth").dataset.state).toBe("on");
     expect(tile("lounge").dataset.state).toBe("off");
     expect(tile("deck").dataset.state).toBe("not configured");
@@ -91,17 +110,32 @@ describe("the Modules panel", () => {
     expect(tile("growth").querySelector("button input")).toBeNull();
   });
 
-  it("the switch writes features.<id> through the config writer, dimmed and disabled while it saves", async () => {
-    let finish!: (v: unknown) => void;
-    unwrap.mockReturnValue(new Promise((r) => (finish = r)));
-    render(<ModulesCard />);
+  it("the switch writes features.<id>, disabled while it saves and held until /env shows it", async () => {
+    unwrap.mockResolvedValue({ result: { status: "success" } });
+    const view = render(<ModulesCard />);
     const sw = screen.getByRole("switch", { name: "Lounge" }) as HTMLInputElement;
     fireEvent.click(sw);
     expect(writeConfig).toHaveBeenCalledWith({ set: { "features.lounge": true }, unset: [] });
     expect(sw.checked).toBe(true);
     expect(sw.disabled).toBe(true);
-    await act(async () => finish({ result: { status: "success" } }));
+    // The write answered, /env is still the old one: the switch stays put, disabled.
+    await act(async () => undefined);
+    expect(sw.checked).toBe(true);
+    expect(sw.disabled).toBe(true);
+    // Every other switch is disabled while a write is running or held.
+    expect((screen.getByRole("switch", { name: "Growth" }) as HTMLInputElement).disabled).toBe(
+      true,
+    );
+    // /env catches up: enabled at the new value.
+    envState = {
+      data: {
+        features: { growth: true, communication: true, lounge: true, solitaireAgile: false },
+      },
+      isLoading: false,
+    };
+    view.rerender(<ModulesCard />);
     await waitFor(() => expect(sw.disabled).toBe(false));
+    expect(sw.checked).toBe(true);
   });
 
   it("a refusal puts the switch back and its sentence is the subtitle until the next change", async () => {
@@ -112,9 +146,63 @@ describe("the Modules panel", () => {
     await waitFor(() => expect(tile("lounge").textContent).toContain("Refused: not that."));
     expect(sw.checked).toBe(false);
     expect(sw.disabled).toBe(false);
-    unwrap.mockResolvedValueOnce({ result: { status: "success" } });
+    unwrap.mockReturnValueOnce(new Promise(() => undefined));
     fireEvent.click(sw);
     await waitFor(() => expect(tile("lounge").textContent).not.toContain("Refused"));
+  });
+
+  it("Team Agile's switch reads the flag as set, and says so when the Space's answer holds it off", () => {
+    envState = {
+      data: {
+        features: { growth: true, solitaireAgile: false },
+        howIWork: {
+          answer: "alone",
+          source: "default",
+          tracker: "github",
+          locked: false,
+          switch: true,
+        },
+      },
+      isLoading: false,
+    };
+    unwrap.mockReturnValue(new Promise(() => undefined));
+    render(<ModulesCard />);
+    const sw = screen.getByRole("switch", { name: "Team Agile" }) as HTMLInputElement;
+    expect(sw.checked).toBe(true);
+    expect(tile("solitaireAgile").textContent).toContain(
+      "On · waits on how you work in this Space",
+    );
+    expect(screen.getByLabelText("1 of 5 modules on")).toBeTruthy();
+    fireEvent.click(sw);
+    expect(writeConfig).toHaveBeenCalledWith({
+      set: { "features.solitaireAgile": false },
+      unset: [],
+    });
+  });
+
+  it("the subtitle follows the nav's own hidden rule, and Decks and Lounge have no verbs to name", () => {
+    envState = {
+      data: {
+        features: { growth: true, communication: true, organize: true, deck: true, lounge: false },
+      },
+      isLoading: false,
+    };
+    render(<ModulesCard />);
+    expect(tile("deck").textContent).toContain("Decks, under Growth");
+    expect(tile("communication").textContent).toContain("Meetings, under Organize");
+    expect(tile("lounge").textContent).toContain("No tab");
+    expect(tile("lounge").textContent).not.toContain("no verbs");
+  });
+
+  it("the body button and the switch are both described by the subtitle, which is polite live", () => {
+    render(<ModulesCard />);
+    const sub = tile("growth").querySelector("[aria-live='polite']") as HTMLElement;
+    expect(sub.id).toBeTruthy();
+    const button = screen.getByRole("button", { name: "Open Growth settings" });
+    expect(button.getAttribute("aria-describedby")).toBe(sub.id);
+    expect(screen.getByRole("switch", { name: "Growth" }).getAttribute("aria-describedby")).toBe(
+      sub.id,
+    );
   });
 
   it("the switch off writes false", () => {

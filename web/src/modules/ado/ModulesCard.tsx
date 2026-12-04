@@ -49,7 +49,7 @@ import { useGetEnvQuery } from "../../shell/api";
 import type { EnvStatus } from "../../shell/api";
 import { useOpenSettings } from "../../shell/cards";
 import { modules } from "../../shell/registry";
-import type { ToolkitModule } from "../../shell/registry";
+import type { CardContext, ToolkitModule } from "../../shell/registry";
 import { useWriteConfigMutation } from "./api.ado";
 
 export function surfaceState(env: EnvStatus | undefined, feature: string): string {
@@ -73,9 +73,33 @@ function tileName(m: ToolkitModule): string {
   return m.nav?.[0]?.label ?? `${m.id.charAt(0).toUpperCase()}${m.id.slice(1)}`;
 }
 
-/** Where the add-on shows up when it is on. The deck has no tab of its own under Growth. */
-function onLine(m: ToolkitModule, name: string): string {
-  return m.id === "deck" ? `${name}, under Growth` : `${name} tab`;
+/** The tab a module's nav entry sits under when its own `hidden` rule says it has no tab. */
+const LIVES_UNDER: Partial<Record<ToolkitModule["id"], string>> = {
+  deck: "Growth",
+  communication: "Organize",
+};
+
+/** Modules that contribute no verbs: their off line says only that there is no tab. */
+const NO_VERBS = new Set<ToolkitModule["id"]>(["deck", "lounge"]);
+
+/** Where the add-on shows up when it is on, from the nav's own `hidden` rule: no second copy of it. */
+function onLine(m: ToolkitModule, name: string, env: EnvStatus | undefined): string {
+  const entry = m.nav?.[0];
+  const under = entry?.hidden?.({ env } as CardContext)
+    ? (LIVES_UNDER[m.id] ?? "another tab")
+    : null;
+  return under ? `${name}, under ${under}` : `${name} tab`;
+}
+
+/** The width the switch's box takes. The title's reserve is this same number, so a title never runs under it. */
+const SWITCH_BOX_PX = 64;
+
+/** What a switch is waiting on: the position it was sent to, once the write has answered. */
+interface Inflight {
+  id: string;
+  value: boolean;
+  /** false while the write runs; true once it succeeded and /env has not yet shown it. */
+  saved: boolean;
 }
 
 const useStyles = makeStyles({
@@ -115,7 +139,7 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusLarge,
     fontFamily: "inherit",
     padding: tokens.spacingVerticalM,
-    paddingRight: tokens.spacingHorizontalXXXL,
+    paddingRight: `${SWITCH_BOX_PX}px`,
     borderTopStyle: "none",
     borderRightStyle: "none",
     borderBottomStyle: "none",
@@ -185,7 +209,7 @@ const useStyles = makeStyles({
     position: "absolute",
     top: 0,
     right: 0,
-    width: "44px",
+    width: `${SWITCH_BOX_PX}px`,
     height: "44px",
     display: "flex",
     alignItems: "center",
@@ -193,50 +217,57 @@ const useStyles = makeStyles({
   },
 });
 
-function ModuleTile({ m, env }: { m: ToolkitModule; env: EnvStatus | undefined }) {
+/**
+ * The flag as the person set it. /env's `features.solitaireAgile` is the RESOLVED answer,
+ * false unless the Space's how-I-work answer is `agents`, so its switch reads
+ * `howIWork.switch` -- the same source the Settings drawer reads.
+ */
+function switchValue(m: ToolkitModule, env: EnvStatus | undefined): boolean {
+  if (m.id === "solitaireAgile" && env?.howIWork) return env.howIWork.switch === true;
+  return surfaceState(env, m.feature as string) === "on";
+}
+
+function ModuleTile({
+  m,
+  env,
+  inflight,
+  refusal,
+  onChange,
+}: {
+  m: ToolkitModule;
+  env: EnvStatus | undefined;
+  inflight: Inflight | null;
+  refusal: string | null;
+  onChange: (m: ToolkitModule, next: boolean) => void;
+}) {
   const styles = useStyles();
   const openSettings = useOpenSettings();
-  const [writeConfig] = useWriteConfigMutation();
-  // The position the write is taking the switch to, while it runs; and the
-  // sentence of a refusal, until the next change.
-  const [pending, setPending] = useState<boolean | null>(null);
-  const [refusal, setRefusal] = useState<string | null>(null);
   const feature = m.feature as string;
   const name = tileName(m);
   const state = surfaceState(env, feature);
   const on = state === "on";
-
-  async function change(next: boolean) {
-    setRefusal(null);
-    setPending(next);
-    try {
-      const reply = await writeConfig({
-        set: { [`features.${feature}`]: next },
-        unset: [],
-      }).unwrap();
-      if (reply.result.status !== "success") {
-        setRefusal(reply.result.error || reply.result.output || "Config -Set refused.");
-      }
-    } catch {
-      setRefusal("The agent did not answer -- nothing was set.");
-    } finally {
-      setPending(null);
-    }
-  }
+  const set = switchValue(m, env);
+  const mine = inflight?.id === m.id ? inflight : null;
+  const subId = `module-tile-sub-${m.id}`;
 
   const subtitle =
     refusal ??
     (on
-      ? onLine(m, name)
-      : state === "off"
-        ? "No tab, no verbs"
-        : "Not configured · off until set");
+      ? onLine(m, name, env)
+      : set
+        ? "On · waits on how you work in this Space"
+        : state === "off"
+          ? NO_VERBS.has(m.id)
+            ? "No tab"
+            : "No tab, no verbs"
+          : "Not configured · off until set");
   return (
     <div className={styles.tile} data-module-tile={m.id} data-state={state}>
       <button
         type="button"
         className={styles.open}
         aria-label={`Open ${name} settings`}
+        aria-describedby={subId}
         onClick={() => openSettings(`features.${feature}`)}
       >
         <span className={styles.titleRow}>
@@ -249,7 +280,7 @@ function ModuleTile({ m, env }: { m: ToolkitModule; env: EnvStatus | undefined }
           <span className={styles.title}>{name}</span>
         </span>
         <span className={styles.subLine}>
-          <Caption1 className={styles.sub} title={subtitle}>
+          <Caption1 id={subId} className={styles.sub} title={subtitle} aria-live="polite">
             {subtitle}
           </Caption1>
           <ChevronRightRegular className={styles.chevron} data-tile-chevron aria-hidden />
@@ -258,9 +289,10 @@ function ModuleTile({ m, env }: { m: ToolkitModule; env: EnvStatus | undefined }
       <span className={styles.switchBox}>
         <Switch
           aria-label={name}
-          checked={pending ?? on}
-          disabled={pending !== null}
-          onChange={(_e, d) => void change(d.checked)}
+          aria-describedby={subId}
+          checked={mine ? mine.value : set}
+          disabled={inflight !== null}
+          onChange={(_e, d) => onChange(m, d.checked)}
         />
       </span>
     </div>
@@ -270,7 +302,40 @@ function ModuleTile({ m, env }: { m: ToolkitModule; env: EnvStatus | undefined }
 export function ModulesCard({ className }: { className?: string }) {
   const styles = useStyles();
   const { data: env, isLoading } = useGetEnvQuery();
+  const [writeConfig] = useWriteConfigMutation();
+  // One write at a time: two `Config -Set` runs would race on one file. The
+  // refusal is the one tile's, until the next change.
+  const [inflight, setInflight] = useState<Inflight | null>(null);
+  const [refused, setRefused] = useState<{ id: string; text: string } | null>(null);
   const opt = modules.filter((m) => m.feature);
+
+  // A saved write holds the switch at its new position until /env says so too
+  // (the refetch is slow); then it lets go. Adjusted in render, not in an effect.
+  const held = inflight?.saved ? opt.find((m) => m.id === inflight.id) : undefined;
+  if (inflight?.saved && (!held || switchValue(held, env) === inflight.value)) setInflight(null);
+
+  async function change(m: ToolkitModule, next: boolean) {
+    setRefused(null);
+    setInflight({ id: m.id, value: next, saved: false });
+    try {
+      const reply = await writeConfig({
+        set: { [`features.${m.feature}`]: next },
+        unset: [],
+      }).unwrap();
+      if (reply.result.status === "success") {
+        setInflight({ id: m.id, value: next, saved: true });
+        return;
+      }
+      setRefused({
+        id: m.id,
+        text: reply.result.error || reply.result.output || "Config -Set refused.",
+      });
+    } catch {
+      setRefused({ id: m.id, text: "The agent did not answer -- nothing was set." });
+    }
+    setInflight(null);
+  }
+
   const onCount = opt.filter((m) => surfaceState(env, m.feature as string) === "on").length;
   return (
     <PanelFrame
@@ -296,7 +361,14 @@ export function ModulesCard({ className }: { className?: string }) {
       body={
         <div className={styles.grid}>
           {opt.map((m) => (
-            <ModuleTile key={m.id} m={m} env={env} />
+            <ModuleTile
+              key={m.id}
+              m={m}
+              env={env}
+              inflight={inflight}
+              refusal={refused?.id === m.id ? refused.text : null}
+              onChange={(mod, next) => void change(mod, next)}
+            />
           ))}
         </div>
       }
