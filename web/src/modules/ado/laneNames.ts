@@ -34,6 +34,14 @@ export function laneLabel(names: Record<string, string> | undefined, status: str
   return names?.[status] ?? status;
 }
 
+/** A state's badge colour, the board's: In Progress and Code Review stand out, the
+ *  rest are quiet. Never the danger tone: a state is not a failure. */
+export function laneBadgeColor(status: string): "success" | "warning" | "informative" {
+  if (status === STATUS.inProgress) return "success";
+  if (status === STATUS.codeReview) return "warning";
+  return "informative";
+}
+
 /** `(status) => label` for the active org, from `/env`. */
 export function useLaneLabel(): (status: string) => string {
   const { data: env } = useGetEnvQuery();

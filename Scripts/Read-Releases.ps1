@@ -115,6 +115,9 @@ function Get-P20ReleasesWords {
         carried      = 'Carried from {tag}'
         noPlan       = 'No plan for the next release yet: {prefix}Plan <id> -Milestone v<major>.<minor>.<patch> starts one.'
         emptyPlan    = 'No card names {tag} yet.'
+        noPlanCarried = 'No plan for the next release yet. The cards below were carried from releases already tagged; {prefix}Plan <id> -Milestone v<major>.<minor>.<patch> starts a plan.'
+        emptyPlanCarried = 'No card names {tag} yet. The cards below were carried from releases already tagged.'
+        notes        = 'Release notes so far'
     }
 }
 
@@ -272,11 +275,23 @@ function Invoke-P20ReleasesFill {
     return @{ tags = [object[]]$outTags; cards = [object[]]$outCards }
 }
 
+function Get-P20CardRound {
+    # An archived card's round, from its file name's -r<n> before the extension
+    # (Task7-a-r10.prompt.md is 10); 0 for a file with none.
+    param([string]$File)
+    $m = [regex]::Match("$File", '-r(\d+)\.[^-]*$')
+    if (-not $m.Success) { return 0 }
+    $n = 0
+    if (-not [int]::TryParse($m.Groups[1].Value, [ref]$n)) { return 0 }
+    return $n
+}
+
 function Select-P20ReleaseCardOfId {
     <#
       One card for an id among -Rows that share it: a card still open (current/ or
       backlog/) before an archived one -- the work came back -- and among the same
-      kind the last file name, ordinal, so an archived card's later round wins.
+      kind the later round (-r10 after -r9, by number), then the later file name,
+      ordinal.
     #>
     param($Rows = @(), [string]$Archive = 'archive')
     $best = $null
@@ -285,6 +300,9 @@ function Select-P20ReleaseCardOfId {
         $openR = ([string]$r.folder -ne $Archive)
         $openB = ([string]$best.folder -ne $Archive)
         if ($openR -ne $openB) { if ($openR) { $best = $r }; continue }
+        $roundR = Get-P20CardRound ([string]$r.file)
+        $roundB = Get-P20CardRound ([string]$best.file)
+        if ($roundR -ne $roundB) { if ($roundR -gt $roundB) { $best = $r }; continue }
         if ([string]::CompareOrdinal([string]$r.file, [string]$best.file) -gt 0) { $best = $r }
     }
     return $best
@@ -298,28 +316,31 @@ function Invoke-P20ReleasePlan {
       one rule finds for it (Select-P20ReleaseOrderFile, Get-P20MilestoneOrder). Any
       other release reads as it always has, and is no plan.
 
+        - A PLAN'S TITLE comes from an order file whose heading names it and which
+          the one rule resolves that title to (a file at another slug does not
+          count), or from the release line of a card that has not shipped. A card
+          that shipped in an earlier tag does not, alone, make its plan.
         - THE NEXT RELEASE is the plan with the lowest version above the newest
-          release tag (with no tag, the lowest plan) -- a title named by a card's
-          line or by an order file's heading. A plan at or below the newest tag
-          is not next: its tag was cut, or a later one was.
+          release tag (with no tag, the lowest plan). A plan at or below the
+          newest tag is not next: its tag was cut, or a later one was.
         - CARRIED is derived, never written: a card whose line names a plan at or
-          below the newest tag, that is in no release (its state is not shipped),
-          and whose work is still coming -- a commit no release holds yet, or a
-          card still open in current/ or backlog/. It shows first in the release in
-          progress, marked with the plan it came from; its own line is not touched.
-          An archived card with no commit here has nothing left to ship, and is
-          not carried.
+          below the newest tag, and which is still open in current/ or backlog/
+          (whatever git says it shipped in), or archived with a commit no release
+          holds yet. It shows first in the release in progress, marked with the
+          plan it came from; its own line is not touched. An archived card that
+          shipped, or with no commit here, has nothing left to ship.
         - Each card's STATUS is the one state rule's word (Get-PromptFileStatus),
-          and the progress is the Done ones of all of them.
+          the progress the Done ones of all of them, and a card that shipped
+          carries its "Shipped in <tag>" line beside its status.
 
-      -Cards are rows of @{ id; file; folder; title; release; created; status; state }
-      -- state the git read's (shipped, unreleased, notInClone, noCommit) -- from
-      current/, backlog/ and archive/; an id several files share is one card
+      -Cards are rows of @{ id; file; folder; title; release; created; status;
+      state; shippedIn } -- state and shippedIn the git read's -- from current/,
+      backlog/ and archive/; an id several files share is one card
       (Select-P20ReleaseCardOfId). -Files is Read-P20ReleaseOrderFiles's; -Tags
       ConvertFrom-P20TagRefs's, newest first.
       Returns the ordered fields the JSON's `next` carries: tag, theme, planFile,
-      planLine, cards (id, file, folder, title, status, carriedFrom, carriedLine),
-      done, total, progressLine.
+      planLine, cards (id, file, folder, title, status, shippedIn, shippedLine,
+      carriedFrom, carriedLine), done, total, progressLine.
     #>
     param($Cards = @(), [hashtable]$Files = @{}, $Tags = @(), [string]$Prefix = '')
     $c = Get-P20Consts
@@ -330,10 +351,16 @@ function Invoke-P20ReleasePlan {
 
     # -- Which plan is next --------------------------------------------------------
     $titles = New-Object System.Collections.Generic.List[string]
-    foreach ($row in @($Cards)) { if ($row -and [string]$row.release -and -not $titles.Contains([string]$row.release)) { [void]$titles.Add([string]$row.release) } }
+    foreach ($row in @($Cards)) {
+        if (-not $row -or -not [string]$row.release -or [string]$row.state -eq 'shipped') { continue }
+        if (-not $titles.Contains([string]$row.release)) { [void]$titles.Add([string]$row.release) }
+    }
     foreach ($key in @($Files.Keys)) {
         $t = Get-P20MilestoneTitle ([string]$Files[$key])
-        if ($t -and -not $titles.Contains($t)) { [void]$titles.Add($t) }
+        if (-not $t -or $titles.Contains($t)) { continue }
+        # Only the file the one rule finds for its own title is that title's.
+        if ((Select-P20ReleaseOrderFile -Files $Files -Title $t).Key -cne [string]$key) { continue }
+        [void]$titles.Add($t)
     }
     $next = ''
     $nextVersion = $null
@@ -373,9 +400,9 @@ function Invoke-P20ReleasePlan {
             if (-not $row) { continue }
             $v = Get-P20ReleaseVersion ([string]$row.release)
             if ($null -eq $v -or $v -gt $newest) { continue }
-            $state = [string]$row.state
-            if ($state -eq 'shipped') { continue }
-            if ($state -ne 'unreleased' -and [string]$row.folder -eq $archive) { continue }
+            # Open work never disappears; an archived card only while a commit of
+            # it waits for a release.
+            if ([string]$row.folder -eq $archive -and [string]$row.state -ne 'unreleased') { continue }
             $id = [string]$row.id
             if ($byId.ContainsKey($id)) { continue }
             if (-not $carriedById.ContainsKey($id)) { $carriedById[$id] = @() }
@@ -401,12 +428,17 @@ function Invoke-P20ReleasePlan {
             $from = $null
             $fromLine = ''
             if ($pair[0]) { $from = [string]$row.release; $fromLine = Format-P20ReleasesWord 'carried' @{ tag = $from } }
+            $shippedIn = $null
+            $shippedLine = ''
+            if ([string]$row.shippedIn) { $shippedIn = [string]$row.shippedIn; $shippedLine = Format-P20ReleasesWord 'shipped' @{ tag = $shippedIn } }
             $rows += , ([ordered]@{
                     id          = [string]$row.id
                     file        = [string]$row.file
                     folder      = [string]$row.folder
                     title       = [string]$row.title
                     status      = [string]$row.status
+                    shippedIn   = $shippedIn
+                    shippedLine = $shippedLine
                     carriedFrom = $from
                     carriedLine = $fromLine
                 })
@@ -417,14 +449,19 @@ function Invoke-P20ReleasePlan {
     $theme = ''
     $planFile = ''
     $planLine = ''
+    $anyCarried = ($carried.Count -gt 0)
     if ($next) {
         $found = Select-P20ReleaseOrderFile -Files $Files -Title $next
         if ($found.Exists) {
             $planFile = [string]$found.Key
             $theme = [string](Get-P20CardLineValue -Content $found.Text -Stamp (Get-P20ReleaseThemeStamp)).Value
         }
-        if ($members.Count -eq 0) { $planLine = Format-P20ReleasesWord 'emptyPlan' @{ tag = $next } }
+        if ($members.Count -eq 0) {
+            if ($anyCarried) { $planLine = Format-P20ReleasesWord 'emptyPlanCarried' @{ tag = $next } }
+            else { $planLine = Format-P20ReleasesWord 'emptyPlan' @{ tag = $next } }
+        }
     }
+    elseif ($anyCarried) { $planLine = Format-P20ReleasesWord 'noPlanCarried' @{ prefix = $Prefix } }
     else { $planLine = Format-P20ReleasesWord 'noPlan' @{ prefix = $Prefix } }
     $progressLine = ''
     if ($total -gt 0) { $progressLine = Format-P20ReleasesWord 'progress' @{ done = $done; total = $total } }
@@ -613,6 +650,112 @@ function Get-P20EntryDirCount {
     return $n
 }
 
+function Get-P20ChangelogKinds {
+    # A changelog.d/ entry's kind -> the Keep a Changelog heading the fold puts it
+    # under, in the order the fold writes them (Scripts/Fold-Changelog.ps1).
+    return [ordered]@{ added = 'Added'; changed = 'Changed'; removed = 'Removed'; fixed = 'Fixed' }
+}
+
+function ConvertTo-P20ReleaseNotes {
+    <#
+      PURE. The release in progress's notes so far, grouped as the fold will group
+      them: @{ kind; heading; entries } per kind, in the fold's order (Added,
+      Changed, Removed, Fixed), then any other heading written by hand, then the
+      entries no heading names ('other', 'Other'). Inside a kind, the entries
+      written by hand under `## [Unreleased]` in -Changelog first, then
+      changelog.d/'s -- the fold puts the folder's after the hand-written ones.
+
+      -EntryLines is `git grep -e ^ <rev> -- changelog.d/` output,
+      `<rev>:changelog.d/<file>:<line>`: a *.md file other than README.md is an
+      entry file, its kind the `<id>.<kind>.md` name's (any other name 'other').
+      An entry is a line that starts with a dash and a space -- the lines the count
+      counts -- and the indented lines under it, joined with a space; the dash is
+      not kept.
+    #>
+    param([string[]]$EntryLines = @(), [AllowEmptyString()][AllowNull()][string]$Changelog = '')
+    $kinds = Get-P20ChangelogKinds
+    $groups = [ordered]@{}
+    $headings = @{}
+    $add = {
+        param([string]$Kind, [string]$Heading, [string]$Text)
+        if (-not $groups.Contains($Kind)) { $groups[$Kind] = New-Object System.Collections.Generic.List[string]; $headings[$Kind] = $Heading }
+        [void]$groups[$Kind].Add($Text)
+    }
+    $parse = {
+        # Lines into entries: a dash starts one, an indented line continues it.
+        param([object[]]$Rows)
+        $out = @()
+        $current = $null
+        foreach ($r in $Rows) {
+            $line = [string]$r.line
+            if ($line.StartsWith('- ')) {
+                if ($null -ne $current) { $out += , $current }
+                $current = @{ kind = $r.kind; heading = $r.heading; text = $line.Substring(2).Trim() }
+            }
+            elseif ($null -ne $current -and $line -match '^[ \t]+\S') { $current.text = $current.text + ' ' + $line.Trim() }
+            else { if ($null -ne $current) { $out += , $current }; $current = $null }
+        }
+        if ($null -ne $current) { $out += , $current }
+        return $out
+    }
+
+    # -- Written by hand under ## [Unreleased], each under its ### heading ----------
+    $hand = @()
+    $inside = $false
+    $kind = 'other'
+    $heading = 'Other'
+    foreach ($line in @("$Changelog" -split "\r?\n")) {
+        if ($line -match '^##\s') {
+            if ($inside) { break }
+            if ($line -match '^##\s+\[Unreleased\]') { $inside = $true }
+            continue
+        }
+        if (-not $inside) { continue }
+        $m = [regex]::Match($line, '^###\s+(.+?)\s*$')
+        if ($m.Success) {
+            $heading = $m.Groups[1].Value
+            $kind = $heading.ToLowerInvariant()
+            if ($kinds.Contains($kind)) { $heading = [string]$kinds[$kind] }
+            $hand += , @{ line = ''; kind = $kind; heading = $heading }
+            continue
+        }
+        $hand += , @{ line = $line; kind = $kind; heading = $heading }
+    }
+
+    # -- changelog.d/, file by file ----------------------------------------------------
+    $files = [ordered]@{}
+    foreach ($raw in @($EntryLines)) {
+        $m = [regex]::Match("$raw", '^[^:]*:changelog\.d/([^/:]+):(.*)$')
+        if (-not $m.Success) { continue }
+        $name = $m.Groups[1].Value
+        if ($name -notmatch '\.md$' -or $name -eq 'README.md') { continue }
+        if (-not $files.Contains($name)) { $files[$name] = @() }
+        $files[$name] += , $m.Groups[2].Value
+    }
+    $dirRows = @()
+    foreach ($name in @($files.Keys)) {
+        $k = 'other'
+        $h = 'Other'
+        $km = [regex]::Match($name, '\.([a-z]+)\.md$')
+        if ($km.Success -and $kinds.Contains($km.Groups[1].Value)) { $k = $km.Groups[1].Value; $h = [string]$kinds[$k] }
+        foreach ($line in @($files[$name])) { $dirRows += , @{ line = [string]$line; kind = $k; heading = $h } }
+        # A file ends an entry: the next file's first line never continues it.
+        $dirRows += , @{ line = ''; kind = $k; heading = $h }
+    }
+
+    foreach ($e in @(& $parse $hand) + @(& $parse $dirRows)) { & $add $e.kind $e.heading $e.text }
+
+    # -- In the fold's order, then other headings as met, then 'other' last ----------
+    $order = @($kinds.Keys | Where-Object { $groups.Contains($_) })
+    $order += @($groups.Keys | Where-Object { -not $kinds.Contains($_) -and $_ -ne 'other' })
+    if ($groups.Contains('other')) { $order += 'other' }
+    $notes = @()
+    foreach ($k in $order) {
+        $notes += , ([ordered]@{ kind = [string]$k; heading = [string]$headings[$k]; entries = [object[]]@($groups[$k].ToArray()) })
+    }
+    return $notes
+}
+
 function Format-P20EntriesWord {
     # "3 changelog entries", "1 changelog entry", "no changelog entries".
     param([int]$N)
@@ -669,6 +812,7 @@ function Read-P20NextRelease {
         commitsLine = ''
         entries     = $null
         entriesLine = ''
+        notes       = [object[]]@()
         url         = (Get-P20NextReleaseUrl -Repo $Repo -Since $since -Branch $shown)
         closing     = (Format-P20ReleasesWord 'closingAll' @{ branch = $shown })
     }
@@ -721,16 +865,25 @@ function Read-P20NextRelease {
     # -- The entries waiting: changelog.d/'s dash lines, and [Unreleased]'s ----------
     $waiting = $null
     $failed = $false
+    $entryLines = @()
+    $logText = ''
     $dir = Invoke-P20TrackerRead 'git' @('-C', $Root, 'ls-tree', '--name-only', ($ref + ':changelog.d'))
     if ($dir.Code -eq 0) {
         # git grep exits 1 when no line matches: none waiting, not a failure.
         $grep = Invoke-P20TrackerRead 'git' @('-C', $Root, 'grep', '-c', '-e', '^- ', $ref, '--', 'changelog.d/')
-        if ($grep.Code -eq 0) { $waiting = Get-P20EntryDirCount -Lines @($grep.Out) }
+        if ($grep.Code -eq 0) {
+            $waiting = Get-P20EntryDirCount -Lines @($grep.Out)
+            # The entries themselves: every line of the folder's files at the branch,
+            # read the same way (no checkout), for the notes so far.
+            $all = Invoke-P20TrackerRead 'git' @('-C', $Root, 'grep', '-e', '^', $ref, '--', 'changelog.d/')
+            if ($all.Code -eq 0) { $entryLines = @($all.Out) }
+        }
         elseif ($grep.Code -eq 1) { $waiting = 0 }
         else { $failed = $true }
     }
     $log = Invoke-P20TrackerRead 'git' @('-C', $Root, 'show', ($ref + ':CHANGELOG.md'))
     if ($log.Code -eq 0) {
+        $logText = (@($log.Out) -join "`n")
         $byHand = Get-P20ChangelogEntryCount -Text (@($log.Out) -join "`n") -Version 'Unreleased'
         if ($null -ne $byHand -and $byHand -gt 0) {
             if ($null -eq $waiting) { $waiting = 0 }
@@ -748,6 +901,7 @@ function Read-P20NextRelease {
     }
     $row.entries = [int]$waiting
     $row.entriesLine = Format-P20EntriesWord $waiting
+    $row.notes = [object[]]@(ConvertTo-P20ReleaseNotes -EntryLines $entryLines -Changelog $logText)
     return $row
 }
 
@@ -783,8 +937,16 @@ function Format-P20ReleasesText {
         foreach ($pc in @($Read.next.cards)) {
             if (-not $pc) { continue }
             $row = '    {0}  {1}  {2}' -f $pc.id, $pc.status, $pc.title
-            if ($pc.carriedLine) { $row += '  -- ' + [string]$pc.carriedLine }
+            foreach ($said in @([string]$pc.shippedLine, [string]$pc.carriedLine)) { if ($said) { $row += '  -- ' + $said } }
             $lines.Add($row)
+        }
+        # The notes so far: the waiting entries, under the headings the fold will use.
+        if (@($Read.next.notes).Count -gt 0) {
+            $lines.Add('  ' + (Format-P20ReleasesWord 'notes'))
+            foreach ($group in @($Read.next.notes)) {
+                $lines.Add('    ' + [string]$group.heading)
+                foreach ($entry in @($group.entries)) { $lines.Add('      - ' + [string]$entry) }
+            }
         }
         $lines.Add('  ' + [string]$Read.next.closing)
     }

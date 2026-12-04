@@ -85,6 +85,11 @@ def _answer() -> dict:
             "commitsLine": "12 commits since v1.1.0",
             "entries": 4,
             "entriesLine": "4 changelog entries",
+            "notes": [
+                {"kind": "added", "heading": "Added", "entries": ["One thing.", "Another."]},
+                {"kind": "fixed", "heading": "Fixed", "entries": ["A fix."]},
+                {"kind": "other", "heading": "Other", "entries": ["Written by hand."]},
+            ],
             "url": "https://github.com/acme/widgets/compare/v1.1.0...main",
             "closing": "From v1.1.0 to the tip of main. The tag moves this release to Shipped.",
             "tag": "v1.2.0",
@@ -98,6 +103,8 @@ def _answer() -> dict:
                     "folder": "current",
                     "title": "Not yet",
                     "status": "In Progress",
+                    "shippedIn": "v1.1.0",
+                    "shippedLine": "Shipped in v1.1.0",
                     "carriedFrom": "v1.1.0",
                     "carriedLine": "Carried from v1.1.0",
                 },
@@ -107,6 +114,8 @@ def _answer() -> dict:
                     "folder": "current",
                     "title": "No commit",
                     "status": "Active",
+                    "shippedIn": None,
+                    "shippedLine": "",
                     "carriedFrom": None,
                     "carriedLine": "",
                 },
@@ -290,6 +299,7 @@ class TheRoute(unittest.TestCase):
                 "entriesLine": "no local branch to read changelog.d/ from",
                 "url": "https://github.com/acme/widgets/commits/main",
                 "closing": "From the first commit to the tip of main. The tag moves this release to Shipped.",
+                "notes": [],
                 **_NO_PLAN,
             },
         }
@@ -317,8 +327,29 @@ class TheRoute(unittest.TestCase):
             [("P4Q7", "In Progress", "v1.1.0", "Carried from v1.1.0"), ("103", "Active", None, "")],
         )
 
+    def test_the_notes_so_far_pass_through_grouped_by_kind(self):
+        n = self.client.get(self.path).json()["next"]
+        self.assertEqual(
+            [(g["kind"], g["heading"], g["entries"]) for g in n["notes"]],
+            [
+                ("added", "Added", ["One thing.", "Another."]),
+                ("fixed", "Fixed", ["A fix."]),
+                ("other", "Other", ["Written by hand."]),
+            ],
+        )
+
+    def test_the_shared_tables_planned_read_carries_its_notes_and_a_shipped_member(self):
+        fixture = Path(__file__).resolve().parent / "fixtures" / "rituals" / "releases.json"
+        self.reply = json.loads(fixture.read_text("utf-8"))["reads"]["planned"]
+        n = self.client.get(self.path).json()["next"]
+        self.assertEqual([g["heading"] for g in n["notes"]], ["Added", "Fixed"])
+        self.assertEqual(
+            [(c["id"], c["shippedLine"]) for c in n["cards"] if c["shippedIn"]], [("K7M2", "Shipped in v1.10.0")]
+        )
+
     def test_a_verb_that_predates_the_plan_still_reads_with_no_plan(self):
         old = _answer()
+        del old["next"]["notes"]
         for key in _NO_PLAN:
             del old["next"][key]
         old["next"]["label"] = "Unreleased"
@@ -328,6 +359,7 @@ class TheRoute(unittest.TestCase):
             (n["tag"], n["theme"], n["planFile"], n["planLine"], n["cards"], n["done"], n["total"], n["progressLine"]),
             (None, "", "", "", [], 0, 0, ""),
         )
+        self.assertEqual(n["notes"], [])
 
     def test_a_verb_that_predates_the_fields_still_reads(self):
         old = _answer()
@@ -467,6 +499,8 @@ class TheRouteWithTheFlagOff(TheRoute):
     test_a_verb_that_predates_the_fields_still_reads = None
     test_the_plan_passes_through_its_cards_in_order_the_carried_marked = None
     test_a_verb_that_predates_the_plan_still_reads_with_no_plan = None
+    test_the_notes_so_far_pass_through_grouped_by_kind = None
+    test_the_shared_tables_planned_read_carries_its_notes_and_a_shipped_member = None
     test_the_shared_tables_reads_are_served_unchanged = None
     test_space_passes_through_and_card_is_filtered_here_not_passed = None
     test_a_card_found_is_its_rows_by_id_or_exact_file_each_folder_kept = None

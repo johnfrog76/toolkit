@@ -73,8 +73,18 @@ class ReleasePlanCard(BaseModel):
     folder: str = ""  # current, backlog or archive
     title: str = ""
     status: str = ""  # the one state rule's word: Backlog, Active, In Progress, Code Review, Done
+    shippedIn: str | None = None  # the release it shipped in, when it did
+    shippedLine: str = ""  # "Shipped in v1.10.0", the verb's words; "" when it has not shipped
     carriedFrom: str | None = None  # the plan whose tag was cut without it; None: planned here
     carriedLine: str = ""  # "Carried from v1.10.0", the verb's words; "" when not carried
+
+
+class ReleaseNoteGroup(BaseModel):
+    """The waiting changelog entries of one kind, under the heading the fold will use."""
+
+    kind: str = ""  # added, changed, removed, fixed; a heading written by hand, lowercased; other
+    heading: str = ""  # "Added", "Changed", "Removed", "Fixed", a hand-written heading, or "Other"
+    entries: list[str] = []
 
 
 class ReleaseNext(BaseModel):
@@ -100,6 +110,7 @@ class ReleaseNext(BaseModel):
     commitsLine: str = ""  # "12 commits since v1.10.0", or why there is no count
     entries: int | None = None  # the entries waiting in changelog.d/ on main
     entriesLine: str = ""
+    notes: list[ReleaseNoteGroup] = []  # the notes so far: the waiting entries, grouped by kind
     url: str = ""  # the compare view from the last tag to the branch, else the branch's commits
     closing: str = ""  # "From v1.10.0 to the tip of main. The tag moves this release to Shipped."
 

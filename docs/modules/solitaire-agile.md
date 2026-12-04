@@ -1573,9 +1573,9 @@ and one `git rev-list --no-walk --ignore-missing` per hundred card hashes to lea
 cost is a process per release, and the lines read are the repository's commits once rather than once per
 release: over eleven release tags and about two hundred cards the verb answers in about one and a half
 seconds after the import, the range reads a quarter of a second of it. Each release's notes add one
-`git show <tag>:CHANGELOG.md` per tag, and the release in progress up to eight, below: the
+`git show <tag>:CHANGELOG.md` per tag, and the release in progress up to nine, below: the
 default branch (one `symbolic-ref`, then a `rev-parse` per branch tried, at most two), `merge-base
---is-ancestor`, `rev-list --count`, `ls-tree`, `grep -c` and one `show` of `CHANGELOG.md`.
+--is-ancestor`, `rev-list --count`, `ls-tree`, `grep -c`, one `grep -e ^` for the notes' lines and one `show` of `CHANGELOG.md`.
 
 **A release's page and notes.** Each release tag carries its GitHub Release,
 `https://github.com/<owner>/<repo>/releases/tag/<tag>`, built from the Space's repository address, and its
@@ -1631,31 +1631,59 @@ says `v1.11.0`, and its order file is `releases/v1-11-0.md` with `# v1.11.0` as 
 and is no plan. The rule is `Invoke-P20ReleasePlan` (`Read-Releases.ps1`), pure, and the route serves what the
 verb printed, so it exists once.
 
+- **A plan's title** comes from an order file whose `#` heading names it and which the one rule finds for that
+  title ([Where the order file is](../hub/milestones.md#where-the-order-file-is) -- a file headed `# v1.11.0` at
+  another title's slug is no plan), or from the release line of a card that has not shipped. A card that shipped
+  in an earlier tag does not, alone, make its plan.
 - **The next release** is the plan with the lowest version above the newest release tag (with no tag, the
-  lowest plan), named by a card's line or by an order file's heading. A plan at or below the newest tag is
-  not next: its tag was cut, or a later one was. Later plans are not drawn yet.
+  lowest plan). A plan at or below the newest tag is not next: its tag was cut, or a later one was. Later plans
+  are not drawn yet. Two shapes this rule reads wrong, until the timeline (#326) draws every plan: a
+  maintenance plan on an older line (`v1.7.1` after `v1.8.0` is tagged) reads as carried into the next plan,
+  and a stray far-ahead tag (`v10.0.0` typed for `v1.10.0`) leaves no plan above it, so there is no next
+  release ([Known gaps](../KNOWN-GAPS.md#the-next-release-is-read-from-the-newest-tag-alone)).
 - **Its cards** are the cards of `current/`, `backlog/` and `archive/` whose release line names it, in the order
   file's order and then the unranked by `**Created:**` -- the one order rule (`Get-P20MilestoneOrder`), read over
   every folder here because a finished card is part of the release. An id several files share is one card: the
-  open one before an archived round, then the later file name.
+  open one before an archived round, then the later round by its number (`-r10` after `-r9`), then the later
+  file name.
 - **Each card's state** is the one state rule's word -- `Backlog`, `Active`, `In Progress`, `Code Review`,
   `Done` ([State is derived](../hub/cards.md#state-is-derived-never-stored)) -- and **the progress** is the
-  `Done` cards of all of them: `1 of 4 cards done`.
-- **Carried is derived, never written.** A card whose line names a plan at or below the newest tag, that is in
-  no release (`Shipped in` none), and whose work is still coming -- a commit no release holds yet, or a card
-  still open in `current/` or `backlog/` -- shows first in the next release, marked `Carried from <the plan's
-  tag>`, oldest plan first. Its own line is not touched: nothing writes when a tag is cut, and the next read
-  sees it. A card that shipped late (in a later tag) shipped, and is not carried; an archived card with no
-  commit has nothing left to ship, and is not carried. A plan passed over -- `v0.9.0` never cut when `v1.0.0`
-  was -- carries its open cards the same way.
+  `Done` cards of all of them: `1 of 4 cards done`. A card that has shipped also carries its `Shipped in <tag>`
+  line beside its state, so a member that shipped in an earlier tag never reads as plain `Done`.
+- **Carried is derived, never written.** A card whose line names a plan at or below the newest tag is carried
+  into the next release when it is still open in `current/` or `backlog/`, whatever it shipped in, or when it is
+  archived and a commit of it is in no release yet. An archived card that shipped, or that has no commit here,
+  is not carried. A carried card shows first, marked `Carried from <the plan's tag>`, oldest plan first. Its own
+  line is not touched: nothing writes when a tag is cut, and the next read sees it. A plan passed over --
+  `v0.9.0` never cut when `v1.0.0` was -- carries its cards the same way.
+- **The notes so far** are the entries waiting to be folded, read at the same branch as their count, with no
+  checkout: one `git grep -e ^ <branch> -- changelog.d/` for the folder's lines, each `*.md` file but its
+  `README.md` an entry file, its kind the `<id>.<kind>.md` name's; and the entries written by hand under
+  `## [Unreleased]` in the branch's `CHANGELOG.md`, which the count already counts, each under its `###`
+  heading. An entry is a line that starts with a dash and a space -- the lines the count counts -- with the
+  indented lines under it joined on. They are grouped under the headings the fold will put them under, in the
+  fold's order: `Added`, `Changed`, `Removed`, `Fixed`; then a heading written by hand that is none of those,
+  as written; then `Other`, for an entry with no heading or a kind the fold has none for. Inside a heading, the
+  entries written by hand come first, as the fold leaves them (`ConvertTo-P20ReleaseNotes`).
 
 In the JSON, `next` carries `tag` (the plan's tag, null with none), `theme` (the order file's `**Theme:**`, `""`
 when unset or left `(not set)`), `planFile` (`releases/v1-11-0.md`, `""` with no file), `cards` (each `id`,
-`file`, `folder`, `title`, `status` -- the state word -- `carriedFrom`, the plan's tag or null, and
-`carriedLine`, the verb's `Carried from v1.10.0` or `""`), `done`, `total` and `progressLine`, and `planLine`,
-why no planned card is listed: `No plan for the next release yet: <prefix>Plan <id> -Milestone
-v<major>.<minor>.<patch> starts one.`, or `No card names v1.11.0 yet.` for a plan whose file no card answers.
+`file`, `folder`, `title`, `status` -- the state word -- `shippedIn` and `shippedLine`, the verb's `Shipped in
+v1.10.0` or null and `""`, `carriedFrom`, the plan's tag or null, and `carriedLine`, the verb's `Carried from
+v1.10.0` or `""`), `done`, `total` and `progressLine`, `notes` (each `kind`, `heading` and `entries`, empty
+where nothing waits or the count could not be read), and `planLine`, why no planned card is listed:
+
+| The next release | `planLine` |
+| --- | --- |
+| no plan, nothing carried | `No plan for the next release yet: <prefix>Plan <id> -Milestone v<major>.<minor>.<patch> starts one.` |
+| no plan, cards carried | `No plan for the next release yet. The cards below were carried from releases already tagged; <prefix>Plan <id> -Milestone v<major>.<minor>.<patch> starts a plan.` |
+| a plan no card names, nothing carried | `No card names v1.11.0 yet.` |
+| a plan no card names, cards carried | `No card names v1.11.0 yet. The cards below were carried from releases already tagged.` |
+| a plan with cards | `""` |
+
 A plan names the release: `label` is its tag, so the tab's legend reads `v1.11.0` where it read `Unreleased`.
+In the text, as on the tab, the plan's lines come in one order: the theme, the progress, `planLine`, the cards,
+then the notes.
 
 **The text**, then **the JSON**:
 
@@ -1668,8 +1696,13 @@ v1.2.0  2 commits since v1.1.0  2 changelog entries
   Theme: the plan comes first
   1 of 3 cards done
     P4Q7  Active  Not tagged yet  -- Carried from v1.1.0
-    141  Done  Name the plan for its tag
+    141  Done  Name the plan for its tag  -- Shipped in v1.1.0
     Q2W8  Backlog  Open on the next release
+  Release notes so far
+    Added
+      - A release can be planned for its tag.
+    Fixed
+      - The Releases tab keeps its place.
   From v1.1.0 to the tip of main. The tag moves this release to Shipped.
 v1.1.0  2026-11-20  2 cards  3 changelog entries
   102  Behind the rc tag
@@ -1738,14 +1771,22 @@ opens on the release in progress**. The look is the owner's, accepted on 2026-12
   words in its place: `no CHANGELOG.md at v1.0.0`, `no changelog.d/ on main`, `no local main or master
   branch in this clone`, and a branch behind its newest tag says so in one sentence, with no counts.
 - **The plan**, on the release in progress alone, between the line and the GitHub milestones frame
-  (`ReleasePlan` in `ReleaseFieldset.tsx`): `Theme: <theme>` where the order file has one; a bar in the
-  `progressTrack` and `progressFill` roles with the verb's `1 of 4 cards done` beside it (named `<tag>: 1 of 4
-  cards done`); then the cards in the plan's order, an ordered list named `Cards in <tag>`, one row each -- the
-  id, the title, `Carried from <tag>` in an outline badge on a carried card, and the state in a tint badge in
-  the board's colours (`In Progress` success, `Code Review` warning, the rest informative; never the danger
-  tone). The words are the contract's state words, as the terminal prints them. With no plan, or a plan no
-  card names, the verb's `planLine` in plain secondary text, and no bar and no list. A shipped release draws
-  no plan.
+  (`ReleasePlan` in `ReleaseFieldset.tsx`), in the text's order: `Theme: <theme>` where the order file has one;
+  a bar in the `progressTrack` and `progressFill` roles with the verb's `1 of 4 cards done` beside it (named
+  `<tag>: 1 of 4 cards done`); the verb's `planLine`, where there is one, in plain secondary text; then the
+  cards in the plan's order, an ordered list named `Cards in <tag>` (with `role="list"`, as `ListPanel`'s, so it
+  keeps its role unbulleted), one row each -- the id, the title, `Carried from <tag>` and `Shipped in <tag>` in
+  outline badges where they apply, and the state in a tint badge, named as the board names it for this org
+  (`useLaneLabel`, so a Space that names its lanes reads `Doing` for `In Progress`) and coloured as the board
+  colours it (`laneBadgeColor` in `ado/laneNames.ts`, the one mapping the Status page's cards use: `In
+  Progress` success, `Code Review` warning, the rest informative; never the danger tone). A comma a screen
+  reader hears and nobody sees sits between the parts, so the row is read as `141, Open on the next release,
+  Code Review`, never as one run of words. With no plan, or a plan no card names, and nothing carried: the
+  sentence, and no bar and no list. A shipped release draws no plan.
+- **The notes so far**, under the plan on the release in progress alone: a region named `Release notes so
+  far` with that as its level-two heading, then each kind's heading at level three -- `Added`, `Changed`,
+  `Removed`, `Fixed`, in the fold's order, then any other -- over a bulleted list of its entries, each the
+  entry's own words. Where nothing waits, nothing is drawn; the count stays on the line under the legend.
 - **The GitHub milestones frame.** Inside every release, labelled `GitHub milestones`. Nothing maps a GitHub
   milestone to a release yet (#325 will), so the frame on the release in progress says `No GitHub milestone
   is attached to this release yet.` and on a shipped release `No GitHub milestone was attached to this

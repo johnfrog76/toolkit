@@ -16,6 +16,10 @@ let answer: { data?: ReleasesResponse; isLoading: boolean; error?: unknown } = {
 jest.mock("./api.solitaireAgile", () => ({
   useGetReleasesQuery: () => answer,
 }));
+jest.mock("../ado/laneNames", () => ({
+  ...jest.requireActual("../ado/laneNames"),
+  useLaneLabel: () => (status: string) => status,
+}));
 
 const shown = () => screen.getByRole("group");
 const where = () => document.querySelector("[data-release-page]")!.textContent;

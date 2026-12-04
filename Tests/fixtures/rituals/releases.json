@@ -1,5 +1,5 @@
 {
-  "_": "The Releases tab's table (docs/modules/solitaire-agile.md, \"The Releases tab: one release per page\"). Each `reads` entry is what `Releases -AsJson` prints and GET /api/ritual/releases serves -- the fields the tab draws, the cards left out: `shipped` has three release tags, one whose CHANGELOG.md has no section for it, and a release in progress with commits and waiting entries; `planned` is the same clone with a plan, an order file titled `v1.11.0` -- the next release, named for its tag, with its theme, its cards in order (one carried from v1.10.0, the tag that did not contain it) each with its state, and its progress; `noTags` is a clone with no release tag, so the release in progress is the whole of main and there is no changelog.d/; `noBranch` is a clone with neither its default branch nor main nor master, so nothing is counted; `behind` is a clone that fetched a tag its main does not have yet, so the release in progress cannot be read; `noClone` is a missing part, ok false and its sentence. Tests/Test-Releases.ps1 holds `shipped` and `planned` (a plan card too) to the verb's own keys and types, Tests/test_ritual_releases.py holds the route to serve each unchanged, and the web's ReleasesPager.test.tsx draws each. `milestones` are the rows of a release's GitHub milestones frame, locked and reached, which nothing feeds until GitHub milestones are mapped to releases: ReleaseFieldset.test.tsx draws them.",
+  "_": "The Releases tab's table (docs/modules/solitaire-agile.md, \"The Releases tab: one release per page\"). Each `reads` entry is what `Releases -AsJson` prints and GET /api/ritual/releases serves -- the fields the tab draws, the cards left out: `shipped` has three release tags, one whose CHANGELOG.md has no section for it, and a release in progress with commits and waiting entries; `planned` is the same clone with a plan, an order file titled `v1.11.0` -- the next release, named for its tag, with its theme, its cards in order (one carried from v1.10.0, the tag that did not contain it) each with its state (one that shipped in an earlier tag with its Shipped in line), its progress and its notes so far, the waiting changelog entries grouped by kind; `noTags` is a clone with no release tag, so the release in progress is the whole of main and there is no changelog.d/; `noBranch` is a clone with neither its default branch nor main nor master, so nothing is counted; `behind` is a clone that fetched a tag its main does not have yet, so the release in progress cannot be read; `noClone` is a missing part, ok false and its sentence. Tests/Test-Releases.ps1 holds `shipped` and `planned` (a plan card too) to the verb's own keys and types, Tests/test_ritual_releases.py holds the route to serve each unchanged, and the web's ReleasesPager.test.tsx draws each. `milestones` are the rows of a release's GitHub milestones frame, locked and reached, which nothing feeds until GitHub milestones are mapped to releases: ReleaseFieldset.test.tsx draws them.",
   "reads": {
     "shipped": {
       "space": "widgets",
@@ -20,6 +20,7 @@
         "commitsLine": "32 commits since v1.10.0",
         "entries": 21,
         "entriesLine": "21 changelog entries",
+        "notes": [],
         "url": "https://github.com/acme/widgets/compare/v1.10.0...main",
         "closing": "From v1.10.0 to the tip of main. The tag moves this release to Shipped.",
         "tag": null,
@@ -79,6 +80,23 @@
         "commitsLine": "32 commits since v1.10.0",
         "entries": 21,
         "entriesLine": "21 changelog entries",
+        "notes": [
+          {
+            "kind": "added",
+            "heading": "Added",
+            "entries": [
+              "A release can be planned for its tag, and the Releases tab opens on it."
+            ]
+          },
+          {
+            "kind": "fixed",
+            "heading": "Fixed",
+            "entries": [
+              "The Releases tab keeps its place when the read refreshes.",
+              "A card's state reads the same on the board and in its release."
+            ]
+          }
+        ],
         "url": "https://github.com/acme/widgets/compare/v1.10.0...main",
         "closing": "From v1.10.0 to the tip of main. The tag moves this release to Shipped.",
         "tag": "v1.11.0",
@@ -92,6 +110,8 @@
             "folder": "current",
             "title": "Read the plan's order",
             "status": "In Progress",
+            "shippedIn": null,
+            "shippedLine": "",
             "carriedFrom": "v1.10.0",
             "carriedLine": "Carried from v1.10.0"
           },
@@ -101,6 +121,8 @@
             "folder": "archive",
             "title": "Name the plan for its tag",
             "status": "Done",
+            "shippedIn": "v1.10.0",
+            "shippedLine": "Shipped in v1.10.0",
             "carriedFrom": null,
             "carriedLine": ""
           },
@@ -110,6 +132,8 @@
             "folder": "current",
             "title": "Open on the next release",
             "status": "Code Review",
+            "shippedIn": null,
+            "shippedLine": "",
             "carriedFrom": null,
             "carriedLine": ""
           },
@@ -119,6 +143,8 @@
             "folder": "backlog",
             "title": "Carry what the tag left",
             "status": "Backlog",
+            "shippedIn": null,
+            "shippedLine": "",
             "carriedFrom": null,
             "carriedLine": ""
           }
@@ -175,6 +201,7 @@
         "commitsLine": "7 commits on main, and no release tag yet",
         "entries": null,
         "entriesLine": "no changelog.d/ on main",
+        "notes": [],
         "url": "https://github.com/acme/widgets/commits/main",
         "closing": "From the first commit to the tip of main. The tag moves this release to Shipped.",
         "tag": null,
@@ -209,6 +236,7 @@
         "commitsLine": "no local main or master branch in this clone",
         "entries": null,
         "entriesLine": "no local branch to read changelog.d/ from",
+        "notes": [],
         "url": "https://github.com/acme/widgets/compare/v0.1.0...main",
         "closing": "From v0.1.0 to the tip of main. The tag moves this release to Shipped.",
         "tag": null,
@@ -252,6 +280,7 @@
         "commitsLine": "this clone's main is behind v1.11.0, so the release in progress cannot be read until main is pulled",
         "entries": null,
         "entriesLine": "",
+        "notes": [],
         "url": "https://github.com/acme/widgets/compare/v1.11.0...main",
         "closing": "From v1.11.0 to the tip of main. The tag moves this release to Shipped.",
         "tag": null,

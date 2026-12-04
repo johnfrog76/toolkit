@@ -135,6 +135,21 @@ the file until a person deletes it.
 
 **Issue:** [#301](https://github.com/johnfrog76/toolkit/issues/301)
 
+### The next release is read from the newest tag alone
+
+**What you see:** Team Agile's Releases tab opens on the plan with the lowest version above the newest release
+tag, and carries in the open cards of every plan at or below it. Two shapes read wrong. A maintenance plan on an
+older line -- a `v1.7.1` plan after `v1.8.0` is tagged -- is never the next release: its cards show as carried
+into the next plan instead. A stray far-ahead tag -- `v10.0.0` typed for `v1.10.0` -- leaves no plan above it, so
+the release in progress has no plan, and every plan's open cards read as carried. Deleting the stray tag in the
+clone puts it right.
+
+**Where you meet it:** [Team Agile](modules/solitaire-agile.md#releases-what-shipped-read-from-git), "Releases:
+what shipped, read from git"; [Releases](hub/milestones.md#a-plan-a-release-named-for-its-tag), "A plan: a release
+named for its tag"
+
+**Issue:** [#326](https://github.com/johnfrog76/toolkit/issues/326), the timeline, which draws every plan
+
 ### A release's GitHub milestones frame is empty
 
 **What you see:** On Team Agile's Releases tab every release, shipped or in progress, has a frame labelled

@@ -754,10 +754,21 @@ export interface ReleasePlanCard {
   title: string;
   /** The one state rule's word: Backlog, Active, In Progress, Code Review or Done. */
   status: string;
+  /** The release it shipped in, when it did; "Shipped in v1.10.0" beside its state. */
+  shippedIn?: string | null;
+  shippedLine?: string;
   /** The plan whose tag was cut without it; null for a card planned here. */
   carriedFrom: string | null;
   /** "Carried from v1.10.0", the verb's words; "" when it is not carried. */
   carriedLine: string;
+}
+
+/** The waiting changelog entries of one kind, under the heading the fold will use
+ *  ("Added", "Changed", "Removed", "Fixed", a heading written by hand, "Other"). */
+export interface ReleaseNoteGroup {
+  kind: string;
+  heading: string;
+  entries: string[];
 }
 
 /** The release in progress: after the newest tag, to the tip of the clone's local
@@ -795,6 +806,8 @@ export interface ReleaseNext {
   /** The entries waiting in changelog.d/ on main. */
   entries: number | null;
   entriesLine: string;
+  /** The notes so far: the waiting entries themselves, grouped by kind. Absent from an older agent. */
+  notes?: ReleaseNoteGroup[];
   /** The compare view from the last tag to the branch, else the branch's commits. */
   url: string;
   /** "From v1.10.0 to the tip of main. The tag moves this release to Shipped." */

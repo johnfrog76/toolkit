@@ -194,7 +194,13 @@ What the plan is worked out to be, each time it is read, by `Releases` from the 
 | **the next release** | the plan with the lowest version above the newest release tag in the clone (with no tag, the lowest plan), named by a card's line or by an order file's heading; the Releases tab opens on it, named for its tag |
 | **its cards** | every card in `current/`, `backlog/` and `archive/` whose release line names it, in the order this file gives and then unranked by `**Created:**` -- the order rule above, read over the archive too, because a finished card is part of the release |
 | **each card's state, and the progress** | the one state rule ([the card](cards.md#state-is-derived-never-stored)), and the `Done` cards of all of them |
-| **carried** | a card whose line names a plan at or below the newest tag, that shipped in no release, and whose work is still coming -- a commit no release holds yet, or a card still open -- shows first in the next release, marked `Carried from <tag>` |
+| **carried** | a card whose line names a plan at or below the newest tag shows first in the next release, marked `Carried from <tag>`, when it is still open in `current/` or `backlog/`, whatever it shipped in, or archived with a commit in no release yet |
+
+A plan's title is read from an order file only where the rule above finds that file for that title, and from a
+card's line only where the card has not shipped. The next release is read against the newest tag alone, so two
+shapes read wrong until the timeline draws every plan: a maintenance plan on an older line (`v1.7.1` after
+`v1.8.0` is tagged) reads as carried into the next plan, and a stray far-ahead tag (`v10.0.0` typed for
+`v1.10.0`) leaves no next release ([Known gaps](../KNOWN-GAPS.md#the-next-release-is-read-from-the-newest-tag-alone)).
 
 **Carried is derived, and never written.** When a tag is cut nothing runs: the next read sees the tag, the plan
 it named becomes the record of what shipped, and the cards the tag did not contain read as carried. A carried

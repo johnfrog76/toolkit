@@ -6,10 +6,19 @@ import {
   NO_RELEASE_MILESTONE,
   NO_SHIPPED_RELEASE_MILESTONE,
   RELEASE_MILESTONES_LABEL,
+  RELEASE_NOTES_LABEL,
   planCardsName,
   releasePages,
 } from "./releases";
 import type { ReleasePage } from "./releases";
+
+// The state's name is the board's (useLaneLabel, from /env): a stand-in here, an
+// org that names its lanes when a test sets one.
+let laneNames: Record<string, string> = {};
+jest.mock("../ado/laneNames", () => ({
+  ...jest.requireActual("../ado/laneNames"),
+  useLaneLabel: () => (status: string) => laneNames[status] ?? status,
+}));
 
 // One release as a fieldset (docs/modules/solitaire-agile.md, "The Releases tab: one
 // release per page"), over the shared table's reads (Tests/fixtures/rituals/releases.json):
@@ -114,12 +123,47 @@ describe("the release in progress's plan", () => {
       "141",
       "P2X5",
     ]);
+    // A comma, heard and not seen, between each part: never one run of words.
     expect(rows.map((r) => text(r))).toEqual([
-      "Q4R9Read the plan's orderCarried from v1.10.0In Progress",
-      "K7M2Name the plan for its tagDone",
-      "141Open on the next releaseCode Review",
-      "P2X5Carry what the tag leftBacklog",
+      "Q4R9, Read the plan's order, Carried from v1.10.0, In Progress",
+      "K7M2, Name the plan for its tag, Shipped in v1.10.0, Done",
+      "141, Open on the next release, Code Review",
+      "P2X5, Carry what the tag left, Backlog",
     ]);
+    expect(list.getAttribute("role")).toBe("list");
+  });
+
+  it("names each state as the board names it, for an org that names its lanes", () => {
+    laneNames = { "In Progress": "Doing", Backlog: "To do" };
+    try {
+      render(<ReleaseFieldset page={next} />);
+      const rows = screen.getAllByRole("listitem").filter((r) => r.hasAttribute("data-plan-card"));
+      expect(text(rows[0])).toMatch(/, Doing$/);
+      expect(text(rows[3])).toMatch(/, To do$/);
+    } finally {
+      laneNames = {};
+    }
+  });
+
+  it("draws the notes so far under the fold's headings, in its order", () => {
+    render(<ReleaseFieldset page={next} />);
+    const notes = screen.getByRole("region", { name: RELEASE_NOTES_LABEL });
+    expect(
+      within(notes)
+        .getAllByRole("heading")
+        .map((h) => `${h.tagName}:${text(h)}`),
+    ).toEqual(["H2:Release notes so far", "H3:Added", "H3:Fixed"]);
+    expect(
+      Array.from(notes.querySelectorAll("[data-note-kind]")).map(
+        (ul) => `${ul.getAttribute("data-note-kind")}=${ul.querySelectorAll("li").length}`,
+      ),
+    ).toEqual(["added=1", "fixed=2"]);
+    expect(text(notes)).toContain("The Releases tab keeps its place when the read refreshes.");
+  });
+
+  it("no notes waiting: no notes section", () => {
+    render(<ReleaseFieldset page={byKey(NEXT_RELEASE_KEY)} />);
+    expect(screen.queryByRole("region", { name: RELEASE_NOTES_LABEL })).toBeNull();
   });
 
   it("marks a carried card with the plan it came from, and no other", () => {

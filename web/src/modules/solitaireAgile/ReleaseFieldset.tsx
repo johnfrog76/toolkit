@@ -14,24 +14,25 @@ import { Fragment } from "react";
 import { CardActions } from "../../shared/CardActions";
 import { ROW } from "../../shared/CardActions";
 import { roleTokens } from "../../shell/themeRoles";
+import { laneBadgeColor, useLaneLabel } from "../ado/laneNames";
 import {
   NO_RELEASE_MILESTONE,
   NO_SHIPPED_RELEASE_MILESTONE,
   RELEASE_MILESTONES_LABEL,
   RELEASE_STATE_WORDS,
   cardsWords,
+  RELEASE_NOTES_LABEL,
   planCardsName,
-  planStatusColor,
   themeWords,
 } from "./releases";
 import type { ReleaseMilestone, ReleasePage } from "./releases";
-import type { ReleasePlanCard } from "./api.solitaireAgile";
+import type { ReleaseNoteGroup, ReleasePlanCard } from "./api.solitaireAgile";
 
 // One release, drawn as a fieldset (docs/modules/solitaire-agile.md, "The Releases
 // tab: one release per page"): a border with its tag and state knocked out of the
 // top as the legend, the line under it, the frame of its GitHub milestones, and --
 // for the release in progress -- its plan (the theme, the progress and the cards in
-// order, the carried first, each with its state) and where it runs. The in-progress release wears the
+// order, the carried first, each with its state), its notes so far and where it runs. The in-progress release wears the
 // brand border, a shipped one a quiet neutral border. Every colour is a token: a
 // Fluent one, or a theme role (themeRoles.ts) by name for the trophy and the bar.
 
@@ -165,6 +166,39 @@ const useStyles = makeStyles({
     columnGap: tokens.spacingHorizontalXS,
     justifyContent: "flex-end",
   },
+  // Read by a screen reader between a row's parts, drawn nowhere.
+  srOnly: {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    margin: "-1px",
+    padding: 0,
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+    whiteSpace: "nowrap",
+  },
+  // The notes so far: a label, then each kind's heading and its entries.
+  notes: { display: "flex", flexDirection: "column", rowGap: tokens.spacingVerticalXS },
+  notesLabel: {
+    margin: 0,
+    fontSize: tokens.fontSizeBase300,
+    fontWeight: tokens.fontWeightSemibold,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground2,
+  },
+  noteHeading: {
+    margin: 0,
+    fontSize: tokens.fontSizeBase300,
+    fontWeight: tokens.fontWeightSemibold,
+    lineHeight: tokens.lineHeightBase300,
+  },
+  noteEntries: {
+    margin: 0,
+    paddingLeft: tokens.spacingHorizontalXL,
+    display: "flex",
+    flexDirection: "column",
+    rowGap: tokens.spacingVerticalXXS,
+  },
 });
 
 /** What the tile says to a screen reader. */
@@ -209,10 +243,13 @@ export function ReleaseMilestoneRow({ milestone }: { milestone: ReleaseMilestone
   );
 }
 
-/** One card of the plan: its id, its title, its state in the board's colours, and --
- *  carried from a plan whose tag was cut without it -- the verb's "Carried from <tag>". */
+/** One card of the plan: its id, its title, its state -- named and coloured as the
+ *  board names and colours it -- and, where they apply, the verb's "Shipped in <tag>"
+ *  and "Carried from <tag>". A screen reader hears the parts apart, a comma between. */
 export function ReleasePlanRow({ card }: { card: ReleasePlanCard }) {
   const styles = useStyles();
+  const laneLabel = useLaneLabel();
+  const gap = <span className={styles.srOnly}>, </span>;
   return (
     <li
       className={styles.planCard}
@@ -220,18 +257,57 @@ export function ReleasePlanRow({ card }: { card: ReleasePlanCard }) {
       data-carried={card.carriedFrom ? card.carriedFrom : undefined}
     >
       <Caption1 className={styles.cardId}>{card.id}</Caption1>
-      <Body1 className={styles.cardTitle}>{card.title}</Body1>
+      <Body1 className={styles.cardTitle}>
+        {gap}
+        {card.title}
+      </Body1>
       <span className={styles.badges}>
         {card.carriedLine ? (
-          <Badge appearance="outline" shape="rounded" color="informative">
-            {card.carriedLine}
-          </Badge>
+          <>
+            {gap}
+            <Badge appearance="outline" shape="rounded" color="informative">
+              {card.carriedLine}
+            </Badge>
+          </>
         ) : null}
-        <Badge appearance="tint" shape="rounded" color={planStatusColor(card.status)}>
-          {card.status}
+        {card.shippedLine ? (
+          <>
+            {gap}
+            <Badge appearance="outline" shape="rounded" color="informative">
+              {card.shippedLine}
+            </Badge>
+          </>
+        ) : null}
+        {gap}
+        <Badge appearance="tint" shape="rounded" color={laneBadgeColor(card.status)}>
+          {laneLabel(card.status)}
         </Badge>
       </span>
     </li>
+  );
+}
+
+/** The notes so far: the waiting changelog entries, under the headings the fold will
+ *  put them under. Headings two and three: the page's own heading is level one. */
+function ReleaseNotes({ notes }: { notes: ReleaseNoteGroup[] }) {
+  const styles = useStyles();
+  if (!notes.length) return null;
+  return (
+    <section className={styles.notes} aria-label={RELEASE_NOTES_LABEL} data-release-notes="">
+      <h2 className={styles.notesLabel}>{RELEASE_NOTES_LABEL}</h2>
+      {notes.map((g) => (
+        <Fragment key={g.kind}>
+          <h3 className={styles.noteHeading}>{g.heading}</h3>
+          <ul className={styles.noteEntries} data-note-kind={g.kind}>
+            {g.entries.map((e, i) => (
+              <li key={`${i}-${e}`}>
+                <Body1>{e}</Body1>
+              </li>
+            ))}
+          </ul>
+        </Fragment>
+      ))}
+    </section>
   );
 }
 
@@ -255,14 +331,15 @@ function ReleasePlan({ page }: { page: ReleasePage }) {
           <Caption1 className={styles.count}>{progress.line}</Caption1>
         </div>
       ) : null}
+      {planLine ? <Body1 className={styles.frameEmpty}>{planLine}</Body1> : null}
       {cards.length ? (
-        <ol className={styles.planCards} aria-label={planCardsName(label)}>
+        // role="list", as ListPanel's: a list drawn without bullets loses its role in Safari.
+        <ol role="list" className={styles.planCards} aria-label={planCardsName(label)}>
           {cards.map((c) => (
             <ReleasePlanRow key={`${c.folder}/${c.file}`} card={c} />
           ))}
         </ol>
       ) : null}
-      {planLine ? <Body1 className={styles.frameEmpty}>{planLine}</Body1> : null}
     </div>
   );
 }
@@ -305,6 +382,7 @@ export function ReleaseFieldset({ page }: { page: ReleasePage }) {
         ) : null}
       </div>
       {inProgress ? <ReleasePlan page={page} /> : null}
+      {inProgress ? <ReleaseNotes notes={page.notes} /> : null}
       <div className={styles.frame} data-release-milestones="">
         <Caption1Strong className={styles.frameLabel}>{RELEASE_MILESTONES_LABEL}</Caption1Strong>
         {page.milestones.length ? (

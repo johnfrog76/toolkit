@@ -209,14 +209,15 @@ foreach ($pair in @(@([string]$folders.current, $currentDir), @([string]$folders
         $title = [string](Split-P20CardHeading -Heading $heading -TypeNames $typeNames).Name
         if (-not $title) { $title = $f.Name }
         $planCards += , @{
-            id      = $id
-            file    = $f.Name
-            title   = $title
-            folder  = $pair[0]
-            release = (Get-P20CardMilestone $content)
-            created = (Get-P20CardCreated $content)
-            status  = (Get-PromptFileStatus -Content $content -Folder $pair[0])
-            state   = 'noCommit'
+            id        = $id
+            file      = $f.Name
+            title     = $title
+            folder    = $pair[0]
+            release   = (Get-P20CardMilestone $content)
+            created   = (Get-P20CardCreated $content)
+            status    = (Get-PromptFileStatus -Content $content -Folder $pair[0])
+            state     = 'noCommit'
+            shippedIn = ''
         }
         # What shipped reads current/ and archive/: a card in backlog/ has no commit.
         if ($pair[0] -eq [string]$folders.backlog) { continue }
@@ -251,10 +252,10 @@ $read.next = Read-P20NextRelease -Root $root -Repo $read.repo -Tags $tags
 
 # -- The plan: the next release's order file and cards, and the cards carried into it --
 $stateOf = @{}
-foreach ($fc in @($fill.cards)) { $stateOf[[string]$fc.folder + '/' + [string]$fc.file] = [string]$fc.state }
+foreach ($fc in @($fill.cards)) { $stateOf[[string]$fc.folder + '/' + [string]$fc.file] = $fc }
 foreach ($pc in $planCards) {
     $at = [string]$pc.folder + '/' + [string]$pc.file
-    if ($stateOf.ContainsKey($at)) { $pc.state = $stateOf[$at] }
+    if ($stateOf.ContainsKey($at)) { $pc.state = [string]$stateOf[$at].state; $pc.shippedIn = [string]$stateOf[$at].shippedIn }
 }
 $orderFiles = @{}
 if ($hubRoot) { $orderFiles = Read-P20ReleaseOrderFiles -SpaceDir (Join-Path $hubRoot $folderName) -Quiet }

@@ -1,6 +1,5 @@
 import { dayWords } from "../ado/milestones";
-import { STATUS } from "../../shell/consts";
-import type { ReleasePlanCard, ReleasesResponse } from "./api.solitaireAgile";
+import type { ReleaseNoteGroup, ReleasePlanCard, ReleasesResponse } from "./api.solitaireAgile";
 
 // The Releases tab's pages (docs/modules/solitaire-agile.md, "The Releases tab: one
 // release per page"): the CLI's `Releases -AsJson` read, turned into one page per
@@ -8,7 +7,7 @@ import type { ReleasePlanCard, ReleasesResponse } from "./api.solitaireAgile";
 // after the newest tag, which the tab opens on -- named for its plan's tag where a
 // plan is titled with one, and holding the plan's cards. Every count and every
 // sentence on a page is the verb's (`entriesLine`, `commitsLine`, `closing`,
-// `progressLine`, `planLine`, `carriedLine`); this file adds only the words the
+// `progressLine`, `planLine`, `carriedLine`, `shippedLine`, each note's `heading`); this file adds only the words the
 // browser draws around them.
 
 /** A release's state, as its legend's pill says it. */
@@ -91,19 +90,16 @@ export interface ReleasePage {
   cards: ReleasePlanCard[];
   progress: { done: number; total: number; line: string } | null;
   planLine: string;
+  /** The waiting changelog entries, grouped by kind in the fold's order; none on a shipped release. */
+  notes: ReleaseNoteGroup[];
 }
 
 /** The plan's words around the verb's: the theme's label, and the list's name. */
 export const themeWords = (theme: string): string => `Theme: ${theme}`;
 export const planCardsName = (label: string): string => `Cards in ${label}`;
 
-/** A card's state badge, in the board's colours: In Progress and Code Review stand
- *  out, the rest are quiet. Never the danger tone: a state is not a failure. */
-export function planStatusColor(status: string): "success" | "warning" | "informative" {
-  if (status === STATUS.inProgress) return "success";
-  if (status === STATUS.codeReview) return "warning";
-  return "informative";
-}
+/** The notes' label, the verb's own words in the terminal ("Release notes so far"). */
+export const RELEASE_NOTES_LABEL = "Release notes so far";
 
 /** The key of the release in progress's page. */
 export const NEXT_RELEASE_KEY = "next";
@@ -141,6 +137,7 @@ export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] 
     cards: [],
     progress: null,
     planLine: "",
+    notes: [],
   }));
   const next = read.next;
   if (!next) return shipped;
@@ -161,6 +158,7 @@ export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] 
           ? { done: next.done ?? 0, total: next.total, line: next.progressLine ?? "" }
           : null,
       planLine: next.planLine ?? "",
+      notes: next.notes ?? [],
     },
   ];
 }
