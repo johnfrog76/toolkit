@@ -705,12 +705,17 @@ The fields a reader of these two routes needs beyond the overview in
 **`GET /env`'s check rows tell "never asked" from "tried and failed".** An `archive` org and a `local` one
 are never probed, so `adoReachable` -- the **ADO Add-on** row -- cannot FAIL there: it reads `not contacted
 -- archived`, or `not configured (expected)` for a local org, `ok: true`. Only an `active` org can be
-`unreachable (<org>)`; one that answers is `connected (<org>)`. `tkEnv` prints the same words.
+`unreachable (<org>)`; one that answers is `connected (<org>)`. `tkEnv` prints the same words. A row
+that cannot run is not a check (#689): on an `archive` or `local` Space `adoReachable` carries `info: true`,
+so the panel counts six checks there, and `tkEnv` prints the row as a note.
 
 **A row marked `info: true` is information, not a check** (#689): `hubManifest`, `orgState` and
 `activePrompts` are always `ok` and the Environment panel never counts them. `activePrompts` stopped
 being a check -- it failed at zero cards, and a Space with no active cards is a normal state -- and
-carries its number as `count`; `promptsVolume` carries the hub's `path`, the home folder written `~`.
+carries its number as `count`; `promptsVolume` carries the hub's `path`, the home folder written `~`, and
+so do the hub's and the bridge host's sentences (`bridgeHost` carries its `path` too): a page never shows
+the machine's user folder. A missing bridge host's sentence carries its fix, `no pwsh or powershell on
+PATH -- install PowerShell 7`, because its card has no setting to open.
 Every other row is a check that can fail, so a check added here is counted with no web change
 (`Tests/test_env_org_state.py`, "TheChecksAndTheInformation").
 

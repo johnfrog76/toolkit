@@ -43,12 +43,15 @@ class TheAdoAccessRow(unittest.TestCase):
             self.assertTrue(row["ok"], row)
             self.assertEqual(row["detail"], "not contacted -- archived")
             self.assertNotIn("unreachable", row["detail"])
+            # A check that cannot run is information, never counted (#689).
+            self.assertIs(row[INFO], True)
 
     def test_a_local_org_is_never_asked_either(self):
         row = _ado_access_check("local", "", False)
-        self.assertEqual((row["ok"], row["detail"]), (True, "not configured (expected)"))
+        self.assertEqual((row["ok"], row["detail"], row[INFO]), (True, "not configured (expected)", True))
 
     def test_only_an_active_space_can_fail_and_it_says_which_way(self):
+        # An active Space's row is a check: no `info` key, pass or fail.
         self.assertEqual(_ado_access_check("active", URL, False), {"ok": False, "detail": "unreachable (YOUR-ADO-ORG)"})
         self.assertEqual(_ado_access_check("active", "", False), {"ok": False, "detail": "no org URL configured"})
         self.assertEqual(_ado_access_check("active", URL, True), {"ok": True, "detail": "connected (YOUR-ADO-ORG)"})
@@ -153,6 +156,20 @@ class TheChecksAndTheInformation(unittest.TestCase):
         for key in info:
             self.assertTrue(rows[key]["ok"], key)
 
+    def test_the_tracker_row_is_a_check_only_where_it_can_run(self):
+        """The table: archived and local are information (the count drops by
+        one), active is a check whether it answered or not."""
+        for status, reachable, is_info, ok in (
+            ("archive", False, True, True),
+            ("local", False, True, True),
+            ("active", True, False, True),
+            ("active", False, False, False),
+        ):
+            row = self._rows(1, status, ado_reachable=reachable)["adoReachable"]
+            self.assertEqual((bool(row.get(INFO)), row["ok"]), (is_info, ok), status)
+        counted = [k for k, r in self._rows(1, "local").items() if not r.get(INFO)]
+        self.assertEqual(len(counted), 6)
+
     def test_every_other_row_is_a_check_and_none_is_marked(self):
         checks = [k for k, r in self._rows(3).items() if not r.get(INFO)]
         self.assertEqual(
@@ -189,3 +206,17 @@ class TheChecksAndTheInformation(unittest.TestCase):
         rows = self._rows(2, prompts_writable=False, bridge_host={"resolved": None, "path": ""})
         self.assertFalse(rows["promptsWritable"]["ok"])
         self.assertFalse(rows["bridgeHost"]["ok"])
+        # The bridge host has no setting, so its sentence carries the fix.
+        self.assertEqual(rows["bridgeHost"]["detail"], "no pwsh or powershell on PATH -- install PowerShell 7")
+
+    def test_no_sentence_names_the_home_folder(self):
+        """The hub and the bridge host are written with home as `~` in their
+        sentences too: the panel draws them, and a page never shows a user path."""
+        host = str(Path.home() / ".dotnet" / "tools" / "pwsh")
+        rows = self._rows(1, bridge_host={"resolved": "pwsh", "path": host})
+        self.assertEqual(rows["promptsVolume"]["detail"], f"{Path('~') / 'hub'} -- readable")
+        short = str(Path("~") / ".dotnet" / "tools" / "pwsh")
+        self.assertEqual(rows["bridgeHost"]["detail"], f"pwsh ({short})")
+        self.assertEqual(rows["bridgeHost"]["path"], short)
+        for key, row in rows.items():
+            self.assertNotIn(str(Path.home()), row["detail"], key)

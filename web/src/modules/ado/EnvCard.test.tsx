@@ -29,7 +29,7 @@ const ok = (detail: string): EnvCheck => ({ ok: true, detail });
 
 function checks(over: Record<string, EnvCheck> = {}): EnvStatus["checks"] {
   return {
-    promptsVolume: { ok: true, detail: "/home/u/hub -- readable", path: "~/hub" },
+    promptsVolume: { ok: true, detail: "/srv/people/u/hub -- readable", path: "~/hub" },
     hubManifest: { ok: true, info: true, detail: "no hub.json" },
     promptsWritable: ok("writable"),
     configLoaded: ok("config loaded"),
@@ -198,6 +198,129 @@ describe("a failing check", () => {
   });
 });
 
+describe("named per card, and the design's answers", () => {
+  it("a missing hub names itself, though three of its rows failed", () => {
+    env = base({
+      checks: checks({
+        promptsVolume: { ok: false, detail: "~/hub -- not found", path: "~/hub" },
+        promptsWritable: { ok: false, detail: "read-only" },
+        gitHistory: { ok: false, detail: ".git not found -- storeSync is 'git'" },
+      }),
+    });
+    render(<EnvCard />);
+    expect(card("summary")?.textContent).toContain("Hub folder not found");
+    expect(card("summary")?.textContent).toContain(`${TOTAL - 3} of ${TOTAL} checks pass`);
+    const promoted = Array.from(
+      document.querySelectorAll("[data-env-promoted] > [data-env-card]"),
+    ).map((c) => c.getAttribute("data-env-card"));
+    expect(promoted).toEqual(["hubFolder"]);
+    expect(card("hubFolder")?.textContent).toContain("~/hub · not found");
+  });
+
+  it.each([
+    ["archived", "not contacted -- archived", "Not contacted · archived"],
+    ["local", "not configured (expected)", "Not configured"],
+  ])(
+    "an %s Space's tracker is information: one check fewer, the card plain",
+    (_s, detail, line) => {
+      env = base({ checks: checks({ adoReachable: { ok: true, info: true, detail } }) });
+      render(<EnvCard />);
+      expect(card("summary")?.textContent).toContain(`All ${TOTAL - 1} checks pass`);
+      expect(card("tracker")?.textContent).toContain(line);
+      expect(card("tracker")?.textContent).not.toMatch(/✓|!/);
+      expect(rulesOf(card("tracker")!.querySelector("[title]")!)).not.toMatch(/colorPaletteRed/);
+    },
+  );
+
+  it("Minimal with every check passing names the missing git, with the failing mark and a neutral pill", () => {
+    env = base({ tier: 3 });
+    render(<EnvCard />);
+    expect(card("summary")?.getAttribute("data-health")).toBe("failing");
+    expect(card("summary")?.textContent).toContain("No git on PATH");
+    expect(card("summary")?.textContent).not.toContain("All ");
+    const pill = screen.getByText("Minimal", { selector: ".fui-Badge, .fui-Badge *" });
+    expect(rulesOf(pill.closest(".fui-Badge")!)).not.toMatch(/colorPaletteRed|colorStatusDanger/);
+  });
+
+  it("a Store sync read that failed is counted, promoted in the error colour, its › at storeSync", () => {
+    env = base({
+      hubSync: {
+        storeSync: "git",
+        state: "on",
+        ahead: 0,
+        behind: null,
+        checkedAt: null,
+        checkFailed: null,
+        checking: false,
+        error: "git status failed",
+      },
+    });
+    render(<EnvCard />);
+    expect(card("summary")?.textContent).toContain("Store sync could not be read");
+    expect(card("summary")?.textContent).toContain(`${TOTAL} of ${TOTAL + 1} checks pass`);
+    const sync = document.querySelector<HTMLElement>(
+      '[data-env-promoted] [data-env-card="storeSync"]',
+    )!;
+    expect(sync.getAttribute("data-failing")).toBe("true");
+    expect(rulesOf(sync.querySelector("[title]")!)).toMatch(/colorPaletteRedForeground1/);
+    // It left the grouped row, which is not drawn empty.
+    expect(document.querySelector('[aria-label="Sync and messages"]')).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Fix Store sync in Settings" }));
+    expect(openSettings).toHaveBeenCalledWith("storeSync");
+  });
+
+  it("a Store sync that is behind stays plain and in its group", () => {
+    env = base({
+      hubSync: {
+        storeSync: "git",
+        state: "on",
+        ahead: 1,
+        behind: 2,
+        checkedAt: "2026-12-04T13:36:00Z",
+        checkFailed: null,
+        checking: false,
+        error: null,
+      },
+    });
+    render(<EnvCard />);
+    expect(card("summary")?.getAttribute("data-health")).toBe("pass");
+    const sync = card("storeSync")!;
+    expect(sync.closest('[aria-label="Sync and messages"]')).toBeTruthy();
+    expect(rulesOf(sync.querySelector("[title]")!)).not.toMatch(/colorPaletteRed/);
+  });
+
+  it("a failing Bridge host has no ›: its line carries the fix", () => {
+    env = base({
+      bridgeHost: { resolved: null, path: "" },
+      checks: checks({
+        bridgeHost: { ok: false, detail: "no pwsh or powershell on PATH -- install PowerShell 7" },
+      }),
+    });
+    render(<EnvCard />);
+    const bridge = card("bridgeHost")!;
+    expect(bridge.getAttribute("data-failing")).toBe("true");
+    expect(bridge.querySelector("button")).toBeNull();
+    expect(bridge.querySelector("[data-tile-chevron]")).toBeNull();
+    expect(bridge.textContent).toContain("No pwsh or powershell on PATH · install PowerShell 7");
+  });
+
+  it("a healthy Bridge host keeps its › to the agent's port", () => {
+    env = base();
+    render(<EnvCard />);
+    fireEvent.click(screen.getByRole("button", { name: "Open Bridge host settings" }));
+    expect(openSettings).toHaveBeenCalledWith(BRIDGE_HOST_OPENS);
+  });
+
+  it("draws no grouped row when Teams is on with no recipient and there is no hubSync", () => {
+    env = base({
+      features: { communication: true },
+      communication: { recipients: [], retroChannel: "manager", postRetroSummary: true },
+    });
+    render(<EnvCard />);
+    expect(document.querySelector('[aria-label="Sync and messages"]')).toBeNull();
+  });
+});
+
 describe("information is never a check", () => {
   it("zero active cards is not a failure, and the line has no mark or colour", () => {
     env = base({
@@ -238,7 +361,10 @@ describe("the summary opens the checks in place", () => {
       const body = document.querySelector<HTMLElement>("[data-env-body]")!;
       const summary = within(card("summary")!).getAllByRole("button")[0];
       expect(summary.getAttribute("aria-expanded")).toBe("false");
-      expect(summary.getAttribute("aria-label")).toContain(`${TOTAL - 1} of ${TOTAL} checks pass`);
+      // The count is said once: by the subtitle that describes the button, not in its name too.
+      expect(summary.getAttribute("aria-label")).toBe("Identity did not resolve. Show the checks");
+      const described = document.getElementById(summary.getAttribute("aria-describedby")!);
+      expect(described?.textContent).toBe(`${TOTAL - 1} of ${TOTAL} checks pass`);
       expect(body.style.height).toBe("");
 
       fireEvent.click(summary);
@@ -253,6 +379,15 @@ describe("the summary opens the checks in place", () => {
       expect(body.style.maxHeight).toBe("412px");
       expect(body.style.overflowY).toBe("auto");
       expect(panel.getAttribute("class")).toBe(panelClass);
+      // A mark is a visual; its words are visually hidden text, not an aria-label.
+      const failingMark = list.querySelector('[data-check="identity"]')!;
+      expect(failingMark.textContent).toContain("fails");
+      expect(list.querySelector("[aria-label]")).toBeNull();
+      // The hub is written from the agent's path, never the machine's own.
+      expect(list.querySelector('[data-check="promptsVolume"]')?.textContent).toContain(
+        "~/hub -- readable",
+      );
+      expect(list.textContent).not.toContain("/srv/people");
       // The list draws no error colour: its marks and words say it.
       expect(rulesOf(list)).not.toMatch(/colorPaletteRed|colorStatusDanger/);
 

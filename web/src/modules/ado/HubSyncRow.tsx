@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Button, tokens } from "@fluentui/react-components";
 import { ArrowSyncRegular } from "@fluentui/react-icons";
 import { useCheckHubSyncMutation } from "../../shell/api";
@@ -20,8 +21,9 @@ import { OFF_WORDS, hubSyncWords } from "./hubSync";
 //        verb refuses, the terminal resolves.
 //   off  anything else. The card says Off, and draws no button and no numbers.
 //
-// Its `›` opens Settings at storeSync. It is never drawn as a failure: the
-// distance from a remote is a state, not a check.
+// Its `›` opens Settings at storeSync. The distance from a remote is a state,
+// not a check, and is drawn plainly; only a local read that failed is a failing
+// check, which the panel draws at the top (`failMarker`).
 //
 // Opening this card is one of the only two things that fetch: once, on mount.
 // Sync the hub is the other. Nothing here fetches on a timer.
@@ -31,7 +33,13 @@ export const SYNC_VERB = "Sync";
 
 const LABEL = "Store sync";
 
-export function HubSyncRow({ sync }: { sync: HubSync }) {
+/**
+ * `failMarker`, given by the panel while the hub's local read failed
+ * (`sync.error`): the card is drawn as a failing check -- the marker, its line in
+ * the error colour, named `Fix Store sync in Settings` -- and sits at the top.
+ * Not yet fetched, behind and ahead are states, and are drawn plainly.
+ */
+export function HubSyncRow({ sync, failMarker }: { sync: HubSync; failMarker?: ReactNode }) {
   const openSettings = useOpenSettings();
   const [check] = useCheckHubSyncMutation();
   const [runCommand, { isLoading: syncing }] = useRunCommandMutation();
@@ -68,11 +76,17 @@ export function HubSyncRow({ sync }: { sync: HubSync }) {
     <Tile
       id="env-store-sync"
       title={LABEL}
-      label={`Open ${LABEL} settings`}
+      label={failMarker != null ? `Fix ${LABEL} in Settings` : `Open ${LABEL} settings`}
+      tone={failMarker != null ? "danger" : "default"}
+      marker={failMarker}
       subtitle={line}
       described={described}
       onOpen={() => openSettings("storeSync")}
-      data={{ "data-testid": "hub-sync-row", "data-env-card": "storeSync" }}
+      data={{
+        "data-testid": "hub-sync-row",
+        "data-env-card": "storeSync",
+        ...(failMarker != null ? { "data-failing": "true" } : {}),
+      }}
     >
       {on ? (
         <>

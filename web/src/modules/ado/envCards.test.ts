@@ -8,14 +8,18 @@ import type { EnvCheck, EnvStatus } from "../../shell/api";
 import {
   BRIDGE_HOST_OPENS,
   TEAMS_MESSAGES_OPENS,
+  NO_GIT_HEADLINE,
+  STORE_SYNC_CHECK,
   checkRows,
   envHealth,
   failureHeadline,
   hubFolderLine,
   identityLine,
+  lineWords,
   ownerOf,
   promotedCards,
   settingForCheck,
+  shownDetail,
   spaceInfoLine,
   trackerLine,
 } from "./envCards";
@@ -26,7 +30,7 @@ const bad = (detail: string): EnvCheck => ({ ok: false, detail });
 /** The agent's rows as it serves them: seven checks, three rows of information. */
 function checks(over: Record<string, EnvCheck> = {}): EnvStatus["checks"] {
   return {
-    promptsVolume: { ok: true, detail: "/home/u/hub -- readable", path: "~/hub" },
+    promptsVolume: { ok: true, detail: "/srv/people/u/hub -- readable", path: "~/hub" },
     hubManifest: { ok: true, info: true, detail: "no hub.json" },
     promptsWritable: ok("writable"),
     configLoaded: ok("config loaded"),
@@ -113,6 +117,120 @@ describe("the summary names the failure", () => {
   });
 });
 
+describe("failures are named and counted per card", () => {
+  const missing = { ok: false, detail: "~/hub -- not found", path: "~/hub" };
+  const unset = { ok: false, detail: "promptsRoot is not set in config.local.json", path: "" };
+
+  it.each([
+    [
+      "a missing hub",
+      { promptsVolume: missing, promptsWritable: bad("read-only") },
+      "Hub folder not found",
+      2,
+    ],
+    [
+      "a missing hub under storeSync git",
+      {
+        promptsVolume: missing,
+        promptsWritable: bad("read-only"),
+        gitHistory: bad(".git not found -- storeSync is 'git'"),
+      },
+      "Hub folder not found",
+      3,
+    ],
+    [
+      "an unset hub",
+      { promptsVolume: unset, promptsWritable: bad("read-only") },
+      "Hub folder is not set",
+      2,
+    ],
+  ])("%s is one card that names itself", (_name, over, title, failingRows) => {
+    const h = envHealth({ checks: checks(over), tracker: "github" });
+    expect(h.promoted).toHaveLength(1);
+    expect(h.promoted[0].id).toBe("hubFolder");
+    expect(h.title).toBe(title);
+    // The rows still count honestly beneath it.
+    expect(h.subtitle).toBe(`${FAILABLE - failingRows} of ${FAILABLE} checks pass`);
+  });
+
+  it("git history without a missing hub is a card of its own", () => {
+    const h = envHealth({ checks: checks({ gitHistory: bad(".git not found") }), tracker: "none" });
+    expect(h.promoted.map((p) => p.id)).toEqual(["gitHistory"]);
+    expect(h.title).toBe("Hub git history is missing");
+  });
+
+  it("a tracker that cannot run is information: the count drops by one", () => {
+    for (const detail of ["not contacted -- archived", "not configured (expected)"]) {
+      const h = envHealth({
+        checks: checks({ adoReachable: { ok: true, info: true, detail } }),
+        tracker: "ado",
+      });
+      expect(h.title).toBe(`All ${FAILABLE - 1} checks pass`);
+    }
+    // Active, it is a check whether or not it answered.
+    expect(envHealth({ checks: checks(), tracker: "ado" }).total).toBe(FAILABLE);
+  });
+
+  it("Minimal with every check passing is not all pass: the summary carries the missing git", () => {
+    const h = envHealth({ checks: checks(), tracker: "none", tier: 3 });
+    expect(h.failing).toBe(true);
+    expect(h.title).toBe(NO_GIT_HEADLINE);
+    expect(h.subtitle).toBe(`${FAILABLE} of ${FAILABLE} checks pass`);
+  });
+
+  it("a Store sync read that failed is a failing check; behind, ahead and unfetched are not", () => {
+    const sync = {
+      storeSync: "git",
+      state: "on" as const,
+      ahead: 1,
+      behind: 2,
+      checkedAt: null,
+      checkFailed: null,
+      checking: false,
+      error: null,
+    };
+    expect(envHealth({ checks: checks(), tracker: "none", hubSync: sync }).failing).toBe(false);
+    const h = envHealth({
+      checks: checks(),
+      tracker: "none",
+      hubSync: { ...sync, error: "git status failed" },
+    });
+    expect(h.title).toBe("Store sync could not be read");
+    expect(h.promoted.map((p) => p.id)).toEqual([STORE_SYNC_CHECK]);
+    expect(h.subtitle).toBe(`${FAILABLE} of ${FAILABLE + 1} checks pass`);
+  });
+});
+
+describe("the words a sentence is drawn with", () => {
+  it("capitalises only a plain lower-case first word, never a key or a path", () => {
+    expect(lineWords("not set -- only Azure DevOps uses it")).toBe(
+      "Not set · only Azure DevOps uses it",
+    );
+    expect(lineWords("promptsRoot is not set")).toBe("promptsRoot is not set");
+    expect(lineWords(".git not found -- storeSync is 'git'")).toBe(
+      ".git not found · storeSync is 'git'",
+    );
+  });
+
+  it("drops the backticks round a key, in a line and in the checks list alike", () => {
+    const detail = "no identity -- set `email` in config.local.json, or run `az login`";
+    expect(lineWords(detail)).toBe("No identity · set email in config.local.json, or run az login");
+    expect(shownDetail("identity", bad(detail))).toBe(
+      "no identity -- set email in config.local.json, or run az login",
+    );
+  });
+
+  it("writes the hub from the agent's path, never a machine path", () => {
+    expect(
+      shownDetail("promptsVolume", {
+        ok: true,
+        detail: "/srv/people/u/hub -- readable",
+        path: "~/hub",
+      }),
+    ).toBe("~/hub -- readable");
+  });
+});
+
 describe("the card that owns a check", () => {
   it("the Hub folder card owns both disk checks; settings files and git history own none", () => {
     expect(ownerOf("promptsVolume")).toBe("hubFolder");
@@ -142,7 +260,9 @@ describe("the card that owns a check", () => {
     expect(settingForCheck("promptsWritable", "toolkit")).toBe("promptsRoot");
     expect(settingForCheck("adoReachable", "toolkit")).toBe("spaces.toolkit.org");
     expect(settingForCheck("identity", "toolkit")).toBe("email");
-    expect(settingForCheck("bridgeHost", "toolkit")).toBe(BRIDGE_HOST_OPENS);
+    // A failing Bridge host has no setting: its sentence is the fix, and its card no ›.
+    expect(settingForCheck("bridgeHost", "toolkit")).toBeUndefined();
+    expect(settingForCheck(STORE_SYNC_CHECK, "toolkit")).toBe("storeSync");
     expect(settingForCheck("gitHistory", "toolkit")).toBe("storeSync");
     expect(settingForCheck("configLoaded", "toolkit")).toBeUndefined();
     expect(BRIDGE_HOST_OPENS).toBe("web.agentPort");
@@ -160,9 +280,7 @@ describe("the cards' lines", () => {
 
   it("the tracker, connected or by choice not contacted", () => {
     expect(trackerLine(ok("connected (toolkit)"))).toBe("Connected · toolkit");
-    expect(trackerLine(ok("not configured (expected)"))).toBe(
-      "Not contacted · this Space works from its cards",
-    );
+    expect(trackerLine(ok("not configured (expected)"))).toBe("Not configured");
     expect(trackerLine(ok("not contacted -- archived"))).toBe("Not contacted · archived");
     expect(trackerLine(bad("unreachable (toolkit)"))).toBe("Did not answer · toolkit");
   });

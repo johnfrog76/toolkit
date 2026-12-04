@@ -40,6 +40,7 @@ export function checkLabel(key: string, tracker: EnvStatus["tracker"]): string {
     adoReachable: trackerName(tracker) || "Tracker",
     orgState: "Space state",
     bridgeHost: "Bridge host",
+    storeSync: "Store sync",
     identity: "Identity",
   };
   return labels[key] ?? key;

@@ -36,10 +36,14 @@ export const TILE_CORNER_PX = 64;
 /** The gap between tiles, both ways: one token. */
 const TILE_GAP = tokens.spacingVerticalM;
 
+/** Taken off the half-width term so a browser's sub-pixel rounding can never
+ *  make two halves sum past the row and drop the grid to one column. */
+const TILE_HALF_SLACK_PX = 0.5;
+
 /** The grid's column rule: at most two equal columns that fill the width, one
  *  when half the width would be narrower than a tile may be. Exported so the
  *  test pins the contract it states. */
-export const TILE_GRID_COLUMNS = `repeat(auto-fit, minmax(max(${TILE_MIN_WIDTH_PX}px, calc((100% - ${TILE_GAP}) / 2)), 1fr))`;
+export const TILE_GRID_COLUMNS = `repeat(auto-fit, minmax(max(${TILE_MIN_WIDTH_PX}px, calc((100% - ${TILE_GAP}) / 2 - ${TILE_HALF_SLACK_PX}px)), 1fr))`;
 
 const useStyles = makeStyles({
   grid: {
@@ -91,6 +95,8 @@ const useStyles = makeStyles({
       transform: "translateX(2px)",
     },
   },
+  // A tile with nowhere to go: the same box, not a button.
+  still: { cursor: "default" },
   // Room on the right for the corner control, which is a sibling and never inside.
   openCornered: { paddingRight: `${TILE_CORNER_PX}px` },
   // A body with something under it keeps its own height.
@@ -199,9 +205,10 @@ export interface TileProps {
   /** The title, drawn on the first line. */
   title: string;
   /** The body button's accessible name, e.g. `Open Growth settings`. */
-  label: string;
-  /** What the body button does. */
-  onOpen: () => void;
+  label?: string;
+  /** What the body button does. Absent: the body is not a button and has no `›` --
+   *  a card with nowhere to go (a failing Bridge host, whose sentence is the fix). */
+  onOpen?: () => void;
   /** The second line, drawn on one ellipsised line. Absent: the title alone. */
   subtitle?: string;
   /** The subtitle in full, for the tooltip and assistive tech, where the drawn line is short. */
@@ -249,29 +256,37 @@ export function Tile({
 }: TileProps) {
   const styles = useStyles();
   const subId = tileSubId(id);
+  const Body = onOpen != null ? "button" : "div";
   const full = described ?? subtitle;
   const hasSub = subtitle != null && subtitle !== "";
-  const chevronIcon = chevron ? (
-    <ChevronRightRegular
-      className={mergeClasses(styles.chevron, expanded && styles.chevronOpen)}
-      data-tile-chevron
-      aria-hidden
-    />
-  ) : null;
+  const opens = onOpen != null;
+  const chevronIcon =
+    chevron && opens ? (
+      <ChevronRightRegular
+        className={mergeClasses(styles.chevron, expanded && styles.chevronOpen)}
+        data-tile-chevron
+        aria-hidden
+      />
+    ) : null;
   return (
     <div className={mergeClasses(styles.tile, className)} data-tile={id} {...data}>
-      <button
-        type="button"
+      <Body
+        {...(opens
+          ? {
+              type: "button" as const,
+              "aria-label": label,
+              "aria-describedby": hasSub ? subId : undefined,
+              "aria-expanded": expanded,
+              "aria-controls": controls,
+              onClick: onOpen,
+            }
+          : {})}
         className={mergeClasses(
           styles.open,
+          !opens && styles.still,
           corner != null && styles.openCornered,
           children != null && styles.openCompact,
         )}
-        aria-label={label}
-        aria-describedby={hasSub ? subId : undefined}
-        aria-expanded={expanded}
-        aria-controls={controls}
-        onClick={onOpen}
       >
         <span className={styles.titleRow}>
           {icon != null ? (
@@ -305,7 +320,7 @@ export function Tile({
             {chevronIcon}
           </span>
         ) : null}
-      </button>
+      </Body>
       {corner != null ? <span className={styles.corner}>{corner}</span> : null}
       {children != null ? <div className={styles.below}>{children}</div> : null}
     </div>

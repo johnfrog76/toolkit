@@ -36,7 +36,7 @@ import { HairlineDivider } from "../../shared/HairlineDivider";
 import { Tile, TileGrid } from "../../shared/Tile";
 import { thinScrollbar } from "../../shared/thinScrollbar";
 import { useGetEnvQuery, useRefreshEnvMutation } from "../../shell/api";
-import type { EnvStatus } from "../../shell/api";
+import type { EnvCheck, EnvStatus } from "../../shell/api";
 import { useOpenSettings } from "../../shell/cards";
 import { uptimeWords } from "../../shared/uptime";
 import { EmptyState } from "../../shared/EmptyState";
@@ -45,13 +45,13 @@ import {
   BRIDGE_HOST_OPENS,
   SETTING_CARDS,
   bridgeHostLine,
-  checkRows,
   envHealth,
   hubFolderLine,
   identityLine,
   lineWords,
-  promotedCards,
+  STORE_SYNC_CHECK,
   settingForCheck,
+  shownDetail,
   spaceInfoLine,
   trackerLine,
 } from "./envCards";
@@ -134,6 +134,15 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground3,
     overflowWrap: "anywhere",
   },
+  // Present for assistive tech, not drawn.
+  hidden: {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+    whiteSpace: "nowrap",
+  },
   foot: {
     display: "flex",
     gap: tokens.spacingHorizontalM,
@@ -143,15 +152,18 @@ const useStyles = makeStyles({
 });
 
 /** The checks, opened in place under the summary: each one's mark, name and sentence. No colour: the words say it. */
-function CheckList({ env }: { env: EnvStatus }) {
+function CheckList({ env, rows }: { env: EnvStatus; rows: [string, EnvCheck][] }) {
   const styles = useStyles();
   return (
     <ul id={CHECKS_LIST_ID} className={styles.checks} data-env-checks>
-      {checkRows(env.checks).map(([key, c]) => (
+      {rows.map(([key, c]) => (
         <li key={key} className={styles.check} data-check={key} data-ok={String(c.ok)}>
-          <Caption1 aria-label={c.ok ? "passes" : "fails"}>{c.ok ? "✓" : "!"}</Caption1>
+          <Caption1>
+            <span aria-hidden="true">{c.ok ? "✓" : "!"}</span>
+            <span className={styles.hidden}>{c.ok ? "passes" : "fails"}</span>
+          </Caption1>
           <Caption1 className={styles.checkLabel}>{checkLabel(key, env.tracker)}</Caption1>
-          <Caption1 className={styles.checkDetail}>{c.detail}</Caption1>
+          <Caption1 className={styles.checkDetail}>{shownDetail(key, c)}</Caption1>
         </li>
       ))}
     </ul>
@@ -172,7 +184,9 @@ function settingCard(id: EnvCardId, env: EnvStatus, activeSpace: string): CardFa
       return {
         title: "Hub folder",
         line: hubFolderLine(env.checks),
-        full: env.checks.promptsVolume?.detail,
+        full: env.checks.promptsVolume
+          ? shownDetail("promptsVolume", env.checks.promptsVolume)
+          : undefined,
         setting: "promptsRoot",
       };
     case "tracker":
@@ -197,14 +211,23 @@ function promotedFace(card: PromotedCard, env: EnvStatus, activeSpace: string): 
     const face = settingCard(card.id as EnvCardId, env, activeSpace);
     // The Hub folder card's own line already says read-only or not found.
     if (card.id === "hubFolder") return face;
-    const reason = card.keys.map((k) => env.checks[k]?.detail ?? "").join("; ");
-    return { ...face, line: lineWords(reason), full: reason };
+    const reason = card.keys
+      .map((k) => (env.checks[k] ? shownDetail(k, env.checks[k]) : ""))
+      .join("; ");
+    // Each card's › leads to the fix: a failing Bridge host has none, its line is the fix.
+    return {
+      ...face,
+      line: lineWords(reason),
+      full: reason,
+      setting: settingForCheck(card.keys[0], activeSpace),
+    };
   }
   const key = card.keys[0];
+  const check = env.checks[key];
   return {
     title: checkLabel(key, env.tracker),
-    line: lineWords(env.checks[key]?.detail ?? ""),
-    full: env.checks[key]?.detail,
+    line: check ? lineWords(check.detail) : "",
+    full: check ? shownDetail(key, check) : undefined,
     setting: settingForCheck(key, activeSpace),
   };
 }
@@ -250,10 +273,18 @@ export function EnvCard({ className }: { className?: string }) {
   } else if (env) {
     const activeSpace = env.config?.activeSpace ?? "";
     const health = envHealth(env);
-    const promoted = promotedCards(health.failures);
+    const promoted = health.promoted;
     const promotedIds = new Set(promoted.map((p) => p.id));
     const info = spaceInfoLine(env);
-    const failing = health.failures.length > 0;
+    const failing = health.failing;
+    // The grouped row holds Store sync (absent from an older agent, and at the
+    // top while its read failed) and Teams messages (with its module on and a
+    // recipient to show). It is drawn only when it holds one of them.
+    const syncInGroup = env.hubSync != null && !promotedIds.has(STORE_SYNC_CHECK);
+    const teams =
+      env.features?.communication === true && communication && communication.recipients.length > 0
+        ? communication
+        : null;
     const pinned: CSSProperties | undefined =
       pinnedPx === null ? undefined : { height: pinnedPx, maxHeight: pinnedPx, overflowY: "auto" };
     content = (
@@ -262,11 +293,9 @@ export function EnvCard({ className }: { className?: string }) {
           id="env-summary"
           title={health.title}
           subtitle={health.subtitle}
-          label={
-            failing
-              ? `${health.title}. ${health.subtitle}. ${open ? "Hide" : "Show"} the checks`
-              : `${health.title}. ${open ? "Hide" : "Show"} the checks`
-          }
+          // The count is in the title or in the subtitle, which describes the
+          // button already: it is not said twice.
+          label={`${health.title}. ${open ? "Hide" : "Show"} the checks`}
           marker={
             <span
               className={mergeClasses(styles.mark, failing ? styles.markFail : styles.markPass)}
@@ -279,7 +308,7 @@ export function EnvCard({ className }: { className?: string }) {
           onOpen={toggleChecks}
           data={{ "data-env-card": "summary", "data-health": failing ? "failing" : "pass" }}
         >
-          {open ? <CheckList env={env} /> : null}
+          {open ? <CheckList env={env} rows={health.rows} /> : null}
         </Tile>
         {info ? (
           <Caption1 className={styles.info} data-env-info>
@@ -289,7 +318,18 @@ export function EnvCard({ className }: { className?: string }) {
         {promoted.length > 0 ? (
           <div className={styles.promoted} data-env-promoted>
             {promoted.map((card) => {
+              if (card.id === STORE_SYNC_CHECK && env.hubSync) {
+                return (
+                  <HubSyncRow
+                    key={card.id}
+                    sync={env.hubSync}
+                    failMarker={<span className={styles.dot} />}
+                  />
+                );
+              }
               const face = promotedFace(card, env, activeSpace);
+              // A failing Bridge host has nowhere to go: its line is the fix.
+              const goes = card.id !== "bridgeHost";
               return (
                 <Tile
                   key={card.id}
@@ -297,10 +337,10 @@ export function EnvCard({ className }: { className?: string }) {
                   title={face.title}
                   subtitle={face.line}
                   described={face.full}
-                  label={`Fix ${face.title} in Settings`}
+                  label={goes ? `Fix ${face.title} in Settings` : undefined}
                   tone="danger"
                   marker={<span className={styles.dot} />}
-                  onOpen={() => openSettings(face.setting)}
+                  onOpen={goes ? () => openSettings(face.setting) : undefined}
                   data={{ "data-env-card": card.id, "data-failing": "true" }}
                 />
               );
@@ -324,14 +364,11 @@ export function EnvCard({ className }: { className?: string }) {
             );
           })}
         </TileGrid>
-        {/* Store sync (absent from an older agent) and, with its module on,
-            Teams messages: the grouped row. Alone, either takes the width. */}
-        {env.hubSync || (env.features?.communication === true && communication) ? (
+        {/* The grouped row. Alone, either card takes the width. */}
+        {syncInGroup || teams ? (
           <TileGrid label="Sync and messages">
-            {env.hubSync ? <HubSyncRow sync={env.hubSync} /> : null}
-            {env.features?.communication === true && communication ? (
-              <EnvRecipients communication={communication} />
-            ) : null}
+            {syncInGroup && env.hubSync ? <HubSyncRow sync={env.hubSync} /> : null}
+            {teams ? <EnvRecipients communication={teams} /> : null}
           </TileGrid>
         ) : null}
       </div>

@@ -72,7 +72,6 @@ export interface DeclaredSpace {
 export const WORKFLOW_ENTRIES: WorkflowEntry[] = (workflows as { entries: WorkflowEntry[] })
   .entries;
 
-/** The anchor with the active Space filled in. */
 /** The drawer anchor of a How do I… entry, by its id: `openSettings(howDoIAnchor("teams"))`
  *  opens the drawer on that question, the section unfolded. The same one parameter
  *  every settings link passes; a key's anchor is the key, an entry's carries this prefix. */
@@ -87,6 +86,7 @@ export function isHowDoIAnchor(anchor: string | undefined): boolean {
   return Boolean(anchor?.startsWith(HOW_DO_I_ANCHOR_PREFIX));
 }
 
+/** The anchor with the active Space filled in. */
 export function entryAnchor(entry: WorkflowEntry, activeSpace: string): string | undefined {
   return entry.anchor?.replace("{slug}", activeSpace || "<slug>");
 }

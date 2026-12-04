@@ -292,7 +292,8 @@ if ($trackerKind -eq 'github') {
         else { 'authenticated (identity not reported by gh)' }
         Write-Check $ghAuthenticated 'gh auth' $ghLoginDetail
         if ($cfg.OrgStatus -eq 'archive') {
-            Write-Check $true 'GitHub Add-on' 'not contacted -- archived'
+            # A check that cannot run is a note, not a pass (#689; the agent marks it info).
+            Write-Check $true 'GitHub Add-on' 'not contacted -- archived' -Note
         }
         elseif (-not $trackerOwner) {
             Write-Check $false 'GitHub Add-on' 'the address names no owner'
@@ -321,11 +322,13 @@ if ($azCliInstalled) {
     # Azure DevOps is an add-on, and these are the agent's words for the same row
     # (agent/core/env.py _ado_access_check). A local or archived org is never
     # probed, by its own declaration; red is what a BROKEN connection looks like.
+    # A check that cannot run is a note, not a pass: /env marks the row info and
+    # the System page does not count it (#689).
     if ($cfg.OrgStatus -eq 'archive') {
-        Write-Check $true 'ADO Add-on' 'not contacted -- archived'
+        Write-Check $true 'ADO Add-on' 'not contacted -- archived' -Note
     }
     elseif ($orgIsQuiet) {
-        Write-Check $true 'ADO Add-on' 'not configured (expected)'
+        Write-Check $true 'ADO Add-on' 'not configured (expected)' -Note
     }
     elseif (-not $cfg.Org) {
         Write-Check $false 'ADO Add-on' 'no org URL configured'

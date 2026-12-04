@@ -51,6 +51,19 @@ export function checkRows(checks: EnvStatus["checks"]): [string, EnvCheck][] {
   return Object.entries(checks ?? {}).filter(([, c]) => !c.info);
 }
 
+/** The Store sync card's key when it fails. Its state is /env's `hubSync`,
+ *  which the System page refreshes on its own, so the web reads it there: a
+ *  local read that failed (`error`) is a failing check, promoted like the hub
+ *  folder; not yet fetched, behind and ahead are states, never failures. */
+export const STORE_SYNC_CHECK = "storeSync";
+
+/** The checks the summary counts: the agent's, plus Store sync while its read failed. */
+export function healthRows(env: Pick<EnvStatus, "checks" | "hubSync">): [string, EnvCheck][] {
+  const rows = checkRows(env.checks);
+  const error = env.hubSync?.state === "on" ? env.hubSync.error : null;
+  return error ? [...rows, [STORE_SYNC_CHECK, { ok: false, detail: error }]] : rows;
+}
+
 /** The tracker's name in a sentence, or the word for one. */
 function trackerWord(tracker: EnvStatus["tracker"]): string {
   return trackerName(tracker) || "The tracker";
@@ -79,36 +92,65 @@ export function failureHeadline(
       return "Identity did not resolve";
     case "bridgeHost":
       return "Bridge host not found";
+    case STORE_SYNC_CHECK:
+      return "Store sync could not be read";
     default:
       return `${checkLabel(key, tracker)} is failing`;
   }
 }
 
+/** What the summary says when the tier is Minimal and no check owns why: the
+ *  agent's tier 3 is a missing hub (the Hub folder check owns that) or no git
+ *  on this machine, which no check row carries -- so the summary says it. */
+export const NO_GIT_HEADLINE = "No git on PATH";
+
 export interface EnvHealth {
   total: number;
   passing: number;
+  /** The checks counted, in the agent's order (Store sync last, while its read failed). */
+  rows: [string, EnvCheck][];
   /** The failing checks, in the agent's order. */
   failures: [string, EnvCheck][];
+  /** The failing cards, one per owner: what the summary names and counts. */
+  promoted: PromotedCard[];
+  /** Whether the summary draws the failing mark. */
+  failing: boolean;
   /** The summary's first line: all pass, the one failure named, or how many fail. */
   title: string;
   /** The summary's second line while something fails; absent when all pass. */
   subtitle?: string;
 }
 
-export function envHealth(env: Pick<EnvStatus, "checks" | "tracker">): EnvHealth {
-  const rows = checkRows(env.checks);
+/**
+ * The summary. Failures are named and counted per CARD, not per row: a missing
+ * hub fails the folder, its writability and (under git) its history, and that is
+ * one thing wrong -- "Hub folder not found" -- not "3 checks failing". The pass
+ * count beneath stays the rows' own.
+ */
+export function envHealth(
+  env: Pick<EnvStatus, "checks" | "tracker"> & Partial<Pick<EnvStatus, "tier" | "hubSync">>,
+): EnvHealth {
+  const rows = healthRows(env);
   const failures = rows.filter(([, c]) => !c.ok);
+  const promoted = promotedCards(failures);
   const total = rows.length;
   const passing = total - failures.length;
   const word = total === 1 ? "check" : "checks";
-  if (failures.length === 0) {
-    return { total, passing, failures, title: `All ${total} ${word} pass` };
+  const counts = `${passing} of ${total} ${word} pass`;
+  const base = { total, passing, rows, failures, promoted };
+  if (promoted.length === 0) {
+    // Minimal with every check passing: git is missing, and the summary carries it.
+    if ((env.tier ?? 1) >= 3) {
+      return { ...base, failing: true, title: NO_GIT_HEADLINE, subtitle: counts };
+    }
+    return { ...base, failing: false, title: `All ${total} ${word} pass` };
   }
+  const first = promoted[0].keys[0];
   const title =
-    failures.length === 1
-      ? failureHeadline(failures[0][0], failures[0][1], env.tracker)
-      : `${failures.length} checks failing`;
-  return { total, passing, failures, title, subtitle: `${passing} of ${total} ${word} pass` };
+    promoted.length === 1
+      ? failureHeadline(first, env.checks[first] ?? failures[0][1], env.tracker)
+      : `${promoted.length} checks failing`;
+  return { ...base, failing: true, title, subtitle: counts };
 }
 
 /** A failing card at the top: the card that owns the check, or one of the check's own. */
@@ -119,11 +161,14 @@ export interface PromotedCard {
   keys: string[];
 }
 
-/** The cards promoted to the top, one per owner, in the order of their first failing check. */
+/** The cards promoted to the top, one per owner, in the order of their first failing check.
+ *  A hub that is not there has no git history either: with the folder failing, the
+ *  history's failure is the Hub folder card's, not a second card. */
 export function promotedCards(failures: [string, EnvCheck][]): PromotedCard[] {
   const out: PromotedCard[] = [];
+  const hubMissing = failures.some(([k]) => k === "promptsVolume");
   for (const [key] of failures) {
-    const id = ownerOf(key) ?? key;
+    const id = key === "gitHistory" && hubMissing ? "hubFolder" : (ownerOf(key) ?? key);
     const had = out.find((c) => c.id === id);
     if (had) had.keys.push(key);
     else out.push({ id, keys: [key] });
@@ -131,10 +176,28 @@ export function promotedCards(failures: [string, EnvCheck][]): PromotedCard[] {
   return out;
 }
 
-/** A sentence's words as a card's line: "not set -- only X" reads "Not set · only X". */
+/** An agent sentence as the panel prints it: backtick-quoted keys lose their
+ *  backticks, so a key reads the same in a line, a tooltip and the checks list. */
+export function plainWords(detail: string): string {
+  return detail.replace(/`([^`]*)`/g, "$1");
+}
+
+/** A sentence's words as a card's line: "not set -- only X" reads "Not set · only X".
+ *  Only a plain lower-case first word is capitalised; a key (`promptsRoot`) or a
+ *  path (`.git`) keeps its own spelling. */
 export function lineWords(detail: string): string {
-  const words = detail.replace(/\s+--\s+/g, " · ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  const words = plainWords(detail).replace(/\s+--\s+/g, " · ");
+  return /^[a-z]+(\s|$)/.test(words) ? words.charAt(0).toUpperCase() + words.slice(1) : words;
+}
+
+/** A check's sentence as the checks list prints it: plain words, and the hub
+ *  written from the agent's `path` (home as `~`), never the machine's own path. */
+export function shownDetail(key: string, check: EnvCheck): string {
+  if (key === "promptsVolume" && check.path) {
+    const rest = check.detail.lastIndexOf(" -- ");
+    return rest >= 0 ? `${check.path}${check.detail.slice(rest)}` : check.path;
+  }
+  return plainWords(check.detail);
 }
 
 /** The Hub folder card's line: the folder, then whether it can be read and written. */
@@ -155,7 +218,7 @@ export function trackerLine(check: EnvCheck | undefined): string {
   const d = check.detail;
   const named = /^(connected|unreachable) \((.*)\)$/.exec(d);
   if (named) return `${named[1] === "connected" ? "Connected" : "Did not answer"} · ${named[2]}`;
-  if (d === "not configured (expected)") return "Not contacted · this Space works from its cards";
+  if (d === "not configured (expected)") return "Not configured";
   return lineWords(d);
 }
 
@@ -172,7 +235,9 @@ export function bridgeHostLine(env: Pick<EnvStatus, "bridgeHost" | "checks">): {
   full: string;
 } {
   const host = env.bridgeHost;
-  if (host?.resolved) return { line: host.resolved, full: `${host.resolved} · ${host.path}` };
+  // The check's path is the agent's, home written `~`; an older agent has only the raw one.
+  const path = env.checks.bridgeHost?.path ?? host?.path;
+  if (host?.resolved) return { line: host.resolved, full: `${host.resolved} · ${path}` };
   const detail = env.checks.bridgeHost?.detail;
   const line = detail ? lineWords(detail) : "Not found";
   return { line, full: line };
@@ -200,8 +265,12 @@ export function settingForCheck(key: string, activeSpace: string): string | unde
       return "email";
     case "adoReachable":
       return activeSpace ? `spaces.${activeSpace}.org` : undefined;
+    // A failing Bridge host has nowhere to go: its sentence carries the fix
+    // (install PowerShell 7), so its card has no ›. The healthy card's is BRIDGE_HOST_OPENS.
     case "bridgeHost":
-      return BRIDGE_HOST_OPENS;
+      return undefined;
+    case STORE_SYNC_CHECK:
+      return "storeSync";
     // The history is wanted because the hub syncs by git: that is the setting.
     case "gitHistory":
       return "storeSync";

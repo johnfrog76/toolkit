@@ -24,8 +24,10 @@ describe("the tile grid", () => {
   it("states at most two equal columns, the minimum tile width, and rows of one height", () => {
     // The rule as written: two while half the width keeps a tile's minimum, one when it would not.
     expect(TILE_GRID_COLUMNS).toBe(
-      `repeat(auto-fit, minmax(max(${TILE_MIN_WIDTH_PX}px, calc((100% - var(--spacingVerticalM)) / 2)), 1fr))`,
+      `repeat(auto-fit, minmax(max(${TILE_MIN_WIDTH_PX}px, calc((100% - var(--spacingVerticalM)) / 2 - 0.5px)), 1fr))`,
     );
+    // The half-width term carries slack, so sub-pixel rounding cannot drop it to one column.
+    expect(TILE_GRID_COLUMNS).toMatch(/\/ 2 - 0\.5px\)/);
     draw(
       <TileGrid>
         <span>a</span>
@@ -65,14 +67,14 @@ describe("a tile", () => {
         title="Hub folder"
         label="Open Hub folder settings"
         subtitle="~/hub · readable"
-        described="/Users/someone/hub -- readable"
+        described="/srv/people/u/hub -- readable"
         onOpen={onOpen}
       />,
     );
     const button = screen.getByRole("button", { name: "Open Hub folder settings" });
     expect(button.getAttribute("aria-describedby")).toBe(tileSubId("hub"));
     expect(document.getElementById(tileSubId("hub"))?.textContent).toBe(
-      "/Users/someone/hub -- readable",
+      "/srv/people/u/hub -- readable",
     );
     fireEvent.click(button);
     expect(onOpen).toHaveBeenCalledTimes(1);
@@ -99,6 +101,13 @@ describe("a tile", () => {
     expect(body.querySelector("button, input")).toBeNull();
     const tile = document.querySelector('[data-tile="growth"]')!;
     expect(tile.contains(corner) && tile.contains(under)).toBe(true);
+  });
+
+  it("with nowhere to go, is not a button and draws no chevron", () => {
+    draw(<Tile id="still" title="Bridge host" subtitle="No pwsh · install PowerShell 7" />);
+    expect(document.querySelector('[data-tile="still"] button')).toBeNull();
+    expect(document.querySelector('[data-tile="still"] [data-tile-chevron]')).toBeNull();
+    expect(document.querySelector('[data-tile="still"]')?.textContent).toContain("Bridge host");
   });
 
   it("draws a danger line only when asked, and says an expanding body is open", () => {
