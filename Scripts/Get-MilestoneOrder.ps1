@@ -299,13 +299,19 @@ function Get-P20SpaceMilestoneOrders {
     return $out
 }
 
+function Get-P20ReleaseThemeStamp {
+    # The order file's one-line theme, written here and read by the Releases read
+    # (Invoke-P20ReleasePlan). The CLI's alone: no other half reads it.
+    return '**Theme:**'
+}
+
 function New-P20MilestoneOrderText {
     # A new milestone file: the title, a Theme placeholder a person fills in, the
     # day it was made, and an Order holding the one id.
     param([Parameter(Mandatory = $true)][string]$Title, [Parameter(Mandatory = $true)][string]$Id, [string]$Date)
     $c = Get-P20Consts
     if (-not $Date) { $Date = (Get-Date).ToString('yyyy-MM-dd') }
-    return "# $Title`n`n**Theme:** (not set)`n$([string]$c.stamps.created) $Date`n`n## Order`n`n- $Id`n"
+    return "# $Title`n`n$(Get-P20ReleaseThemeStamp) (not set)`n$([string]$c.stamps.created) $Date`n`n## Order`n`n- $Id`n"
 }
 
 function Edit-P20MilestoneOrderText {

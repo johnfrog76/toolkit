@@ -1,12 +1,15 @@
 import { dayWords } from "../ado/milestones";
-import type { ReleasesResponse } from "./api.solitaireAgile";
+import { STATUS } from "../../shell/consts";
+import type { ReleasePlanCard, ReleasesResponse } from "./api.solitaireAgile";
 
 // The Releases tab's pages (docs/modules/solitaire-agile.md, "The Releases tab: one
 // release per page"): the CLI's `Releases -AsJson` read, turned into one page per
 // release -- every shipped release tag, oldest first, then the release in progress
-// after the newest tag, which the tab opens on. Every count and every sentence on a
-// page is the verb's (`entriesLine`, `commitsLine`, `closing`); this file adds only
-// the words the browser draws around them.
+// after the newest tag, which the tab opens on -- named for its plan's tag where a
+// plan is titled with one, and holding the plan's cards. Every count and every
+// sentence on a page is the verb's (`entriesLine`, `commitsLine`, `closing`,
+// `progressLine`, `planLine`, `carriedLine`); this file adds only the words the
+// browser draws around them.
 
 /** A release's state, as its legend's pill says it. */
 export type ReleaseState = "inProgress" | "shipped";
@@ -20,7 +23,6 @@ export const RELEASE_STATE_WORDS: Record<ReleaseState, string> = {
 /** The frame inside a release that holds its GitHub milestones, labelled as GitHub's. */
 export const RELEASE_MILESTONES_LABEL = "GitHub milestones";
 
-/** The frame's sentence while no GitHub milestone maps to a release. */
 /** The empty frame on the release in progress: one may still be attached. */
 export const NO_RELEASE_MILESTONE = "No GitHub milestone is attached to this release yet.";
 /** The empty frame on a shipped release: it is over, so nothing "yet". */
@@ -82,6 +84,25 @@ export interface ReleasePage {
   /** The release in progress's last line: where it runs from and what ends it. */
   closing: string;
   milestones: ReleaseMilestone[];
+  /** The plan, on the release in progress alone: its theme ("" unset), its cards in
+   *  order (the carried first), its progress (null with no card) and why it lists no
+   *  planned card ("" when it does). A shipped release has none of it. */
+  theme: string;
+  cards: ReleasePlanCard[];
+  progress: { done: number; total: number; line: string } | null;
+  planLine: string;
+}
+
+/** The plan's words around the verb's: the theme's label, and the list's name. */
+export const themeWords = (theme: string): string => `Theme: ${theme}`;
+export const planCardsName = (label: string): string => `Cards in ${label}`;
+
+/** A card's state badge, in the board's colours: In Progress and Code Review stand
+ *  out, the rest are quiet. Never the danger tone: a state is not a failure. */
+export function planStatusColor(status: string): "success" | "warning" | "informative" {
+  if (status === STATUS.inProgress) return "success";
+  if (status === STATUS.codeReview) return "warning";
+  return "informative";
 }
 
 /** The key of the release in progress's page. */
@@ -116,6 +137,10 @@ export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] 
     url: t.url ?? "",
     closing: "",
     milestones: [],
+    theme: "",
+    cards: [],
+    progress: null,
+    planLine: "",
   }));
   const next = read.next;
   if (!next) return shipped;
@@ -129,6 +154,13 @@ export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] 
       url: next.url,
       closing: next.closing,
       milestones: [],
+      theme: next.theme ?? "",
+      cards: next.cards ?? [],
+      progress:
+        next.total && next.total > 0
+          ? { done: next.done ?? 0, total: next.total, line: next.progressLine ?? "" }
+          : null,
+      planLine: next.planLine ?? "",
     },
   ];
 }

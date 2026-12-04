@@ -12,7 +12,10 @@ import type { ReleaseMilestone } from "./releases";
 const FIXTURE = path.resolve(__dirname, "../../../../Tests/fixtures/rituals/releases.json");
 
 const table = JSON.parse(fs.readFileSync(FIXTURE, "utf8")) as {
-  reads: Record<"shipped" | "noTags" | "noBranch" | "behind" | "noClone", ReleasesResponse>;
+  reads: Record<
+    "shipped" | "planned" | "noTags" | "noBranch" | "behind" | "noClone",
+    ReleasesResponse
+  >;
   milestones: ReleaseMilestone[];
 };
 

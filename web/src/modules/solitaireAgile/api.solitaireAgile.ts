@@ -745,12 +745,44 @@ export interface ReleaseTag {
   entriesLine?: string;
 }
 
+/** A card of the release in progress's plan, in the plan's order: the carried first. */
+export interface ReleasePlanCard {
+  id: string;
+  file: string;
+  /** current, backlog or archive. */
+  folder: string;
+  title: string;
+  /** The one state rule's word: Backlog, Active, In Progress, Code Review or Done. */
+  status: string;
+  /** The plan whose tag was cut without it; null for a card planned here. */
+  carriedFrom: string | null;
+  /** "Carried from v1.10.0", the verb's words; "" when it is not carried. */
+  carriedLine: string;
+}
+
 /** The release in progress: after the newest tag, to the tip of the clone's local
  *  default branch -- the whole branch where there is no tag. A count that could not
- *  be read is null with its sentence, never 0. Every line is the verb's. */
+ *  be read is null with its sentence, never 0. Every line is the verb's. Its plan --
+ *  the order file titled with the next release's tag -- names it and lists its cards;
+ *  the plan's fields are absent from an agent that predates them. */
 export interface ReleaseNext {
-  /** "Unreleased": it has no tag yet. */
+  /** The plan's tag, else "Unreleased": it has no tag yet. */
   label: string;
+  /** The next release's tag, from its plan; null with no plan. */
+  tag?: string | null;
+  /** The plan's Theme line; "" when unset. */
+  theme?: string;
+  /** The plan's order file, `releases/<slug>.md`; "" with none. */
+  planFile?: string;
+  /** Why no planned card is listed -- no plan yet, or no card names it; "" otherwise. */
+  planLine?: string;
+  /** The plan's cards in order, the carried first. */
+  cards?: ReleasePlanCard[];
+  /** Its cards whose state is Done, and all of them. */
+  done?: number;
+  total?: number;
+  /** "1 of 4 cards done"; "" with no cards. */
+  progressLine?: string;
   /** The newest release tag; null with no tag. */
   since: string | null;
   /** The default branch read (origin/HEAD's, else main, else master); null: none here. */

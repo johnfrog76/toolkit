@@ -885,6 +885,11 @@ describe("the scenario grid: what each configuration shows", () => {
       pages: ["v1.0.0:shipped", "v1.9.0:shipped", "v1.10.0:shipped", "Unreleased:inProgress"],
       opens: "Unreleased",
     });
+    // A plan titled with a tag names the release in progress, and the tab opens on it.
+    expect(opens("planned")).toEqual({
+      pages: ["v1.0.0:shipped", "v1.9.0:shipped", "v1.10.0:shipped", "v1.11.0:inProgress"],
+      opens: "v1.11.0",
+    });
     expect(opens("noTags")).toEqual({ pages: ["Unreleased:inProgress"], opens: "Unreleased" });
     expect(opens("noClone")).toEqual({ pages: [], opens: "" });
   });

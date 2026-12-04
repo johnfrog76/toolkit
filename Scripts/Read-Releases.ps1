@@ -32,6 +32,12 @@
         clone cannot say. One whose hash no release contains yet reads "Not in
         a release yet". None is ever dropped.
 
+    Before its tag a release is a PLAN: a release whose title is a release tag,
+    its cards the ones whose release line names it, in its order file's order
+    (Invoke-P20ReleasePlan). The release in progress is named for the lowest plan
+    above the newest tag, and the cards a cut tag did not contain are carried into
+    it -- derived on every read, never written.
+
     The reads are local and never fetch: one `git for-each-ref` for the tags,
     one `git rev-list <previous release>..<release>` per release tag, oldest
     first (the oldest read whole), so each commit is listed once and kept with
@@ -48,6 +54,8 @@
 
 if (-not (Test-Path Function:\Get-P20Consts)) { . (Join-Path $PSScriptRoot 'Get-Consts.ps1') }
 if (-not (Test-Path Function:\Get-P20CardSquashHashes)) { . (Join-Path $PSScriptRoot 'Add-CommitBullet.ps1') }
+# The order files and the one state rule's helpers: the plan reads releases/ by them.
+if (-not (Test-Path Function:\Get-P20MilestoneOrder)) { . (Join-Path $PSScriptRoot 'Get-MilestoneOrder.ps1') }
 
 function Get-P20ReleasesWords {
     <#
@@ -100,6 +108,13 @@ function Get-P20ReleasesWords {
         noEntryCount = 'the changelog entries could not be counted'
         closing      = 'From {tag} to the tip of {branch}. The tag moves this release to Shipped.'
         closingAll   = 'From the first commit to the tip of {branch}. The tag moves this release to Shipped.'
+        # The plan: the order file titled with the next release's tag, and the
+        # cards a tag already cut did not contain, carried into it.
+        theme        = 'Theme: {theme}'
+        progress     = '{done} of {total} cards done'
+        carried      = 'Carried from {tag}'
+        noPlan       = 'No plan for the next release yet: {prefix}Plan <id> -Milestone v<major>.<minor>.<patch> starts one.'
+        emptyPlan    = 'No card names {tag} yet.'
     }
 }
 
@@ -255,6 +270,176 @@ function Invoke-P20ReleasesFill {
         $outTags += , ([ordered]@{ tag = [string]$t.tag; date = [string]$t.date; cards = [object[]]@($perTag[[string]$t.tag]) })
     }
     return @{ tags = [object[]]$outTags; cards = [object[]]$outCards }
+}
+
+function Select-P20ReleaseCardOfId {
+    <#
+      One card for an id among -Rows that share it: a card still open (current/ or
+      backlog/) before an archived one -- the work came back -- and among the same
+      kind the last file name, ordinal, so an archived card's later round wins.
+    #>
+    param($Rows = @(), [string]$Archive = 'archive')
+    $best = $null
+    foreach ($r in @($Rows)) {
+        if ($null -eq $best) { $best = $r; continue }
+        $openR = ([string]$r.folder -ne $Archive)
+        $openB = ([string]$best.folder -ne $Archive)
+        if ($openR -ne $openB) { if ($openR) { $best = $r }; continue }
+        if ([string]::CompareOrdinal([string]$r.file, [string]$best.file) -gt 0) { $best = $r }
+    }
+    return $best
+}
+
+function Invoke-P20ReleasePlan {
+    <#
+      PURE: the release in progress's plan. A PLAN is a release whose title is a
+      release tag, v<major>.<minor>.<patch> (Test-P20ReleaseTag): its cards are the
+      cards whose release line names that title, and its order the order file the
+      one rule finds for it (Select-P20ReleaseOrderFile, Get-P20MilestoneOrder). Any
+      other release reads as it always has, and is no plan.
+
+        - THE NEXT RELEASE is the plan with the lowest version above the newest
+          release tag (with no tag, the lowest plan) -- a title named by a card's
+          line or by an order file's heading. A plan at or below the newest tag
+          is not next: its tag was cut, or a later one was.
+        - CARRIED is derived, never written: a card whose line names a plan at or
+          below the newest tag, that is in no release (its state is not shipped),
+          and whose work is still coming -- a commit no release holds yet, or a
+          card still open in current/ or backlog/. It shows first in the release in
+          progress, marked with the plan it came from; its own line is not touched.
+          An archived card with no commit here has nothing left to ship, and is
+          not carried.
+        - Each card's STATUS is the one state rule's word (Get-PromptFileStatus),
+          and the progress is the Done ones of all of them.
+
+      -Cards are rows of @{ id; file; folder; title; release; created; status; state }
+      -- state the git read's (shipped, unreleased, notInClone, noCommit) -- from
+      current/, backlog/ and archive/; an id several files share is one card
+      (Select-P20ReleaseCardOfId). -Files is Read-P20ReleaseOrderFiles's; -Tags
+      ConvertFrom-P20TagRefs's, newest first.
+      Returns the ordered fields the JSON's `next` carries: tag, theme, planFile,
+      planLine, cards (id, file, folder, title, status, carriedFrom, carriedLine),
+      done, total, progressLine.
+    #>
+    param($Cards = @(), [hashtable]$Files = @{}, $Tags = @(), [string]$Prefix = '')
+    $c = Get-P20Consts
+    $archive = [string]$c.folders.archive
+    $doneWord = [string]$c.status.done
+    $newest = $null
+    if (@($Tags).Count -gt 0) { $newest = @($Tags)[0].version }
+
+    # -- Which plan is next --------------------------------------------------------
+    $titles = New-Object System.Collections.Generic.List[string]
+    foreach ($row in @($Cards)) { if ($row -and [string]$row.release -and -not $titles.Contains([string]$row.release)) { [void]$titles.Add([string]$row.release) } }
+    foreach ($key in @($Files.Keys)) {
+        $t = Get-P20MilestoneTitle ([string]$Files[$key])
+        if ($t -and -not $titles.Contains($t)) { [void]$titles.Add($t) }
+    }
+    $next = ''
+    $nextVersion = $null
+    foreach ($t in $titles) {
+        $v = Get-P20ReleaseVersion $t
+        if ($null -eq $v) { continue }
+        if ($null -ne $newest -and $v -le $newest) { continue }
+        if ($null -eq $nextVersion -or $v -lt $nextVersion) { $next = $t; $nextVersion = $v }
+    }
+
+    # -- The plan's cards, in its order ----------------------------------------------
+    $byId = @{}
+    $members = @()
+    if ($next) {
+        $named = @{}
+        foreach ($row in @($Cards)) {
+            if (-not $row -or [string]$row.release -cne $next) { continue }
+            $id = [string]$row.id
+            if (-not $named.ContainsKey($id)) { $named[$id] = @() }
+            $named[$id] += , $row
+        }
+        $orderCards = @()
+        foreach ($id in @($named.Keys)) {
+            $one = Select-P20ReleaseCardOfId -Rows $named[$id] -Archive $archive
+            $byId[$id] = $one
+            $orderCards += , @{ Id = $id; Milestone = $next; Created = [string]$one.created }
+        }
+        $found = Select-P20ReleaseOrderFile -Files $Files -Title $next
+        $order = Get-P20MilestoneOrder -Text $found.Text -Title $next -Cards $orderCards
+        foreach ($id in @(@($order.Ranked) + @($order.Unranked))) { if ($id) { $members += , $byId[[string]$id] } }
+    }
+
+    # -- The cards carried from a plan whose tag was cut ------------------------------
+    $carriedById = @{}
+    if ($null -ne $newest) {
+        foreach ($row in @($Cards)) {
+            if (-not $row) { continue }
+            $v = Get-P20ReleaseVersion ([string]$row.release)
+            if ($null -eq $v -or $v -gt $newest) { continue }
+            $state = [string]$row.state
+            if ($state -eq 'shipped') { continue }
+            if ($state -ne 'unreleased' -and [string]$row.folder -eq $archive) { continue }
+            $id = [string]$row.id
+            if ($byId.ContainsKey($id)) { continue }
+            if (-not $carriedById.ContainsKey($id)) { $carriedById[$id] = @() }
+            $carriedById[$id] += , $row
+        }
+    }
+    $carried = New-Object System.Collections.Generic.List[object]
+    foreach ($id in @($carriedById.Keys)) { [void]$carried.Add((Select-P20ReleaseCardOfId -Rows $carriedById[$id] -Archive $archive)) }
+    # By the plan they came from, oldest first, then by file name.
+    $carried.Sort([System.Comparison[object]] {
+            param($a, $b)
+            $va = Get-P20ReleaseVersion ([string]$a.release); $vb = Get-P20ReleaseVersion ([string]$b.release)
+            $byVersion = $va.CompareTo($vb)
+            if ($byVersion -ne 0) { return $byVersion }
+            return [string]::CompareOrdinal([string]$a.file, [string]$b.file)
+        })
+
+    # -- The rows, the progress and the sentences ------------------------------------
+    $rows = @()
+    foreach ($pair in @(@($true, @($carried.ToArray())), @($false, @($members)))) {
+        foreach ($row in @($pair[1])) {
+            if (-not $row) { continue }
+            $from = $null
+            $fromLine = ''
+            if ($pair[0]) { $from = [string]$row.release; $fromLine = Format-P20ReleasesWord 'carried' @{ tag = $from } }
+            $rows += , ([ordered]@{
+                    id          = [string]$row.id
+                    file        = [string]$row.file
+                    folder      = [string]$row.folder
+                    title       = [string]$row.title
+                    status      = [string]$row.status
+                    carriedFrom = $from
+                    carriedLine = $fromLine
+                })
+        }
+    }
+    $done = @($rows | Where-Object { $_.status -ceq $doneWord }).Count
+    $total = @($rows).Count
+    $theme = ''
+    $planFile = ''
+    $planLine = ''
+    if ($next) {
+        $found = Select-P20ReleaseOrderFile -Files $Files -Title $next
+        if ($found.Exists) {
+            $planFile = [string]$found.Key
+            $theme = [string](Get-P20CardLineValue -Content $found.Text -Stamp (Get-P20ReleaseThemeStamp)).Value
+        }
+        if ($members.Count -eq 0) { $planLine = Format-P20ReleasesWord 'emptyPlan' @{ tag = $next } }
+    }
+    else { $planLine = Format-P20ReleasesWord 'noPlan' @{ prefix = $Prefix } }
+    $progressLine = ''
+    if ($total -gt 0) { $progressLine = Format-P20ReleasesWord 'progress' @{ done = $done; total = $total } }
+    $tag = $null
+    if ($next) { $tag = $next }
+    return [ordered]@{
+        tag          = $tag
+        theme        = $theme
+        planFile     = $planFile
+        planLine     = $planLine
+        cards        = [object[]]$rows
+        done         = $done
+        total        = $total
+        progressLine = $progressLine
+    }
 }
 
 function Read-P20ReleaseTags {
@@ -591,6 +776,16 @@ function Format-P20ReleasesText {
     if ($Read.next) {
         $parts = @([string]$Read.next.label, [string]$Read.next.commitsLine, [string]$Read.next.entriesLine) | Where-Object { $_ }
         $lines.Add((@($parts) -join '  '))
+        # The plan: its theme, its progress (or why there is none), then its cards
+        # in order, the carried first, each with the one state rule's word.
+        if ($Read.next.theme) { $lines.Add('  ' + (Format-P20ReleasesWord 'theme' @{ theme = $Read.next.theme })) }
+        foreach ($said in @([string]$Read.next.progressLine, [string]$Read.next.planLine)) { if ($said) { $lines.Add('  ' + $said) } }
+        foreach ($pc in @($Read.next.cards)) {
+            if (-not $pc) { continue }
+            $row = '    {0}  {1}  {2}' -f $pc.id, $pc.status, $pc.title
+            if ($pc.carriedLine) { $row += '  -- ' + [string]$pc.carriedLine }
+            $lines.Add($row)
+        }
         $lines.Add('  ' + [string]$Read.next.closing)
     }
     if (@($Read.tags).Count -eq 0) { $lines.Add((Format-P20ReleasesWord 'noTags')) }

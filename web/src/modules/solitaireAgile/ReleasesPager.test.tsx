@@ -60,6 +60,16 @@ describe("the releases, one per page", () => {
     );
   });
 
+  it("with a plan: opens on the next release by its tag, the buttons named for it", () => {
+    answer = { isLoading: false, data: RELEASE_READS.planned };
+    render(<ReleasesPager />);
+    expect(shown().getAttribute("data-release")).toBe("next");
+    expect(text(shown().querySelector("legend"))).toContain("v1.11.0In progress");
+    expect(where()).toBe("4 of 4");
+    fireEvent.click(screen.getByRole("button", { name: "Previous: v1.10.0" }));
+    expect(off("Next: v1.11.0")).toBe(false);
+  });
+
   it("says the tags may be behind the remote, with when the clone last fetched", () => {
     answer = { isLoading: false, data: RELEASE_READS.shipped };
     render(<ReleasesPager />);

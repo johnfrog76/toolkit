@@ -1,5 +1,5 @@
 {
-  "_": "The Releases tab's table (docs/modules/solitaire-agile.md, \"The Releases tab: one release per page\"). Each `reads` entry is what `Releases -AsJson` prints and GET /api/ritual/releases serves -- the fields the tab draws, the cards left out: `shipped` has three release tags, one whose CHANGELOG.md has no section for it, and a release in progress with commits and waiting entries; `noTags` is a clone with no release tag, so the release in progress is the whole of main and there is no changelog.d/; `noBranch` is a clone with neither its default branch nor main nor master, so nothing is counted; `behind` is a clone that fetched a tag its main does not have yet, so the release in progress cannot be read; `noClone` is a missing part, ok false and its sentence. Tests/Test-Releases.ps1 holds `shipped` to the verb's own keys and types, Tests/test_ritual_releases.py holds the route to serve each unchanged, and the web's ReleasesPager.test.tsx draws each. `milestones` are the rows of a release's GitHub milestones frame, locked and reached, which nothing feeds until GitHub milestones are mapped to releases: ReleaseFieldset.test.tsx draws them.",
+  "_": "The Releases tab's table (docs/modules/solitaire-agile.md, \"The Releases tab: one release per page\"). Each `reads` entry is what `Releases -AsJson` prints and GET /api/ritual/releases serves -- the fields the tab draws, the cards left out: `shipped` has three release tags, one whose CHANGELOG.md has no section for it, and a release in progress with commits and waiting entries; `planned` is the same clone with a plan, an order file titled `v1.11.0` -- the next release, named for its tag, with its theme, its cards in order (one carried from v1.10.0, the tag that did not contain it) each with its state, and its progress; `noTags` is a clone with no release tag, so the release in progress is the whole of main and there is no changelog.d/; `noBranch` is a clone with neither its default branch nor main nor master, so nothing is counted; `behind` is a clone that fetched a tag its main does not have yet, so the release in progress cannot be read; `noClone` is a missing part, ok false and its sentence. Tests/Test-Releases.ps1 holds `shipped` and `planned` (a plan card too) to the verb's own keys and types, Tests/test_ritual_releases.py holds the route to serve each unchanged, and the web's ReleasesPager.test.tsx draws each. `milestones` are the rows of a release's GitHub milestones frame, locked and reached, which nothing feeds until GitHub milestones are mapped to releases: ReleaseFieldset.test.tsx draws them.",
   "reads": {
     "shipped": {
       "space": "widgets",
@@ -21,7 +21,111 @@
         "entries": 21,
         "entriesLine": "21 changelog entries",
         "url": "https://github.com/acme/widgets/compare/v1.10.0...main",
-        "closing": "From v1.10.0 to the tip of main. The tag moves this release to Shipped."
+        "closing": "From v1.10.0 to the tip of main. The tag moves this release to Shipped.",
+        "tag": null,
+        "theme": "",
+        "planFile": "",
+        "planLine": "No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.",
+        "cards": [],
+        "done": 0,
+        "total": 0,
+        "progressLine": ""
+      },
+      "tags": [
+        {
+          "tag": "v1.10.0",
+          "date": "2026-11-30",
+          "cards": [],
+          "url": "https://github.com/acme/widgets/releases/tag/v1.10.0",
+          "entries": 14,
+          "entriesLine": "14 changelog entries"
+        },
+        {
+          "tag": "v1.9.0",
+          "date": "2026-11-27",
+          "cards": [],
+          "url": "https://github.com/acme/widgets/releases/tag/v1.9.0",
+          "entries": 1,
+          "entriesLine": "1 changelog entry"
+        },
+        {
+          "tag": "v1.0.0",
+          "date": "2026-10-01",
+          "cards": [],
+          "url": "https://github.com/acme/widgets/releases/tag/v1.0.0",
+          "entries": null,
+          "entriesLine": "no [1.0.0] section in CHANGELOG.md at v1.0.0"
+        }
+      ],
+      "cards": [],
+      "text": "Releases -- widgets"
+    },
+    "planned": {
+      "space": "widgets",
+      "repo": "acme/widgets",
+      "ok": true,
+      "reason": "",
+      "hint": "",
+      "checkout": "/clones/widgets",
+      "checkoutSource": "configured",
+      "fetchedAt": "2026-12-01T09:15:00-08:00",
+      "stale": "Tags are this clone's own and may be behind the remote: last fetched 2026-12-01 09:15.",
+      "next": {
+        "label": "v1.11.0",
+        "since": "v1.10.0",
+        "branch": "main",
+        "behind": false,
+        "commits": 32,
+        "commitsLine": "32 commits since v1.10.0",
+        "entries": 21,
+        "entriesLine": "21 changelog entries",
+        "url": "https://github.com/acme/widgets/compare/v1.10.0...main",
+        "closing": "From v1.10.0 to the tip of main. The tag moves this release to Shipped.",
+        "tag": "v1.11.0",
+        "theme": "the standup sees the work",
+        "planFile": "releases/v1-11-0.md",
+        "planLine": "",
+        "cards": [
+          {
+            "id": "Q4R9",
+            "file": "Q4R9-carried.prompt.md",
+            "folder": "current",
+            "title": "Read the plan's order",
+            "status": "In Progress",
+            "carriedFrom": "v1.10.0",
+            "carriedLine": "Carried from v1.10.0"
+          },
+          {
+            "id": "K7M2",
+            "file": "Task-K7M2-done.prompt.md",
+            "folder": "archive",
+            "title": "Name the plan for its tag",
+            "status": "Done",
+            "carriedFrom": null,
+            "carriedLine": ""
+          },
+          {
+            "id": "141",
+            "file": "Task141-review.prompt.md",
+            "folder": "current",
+            "title": "Open on the next release",
+            "status": "Code Review",
+            "carriedFrom": null,
+            "carriedLine": ""
+          },
+          {
+            "id": "P2X5",
+            "file": "P2X5-waiting.prompt.md",
+            "folder": "backlog",
+            "title": "Carry what the tag left",
+            "status": "Backlog",
+            "carriedFrom": null,
+            "carriedLine": ""
+          }
+        ],
+        "done": 1,
+        "total": 4,
+        "progressLine": "1 of 4 cards done"
       },
       "tags": [
         {
@@ -72,7 +176,15 @@
         "entries": null,
         "entriesLine": "no changelog.d/ on main",
         "url": "https://github.com/acme/widgets/commits/main",
-        "closing": "From the first commit to the tip of main. The tag moves this release to Shipped."
+        "closing": "From the first commit to the tip of main. The tag moves this release to Shipped.",
+        "tag": null,
+        "theme": "",
+        "planFile": "",
+        "planLine": "No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.",
+        "cards": [],
+        "done": 0,
+        "total": 0,
+        "progressLine": ""
       },
       "tags": [],
       "cards": [],
@@ -98,7 +210,15 @@
         "entries": null,
         "entriesLine": "no local branch to read changelog.d/ from",
         "url": "https://github.com/acme/widgets/compare/v0.1.0...main",
-        "closing": "From v0.1.0 to the tip of main. The tag moves this release to Shipped."
+        "closing": "From v0.1.0 to the tip of main. The tag moves this release to Shipped.",
+        "tag": null,
+        "theme": "",
+        "planFile": "",
+        "planLine": "No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.",
+        "cards": [],
+        "done": 0,
+        "total": 0,
+        "progressLine": ""
       },
       "tags": [
         {
@@ -133,7 +253,15 @@
         "entries": null,
         "entriesLine": "",
         "url": "https://github.com/acme/widgets/compare/v1.11.0...main",
-        "closing": "From v1.11.0 to the tip of main. The tag moves this release to Shipped."
+        "closing": "From v1.11.0 to the tip of main. The tag moves this release to Shipped.",
+        "tag": null,
+        "theme": "",
+        "planFile": "",
+        "planLine": "No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.",
+        "cards": [],
+        "done": 0,
+        "total": 0,
+        "progressLine": ""
       },
       "tags": [
         {

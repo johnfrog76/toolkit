@@ -165,6 +165,42 @@ a view: nothing about the table ever writes a file, and only `Plan` changes the 
 readers, one per half, held to one table, `Tests/fixtures/parsers/backlog-order.json`
 (`tkTestToolkit -Backlog` and `Tests/test_backlog.py`).
 
+## A plan: a release named for its tag
+
+Before its tag, a release is a **plan**: the cards aimed at one target tag, in order. A release whose title is a
+release tag -- `v` and a version, `v<major>.<minor>.<patch>`, nothing after it, the rule a git tag is read by --
+is a plan; any other title reads exactly as it does above, and is no plan. Nothing new is written for it:
+`Plan <id> -Milestone v1.7.0` writes the card's `**Release:** v1.7.0` line and appends it to
+`releases/v1-7-0.md` (the title slugged as every title is), headed `# v1.7.0`, with its `**Theme:**`,
+`**Created:**` and `## Order` as above. No file is migrated.
+
+```markdown
+# v1.7.0
+
+**Theme:** the standup sees the work
+**Created:** 2026-11-02
+
+## Order
+
+- K7M2
+- 141
+```
+
+What the plan is worked out to be, each time it is read, by `Releases` from the Space's clone
+([Team Agile](../modules/solitaire-agile.md#releases-what-shipped-read-from-git)):
+
+| Read | From |
+| --- | --- |
+| **the next release** | the plan with the lowest version above the newest release tag in the clone (with no tag, the lowest plan), named by a card's line or by an order file's heading; the Releases tab opens on it, named for its tag |
+| **its cards** | every card in `current/`, `backlog/` and `archive/` whose release line names it, in the order this file gives and then unranked by `**Created:**` -- the order rule above, read over the archive too, because a finished card is part of the release |
+| **each card's state, and the progress** | the one state rule ([the card](cards.md#state-is-derived-never-stored)), and the `Done` cards of all of them |
+| **carried** | a card whose line names a plan at or below the newest tag, that shipped in no release, and whose work is still coming -- a commit no release holds yet, or a card still open -- shows first in the next release, marked `Carried from <tag>` |
+
+**Carried is derived, and never written.** When a tag is cut nothing runs: the next read sees the tag, the plan
+it named becomes the record of what shipped, and the cards the tag did not contain read as carried. A carried
+card's own line still names the plan it was aimed at, and its order file still lists it; `Plan <id> -Milestone
+<the next tag>` moves it, when a person wants the line to say so.
+
 ## Not on an Azure DevOps Space
 
 On a Space whose tracker is Azure DevOps the board belongs to the organisation and keeps its own order, so
@@ -176,8 +212,9 @@ Azure DevOps; `MyWork` lists what is assigned to you") and `GET /api/backlog` is
 
 ## Not yet
 
-The order is read by the CLI and the agent, and `Backlog` prints it, but no page draws it yet: Team
-Agile's Releases tab shows the Space's GitHub milestones and no release's order, and the Backlog page on Home is a later piece of work. `Plan` never writes the tracker -- a
+The order is read by the CLI and the agent, and `Backlog` prints it. One release's order is drawn: Team
+Agile's Releases tab draws the next release's plan, its cards in order ([A plan](#a-plan-a-release-named-for-its-tag)).
+A release that is no plan, and the plans after the next, are drawn nowhere yet, and the Backlog page on Home is a later piece of work. `Plan` never writes the tracker -- a
 GitHub milestone's description is not a release's order, and mirroring the file into it is not built.
 
 Known gap: [A release's order is not drawn](../KNOWN-GAPS.md#a-releases-order-is-not-drawn).

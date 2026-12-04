@@ -14,8 +14,11 @@
     GitHub Release page and its changelog entry count (its section of
     CHANGELOG.md at the tag), and one release IN PROGRESS follows the newest
     tag: the commits since it on the clone's local main, the compare view, and
-    the entries waiting in changelog.d/ on main. The rule is
-    Scripts/Read-Releases.ps1's.
+    the entries waiting in changelog.d/ on main. The release in progress is
+    named for its plan where a release's order file is titled with the next tag,
+    and lists the plan's cards -- current/, backlog/ and archive/ -- in order with
+    each one's state, the cards a cut tag did not contain carried in first. The
+    rule is Scripts/Read-Releases.ps1's.
 
     Each missing part is a sentence and exit 0, never an error: a Space that is
     not on GitHub, a Space with no clone here (naming spaceCheckouts.<slug>.path),
@@ -191,8 +194,13 @@ if ($Card) {
 
 $typeNames = @($types.Keys | ForEach-Object { [string]$_ })
 $cards = @()
-foreach ($pair in @(@([string]$folders.current, $currentDir), @([string]$folders.archive, $archiveDir))) {
-    if (-not $pair[1]) { continue }
+# Every card the plan reads -- backlog/ too, where a planned card waits with no
+# commit -- with its release line, its Created day and the one state rule's word.
+$planCards = @()
+$backlogDir = ''
+if ($hubRoot) { $backlogDir = Join-Path (Join-Path $hubRoot $folderName) ([string]$folders.backlog) }
+foreach ($pair in @(@([string]$folders.current, $currentDir), @([string]$folders.backlog, $backlogDir), @([string]$folders.archive, $archiveDir))) {
+    if (-not $pair[1] -or -not (Test-Path -LiteralPath $pair[1])) { continue }
     foreach ($f in @((Get-P20HubFiles -Folder $pair[1] -Root $linkRoot).Files | Where-Object { $_.Name -notlike '.*' })) {
         $id = Get-P20CardId -Name $f.Name -Pattern $pattern
         if (-not $id) { continue }
@@ -200,6 +208,18 @@ foreach ($pair in @(@([string]$folders.current, $currentDir), @([string]$folders
         $heading = Get-P20CardHeading $content
         $title = [string](Split-P20CardHeading -Heading $heading -TypeNames $typeNames).Name
         if (-not $title) { $title = $f.Name }
+        $planCards += , @{
+            id      = $id
+            file    = $f.Name
+            title   = $title
+            folder  = $pair[0]
+            release = (Get-P20CardMilestone $content)
+            created = (Get-P20CardCreated $content)
+            status  = (Get-PromptFileStatus -Content $content -Folder $pair[0])
+            state   = 'noCommit'
+        }
+        # What shipped reads current/ and archive/: a card in backlog/ has no commit.
+        if ($pair[0] -eq [string]$folders.backlog) { continue }
         $cards += , @{
             id      = $id
             file    = $f.Name
@@ -228,6 +248,20 @@ foreach ($t in @($fill.tags)) {
     $t['entriesLine'] = [string]$notes.line
 }
 $read.next = Read-P20NextRelease -Root $root -Repo $read.repo -Tags $tags
+
+# -- The plan: the next release's order file and cards, and the cards carried into it --
+$stateOf = @{}
+foreach ($fc in @($fill.cards)) { $stateOf[[string]$fc.folder + '/' + [string]$fc.file] = [string]$fc.state }
+foreach ($pc in $planCards) {
+    $at = [string]$pc.folder + '/' + [string]$pc.file
+    if ($stateOf.ContainsKey($at)) { $pc.state = $stateOf[$at] }
+}
+$orderFiles = @{}
+if ($hubRoot) { $orderFiles = Read-P20ReleaseOrderFiles -SpaceDir (Join-Path $hubRoot $folderName) -Quiet }
+$plan = Invoke-P20ReleasePlan -Cards $planCards -Files $orderFiles -Tags $tags -Prefix $p
+foreach ($key in @($plan.Keys)) { $read.next[$key] = $plan[$key] }
+# A planned release goes by its tag; with none it keeps the changelog's word.
+if ($plan.tag) { $read.next.label = [string]$plan.tag }
 $read.ok = $true
 $read.tags = [object[]]@($fill.tags)
 $read.cards = [object[]]@($fill.cards)

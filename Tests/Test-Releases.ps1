@@ -40,6 +40,12 @@
                       address, changelog.d/'s entries; with no tag the whole
                       of main and no changelog.d/; a clone with no local main
                       and a tag with no CHANGELOG.md, each a sentence.
+                      The plan: the next release is the lowest plan above
+                      the newest tag (by its file alone with no tag), named
+                      for its tag, its cards in order with the one state
+                      rule's word, the carried first and marked, the shipped,
+                      a later plan and a release that is no plan left out,
+                      and with no plan the sentence that starts one.
 #>
 param([switch]$Help)
 $ErrorActionPreference = 'Stop'
@@ -126,6 +132,22 @@ Assert-True 'the fill: a fresh current/ card beside an archived one of its name 
 $v100 = @($fill.tags | Where-Object { $_.tag -eq 'v1.0.0' })[0]
 Assert-True 'the fill: the release keeps the archived round, by its folder' ((@($v100.cards | ForEach-Object { "$($_.folder)/$($_.file)" }) -join ',') -ceq 'archive/Task1-a.prompt.md') (@($v100.cards | ForEach-Object { "$($_.folder)/$($_.file)" }) -join ',')
 Assert-True 'the fill: every card kept, in file order, with its state and line' (($fillStates -join ' | ') -ceq '1=shipped/v1.0.0/Shipped in v1.0.0 | 1=noCommit//No commit | 2=shipped/v1.1.0/Shipped in v1.1.0 | 3=unreleased//Not in a release yet | 4=noCommit//No commit | 5=notInClone//Commits not in this clone') ($fillStates -join ' | ')
+
+# The plan, pure: an id several files share is one card -- the open one before an
+# archived round -- and a card the plan holds is never carried as well.
+$planTags = @(ConvertFrom-P20TagRefs -Lines @("v1.0.0`t2026-01-01"))
+$planIn = @(
+    @{ id = '7'; file = 'Task7-a.prompt.md'; folder = 'archive'; title = 'Seven, the first round'; release = 'v1.1.0'; created = '2026-01-01'; status = 'Done'; state = 'shipped' },
+    @{ id = '7'; file = 'Task7-a.prompt.md'; folder = 'current'; title = 'Seven, back again'; release = 'v1.1.0'; created = '2026-02-01'; status = 'Active'; state = 'noCommit' },
+    @{ id = '8'; file = 'Task8-b-r1.prompt.md'; folder = 'archive'; title = 'Eight, merged late'; release = 'v1.0.0'; created = '2026-01-01'; status = 'Done'; state = 'unreleased' },
+    @{ id = '8'; file = 'Task8-b.prompt.md'; folder = 'current'; title = 'Eight, planned again'; release = 'v1.1.0'; created = '2026-03-01'; status = 'Active'; state = 'noCommit' },
+    @{ id = '9'; file = 'Task9-c.prompt.md'; folder = 'current'; title = 'Nine'; release = 'v1.1.0-rc.1'; created = '2026-01-01'; status = 'Active'; state = 'noCommit' })
+$planOut = Invoke-P20ReleasePlan -Cards $planIn -Files @{ 'releases/v1-1-0.md' = "# v1.1.0`r`n`r`n**Theme:** (not set)`r`n`r`n## Order`r`n`r`n- 8`r`n- 7`r`n" } -Tags $planTags -Prefix 'tk'
+$planGot = @($planOut.cards | ForEach-Object { "$($_.id)=$($_.title)/$($_.carriedFrom)" })
+Assert-True 'the plan: one card an id, the open before the archived; a card the plan holds is not carried too; a prerelease title is no plan; CRLF reads' (($planGot -join ' | ') -ceq '8=Eight, planned again/ | 7=Seven, back again/') ($planGot -join ' | ')
+Assert-True 'the plan: a theme left as its placeholder is none' ($planOut.tag -ceq 'v1.1.0' -and $planOut.theme -ceq '' -and $planOut.planFile -ceq 'releases/v1-1-0.md') "$($planOut.tag) [$($planOut.theme)] $($planOut.planFile)"
+$noPlan = Invoke-P20ReleasePlan -Cards @() -Files @{} -Tags $planTags -Prefix 'tk'
+Assert-True 'no plan: no tag, no cards, and the sentence that starts one' ($null -eq $noPlan.tag -and @($noPlan.cards).Count -eq 0 -and $noPlan.planLine -ceq 'No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.') $noPlan.planLine
 
 # A release's notes: its CHANGELOG.md section's entries, and changelog.d/'s.
 $changelog = "# Changelog`n`n## [Unreleased]`n`n- waiting, not 1.1.0's`n`n## [1.10.0] - 2026-11-30`n`n- not 1.1.0's either`n`n## [1.1.0] - 2026-11-20`n`n### Added`n`n- one`n  wrapped onto a second line`n- two`n`n### Fixed`n`n- three`n-not a dash and a space`n`n## [1.0.0] - 2026-10-01`n`n- the first`n"
@@ -218,6 +240,7 @@ $trunk = Join-Path $scratch 'trunk'
 $mastered = Join-Path $scratch 'mastered'
 $behind = Join-Path $scratch 'behind'
 $nobranch = Join-Path $scratch 'nobranch'
+$planned = Join-Path $scratch 'planned'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
 function New-Clone {
@@ -259,6 +282,23 @@ function New-Card {
     [System.IO.File]::WriteAllText((Join-Path $dir $FileName), $text, $utf8)
 }
 
+function New-PlanCard {
+    # A card with a release line, its own Created day and any lines under its Git
+    # section: a commit bullet, a PR URL.
+    param([string]$Space, [string]$Folder, [string]$FileName, [string]$Heading, [string]$Release, [string]$Created = '2026-10-01', [string[]]$Lines = @())
+    $dir = Join-Path $hub "$Space/$Folder"
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    $text = "# $Heading`n`n**Release:** $Release`n`n## Git`n" + (@($Lines | ForEach-Object { "$_`n" }) -join '') + "`n---`n`n**Created:** $Created`n"
+    [System.IO.File]::WriteAllText((Join-Path $dir $FileName), $text, $utf8)
+}
+
+function New-OrderFile {
+    param([string]$Space, [string]$Folder, [string]$Name, [string]$Text)
+    $dir = Join-Path $hub "$Space/$Folder"
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $dir $Name), $Text, $utf8)
+}
+
 function Get-Snapshot {
     # Every file under the hub and the clones' .git: name, size and last write.
     param([string[]]$Roots)
@@ -278,7 +318,7 @@ function Invoke-Verb {
     if ($On) { $features = '{ "solitaireAgile": true }' }
     $local = "{ `"promptsRoot`": `"$($hub -replace '\\', '/')`", `"activeSpace`": `"widgets`", `"quietStart`": true, `"features`": $features, " +
     "`"spaceCheckouts`": { `"widgets`": { `"path`": `"$($clone -replace '\\', '/')`" }, `"plain`": { `"path`": `"$($plain -replace '\\', '/')`" }, `"trunk`": { `"path`": `"$($trunk -replace '\\', '/')`" }, " +
-    "`"mastered`": { `"path`": `"$($mastered -replace '\\', '/')`" }, `"behind`": { `"path`": `"$($behind -replace '\\', '/')`" }, `"nobranch`": { `"path`": `"$($nobranch -replace '\\', '/')`" } } }"
+    "`"mastered`": { `"path`": `"$($mastered -replace '\\', '/')`" }, `"behind`": { `"path`": `"$($behind -replace '\\', '/')`" }, `"nobranch`": { `"path`": `"$($nobranch -replace '\\', '/')`" }, `"planned`": { `"path`": `"$($planned -replace '\\', '/')`" } } }"
     [System.IO.File]::WriteAllText((Join-Path $pkg 'config.local.json'), $local, $utf8)
     $q = { param($p) $p -replace "'", "''" }
     $body = @"
@@ -328,6 +368,7 @@ try {
     { "slug": "mastered", "name": "Mastered", "status": "active", "promptsFolder": "mastered", "org": "https://github.com/acme/mastered" },
     { "slug": "behind", "name": "Behind", "status": "active", "promptsFolder": "behind", "org": "https://github.com/acme/behind" },
     { "slug": "nobranch", "name": "No branch", "status": "active", "promptsFolder": "nobranch", "org": "https://github.com/acme/nobranch" },
+    { "slug": "planned", "name": "Planned", "status": "active", "promptsFolder": "planned", "org": "https://github.com/acme/planned" },
     { "slug": "gadgets", "name": "Gadgets", "status": "active", "promptsFolder": "gadgets", "org": "https://github.com/acme/gadgets" },
     { "slug": "board", "name": "Board", "status": "active", "promptsFolder": "board", "org": "https://dev.azure.com/acme-org" }
   ]
@@ -387,6 +428,34 @@ try {
     $null = Add-Commit $nobranch 'd1'
     $null = Invoke-P20TestGit '-C' $nobranch 'tag' 'v0.1.0'
 
+    # A Space with plans: v1.0.0 and v1.1.0 cut, a commit after them. The next
+    # release is v1.2.0, the lowest plan above the newest tag; v1.3.0 is later, M2
+    # no plan at all, and v0.9.0 a plan passed over when v1.0.0 was cut.
+    New-Clone -Path $planned -Origin 'https://github.com/acme/planned.git'
+    $q1 = Add-Commit $planned 'q1'
+    $null = Invoke-P20TestGit '-C' $planned 'tag' 'v1.0.0'
+    $q2 = Add-Commit $planned 'q2'
+    $null = Invoke-P20TestGit '-C' $planned 'tag' 'v1.1.0'
+    $q3 = Add-Commit $planned 'q3'
+    New-OrderFile 'planned' 'releases' 'v1-2-0.md' "# v1.2.0`n`n**Theme:** the plan comes first`n**Created:** 2026-10-01`n`n## Order`n`n- 302`n- 301 waits in the backlog`n- 999`n"
+    New-OrderFile 'planned' 'releases' 'v1-3-0.md' "# v1.3.0`n`n**Theme:** (not set)`n**Created:** 2026-10-02`n`n## Order`n`n- 310`n"
+    New-OrderFile 'planned' 'milestones' 'm2.md' "# M2`n`n## Order`n`n- 311`n"
+    New-PlanCard 'planned' 'backlog' 'Task301-planned.prompt.md' 'Task 301: Planned, waiting' 'v1.2.0'
+    New-PlanCard 'planned' 'current' 'Task302-started.prompt.md' 'Task 302: Started' 'v1.2.0' -Lines @("- $q3 begun")
+    New-PlanCard 'planned' 'archive' 'Task303-done.prompt.md' 'Task 303: Done already' 'v1.2.0' -Created '2026-10-05' -Lines @("- $q3 finished")
+    New-PlanCard 'planned' 'current' 'Task304-review.prompt.md' 'Task 304: In review' 'v1.2.0' -Created '2026-10-03' -Lines @('PR URL: https://github.com/acme/planned/pull/4')
+    New-PlanCard 'planned' 'current' 'Task305-carried-open.prompt.md' 'Task 305: Still open' 'v1.1.0'
+    New-PlanCard 'planned' 'archive' 'Task306-carried-merged.prompt.md' 'Task 306: Merged after the tag' 'v1.0.0' -Lines @("- $q3 after v1.1.0")
+    New-PlanCard 'planned' 'archive' 'Task307-shipped.prompt.md' 'Task 307: Shipped on time' 'v1.1.0' -Lines @("- $q2 in v1.1.0")
+    New-PlanCard 'planned' 'archive' 'Task308-nothing-left.prompt.md' 'Task 308: Closed with no commit' 'v1.1.0'
+    New-PlanCard 'planned' 'current' 'Task309-late.prompt.md' 'Task 309: Shipped a release late' 'v1.0.0' -Lines @("- $q2 in v1.1.0")
+    New-PlanCard 'planned' 'backlog' 'Task310-later.prompt.md' 'Task 310: A later plan' 'v1.3.0'
+    New-PlanCard 'planned' 'backlog' 'Task311-m2.prompt.md' 'Task 311: Not a plan' 'M2'
+    New-PlanCard 'planned' 'current' 'Task312-old-plan.prompt.md' 'Task 312: A plan passed over' 'v0.9.0'
+    # A plan named only by its file, in a clone with no tag: it is next, and no card names it.
+    New-OrderFile 'plain' 'releases' 'v0-1-0.md' "# v0.1.0`n`n**Theme:** (not set)`n**Created:** 2026-10-01`n`n## Order`n`n- 999`n"
+    New-PlanCard 'plain' 'backlog' 'Task202-later.prompt.md' 'Task 202: Two plans out' 'v0.2.0'
+
     New-Card 'widgets' 'archive' 'Task101-the-first.prompt.md' 'Task 101: The first' @("- $c1 the first")
     New-Card 'widgets' 'archive' 'K7M2-landed.prompt.md' 'Task K7M2: Landed by Land' @('- deadbee branch work, gone with the branch', (Format-P20SquashBullet -Hash $c3 -Number '7' -Base 'main' -Day '2026-11-01'))
     New-Card 'widgets' 'archive' 'K7M2-landed-r1.prompt.md' 'Task K7M2: Landed again' @("- $c4 the second round")
@@ -401,7 +470,7 @@ try {
     New-Card 'plain' 'current' 'Task201-plain.prompt.md' 'Task 201: In a clone with no tags' @("- $p1 the only commit")
     [System.IO.File]::WriteAllText((Join-Path $hub 'widgets/archive/2026-10-02-PR42.prompt.md'), "# PR 42 comments`n- $c1 not a card`n", $utf8)
 
-    $before = Get-Snapshot @($hub, (Join-Path $clone '.git'), (Join-Path $plain '.git'), (Join-Path $trunk '.git'), (Join-Path $mastered '.git'), (Join-Path $behind '.git'), (Join-Path $nobranch '.git'))
+    $before = Get-Snapshot @($hub, (Join-Path $clone '.git'), (Join-Path $plain '.git'), (Join-Path $trunk '.git'), (Join-Path $mastered '.git'), (Join-Path $behind '.git'), (Join-Path $nobranch '.git'), (Join-Path $planned '.git'))
 
     # -- The text -----------------------------------------------------------------
     $r = Invoke-Verb 'tkReleases'
@@ -409,7 +478,7 @@ try {
     Assert-True 'the title names the Space' ($r.Inner -match '(?m)^Releases -- widgets$') $r.Inner
     Assert-True 'it says where it read and that nothing is fetched' ($r.Inner -match 'the clone of acme/widgets on this machine\. Nothing is fetched\.') $r.Inner
     Assert-True 'FETCH_HEAD absent: the tags may be behind, and the clone never fetched' ($r.Inner -match 'may be behind the remote: never fetched\.') $r.Inner
-    Assert-True 'the release in progress first: its commits since the last tag, its waiting entries, where it runs' ($r.Inner -match '(?s)never fetched\.\n\nUnreleased  2 commits since v1\.1\.0  4 changelog entries\n  From v1\.1\.0 to the tip of main\. The tag moves this release to Shipped\.\nv1\.1\.0 ') $r.Inner
+    Assert-True 'the release in progress first: its commits since the last tag, its waiting entries, where it runs' ($r.Inner -match '(?s)never fetched\.\n\nUnreleased  2 commits since v1\.1\.0  4 changelog entries\n  No plan for the next release yet: tkPlan <id> -Milestone v<major>\.<minor>\.<patch> starts one\.\n  From v1\.1\.0 to the tip of main\. The tag moves this release to Shipped\.\nv1\.1\.0 ') $r.Inner
     Assert-True 'releases newest first, each with its notes; the rc and the tag that is no release are not releases' ($r.Inner -match '(?s)\nv1\.1\.0  \d{4}-\d{2}-\d{2}  5 cards  3 changelog entries\n.*\nv1\.0\.0  \d{4}-\d{2}-\d{2}  1 card  no \[1\.0\.0\] section in CHANGELOG\.md at v1\.0\.0\n' -and $r.Inner -notmatch 'rc\.1' -and $r.Inner -notmatch 'nightly') $r.Inner
     Assert-True 'v1.1.0 lists the cards it shipped first, the card behind the rc among them' ($r.Inner -match '(?s)v1\.1\.0 .*  102  Behind the rc tag.*  K7M2  Landed by Land.*  105  Work across two releases.*  106  Its squash hash is not here.*v1\.0\.0') $r.Inner
     Assert-True 'v1.0.0 lists the first card' ($r.Inner -match '(?s)v1\.0\.0  [^\n]*\n  101  The first') $r.Inner
@@ -457,6 +526,7 @@ try {
         Assert-True '-AsJson: the release in progress, after the newest tag' ($n -and $n.label -ceq 'Unreleased' -and $n.since -ceq 'v1.1.0' -and $n.branch -ceq 'main' -and $n.behind -eq $false) $r.Inner
         Assert-True '-AsJson: its commits since the last tag on local main' ($n.commits -eq 2 -and $n.commitsLine -ceq '2 commits since v1.1.0') "$($n.commits) $($n.commitsLine)"
         Assert-True '-AsJson: its entries waiting -- changelog.d/ by their dash lines (a file holding two counting two, README.md and a .txt not among them) and the one under [Unreleased] by hand' ($n.entries -eq 4 -and $n.entriesLine -ceq '4 changelog entries') "$($n.entries) $($n.entriesLine)"
+        Assert-True '-AsJson: no plan -- no tag, no cards, the label the changelog''s word, and the sentence that says how to start one' ($null -eq $n.tag -and $n.label -ceq 'Unreleased' -and @($n.cards).Count -eq 0 -and $n.total -eq 0 -and $n.done -eq 0 -and $n.progressLine -ceq '' -and $n.planFile -ceq '' -and $n.theme -ceq '' -and $n.planLine -ceq 'No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.') "$($n.tag) $($n.label) $($n.planLine)"
         # The fixture the web and the route are held to has the verb's shape: the same
         # keys, and the same type wherever both have a value.
         $fixture = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures/rituals/releases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -479,6 +549,7 @@ try {
         $drift += & $shape $j $fixture.reads.shipped 'top'
         $drift += & $shape $j.next $fixture.reads.shipped.next 'next'
         $drift += & $shape @($j.tags)[0] @($fixture.reads.shipped.tags)[0] 'tag'
+        $drift += & $shape $j.next $fixture.reads.planned.next 'planned next'
         Assert-True 'the shared fixture''s shipped read has the verb''s keys and types: top level, next and a tag' ($drift.Count -eq 0) ($drift -join '; ')
         Assert-True '-AsJson: the compare view from the last tag to main' ($n.url -ceq 'https://github.com/acme/widgets/compare/v1.1.0...main') $n.url
         Assert-True '-AsJson: its closing line' ($n.closing -ceq 'From v1.1.0 to the tip of main. The tag moves this release to Shipped.') $n.closing
@@ -553,6 +624,37 @@ try {
     $j = ConvertFrom-RunJson $r
     Assert-True 'no clone here: no release in progress either' ($j -and $null -eq $j.next) $r.All
 
+    # -- The plan: the next release by its tag, its cards in order, the carried first --
+    $r = Invoke-Verb 'tkReleases -Space planned -AsJson'
+    $j = ConvertFrom-RunJson $r
+    $n = if ($j) { $j.next } else { $null }
+    Assert-True 'a plan: the next release is the lowest plan above the newest tag, and its legend is its tag' ($r.Exit -eq '0' -and $n -and $n.tag -ceq 'v1.2.0' -and $n.label -ceq 'v1.2.0' -and $n.since -ceq 'v1.1.0') $r.Inner
+    Assert-True 'a plan: its order file and its theme' ($n.planFile -ceq 'releases/v1-2-0.md' -and $n.theme -ceq 'the plan comes first' -and $n.planLine -ceq '') "$($n.planFile) | $($n.theme) | $($n.planLine)"
+    $planRows = @($n.cards | ForEach-Object { "$($_.id)=$($_.status)/$($_.folder)/$($_.carriedFrom)" })
+    Assert-True 'a plan: the carried first, by the plan they came from; then the order file''s; then the unranked by Created -- each with the one state rule''s word, the later plan, M2 and the shipped left out' (($planRows -join ' ') -ceq '312=Active/current/v0.9.0 306=Done/archive/v1.0.0 305=Active/current/v1.1.0 302=In Progress/current/ 301=Backlog/backlog/ 304=Code Review/current/ 303=Done/archive/') ($planRows -join ' ')
+    $c305 = @($n.cards | Where-Object { $_.id -eq '305' })[0]
+    Assert-True 'a carried card: marked with the plan it came from, its title and file kept' ($c305 -and $c305.carriedLine -ceq 'Carried from v1.1.0' -and $c305.title -ceq 'Still open' -and $c305.file -ceq 'Task305-carried-open.prompt.md') "$($c305.carriedLine)"
+    $c302 = @($n.cards | Where-Object { $_.id -eq '302' })[0]
+    Assert-True 'a planned card: not carried' ($c302 -and $null -eq $c302.carriedFrom -and $c302.carriedLine -ceq '') "$($c302.carriedFrom)"
+    Assert-True 'a plan: the progress, the Done of all of them' ($n.done -eq 2 -and $n.total -eq 7 -and $n.progressLine -ceq '2 of 7 cards done') "$($n.done) $($n.total) $($n.progressLine)"
+    $p308 = @($j.cards | Where-Object { $_.file -eq 'Task308-nothing-left.prompt.md' })[0]
+    Assert-True 'a plan: what shipped is unchanged -- backlog/ is not read for it, an archived card with no commit still No commit' ($p308 -and $p308.state -ceq 'noCommit' -and @($j.cards | Where-Object { $_.folder -eq 'backlog' }).Count -eq 0) $r.Inner
+    $r = Invoke-Verb 'tkReleases -Space planned'
+    Assert-True 'a plan, the text: the tag, the theme, the progress, then each card with its state, the carried marked' ($r.Inner -match '(?s)\nv1\.2\.0  1 commit since v1\.1\.0  no changelog\.d/ on main\n  Theme: the plan comes first\n  2 of 7 cards done\n    312  Active  A plan passed over  -- Carried from v0\.9\.0\n    306  Done  Merged after the tag  -- Carried from v1\.0\.0\n    305  Active  Still open  -- Carried from v1\.1\.0\n    302  In Progress  Started\n    301  Backlog  Planned, waiting\n    304  Code Review  In review\n    303  Done  Done already\n  From v1\.1\.0 to the tip of main\.') $r.Inner
+    $r = Invoke-Verb 'tkReleases -Space plain -AsJson'
+    $j = ConvertFrom-RunJson $r
+    $n = if ($j) { $j.next } else { $null }
+    Assert-True 'no tag yet: the lowest plan is next, named by its file alone, and with no card it says so' ($n -and $n.tag -ceq 'v0.1.0' -and $n.label -ceq 'v0.1.0' -and @($n.cards).Count -eq 0 -and $n.planLine -ceq 'No card names v0.1.0 yet.' -and $n.progressLine -ceq '' -and $n.theme -ceq '') "$($n.tag) $($n.planLine)"
+    # The shared table's planned read has the verb's keys and types, a plan card's too.
+    $r = Invoke-Verb 'tkReleases -Space planned -AsJson'
+    $j = ConvertFrom-RunJson $r
+    $fixture = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures/rituals/releases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $pa = @($j.next.cards)[0]
+    $pb = @($fixture.reads.planned.next.cards)[0]
+    $ka = @($pa.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
+    $kb = @($pb.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
+    Assert-True 'the shared fixture''s planned read: a plan card has the verb''s keys' ($ka -ceq $kb) "verb [$ka] fixture [$kb]"
+
     $r = Invoke-Verb 'tkReleases -Space nowhere'
     Assert-True 'an undeclared -Space: exit 2, one Error' ($r.Exit -eq '2' -and @([regex]::Matches($r.All, '(?m)^Error: ')).Count -eq 1 -and $r.All -match "No Space 'nowhere' is declared") $r.All
 
@@ -563,7 +665,7 @@ try {
     Assert-True 'Team Agile off: no Releases verb and no function' ($r.Inner -match 'ABSENT' -and $r.Inner -match 'NOFN') $r.Inner
 
     # -- A read writes nothing and fetches nothing ------------------------------------------
-    $after = Get-Snapshot @($hub, (Join-Path $clone '.git'), (Join-Path $plain '.git'), (Join-Path $trunk '.git'), (Join-Path $mastered '.git'), (Join-Path $behind '.git'), (Join-Path $nobranch '.git'))
+    $after = Get-Snapshot @($hub, (Join-Path $clone '.git'), (Join-Path $plain '.git'), (Join-Path $trunk '.git'), (Join-Path $mastered '.git'), (Join-Path $behind '.git'), (Join-Path $nobranch '.git'), (Join-Path $planned '.git'))
     Assert-True 'nothing under the hub or either clone''s .git changed, and no FETCH_HEAD appeared' ($after -ceq $before -and -not (Test-Path -LiteralPath $fetchHead)) 'a file changed'
 }
 catch {
