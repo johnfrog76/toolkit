@@ -14,7 +14,7 @@ import { Fragment } from "react";
 import { CardActions } from "../../shared/CardActions";
 import { ROW } from "../../shared/CardActions";
 import { roleTokens } from "../../shell/themeRoles";
-import { laneBadgeColor, useLaneLabel } from "../ado/laneNames";
+import { laneBadgeColor, laneBadgeGlyph, useLaneLabel } from "../ado/laneNames";
 import {
   NO_RELEASE_MILESTONE,
   NO_SHIPPED_RELEASE_MILESTONE,
@@ -179,18 +179,19 @@ const useStyles = makeStyles({
   },
   // The notes so far: a label, then each kind's heading and its entries.
   notes: { display: "flex", flexDirection: "column", rowGap: tokens.spacingVerticalXS },
+  // The section's title leads, and each kind sits one step below it.
   notesLabel: {
     margin: 0,
-    fontSize: tokens.fontSizeBase300,
+    fontSize: tokens.fontSizeBase400,
     fontWeight: tokens.fontWeightSemibold,
-    lineHeight: tokens.lineHeightBase300,
-    color: tokens.colorNeutralForeground2,
+    lineHeight: tokens.lineHeightBase400,
   },
   noteHeading: {
     margin: 0,
     fontSize: tokens.fontSizeBase300,
     fontWeight: tokens.fontWeightSemibold,
     lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground2,
   },
   noteEntries: {
     margin: 0,
@@ -279,7 +280,12 @@ export function ReleasePlanRow({ card }: { card: ReleasePlanCard }) {
           </>
         ) : null}
         {gap}
-        <Badge appearance="tint" shape="rounded" color={laneBadgeColor(card.status)}>
+        <Badge
+          appearance="tint"
+          shape="rounded"
+          color={laneBadgeColor(card.status)}
+          icon={laneBadgeGlyph(card.status)}
+        >
           {laneLabel(card.status)}
         </Badge>
       </span>

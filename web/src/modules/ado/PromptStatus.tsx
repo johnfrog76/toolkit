@@ -14,7 +14,7 @@ import type { CardItemData, MetaItem } from "../../shell/CardItem";
 import { useGetStatusQuery, useArchivePromptMutation, useMoveCardMutation } from "./api.ado";
 import { filterPrompts } from "./promptFilters";
 import { billableOutcomeMessage, useBillableToggle } from "./useBillableToggle";
-import { laneBadgeColor, useLaneLabel } from "./laneNames";
+import { laneBadgeColor, laneBadgeGlyph, useLaneLabel } from "./laneNames";
 import type { Lane } from "./legalMoves";
 import type { CommandResponse, PromptInfo } from "./api.ado";
 import { getProjectTag } from "./repoTags";
@@ -245,6 +245,7 @@ export function PromptStatus({
       badge: {
         label: laneLabel(p.status),
         color: laneBadgeColor(p.status),
+        glyph: laneBadgeGlyph(p.status),
       },
     });
     // Said only when it is the exception.
