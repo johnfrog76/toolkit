@@ -38,6 +38,7 @@ let response: { data?: MilestonesResponse; isLoading: boolean; error?: unknown }
 let envSpace: string | undefined = "widgets";
 jest.mock("./api.solitaireAgile", () => ({
   useGetRitualMilestonesQuery: () => response,
+  useRefreshRitualMilestonesMutation: () => [() => undefined, { isLoading: false }],
 }));
 jest.mock("../../shell/api", () => ({
   useGetEnvQuery: () => ({ isLoading: false, data: { config: { activeSpace: envSpace } } }),

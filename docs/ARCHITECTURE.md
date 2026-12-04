@@ -136,8 +136,10 @@ was added, dropped or changed; the played view reads it. It writes nothing to th
 `gh` answer a minute, shared with triage, and a dressed reply by its facts in the agent's cache -- and a Space
 with no reachable GitHub tracker still answers 200 with the ritual and the reason
 ([Team Agile](modules/solitaire-agile.md), "The file shape, and how a standup is read").
-`GET /api/ritual/milestones` is the Releases tab's read, the ado core's milestone reader and its one
-reached rule under the same gate, kept a minute, against `Tests/fixtures/rituals/milestones.json`.
+`GET /api/ritual/milestones` is the Releases tab's read, the ado core's one kept milestones read and its one
+reached rule under the same gate: the read `GET /api/milestones` (the Stats card) serves from too, so one
+`gh` call a minute answers both, and a verb through the bridge forgets it for both; both routes are held to
+`Tests/fixtures/rituals/milestones.json`, and the two pages draw one panel, the core's.
 `GET /api/ritual/org` is the org chart's read: the hub's `org.json` through `agent/solitaire/org.py`, a mirror of the CLI's reader held to
 `Tests/fixtures/org/table.json`, under the same gate, with each position's prompt title and reading-room ref from the Studio's prompt record and each seat's model by its model-map name.
 `GET /api/ritual/org/presets` serves the org presets the package ships in `samples/org-presets/`, each read by the same reader and served in the same shape, for the Org tab to preview; it needs no hub and writes nothing.

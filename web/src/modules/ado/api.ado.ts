@@ -2,6 +2,7 @@ import { api, CACHE_TTL, SESSION_CACHE } from "../../shell/api";
 import type { AppDispatch } from "../../shell/store";
 import { workItemsPath } from "./issueAxes";
 import { docsApiPath } from "./docRooms";
+import { MILESTONES_TAG } from "./milestones";
 import type { IssueStateChoice } from "./issueAxes";
 import {
   buildBillableParams,
@@ -879,7 +880,16 @@ export interface StressReposResponse {
 // the Issue Report and the open reading room are never a page reload behind
 // the ledger ("if I close issue it should update the store").
 const adoApi = api.enhanceEndpoints({
-  addTagTypes: ["Status", "PrComments", "Config", "Billing", "Issues", "Issue", "Connect"],
+  addTagTypes: [
+    "Status",
+    "PrComments",
+    "Config",
+    "Billing",
+    "Issues",
+    "Issue",
+    "Connect",
+    MILESTONES_TAG,
+  ],
 });
 
 export const adoEndpoints = adoApi.injectEndpoints({
@@ -909,13 +919,23 @@ export const adoEndpoints = adoApi.injectEndpoints({
       keepUnusedDataFor: CACHE_TTL,
       providesTags: ["Issues"],
     }),
-    // GET /api/milestones -- where the work is going. Beside the
-    // report's tag: closing an issue moves a milestone, so a write that
-    // invalidates the list and the report invalidates this too.
+    // GET /api/milestones -- where the work is going. Its tag is the one both
+    // milestone reads share (MILESTONES_TAG): closing or editing an issue moves a
+    // milestone, so every write that invalidates the list names it too, and the
+    // Releases tab's read refetches with this one.
     getMilestones: builder.query<MilestonesResponse, void>({
       query: () => "milestones",
       keepUnusedDataFor: CACHE_TTL,
-      providesTags: ["Issues"],
+      providesTags: [MILESTONES_TAG],
+    }),
+    // GET /api/milestones?refresh=1 -- the card's Refresh. The agent keeps one
+    // milestones read a minute for this card and the Releases tab alike, so a plain
+    // refetch would be that read again. A mutation, as Triage's refresh is; it
+    // invalidates the shared tag, so this card and the Releases tab refetch and are
+    // both served the read it just made.
+    refreshMilestones: builder.mutation<MilestonesResponse, void>({
+      query: () => ({ url: "milestones?refresh=1", method: "GET" }),
+      invalidatesTags: [MILESTONES_TAG],
     }),
     // GET /api/deploys -- the last-deploy face
     // GET /api/design -- the Design tab (Studio S2): the repo's design/ then spec/
@@ -1261,6 +1281,7 @@ export const adoEndpoints = adoApi.injectEndpoints({
       // refetches too -- only when this edit was a pin or an unpin.
       invalidatesTags: (_result, _error, { id, pinned }) => [
         "Issues",
+        MILESTONES_TAG,
         { type: "Issue", id },
         ...(pinned === undefined ? [] : (["Status"] as const)),
       ],
@@ -1276,7 +1297,7 @@ export const adoEndpoints = adoApi.injectEndpoints({
         method: "POST",
         body: { params: buildNewAdoItemParams(fields) },
       }),
-      invalidatesTags: ["Issues"],
+      invalidatesTags: ["Issues", MILESTONES_TAG],
     }),
 
     // POST /api/cmd/CloseItem
@@ -1293,6 +1314,7 @@ export const adoEndpoints = adoApi.injectEndpoints({
       invalidatesTags: (_result, _error, { workItemId }) => [
         "Status",
         "Issues",
+        MILESTONES_TAG,
         { type: "Issue", id: workItemId },
       ],
     }),
@@ -1382,6 +1404,7 @@ export const {
   useGetWorkItemsQuery,
   useGetIssueReportQuery,
   useGetMilestonesQuery,
+  useRefreshMilestonesMutation,
   useGetDeploysQuery,
   useGetDesignQuery,
   useGetDesignDocQuery,

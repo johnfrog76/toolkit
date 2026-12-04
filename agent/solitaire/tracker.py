@@ -68,15 +68,17 @@ READ_TTL_SECONDS = LIST_TTL_SECONDS
 _OPEN = "OPEN"
 
 # key -> (when, the answer). A key is ("labels", repo), ("issues", repo, state,
-# body), ("milestones", repo) -- the Releases tab's read (milestones.py) --
-# ("dates", repo, hashes, numbers) -- the standup's commit dates and issue
+# body), ("dates", repo, hashes, numbers) -- the standup's commit dates and issue
 # timelines (``dates``) -- or ("viewer",).
 _reads: dict[tuple, tuple[float, object]] = {}
 
 
 def forget() -> None:
-    """Forget every kept read: a write happened, or a test starts."""
+    """Forget every kept read: a write happened, or a test starts. The Releases
+    tab's milestones are the core's one kept read (accounting.kept_milestone_rows),
+    so they are forgotten with the rest."""
     _reads.clear()
+    accounting.forget_milestones()
 
 
 def _fresh(key: tuple) -> object | None:

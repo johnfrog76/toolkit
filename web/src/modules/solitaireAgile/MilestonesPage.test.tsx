@@ -23,7 +23,8 @@ import {
 import { resetCelebrateMemory } from "./celebrate";
 import { ConfettiProvider } from "../../shell/ConfettiProvider";
 import { TROPHY_NAME } from "./Trophy";
-import { MilestonesPage, STAGE_WORDS, countWords } from "./MilestonesPage";
+import { MilestonesPage, STAGE_WORDS } from "./MilestonesPage";
+import { countWords, orderMilestones } from "../ado/milestones";
 
 // Every render is under the app's one confetti mount, as the page is in the app: the
 // dialog throws through useConfetti() and the burst is drawn at that root.
@@ -61,11 +62,20 @@ let response: { data?: MilestonesResponse; isLoading: boolean; error?: unknown }
   isLoading: false,
 };
 let asked: string[] = [];
+const refreshed: string[] = [];
+// What the tab's latest Refresh answered: nothing yet, by default.
+let refreshAnswer: { isLoading: boolean; data?: MilestonesResponse; error?: unknown } = {
+  isLoading: false,
+};
 jest.mock("./api.solitaireAgile", () => ({
   useGetRitualMilestonesQuery: (space: string) => {
     asked.push(space);
     return response;
   },
+  useRefreshRitualMilestonesMutation: () => [
+    (space: string) => refreshed.push(space),
+    refreshAnswer,
+  ],
 }));
 jest.mock("../../shell/api", () => ({
   useGetEnvQuery: () => ({ isLoading: false, data: { config: { activeSpace: "widgets" } } }),
@@ -109,10 +119,32 @@ async function closeDialog() {
   fireEvent.click(buttons.find((b) => b.textContent === "Close")!);
 }
 
+/** The panel's card items on the page drawn now. */
+const rows = () => Array.from(document.querySelectorAll<HTMLElement>("[data-card-item]"));
+const titleOf = (row: HTMLElement) => row.querySelector("strong")?.textContent ?? "";
+/** Every card item, page by page: the panel is a list panel, and pages its rows. */
+const pagerButton = (name: string) => {
+  // hidden: a modal award dialog hides the page from a screen reader, not from the test.
+  const b = screen.queryByRole("button", { name, hidden: true });
+  return b && !b.hasAttribute("disabled") ? b : null;
+};
+function allRows(): HTMLElement[] {
+  for (let back = pagerButton("Previous page"); back; back = pagerButton("Previous page")) {
+    fireEvent.click(back);
+  }
+  const seen: HTMLElement[] = [];
+  for (;;) {
+    seen.push(...rows().map((r) => r.cloneNode(true) as HTMLElement));
+    const next = pagerButton("Next page");
+    if (!next) return seen;
+    fireEvent.click(next);
+  }
+}
+/** A row's state badge: the first badge in its title line. */
 const stateOf = (title: string) =>
-  within(
-    screen.getAllByTestId("milestone-row").find((r) => r.dataset.milestone === title)!,
-  ).getByTestId("milestone-state").textContent;
+  allRows()
+    .find((r) => titleOf(r) === title)!
+    .querySelector(".fui-Badge")?.textContent;
 
 describe("the award's rule (award.ts), over the shared table", () => {
   it("a reached milestone is pending until its dialog has been seen, then awarded", () => {
@@ -180,17 +212,16 @@ describe("the Releases tab", () => {
     expect(asked[0]).toBe(SPACE);
   });
 
-  it("the heading is Releases, the subtitle and every row say GitHub milestone", () => {
+  it("the panel is GitHub's milestones, and every row says GitHub milestone", () => {
     localStorage.setItem(
       AWARD_SEEN_KEY,
       JSON.stringify(table.expected.map((m) => awardKey(SPACE, m))),
     );
     render(<MilestonesPage />);
-    expect(screen.getByRole("heading", { name: "Releases" })).toBeTruthy();
-    expect(screen.getByTestId("releases-subtitle").textContent).toMatch(/^GitHub milestones/);
-    const sources = screen.getAllByTestId("milestone-source");
-    expect(sources).toHaveLength(screen.getAllByTestId("milestone-row").length);
-    expect(sources.every((s) => s.textContent === "GitHub milestone")).toBe(true);
+    expect(screen.getByText("GitHub milestones")).toBeTruthy();
+    const all = allRows();
+    expect(all).toHaveLength(table.expected.length);
+    expect(all.every((r) => r.textContent?.includes("GitHub milestone"))).toBe(true);
   });
 
   it("one row per milestone, in the Stats card's order, each bar the tracker's own numbers", () => {
@@ -199,10 +230,10 @@ describe("the Releases tab", () => {
       JSON.stringify(table.expected.map((m) => awardKey(SPACE, m))),
     );
     render(<MilestonesPage />);
-    const rows = screen.getAllByTestId("milestone-row");
+    const all = allRows();
     // In flight, most complete first; then reached, the one GitHub still shows open
     // first; then empty -- ado/milestones.ts's orderMilestones.
-    expect(rows.map((r) => r.dataset.milestone)).toEqual([
+    expect(all.map(titleOf)).toEqual([
       "M3 -- the spike",
       "M4c -- 1.6.0",
       "Someday",
@@ -211,23 +242,84 @@ describe("the Releases tab", () => {
       "Abandoned",
       "Parking lot",
     ]);
+    expect(all.map(titleOf)).toEqual(orderMilestones(table.expected).map((m) => m.title));
     for (const m of table.expected) {
-      const bar = screen.getByRole("progressbar", { name: `${m.title}: ${countWords(m)}` });
+      const row = all.find((r) => titleOf(r) === m.title)!;
+      const bar = row.querySelector("[role='progressbar']");
       const total = m.open + m.closed;
-      expect(Number(bar.getAttribute("aria-valuenow"))).toBeCloseTo(total ? m.closed / total : 0);
+      // An empty milestone has nothing to count, and draws no bar.
+      if (total === 0) {
+        expect(bar).toBeNull();
+        continue;
+      }
+      expect(bar?.getAttribute("aria-label")).toBe(`${m.title}: ${countWords(m)}`);
+      expect(Number(bar?.getAttribute("aria-valuenow"))).toBeCloseTo(m.closed / total);
     }
     expect(countWords(byTitle("M4c -- 1.6.0"))).toBe("5 of 8 closed");
     // The due date where there is one, and none where there is not.
-    const row = (t: string) => rows.find((r) => r.dataset.milestone === t)!;
+    const row = (t: string) => all.find((r) => titleOf(r) === t)!;
     expect(row("M4c -- 1.6.0").textContent).toContain("due 15 November 2026");
     expect(row("Someday").textContent).not.toContain("due");
-    // The states: open, awarded (its dialog seen), no issues yet.
+    // The states: in flight, awarded (its dialog seen), no issues yet.
     expect(stateOf("M4c -- 1.6.0")).toBe(STAGE_WORDS["in flight"]);
     expect(stateOf(REACHED_OPEN)).toBe(STAGE_WORDS.awarded);
     expect(stateOf("Parking lot")).toBe(STAGE_WORDS.empty);
     // Nothing waiting: no dialog, no confetti.
     expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
     expect(bursts).toHaveLength(0);
+  });
+
+  it("the page owns its h1, Releases, drawn nowhere; the panel's visible title is GitHub's", () => {
+    localStorage.setItem(
+      AWARD_SEEN_KEY,
+      JSON.stringify(table.expected.map((m) => awardKey(SPACE, m))),
+    );
+    render(<MilestonesPage />);
+    const h1 = screen.getByRole("heading", { level: 1, name: "Releases" });
+    expect(h1.tagName).toBe("H1");
+    expect(h1.className).not.toBe("");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
+  it("a Refresh that could not read says so, rather than the kept rows looking refreshed", () => {
+    localStorage.setItem(
+      AWARD_SEEN_KEY,
+      JSON.stringify(table.expected.map((m) => awardKey(SPACE, m))),
+    );
+    for (const [answer, sentence] of [
+      [
+        {
+          isLoading: false,
+          data: {
+            ceremony: "milestones",
+            space: SPACE,
+            tracker: { ok: false, reason: "p20-fixture/widgets: gh: Not logged in" },
+            milestones: [],
+          },
+        },
+        "p20-fixture/widgets: gh: Not logged in",
+      ],
+      [{ isLoading: false, error: { status: 500 } }, "The agent did not answer. Nothing was read."],
+    ] as const) {
+      refreshAnswer = answer as typeof refreshAnswer;
+      const { unmount } = render(<MilestonesPage />);
+      expect(screen.getByText("Could not read the GitHub milestones")).toBeTruthy();
+      expect(screen.getByText(sentence)).toBeTruthy();
+      expect(rows()).toHaveLength(0);
+      unmount();
+    }
+    refreshAnswer = { isLoading: false };
+  });
+
+  it("Refresh asks the agent for this Space past its kept read", () => {
+    localStorage.setItem(
+      AWARD_SEEN_KEY,
+      JSON.stringify(table.expected.map((m) => awardKey(SPACE, m))),
+    );
+    refreshed.length = 0;
+    render(<MilestonesPage />);
+    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    expect(refreshed).toEqual([SPACE]);
   });
 
   it("the award fires once per visit, naming every reached milestone, inside its dialog; closing it lands on the tab with them awarded", async () => {
@@ -333,9 +425,9 @@ describe("the Releases tab", () => {
       },
     };
     render(<MilestonesPage />);
-    expect(screen.getByText("Could not read the milestones")).toBeTruthy();
+    expect(screen.getByText("Could not read the GitHub milestones")).toBeTruthy();
     expect(screen.getByText("This Space's tracker is not GitHub.")).toBeTruthy();
-    expect(screen.queryAllByTestId("milestone-row")).toHaveLength(0);
+    expect(rows()).toHaveLength(0);
   });
 
   it("no milestones: says so, as a fact rather than an error", () => {
@@ -344,16 +436,16 @@ describe("the Releases tab", () => {
     expect(screen.getByText("No GitHub milestones yet")).toBeTruthy();
     expect(
       screen.getByText(
-        "GitHub milestones are made on the tracker; each one shows here with its progress.",
+        "GitHub milestones are made on GitHub; each one shows here with how far along it is.",
       ),
     ).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Releases" })).toBeTruthy();
+    expect(screen.getByText("GitHub milestones")).toBeTruthy();
   });
 
   it("the agent away: an error, never an empty list", () => {
     response = { isLoading: false, error: { status: 500 } };
     render(<MilestonesPage />);
-    expect(screen.getByText("Could not read the milestones")).toBeTruthy();
+    expect(screen.getByText("Could not read the GitHub milestones")).toBeTruthy();
   });
 });
 

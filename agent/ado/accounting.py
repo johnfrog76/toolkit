@@ -53,6 +53,7 @@ from ..core.consts import (
 )
 from ..core.identity import IDENTITY_MISSING_REASON, resolve_identity, warn_no_identity
 from ..core.tier import _resolve_tier
+from .design import LIST_TTL_SECONDS
 
 api = APIRouter()
 
@@ -597,8 +598,9 @@ def milestone_reached(open_count: int, closed_count: int) -> bool:
 
 def github_milestone_rows(repo: str) -> tuple[list[Milestone], str | None]:
     """One repo's milestones, every state, in ONE ``gh api`` call: (rows, None),
-    or ([], the reason). The one reader both ``GET /api/milestones`` and Team
-    Agile's ``GET /api/ritual/milestones`` (agent/solitaire/milestones.py) use."""
+    or ([], the reason). Unkept: every caller goes through ``kept_milestone_rows``,
+    the one kept read both ``GET /api/milestones`` and Team Agile's ``GET
+    /api/ritual/milestones`` (agent/solitaire/milestones.py) use."""
     # Query parameters go as flags, never in the URL. _gh_json refuses such an
     # argument before it runs.
     rows, why = _gh_json(
@@ -630,14 +632,52 @@ def github_milestone_rows(repo: str) -> tuple[list[Milestone], str | None]:
     return out, None
 
 
-def _github_milestones(org: str, projects: list[dict]) -> MilestonesResponse:
+# The ONE kept read of a repo's GitHub milestones (#321). Both routes that serve
+# milestones -- GET /api/milestones (the Stats card, here) and Team Agile's GET
+# /api/ritual/milestones (agent/solitaire/milestones.py) -- read a repo through
+# ``kept_milestone_rows``, so one gh call serves both inside the TTL and the two
+# pages cannot show different moments. A failed read is never kept; ``refresh``
+# reads again and keeps the new answer; a verb run through the bridge forgets
+# every kept read (``forget_milestones``, agent/ado/bridge.py), because a write
+# may have closed an issue or moved it to another milestone. The TTL is the
+# design list's, the one the rituals' tracker reads keep too.
+MILESTONES_TTL_SECONDS = LIST_TTL_SECONDS
+_milestones_lock = threading.Lock()
+# repo -> (when, its rows)
+_milestones_kept: dict[str, tuple[float, list[Milestone]]] = {}
+
+
+def forget_milestones() -> None:
+    """Forget every kept milestones read: a write happened, or a test starts."""
+    with _milestones_lock:
+        _milestones_kept.clear()
+
+
+def kept_milestone_rows(repo: str, refresh: bool = False) -> tuple[list[Milestone], str | None]:
+    """``repo``'s milestones through the one kept read: (rows, None), or ([], the
+    reason). Served from what is kept while it is inside the TTL, unless
+    ``refresh``. Copies: a caller never edits what is kept."""
+    if not refresh:
+        with _milestones_lock:
+            hit = _milestones_kept.get(repo)
+        if hit is not None and time.monotonic() - hit[0] < MILESTONES_TTL_SECONDS:
+            return [m.model_copy() for m in hit[1]], None
+    rows, why = github_milestone_rows(repo)
+    if why:
+        return [], why
+    with _milestones_lock:
+        _milestones_kept[repo] = (time.monotonic(), rows)
+    return [m.model_copy() for m in rows], None
+
+
+def _github_milestones(org: str, projects: list[dict], refresh: bool = False) -> MilestonesResponse:
     repos = tracker_repos(org, projects)
     if not repos:
         return MilestonesResponse(reason="This GitHub space names no repository.")
     rows_out: list[Milestone] = []
     failures: list[str] = []
     for repo in repos:
-        rows, why = github_milestone_rows(repo)
+        rows, why = kept_milestone_rows(repo, refresh)
         if why:
             failures.append(why)
             continue
@@ -1082,7 +1122,8 @@ async def get_issue_report(space: str = "", refresh: int = 0):
 
 
 @api.get("/milestones", response_model=MilestonesResponse)
-async def get_milestones():
+async def get_milestones(refresh: int = 0):
+    # ?refresh=1 reads the tracker again past the kept read (the card's Refresh).
     cfg = load_config()
     org = cfg.get("org", "")
     if tracker(org) != "github":
@@ -1090,7 +1131,7 @@ async def get_milestones():
     tier, _ = await asyncio.to_thread(_resolve_tier, org, cfg.get("status", ""))
     if tier != 1:
         return MilestonesResponse(supported=False)
-    return await asyncio.to_thread(_github_milestones, org, cfg.get("projects", []))
+    return await asyncio.to_thread(_github_milestones, org, cfg.get("projects", []), bool(refresh))
 
 
 @api.get("/work-items", response_model=WorkItemsResponse)

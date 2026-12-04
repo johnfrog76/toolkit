@@ -15,14 +15,15 @@ never awarded. ``awarded`` is not the agent's at all: it is a reached milestone
 whose award dialog this browser has shown (the page's mark, celebrate.ts).
 
 What this route adds over ``/api/milestones`` is Team Agile's shape: the module's
-gate (off is 404, the standup's dependency), ``?space=<slug>``, the tracker
+gate (off is 404, the standup's dependency), ``?space=<slug>``, and the tracker
 state the ceremonies answer with (``tracker.ok`` and a reason, never a raise --
-any repo that fails fails the read, as the standup's does), and the tracker's
-kept reads -- one gh call per repo per minute (``tracker.remember``, key
-``("milestones", repo)``), forgotten when a verb runs through the bridge.
+any repo that fails fails the read, as the standup's does). The read itself is
+the core's ONE kept read, ``accounting.kept_milestone_rows`` (#321): one gh call
+per repo per minute serves this route and ``/api/milestones`` alike, and a verb
+run through the bridge forgets it for both.
 
 ``Tests/fixtures/rituals/milestones.json`` is the one table, asserted from
-``Tests/test_ritual_milestones.py`` and drawn by the page's own test.
+``Tests/test_ritual_milestones.py`` (both routes) and drawn by both pages' tests.
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ from ..core import log_writer
 from ..core.config import API_PREFIX, load_config
 from ..core.consts import rituals_milestones_route
 from .standup import api
-from .tracker import github_repos, remember
+from .tracker import github_repos
 
 CEREMONY = "milestones"
 
@@ -54,13 +55,6 @@ class Milestones(BaseModel):
     milestones: list[Milestone] = []
 
 
-def read_milestones(repo: str, refresh: bool = False) -> tuple[list[Milestone], str | None]:
-    """``repo``'s milestones, every state, kept for the tracker's TTL."""
-    rows, why = remember(("milestones", repo), refresh, lambda: accounting.github_milestone_rows(repo))
-    # Copies: a caller never edits what is kept.
-    return [m.model_copy() for m in rows or []], why
-
-
 def milestones_for(space: str = "", refresh: bool = False) -> Milestones:
     """Every milestone of a Space -- the active one when ``space`` is "". Never
     raises for the tracker: a failed read is ``tracker.ok`` false and no rows."""
@@ -71,7 +65,7 @@ def milestones_for(space: str = "", refresh: bool = False) -> Milestones:
     rows: list[Milestone] = []
     if state["ok"]:
         for repo in repos:
-            got, why = read_milestones(repo, refresh)
+            got, why = accounting.kept_milestone_rows(repo, refresh)
             if why:
                 # Half the milestones would read as the whole of them.
                 state, rows = {"ok": False, "reason": why}, []

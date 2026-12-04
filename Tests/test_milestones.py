@@ -45,7 +45,18 @@ def gh_row(number, title, open_issues, closed_issues, state="open", due_on=None,
     }
 
 
-class TheReachedRule(unittest.TestCase):
+class _Fresh(unittest.TestCase):
+    """Every case starts with nothing kept: the milestones read is kept a minute
+    (accounting.kept_milestone_rows), and a case's stub must be what answers."""
+
+    def setUp(self):
+        accounting.forget_milestones()
+
+    def tearDown(self):
+        accounting.forget_milestones()
+
+
+class TheReachedRule(_Fresh):
     """Every shape the rule distinguishes, one row each."""
 
     # (why, open, closed, GitHub's state, reached)
@@ -74,7 +85,7 @@ class TheReachedRule(unittest.TestCase):
         self.assertEqual([m.reached for m in resp.milestones], [w for *_x, w in self.ROWS])
 
 
-class TheRead(unittest.TestCase):
+class TheRead(_Fresh):
     def test_one_gh_api_call_per_repo_state_all(self):
         calls: list[list[str]] = []
 
@@ -121,15 +132,55 @@ class TheRead(unittest.TestCase):
         self.assertEqual(resp.milestones, [])
         self.assertIn("Not logged in", resp.reason)
 
+    def test_the_read_is_kept_and_refresh_reads_again(self):
+        calls: list[list[str]] = []
+
+        def fake_run(argv, **_kw):
+            calls.append(list(argv))
+            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps([gh_row(1, "M", 0, 1)]), stderr="")
+
+        with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
+            first = accounting._github_milestones(ORG, [])
+            again = accounting._github_milestones(ORG, [])
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(again.milestones, first.milestones)
+            accounting._github_milestones(ORG, [], refresh=True)
+            self.assertEqual(len(calls), 2)
+            accounting.forget_milestones()
+            accounting._github_milestones(ORG, [])
+            self.assertEqual(len(calls), 3)
+
+    def test_a_failed_read_is_not_kept(self):
+        answers = iter([(1, "", "gh: Not logged in"), (0, "[]", "")])
+
+        def fake_run(argv, **_kw):
+            code, out, err = next(answers)
+            return subprocess.CompletedProcess(argv, code, stdout=out, stderr=err)
+
+        with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
+            self.assertIn("Not logged in", accounting._github_milestones(ORG, []).reason)
+            self.assertIsNone(accounting._github_milestones(ORG, []).reason)
+
+    def test_a_caller_never_edits_what_is_kept(self):
+        def fake_run(argv, **_kw):
+            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps([gh_row(1, "M", 0, 1)]), stderr="")
+
+        with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
+            rows, _ = accounting.kept_milestone_rows("johnfrog76/toolkit")
+            rows[0].title = "edited"
+            again, _ = accounting.kept_milestone_rows("johnfrog76/toolkit")
+        self.assertEqual(again[0].title, "M")
+
     def test_an_owner_grained_address_names_no_repository(self):
         resp = accounting._github_milestones("https://github.com/johnfrog76", [])
         self.assertIn("names no repository", resp.reason)
 
 
-class TheGate(unittest.TestCase):
+class TheGate(_Fresh):
     """GitHub only, Tier 1 only -- elsewhere the answer is supported: false and gh is never asked."""
 
     def setUp(self):
+        super().setUp()
         self.client = TestClient(app)
 
     def _get(self, org: str, tier: int = 1):
