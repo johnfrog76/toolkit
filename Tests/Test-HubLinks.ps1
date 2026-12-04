@@ -1181,7 +1181,8 @@ $global:P20Env = [pscustomobject]@{ Tier = 1; Tracker = 'ado' }
         $parsed = $null
         try { $parsed = $body | ConvertFrom-Json } catch { $parsed = $null }
         Assert-True "Standup -AsJson: $($row.case): the output is JSON and nothing else (exit $($ran.Exit))" ($ran.Exit -eq '0' -and $null -ne $parsed) $ran.All
-        Assert-Equal '  the card is a row exactly when the rule takes it' ([string][bool]$row.shown) ([string]$body.Contains('"ref": "961"')) $ran.All
+        # Windows PowerShell 5.1's ConvertTo-Json writes two spaces after a colon, 7 writes one.
+        Assert-Equal '  the card is a row exactly when the rule takes it' ([string][bool]$row.shown) ([string]($body -match '"ref":\s+"961"')) $ran.All
         Assert-True '  and names no link' (-not $ran.All.Contains('leads out of the hub')) $ran.All
     }
     & $resetCurrent
