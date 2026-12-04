@@ -256,7 +256,7 @@ function Get-OrderPath {
     $slug = ConvertTo-P20MilestoneSlug $Title
     $found = Select-P20ReleaseOrderFile -Files (Get-P20ReleaseOrderCandidates -SpaceDir $spaceDir -Title $Title) -Title $Title
     $path = if ($found.Key) { Join-Path $spaceDir $found.Key } else { '' }
-    return @{ Slug = $slug; Path = $path; Exists = $found.Exists; Other = $found.Other; OtherKey = $found.OtherKey }
+    return @{ Slug = $slug; Key = [string]$found.Key; Path = $path; Exists = $found.Exists; Other = $found.Other; OtherKey = $found.OtherKey }
 }
 
 function Update-Order {
@@ -344,12 +344,12 @@ function Sync-Order {
     $now = (Read-PlanState $file.FullName).Milestone
     if ($milestoneBefore -and $milestoneBefore -cne $now) {
         if (Update-Order -Title $milestoneBefore -Action Remove) {
-            Write-Host "[+] $label left $milestoneBefore's order. ($((Get-OrderPath $milestoneBefore).Slug).md)" -ForegroundColor Green
+            Write-Host "[+] $label left $milestoneBefore's order. ($((Get-OrderPath $milestoneBefore).Key))" -ForegroundColor Green
         }
     }
     if ($now -and ($now -cne $milestoneBefore -or $Milestone)) {
         if (Update-Order -Title $now -Action Add) {
-            Write-Host "[+] $label is at the bottom of $now's order. ($((Get-OrderPath $now).Slug).md)" -ForegroundColor Green
+            Write-Host "[+] $label is at the bottom of $now's order. ($((Get-OrderPath $now).Key))" -ForegroundColor Green
         }
     }
 }
@@ -433,7 +433,7 @@ if ($Rank) {
     $read = Get-P20MilestoneOrder -Text $text -Title $title -Cards @(Get-P20SpaceOpenCards -SpaceDir $spaceDir -WorkItemTypes $types)
     $place = [Array]::IndexOf([string[]]@($read.Ranked), [string]$cardId) + 1
     $of = @($read.Ranked).Count
-    if ($moved) { Write-Host "[+] $label is #$place of $of in $title's order. ($($o.Slug).md)" -ForegroundColor Green }
+    if ($moved) { Write-Host "[+] $label is #$place of $of in $title's order. ($($o.Key))" -ForegroundColor Green }
     else { Write-Host "$label is already #$place of $of in $title's order -- nothing written." -ForegroundColor Gray }
 }
 exit 0
