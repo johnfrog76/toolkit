@@ -1,7 +1,13 @@
 import { render, screen, within } from "@testing-library/react";
 import { ReleaseFieldset, ReleaseMilestoneRow, TILE_NAMES } from "./ReleaseFieldset";
 import { RELEASE_MILESTONES, RELEASE_READS } from "./releaseFixture";
-import { NO_RELEASE_MILESTONE, RELEASE_MILESTONES_LABEL, releasePages } from "./releases";
+import {
+  NEXT_RELEASE_KEY,
+  NO_RELEASE_MILESTONE,
+  NO_SHIPPED_RELEASE_MILESTONE,
+  RELEASE_MILESTONES_LABEL,
+  releasePages,
+} from "./releases";
 import type { ReleasePage } from "./releases";
 
 // One release as a fieldset (docs/modules/solitaire-agile.md, "The Releases tab: one
@@ -57,12 +63,20 @@ describe("a release, as a fieldset", () => {
     );
   });
 
-  it("the GitHub milestones frame is empty, and says so", () => {
+  it("a shipped release's empty GitHub milestones frame says none was attached", () => {
     render(<ReleaseFieldset page={byKey("v1.9.0")} />);
     const frame = screen.getByRole("group").querySelector("[data-release-milestones]")!;
     expect(text(frame)).toContain(RELEASE_MILESTONES_LABEL);
-    expect(text(frame)).toContain(NO_RELEASE_MILESTONE);
+    expect(text(frame)).toContain(NO_SHIPPED_RELEASE_MILESTONE);
+    expect(text(frame)).not.toContain(NO_RELEASE_MILESTONE);
     expect(frame.querySelectorAll("[data-release-milestone]")).toHaveLength(0);
+  });
+
+  it("the release in progress's empty frame says none is attached yet", () => {
+    render(<ReleaseFieldset page={byKey(NEXT_RELEASE_KEY)} />);
+    const frame = screen.getByRole("group").querySelector("[data-release-milestones]")!;
+    expect(text(frame)).toContain(NO_RELEASE_MILESTONE);
+    expect(text(frame)).not.toContain(NO_SHIPPED_RELEASE_MILESTONE);
   });
 
   it("a release given GitHub milestones draws one row each, in place of the sentence", () => {
@@ -71,6 +85,7 @@ describe("a release, as a fieldset", () => {
     const list = screen.getByRole("list", { name: `${RELEASE_MILESTONES_LABEL} in v1.9.0` });
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     expect(screen.queryByText(NO_RELEASE_MILESTONE)).toBeNull();
+    expect(screen.queryByText(NO_SHIPPED_RELEASE_MILESTONE)).toBeNull();
   });
 });
 

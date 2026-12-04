@@ -1697,8 +1697,9 @@ opens on the release in progress**. The look is the owner's, accepted on 2026-12
   words in its place: `no CHANGELOG.md at v1.0.0`, `no changelog.d/ on main`, `no local main or master
   branch in this clone`, and a branch behind its newest tag says so in one sentence, with no counts.
 - **The GitHub milestones frame.** Inside every release, labelled `GitHub milestones`. Nothing maps a GitHub
-  milestone to a release yet (#325 will), so every release's frame says `No GitHub milestone is attached to
-  this release yet.` The row it will hold is built (`ReleaseMilestoneRow`): a trophy tile -- locked, in the
+  milestone to a release yet (#325 will), so the frame on the release in progress says `No GitHub milestone
+  is attached to this release yet.` and on a shipped release `No GitHub milestone was attached to this
+  release.` -- a shipped release is over, so nothing "yet". The row it will hold is built (`ReleaseMilestoneRow`): a trophy tile -- locked, in the
   `trophyLocked` role with a padlock badge, named `Locked`; or reached, gold in the `trophyReached` role,
   named `Reached` -- the GitHub milestone's name, `n of m cards`, a bar in the `progressTrack` and
   `progressFill` roles (named `<name>: n of m cards`), and Open on GitHub, named for the milestone. Only its
@@ -2392,8 +2393,9 @@ Each of these is a block on [Known gaps](../KNOWN-GAPS.md), with its issue:
 - **The bell and Home's tips do not suggest yet.** They are the suggestion's later surfaces, behind the
   same switch; the chair's line and [the PM Corner](#the-pm-corner-the-line-the-chevron-the-confetti) are the two built
   ([The bell and Home's tips carry no suggestion](../KNOWN-GAPS.md#the-bell-and-homes-tips-carry-no-suggestion)).
-- **A release's GitHub milestones frame is empty.** Every release on the Releases tab says `No GitHub
-  milestone is attached to this release yet.`: nothing maps a GitHub milestone to a release until #325. The
+- **A release's GitHub milestones frame is empty.** The release in progress says `No GitHub milestone is
+  attached to this release yet.` and a shipped release `No GitHub milestone was attached to this release.`:
+  nothing maps a GitHub milestone to a release until #325. The
   row it will draw is built and tested, and nothing feeds it
   ([A release's GitHub milestones frame is empty](../KNOWN-GAPS.md#a-releases-github-milestones-frame-is-empty)).
 - **The celebration's mark is per browser.** Another browser, or one whose site data was cleared, celebrates a

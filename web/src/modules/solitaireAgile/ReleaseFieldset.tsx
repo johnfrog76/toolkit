@@ -16,6 +16,7 @@ import { ROW } from "../../shared/CardActions";
 import { roleTokens } from "../../shell/themeRoles";
 import {
   NO_RELEASE_MILESTONE,
+  NO_SHIPPED_RELEASE_MILESTONE,
   RELEASE_MILESTONES_LABEL,
   RELEASE_STATE_WORDS,
   cardsWords,
@@ -217,7 +218,9 @@ export function ReleaseFieldset({ page }: { page: ReleasePage }) {
             ))}
           </ul>
         ) : (
-          <Body1 className={styles.frameEmpty}>{NO_RELEASE_MILESTONE}</Body1>
+          <Body1 className={styles.frameEmpty}>
+            {inProgress ? NO_RELEASE_MILESTONE : NO_SHIPPED_RELEASE_MILESTONE}
+          </Body1>
         )}
       </div>
       {page.closing ? <Body1 className={styles.closing}>{page.closing}</Body1> : null}

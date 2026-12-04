@@ -21,7 +21,10 @@ export const RELEASE_STATE_WORDS: Record<ReleaseState, string> = {
 export const RELEASE_MILESTONES_LABEL = "GitHub milestones";
 
 /** The frame's sentence while no GitHub milestone maps to a release. */
+/** The empty frame on the release in progress: one may still be attached. */
 export const NO_RELEASE_MILESTONE = "No GitHub milestone is attached to this release yet.";
+/** The empty frame on a shipped release: it is over, so nothing "yet". */
+export const NO_SHIPPED_RELEASE_MILESTONE = "No GitHub milestone was attached to this release.";
 
 /** The tab's sentences where the read did not answer. */
 export const RELEASES_UNREAD = "Could not read the releases";
@@ -50,7 +53,8 @@ export const RELEASES_PAGER = "Releases, one per page";
 /**
  * A GitHub milestone inside a release: what its row draws. Nothing feeds one yet --
  * nothing maps a GitHub milestone to a release so far -- so every release's frame
- * reads NO_RELEASE_MILESTONE until something does.
+ * reads NO_RELEASE_MILESTONE (in progress) or NO_SHIPPED_RELEASE_MILESTONE (shipped)
+ * until something does.
  */
 export interface ReleaseMilestone {
   title: string;
