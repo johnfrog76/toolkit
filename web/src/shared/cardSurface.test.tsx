@@ -8,13 +8,15 @@ import { rulesOf } from "../shell/kinds/panelShapeAssert";
 import { fluentThemeFor } from "../shell/theme";
 import { FIRST_LIGHT, themeById } from "../shell/themeList";
 import type { ToolkitTheme } from "../shell/themeList";
+import { CardItem } from "../shell/CardItem";
+import { ROW } from "./CardActions";
 import { cardSurface } from "./cardSurface";
 import { Tile } from "./Tile";
 
 const theme = themeById(FIRST_LIGHT) as ToolkitTheme;
 
 describe("the card surface", () => {
-  it("is the translucent fill, the neutral stroke and the small corner", () => {
+  it("is the card fill, the neutral stroke and the small corner", () => {
     expect(cardSurface.backgroundColor).toContain("colorNeutralBackgroundAlpha");
     expect(cardSurface.borderTopColor).toContain("colorNeutralStroke1");
     expect(cardSurface.borderRadius).toContain("borderRadiusSmall");
@@ -26,11 +28,30 @@ describe("the card surface", () => {
         <Tile id="meetings" title="Meetings" />
       </FluentProvider>,
     );
-    const box =
-      container.querySelector("[data-tile]") ?? container.firstElementChild!.firstElementChild!;
-    const rules = rulesOf(box);
-    expect(rules).toContain("var(--colorNeutralBackgroundAlpha)");
-    expect(rules).toContain("var(--colorNeutralStroke1)");
-    expect(rules).toContain("var(--borderRadiusSmall)");
+    expectSurface(container.querySelector("[data-tile]")!);
+  });
+
+  // The other side of the pair: a card item that typed its own fill, stroke or corner
+  // again would pass the test above and still drift from the tile.
+  it("is what a card item draws", () => {
+    const { container } = render(
+      <FluentProvider theme={fluentThemeFor(theme)}>
+        <CardItem
+          data={{
+            title: "Weekly 1:1",
+            meta: [{ text: "file.md" }],
+            primary: ROW.open.action({ detail: "the session", onClick: () => undefined }),
+          }}
+        />
+      </FluentProvider>,
+    );
+    expectSurface(container.querySelector("[data-card-item]")!);
   });
 });
+
+function expectSurface(box: Element) {
+  const rules = rulesOf(box);
+  expect(rules).toContain("var(--colorNeutralBackgroundAlpha)");
+  expect(rules).toContain("var(--colorNeutralStroke1)");
+  expect(rules).toContain("var(--borderRadiusSmall)");
+}
