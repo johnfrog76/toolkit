@@ -362,7 +362,13 @@ describe("the summary opens the checks in place", () => {
       const summary = within(card("summary")!).getAllByRole("button")[0];
       expect(summary.getAttribute("aria-expanded")).toBe("false");
       // The count is said once: by the subtitle that describes the button, not in its name too.
-      expect(summary.getAttribute("aria-label")).toBe("Identity did not resolve. Show the checks");
+      // Named by its visible title, with what it does said after it (WCAG 2.5.3).
+      expect(summary.hasAttribute("aria-label")).toBe(false);
+      expect(
+        within(card("summary")!).getByRole("button", {
+          name: "Identity did not resolve. Show the checks",
+        }),
+      ).toBe(summary);
       const described = document.getElementById(summary.getAttribute("aria-describedby")!);
       expect(described?.textContent).toBe(`${TOTAL - 1} of ${TOTAL} checks pass`);
       expect(body.style.height).toBe("");
@@ -385,9 +391,11 @@ describe("the summary opens the checks in place", () => {
       expect(list.querySelector("[aria-label]")).toBeNull();
       // The hub is written from the agent's path, never the machine's own.
       expect(list.querySelector('[data-check="promptsVolume"]')?.textContent).toContain(
-        "~/hub -- readable",
+        "~/hub · readable",
       );
       expect(list.textContent).not.toContain("/srv/people");
+      // Joined as the cards' lines are: no agent " -- " in the list.
+      expect(list.textContent).not.toContain(" -- ");
       // The list draws no error colour: its marks and words say it.
       expect(rulesOf(list)).not.toMatch(/colorPaletteRed|colorStatusDanger/);
 

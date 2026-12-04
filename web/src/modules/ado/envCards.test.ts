@@ -216,7 +216,7 @@ describe("the words a sentence is drawn with", () => {
     const detail = "no identity -- set `email` in config.local.json, or run `az login`";
     expect(lineWords(detail)).toBe("No identity · set email in config.local.json, or run az login");
     expect(shownDetail("identity", bad(detail))).toBe(
-      "no identity -- set email in config.local.json, or run az login",
+      "no identity · set email in config.local.json, or run az login",
     );
   });
 
@@ -227,7 +227,14 @@ describe("the words a sentence is drawn with", () => {
         detail: "/srv/people/u/hub -- readable",
         path: "~/hub",
       }),
-    ).toBe("~/hub -- readable");
+    ).toBe("~/hub · readable");
+    // The list joins a sentence's parts as the cards do; the agent's sentence keeps " -- ".
+    expect(
+      shownDetail(
+        "gitHistory",
+        ok("not a git repository -- storeSync is 'none', nothing reads history"),
+      ),
+    ).toBe("not a git repository · storeSync is 'none', nothing reads history");
   });
 });
 

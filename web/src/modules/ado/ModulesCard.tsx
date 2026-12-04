@@ -149,7 +149,8 @@ function ModuleTile({
     <Tile
       id={tileId}
       title={name}
-      label={`Open ${name} settings`}
+      nameBefore="Open "
+      nameAfter=" settings"
       subtitle={subtitle}
       described={described}
       icon={ICONS[m.id] ?? <PuzzlePieceRegular />}

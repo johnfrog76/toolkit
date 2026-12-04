@@ -66,7 +66,8 @@ export function EnvRecipients({ communication }: { communication: CommunicationE
     <Tile
       id="env-teams"
       title={RECIPIENTS_TITLE}
-      label={`Open ${RECIPIENTS_TITLE} settings`}
+      nameBefore="Open "
+      nameAfter=" settings"
       subtitle={subtitle}
       onOpen={() => openSettings(TEAMS_MESSAGES_OPENS)}
       data={{ "data-env-card": "teams" }}

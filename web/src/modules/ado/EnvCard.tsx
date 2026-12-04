@@ -293,9 +293,10 @@ export function EnvCard({ className }: { className?: string }) {
           id="env-summary"
           title={health.title}
           subtitle={health.subtitle}
+          // Named by its title, what it shows, with what it does said after it.
           // The count is in the title or in the subtitle, which describes the
           // button already: it is not said twice.
-          label={`${health.title}. ${open ? "Hide" : "Show"} the checks`}
+          nameAfter={`. ${open ? "Hide" : "Show"} the checks`}
           marker={
             <span
               className={mergeClasses(styles.mark, failing ? styles.markFail : styles.markPass)}
@@ -337,7 +338,8 @@ export function EnvCard({ className }: { className?: string }) {
                   title={face.title}
                   subtitle={face.line}
                   described={face.full}
-                  label={goes ? `Fix ${face.title} in Settings` : undefined}
+                  nameBefore="Fix "
+                  nameAfter=" in Settings"
                   tone="danger"
                   marker={<span className={styles.dot} />}
                   onOpen={goes ? () => openSettings(face.setting) : undefined}
@@ -357,7 +359,8 @@ export function EnvCard({ className }: { className?: string }) {
                 title={face.title}
                 subtitle={face.line}
                 described={face.full}
-                label={`Open ${face.title} settings`}
+                nameBefore="Open "
+                nameAfter=" settings"
                 onOpen={() => openSettings(face.setting)}
                 data={{ "data-env-card": id }}
               />

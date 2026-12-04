@@ -76,7 +76,8 @@ export function HubSyncRow({ sync, failMarker }: { sync: HubSync; failMarker?: R
     <Tile
       id="env-store-sync"
       title={LABEL}
-      label={failMarker != null ? `Fix ${LABEL} in Settings` : `Open ${LABEL} settings`}
+      nameBefore={failMarker != null ? "Fix " : "Open "}
+      nameAfter={failMarker != null ? " in Settings" : " settings"}
       tone={failMarker != null ? "danger" : "default"}
       marker={failMarker}
       subtitle={line}

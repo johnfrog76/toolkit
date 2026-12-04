@@ -190,14 +190,17 @@ export function lineWords(detail: string): string {
   return /^[a-z]+(\s|$)/.test(words) ? words.charAt(0).toUpperCase() + words.slice(1) : words;
 }
 
-/** A check's sentence as the checks list prints it: plain words, and the hub
- *  written from the agent's `path` (home as `~`), never the machine's own path. */
+/** A check's sentence as the checks list prints it: plain words joined with
+ *  " · " as the cards' lines are (display only -- the agent's sentence keeps its
+ *  " -- "), and the hub written from the agent's `path` (home as `~`), never the
+ *  machine's own path. */
 export function shownDetail(key: string, check: EnvCheck): string {
+  let words = check.detail;
   if (key === "promptsVolume" && check.path) {
-    const rest = check.detail.lastIndexOf(" -- ");
-    return rest >= 0 ? `${check.path}${check.detail.slice(rest)}` : check.path;
+    const rest = words.lastIndexOf(" -- ");
+    words = rest >= 0 ? `${check.path}${words.slice(rest)}` : check.path;
   }
-  return plainWords(check.detail);
+  return plainWords(words).replace(/\s+--\s+/g, " · ");
 }
 
 /** The Hub folder card's line: the folder, then whether it can be read and written. */

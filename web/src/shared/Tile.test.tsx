@@ -45,7 +45,7 @@ describe("the tile grid", () => {
     draw(
       <TileGrid>
         {["one", "two", "three"].map((t) => (
-          <Tile key={t} id={t} title={t} label={`Open ${t}`} onOpen={() => undefined} />
+          <Tile key={t} id={t} title={t} nameBefore="Open " onOpen={() => undefined} />
         ))}
       </TileGrid>,
     );
@@ -59,20 +59,27 @@ describe("the tile grid", () => {
 });
 
 describe("a tile", () => {
-  it("is one button named by its label and described by its subtitle", () => {
+  it("is one button named by what it shows, with no aria-label, and described from beside it (#731)", () => {
     const onOpen = jest.fn();
     draw(
       <Tile
         id="hub"
         title="Hub folder"
-        label="Open Hub folder settings"
+        nameBefore="Open "
+        nameAfter=" settings"
         subtitle="~/hub · readable"
         described="/srv/people/u/hub -- readable"
         onOpen={onOpen}
       />,
     );
     const button = screen.getByRole("button", { name: "Open Hub folder settings" });
+    // WCAG 2.5.3: the name holds the visible title, so no aria-label overrides it.
+    expect(button.hasAttribute("aria-label")).toBe(false);
     expect(button.getAttribute("aria-describedby")).toBe(tileSubId("hub"));
+    // The description is a sibling of the button, so it is not part of its name.
+    const sub = document.getElementById(tileSubId("hub"))!;
+    expect(button.contains(sub)).toBe(false);
+    expect(sub.getAttribute("aria-live")).toBe("polite");
     expect(document.getElementById(tileSubId("hub"))?.textContent).toBe(
       "/srv/people/u/hub -- readable",
     );
@@ -85,7 +92,8 @@ describe("a tile", () => {
       <Tile
         id="growth"
         title="Growth"
-        label="Open Growth settings"
+        nameBefore="Open "
+        nameAfter=" settings"
         subtitle="Growth tab"
         onOpen={() => undefined}
         corner={<Switch aria-label="Growth" />}
@@ -115,13 +123,13 @@ describe("a tile", () => {
       <Tile
         id="sum"
         title="All 7 checks pass"
-        label="Show the checks"
+        nameAfter=". Show the checks"
         onOpen={() => undefined}
         expanded
         controls="list"
       />,
     );
-    const button = screen.getByRole("button", { name: "Show the checks" });
+    const button = screen.getByRole("button", { name: "All 7 checks pass. Show the checks" });
     expect(button.getAttribute("aria-expanded")).toBe("true");
     expect(button.getAttribute("aria-controls")).toBe("list");
     // No subtitle, nothing to describe it by.
@@ -131,11 +139,10 @@ describe("a tile", () => {
   it("colours the line with the error colour on a danger tile, and only there", () => {
     draw(
       <>
-        <Tile id="ok" title="Identity" label="a" subtitle="fine" onOpen={() => undefined} />
+        <Tile id="ok" title="Identity" subtitle="fine" onOpen={() => undefined} />
         <Tile
           id="bad"
           title="Hub folder"
-          label="b"
           subtitle="read-only"
           tone="danger"
           onOpen={() => undefined}

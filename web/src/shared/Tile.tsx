@@ -7,9 +7,14 @@
  * expanding body -- never a per-panel copy.
  *
  * The shape, and the accessibility it keeps:
- *   - the body is one `<button>`, named by `label` and described by the
- *     subtitle, which is present in full for assistive tech (and polite live,
- *     so a changed line is heard) and drawn on one ellipsised line;
+ *   - the body is one `<button>`, named by what it SHOWS -- its title -- with
+ *     the words around it (`nameBefore` "Open ", `nameAfter` " settings") said
+ *     but not drawn, so the name holds the visible text (WCAG 2.5.3, axe's
+ *     label-content-name-mismatch; #731). It carries no aria-label;
+ *   - it is described by the subtitle, present in full for assistive tech
+ *     (and polite live, so a changed line is heard) in a span BESIDE the
+ *     button, never in it, so the description is not part of the name; the
+ *     line itself is drawn on one ellipsised line;
  *   - a `corner` control (Modules' Switch) and `children` (a Sync button, a
  *     list of rows) are SIBLINGS of the body button, never inside it;
  *   - a status is never colour alone: the `danger` tone colours a line whose
@@ -199,13 +204,31 @@ export function tileSubId(id: string): string {
   return `tile-sub-${id}`;
 }
 
+/** Words said but not drawn. A space at either end stays OUTSIDE the hidden
+ *  span, as a plain text node: a name is built from each element's trimmed
+ *  text, so a space inside it would be lost ("OpenGrowthsettings"). Drawn, the
+ *  spaces collapse at the line's ends, since the hidden span takes no room. */
+function said(words: string, className: string) {
+  const lead = /^\s/.test(words) ? " " : "";
+  const trail = /\s$/.test(words) ? " " : "";
+  return (
+    <>
+      {lead}
+      <span className={className}>{words.trim()}</span>
+      {trail}
+    </>
+  );
+}
+
 export interface TileProps {
   /** Unique on the page: the subtitle's element id is built from it. */
   id: string;
   /** The title, drawn on the first line. */
   title: string;
-  /** The body button's accessible name, e.g. `Open Growth settings`. */
-  label?: string;
+  /** Said before the title in the body button's name, not drawn: `"Open "`. */
+  nameBefore?: string;
+  /** Said after the title in the body button's name, not drawn: `" settings"`. */
+  nameAfter?: string;
   /** What the body button does. Absent: the body is not a button and has no `›` --
    *  a card with nowhere to go (a failing Bridge host, whose sentence is the fix). */
   onOpen?: () => void;
@@ -238,7 +261,8 @@ export interface TileProps {
 export function Tile({
   id,
   title,
-  label,
+  nameBefore,
+  nameAfter,
   onOpen,
   subtitle,
   described,
@@ -274,7 +298,6 @@ export function Tile({
         {...(opens
           ? {
               type: "button" as const,
-              "aria-label": label,
               "aria-describedby": hasSub ? subId : undefined,
               "aria-expanded": expanded,
               "aria-controls": controls,
@@ -302,7 +325,13 @@ export function Tile({
               {marker}
             </span>
           ) : null}
-          <span className={styles.title}>{title}</span>
+          {/* The words around the title are inside its span, so the name reads as one
+              phrase ("Open Growth settings") with no break where a flex item starts. */}
+          <span className={styles.title}>
+            {opens && nameBefore ? said(nameBefore, styles.described) : null}
+            {title}
+            {opens && nameAfter ? said(nameAfter, styles.described) : null}
+          </span>
           {hasSub ? null : chevronIcon}
         </span>
         {hasSub ? (
@@ -314,13 +343,16 @@ export function Tile({
             >
               {subtitle}
             </Caption1>
-            <span id={subId} className={styles.described} aria-live="polite">
-              {full}
-            </span>
             {chevronIcon}
           </span>
         ) : null}
       </Body>
+      {/* The description lives beside the button, not in it, so it is not part of the name. */}
+      {hasSub ? (
+        <span id={subId} className={styles.described} aria-live="polite">
+          {full}
+        </span>
+      ) : null}
       {corner != null ? <span className={styles.corner}>{corner}</span> : null}
       {children != null ? <div className={styles.below}>{children}</div> : null}
     </div>

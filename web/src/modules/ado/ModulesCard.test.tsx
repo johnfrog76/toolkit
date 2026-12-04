@@ -60,16 +60,20 @@ describe("the Modules panel", () => {
   it("draws one tile per add-on, named as the nav names it, never the core", () => {
     render(<ModulesCard />);
     expect(screen.getByText("Modules")).toBeTruthy();
-    const titles = Array.from(document.querySelectorAll("[data-module-tile]")).map((t) =>
-      t.querySelector("button")!.getAttribute("aria-label"),
+    // Named by its content, not an aria-label, so the name holds what the tile shows (WCAG 2.5.3).
+    const buttons = Array.from(document.querySelectorAll("[data-module-tile]")).map((t) =>
+      t.querySelector("button")!,
     );
-    expect(titles).toEqual([
+    for (const b of buttons) expect(b.hasAttribute("aria-label")).toBe(false);
+    const names = [
       "Open Growth settings",
       "Open Meetings settings",
       "Open Lounge settings",
       "Open Decks settings",
       "Open Team Agile settings",
-    ]);
+    ];
+    expect(buttons.length).toBe(names.length);
+    names.forEach((name, i) => expect(screen.getByRole("button", { name })).toBe(buttons[i]));
     expect(screen.queryByText("Communication")).toBeNull();
     expect(screen.queryByText("SolitaireAgile")).toBeNull();
     expect(screen.queryByText("Home")).toBeNull();
