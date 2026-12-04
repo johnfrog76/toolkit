@@ -15,6 +15,12 @@ import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 export interface EnvCheck {
   ok: boolean;
   detail: string;
+  /** Information, not a check: always ok, and never counted (#689). Absent on a check. */
+  info?: boolean;
+  /** `activePrompts`: how many cards are in play, as a number. */
+  count?: number;
+  /** `promptsVolume`: the hub folder, the home folder written `~`; "" when none is set. */
+  path?: string;
 }
 
 /**

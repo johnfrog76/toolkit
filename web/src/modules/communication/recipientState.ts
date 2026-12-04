@@ -66,7 +66,7 @@ export function recipientLabel(
   r: Pick<CommunicationRecipient, "key" | "display" | "type">,
   retroChannel: CommunicationEnv["retroChannel"],
 ): string {
-  if (r.type === "person") return `${plainName(r.display)}: a person, not posted to`;
-  if (r.key === retroChannel) return "Your manager: Teams direct message";
-  return `${plainName(r.display)}: Teams post`;
+  if (r.type === "person") return `${plainName(r.display)} · a person, not posted to`;
+  if (r.key === retroChannel) return "Your manager · Teams direct message";
+  return `${plainName(r.display)} · Teams post`;
 }

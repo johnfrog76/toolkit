@@ -11,6 +11,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { ChevronRightRegular } from "@fluentui/react-icons";
+import { cardBorder, cardSurface } from "../shared/cardSurface";
 import { CardActions } from "../shared/CardActions";
 import type { CardAction } from "../shared/CardActions";
 import {
@@ -47,9 +48,8 @@ import { roleTokens } from "./themeRoles";
 // An item has no outer spacing of its own; the space between items is the list's.
 const useStyles = makeStyles({
   item: {
-    backgroundColor: tokens.colorNeutralBackgroundAlpha,
-    border: `${CARD_ITEM_BORDER_PX}px solid ${tokens.colorNeutralStroke1}`,
-    borderRadius: tokens.borderRadiusSmall,
+    ...cardSurface,
+    ...cardBorder(`${CARD_ITEM_BORDER_PX}px`),
     color: tokens.colorNeutralForeground1,
     paddingLeft: tokens.spacingHorizontalS,
     paddingRight: tokens.spacingHorizontalS,
