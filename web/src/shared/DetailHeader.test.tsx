@@ -190,6 +190,29 @@ describe("DetailHeader", () => {
     expect(screen.queryByRole("button", { name: /^Copy the/ })).toBeNull();
   });
 
+  it("a fileTrail sits beside the File line, on its one line", () => {
+    draw({ title: "T", path: "/hub/org/card.md", fileTrail: <span data-testid="trail">t</span> });
+    const line = screen.getByTestId("detail-file-line");
+    expect(line.contains(screen.getByRole("button", { name: "Copy the file path" }))).toBe(true);
+    expect(line.contains(screen.getByTestId("trail"))).toBe(true);
+  });
+
+  it("with no fileTrail the File line stands alone, with no line wrapper", () => {
+    draw({ title: "T", path: "/hub/org/card.md" });
+    expect(screen.queryByTestId("detail-file-line")).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy the file path" })).toBeTruthy();
+  });
+
+  it("with a metaLead, the fileTrail follows the File line in the meta row", () => {
+    draw({
+      title: "T",
+      path: "/hub/org/card.md",
+      metaLead: <span>kind</span>,
+      fileTrail: <span data-testid="trail">t</span>,
+    });
+    expect(screen.getByTestId("detail-meta").contains(screen.getByTestId("trail"))).toBe(true);
+  });
+
   it("an empty meta slot draws no meta element; a given one does", () => {
     draw({ title: "T" });
     expect(screen.queryByTestId("detail-meta")).toBeNull();

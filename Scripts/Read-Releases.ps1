@@ -27,8 +27,8 @@
         card. A release's cards are the cards whose shipped-in is that release.
       - A card with no commit bullet at all reads "No commit". A card with
         bullet hashes none of which the clone has had commits -- they are
-        branch commits since gone, or not fetched -- and reads "Its commits are
-        not in this clone" (state notInClone), which is not "unreleased": the
+        branch commits since gone, or not fetched -- and reads "Commits not in
+        this clone" (state notInClone), which is not "unreleased": the
         clone cannot say. One whose hash no release contains yet reads "Not in
         a release yet". None is ever dropped.
 
@@ -60,7 +60,7 @@ function Get-P20ReleasesWords {
         shipped      = 'Shipped in {tag}'
         unreleased   = 'Not in a release yet'
         noCommit     = 'No commit'
-        notInClone   = 'Its commits are not in this clone'
+        notInClone   = 'Commits not in this clone'
         readFrom     = 'Read from {root}, the clone of {repo} on this machine. Nothing is fetched.'
         fetched      = 'Tags are this clone''s own and may be behind the remote: last fetched {when}.'
         neverFetched = 'Tags are this clone''s own and may be behind the remote: never fetched.'
@@ -73,9 +73,6 @@ function Get-P20ReleasesWords {
         tagCards     = '{n} cards'
         tagOneCard   = '1 card'
         tagNoCards   = 'no cards'
-        notReleased  = 'Not in a release yet'
-        noCommitHead = 'No commit'
-        notInCloneHead = 'Commits not in this clone'
         unknownCard  = 'No card {card} in {space}''s current/ or archive/.'
         unknownHint  = 'Name a card by its id (an id is never a partial name), or leave -Card out for every card.'
     }
@@ -356,7 +353,7 @@ function Format-P20ReleasesText {
         $lines.Add(('{0}  {1}  {2}' -f $t.tag, $t.date, (& $count @($t.cards).Count)))
         foreach ($c in @($t.cards)) { $lines.Add(('  {0}  {1}' -f $c.id, $c.title)) }
     }
-    foreach ($group in @(@('unreleased', 'notReleased'), @('notInClone', 'notInCloneHead'), @('noCommit', 'noCommitHead'))) {
+    foreach ($group in @(@('unreleased', 'unreleased'), @('notInClone', 'notInClone'), @('noCommit', 'noCommit'))) {
         $members = @($Read.cards | Where-Object { $_.state -eq $group[0] })
         if ($members.Count -eq 0) { continue }
         $lines.Add('')

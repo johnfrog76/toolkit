@@ -15,7 +15,7 @@
                       earliest release holding the hash, a tag's cards are the
                       cards it shipped first, a card with no commit bullet
                       reads No commit, one whose commits the clone lacks
-                      reads Its commits are not in this clone, and neither
+                      reads Commits not in this clone, and neither
                       is ever dropped.
     2. Typed          a scratch package and hub, and a scratch clone built
                       through Invoke-P20TestGit with a lightweight tag, an
@@ -115,7 +115,7 @@ $sameName = @($fill.cards | Where-Object { $_.file -eq 'Task1-a.prompt.md' } | F
 Assert-True 'the fill: a fresh current/ card beside an archived one of its name -- both kept, each its own state' (($sameName -join ' ') -ceq 'archive=shipped/v1.0.0 current=noCommit/') ($sameName -join ' ')
 $v100 = @($fill.tags | Where-Object { $_.tag -eq 'v1.0.0' })[0]
 Assert-True 'the fill: the release keeps the archived round, by its folder' ((@($v100.cards | ForEach-Object { "$($_.folder)/$($_.file)" }) -join ',') -ceq 'archive/Task1-a.prompt.md') (@($v100.cards | ForEach-Object { "$($_.folder)/$($_.file)" }) -join ',')
-Assert-True 'the fill: every card kept, in file order, with its state and line' (($fillStates -join ' | ') -ceq '1=shipped/v1.0.0/Shipped in v1.0.0 | 1=noCommit//No commit | 2=shipped/v1.1.0/Shipped in v1.1.0 | 3=unreleased//Not in a release yet | 4=noCommit//No commit | 5=notInClone//Its commits are not in this clone') ($fillStates -join ' | ')
+Assert-True 'the fill: every card kept, in file order, with its state and line' (($fillStates -join ' | ') -ceq '1=shipped/v1.0.0/Shipped in v1.0.0 | 1=noCommit//No commit | 2=shipped/v1.1.0/Shipped in v1.1.0 | 3=unreleased//Not in a release yet | 4=noCommit//No commit | 5=notInClone//Commits not in this clone') ($fillStates -join ' | ')
 
 # -- 2. Typed ------------------------------------------------------------------------
 $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-releases-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -293,7 +293,7 @@ try {
             @('current/102-behind-the-rc.prompt.md', 'shipped', 'v1.1.0', $c2, 'bullet', 'Shipped in v1.1.0'),
             @('current/P4Q7-not-yet.prompt.md', 'unreleased', $null, $c4, 'bullet', 'Not in a release yet'),
             @('current/Task103-no-commit.prompt.md', 'noCommit', $null, $null, $null, 'No commit'),
-            @('archive/104-gone.prompt.md', 'notInClone', $null, $null, $null, 'Its commits are not in this clone'),
+            @('archive/104-gone.prompt.md', 'notInClone', $null, $null, $null, 'Commits not in this clone'),
             @('archive/Task105-two-commits.prompt.md', 'shipped', 'v1.1.0', $c3, 'bullet', 'Shipped in v1.1.0'),
             @('archive/Task106-squash-not-here.prompt.md', 'shipped', 'v1.1.0', $c2, 'bullet', 'Shipped in v1.1.0'),
             @('archive/Task107-older-last.prompt.md', 'shipped', 'v1.1.0', $c3, 'bullet', 'Shipped in v1.1.0'),

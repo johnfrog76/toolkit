@@ -5,9 +5,10 @@ import { PromptDetailPage } from "./PromptDetailPage";
 import { CARD_LINE_SLOT } from "../../shell/slots";
 
 // The card page's line slot (shell/slots.ts, CARD_LINE_SLOT): another module's
-// line about this card -- Team Agile's "Shipped in" -- drawn under the pictures,
-// each element handed the card's file name. With no module filling it (Team Agile
-// off), nothing is drawn, and the page imports nothing of that module's.
+// line about this card -- Team Agile's "Shipped in" -- drawn in the header, on
+// the file line beside "Copy the file path", each element handed the card's folder
+// and file name. With no module filling it (Team Agile off), nothing is drawn --
+// no line wrapper either -- and the page imports nothing of that module's.
 
 jest.mock("../../shared/MarkdownViewer", () =>
   jest.requireActual("../../shared/markdownPage.testHelper"),
@@ -68,11 +69,20 @@ describe("PromptDetailPage's card-line slot", () => {
     expect(screen.getByTestId("probe").textContent).toBe(
       "about current/Task401-add-retry-to-upload.prompt.md",
     );
+    // In the header, on the file line beside Copy the file path -- not in the body.
+    const fileLine = screen.getByTestId("detail-file-line");
+    expect(fileLine.contains(screen.getByTestId("probe"))).toBe(true);
+    expect(fileLine.contains(screen.getByRole("button", { name: "Copy the file path" }))).toBe(
+      true,
+    );
+    expect(screen.getByTestId("detail-header").contains(screen.getByTestId("probe"))).toBe(true);
   });
 
   it("draws nothing when no module fills it", () => {
     filled = [];
     page();
     expect(screen.queryByTestId("probe")).toBeNull();
+    expect(screen.queryByTestId("detail-file-line")).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy the file path" })).toBeTruthy();
   });
 });

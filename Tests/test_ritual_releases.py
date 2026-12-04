@@ -110,7 +110,7 @@ def _answer() -> dict:
                 "shippedIn": None,
                 "hash": None,
                 "hashSource": None,
-                "line": "Its commits are not in this clone",
+                "line": "Commits not in this clone",
             },
         ],
         "text": "Releases -- widgets\n...",
@@ -204,7 +204,7 @@ class TheRoute(unittest.TestCase):
                 "K7M2-landed.prompt.md": ("shipped", "v1.1.0", "Shipped in v1.1.0"),
                 "P4Q7-not-yet.prompt.md": ("unreleased", None, "Not in a release yet"),
                 "Task103-no-commit.prompt.md": ("noCommit", None, "No commit"),
-                "104-gone.prompt.md": ("notInClone", None, "Its commits are not in this clone"),
+                "104-gone.prompt.md": ("notInClone", None, "Commits not in this clone"),
             },
         )
         self.assertEqual(cards["K7M2-landed.prompt.md"]["hashSource"], "squash")

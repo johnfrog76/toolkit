@@ -79,6 +79,16 @@ export function PromptDetailPage() {
           <DetailHeader
             title={data ? data.title || data.filename : undefined}
             path={data?.path}
+            fileTrail={
+              data && cardLines.length > 0
+                ? cardLines.map((line) =>
+                    cloneElement(line as ReactElement<{ filename?: string; folder?: string }>, {
+                      filename: data.filename,
+                      folder: cardFolder(data.path),
+                    }),
+                  )
+                : undefined
+            }
             actions={
               data ? (
                 <>
@@ -127,13 +137,6 @@ export function PromptDetailPage() {
             onClose={() => setAsking(null)}
           />
         )}
-        {data &&
-          cardLines.map((line) =>
-            cloneElement(line as ReactElement<{ filename?: string; folder?: string }>, {
-              filename: data.filename,
-              folder: cardFolder(data.path),
-            }),
-          )}
         {/* What the header used to carry beside its actions -- the checklist, the
             state, the sprint and the design it is bound to -- is the first rows
             of the table at the top of the body. */}

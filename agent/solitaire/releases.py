@@ -4,8 +4,8 @@ A release is a tag on main, and what shipped in it is derived from git each
 time, never stored (docs/modules/solitaire-agile.md, "Releases: what shipped,
 read from git"). The answer is two lists: each release tag, newest first, with
 the cards it shipped, and each card of the Space with its shipped-in and the
-line a card's page shows ("Shipped in v1.7.0", "Not in a release yet", "Its
-commits are not in this clone", "No commit").
+line a card's page shows ("Shipped in v1.7.0", "Not in a release yet",
+"Commits not in this clone", "No commit").
 
 **One reader, the CLI's.** The route does not read git or a card itself: it runs
 ``Releases -AsJson`` in a child PowerShell through the bridge's own runner
