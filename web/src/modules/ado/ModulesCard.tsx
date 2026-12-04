@@ -8,7 +8,7 @@
  * has to be able to say what it is not doing, which is the CLI's `Opt in by
  * configuration` block and this card (AGENTS.md, "Opt in by configuration").
  *
- * Each add-on is a tile (#688): its icon, its name as the nav spells it, a line
+ * Each add-on is a tile (#688; the shared tile, shared/Tile.tsx, #689): its icon, its name as the nav spells it, a line
  * on where it shows up, and a switch that writes `features.<id>` through the
  * one config writer. The tile's body opens Settings at the flag.
  *
@@ -24,17 +24,9 @@
  */
 import { useState } from "react";
 import type { ReactElement } from "react";
-import {
-  Caption1,
-  Subtitle2,
-  Switch,
-  makeStyles,
-  mergeClasses,
-  tokens,
-} from "@fluentui/react-components";
+import { Subtitle2, Switch, makeStyles, tokens } from "@fluentui/react-components";
 import {
   ChatRegular,
-  ChevronRightRegular,
   DrinkCoffeeRegular,
   LeafOneRegular,
   PeopleRegular,
@@ -45,6 +37,7 @@ import {
 import { CountChip } from "../../shared/CountChip";
 import { InfoTip } from "../../shared/InfoTip";
 import { PanelFrame } from "../../shared/PanelFrame";
+import { Tile, TileGrid, tileSubId } from "../../shared/Tile";
 import { useGetEnvQuery } from "../../shell/api";
 import type { EnvStatus } from "../../shell/api";
 import { useOpenSettings } from "../../shell/cards";
@@ -91,9 +84,6 @@ function onLine(m: ToolkitModule, name: string, env: EnvStatus | undefined): str
   return under ? `${name}, under ${under}` : `${name} tab`;
 }
 
-/** The width the switch's box takes. The title's reserve is this same number, so a title never runs under it. */
-const SWITCH_BOX_PX = 64;
-
 /** Team Agile switched on, held off by how the Space works: the line, and the whole sentence. */
 const WAITS_SHORT = "Waits on how you work";
 const WAITS_FULL = "Waits on how you work in this Space";
@@ -107,129 +97,7 @@ interface Inflight {
 }
 
 const useStyles = makeStyles({
-  grid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-    gap: tokens.spacingVerticalM,
-    marginTop: tokens.spacingVerticalS,
-  },
-  tile: {
-    position: "relative",
-    minWidth: 0,
-    backgroundColor: tokens.colorNeutralBackground1,
-    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
-    borderRadius: tokens.borderRadiusLarge,
-    ":hover": {
-      borderTopColor: tokens.colorNeutralStroke1Hover,
-      borderRightColor: tokens.colorNeutralStroke1Hover,
-      borderBottomColor: tokens.colorNeutralStroke1Hover,
-      borderLeftColor: tokens.colorNeutralStroke1Hover,
-    },
-  },
-  // The tile's body: one real button over the whole tile, room kept on the
-  // right for the switch, which is a sibling and never inside it.
-  open: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "stretch",
-    rowGap: tokens.spacingVerticalXS,
-    width: "100%",
-    minWidth: 0,
-    boxSizing: "border-box",
-    textAlign: "left",
-    cursor: "pointer",
-    color: tokens.colorNeutralForeground1,
-    backgroundColor: "transparent",
-    borderRadius: tokens.borderRadiusLarge,
-    fontFamily: "inherit",
-    padding: tokens.spacingVerticalM,
-    paddingRight: `${SWITCH_BOX_PX}px`,
-    borderTopStyle: "none",
-    borderRightStyle: "none",
-    borderBottomStyle: "none",
-    borderLeftStyle: "none",
-    ":focus-visible": { outline: `2px solid ${tokens.colorBrandStroke1}`, outlineOffset: "-2px" },
-    "&:hover [data-tile-chevron]": {
-      color: tokens.colorNeutralForeground2,
-      transform: "translateX(2px)",
-    },
-  },
-  titleRow: {
-    display: "flex",
-    alignItems: "center",
-    columnGap: tokens.spacingHorizontalS,
-    minWidth: 0,
-  },
-  icon: {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    width: "28px",
-    height: "28px",
-    flexShrink: 0,
-    fontSize: "18px",
-    borderRadius: tokens.borderRadiusMedium,
-  },
-  iconOn: {
-    backgroundColor: tokens.colorBrandBackground2,
-    color: tokens.colorBrandForeground1,
-  },
-  // Off and not configured read alike, and plainly: neutral, never a danger colour.
-  iconOff: {
-    backgroundColor: tokens.colorNeutralBackground3,
-    color: tokens.colorNeutralForeground3,
-  },
-  title: {
-    fontWeight: tokens.fontWeightSemibold,
-    fontSize: tokens.fontSizeBase300,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    minWidth: 0,
-  },
-  subLine: {
-    display: "flex",
-    alignItems: "center",
-    columnGap: tokens.spacingHorizontalXS,
-    minWidth: 0,
-  },
-  sub: {
-    color: tokens.colorNeutralForeground3,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    flexGrow: 1,
-    minWidth: 0,
-  },
-  // The subtitle in full for assistive tech: present, not drawn.
-  described: {
-    position: "absolute",
-    width: "1px",
-    height: "1px",
-    overflow: "hidden",
-    clipPath: "inset(50%)",
-    whiteSpace: "nowrap",
-  },
-  chevron: {
-    flexShrink: 0,
-    fontSize: "16px",
-    color: tokens.colorNeutralForeground3,
-    transitionProperty: "transform, color",
-    transitionDuration: tokens.durationFast,
-  },
-  // 44 px tall hit area at the tile's top-right, centred on the title row: the row is the 28 px
-  // icon below the tile's top padding, so its centre is the padding plus 14 px, and the box's
-  // centre (22 px) sits there.
-  switchBox: {
-    position: "absolute",
-    top: `calc(${tokens.spacingVerticalM} - 8px)`,
-    right: 0,
-    width: `${SWITCH_BOX_PX}px`,
-    height: "44px",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  grid: { marginTop: tokens.spacingVerticalS },
 });
 
 /**
@@ -255,7 +123,6 @@ function ModuleTile({
   refusal: string | null;
   onChange: (m: ToolkitModule, next: boolean) => void;
 }) {
-  const styles = useStyles();
   const openSettings = useOpenSettings();
   const feature = m.feature as string;
   const name = tileName(m);
@@ -263,7 +130,7 @@ function ModuleTile({
   const on = state === "on";
   const set = switchValue(m, env);
   const mine = inflight?.id === m.id ? inflight : null;
-  const subId = `module-tile-sub-${m.id}`;
+  const tileId = `module-${m.id}`;
 
   const subtitle =
     refusal ??
@@ -279,47 +146,27 @@ function ModuleTile({
   // What a screen reader hears and the tooltip shows: the subtitle, whole where the line is short.
   const described = subtitle === WAITS_SHORT ? WAITS_FULL : subtitle;
   return (
-    <div className={styles.tile} data-module-tile={m.id} data-state={state}>
-      {/* The button is named by what it shows -- its title -- with "Open" and "settings" said but not
-          drawn, so the name holds the visible text (WCAG 2.5.3, the smoke's label-content-name-mismatch). */}
-      <button
-        type="button"
-        className={styles.open}
-        aria-describedby={subId}
-        onClick={() => openSettings(`features.${feature}`)}
-      >
-        <span className={styles.described}>Open </span>
-        <span className={styles.titleRow}>
-          <span
-            className={mergeClasses(styles.icon, on ? styles.iconOn : styles.iconOff)}
-            aria-hidden
-          >
-            {ICONS[m.id] ?? <PuzzlePieceRegular />}
-          </span>
-          <span className={styles.title}>{name}</span>
-        </span>
-        <span className={styles.described}> settings</span>
-        <span className={styles.subLine}>
-          <Caption1 className={styles.sub} title={described} aria-hidden>
-            {subtitle}
-          </Caption1>
-          <ChevronRightRegular className={styles.chevron} data-tile-chevron aria-hidden />
-        </span>
-      </button>
-      {/* The description lives beside the button, not in it, so it is not part of the name. */}
-      <span id={subId} className={styles.described} aria-live="polite">
-        {described}
-      </span>
-      <span className={styles.switchBox}>
+    <Tile
+      id={tileId}
+      title={name}
+      nameBefore="Open "
+      nameAfter=" settings"
+      subtitle={subtitle}
+      described={described}
+      icon={ICONS[m.id] ?? <PuzzlePieceRegular />}
+      iconOn={on}
+      onOpen={() => openSettings(`features.${feature}`)}
+      data={{ "data-module-tile": m.id, "data-state": state }}
+      corner={
         <Switch
           aria-label={name}
-          aria-describedby={subId}
+          aria-describedby={tileSubId(tileId)}
           checked={mine ? mine.value : set}
           disabled={inflight !== null}
           onChange={(_e, d) => onChange(m, d.checked)}
         />
-      </span>
-    </div>
+      }
+    />
   );
 }
 
@@ -383,7 +230,7 @@ export function ModulesCard({ className }: { className?: string }) {
         />
       }
       body={
-        <div className={styles.grid}>
+        <TileGrid className={styles.grid}>
           {opt.map((m) => (
             <ModuleTile
               key={m.id}
@@ -394,7 +241,7 @@ export function ModulesCard({ className }: { className?: string }) {
               onChange={(mod, next) => void change(mod, next)}
             />
           ))}
-        </div>
+        </TileGrid>
       }
     />
   );

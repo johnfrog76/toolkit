@@ -1,16 +1,22 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { EnvCard } from "./EnvCard";
+import { TEAMS_MESSAGES_OPENS } from "./envCards";
 import { sendButtonState } from "../communication/sendButton";
 import { RECIPIENT_STATE_LABEL } from "../communication/recipientState";
 
-// The Environment card lists each Teams recipient /env serves: what it does,
-// where it was declared, and its state in a few neutral words. The variable's
-// name and the how-to are behind the row's info icon.
+// The Environment panel's Teams messages card lists each Teams recipient /env
+// serves: what it does, where it was declared, and its state in a few neutral
+// words. The variable's name and the how-to are behind the row's info icon, and
+// the card's › opens the drawer on "Can it post to Teams for me?" (#689).
 let env: Record<string, unknown>;
 jest.mock("../../shell/api", () => ({
   useGetEnvQuery: () => ({ data: env, isLoading: false, isError: false, isFetching: false }),
   useRefreshEnvMutation: () => [jest.fn(), { isLoading: false }],
   useCheckHubSyncMutation: () => [jest.fn(), { isLoading: false }],
+}));
+const openSettings = jest.fn();
+jest.mock("../../shell/cards", () => ({
+  useOpenSettings: () => openSettings,
 }));
 jest.mock("./api.ado", () => ({
   useRunCommandMutation: () => [jest.fn(), { isLoading: false }],
@@ -54,8 +60,8 @@ const communication = {
   ],
 };
 
-const MANAGER = "Your manager: Teams direct message";
-const TEAM = "Team Channel: Teams post";
+const MANAGER = "Your manager · Teams direct message";
+const TEAM = "Team Channel · Teams post";
 
 /** The row for one recipient, and the text a person reads on it. */
 function row(key: string): HTMLElement {
@@ -78,23 +84,41 @@ describe("the Environment card's Teams recipients", () => {
     expect(await screen.findByText("Teams messages")).toBeTruthy();
     expect(screen.getByText(MANAGER)).toBeTruthy();
     expect(screen.getByText(TEAM)).toBeTruthy();
-    expect(screen.getByText("Every Space")).toBeTruthy();
-    expect(screen.getByText("This Space")).toBeTruthy();
+    expect(row("manager").textContent).toContain("Every Space");
+    expect(row("team").textContent).toContain("This Space");
     // Not the recipient's internal name and route.
     expect(document.body.textContent).not.toContain("DM via Workflow");
   });
 
-  it("keeps the card's headings in order: the card title is a level two, its Teams section a level three", async () => {
+  it("is a card whose › opens the drawer on the Teams question, never a webhook field", async () => {
     env = { ...base, features: { communication: true }, communication };
+    openSettings.mockClear();
     render(<EnvCard />);
-    await screen.findByText("Teams messages");
+    const open = await screen.findByRole("button", { name: "Open Teams messages settings" });
+    // The card is a tile, not a section of headings: the panel's title is the one heading.
     const outline = screen
       .getAllByRole("heading")
       .map((h) => [Number(h.tagName.slice(1)), h.textContent]);
-    expect(outline).toEqual([
-      [2, "Environment"],
-      [3, "Teams messages"],
-    ]);
+    expect(outline).toEqual([[2, "Environment"]]);
+    // Its rows (and their info icons) are siblings of the card's button, never inside it.
+    expect(open.contains(row("manager"))).toBe(false);
+    fireEvent.click(open);
+    expect(openSettings).toHaveBeenCalledWith(TEAMS_MESSAGES_OPENS);
+    expect(TEAMS_MESSAGES_OPENS).toBe("how-do-i:teams");
+  });
+
+  it("says the one recipient on the card's line, and its state under it (the design's shape)", async () => {
+    env = {
+      ...base,
+      features: { communication: true },
+      communication: { ...communication, recipients: [communication.recipients[0]] },
+    };
+    render(<EnvCard />);
+    await screen.findByRole("button", { name: "Open Teams messages settings" });
+    const card = document.querySelector<HTMLElement>('[data-env-card="teams"]')!;
+    expect(card.querySelector("[title]")?.textContent).toBe(MANAGER);
+    expect(row("manager").textContent).toContain("Ready · Every Space");
+    expect(row("manager").textContent).not.toContain(MANAGER);
   });
 
   it("reads a recipient whose webhook is set as Ready", async () => {
@@ -151,8 +175,8 @@ describe("the Environment card's Teams recipients", () => {
       communication: { ...communication, recipients: [person] },
     };
     render(<EnvCard />);
-    const label = "Team Lead: a person, not posted to";
-    expect(await screen.findByText(label)).toBeTruthy();
+    const label = "Team Lead · a person, not posted to";
+    expect((await screen.findAllByText(label)).length).toBeGreaterThan(0);
     expect(row("lead").textContent).toContain("No webhook needed");
     expect(row("lead").textContent).not.toContain("Webhook not set");
     expect(howTo(label)).not.toContain("TEAMS_WEBHOOK_LEAD");
@@ -171,7 +195,7 @@ describe("the Environment card's Teams recipients", () => {
     };
     env = { ...base, features: { communication: true }, communication: block };
     render(<EnvCard />);
-    await screen.findByText(MANAGER);
+    await screen.findAllByText(MANAGER);
     const button = sendButtonState(block, { session_stage: "retro" });
     expect(source).toBe(phrase);
     expect(row("manager").textContent).toContain(phrase);
@@ -211,6 +235,7 @@ describe("the Environment card's Teams recipients", () => {
           expect(host.textContent).toContain("Linux");
           for (const text of [
             "Teams messages",
+            "Ready",
             "Your manager",
             "Team Channel",
             "Every Space",

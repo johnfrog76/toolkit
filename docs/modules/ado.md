@@ -141,8 +141,9 @@ the old Example's address through `Config` before it became the Azure demo reads
 <url>` makes it active again.
 
 **The GitHub demo ships `local` on purpose.** A cold machine has no `gh` login, and an `active` Space that cannot be
-probed reads `unreachable` on the Environment card -- the first thing a new user would see. Local, it is
-never probed: the card says `not configured (expected)`, the Board shows its cards, and the connect
+probed fails the System page's tracker check -- "GitHub did not answer", its card moved to the top of the
+Environment panel -- the first thing a new user would see. Local, it is never probed: the tracker card
+reads `Not configured`, not counted as a check, the Board shows its cards, and the connect
 wizard's step 1 reads "local until you connect it" with the address already filled in. Saving it
 (`tkConnect github-demo -Address https://github.com/johnfrog76/recipe-box-demo`, or **Connect** on the page)
 makes it active; step 2 is `gh auth login`, said and checked, never run. The tip retires itself then.
@@ -342,16 +343,22 @@ Take all four away and a card is still a card: that is the whole meaning of "plu
 | 2 | repo and git, no ADO -- or an org that is `local` / `archive` | ten verbs say what is unavailable and why, `Dashboard` shows a local view, and `LogPeerReview` (it needs the hub, not a tracker) runs; the Tier-1 routes are empty; **cards, the board, Daily and Sync are unaffected** |
 | 3 | repo or git missing | `Menu` and the tests |
 
-An `archive` or a `local` org is never probed, so it cannot FAIL a check. The Environment card and `tkEnv`
-name this add-on's row -- **ADO Add-on** in `tkEnv`; in the card, the Space's tracker by name (**Azure DevOps**, **GitHub**), or **Tracker** on a Space with none -- and say, per org status:
+An `archive` or a `local` org is never probed, so its tracker row is not a check at all: `/env` marks it
+`info: true` and the System page's Environment panel does not count it ("All 6 checks pass" where an
+active Space has seven), and `tkEnv` prints it as a note (`[--]`) rather than a pass. Both name this
+add-on's row -- **ADO Add-on** in `tkEnv`; on the panel, the Space's tracker by name (**Azure DevOps**,
+**GitHub**), or **Tracker** on a Space with none -- and say, per org status:
 
-| Org | Row says | Badge |
-| --- | --- | --- |
-| `local` | `not configured (expected)` | **Local**, green |
-| `archive` | `not contacted -- archived` | **Archive**, neutral |
-| `active` | `connected (<org>)` / `unreachable (<org>)` | **Full**, green / **Offline**, yellow |
+| Org | `/env` row and `tkEnv` | Environment panel: tracker card | Panel pill (`envPill`) | Dashboard badge (`envBadge`) |
+| --- | --- | --- | --- | --- |
+| `local` | `not configured (expected)`, information | `Not configured`, plain, not counted | **Local**, neutral | **Local**, green |
+| `archive` | `not contacted -- archived`, information | `Not contacted · archived`, plain, not counted | **Archive**, neutral | **Archive**, neutral |
+| `active`, answered | `connected (<org>)`, a passing check | `Connected · <org>` | **Full**, green | **Full**, green |
+| `active`, no answer | `unreachable (<org>)`, a failing check | promoted to the top: `Did not answer · <org>`, the summary `<Tracker> did not answer` | **Local**, neutral | **Offline**, yellow |
 
-Only an `active` org that tried and failed is a warning. **The invariant:** losing the
+The panel's pill states the tier and never carries a warning or the error colour -- **Minimal** is
+neutral too; a failure's colour is its own card's (`web/README.md`, the System panels). The Dashboard's
+badge keeps its words and colours: there, only an `active` org that tried and failed is a warning. **The invariant:** losing the
 tracker degrades the workflow; it must never break the record.
 
 On Tier 1, every verb that calls the Azure DevOps API asks `az` for a token first, through one helper

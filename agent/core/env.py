@@ -12,6 +12,7 @@ import platform
 import socket
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -95,6 +96,21 @@ async def health():
 
 # GET /api/env — environment tier detection (ported from Express)
 # ---------------------------------------------------------------------------
+# A row marked with this key is INFORMATION, not a check: it is always ok and
+# the Environment panel's summary does not count it (#689). Every row without
+# it is a check that can fail, so the count is the data's, never typed.
+INFO = "info"
+
+
+def _home_short(path: Path) -> str:
+    """A path with this user's home folder written `~`, as a terminal shows it."""
+    try:
+        rest = path.relative_to(Path.home())
+    except ValueError:
+        return str(path)
+    return "~" if str(rest) == "." else f"~{os.sep}{rest}"
+
+
 def _git_history_check(git_present: bool, store_sync: str) -> dict:
     """The Git history row. A hub that is not a repository is a first-class case
      (storeSync 'none', docs/CONFIGURATION.md) and the hub every first run makes,
@@ -129,11 +145,15 @@ def _ado_access_check(space_status: str, org_url: str, reachable: bool) -> dict:
     Azure DevOps is an add-on (docs/modules/ado.md), so a local org
     without it is the expected shape, not a gap. Scripts/Get-Environment.ps1 prints
     the same words.
+
+    A check that cannot run is not a check (#689): an archived or a local Space
+    never asks its tracker, so its row is information -- ``info: true``, never
+    counted -- and the CLI prints it as a note rather than a pass.
     """
     if space_status == "archive":
-        return {"ok": True, "detail": "not contacted -- archived"}
+        return {"ok": True, INFO: True, "detail": "not contacted -- archived"}
     if space_status == "local":
-        return {"ok": True, "detail": "not configured (expected)"}
+        return {"ok": True, INFO: True, "detail": "not configured (expected)"}
     name = org_url.rstrip("/").split("/")[-1] if org_url else ""
     if reachable:
         return {"ok": True, "detail": f"connected ({name})"}
@@ -264,7 +284,10 @@ def _org_state_label(space_status: str, tier: int) -> str:
 
 
 def _checks(cfg: dict, probe: _Probe, ado_on: bool) -> dict:
-    """The ``checks`` rows -- one {ok, detail} per row the Environment card lists."""
+    """The ``checks`` rows -- one {ok, detail} per row the Environment card lists.
+
+    A row carrying ``info: true`` reports a fact and is always ok; the rest are
+    the checks that can fail, and only they are counted."""
     org_url = cfg.get("org", "")
     space_status = cfg.get("status", "local")
 
@@ -274,16 +297,24 @@ def _checks(cfg: dict, probe: _Probe, ado_on: bool) -> dict:
 
     active_count = probe.active_count
     bridge_host = probe.bridge_host
+    # A sentence /env serves names a folder with the home folder written `~`,
+    # as the panel draws it: a page never shows the machine's user path.
+    hub_path = _home_short(hub_root()) if hub_configured() else ""
+    bridge_path = _home_short(Path(bridge_host["path"])) if bridge_host["path"] else ""
     return {
         "promptsVolume": {
             "ok": probe.prompts_readable,
-            "detail": hub_detail(),
+            "detail": hub_detail().replace(str(hub_root()), hub_path, 1) if hub_path else hub_detail(),
+            # The folder alone, the home folder written `~`, for the
+            # Environment panel's Hub folder card; empty when none is set.
+            "path": hub_path,
         },
         # Whether the hub declared its own orgs. Informational, never a
         # failure: a hub with no hub.json is the ordinary case and every
         # org then comes from config alone.
         "hubManifest": {
             "ok": True,
+            INFO: True,
             "detail": hub_manifest_detail(),
         },
         "promptsWritable": {
@@ -301,10 +332,13 @@ def _checks(cfg: dict, probe: _Probe, ado_on: bool) -> dict:
             ),
         },
         "gitHistory": _git_history_check(probe.git_history, str(cfg.get("storeSync") or "none")),
-        # An ARCHIVED org is supposed to have nothing in flight: none is the
-        # expected answer there, not a failure.
+        # How many cards are in play. Information, never a failure (#689): a
+        # Space with no active cards is a normal state, archived or not. The
+        # count travels as a number so a reader never parses the sentence.
         "activePrompts": {
-            "ok": active_count > 0 or space_status == "archive",
+            "ok": True,
+            INFO: True,
+            "count": active_count,
             "detail": (
                 "none -- an archived organisation has nothing in flight"
                 if space_status == "archive" and active_count == 0
@@ -319,6 +353,7 @@ def _checks(cfg: dict, probe: _Probe, ado_on: bool) -> dict:
         "adoReachable": _ado_access_check(space_status, org_url, probe.ado_reachable),
         "orgState": {
             "ok": True,
+            INFO: True,
             "detail": _org_state_label(space_status, probe.tier),
         },
         # Not ok when nothing resolved: the PR routes filter by this address
@@ -327,11 +362,13 @@ def _checks(cfg: dict, probe: _Probe, ado_on: bool) -> dict:
         "identity": _identity_check(probe.identity, ado_on),
         "bridgeHost": {
             "ok": bridge_host["resolved"] is not None,
+            # The fix is in the sentence: the card has no setting to open (#689).
             "detail": (
-                f"{bridge_host['resolved']} ({bridge_host['path']})"
+                f"{bridge_host['resolved']} ({bridge_path})"
                 if bridge_host["resolved"]
-                else "no pwsh or powershell on PATH"
+                else "no pwsh or powershell on PATH -- install PowerShell 7"
             ),
+            "path": bridge_path,
         },
     }
 

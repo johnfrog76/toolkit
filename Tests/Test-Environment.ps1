@@ -268,8 +268,9 @@ Assert-True 'a local org is never reported as unreachable or logged out' `
     ($envOut -notmatch 'ADO Add-on\s+unreachable' -and $envOut -notmatch '\[X\]\s+az login') $envOut
 # The az rows print only where az is installed.
 if (Get-Command az -ErrorAction SilentlyContinue) {
-    Assert-True 'a local org reads the ADO Add-on as not configured, and expected' `
-        ($envOut -match 'ADO Add-on\s+not configured \(expected\)') $envOut
+    # A note, not a pass: a check that cannot run is information (#689), as /env marks it.
+    Assert-True 'a local org reads the ADO Add-on as a note: not configured, and expected' `
+        ($envOut -match '\[--\]\s+ADO Add-on\s+not configured \(expected\)') $envOut
 }
 
 # -- 1b. The hub row: configured, and not configured -------------------

@@ -1,4 +1,4 @@
-import { checkLabel, envBadge } from "./envBadge";
+import { checkLabel, envBadge, envPill } from "./envBadge";
 
 // The string pass: the Environment card names the place and the thing, and
 // never an Azure DevOps word on a GitHub Space (D-G13).
@@ -79,4 +79,22 @@ describe("envBadge", () => {
       });
     }
   });
+});
+
+describe("envPill: the Environment panel's tier pill (#689)", () => {
+  it.each([
+    [1, "active", "Full", "success"],
+    [2, "active", "Local", "informative"],
+    [2, "local", "Local", "informative"],
+    [2, "archive", "Archive", "informative"],
+    [3, "active", "Minimal", "informative"],
+  ] as const)(
+    "tier %s, %s reads %s in %s, never danger or warning",
+    (tier, spaceStatus, label, color) => {
+      const pill = envPill({ tier, spaceStatus, tracker: "github" });
+      expect([pill.label, pill.color]).toEqual([label, color]);
+      // The sentence still says which Local it is.
+      expect(pill.tooltip).toBe(envBadge({ tier, spaceStatus, tracker: "github" }).tooltip);
+    },
+  );
 });
