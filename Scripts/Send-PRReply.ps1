@@ -433,7 +433,10 @@ try {
         else {
             $prNeedle = "pullrequest/$PullRequestId"
             $prLineRx = (Get-P20Consts).regex.prUrlLine + '\S*' + [regex]::Escape($prNeedle) + '\b'
-            $hits = @(Get-ChildItem -LiteralPath $currentDir -Filter '*.prompt.md' -File | Where-Object {
+            # By the hub's link rule (Scripts/Resolve-HubLink.ps1), as the board lists: a card, or
+            # current/, that is a link leading out of the hub is named and is not the card.
+            if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
+            $hits = @((Get-P20HubFiles -Folder $currentDir -Root (Get-P20HubLinkRoot) -Filter '*.prompt.md').Files | Where-Object {
                 ([System.IO.File]::ReadAllText($_.FullName)) -match $prLineRx
             })
         }

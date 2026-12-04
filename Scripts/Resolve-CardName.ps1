@@ -323,6 +323,19 @@ function Resolve-P20CardArgument {
 # must satisfy is the contract, consts.json regex.cardId, and tkTestToolkit
 # -Consts holds the two together (500 generated ids, every one must match).
 
+function Get-P20FolderEntryNames {
+    <#
+        Every name in -Folder, as the disk gives them: a file, a folder, a link
+        (a broken one too) and a hidden one. For a caller that must not pick a
+        name something already holds -- a new id, an archived round's file name
+        -- whatever the hub's link rule says of what holds it. The one listing
+        of a folder's names; what is READ from a folder goes through Get-P20HubFiles.
+    #>
+    param([AllowEmptyString()][string]$Folder)
+    if (-not $Folder -or -not (Test-Path -LiteralPath $Folder)) { return @() }
+    return @(Get-ChildItem -LiteralPath $Folder -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+}
+
 function New-P20CardId {
     <#
         A fresh id for a card with no work item: four characters, at least one
@@ -349,9 +362,8 @@ function New-P20CardId {
     $taken = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     $pattern = Get-P20CardIdPattern -WorkItemTypes $WorkItemTypes
     foreach ($folder in @($Folders | Where-Object { $_ } | Select-Object -Unique)) {
-        if (-not (Test-Path -LiteralPath $folder)) { continue }
-        foreach ($f in (Get-ChildItem -LiteralPath $folder -File -ErrorAction SilentlyContinue)) {
-            $existing = Get-P20CardId -Name $f.Name -Pattern $pattern
+        foreach ($name in (Get-P20FolderEntryNames -Folder $folder)) {
+            $existing = Get-P20CardId -Name $name -Pattern $pattern
             if ($existing) { [void]$taken.Add($existing) }
         }
     }

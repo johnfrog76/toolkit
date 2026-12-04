@@ -47,6 +47,10 @@ if (-not (Get-Command Get-P20CardMilestone -ErrorAction SilentlyContinue)) {
 if (-not (Get-Command Get-P20CardId -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Resolve-CardName.ps1')
 }
+# The hub's link rule (Scripts/Resolve-HubLink.ps1): the open cards and the milestone files are
+# listed as the board lists them, so one that is a link leading out of the hub is not read. Quiet --
+# Triage and Standup (-AsJson) read this, and Backlog is the verb that names such a link.
+if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
 
 function ConvertTo-P20MilestoneSlug {
     # The title slugged the way a card's slug is: lowercased, every run of anything
@@ -165,7 +169,7 @@ function Get-P20SpaceOpenCards {
     foreach ($name in @([string]$c.folders.current, [string]$c.folders.backlog)) {
         $dir = Join-Path $SpaceDir $name
         if (-not (Test-Path -LiteralPath $dir)) { continue }
-        foreach ($f in @(Get-ChildItem -LiteralPath $dir -File -Filter '*.md' -ErrorAction SilentlyContinue)) {
+        foreach ($f in @((Get-P20HubFiles -Folder $dir -Root (Get-P20HubLinkRoot) -Filter '*.md' -Quiet).Files)) {
             $id = Get-P20CardId -Name $f.Name -Pattern $pattern
             if (-not $id) { continue }
             $text = [System.IO.File]::ReadAllText($f.FullName)
@@ -200,7 +204,7 @@ function Get-P20SpaceMilestoneOrders {
         if ($t -and -not $titles.Contains($t)) { [void]$titles.Add($t) }
     }
     if (Test-Path -LiteralPath $folder) {
-        foreach ($f in @(Get-ChildItem -LiteralPath $folder -File -Filter '*.md' | Sort-Object Name)) {
+        foreach ($f in @((Get-P20HubFiles -Folder $folder -Root (Get-P20HubLinkRoot) -Filter '*.md' -Quiet).Files | Sort-Object Name)) {
             $t = Get-P20MilestoneTitle ([System.IO.File]::ReadAllText($f.FullName))
             if ($t -and -not $titles.Contains($t)) { [void]$titles.Add($t) }
         }
