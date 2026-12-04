@@ -380,10 +380,24 @@ function Get-P20ChangelogEntryCount {
 }
 
 function Get-P20EntryDirCount {
-    # PURE. The entries waiting in changelog.d/: its *.md files, the folder's
-    # own README.md not among them (changelog.d/README.md says so).
-    param([string[]]$Names = @())
-    return @(@($Names) | Where-Object { "$_" -match '\.md$' -and "$_" -ne 'README.md' }).Count
+    <#
+      PURE. The entries waiting in changelog.d/, counted the way a shipped
+      release's are: the lines that start with a dash and a space, in its *.md
+      files, the folder's own README.md not among them (changelog.d/README.md
+      says so) -- the fold puts every such line under a heading. -Lines is
+      `git grep -c` output, `<rev>:changelog.d/<file>:<count>`, one per file
+      with a match.
+    #>
+    param([string[]]$Lines = @())
+    $n = 0
+    foreach ($line in @($Lines)) {
+        $m = [regex]::Match("$line".Trim(), 'changelog\.d/([^/:]+):(\d+)$')
+        if (-not $m.Success) { continue }
+        $name = $m.Groups[1].Value
+        if ($name -notmatch '\.md$' -or $name -eq 'README.md') { continue }
+        $n += [int]$m.Groups[2].Value
+    }
+    return $n
 }
 
 function Format-P20EntriesWord {
@@ -417,7 +431,8 @@ function Read-P20NextRelease {
       clone's LOCAL main (`refs/heads/main`; nothing is fetched), or the whole
       of main when there is no tag. Its commits are `rev-list --count
       <tag>..main`, its notes the entries waiting in changelog.d/ on main
-      (`ls-tree main:changelog.d`). With no local main neither can be counted,
+      (`ls-tree main:changelog.d` says whether the folder is there, and one
+      `git grep -c` counts its dash lines). With no local main neither can be counted,
       and each says so. Returns the ordered row the JSON carries as `next`.
     #>
     param([string]$Root, [string]$Repo, $Tags = @())
@@ -463,7 +478,10 @@ function Read-P20NextRelease {
         $row.entriesLine = Format-P20ReleasesWord 'noEntryDir'
         return $row
     }
-    $waiting = Get-P20EntryDirCount -Names @(@($dir.Out) | ForEach-Object { "$_".Trim() })
+    # git grep exits 1 when no line matches: none waiting, not a failure.
+    $grep = Invoke-P20TrackerRead 'git' @('-C', $Root, 'grep', '-c', '-e', '^- ', 'refs/heads/main', '--', 'changelog.d/')
+    $waiting = 0
+    if ($grep.Code -eq 0) { $waiting = Get-P20EntryDirCount -Lines @($grep.Out) }
     $row.entries = $waiting
     $row.entriesLine = Format-P20EntriesWord $waiting
     return $row

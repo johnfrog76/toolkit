@@ -141,8 +141,16 @@ foreach ($row in @(
     $got = Get-P20ChangelogEntryCount -Text $row[1] -Version $row[2]
     Assert-True "the CHANGELOG.md count: $($row[0])" ("$got" -ceq $row[3]) "$got"
 }
-Assert-True 'changelog.d/: its .md files are its entries, README.md not one' ((Get-P20EntryDirCount -Names @('README.md', '214.added.md', '215.fixed.md', 'notes.txt')) -eq 2)
-Assert-True 'changelog.d/: README.md alone is none waiting' ((Get-P20EntryDirCount -Names @('README.md')) -eq 0)
+foreach ($row in @(
+        # label, git grep -c lines, expected
+        @('one entry a file', @('refs/heads/main:changelog.d/214.added.md:1', 'refs/heads/main:changelog.d/215.fixed.md:1'), 2),
+        @('a file holding two entries counts two, as a shipped release would', @('refs/heads/main:changelog.d/214.added.md:1', 'refs/heads/main:changelog.d/216.changed.md:2'), 3),
+        @('README.md''s dash lines are not entries', @('refs/heads/main:changelog.d/README.md:6', 'refs/heads/main:changelog.d/214.added.md:1'), 1),
+        @('a file that is not .md is not an entry', @('refs/heads/main:changelog.d/notes.txt:4'), 0),
+        @('nothing matched is none waiting', @(), 0))) {
+    $got = Get-P20EntryDirCount -Lines $row[1]
+    Assert-True "changelog.d/: $($row[0])" ($got -eq $row[2]) "$got"
+}
 foreach ($row in @(@(0, 'no changelog entries'), @(1, '1 changelog entry'), @(4, '4 changelog entries'))) {
     Assert-True "the count's words: $($row[0]) reads '$($row[1])'" ((Format-P20EntriesWord $row[0]) -ceq $row[1])
 }
@@ -273,8 +281,8 @@ try {
     # The clone: a lightweight release tag, an -rc tag, an annotated release tag,
     # a commit no release holds, and a tag that is no release.
     # v1.0.0's CHANGELOG.md has no section for it; v1.1.0's has three entries.
-    # After the last release, changelog.d/ on main holds two entries, its
-    # README.md and a file that is no entry.
+    # After the last release, changelog.d/ on main holds three entries in two
+    # files (one holding two), its README.md and a file that is no entry.
     New-Clone -Path $clone -Origin 'https://github.com/acme/widgets.git'
     $c1 = Add-Commit $clone 'one' @{ 'CHANGELOG.md' = "# Changelog`n`n## [Unreleased]`n`n- not yet`n" }
     $null = Invoke-P20TestGit '-C' $clone 'tag' 'v1.0.0'
@@ -284,7 +292,7 @@ try {
     $null = Invoke-P20TestGit '-C' $clone 'tag' '-a' 'v1.1.0' '-m' 'Release 1.1.0'
     $c4 = Add-Commit $clone 'four'
     $null = Invoke-P20TestGit '-C' $clone 'tag' 'nightly'
-    $null = Add-Commit $clone 'five' @{ 'changelog.d/README.md' = "# changelog.d`n`n- not an entry`n"; 'changelog.d/7.added.md' = "- seven`n"; 'changelog.d/8.fixed.md' = "- eight`n"; 'changelog.d/notes.txt' = "no entry`n" }
+    $null = Add-Commit $clone 'five' @{ 'changelog.d/README.md' = "# changelog.d`n`n- not an entry`n"; 'changelog.d/7.added.md' = "- seven`n"; 'changelog.d/8.fixed.md' = "- eight`n- eight again, one file two entries`n"; 'changelog.d/notes.txt' = "- not an entry, not .md`n" }
     Assert-True 'the scratch clone has its four commits' (@($c1, $c2, $c3, $c4 | Where-Object { $_ -match '^[0-9a-f]{7}$' }).Count -eq 4) "$c1 $c2 $c3 $c4"
 
     New-Clone -Path $plain -Origin 'https://github.com/acme/plain.git'
@@ -319,7 +327,7 @@ try {
     Assert-True 'the title names the Space' ($r.Inner -match '(?m)^Releases -- widgets$') $r.Inner
     Assert-True 'it says where it read and that nothing is fetched' ($r.Inner -match 'the clone of acme/widgets on this machine\. Nothing is fetched\.') $r.Inner
     Assert-True 'FETCH_HEAD absent: the tags may be behind, and the clone never fetched' ($r.Inner -match 'may be behind the remote: never fetched\.') $r.Inner
-    Assert-True 'the release in progress first: its commits since the last tag, its waiting entries, where it runs' ($r.Inner -match '(?s)never fetched\.\n\nUnreleased  2 commits since v1\.1\.0  2 changelog entries\n  From v1\.1\.0 to the tip of main\. The tag moves this release to Shipped\.\nv1\.1\.0 ') $r.Inner
+    Assert-True 'the release in progress first: its commits since the last tag, its waiting entries, where it runs' ($r.Inner -match '(?s)never fetched\.\n\nUnreleased  2 commits since v1\.1\.0  3 changelog entries\n  From v1\.1\.0 to the tip of main\. The tag moves this release to Shipped\.\nv1\.1\.0 ') $r.Inner
     Assert-True 'releases newest first, each with its notes; the rc and the tag that is no release are not releases' ($r.Inner -match '(?s)\nv1\.1\.0  \d{4}-\d{2}-\d{2}  5 cards  3 changelog entries\n.*\nv1\.0\.0  \d{4}-\d{2}-\d{2}  1 card  no \[1\.0\.0\] section in CHANGELOG\.md at v1\.0\.0\n' -and $r.Inner -notmatch 'rc\.1' -and $r.Inner -notmatch 'nightly') $r.Inner
     Assert-True 'v1.1.0 lists the cards it shipped first, the card behind the rc among them' ($r.Inner -match '(?s)v1\.1\.0 .*  102  Behind the rc tag.*  K7M2  Landed by Land.*  105  Work across two releases.*  106  Its squash hash is not here.*v1\.0\.0') $r.Inner
     Assert-True 'v1.0.0 lists the first card' ($r.Inner -match '(?s)v1\.0\.0  [^\n]*\n  101  The first') $r.Inner
@@ -366,7 +374,7 @@ try {
         $n = $j.next
         Assert-True '-AsJson: the release in progress, after the newest tag' ($n -and $n.label -ceq 'Unreleased' -and $n.since -ceq 'v1.1.0' -and $n.hasMain -eq $true) $r.Inner
         Assert-True '-AsJson: its commits since the last tag on local main' ($n.commits -eq 2 -and $n.commitsLine -ceq '2 commits since v1.1.0') "$($n.commits) $($n.commitsLine)"
-        Assert-True '-AsJson: its entries waiting in changelog.d/, README.md and a .txt not among them' ($n.entries -eq 2 -and $n.entriesLine -ceq '2 changelog entries') "$($n.entries) $($n.entriesLine)"
+        Assert-True '-AsJson: its entries waiting in changelog.d/ by their dash lines, a file holding two counting two, README.md and a .txt not among them' ($n.entries -eq 3 -and $n.entriesLine -ceq '3 changelog entries') "$($n.entries) $($n.entriesLine)"
         Assert-True '-AsJson: the compare view from the last tag to main' ($n.url -ceq 'https://github.com/acme/widgets/compare/v1.1.0...main') $n.url
         Assert-True '-AsJson: its closing line' ($n.closing -ceq 'From v1.1.0 to the tip of main. The tag moves this release to Shipped.') $n.closing
     }
