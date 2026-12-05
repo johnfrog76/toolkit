@@ -339,6 +339,12 @@ both halves assert it. `GET /api/env` serves
   org's projects, matched on a card's ADO link) on an Azure DevOps Space only; and on a GitHub Space's
   Issues tab the issue filters -- state, assignee, worked by, kind, severity, milestone -- with search
   over the issue's number, title and labels. The Issues list shows what they are set to in one line. A collapsed drawer is inert: Tab skips it and a screen reader does not read it.
+  On Focus the type row reaches Active Cards, My Work and PR Comments: a work item matches by its own type,
+  read through the configured type table (`workItemTypes`), and a PR Comments row by its card's type, from
+  the card list Active Cards holds. My Pull Requests is left out on purpose, because a pull request has no
+  type; it keeps its search and project filters. A chip that empties a panel leaves it in its "filtered"
+  empty state (`No work items match the filters`, `No PR comments match the filters`). While a type is
+  chosen the row stays drawn, even once no card has that type, so the filter can always be cleared.
   A card with no ADO repository -- no link, or a GitHub issue link -- belongs to none of those projects and is never hidden by the repo row; only a card whose ADO link names a different project is filtered out.
   `drawerSections` in `homeTabs.ts` decides, per tab; [SCENARIOS](../SCENARIOS.md) has the grid. The
   control is drawn on every tab of a strip: on a tab with no sections (Stats) it is disabled, with

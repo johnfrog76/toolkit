@@ -13,7 +13,8 @@ import { RefreshButton } from "../../shared/RefreshButton";
 import { PanelFrame } from "../../shared/PanelFrame";
 import { CommentRegular, ArrowRightRegular, FolderRegular } from "@fluentui/react-icons";
 import { useGetEnvQuery } from "../../shell/api";
-import { useGetPrCommentsQuery, useGetPrsQuery } from "./api.ado";
+import { useGetPrCommentsQuery, useGetPrsQuery, useGetStatusQuery } from "./api.ado";
+import { filterReviewRowsByType } from "./promptFilters";
 import { EmptyState } from "../../shared/EmptyState";
 import type { EmptyMessage } from "../../shared/EmptyState";
 
@@ -63,9 +64,12 @@ const useStyles = makeStyles({
 export function PRCommentsList({
   filter = "",
   activeRepo = null,
+  typeFilter = "All",
 }: {
   filter?: string;
   activeRepo?: string | null;
+  /** The filter drawer's type row: a card type, UNTYPED, or "All". */
+  typeFilter?: string;
 }) {
   const styles = useStyles();
   const navigate = useNavigate();
@@ -74,6 +78,12 @@ export function PRCommentsList({
   const { data: prsData } = useGetPrsQuery(undefined, {
     skip: !env || env.tier > 1,
   });
+
+  // Each row is one card's review, so it wears that card's type -- read from the
+  // card list Active Cards already holds (the same cached query), never from a
+  // filename. A row whose card is not in that list has no type to read: it shows
+  // under All and under no chip.
+  const { data: statusData } = useGetStatusQuery();
 
   const [userRefetching, handleRefetch] = useUserRefetch(isFetching, refetch);
 
@@ -90,14 +100,15 @@ export function PRCommentsList({
         return pr ? pr.project === activeRepo : true;
       })
     : allItems;
+  const typeFiltered = filterReviewRowsByType(repoFiltered, typeFilter, statusData?.prompts ?? []);
   const filteredItems = filter
-    ? repoFiltered.filter(
+    ? typeFiltered.filter(
         (i) =>
           i.file.toLowerCase().includes(filter.toLowerCase()) ||
           i.title.toLowerCase().includes(filter.toLowerCase()) ||
           i.pr_id.toString().includes(filter),
       )
-    : repoFiltered;
+    : typeFiltered;
   const totalOpen = filteredItems.reduce((sum, i) => sum + i.open_count, 0);
 
   // Said through the frame's `empty` slot, so every card says it one way.
@@ -110,8 +121,15 @@ export function PRCommentsList({
       }
     : filteredItems.length > 0
       ? undefined
-      : filter
-        ? { icon: <CommentRegular />, tone: "filtered", title: `No comments matching "${filter}"` }
+      : allItems.length > 0
+        ? // The filters hid every row -- the search, the project row or the
+          // type row -- and the panel says so, as My Work and My Pull Requests do.
+          {
+            icon: <CommentRegular />,
+            tone: "filtered",
+            title: filter ? `No comments matching "${filter}"` : "No PR comments match the filters",
+            detail: `${allItems.length} hidden by the filter.`,
+          }
         : {
             icon: <CommentRegular />,
             title: "No open PR comments",
