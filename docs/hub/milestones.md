@@ -207,6 +207,39 @@ it named becomes the record of what shipped, and the cards the tag did not conta
 card's own line still names the plan it was aimed at, and its order file still lists it; `Plan <id> -Milestone
 <the next tag>` moves it, when a person wants the line to say so.
 
+## A plan wraps GitHub milestones
+
+A plan may name the GitHub milestones it wraps, one line each, anywhere in its order file -- by convention
+under the theme:
+
+```markdown
+# v1.7.0
+
+**Theme:** the standup sees the work
+**GitHub milestone:** Sprint 4
+**GitHub milestone:** Sprint 5
+**Created:** 2026-11-02
+
+## Order
+
+- K7M2
+- 412
+- 141
+```
+
+Each `**GitHub milestone:** <title>` line names one milestone by its title on GitHub, exactly. The lines are read
+by the card-line rule: every one, in file order, the value trimmed, each title once; a placeholder (`(none)`)
+or an empty value names nothing (`Get-P20ReleaseGitHubMilestones`, `Scripts/Get-MilestoneOrder.ps1`). The
+stamp is the CLI's own, as `**Theme:**` is: only the `Releases` read reads the file for it, and the agent and
+the web take what that read carries. **The line is written by hand**: no verb writes it yet, and `Plan` leaves
+it where it is. Nothing here writes the tracker -- the milestone is GitHub's, created on GitHub, and an issue is
+put in it with `Route -Milestone`.
+
+`## Order` may then list an issue's number as well as a card's id: `- 412` ranks issue 412 where it stands. An
+id the order file lists that is neither a member card nor a wrapped issue is skipped, as before. What the plan
+reads from the tracker -- each milestone's issues, open and closed, in the plan's one list, joined to a card on
+the id -- is [Team Agile's Releases read](../modules/solitaire-agile.md#releases-what-shipped-read-from-git).
+
 ## Not on an Azure DevOps Space
 
 On a Space whose tracker is Azure DevOps the board belongs to the organisation and keeps its own order, so
@@ -221,6 +254,7 @@ Azure DevOps; `MyWork` lists what is assigned to you") and `GET /api/backlog` is
 The order is read by the CLI and the agent, and `Backlog` prints it. One release's order is drawn: Team
 Agile's Releases tab draws the next release's plan, its cards in order ([A plan](#a-plan-a-release-named-for-its-tag)).
 A release that is no plan, and the plans after the next, are drawn nowhere yet, and the Backlog page on Home is a later piece of work. `Plan` never writes the tracker -- a
-GitHub milestone's description is not a release's order, and mirroring the file into it is not built.
+GitHub milestone's description is not a release's order, and mirroring the file into it is not built. A plan
+reads the GitHub milestones it wraps, and no verb writes the `**GitHub milestone:**` line yet.
 
 Known gap: [A release's order is not drawn](../KNOWN-GAPS.md#a-releases-order-is-not-drawn).

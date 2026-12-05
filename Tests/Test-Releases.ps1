@@ -46,7 +46,15 @@
                       rule's word, the carried first and marked, the shipped,
                       a later plan and a release that is no plan left out,
                       and with no plan the sentence that starts one; the
-                      notes so far grouped by kind.
+                      notes so far grouped by kind. A plan that wraps GitHub
+                      milestones: the shared table
+                      (fixtures/rituals/plan-milestones.json) through the rule,
+                      the order file's lines, the tracker read with gh stood in
+                      for (one read of the milestones, one per milestone, -f/-F
+                      fields, each failure its reason), and the verb typed with
+                      a gh stub: issues beside the cards, a joined card once with
+                      both sources, each milestone's progress, the tracker not
+                      answering a sentence, and a plan with none asking nothing.
 #>
 param([switch]$Help)
 $ErrorActionPreference = 'Stop'
@@ -182,6 +190,72 @@ $noteRows = @($notes | ForEach-Object { "$($_.kind)/$($_.heading): " + (@($_.ent
 Assert-True 'notes: the fold''s order (Added, Changed, Removed, Fixed), a heading by hand next, the unheaded last; by hand first in a kind; a wrapped entry joined; README.md and a .txt left out' (($noteRows -join ' # ') -ceq 'added/Added: by hand, first | one thing wrapped onto a second line | another: with a colon # removed/Removed: gone # fixed/Fixed: a fix # security/Security: by hand, its own heading # other/Other: no heading | a kind the fold has no heading for') ($noteRows -join ' # ')
 Assert-True 'notes: none waiting is none' (@(ConvertTo-P20ReleaseNotes -EntryLines @() -Changelog "## [Unreleased]`n`n## [1.0.0]`n- x`n").Count -eq 0)
 
+# A plan that wraps GitHub milestones: the shared table
+# (Tests/fixtures/rituals/plan-milestones.json), every row through the CLI's own rule.
+$wrapTable = Get-Content -LiteralPath (Join-Path $pkgRoot 'Tests/fixtures/rituals/plan-milestones.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$wrapTags = @(ConvertFrom-P20TagRefs -Lines @($wrapTable.tags))
+$asJson = { param($v) ConvertTo-Json -InputObject $v -Depth 8 -Compress }
+foreach ($row in @($wrapTable.rows)) {
+    $rowFiles = @{}
+    foreach ($f in @($row.files.PSObject.Properties)) { $rowFiles[$f.Name] = [string]$f.Value }
+    $asked = @(Get-P20NextPlanMilestones -Cards @($row.cards) -Files $rowFiles -Tags $wrapTags)
+    $got = Invoke-P20ReleasePlan -Cards @($row.cards) -Files $rowFiles -Tags $wrapTags -Prefix 'tk' -Tracker $row.tracker -Repo ([string]$wrapTable.repo)
+    $want = $row.expect
+    $gotRow = (& $asJson @($asked)) + ' ' + (& $asJson @($got.cards)) + ' ' + (& $asJson @($got.milestones)) + " [$($got.progressLine)] [$($got.planLine)] [$($got.milestonesLine)]"
+    $wantRow = (& $asJson @($want.asked)) + ' ' + (& $asJson @($want.cards)) + ' ' + (& $asJson @($want.milestones)) + " [$($want.progressLine)] [$($want.planLine)] [$($want.milestonesLine)]"
+    Assert-True "a plan wraps GitHub milestones: $($row.name) -- $($row.why)" ($gotRow -ceq $wantRow) $gotRow
+}
+Assert-True 'a plan wraps GitHub milestones: the table has a row for each input the rule distinguishes' ((@($wrapTable.rows | ForEach-Object { $_.name }) -join ',') -ceq 'noMilestone,oneMilestone,twoMilestones,issueIsCard,disagree,orderedIssue,closedIssue,trackerUnread,missingTitle,carriedWrapped')
+$wrapText = "# v1.2.0`r`n`r`n**GitHub milestone:** Sprint 4`r`n**GitHub milestone:**   Sprint 5  `r`n**GitHub milestone:** Sprint 4`r`n**GitHub milestone:** (none)`r`n**GitHub milestone:**`r`n - **GitHub milestone:** not at a line's start`r`n"
+Assert-True 'the GitHub milestone lines: every one, in file order, trimmed, each title once; a placeholder, an empty line and one not at a line''s start name nothing; CRLF reads' ((@(Get-P20ReleaseGitHubMilestones $wrapText) -join '|') -ceq 'Sprint 4|Sprint 5') (@(Get-P20ReleaseGitHubMilestones $wrapText) -join '|')
+Assert-True 'the GitHub milestone lines: a file with none names none' (@(Get-P20ReleaseGitHubMilestones "# v1.2.0`n`n## Order`n").Count -eq 0)
+
+# The tracker read behind it: gh stood in for by a table of answers, keyed by what
+# is read (the milestones, or one milestone's issues); every call is recorded.
+function Invoke-WrapRead {
+    param([hashtable]$Answers, [string[]]$Titles)
+    $script:wrapCalls = New-Object System.Collections.Generic.List[string]
+    function Invoke-P20TrackerRead {
+        param([string]$Tool, [string[]]$GhArgs)
+        [void]$script:wrapCalls.Add($Tool + ' ' + ($GhArgs -join ' '))
+        $key = 'list'
+        if (($GhArgs -join ' ') -match 'repos/[^ ]+/issues') { $key = 'issues ' + (@($GhArgs | Where-Object { $_ -like 'milestone=*' })[0]) }
+        $a = $Answers[$key]
+        if ($null -eq $a) { $a = @{ Code = 0; Out = @() } }
+        $err = @()
+        if ($a.ContainsKey('Err')) { $err = @($a.Err) }
+        return [pscustomobject]@{ Code = $a.Code; Out = @($a.Out); Err = $err; Lines = @($a.Out) + $err }
+    }
+    return (Read-P20PlanMilestones -Repo 'acme/widgets' -Titles $Titles)
+}
+# --paginate with --jq map(tojson)[]: one milestone object a line, every page's.
+$msList = @('{"title":"Sprint 4","number":4,"html_url":"https://github.com/acme/widgets/milestone/4","state":"open"}', '{"title":"Sprint 5","number":5,"html_url":"https://github.com/acme/widgets/milestone/5","state":"closed"}')
+$wr = Invoke-WrapRead @{
+    'list'               = @{ Code = 0; Out = $msList }
+    'issues milestone=4' = @{ Code = 0; Out = @('{"number":412,"title":"Open one","state":"open","html_url":"https://github.com/acme/widgets/issues/412"}', '{"number":413,"title":"A pull request","state":"closed","html_url":"x","pull_request":{}}', '{"number":410,"title":"Closed one","state":"closed","html_url":"https://github.com/acme/widgets/issues/410"}') }
+} @('Sprint 4', 'Sprint 99')
+$wrRows = @($wr.milestones | ForEach-Object { "$($_.title)#$($_.number):" + (@($_.issues | ForEach-Object { "$($_.number)/$($_.state)" }) -join ',') })
+Assert-True 'the tracker read: the found milestone with its issues, open and closed, a pull request left out; a title the repository lacks not found' ($wr.ok -and ($wrRows -join ' ') -ceq 'Sprint 4#4:412/open,410/closed') ($wrRows -join ' ')
+Assert-True 'the tracker read: one read of every page of the milestones and one of the found milestone''s issues, each a GET with its query as -f/-F fields and never in the path' ($script:wrapCalls.Count -eq 2 -and $script:wrapCalls[0] -ceq 'gh api --method GET --paginate repos/acme/widgets/milestones -f state=all -F per_page=100 --jq map(tojson)[]' -and $script:wrapCalls[1] -ceq 'gh api --method GET --paginate repos/acme/widgets/issues -f milestone=4 -f state=all -F per_page=100 --jq map(tojson)[]' -and -not (@($script:wrapCalls) -join ' ').Contains('?')) (@($script:wrapCalls) -join ' | ')
+# Two pages: a hundred milestones on the first, the one asked for on the second --
+# gh --paginate answers both, one object a line, and the title is found.
+$twoPages = @(1..100 | ForEach-Object { '{"title":"Old ' + $_ + '","number":' + $_ + ',"html_url":"https://github.com/acme/widgets/milestone/' + $_ + '","state":"closed"}' }) + @('{"title":"Sprint 101","number":101,"html_url":"https://github.com/acme/widgets/milestone/101","state":"open"}')
+$wr = Invoke-WrapRead @{
+    'list'                 = @{ Code = 0; Out = $twoPages }
+    'issues milestone=101' = @{ Code = 0; Out = @('{"number":7,"title":"On page two","state":"open","html_url":"https://github.com/acme/widgets/issues/7"}') }
+} @('Sprint 101')
+$wrRows = @($wr.milestones | ForEach-Object { "$($_.title)#$($_.number):" + (@($_.issues | ForEach-Object { "$($_.number)/$($_.state)" }) -join ',') })
+Assert-True 'the tracker read, two pages: a milestone past the first hundred is found, and its issues read' ($wr.ok -and ($wrRows -join ' ') -ceq 'Sprint 101#101:7/open' -and $script:wrapCalls.Count -eq 2) ($wrRows -join ' ')
+foreach ($case in @(
+        @('gh not on the PATH', @{ 'list' = @{ Code = 127; Out = @(); Err = @('gh is not installed, or not on the PATH, so it was not run.') } }, 'gh is not installed here'),
+        @('gh signed out', @{ 'list' = @{ Code = 4; Out = @(); Err = @('To get started with GitHub CLI, please run:  gh auth login') } }, 'gh did not answer: To get started with GitHub CLI, please run:  gh auth login'),
+        @('gh silent', @{ 'list' = @{ Code = 1; Out = @(); Err = @() } }, 'gh did not answer'),
+        @('not JSON', @{ 'list' = @{ Code = 0; Out = @('<html>') } }, 'gh answered with something that is not JSON'),
+        @('the issues read failing', @{ 'list' = @{ Code = 0; Out = $msList }; 'issues milestone=4' = @{ Code = 1; Out = @(); Err = @('HTTP 502') } }, 'gh did not answer: HTTP 502'))) {
+    $wr = Invoke-WrapRead $case[1] @('Sprint 4')
+    Assert-True "the tracker read: $($case[0]) is not ok, and says why: '$($case[2])'" ($wr.ok -eq $false -and $wr.why -ceq $case[2]) "$($wr.ok) [$($wr.why)]"
+}
+
 $noPlan = Invoke-P20ReleasePlan -Cards @() -Files @{} -Tags $planTags -Prefix 'tk'
 Assert-True 'no plan: no tag, no cards, and the sentence that starts one' ($null -eq $noPlan.tag -and @($noPlan.cards).Count -eq 0 -and $noPlan.planLine -ceq 'No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.') $noPlan.planLine
 
@@ -314,6 +388,7 @@ $mastered = Join-Path $scratch 'mastered'
 $behind = Join-Path $scratch 'behind'
 $nobranch = Join-Path $scratch 'nobranch'
 $planned = Join-Path $scratch 'planned'
+$wrapped = Join-Path $scratch 'wrapped'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
 function New-Clone {
@@ -386,12 +461,12 @@ function Invoke-Verb {
     # A fresh shell per call: the package's own manifest and nothing else, gh
     # replaced so the import's tier probe asks nothing, the scratch folder as
     # the folder it stands in (so no clone is found by accident).
-    param([string]$Snippet, [bool]$On = $true)
+    param([string]$Snippet, [bool]$On = $true, [string]$Gh = '$global:LASTEXITCODE = 1; return ''''')
     $features = '{}'
     if ($On) { $features = '{ "solitaireAgile": true }' }
     $local = "{ `"promptsRoot`": `"$($hub -replace '\\', '/')`", `"activeSpace`": `"widgets`", `"quietStart`": true, `"features`": $features, " +
     "`"spaceCheckouts`": { `"widgets`": { `"path`": `"$($clone -replace '\\', '/')`" }, `"plain`": { `"path`": `"$($plain -replace '\\', '/')`" }, `"trunk`": { `"path`": `"$($trunk -replace '\\', '/')`" }, " +
-    "`"mastered`": { `"path`": `"$($mastered -replace '\\', '/')`" }, `"behind`": { `"path`": `"$($behind -replace '\\', '/')`" }, `"nobranch`": { `"path`": `"$($nobranch -replace '\\', '/')`" }, `"planned`": { `"path`": `"$($planned -replace '\\', '/')`" } } }"
+    "`"mastered`": { `"path`": `"$($mastered -replace '\\', '/')`" }, `"behind`": { `"path`": `"$($behind -replace '\\', '/')`" }, `"nobranch`": { `"path`": `"$($nobranch -replace '\\', '/')`" }, `"planned`": { `"path`": `"$($planned -replace '\\', '/')`" }, `"wrapped`": { `"path`": `"$($wrapped -replace '\\', '/')`" } } }"
     [System.IO.File]::WriteAllText((Join-Path $pkg 'config.local.json'), $local, $utf8)
     $q = { param($p) $p -replace "'", "''" }
     $body = @"
@@ -400,7 +475,7 @@ function Invoke-Verb {
 `$env:WS_ROOT = ''
 `$env:P20_USAGE_LOG_DIR = '$(& $q $logDir)'
 Get-ChildItem Env: | Where-Object { `$_.Name -like 'TEAMS_WEBHOOK_*' } | ForEach-Object { Remove-Item "Env:\`$(`$_.Name)" -ErrorAction SilentlyContinue }
-function global:gh { `$global:LASTEXITCODE = 1; return '' }
+function global:gh { $Gh }
 Set-Location -LiteralPath '$(& $q $scratch)'
 Import-Module '$(& $q $pkg)/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null
 '<<<'
@@ -442,6 +517,7 @@ try {
     { "slug": "behind", "name": "Behind", "status": "active", "promptsFolder": "behind", "org": "https://github.com/acme/behind" },
     { "slug": "nobranch", "name": "No branch", "status": "active", "promptsFolder": "nobranch", "org": "https://github.com/acme/nobranch" },
     { "slug": "planned", "name": "Planned", "status": "active", "promptsFolder": "planned", "org": "https://github.com/acme/planned" },
+    { "slug": "wrapped", "name": "Wrapped", "status": "active", "promptsFolder": "wrapped", "org": "https://github.com/acme/wrapped" },
     { "slug": "gadgets", "name": "Gadgets", "status": "active", "promptsFolder": "gadgets", "org": "https://github.com/acme/gadgets" },
     { "slug": "board", "name": "Board", "status": "active", "promptsFolder": "board", "org": "https://dev.azure.com/acme-org" }
   ]
@@ -543,7 +619,18 @@ try {
     New-Card 'plain' 'current' 'Task201-plain.prompt.md' 'Task 201: In a clone with no tags' @("- $p1 the only commit")
     [System.IO.File]::WriteAllText((Join-Path $hub 'widgets/archive/2026-10-02-PR42.prompt.md'), "# PR 42 comments`n- $c1 not a card`n", $utf8)
 
-    $before = Get-Snapshot @($hub, (Join-Path $clone '.git'), (Join-Path $plain '.git'), (Join-Path $trunk '.git'), (Join-Path $mastered '.git'), (Join-Path $behind '.git'), (Join-Path $nobranch '.git'), (Join-Path $planned '.git'))
+    # A plan that wraps GitHub milestones: v1.0.0 cut, the plan v1.1.0 names Sprint 4
+    # (on the stubbed tracker) and Sprint 99 (not there), and lists issue 412 first.
+    New-Clone -Path $wrapped -Origin 'https://github.com/acme/wrapped.git'
+    $null = Add-Commit $wrapped 'w1'
+    $null = Invoke-P20TestGit '-C' $wrapped 'tag' 'v1.0.0'
+    New-OrderFile 'wrapped' 'releases' 'v1-1-0.md' "# v1.1.0`n`n**Theme:** (not set)`n**GitHub milestone:** Sprint 4`n**GitHub milestone:** Sprint 99`n**Created:** 2026-10-01`n`n## Order`n`n- 412`n- 501`n"
+    New-PlanCard 'wrapped' 'current' '501-joined.prompt.md' 'Bug 501: The card of issue 501' 'v1.1.0' -Lines @('PR URL: https://github.com/acme/wrapped/pull/9')
+    New-PlanCard 'wrapped' 'current' '502-elsewhere.prompt.md' 'Bug 502: Aimed at another release' 'v2.0.0'
+    New-PlanCard 'wrapped' 'backlog' 'Task503-card-only.prompt.md' 'Task 503: A card with no issue' 'v1.1.0'
+    New-PlanCard 'wrapped' 'current' '504-carried.prompt.md' 'Bug 504: Carried, and in the milestone' 'v1.0.0'
+
+    $before = Get-Snapshot @($hub, (Join-Path $clone '.git'), (Join-Path $plain '.git'), (Join-Path $trunk '.git'), (Join-Path $mastered '.git'), (Join-Path $behind '.git'), (Join-Path $nobranch '.git'), (Join-Path $planned '.git'), (Join-Path $wrapped '.git'))
 
     # -- The text -----------------------------------------------------------------
     $r = Invoke-Verb 'tkReleases'
@@ -737,6 +824,55 @@ try {
     $kb = @($pb.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
     Assert-True 'the shared fixture''s planned read: a plan card has the verb''s keys' ($ka -ceq $kb) "verb [$ka] fixture [$kb]"
 
+    # -- A plan that wraps GitHub milestones, gh stood in for -----------------------------
+    # The stub answers the two reads the verb makes and nothing else; it says on the
+    # host when it is called, so a plan with no milestone line can be seen not to ask.
+    $ghWrapped = @'
+$a = $args -join ' '
+if ($a -match 'milestone') { Write-Host 'GH-CALLED' }
+$global:LASTEXITCODE = 0
+if ($a -match 'repos/acme/wrapped/milestones') { return '{"title":"Sprint 4","number":4,"html_url":"https://github.com/acme/wrapped/milestone/4","state":"open"}' }
+if ($a -match 'repos/acme/wrapped/issues' -and $a -match 'milestone=4') {
+    return @('{"number":502,"title":"Issue 502","state":"closed","html_url":"https://github.com/acme/wrapped/issues/502"}',
+        '{"number":412,"title":"Listed first","state":"open","html_url":"https://github.com/acme/wrapped/issues/412"}',
+        '{"number":501,"title":"Issue 501","state":"open","html_url":"https://github.com/acme/wrapped/issues/501"}',
+        '{"number":410,"title":"Closed already","state":"closed","html_url":"https://github.com/acme/wrapped/issues/410"}',
+        '{"number":504,"title":"Issue 504","state":"open","html_url":"https://github.com/acme/wrapped/issues/504"}')
+}
+$global:LASTEXITCODE = 1
+return ''
+'@
+    $r = Invoke-Verb 'tkReleases -Space wrapped -AsJson' -Gh $ghWrapped
+    $j = ConvertFrom-RunJson $r
+    $n = if ($j) { $j.next } else { $null }
+    $wrapRows = @($n.cards | ForEach-Object { "$($_.id)=$($_.kind)/$($_.status)/" + (@($_.sources | ForEach-Object { "$($_.text)[$($_.name)]" }) -join '+') })
+    Assert-True 'a plan wraps a milestone, typed: the carried card first though its issue is wrapped too, then the order file''s issue, its card joined once, the unlisted card, then the unlisted issues by number -- chips: the milestone''s title, a release line on a joined card (its tag where it names another release), none on a card held by its line alone' ($r.Exit -eq '0' -and ($wrapRows -join ' | ') -ceq '504=card/Active/Sprint 4[GitHub milestone: Sprint 4] | 412=issue/Open/Sprint 4[GitHub milestone: Sprint 4] | 501=card/Code Review/Sprint 4[GitHub milestone: Sprint 4]+release line[Release line: v1.1.0] | 503=card/Backlog/ | 410=issue/Closed/Sprint 4[GitHub milestone: Sprint 4] | 502=card/Active/Sprint 4[GitHub milestone: Sprint 4]+release line v2.0.0[Release line: v2.0.0]') ($wrapRows -join ' | ')
+    $wrapMs = @($n.milestones | ForEach-Object { "$($_.title)/$($_.found)/$($_.done)/$($_.total)/$($_.url)/$($_.line)" })
+    Assert-True 'a plan wraps a milestone, typed: each milestone with its own progress and its page, the missing one its sentence, nothing unread; the plan''s progress counts the carried card and the cards whose line names it, not the joined card aimed at another release' (($wrapMs -join ' | ') -ceq 'Sprint 4/True/2/5/https://github.com/acme/wrapped/milestone/4/2 of 5 issues closed | Sprint 99/False/0/0//No GitHub milestone titled Sprint 99 in acme/wrapped.' -and $n.milestonesLine -ceq '' -and $n.progressLine -ceq '0 of 3 cards done' -and $n.total -eq 3) ($wrapMs -join ' | ')
+    $c501 = @($n.cards | Where-Object { $_.id -eq '501' })[0]
+    Assert-True 'a plan wraps a milestone, typed: the joined card keeps its own title and file, and carries its issue''s number and page' ($c501 -and $c501.title -ceq 'The card of issue 501' -and $c501.file -ceq '501-joined.prompt.md' -and $c501.issue -eq 501 -and $c501.url -ceq 'https://github.com/acme/wrapped/issues/501') "$($c501.title) $($c501.issue) $($c501.url)"
+    $c504 = @($n.cards | Where-Object { $_.id -eq '504' })[0]
+    Assert-True 'a plan wraps a milestone, typed: the carried card whose issue is wrapped keeps its Carried from mark, and carries its issue''s number' ($c504 -and $c504.carriedLine -ceq 'Carried from v1.0.0' -and $c504.issue -eq 504 -and @($n.cards | Where-Object { [string]$_.id -eq '504' }).Count -eq 1) "$($c504.carriedLine) $($c504.issue)"
+    $states = @($n.cards | ForEach-Object { "$($_.id)=$($_.state)" })
+    Assert-True 'a plan wraps a milestone, typed: an issue row carries the tracker''s state, open or closed; a card row none' (($states -join ' ') -ceq '504= 412=open 501= 503= 410=closed 502=') ($states -join ' ')
+    $fixtureNext = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures/rituals/releases.json') -Raw -Encoding UTF8 | ConvertFrom-Json).reads.wrapped.next
+    $ka = @($n.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
+    $kb = @($fixtureNext.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
+    $kc = @(@($n.cards)[0].PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
+    $kd = @(@($fixtureNext.cards)[0].PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
+    $ke = @(@($n.milestones)[0].PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
+    $kf = @(@($fixtureNext.milestones)[0].PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
+    Assert-True 'the shared fixture''s wrapped read has the verb''s keys: next, a plan row and a milestone' ($ka -ceq $kb -and $kc -ceq $kd -and $ke -ceq $kf) "next [$ka] [$kb]; row [$kc] [$kd]; milestone [$ke] [$kf]"
+    $r = Invoke-Verb 'tkReleases -Space wrapped' -Gh $ghWrapped
+    Assert-True 'a plan wraps a milestone, the text: an issue by its number, each chip after the state (none on a card held by its line alone), then the milestones with their progress' ($r.Inner -match '(?m)^    504  Active  Carried, and in the milestone  -- Carried from v1\.0\.0  -- Sprint 4$' -and $r.Inner -match '(?m)^    #412  Open  Listed first  -- Sprint 4$' -and $r.Inner -match '(?m)^    501  Code Review  The card of issue 501  -- Sprint 4  -- release line$' -and $r.Inner -match '(?m)^    503  Backlog  A card with no issue$' -and $r.Inner -match '(?m)^    502  Active  Aimed at another release  -- Sprint 4  -- release line v2\.0\.0$' -and $r.Inner -match '(?s)\n  GitHub milestones\n    Sprint 4  2 of 5 issues closed\n    Sprint 99  No GitHub milestone titled Sprint 99 in acme/wrapped\.\n') $r.Inner
+    $r = Invoke-Verb 'tkReleases -Space wrapped -AsJson'
+    $j = ConvertFrom-RunJson $r
+    $n = if ($j) { $j.next } else { $null }
+    Assert-True 'a plan wraps a milestone, the tracker not answering: exit 0, the plan''s cards still there unlabelled, one sentence, no milestone rows' ($r.Exit -eq '0' -and $n -and (@($n.cards | ForEach-Object { $_.id }) -join ',') -ceq '504,501,503' -and @($n.cards | Where-Object { @($_.sources).Count -gt 0 }).Count -eq 0 -and @($n.milestones).Count -eq 0 -and $n.milestonesLine -ceq 'The GitHub milestones this plan wraps were not read (gh did not answer), so only its cards show.') "$($n.milestonesLine) $(@($n.cards | ForEach-Object { $_.id }) -join ',')"
+    $r = Invoke-Verb 'tkReleases -Space planned -AsJson' -Gh $ghWrapped
+    $j = ConvertFrom-RunJson $r
+    Assert-True 'a plan that names no milestone asks the tracker nothing, and its read has no milestones' ($r.All -notmatch 'GH-CALLED' -and $j -and @($j.next.milestones).Count -eq 0 -and $j.next.milestonesLine -ceq '' -and @($j.next.cards | Where-Object { @($_.sources).Count -gt 0 -or $_.kind -ne 'card' }).Count -eq 0) $r.All
+
     $r = Invoke-Verb 'tkReleases -Space nowhere'
     Assert-True 'an undeclared -Space: exit 2, one Error' ($r.Exit -eq '2' -and @([regex]::Matches($r.All, '(?m)^Error: ')).Count -eq 1 -and $r.All -match "No Space 'nowhere' is declared") $r.All
 
@@ -747,7 +883,7 @@ try {
     Assert-True 'Team Agile off: no Releases verb and no function' ($r.Inner -match 'ABSENT' -and $r.Inner -match 'NOFN') $r.Inner
 
     # -- A read writes nothing and fetches nothing ------------------------------------------
-    $after = Get-Snapshot @($hub, (Join-Path $clone '.git'), (Join-Path $plain '.git'), (Join-Path $trunk '.git'), (Join-Path $mastered '.git'), (Join-Path $behind '.git'), (Join-Path $nobranch '.git'), (Join-Path $planned '.git'))
+    $after = Get-Snapshot @($hub, (Join-Path $clone '.git'), (Join-Path $plain '.git'), (Join-Path $trunk '.git'), (Join-Path $mastered '.git'), (Join-Path $behind '.git'), (Join-Path $nobranch '.git'), (Join-Path $planned '.git'), (Join-Path $wrapped '.git'))
     Assert-True 'nothing under the hub or either clone''s .git changed, and no FETCH_HEAD appeared' ($after -ceq $before -and -not (Test-Path -LiteralPath $fetchHead)) 'a file changed'
 }
 catch {

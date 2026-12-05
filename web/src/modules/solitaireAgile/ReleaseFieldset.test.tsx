@@ -1,5 +1,11 @@
-import { render, screen, within } from "@testing-library/react";
-import { ReleaseFieldset, ReleaseMilestoneRow, TILE_NAMES } from "./ReleaseFieldset";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  ReleaseFieldset,
+  ReleaseMilestoneRow,
+  ReleasePlanRow,
+  TILE_NAMES,
+  issueLinkName,
+} from "./ReleaseFieldset";
 import { RELEASE_MILESTONES, RELEASE_READS } from "./releaseFixture";
 import {
   NEXT_RELEASE_KEY,
@@ -23,9 +29,9 @@ jest.mock("../ado/laneNames", () => ({
 // One release as a fieldset (docs/modules/solitaire-agile.md, "The Releases tab: one
 // release per page"), over the shared table's reads (Tests/fixtures/rituals/releases.json):
 // the legend with its tag and state, the line under it, Open on GitHub named for the
-// release, the empty GitHub milestones frame, and the in-progress release's last line.
-// The milestone rows are drawn here from the table's `milestones`: nothing in the app
-// feeds them until GitHub milestones are mapped to releases.
+// release, the GitHub milestones frame -- empty, or the milestones the plan wraps with
+// their progress, or the sentence that the tracker was not read -- and the in-progress
+// release's last line.
 
 const pages = releasePages(RELEASE_READS.shipped);
 const byKey = (key: string) => pages.find((p) => p.key === key)!;
@@ -253,15 +259,15 @@ describe("a GitHub milestone's row inside a release", () => {
     return screen.getByRole("listitem");
   };
 
-  it("locked: the trophy tile with its padlock, the name, n of m cards, the bar and the link", () => {
+  it("locked: the trophy tile with its padlock, the name, the verb's n of m issues closed, the bar and the link", () => {
     const li = row(locked);
     expect(li.getAttribute("data-release-milestone")).toBe("locked");
     expect(within(li).getByRole("img", { name: TILE_NAMES.locked })).toBeTruthy();
     expect(li.querySelector("[data-padlock]")).not.toBeNull();
     expect(text(li)).toContain("M3 -- the release tab");
-    expect(text(li)).toContain("3 of 8 cards");
+    expect(text(li)).toContain("3 of 8 issues closed");
     const bar = within(li).getByRole("progressbar", {
-      name: "M3 -- the release tab: 3 of 8 cards",
+      name: "M3 -- the release tab: 3 of 8 issues closed",
     });
     expect(bar.getAttribute("aria-valuenow")).toBe("0.375");
     const link = within(li).getByRole("link", { name: "Open on GitHub: M3 -- the release tab" });
@@ -273,7 +279,194 @@ describe("a GitHub milestone's row inside a release", () => {
     expect(li.getAttribute("data-release-milestone")).toBe("reached");
     expect(within(li).getByRole("img", { name: TILE_NAMES.reached })).toBeTruthy();
     expect(li.querySelector("[data-padlock]")).toBeNull();
-    expect(text(li)).toContain("5 of 5 cards");
+    expect(text(li)).toContain("5 of 5 issues closed");
     expect(within(li).getByRole("progressbar").getAttribute("aria-valuenow")).toBe("1");
+  });
+
+  it("not in the repository: the tile's place kept but empty and hidden -- no trophy, no padlock, no Locked", () => {
+    const li = row({
+      ...locked,
+      found: false,
+      url: "",
+      done: 0,
+      total: 0,
+      reached: false,
+      line: "No GitHub milestone titled M9 in acme/widgets.",
+    });
+    expect(li.getAttribute("data-release-milestone")).toBe("missing");
+    const tile = li.querySelector("[data-empty-tile]")!;
+    expect(tile).not.toBeNull();
+    expect(tile.getAttribute("aria-hidden")).toBe("true");
+    expect(tile.childNodes).toHaveLength(0);
+    expect(within(li).queryByRole("img")).toBeNull();
+    expect(li.querySelector("[data-padlock]")).toBeNull();
+    expect(li.querySelector("svg")).toBeNull();
+    expect(text(li)).not.toContain(TILE_NAMES.locked);
+  });
+});
+
+describe("a plan that wraps GitHub milestones", () => {
+  const next = releasePages(RELEASE_READS.wrapped).find((p) => p.key === NEXT_RELEASE_KEY)!;
+
+  it("lists the milestones' issues in the plan's one list: the milestone's chip on its rows, a release line chip on a joined card, none on a card held by its line alone", () => {
+    render(<ReleaseFieldset page={next} />);
+    const list = screen.getByRole("list", { name: planCardsName("v1.11.0") });
+    const rows = within(list).getAllByRole("listitem");
+    expect(
+      rows.map((r) => `${r.getAttribute("data-plan-kind")}:${r.getAttribute("data-plan-card")}`),
+    ).toEqual([
+      "card:Q4R9",
+      "issue:150",
+      "card:K7M2",
+      "card:141",
+      "card:P2X5",
+      "issue:152",
+      "issue:310",
+    ]);
+    // An issue no card is joined to goes by its number, with its milestone's title as a
+    // chip and the tracker's Open or Closed.
+    expect(text(rows[1])).toBe("#150, Draw the frame from the read, M3 -- the release tab, Open");
+    expect(text(rows[6])).toBe("#310, Shipped in, on every card, M2 -- shipped in, Closed");
+    // A chip that shows all its text is a plain badge: no tab stop, no tooltip, no name.
+    const chip = rows[1].querySelector("[data-plan-source]")!;
+    expect(chip.getAttribute("data-plan-source")).toBe("milestone");
+    expect(chip.hasAttribute("tabindex")).toBe(false);
+    expect(chip.hasAttribute("role")).toBe(false);
+    expect(chip.hasAttribute("aria-label")).toBe(false);
+    // A card joined to an issue is there once, as the card: the milestone's chip and a
+    // plain release line chip, the plan's own release left unsaid.
+    expect(text(rows[3])).toBe(
+      "141, Open on the next release, M3 -- the release tab, release line, Code Review",
+    );
+    expect(
+      Array.from(rows[3].querySelectorAll("[data-plan-source]")).map((c) => c.textContent),
+    ).toEqual(["M3 -- the release tab", "release line"]);
+    // A card the plan holds by its release line alone wears no chip.
+    for (const i of [0, 2, 4])
+      expect(rows[i].querySelectorAll("[data-plan-source]")).toHaveLength(0);
+  });
+
+  it("a joined card whose release line names another release: its chip says that release", () => {
+    const card = next.cards.find((c) => c.id === "141")!;
+    const elsewhere = {
+      ...card,
+      sources: [
+        card.sources![0],
+        { kind: "release" as const, text: "release line v2.0.0", name: "Release line: v2.0.0" },
+      ],
+    };
+    render(<ReleasePlanRow card={elsewhere} />);
+    expect(
+      Array.from(document.querySelectorAll("[data-plan-source]")).map((c) => c.textContent),
+    ).toEqual(["M3 -- the release tab", "release line v2.0.0"]);
+  });
+
+  describe("a chip whose text is cut off", () => {
+    // jsdom lays nothing out: every element reads wider than it shows, as a cut chip does.
+    const desc = (k: "scrollWidth" | "clientWidth") =>
+      Object.getOwnPropertyDescriptor(HTMLElement.prototype, k);
+    const saved = { scrollWidth: desc("scrollWidth"), clientWidth: desc("clientWidth") };
+    beforeEach(() => {
+      Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+        configurable: true,
+        get: () => 200,
+      });
+      Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+        configurable: true,
+        get: () => 100,
+      });
+    });
+    afterEach(() => {
+      for (const k of ["scrollWidth", "clientWidth"] as const) {
+        if (saved[k]) Object.defineProperty(HTMLElement.prototype, k, saved[k]!);
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
+      }
+    });
+
+    it("is a tab stop, named for what it is, with the whole text in its tooltip", async () => {
+      const issue = next.cards.find((c) => c.id === "150")!;
+      render(<ReleasePlanRow card={issue} />);
+      const chip = screen.getByRole("img", { name: "GitHub milestone: M3 -- the release tab" });
+      expect(chip.getAttribute("data-plan-source")).toBe("milestone");
+      expect(chip.getAttribute("tabindex")).toBe("0");
+      expect(chip.hasAttribute("data-cut-off")).toBe(true);
+      // The shared tooltip describes it once it is focused.
+      fireEvent.focus(chip);
+      expect(await screen.findByRole("tooltip")).toHaveProperty(
+        "textContent",
+        "M3 -- the release tab",
+      );
+    });
+  });
+
+  it("an issue's title links to the issue on GitHub in a new tab; its #n stays text, a card's title is not a link", () => {
+    render(<ReleaseFieldset page={next} />);
+    const list = screen.getByRole("list", { name: planCardsName("v1.11.0") });
+    const rows = within(list).getAllByRole("listitem");
+    expect(issueLinkName("Draw the frame from the read", 150)).toBe(
+      "Draw the frame from the read (opens issue #150 on GitHub in a new tab)",
+    );
+    const link = within(rows[1]).getByRole("link", {
+      name: issueLinkName("Draw the frame from the read", 150),
+    });
+    expect(link.getAttribute("href")).toBe("https://github.com/acme/widgets/issues/150");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link.textContent).toBe("Draw the frame from the read");
+    for (const i of [0, 2, 3, 4]) expect(within(rows[i]).queryByRole("link")).toBeNull();
+  });
+
+  it("an issue's Done check follows the tracker's state, not the word beside it", () => {
+    const issue = next.cards.find((c) => c.id === "152")!;
+    const { container, rerender } = render(<ReleasePlanRow card={issue} />);
+    expect(container.querySelectorAll("svg").length).toBeGreaterThan(0);
+    rerender(<ReleasePlanRow card={{ ...issue, state: "open" }} />);
+    expect(container.querySelectorAll("svg")).toHaveLength(0);
+  });
+
+  it("draws each milestone in the frame with its own progress and its link, a missing one with the verb's sentence", () => {
+    render(<ReleaseFieldset page={next} />);
+    const frame = screen.getByRole("list", { name: `${RELEASE_MILESTONES_LABEL} in v1.11.0` });
+    const rows = within(frame).getAllByRole("listitem");
+    expect(rows.map((r) => r.getAttribute("data-release-milestone"))).toEqual([
+      "locked",
+      "reached",
+      "missing",
+    ]);
+    expect(text(rows[0])).toContain("1 of 3 issues closed");
+    expect(
+      within(rows[0]).getByRole("progressbar", {
+        name: "M3 -- the release tab: 1 of 3 issues closed",
+      }),
+    ).toBeTruthy();
+    expect(
+      within(rows[1])
+        .getByRole("link", { name: "Open on GitHub: M2 -- shipped in" })
+        .getAttribute("href"),
+    ).toBe("https://github.com/acme/widgets/milestone/2");
+    // Not in the repository: its name and the sentence, an empty tile, no bar and no link.
+    expect(within(rows[2]).queryByRole("img")).toBeNull();
+    expect(text(rows[2])).toContain(
+      "No GitHub milestone titled M9 -- not yet made in acme/widgets.",
+    );
+    expect(within(rows[2]).queryByRole("progressbar")).toBeNull();
+    expect(within(rows[2]).queryByRole("link")).toBeNull();
+    expect(screen.queryByText(NO_RELEASE_MILESTONE)).toBeNull();
+  });
+
+  it("the tracker not read: the plan's cards still show, unlabelled, and the frame says why in the verb's one sentence", () => {
+    const unread = releasePages(RELEASE_READS.wrappedUnread).find(
+      (p) => p.key === NEXT_RELEASE_KEY,
+    )!;
+    render(<ReleaseFieldset page={unread} />);
+    const frame = screen.getByRole("group").querySelector("[data-release-milestones]")!;
+    expect(text(frame.querySelector("[data-release-milestones-unread]"))).toBe(
+      "The GitHub milestones this plan wraps were not read (gh is not installed here), so only its cards show.",
+    );
+    expect(text(frame)).not.toContain(NO_RELEASE_MILESTONE);
+    expect(frame.querySelectorAll("[data-release-milestone]")).toHaveLength(0);
+    const list = screen.getByRole("list", { name: planCardsName("v1.11.0") });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(4);
+    expect(list.querySelectorAll("[data-plan-source]")).toHaveLength(0);
   });
 });
