@@ -148,12 +148,12 @@ const useStyles = makeStyles({
   guideCount: {
     color: tokens.colorNeutralForeground3,
   },
-  // A comment's heading says where it is: body size, a weight below the
-  // page title's.
+  // A comment's heading says where it is: semibold at body size, below the
+  // page title's size.
   commentHeading: {
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
-    fontWeight: tokens.fontWeightMedium,
+    fontWeight: tokens.fontWeightSemibold,
     wordBreak: "break-word" as const,
   },
   srOnly: {

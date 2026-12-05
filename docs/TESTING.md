@@ -995,7 +995,11 @@ before the app runs, the way a person who chose it arrives. Each pass opens ever
 mounts in that mode -- the core's routes (Home's tabs, the System page, a card, the review, the design
 and docs rooms, the Studio) in both, each opt-in module's descriptor routes in the on pass, a route
 with a parameter opened on the fixture hub's own file -- and runs axe-core (`@axe-core/playwright`, its
-default rule set) on it. One thing is left out of every analysis, `[data-tabster-dummy]`: the
+default rule set) on it. After the four passes, one more visit per theme opens the PR comments page
+with its how-to closed: its how-to opens by itself on a first visit only, which every pass is, so the
+visit puts the key the page remembers the visit under (`PR_COMMENTS_GUIDE_SEEN_KEY`, read from
+`PRCommentsDetail.tsx`) in `localStorage` first, and checks the how-to's button reads
+`aria-expanded="false"` before axe runs. One thing is left out of every analysis, `[data-tabster-dummy]`: the
 `<i tabindex="0" aria-hidden="true">` focus sentinels Fluent's tabster inserts around its focus roots,
 which axe reads as `aria-hidden-focus` on every page and which are Fluent's markup, not ours -- the
 exclusion goes if a Fluent version stops inserting them. It prints every finding grouped by impact (critical, serious, moderate, minor):

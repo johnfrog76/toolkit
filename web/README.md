@@ -1772,8 +1772,8 @@ draft says the thread is left open.
 The page leads with the comments. The how-to is one line, "How to triage PR comments · N steps",
 the count taken from the steps themselves, a disclosure button that opens the steps in place; it
 starts open only on the first visit in this browser, remembered under `PR_COMMENTS_GUIDE_SEEN_KEY`
-in localStorage. A comment's heading says where it is, at body size and a weight below the page
-title: the file's base name and line (`upload.ts · line 42`), the full path in its tooltip, or
+in localStorage. A comment's heading says where it is, semibold at body size, below the page title's
+size: the file's base name and line (`upload.ts · line 42`), the full path in its tooltip, or
 `General comment` for a thread on no file (the card's `(no file)`, `commentLocation`); its number
 is said to a screen reader only. Each comment carries one status mark, the triage word at the top
 right (Needs triage, Triaged, Resolved), with the tracker's thread status in that mark's tooltip,
