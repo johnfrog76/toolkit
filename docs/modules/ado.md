@@ -247,7 +247,10 @@ both halves assert it. `GET /api/env` serves
   reply box, **Suggest a reply** drafts one through the agent's model route when `ANTHROPIC_API_KEY`
   is set (the box says so when it is not), and **Post reply** runs `ReplyPR` through the bridge --
   the tracker gets the reply, the card's `Reply:` slot gets it through `Write-CardText`, and the
-  page re-reads the card. The agent writes no card here; the native `save` route was retired.
+  page re-reads the card. The status box opens on **no change**, which sends no `-Status`, as
+  `ReplyPR` does; a thread is marked fixed only when someone picks it, and a model's suggested status is
+  marked "(suggested)" in the box and sent only once picked. A post counts as resolving the thread only when the status sent closes it (`fixed`, `wontFix`, `closed`, `byDesign`); otherwise the page says "Reply posted" and the thread stays open and counted. Comments are listed oldest first, Comment 1
+  on top. The agent writes no card here; the native `save` route was retired.
   For an org with no ADO, Home is the board alone and these are absent; `ConnectAdoCard` and the quiet
   line under the board are the way in (`homeTabPlan` in `web/src/modules/ado/homeTabs.ts`, [the web README](../../web/README.md#the-board)).
 - **The New card dialog** -- a *From a work item* tab beside *New card*, and the default where ADO is
