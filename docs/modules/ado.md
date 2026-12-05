@@ -287,8 +287,11 @@ both halves assert it. `GET /api/env` serves
   A My Work row whose work item already has a card in this Space wears a **card** chip beside its type,
   and its menu's **Make a card** reads **Open card**, which opens the card's page; a row with no card
   keeps Make a card. A GitHub Space's Issues tab does the same for an issue with a card. The match is by
-  id alone -- the id in the card's filename, read with the one card-id rule, so card 1410 is not work item
-  141 -- over the cards in the Space's `current/` and `backlog/`; an archived card does not count. It reads
+  id -- the id in the card's filename, read with the one card-id rule, so card 1410 is not work item
+  141 -- over the cards in the Space's `current/` and `backlog/` (a `current/` card first where two share an
+  id); an archived card does not count. On a GitHub Space the card's issue link must also name the row's
+  repository, since one Space may read several; a card with no issue link matches by id only in a Space
+  that reads one repository. It reads
   the card list Active Cards already holds, so nothing new is fetched (`web/README.md`, "A row whose item
   already has a card says so").
   A PR Comments page answers a thread in place: an open thread with no reply in the card gets a

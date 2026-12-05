@@ -18,8 +18,10 @@ const chipName = (label: string) =>
 jest.mock("./ActionDialog", () => ({ ActionDialog: () => null }));
 
 let tracker = "github";
+// The Space's address and projects, which say how many repos a GitHub Space reads.
+let envConfig: { org: string; projects: { name: string; repo: string }[] } | undefined;
 jest.mock("../../shell/api", () => ({
-  useGetEnvQuery: () => ({ data: { tracker } }),
+  useGetEnvQuery: () => ({ data: { tracker, config: envConfig } }),
 }));
 
 const ITEM: WorkItemInfo = {
@@ -77,6 +79,7 @@ beforeEach(() => {
   workAnswer = { data: { count: 1, items: [ITEM] } };
   lastArg = undefined;
   statusPrompts = [];
+  envConfig = undefined;
   editCalls.length = 0;
   editAnswer = { status: "success" };
   window.localStorage.clear();
@@ -690,6 +693,8 @@ describe("a row whose item has a card", () => {
     "on %s: of five assigned items, the two with a card show the chip and offer Open card",
     async (t) => {
       tracker = t;
+      // A one-repo GitHub Space: the table's cards carry no issue URL, so they match by id.
+      envConfig = { org: "https://github.com/johnfrog76/toolkit", projects: [] };
       statusPrompts = CARDS;
       // 141 and 402 have cards; 1411 contains 141, 14 is inside it, 139 is a slug's number.
       const rows = rowsFor([141, 1411, 14, 402, 139]);
@@ -717,6 +722,7 @@ describe("a row whose item has a card", () => {
 
   it("Open card opens the card's page, by its filename", async () => {
     tracker = "github";
+    envConfig = { org: "https://github.com/johnfrog76/toolkit", projects: [] };
     statusPrompts = CARDS;
     workAnswer = { data: { count: 1, items: rowsFor([144]) } };
     mount();
@@ -734,6 +740,35 @@ describe("a row whose item has a card", () => {
       expect([r.item, chips().length]).toEqual([r.item, r.card ? 1 : 0]);
       unmount();
     }
+  });
+
+  it("a Space reading two repos: a's card marks a's #12 only, and b's #12 keeps Make a card", async () => {
+    tracker = "github";
+    envConfig = {
+      org: "https://github.com/owner",
+      projects: [
+        { name: "a", repo: "a" },
+        { name: "b", repo: "b" },
+      ],
+    };
+    statusPrompts = cardTable.github.cards as unknown as PromptInfo[];
+    const rows: WorkItemInfo[] = ["a", "b"].map((repo) => ({
+      ...ITEM,
+      id: 12,
+      title: `Issue ${repo}#12`,
+      project: repo,
+      url: `https://github.com/owner/${repo}/issues/12`,
+    }));
+    workAnswer = { data: { count: 2, items: rows } };
+    mount();
+    expect(chips()).toEqual(["card"]);
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Issue b#12" }));
+    const words = (await screen.findAllByRole("menuitem")).map((m) => m.textContent);
+    expect(words[0]).toBe("Make a card");
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Issue a#12" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Open card" }));
+    expect(screen.getByTestId("where").textContent).toBe("/prompts/12-fix-a.md");
   });
 
   it("with no card list yet, every row keeps Make a card", async () => {
