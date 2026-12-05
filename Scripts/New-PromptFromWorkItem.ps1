@@ -1259,7 +1259,7 @@ try {
     try {
         $commentsUri = "$org/$([Uri]::EscapeDataString($project))/_apis/wit/workItems/$WorkItemId/comments?api-version=7.1-preview"
         $commentsHeaders = Get-P20AdoHeaders -Token $tokenRead.Token -OrgUrl $org
-        $commentsResponse = Invoke-RestMethod -Uri $commentsUri -Headers $commentsHeaders -Method Get
+        $commentsResponse = Invoke-P20AdoRest -Uri $commentsUri -Headers $commentsHeaders -Method Get -Org $org -What "the work item's comments"
         if ($commentsResponse.comments) {
             $adoComments = $commentsResponse.comments | ForEach-Object {
                 $author = $_.createdBy.displayName

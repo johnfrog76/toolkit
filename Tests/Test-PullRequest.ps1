@@ -145,6 +145,25 @@ Assert-True "single-line bullets are unchanged" (@((Get-DescribedChanges $plain)
 
 Write-Host ""
 
+# -- A sign-in refusal never gets the proxy hint ---------------------------------
+# After the pull request exists, a refusal on a later step is a warning, and its
+# sentence says "refused the sign-in". The stale-proxy hint matches the word
+# "refused" (a refused connection), so each condition that prints it must leave a
+# sign-in refusal out, or the warning points at the wrong fix.
+
+Write-Host "  The proxy hint and a sign-in refusal" -ForegroundColor Magenta
+$prSource = [System.IO.File]::ReadAllText($targetScript)
+$hintConditions = @([regex]::Matches($prSource, "(?m)^.*'refused\|8888\|proxy'.*$") | ForEach-Object { $_.Value.Trim() })
+Assert-True "the proxy hint is still decided in the script" ($hintConditions.Count -ge 1) "found none"
+Assert-True "every proxy-hint condition leaves a sign-in refusal out" `
+    (@($hintConditions | Where-Object { $_ -notmatch "-notmatch 'refused the sign-in'" }).Count -eq 0) ($hintConditions -join "`n")
+$probe = 'Azure DevOps refused the sign-in (HTTP 401) for the work item''s state.'
+Assert-True "the rule: a sign-in refusal's sentence does not take the proxy hint" `
+    (-not ($probe -notmatch 'refused the sign-in' -and $probe -match 'refused|8888|proxy')) $probe
+Assert-True "the rule: a refused connection still does" `
+    ('No connection could be made because the target machine actively refused it 127.0.0.1:8888' -notmatch 'refused the sign-in' -and 'No connection could be made because the target machine actively refused it 127.0.0.1:8888' -match 'refused|8888|proxy')
+Write-Host ""
+
 # -- Summary -----------------------------------------------------------------
 
 Write-Host "=======================================================" -ForegroundColor Cyan

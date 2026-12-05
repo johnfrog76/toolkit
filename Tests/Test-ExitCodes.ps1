@@ -376,7 +376,9 @@ Assert-True "AddPRReview's missing key is exit 2, not a bare return (got $($revi
 
 # The branch's PR search asks each project in turn. A 404 is "not in this project"
 # and the search goes on; a 401 or 403 is the token or the permission, and reading
-# it as "no PR" sent the user to look for a PR that exists. az, git and the
+# it as "no PR" sent the user to look for a PR that exists. A 401 is a refused
+# sign-in, stated by the one rule every Azure DevOps call goes through
+# (Invoke-P20AdoRest, Scripts/Get-AdoToken.ps1); a 403 is the script's own words. az, git and the
 # REST call are stubbed in the child, so no org is called.
 $prSearchStub = @'
 $env:ANTHROPIC_API_KEY = 'sk-ant-stub'
@@ -392,14 +394,16 @@ function global:Invoke-RestMethod {
 foreach ($code in @(401, 403)) {
     $stub = $prSearchStub.Replace('__STATUS__', "$code")
     $auth = Invoke-ChildRun "$tier1Env`n$stub`n${cfgPrefix}AddPRReview`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE"
-    Assert-True "AddPRReview search: HTTP $code states the refusal with the status and az login" ($auth.Output -match "Error: Azure DevOps refused the PR search in '[^']+' \(HTTP $code\)\." -and $auth.Output -match 'az login')
+    $searchSaid = "Error: Azure DevOps refused the PR search in '[^']+' \(HTTP $code\)\."
+    if ($code -eq 401) { $searchSaid = "Error: Azure DevOps refused the sign-in \(HTTP 401\) for the PR search in '[^']+'\." }
+    Assert-True "AddPRReview search: HTTP $code states the refusal with the status and az login" ($auth.Output -match $searchSaid -and $auth.Output -match 'az login')
     Assert-True "AddPRReview search: HTTP $code is not read as 'No open PR found'" ($auth.Output -notmatch 'No open PR found')
     Assert-True "AddPRReview search: HTTP $code prints one block and exits 2 (got $($auth.ExitCode))" ($auth.Output -notmatch 'exit code' -and (@([regex]::Matches($auth.Output, '(?m)^Error: ')).Count) -eq 1 -and $auth.ExitCode -eq 2)
 }
 if (Get-Command powershell.exe -ErrorAction SilentlyContinue) {
     # Windows PowerShell 5.1 reads the status as an enum off a different response type.
     $auth51 = Invoke-ChildRun "$tier1Env`n$($prSearchStub.Replace('__STATUS__', '401'))`n${cfgPrefix}AddPRReview`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE" -Shell 'powershell'
-    Assert-True "AddPRReview search: HTTP 401 under Windows PowerShell 5.1 states the refusal and exits 2 (got $($auth51.ExitCode))" ($auth51.Output -match "refused the PR search in '[^']+' \(HTTP 401\)" -and $auth51.Output -notmatch 'No open PR found' -and $auth51.ExitCode -eq 2)
+    Assert-True "AddPRReview search: HTTP 401 under Windows PowerShell 5.1 states the refusal and exits 2 (got $($auth51.ExitCode))" ($auth51.Output -match "refused the sign-in \(HTTP 401\) for the PR search in '[^']+'" -and $auth51.Output -notmatch 'No open PR found' -and $auth51.ExitCode -eq 2)
 }
 $stub404 = $prSearchStub.Replace('__STATUS__', '404')
 $notHere = Invoke-ChildRun "$tier1Env`n$stub404`n${cfgPrefix}AddPRReview`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE"
@@ -412,13 +416,15 @@ Assert-True "AddPRReview search: HTTP 404 is one block and exit 2 (got $($notHer
 foreach ($code in @(401, 403)) {
     $stub = $prSearchStub.Replace('__STATUS__', "$code")
     $det = Invoke-ChildRun "$tier1Env`n$stub`n${cfgPrefix}AddPRReview -PullRequestId 4242`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE"
-    Assert-True "AddPRReview details: HTTP $code gives the access advice naming the status and az login" ($det.Output -match "Access denied \(HTTP $code\)" -and $det.Output -match 'az login')
+    $detSaid = "Access denied \(HTTP $code\)"
+    if ($code -eq 401) { $detSaid = 'Error: Azure DevOps refused the sign-in \(HTTP 401\) for PR #4242\.' }
+    Assert-True "AddPRReview details: HTTP $code gives the access advice naming the status and az login" ($det.Output -match $detSaid -and $det.Output -match 'az login')
     Assert-True "AddPRReview details: HTTP $code is not the raw 'Could not fetch PR' sentence" ($det.Output -notmatch 'stubbed REST failure')
     Assert-True "AddPRReview details: HTTP $code is one stated block and exit 2 (got $($det.ExitCode))" ($det.Output -notmatch 'exit code' -and $det.ExitCode -eq 2)
 }
 if (Get-Command powershell.exe -ErrorAction SilentlyContinue) {
     $det51 = Invoke-ChildRun "$tier1Env`n$($prSearchStub.Replace('__STATUS__', '401'))`n${cfgPrefix}AddPRReview -PullRequestId 4242`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE" -Shell 'powershell'
-    Assert-True "AddPRReview details: HTTP 401 under Windows PowerShell 5.1 gives the access advice and exits 2 (got $($det51.ExitCode))" ($det51.Output -match 'Access denied \(HTTP 401\)' -and $det51.ExitCode -eq 2)
+    Assert-True "AddPRReview details: HTTP 401 under Windows PowerShell 5.1 states the refused sign-in and exits 2 (got $($det51.ExitCode))" ($det51.Output -match 'refused the sign-in \(HTTP 401\) for PR #4242' -and $det51.ExitCode -eq 2)
 }
 $det404 = Invoke-ChildRun "$tier1Env`n$stub404`n${cfgPrefix}AddPRReview -PullRequestId 4242`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE"
 Assert-True "AddPRReview details: HTTP 404 is unchanged -- Could not fetch PR with the exception text" ($det404.Output -match 'Could not fetch PR #4242\. stubbed REST failure' -and $det404.Output -notmatch 'Access denied' -and $det404.ExitCode -eq 2)

@@ -713,7 +713,10 @@ The fields a reader of these two routes needs beyond the overview in
 **`GET /env`'s check rows tell "never asked" from "tried and failed".** An `archive` org and a `local` one
 are never probed, so `adoReachable` -- the **ADO Add-on** row -- cannot FAIL there: it reads `not contacted
 -- archived`, or `not configured (expected)` for a local org, `ok: true`. Only an `active` org can be
-`unreachable (<org>)`; one that answers is `connected (<org>)`. `tkEnv` prints the same words. A row
+`unreachable (<org>)`; one that answers is `connected (<org>)`. `tkEnv` prints the same words, but for
+one case it alone tells apart: a probe `az` answers with a refused sign-in (`TF400813`, `AADSTS<digits>`),
+which it names with the next step ([`docs/modules/ado.md`](../docs/modules/ado.md#signing-in-with-a-personal-microsoft-account)),
+where `/env` still says `unreachable (<org>)`. A row
 that cannot run is not a check (#689): on an `archive` or `local` Space `adoReachable` carries `info: true`,
 so the panel counts six checks there, and `tkEnv` prints the row as a note.
 
