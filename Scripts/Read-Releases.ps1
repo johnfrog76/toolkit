@@ -971,7 +971,10 @@ function Read-P20NextRelease {
             # The entries themselves: every line of the folder's files at the branch,
             # read the same way (no checkout), for the notes so far.
             $all = Invoke-P20TrackerRead 'git' @('-C', $Root, 'grep', '-e', '^', $ref, '--', 'changelog.d/')
+            # A count with no lines behind it is a read that failed: the entries
+            # line says so, rather than the suggestion going quiet.
             if ($all.Code -eq 0) { $entryLines = @($all.Out); $kindCounts = Get-P20EntryKindCounts -EntryLines $entryLines }
+            else { $failed = $true }
         }
         elseif ($grep.Code -eq 1) { $waiting = 0; $kindCounts = Get-P20EntryKindCounts }
         else { $failed = $true }

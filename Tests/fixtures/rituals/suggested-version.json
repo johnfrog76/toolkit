@@ -1,5 +1,5 @@
 {
-  "_": "The suggested version of the release in progress (docs/modules/solitaire-agile.md, \"Releases: what shipped, read from git\", The suggested version), one row per input the rule distinguishes. tags are `git for-each-ref` lines (a name, a tab, its day), files the changelog.d/ files waiting on the branch and their lines (null: the entries could not be read), and expect the `next.suggested` row `Releases -AsJson` prints. Tests/Test-Releases.ps1 runs the CLI's rule (Get-P20SuggestedVersion over ConvertFrom-P20TagRefs and Get-P20EntryKindCounts) on every row; Tests/test_ritual_releases.py holds the route to serve every row's expect unchanged.",
+  "_": "The suggested version of the release in progress (docs/modules/solitaire-agile.md, \"Releases: what shipped, read from git\", The suggested version), one row per input the rule distinguishes -- a tag with no `v` is no release, a 0.x tag follows the same rule, and tags listed out of version order are sorted by version before the newest is taken. tags are `git for-each-ref` lines (a name, a tab, its day), files the changelog.d/ files waiting on the branch and their lines (null: the entries could not be read), and expect the `next.suggested` row `Releases -AsJson` prints. Tests/Test-Releases.ps1 runs the CLI's rule (Get-P20SuggestedVersion over ConvertFrom-P20TagRefs and Get-P20EntryKindCounts) on every row; Tests/test_ritual_releases.py holds the route to serve every row's expect unchanged.",
   "rows": [
     {
       "name": "removed",
@@ -214,6 +214,95 @@
         "bump": null,
         "counts": null,
         "line": ""
+      }
+    },
+    {
+      "name": "noVTag",
+      "tags": [
+        "1.2.3\t2026-11-30"
+      ],
+      "files": {
+        "23.added.md": [
+          "- a thing"
+        ]
+      },
+      "expect": {
+        "version": null,
+        "bump": null,
+        "counts": {
+          "added": 1,
+          "changed": 0,
+          "removed": 0,
+          "fixed": 0
+        },
+        "line": "No suggested version: there is no release tag to count from."
+      }
+    },
+    {
+      "name": "zeroAdded",
+      "tags": [
+        "v0.4.2\t2026-11-30"
+      ],
+      "files": {
+        "24.added.md": [
+          "- a thing"
+        ]
+      },
+      "expect": {
+        "version": "v0.5.0",
+        "bump": "minor",
+        "counts": {
+          "added": 1,
+          "changed": 0,
+          "removed": 0,
+          "fixed": 0
+        },
+        "line": "Suggested version: v0.5.0 (minor, from 1 added entry)"
+      }
+    },
+    {
+      "name": "zeroRemoved",
+      "tags": [
+        "v0.4.2\t2026-11-30"
+      ],
+      "files": {
+        "25.removed.md": [
+          "- an old verb is gone"
+        ]
+      },
+      "expect": {
+        "version": "v1.0.0",
+        "bump": "major",
+        "counts": {
+          "added": 0,
+          "changed": 0,
+          "removed": 1,
+          "fixed": 0
+        },
+        "line": "Suggested version: v1.0.0 (major, from 1 removed entry)"
+      }
+    },
+    {
+      "name": "outOfOrder",
+      "tags": [
+        "v1.9.0\t2026-11-01",
+        "v1.10.0\t2026-11-30"
+      ],
+      "files": {
+        "26.fixed.md": [
+          "- a fix"
+        ]
+      },
+      "expect": {
+        "version": "v1.10.1",
+        "bump": "patch",
+        "counts": {
+          "added": 0,
+          "changed": 0,
+          "removed": 0,
+          "fixed": 1
+        },
+        "line": "Suggested version: v1.10.1 (patch, from 1 fixed entry)"
       }
     }
   ]

@@ -369,7 +369,21 @@ class TheRoute(unittest.TestCase):
         rows = json.loads(fixture.read_text("utf-8"))["rows"]
         self.assertEqual(
             [r["name"] for r in rows],
-            ["removed", "added", "fixedOnly", "changedOnly", "mixed", "noEntries", "noTag", "rcNewer", "notRead"],
+            [
+                "removed",
+                "added",
+                "fixedOnly",
+                "changedOnly",
+                "mixed",
+                "noEntries",
+                "noTag",
+                "rcNewer",
+                "notRead",
+                "noVTag",
+                "zeroAdded",
+                "zeroRemoved",
+                "outOfOrder",
+            ],
         )
         for row in rows:
             answer = _answer()

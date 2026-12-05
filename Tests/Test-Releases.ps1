@@ -206,7 +206,7 @@ foreach ($row in @($suggestTable.rows)) {
     $wantRow = "$($want.version)|$($want.bump)|$wantCounts|$($want.line)"
     Assert-True "the suggested version: $($row.name) reads '$($want.line)'" ($gotRow -ceq $wantRow -and ($null -eq $got.version) -eq ($null -eq $want.version)) $gotRow
 }
-Assert-True 'the suggested version: the table has a row for each input the rule distinguishes' ((@($suggestTable.rows | ForEach-Object { $_.name }) -join ',') -ceq 'removed,added,fixedOnly,changedOnly,mixed,noEntries,noTag,rcNewer,notRead')
+Assert-True 'the suggested version: the table has a row for each input the rule distinguishes' ((@($suggestTable.rows | ForEach-Object { $_.name }) -join ',') -ceq 'removed,added,fixedOnly,changedOnly,mixed,noEntries,noTag,rcNewer,notRead,noVTag,zeroAdded,zeroRemoved,outOfOrder')
 
 # A release's notes: its CHANGELOG.md section's entries, and changelog.d/'s.
 $changelog = "# Changelog`n`n## [Unreleased]`n`n- waiting, not 1.1.0's`n`n## [1.10.0] - 2026-11-30`n`n- not 1.1.0's either`n`n## [1.1.0] - 2026-11-20`n`n### Added`n`n- one`n  wrapped onto a second line`n- two`n`n### Fixed`n`n- three`n-not a dash and a space`n`n## [1.0.0] - 2026-10-01`n`n- the first`n"
@@ -249,6 +249,8 @@ function Invoke-NextWith {
     function Invoke-P20TrackerRead {
         param([string]$Tool, [string[]]$GitArgs)
         $verb = [string]$GitArgs[2]
+        # `git grep -e ^` (the entries' lines) may answer apart from `git grep -c`.
+        if ($verb -eq 'grep' -and [string]$GitArgs[3] -eq '-e' -and $Answers.ContainsKey('grep-lines')) { $verb = 'grep-lines' }
         $a = $Answers[$verb]
         if ($null -eq $a) { $a = @{ Code = 0; Out = @() } }
         $err = @()
@@ -274,6 +276,8 @@ $n = Invoke-NextWith (& $with 'grep' @{ Code = 0; Out = @('refs/heads/main:chang
 Assert-True 'the suggested version: from the changelog.d/ entries by kind, the newest tag bumped' ($n.suggested.version -ceq 'v1.2.0' -and $n.suggested.line -ceq 'Suggested version: v1.2.0 (minor, from 1 added entry)') "$($n.suggested.version) $($n.suggested.line)"
 $n = Invoke-NextWith (& $with 'grep' @{ Code = 2; Out = @() })
 Assert-True 'the suggested version: entries that could not be read suggest nothing and say nothing more' ($null -eq $n.suggested.version -and $null -eq $n.suggested.counts -and $n.suggested.line -ceq '') "$($n.suggested.version) [$($n.suggested.line)]"
+$n = Invoke-NextWith (& $with 'grep-lines' @{ Code = 128; Out = @() })
+Assert-True 'the entries'' lines failing after their count: a failed read, the entries line says why, and no suggestion' ($null -eq $n.entries -and $n.entriesLine -ceq 'the changelog entries could not be counted' -and $null -eq $n.suggested.version -and $null -eq $n.suggested.counts -and $n.suggested.line -ceq '') "$($n.entries) $($n.entriesLine) [$($n.suggested.line)]"
 $n = Invoke-NextWith (& $with 'grep' @{ Code = 1; Out = @() })
 Assert-True 'the suggested version: nothing in changelog.d/ is its sentence' ($null -eq $n.suggested.version -and $n.suggested.line -ceq 'No suggested version: nothing is waiting in changelog.d/.') "$($n.suggested.line)"
 $n = Invoke-NextWith (& $with 'ls-tree' @{ Code = 128; Out = @() })
