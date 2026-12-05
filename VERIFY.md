@@ -70,7 +70,7 @@ present when its flag is on and absent when it is off, and nothing it does.
 | `NewItem` | `EditItem` (typed, `-FromCard` only, with `gh` stubbed); `Tests/test_studio.py` (typed, `-FromDesign` only) | 6; 12 (`-FromCard` against the GitHub demo) |
 | `NewPR` | `PullRequest` (script only: the Described Changes parser) | 6 |
 | `PublishPR` | `PublishPR` (typed, with `az`, `gh` and the REST call stubbed) | 6; 12 (a real draft on a real Azure DevOps org: the row under "Rows added by a fix") |
-| `GetPRComments` | `PRComments` (script: the thread filter, follow-ups, the side record; on a GitHub Space typed, with `gh` and `git` stubbed: the three channels, the repository from the card, a refusal on a board of several repositories, no `&` in any argument) | 6; 12 (a real GitHub pull request: the row under "Rows added by a fix") |
+| `GetPRComments` | `PRComments` (script: the thread filter, follow-ups, the side record; on a GitHub Space typed, with `gh` and `git` stubbed: the three channels, the repository from the card, a refusal on a board of several repositories, no `&` in any argument; on an Azure DevOps Space typed, with `az` and the REST call stubbed: a refused sign-in in each shape exits 2 with its sentence) | 6; 12 (a real GitHub pull request, and a refused Azure DevOps sign-in: the rows under "Rows added by a fix") |
 | `ReplyPR` | `PRComments` (script: the reply written into the card; on a GitHub Space typed, with `gh` and `git` stubbed: the reply to an inline thread's root, the GraphQL lookup paged and resolve / unresolve, a conversation comment and a review summary answered with a new comment, the three statuses GitHub has no word for refused before anything is asked, the body sent as a file); `ExitCodes` (the ADO success path, stubbed) | 6; 12 (a real GitHub pull request: the row under "Rows added by a fix") |
 | `AddPRReview` | `ExitCodes` (the missing-key refusal; the branch search's and the details fetch's 401/403/404 with the REST call stubbed); `PRComments` (on a GitHub Space typed, with `gh` and the model call stubbed: the diff from GitHub, one review with an inline comment and an off-diff finding in its body, `-DryRun`, the retry, and `GetPRComments` reading it back as the bot's) | 12 (a real expired token; a real GitHub pull request) |
 | `ThreadHash` | `ThreadHash` (script only) | 6 |
@@ -1445,6 +1445,16 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   hub: `tkOrgChart` exits 2 naming it, as the Org page shows no chart. Closes
   [#640](https://github.com/johnfrog76/toolkit/issues/640); the macOS host proved the rule and the verbs with symbolic
   links on PowerShell 7.
+
+- [ ] **A refused Azure DevOps sign-in, on Windows PowerShell 5.1 and against a real organization.** On the Windows PC,
+  in `powershell.exe` (5.1), `tkTestToolkit -PRComments -Environment` passes, the sign-in rows run there. Then, signed
+  in to `az` with an identity a real Azure DevOps organization refuses (a personal Microsoft account the
+  organization's directory does not know, or `spaces.<slug>.tenant` set to a directory the account is not in), in
+  `powershell.exe` and then in `pwsh`: `tkGetPRComments <pr>` exits 2 with `Error: Azure DevOps refused the sign-in
+  (<code>) for ...` and a hint naming `az login`, the tenant, `az devops login` and "Signing in with a personal
+  Microsoft account" -- never `out of 0 total`; and `tkEnv`'s `ADO Add-on` row reads `refused the sign-in (<org>,
+  <code>) -- ...`, not `unreachable`. Closes [#743](https://github.com/johnfrog76/toolkit/issues/743); the macOS host
+  proved the rule over stubbed responses in both hosts' error shapes, on PowerShell 7.
 
 - [x] **A design file the terminal cannot read, on Windows.** On the Windows PC, in `powershell.exe` (5.1) and then in
   `pwsh` (7), `tkTestToolkit -Design` passes with the unreadable-file cases RUN, not skipped: the suite holds the

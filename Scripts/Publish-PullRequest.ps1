@@ -253,7 +253,7 @@ $adoSentence = {
 
 # -- Is it an active draft? ------------------------------------------------------
 try {
-    $pr = Invoke-RestMethod -Uri $apiUri -Headers $headers -Method Get
+    $pr = Invoke-P20AdoRest -Uri $apiUri -Headers $headers -Method Get -Org $org -What 'the pull request'
 }
 catch {
     Write-CliError -Message "Could not read pull request $prId -- $(& $adoSentence $_)" `
@@ -273,7 +273,7 @@ if (-not [bool]$pr.isDraft) {
 
 # -- Publish -----------------------------------------------------------------------
 try {
-    Invoke-RestMethod -Uri $apiUri -Headers $headers -Method Patch -Body (ConvertTo-P20Utf8Body $body) | Out-Null
+    Invoke-P20AdoRest -Uri $apiUri -Headers $headers -Method Patch -Body (ConvertTo-P20Utf8Body $body) -Org $org -What 'publishing the pull request' | Out-Null
 }
 catch {
     Write-CliError -Message "Publishing pull request $prId failed -- $(& $adoSentence $_)" -Hint "Check ${p}Log -Errors."

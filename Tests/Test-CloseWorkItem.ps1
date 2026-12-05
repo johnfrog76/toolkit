@@ -226,6 +226,7 @@ $null = Get-P20AdoToken
 $h = Get-P20AdoHeaders -Token 'a-token' -OrgUrl 'https://dev.azure.com/acme-org'
 $p = Get-P20AdoHeaders -Token 'a-token' -OrgUrl 'https://ado.example.internal/tfs/Coll' -ContentType 'application/json-patch+json'
 "HEADERS=$($h.Authorization)|$($h['Content-Type'])|$($p['Content-Type'])"
+"FEDAUTH=$($h['X-TFS-FedAuthRedirect'])|$($p['X-TFS-FedAuthRedirect'])"
 # The address a token may go to: https with a host, and nothing else.
 foreach ($row in @('http://dev.azure.com/acme-org', 'ftp://dev.azure.com/acme-org', 'dev.azure.com/acme-org', 'https://user:pw@dev.azure.com/acme-org', 'https://', '', 'https://github.com/acme', 'https://www.github.com/acme')) {
     $said = try { $null = Get-P20AdoHeaders -Token 'a-token' -OrgUrl $row; 'SENT' } catch { 'REFUSED ' + $_.Exception.Message }
@@ -252,12 +253,14 @@ try {
         $to = (& $exe -NoProfile -File $tokenScript 2>&1 | ForEach-Object { $_.ToString() }) -join "`n"
         $ErrorActionPreference = $savedPref
         Assert-True "token helper, ${exe}: a token is read from stdout, WARNING lines and spaces dropped" ($to -match 'ok ok=True token=\[a-token\]') $to
-        Assert-True "token helper, ${exe}: az exiting non-zero with error text is a failure, not a token" ($to -match 'fail ok=False token=\[\] message=Failed to get ADO access token\. hint=Run ''az login'' first\. az said: ERROR: AADSTS70043') $to
+        Assert-True "token helper, ${exe}: az exiting non-zero with error text is a failure, not a token" ($to -match 'fail ok=False token=\[\] message=Failed to get ADO access token: the sign-in was refused \(AADSTS70043\)\. hint=Sign in again with ''az login[^'']*''\.[^\n]* az said: ERROR: AADSTS70043') $to
+        Assert-True "token helper, ${exe}: a refused sign-in names the tenant and the personal access token way through" ($to -match 'fail ok=False [^\n]*spaces\.[^ ]+\.tenant[^\n]*az devops login --organization[^\n]*Signing in with a personal Microsoft account') $to
         Assert-True "token helper, ${exe}: az printing nothing and exiting 0 is a failure, and the hint still names az login" ($to -match 'empty ok=False token=\[\] message=Failed to get ADO access token\. hint=Run ''az login'' first\.(\n|$)') $to
         Assert-True "token helper, ${exe}: only WARNING lines and blanks is a failure" ($to -match 'warnonly ok=False token=\[\]') $to
         Assert-True "token helper, ${exe}: asks for the Azure DevOps resource with the tenant given" ($to -match 'ARGS=account get-access-token --tenant tenant-1 --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken -o tsv') $to
         Assert-True "token helper, ${exe}: no tenant, no --tenant" ($to -match 'NOTENANT=account get-access-token --resource ') $to
         Assert-True "token helper, ${exe}: the headers carry the bearer token and the content type asked for, with charset=utf-8, for dev.azure.com and for an https host of a company's own" ($to -match 'HEADERS=Bearer a-token\|application/json; charset=utf-8\|application/json-patch\+json; charset=utf-8') $to
+        Assert-True "token helper, ${exe}: the headers ask for a refused sign-in as a 401 in words, not a redirect to the sign-in page" ($to -match 'FEDAUTH=Suppress\|Suppress') $to
         foreach ($row in @('http://dev.azure.com/acme-org', 'ftp://dev.azure.com/acme-org', 'dev.azure.com/acme-org', 'https://user:pw@dev.azure.com/acme-org', 'https://')) {
             Assert-True "token helper, ${exe}: no header is built for '$row', and the refusal says the token is not sent" ($to -match ('ADDR\[' + [regex]::Escape($row) + '\]=REFUSED .*is not an https address, so your token is not sent')) $to
         }
@@ -482,7 +485,7 @@ try {
     # error text came back through 2>&1 as a non-empty string and was sent as
     # the bearer token.
     $r = Invoke-TypedClose "`$env:P20_TEST_AZ_FAIL = '1'`n${cfgPrefix}CloseItem 4242 -Comment 'Shipped'"
-    Assert-True "typed CloseItem with az failing states the token refusal and exits 2" ($r.Text -match 'Error: Failed to get ADO access token\.' -and $r.Text -match "Run 'az login' first\." -and $r.Text -match 'EXIT=2') $r.Text
+    Assert-True "typed CloseItem with az failing states the token refusal, naming the code az quoted, and exits 2" ($r.Text -match 'Error: Failed to get ADO access token: the sign-in was refused \(AADSTS70043\)\.' -and $r.Text -match "Hint:\s+Sign in again with 'az login" -and $r.Text -match 'EXIT=2') $r.Text
     Assert-True "typed CloseItem with az failing says it once and calls no REST" ((@([regex]::Matches($r.Text, '(?m)^Error: ')).Count) -eq 1 -and @($r.Calls | Where-Object { $_ -match '^REST ' }).Count -eq 0) (($r.Calls -join ' | ') + ' // ' + $r.Text)
 }
 catch {

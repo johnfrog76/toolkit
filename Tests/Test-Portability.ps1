@@ -1878,7 +1878,7 @@ function Get-AdoRequestHits {
         }
     }
     $hits = @()
-    foreach ($c in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Invoke-RestMethod' }, $true)) {
+    foreach ($c in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and @('Invoke-RestMethod', 'Invoke-P20AdoRest') -contains $n.GetCommandName() }, $true)) {
         $uri = $null; $headers = $null
         $els = $c.CommandElements
         for ($i = 1; $i -lt $els.Count - 1; $i++) {
@@ -1913,16 +1913,53 @@ function Get-AdoRequestHits {
     return $hits
 }
 
+# And every one of them goes through Invoke-P20AdoRest (Scripts/Get-AdoToken.ps1),
+# the one place the sign-in rule is applied: a 401, the sign-in page or a
+# TF400813 / AADSTS code is a stated refusal there, never an answer with nothing
+# in it. A raw Invoke-RestMethod carrying headers is a call the rule never sees;
+# the model call, with its own key, is not an Azure DevOps request.
+function Get-RawAdoRestHits {
+    param([string]$Text, [string]$Name = 'body')
+    $ast = [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$null, [ref]$null)
+    $hits = @()
+    foreach ($c in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and @('Invoke-RestMethod', 'Invoke-WebRequest', 'irm', 'iwr') -contains $n.GetCommandName() }, $true)) {
+        $els = $c.CommandElements
+        $hasHeaders = $false; $uriText = ''
+        for ($i = 1; $i -lt $els.Count; $i++) {
+            if ($els[$i] -is [System.Management.Automation.Language.CommandParameterAst]) {
+                if ($els[$i].ParameterName -eq 'Headers') { $hasHeaders = $true }
+                if ($els[$i].ParameterName -eq 'Uri' -and $i + 1 -lt $els.Count) { $uriText = $els[$i + 1].Extent.Text }
+            }
+        }
+        if (-not $hasHeaders) { continue }
+        if ($uriText -match '^["'']https://api\.anthropic\.com/') { continue }
+        $hits += "${Name}:$($c.Extent.StartLineNumber) a REST call with headers not through Invoke-P20AdoRest"
+    }
+    return $hits
+}
+
 $adoHits = @()
+$rawAdoHits = @()
 $adoRequests = 0
 foreach ($f in @(Get-ChildItem (Join-Path $pkgRoot 'Scripts') -Filter '*.ps1' -File)) {
     if ($f.Name -eq 'Get-AdoToken.ps1') { continue }
     $text = [System.IO.File]::ReadAllText($f.FullName)
-    $adoRequests += ([regex]::Matches($text, 'Invoke-RestMethod[^\r\n]*-Headers')).Count
+    $adoRequests += ([regex]::Matches($text, '(?:Invoke-RestMethod|Invoke-P20AdoRest)[^\r\n]*-Headers')).Count
     $adoHits += @(Get-AdoRequestHits -Text $text -Name $f.Name)
+    $rawAdoHits += @(Get-RawAdoRestHits -Text $text -Name $f.Name)
 }
 Assert-True "Clause 18: every Azure DevOps request in Scripts/ takes Get-P20AdoHeaders -OrgUrl `$org and an address built on `$org ($adoRequests)" (
     ($adoHits.Count -eq 0) -and ($adoRequests -ge 20)) ($adoHits -join '; ')
+Assert-True "Clause 18: every Azure DevOps request in Scripts/ goes through Invoke-P20AdoRest, where the sign-in rule is" ($rawAdoHits.Count -eq 0) ($rawAdoHits -join '; ')
+foreach ($case in @(
+        @{ Hit = $true;  Why = 'a raw call with the Azure DevOps headers'; Body = '$h = Get-P20AdoHeaders -Token $t -OrgUrl $org; $u = "$org/_apis/x"; Invoke-RestMethod -Uri $u -Headers $h -Method Get' },
+        @{ Hit = $true;  Why = 'a raw call by its alias'; Body = 'irm -Uri $u -Headers $h' },
+        @{ Hit = $false; Why = 'the house shape'; Body = '$h = Get-P20AdoHeaders -Token $t -OrgUrl $org; $u = "$org/_apis/x"; Invoke-P20AdoRest -Uri $u -Headers $h -Method Get' },
+        @{ Hit = $false; Why = 'the model call with its own key'; Body = 'Invoke-RestMethod -Uri "https://api.anthropic.com/v1/messages" -Headers @{ "x-api-key" = $k }' }
+    )) {
+    $caseHits = @(Get-RawAdoRestHits -Text $case.Body).Count
+    Assert-True "Clause 18: the Invoke-P20AdoRest sweep $(if ($case.Hit) { 'finds' } else { 'leaves alone' }) $($case.Why)" (($caseHits -gt 0) -eq $case.Hit) "hits: $caseHits"
+}
 foreach ($case in @(
         @{ Hit = $true;  Why = 'a hand-built Bearer header'; Body = '$u = "$org/_apis/x"; Invoke-RestMethod -Uri $u -Headers @{ Authorization = "Bearer $t" }' },
         @{ Hit = $true;  Why = 'an address read from a card'; Body = '$h = Get-P20AdoHeaders -Token $t -OrgUrl $org; $u = $prUrl + "/x"; Invoke-RestMethod -Uri $u -Headers $h' },
@@ -1953,7 +1990,7 @@ function Get-RestBodyHits {
     }
     $hits = @()
     $bodies = 0
-    foreach ($c in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and @('Invoke-RestMethod', 'Invoke-WebRequest', 'irm', 'iwr') -contains $n.GetCommandName() }, $true)) {
+    foreach ($c in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and @('Invoke-RestMethod', 'Invoke-WebRequest', 'irm', 'iwr', 'Invoke-P20AdoRest') -contains $n.GetCommandName() }, $true)) {
         $els = $c.CommandElements
         for ($i = 1; $i -lt $els.Count; $i++) {
             if (-not ($els[$i] -is [System.Management.Automation.Language.CommandParameterAst] -and $els[$i].ParameterName -eq 'Body')) { continue }
