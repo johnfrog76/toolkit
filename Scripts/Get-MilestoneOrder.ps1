@@ -317,7 +317,7 @@ function Get-P20ReleaseGitHubMilestones {
     <#
       The GitHub milestones an order file names: the value of EVERY
       `**GitHub milestone:** <title>` line, in file order, each trimmed and each
-      title once. Read by the card-line rule (Get-P20CardLineValue): a
+      title once. Read by the same rule as a card's lines (Get-P20CardLineValue): a
       parenthesised placeholder, `(none)`, and an empty line name nothing.
     #>
     param([AllowEmptyString()][AllowNull()][string]$Text)

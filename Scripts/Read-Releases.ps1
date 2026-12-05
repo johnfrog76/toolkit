@@ -133,8 +133,15 @@ function Get-P20ReleasesWords {
         # The GitHub milestones a plan wraps (its order file's **GitHub milestone:**
         # lines): where each entry of the plan's one list came from, an issue's
         # tracker state, each milestone's progress, and why the tracker was not read.
-        fromMilestone = 'from GitHub milestone {title}'
-        fromRelease  = 'from its release line {tag}'
+        # A row's source chips: none on a card the plan holds by its release line
+        # alone (the default); the milestone's title on a milestone's row; that and
+        # the release line on a card joined to a milestone's issue -- the line's tag
+        # said only where it names another release. Each chip's name says what it is.
+        sourceMilestone = '{title}'
+        sourceMilestoneName = 'GitHub milestone: {title}'
+        sourceRelease = 'release line'
+        sourceReleaseOther = 'release line {tag}'
+        sourceReleaseName = 'Release line: {tag}'
         issueOpen    = 'Open'
         issueClosed  = 'Closed'
         milestones   = 'GitHub milestones'
@@ -437,14 +444,16 @@ function Invoke-P20ReleasePlan {
           carries its "Shipped in <tag>" line beside its status.
         - THE GITHUB MILESTONES the plan wraps -- its order file's
           `**GitHub milestone:**` lines -- add their issues, open and closed, to
-          the one list, each labelled "from GitHub milestone <title>". -Tracker is
+          the one list, each with its milestone's title as its chip. -Tracker is
           the read (Read-P20PlanMilestones): $null when the plan names none, else
           @{ ok; why; milestones } -- each found milestone @{ title; number; url;
-          issues } and its issues @{ number; title; state; url }. JOINED ON ID: an
-          issue whose number is a card's id is that card's row (its state, its
-          title), once, labelled with both sources -- the milestone, and the card's
-          own release line where it has one, so a card whose line names another
-          release says so and nothing is rewritten. THE ORDER: the order file's
+          issues } and its issues @{ number; title; state; url }. Each row's
+          SOURCES are its chips, @{ kind; text; name }: none on a card held by its
+          release line alone, the milestone's title on a milestone's row.
+          JOINED ON ID: an issue whose number is a card's id is that card's row
+          (its state, its title), once, with the milestone's chip and a release
+          line chip where the card has a line -- its tag said where it names
+          another release, so a disagreement shows and nothing is rewritten. THE ORDER: the order file's
           own for every entry it lists, card or issue; then the cards it does not
           list, by Created; then the issues it does not list, by milestone in the
           plan's order, then by number. A tracker that was not read leaves the
@@ -561,14 +570,17 @@ function Invoke-P20ReleasePlan {
             # it waits for a release.
             if ([string]$row.folder -eq $archive -and [string]$row.state -ne 'unreleased') { continue }
             $id = [string]$row.id
-            # A card the plan holds, or whose issue a wrapped milestone holds, is there once.
-            if ($byId.ContainsKey($id) -or $issueOf.ContainsKey($id)) { continue }
+            # A card the plan holds is there once, as the plan's.
+            if ($byId.ContainsKey($id)) { continue }
             if (-not $carriedById.ContainsKey($id)) { $carriedById[$id] = @() }
             $carriedById[$id] += , $row
         }
     }
     $carried = New-Object System.Collections.Generic.List[object]
     foreach ($id in @($carriedById.Keys)) { [void]$carried.Add((Select-P20ReleaseCardOfId -Rows $carriedById[$id] -Archive $archive)) }
+    # A carried card whose issue a wrapped milestone holds keeps its mark and its
+    # place first: its issue is not listed again among the milestone's.
+    $entries = @($entries | Where-Object { $null -ne $_.card -or -not $carriedById.ContainsKey([string]$_.issueKey) })
     # By the plan they came from, oldest first, then by file name.
     $carried.Sort([System.Comparison[object]] {
             param($a, $b)
@@ -579,8 +591,11 @@ function Invoke-P20ReleasePlan {
         })
 
     # -- The rows, the progress and the sentences ------------------------------------
-    $labelled = ($issueOf.Count -gt 0)
     $rows = @()
+    $milestoneSource = {
+        param([string]$Title)
+        return [ordered]@{ kind = 'milestone'; text = (Format-P20ReleasesWord 'sourceMilestone' @{ title = $Title }); name = (Format-P20ReleasesWord 'sourceMilestoneName' @{ title = $Title }) }
+    }
     $newRow = {
         param($Card, [string]$From)
         $shippedIn = $null
@@ -601,11 +616,29 @@ function Invoke-P20ReleasePlan {
             carriedLine = $fromLine
             kind        = 'card'
             issue       = $null
+            state       = $null
             url         = ''
             sources     = [object[]]@()
         }
     }
-    foreach ($row in @($carried.ToArray())) { if ($row) { $rows += , (& $newRow $row ([string]$row.release)) } }
+    # The progress counts the cards this plan holds: its own by their release line,
+    # and the carried. A card shown only because its issue is in a wrapped milestone,
+    # its line naming another release (or none), is not this plan's to count.
+    $counted = New-Object System.Collections.Generic.List[object]
+    foreach ($row in @($carried.ToArray())) {
+        if (-not $row) { continue }
+        $out = & $newRow $row ([string]$row.release)
+        $cid = [string]$row.id
+        # Carried, and its issue in a wrapped milestone: its mark and its place stay,
+        # and the milestone's chip says where else it is. Its line is the mark's tag.
+        if ($issueOf.ContainsKey($cid)) {
+            $out.issue = [int]$issueOf[$cid].issue.number
+            $out.url = [string]$issueOf[$cid].issue.url
+            $out.sources = [object[]]@(, (& $milestoneSource $issueOf[$cid].title))
+        }
+        $rows += , $out
+        [void]$counted.Add($out)
+    }
     foreach ($e in $entries) {
         $key = [string]$e.issueKey
         $hit = $null
@@ -616,14 +649,21 @@ function Invoke-P20ReleasePlan {
         if ($null -ne $card) {
             $out = & $newRow $card ''
             $sources = @()
+            # A card the plan holds by its release line alone has no chip: that is the default.
             if ($null -ne $hit) {
                 $out.issue = [int]$hit.issue.number
                 $out.url = [string]$hit.issue.url
-                $sources += (Format-P20ReleasesWord 'fromMilestone' @{ title = $hit.title })
+                $sources += , (& $milestoneSource $hit.title)
+                $line = [string]$card.release
+                if ($line) {
+                    $said = Format-P20ReleasesWord 'sourceRelease'
+                    if ($line -cne $next) { $said = Format-P20ReleasesWord 'sourceReleaseOther' @{ tag = $line } }
+                    $sources += , ([ordered]@{ kind = 'release'; text = $said; name = (Format-P20ReleasesWord 'sourceReleaseName' @{ tag = $line }) })
+                }
             }
-            if ($labelled -and [string]$card.release) { $sources += (Format-P20ReleasesWord 'fromRelease' @{ tag = [string]$card.release }) }
             $out.sources = [object[]]$sources
             $rows += , $out
+            if ([string]$card.release -ceq $next) { [void]$counted.Add($out) }
             continue
         }
         $i = $hit.issue
@@ -641,13 +681,13 @@ function Invoke-P20ReleasePlan {
                 carriedLine = ''
                 kind        = 'issue'
                 issue       = [int]$i.number
+                state       = ([string]$i.state).ToLowerInvariant()
                 url         = [string]$i.url
-                sources     = [object[]]@((Format-P20ReleasesWord 'fromMilestone' @{ title = $hit.title }))
+                sources     = [object[]]@(, (& $milestoneSource $hit.title))
             })
     }
-    $cardRows = @($rows | Where-Object { $_.kind -eq 'card' })
-    $done = @($cardRows | Where-Object { $_.status -ceq $doneWord }).Count
-    $total = $cardRows.Count
+    $done = @($counted.ToArray() | Where-Object { $_.status -ceq $doneWord }).Count
+    $total = $counted.Count
     $theme = ''
     $planFile = ''
     $planLine = ''
@@ -687,8 +727,8 @@ function Read-P20PlanMilestones {
       The tracker read behind a plan's GitHub milestones: what Invoke-P20ReleasePlan
       takes as -Tracker. Read-only, through Invoke-P20TrackerRead, a query as gh api
       -f/-F fields and never in the path: ONE read of the repository's milestones,
-      every state (`gh api --method GET repos/<repo>/milestones -f state=all -F
-      per_page=100`), then ONE read per wrapped milestone that is there, of its
+      every state and every page (`gh api --method GET --paginate
+      repos/<repo>/milestones -f state=all -F per_page=100`), then ONE read per wrapped milestone that is there, of its
       issues, open and closed (`gh api --method GET --paginate repos/<repo>/issues
       -f milestone=<number> -f state=all -F per_page=100`, a pull request left
       out). A title the repository has no milestone for is simply not found.
@@ -703,12 +743,18 @@ function Read-P20PlanMilestones {
         if ($first) { return @{ ok = $false; why = (Format-P20ReleasesWord 'whyGhNoAnswer' @{ error = ([string]$first).TrimEnd('.') }); milestones = @() } }
         return @{ ok = $false; why = (Format-P20ReleasesWord 'whyGhSilent'); milestones = @() }
     }
-    $list = Invoke-P20TrackerRead 'gh' @('api', '--method', 'GET', ('repos/' + $Repo + '/milestones'), '-f', 'state=all', '-F', 'per_page=100')
+    # Every page: a repository past a hundred milestones, closed ones counted, would
+    # otherwise read a real title as missing. One JSON object a line.
+    $list = Invoke-P20TrackerRead 'gh' @('api', '--method', 'GET', '--paginate', ('repos/' + $Repo + '/milestones'), '-f', 'state=all', '-F', 'per_page=100', '--jq', 'map(tojson)[]')
     if ($list.Code -ne 0) { return (& $fail $list) }
-    try { $parsed = ConvertFrom-Json -InputObject (@($list.Out) -join "`n") }
-    catch { return @{ ok = $false; why = (Format-P20ReleasesWord 'whyNotJson'); milestones = @() } }
     $all = @()
-    foreach ($m in @($parsed)) { if ($null -ne $m) { $all += , $m } }
+    foreach ($line in @($list.Out)) {
+        $text = ([string]$line).Trim()
+        if (-not $text) { continue }
+        try { $m = ConvertFrom-Json -InputObject $text }
+        catch { return @{ ok = $false; why = (Format-P20ReleasesWord 'whyNotJson'); milestones = @() } }
+        if ($null -ne $m) { $all += , $m }
+    }
     $out = @()
     foreach ($title in @($Titles)) {
         $hit = $null
@@ -1280,7 +1326,8 @@ function Format-P20ReleasesText {
             $rowId = [string]$pc.id
             if ([string]$pc.kind -eq 'issue') { $rowId = '#' + $rowId }
             $row = '    {0}  {1}  {2}' -f $rowId, $pc.status, $pc.title
-            foreach ($said in @(@([string]$pc.shippedLine, [string]$pc.carriedLine) + @($pc.sources))) { if ($said) { $row += '  -- ' + [string]$said } }
+            $chips = @($pc.sources | Where-Object { $_ } | ForEach-Object { [string]$_.text })
+            foreach ($said in @(@([string]$pc.shippedLine, [string]$pc.carriedLine) + $chips)) { if ($said) { $row += '  -- ' + [string]$said } }
             $lines.Add($row)
         }
         # The GitHub milestones the plan wraps: each with its progress, or why not.

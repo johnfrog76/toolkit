@@ -205,7 +205,7 @@ foreach ($row in @($wrapTable.rows)) {
     $wantRow = (& $asJson @($want.asked)) + ' ' + (& $asJson @($want.cards)) + ' ' + (& $asJson @($want.milestones)) + " [$($want.progressLine)] [$($want.planLine)] [$($want.milestonesLine)]"
     Assert-True "a plan wraps GitHub milestones: $($row.name) -- $($row.why)" ($gotRow -ceq $wantRow) $gotRow
 }
-Assert-True 'a plan wraps GitHub milestones: the table has a row for each input the rule distinguishes' ((@($wrapTable.rows | ForEach-Object { $_.name }) -join ',') -ceq 'noMilestone,oneMilestone,twoMilestones,issueIsCard,disagree,orderedIssue,closedIssue,trackerUnread,missingTitle')
+Assert-True 'a plan wraps GitHub milestones: the table has a row for each input the rule distinguishes' ((@($wrapTable.rows | ForEach-Object { $_.name }) -join ',') -ceq 'noMilestone,oneMilestone,twoMilestones,issueIsCard,disagree,orderedIssue,closedIssue,trackerUnread,missingTitle,carriedWrapped')
 $wrapText = "# v1.2.0`r`n`r`n**GitHub milestone:** Sprint 4`r`n**GitHub milestone:**   Sprint 5  `r`n**GitHub milestone:** Sprint 4`r`n**GitHub milestone:** (none)`r`n**GitHub milestone:**`r`n - **GitHub milestone:** not at a line's start`r`n"
 Assert-True 'the GitHub milestone lines: every one, in file order, trimmed, each title once; a placeholder, an empty line and one not at a line''s start name nothing; CRLF reads' ((@(Get-P20ReleaseGitHubMilestones $wrapText) -join '|') -ceq 'Sprint 4|Sprint 5') (@(Get-P20ReleaseGitHubMilestones $wrapText) -join '|')
 Assert-True 'the GitHub milestone lines: a file with none names none' (@(Get-P20ReleaseGitHubMilestones "# v1.2.0`n`n## Order`n").Count -eq 0)
@@ -228,20 +228,30 @@ function Invoke-WrapRead {
     }
     return (Read-P20PlanMilestones -Repo 'acme/widgets' -Titles $Titles)
 }
-$msList = '[{"title":"Sprint 4","number":4,"html_url":"https://github.com/acme/widgets/milestone/4","state":"open"},{"title":"Sprint 5","number":5,"html_url":"https://github.com/acme/widgets/milestone/5","state":"closed"}]'
+# --paginate with --jq map(tojson)[]: one milestone object a line, every page's.
+$msList = @('{"title":"Sprint 4","number":4,"html_url":"https://github.com/acme/widgets/milestone/4","state":"open"}', '{"title":"Sprint 5","number":5,"html_url":"https://github.com/acme/widgets/milestone/5","state":"closed"}')
 $wr = Invoke-WrapRead @{
-    'list'               = @{ Code = 0; Out = @($msList) }
+    'list'               = @{ Code = 0; Out = $msList }
     'issues milestone=4' = @{ Code = 0; Out = @('{"number":412,"title":"Open one","state":"open","html_url":"https://github.com/acme/widgets/issues/412"}', '{"number":413,"title":"A pull request","state":"closed","html_url":"x","pull_request":{}}', '{"number":410,"title":"Closed one","state":"closed","html_url":"https://github.com/acme/widgets/issues/410"}') }
 } @('Sprint 4', 'Sprint 99')
 $wrRows = @($wr.milestones | ForEach-Object { "$($_.title)#$($_.number):" + (@($_.issues | ForEach-Object { "$($_.number)/$($_.state)" }) -join ',') })
 Assert-True 'the tracker read: the found milestone with its issues, open and closed, a pull request left out; a title the repository lacks not found' ($wr.ok -and ($wrRows -join ' ') -ceq 'Sprint 4#4:412/open,410/closed') ($wrRows -join ' ')
-Assert-True 'the tracker read: one read of the milestones and one of the found milestone''s issues, each a GET with its query as -f/-F fields and never in the path' ($script:wrapCalls.Count -eq 2 -and $script:wrapCalls[0] -ceq 'gh api --method GET repos/acme/widgets/milestones -f state=all -F per_page=100' -and $script:wrapCalls[1] -ceq 'gh api --method GET --paginate repos/acme/widgets/issues -f milestone=4 -f state=all -F per_page=100 --jq map(tojson)[]' -and -not (@($script:wrapCalls) -join ' ').Contains('?')) (@($script:wrapCalls) -join ' | ')
+Assert-True 'the tracker read: one read of every page of the milestones and one of the found milestone''s issues, each a GET with its query as -f/-F fields and never in the path' ($script:wrapCalls.Count -eq 2 -and $script:wrapCalls[0] -ceq 'gh api --method GET --paginate repos/acme/widgets/milestones -f state=all -F per_page=100 --jq map(tojson)[]' -and $script:wrapCalls[1] -ceq 'gh api --method GET --paginate repos/acme/widgets/issues -f milestone=4 -f state=all -F per_page=100 --jq map(tojson)[]' -and -not (@($script:wrapCalls) -join ' ').Contains('?')) (@($script:wrapCalls) -join ' | ')
+# Two pages: a hundred milestones on the first, the one asked for on the second --
+# gh --paginate answers both, one object a line, and the title is found.
+$twoPages = @(1..100 | ForEach-Object { '{"title":"Old ' + $_ + '","number":' + $_ + ',"html_url":"https://github.com/acme/widgets/milestone/' + $_ + '","state":"closed"}' }) + @('{"title":"Sprint 101","number":101,"html_url":"https://github.com/acme/widgets/milestone/101","state":"open"}')
+$wr = Invoke-WrapRead @{
+    'list'                 = @{ Code = 0; Out = $twoPages }
+    'issues milestone=101' = @{ Code = 0; Out = @('{"number":7,"title":"On page two","state":"open","html_url":"https://github.com/acme/widgets/issues/7"}') }
+} @('Sprint 101')
+$wrRows = @($wr.milestones | ForEach-Object { "$($_.title)#$($_.number):" + (@($_.issues | ForEach-Object { "$($_.number)/$($_.state)" }) -join ',') })
+Assert-True 'the tracker read, two pages: a milestone past the first hundred is found, and its issues read' ($wr.ok -and ($wrRows -join ' ') -ceq 'Sprint 101#101:7/open' -and $script:wrapCalls.Count -eq 2) ($wrRows -join ' ')
 foreach ($case in @(
         @('gh not on the PATH', @{ 'list' = @{ Code = 127; Out = @(); Err = @('gh is not installed, or not on the PATH, so it was not run.') } }, 'gh is not installed here'),
         @('gh signed out', @{ 'list' = @{ Code = 4; Out = @(); Err = @('To get started with GitHub CLI, please run:  gh auth login') } }, 'gh did not answer: To get started with GitHub CLI, please run:  gh auth login'),
         @('gh silent', @{ 'list' = @{ Code = 1; Out = @(); Err = @() } }, 'gh did not answer'),
         @('not JSON', @{ 'list' = @{ Code = 0; Out = @('<html>') } }, 'gh answered with something that is not JSON'),
-        @('the issues read failing', @{ 'list' = @{ Code = 0; Out = @($msList) }; 'issues milestone=4' = @{ Code = 1; Out = @(); Err = @('HTTP 502') } }, 'gh did not answer: HTTP 502'))) {
+        @('the issues read failing', @{ 'list' = @{ Code = 0; Out = $msList }; 'issues milestone=4' = @{ Code = 1; Out = @(); Err = @('HTTP 502') } }, 'gh did not answer: HTTP 502'))) {
     $wr = Invoke-WrapRead $case[1] @('Sprint 4')
     Assert-True "the tracker read: $($case[0]) is not ok, and says why: '$($case[2])'" ($wr.ok -eq $false -and $wr.why -ceq $case[2]) "$($wr.ok) [$($wr.why)]"
 }
@@ -618,6 +628,7 @@ try {
     New-PlanCard 'wrapped' 'current' '501-joined.prompt.md' 'Bug 501: The card of issue 501' 'v1.1.0' -Lines @('PR URL: https://github.com/acme/wrapped/pull/9')
     New-PlanCard 'wrapped' 'current' '502-elsewhere.prompt.md' 'Bug 502: Aimed at another release' 'v2.0.0'
     New-PlanCard 'wrapped' 'backlog' 'Task503-card-only.prompt.md' 'Task 503: A card with no issue' 'v1.1.0'
+    New-PlanCard 'wrapped' 'current' '504-carried.prompt.md' 'Bug 504: Carried, and in the milestone' 'v1.0.0'
 
     $before = Get-Snapshot @($hub, (Join-Path $clone '.git'), (Join-Path $plain '.git'), (Join-Path $trunk '.git'), (Join-Path $mastered '.git'), (Join-Path $behind '.git'), (Join-Path $nobranch '.git'), (Join-Path $planned '.git'), (Join-Path $wrapped '.git'))
 
@@ -820,12 +831,13 @@ try {
 $a = $args -join ' '
 if ($a -match 'milestone') { Write-Host 'GH-CALLED' }
 $global:LASTEXITCODE = 0
-if ($a -match 'repos/acme/wrapped/milestones') { return '[{"title":"Sprint 4","number":4,"html_url":"https://github.com/acme/wrapped/milestone/4","state":"open"}]' }
+if ($a -match 'repos/acme/wrapped/milestones') { return '{"title":"Sprint 4","number":4,"html_url":"https://github.com/acme/wrapped/milestone/4","state":"open"}' }
 if ($a -match 'repos/acme/wrapped/issues' -and $a -match 'milestone=4') {
     return @('{"number":502,"title":"Issue 502","state":"closed","html_url":"https://github.com/acme/wrapped/issues/502"}',
         '{"number":412,"title":"Listed first","state":"open","html_url":"https://github.com/acme/wrapped/issues/412"}',
         '{"number":501,"title":"Issue 501","state":"open","html_url":"https://github.com/acme/wrapped/issues/501"}',
-        '{"number":410,"title":"Closed already","state":"closed","html_url":"https://github.com/acme/wrapped/issues/410"}')
+        '{"number":410,"title":"Closed already","state":"closed","html_url":"https://github.com/acme/wrapped/issues/410"}',
+        '{"number":504,"title":"Issue 504","state":"open","html_url":"https://github.com/acme/wrapped/issues/504"}')
 }
 $global:LASTEXITCODE = 1
 return ''
@@ -833,12 +845,16 @@ return ''
     $r = Invoke-Verb 'tkReleases -Space wrapped -AsJson' -Gh $ghWrapped
     $j = ConvertFrom-RunJson $r
     $n = if ($j) { $j.next } else { $null }
-    $wrapRows = @($n.cards | ForEach-Object { "$($_.id)=$($_.kind)/$($_.status)/" + (@($_.sources) -join '+') })
-    Assert-True 'a plan wraps a milestone, typed: the order file''s issue first, its card joined once, the unlisted card, then the unlisted issues by number -- a joined card whose line names another release labelled with both' ($r.Exit -eq '0' -and ($wrapRows -join ' | ') -ceq '412=issue/Open/from GitHub milestone Sprint 4 | 501=card/Code Review/from GitHub milestone Sprint 4+from its release line v1.1.0 | 503=card/Backlog/from its release line v1.1.0 | 410=issue/Closed/from GitHub milestone Sprint 4 | 502=card/Active/from GitHub milestone Sprint 4+from its release line v2.0.0') ($wrapRows -join ' | ')
+    $wrapRows = @($n.cards | ForEach-Object { "$($_.id)=$($_.kind)/$($_.status)/" + (@($_.sources | ForEach-Object { "$($_.text)[$($_.name)]" }) -join '+') })
+    Assert-True 'a plan wraps a milestone, typed: the carried card first though its issue is wrapped too, then the order file''s issue, its card joined once, the unlisted card, then the unlisted issues by number -- chips: the milestone''s title, a release line on a joined card (its tag where it names another release), none on a card held by its line alone' ($r.Exit -eq '0' -and ($wrapRows -join ' | ') -ceq '504=card/Active/Sprint 4[GitHub milestone: Sprint 4] | 412=issue/Open/Sprint 4[GitHub milestone: Sprint 4] | 501=card/Code Review/Sprint 4[GitHub milestone: Sprint 4]+release line[Release line: v1.1.0] | 503=card/Backlog/ | 410=issue/Closed/Sprint 4[GitHub milestone: Sprint 4] | 502=card/Active/Sprint 4[GitHub milestone: Sprint 4]+release line v2.0.0[Release line: v2.0.0]') ($wrapRows -join ' | ')
     $wrapMs = @($n.milestones | ForEach-Object { "$($_.title)/$($_.found)/$($_.done)/$($_.total)/$($_.url)/$($_.line)" })
-    Assert-True 'a plan wraps a milestone, typed: each milestone with its own progress and its page, the missing one its sentence, nothing unread' (($wrapMs -join ' | ') -ceq 'Sprint 4/True/2/4/https://github.com/acme/wrapped/milestone/4/2 of 4 issues closed | Sprint 99/False/0/0//No GitHub milestone titled Sprint 99 in acme/wrapped.' -and $n.milestonesLine -ceq '' -and $n.progressLine -ceq '0 of 3 cards done') ($wrapMs -join ' | ')
+    Assert-True 'a plan wraps a milestone, typed: each milestone with its own progress and its page, the missing one its sentence, nothing unread; the plan''s progress counts the carried card and the cards whose line names it, not the joined card aimed at another release' (($wrapMs -join ' | ') -ceq 'Sprint 4/True/2/5/https://github.com/acme/wrapped/milestone/4/2 of 5 issues closed | Sprint 99/False/0/0//No GitHub milestone titled Sprint 99 in acme/wrapped.' -and $n.milestonesLine -ceq '' -and $n.progressLine -ceq '0 of 3 cards done' -and $n.total -eq 3) ($wrapMs -join ' | ')
     $c501 = @($n.cards | Where-Object { $_.id -eq '501' })[0]
     Assert-True 'a plan wraps a milestone, typed: the joined card keeps its own title and file, and carries its issue''s number and page' ($c501 -and $c501.title -ceq 'The card of issue 501' -and $c501.file -ceq '501-joined.prompt.md' -and $c501.issue -eq 501 -and $c501.url -ceq 'https://github.com/acme/wrapped/issues/501') "$($c501.title) $($c501.issue) $($c501.url)"
+    $c504 = @($n.cards | Where-Object { $_.id -eq '504' })[0]
+    Assert-True 'a plan wraps a milestone, typed: the carried card whose issue is wrapped keeps its Carried from mark, and carries its issue''s number' ($c504 -and $c504.carriedLine -ceq 'Carried from v1.0.0' -and $c504.issue -eq 504 -and @($n.cards | Where-Object { [string]$_.id -eq '504' }).Count -eq 1) "$($c504.carriedLine) $($c504.issue)"
+    $states = @($n.cards | ForEach-Object { "$($_.id)=$($_.state)" })
+    Assert-True 'a plan wraps a milestone, typed: an issue row carries the tracker''s state, open or closed; a card row none' (($states -join ' ') -ceq '504= 412=open 501= 503= 410=closed 502=') ($states -join ' ')
     $fixtureNext = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures/rituals/releases.json') -Raw -Encoding UTF8 | ConvertFrom-Json).reads.wrapped.next
     $ka = @($n.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
     $kb = @($fixtureNext.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
@@ -848,11 +864,11 @@ return ''
     $kf = @(@($fixtureNext.milestones)[0].PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
     Assert-True 'the shared fixture''s wrapped read has the verb''s keys: next, a plan row and a milestone' ($ka -ceq $kb -and $kc -ceq $kd -and $ke -ceq $kf) "next [$ka] [$kb]; row [$kc] [$kd]; milestone [$ke] [$kf]"
     $r = Invoke-Verb 'tkReleases -Space wrapped' -Gh $ghWrapped
-    Assert-True 'a plan wraps a milestone, the text: an issue by its number, each source after the state, then the milestones with their progress' ($r.Inner -match '(?m)^    #412  Open  Listed first  -- from GitHub milestone Sprint 4$' -and $r.Inner -match '(?m)^    502  Active  Aimed at another release  -- from GitHub milestone Sprint 4  -- from its release line v2\.0\.0$' -and $r.Inner -match '(?s)\n  GitHub milestones\n    Sprint 4  2 of 4 issues closed\n    Sprint 99  No GitHub milestone titled Sprint 99 in acme/wrapped\.\n') $r.Inner
+    Assert-True 'a plan wraps a milestone, the text: an issue by its number, each chip after the state (none on a card held by its line alone), then the milestones with their progress' ($r.Inner -match '(?m)^    504  Active  Carried, and in the milestone  -- Carried from v1\.0\.0  -- Sprint 4$' -and $r.Inner -match '(?m)^    #412  Open  Listed first  -- Sprint 4$' -and $r.Inner -match '(?m)^    501  Code Review  The card of issue 501  -- Sprint 4  -- release line$' -and $r.Inner -match '(?m)^    503  Backlog  A card with no issue$' -and $r.Inner -match '(?m)^    502  Active  Aimed at another release  -- Sprint 4  -- release line v2\.0\.0$' -and $r.Inner -match '(?s)\n  GitHub milestones\n    Sprint 4  2 of 5 issues closed\n    Sprint 99  No GitHub milestone titled Sprint 99 in acme/wrapped\.\n') $r.Inner
     $r = Invoke-Verb 'tkReleases -Space wrapped -AsJson'
     $j = ConvertFrom-RunJson $r
     $n = if ($j) { $j.next } else { $null }
-    Assert-True 'a plan wraps a milestone, the tracker not answering: exit 0, the plan''s cards still there unlabelled, one sentence, no milestone rows' ($r.Exit -eq '0' -and $n -and (@($n.cards | ForEach-Object { $_.id }) -join ',') -ceq '501,503' -and @($n.cards | Where-Object { @($_.sources).Count -gt 0 }).Count -eq 0 -and @($n.milestones).Count -eq 0 -and $n.milestonesLine -ceq 'The GitHub milestones this plan wraps were not read (gh did not answer), so only its cards show.') "$($n.milestonesLine) $(@($n.cards | ForEach-Object { $_.id }) -join ',')"
+    Assert-True 'a plan wraps a milestone, the tracker not answering: exit 0, the plan''s cards still there unlabelled, one sentence, no milestone rows' ($r.Exit -eq '0' -and $n -and (@($n.cards | ForEach-Object { $_.id }) -join ',') -ceq '504,501,503' -and @($n.cards | Where-Object { @($_.sources).Count -gt 0 }).Count -eq 0 -and @($n.milestones).Count -eq 0 -and $n.milestonesLine -ceq 'The GitHub milestones this plan wraps were not read (gh did not answer), so only its cards show.') "$($n.milestonesLine) $(@($n.cards | ForEach-Object { $_.id }) -join ',')"
     $r = Invoke-Verb 'tkReleases -Space planned -AsJson' -Gh $ghWrapped
     $j = ConvertFrom-RunJson $r
     Assert-True 'a plan that names no milestone asks the tracker nothing, and its read has no milestones' ($r.All -notmatch 'GH-CALLED' -and $j -and @($j.next.milestones).Count -eq 0 -and $j.next.milestonesLine -ceq '' -and @($j.next.cards | Where-Object { @($_.sources).Count -gt 0 -or $_.kind -ne 'card' }).Count -eq 0) $r.All

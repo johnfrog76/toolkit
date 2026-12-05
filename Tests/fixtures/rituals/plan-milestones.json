@@ -1,5 +1,5 @@
 {
-  "_": "A plan that wraps GitHub milestones (docs/modules/solitaire-agile.md, \"Releases: what shipped, read from git\", where a plan wraps GitHub milestones): one row per input the rule distinguishes. Each row is a plan's order file (`files`, keyed as Read-P20ReleaseOrderFiles keys them), the Space's cards as the Releases read holds them (`release` is the card's release as Get-P20CardMilestone reads it, the Sprint fallback included), and `tracker`, the read of the milestones the order file's `**GitHub milestone:**` lines name -- null when it names none, else ok with each found milestone and its issues, or ok false with why. `expect` is what Releases -AsJson carries in `next`: `asked`, the titles the verb asks the tracker about; the plan's one ordered list (`cards`, each row a card or an issue); its progress; each wrapped milestone with its own progress or its sentence; and `milestonesLine`, why the tracker was not read. The rule is the CLI's alone (Scripts/Read-Releases.ps1, Invoke-P20ReleasePlan): tkTestToolkit -Releases runs every row through it, Tests/test_ritual_releases.py holds GET /api/ritual/releases to serve each row's `next` unchanged, and the web's ReleaseFieldset.test.tsx draws them.",
+  "_": "A plan that wraps GitHub milestones (docs/modules/solitaire-agile.md, \"Releases: what shipped, read from git\", where a plan wraps GitHub milestones): one row per input the rule distinguishes. Each row is a plan's order file (`files`, keyed as Read-P20ReleaseOrderFiles keys them), the Space's cards as the Releases read holds them (`release` is the card's release as Get-P20CardMilestone reads it, the Sprint fallback included), and `tracker`, the read of the milestones the order file's `**GitHub milestone:**` lines name -- null when it names none, else ok with each found milestone and its issues, or ok false with why. `expect` is what Releases -AsJson carries in `next`: `asked`, the titles the verb asks the tracker about; the plan's one ordered list (`cards`, each row a card or an issue, with its source chips: none on a card held by its release line alone, the milestone's title on a milestone's row, and that and the release line on a joined card); its progress; each wrapped milestone with its own progress or its sentence; and `milestonesLine`, why the tracker was not read. The rule is the CLI's alone (Scripts/Read-Releases.ps1, Invoke-P20ReleasePlan): tkTestToolkit -Releases runs every row through it, Tests/test_ritual_releases.py holds GET /api/ritual/releases to serve each row's `next` unchanged, and the web's ReleaseFieldset.test.tsx draws them.",
   "tags": [
     "v1.1.0\t2026-11-20"
   ],
@@ -51,6 +51,7 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
             "sources": []
           },
@@ -66,6 +67,7 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
             "sources": []
           }
@@ -78,7 +80,7 @@
     },
     {
       "name": "oneMilestone",
-      "why": "one milestone: its issues follow the plan's cards, by number, each labelled with it, and the cards labelled with their release line",
+      "why": "one milestone: its issues follow the plan's cards, by number, each with the milestone's title as its chip; a card held by its release line alone has none",
       "files": {
         "releases/v1-2-0.md": "# v1.2.0\n\n**Theme:** wraps a milestone\n**GitHub milestone:** Sprint 4\n**Created:** 2026-11-01\n\n## Order\n\n- 301\n"
       },
@@ -148,10 +150,9 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
-            "sources": [
-              "from its release line v1.2.0"
-            ]
+            "sources": []
           },
           {
             "id": "302",
@@ -165,10 +166,9 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
-            "sources": [
-              "from its release line v1.2.0"
-            ]
+            "sources": []
           },
           {
             "id": "410",
@@ -182,9 +182,14 @@
             "carriedLine": "",
             "kind": "issue",
             "issue": 410,
+            "state": "open",
             "url": "https://github.com/acme/widgets/issues/410",
             "sources": [
-              "from GitHub milestone Sprint 4"
+              {
+                "kind": "milestone",
+                "text": "Sprint 4",
+                "name": "GitHub milestone: Sprint 4"
+              }
             ]
           },
           {
@@ -199,9 +204,14 @@
             "carriedLine": "",
             "kind": "issue",
             "issue": 412,
+            "state": "open",
             "url": "https://github.com/acme/widgets/issues/412",
             "sources": [
-              "from GitHub milestone Sprint 4"
+              {
+                "kind": "milestone",
+                "text": "Sprint 4",
+                "name": "GitHub milestone: Sprint 4"
+              }
             ]
           }
         ],
@@ -308,10 +318,9 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
-            "sources": [
-              "from its release line v1.2.0"
-            ]
+            "sources": []
           },
           {
             "id": "302",
@@ -325,10 +334,9 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
-            "sources": [
-              "from its release line v1.2.0"
-            ]
+            "sources": []
           },
           {
             "id": "415",
@@ -342,9 +350,14 @@
             "carriedLine": "",
             "kind": "issue",
             "issue": 415,
+            "state": "open",
             "url": "https://github.com/acme/widgets/issues/415",
             "sources": [
-              "from GitHub milestone Sprint 5"
+              {
+                "kind": "milestone",
+                "text": "Sprint 5",
+                "name": "GitHub milestone: Sprint 5"
+              }
             ]
           },
           {
@@ -359,9 +372,14 @@
             "carriedLine": "",
             "kind": "issue",
             "issue": 420,
+            "state": "open",
             "url": "https://github.com/acme/widgets/issues/420",
             "sources": [
-              "from GitHub milestone Sprint 5"
+              {
+                "kind": "milestone",
+                "text": "Sprint 5",
+                "name": "GitHub milestone: Sprint 5"
+              }
             ]
           },
           {
@@ -376,9 +394,14 @@
             "carriedLine": "",
             "kind": "issue",
             "issue": 410,
+            "state": "open",
             "url": "https://github.com/acme/widgets/issues/410",
             "sources": [
-              "from GitHub milestone Sprint 4"
+              {
+                "kind": "milestone",
+                "text": "Sprint 4",
+                "name": "GitHub milestone: Sprint 4"
+              }
             ]
           }
         ],
@@ -411,7 +434,7 @@
     },
     {
       "name": "issueIsCard",
-      "why": "an issue a card is joined to on its id is that card's row once, with the card's state, labelled with both sources",
+      "why": "an issue a card is joined to on its id is that card's row once, with the card's state, the milestone's chip and a plain release line chip, counted in the progress",
       "files": {
         "releases/v1-2-0.md": "# v1.2.0\n\n**Theme:** wraps a milestone\n**GitHub milestone:** Sprint 4\n**Created:** 2026-11-01\n\n## Order\n\n- 301\n"
       },
@@ -486,10 +509,9 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
-            "sources": [
-              "from its release line v1.2.0"
-            ]
+            "sources": []
           },
           {
             "id": "302",
@@ -503,10 +525,9 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
-            "sources": [
-              "from its release line v1.2.0"
-            ]
+            "sources": []
           },
           {
             "id": "410",
@@ -520,10 +541,19 @@
             "carriedLine": "",
             "kind": "card",
             "issue": 410,
+            "state": null,
             "url": "https://github.com/acme/widgets/issues/410",
             "sources": [
-              "from GitHub milestone Sprint 4",
-              "from its release line v1.2.0"
+              {
+                "kind": "milestone",
+                "text": "Sprint 4",
+                "name": "GitHub milestone: Sprint 4"
+              },
+              {
+                "kind": "release",
+                "text": "release line",
+                "name": "Release line: v1.2.0"
+              }
             ]
           }
         ],
@@ -546,7 +576,7 @@
     },
     {
       "name": "disagree",
-      "why": "a card whose release line names another release and whose issue the wrapped milestone holds: shown once, both labels, nothing rewritten",
+      "why": "a card whose release line names another release and whose issue the wrapped milestone holds: shown once, its release line chip naming the other release, not counted in this plan's progress, nothing rewritten",
       "files": {
         "releases/v1-2-0.md": "# v1.2.0\n\n**Theme:** wraps a milestone\n**GitHub milestone:** Sprint 4\n**Created:** 2026-11-01\n\n## Order\n\n- 301\n"
       },
@@ -621,10 +651,9 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
-            "sources": [
-              "from its release line v1.2.0"
-            ]
+            "sources": []
           },
           {
             "id": "302",
@@ -638,10 +667,9 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
-            "sources": [
-              "from its release line v1.2.0"
-            ]
+            "sources": []
           },
           {
             "id": "411",
@@ -655,14 +683,23 @@
             "carriedLine": "",
             "kind": "card",
             "issue": 411,
+            "state": null,
             "url": "https://github.com/acme/widgets/issues/411",
             "sources": [
-              "from GitHub milestone Sprint 4",
-              "from its release line v1.3.0"
+              {
+                "kind": "milestone",
+                "text": "Sprint 4",
+                "name": "GitHub milestone: Sprint 4"
+              },
+              {
+                "kind": "release",
+                "text": "release line v1.3.0",
+                "name": "Release line: v1.3.0"
+              }
             ]
           }
         ],
-        "progressLine": "1 of 3 cards done",
+        "progressLine": "1 of 2 cards done",
         "planLine": "",
         "milestones": [
           {
@@ -751,9 +788,14 @@
             "carriedLine": "",
             "kind": "issue",
             "issue": 412,
+            "state": "open",
             "url": "https://github.com/acme/widgets/issues/412",
             "sources": [
-              "from GitHub milestone Sprint 4"
+              {
+                "kind": "milestone",
+                "text": "Sprint 4",
+                "name": "GitHub milestone: Sprint 4"
+              }
             ]
           },
           {
@@ -768,10 +810,9 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
-            "sources": [
-              "from its release line v1.2.0"
-            ]
+            "sources": []
           },
           {
             "id": "302",
@@ -785,10 +826,9 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
-            "sources": [
-              "from its release line v1.2.0"
-            ]
+            "sources": []
           },
           {
             "id": "410",
@@ -802,9 +842,14 @@
             "carriedLine": "",
             "kind": "issue",
             "issue": 410,
+            "state": "open",
             "url": "https://github.com/acme/widgets/issues/410",
             "sources": [
-              "from GitHub milestone Sprint 4"
+              {
+                "kind": "milestone",
+                "text": "Sprint 4",
+                "name": "GitHub milestone: Sprint 4"
+              }
             ]
           }
         ],
@@ -891,10 +936,9 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
-            "sources": [
-              "from its release line v1.2.0"
-            ]
+            "sources": []
           },
           {
             "id": "302",
@@ -908,10 +952,9 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
-            "sources": [
-              "from its release line v1.2.0"
-            ]
+            "sources": []
           },
           {
             "id": "410",
@@ -925,9 +968,14 @@
             "carriedLine": "",
             "kind": "issue",
             "issue": 410,
+            "state": "closed",
             "url": "https://github.com/acme/widgets/issues/410",
             "sources": [
-              "from GitHub milestone Sprint 4"
+              {
+                "kind": "milestone",
+                "text": "Sprint 4",
+                "name": "GitHub milestone: Sprint 4"
+              }
             ]
           }
         ],
@@ -950,7 +998,7 @@
     },
     {
       "name": "trackerUnread",
-      "why": "the tracker not read: the plan's cards still show, unlabelled, and one sentence says why",
+      "why": "the tracker not read: the plan's cards still show, no chips, and one sentence says why",
       "files": {
         "releases/v1-2-0.md": "# v1.2.0\n\n**Theme:** wraps a milestone\n**GitHub milestone:** Sprint 4\n**Created:** 2026-11-01\n\n## Order\n\n- 301\n"
       },
@@ -1000,6 +1048,7 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
             "sources": []
           },
@@ -1015,6 +1064,7 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
             "sources": []
           }
@@ -1085,6 +1135,7 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
             "sources": []
           },
@@ -1100,6 +1151,7 @@
             "carriedLine": "",
             "kind": "card",
             "issue": null,
+            "state": null,
             "url": "",
             "sources": []
           }
@@ -1126,6 +1178,171 @@
             "total": 0,
             "reached": false,
             "line": "No GitHub milestone titled Sprint 99 in acme/widgets."
+          }
+        ],
+        "milestonesLine": ""
+      }
+    },
+    {
+      "name": "carriedWrapped",
+      "why": "a carried card whose issue a wrapped milestone holds keeps its Carried from mark and its place first, with the milestone's chip, is counted in the progress, and its issue is not listed again",
+      "files": {
+        "releases/v1-2-0.md": "# v1.2.0\n\n**Theme:** wraps a milestone\n**GitHub milestone:** Sprint 4\n**Created:** 2026-11-01\n\n## Order\n\n- 301\n"
+      },
+      "cards": [
+        {
+          "id": "301",
+          "file": "Task301-planned-first.prompt.md",
+          "folder": "current",
+          "title": "Planned first",
+          "release": "v1.2.0",
+          "created": "2026-11-02",
+          "status": "Active",
+          "state": "noCommit",
+          "shippedIn": ""
+        },
+        {
+          "id": "302",
+          "file": "Task302-planned-second.prompt.md",
+          "folder": "archive",
+          "title": "Planned second",
+          "release": "v1.2.0",
+          "created": "2026-11-01",
+          "status": "Done",
+          "state": "noCommit",
+          "shippedIn": ""
+        },
+        {
+          "id": "305",
+          "file": "305-carried.prompt.md",
+          "folder": "current",
+          "title": "Carried, and in the milestone",
+          "release": "v1.1.0",
+          "created": "2026-10-01",
+          "status": "In Progress",
+          "state": "noCommit",
+          "shippedIn": ""
+        }
+      ],
+      "tracker": {
+        "ok": true,
+        "why": "",
+        "milestones": [
+          {
+            "title": "Sprint 4",
+            "number": 4,
+            "url": "https://github.com/acme/widgets/milestone/4",
+            "issues": [
+              {
+                "number": 305,
+                "title": "Issue 305",
+                "state": "open",
+                "url": "https://github.com/acme/widgets/issues/305"
+              },
+              {
+                "number": 410,
+                "title": "First issue",
+                "state": "open",
+                "url": "https://github.com/acme/widgets/issues/410"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "asked": [
+          "Sprint 4"
+        ],
+        "cards": [
+          {
+            "id": "305",
+            "file": "305-carried.prompt.md",
+            "folder": "current",
+            "title": "Carried, and in the milestone",
+            "status": "In Progress",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": "v1.1.0",
+            "carriedLine": "Carried from v1.1.0",
+            "kind": "card",
+            "issue": 305,
+            "state": null,
+            "url": "https://github.com/acme/widgets/issues/305",
+            "sources": [
+              {
+                "kind": "milestone",
+                "text": "Sprint 4",
+                "name": "GitHub milestone: Sprint 4"
+              }
+            ]
+          },
+          {
+            "id": "301",
+            "file": "Task301-planned-first.prompt.md",
+            "folder": "current",
+            "title": "Planned first",
+            "status": "Active",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "state": null,
+            "url": "",
+            "sources": []
+          },
+          {
+            "id": "302",
+            "file": "Task302-planned-second.prompt.md",
+            "folder": "archive",
+            "title": "Planned second",
+            "status": "Done",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "state": null,
+            "url": "",
+            "sources": []
+          },
+          {
+            "id": "410",
+            "file": "",
+            "folder": "",
+            "title": "First issue",
+            "status": "Open",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "issue",
+            "issue": 410,
+            "state": "open",
+            "url": "https://github.com/acme/widgets/issues/410",
+            "sources": [
+              {
+                "kind": "milestone",
+                "text": "Sprint 4",
+                "name": "GitHub milestone: Sprint 4"
+              }
+            ]
+          }
+        ],
+        "progressLine": "1 of 3 cards done",
+        "planLine": "",
+        "milestones": [
+          {
+            "title": "Sprint 4",
+            "found": true,
+            "number": 4,
+            "url": "https://github.com/acme/widgets/milestone/4",
+            "done": 0,
+            "total": 2,
+            "reached": false,
+            "line": "0 of 2 issues closed"
           }
         ],
         "milestonesLine": ""
