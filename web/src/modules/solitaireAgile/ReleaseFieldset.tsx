@@ -4,6 +4,7 @@ import {
   Body1Strong,
   Caption1,
   Caption1Strong,
+  Link,
   ProgressBar,
   Tooltip,
   makeStyles,
@@ -16,7 +17,7 @@ import {
   TrophyFilled,
   TrophyRegular,
 } from "@fluentui/react-icons";
-import { Fragment } from "react";
+import { Fragment, useLayoutEffect, useState } from "react";
 import { CardActions } from "../../shared/CardActions";
 import { ROW } from "../../shared/CardActions";
 import { roleTokens } from "../../shell/themeRoles";
@@ -120,6 +121,8 @@ const useStyles = makeStyles({
     backgroundColor: tokens.colorNeutralBackground1,
   },
   locked: { color: roleTokens.trophyLocked },
+  // A title the repository has no milestone for: the tile's place kept, drawn empty.
+  emptyTile: { width: `${TILE_PX}px`, height: `${TILE_PX}px` },
   reached: {
     color: roleTokens.trophyReached,
     border: `${tokens.strokeWidthThin} solid ${roleTokens.trophyReached}`,
@@ -227,25 +230,34 @@ export const TILE_NAMES = { locked: "Locked", reached: "Reached" } as const;
 /** A GitHub milestone inside a release: a trophy tile (locked, with a padlock; or
  *  reached, gold), its name and the verb's "n of m issues closed", a bar in the
  *  progress roles, and Open on GitHub, named for the milestone. A title the
- *  repository has no milestone for is its name and the verb's sentence: no bar, no link. */
+ *  repository has no milestone for is its name and the verb's sentence: no bar, no
+ *  link, and its tile's place kept but empty and hidden -- a trophy, even a locked
+ *  one, would claim the milestone exists. */
 export function ReleaseMilestoneRow({ milestone }: { milestone: ReleaseMilestone }) {
   const styles = useStyles();
   const { title, done, total, reached, url, found, line } = milestone;
   const count = line;
   return (
-    <li className={styles.row} data-release-milestone={reached ? "reached" : "locked"}>
-      <span
-        className={mergeClasses(styles.tile, reached ? styles.reached : styles.locked)}
-        role="img"
-        aria-label={reached ? TILE_NAMES.reached : TILE_NAMES.locked}
-      >
-        {reached ? <TrophyFilled /> : <TrophyRegular />}
-        {reached ? null : (
-          <span className={styles.lock} data-padlock="" aria-hidden>
-            <LockClosedFilled />
-          </span>
-        )}
-      </span>
+    <li
+      className={styles.row}
+      data-release-milestone={found ? (reached ? "reached" : "locked") : "missing"}
+    >
+      {found ? (
+        <span
+          className={mergeClasses(styles.tile, reached ? styles.reached : styles.locked)}
+          role="img"
+          aria-label={reached ? TILE_NAMES.reached : TILE_NAMES.locked}
+        >
+          {reached ? <TrophyFilled /> : <TrophyRegular />}
+          {reached ? null : (
+            <span className={styles.lock} data-padlock="" aria-hidden>
+              <LockClosedFilled />
+            </span>
+          )}
+        </span>
+      ) : (
+        <span className={styles.emptyTile} data-empty-tile="" aria-hidden />
+      )}
       <span className={styles.name}>
         <Body1Strong>{title}</Body1Strong>
         <Caption1 className={styles.count}>{count}</Caption1>
@@ -269,10 +281,42 @@ export function ReleaseMilestoneRow({ milestone }: { milestone: ReleaseMilestone
 }
 
 /** A row's source chip, outline and neutral: the verb's text, cut with an ellipsis past
- *  its width, the whole in the shared tooltip, reachable by keyboard, and named for what
- *  it is ("GitHub milestone: <title>", "Release line: <tag>"). */
+ *  its width. Only a chip whose text IS cut off -- measured in the page, as the list's
+ *  rows measure theirs (CardItem's LineItem), and again whenever it resizes -- is a tab
+ *  stop with the whole text in the shared tooltip and a name that says what it is
+ *  ("GitHub milestone: <title>", "Release line: <tag>"); one that shows all its text is
+ *  a plain badge. */
 function SourceChip({ source }: { source: ReleasePlanSource }) {
   const styles = useStyles();
+  const [textEl, setTextEl] = useState<HTMLSpanElement | null>(null);
+  const [cutOff, setCutOff] = useState(false);
+  useLayoutEffect(() => {
+    if (!textEl) return;
+    // One px of slack: Chromium rounds a subpixel width up on one side.
+    const measure = () => setCutOff(textEl.scrollWidth > textEl.clientWidth + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(textEl);
+    return () => observer.disconnect();
+  }, [textEl, source.text]);
+  const text = (
+    <span ref={setTextEl} className={styles.sourceText}>
+      {source.text}
+    </span>
+  );
+  if (!cutOff) {
+    return (
+      <Badge
+        appearance="outline"
+        shape="rounded"
+        color="informative"
+        data-plan-source={source.kind}
+      >
+        {text}
+      </Badge>
+    );
+  }
   return (
     <Tooltip content={source.text} relationship="description">
       <Badge
@@ -280,15 +324,20 @@ function SourceChip({ source }: { source: ReleasePlanSource }) {
         shape="rounded"
         color="informative"
         data-plan-source={source.kind}
+        data-cut-off=""
         tabIndex={0}
         role="img"
         aria-label={source.name}
       >
-        <span className={styles.sourceText}>{source.text}</span>
+        {text}
       </Badge>
     </Tooltip>
   );
 }
+
+/** What an issue's title link says it does. */
+export const issueLinkName = (title: string, issue: number | string): string =>
+  `${title} (opens issue #${issue} on GitHub in a new tab)`;
 
 /** One row of the plan: its id, its title, its state -- a card's named and coloured
  *  as the board names and colours it, an issue's the tracker's Open or Closed -- and,
@@ -310,7 +359,18 @@ export function ReleasePlanRow({ card }: { card: ReleasePlanCard }) {
       <Caption1 className={styles.cardId}>{planRowId(card)}</Caption1>
       <Body1 className={styles.cardTitle}>
         {gap}
-        {card.title}
+        {isIssue && card.url ? (
+          <Link
+            href={card.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={issueLinkName(card.title, card.issue ?? card.id)}
+          >
+            {card.title}
+          </Link>
+        ) : (
+          card.title
+        )}
       </Body1>
       <span className={styles.badges}>
         {card.carriedLine ? (
