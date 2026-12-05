@@ -69,6 +69,16 @@ class ReleaseTag(BaseModel):
     entriesLine: str = ""  # "3 changelog entries", or why there is no count
 
 
+class ReleasePlanSource(BaseModel):
+    """One source chip on a plan row: kind milestone or release, the chip's text
+    ("Sprint 4", "release line", "release line v1.3.0") and its accessible name
+    ("GitHub milestone: Sprint 4", "Release line: v1.3.0"), each the verb's words."""
+
+    kind: str = ""
+    text: str = ""
+    name: str = ""
+
+
 class ReleasePlanCard(BaseModel):
     """A card of the release in progress's plan, in its order: the carried first."""
 
@@ -87,9 +97,13 @@ class ReleasePlanCard(BaseModel):
     kind: str = "card"
     issue: int | None = None
     url: str = ""
-    # Where the row came from, the verb's words: "from GitHub milestone <title>", and
-    # "from its release line <tag>" for a card; both for a card joined to an issue.
-    sources: list[str] = []
+    # The row's source chips, the verb's words: none on a card the plan holds by its
+    # release line alone; the milestone's title on a milestone's row; that and a
+    # release line chip on a card joined to a milestone's issue.
+    sources: list[ReleasePlanSource] = []
+    # An issue row's state on the tracker, "open" or "closed", for a reader to compare
+    # on; status keeps the verb's word. None on a card's row.
+    state: str | None = None
 
 
 class ReleasePlanMilestone(BaseModel):

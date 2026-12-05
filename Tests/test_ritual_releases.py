@@ -67,7 +67,7 @@ _NO_PLAN = {
 }
 
 # What a plan card row carries when its plan wraps no GitHub milestone.
-_A_CARD = {"kind": "card", "issue": None, "url": "", "sources": []}
+_A_CARD = {"kind": "card", "issue": None, "url": "", "sources": [], "state": None}
 
 
 def _answer() -> dict:
@@ -424,6 +424,7 @@ class TheRoute(unittest.TestCase):
                 "closedIssue",
                 "trackerUnread",
                 "missingTitle",
+                "carriedWrapped",
             ],
         )
         for row in rows:
@@ -443,7 +444,7 @@ class TheRoute(unittest.TestCase):
         old = _answer()
         del old["next"]["milestones"], old["next"]["milestonesLine"]
         for c in old["next"]["cards"]:
-            for key in ("kind", "issue", "url", "sources"):
+            for key in ("kind", "issue", "url", "sources", "state"):
                 del c[key]
         self.reply = old
         n = self.client.get(self.path).json()["next"]
