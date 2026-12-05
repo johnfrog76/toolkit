@@ -15,11 +15,23 @@ const chipName = (label: string) =>
 // action goes somewhere, the menu holds the rest. On a gh space the exposed
 // action is the reading room and github.com is a menu item; on ADO
 // there is no reading room, so the row still opens the board.
-jest.mock("./ActionDialog", () => ({ ActionDialog: () => null }));
+// The dialog is drawn for real only where a test asks (`realDialog`): the
+// pairing of My Work's create button with the dialog it opens.
+let realDialog = false;
+jest.mock("./ActionDialog", () => {
+  const actual = jest.requireActual("./ActionDialog");
+  return {
+    ...actual,
+    ActionDialog: (props: Parameters<typeof actual.ActionDialog>[0]) =>
+      realDialog ? actual.ActionDialog(props) : null,
+  };
+});
 
 let tracker = "github";
 jest.mock("../../shell/api", () => ({
   useGetEnvQuery: () => ({ data: { tracker } }),
+  useGetSpaceVisibilityQuery: () => ({ data: undefined }),
+  useRefreshSpaceVisibilityMutation: () => [jest.fn(), { isLoading: false }],
 }));
 
 const ITEM: WorkItemInfo = {
@@ -62,6 +74,11 @@ jest.mock("./api.ado", () => ({
     { isLoading: false },
   ],
   useGetStatusQuery: () => ({ data: { count: statusPrompts.length, prompts: statusPrompts } }),
+  useCreatePromptMutation: () => [jest.fn()],
+  useUploadAssetMutation: () => [jest.fn()],
+  useResolveBugMutation: () => [jest.fn()],
+  useCreatePRMutation: () => [jest.fn()],
+  useCreateAdoItemMutation: () => [jest.fn()],
   useGetWorkItemsQuery: (arg: unknown) => {
     lastArg = arg;
     return {
@@ -79,6 +96,7 @@ beforeEach(() => {
   statusPrompts = [];
   editCalls.length = 0;
   editAnswer = { status: "success" };
+  realDialog = false;
   window.localStorage.clear();
 });
 
@@ -251,6 +269,21 @@ describe("the Issues tab's footer +", () => {
     const button = screen.getByRole("button", { name: "New ADO item" });
     expect(button.textContent).toBe("New ADO item");
     expect(screen.queryByRole("button", { name: /New GitHub issue/i })).toBeNull();
+  });
+
+  // The button shows the dialog's title in sentence case; the dialog keeps its
+  // title case. The same words, so the button promises what opens.
+  it.each([
+    ["ado", "New ADO item", "New ADO Item"],
+    ["github", "New GitHub issue", "New GitHub Issue"],
+  ])("on %s: %s opens the dialog of the same words", (tr, word, title) => {
+    tracker = tr;
+    realDialog = true;
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: word }));
+    const heading = within(screen.getByRole("dialog")).getByRole("heading").textContent ?? "";
+    expect(heading).toBe(title);
+    expect(heading.toLowerCase()).toBe(word.toLowerCase());
   });
 });
 

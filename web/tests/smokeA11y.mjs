@@ -78,6 +78,20 @@ const PR_COMMENTS_CLOSED = [
   { group: "the board and cards", route: "/pr-comments/402-timeout-on-large-files.prompt.md" },
 ];
 const HOW_TO_TOGGLE = /How to triage PR comments/;
+// Home with a filter in force: the page toggle draws its count only then, and
+// no other pass sets one -- so the toggle's name, built from its content, is
+// checked with the count in it as well. The search is typed through the drawer,
+// the way a person sets it; the toggle must then be named "Filters 1 active".
+const FILTER_ACTIVE = [{ group: "shell and Home", route: "/" }];
+const FILTER_ACTIVE_NAME = /^Filters 1 active$/;
+async function setOneFilter(page) {
+  const toggle = page.getByRole("button", { name: /^Filters\b/ });
+  await toggle.click();
+  await page.getByRole("searchbox").first().fill("upload");
+  await toggle.click();
+  const named = await page.getByRole("button", { name: FILTER_ACTIVE_NAME }).count();
+  if (named !== 1) throw new Error("Home's Filters toggle did not read \"Filters 1 active\" with a search typed, so the scan would not cover its count");
+}
 
 // Every page, by group (the fix PRs' groups) and the module that mounts it
 // (null: core, mounted in both passes). Parameters are the fixture hub's files.
@@ -154,7 +168,7 @@ async function auditContext(browser, theme, storage = {}) {
   return ctx;
 }
 
-async function auditPass(browser, stack, { mode, theme, storage }, findings, notes, AxeBuilder, only) {
+async function auditPass(browser, stack, { mode, theme, storage, prepare }, findings, notes, AxeBuilder, only) {
   const ctx = await auditContext(browser, theme, storage);
   const page = await ctx.newPage();
   const errors = [];
@@ -169,6 +183,8 @@ async function auditPass(browser, stack, { mode, theme, storage }, findings, not
         notes.push(`${p.route} [${theme}, modules ${mode}]: did not open -- ${String(err.message ?? err).split("\n")[0]}`);
         continue;
       }
+      // A pass that audits a state, not only a page, sets it here (setOneFilter).
+      if (prepare) await prepare(page);
       // Settle before axe looks: a page draws in phases (a badge arrives with its
       // data, a transition runs), and a rule read mid-phase came and went between
       // two runs of the same tree. The network quiet, then a beat for the paint.
@@ -280,6 +296,11 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
       await probeCtx.close();
       if (expanded !== "false") throw new Error(`the PR comments page's how-to was not closed (aria-expanded ${expanded}), so the scan would not cover it`);
       visited += await auditPass(browser, stack, { mode: "on", theme, storage }, findings, notes, AxeBuilder, PR_COMMENTS_CLOSED);
+    }
+    // Home with one filter in force, so the toggle's count is drawn.
+    for (const theme of THEMES) {
+      console.log(`smoke: a11y -- Home with a filter in force, ${theme}`);
+      visited += await auditPass(browser, stack, { mode: "on", theme, prepare: setOneFilter }, findings, notes, AxeBuilder, FILTER_ACTIVE);
     }
     // The Prompt Poet's offer, on the sample Space it is made on: the banner must be drawn there
     // for the scan to cover it.

@@ -999,7 +999,10 @@ default rule set) on it. After the four passes, one more visit per theme opens t
 with its how-to closed: its how-to opens by itself on a first visit only, which every pass is, so the
 visit puts the key the page remembers the visit under (`PR_COMMENTS_GUIDE_SEEN_KEY`, read from
 `PRCommentsDetail.tsx`) in `localStorage` first, and checks the how-to's button reads
-`aria-expanded="false"` before axe runs. One thing is left out of every analysis, `[data-tabster-dummy]`: the
+`aria-expanded="false"` before axe runs. Then one visit per theme opens Home with a filter in force --
+no other pass sets one, and the page's Filters toggle draws its count only then: it types a search into
+the drawer, checks the toggle is named `Filters 1 active` (its name is its content, so axe's
+`label-content-name-mismatch` reads the count too), then runs axe. One thing is left out of every analysis, `[data-tabster-dummy]`: the
 `<i tabindex="0" aria-hidden="true">` focus sentinels Fluent's tabster inserts around its focus roots,
 which axe reads as `aria-hidden-focus` on every page and which are Fluent's markup, not ours -- the
 exclusion goes if a Fluent version stops inserting them. It prints every finding grouped by impact (critical, serious, moderate, minor):

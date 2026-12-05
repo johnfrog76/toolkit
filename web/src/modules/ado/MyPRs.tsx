@@ -18,7 +18,7 @@ import { trackerName } from "./TrackerBadge";
 import { CommentRegular, CloudRegular } from "@fluentui/react-icons";
 import { useGetPrsQuery, useFetchPrCommentsMutation, type PRInfo } from "./api.ado";
 import { getProjectTag } from "./repoTags";
-import { ALL_ROLES, axisOptions } from "./axisOptions";
+import { ALL_ROLES, ALL_VALUE, axisOptions } from "./axisOptions";
 import { BranchRequestRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 import type { EmptyMessage } from "../../shared/EmptyState";
@@ -90,7 +90,7 @@ export function MyPRs({
   const { data, isLoading, error, isFetching, refetch } = useGetPrsQuery();
   const [fetchComments] = useFetchPrCommentsMutation();
   const [fetchingPrIds, setFetchingPrIds] = useState<Set<number>>(new Set());
-  const [roleFilter, setRoleFilter] = useState("All");
+  const [roleFilter, setRoleFilter] = useState<string>(ALL_VALUE);
 
   const [userRefetching, handleRefetch] = useUserRefetch(isFetching, refetch);
 
@@ -118,7 +118,7 @@ export function MyPRs({
   const allPrs = data?.prs ?? [];
   const repoFiltered = activeRepo ? allPrs.filter((pr) => pr.project === activeRepo) : allPrs;
   const roleFiltered =
-    roleFilter === "All" ? repoFiltered : repoFiltered.filter((pr) => pr.role === roleFilter);
+    roleFilter === ALL_VALUE ? repoFiltered : repoFiltered.filter((pr) => pr.role === roleFilter);
   const filteredPrs = filter
     ? roleFiltered.filter(
         (pr) =>
@@ -177,7 +177,7 @@ export function MyPRs({
               tone: "filtered",
               title: filter
                 ? `No pull requests matching "${filter}"`
-                : roleFilter !== "All"
+                : roleFilter !== ALL_VALUE
                   ? `No ${roleFilter.toLowerCase()} pull requests`
                   : "No matching pull requests",
               detail: `${allPrs.length} hidden by the filter.`,
@@ -204,7 +204,7 @@ export function MyPRs({
             style={{ minWidth: 0 }}
             disabled={failed || isLoading || isFetching}
           >
-            {axisOptions(["All", "Author", "Reviewer"], ALL_ROLES).map((o) => (
+            {axisOptions([ALL_VALUE, "Author", "Reviewer"], ALL_ROLES).map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>

@@ -497,15 +497,16 @@ flow card actions etc"), converged on this:
   or a button: opening goes through Open, and every list panel holds it (`expectListPanelShape`, [Panels and card items](#panels-and-card-items)). The trigger's name is
   `Actions for <the row's title>`. Every word, icon and tooltip comes from one vocabulary --
   [One vocabulary for row actions](#one-vocabulary-for-row-actions).
-- **A card that makes something has one +.** `shared/CreateButton`: the footer's subtle **+**, its
-  tooltip and accessible name at once, and its words are the title of the dialog it opens -- New
-  Growth Item, New 1:1, New Reminder, Generate Review, New ADO Item or **New GitHub Issue** on a gh
-  space. The Cards list's + is **New card**, because its
-  dialog has doors and every default door makes a card; Home's floating + is **Create**, for the same
-  dialog on every tab. **My Work's + carries its word** (`labelled`): it makes an item on the tracker,
-  not a card, and sits beside Active Cards' bare +, so it reads **New ADO item**, or **New GitHub
-  issue** on a gh space, beside the icon, in the subtle button's neutral colour and never truncated
-  (`NEW_TRACKER_ITEM` in `MyWork.tsx`). Every control that opens the card dialog stays as it was.
+- **A card that makes something has one +.** `shared/CreateButton`: the footer's subtle **+**, and
+  its words are the title of the dialog it opens. An icon-only + takes that title word for word as its
+  tooltip and accessible name -- New Growth Item, New 1:1, New Reminder, Generate Review. A `labelled`
+  button shows the same words beside the icon in sentence case, because a visible button reads as a
+  sentence and a dialog title is title case: My Work's +, which makes an item on the tracker rather
+  than a card and sits beside Active Cards' bare +, reads **New ADO item** and opens **New ADO Item**,
+  or on a gh space reads **New GitHub issue** and opens **New GitHub Issue** (`NEW_TRACKER_ITEM` in
+  `MyWork.tsx`; `MyWork.test.tsx` holds the pairing). It wears the subtle button's neutral colour and
+  never truncates. The Cards list's + is **New card**, because its dialog has doors and every default
+  door makes a card; Home's floating + is **Create**, for the same dialog on every tab.
 - **A Focus panel's dropdown names its axis.** The option that filters nothing reads **All states** on
   Active Cards and My Work and **All roles** on My Pull Requests, never a bare "All"; its value stays
   `All`, which every filter rule reads, and the other options keep their names (`axisOptions.ts`).
@@ -514,7 +515,9 @@ flow card actions etc"), converged on this:
   when it is off its default -- the "All" of the type, link, lane and repo rows and an empty search are
   defaults, and so are the Issues tab's open issues assigned to anyone -- and only on a row the tab's
   drawer draws: `activeFilterCount` in `filterCount.ts`, the one rule, held as a table in
-  `filterCount.test.ts`. Its accessible name carries the count (`Filters, 2 active`).
+  `filterCount.test.ts`. Its accessible name is its content -- the word, the count and a word only a
+  screen reader hears, `Filters 2 active` -- so it holds the visible text (WCAG 2.5.3); with nothing in
+  force it is `Filters`.
 - **A form dialog**: the title names the thing (title case), the house dismiss (`DialogDismiss`) top
   right, **Cancel** (secondary) and one primary: **Submit** to create, **Save** to edit, **Generate**
   for the review scaffolds. A refusal stays in the dialog in the verb's words.

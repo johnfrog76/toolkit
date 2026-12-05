@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { FilterDrawer } from "./FilterDrawer";
 import type { PromptInfo } from "./api.ado";
 import type { DrawerSection } from "./homeTabs";
+import { ISSUE_WORKER_KEY } from "./issueAxes";
 
 // The drawer's linkedness row. The rule (which card is linked, when the
 // row is drawn) is pinned as a table in promptFilters.test.ts; this holds the
@@ -221,6 +222,7 @@ describe("the filter drawer's toggle", () => {
     prompts = [CUSTOM];
     drawer("All");
     const toggle = screen.getByRole("button", { name: "Filters" });
+    expect(toggle.hasAttribute("aria-label")).toBe(false);
     expect(toggle.textContent).toBe("Filters");
     expect(toggle.querySelector("[data-filter-count-badge]")).toBeNull();
   });
@@ -228,14 +230,39 @@ describe("the filter drawer's toggle", () => {
   it("carries the count of the choices off their default", () => {
     prompts = [LINKED_GH, CUSTOM];
     drawer("Custom", jest.fn(), undefined, { filter: "Bug", onChange: jest.fn() });
-    const toggle = screen.getByRole("button", { name: "Filters, 2 active" });
-    expect(toggle.textContent).toBe("Filters2");
+    // The name is the content: the word, the count, and "active" for a screen
+    // reader only -- so it holds the visible text "Filters 2" (WCAG 2.5.3).
+    const toggle = screen.getByRole("button", { name: "Filters 2 active" });
+    expect(toggle.hasAttribute("aria-label")).toBe(false);
+    expect(toggle.textContent).toBe("Filters 2 active");
     expect(toggle.querySelector("[data-filter-count-badge]")?.textContent).toBe("2");
   });
 
   it("draws no count on a tab with no filters", () => {
     prompts = [CUSTOM];
     drawer("Custom", jest.fn(), [], { filter: "Bug", onChange: jest.fn() });
+    const toggle = screen.getByRole("button", { name: "Filters" });
+    expect(toggle.querySelector("[data-filter-count-badge]")).toBeNull();
+  });
+});
+
+// On the Issues tab the count reads the choices IN EFFECT, not the stored
+// ones: a remembered worker the list no longer carries reads as all, so it
+// is not a filter in force and must not be counted.
+describe("the filter drawer's count on the Issues tab", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("counts a stored worker the list still carries", () => {
+    prompts = [];
+    window.localStorage.setItem(ISSUE_WORKER_KEY, "opus");
+    drawer("All", jest.fn(), ["search", "issues"]);
+    expect(screen.getByRole("button", { name: "Filters 1 active" })).toBeTruthy();
+  });
+
+  it("does not count a stored worker the list no longer carries", () => {
+    prompts = [];
+    window.localStorage.setItem(ISSUE_WORKER_KEY, "ghost");
+    drawer("All", jest.fn(), ["search", "issues"]);
     const toggle = screen.getByRole("button", { name: "Filters" });
     expect(toggle.querySelector("[data-filter-count-badge]")).toBeNull();
   });

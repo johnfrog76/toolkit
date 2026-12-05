@@ -602,23 +602,25 @@ Props:
 
 **What it is for:** a panel's footer **+**, how every panel that makes something says so.
 
-**Use it** in `footerRight`, with `label` set to the title of the dialog it opens, word for word. **Do
-not use it** for an action that does not open a creating dialog.
+**Use it** in `footerRight`, with `label` set to the title of the dialog it opens, word for word -- or,
+for a `labelled` button, the same words in sentence case. **Do not use it** for an action that does not
+open a creating dialog.
 
 Props:
 
-| Prop       | Type         | Notes                                                                                                                               |
-| ---------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `label`    | `string`     | The dialog's own title; it is the tooltip and the accessible name.                                                                  |
-| `onClick`  | `() => void` | Opens the dialog.                                                                                                                   |
-| `disabled` | `boolean`    | Disabled.                                                                                                                           |
-| `labelled` | `boolean`    | Draws `label` beside the +, in the subtle button's neutral colour, never truncated. For a + that makes something other than a card. |
+| Prop       | Type         | Notes                                                                                                                                               |
+| ---------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`    | `string`     | The dialog's own title. Icon-only, it is the tooltip and the accessible name, word for word; `labelled`, the same words are shown in sentence case. |
+| `onClick`  | `() => void` | Opens the dialog.                                                                                                                                   |
+| `disabled` | `boolean`    | Disabled.                                                                                                                                           |
+| `labelled` | `boolean`    | Draws `label` beside the +, in the subtle button's neutral colour, never truncated. For a + that makes something other than a card.                 |
 
 **Used by:** the panels that make something: Prompts, My Work and the Studio cards. My Work's is
-`labelled` -- "New ADO item", or "New GitHub issue" on a GitHub Space -- because it makes an item on the
-tracker, and Active Cards' bare + beside it opens the card dialog. A `ListPanel` asks for it with
-`create.labelled`. **Pattern:** the label promises exactly what appears. **Test:** `MyWork.test.tsx`
-holds the labelled one.
+`labelled` -- "New ADO item", or "New GitHub issue" on a GitHub Space, opening "New ADO Item" or "New
+GitHub Issue" -- because it makes an item on the tracker, and Active Cards' bare + beside it opens the
+card dialog. A `ListPanel` asks for it with `create.labelled`. **Pattern:** the label promises exactly
+what appears. **Test:** `MyWork.test.tsx` holds the labelled one and its pairing with the dialog's
+title.
 
 ## `FilterBadge`
 

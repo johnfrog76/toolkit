@@ -92,7 +92,7 @@ describe("the strip's toolbar slot", () => {
   it.each(GH_STRIP.map(([id, label]) => [label, id] as const))(
     "is drawn on %s, above the strip, and disabled exactly where the tab has no sections",
     (_label, id) => {
-      const { container } = at(pathOf(id));
+      at(pathOf(id));
       const slot = screen.getByRole("button", { name: "Filters" });
       const filterable = drawerSections(ENV as never, id).length > 0;
       expect(slot.getAttribute("aria-disabled") === "true").toBe(!filterable);
@@ -100,7 +100,7 @@ describe("the strip's toolbar slot", () => {
       // every tab because it is always the same element in the same place.
       const strip = screen.getByRole("tablist", { name: "Home" });
       expect(slot.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(container.querySelectorAll("[aria-label='Filters']").length).toBe(1);
+      expect(screen.getAllByRole("button", { name: /^Filters\b/ }).length).toBe(1);
     },
   );
 

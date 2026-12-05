@@ -81,7 +81,6 @@ const useStyles = makeStyles({
     height: "16px",
     paddingLeft: tokens.spacingHorizontalXXS,
     paddingRight: tokens.spacingHorizontalXXS,
-    marginLeft: tokens.spacingHorizontalXS,
     boxSizing: "border-box",
     borderRadius: tokens.borderRadiusCircular,
     backgroundColor: tokens.colorBrandBackground,
@@ -89,6 +88,18 @@ const useStyles = makeStyles({
     fontSize: tokens.fontSizeBase100,
     fontWeight: tokens.fontWeightSemibold,
     lineHeight: tokens.lineHeightBase100,
+  },
+  // Visually hidden, still read: the word after the count.
+  srOnly: {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    padding: 0,
+    margin: "-1px",
+    overflow: "hidden",
+    clip: "rect(0, 0, 0, 0)",
+    whiteSpace: "nowrap",
+    border: 0,
   },
   tagBadge: {
     fontWeight: tokens.fontWeightSemibold,
@@ -129,10 +140,8 @@ export const NO_FILTERS = "No filters on this tab";
 /** The page toggle's word: it says it is a filter without a hover. */
 export const FILTERS_LABEL = "Filters";
 
-/** The toggle's accessible name: its word, and how many filters are in force. */
-export function filtersName(count: number): string {
-  return count > 0 ? `${FILTERS_LABEL}, ${count} active` : FILTERS_LABEL;
-}
+/** Read after the count, for a screen reader only: "Filters 2 active". */
+export const FILTERS_ACTIVE = "active";
 
 export function FilterDrawer({
   value,
@@ -238,18 +247,27 @@ export function FilterDrawer({
             appearance="subtle"
             icon={<FilterRegular />}
             onClick={() => setOpen((o) => !o)}
-            aria-label={filtersName(none ? 0 : activeCount)}
             aria-expanded={none ? undefined : open}
             aria-controls={none ? undefined : "filter-panel"}
             disabledFocusable={none}
             data-filter-count={none ? undefined : activeCount}
           >
-            {FILTERS_LABEL}
-            {!none && activeCount > 0 ? (
-              <span className={styles.count} aria-hidden="true" data-filter-count-badge="">
-                {activeCount}
-              </span>
-            ) : null}
+            {/* The name is built from the content, so it holds the visible
+                text: "Filters", then the count and a word only a screen reader
+                hears -- "Filters 2 active". One inline span, so the spaces
+                between the parts are real text, not lost between flex items. */}
+            <span>
+              {FILTERS_LABEL}
+              {!none && activeCount > 0 ? (
+                <>
+                  {" "}
+                  <span className={styles.count} data-filter-count-badge="">
+                    {activeCount}
+                  </span>{" "}
+                  <span className={styles.srOnly}>{FILTERS_ACTIVE}</span>
+                </>
+              ) : null}
+            </span>
           </Button>
         </Tooltip>
       </div>
