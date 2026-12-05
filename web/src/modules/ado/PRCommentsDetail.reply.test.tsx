@@ -154,9 +154,73 @@ describe("the reply box", () => {
       name: "ReplyPR",
       params: ["77", "5000002", "-Reply", "Done in abc1234."],
     });
-    await waitFor(() => expect(screen.getByText(/Reply posted/)).toBeTruthy());
+    // No status was sent: the thread is not resolved, stays open and stays counted.
+    await waitFor(() => expect(screen.getByText("Reply posted")).toBeTruthy());
     expect(refetch).toHaveBeenCalled();
+    expect(screen.queryByText(/thread resolved/)).toBeNull();
+    expect(screen.getByTestId("reply-box-5000002")).toBeTruthy();
+    expect(screen.getByText("2 open")).toBeTruthy();
+  });
+
+  it("posting with a status that closes the thread resolves it and drops it from the count", async () => {
+    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+    mount();
+    fireEvent.change(screen.getByLabelText("Reply to comment 1"), { target: { value: "Done." } });
+    fireEvent.click(screen.getByRole("combobox", { name: "Status for comment 1" }));
+    fireEvent.click(screen.getByRole("option", { name: "fixed" }));
+    fireEvent.click(screen.getByRole("button", { name: /post reply/i }));
+    await waitFor(() => expect(screen.getByText(/thread resolved/)).toBeTruthy());
     expect(screen.queryByTestId("reply-box-5000002")).toBeNull();
+    expect(screen.getByText("1 open")).toBeTruthy();
+  });
+
+  it("posting with a status that leaves it open (active) is not resolved", async () => {
+    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+    mount();
+    fireEvent.change(screen.getByLabelText("Reply to comment 1"), {
+      target: { value: "Looking." },
+    });
+    fireEvent.click(screen.getByRole("combobox", { name: "Status for comment 1" }));
+    fireEvent.click(screen.getByRole("option", { name: "active" }));
+    fireEvent.click(screen.getByRole("button", { name: /post reply/i }));
+    await waitFor(() => expect(screen.getByText("Reply posted")).toBeTruthy());
+    expect(screen.queryByText(/thread resolved/)).toBeNull();
+    expect(screen.getByText("2 open")).toBeTruthy();
+  });
+
+  it("picking the (suggested) option sends its value as -Status", async () => {
+    suggestReply.mockReturnValue({
+      unwrap: () =>
+        Promise.resolve({ recommendation: "reject", confidence: "high", draft_reply: "As is." }),
+    });
+    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: /suggest a reply/i }));
+    await waitFor(() => expect(screen.getByText(/Suggested: reject/)).toBeTruthy());
+    expect(screen.queryByText(/noChange/)).toBeNull();
+    fireEvent.click(screen.getByRole("combobox", { name: "Status for comment 1" }));
+    fireEvent.click(screen.getByRole("option", { name: "wontFix (suggested)" }));
+    fireEvent.click(screen.getByRole("button", { name: /post reply/i }));
+    await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
+    expect(runCommand.mock.calls[0][0].params).toEqual([
+      "77",
+      "5000002",
+      "-Reply",
+      "As is.",
+      "-Status",
+      "wontFix",
+    ]);
+  });
+
+  it("with nothing to suggest, the hint carries no status", async () => {
+    suggestReply.mockReturnValue({
+      unwrap: () =>
+        Promise.resolve({ recommendation: "unsure", confidence: "low", draft_reply: "Hm." }),
+    });
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: /suggest a reply/i }));
+    await waitFor(() => expect(screen.getByText(/Suggested: unsure/)).toBeTruthy());
+    expect(screen.getByText(/Suggested: unsure/).textContent).not.toMatch(/status/);
   });
 
   it("picking fixed sends -Status fixed", async () => {
@@ -197,18 +261,21 @@ describe("the reply box", () => {
 
   it("comments run oldest first, Comment 1 above Comment 2", () => {
     mount();
-    const a = screen.getByLabelText("Reply to comment 1");
-    const b = screen.getByText("Rename it.");
+    const a = screen.getByText("Comment 1");
+    const b = screen.getByText("Comment 2");
     expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("the how-to names only controls the page has", () => {
     mount({});
     const guide = document.body.textContent ?? "";
-    for (const control of ["Suggest a reply", "Post reply", "Resolve"]) {
+    for (const control of ["Suggest a reply", "Post reply"]) {
       expect(guide).toContain(control);
       expect(screen.getByRole("button", { name: new RegExp(control, "i") })).toBeTruthy();
     }
+    // Resolve is never drawn for a card read from real data, so the how-to does not name it.
+    expect(guide).not.toMatch(/click \*\*Resolve|click Resolve/);
+    expect(guide).toContain('ReplyPR <pr> <thread> -Reply "..." [-Status <status>]');
   });
 
   it("the agent's typed decline is shown as its own sentence", async () => {

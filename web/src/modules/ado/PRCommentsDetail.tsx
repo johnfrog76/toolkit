@@ -224,14 +224,19 @@ interface ReplyDraft {
   hint?: string;
 }
 
-const WORKFLOW_GUIDE = `## How to triage PR comments
+// The statuses that close a thread; active and pending leave it open.
+const CLOSING_STATUSES: StatusChoice[] = ["fixed", "wontFix", "closed", "byDesign"];
+
+function workflowGuide(prefix?: string): string {
+  const reply = `${prefix ?? ""}ReplyPR`;
+  return `## How to triage PR comments
 
 1. **Answer a thread here** — type a reply, or let **Suggest a reply** draft one, leave the status on "no change" or pick one, and **Post reply**: it goes to the tracker and into the card's \`${TOKENS.prReviewHeading}\` section in one step
 2. **Or triage in the file** — open the card in VS Code and ask Copilot Chat to triage using the ado-comments workflow; it reads the code, recommends decisions and drafts replies into the card
 3. **Review each comment** — confirm or edit the decision (\`take\` / \`reject\` / \`modify\`) and reply text
 4. **Make code changes** for \`take\` and \`modify\` decisions
 5. **Commit and push** — the commit hash gets added to the prompt file
-6. **Come back here** and click **Resolve** on each triaged comment to post its reply as fixed
+6. **Post a reply you triaged in the file** from the terminal: \`${reply} <pr> <thread> -Reply "..." [-Status <status>]\`
 
 ## Quick start
 
@@ -241,6 +246,7 @@ Paste this into Copilot Chat with the prompt file open:
 Please triage the PR review comments in this file using the ado-comments workflow
 \`\`\`
 `;
+}
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -268,6 +274,8 @@ export function PRCommentsDetail({
   // the box still works, and says what would switch the button on.
   const modelReady = Boolean(env?.anthropicConfigured);
   const [resolvingThreads, setResolvingThreads] = useState<Set<number>>(new Set());
+  // Replies posted without closing the thread: said so, and the thread stays open.
+  const [postedThreads, setPostedThreads] = useState<Set<number>>(new Set());
   const [resolvedThreads, setResolvedThreads] = useState<Set<number>>(new Set());
   const [resolveErrors, setResolveErrors] = useState<Record<number, string>>({});
   // The reply box: one draft per open thread, kept here until it is
@@ -326,10 +334,15 @@ export function PRCommentsDetail({
       const leftOpen =
         env?.tracker === "github" &&
         (answer.recommendation === "reject" || answer.recommendation === "modify");
+      const suggested = statusFor(answer.recommendation, env?.tracker);
+      const statusPart =
+        suggested === NO_STATUS_CHANGE
+          ? ""
+          : `, status ${suggested}. Pick it in the status box to apply it`;
       setDraft(threadId, {
         reply: leftOpen ? `${answer.draft_reply}\n\n${LEFT_OPEN_NOTE}` : answer.draft_reply,
-        suggested: statusFor(answer.recommendation, env?.tracker),
-        hint: `Suggested: ${answer.recommendation} (${answer.confidence} confidence), status ${statusFor(answer.recommendation, env?.tracker)}. Edit it, and pick the status if you want it, before you post.`,
+        suggested,
+        hint: `Suggested: ${answer.recommendation} (${answer.confidence} confidence)${statusPart}. Edit the reply before you post.`,
       });
     } catch (e: unknown) {
       const msg = errorText(e, "Suggest failed");
@@ -362,7 +375,11 @@ export function PRCommentsDetail({
           ...(draft.status === NO_STATUS_CHANGE ? [] : ["-Status", draft.status]),
         ],
       }).unwrap();
-      setResolvedThreads((prev: Set<number>) => new Set(prev).add(threadId));
+      if (CLOSING_STATUSES.includes(draft.status)) {
+        setResolvedThreads((prev: Set<number>) => new Set(prev).add(threadId));
+      } else {
+        setPostedThreads((prev: Set<number>) => new Set(prev).add(threadId));
+      }
       refetch();
     } catch (e: unknown) {
       const msg = errorText(e, "Post failed");
@@ -475,7 +492,7 @@ export function PRCommentsDetail({
       {!hideGuide && (
         <Card className={styles.guideCard} appearance="outline">
           <div className={styles.guideContent}>
-            <ReactMarkdown {...markdownPlugins}>{WORKFLOW_GUIDE}</ReactMarkdown>
+            <ReactMarkdown {...markdownPlugins}>{workflowGuide(env?.cliPrefix)}</ReactMarkdown>
           </div>
         </Card>
       )}
@@ -719,6 +736,13 @@ export function PRCommentsDetail({
                 >
                   {resolving ? "Resolving..." : "Resolve"}
                 </Button>
+              )}
+
+              {postedThreads.has(comment.thread_id) && !justResolved && (
+                <span className={styles.successText}>
+                  <CheckmarkCircleRegular fontSize={14} />
+                  Reply posted
+                </span>
               )}
 
               {justResolved && (
