@@ -186,6 +186,11 @@ export function MyWork({
   // Every state names the tracker and the thing, in the tracker's own words.
   const words = trackerWords(isGithub);
   const reading = isLoading || isFetching;
+  // The agent answered, and what it says is that Azure DevOps did not: a
+  // failed read, drawn as one, never as "nothing assigned to you". The
+  // sentence is the agent's -- what to do next, with no tool output in it.
+  // A GitHub Space states its own reasons, under its empty state, as before.
+  const readFailed = !isGithub && data?.ok === false;
   const empty: EmptyMessage = error
     ? "status" in error && error.status === 503
       ? {
@@ -200,26 +205,34 @@ export function MyWork({
           title: `Could not load the ${words.items}`,
           detail: `${words.tracker} did not answer. Nothing was read.`,
         }
-    : // A stated reason beats an empty state -- see MyPRs.
-      isGithub && showAll
-      ? issueState === "open"
-        ? {
-            icon: workIcon,
-            title: "No open GitHub issues",
-            detail: data?.reason ?? "The repo's open issues show up here, ready to become a card.",
-          }
+    : readFailed
+      ? {
+          icon: workIcon,
+          tone: "error",
+          title: `Could not load the ${words.items}`,
+          detail: data?.reason ?? `${words.tracker} did not answer. Nothing was read.`,
+        }
+      : // A stated reason beats an empty state -- see MyPRs.
+        isGithub && showAll
+        ? issueState === "open"
+          ? {
+              icon: workIcon,
+              title: "No open GitHub issues",
+              detail:
+                data?.reason ?? "The repo's open issues show up here, ready to become a card.",
+            }
+          : {
+              icon: workIcon,
+              title: issueState === "closed" ? "No closed GitHub issues" : "No GitHub issues",
+              detail: data?.reason ?? "The repo has not closed anything yet.",
+            }
         : {
             icon: workIcon,
-            title: issueState === "closed" ? "No closed GitHub issues" : "No GitHub issues",
-            detail: data?.reason ?? "The repo has not closed anything yet.",
-          }
-      : {
-          icon: workIcon,
-          title: `No ${words.items} assigned to you`,
-          detail:
-            data?.reason ??
-            `${words.Items} assigned to you in ${words.tracker} show up here, ready to become a card.`,
-        };
+            title: `No ${words.items} assigned to you`,
+            detail:
+              data?.reason ??
+              `${words.Items} assigned to you in ${words.tracker} show up here, ready to become a card.`,
+          };
   const filteredEmpty: EmptyMessage | undefined =
     !error && allItems.length > 0
       ? {
@@ -349,7 +362,7 @@ export function MyWork({
                   value: activeState,
                   options: stateOptions.map((s) => ({ value: s, label: s })),
                   onChange: setStateFilter,
-                  disabled: globalActive || !!error || reading,
+                  disabled: globalActive || !!error || readFailed || reading,
                 },
               ]
         }

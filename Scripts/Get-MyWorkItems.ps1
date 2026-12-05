@@ -109,15 +109,23 @@ $queryProject = if ($realProjects.Count -gt 0) { $realProjects[0] }
                 elseif ($projects.Count -gt 0) { $projects[0] }
                 else { $null }
 $query = Invoke-P20TrackerRead 'az' @('boards', 'query', '--org', $org, '--project', $queryProject, '--wiql', $wiql, '--output', 'json')
-if ($query.Code -ne 0) {
+# An empty answer is `[]`. Exit 0 with nothing on stdout is a read that did not
+# happen, and output that is not JSON is not an answer either: each is said as a
+# non-zero exit is, never read as "no work items". The agent's /work-items reads
+# the same three the same way (Tests/fixtures/ado-read/table.json holds both).
+$queryText = (@($query.Out) -join "`n").Trim()
+$result = $null
+$answered = ($query.Code -eq 0 -and $queryText)
+if ($answered) {
+    try { $result = $queryText | ConvertFrom-Json } catch { $answered = $false }
+}
+if (-not $answered) {
     # Said as the GitHub path says it, not read as "no work items".
     $p = if (Get-Command Get-CliPrefix -ErrorAction SilentlyContinue) { Get-CliPrefix } else { '' }
-    $said = @($query.Lines | Where-Object { "$_".Trim() })[0]
+    $said = if ($query.Code -ne 0) { @($query.Lines | Where-Object { "$_".Trim() })[0] } else { $null }
     Write-Host "Azure DevOps did not answer the work item query in $org$(if ($said) { ": $said" } else { '.' }) ${p}Env shows the tier." -ForegroundColor Yellow
     return
 }
-$result = $null
-if (($query.Out -join '').Trim()) { $result = ($query.Out -join "`n") | ConvertFrom-Json }
 
 if ($result) {
     $result | ForEach-Object {

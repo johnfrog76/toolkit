@@ -220,13 +220,26 @@ neither the card shows no countdown. [The agent's README](../../agent/README.md)
 A Tier-1 route on a machine below Tier 1 answers with an empty list and a `reason` when the gap is one
 the reader can close (no identity), and with the honest empty otherwise. At Tier 1 the same field says
 why an empty list is empty when something failed: an org with no `projects` (the reason names the slug
-and `hub.json`), or the first `az` call that failed, as one sentence naming the command and the project
--- a timeout, a missing `az`, stderr, output that is not JSON. A list with rows in it carries no reason. `GET /api/env` serves
+and `hub.json`), or the first `az` call that failed -- a timeout, a missing `az`, stderr, output that is
+not JSON, or exit 0 with no output at all, which is a read that did not happen and never an empty answer
+(an empty answer is `[]`). A list with rows in it carries no reason. `/dashboard` states that call as one
+sentence naming the command and the project. `/work-items` and `/prs` also say WHETHER the read failed, in
+`ok`: `false` when the list is empty because the tracker did not answer, `true` for every answer that was
+read, an explained empty one such as no `projects` included. Their reason for a failed `az` read is what to
+do next -- "Azure DevOps didn't answer. Check you're signed in (`az login --allow-no-subscriptions`), then
+refresh.", or the install sentence when there is no `az` -- and the command, its project and its exit code
+go to the Log. The shared table `Tests/fixtures/ado-read/table.json` holds each answer and its verdict, and
+both halves assert it. `GET /api/env` serves
 `ado: { enabled, explicit }`, the tier, the org's status and the identity. It gates no route.
 
 ## The web UI
 
 - **Home, List view** -- *My Work* and *My Pull Requests* (Tier 1), *PR Comments* (Tier 2: it reads files).
+  Each list has three states besides its rows: **empty** -- `No ADO work items assigned to you` (or `No
+  active pull requests`), with the route's reason under it when it has one, drawn plainly; **failed** --
+  the route answered `ok: false`, so `Could not load the ADO work items` (or `Could not load your pull
+  requests`) in the error tone, the reason as its one sentence and no tool output; and **unreachable** --
+  the agent itself did not answer, the same title with `Azure DevOps did not answer. Nothing was read.`
   A PR Comments page answers a thread in place: an open thread with no reply in the card gets a
   reply box, **Suggest a reply** drafts one through the agent's model route when `ANTHROPIC_API_KEY`
   is set (the box says so when it is not), and **Post reply** runs `ReplyPR` through the bridge --

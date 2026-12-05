@@ -5,6 +5,7 @@ import { IssueFilterRows } from "./IssueFilterRows";
 import type { WorkItemInfo } from "./api.ado";
 import { workItemsPath } from "./issueAxes";
 import { expectListPanelShape } from "../../shell/kinds/panelShapeAssert";
+import { SIGN_IN as AZ_SIGN_IN } from "../../shell/consts";
 
 /** A chip's accessible name is its label then its count, where it has one. */
 const chipName = (label: string) =>
@@ -32,7 +33,10 @@ const ITEM: WorkItemInfo = {
   url: "https://github.com/johnfrog76/toolkit/issues/28",
   labels: [],
 };
-let workAnswer: { data?: { count: number; items: WorkItemInfo[] }; error?: unknown } = {
+let workAnswer: {
+  data?: { count: number; items: WorkItemInfo[]; reason?: string | null; ok?: boolean };
+  error?: unknown;
+} = {
   data: { count: 1, items: [ITEM] },
 };
 let lastArg: unknown;
@@ -582,5 +586,60 @@ describe("the Issues list, as a compact list panel", () => {
     workAnswer = { data: { count: 2, items: many.slice(0, 2) } };
     const { container } = mount();
     expectListPanelShape(panel(container), { titles: ["Issue 1", "Issue 2"], total: 2 });
+  });
+});
+
+// The agent answered, and what it said is that Azure DevOps did not: `ok`
+// false. A failed read is drawn as the panel's error state with the agent's
+// one sentence, never as "nothing assigned to you" with tool output under it;
+// an answer with nothing in it is the plain empty state.
+describe("on ADO, a read that failed is a failure, and an empty answer is empty", () => {
+  const SIGN_IN = `Azure DevOps didn't answer. Check you're signed in (\`${AZ_SIGN_IN.azCommand}\`), then refresh.`;
+
+  it("ok false: the error state, the agent's sentence, no tool output", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 0, items: [], reason: SIGN_IN, ok: false } };
+    mount();
+    const alert = screen.getByRole("alert");
+    expect(within(alert).getByText("Could not load the ADO work items")).toBeTruthy();
+    expect(within(alert).getByText(SIGN_IN)).toBeTruthy();
+    expect(screen.queryByText("No ADO work items assigned to you")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/boards query|exit code/);
+  });
+
+  it("ok false with no sentence still reads as a failure", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 0, items: [], ok: false } };
+    mount();
+    expect(
+      within(screen.getByRole("alert")).getByText("Could not load the ADO work items"),
+    ).toBeTruthy();
+  });
+
+  it("an empty answer: the plain empty state, no error tone", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 0, items: [], reason: null, ok: true } };
+    mount();
+    expect(screen.getByText("No ADO work items assigned to you")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("an explained empty answer keeps its reason under the empty state", () => {
+    tracker = "ado";
+    const why = "No projects configured for demo: add `projects` to the org in hub.json.";
+    workAnswer = { data: { count: 0, items: [], reason: why, ok: true } };
+    mount();
+    expect(screen.getByText("No ADO work items assigned to you")).toBeTruthy();
+    expect(screen.getByText(why)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("on gh, ok false keeps the stated reason under the empty state, as before", () => {
+    tracker = "github";
+    const why = "o/r: gh did not answer (TimeoutExpired)";
+    workAnswer = { data: { count: 0, items: [], reason: why, ok: false } };
+    mount();
+    expect(screen.getByText("No open GitHub issues")).toBeTruthy();
+    expect(screen.getByText(why)).toBeTruthy();
   });
 });

@@ -126,28 +126,38 @@ export function MyPRs({
           title: "Could not load your pull requests",
           detail: "Azure DevOps did not answer. Nothing was read.",
         }
-    : filteredPrs.length > 0
-      ? undefined
-      : allPrs.length === 0
-        ? // A stated reason beats an empty state. The agent sends one only when
-          // the emptiness is a gap the reader can close -- an identity it could
-          // not resolve -- and rendering that as "No active PRs" is exactly the
-          // silence this replaced. So the reason is the second line, under the fact.
-          {
-            icon: prIcon,
-            title: "No active pull requests",
-            detail: data?.reason ?? "Ones you open, and ones waiting on your review, show up here.",
-          }
-        : {
-            icon: prIcon,
-            tone: "filtered",
-            title: filter
-              ? `No pull requests matching "${filter}"`
-              : roleFilter !== "All"
-                ? `No ${roleFilter.toLowerCase()} pull requests`
-                : "No matching pull requests",
-            detail: `${allPrs.length} hidden by the filter.`,
-          };
+    : data?.ok === false
+      ? // The agent answered that Azure DevOps did not: a failed read, drawn
+        // as one, with the agent's one sentence (what to do, no tool output).
+        {
+          icon: prIcon,
+          tone: "error",
+          title: "Could not load your pull requests",
+          detail: data.reason ?? "Azure DevOps did not answer. Nothing was read.",
+        }
+      : filteredPrs.length > 0
+        ? undefined
+        : allPrs.length === 0
+          ? // A stated reason beats an empty state. The agent sends one only when
+            // the emptiness is a gap the reader can close -- an identity it could
+            // not resolve -- and rendering that as "No active PRs" is exactly the
+            // silence this replaced. So the reason is the second line, under the fact.
+            {
+              icon: prIcon,
+              title: "No active pull requests",
+              detail:
+                data?.reason ?? "Ones you open, and ones waiting on your review, show up here.",
+            }
+          : {
+              icon: prIcon,
+              tone: "filtered",
+              title: filter
+                ? `No pull requests matching "${filter}"`
+                : roleFilter !== "All"
+                  ? `No ${roleFilter.toLowerCase()} pull requests`
+                  : "No matching pull requests",
+              detail: `${allPrs.length} hidden by the filter.`,
+            };
 
   return (
     <PanelFrame

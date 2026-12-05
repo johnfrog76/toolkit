@@ -37,8 +37,11 @@ function Invoke-AdoPrList {
     $json = (@($read.Out) -join "`n")
     # Through a variable, then @(): Windows PowerShell 5.1 writes a JSON array as ONE
     # object, so @($json | ConvertFrom-Json) is a one-item list holding every PR.
+    # An empty answer is `[]`; exit 0 with nothing on stdout is a read that did not
+    # happen, said as a failure and never read as "No active PRs found."
     $items = @()
-    if ($code -eq 0 -and $json) { try { $list = $json | ConvertFrom-Json; $items = @($list) } catch { $code = 1; $errText = 'az returned output that is not JSON' } }
+    if ($code -eq 0 -and -not $json.Trim()) { $code = 1; $errText = 'az answered with no output' }
+    if ($code -eq 0) { try { $list = $json | ConvertFrom-Json; $items = @($list) } catch { $code = 1; $errText = 'az returned output that is not JSON' } }
     return @{ Ok = ($code -eq 0); Items = $items; Error = $errText }
 }
 
