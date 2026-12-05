@@ -287,7 +287,7 @@ try {
             $enc = [Uri]::EscapeDataString($proj.Name)
             $uri = "$org/$enc/_apis/git/repositories/$($proj.Repo)/pullRequests?searchCriteria.sourceRefName=refs/heads/$branchName&api-version=7.1"
             try {
-                $list = Invoke-RestMethod -Uri $uri -Headers $headers -Method Get
+                $list = Invoke-P20AdoRest -Uri $uri -Headers $headers -Method Get -Org $org -What "the PR search in '$($proj.Name)'"
                 if ($list.count -gt 0) {
                     $PullRequestId = $list.value[0].pullRequestId
                     $Project       = $proj.Name
@@ -299,8 +299,9 @@ try {
                 }
             } catch {
                 # 404 (no such repo here) is "not in this project": the search goes on.
-                # 401/403 is the token or the permission, and reading it as "no PR" sends
-                # the user to look for a PR that exists -- stop and say so.
+                # 403 is the permission, and reading it as "no PR" sends the user to
+                # look for a PR that exists -- stop and say so. A refused sign-in (401)
+                # never reaches here: Invoke-P20AdoRest states it and exits 2.
                 $httpStatus = Get-P20AdoHttpStatus $_
                 if ($httpStatus -eq 401 -or $httpStatus -eq 403) {
                     Write-CliError -Message "Azure DevOps refused the PR search in '$($proj.Name)' (HTTP $httpStatus)." -Hint "Run 'az login' (and open $org in a browser once), then retry; or pass -PullRequestId."
@@ -318,7 +319,7 @@ try {
     Write-Host "Fetching PR #$PullRequestId details ..." -ForegroundColor DarkGray
     try {
         $prUri  = "$org/$encodedProject/_apis/git/repositories/$Repository/pullRequests/$($PullRequestId)?api-version=7.1"
-        $pr     = Invoke-RestMethod -Uri $prUri -Headers $headers -Method Get
+        $pr     = Invoke-P20AdoRest -Uri $prUri -Headers $headers -Method Get -Org $org -What "PR #$PullRequestId"
     } catch {
         $handled = Show-P20AdoForbiddenHint $_ -Org $org
         if (-not $handled) {
@@ -533,7 +534,7 @@ try {
             Write-Host "  $comment" -ForegroundColor White
         } else {
             try {
-                $result = Invoke-RestMethod -Uri $threadsUri -Method Post -Headers $headers -Body (ConvertTo-P20Utf8Body $body)
+                $result = Invoke-P20AdoRest -Uri $threadsUri -Method Post -Headers $headers -Body (ConvertTo-P20Utf8Body $body) -Org $org -What 'posting the review'
                 $threadId = $result.id
                 Write-Host "  Posted thread $threadId - $file L$line" -ForegroundColor Green
                 $posted++
@@ -546,7 +547,7 @@ try {
                     $thread.Remove('threadContext')
                     $body = $thread | ConvertTo-Json -Depth 6 -Compress
                     try {
-                        $result = Invoke-RestMethod -Uri $threadsUri -Method Post -Headers $headers -Body (ConvertTo-P20Utf8Body $body)
+                        $result = Invoke-P20AdoRest -Uri $threadsUri -Method Post -Headers $headers -Body (ConvertTo-P20Utf8Body $body) -Org $org -What 'posting the review'
                         Write-Host "    Posted as general comment (thread $($result.id))." -ForegroundColor Green
                         $posted++
                     } catch {

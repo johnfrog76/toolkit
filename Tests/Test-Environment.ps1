@@ -768,6 +768,41 @@ tkMyWork *>&1 | Out-String
     Assert-True 'on Azure DevOps the first verb asks az once, and nothing of gh' `
         ($adoNeed.Out -match '(?m)^AFTER-IMPORT=0\s*$' -and $adoNeed.Out -match '(?m)^AFTER-FIRST=1 TIER=2\s*$' -and ($adoNeed.Calls -join ' | ') -eq 'az account show --output json') `
         "calls: $($adoNeed.Calls -join ' | ')`n$($adoNeed.Out)"
+
+    # The tracker row when Azure DevOps refuses the sign-in: az is signed in, and
+    # its devops probe is refused in words. The row names the refusal and the next
+    # step rather than "unreachable"; a failure that quotes no refusal still reads
+    # unreachable. az is a function here, defined after the import, so it answers
+    # before the stand-in on the PATH.
+    foreach ($row in @(
+            @{ Why = 'TF400813'; Said = 'ERROR: TF400813: The user is not authorized to access this resource.'; Code = 'TF400813' },
+            @{ Why = 'AADSTS50020'; Said = 'ERROR: AADSTS50020: User account from identity provider does not exist in tenant.'; Code = 'AADSTS50020' },
+            @{ Why = 'a failure that quotes no refusal'; Said = 'ERROR: Failed to establish a new connection.'; Code = $null })) {
+        $snippet = @'
+function global:az {
+    $a = @($args | ForEach-Object { "$_" })
+    if ($a[0] -eq 'account' -and $a[1] -eq 'show') { $global:LASTEXITCODE = 0; return '{"user":{"name":"someone@example.com"}}' }
+    $global:LASTEXITCODE = 1
+    Write-Error '__SAID__'
+}
+tkEnv *>&1 | Out-String -Width 4096
+'@
+        $refusedEnv = Invoke-LiveChild -Space 'liveado' -Snippet ($snippet.Replace('__SAID__', $row.Said))
+        # Windows PowerShell 5.1 wraps Out-String at the console's width, which breaks
+        # the row and the tier line across lines. Ask for a wide width, and match each
+        # line on the output read as one run of words, so a wrap cannot split a match.
+        $flatEnv = $refusedEnv.Out -replace '\s+', ' '
+        if ($row.Code) {
+            Assert-True "Env, Azure DevOps refusing the sign-in ($($row.Why)): the tracker row names the code and the next step" `
+                ($flatEnv -match ('\[X\]\s+ADO Add-on\s+refused the sign-in \(acme, ' + $row.Code + '\) -- sign in again \(az login\), check spaces\.liveado\.tenant, or az devops login with a personal access token -- docs/modules/ado\.md, "Signing in with a personal Microsoft account"')) $refusedEnv.Out
+            Assert-True "Env, Azure DevOps refusing the sign-in ($($row.Why)): never 'unreachable', and the tier line says why" `
+                ($flatEnv -notmatch 'ADO Add-on\s+unreachable' -and $flatEnv -match ("Tier: [^\[]*Azure DevOps refused the sign-in \(" + $row.Code + "\)")) $refusedEnv.Out
+        }
+        else {
+            Assert-True "Env, Azure DevOps, $($row.Why): the row still reads unreachable" `
+                ($flatEnv -match '\[X\]\s+ADO Add-on\s+unreachable \(acme\)' -and $flatEnv -notmatch 'refused the sign-in') $refusedEnv.Out
+        }
+    }
 }
 finally {
     [System.IO.File]::WriteAllText($localFile, $liveLocalKept, $utf8)

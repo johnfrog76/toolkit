@@ -11,6 +11,11 @@
 #     }
 #     $headers = Get-P20AdoHeaders -Token $tokenRead.Token -OrgUrl $cfg.Org
 #
+# Every Azure DevOps REST call goes through Invoke-P20AdoRest, below, so a sign-in
+# the service refuses is stated as a refusal and never parsed as an empty answer.
+#
+#     $threads = Invoke-P20AdoRest -Uri $u -Headers $headers -Method Get -What "the threads of PR #$id"
+#
 # The failure contract, one for every caller: az exiting non-zero, OR az printing
 # no token (nothing, or only blank lines and WARNING: lines), is a failure. The
 # token is read from az's stdout alone, through Invoke-P20TrackerRead, so an
@@ -20,9 +25,12 @@
 # sentence and the hint, and the caller states them and exits 2, so the exit
 # stays visible in the script that owns the verb.
 #
-# PowerShell 5.1 clean; reads no module state.
+# PowerShell 5.1 clean; reads no module state ($global:P20Config, the exported
+# config, names the Space in a hint when it is there).
 #
 . (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
+. (Join-Path $PSScriptRoot 'Initialize-CliFallbacks.ps1')
+if (-not (Test-Path Function:\Get-P20Consts)) { . (Join-Path $PSScriptRoot 'Get-Consts.ps1') }
 . (Join-Path $PSScriptRoot 'Resolve-Tracker.ps1')
 . (Join-Path $PSScriptRoot 'ConvertTo-Utf8Body.ps1')
 
@@ -41,15 +49,25 @@ function Get-P20AdoToken {
     $token = @($read.Out | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and $_ -notmatch '^WARNING:' }) | Select-Object -Last 1
     $said = (@($read.Lines) -join ' ').Trim()
     $ok = ($read.Code -eq 0 -and -not [string]::IsNullOrWhiteSpace($token))
+    $message = 'Failed to get ADO access token.'
     $hint = "Run 'az login' first."
     if ($said) { $hint = "$hint az said: $said" }
+    # The directory refused the account (AADSTS50020: not in the tenant the
+    # Space pins): name the code and the next steps, as a REST refusal does.
+    $code = $null
+    if (-not $ok) { $code = Get-P20AdoRefusalCode -Text $said }
+    if ($code) {
+        $message = "Failed to get ADO access token: the sign-in was refused ($code)."
+        $hint = "$(Get-P20AdoRefusalHint) az said: $said"
+    }
     $value = $null
     if ($ok) { $value = ([string]$token).Trim() }
     return [PSCustomObject]@{
         Ok      = $ok
         Token   = $value
         Said    = $said
-        Message = 'Failed to get ADO access token.'
+        Code    = $code
+        Message = $message
         Hint    = $hint
     }
 }
@@ -89,7 +107,9 @@ function Get-P20AdoHeaders {
         }
         throw "The Space's Azure DevOps address ('$shown') is not an https address, so your token is not sent to it. Set the Space's org to its https:// address."
     }
-    return @{ Authorization = "Bearer $Token"; 'Content-Type' = "$ContentType; charset=utf-8" }
+    # X-TFS-FedAuthRedirect: Suppress asks Azure DevOps to answer a refused sign-in
+    # with a 401 and its own words, rather than a redirect to its sign-in page.
+    return @{ Authorization = "Bearer $Token"; 'Content-Type' = "$ContentType; charset=utf-8"; 'X-TFS-FedAuthRedirect' = 'Suppress' }
 }
 
 # The HTTP status of a failed Invoke-RestMethod, as a number. Windows PowerShell
@@ -118,4 +138,212 @@ function Show-P20AdoForbiddenHint {
     Write-Host "    $Org" -ForegroundColor Yellow
     Write-Host "  Or run: az devops login --organization $Org" -ForegroundColor Yellow
     return $true
+}
+
+# -- The sign-in refusal ---------------------------------------------------------
+# A refused identity must read as a refusal that says why, never as an empty
+# answer ("0 threads") or a bare "unreachable". The rule, one for every Azure
+# DevOps read and write a script makes, and for Env's tracker row:
+#
+#   a 401                                    refused
+#   a redirect (3xx), the sign-in page       refused
+#   a 2xx whose body is HTML (a 203 or a     refused -- a JSON API never answers
+#     followed redirect: the sign-in page)     in HTML
+#   TF400813 or AADSTS<digits> in an error   refused, and the code is quoted
+#     body, or in a body that is not JSON
+#   anything else (a 200 with JSON, zero     not this rule's: returned, or
+#     results included; a 403, a 404; a        rethrown to the caller as it was
+#     network failure with no response)
+#
+# Windows PowerShell 5.1 and pwsh 7 surface a failed call differently: 5.1 throws
+# a WebException whose .Response is an HttpWebResponse (the body in
+# ErrorDetails.Message, else the response stream); 7 throws an
+# HttpResponseException whose .Response is an HttpResponseMessage (the body in
+# ErrorDetails.Message, else .Content). Get-P20AdoErrorFacts reads both shapes by
+# what they carry, not by type. Both follow a redirect by default, so the sign-in
+# page arrives as a 2xx HTML string; the header Get-P20AdoHeaders sends asks the
+# service for a 401 instead, and either way reads as a refusal.
+
+# Where a person reads about signing in with a personal Microsoft account.
+function Get-P20AdoSignInDoc {
+    return 'docs/modules/ado.md, "Signing in with a personal Microsoft account"'
+}
+
+# The refusal code a body or a message carries: TF400813 (the identity is not
+# authorised in the organization) or AADSTS<digits> (the directory refused the
+# account), else $null.
+function Get-P20AdoRefusalCode {
+    param([AllowNull()][AllowEmptyString()][string]$Text)
+    if ([string]::IsNullOrEmpty($Text)) { return $null }
+    $m = [regex]::Match($Text, '\b(TF400813|AADSTS\d+)\b')
+    if ($m.Success) { return $m.Groups[1].Value }
+    return $null
+}
+
+# What a tracker CLI's words say about a refused sign-in, for a probe that reads
+# az's output rather than a response (Env's tracker row): the code when one is
+# quoted, else 'HTTP 401' when the words say 401 or Unauthorized, else $null.
+function Get-P20AdoProbeRefusal {
+    param([AllowNull()][AllowEmptyString()][string]$Text)
+    $code = Get-P20AdoRefusalCode -Text $Text
+    if ($code) { return $code }
+    if (-not [string]::IsNullOrEmpty($Text) -and $Text -match '\b401\b|\bUnauthorized\b') { return 'HTTP 401' }
+    return $null
+}
+
+# The next step, in one sentence each, for a hint.
+function Get-P20AdoRefusalHint {
+    param([string]$Org)
+    $slug = '<slug>'
+    if ($global:P20Config -and $global:P20Config.ActiveSpace) { $slug = [string]$global:P20Config.ActiveSpace }
+    if (-not $Org -and $global:P20Config -and $global:P20Config.Org) { $Org = [string]$global:P20Config.Org }
+    $orgArg = '<org>'
+    if ($Org) { $orgArg = $Org }
+    $azCommand = 'az login'
+    try { $azCommand = [string](Get-P20Consts).signIn.azCommand } catch { $null = $_ }
+    return "Sign in again with '$azCommand'. If the Space names a tenant, check spaces.$slug.tenant (AADSTS50020 means the account is not in that directory). A personal Microsoft account in a directory-backed organization needs a personal access token: run 'az devops login --organization $orgArg'. See $(Get-P20AdoSignInDoc)."
+}
+
+# The same next step, short enough for a report row.
+function Get-P20AdoRefusalNextStep {
+    $slug = '<slug>'
+    if ($global:P20Config -and $global:P20Config.ActiveSpace) { $slug = [string]$global:P20Config.ActiveSpace }
+    return "sign in again (az login), check spaces.$slug.tenant, or az devops login with a personal access token -- $(Get-P20AdoSignInDoc)"
+}
+
+# Whether a body is a page of HTML rather than an API's answer.
+function Test-P20AdoHtmlBody {
+    param($Body)
+    if ($Body -isnot [string]) { return $false }
+    return ($Body -match '^\s*(<!DOCTYPE\s+html|<html)' -or $Body -match '(?i)<title>\s*Sign in')
+}
+
+# The status and the body of a failed Invoke-RestMethod, from either host's
+# shape. Status 0 means there was no response at all (a network failure).
+function Get-P20AdoErrorFacts {
+    param($ErrorRecord)
+    $status = Get-P20AdoHttpStatus $ErrorRecord
+    $body = ''
+    try {
+        if ($ErrorRecord.ErrorDetails -and $ErrorRecord.ErrorDetails.Message) { $body = [string]$ErrorRecord.ErrorDetails.Message }
+    } catch { $null = $_ }
+    if (-not $body) {
+        try {
+            $resp = $ErrorRecord.Exception.Response
+            if ($resp) {
+                if ($resp.PSObject.Methods['GetResponseStream']) {
+                    # 5.1: an HttpWebResponse.
+                    $stream = $resp.GetResponseStream()
+                    if ($stream) {
+                        if ($stream.CanSeek) { $stream.Position = 0 }
+                        $reader = New-Object System.IO.StreamReader($stream)
+                        $body = $reader.ReadToEnd()
+                    }
+                }
+                elseif ($resp.Content -and $resp.Content.PSObject.Methods['ReadAsStringAsync']) {
+                    # 7: an HttpResponseMessage.
+                    $body = [string]$resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                }
+            }
+        } catch { $null = $_ }
+    }
+    $message = ''
+    try { $message = [string]$ErrorRecord.Exception.Message } catch { $null = $_ }
+    return [PSCustomObject]@{ Status = $status; Body = $body; Message = $message }
+}
+
+# The rule itself. -Status is the HTTP status (0 when unknown or none; a result
+# Invoke-RestMethod returned is a 2xx, passed as 200); -Body is what came back.
+# Returns $null when this is not a sign-in refusal, else
+# @{ Code; Status; Said; Message; Hint } -- Message and Hint for Write-CliError.
+function Get-P20AdoRefusal {
+    param(
+        [int]$Status = 0,
+        $Body,
+        [string]$What = 'the request',
+        [string]$Org
+    )
+    $text = ''
+    if ($Body -is [string]) { $text = $Body }
+    $html = Test-P20AdoHtmlBody $Body
+    $code = $null
+    # A JSON answer that succeeded is never scanned: a thread may quote a code.
+    $scan = ($Status -lt 200 -or $Status -ge 300 -or ($Body -is [string] -and -not ($text -match '^\s*[\{\[]')))
+    if ($scan) { $code = Get-P20AdoRefusalCode -Text $text }
+    $refused = $false
+    $label = $null
+    if ($Status -eq 401) { $refused = $true; $label = 'HTTP 401' }
+    elseif ($Status -ge 300 -and $Status -lt 400) { $refused = $true; $label = "HTTP $Status, the sign-in page" }
+    elseif ($html -and ($Status -eq 0 -or ($Status -ge 200 -and $Status -lt 300))) {
+        $refused = $true
+        $label = 'the sign-in page'
+        if ($Status -ne 0 -and $Status -ne 200) { $label = "HTTP $Status, the sign-in page" }
+    }
+    if ($code) { $refused = $true; $label = $code }
+    if (-not $refused) { return $null }
+    # The service's own words, when it said any (not a page of HTML).
+    $said = ''
+    if ($text -and -not $html) {
+        $said = $text
+        try {
+            $j = $text | ConvertFrom-Json -ErrorAction Stop
+            if ($j.message) { $said = [string]$j.message }
+            elseif ($j.error -is [string]) { $said = [string]$j.error }
+        } catch { $null = $_ }
+        $said = ($said -replace '\s+', ' ').Trim()
+        if ($said.Length -gt 240) { $said = $said.Substring(0, 240) + '...' }
+    }
+    $message = "Azure DevOps refused the sign-in ($label) for $What."
+    if ($said) { $message = "$message It said: $said" }
+    return [PSCustomObject]@{
+        Code    = $label
+        Status  = $Status
+        Said    = $said
+        Message = $message
+        Hint    = (Get-P20AdoRefusalHint -Org $Org)
+    }
+}
+
+# The one way a script calls the Azure DevOps REST API. It is Invoke-RestMethod
+# with the sign-in rule above applied to what comes back: a refusal is stated
+# (Write-CliError) and the script exits 2 (AGENTS.md, "The refusal contract");
+# anything else is returned, or rethrown as the same error record, so a caller's
+# own 404 or 403 handling reads it as before. -NoExit is for a call made after
+# the verb has already changed something it must still record (NewPR's steps
+# after the pull request exists): the refusal is thrown, its sentence the
+# message, for the caller's own catch to report and carry on.
+function Invoke-P20AdoRest {
+    param(
+        [Parameter(Mandatory = $true)][string]$Uri,
+        [Parameter(Mandatory = $true)][hashtable]$Headers,
+        [string]$Method = 'Get',
+        $Body,
+        [string]$What = 'the request',
+        [string]$Org,
+        [switch]$NoExit
+    )
+    $call = @{ Uri = $Uri; Headers = $Headers; Method = $Method }
+    if ($null -ne $Body) { $call.Body = $Body }
+    $refusal = $null
+    $result = $null
+    try {
+        $result = Invoke-RestMethod @call
+    }
+    catch {
+        $err = $_
+        $facts = Get-P20AdoErrorFacts $err
+        # The body is what the service said; the exception's own message is the
+        # host's wording of the status, and is not quoted.
+        if ($facts.Status -ne 0) { $refusal = Get-P20AdoRefusal -Status $facts.Status -Body $facts.Body -What $What -Org $Org }
+        if (-not $refusal) { throw $err }
+    }
+    if (-not $refusal -and $result -is [string]) {
+        $refusal = Get-P20AdoRefusal -Status 200 -Body $result -What $What -Org $Org
+    }
+    if ($refusal -and $NoExit) { throw "$($refusal.Message) $($refusal.Hint)" }
+    if ($refusal) {
+        Write-CliError -Message $refusal.Message -Hint $refusal.Hint
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
+    return $result
 }
