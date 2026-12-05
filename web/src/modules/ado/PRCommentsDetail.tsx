@@ -516,7 +516,7 @@ export function PRCommentsDetail({
               <div className={styles.commentHeaderLeft}>
                 {isBot ? <BotRegular fontSize={20} /> : <PersonRegular fontSize={20} />}
                 <Title3>Comment {comment.number}</Title3>
-                {comment.published_date && (
+                {timeAgo(comment.published_date) && (
                   <Tooltip content={formatDate(comment.published_date)} relationship="label">
                     <Caption1 style={{ color: tokens.colorNeutralForeground3, cursor: "default" }}>
                       {timeAgo(comment.published_date)}

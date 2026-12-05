@@ -92,9 +92,14 @@ export function previousMonth(now: DateTime = localNow()): { start: string; end:
 /**
  * An ISO moment (with its offset) as "5 minutes ago", "1 day ago", "2 years
  * ago". Months are 30 days and years 12 months, as the text always was.
+ * "" for no moment or one that does not read -- never "NaN years ago". The
+ * agent serves a review comment's Published line as ISO or null
+ * (Tests/fixtures/pr-comments/published-dates.json is the table).
  */
-export function timeAgo(iso: string, now: DateTime = localNow()): string {
-  const minutes = Math.floor(now.diff(DateTime.fromISO(iso), "minutes").minutes);
+export function timeAgo(iso: string | null | undefined, now: DateTime = localNow()): string {
+  const at = iso ? DateTime.fromISO(iso) : null;
+  if (!at || !at.isValid) return "";
+  const minutes = Math.floor(now.diff(at, "minutes").minutes);
   if (minutes < 60) return minutes <= 1 ? "just now" : `${minutes} minutes ago`;
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
@@ -106,9 +111,11 @@ export function timeAgo(iso: string, now: DateTime = localNow()): string {
   return years === 1 ? "1 year ago" : `${years} years ago`;
 }
 
-/** An ISO moment as a local date and time, in the reader's locale. */
-export function formatDate(iso: string): string {
-  return DateTime.fromISO(iso).toLocal().toLocaleString({
+/** An ISO moment as a local date and time, in the reader's locale; "" when it does not read. */
+export function formatDate(iso: string | null | undefined): string {
+  const at = iso ? DateTime.fromISO(iso) : null;
+  if (!at || !at.isValid) return "";
+  return at.toLocal().toLocaleString({
     year: "numeric",
     month: "short",
     day: "numeric",

@@ -1,0 +1,21 @@
+{
+  "_": "ONE table of a review comment's Published: line, read by all three halves. served is what the agent answers for the line (agent/ado/pr_comments.py, Tests/test_pr_comments_published.py), null for a line it cannot read -- never a guess. ago is what the web page prints for served at now (web/src/utility/dates.ts timeAgo, dates.test.ts), empty for null. shape says who writes it: iso is what GetPRComments writes now, and for each iso row the writer turns the line's value into served on every culture (Scripts/Get-PRComments.ps1 ConvertTo-P20PublishedDate, tkTestToolkit -PRComments); legacy is what pwsh 7 wrote before, a [datetime] in a string -- MM/dd/yyyy HH:mm:ss, US order, the tracker's UTC -- and the CLI suite proves that shape from served; unreadable is kept by the writer as it came and served as null. docs/hub/cards.md, \"Inside the file\".",
+  "now": "2026-12-05T20:15:45Z",
+  "rows": [
+    { "name": "ISO with an offset", "shape": "iso", "line": "Published: 2026-12-04T12:15:45-08:00", "served": "2026-12-04T20:15:45Z", "ago": "1 day ago" },
+    { "name": "ISO in UTC with a fraction", "shape": "iso", "line": "Published: 2026-12-04T19:15:45.123Z", "served": "2026-12-04T19:15:45.123Z", "ago": "1 day ago" },
+    { "name": "ISO with a positive offset", "shape": "iso", "line": "Published: 2026-12-05T05:15:45+09:00", "served": "2026-12-04T20:15:45Z", "ago": "1 day ago" },
+    { "name": "a fraction with an offset that is not Z", "shape": "iso", "line": "Published: 2026-12-04T11:15:45.5-08:00", "served": "2026-12-04T19:15:45.5Z", "ago": "1 day ago" },
+    { "name": "a fraction with a trailing zero", "shape": "iso", "line": "Published: 2026-12-04T19:15:45.120Z", "served": "2026-12-04T19:15:45.12Z", "ago": "1 day ago" },
+    { "name": "a seven-digit fraction, as Azure DevOps sends", "shape": "iso", "line": "Published: 2026-12-04T19:15:45.1234567Z", "served": "2026-12-04T19:15:45.1234567Z", "ago": "1 day ago" },
+    { "name": "ISO in UTC, whole seconds", "shape": "iso", "line": "Published: 2026-10-01T10:00:00Z", "served": "2026-10-01T10:00:00Z", "ago": "2 months ago" },
+    { "name": "the US shape older cards carry", "shape": "legacy", "line": "Published: 12/04/2026 20:15:45", "served": "2026-12-04T20:15:45Z", "ago": "1 day ago" },
+    { "name": "a day greater than 12, which only US order reads", "shape": "legacy", "line": "Published: 11/25/2026 08:05:09", "served": "2026-11-25T08:05:09Z", "ago": "10 days ago" },
+    { "name": "an empty line", "shape": "unreadable", "line": "Published: ", "served": null, "ago": "" },
+    { "name": "the label alone", "shape": "unreadable", "line": "Published:", "served": null, "ago": "" },
+    { "name": "garbage", "shape": "unreadable", "line": "Published: sometime last week", "served": null, "ago": "" },
+    { "name": "day-first order is not guessed", "shape": "unreadable", "line": "Published: 25/11/2026 08:05:09", "served": null, "ago": "" },
+    { "name": "ISO with no offset is not guessed", "shape": "unreadable", "line": "Published: 2026-12-04T20:15:45", "served": null, "ago": "" },
+    { "name": "a day that does not exist", "shape": "unreadable", "line": "Published: 2026-02-30T10:00:00Z", "served": null, "ago": "" }
+  ]
+}

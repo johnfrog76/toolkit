@@ -22,6 +22,7 @@ writer it was.
 
 import json
 import re
+from datetime import UTC, datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -99,6 +100,42 @@ class SuggestResponse(BaseModel):
 # ---------------------------------------------------------------------------
 _OPEN_DECISION = "take / reject / modify"
 
+# A comment's Published: line, in the two shapes cards carry. GetPRComments writes
+# ISO 8601 in UTC, ending in Z; before that, pwsh 7 wrote the tracker's UTC moment as
+# a [datetime] in a string, which PowerShell formats MM/dd/yyyy HH:mm:ss whatever
+# the machine's culture -- US order, no zone. Both are served as one ISO string in
+# UTC, the writer's own shape; anything else is served as None, never guessed.
+# One table, Tests/fixtures/pr-comments/published-dates.json, holds all three halves.
+_PUBLISHED_ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$")
+_PUBLISHED_US = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4}) (\d{1,2}):(\d{2}):(\d{2})$")
+
+
+def published_iso(value: str | None) -> str | None:
+    """A Published: line's value as ISO 8601 in UTC ("...Z"), or None."""
+    text = (value or "").strip()
+    fraction = ""
+    try:
+        m = _PUBLISHED_ISO.match(text)
+        if m:
+            year, month, day, hour, minute, second = (int(g) for g in m.group(1, 2, 3, 4, 5, 6))
+            fraction = (m.group(7) or "").rstrip("0")
+            zone = m.group(8)
+            offset = timedelta(0)
+            if zone != "Z":
+                sign = -1 if zone[0] == "-" else 1
+                offset = sign * timedelta(hours=int(zone[1:3]), minutes=int(zone[4:6]))
+            at = datetime(year, month, day, hour, minute, second, tzinfo=timezone(offset))
+        else:
+            m = _PUBLISHED_US.match(text)
+            if not m:
+                return None
+            month, day, year, hour, minute, second = (int(g) for g in m.groups())
+            at = datetime(year, month, day, hour, minute, second, tzinfo=UTC)
+    except ValueError:
+        return None
+    stamp = at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S")
+    return f"{stamp}.{fraction}Z" if fraction else f"{stamp}Z"
+
 
 def _parse_pr_comments(content: str) -> tuple[int, int, list[dict]]:
     """Parse all PR Review Comment blocks from a prompt file.
@@ -155,9 +192,9 @@ def _parse_pr_comments(content: str) -> tuple[int, int, list[dict]]:
                 category = cm.group(1).strip()
 
         published_date = None
-        pdm = re.search(r"^Published: (.+)", block, re.MULTILINE)
+        pdm = re.search(r"^Published:(.*)$", block, re.MULTILINE)
         if pdm:
-            published_date = pdm.group(1).strip()
+            published_date = published_iso(pdm.group(1))
 
         status = ""
         stm = re.search(r"^Status: (.+)", block, re.MULTILINE)

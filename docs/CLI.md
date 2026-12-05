@@ -135,6 +135,11 @@ triage item of its own, with its own `Decision:` and `Reply:` slot, marked
 fills the thread's `Reply:` slot the moment it posts, so the card is the record before the next fetch
 as well as after it.
 
+**Each comment's `Published:` line is ISO 8601 in UTC** -- `Published: 2026-12-04T20:15:45.123Z` -- on
+every host and in every culture, so the PR Comments page can say how old a comment is. Cards fetched
+before carry `Published: 12/04/2026 20:15:45`, month first; the page reads those too, and leaves the
+age empty for a date it cannot read rather than guess one ([the card](hub/cards.md), "Inside the file").
+
 **The side record.** Besides the card, a run writes one small file per PR, repository and day,
 `<promptsRoot>/<promptsFolder>/pr-comments/<date>-<repository>-PR<id>.md` (the PR title, its URL, the fetch
 time, the repository and the count of new comments; the repository is made safe for a file name, so
