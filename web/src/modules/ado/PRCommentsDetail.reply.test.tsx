@@ -1,6 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { PRCommentsDetail, REPLY_STATUSES, replyStatusesFor, statusFor } from "./PRCommentsDetail";
+import {
+  NO_STATUS_CHANGE_LABEL,
+  PRCommentsDetail,
+  REPLY_STATUSES,
+  replyStatusesFor,
+  statusFor,
+} from "./PRCommentsDetail";
 import type { DetailResponse } from "./api.ado";
 
 // The reply box: an open thread with no reply in the card gets a box,
@@ -57,7 +63,7 @@ const TRIAGED = {
   reply: "Renamed in 1234567.",
 };
 
-function mount() {
+function mount(opts: { hideGuide?: boolean } = { hideGuide: true }) {
   answer.data = {
     file: "Task1-card.prompt.md",
     title: "The card",
@@ -70,7 +76,10 @@ function mount() {
   return render(
     <MemoryRouter initialEntries={["/pr-comments/Task1-card.prompt.md"]}>
       <Routes>
-        <Route path="/pr-comments/:filename" element={<PRCommentsDetail hideGuide />} />
+        <Route
+          path="/pr-comments/:filename"
+          element={<PRCommentsDetail hideGuide={opts.hideGuide} />}
+        />
       </Routes>
     </MemoryRouter>,
   );
@@ -121,12 +130,16 @@ describe("the reply box", () => {
       },
     });
     expect(screen.getByText(/Suggested: reject \(medium confidence\)/)).toBeTruthy();
-    expect(screen.getByRole("combobox", { name: "Status for comment 1" }).textContent).toContain(
-      "wontFix",
+    // The suggestion is offered, not applied: the box still says no change.
+    const box = screen.getByRole("combobox", { name: "Status for comment 1" });
+    expect(box.textContent).toContain(NO_STATUS_CHANGE_LABEL);
+    fireEvent.click(box);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toContain(
+      "wontFix (suggested)",
     );
   });
 
-  it("Post reply runs ReplyPR through the bridge with the draft and the status, then re-reads the card", async () => {
+  it("Post reply runs ReplyPR through the bridge with the draft and no status when none was picked, then re-reads the card", async () => {
     runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
     mount();
     const post = screen.getByRole("button", { name: /post reply/i }) as HTMLButtonElement;
@@ -139,11 +152,130 @@ describe("the reply box", () => {
     await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
     expect(runCommand).toHaveBeenCalledWith({
       name: "ReplyPR",
-      params: ["77", "5000002", "-Reply", "Done in abc1234.", "-Status", "fixed"],
+      params: ["77", "5000002", "-Reply", "Done in abc1234."],
     });
-    await waitFor(() => expect(screen.getByText(/Reply posted/)).toBeTruthy());
+    // No status was sent: the thread is not resolved, stays open and stays counted.
+    await waitFor(() => expect(screen.getByText("Reply posted")).toBeTruthy());
     expect(refetch).toHaveBeenCalled();
+    expect(screen.queryByText(/thread resolved/)).toBeNull();
+    expect(screen.getByTestId("reply-box-5000002")).toBeTruthy();
+    expect(screen.getByText("2 open")).toBeTruthy();
+  });
+
+  it("posting with a status that closes the thread resolves it and drops it from the count", async () => {
+    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+    mount();
+    fireEvent.change(screen.getByLabelText("Reply to comment 1"), { target: { value: "Done." } });
+    fireEvent.click(screen.getByRole("combobox", { name: "Status for comment 1" }));
+    fireEvent.click(screen.getByRole("option", { name: "fixed" }));
+    fireEvent.click(screen.getByRole("button", { name: /post reply/i }));
+    await waitFor(() => expect(screen.getByText(/thread resolved/)).toBeTruthy());
     expect(screen.queryByTestId("reply-box-5000002")).toBeNull();
+    expect(screen.getByText("1 open")).toBeTruthy();
+  });
+
+  it("posting with a status that leaves it open (active) is not resolved", async () => {
+    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+    mount();
+    fireEvent.change(screen.getByLabelText("Reply to comment 1"), {
+      target: { value: "Looking." },
+    });
+    fireEvent.click(screen.getByRole("combobox", { name: "Status for comment 1" }));
+    fireEvent.click(screen.getByRole("option", { name: "active" }));
+    fireEvent.click(screen.getByRole("button", { name: /post reply/i }));
+    await waitFor(() => expect(screen.getByText("Reply posted")).toBeTruthy());
+    expect(screen.queryByText(/thread resolved/)).toBeNull();
+    expect(screen.getByText("2 open")).toBeTruthy();
+  });
+
+  it("picking the (suggested) option sends its value as -Status", async () => {
+    suggestReply.mockReturnValue({
+      unwrap: () =>
+        Promise.resolve({ recommendation: "reject", confidence: "high", draft_reply: "As is." }),
+    });
+    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: /suggest a reply/i }));
+    await waitFor(() => expect(screen.getByText(/Suggested: reject/)).toBeTruthy());
+    expect(screen.queryByText(/noChange/)).toBeNull();
+    fireEvent.click(screen.getByRole("combobox", { name: "Status for comment 1" }));
+    fireEvent.click(screen.getByRole("option", { name: "wontFix (suggested)" }));
+    fireEvent.click(screen.getByRole("button", { name: /post reply/i }));
+    await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
+    expect(runCommand.mock.calls[0][0].params).toEqual([
+      "77",
+      "5000002",
+      "-Reply",
+      "As is.",
+      "-Status",
+      "wontFix",
+    ]);
+  });
+
+  it("with nothing to suggest, the hint carries no status", async () => {
+    suggestReply.mockReturnValue({
+      unwrap: () =>
+        Promise.resolve({ recommendation: "unsure", confidence: "low", draft_reply: "Hm." }),
+    });
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: /suggest a reply/i }));
+    await waitFor(() => expect(screen.getByText(/Suggested: unsure/)).toBeTruthy());
+    expect(screen.getByText(/Suggested: unsure/).textContent).not.toMatch(/status/);
+  });
+
+  it("picking fixed sends -Status fixed", async () => {
+    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+    mount();
+    fireEvent.change(screen.getByLabelText("Reply to comment 1"), { target: { value: "Done." } });
+    fireEvent.click(screen.getByRole("combobox", { name: "Status for comment 1" }));
+    fireEvent.click(screen.getByRole("option", { name: "fixed" }));
+    fireEvent.click(screen.getByRole("button", { name: /post reply/i }));
+    await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
+    expect(runCommand).toHaveBeenCalledWith({
+      name: "ReplyPR",
+      params: ["77", "5000002", "-Reply", "Done.", "-Status", "fixed"],
+    });
+  });
+
+  it("a suggested status is sent only once it is picked", async () => {
+    suggestReply.mockReturnValue({
+      unwrap: () =>
+        Promise.resolve({ recommendation: "reject", confidence: "high", draft_reply: "As is." }),
+    });
+    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: /suggest a reply/i }));
+    await waitFor(() => expect(screen.getByText(/Suggested: reject/)).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /post reply/i }));
+    await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
+    expect(runCommand.mock.calls[0][0].params).toEqual(["77", "5000002", "-Reply", "As is."]);
+  });
+
+  it("the status box opens on no change, listed first", () => {
+    mount();
+    const box = screen.getByRole("combobox", { name: "Status for comment 1" });
+    expect(box.textContent).toContain(NO_STATUS_CHANGE_LABEL);
+    fireEvent.click(box);
+    expect(screen.getAllByRole("option")[0].textContent).toBe(NO_STATUS_CHANGE_LABEL);
+  });
+
+  it("comments run oldest first, Comment 1 above Comment 2", () => {
+    mount();
+    const a = screen.getByText("Comment 1");
+    const b = screen.getByText("Comment 2");
+    expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("the how-to names only controls the page has", () => {
+    mount({});
+    const guide = document.body.textContent ?? "";
+    for (const control of ["Suggest a reply", "Post reply"]) {
+      expect(guide).toContain(control);
+      expect(screen.getByRole("button", { name: new RegExp(control, "i") })).toBeTruthy();
+    }
+    // Resolve is never drawn for a card read from real data, so the how-to does not name it.
+    expect(guide).not.toMatch(/click \*\*Resolve|click Resolve/);
+    expect(guide).toContain('ReplyPR <pr> <thread> -Reply "..." [-Status <status>]');
   });
 
   it("the agent's typed decline is shown as its own sentence", async () => {
@@ -178,7 +310,7 @@ describe("the reply box", () => {
     expect(statusFor("take")).toBe("fixed");
     expect(statusFor("reject")).toBe("wontFix");
     expect(statusFor("modify")).toBe("pending");
-    expect(statusFor("anything else")).toBe("fixed");
+    expect(statusFor("anything else")).toBe("noChange");
     expect(replyStatusesFor("ado")).toEqual([...REPLY_STATUSES]);
     expect(replyStatusesFor(undefined)).toEqual([...REPLY_STATUSES]);
   });
@@ -188,6 +320,7 @@ describe("the reply box", () => {
     mount();
     fireEvent.click(screen.getByRole("combobox", { name: "Status for comment 1" }));
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      NO_STATUS_CHANGE_LABEL,
       "fixed",
       "closed",
       "active",
@@ -197,7 +330,10 @@ describe("the reply box", () => {
   it("on Azure DevOps the box offers all six", () => {
     mount();
     fireEvent.click(screen.getByRole("combobox", { name: "Status for comment 1" }));
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([...REPLY_STATUSES]);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      NO_STATUS_CHANGE_LABEL,
+      ...REPLY_STATUSES,
+    ]);
   });
 
   it("on GitHub a reject or modify maps to active and the draft says the thread is left open", async () => {
@@ -206,7 +342,7 @@ describe("the reply box", () => {
     expect(statusFor("take", "github")).toBe("fixed");
     expect(statusFor("reject", "github")).toBe("active");
     expect(statusFor("modify", "github")).toBe("active");
-    expect(statusFor("anything else", "github")).toBe("fixed");
+    expect(statusFor("anything else", "github")).toBe("noChange");
     suggestReply.mockReturnValue({
       unwrap: () =>
         Promise.resolve({ recommendation: "reject", confidence: "high", draft_reply: "As is." }),
@@ -219,8 +355,10 @@ describe("the reply box", () => {
       ),
     );
     expect(screen.getByRole("combobox", { name: "Status for comment 1" }).textContent).toContain(
-      "active",
+      NO_STATUS_CHANGE_LABEL,
     );
+    fireEvent.click(screen.getByRole("combobox", { name: "Status for comment 1" }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toContain("active (suggested)");
   });
 });
 
