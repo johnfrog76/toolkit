@@ -51,10 +51,12 @@
 
 function ConvertTo-P20GitHubDate {
     # created_at / submitted_at as one ISO string on both hosts. pwsh 7's
-    # ConvertFrom-Json turns the string into a [datetime]; 5.1 leaves it.
+    # ConvertFrom-Json turns the string into a [datetime]; 5.1 leaves it. Formatted
+    # in the invariant culture: the machine's would write another calendar's year
+    # or another time separator, and the threads are sorted by this string.
     param($Value)
     if ($null -eq $Value) { return '' }
-    if ($Value -is [datetime]) { return $Value.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+    if ($Value -is [datetime]) { return $Value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture) }
     return [string]$Value
 }
 

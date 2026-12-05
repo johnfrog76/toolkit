@@ -185,6 +185,52 @@ function Find-P20CardForWorkItem {
     return @($PromptFiles | Where-Object { (Get-P20CardId -Name $_.Name -Pattern $pattern) -eq $WorkItemId })
 }
 
+function ConvertTo-P20PublishedDate {
+    <#
+        A comment's date as the card's Published: line carries it: ISO 8601 in UTC,
+        ending in Z, the same bytes on every host and culture (docs/hub/cards.md,
+        "Inside the file").
+
+        The tracker sends an ISO string. pwsh 7 turns it into a [datetime] on the way
+        in and Windows PowerShell 5.1 does not, and "$date" in a string formats a
+        [datetime] as MM/dd/yyyy HH:mm:ss -- the shape older cards carry, which the
+        agent still reads. Both arrive here and leave as one string. The fraction is
+        written only where there is one. A string that is not a date is kept as it
+        came, so the card still holds what the tracker said; the agent reads it as no
+        date. A [datetime] with no zone -- pwsh 7's reading of ISO with no offset,
+        which 5.1 keeps as that string -- is written as that string, with no Z: the
+        zone is not known, and a Z would be a guess. Pure, so the suite lifts it out
+        of this file.
+    #>
+    param($Value)
+    if ($null -eq $Value) { return '' }
+    $invariant = [Globalization.CultureInfo]::InvariantCulture
+    $utc = $null
+    if ($Value -is [datetime]) {
+        if ($Value.Kind -eq [DateTimeKind]::Unspecified) {
+            return $Value.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", $invariant)
+        }
+        $utc = $Value.ToUniversalTime()
+    }
+    elseif ($Value -is [DateTimeOffset]) {
+        $utc = $Value.UtcDateTime
+    }
+    else {
+        $text = "$Value".Trim()
+        if (-not $text) { return '' }
+        $parsed = [DateTimeOffset]::MinValue
+        $styles = [Globalization.DateTimeStyles]::AssumeUniversal
+        if ($text -match '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$' -and
+            [DateTimeOffset]::TryParse($text, $invariant, $styles, [ref]$parsed)) {
+            $utc = $parsed.UtcDateTime
+        }
+        else {
+            return $text
+        }
+    }
+    return $utc.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", $invariant)
+}
+
 if ($Help) { Show-Help }
 
 # The one card-filename rule: the type table and how an id is read from a name.
@@ -845,7 +891,7 @@ try {
             $thisComment = $w.Item.Comment
             $author = $thisComment.author.displayName
             $content = $thisComment.content
-            $publishedDate = if ($thisComment.publishedDate) { $thisComment.publishedDate } else { "" }
+            $publishedDate = ConvertTo-P20PublishedDate $thisComment.publishedDate
 
             # Detect PR Assistant bot
             $isBot = $content -match 'PR Assistant|AI Code Review'
