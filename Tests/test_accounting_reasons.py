@@ -106,15 +106,16 @@ class _Tier1:
 
 
 class PrsReasons(unittest.TestCase):
-    def test_stderr_is_the_reason_and_names_the_target(self):
+    def test_stderr_is_logged_and_the_reason_says_what_to_do(self):
         az = _az_that(returncode=1, stderr="TF400813: The user is not authorized to access this resource.\nmore")
-        with _Tier1(_cfg(), az):
+        with _Tier1(_cfg(), az), mock.patch.object(accounting.log_writer, "write_log") as log:
             body = client.get("/api/prs").json()
         self.assertEqual(body["count"], 0)
-        self.assertIn("TF400813", body["reason"])
-        self.assertIn("Demo/WebApp", body["reason"])
-        self.assertIn("repos pr list", body["reason"])
-        self.assertNotIn("more", body["reason"], "only the first line of stderr")
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["reason"], accounting.ADO_NO_ANSWER_REASON)
+        logged = [c.args[2] for c in log.call_args_list if c.args[0] == "WARN"]
+        self.assertTrue(any("TF400813" in w and "Demo/WebApp" in w and "repos pr list" in w for w in logged), logged)
+        self.assertFalse(any("more" in w for w in logged), "only the first line of stderr")
 
     def test_a_missing_az_is_said_in_words(self):
         az = _az_that(raises=FileNotFoundError("az"))
@@ -122,18 +123,23 @@ class PrsReasons(unittest.TestCase):
             body = client.get("/api/prs").json()
         self.assertIn("az CLI not found", body["reason"])
 
-    def test_a_timeout_is_the_reason(self):
+    def test_a_timeout_is_a_failed_read_and_the_log_says_timed_out(self):
         az = _az_that(raises=subprocess.TimeoutExpired(cmd="az", timeout=30))
-        with _Tier1(_cfg(), az):
+        with _Tier1(_cfg(), az), mock.patch.object(accounting.log_writer, "write_log") as log:
             body = client.get("/api/prs").json()
-        self.assertIn("timed out", body["reason"])
-        self.assertIn("Demo/WebApp", body["reason"])
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["reason"], accounting.ADO_NO_ANSWER_REASON)
+        logged = " ".join(str(c.args[2]) for c in log.call_args_list)
+        self.assertIn("timed out", logged)
+        self.assertIn("Demo/WebApp", logged)
 
-    def test_output_that_is_not_json_is_the_reason(self):
+    def test_output_that_is_not_json_is_a_failed_read(self):
         az = _az_that(stdout="Please run 'az login'")
-        with _Tier1(_cfg(), az):
+        with _Tier1(_cfg(), az), mock.patch.object(accounting.log_writer, "write_log") as log:
             body = client.get("/api/prs").json()
-        self.assertIn("not JSON", body["reason"])
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["reason"], accounting.ADO_NO_ANSWER_REASON)
+        self.assertIn("not JSON", " ".join(str(c.args[2]) for c in log.call_args_list))
 
     def test_no_projects_is_the_reason_and_names_the_org(self):
         az = _az_that(stdout="[]")
@@ -165,9 +171,11 @@ class PrsReasons(unittest.TestCase):
             mock.patch.object(accounting.log_writer, "write_log") as log,
         ):
             body = client.get("/api/prs").json()
-        self.assertIn("first failure", body["reason"])
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["reason"], accounting.ADO_NO_ANSWER_REASON)
         warns = [c.args[2] for c in log.call_args_list if c.args and c.args[0] == "WARN"]
         self.assertEqual(len(warns), 2, warns)
+        self.assertIn("first failure", warns[0])
 
     def test_rows_from_one_project_carry_no_reason_for_anothers_failure(self):
         """A populated list with a warning on it reads as a failure that did not happen."""
@@ -189,6 +197,21 @@ class PrsReasons(unittest.TestCase):
             body = client.get("/api/prs?creator_only=1").json()
         self.assertEqual(body["count"], 1)
         self.assertIsNone(body["reason"])
+        self.assertTrue(body["ok"], "rows beside another project's failure: the list was read")
+
+    def test_creator_empty_and_reviewer_failed_is_a_failed_read(self):
+        """No rows, and one of the two queries did not answer: the read failed."""
+
+        def run(cmd, **kw):
+            if "--reviewer" in cmd:
+                return mock.Mock(returncode=0, stdout="", stderr="")
+            return mock.Mock(returncode=0, stdout="[]", stderr="")
+
+        with _Tier1(_cfg(), run):
+            body = client.get("/api/prs").json()
+        self.assertEqual(body["count"], 0)
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["reason"], accounting.ADO_NO_ANSWER_REASON)
 
     def test_a_clean_empty_answer_has_no_reason(self):
         az = _az_that(stdout="[]")
@@ -199,14 +222,17 @@ class PrsReasons(unittest.TestCase):
 
 
 class WorkItemsReasons(unittest.TestCase):
-    def test_a_failed_query_is_the_reason(self):
+    def test_a_failed_query_is_logged_and_the_reason_says_what_to_do(self):
         az = _az_that(returncode=1, stderr="ERROR: TF51005: The query references a field that does not exist.")
-        with _Tier1(_cfg(), az):
+        with _Tier1(_cfg(), az), mock.patch.object(accounting.log_writer, "write_log") as log:
             body = client.get("/api/work-items").json()
         self.assertEqual(body["count"], 0)
-        self.assertIn("TF51005", body["reason"])
-        self.assertIn("boards query", body["reason"])
-        self.assertIn("Demo", body["reason"])
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["reason"], accounting.ADO_NO_ANSWER_REASON)
+        logged = " ".join(str(c.args[2]) for c in log.call_args_list if c.args[0] == "WARN")
+        self.assertIn("TF51005", logged)
+        self.assertIn("boards query", logged)
+        self.assertIn("Demo", logged)
 
     def test_no_projects_is_the_reason(self):
         az = _az_that(stdout="[]")
@@ -285,7 +311,46 @@ class HelperShape(unittest.TestCase):
         with mock.patch.object(accounting.subprocess, "run", az):
             rows, why = accounting._az_pr_list(ORG, "Demo", "WebApp", "--creator", EMAIL)
         self.assertEqual(rows, [])
-        self.assertIn("no output", why)
+        self.assertIn("no output", why.logged)
+        self.assertEqual(why.said, accounting.ADO_NO_ANSWER_REASON)
+
+
+class GhWorkItemsOk(unittest.TestCase):
+    """The GitHub path says ``ok`` too: false only when a gh read failed and
+    left no items. The web acts on it for Azure DevOps only."""
+
+    ISSUE = {"number": 3, "title": "t", "state": "OPEN", "updatedAt": "2026-09-22T00:00:00Z", "url": "u"}
+
+    def _run(self, answers):
+        def run(cmd, **kw):
+            repo = next((a for a in cmd if a.startswith("o/")), "")
+            code, out = answers[repo]
+            return subprocess.CompletedProcess(args=cmd, returncode=code, stdout=out, stderr="boom" if code else "")
+
+        return run
+
+    def test_the_table(self):
+        rows = [
+            ("both answer empty", {"o/a": (0, "[]"), "o/b": (0, "[]")}, True, 0),
+            ("one fails, the other empty", {"o/a": (1, ""), "o/b": (0, "[]")}, False, 0),
+            ("one fails, the other has rows", {"o/a": (1, ""), "o/b": (0, json.dumps([self.ISSUE]))}, True, 1),
+            ("both fail", {"o/a": (1, ""), "o/b": (1, "")}, False, 0),
+        ]
+        for case, answers, ok, count in rows:
+            with (
+                self.subTest(case=case),
+                mock.patch.object(accounting, "tracker_repos", lambda _o, _p: ["o/a", "o/b"]),
+                mock.patch.object(accounting.subprocess, "run", self._run(answers)),
+            ):
+                resp = accounting._github_work_items("https://github.com/o", [], True)
+            self.assertEqual(resp.ok, ok, case)
+            self.assertEqual(resp.count, count, case)
+
+    def test_no_repository_is_explained_not_failed(self):
+        with mock.patch.object(accounting, "tracker_repos", lambda _o, _p: []):
+            resp = accounting._github_work_items("https://github.com/o", [], True)
+        self.assertTrue(resp.ok)
+        self.assertIn("names no repository", resp.reason)
 
 
 class GhRepoUnreadable(unittest.TestCase):

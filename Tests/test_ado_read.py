@@ -1,0 +1,133 @@
+"""A failed Azure DevOps read is a failure, never an empty list.
+
+``/work-items`` (My Work) and ``/prs`` (My Pull Requests) read Azure DevOps
+through ``az``. An answer with nothing in it is ``[]``; exit 0 with no output at
+all is the shape of a read that did not happen. The panel used to draw both as
+"No ADO work items assigned to you", with the command and its exit code under
+it. Now the response says which, in ``ok``, and a failed read's ``reason`` is
+what to do next -- the command, its target and its exit code are the log's.
+
+The cases are ONE table, ``Tests/fixtures/ado-read/table.json``, which
+``Tests/Test-MyWork.ps1`` types ``MyWork`` and ``MyPRs`` over too: the two
+halves read the same answer the same way.
+
+Run directly:  python3 Tests/test_ado_read.py
+Under pytest:  python3 -m pytest Tests/
+"""
+
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+PKG_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PKG_ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # Tests/, for _skipguard
+
+from _skipguard import skip_module  # noqa: E402
+
+try:
+    from fastapi.testclient import TestClient
+    from test_accounting_reasons import _az_that, _cfg, _Tier1
+
+    from agent.ado import accounting
+    from agent.app import app
+except Exception as e:  # pragma: no cover - environment without the deps
+    skip_module(f"cannot import the app ({type(e).__name__}: {e})")
+
+client = TestClient(app)
+
+TABLE = json.loads((PKG_ROOT / "Tests" / "fixtures" / "ado-read" / "table.json").read_text(encoding="utf-8"))
+ROWS = TABLE["rows"]
+SAID = {"signIn": accounting.ADO_NO_ANSWER_REASON, "missing": accounting.AZ_MISSING_REASON}
+ROUTES = (("/api/work-items", "items", "boards query"), ("/api/prs", "prs", "repos pr list"))
+
+
+def _az_for(row):
+    if row["raises"] == "timeout":
+        return _az_that(raises=subprocess.TimeoutExpired(cmd="az", timeout=30))
+    if row["raises"] == "missing":
+        return _az_that(raises=FileNotFoundError("az"))
+    return _az_that(returncode=row["exit"], stdout=row["stdout"], stderr=row["stderr"])
+
+
+class TheTable(unittest.TestCase):
+    def test_the_table_has_the_cases_the_card_names(self):
+        cases = {r["case"] for r in ROWS}
+        for must in (
+            "exit 0 with []",
+            "exit 0 with no output",
+            "a non-zero exit with stderr",
+            "a timeout",
+            "az not installed",
+        ):
+            self.assertIn(must, cases)
+        for r in ROWS:
+            self.assertIn(r["read"], ("empty", "failed"), r)
+            self.assertEqual(bool(r["said"]), r["read"] == "failed", r)
+
+    def test_every_row_reads_as_the_table_says_on_both_routes(self):
+        for route, key, verb in ROUTES:
+            for row in ROWS:
+                with self.subTest(route=route, case=row["case"]):
+                    with (
+                        _Tier1(_cfg(), _az_for(row)),
+                        mock.patch.object(accounting.log_writer, "write_log") as log,
+                    ):
+                        body = client.get(route).json()
+                    self.assertEqual(body["count"], 0)
+                    self.assertEqual(body[key], [])
+                    if row["read"] == "empty":
+                        self.assertTrue(body["ok"], body)
+                        self.assertIsNone(body["reason"], "an answer with nothing in it is the plain empty state")
+                        continue
+                    self.assertFalse(body["ok"], body)
+                    self.assertEqual(body["reason"], SAID[row["said"]])
+                    # No tool output in the sentence: no command, no exit code.
+                    self.assertNotIn(f"`az {verb}`", body["reason"])
+                    self.assertNotIn("exit code", body["reason"])
+                    # ...it is the log's, whole.
+                    logged = " ".join(str(c.args[2]) for c in log.call_args_list if c.args[0] in ("WARN", "ERR"))
+                    if row["raises"] != "missing":
+                        self.assertIn(f"`az {verb}`", logged)
+                    if row["stderr"]:
+                        self.assertIn("TF400813", logged)
+                    if row["raises"] == "" and not row["stdout"] and row["exit"] == 0:
+                        self.assertIn("exit code 0, no output", logged)
+
+
+class ExplainedEmptyIsNotAFailure(unittest.TestCase):
+    """An empty list with a reason the reader can fix is read, not failed."""
+
+    def test_no_projects_is_ok_with_its_reason(self):
+        for route, _key, _verb in ROUTES:
+            with self.subTest(route=route), _Tier1(_cfg(projects=[]), _az_that(stdout="[]")):
+                body = client.get(route).json()
+            self.assertTrue(body["ok"])
+            self.assertIn("No projects configured for demo", body["reason"])
+
+    def test_a_failure_beside_rows_is_not_a_failed_list(self):
+        def run(cmd, **kw):
+            if "One" in cmd:
+                row = {"id": 7, "fields": {"System.Title": "x", "System.TeamProject": "One"}}
+                return mock.Mock(returncode=0, stdout=json.dumps([row]), stderr="")
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        cfg = _cfg(projects=[{"name": "One"}, {"name": "Two"}])
+        with _Tier1(cfg, run):
+            body = client.get("/api/work-items").json()
+        self.assertEqual(body["count"], 1)
+        self.assertTrue(body["ok"])
+        self.assertIsNone(body["reason"])
+
+    def test_a_missing_identity_leads_but_the_read_still_failed(self):
+        with _Tier1(_cfg(email=""), _az_that(returncode=0, stdout="")):
+            body = client.get("/api/work-items").json()
+        self.assertFalse(body["ok"])
+        self.assertIn("identity", body["reason"].lower())
+
+
+if __name__ == "__main__":
+    unittest.main()

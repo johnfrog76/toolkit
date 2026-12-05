@@ -51,6 +51,7 @@ param(
     [switch]$Plan,
     [switch]$Tag,
     [switch]$Backlog,
+    [switch]$MyWork,
     [switch]$Cover,
     [switch]$Design,
     [switch]$Move,

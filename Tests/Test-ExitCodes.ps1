@@ -750,7 +750,10 @@ Assert-True "#9: ...one Error block, no generic 'exit code', no 'No active PRs f
 
 $r = Invoke-ChildRun "$tier1Env`n$mixed`n${cfgPrefix}MyPRs`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE"
 Assert-True "#9: one project wrong, one right -- the wrong one is named" ($r.Output -match "Project 'YourProject'.*did not answer")
-Assert-True "#9: ...the listing goes on, and it is success: exit 0, no Error (got $($r.ExitCode))" ($r.Output -match 'No active PRs found' -and $r.Output -notmatch '(?m)^Error: ' -and $r.ExitCode -eq 0)
+# A failed read with no PR found anywhere is a failed read, as the agent's /prs
+# reads it: the right project answering [] does not make "No active PRs found."
+# true. Rows beside a failure still print (Test-MyWork.ps1 holds that row).
+Assert-True "#9: ...no PR found anywhere, so a stated refusal naming the wrong one: exit 2, one Error, never 'No active PRs found.' (got $($r.ExitCode))" ($r.Output -match 'Error: Not every configured project answered in https://dev.azure.com/SomeOrg \(YourProject\)' -and (@([regex]::Matches($r.Output, '(?m)^Error: ')).Count) -eq 1 -and $r.Output -notmatch 'No active PRs found' -and $r.ExitCode -eq 2)
 
 # -- az's JSON list is read through a variable, so 5.1 does not see one object --
 # Windows PowerShell 5.1 writes a JSON array as ONE object; @($json | ConvertFrom-Json)
