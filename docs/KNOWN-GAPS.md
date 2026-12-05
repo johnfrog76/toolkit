@@ -157,7 +157,7 @@ named for its tag"
 and `No GitHub milestone was attached to this release.` on a shipped one. Nothing maps a GitHub
 milestone to a release yet, so the frame has nothing to hold. The row it will draw -- a trophy tile, locked
 or reached, the GitHub milestone's name, `n of m cards`, its bar and Open on GitHub -- is built and tested,
-and nothing in the app feeds it. The GitHub milestones themselves are still listed under the releases, in
+and nothing in the app feeds it. Where the repository has GitHub milestones, they are still listed under the releases, in
 the panel the Stats tab draws too.
 
 **Where you meet it:** [Team Agile](modules/solitaire-agile.md#the-releases-tab-one-release-per-page), "The

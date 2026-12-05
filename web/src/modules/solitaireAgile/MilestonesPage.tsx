@@ -1,17 +1,21 @@
 import { useLayoutEffect, useMemo, useState } from "react";
-import { makeStyles, tokens } from "@fluentui/react-components";
+import { Spinner, Text, makeStyles, tokens } from "@fluentui/react-components";
+import { FlagRegular } from "@fluentui/react-icons";
 import { useGetEnvQuery } from "../../shell/api";
 import { lazyPart } from "../../shell/lazy";
 import type { Milestone } from "../ado/api.ado";
 import { MilestonesPanel } from "../ado/MilestonesPanel";
+import { GITHUB_MILESTONES } from "../ado/milestones";
 import { MILESTONE_STAGE_WORDS, milestoneStage, orderMilestones } from "../ado/milestones";
 import {
+  useGetReleasesQuery,
   useGetRitualMilestonesQuery,
   useRefreshRitualMilestonesMutation,
 } from "./api.solitaireAgile";
 import type { AwardStage } from "./award";
 import { awardKey, awardStage, markAwarded, pickAwards } from "./award";
 import { ReleasesPager } from "./ReleasesPager";
+import { releasePages } from "./releases";
 
 // The Releases tab (docs/modules/solitaire-agile.md, "The Releases tab: one release
 // per page", and "Milestones: the tab and the award"): Team Agile's second page,
@@ -41,6 +45,14 @@ const useStyles = makeStyles({
     display: "flex",
     flexDirection: "column",
     rowGap: tokens.spacingVerticalXL,
+    minWidth: 0,
+  },
+  // The panel while its read is out: one line, so the page does not jump when the read
+  // answers with none and the panel is not drawn.
+  reading: {
+    display: "flex",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalS,
     minWidth: 0,
   },
   // The page's own level-one heading, read by a screen reader and drawn nowhere: the
@@ -73,6 +85,14 @@ export function MilestonesPage() {
   const { data, isLoading, isFetching, error } = useGetRitualMilestonesQuery(space, {
     skip: envLoading,
   });
+  // The pager's own read (RTK dedups it: one fetch), to know whether a release frame is drawn.
+  const releases = useGetReleasesQuery();
+  const frameDrawn =
+    !releases.isLoading &&
+    !releases.error &&
+    !!releases.data &&
+    releases.data.ok &&
+    releasePages(releases.data).length > 0;
   const [refreshMilestones, refresh] = useRefreshRitualMilestonesMutation();
   const refreshing = refresh.isLoading;
   const readable = !!data && !error && data.tracker.ok;
@@ -115,21 +135,36 @@ export function MilestonesPage() {
             ? refresh.data.tracker.reason
             : undefined;
 
+  // The read answered and the repository has no milestones at all, AND a release's own
+  // "GitHub milestones" frame is on the page to say so: then the full panel is not drawn
+  // (no gap). A wait or a failure -- of this read, a Refresh, or the releases read, which
+  // leaves no frame -- is not "none": those keep the panel and its sentences.
+  const none = !loading && !failure && readable && list.length === 0 && frameDrawn;
+
   return (
     <div className={styles.page}>
       <h1 className={styles.heading}>{RELEASES_HEADING}</h1>
       <ReleasesPager />
-      <MilestonesPanel
-        milestones={list}
-        loading={loading}
-        failure={failure}
-        stageOf={stageOf}
-        refresh={{
-          onClick: () => void refreshMilestones(space),
-          isFetching: isFetching || refreshing,
-          disabled: loading,
-        }}
-      />
+      {loading && (
+        <div className={styles.reading} data-milestones-reading="">
+          <FlagRegular />
+          <Text weight="semibold">{GITHUB_MILESTONES}</Text>
+          <Spinner size="tiny" labelPosition="after" label="Reading the GitHub milestones..." />
+        </div>
+      )}
+      {!loading && !none && (
+        <MilestonesPanel
+          milestones={list}
+          loading={loading}
+          failure={failure}
+          stageOf={stageOf}
+          refresh={{
+            onClick: () => void refreshMilestones(space),
+            isFetching: isFetching || refreshing,
+            disabled: loading,
+          }}
+        />
+      )}
       {awarding.length > 0 && (
         <AwardDialog
           milestones={awarding}
