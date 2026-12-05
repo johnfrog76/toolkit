@@ -290,8 +290,8 @@ both halves assert it. `GET /api/env` serves
   id -- the id in the card's filename, read with the one card-id rule, so card 1410 is not work item
   141 -- over the cards in the Space's `current/` and `backlog/` (a `current/` card first where two share an
   id); an archived card does not count. On a GitHub Space the card's issue link must also name the row's
-  repository, since one Space may read several; a card with no issue link matches by id only in a Space
-  that reads one repository. It reads
+  repository, since one Space may read several; a card with no issue link matches nothing, and its row
+  keeps Make a card, which returns the card as before. It reads
   the card list Active Cards already holds, so nothing new is fetched (`web/README.md`, "A row whose item
   already has a card says so").
   A PR Comments page answers a thread in place: an open thread with no reply in the card gets a

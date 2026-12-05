@@ -26,7 +26,7 @@ import { TaskListSquareLtrRegular } from "@fluentui/react-icons";
 import type { EmptyMessage } from "../../shared/EmptyState";
 import { CodeSpans } from "../../shared/CodeSpans";
 import { filterWorkItemsByType } from "./promptFilters";
-import { cardForItem, cardsById, githubRepoCount } from "./cardForItem";
+import { cardForItem, cardsById } from "./cardForItem";
 import { cardPath } from "./paths";
 
 /** A tracker item's own moves, on no other record. Close and Resolve read like
@@ -168,7 +168,6 @@ export function MyWork({
   // says so, and its menu opens the card instead of offering to make one.
   const { data: statusData } = useGetStatusQuery();
   const cards = cardsById(statusData?.prompts);
-  const singleRepo = githubRepoCount(env?.config?.org, env?.config?.projects) === 1;
   // A remembered worker or milestone the list no longer carries reads as all.
   const { choice: issueChoice } = effectiveIssueChoice(issueChoices.stored, allItems);
   // On GitHub the list answers ITS OWN filters -- the drawer's Issues section
@@ -283,7 +282,7 @@ export function MyWork({
   // Space has no reading room, so its item still opens the board.
   const toItem = (item: WorkItemInfo): CompactItemData => {
     const external = ROW.external.action({ detail: words.tracker, href: item.url });
-    const card = cardForItem(cards, item.id, isGithub ? { url: item.url, singleRepo } : undefined);
+    const card = cardForItem(cards, item.id, isGithub ? { url: item.url } : undefined);
     const pickUp = card
       ? ROW.open.action({ detail: "card", onClick: () => navigate(cardPath(card.file)) })
       : ISSUE_MOVES.makeCard.action({

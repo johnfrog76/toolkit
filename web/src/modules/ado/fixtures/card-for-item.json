@@ -1,5 +1,5 @@
 {
-  "_": "Which tracker row has a card (cardForItem.ts). Each card is as GET /api/status serves it: its id is the one the agent already read from the filename (the card-id rule is tested in Tests/fixtures/parsers/card-ids.json, not here), its status says its folder (Backlog is backlog/), and ado_url is its own link. This table tests the MATCH: an id is equal or it is not, so a longer number that contains the row's id, or a row's id inside a card's, is no match. rows: an Azure DevOps Space, by id alone. github.rows: a GitHub Space, where the card's issue URL must also name the row's owner/repo; a card with no issue URL matches by id only where the Space reads one repo.",
+  "_": "Which tracker row has a card (cardForItem.ts). Each card is as GET /api/status serves it: its id is the one the agent already read from the filename (the card-id rule is tested in Tests/fixtures/parsers/card-ids.json, not here), its status says its folder (Backlog is backlog/), and ado_url is its own link. This table tests the MATCH: an id is equal or it is not, so a longer number that contains the row's id, or a row's id inside a card's, is no match. rows: an Azure DevOps Space, by id alone. github.rows: a GitHub Space, where the card's issue URL must also name the row's owner/repo; a card with no issue URL matches nothing.",
   "cards": [
     {
       "file": "141-fix-the-login.md",
@@ -31,8 +31,18 @@
       "status": "Active",
       "title": "Task K7M2: Tidy notes for 139"
     },
-    { "file": "notes-on-500.md", "id": null, "status": "Active", "title": "Notes on 500" },
-    { "file": "77-closed-out.md", "id": "77", "status": "Done", "title": "Bug 77: Closed out" },
+    {
+      "file": "notes-on-500.md",
+      "id": null,
+      "status": "Active",
+      "title": "Notes on 500"
+    },
+    {
+      "file": "77-closed-out.md",
+      "id": "77",
+      "status": "Done",
+      "title": "Bug 77: Closed out"
+    },
     {
       "file": "300-planned-copy.md",
       "id": "300",
@@ -47,25 +57,61 @@
     }
   ],
   "rows": [
-    { "item": 141, "card": "141-fix-the-login.md", "why": "the same id" },
+    {
+      "item": 141,
+      "card": "141-fix-the-login.md",
+      "why": "the same id"
+    },
     {
       "item": 1410,
       "card": "Task1410-tidy-the-menu.md",
       "why": "the same id, on a card whose file has a type prefix"
     },
-    { "item": 14, "card": null, "why": "14 is inside 141, 1410 and 144, and equals none" },
-    { "item": 1411, "card": null, "why": "141 is inside 1411 and is not it" },
-    { "item": 144, "card": "US-144-sign-up-flow.md", "why": "the same id, on a story's card" },
-    { "item": 402, "card": "Feat-402-export.md", "why": "a planned card in backlog/ counts" },
-    { "item": 139, "card": null, "why": "a number in a title is not the card's id" },
-    { "item": 500, "card": null, "why": "a card with no id matches nothing" },
-    { "item": 77, "card": null, "why": "a Done card is not a row's open record" },
+    {
+      "item": 14,
+      "card": null,
+      "why": "14 is inside 141, 1410 and 144, and equals none"
+    },
+    {
+      "item": 1411,
+      "card": null,
+      "why": "141 is inside 1411 and is not it"
+    },
+    {
+      "item": 144,
+      "card": "US-144-sign-up-flow.md",
+      "why": "the same id, on a story's card"
+    },
+    {
+      "item": 402,
+      "card": "Feat-402-export.md",
+      "why": "a planned card in backlog/ counts"
+    },
+    {
+      "item": 139,
+      "card": null,
+      "why": "a number in a title is not the card's id"
+    },
+    {
+      "item": 500,
+      "card": null,
+      "why": "a card with no id matches nothing"
+    },
+    {
+      "item": 77,
+      "card": null,
+      "why": "a Done card is not a row's open record"
+    },
     {
       "item": 300,
       "card": "300-in-play.md",
       "why": "two cards share an id: the one in current/ wins over the backlog/ one listed first"
     },
-    { "item": 9999, "card": null, "why": "no card at all" }
+    {
+      "item": 9999,
+      "card": null,
+      "why": "no card at all"
+    }
   ],
   "github": {
     "cards": [
@@ -109,56 +155,36 @@
       {
         "url": "https://github.com/owner/a/issues/12",
         "item": 12,
-        "singleRepo": false,
         "card": "12-fix-a.md",
         "why": "same id, same repo"
       },
       {
         "url": "https://github.com/owner/b/issues/12",
         "item": 12,
-        "singleRepo": false,
         "card": null,
         "why": "two repos with the same number: a's card is not b's"
       },
       {
         "url": "https://github.com/owner/a/issues/31",
         "item": 31,
-        "singleRepo": false,
         "card": null,
         "why": "the card's URL names the other repo"
       },
       {
-        "url": "https://github.com/owner/a/issues/31",
-        "item": 31,
-        "singleRepo": true,
-        "card": null,
-        "why": "the card's URL names another repo, even in a one-repo Space"
-      },
-      {
         "url": "https://github.com/owner/a/issues/20",
         "item": 20,
-        "singleRepo": false,
         "card": null,
-        "why": "a card with no URL cannot say which repo, so in a several-repo Space it matches nothing"
-      },
-      {
-        "url": "https://github.com/owner/a/issues/20",
-        "item": 20,
-        "singleRepo": true,
-        "card": "20-no-link.md",
-        "why": "a card with no URL, in a one-repo Space: by id"
+        "why": "a card with no issue URL cannot say which repo, so it matches nothing"
       },
       {
         "url": "https://github.com/owner/a/issues/40",
         "item": 40,
-        "singleRepo": false,
         "card": "40-in-a.md",
         "why": "two cards share an id: the one whose URL names the row's repo, the repo compared ignoring case"
       },
       {
         "url": "https://github.com/owner/b/issues/40",
         "item": 40,
-        "singleRepo": false,
         "card": "40-in-b.md",
         "why": "the same id, the other repo's card"
       }

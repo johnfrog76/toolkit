@@ -18,10 +18,8 @@ const chipName = (label: string) =>
 jest.mock("./ActionDialog", () => ({ ActionDialog: () => null }));
 
 let tracker = "github";
-// The Space's address and projects, which say how many repos a GitHub Space reads.
-let envConfig: { org: string; projects: { name: string; repo: string }[] } | undefined;
 jest.mock("../../shell/api", () => ({
-  useGetEnvQuery: () => ({ data: { tracker, config: envConfig } }),
+  useGetEnvQuery: () => ({ data: { tracker } }),
 }));
 
 const ITEM: WorkItemInfo = {
@@ -79,7 +77,6 @@ beforeEach(() => {
   workAnswer = { data: { count: 1, items: [ITEM] } };
   lastArg = undefined;
   statusPrompts = [];
-  envConfig = undefined;
   editCalls.length = 0;
   editAnswer = { status: "success" };
   window.localStorage.clear();
@@ -687,15 +684,25 @@ describe("a row whose item has a card", () => {
   const chips = () =>
     Array.from(document.querySelectorAll("[title^='Has a card:']")).map((b) => b.textContent);
   const rowsFor = (ids: number[]): WorkItemInfo[] =>
-    ids.map((id) => ({ ...ITEM, id, title: `Item ${id}` }));
+    ids.map((id) => ({
+      ...ITEM,
+      id,
+      title: `Item ${id}`,
+      url: `https://github.com/johnfrog76/toolkit/issues/${id}`,
+    }));
+  // On GitHub a card matches only through its issue URL, as NewPrompt writes it:
+  // the table's cards, each linked to its id's issue in the rows' repo.
+  const withIssueUrls = (cards: PromptInfo[]): PromptInfo[] =>
+    cards.map((c) => ({
+      ...c,
+      ado_url: c.id ? `https://github.com/johnfrog76/toolkit/issues/${c.id}` : null,
+    }));
 
   it.each(["github", "ado"])(
     "on %s: of five assigned items, the two with a card show the chip and offer Open card",
     async (t) => {
       tracker = t;
-      // A one-repo GitHub Space: the table's cards carry no issue URL, so they match by id.
-      envConfig = { org: "https://github.com/johnfrog76/toolkit", projects: [] };
-      statusPrompts = CARDS;
+      statusPrompts = withIssueUrls(CARDS);
       // 141 and 402 have cards; 1411 contains 141, 14 is inside it, 139 is a slug's number.
       const rows = rowsFor([141, 1411, 14, 402, 139]);
       workAnswer = { data: { count: rows.length, items: rows } };
@@ -722,8 +729,7 @@ describe("a row whose item has a card", () => {
 
   it("Open card opens the card's page, by its filename", async () => {
     tracker = "github";
-    envConfig = { org: "https://github.com/johnfrog76/toolkit", projects: [] };
-    statusPrompts = CARDS;
+    statusPrompts = withIssueUrls(CARDS);
     workAnswer = { data: { count: 1, items: rowsFor([144]) } };
     mount();
     fireEvent.click(screen.getByRole("button", { name: "Actions for Item 144" }));
@@ -744,13 +750,6 @@ describe("a row whose item has a card", () => {
 
   it("a Space reading two repos: a's card marks a's #12 only, and b's #12 keeps Make a card", async () => {
     tracker = "github";
-    envConfig = {
-      org: "https://github.com/owner",
-      projects: [
-        { name: "a", repo: "a" },
-        { name: "b", repo: "b" },
-      ],
-    };
     statusPrompts = cardTable.github.cards as unknown as PromptInfo[];
     const rows: WorkItemInfo[] = ["a", "b"].map((repo) => ({
       ...ITEM,

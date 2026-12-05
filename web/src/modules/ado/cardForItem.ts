@@ -15,10 +15,10 @@ import { RE, STATUS } from "../../shell/consts";
  * On a GitHub Space the id is not enough: one Space may read several repos
  * (`tracker_repos`, agent/core/config.py), and owner/a#12 and owner/b#12 are two
  * issues. So a GitHub row also wants the card's issue URL (its `ado_url`, the
- * card's own link) to name the row's owner/repo. A card with no issue URL to
- * compare matches by id only where the Space reads exactly one repo; where it
- * reads more, it matches nothing rather than the wrong row. Azure DevOps matches
- * by id alone, as before.
+ * card's own link) to name the row's owner/repo. A GitHub card with no issue URL
+ * matches nothing: NewPrompt always writes the URL, so only a hand-written card
+ * misses the chip, and its row's "Make a card" still returns it. Azure DevOps
+ * matches by id alone, as before.
  *
  * Which cards count: the ones `/api/status` serves, which are the Space's
  * `current/` (in play) and `backlog/` (planned, served with status Backlog by its
@@ -56,25 +56,10 @@ export function githubIssueRepo(url: string | null | undefined): string | null {
   return m ? `${m[1]}/${m[2]}`.toLowerCase() : null;
 }
 
-/** How many repos a GitHub Space reads: the mirror of `tracker_repos`
- *  (agent/core/config.py) over /env's `config.org` and `config.projects` --
- *  one when the address names a repo, else each project with a `repo`. */
-export function githubRepoCount(
-  org: string | null | undefined,
-  projects: readonly { repo?: string }[] | undefined,
-): number {
-  const parts = (org ?? "").trim().split("://").pop()!.split("/");
-  if (!parts[1]) return 0;
-  if (parts.length >= 3 && parts[2]) return 1;
-  return (projects ?? []).filter((p) => p.repo).length;
-}
-
 /** Where a GitHub row's item lives, for the match; leave it out on Azure DevOps. */
 export interface GithubScope {
   /** The item's own issue URL. */
   url: string;
-  /** The Space reads exactly one repo. */
-  singleRepo: boolean;
 }
 
 /** The card a tracker row's item already has, or undefined. */
@@ -88,6 +73,6 @@ export function cardForItem(
   const repo = githubIssueRepo(github.url);
   return list.find((c) => {
     const own = githubIssueRepo(c.ado_url);
-    return own ? own === repo : github.singleRepo;
+    return own !== null && own === repo;
   });
 }

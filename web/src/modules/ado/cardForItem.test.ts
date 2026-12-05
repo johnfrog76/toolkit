@@ -1,5 +1,5 @@
 import table from "./fixtures/card-for-item.json";
-import { cardForItem, cardsById, githubIssueRepo, githubRepoCount } from "./cardForItem";
+import { cardForItem, cardsById, githubIssueRepo } from "./cardForItem";
 import type { PromptInfo } from "./api.ado";
 
 // The match over one table (fixtures/card-for-item.json): every row's item, and
@@ -17,13 +17,10 @@ describe("which tracker row has a card", () => {
     },
   );
 
-  it.each(table.github.rows.map((r) => [r.url, r.singleRepo, r.card, r] as const))(
-    "GitHub row %s (one repo: %s) -> %s",
-    (url, singleRepo, file, r) => {
-      expect([r.why, cardForItem(ghCards, r.item, { url, singleRepo })?.file ?? null]).toEqual([
-        r.why,
-        file,
-      ]);
+  it.each(table.github.rows.map((r) => [r.url, r.card, r] as const))(
+    "GitHub row %s -> %s",
+    (url, file, r) => {
+      expect([r.why, cardForItem(ghCards, r.item, { url })?.file ?? null]).toEqual([r.why, file]);
     },
   );
 
@@ -40,17 +37,5 @@ describe("the repo a GitHub match compares", () => {
     [null, null],
   ])("%s -> %s", (url, repo) => {
     expect(githubIssueRepo(url)).toBe(repo);
-  });
-
-  // The mirror of tracker_repos: an address naming a repo is one; else each project's repo.
-  it.each([
-    ["https://github.com/owner/repo", [], 1],
-    ["https://github.com/owner", [{ repo: "a" }, { repo: "b" }], 2],
-    ["https://github.com/owner", [{ repo: "a" }, { repo: "" }], 1],
-    ["https://github.com/owner", [], 0],
-    ["", [{ repo: "a" }], 0],
-    [null, undefined, 0],
-  ])("%s with %j reads %s repos", (org, projects, n) => {
-    expect(githubRepoCount(org, projects)).toBe(n);
   });
 });

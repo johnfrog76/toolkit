@@ -1179,9 +1179,9 @@ wordmark's default blob, and by no theme.
   is not part of it, card 1410 is not row 141 and card 141 is not row 1410, and a number in a slug or a
   title matches nothing. On Azure DevOps the id is the whole match. **On a GitHub Space the repo must
   match too**, because one Space may read several repos and owner/a#12 is not owner/b#12: the card's
-  issue URL (its own link) must name the row's owner/repo, compared ignoring case. A card with no issue
-  URL matches by id only where the Space reads exactly one repo (`githubRepoCount`, the mirror of the
-  agent's `tracker_repos` over `/env`'s address and projects), and matches nothing where it reads more.
+  issue URL (its own link) must name the row's owner/repo, compared ignoring case. A GitHub card with no
+  issue URL matches nothing: `NewPrompt` always writes the URL, so only a hand-written card misses the
+  chip, and its row's Make a card still returns it.
   The cards that count are the ones `/api/status` serves, the Space's `current/` and `backlog/` -- a
   planned card is still the item's record, and on a GitHub Space it is where a new card lands -- never an
   archived one; where two share an id, the one in `current/` wins over a backlog copy. One table pins it, `src/modules/ado/fixtures/card-for-item.json`:
