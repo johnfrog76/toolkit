@@ -432,16 +432,26 @@ describe("the Releases tab", () => {
     expect(rows()).toHaveLength(0);
   });
 
-  it("no milestones: says so, as a fact rather than an error", () => {
+  it("no milestones: the full panel is not drawn, and leaves no gap", () => {
     response = { isLoading: false, data: ok([]) };
     render(<MilestonesPage />);
-    expect(screen.getByText("No GitHub milestones yet")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "GitHub milestones are made on GitHub; each one shows here with how far along it is.",
-      ),
-    ).toBeTruthy();
+    expect(screen.queryByText("No GitHub milestones yet")).toBeNull();
+    expect(screen.queryByText("GitHub milestones")).toBeNull();
+    expect(screen.queryByRole("button", { name: /refresh/i })).toBeNull();
+  });
+
+  it("loading: the panel is drawn, reading", () => {
+    response = { isLoading: true };
+    render(<MilestonesPage />);
     expect(screen.getByText("GitHub milestones")).toBeTruthy();
+    expect(screen.queryByText("No GitHub milestones yet")).toBeNull();
+  });
+
+  it("milestones: the panel is drawn", () => {
+    response = { isLoading: false, data: ok(table.expected) };
+    render(<MilestonesPage />);
+    expect(screen.getByText("GitHub milestones")).toBeTruthy();
+    expect(rows().length).toBeGreaterThan(0);
   });
 
   it("the agent away: an error, never an empty list", () => {

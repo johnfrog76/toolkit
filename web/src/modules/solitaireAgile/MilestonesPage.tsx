@@ -115,21 +115,28 @@ export function MilestonesPage() {
             ? refresh.data.tracker.reason
             : undefined;
 
+  // The read answered and the repository has no milestones at all: the release's own
+  // "GitHub milestones" frame already says so, so the full panel is not drawn (no gap).
+  // A wait or a failure is not "none" -- those keep the panel and its sentences.
+  const none = !loading && !failure && readable && list.length === 0;
+
   return (
     <div className={styles.page}>
       <h1 className={styles.heading}>{RELEASES_HEADING}</h1>
       <ReleasesPager />
-      <MilestonesPanel
-        milestones={list}
-        loading={loading}
-        failure={failure}
-        stageOf={stageOf}
-        refresh={{
-          onClick: () => void refreshMilestones(space),
-          isFetching: isFetching || refreshing,
-          disabled: loading,
-        }}
-      />
+      {!none && (
+        <MilestonesPanel
+          milestones={list}
+          loading={loading}
+          failure={failure}
+          stageOf={stageOf}
+          refresh={{
+            onClick: () => void refreshMilestones(space),
+            isFetching: isFetching || refreshing,
+            disabled: loading,
+          }}
+        />
+      )}
       {awarding.length > 0 && (
         <AwardDialog
           milestones={awarding}

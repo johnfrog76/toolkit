@@ -1797,6 +1797,10 @@ opens on the release in progress**. The look is the owner's, accepted on 2026-12
   `progressFill` roles (named `<name>: n of m cards`), and Open on GitHub, named for the milestone. Only its
   tests draw it until #325 (`ReleaseFieldset.test.tsx`, over the shared table's `milestones`;
   [A release's GitHub milestones frame is empty](../KNOWN-GAPS.md#a-releases-github-milestones-frame-is-empty)).
+- **The panel below the releases** is drawn only when it has something to say. When the milestones read
+  answered and the repository has no milestones at all, the full GitHub milestones panel is not drawn and
+  leaves no gap: the release's own frame is the one place that says so. While the read is waiting, or when it
+  failed, the panel is drawn as ever. The Stats tab's card is unchanged.
 - **The release in progress ends** with the verb's `closing`: `From <last tag> to the tip of main. The tag
   moves this release to Shipped.`, or `From the first commit ...` with no tag.
 - **Paging.** Under the fieldset, a navigation landmark (`Releases, one per page`): **Previous** and **Next**,
