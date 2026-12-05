@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     WHICH tracker answers for a board -- derived from its address.
 .DESCRIPTION
@@ -109,7 +109,10 @@ function Get-P20TrackerRepos {
  project given with no repo); one that does not say it is read as having one.
  My Work asks the first of these for its query; GetPRComments takes its default
  project from the first and searches only these for a branch's pull request.
- The agent reads the same flag the same way: p.get("hasRepo", True).
+ The agent's own test, p.get("hasRepo", True), agrees with this one on a real
+ boolean and on a missing key, and on nothing else: PowerShell's -ne compares
+ a string as a string, so "false" (any case) is left out here and kept there,
+ while null and "" are kept here and left out there. Config writes a boolean.
 #>
 function Get-P20RepoProjects {
     param($Projects)

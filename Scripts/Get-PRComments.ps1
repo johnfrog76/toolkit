@@ -278,7 +278,7 @@ if ($trackerKind -ne 'github') {
 }
 if ($trackerKind -ne 'github' -and (-not $Project -or -not $Repository)) {
     $spaceName = if ($cfg.ActiveOrgName) { $cfg.ActiveOrgName } else { 'the active Space' }
-    if (@($cfg.Projects).Count -eq 0 -and -not $Project) {
+    if (@($cfg.Projects | Where-Object { $_ }).Count -eq 0 -and -not $Project) {
         Write-CliError -Message "No projects configured for the active Space." -Hint "Pass -Project and -Repository, or add projects to the Space in hub.json."
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }

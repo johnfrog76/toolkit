@@ -654,16 +654,25 @@ Toolkit's folder for the same reason.
 **Which project `GetPRComments` reads, on Azure DevOps.** A Space's project with `hasRepo: false` is
 boards-only: it has work items and no repository, so it holds no pull request, and `GetPRComments`
 never asks it for one. With a pull request number and no `-Project`, the verb asks Azure DevOps where
-that pull request lives and reads it there. With a branch and no `-Project`, it searches each project
-that holds a repository, in the Space's order. Its default project is the first of those -- My Work's
-rule, `Get-P20RepoProjects` in `Scripts/Resolve-Tracker.ps1`, one copy. `-Project` and `-Repository`
-name the place outright; the web's "Fetch PR comments" on a My Pull Requests row sends both, from the
-row. When it cannot tell, it refuses, exit 2, rather than read nothing and report an empty result:
-`Could not tell which project and repository to read the pull request from: <why>.`, with the hint
-`Name them: {prefix}GetPRComments <PullRequestId> -Project <project> -Repository <repository>.` The why is
-one of `<Space> has no project with a repository, so there is nowhere to look for a branch's pull request`,
-`<Space> names no repository for the project '<project>'` (a `-Project` given without `-Repository`, for a
-boards-only project or one the Space does not list), or `Azure DevOps did not name the repository of PR #<id>`.
+that pull request lives and reads it there; `-Repository` without `-Project` is overridden by that
+answer. With a branch and no `-Project`, it searches each project that holds a repository, in the
+Space's order, and "No PR found" names only those. Its default project is the first of them -- My
+Work's rule, `Get-P20RepoProjects` in `Scripts/Resolve-Tracker.ps1`, one copy. `-Project` and
+`-Repository` name the place outright; the web's "Fetch PR comments" on a My Pull Requests row sends
+both, from the row. A `-Project` without `-Repository` takes that project's repository from the Space,
+and only from that project: it never borrows another project's. When the verb cannot tell, it refuses,
+exit 2: `Could not tell which project and repository to read the pull request from: <why>.`, with the
+hint `Name them: {prefix}GetPRComments <PullRequestId> -Project <project> -Repository <repository>.`
+The why is one of:
+
+- `<Space> has no project with a repository, so there is nowhere to look for a branch's pull request`
+  -- a branch, and no project that holds a repository;
+- `<Space> names no repository for the project '<project>'` -- a `-Project` without `-Repository` that
+  the Space does not list, or whose entry is `hasRepo: false`, even when that entry carries a `repo`;
+- `Azure DevOps did not name the repository of PR #<id>` -- the lookup answered without one.
+
+A Space with an empty `projects` list refuses before any of these, a pull request number included, with
+`No projects configured for the active Space.`, unless `-Project` is given.
 Before it creates anything, `NewPR` asks Azure DevOps whether the source branch exists there. From the
 browser there is no checkout to push from, so a branch that was never pushed is refused with the
 `git push` to run, instead of Azure DevOps' bare `400 (Bad Request)`. Any other rejection shows the

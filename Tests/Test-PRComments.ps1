@@ -2002,12 +2002,15 @@ function global:Invoke-RestMethod { param(`$Uri, `$Method, `$Headers, `$Body) `$
     { "slug": "fabrikam", "name": "Fabrikam", "status": "active", "promptsFolder": "fabrikam", "org": "https://dev.azure.com/fabrikam",
       "projects": [ { "name": "Planning", "repo": "planning", "hasRepo": false }, { "name": "Web", "repo": "web" } ] },
     { "slug": "boardsonly", "name": "Boards Only", "status": "active", "promptsFolder": "boardsonly", "org": "https://dev.azure.com/fabrikam",
-      "projects": [ { "name": "Planning", "hasRepo": false } ] }
+      "projects": [ { "name": "Planning", "hasRepo": false } ] },
+    { "slug": "stringfalse", "name": "String False", "status": "active", "promptsFolder": "stringfalse", "org": "https://dev.azure.com/fabrikam",
+      "projects": [ { "name": "Planning", "repo": "planning", "hasRepo": "false" }, { "name": "Web", "repo": "web" } ] },
+    { "slug": "noprojects", "name": "No Projects", "status": "active", "promptsFolder": "noprojects", "org": "https://dev.azure.com/fabrikam" }
   ]
 }
 '@
     [System.IO.File]::WriteAllText((Join-Path $ghHub 'hub.json'), $adoHubJson, $utf8NoBom)
-    foreach ($s in @('contoso', 'fabrikam', 'boardsonly')) { New-Item -ItemType Directory -Path (Join-Path $ghHub "$s/current") -Force | Out-Null }
+    foreach ($s in @('contoso', 'fabrikam', 'boardsonly', 'stringfalse', 'noprojects')) { New-Item -ItemType Directory -Path (Join-Path $ghHub "$s/current") -Force | Out-Null }
     Set-GhSpace 'contoso'
     $adoOut = (Join-Path $ghRoot 'ado-comments.md') -replace "'", "''"
     $restStub = @'
@@ -2094,6 +2097,11 @@ function global:Invoke-RestMethod {
         @{ Why = 'a branch, only a boards-only project';         Space = 'boardsonly'; Args = '-BranchName you/42-widget-fix'; Lookup = $webRepo; Exit = 2; Says = 'Error: Could not tell which project and repository to read the pull request from: Boards Only has no project with a repository, so there is nowhere to look for a branch''s pull request\.' }
         @{ Why = '-Project naming the boards-only project';      Space = 'fabrikam';   Args = '42 -Project Planning';        Lookup = $webRepo; Exit = 2; Says = 'Error: Could not tell which project and repository to read the pull request from: Fabrikam names no repository for the project ''Planning''\.' }
         @{ Why = 'a lookup that names no repository';            Space = 'boardsonly'; Args = '42';                          Lookup = '$null';  Exit = 2; Says = 'Error: Could not tell which project and repository to read the pull request from: Azure DevOps did not name the repository of PR #42\.' }
+        @{ Why = '-Project naming a project the Space does not list'; Space = 'fabrikam'; Args = '42 -Project Mobile';      Lookup = $webRepo; Exit = 2; Says = 'Error: Could not tell which project and repository to read the pull request from: Fabrikam names no repository for the project ''Mobile''\.' }
+        @{ Why = 'hasRepo written as the string "false"';        Space = 'stringfalse'; Args = '-BranchName you/42-widget-fix'; Lookup = $webRepo; Exit = 0; Says = 'Found 1 actionable thread\(s\) out of 1 total' }
+        # Today's behaviour, pinned: -Repository without -Project is overridden by the lookup's answer.
+        @{ Why = '-Repository without -Project';                 Space = 'fabrikam';   Args = '42 -Repository other';        Lookup = $webRepo; Exit = 0; Says = 'Found 1 actionable thread\(s\) out of 1 total' }
+        @{ Why = 'a Space with no projects, a PR number';        Space = 'noprojects'; Args = '42';                          Lookup = $webRepo; Exit = 2; Says = 'Error: No projects configured for the active Space\.'; Hint = 'Hint:\s+Pass -Project and -Repository, or add projects to the Space in hub\.json\.' }
     )
     foreach ($row in $boardsRows) {
         Set-GhSpace $row.Space
@@ -2103,13 +2111,16 @@ function global:Invoke-RestMethod {
         $rest = @($r.Calls | Where-Object { $_[0] -eq 'rest' })
         Assert-True "GetPRComments, boards-only, $($row.Why): exit $($row.Exit) and it says so" ($r.Text -match "EXIT=$($row.Exit)" -and $r.Text -match $row.Says) $r.Text
         Assert-True "GetPRComments, boards-only, $($row.Why): no REST call names the boards-only project" (@($rest | Where-Object { $_[2] -match '/Planning/|/planning/' }).Count -eq 0) (Format-Calls $r)
+        Assert-True "GetPRComments, boards-only, $($row.Why): no REST call names a repository the PR is not in" (@($rest | Where-Object { $_[2] -match '/repositories/other/|/Mobile/' }).Count -eq 0) (Format-Calls $r)
         if ($row.Exit -eq 0) {
             Assert-True "GetPRComments, boards-only, $($row.Why): the threads are read from Web/web" (@($rest | Where-Object { $_[2] -match '/Web/_apis/git/repositories/web/pullRequests/42/threads\?' }).Count -eq 1) (Format-Calls $r)
             $written = if (Test-Path -LiteralPath ($adoOut -replace "''", "'")) { [System.IO.File]::ReadAllText(($adoOut -replace "''", "'")) } else { '' }
             Assert-True "GetPRComments, boards-only, $($row.Why): the pull request's title is on the record" ($written -match '(?m)^PR: Widget fix') $written
         }
         else {
-            Assert-True "GetPRComments, boards-only, $($row.Why): the hint names -Project and -Repository" ($r.Text -match 'Hint:\s+Name them: \S*GetPRComments <PullRequestId> -Project <project> -Repository <repository>\.') $r.Text
+            $hint = if ($row.Hint) { $row.Hint } else { 'Hint:\s+Name them: \S*GetPRComments <PullRequestId> -Project <project> -Repository <repository>\.' }
+            Assert-True "GetPRComments, boards-only, $($row.Why): the hint names -Project and -Repository" ($r.Text -match $hint) $r.Text
+            Assert-True "GetPRComments, boards-only, $($row.Why): refused before any REST call" ($rest.Count -eq 0 -or $row.Lookup -eq '$null') (Format-Calls $r)
             Assert-True "GetPRComments, boards-only, $($row.Why): one stated block, never read as empty" ((@([regex]::Matches($r.Text, '(?m)^Error: ')).Count) -eq 1 -and $r.Text -notmatch 'exit code' -and $r.Text -notmatch 'actionable thread\(s\) out of') $r.Text
         }
     }
