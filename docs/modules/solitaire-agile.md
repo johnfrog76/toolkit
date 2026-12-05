@@ -1544,6 +1544,14 @@ Tags are this clone's own and may be behind the remote: last fetched 2026-12-03 
 - **A release tag** is a local tag named `v<major>.<minor>.<patch>` and nothing more. A prerelease tag
   (`v1.7.0-rc.1`) and any other tag are not releases. Releases are ordered by version, never by name or date,
   so `v1.10.0` is newer than `v1.9.0`.
+- **A checkpoint** is a tag named `v<major>.<minor>.<patch>-rc.<n>` and nothing more (`Test-P20CheckpointTag`):
+  `v1.7.0-rc.1` is one, `v1.7.0-rc1` and `v1.7.0-beta.1` are not. It is never a release and never the base the
+  suggested version counts from; it is a point inside one. On one line with the releases, a release's
+  checkpoints come before it by their number (`-rc.2` before `-rc.12`), after the release before it
+  (`Get-P20TagOrder`). **A checkpoint goes in its own release's box:** `vX.Y.Z-rc.N` belongs to `X.Y.Z` --
+  to that release where `vX.Y.Z` is tagged; else to the plan for `X.Y.Z` where it is the next release or a
+  later plan (so a Planned page can hold checkpoints too); else to the lowest release tag above it; else to the
+  release in progress. So `v2.0.0-rc.1` is the plan `v2.0.0`'s, never `v1.3.0`'s because `v1.3.0` is next.
 - **Which hashes stand for a card.** The bullets `Land` writes, `- <hash> #<n> squash-merged to <base> <day>`
   (`Format-P20SquashBullet` in `Scripts/Add-CommitBullet.ps1`, which `Land` writes with and
   `Get-P20CardSquashHashes` reads back), when the clone has any of them. Otherwise the card's other commit
@@ -1554,6 +1562,16 @@ Tags are this clone's own and may be behind the remote: last fetched 2026-12-03 
   in decides nothing, and an older hash noted again at the foot of a card does not pull it back a release.
   While any of them is in no release yet, the card reads `Not in a release yet` (`Get-P20CardRelease`).
   **A release's cards** are the cards whose shipped-in is that release.
+- **First shipped at a checkpoint.** The same rule, run with the checkpoints as boundaries beside the releases:
+  each hash is in its earliest tag, release or checkpoint, and the card is the latest of those. Where that is a
+  checkpoint, the card is that checkpoint's; where it is a release tag, the card was not whole until the release
+  itself, and no checkpoint holds it (`Invoke-P20Checkpoints`). So a card whose commits are in `-rc.1` and
+  `-rc.2` is `-rc.2`'s, and one with a commit after `-rc.2` and before `v1.7.0` is in no checkpoint, though it
+  shipped in `v1.7.0`. A card's shipped-in, and a release's cards, are read from the releases alone, unchanged.
+  **A checkpoint lists only a card its box shipped**: on a release's page, a card whose shipped-in is that
+  release; on the release in progress's or a plan's, a card in no release yet. A commit on a branch tagged
+  `v1.1.0-rc.1` that `v1.1.0` -- cut from main without it -- does not contain ships in whichever later release
+  does, and `v1.1.0`'s checkpoint does not list its card.
 - **A card is its folder and its file.** `NewPrompt` may put a fresh card in `current/` under the name of an
   archived round; the two are two cards, each with its own line, and the release keeps the archived one.
   `-Card <id>` prints each, and the JSON tells them apart by `folder`.
@@ -1573,7 +1591,9 @@ record is not a card. An archived card's rounds (`-r1`, `-r2`) are each a card.
 and one `git rev-list --no-walk --ignore-missing` per hundred card hashes to learn which the clone has. The
 cost is a process per release, and the lines read are the repository's commits once rather than once per
 release: over eleven release tags and about two hundred cards the verb answers in about one and a half
-seconds after the import, the range reads a quarter of a second of it. Each release's notes add one
+seconds after the import, the range reads a quarter of a second of it. Where the clone has a checkpoint, the
+same range read runs once more over the releases and the checkpoints together, one `rev-list` per tag; a
+clone with none pays nothing for it. Each release's notes add one
 `git show <tag>:CHANGELOG.md` per tag, and the release in progress up to nine, below: the
 default branch (one `symbolic-ref`, then a `rev-parse` per branch tried, at most two), `merge-base
 --is-ancestor`, `rev-list --count`, `ls-tree`, `grep -c`, one `grep -e ^` for the notes' lines and one `show` of `CHANGELOG.md`.
@@ -1585,7 +1605,11 @@ default branch (one `symbolic-ref`, then a `rev-parse` per branch tried, at most
 before it is tagged), up to the next level-two heading. A wrapped entry's indented lines and the `### Added`
 headings are not entries (`Get-P20ChangelogEntryCount`). `entries` is the number and `entriesLine` its words
 (`3 changelog entries`, `1 changelog entry`, `no changelog entries`); a tag with no `CHANGELOG.md`, or a file
-with no section for it, has `entries` null and says so in `entriesLine` -- a state, never an error.
+with no section for it, has `entries` null and says so in `entriesLine` -- a state, never an error. **Its notes**
+(`notes`) are the same section's entries, read from the same `git show`, grouped as the notes so far are (below):
+each under its `###` heading, in the fold's order -- `Added`, `Changed`, `Removed`, `Fixed`, then a heading
+written by hand, then `Other` -- a wrapped entry joined into one (`ConvertTo-P20ReleaseNotes -Section <x.y.z>`).
+No section, no notes.
 
 **The release in progress** (`next`) is everything after the newest release tag on the clone's **local
 default branch** -- nothing is fetched -- and with no tag at all the whole branch (`Read-P20NextRelease`).
@@ -1637,11 +1661,17 @@ verb printed, so it exists once.
   another title's slug is no plan), or from the release line of a card that has not shipped. A card that shipped
   in an earlier tag does not, alone, make its plan.
 - **The next release** is the plan with the lowest version above the newest release tag (with no tag, the
-  lowest plan). A plan at or below the newest tag is not next: its tag was cut, or a later one was. Later plans
-  are not drawn yet. Two shapes this rule reads wrong, until the timeline (#326) draws every plan: a
-  maintenance plan on an older line (`v1.7.1` after `v1.8.0` is tagged) reads as carried into the next plan,
-  and a stray far-ahead tag (`v10.0.0` typed for `v1.10.0`) leaves no plan above it, so there is no next
-  release ([Known gaps](../KNOWN-GAPS.md#the-next-release-is-read-from-the-newest-tag-alone)).
+  lowest plan). A plan at or below the newest tag is not next: its tag was cut, or a later one was. Two shapes
+  this rule reads wrong: a maintenance plan on an older line (`v1.7.1` after `v1.8.0` is tagged) reads as
+  carried into the next plan, and a stray far-ahead tag (`v10.0.0` typed for `v1.10.0`) leaves no plan above
+  it, so there is no next release, and no later plan either
+  ([Known gaps](../KNOWN-GAPS.md#the-next-release-is-read-from-the-newest-tag-alone)).
+- **The plans after it** (`later`) are every plan above the next release, in version order
+  (`Invoke-P20LaterPlans`), each filled by the next release's own rule: its cards whose release line names it,
+  in its order file's order, each with its state and its `Shipped in` line where it has one, its progress, and
+  the GitHub milestones it wraps, read the way the next release's are. A later plan carries nothing in -- the
+  carried go to the release in progress -- and has no notes so far, no suggested version and no dates: nothing
+  of it is tagged. A plan no card names says `No card names v2.0.0 yet.`
 - **Its cards** are the cards of `current/`, `backlog/` and `archive/` whose release line names it, in the order
   file's order and then the unranked by `**Created:**` -- the one order rule (`Get-P20MilestoneOrder`), read over
   every folder here because a finished card is part of the release. An id several files share is one card: the
@@ -1695,7 +1725,8 @@ release line names it, and each wrapped milestone's issues, open and closed. "Mi
 GitHub's; the release is the plan. The rule is `Invoke-P20ReleasePlan` again, and the read behind it
 `Read-P20PlanMilestones` (`Read-Releases.ps1`):
 
-- **The tracker is only read.** `Releases` asks `gh` only where the next plan names a milestone, through
+- **The tracker is only read.** `Releases` asks `gh` only where a plan it draws -- the next release or a later
+  plan -- names a milestone, once for all of them, through
   `Invoke-P20TrackerRead` with every query as `gh api -f`/`-F` fields, never in the path: one read of the
   repository's milestones, every page of them (`gh api --method GET --paginate repos/<repo>/milestones -f
   state=all -F per_page=100 --jq map(tojson)[]`, so a title past the first hundred is still found), then one
@@ -1751,6 +1782,13 @@ name -- empty on a card held by its line alone); `next.milestones` lists each wr
 tracker was not read, else `""`. In the text an issue goes by `#<n>`, each chip's text follows its row after ` -- ` (`#412  Open  Listed first
 -- Sprint 4`, `502  Active  Aimed at another release  -- Sprint 4  -- release line v2.0.0`),
 and the milestones follow the cards under `GitHub milestones`, each with its line.
+`Tests/fixtures/rituals/release-timeline.json` holds the timeline's rules -- which names are checkpoints and
+their order beside the releases; one release with two checkpoints and one cut since it, each with the cards first
+shipped at it (a card whole at `-rc.1`, one at `-rc.2` by its later commit, one by its squash bullet, one whole
+only at the release, one not yet); a branch `-rc` tag its release did not contain, whose card is in no checkpoint;
+each `-rc` tag in its own box -- a release's, the next release's, a later plan's, the lowest release above it, or
+the release in progress; a shipped release's notes; and the plans after the next -- asserted by
+`tkTestToolkit -Releases` and by `Tests/test_ritual_releases.py`, which holds the route to serve each unchanged.
 `Tests/fixtures/rituals/plan-milestones.json` holds the rule, one row per input it distinguishes -- no
 milestone, one, two, an issue that is also a card, a release line and a milestone that disagree, an issue the
 order file orders, a closed issue, the tracker unread, a title the repository lacks, a carried card whose
@@ -1805,6 +1843,10 @@ Releases -- toolkit
 Read from /Users/you/Repos/toolkit, the clone of johnfrog76/toolkit on this machine. Nothing is fetched.
 Tags are this clone's own and may be behind the remote: last fetched 2026-12-03 16:24.
 
+v1.3.0  Planned
+  Theme: the timeline
+  0 of 1 cards done
+    Z3K8  Backlog  Draw each release's checkpoints
 v1.2.0  2 commits since v1.1.0  2 changelog entries
   Suggested version: v1.2.0 (minor, from 1 added and 1 fixed entries)
   Theme: the plan comes first
@@ -1812,6 +1854,8 @@ v1.2.0  2 commits since v1.1.0  2 changelog entries
     P4Q7  Active  Not tagged yet  -- Carried from v1.1.0
     141  Done  Name the plan for its tag  -- Shipped in v1.1.0
     Q2W8  Backlog  Open on the next release
+  Checkpoint v1.2.0-rc.1  2026-12-02  1 card
+    P4Q7  Not tagged yet
   Release notes so far
     Added
       - A release can be planned for its tag.
@@ -1821,6 +1865,14 @@ v1.2.0  2 commits since v1.1.0  2 changelog entries
 v1.1.0  2026-11-20  2 cards  3 changelog entries
   102  Behind the rc tag
   K7M2  Landed by Land
+  Checkpoint v1.1.0-rc.1  2026-11-19  1 card
+    102  Behind the rc tag
+  Release notes
+    Added
+      - One thing.
+      - Another.
+    Fixed
+      - A fix.
 v1.0.0  2026-10-01  no cards  no [1.0.0] section in CHANGELOG.md at v1.0.0
 
 Not in a release yet  1 card
@@ -1833,12 +1885,21 @@ No commit  1 card
   103  A card with no commit
 ```
 
+The text reads back from the future: each plan after the next release, the furthest first, as `<tag>  Planned`
+with its plan's lines and its checkpoints; then the release in progress; then each release, newest first. Inside a release, its
+cards, then each checkpoint (`Checkpoint <tag>  <day>  <n> cards`, oldest first, the cards first shipped at it
+under it), then its notes -- `Release notes` on a shipped release, `Release notes so far` on the release in
+progress, where the checkpoints come after the plan.
+
 `-AsJson` (what the route serves) carries `space`, `repo`, `ok`, `reason` and `hint` (a missing part's
 sentence and the key that fixes it), `checkout` and `checkoutSource` (`configured` or `found`), `fetchedAt`
 (local time with its offset, or null), `stale` (the line above), `next` (the release in progress, below; null
-where the read could not happen), `tags` (each `tag`, `date`, its `cards` by `id`, `file`, `folder` and
-`title`, its `url` -- the tag's GitHub Release -- and its `entries` and `entriesLine`, below, newest first; `next`
-also carries its plan, above), `cards` (each `id`, `file`, `title`, `folder`, `state` -- `shipped`,
+where the read could not happen), `later` (the plans after it, in version order, each `tag`, `theme`,
+`planFile`, `planLine`, `cards`, `done`, `total`, `progressLine`, `milestones` and `milestonesLine`, as `next`
+carries its plan, and its own `checkpoints`; empty with none), `tags` (each `tag`, `date`, its `cards` by `id`, `file`, `folder` and
+`title`, its `url` -- the tag's GitHub Release -- its `entries` and `entriesLine`, its `notes` (each `kind`,
+`heading`, `entries`) and its `checkpoints` (each `tag`, `date` and `cards` by `id`, `file`, `folder` and
+`title`, oldest first), newest first; `next` also carries its plan, above, and its `checkpoints`), `cards` (each `id`, `file`, `title`, `folder`, `state` -- `shipped`,
 `unreleased`, `notInClone` or `noCommit` -- `shippedIn`, `hash`, `hashSource` -- `squash` or `bullet` -- and `line`, the
 sentence a card's page shows) and `text`. `-Card <id>` narrows `cards` to that card (every round of it).
 
@@ -1868,20 +1929,24 @@ included: `Releases` in a terminal says why. Off, the slot is empty and nothing 
 
 The Releases tab opens with the releases, drawn from `GET /api/ritual/releases` -- the same read every card
 page's "Shipped in" line shares, kept with the house's cache time (`ReleasesPager.tsx`). **One release per
-page**, each a fieldset (`ReleaseFieldset.tsx`), oldest first and the release in progress last, and **the tab
-opens on the release in progress**. The look is the owner's, accepted on 2026-12-01: the releases design note's
+page**, each a fieldset (`ReleaseFieldset.tsx`), as a timeline: the shipped releases oldest first, then the
+release in progress, then each plan after it in version order -- and **the tab opens on the release in
+progress**, never on a later plan. A checkpoint is never a page: it is a line inside its release. The look is the owner's, accepted on 2026-12-01: the releases design note's
 "The look" in the hub.
 
 - **The fieldset.** A border with padding, the release's name and a state pill knocked out of the top border
   as the legend: `Unreleased` and `In progress` for the release in progress, in the brand border
   (`colorBrandStroke1`); the tag and `Shipped` for a shipped release, in a quiet neutral border
-  (`colorNeutralStroke2`). The release in progress's legend is the verb's `label`: its plan's tag where a plan
-  is titled with one (`v1.11.0` and `In progress`), else `Unreleased`, which promises no tag nobody chose.
+  (`colorNeutralStroke2`); a plan after the next release's tag and a `Planned` pill, in the same neutral
+  stroke drawn dashed, quieter than the brand border, because nothing of it is tagged. The release in
+  progress's legend is the verb's `label`: its plan's tag where a plan is titled with one (`v1.11.0` and
+  `In progress`), else `Unreleased`, which promises no tag nobody chose.
 - **The line under the legend.** For a shipped release, `Tagged <day>` (a day as the GitHub milestones panel
   writes one, `30 November 2026`) and its `entriesLine`; for the release in progress, its `commitsLine` and
   `entriesLine`. Last, the shared **Open on GitHub** control (`ROW.external`, the one every row uses), to the
   tag's GitHub Release or to the compare view, named for the release -- `Open on GitHub: v1.10.0`,
-  `Open on GitHub: Unreleased` -- so the visible words stay **Open on GitHub**. Each missing part is its own
+  `Open on GitHub: Unreleased` -- so the visible words stay **Open on GitHub**. A later plan has no line at
+  all: no date, no count and no link, since nothing of it is on GitHub yet. Each missing part is its own
   words in its place: `no CHANGELOG.md at v1.0.0`, `no changelog.d/ on main`, `no local main or master
   branch in this clone`, and a branch behind its newest tag says so in one sentence, with no counts.
 - **The suggested version**, on the release in progress alone, one line directly under that line, in the
@@ -1890,7 +1955,7 @@ opens on the release in progress**. The look is the owner's, accepted on 2026-12
   `""`, nothing is drawn. A shipped release shows none. There is no mark, control or prompt for a breaking
   change: that is the owner's call (**The suggested version**, under
   [Releases: what shipped, read from git](#releases-what-shipped-read-from-git)).
-- **The plan**, on the release in progress alone, between the line and the GitHub milestones frame
+- **The plan**, on the release in progress and on each later plan, between the line and the GitHub milestones frame
   (`ReleasePlan` in `ReleaseFieldset.tsx`), in the text's order: `Theme: <theme>` where the order file has one;
   a bar in the `progressTrack` and `progressFill` roles with the verb's `1 of 4 cards done` beside it (named
   `<tag>: 1 of 4 cards done`); the verb's `planLine`, where there is one, in plain secondary text; then the
@@ -1902,11 +1967,28 @@ opens on the release in progress**. The look is the owner's, accepted on 2026-12
   Progress` success, `Code Review` warning, the rest informative; never the danger tone). A comma a screen
   reader hears and nobody sees sits between the parts, so the row is read as `141, Open on the next release,
   Code Review`, never as one run of words. With no plan, or a plan no card names, and nothing carried: the
-  sentence, and no bar and no list. A shipped release draws no plan.
-- **The notes so far**, under the plan on the release in progress alone: a region named `Release notes so
+  sentence, and no bar and no list. A later plan draws the same, its `planLine` `No card names <tag> yet.`
+  where no card names it, and never a carried card. A shipped release draws no plan.
+- **A shipped release's cards**, where the plan would be: the cards it shipped by the shipped rule -- the same
+  read a card's `Shipped in` line comes from -- as one flat list named `Cards shipped in <tag>`, a row each with
+  the id and the title (a screen reader hears a comma between them). With none, `No card shipped in <tag>.`,
+  plain. What was planned, carried and unplanned, and the GitHub milestones reached in its window, are not drawn
+  ([#776](https://github.com/johnfrog76/toolkit/issues/776)).
+- **The checkpoints**, on any page that holds one, after its cards or its plan and before the notes and the
+  GitHub milestones frame: a region named `Checkpoints`, with that as its level-two heading, then one row a
+  checkpoint, oldest first, in two columns every row shares -- first the `-rc` tag, `Tagged <day>` and the
+  verb's count (`1 card`, `2 cards`, `no cards`), sized to the widest; then the cards first shipped at it, each
+  its id and title, separated by commas, wrapping inside their own column. So the tags make one left edge and the
+  cards another, and a row that fits reads as one line. Below 600 pixels the cards drop to their own line,
+  indented under the tag. Each checkpoint is on its own release's or plan's page (the rule above). With none,
+  nothing is drawn.
+- **The notes so far**, after the checkpoints on the release in progress: a region named `Release notes so
   far` with that as its level-two heading, then each kind's heading at level three -- `Added`, `Changed`,
   `Removed`, `Fixed`, in the fold's order, then any other -- over a bulleted list of its entries, each the
   entry's own words. Where nothing waits, nothing is drawn; the count stays on the line under the legend.
+  **A shipped release's notes** are drawn the same way, named `Release notes`: its own section of
+  `CHANGELOG.md` at its tag. With no section, nothing is drawn, and the line under the legend says why. A later
+  plan has no notes.
 - **The GitHub milestones frame.** Inside every release, labelled `GitHub milestones`. On the release in
   progress it holds the milestones its plan wraps ([A plan wraps GitHub milestones](#releases-what-shipped-read-from-git)),
   one row each (`ReleaseMilestoneRow`): a trophy tile -- locked, in the `trophyLocked` role with a padlock
@@ -1918,7 +2000,7 @@ opens on the release in progress**. The look is the owner's, accepted on 2026-12
   kept so the names stay aligned but drawn empty and hidden from a screen reader -- no trophy, no padlock, no
   `Locked`, because a trophy, even a locked one, claims the milestone exists. When the tracker was
   not read the frame holds the verb's one sentence, plain. A plan that wraps none says `No GitHub milestone is
-  attached to this release yet.`, and a shipped release `No GitHub milestone was attached to this release.` --
+  attached to this release yet.` (a later plan the same), and a shipped release `No GitHub milestone was attached to this release.` --
   a shipped release is over, so nothing "yet"; its milestones are not read
   ([A shipped release's GitHub milestones frame is empty](../KNOWN-GAPS.md#a-shipped-releases-github-milestones-frame-is-empty)).
 - **The plan's issues**, in the same list as its cards: an issue no card is joined to reads `#<n>` as
@@ -1941,7 +2023,7 @@ opens on the release in progress**. The look is the owner's, accepted on 2026-12
 - **The release in progress ends** with the verb's `closing`: `From <last tag> to the tip of main. The tag
   moves this release to Shipped.`, or `From the first commit ...` with no tag.
 - **Paging.** Under the fieldset, a navigation landmark (`Releases, one per page`): **Previous** and **Next**,
-  each named for the neighbouring release -- `Previous: v1.9.0`, `Next: Unreleased` -- with `i of n` between
+  each named for the neighbouring release -- `Previous: v1.9.0`, `Next: Unreleased`, `Next: v1.12.0` -- with `i of n` between
   them, said politely when it changes. At either end the button reads `Previous` or `Next` and is disabled
   but still focusable (Fluent's `disabledFocusable`), so paging to an end keeps the keyboard where it was.
 - **Stale tags.** Under the pager, the read's own line: the tags are the clone's and may be behind the
