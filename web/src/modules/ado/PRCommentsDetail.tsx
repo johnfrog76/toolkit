@@ -1,10 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 import ReactMarkdown from "react-markdown";
 import { markdownPlugins } from "../../shared/markdownPlugins";
 import {
   Card,
-  Title3,
   Body1,
   Body2,
   Caption1,
@@ -16,6 +15,7 @@ import {
   Dropdown,
   Option,
   Field,
+  useId,
   makeStyles,
   tokens,
 } from "@fluentui/react-components";
@@ -30,7 +30,10 @@ import {
   CheckmarkRegular,
   SparkleRegular,
   SendRegular,
+  ChevronDownRegular,
+  ChevronRightRegular,
 } from "@fluentui/react-icons";
+import { usePersistedFlag } from "../../shared/usePersistedState";
 
 import {
   useGetPrCommentDetailQuery,
@@ -124,12 +127,50 @@ const useStyles = makeStyles({
     flexWrap: "wrap" as const,
   },
   guideCard: {
-    padding: `${tokens.spacingVerticalM} ${tokens.spacingHorizontalL}`,
+    padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalS}`,
     backgroundColor: tokens.colorNeutralBackgroundAlpha,
   },
-  // The guide's headings are h2 under the page's h1 (the card's title, axe's
-  // heading-order), drawn at the size they had as h3.
+  // The one-line title is an h2 under the page's h1 holding the disclosure
+  // button, drawn at body size.
+  guideHeading: {
+    margin: 0,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    fontWeight: tokens.fontWeightRegular,
+  },
+  guideToggle: {
+    width: "100%",
+    justifyContent: "space-between",
+    fontWeight: tokens.fontWeightRegular,
+    paddingLeft: tokens.spacingHorizontalS,
+    paddingRight: tokens.spacingHorizontalS,
+  },
+  guideCount: {
+    color: tokens.colorNeutralForeground3,
+  },
+  // A comment's heading says where it is: semibold at body size, below the
+  // page title's size.
+  commentHeading: {
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    fontWeight: tokens.fontWeightSemibold,
+    wordBreak: "break-word" as const,
+  },
+  srOnly: {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    padding: 0,
+    margin: "-1px",
+    overflow: "hidden",
+    clip: "rect(0, 0, 0, 0)",
+    whiteSpace: "nowrap" as const,
+    border: 0,
+  },
+  // The guide's Quick start heading is an h2 under the page's h1 (the card's
+  // title, axe's heading-order), drawn at the size it had as h3.
   guideContent: {
+    padding: `0 ${tokens.spacingHorizontalS} ${tokens.spacingVerticalS}`,
     "& h2": {
       fontSize: tokens.fontSizeBase400,
       lineHeight: tokens.lineHeightBase400,
@@ -227,16 +268,25 @@ interface ReplyDraft {
 // The statuses that close a thread; active and pending leave it open.
 const CLOSING_STATUSES: StatusChoice[] = ["fixed", "wontFix", "closed", "byDesign"];
 
-function workflowGuide(prefix?: string): string {
+// The how-to's steps, one string each: the box's one-line summary counts them,
+// so the count never drifts from the list.
+export function workflowSteps(prefix?: string): string[] {
   const reply = `${prefix ?? ""}ReplyPR`;
-  return `## How to triage PR comments
+  return [
+    `**Answer a thread here** — type a reply, or let **Suggest a reply** draft one, leave the status on "no change" or pick one, and **Post reply**: it goes to the tracker and into the card's \`${TOKENS.prReviewHeading}\` section in one step`,
+    "**Or triage in the file** — open the card in VS Code and ask Copilot Chat to triage using the ado-comments workflow; it reads the code, recommends decisions and drafts replies into the card",
+    "**Review each comment** — confirm or edit the decision (`take` / `reject` / `modify`) and reply text",
+    "**Make code changes** for `take` and `modify` decisions",
+    "**Commit and push** — the commit hash gets added to the prompt file",
+    `**Post a reply you triaged in the file** from the terminal: \`${reply} <pr> <thread> -Reply "..." [-Status <status>]\``,
+  ];
+}
 
-1. **Answer a thread here** — type a reply, or let **Suggest a reply** draft one, leave the status on "no change" or pick one, and **Post reply**: it goes to the tracker and into the card's \`${TOKENS.prReviewHeading}\` section in one step
-2. **Or triage in the file** — open the card in VS Code and ask Copilot Chat to triage using the ado-comments workflow; it reads the code, recommends decisions and drafts replies into the card
-3. **Review each comment** — confirm or edit the decision (\`take\` / \`reject\` / \`modify\`) and reply text
-4. **Make code changes** for \`take\` and \`modify\` decisions
-5. **Commit and push** — the commit hash gets added to the prompt file
-6. **Post a reply you triaged in the file** from the terminal: \`${reply} <pr> <thread> -Reply "..." [-Status <status>]\`
+export const GUIDE_TITLE = "How to triage PR comments";
+
+// The box's body under its one-line title: the numbered steps, then the quick start.
+function workflowGuide(steps: string[]): string {
+  return `${steps.map((step, i) => `${i + 1}. ${step}`).join("\n")}
 
 ## Quick start
 
@@ -246,6 +296,65 @@ Paste this into Copilot Chat with the prompt file open:
 Please triage the PR review comments in this file using the ado-comments workflow
 \`\`\`
 `;
+}
+
+// Where a comment is, for its heading: the file's base name and line, or
+// "General comment" for one on no file. The card writes the line as Line: `<path>` L<n>,
+// with "(no file)" as the path for a thread on no file (Azure DevOps and GitHub
+// alike) and "L-" when there is no line, which the agent reads as no line.
+// `path` is the full path for the tooltip, null for a general comment.
+export const GENERAL_COMMENT = "General comment";
+
+export function commentLocation(
+  filePath: string,
+  line: number | null | undefined,
+): { label: string; path: string | null } {
+  const path = (filePath ?? "").trim();
+  if (!path || /^\(.*\)$/.test(path)) return { label: GENERAL_COMMENT, path: null };
+  const base = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  return { label: line != null ? `${base} · line ${line}` : base, path };
+}
+
+// The how-to opens by itself only on a person's first visit to the page in
+// this browser; after that it starts closed, one line, and opens in place.
+export const PR_COMMENTS_GUIDE_SEEN_KEY = "ado.prComments.guideSeen";
+
+function TriageGuide({ prefix }: { prefix?: string }) {
+  const styles = useStyles();
+  const seen = usePersistedFlag(PR_COMMENTS_GUIDE_SEEN_KEY);
+  const [open, setOpen] = useState(() => !seen.value);
+  const { value: seenValue, setValue: setSeen } = seen;
+  useEffect(() => {
+    if (!seenValue) setSeen(true);
+  }, [seenValue, setSeen]);
+  const steps = workflowSteps(prefix);
+  const bodyId = useId("triage-guide");
+
+  return (
+    <Card className={styles.guideCard} appearance="outline">
+      <h2 className={styles.guideHeading}>
+        <Button
+          appearance="transparent"
+          className={styles.guideToggle}
+          aria-expanded={open}
+          aria-controls={bodyId}
+          icon={open ? <ChevronDownRegular /> : <ChevronRightRegular />}
+          iconPosition="after"
+          onClick={() => setOpen((cur) => !cur)}
+        >
+          <span>
+            <strong>{GUIDE_TITLE}</strong>
+            <span className={styles.guideCount}> · {steps.length} steps</span>
+          </span>
+        </Button>
+      </h2>
+      {open && (
+        <div id={bodyId} className={styles.guideContent}>
+          <ReactMarkdown {...markdownPlugins}>{workflowGuide(steps)}</ReactMarkdown>
+        </div>
+      )}
+    </Card>
+  );
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -489,13 +598,7 @@ export function PRCommentsDetail({
       <HairlineDivider />
 
       {/* ── Workflow guide ── */}
-      {!hideGuide && (
-        <Card className={styles.guideCard} appearance="outline">
-          <div className={styles.guideContent}>
-            <ReactMarkdown {...markdownPlugins}>{workflowGuide(env?.cliPrefix)}</ReactMarkdown>
-          </div>
-        </Card>
-      )}
+      {!hideGuide && <TriageGuide prefix={env?.cliPrefix} />}
 
       {/* ── Comment cards ── */}
       {detail.comments.map((comment) => {
@@ -510,39 +613,59 @@ export function PRCommentsDetail({
           comment.reviewer.toLowerCase().includes("bot") ||
           comment.reviewer.toLowerCase().includes("assistant") ||
           comment.reviewer.toLowerCase().includes("ai code review");
+        const where = commentLocation(comment.file_path, comment.line);
+        const triageWord = resolved ? "Resolved" : triaged ? "Triaged" : "Needs triage";
+        const markColor = resolved
+          ? tokens.colorPaletteGreenForeground1
+          : tokens.colorNeutralForeground3;
+        // The one status mark: the triage word, with the tracker's own thread
+        // status in its tooltip.
+        const mark = (
+          <div
+            className={styles.statusIndicator}
+            style={{ color: markColor }}
+            data-testid={`status-mark-${comment.thread_id}`}
+            tabIndex={comment.status ? 0 : undefined}
+          >
+            {resolved ? <CheckmarkCircleRegular fontSize={18} /> : <CircleRegular fontSize={18} />}
+            <Caption1 style={{ color: markColor }}>{triageWord}</Caption1>
+          </div>
+        );
+        const heading = (
+          <Body1
+            className={styles.commentHeading}
+            data-testid={`comment-heading-${comment.thread_id}`}
+            tabIndex={where.path ? 0 : undefined}
+          >
+            {where.label}
+          </Body1>
+        );
 
         return (
           <Card key={comment.thread_id} className={styles.commentCard} appearance="outline">
-            {/* Status indicator */}
-            <div
-              className={styles.statusIndicator}
-              style={{
-                color: resolved
-                  ? tokens.colorPaletteGreenForeground1
-                  : tokens.colorNeutralForeground3,
-              }}
-            >
-              {resolved ? (
-                <CheckmarkCircleRegular fontSize={18} />
-              ) : (
-                <CircleRegular fontSize={18} />
-              )}
-              <Caption1
-                style={{
-                  color: resolved
-                    ? tokens.colorPaletteGreenForeground1
-                    : tokens.colorNeutralForeground3,
-                }}
+            {comment.status ? (
+              <Tooltip
+                content={`Thread status on the tracker: ${comment.status}`}
+                relationship="description"
               >
-                {resolved ? "Resolved" : triaged ? "Triaged" : "Needs triage"}
-              </Caption1>
-            </div>
+                {mark}
+              </Tooltip>
+            ) : (
+              mark
+            )}
 
-            {/* Header */}
+            {/* Header: where the comment is, not its number (said to a screen reader) */}
             <div className={styles.commentHeader}>
               <div className={styles.commentHeaderLeft}>
                 {isBot ? <BotRegular fontSize={20} /> : <PersonRegular fontSize={20} />}
-                <Title3>Comment {comment.number}</Title3>
+                <span className={styles.srOnly}>Comment {comment.number}</span>
+                {where.path ? (
+                  <Tooltip content={where.path} relationship="description">
+                    {heading}
+                  </Tooltip>
+                ) : (
+                  heading
+                )}
                 {timeAgo(comment.published_date) && (
                   <Tooltip content={formatDate(comment.published_date)} relationship="label">
                     <Caption1 style={{ color: tokens.colorNeutralForeground3, cursor: "default" }}>
@@ -568,36 +691,13 @@ export function PRCommentsDetail({
                   {comment.category}
                 </Badge>
               )}
-              <Badge
-                appearance="outline"
-                color={comment.status === "active" ? "warning" : "success"}
-                size="small"
-              >
-                {comment.status}
-              </Badge>
             </div>
-
-            {/* File + line */}
-            <Caption1
-              style={{
-                color: tokens.colorNeutralForeground3,
-                wordBreak: "break-all",
-              }}
-            >
-              {comment.file_path}
-              {comment.line != null ? ` L${comment.line}` : ""}
-            </Caption1>
 
             <HairlineDivider />
 
-            {/* Comment body */}
-            <div>
-              <Body2>
-                <strong>Comment</strong>
-              </Body2>
-              <div className={styles.mdContent}>
-                <ReactMarkdown {...markdownPlugins}>{comment.comment_text}</ReactMarkdown>
-              </div>
+            {/* Comment body: the tinted box is the comment, no label above it */}
+            <div className={styles.mdContent} data-testid={`comment-text-${comment.thread_id}`}>
+              <ReactMarkdown {...markdownPlugins}>{comment.comment_text}</ReactMarkdown>
             </div>
 
             {/* Code suggestion */}

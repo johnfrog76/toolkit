@@ -67,6 +67,17 @@ const WEB_SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 const themeKey = /const THEME_KEY = "([^"]+)"/.exec(readFileSync(join(WEB_SRC, "hooks", "useCurrentTheme.ts"), "utf8"))?.[1];
 const firstLight = /FIRST_LIGHT = "([^"]+)"/.exec(readFileSync(join(WEB_SRC, "shell", "themeList.ts"), "utf8"))?.[1];
 const THEMES = [firstLight, "aurora"];
+// The PR comments page's how-to opens by itself on a first visit only, which is
+// every visit of the passes above. One more visit per theme sets the key it
+// remembers the visit under -- read from PRCommentsDetail.tsx, not retyped -- so
+// axe sees the how-to closed as well.
+const guideSeenKey = /PR_COMMENTS_GUIDE_SEEN_KEY = "([^"]+)"/.exec(
+  readFileSync(join(WEB_SRC, "modules", "ado", "PRCommentsDetail.tsx"), "utf8"),
+)?.[1];
+const PR_COMMENTS_CLOSED = [
+  { group: "the board and cards", route: "/pr-comments/402-timeout-on-large-files.prompt.md" },
+];
+const HOW_TO_TOGGLE = /How to triage PR comments/;
 
 // Every page, by group (the fix PRs' groups) and the module that mounts it
 // (null: core, mounted in both passes). Parameters are the fixture hub's files.
@@ -127,18 +138,24 @@ const elementText = (html) =>
 /** What a page showed that says it did not draw -- noted, never fixed here. */
 const NOT_DRAWN = /\b(Not Found|404)\b|Something went wrong|Unexpected Application Error/i;
 
-async function auditPass(browser, stack, { mode, theme }, findings, notes, AxeBuilder, only) {
+/** A browser context whose localStorage holds the theme, and any `storage` keys, before the app runs. */
+async function auditContext(browser, theme, storage = {}) {
   const ctx = await browser.newContext({ viewport: VIEWPORT });
   await ctx.addInitScript(
-    ({ key, id }) => {
+    (entries) => {
       try {
-        localStorage.setItem(key, id);
+        for (const [key, value] of entries) localStorage.setItem(key, value);
       } catch {
         /* a context that refuses storage is the matrix's case, not this one */
       }
     },
-    { key: themeKey, id: theme },
+    [[themeKey, theme], ...Object.entries(storage)],
   );
+  return ctx;
+}
+
+async function auditPass(browser, stack, { mode, theme, storage }, findings, notes, AxeBuilder, only) {
+  const ctx = await auditContext(browser, theme, storage);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).split("\n")[0]));
@@ -207,6 +224,10 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
     console.error("FAIL  could not read the theme key or FIRST_LIGHT from the web source -- nothing to set the theme with.");
     return 1;
   }
+  if (!guideSeenKey) {
+    console.error("FAIL  could not read PR_COMMENTS_GUIDE_SEEN_KEY from PRCommentsDetail.tsx -- nothing to close the how-to with.");
+    return 1;
+  }
   // Imported here, not at the top: smoke.mjs imports this file for every mode,
   // and a checkout whose node_modules predates the package must still run the
   // others. This one says what to run instead.
@@ -246,6 +267,19 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
         console.log(`smoke: a11y -- modules ${mode}, ${theme}`);
         visited += await auditPass(browser, stack, { mode, theme }, findings, notes, AxeBuilder);
       }
+    }
+    // The PR comments page with its how-to closed: the visit remembered, as on every visit after the first.
+    const storage = { [guideSeenKey]: "1" };
+    for (const theme of THEMES) {
+      console.log(`smoke: a11y -- the PR comments page with the how-to closed, ${theme}`);
+      const probeCtx = await auditContext(browser, theme, storage);
+      const probe = await probeCtx.newPage();
+      await openRoute(probe, stack.base, PR_COMMENTS_CLOSED[0].route);
+      await probe.waitForTimeout(SETTLE_MS);
+      const expanded = await probe.getByRole("button", { name: HOW_TO_TOGGLE }).getAttribute("aria-expanded");
+      await probeCtx.close();
+      if (expanded !== "false") throw new Error(`the PR comments page's how-to was not closed (aria-expanded ${expanded}), so the scan would not cover it`);
+      visited += await auditPass(browser, stack, { mode: "on", theme, storage }, findings, notes, AxeBuilder, PR_COMMENTS_CLOSED);
     }
     // The Prompt Poet's offer, on the sample Space it is made on: the banner must be drawn there
     // for the scan to cover it.

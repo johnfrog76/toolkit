@@ -250,7 +250,11 @@ both halves assert it. `GET /api/env` serves
   page re-reads the card. The status box opens on **no change**, which sends no `-Status`, as
   `ReplyPR` does; a thread is marked fixed only when someone picks it, and a model's suggested status is
   marked "(suggested)" in the box and sent only once picked. A post counts as resolving the thread only when the status sent closes it (`fixed`, `wontFix`, `closed`, `byDesign`); otherwise the page says "Reply posted" and the thread stays open and counted. Comments are listed oldest first, Comment 1
-  on top. The agent writes no card here; the native `save` route was retired.
+  on top. The page leads with them: the how-to is one line that opens in place, open by itself only on
+  the first visit in a browser; each comment is headed by where it is -- the file's name and line, the
+  full path in its tooltip, or "General comment" for one on no file -- and carries one status mark,
+  Needs triage, Triaged or Resolved, with the tracker's thread status in its tooltip. The agent writes
+  no card here; the native `save` route was retired.
   For an org with no ADO, Home is the board alone and these are absent; `ConnectAdoCard` and the quiet
   line under the board are the way in (`homeTabPlan` in `web/src/modules/ado/homeTabs.ts`, [the web README](../../web/README.md#the-board)).
 - **The New card dialog** -- a *From a work item* tab beside *New card*, and the default where ADO is
