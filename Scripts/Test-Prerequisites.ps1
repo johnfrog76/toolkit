@@ -100,6 +100,8 @@ else {
 # and the rule above reads it too, since a GitHub tracker is not Azure DevOps.
 . (Join-Path $PSScriptRoot 'Resolve-Tracker.ps1')
 . (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
+# Get-P20AdoSignInDoc: where signing in with a personal Microsoft account is written down.
+. (Join-Path $PSScriptRoot 'Get-AdoToken.ps1')
 $trackerKind = Resolve-P20Tracker -OrgUrl $cfg.Org
 $adoFlag = $null
 if (Get-Command Get-P20Features -ErrorAction SilentlyContinue) {
@@ -152,7 +154,7 @@ elseif ($hasAz) {
         $azLoggedIn = $true
     }
     else {
-        Write-ReportWarn "az CLI not logged in - run: $((Get-P20Consts).signIn.azCommand)"
+        Write-ReportWarn "az CLI not logged in - run: $((Get-P20Consts).signIn.azCommand). A personal Microsoft account: $(Get-P20AdoSignInDoc)"
     }
 
     $devopsExt = $null
@@ -437,6 +439,11 @@ else {
     }
     else {
         Write-Host "  Tier 1 if $sumTracker answers -- ${p}Env makes the live check." -ForegroundColor Green
+        if ($trackerKind -ne 'github') {
+            # A sign-in Azure DevOps refuses is named by Env; the way through for a
+            # personal Microsoft account is written down in one place.
+            Write-Host "  If Azure DevOps refuses the sign-in: $(Get-P20AdoSignInDoc)" -ForegroundColor DarkGray
+        }
     }
 }
 Write-Host ""

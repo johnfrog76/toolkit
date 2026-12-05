@@ -1396,6 +1396,122 @@ $rp = New-P20GitHubReviewPayload -Findings $findings -RightLines @{}
 Assert-True 'with no positions (the retry), every finding is in the body and comments is an empty list' ($rp.Inline -eq 0 -and $rp.Moved -eq 3 -and @($rp.Payload.comments).Count -eq 0 -and ((ConvertTo-Json -InputObject $rp.Payload -Depth 5 -Compress) -match '"comments":\[\]'))
 
 Write-Host ""
+Write-Host "-- Azure DevOps: a refused sign-in is a refusal, never an empty answer --" -ForegroundColor Cyan
+# Scripts/Get-AdoToken.ps1 holds the rule every Azure DevOps REST call goes
+# through (Invoke-P20AdoRest): a 401, a redirect or a page of HTML where JSON was
+# asked for, and TF400813 or AADSTS<digits> in an error body, read as a refused
+# sign-in, stated with exit 2. Before it, the sign-in page parsed as an answer with
+# no threads, and GetPRComments said "Found 0 actionable thread(s) out of 0 total".
+# One row per response shape the rule tells apart.
+. (Join-Path (Join-Path $pkgRoot 'Scripts') 'Get-AdoToken.ps1')
+$signInPage = '<!DOCTYPE html><html><head><title>Sign in to your account</title></head><body></body></html>'
+$refusalRows = @(
+    @{ Why = '200 JSON with threads';          Status = 200; Body = '{"count":1,"value":[{"id":1}]}';                                  Code = $null }
+    @{ Why = '200 JSON with zero threads';     Status = 200; Body = '{"count":0,"value":[]}';                                          Code = $null }
+    @{ Why = '200 JSON quoting TF400813 in a comment'; Status = 200; Body = '{"count":1,"value":[{"content":"TF400813 again?"}]}'; Code = $null }
+    @{ Why = '401 with no body';               Status = 401; Body = '';                                                                Code = 'HTTP 401' }
+    @{ Why = '302 to the sign-in page';        Status = 302; Body = $signInPage;                                                       Code = 'HTTP 302, the sign-in page' }
+    @{ Why = '203 with the sign-in page';      Status = 203; Body = $signInPage;                                                       Code = 'HTTP 203, the sign-in page' }
+    @{ Why = 'a followed redirect: HTML returned as the answer'; Status = 200; Body = $signInPage;                                     Code = 'the sign-in page' }
+    @{ Why = '401 whose body says TF400813';   Status = 401; Body = '{"message":"TF400813: The user ''x'' is not authorized to access this resource."}'; Code = 'TF400813' }
+    @{ Why = '400 whose body says AADSTS50020'; Status = 400; Body = '{"error":"AADSTS50020: User account does not exist in tenant."}'; Code = 'AADSTS50020' }
+    @{ Why = '403 with no code';               Status = 403; Body = '{"message":"denied"}';                                            Code = $null }
+    @{ Why = '404';                            Status = 404; Body = '{"message":"not found"}';                                         Code = $null }
+    @{ Why = 'a network failure (no response)'; Status = 0;  Body = 'No such host is known.';                                          Code = $null }
+)
+foreach ($row in $refusalRows) {
+    $got = Get-P20AdoRefusal -Status $row.Status -Body $row.Body -What 'the threads of PR #42' -Org 'https://dev.azure.com/contoso'
+    if ($null -eq $row.Code) {
+        Assert-True "sign-in rule: $($row.Why) is not a refusal" ($null -eq $got) "$($got.Message)"
+    }
+    else {
+        $said = ''
+        if ($got) { $said = $got.Message + ' | ' + $got.Hint }
+        Assert-True "sign-in rule: $($row.Why) is a refusal naming $($row.Code)" ($got -and $got.Code -eq $row.Code -and $got.Message -like "Azure DevOps refused the sign-in ($($row.Code)) for the threads of PR #42.*") $said
+        Assert-True "sign-in rule: $($row.Why) -- the hint names az login, the tenant, az devops login and the section" ($got -and $got.Hint -match "az login" -and $got.Hint -match 'spaces\.[^ ]+\.tenant' -and $got.Hint -match "az devops login --organization https://dev\.azure\.com/contoso" -and $got.Hint -match 'Signing in with a personal Microsoft account') $said
+    }
+}
+$tfRow = Get-P20AdoRefusal -Status 401 -Body '{"message":"TF400813: The user ''x'' is not authorized to access this resource."}' -What 'x'
+Assert-True 'sign-in rule: the service''s own words are quoted from its message' ($tfRow.Message -match "It said: TF400813: The user 'x' is not authorized") $tfRow.Message
+$htmlRow = Get-P20AdoRefusal -Status 302 -Body $signInPage -What 'x'
+Assert-True 'sign-in rule: a page of HTML is never quoted' ($htmlRow.Message -notmatch '<html|It said') $htmlRow.Message
+foreach ($probeRow in @(
+        @{ Text = 'ERROR: TF400813: The user is not authorized to access this resource.'; Code = 'TF400813' },
+        @{ Text = 'ERROR: AADSTS50020: User account from identity provider does not exist in tenant'; Code = 'AADSTS50020' },
+        @{ Text = 'ERROR: Operation returned a 401 status code'; Code = 'HTTP 401' },
+        @{ Text = 'ERROR: The requested resource was not found'; Code = $null },
+        @{ Text = ''; Code = $null })) {
+    $probe = Get-P20AdoProbeRefusal -Text $probeRow.Text
+    Assert-True "Env's probe rule: '$($probeRow.Text)' reads as $(if ($probeRow.Code) { $probeRow.Code } else { 'no refusal' })" ($probe -eq $probeRow.Code) "got [$probe]"
+}
+
+# The two hosts' shapes of a failed call. pwsh 7 throws an HttpResponseException
+# carrying an HttpResponseMessage; Windows PowerShell 5.1 a WebException carrying
+# an HttpWebResponse, read through GetResponseStream. Both put the body in
+# ErrorDetails.Message when they can. Each is read for its status and body.
+if (-not ('P20Fake51Response' -as [type])) {
+    Add-Type -TypeDefinition @'
+public class P20Fake51Response {
+    public int StatusCode;
+    private string body;
+    public P20Fake51Response(int status, string text) { StatusCode = status; body = text; }
+    public System.IO.Stream GetResponseStream() { return new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(body)); }
+}
+public class P20Fake51WebException : System.Exception {
+    public P20Fake51Response Response;
+    public P20Fake51WebException(string message, P20Fake51Response response) : base(message) { Response = response; }
+}
+'@
+}
+$tfBody = '{"message":"TF400813: The user is not authorized to access this resource."}'
+$ex51 = New-Object P20Fake51WebException('The remote server returned an error: (401) Unauthorized.', (New-Object P20Fake51Response(401, $tfBody)))
+$rec51 = New-Object System.Management.Automation.ErrorRecord($ex51, 'WebCmdletWebResponseException', 'InvalidOperation', $null)
+$facts51 = Get-P20AdoErrorFacts $rec51
+Assert-True 'error facts, the 5.1 shape: the status off the response and the body off its stream' ($facts51.Status -eq 401 -and $facts51.Body -eq $tfBody) "$($facts51.Status) [$($facts51.Body)]"
+$rec51.ErrorDetails = New-Object System.Management.Automation.ErrorDetails('{"message":"from ErrorDetails"}')
+Assert-True 'error facts: ErrorDetails.Message is read first, as both hosts fill it' ((Get-P20AdoErrorFacts $rec51).Body -eq '{"message":"from ErrorDetails"}') ''
+if ('Microsoft.PowerShell.Commands.HttpResponseException' -as [type]) {
+    $msg7 = New-Object System.Net.Http.HttpResponseMessage([System.Net.HttpStatusCode]::Unauthorized)
+    $msg7.Content = New-Object System.Net.Http.StringContent($tfBody)
+    $ex7 = New-Object Microsoft.PowerShell.Commands.HttpResponseException('Response status code does not indicate success: 401 (Unauthorized).', $msg7)
+    $rec7 = New-Object System.Management.Automation.ErrorRecord($ex7, 'WebCmdletWebResponseException', 'InvalidOperation', $null)
+    $facts7 = Get-P20AdoErrorFacts $rec7
+    Assert-True 'error facts, the pwsh 7 shape: the status off the HttpResponseMessage and the body off its content' ($facts7.Status -eq 401 -and $facts7.Body -eq $tfBody) "$($facts7.Status) [$($facts7.Body)]"
+}
+else {
+    Skip-Case 'error facts, the pwsh 7 shape' 'this host has no HttpResponseException (Windows PowerShell 5.1); the 5.1 shape above is the one it throws'
+}
+$recNet = New-Object System.Management.Automation.ErrorRecord((New-Object System.Net.WebException 'No such host is known.'), 'x', 'ConnectionError', $null)
+Assert-True 'error facts: a network failure has no response, status 0' ((Get-P20AdoErrorFacts $recNet).Status -eq 0) ''
+
+# Invoke-P20AdoRest, for the rows that do not exit: a JSON answer comes back as
+# it was, and a failure that is not a refusal is rethrown as the same error, so a
+# caller's own 404 or network handling reads it as before. The refusal rows exit
+# 2, so they are typed through the verb, in a fresh shell, below.
+function Invoke-RestMethod {
+    param($Uri, $Headers, $Method, $Body)
+    $script:restSeen = $Headers
+    if ($Uri -like '*json*') { return [pscustomobject]@{ count = 0; value = @() } }
+    if ($Uri -like '*404*') {
+        $ex = New-Object P20Fake51WebException('The remote server returned an error: (404) Not Found.', (New-Object P20Fake51Response(404, '{"message":"not found"}')))
+        throw (New-Object System.Management.Automation.ErrorRecord($ex, 'stub', 'InvalidOperation', $null))
+    }
+    throw (New-Object System.Net.WebException 'No such host is known.')
+}
+$hdr = Get-P20AdoHeaders -Token 't' -OrgUrl 'https://dev.azure.com/contoso'
+Assert-True 'the headers ask Azure DevOps to answer a refused sign-in in words: X-TFS-FedAuthRedirect: Suppress' ($hdr['X-TFS-FedAuthRedirect'] -eq 'Suppress') ''
+$ok = Invoke-P20AdoRest -Uri 'https://dev.azure.com/contoso/json' -Headers $hdr -Method Get
+Assert-True 'Invoke-P20AdoRest: a JSON answer with zero results comes back as it was' ($ok.count -eq 0 -and $null -ne $ok.value) ''
+Assert-True 'Invoke-P20AdoRest: the headers reach the call' ($script:restSeen['X-TFS-FedAuthRedirect'] -eq 'Suppress') ''
+$caught = $null
+try { $null = Invoke-P20AdoRest -Uri 'https://dev.azure.com/contoso/404' -Headers $hdr -Method Get } catch { $caught = $_ }
+Assert-True 'Invoke-P20AdoRest: a 404 is rethrown with its status, for the caller''s own message' ($caught -and (Get-P20AdoHttpStatus $caught) -eq 404) "$caught"
+$caught = $null
+try { $null = Invoke-P20AdoRest -Uri 'https://dev.azure.com/contoso/net' -Headers $hdr -Method Get } catch { $caught = $_ }
+Assert-True 'Invoke-P20AdoRest: a network failure is rethrown as it was' ($caught -and $caught.Exception -is [System.Net.WebException]) "$caught"
+Remove-Item Function:\Invoke-RestMethod
+
+Write-Host ""
 Write-Host "-- GitHub: GetPRComments typed as the verb, gh stubbed --" -ForegroundColor Cyan
 # Typed as the verb in a fresh child shell against a scratch package and hub
 # (AGENTS.md: a suite that runs a script directly does not test the verb) --
@@ -1872,6 +1988,70 @@ function global:Invoke-RestMethod { param(`$Uri, `$Method, `$Headers, `$Body) `$
     Assert-True 'GetPRComments reads AddPRReview''s inline comment back as the bot review, on its file and line' `
         ($rt -match "\(Thread 2412346100\)\r?\nLine: ``src/export\.ts`` L39\r?\nReviewer/Bot: PR Assistant \(AI Code Review\)") $rt
     Set-GhFixture 'repos/acme/widgets/pulls/12/comments' $reviewLines
+
+    # -- Azure DevOps: GetPRComments typed, the REST call stubbed per shape -------
+    # The same scratch package, with an Azure DevOps Space beside the GitHub
+    # ones. az answers a token and Invoke-RestMethod is a function that writes
+    # down each call and answers with the row's shape, so no organization is
+    # contacted. A refused sign-in exits 2 with the sentence and the hint, never
+    # "out of 0 total"; a real empty answer still reads as empty.
+    $adoHubJson = $hubJson -replace '(?s)\]\s*\}\s*$', @'
+,
+    { "slug": "contoso", "name": "Contoso", "status": "active", "promptsFolder": "contoso", "org": "https://dev.azure.com/contoso",
+      "projects": [ { "name": "Web", "repo": "web" } ] }
+  ]
+}
+'@
+    [System.IO.File]::WriteAllText((Join-Path $ghHub 'hub.json'), $adoHubJson, $utf8NoBom)
+    New-Item -ItemType Directory -Path (Join-Path $ghHub 'contoso/current') -Force | Out-Null
+    Set-GhSpace 'contoso'
+    $adoOut = (Join-Path $ghRoot 'ado-comments.md') -replace "'", "''"
+    $restStub = @'
+$global:P20Env = [pscustomobject]@{ Tier = 1; Tracker = 'ado' }
+function global:az { $global:LASTEXITCODE = 0; 'stub-token' }
+function global:Invoke-RestMethod {
+    param($Uri, $Headers, $Method, $Body)
+    Add-Content -Path '__CALLS__' -Value ('["rest","' + $Method + '","' + $Headers['X-TFS-FedAuthRedirect'] + '"]')
+    $mode = '__MODE__'
+    if ($mode -eq 'threads') {
+        return [pscustomobject]@{ count = 1; value = @([pscustomobject]@{ id = 7; status = 'active'; threadContext = $null; properties = $null
+            comments = @([pscustomobject]@{ id = 1; content = 'Please rename this.'; author = [pscustomobject]@{ displayName = 'Reviewer A' }; publishedDate = '2026-10-01T10:00:00Z' }) }) }
+    }
+    if ($mode -eq 'empty') { return [pscustomobject]@{ count = 0; value = @() } }
+    if ($mode -eq 'html') { return '<!DOCTYPE html><html><head><title>Sign in to your account</title></head><body></body></html>' }
+    if ($mode -eq 'network') { throw (New-Object System.Net.WebException 'No such host is known.') }
+    $ex = New-Object System.Exception ('Response status code does not indicate success: __STATUS__')
+    $ex | Add-Member -NotePropertyName Response -NotePropertyValue ([pscustomobject]@{ StatusCode = __STATUS__ })
+    $rec = New-Object System.Management.Automation.ErrorRecord($ex, 'WebCmdletWebResponseException', 'InvalidOperation', $null)
+    if ('__BODY__') { $rec.ErrorDetails = New-Object System.Management.Automation.ErrorDetails('__BODY__') }
+    throw $rec
+}
+'@
+    $verbRows = @(
+        @{ Why = '200 JSON with a thread';          Mode = 'threads'; Status = 200; Body = '';  Exit = 0; Says = 'Found 1 actionable thread\(s\) out of 1 total' }
+        @{ Why = '200 JSON with zero threads';      Mode = 'empty';   Status = 200; Body = '';  Exit = 0; Says = 'Found 0 actionable thread\(s\) out of 0 total' }
+        @{ Why = '401';                             Mode = 'status';  Status = 401; Body = '';  Exit = 2; Says = 'Error: Azure DevOps refused the sign-in \(HTTP 401\) for the threads of PR #42\.' }
+        @{ Why = '302 with the sign-in page';       Mode = 'status';  Status = 302; Body = '<html><head><title>Sign in</title></head></html>'; Exit = 2; Says = 'Error: Azure DevOps refused the sign-in \(HTTP 302, the sign-in page\) for the threads of PR #42\.' }
+        @{ Why = 'the sign-in page as the answer';  Mode = 'html';    Status = 200; Body = '';  Exit = 2; Says = 'Error: Azure DevOps refused the sign-in \(the sign-in page\) for the threads of PR #42\.' }
+        @{ Why = '401 quoting TF400813';            Mode = 'status';  Status = 401; Body = '{"message":"TF400813: The user is not authorized to access this resource."}'; Exit = 2; Says = 'Error: Azure DevOps refused the sign-in \(TF400813\) for the threads of PR #42\. It said: TF400813: The user is not authorized' }
+        @{ Why = '400 quoting AADSTS50020';         Mode = 'status';  Status = 400; Body = '{"error":"AADSTS50020: User account does not exist in tenant."}'; Exit = 2; Says = 'Error: Azure DevOps refused the sign-in \(AADSTS50020\) for the threads of PR #42\.' }
+        @{ Why = 'a network failure';               Mode = 'network'; Status = 0;   Body = '';  Exit = 2; Says = 'Error: Failed to fetch threads for PR #42\.' }
+    )
+    foreach ($row in $verbRows) {
+        if (Test-Path -LiteralPath ($adoOut -replace "''", "'")) { Remove-Item -LiteralPath ($adoOut -replace "''", "'") -Force }
+        $stub = $restStub.Replace('__CALLS__', ($ghCalls -replace "'", "''")).Replace('__MODE__', $row.Mode).Replace('__STATUS__', [string]$row.Status).Replace('__BODY__', ($row.Body -replace "'", "''"))
+        $r = Invoke-GhVerb "$stub`n${cfgPrefix}GetPRComments 42 -Project Web -Repository web -OutputFile '$adoOut'"
+        $rest = @($r.Calls | Where-Object { $_[0] -eq 'rest' })
+        Assert-True "GetPRComments, Azure DevOps, $($row.Why): exit $($row.Exit) and it says so" ($r.Text -match "EXIT=$($row.Exit)" -and $r.Text -match $row.Says) $r.Text
+        Assert-True "GetPRComments, Azure DevOps, $($row.Why): every REST call asks for a 401 in words (X-TFS-FedAuthRedirect: Suppress)" ($rest.Count -gt 0 -and @($rest | Where-Object { $_[2] -ne 'Suppress' }).Count -eq 0) (Format-Calls $r)
+        if ($row.Exit -eq 2) {
+            Assert-True "GetPRComments, Azure DevOps, $($row.Why): one stated block, no generic exit-code block" ((@([regex]::Matches($r.Text, '(?m)^Error: ')).Count) -eq 1 -and $r.Text -notmatch 'exit code') $r.Text
+            Assert-True "GetPRComments, Azure DevOps, $($row.Why): never read as an empty answer" ($r.Text -notmatch 'actionable thread\(s\) out of') $r.Text
+        }
+        if ($row.Says -like 'Error: Azure DevOps refused*') {
+            Assert-True "GetPRComments, Azure DevOps, $($row.Why): the hint names az login, spaces.contoso.tenant, az devops login and the section" ($r.Text -match 'Hint:\s+Sign in again with ''az login' -and $r.Text -match 'spaces\.contoso\.tenant' -and $r.Text -match 'az devops login --organization https://dev\.azure\.com/contoso' -and $r.Text -match 'Signing in with a personal Microsoft account') $r.Text
+        }
+    }
 }
 catch {
     Assert-True "the GitHub cases ran to the end without a terminating error -- $($_.Exception.Message)" $false

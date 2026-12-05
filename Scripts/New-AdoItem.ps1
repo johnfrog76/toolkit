@@ -806,7 +806,7 @@ $projEncoded = [Uri]::EscapeDataString($selectedProject)
 $createUri   = $org + '/' + $projEncoded + '/_apis/wit/workitems/$' + [Uri]::EscapeDataString($adoType) + '?api-version=7.1'
 
 try {
-    $result  = Invoke-RestMethod -Uri $createUri -Headers $headers -Method Post -Body (ConvertTo-P20Utf8Body $body)
+    $result  = Invoke-P20AdoRest -Uri $createUri -Headers $headers -Method Post -Body (ConvertTo-P20Utf8Body $body) -Org $org -What 'creating the work item'
     $newId   = $result.id
     $newUrl  = "$org/$projEncoded/_workitems/edit/$newId"
     Write-Host "[+] Created: $adoType #$newId -- $($result.fields.'System.Title')" -ForegroundColor Green

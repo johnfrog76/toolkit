@@ -50,6 +50,8 @@ $repoFound = [bool]($cfg.PromptsRoot -and (Test-Path -LiteralPath $cfg.PromptsRo
 # ADO board (and a local one, whose rows keep their exact words) walks the az
 # path below, byte for byte what it always was; a GitHub board probes gh.
 . (Join-Path $PSScriptRoot 'Resolve-Tracker.ps1')
+# The sign-in refusal rule the REST calls use, read here for the tracker row.
+. (Join-Path $PSScriptRoot 'Get-AdoToken.ps1')
 $trackerKind = Resolve-P20Tracker -OrgUrl $cfg.Org
 $trackerName = if ($trackerKind -eq 'github') { 'GitHub' } else { 'Azure DevOps' }
 
@@ -86,6 +88,9 @@ if ($Startup) {
 $azCliInstalled = $false
 $azAuthenticated = $false
 $adoReachable = $false
+# The refusal az's probe quoted (TF400813, AADSTS..., HTTP 401), when it did:
+# the tracker row names it and the next step rather than "unreachable".
+$adoRefusal = $null
 $azIdentity = ''
 
 $ghCliInstalled = $false
@@ -142,6 +147,7 @@ if ($azCliInstalled) {
             # (A raw connectionData/token probe can 302 even when the CLI works.)
             $projRead = Invoke-P20TrackerRead 'az' @('devops', 'project', 'list', '--org', $cfg.Org, '--query', 'value[0].name', '-o', 'tsv')
             $adoReachable = ($projRead.Code -eq 0 -and [bool](($projRead.Out -join '').Trim()))
+            if (-not $adoReachable) { $adoRefusal = Get-P20AdoProbeRefusal -Text ((@($projRead.Lines) -join ' ')) }
         }
     }
 }
@@ -169,6 +175,7 @@ if ($tier -eq 2) {
     elseif ($cfg.OrgStatus -eq 'local') { $tierWhy = "$orgWord works from its cards; Azure DevOps is not contacted" }
     elseif (-not $toolInstalled) { $tierWhy = "$orgWord is active but $toolWord is not installed" }
     elseif (-not $toolAuthenticated) { $tierWhy = "$orgWord is active but $toolWord is not signed in" }
+    elseif ($trackerKind -ne 'github' -and $adoRefusal) { $tierWhy = "$orgWord is active but Azure DevOps refused the sign-in ($adoRefusal)" }
     else { $tierWhy = "$orgWord is active but $trackerName did not answer" }
 }
 $tierLabel = switch ($tier) {
@@ -190,6 +197,7 @@ $global:P20Env = @{
     AzAuthenticated  = $azAuthenticated
     AzIdentity       = $azIdentity
     AdoReachable     = $adoReachable
+    AdoRefusal       = $adoRefusal
     Tracker          = $trackerKind
     GhCliInstalled   = $ghCliInstalled
     GhAuthenticated  = $ghAuthenticated
@@ -335,7 +343,10 @@ if ($azCliInstalled) {
     }
     else {
         $adoName = ([string]$cfg.Org).TrimEnd('/').Split('/')[-1]
-        Write-Check $adoReachable 'ADO Add-on' $(if ($adoReachable) { "connected ($adoName)" } else { "unreachable ($adoName)" })
+        $adoDetail = "unreachable ($adoName)"
+        if ($adoReachable) { $adoDetail = "connected ($adoName)" }
+        elseif ($adoRefusal) { $adoDetail = "refused the sign-in ($adoName, $adoRefusal) -- $(Get-P20AdoRefusalNextStep)" }
+        Write-Check $adoReachable 'ADO Add-on' $adoDetail
     }
 }
 

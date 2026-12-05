@@ -96,8 +96,9 @@ Signing in is **yours**: it is said and checked, never run. The one command is
 subscription, and a plain `az login` fails for an account that has none. It lives in one place,
 `consts.json` `signIn.azCommand`, and every shipped hint reads it: `Setup`'s and `Env`'s `az login`
 rows, `Connect`'s step 2 (and the web's connect page, which shows what the verb says), `Status -Board`'s
-refusal, and the agent's identity sentence. A 401 or 403 from Azure DevOps (`Run 'az login' first.`,
-"Access denied") stays the remedy for an expired sign-in and says `az login` as it always did.
+refusal, and the agent's identity sentence. A 403 from Azure DevOps ("Access denied") and a token `az`
+could not give (`Run 'az login' first.`) say `az login` as they always did; a sign-in Azure DevOps
+refuses is the next section's.
 
 The web says it in one short strip, **Sign in to Azure DevOps**, above the page on every page you work
 from (the shell's, not a module's; `web/src/shell/SignInStrip.tsx`): the command, **Copy**, and **Check
@@ -116,6 +117,32 @@ Agile is not on there, because an Azure DevOps Space's answer to "How do you wan
 derived and locked, and the module is on only where the answer is `agents`
 ([the suggestion](solitaire-agile.md#the-suggestion-one-next-move-derived)). The strip is the next move
 there.
+
+### Signing in with a personal Microsoft account
+
+A personal Microsoft account -- an `@outlook.com` or `@gmail.com` sign-in -- in an organization backed by a
+Microsoft Entra directory is the case where signing in works for one half of the tool and not the other:
+
+- **The token.** `az account get-access-token`, which every verb's REST call uses, gives a token Azure DevOps
+  accepts, so `GetPRComments`, `NewPR` and `NewItem` can work.
+- **The `az devops` extension** still presents the account's older Microsoft-account identity and is refused
+  with `TF400813 ... not authorized`. Signing out of the extension does not change that. A **personal access
+  token** does: create one for the account in the organization, then store it with
+  `az devops login --organization <org>`, which keeps it in the operating system's keychain. The toolkit
+  never stores or reads a token itself.
+- **The tenant.** If the Space pins a directory (`spaces.<slug>.tenant`) the account is not a member of,
+  the token request fails with `AADSTS50020`. Set the tenant to one the account is in, or remove it.
+
+**A refused sign-in says so.** Every Azure DevOps REST call a verb makes goes through one rule
+(`Invoke-P20AdoRest`, `Scripts/Get-AdoToken.ps1`): it sends `X-TFS-FedAuthRedirect: Suppress`, so the
+service answers a refused identity in words rather than with a redirect to its sign-in page, and it reads a
+401, a redirect, a page of HTML where JSON was asked for, or a `TF400813` / `AADSTS<digits>` code in an
+error body as a refusal -- never as an empty answer. The verb exits 2 with `Azure DevOps refused the sign-in
+(<code>) for <what was asked>.` and a hint naming the three ways through above ("Sign-in refused" under
+[the CLI reference's errors](../CLI.md#errors)). `Env`'s **ADO Add-on** row does the same with what its
+`az devops` probe was told -- `refused the sign-in (<org>, TF400813) -- sign in again (az login), check
+spaces.<slug>.tenant, or az devops login with a personal access token` -- rather than `unreachable`, and
+`Setup` points here.
 
 ### The demo Spaces: one per grain
 
@@ -383,6 +410,7 @@ add-on's row -- **ADO Add-on** in `tkEnv`; on the panel, the Space's tracker by 
 | `local` | `not configured (expected)`, information | `Not configured`, plain, not counted | **Local**, neutral | **Local**, green |
 | `archive` | `not contacted -- archived`, information | `Not contacted · archived`, plain, not counted | **Archive**, neutral | **Archive**, neutral |
 | `active`, answered | `connected (<org>)`, a passing check | `Connected · <org>` | **Full**, green | **Full**, green |
+| `active`, sign-in refused | `tkEnv` only: `refused the sign-in (<org>, <code>) -- <next step>`, a failing check; `/env` still says `unreachable (<org>)` | as no answer | as no answer | as no answer |
 | `active`, no answer | `unreachable (<org>)`, a failing check | promoted to the top: `Did not answer · <org>`, the summary `<Tracker> did not answer` | **Local**, neutral | **Offline**, yellow |
 
 The panel's pill states the tier and never carries a warning or the error colour -- **Minimal** is
@@ -392,9 +420,12 @@ tracker degrades the workflow; it must never break the record.
 
 On Tier 1, every verb that calls the Azure DevOps API asks `az` for a token first, through one helper
 (`Scripts/Get-AdoToken.ps1`), and with one rule: `az` exiting non-zero, or printing no token, is a
-stated refusal naming `az login`, before anything is read or written. A 401 or 403 from Azure DevOps
-gets the same sign-in advice wherever it is explained. The messages are in [the CLI
-reference](../CLI.md#errors), under "Not authenticated" and "Access denied".
+stated refusal naming `az login`, before anything is read or written. A 403 from Azure DevOps gets the
+same sign-in advice wherever it is explained, and a refused sign-in -- a 401, the sign-in page, a
+`TF400813` or `AADSTS<digits>` code -- is stated by the one rule every REST call goes through
+([Signing in with a personal Microsoft account](#signing-in-with-a-personal-microsoft-account)). The
+messages are in [the CLI reference](../CLI.md#errors), under "Not authenticated", "Sign-in refused" and
+"Access denied".
 
 Known gap: [Azure DevOps verbs are hidden, not gone](../KNOWN-GAPS.md#azure-devops-verbs-are-hidden-not-gone).
 
@@ -407,7 +438,8 @@ Known gap: [Azure DevOps verbs are hidden, not gone](../KNOWN-GAPS.md#azure-devo
 | `Tests/test_env_org_state.py` | "never asked" is not a failure |
 | `Tests/test_signin.py`, `web/src/shell/SignInStrip.test.tsx` | the sign-in strip: `azSignIn` per Space and `az` state -- a row each -- and the strip's render, its neutral style and the one thing it never does; the grid row is in `web/src/shell/scenarios.test.tsx` |
 | `Tests/test_identity.py`, `test_env_probe.py` | who "me" is, with `az` stubbed; `/env` neither blocks on the probe nor repeats it |
-| `tkTestToolkit -PullRequest -CloseWorkItem -PRComments` | the PR description parser, the transition rule and ADO's error messages, the actionable-thread filter; `-CloseWorkItem` also holds the token helper on both PowerShells -- `az` failing with error text, or printing nothing, is a refusal and never a token |
+| `tkTestToolkit -PullRequest -CloseWorkItem -PRComments` | the PR description parser, the transition rule and ADO's error messages, the actionable-thread filter; `-CloseWorkItem` also holds the token helper on both PowerShells -- `az` failing with error text, or printing nothing, is a refusal and never a token; `-PRComments` holds the sign-in rule over a table of response shapes (JSON with and without threads, 401, a 302 and a 203 with the sign-in page, `TF400813`, `AADSTS50020`, 403, 404, a network failure), both hosts' error shapes, and `GetPRComments` typed against each with the REST call stubbed |
+| `tkTestToolkit -Environment` | `Env`'s tracker row when `az devops` is refused with `TF400813` or `AADSTS50020`, and when it fails without a code |
 | `tkTestToolkit -Land` (`Tests/Test-Land.ps1`) | `Land` typed with `gh`, `az` and the REST calls stubbed: a merged Azure DevOps pull request read through `az repos pr show`, the work item closed through `CloseItem`'s PATCH with a comment naming the commit, a re-run that asks first and posts nothing, an abandoned pull request refused; the GitHub path the same way |
 | `web`: `cliBridge.test.ts`, `homeTabs.test.ts`, `cardActions.test.ts`, `useLandCard.test.tsx` | the exact argv each dialog sends; which view of Home an org gets; Land on every Code Review card, and what it runs |
 | `VERIFY.md` | the verbs that cannot be automated, because they need a real board -- the manual runbook |
