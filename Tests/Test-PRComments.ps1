@@ -1998,12 +1998,19 @@ function global:Invoke-RestMethod { param(`$Uri, `$Method, `$Headers, `$Body) `$
     $adoHubJson = $hubJson -replace '(?s)\]\s*\}\s*$', @'
 ,
     { "slug": "contoso", "name": "Contoso", "status": "active", "promptsFolder": "contoso", "org": "https://dev.azure.com/contoso",
-      "projects": [ { "name": "Web", "repo": "web" } ] }
+      "projects": [ { "name": "Web", "repo": "web" } ] },
+    { "slug": "fabrikam", "name": "Fabrikam", "status": "active", "promptsFolder": "fabrikam", "org": "https://dev.azure.com/fabrikam",
+      "projects": [ { "name": "Planning", "repo": "planning", "hasRepo": false }, { "name": "Web", "repo": "web" } ] },
+    { "slug": "boardsonly", "name": "Boards Only", "status": "active", "promptsFolder": "boardsonly", "org": "https://dev.azure.com/fabrikam",
+      "projects": [ { "name": "Planning", "hasRepo": false } ] },
+    { "slug": "stringfalse", "name": "String False", "status": "active", "promptsFolder": "stringfalse", "org": "https://dev.azure.com/fabrikam",
+      "projects": [ { "name": "Planning", "repo": "planning", "hasRepo": "false" }, { "name": "Web", "repo": "web" } ] },
+    { "slug": "noprojects", "name": "No Projects", "status": "active", "promptsFolder": "noprojects", "org": "https://dev.azure.com/fabrikam" }
   ]
 }
 '@
     [System.IO.File]::WriteAllText((Join-Path $ghHub 'hub.json'), $adoHubJson, $utf8NoBom)
-    New-Item -ItemType Directory -Path (Join-Path $ghHub 'contoso/current') -Force | Out-Null
+    foreach ($s in @('contoso', 'fabrikam', 'boardsonly', 'stringfalse', 'noprojects')) { New-Item -ItemType Directory -Path (Join-Path $ghHub "$s/current") -Force | Out-Null }
     Set-GhSpace 'contoso'
     $adoOut = (Join-Path $ghRoot 'ado-comments.md') -replace "'", "''"
     $restStub = @'
@@ -2052,6 +2059,81 @@ function global:Invoke-RestMethod {
             Assert-True "GetPRComments, Azure DevOps, $($row.Why): the hint names az login, spaces.contoso.tenant, az devops login and the section" ($r.Text -match 'Hint:\s+Sign in again with ''az login' -and $r.Text -match 'spaces\.contoso\.tenant' -and $r.Text -match 'az devops login --organization https://dev\.azure\.com/contoso' -and $r.Text -match 'Signing in with a personal Microsoft account') $r.Text
         }
     }
+
+    # -- Azure DevOps: a boards-only project is never asked for a pull request --
+    # A project with hasRepo: false has work items and no repository. The
+    # default project is the first that HAS one -- My Work's rule,
+    # Get-P20RepoProjects -- so a Space whose first project is boards-only reads
+    # the pull request where it lives. The stub writes each REST call's URI down
+    # and answers by its shape; a URI naming Planning is the bug.
+    $uriStub = @'
+$global:P20Env = [pscustomobject]@{ Tier = 1; Tracker = 'ado' }
+function global:az { $global:LASTEXITCODE = 0; 'stub-token' }
+function global:Invoke-RestMethod {
+    param($Uri, $Headers, $Method, $Body)
+    Add-Content -Path '__CALLS__' -Value (ConvertTo-Json -Compress -InputObject @('rest', "$Method", "$Uri"))
+    if ($Uri -match '/pullrequests/42\?') {
+        return [pscustomobject]@{ pullRequestId = 42; title = 'Widget fix'; sourceRefName = 'refs/heads/you/42-widget-fix'
+            repository = __LOOKUP_REPO__ }
+    }
+    if ($Uri -match 'pullRequests\?searchCriteria') {
+        if ($Uri -match '/Web/_apis/git/repositories/web/') { return [pscustomobject]@{ count = 1; value = @([pscustomobject]@{ pullRequestId = 42; title = 'Widget fix' }) } }
+        return [pscustomobject]@{ count = 0; value = @() }
+    }
+    if ($Uri -match '/threads\?') {
+        return [pscustomobject]@{ count = 1; value = @([pscustomobject]@{ id = 7; status = 'active'; threadContext = $null; properties = $null
+            comments = @([pscustomobject]@{ id = 1; content = 'Please rename this.'; author = [pscustomobject]@{ displayName = 'Reviewer A' }; publishedDate = '2026-10-01T10:00:00Z' }) }) }
+    }
+    if ($Uri -match '/workitems\?') { return [pscustomobject]@{ count = 0; value = @() } }
+    throw "unexpected REST call: $Uri"
+}
+'@
+    $webRepo = "[pscustomobject]@{ name = 'web'; project = [pscustomobject]@{ name = 'Web' } }"
+    $boardsRows = @(
+        @{ Why = 'a PR number, boards-only project first';       Space = 'fabrikam';   Args = '42';                          Lookup = $webRepo; Exit = 0; Says = 'Found 1 actionable thread\(s\) out of 1 total' }
+        @{ Why = 'a branch, boards-only project first';          Space = 'fabrikam';   Args = '-BranchName you/42-widget-fix'; Lookup = $webRepo; Exit = 0; Says = 'Found 1 actionable thread\(s\) out of 1 total' }
+        @{ Why = 'a PR number, only a boards-only project';      Space = 'boardsonly'; Args = '42';                          Lookup = $webRepo; Exit = 0; Says = 'Found 1 actionable thread\(s\) out of 1 total' }
+        @{ Why = 'the project and repository named, as the web sends them'; Space = 'fabrikam'; Args = '42 -Project Web -Repository web'; Lookup = $webRepo; Exit = 0; Says = 'Found 1 actionable thread\(s\) out of 1 total' }
+        @{ Why = 'a branch, only a boards-only project';         Space = 'boardsonly'; Args = '-BranchName you/42-widget-fix'; Lookup = $webRepo; Exit = 2; Says = 'Error: Could not tell which project and repository to read the pull request from: Boards Only has no project with a repository, so there is nowhere to look for a branch''s pull request\.' }
+        @{ Why = '-Project naming the boards-only project';      Space = 'fabrikam';   Args = '42 -Project Planning';        Lookup = $webRepo; Exit = 2; Says = 'Error: Could not tell which project and repository to read the pull request from: Fabrikam names no repository for the project ''Planning''\.' }
+        @{ Why = 'a lookup that names no repository';            Space = 'boardsonly'; Args = '42';                          Lookup = '$null';  Exit = 2; Says = 'Error: Could not tell which project and repository to read the pull request from: Azure DevOps did not name the repository of PR #42\.' }
+        @{ Why = '-Project naming a project the Space does not list'; Space = 'fabrikam'; Args = '42 -Project Mobile';      Lookup = $webRepo; Exit = 2; Says = 'Error: Could not tell which project and repository to read the pull request from: Fabrikam names no repository for the project ''Mobile''\.' }
+        @{ Why = 'hasRepo written as the string "false"';        Space = 'stringfalse'; Args = '-BranchName you/42-widget-fix'; Lookup = $webRepo; Exit = 0; Says = 'Found 1 actionable thread\(s\) out of 1 total' }
+        # Today's behaviour, pinned: -Repository without -Project is overridden by the lookup's answer.
+        @{ Why = '-Repository without -Project';                 Space = 'fabrikam';   Args = '42 -Repository other';        Lookup = $webRepo; Exit = 0; Says = 'Found 1 actionable thread\(s\) out of 1 total' }
+        @{ Why = 'a Space with no projects, a PR number';        Space = 'noprojects'; Args = '42';                          Lookup = $webRepo; Exit = 2; Says = 'Error: No projects configured for the active Space\.'; Hint = 'Hint:\s+Pass -Project and -Repository, or add projects to the Space in hub\.json\.' }
+    )
+    foreach ($row in $boardsRows) {
+        Set-GhSpace $row.Space
+        if (Test-Path -LiteralPath ($adoOut -replace "''", "'")) { Remove-Item -LiteralPath ($adoOut -replace "''", "'") -Force }
+        $stub = $uriStub.Replace('__CALLS__', ($ghCalls -replace "'", "''")).Replace('__LOOKUP_REPO__', $row.Lookup)
+        $r = Invoke-GhVerb "$stub`n${cfgPrefix}GetPRComments $($row.Args) -OutputFile '$adoOut'"
+        $rest = @($r.Calls | Where-Object { $_[0] -eq 'rest' })
+        Assert-True "GetPRComments, boards-only, $($row.Why): exit $($row.Exit) and it says so" ($r.Text -match "EXIT=$($row.Exit)" -and $r.Text -match $row.Says) $r.Text
+        Assert-True "GetPRComments, boards-only, $($row.Why): no REST call names the boards-only project" (@($rest | Where-Object { $_[2] -match '/Planning/|/planning/' }).Count -eq 0) (Format-Calls $r)
+        Assert-True "GetPRComments, boards-only, $($row.Why): no REST call names a repository the PR is not in" (@($rest | Where-Object { $_[2] -match '/repositories/other/|/Mobile/' }).Count -eq 0) (Format-Calls $r)
+        if ($row.Exit -eq 0) {
+            Assert-True "GetPRComments, boards-only, $($row.Why): the threads are read from Web/web" (@($rest | Where-Object { $_[2] -match '/Web/_apis/git/repositories/web/pullRequests/42/threads\?' }).Count -eq 1) (Format-Calls $r)
+            $written = if (Test-Path -LiteralPath ($adoOut -replace "''", "'")) { [System.IO.File]::ReadAllText(($adoOut -replace "''", "'")) } else { '' }
+            Assert-True "GetPRComments, boards-only, $($row.Why): the pull request's title is on the record" ($written -match '(?m)^PR: Widget fix') $written
+        }
+        else {
+            $hint = if ($row.Hint) { $row.Hint } else { 'Hint:\s+Name them: \S*GetPRComments <PullRequestId> -Project <project> -Repository <repository>\.' }
+            Assert-True "GetPRComments, boards-only, $($row.Why): the hint names -Project and -Repository" ($r.Text -match $hint) $r.Text
+            Assert-True "GetPRComments, boards-only, $($row.Why): refused before any REST call" ($rest.Count -eq 0 -or $row.Lookup -eq '$null') (Format-Calls $r)
+            Assert-True "GetPRComments, boards-only, $($row.Why): one stated block, never read as empty" ((@([regex]::Matches($r.Text, '(?m)^Error: ')).Count) -eq 1 -and $r.Text -notmatch 'exit code' -and $r.Text -notmatch 'actionable thread\(s\) out of') $r.Text
+        }
+    }
+    # The rule itself, as a table: hasRepo false is the only thing that leaves a project out.
+    . (Join-Path $pkgRoot 'Scripts/Resolve-Tracker.ps1')
+    $ruleIn = @(
+        [pscustomobject]@{ name = 'A'; hasRepo = $false }
+        [pscustomobject]@{ name = 'B' }
+        [pscustomobject]@{ name = 'C'; hasRepo = $true }
+        [pscustomobject]@{ name = 'D'; hasRepo = $false; repo = 'd' }
+    )
+    Assert-True 'Get-P20RepoProjects keeps every project but a hasRepo: false one, in order' ((@(Get-P20RepoProjects -Projects $ruleIn | ForEach-Object { $_.name }) -join ',') -eq 'B,C')
+    Assert-True 'Get-P20RepoProjects of no projects is empty' (@(Get-P20RepoProjects -Projects $null).Count -eq 0)
 }
 catch {
     Assert-True "the GitHub cases ran to the end without a terminating error -- $($_.Exception.Message)" $false

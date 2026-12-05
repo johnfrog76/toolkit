@@ -12,6 +12,7 @@ import {
   buildNewAdoItemParams,
   buildCloseWorkItemParams,
   buildEditWorkItemParams,
+  buildPrCommentsParams,
 } from "./cliBridge";
 import type {
   ConfigEditPayload,
@@ -20,6 +21,7 @@ import type {
   CloseWorkItemFields,
   EditWorkItemFields,
   PlanLine,
+  PrCommentsFields,
 } from "./cliBridge";
 
 // The ADO module's half of the API slice.
@@ -1241,20 +1243,12 @@ export const adoEndpoints = adoApi.injectEndpoints({
     }),
 
     // POST /api/cmd/GetPRComments
-    fetchPrComments: builder.mutation<
-      CommandResponse,
-      { pullRequestId?: number; branchName?: string }
-    >({
-      query: ({ pullRequestId, branchName }) => {
-        const params: string[] = [];
-        if (pullRequestId) params.push(String(pullRequestId));
-        else if (branchName) params.push("-BranchName", branchName);
-        return {
-          url: "cmd/GetPRComments",
-          method: "POST",
-          body: { params },
-        };
-      },
+    fetchPrComments: builder.mutation<CommandResponse, PrCommentsFields>({
+      query: (fields) => ({
+        url: "cmd/GetPRComments",
+        method: "POST",
+        body: { params: buildPrCommentsParams(fields) },
+      }),
       invalidatesTags: ["Status", "PrComments"],
     }),
 

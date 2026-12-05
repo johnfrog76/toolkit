@@ -177,6 +177,34 @@ export function buildMoveParams(fields: { file: string; to: string }): string[] 
   return ["-Card", fields.file, "-To", fields.to.replace(/\s+/g, "")];
 }
 
+/** What "Fetch PR comments" knows about the pull request it is fetching. */
+export interface PrCommentsFields {
+  pullRequestId?: number;
+  branchName?: string;
+  /** The row's project and repository, as My Pull Requests lists them. */
+  project?: string;
+  repository?: string;
+}
+
+/**
+ * argv for `POST /cmd/GetPRComments` -> `Scripts/Get-PRComments.ps1`.
+ *
+ * The number is the script's positional parameter; with none, `-BranchName`.
+ * A row that knows where its pull request lives sends `-Project` and
+ * `-Repository` with it, so the script reads that repository and never guesses
+ * a project -- on a Space whose first project is boards-only (`hasRepo: false`)
+ * a guess has no repository to read. A part not known is left out, and the
+ * script's own default answers for it.
+ */
+export function buildPrCommentsParams(fields: PrCommentsFields): string[] {
+  const params: string[] = [];
+  if (fields.pullRequestId) params.push(String(fields.pullRequestId));
+  else if (fields.branchName) params.push("-BranchName", fields.branchName);
+  if (fields.project) params.push("-Project", fields.project);
+  if (fields.repository) params.push("-Repository", fields.repository);
+  return params;
+}
+
 /** `NewGrowth -Close <file>`: archive a growth item. The file is the name as the
  *  agent serves it (`filename`), which is the name under growth/current/. */
 export function buildGrowthCloseParams(fields: { file: string }): string[] {

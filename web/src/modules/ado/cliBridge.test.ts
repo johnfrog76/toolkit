@@ -7,6 +7,7 @@ import {
   buildNewCardParams,
   buildBillableParams,
   buildMoveParams,
+  buildPrCommentsParams,
   buildPlanParams,
   buildTagParams,
   buildMeetingAgendaParams,
@@ -565,6 +566,35 @@ describe("buildBillableParams", () => {
 
   it("sends no switch at all to make it billable again -- there is no -Yes", () => {
     expect(buildBillableParams({ file, billable: true })).toEqual(["-Card", file]);
+  });
+});
+
+// GetPRComments' argv -- Scripts/Get-PRComments.ps1's param() block: the number
+// positional, else -BranchName; then -Project and -Repository where the row
+// knows them. A Space whose first project is boards-only (hasRepo: false) is
+// why the row says where its pull request lives rather than leave it to a default.
+describe("buildPrCommentsParams", () => {
+  it("is the number alone when nothing else is known", () => {
+    expect(buildPrCommentsParams({ pullRequestId: 42 })).toEqual(["42"]);
+  });
+
+  it("is the branch when there is no number", () => {
+    expect(buildPrCommentsParams({ branchName: "you/42-fix" })).toEqual([
+      "-BranchName",
+      "you/42-fix",
+    ]);
+  });
+
+  it("carries the row's project and repository, one argument each", () => {
+    expect(
+      buildPrCommentsParams({ pullRequestId: 42, project: "Web Platform", repository: "web" }),
+    ).toEqual(["42", "-Project", "Web Platform", "-Repository", "web"]);
+  });
+
+  it("leaves out a part that is empty, so the script's default answers for it", () => {
+    expect(buildPrCommentsParams({ pullRequestId: 42, project: "", repository: "" })).toEqual([
+      "42",
+    ]);
   });
 });
 

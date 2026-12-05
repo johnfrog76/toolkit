@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MyPRs } from "./MyPRs";
 import type { PRsResponse } from "./api.ado";
 
@@ -14,8 +14,9 @@ jest.mock("./api.ado", () => ({
     ...prsAnswer,
     refetch: jest.fn(),
   }),
-  useFetchPrCommentsMutation: () => [jest.fn(), { isLoading: false }],
+  useFetchPrCommentsMutation: () => [fetchComments, { isLoading: false }],
 }));
+const fetchComments = jest.fn(() => ({ unwrap: () => Promise.resolve({}) }));
 
 // The agent's sentence is the agent's; the panel draws whatever it says.
 const SIGN_IN = "The tracker did not answer: a stand-in sentence, then `some-tool --flag`.";
@@ -72,5 +73,43 @@ describe("My Pull Requests: a failed read is a failure, an empty answer is empty
     expect(screen.getByText("No active pull requests")).toBeTruthy();
     expect(screen.getByText(why)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+// A Space whose first project is boards-only (hasRepo: false) has no repository
+// there to read, so "Fetch PR comments" says where the pull request lives: the
+// row's own project and repository travel with its number.
+describe("My Pull Requests: Fetch PR comments names the row's project and repository", () => {
+  it("sends the number with -Project and -Repository from the row", async () => {
+    fetchComments.mockClear();
+    prsAnswer = {
+      data: {
+        count: 1,
+        ok: true,
+        reason: null,
+        prs: [
+          {
+            pull_request_id: 42,
+            title: "Widget fix",
+            role: "Author",
+            project: "Web",
+            repo: "web",
+            created: "2026-10-01",
+            source_branch: "you/42-widget-fix",
+            target_branch: "main",
+            url: "https://dev.azure.com/<org>/Web/_git/web/pullrequest/42",
+          },
+        ],
+      },
+    };
+    render(<MyPRs />);
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Widget fix" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Fetch PR comments/ }));
+    await waitFor(() => expect(fetchComments).toHaveBeenCalledTimes(1));
+    expect(fetchComments).toHaveBeenCalledWith({
+      pullRequestId: 42,
+      project: "Web",
+      repository: "web",
+    });
   });
 });

@@ -39,7 +39,8 @@
     under the Space's owner.
 
 .PARAMETER Project
-    ADO project name. Default: from toolkit config. On GitHub: the owner, when -Repository
+    ADO project name. Default: the pull request's own project, else the Space's first
+    project with a repository (never a boards-only one, hasRepo: false). On GitHub: the owner, when -Repository
     is a bare name.
 
 .PARAMETER OutputFile
@@ -109,7 +110,8 @@ PARAMETERS:
     -BranchName <string>   Source branch to look up PR. Ignored if PullRequestId given.
     -Repository <string>   ADO repo name. Default: from toolkit config.
                            On GitHub: <owner>/<name>, or <name> under the Space's owner.
-    -Project <string>      ADO project name. Default: from toolkit config.
+    -Project <string>      ADO project name. Default: the PR's own project, else the
+                           Space's first project with a repository (never boards-only).
     -OutputFile <path>     Write to specific file instead of auto-detecting prompt (no pr-comments/ side record).
     -Help                  Show this help message.
 
@@ -257,25 +259,44 @@ $org = $cfg.Org
 $trackerKind = Resolve-P20Tracker -OrgUrl $org
 Write-P20TrackerHeader -Name $cfg.ActiveOrgName -OrgUrl $org
 
-# Resolve project/repo from config if not provided
+# Resolve project/repo from config if not provided. Only a project that holds a
+# repository is a default: a boards-only one (hasRepo: false) has no pull
+# requests to read, so asking it found nothing and said nothing. The rule is
+# My Work's, Get-P20RepoProjects (Resolve-Tracker.ps1). With a pull request
+# number and no -Project the org-wide lookup below names the PR's own project
+# and repository, so a Space with no repository project is not refused here.
+function Stop-P20NoRepoTarget {
+    param([string]$Why)
+    $p = Get-CliPrefix
+    Write-CliError -Message "Could not tell which project and repository to read the pull request from: $Why." `
+        -Hint "Name them: ${p}GetPRComments <PullRequestId> -Project <project> -Repository <repository>."
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
+$repoProjects = @()
+if ($trackerKind -ne 'github') {
+    $repoProjects = @(Get-P20RepoProjects -Projects $cfg.Projects | Where-Object { $_.name -and $_.repo })
+}
 if ($trackerKind -ne 'github' -and (-not $Project -or -not $Repository)) {
-    $projects = @($cfg.Projects | ForEach-Object { @{ Name = $_.name; Repo = $_.repo } })
-    if ($projects.Count -eq 0) {
+    $spaceName = if ($cfg.ActiveOrgName) { $cfg.ActiveOrgName } else { 'the active Space' }
+    if (@($cfg.Projects | Where-Object { $_ }).Count -eq 0 -and -not $Project) {
         Write-CliError -Message "No projects configured for the active Space." -Hint "Pass -Project and -Repository, or add projects to the Space in hub.json."
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
-    if (-not $Project) { $Project = $projects[0].Name }
-    if (-not $Repository) {
-        $match = $projects | Where-Object { $_.Name -eq $Project }
-        if ($match) {
-            $Repository = $match.Repo
-        }
-        else {
-            $Repository = $projects[0].Repo
+    if ($Project) {
+        if (-not $Repository) {
+            $match = @($repoProjects | Where-Object { $_.name -eq $Project })
+            if ($match.Count -gt 0) { $Repository = $match[0].repo }
+            else { Stop-P20NoRepoTarget "$spaceName names no repository for the project '$Project'" }
         }
     }
+    elseif ($repoProjects.Count -gt 0) {
+        $Project = $repoProjects[0].name
+        if (-not $Repository) { $Repository = $repoProjects[0].repo }
+    }
+    elseif (-not $PullRequestId) {
+        Stop-P20NoRepoTarget "$spaceName has no project with a repository, so there is nowhere to look for a branch's pull request"
+    }
 }
-
 
 $ErrorActionPreference = 'Stop'
 
@@ -590,7 +611,7 @@ try {
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     $headers = Get-P20AdoHeaders -Token $tokenRead.Token -OrgUrl $org
-    $encodedProject = [Uri]::EscapeDataString($Project)
+    $encodedProject = [Uri]::EscapeDataString("$Project")
     $userSpecifiedProject = $PSBoundParameters.ContainsKey('Project')
 
     $prTitle = ""
@@ -617,8 +638,9 @@ try {
             $prTitle = $prList.value[0].title
         }
         else {
-            # Search all configured projects for this branch
-            $allProjects = @($cfg.Projects | ForEach-Object { @{ Name = $_.name; Repo = $_.repo } })
+            # Search every project that holds a repository for this branch --
+            # never a boards-only one (Get-P20RepoProjects, resolved above).
+            $allProjects = @($repoProjects | ForEach-Object { @{ Name = $_.name; Repo = $_.repo } })
             $foundPR = $false
             $lastForbidden = $null
             foreach ($proj in $allProjects) {
@@ -665,7 +687,7 @@ try {
             $Repository = $prInfo.repository.name
             $prRepoProjectName = $prInfo.repository.project.name
             if ($prRepoProjectName) { $Project = $prRepoProjectName }
-            $encodedProject = [Uri]::EscapeDataString($Project)
+            $encodedProject = [Uri]::EscapeDataString("$Project")
             if (-not $prTitle) { $prTitle = $prInfo.title }
             if (-not $BranchName -and $prInfo.sourceRefName) {
                 $BranchName = $prInfo.sourceRefName -replace '^refs/heads/', ''
@@ -681,6 +703,28 @@ try {
                 [void](Show-P20AdoForbiddenHint $_ -Org $org)
             }
             exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
+        # The lookup is the PR's own word for where it lives. An answer that names
+        # no repository leaves nothing to read the threads from.
+        if (-not $Project -or -not $Repository) {
+            Stop-P20NoRepoTarget "Azure DevOps did not name the repository of PR #$PullRequestId"
+        }
+    }
+    elseif (-not $prTitle) {
+        # A named project and repository (the web's row sends both) skip the
+        # lookup above, so the title and the branch -- the card's PR: line and its
+        # branch match -- are read from the pull request in that repository. Best
+        # effort: the threads call below states any failure, once.
+        try {
+            $prReadUri = "$org/$encodedProject/_apis/git/repositories/$Repository/pullrequests/$($PullRequestId)?api-version=7.1"
+            $prInfo = Invoke-P20AdoRest -Uri $prReadUri -Headers $headers -Method Get -Org $org -What "PR #$PullRequestId" -NoExit
+            if ($prInfo -and $prInfo.title) { $prTitle = $prInfo.title }
+            if (-not $BranchName -and $prInfo -and $prInfo.sourceRefName) {
+                $BranchName = $prInfo.sourceRefName -replace '^refs/heads/', ''
+            }
+        }
+        catch {
+            $prTitle = ''  # left unnamed; the threads call says what went wrong
         }
     }
 

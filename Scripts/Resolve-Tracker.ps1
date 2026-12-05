@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     WHICH tracker answers for a board -- derived from its address.
 .DESCRIPTION
@@ -100,6 +100,23 @@ function Get-P20TrackerRepos {
     $rest = ("$OrgUrl".Trim() -replace '^[a-zA-Z][a-zA-Z0-9+.-]*://', '').Split('/')
     if ($rest.Count -ge 3 -and $rest[2]) { return @("$owner/$($rest[2])") }
     return @($Projects | ForEach-Object { $_.repo } | Where-Object { $_ } | ForEach-Object { "$owner/$_" })
+}
+
+<#
+ The Space's projects that hold a repository, in their configured order -- the
+ one rule for "which project may be asked for a repository or a pull request".
+ A boards-only project says hasRepo: false (Config writes it that way for a
+ project given with no repo); one that does not say it is read as having one.
+ My Work asks the first of these for its query; GetPRComments takes its default
+ project from the first and searches only these for a branch's pull request.
+ The agent's own test, p.get("hasRepo", True), agrees with this one on a real
+ boolean and on a missing key, and on nothing else: PowerShell's -ne compares
+ a string as a string, so "false" (any case) is left out here and kept there,
+ while null and "" are kept here and left out there. Config writes a boolean.
+#>
+function Get-P20RepoProjects {
+    param($Projects)
+    return @($Projects | Where-Object { $_ -and $_.hasRepo -ne $false })
 }
 
 <#

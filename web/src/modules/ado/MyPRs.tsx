@@ -16,7 +16,7 @@ import { PanelFrame } from "../../shared/PanelFrame";
 import { CardActions, ROW, defineRowMoves } from "../../shared/CardActions";
 import { trackerName } from "./TrackerBadge";
 import { CommentRegular, CloudRegular } from "@fluentui/react-icons";
-import { useGetPrsQuery, useFetchPrCommentsMutation } from "./api.ado";
+import { useGetPrsQuery, useFetchPrCommentsMutation, type PRInfo } from "./api.ado";
 import { getProjectTag } from "./repoTags";
 import { BranchRequestRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
@@ -93,10 +93,18 @@ export function MyPRs({
 
   const [userRefetching, handleRefetch] = useUserRefetch(isFetching, refetch);
 
-  const handleFetchComments = async (prId: number) => {
+  // The row knows where its pull request lives, so it says so: the CLI then
+  // reads that repository rather than a default project, which on a Space
+  // whose first project is boards-only has no repository to read.
+  const handleFetchComments = async (pr: PRInfo) => {
+    const prId = pr.pull_request_id;
     setFetchingPrIds((prev: Set<number>) => new Set(prev).add(prId));
     try {
-      await fetchComments({ pullRequestId: prId }).unwrap();
+      await fetchComments({
+        pullRequestId: prId,
+        project: pr.project,
+        repository: pr.repo,
+      }).unwrap();
     } finally {
       setFetchingPrIds((prev: Set<number>) => {
         const next = new Set(prev);
@@ -224,7 +232,7 @@ export function MyPRs({
                 PR_MOVES.fetchComments.action({
                   busy: fetchingPrIds.has(pr.pull_request_id) ? "Fetching comments..." : undefined,
                   disabled: fetchingPrIds.has(pr.pull_request_id),
-                  onClick: () => handleFetchComments(pr.pull_request_id),
+                  onClick: () => handleFetchComments(pr),
                 }),
               ]}
             />
