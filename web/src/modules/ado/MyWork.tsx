@@ -11,7 +11,7 @@ import {
 import { ROW, defineRowMoves } from "../../shared/CardActions";
 import { ActionDialog } from "./ActionDialog";
 import type { ActionDialogTab } from "./ActionDialog";
-import { useEditWorkItemMutation, useGetWorkItemsQuery } from "./api.ado";
+import { useEditWorkItemMutation, useGetStatusQuery, useGetWorkItemsQuery } from "./api.ado";
 import type { CommandResponse } from "./api.ado";
 import { commandResultMessage } from "./cliBridge";
 import { filterIssues, issueFilterSummary, issueMatches, pinnedFirst } from "./issueAxes";
@@ -26,6 +26,8 @@ import { TaskListSquareLtrRegular } from "@fluentui/react-icons";
 import type { EmptyMessage } from "../../shared/EmptyState";
 import { CodeSpans } from "../../shared/CodeSpans";
 import { filterWorkItemsByType } from "./promptFilters";
+import { cardForItem, cardsById } from "./cardForItem";
+import { cardPath } from "./paths";
 
 /** A tracker item's own moves, on no other record. Close and Resolve read like
  *  Complete and are not it: they close the item on the tracker, and nothing in
@@ -160,6 +162,12 @@ export function MyWork({
   };
 
   const allItems = data?.items ?? [];
+  // Which rows already have a card: the card list the app already holds (the
+  // cached read Active Cards uses -- no new fetch), matched by id alone
+  // (cardForItem.ts). A row with a card says so, and its menu opens the card
+  // instead of offering to make one.
+  const { data: statusData } = useGetStatusQuery();
+  const cards = cardsById(statusData?.prompts);
   // A remembered worker or milestone the list no longer carries reads as all.
   const { choice: issueChoice } = effectiveIssueChoice(issueChoices.stored, allItems);
   // On GitHub the list answers ITS OWN filters -- the drawer's Issues section
@@ -274,9 +282,24 @@ export function MyWork({
   // Space has no reading room, so its item still opens the board.
   const toItem = (item: WorkItemInfo): CompactItemData => {
     const external = ROW.external.action({ detail: words.tracker, href: item.url });
-    const pickUp = ISSUE_MOVES.makeCard.action({
-      onClick: () => openDialog("create", String(item.id)),
-    });
+    const card = cardForItem(cards, item.id);
+    const pickUp = card
+      ? ROW.open.action({ detail: "card", onClick: () => navigate(cardPath(card.file)) })
+      : ISSUE_MOVES.makeCard.action({
+          onClick: () => openDialog("create", String(item.id)),
+        });
+    // The row's record, worn beside its type: the shared badge, neutral, the
+    // tracker chip's family.
+    const cardChip: MetaItem | null = card
+      ? {
+          badge: {
+            label: "card",
+            appearance: "outline",
+            color: "informative",
+            title: `Has a card: ${card.file}`,
+          },
+        }
+      : null;
     const close = (isGithub ? ISSUE_MOVES.close : ISSUE_MOVES.resolve).action({
       onClick: () => openDialog("resolve", String(item.id), item.type),
     });
@@ -312,6 +335,7 @@ export function MyWork({
           color: typeBadgeColor(item.type),
         },
       });
+      if (cardChip) meta.push(cardChip);
       for (const l of (item.labels ?? []).filter((x) => /^sev[123]$/.test(x))) {
         meta.push({ badge: { label: l, appearance: "outline", color: SEV_COLOR[l] } });
       }
@@ -332,12 +356,11 @@ export function MyWork({
       }
       meta.push({ text: `#${item.id}` }, project);
     } else {
-      meta.push(
-        { badge: { label: item.type, appearance: "outline", color: typeBadgeColor(item.type) } },
-        { text: `#${item.id}` },
-        { text: item.state },
-        project,
-      );
+      meta.push({
+        badge: { label: item.type, appearance: "outline", color: typeBadgeColor(item.type) },
+      });
+      if (cardChip) meta.push(cardChip);
+      meta.push({ text: `#${item.id}` }, { text: item.state }, project);
     }
     if (item.sprint) meta.push({ text: item.sprint });
     if (item.assignee) meta.push({ text: item.assignee });

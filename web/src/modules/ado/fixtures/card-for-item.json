@@ -1,0 +1,53 @@
+{
+  "_": "Which tracker row has a card (cardForItem.ts): the Space's cards as GET /api/status serves them -- the id the agent read out of each FILENAME with the one card-id rule -- and, per row, the card it opens or null. The match is by id alone: a longer number that contains the row's id, or a row's id inside a card's, is not a match; neither is a number in a slug or a title.",
+  "cards": [
+    {
+      "file": "141-fix-the-login.md",
+      "id": "141",
+      "status": "Active",
+      "title": "Bug 141: Fix the login"
+    },
+    {
+      "file": "Task1410-tidy-the-menu.md",
+      "id": "1410",
+      "status": "In Progress",
+      "title": "Task 1410: Tidy the menu"
+    },
+    {
+      "file": "US-144-sign-up-flow.md",
+      "id": "144",
+      "status": "Code Review",
+      "title": "User Story 144: Sign-up flow"
+    },
+    {
+      "file": "Feat-402-export.md",
+      "id": "402",
+      "status": "Backlog",
+      "title": "Feature 402: Export"
+    },
+    {
+      "file": "K7M2-tidy-notes-for-139.md",
+      "id": "K7M2",
+      "status": "Active",
+      "title": "Task K7M2: Tidy notes for 139"
+    },
+    { "file": "notes-on-500.md", "id": null, "status": "Active", "title": "Notes on 500" },
+    { "file": "77-closed-out.md", "id": "77", "status": "Done", "title": "Bug 77: Closed out" }
+  ],
+  "rows": [
+    { "item": 141, "card": "141-fix-the-login.md", "why": "a bare-number card, exact" },
+    {
+      "item": 1410,
+      "card": "Task1410-tidy-the-menu.md",
+      "why": "a type prefix is not part of the id"
+    },
+    { "item": 14, "card": null, "why": "14 is inside 141 and 1410 and 144, and matches none" },
+    { "item": 1411, "card": null, "why": "141 is inside 1411 and is not it" },
+    { "item": 144, "card": "US-144-sign-up-flow.md", "why": "a story's dashed prefix" },
+    { "item": 402, "card": "Feat-402-export.md", "why": "a planned card in backlog/ counts" },
+    { "item": 139, "card": null, "why": "a number in a slug or a title is not an id" },
+    { "item": 500, "card": null, "why": "a card with no id matches nothing" },
+    { "item": 77, "card": null, "why": "a Done card is not a row's open record" },
+    { "item": 9999, "card": null, "why": "no card at all" }
+  ]
+}

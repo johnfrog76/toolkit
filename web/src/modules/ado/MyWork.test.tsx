@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { MyWork } from "./MyWork";
 import { IssueFilterRows } from "./IssueFilterRows";
-import type { WorkItemInfo } from "./api.ado";
+import type { PromptInfo, WorkItemInfo } from "./api.ado";
+import cardTable from "./fixtures/card-for-item.json";
 import { workItemsPath } from "./issueAxes";
 import { expectListPanelShape } from "../../shell/kinds/panelShapeAssert";
 
@@ -39,6 +40,8 @@ let workAnswer: {
   data: { count: 1, items: [ITEM] },
 };
 let lastArg: unknown;
+// The card list the app already holds (GET /api/status): none, unless a test says.
+let statusPrompts: PromptInfo[] = [];
 const editCalls: unknown[] = [];
 let editAnswer: { status: string; error?: string; output?: string | null } = { status: "success" };
 jest.mock("./api.ado", () => ({
@@ -58,6 +61,7 @@ jest.mock("./api.ado", () => ({
     },
     { isLoading: false },
   ],
+  useGetStatusQuery: () => ({ data: { count: statusPrompts.length, prompts: statusPrompts } }),
   useGetWorkItemsQuery: (arg: unknown) => {
     lastArg = arg;
     return {
@@ -72,6 +76,7 @@ jest.mock("./api.ado", () => ({
 beforeEach(() => {
   workAnswer = { data: { count: 1, items: [ITEM] } };
   lastArg = undefined;
+  statusPrompts = [];
   editCalls.length = 0;
   editAnswer = { status: "success" };
   window.localStorage.clear();
@@ -668,5 +673,76 @@ describe("on ADO, a read that failed is a failure, and an empty answer is empty"
     mount();
     expect(screen.getByText("No open GitHub issues")).toBeTruthy();
     expect(screen.getByText(why)).toBeTruthy();
+  });
+});
+
+// A row whose item already has a card says so, and its menu opens the card
+// instead of offering to make one. The match is by id, over the shared table
+// (fixtures/card-for-item.json, which cardForItem.test.ts holds row by row).
+describe("a row whose item has a card", () => {
+  const CARDS = cardTable.cards as unknown as PromptInfo[];
+  const chips = () =>
+    Array.from(document.querySelectorAll("[title^='Has a card:']")).map((b) => b.textContent);
+  const rowsFor = (ids: number[]): WorkItemInfo[] =>
+    ids.map((id) => ({ ...ITEM, id, title: `Item ${id}` }));
+
+  it.each(["github", "ado"])(
+    "on %s: of five assigned items, the two with a card show the chip and offer Open card",
+    async (t) => {
+      tracker = t;
+      statusPrompts = CARDS;
+      // 141 and 402 have cards; 1411 contains 141, 14 is inside it, 139 is a slug's number.
+      const rows = rowsFor([141, 1411, 14, 402, 139]);
+      workAnswer = { data: { count: rows.length, items: rows } };
+      mount();
+      expect(chips()).toEqual(["card", "card"]);
+      const menuOf = async (title: string) => {
+        fireEvent.click(screen.getByRole("button", { name: `Actions for ${title}` }));
+        const words = (await screen.findAllByRole("menuitem")).map((m) => m.textContent);
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        return words;
+      };
+      for (const id of [141, 402]) {
+        const words = await menuOf(`Item ${id}`);
+        expect(words).toContain("Open card");
+        expect(words).not.toContain("Make a card");
+      }
+      for (const id of [1411, 14, 139]) {
+        const words = await menuOf(`Item ${id}`);
+        expect(words).toContain("Make a card");
+        expect(words).not.toContain("Open card");
+      }
+    },
+  );
+
+  it("Open card opens the card's page, by its filename", async () => {
+    tracker = "github";
+    statusPrompts = CARDS;
+    workAnswer = { data: { count: 1, items: rowsFor([144]) } };
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Item 144" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Open card" }));
+    expect(screen.getByTestId("where").textContent).toBe("/prompts/US-144-sign-up-flow.md");
+  });
+
+  it("every row of the table: the chip where the table names a card, none where it names none", () => {
+    tracker = "ado";
+    statusPrompts = CARDS;
+    for (const r of cardTable.rows) {
+      workAnswer = { data: { count: 1, items: rowsFor([r.item]) } };
+      const { unmount } = mount();
+      expect([r.item, chips().length]).toEqual([r.item, r.card ? 1 : 0]);
+      unmount();
+    }
+  });
+
+  it("with no card list yet, every row keeps Make a card", async () => {
+    tracker = "github";
+    statusPrompts = [];
+    mount();
+    expect(chips()).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: `Actions for ${ITEM.title}` }));
+    const items = (await screen.findAllByRole("menuitem")).map((m) => m.textContent);
+    expect(items[0]).toBe("Make a card");
   });
 });
