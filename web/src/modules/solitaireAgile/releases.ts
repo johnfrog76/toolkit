@@ -1,5 +1,10 @@
 import { dayWords } from "../ado/milestones";
-import type { ReleaseNoteGroup, ReleasePlanCard, ReleasesResponse } from "./api.solitaireAgile";
+import type {
+  ReleaseNoteGroup,
+  ReleasePlanCard,
+  ReleasePlanMilestone,
+  ReleasesResponse,
+} from "./api.solitaireAgile";
 
 // The Releases tab's pages (docs/modules/solitaire-agile.md, "The Releases tab: one
 // release per page"): the CLI's `Releases -AsJson` read, turned into one page per
@@ -22,7 +27,8 @@ export const RELEASE_STATE_WORDS: Record<ReleaseState, string> = {
 /** The frame inside a release that holds its GitHub milestones, labelled as GitHub's. */
 export const RELEASE_MILESTONES_LABEL = "GitHub milestones";
 
-/** The empty frame on the release in progress: one may still be attached. */
+/** The empty frame on the release in progress: its plan names no GitHub milestone yet
+ *  (an order file's `**GitHub milestone:**` line is what attaches one). */
 export const NO_RELEASE_MILESTONE = "No GitHub milestone is attached to this release yet.";
 /** The empty frame on a shipped release: it is over, so nothing "yet". */
 export const NO_SHIPPED_RELEASE_MILESTONE = "No GitHub milestone was attached to this release.";
@@ -52,22 +58,13 @@ export const RELEASES_LOADING = "Reading the releases...";
 export const RELEASES_PAGER = "Releases, one per page";
 
 /**
- * A GitHub milestone inside a release: what its row draws. Nothing feeds one yet --
- * nothing maps a GitHub milestone to a release so far -- so every release's frame
- * reads NO_RELEASE_MILESTONE (in progress) or NO_SHIPPED_RELEASE_MILESTONE (shipped)
- * until something does.
+ * A GitHub milestone inside a release: what its row draws -- the verb's read of a
+ * milestone the release in progress's plan wraps (its order file's
+ * `**GitHub milestone:**` lines): its issues closed of all of them, reached when every
+ * one is, its page, and `line`, the verb's words for its progress or for a title the
+ * repository does not have. A shipped release's frame has none yet.
  */
-export interface ReleaseMilestone {
-  title: string;
-  /** Its cards done. */
-  done: number;
-  /** All its cards. */
-  total: number;
-  /** Every card done: the trophy is gold. Otherwise it is locked. */
-  reached: boolean;
-  /** The GitHub milestone's page. */
-  url: string;
-}
+export type ReleaseMilestone = ReleasePlanMilestone;
 
 /** One page of the tab: one release. */
 export interface ReleasePage {
@@ -87,6 +84,8 @@ export interface ReleasePage {
   /** The release in progress's last line: where it runs from and what ends it. */
   closing: string;
   milestones: ReleaseMilestone[];
+  /** Why the plan's GitHub milestones were not read, the verb's sentence; "" otherwise. */
+  milestonesLine: string;
   /** The plan, on the release in progress alone: its theme ("" unset), its cards in
    *  order (the carried first), its progress (null with no card) and why it lists no
    *  planned card ("" when it does). A shipped release has none of it. */
@@ -121,9 +120,9 @@ export const pageWords = (index: number, count: number): string => `${index + 1}
 export const previousName = (label: string): string => `Previous: ${label}`;
 export const nextName = (label: string): string => `Next: ${label}`;
 
-/** "5 of 8 cards": a milestone row's count beside its bar. */
-export const cardsWords = (m: Pick<ReleaseMilestone, "done" | "total">): string =>
-  `${m.done} of ${m.total} cards`;
+/** A plan row's id as the tracker names it: an issue no card is joined to by its number. */
+export const planRowId = (card: ReleasePlanCard): string =>
+  card.kind === "issue" ? `#${card.id}` : card.id;
 
 /** The read as pages: every release tag, oldest first, then the release in progress.
  *  None where the read could not happen. */
@@ -138,6 +137,7 @@ export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] 
     url: t.url ?? "",
     closing: "",
     milestones: [],
+    milestonesLine: "",
     theme: "",
     cards: [],
     progress: null,
@@ -156,7 +156,8 @@ export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] 
       suggested: next.suggested?.line ?? "",
       url: next.url,
       closing: next.closing,
-      milestones: [],
+      milestones: next.milestones ?? [],
+      milestonesLine: next.milestonesLine ?? "",
       theme: next.theme ?? "",
       cards: next.cards ?? [],
       progress:

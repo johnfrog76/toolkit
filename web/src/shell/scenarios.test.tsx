@@ -892,6 +892,24 @@ describe("the scenario grid: what each configuration shows", () => {
     });
     expect(opens("noTags")).toEqual({ pages: ["Unreleased:inProgress"], opens: "Unreleased" });
     expect(opens("noClone")).toEqual({ pages: [], opens: "" });
+    // A plan that wraps GitHub milestones: their issues in its one list, the frame each
+    // milestone; the tracker not read, the cards alone and one sentence in the frame.
+    const inProgress = (name: string) => releasePages(reads[name]).find((p) => p.key === "next")!;
+    const wrapped = inProgress("wrapped");
+    expect(wrapped.cards.filter((c) => c.kind === "issue").map((c) => c.id)).toEqual([
+      "150",
+      "152",
+      "310",
+    ]);
+    expect(wrapped.milestones.map((m) => m.line)).toEqual([
+      "1 of 3 issues closed",
+      "1 of 1 issue closed",
+      "No GitHub milestone titled M9 -- not yet made in acme/widgets.",
+    ]);
+    const unread = inProgress("wrappedUnread");
+    expect(unread.milestones).toEqual([]);
+    expect(unread.milestonesLine).toMatch(/^The GitHub milestones this plan wraps were not read/);
+    expect(inProgress("planned").milestones).toEqual([]);
   });
 
   // Team Agile's Org (docs/SCENARIOS.md, "Team Agile's org chart"): a fourth page

@@ -23,9 +23,9 @@ jest.mock("../ado/laneNames", () => ({
 // One release as a fieldset (docs/modules/solitaire-agile.md, "The Releases tab: one
 // release per page"), over the shared table's reads (Tests/fixtures/rituals/releases.json):
 // the legend with its tag and state, the line under it, Open on GitHub named for the
-// release, the empty GitHub milestones frame, and the in-progress release's last line.
-// The milestone rows are drawn here from the table's `milestones`: nothing in the app
-// feeds them until GitHub milestones are mapped to releases.
+// release, the GitHub milestones frame -- empty, or the milestones the plan wraps with
+// their progress, or the sentence that the tracker was not read -- and the in-progress
+// release's last line.
 
 const pages = releasePages(RELEASE_READS.shipped);
 const byKey = (key: string) => pages.find((p) => p.key === key)!;
@@ -253,15 +253,15 @@ describe("a GitHub milestone's row inside a release", () => {
     return screen.getByRole("listitem");
   };
 
-  it("locked: the trophy tile with its padlock, the name, n of m cards, the bar and the link", () => {
+  it("locked: the trophy tile with its padlock, the name, the verb's n of m issues closed, the bar and the link", () => {
     const li = row(locked);
     expect(li.getAttribute("data-release-milestone")).toBe("locked");
     expect(within(li).getByRole("img", { name: TILE_NAMES.locked })).toBeTruthy();
     expect(li.querySelector("[data-padlock]")).not.toBeNull();
     expect(text(li)).toContain("M3 -- the release tab");
-    expect(text(li)).toContain("3 of 8 cards");
+    expect(text(li)).toContain("3 of 8 issues closed");
     const bar = within(li).getByRole("progressbar", {
-      name: "M3 -- the release tab: 3 of 8 cards",
+      name: "M3 -- the release tab: 3 of 8 issues closed",
     });
     expect(bar.getAttribute("aria-valuenow")).toBe("0.375");
     const link = within(li).getByRole("link", { name: "Open on GitHub: M3 -- the release tab" });
@@ -273,7 +273,85 @@ describe("a GitHub milestone's row inside a release", () => {
     expect(li.getAttribute("data-release-milestone")).toBe("reached");
     expect(within(li).getByRole("img", { name: TILE_NAMES.reached })).toBeTruthy();
     expect(li.querySelector("[data-padlock]")).toBeNull();
-    expect(text(li)).toContain("5 of 5 cards");
+    expect(text(li)).toContain("5 of 5 issues closed");
     expect(within(li).getByRole("progressbar").getAttribute("aria-valuenow")).toBe("1");
+  });
+});
+
+describe("a plan that wraps GitHub milestones", () => {
+  const next = releasePages(RELEASE_READS.wrapped).find((p) => p.key === NEXT_RELEASE_KEY)!;
+
+  it("lists the milestones' issues in the plan's one list, each row labelled with where it came from", () => {
+    render(<ReleaseFieldset page={next} />);
+    const list = screen.getByRole("list", { name: planCardsName("v1.11.0") });
+    const rows = within(list).getAllByRole("listitem");
+    expect(
+      rows.map((r) => `${r.getAttribute("data-plan-kind")}:${r.getAttribute("data-plan-card")}`),
+    ).toEqual([
+      "card:Q4R9",
+      "issue:150",
+      "card:K7M2",
+      "card:141",
+      "card:P2X5",
+      "issue:152",
+      "issue:310",
+    ]);
+    // An issue no card is joined to goes by its number, with the tracker's Open or Closed.
+    expect(text(rows[1])).toBe(
+      "#150, Draw the frame from the read, from GitHub milestone M3 -- the release tab, Open",
+    );
+    expect(text(rows[6])).toBe(
+      "#310, Shipped in, on every card, from GitHub milestone M2 -- shipped in, Closed",
+    );
+    // A card joined to an issue is there once, as the card, with both sources.
+    expect(text(rows[3])).toBe(
+      "141, Open on the next release, from GitHub milestone M3 -- the release tab, from its release line v1.11.0, Code Review",
+    );
+    expect(rows[3].querySelectorAll("[data-plan-source]")).toHaveLength(2);
+  });
+
+  it("draws each milestone in the frame with its own progress and its link, a missing one with the verb's sentence", () => {
+    render(<ReleaseFieldset page={next} />);
+    const frame = screen.getByRole("list", { name: `${RELEASE_MILESTONES_LABEL} in v1.11.0` });
+    const rows = within(frame).getAllByRole("listitem");
+    expect(rows.map((r) => r.getAttribute("data-release-milestone"))).toEqual([
+      "locked",
+      "reached",
+      "locked",
+    ]);
+    expect(text(rows[0])).toContain("1 of 3 issues closed");
+    expect(
+      within(rows[0]).getByRole("progressbar", {
+        name: "M3 -- the release tab: 1 of 3 issues closed",
+      }),
+    ).toBeTruthy();
+    expect(
+      within(rows[1])
+        .getByRole("link", { name: "Open on GitHub: M2 -- shipped in" })
+        .getAttribute("href"),
+    ).toBe("https://github.com/acme/widgets/milestone/2");
+    // Not in the repository: its name and the sentence, no bar and no link.
+    expect(text(rows[2])).toContain(
+      "No GitHub milestone titled M9 -- not yet made in acme/widgets.",
+    );
+    expect(within(rows[2]).queryByRole("progressbar")).toBeNull();
+    expect(within(rows[2]).queryByRole("link")).toBeNull();
+    expect(screen.queryByText(NO_RELEASE_MILESTONE)).toBeNull();
+  });
+
+  it("the tracker not read: the plan's cards still show, unlabelled, and the frame says why in the verb's one sentence", () => {
+    const unread = releasePages(RELEASE_READS.wrappedUnread).find(
+      (p) => p.key === NEXT_RELEASE_KEY,
+    )!;
+    render(<ReleaseFieldset page={unread} />);
+    const frame = screen.getByRole("group").querySelector("[data-release-milestones]")!;
+    expect(text(frame.querySelector("[data-release-milestones-unread]"))).toBe(
+      "The GitHub milestones this plan wraps were not read (gh is not installed here), so only its cards show.",
+    );
+    expect(text(frame)).not.toContain(NO_RELEASE_MILESTONE);
+    expect(frame.querySelectorAll("[data-release-milestone]")).toHaveLength(0);
+    const list = screen.getByRole("list", { name: planCardsName("v1.11.0") });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(4);
+    expect(list.querySelectorAll("[data-plan-source]")).toHaveLength(0);
   });
 });

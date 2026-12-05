@@ -761,6 +761,33 @@ export interface ReleasePlanCard {
   carriedFrom: string | null;
   /** "Carried from v1.10.0", the verb's words; "" when it is not carried. */
   carriedLine: string;
+  /** "issue" for a wrapped milestone's issue no card is joined to (its status then
+   *  "Open" or "Closed"); "card" otherwise. Absent from an agent that predates it. */
+  kind?: "card" | "issue";
+  /** The GitHub issue's number and page, where the row has one; null and "" otherwise. */
+  issue?: number | null;
+  url?: string;
+  /** Where the row came from, the verb's words: "from GitHub milestone <title>", and
+   *  "from its release line <tag>" for a card -- both for a card joined to an issue. */
+  sources?: string[];
+}
+
+/** A GitHub milestone the plan wraps (its order file's **GitHub milestone:** line), with
+ *  its own progress from its issues; `found` false where the repository has none of that
+ *  title, and `line` then says so. Every word is the verb's. */
+export interface ReleasePlanMilestone {
+  title: string;
+  found: boolean;
+  number: number | null;
+  /** Its page on GitHub; "" when not found. */
+  url: string;
+  /** Its closed issues, and all of them. */
+  done: number;
+  total: number;
+  /** Every issue closed, and at least one. */
+  reached: boolean;
+  /** "2 of 4 issues closed", or why there is no count. */
+  line: string;
 }
 
 /** The waiting changelog entries of one kind, under the heading the fold will use
@@ -809,6 +836,10 @@ export interface ReleaseNext {
   total?: number;
   /** "1 of 4 cards done"; "" with no cards. */
   progressLine?: string;
+  /** The GitHub milestones the plan wraps, each with its progress. */
+  milestones?: ReleasePlanMilestone[];
+  /** Why the tracker was not read, the verb's one sentence; "" when it was, or was not asked. */
+  milestonesLine?: string;
   /** The newest release tag; null with no tag. */
   since: string | null;
   /** The default branch read (origin/HEAD's, else main, else master); null: none here. */
