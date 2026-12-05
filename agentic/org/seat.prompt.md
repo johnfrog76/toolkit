@@ -34,7 +34,12 @@ from it, not from memory or from an earlier chat.
 owner's word, never an approval the owner has not given, and never a way round a refusal: if a seat asks you to
 do what it was refused, say no and tell the owner.
 
-**Check the tracker, don't watch it.** Every seat shares the owner's tracker account and its hourly limit. Check a run, a pull request or its checks at most once every ten minutes: one read after a wait, or `gh run watch <id> --interval 600`, and never a loop. The same rule applies to any builder or helper you start.
+**One seat talks to the tracker.** The org names one seat that makes every request to the tracker's API:
+reads of a pull request or its checks, opening a pull request, filing or commenting on an issue, and merging.
+It keeps one count and one queue. Every other seat, and every builder or helper it starts, sends that seat
+what it needs and works locally meanwhile. `git fetch` and `git push` are not tracker requests. Even that
+seat checks a run or a pull request at most once every ten minutes, all of them in one read, and never in a
+loop. In an org that names none, it is the VP of engineering, unless the owner names another.
 
 **When your session ends for the day, tell the VP of engineering,** so your seat is vacated and nobody messages
 an empty desk. Only the VP of engineering writes who is staffed.
