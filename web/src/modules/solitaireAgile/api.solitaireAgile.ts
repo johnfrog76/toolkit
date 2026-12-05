@@ -760,17 +760,24 @@ export interface ReleaseTag {
   /** Its cards by what was planned for it, the CLI's rule: planned and shipped (a card
    *  carried into it marked "Carried from <tag>"), planned and carried forward (each with
    *  its state, and "Shipped in <tag>" where it shipped later), and shipped without being
-   *  planned. Absent from an agent that predates them. */
-  plannedShipped?: ReleasePlanCard[];
-  carried?: ReleasePlanCard[];
-  unplanned?: ReleasePlanCard[];
-  /** "No card was planned for v1.0.0." where it shipped cards and none was planned; "". */
+   *  planned. Null where no card was planned for it -- its cards are then `cards`, one
+   *  flat list -- and absent (or null) from an agent that predates them. */
+  plannedShipped?: ReleasePlanCard[] | null;
+  carried?: ReleasePlanCard[] | null;
+  unplanned?: ReleasePlanCard[] | null;
+  /** Why neither planned group holds a card where cards were planned ("Every card planned
+   *  for v1.2.0 shipped in an earlier release."); "" otherwise. */
   plannedLine?: string;
+  /** Its plan's theme, from the order file titled with its tag; "" with none. */
+  theme?: string;
   /** The GitHub milestones reached in its window: every issue closed, the last after the
-   *  release before it was cut and by its own tag. */
-  milestones?: ReleaseReachedMilestone[];
-  /** Why they were not read, the verb's sentence; "" when they were. */
+   *  release before it was cut and by its own tag. Absent (or null) from an agent that
+   *  predates them, or a read that kept only the cards. */
+  milestones?: ReleaseReachedMilestone[] | null;
+  /** That they were not read, the verb's sentence ending at its full stop; "" when they were. */
   milestonesLine?: string;
+  /** Why not, gh's own words, drawn on a line of their own under that sentence; "". */
+  milestonesWhy?: string;
 }
 
 /** A GitHub milestone a shipped release reached: its row as a plan's milestone draws it,

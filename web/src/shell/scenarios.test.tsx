@@ -935,13 +935,17 @@ describe("the scenario grid: what each configuration shows", () => {
       ["Q4R9"],
       ["130"],
     ]);
-    expect(shipped("timeline", "v1.0.0").plannedLine).toBe("No card was planned for v1.0.0.");
+    // No card was planned for v1.0.0: no groups, its cards the one flat list, no sentence.
+    expect(shipped("timeline", "v1.0.0").shippedGroups).toBeNull();
+    expect(shipped("timeline", "v1.0.0").plannedLine).toBe("");
+    expect(shipped("timeline", "v1.10.0").theme).toBe("Releases as a timeline");
     expect(shipped("timeline", "v1.9.0").milestones.map((m) => [m.title, m.reachedLine])).toEqual([
       ["M2 -- shipped in", "reached 2026-11-26"],
     ]);
-    expect(shipped("wrappedUnread", "v1.9.0").milestonesLine).toMatch(
-      /^The GitHub milestones reached in this release were not read/,
+    expect(shipped("wrappedUnread", "v1.9.0").milestonesLine).toBe(
+      "The GitHub milestones reached in this release were not read.",
     );
+    expect(shipped("wrappedUnread", "v1.9.0").milestonesWhy).toBe("gh is not installed here");
   });
 
   // Team Agile's Org (docs/SCENARIOS.md, "Team Agile's org chart"): a fourth page

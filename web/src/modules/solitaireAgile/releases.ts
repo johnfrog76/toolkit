@@ -113,11 +113,17 @@ export interface ReleasePage {
   /** The release in progress's last line: where it runs from and what ends it. */
   closing: string;
   milestones: ReleaseMilestone[];
-  /** Why the plan's GitHub milestones were not read, the verb's sentence; "" otherwise. */
+  /** Whether the read said which milestones there are: false on a shipped release from an
+   *  agent that predates them, where the frame claims nothing rather than "none reached". */
+  milestonesKnown: boolean;
+  /** That the GitHub milestones were not read, the verb's sentence; "" otherwise. */
   milestonesLine: string;
-  /** The plan, on the release in progress alone: its theme ("" unset), its cards in
-   *  order (the carried first), its progress (null with no card) and why it lists no
-   *  planned card ("" when it does). A shipped release has none of it. */
+  /** Why not, in gh's own words, on a line of their own under that sentence; "" otherwise. */
+  milestonesWhy: string;
+  /** The plan's theme ("" unset) -- on a shipped release, the theme of the plan it had --
+   *  and, on the release in progress and a plan alone, its cards in order (the carried
+   *  first), its progress (null with no card) and why it lists no planned card ("" when
+   *  it does). */
   theme: string;
   cards: ReleasePlanCard[];
   progress: { done: number; total: number; line: string } | null;
@@ -127,10 +133,11 @@ export interface ReleasePage {
   notes: ReleaseNoteGroup[];
   /** A shipped release's cards, by the shipped rule: one flat list. None on any other page. */
   shippedCards: ReleaseCardRef[];
-  /** A shipped release's cards by what was planned for it; null on any other page, and
-   *  from an agent that predates them (the flat list then stands). */
+  /** A shipped release's cards by what was planned for it; null on any other page, on a
+   *  release no card was planned for, and from an agent that predates them (the flat
+   *  list then stands). */
   shippedGroups: ShippedGroups | null;
-  /** The verb's "No card was planned for <tag>." where it shipped cards and none was; "". */
+  /** Why neither planned group holds a card where cards were planned, the verb's; "". */
   plannedLine: string;
   /** Its checkpoints, the -rc tags inside it, oldest first, each with the cards first
    *  shipped at it; none on a plan. */
@@ -188,7 +195,9 @@ function plannedPage(plan: ReleaseLaterPlan): ReleasePage {
     url: "",
     closing: "",
     milestones: plan.milestones ?? [],
+    milestonesKnown: true,
     milestonesLine: plan.milestonesLine ?? "",
+    milestonesWhy: "",
     theme: plan.theme ?? "",
     cards: plan.cards ?? [],
     progress:
@@ -217,8 +226,10 @@ export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] 
     url: t.url ?? "",
     closing: "",
     milestones: t.milestones ?? [],
+    milestonesKnown: t.milestones != null,
     milestonesLine: t.milestonesLine ?? "",
-    theme: "",
+    milestonesWhy: t.milestonesWhy ?? "",
+    theme: t.theme ?? "",
     cards: [],
     progress: null,
     planLine: "",
@@ -249,7 +260,9 @@ export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] 
       url: next.url,
       closing: next.closing,
       milestones: next.milestones ?? [],
+      milestonesKnown: true,
       milestonesLine: next.milestonesLine ?? "",
+      milestonesWhy: "",
       theme: next.theme ?? "",
       cards: next.cards ?? [],
       progress:

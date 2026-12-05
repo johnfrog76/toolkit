@@ -54,9 +54,10 @@ import type {
 // top as the legend, the line under it (and, in progress, the version it suggests), the frame of its GitHub milestones, and --
 // for the release in progress and a plan after it -- its plan (the theme, the progress and its one list in
 // order: the carried first, each card with its state, and the issues of the GitHub
-// milestones it wraps, each with its milestone's chip); for a shipped release its cards
-// by what was planned -- planned and shipped, planned and carried forward, shipped
-// without being planned -- and the GitHub milestones reached in it; its checkpoints, each -rc tag with the cards first shipped at it; its notes
+// milestones it wraps, each with its milestone's chip); for a shipped release the theme
+// of the plan it had and its cards by what was planned -- planned and shipped, planned
+// and carried forward, shipped without being planned; one flat list where nothing was
+// planned for it -- and the GitHub milestones reached in it; its checkpoints, each -rc tag with the cards first shipped at it; its notes
 // (so far, in progress; its own, shipped) and, in progress, where it runs. The in-progress release wears the
 // brand border, a shipped one a quiet neutral border, a plan after it a quieter dashed
 // one. Every colour is a token: a
@@ -268,6 +269,8 @@ const useStyles = makeStyles({
     fontWeight: tokens.fontWeightSemibold,
     lineHeight: tokens.lineHeightBase400,
   },
+  // A shipped group: a large gap above its heading, so the groups read as blocks.
+  group: { marginTop: tokens.spacingVerticalL },
   // A shipped group's count beside its name, quieter than the name.
   groupCount: { fontWeight: tokens.fontWeightRegular, color: tokens.colorNeutralForeground3 },
   noteHeading: {
@@ -515,8 +518,10 @@ function ReleaseNotes({ notes, label }: { notes: ReleaseNoteGroup[]; label: stri
  *  its own list, headed with its name and its count, and only where it has a card: planned
  *  and shipped (a card carried into the release marked so), planned and carried forward
  *  (each with its state, and where it shipped later), then shipped without being planned.
- *  The verb's sentence where none was planned; "No card shipped in <tag>." where it
- *  shipped none. */
+ *  Each group sits a large gap below the last, so the groups read as blocks. The verb's
+ *  muted line where every card planned for it is in no group (it shipped earlier, or was
+ *  archived with nothing to ship); "No card shipped in <tag>." where it shipped none. A
+ *  release nothing was planned for has no groups, and draws the flat list instead. */
 function ShippedGroups({ page }: { page: ReleasePage }) {
   const styles = useStyles();
   const groups = page.shippedGroups;
@@ -539,7 +544,11 @@ function ShippedGroups({ page }: { page: ReleasePage }) {
         if (!rows.length) return null;
         const name = shippedGroupName(key, page.label);
         return (
-          <section key={key} className={styles.notes} data-shipped-group={key}>
+          <section
+            key={key}
+            className={mergeClasses(styles.notes, styles.group)}
+            data-shipped-group={key}
+          >
             <h2 className={styles.noteHeading}>
               {SHIPPED_GROUP_WORDS[key]}
               <span className={styles.groupCount}> · {checkpointCardsWords(rows.length)}</span>
@@ -725,31 +734,42 @@ export function ReleaseFieldset({ page }: { page: ReleasePage }) {
         </Body1>
       ) : null}
       {inProgress || planned ? <ReleasePlan page={page} /> : null}
+      {/* The theme of the plan a shipped release had, where the release in progress draws its own. */}
+      {shipped && page.theme ? <Body1 data-release-theme="">{themeWords(page.theme)}</Body1> : null}
       {shipped && page.shippedGroups ? <ShippedGroups page={page} /> : null}
       {shipped && !page.shippedGroups ? <ShippedCards page={page} /> : null}
       <Checkpoints checkpoints={page.checkpoints} />
       {inProgress ? <ReleaseNotes notes={page.notes} label={RELEASE_NOTES_LABEL} /> : null}
       {shipped ? <ReleaseNotes notes={page.notes} label={SHIPPED_NOTES_LABEL} /> : null}
-      <div className={styles.frame} data-release-milestones="">
-        <Caption1Strong className={styles.frameLabel}>{RELEASE_MILESTONES_LABEL}</Caption1Strong>
-        {page.milestonesLine ? (
-          // The tracker was not read: the verb's one sentence, said plainly.
-          <Body1 className={styles.frameEmpty} data-release-milestones-unread="">
-            {page.milestonesLine}
-          </Body1>
-        ) : null}
-        {page.milestones.length ? (
-          <ul className={styles.rows} aria-label={`${RELEASE_MILESTONES_LABEL} in ${page.label}`}>
-            {page.milestones.map((m) => (
-              <ReleaseMilestoneRow key={m.title} milestone={m} />
-            ))}
-          </ul>
-        ) : page.milestonesLine ? null : (
-          <Body1 className={styles.frameEmpty}>
-            {shipped ? NO_SHIPPED_RELEASE_MILESTONE : NO_RELEASE_MILESTONE}
-          </Body1>
-        )}
-      </div>
+      {/* A read that did not say which milestones there are (an older agent) claims none. */}
+      {page.milestonesKnown || page.milestonesLine || page.milestones.length ? (
+        <div className={styles.frame} data-release-milestones="">
+          <Caption1Strong className={styles.frameLabel}>{RELEASE_MILESTONES_LABEL}</Caption1Strong>
+          {page.milestonesLine ? (
+            // The tracker was not read: the verb's one sentence, said plainly.
+            <Body1 className={styles.frameEmpty} data-release-milestones-unread="">
+              {page.milestonesLine}
+            </Body1>
+          ) : null}
+          {page.milestonesLine && page.milestonesWhy ? (
+            // Why, in gh's own words: a line of its own, never inside the sentence.
+            <Caption1 className={styles.frameEmpty} data-release-milestones-why="">
+              {page.milestonesWhy}
+            </Caption1>
+          ) : null}
+          {page.milestones.length ? (
+            <ul className={styles.rows} aria-label={`${RELEASE_MILESTONES_LABEL} in ${page.label}`}>
+              {page.milestones.map((m) => (
+                <ReleaseMilestoneRow key={m.title} milestone={m} />
+              ))}
+            </ul>
+          ) : page.milestonesLine ? null : (
+            <Body1 className={styles.frameEmpty}>
+              {shipped ? NO_SHIPPED_RELEASE_MILESTONE : NO_RELEASE_MILESTONE}
+            </Body1>
+          )}
+        </div>
+      ) : null}
       {page.closing ? <Body1 className={styles.closing}>{page.closing}</Body1> : null}
     </fieldset>
   );

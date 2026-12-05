@@ -59,6 +59,8 @@ from .standup import api
 ROUTE = rituals_releases_route().removeprefix(API_PREFIX)
 # The verb, by its name in the CLI's command table; the function is the table's.
 RELEASES_COMMAND = "Releases"
+# Its switch for a read that keeps only the cards: no tracker read behind it.
+RELEASES_CARDS_ONLY = "-CardsOnly"
 
 
 class ReleaseCardRef(BaseModel):
@@ -160,14 +162,18 @@ class ReleaseTag(BaseModel):
     checkpoints: list[ReleaseCheckpoint] = []  # its -rc tags since the release before it, oldest first
     # Its cards by what was planned for it, the CLI's rule (Invoke-P20ShippedGroups):
     # planned and shipped, planned and carried forward, shipped without being planned.
-    plannedShipped: list[ReleasePlanCard] = []
-    carried: list[ReleasePlanCard] = []
-    unplanned: list[ReleasePlanCard] = []
-    plannedLine: str = ""  # "No card was planned for v1.0.0." where it shipped cards and none was planned
-    # The GitHub milestones reached in its window (Select-P20ReachedMilestones), and why
-    # they were not read where the tracker did not answer.
-    milestones: list[ReleaseReachedMilestone] = []
-    milestonesLine: str = ""
+    # None where no card was planned for it (its cards are `cards`, one flat list) and
+    # from a verb that predates the groups -- never an empty list standing in for one.
+    plannedShipped: list[ReleasePlanCard] | None = None
+    carried: list[ReleasePlanCard] | None = None
+    unplanned: list[ReleasePlanCard] | None = None
+    plannedLine: str = ""  # why the planned groups are empty where cards were planned; "" otherwise
+    theme: str = ""  # its plan's theme, from the order file titled with its tag; "" with none
+    # The GitHub milestones reached in its window (Select-P20ReachedMilestones): None
+    # from a verb that predates them, or a read that asked only for the cards (-CardsOnly).
+    milestones: list[ReleaseReachedMilestone] | None = None
+    milestonesLine: str = ""  # "... were not read." where the tracker did not answer
+    milestonesWhy: str = ""  # gh's own words for why, said on a line of their own
 
 
 class ReleaseSuggestion(BaseModel):
@@ -286,13 +292,17 @@ def cards_named(cards: list[dict], card: str) -> list[dict]:
     return [c for c in cards if card and (c.get("id") == card or c.get("file") == card)]
 
 
-def read_releases(space: str = "") -> dict:
+def read_releases(space: str = "", cards_only: bool = False) -> dict:
     """``Releases -AsJson`` through the bridge's runner, parsed. Blocking:
-    PowerShell runs here. Any failure of the verb is 502."""
+    PowerShell runs here. Any failure of the verb is 502. ``cards_only`` passes
+    ``-CardsOnly``: the verb asks the tracker nothing, for a read that keeps only
+    the cards (a card page's "Shipped in" line)."""
     function = bridge.command_map().get(RELEASES_COMMAND)
     if not function:
         raise HTTPException(status_code=503, detail=f"'{RELEASES_COMMAND}' is not in this CLI's command table.")
     params = ["-AsJson"]
+    if cards_only:
+        params.append(RELEASES_CARDS_ONLY)
     if space:
         params += ["-Space", space]
     why = bridge.reject_reason(params)
@@ -319,7 +329,8 @@ async def get_releases(space: str = "", card: str = ""):
     # 404 naming it before any verb runs, as the milestones route's is.
     if space:
         accounting.space_entry(load_config(), space)
-    data = await asyncio.to_thread(read_releases, space)
+    # A card's line is git's alone: the verb is not asked to read the tracker for it.
+    data = await asyncio.to_thread(read_releases, space, bool(card))
     # A missing part (ok false) is its sentence, 200, with or without a card.
     if card and data.get("ok"):
         # Filtered here, not by the verb's -Card, until the bridge can tell a stated refusal from a failure.

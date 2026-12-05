@@ -787,7 +787,7 @@
     }
   },
   "shippedGroups": {
-    "_": "A shipped release's cards by what was planned for it (Invoke-P20ShippedGroups): planned and shipped, planned and carried forward (the carried rule, Test-P20CardCarried), and shipped without being planned. A card is planned for a release T when its release line names a version above the release before T and at or below T, or it was carried into T: its line at or below the release before T, carried past it, and in no release by then. Each card's state and shippedIn are the git read's, as the plan's rows are. Nothing is stored.",
+    "_": "A shipped release's cards by what was planned for it (Invoke-P20ShippedGroups): planned and shipped, planned and carried forward (the carried rule, Test-P20CardCarried), and shipped without being planned. A card is planned for a release T when its release line names a version above the release before T and at or below T, or it was carried into T: its line at or below the release before T, carried past it, and in no release by then. Each card's state and shippedIn are the git read's, as the plan's rows are. A release no card was planned for has no groups (each null): its cards stay the one flat list. Where cards were planned and none is in either planned group, plannedLine says why. Nothing is stored.",
     "cases": [
       {
         "name": "three releases",
@@ -1253,7 +1253,7 @@
       },
       {
         "name": "a release with no plan",
-        "_": "The first release, and no card's line names it: every card it shipped is unplanned, and plannedLine says no card was planned. A card naming a later plan is not this release's.",
+        "_": "The first release, and no card's line names it: there is no plan to compare against, so it has no groups at all -- each is null, and its cards stay the one flat list. A card naming a later plan is not this release's.",
         "refs": [
           "v0.1.0\t2026-10-01\t2026-10-01T12:00:00Z"
         ],
@@ -1283,16 +1283,102 @@
         ],
         "expect": {
           "v0.1.0": {
+            "plannedShipped": null,
+            "carried": null,
+            "unplanned": null,
+            "plannedLine": ""
+          }
+        }
+      },
+      {
+        "name": "every planned card in no group",
+        "_": "Cards were planned for the release, and none is in either planned group: each shipped in an earlier release, or was archived with nothing to ship. The groups stay, and plannedLine says which, so the release does not read as unplanned.",
+        "refs": [
+          "v0.1.0\t2026-09-10\t2026-09-10T12:00:00Z",
+          "v0.2.0\t2026-09-20\t2026-09-20T12:00:00Z",
+          "v0.3.0\t2026-09-30\t2026-09-30T12:00:00Z",
+          "v0.4.0\t2026-10-10\t2026-10-10T12:00:00Z"
+        ],
+        "cards": [
+          {
+            "id": "31",
+            "file": "Task31-shipped-early.prompt.md",
+            "folder": "archive",
+            "title": "Shipped a release early",
+            "release": "v0.2.0",
+            "created": "2026-09-01",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v0.1.0",
+            "why": "planned for v0.2.0, shipped in v0.1.0: v0.1.0 had no plan, and v0.2.0 says its planned card shipped earlier"
+          },
+          {
+            "id": "32",
+            "file": "Task32-unplanned.prompt.md",
+            "folder": "archive",
+            "title": "Shipped unplanned",
+            "release": "",
+            "created": "2026-09-01",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v0.2.0",
+            "why": "no release line: shipped in v0.2.0 without being planned"
+          },
+          {
+            "id": "33",
+            "file": "Task33-dropped.prompt.md",
+            "folder": "archive",
+            "title": "Closed with nothing to ship",
+            "release": "v0.3.0",
+            "created": "2026-09-01",
+            "status": "Done",
+            "state": "noCommit",
+            "shippedIn": "",
+            "why": "planned for v0.3.0, archived with no commit: v0.3.0 says its planned card was archived with nothing to ship"
+          },
+          {
+            "id": "34",
+            "file": "Task34-early-again.prompt.md",
+            "folder": "archive",
+            "title": "Shipped early again",
+            "release": "v0.4.0",
+            "created": "2026-09-01",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v0.3.0",
+            "why": "planned for v0.4.0, shipped in v0.3.0"
+          },
+          {
+            "id": "35",
+            "file": "Task35-dropped-again.prompt.md",
+            "folder": "archive",
+            "title": "Closed again",
+            "release": "v0.4.0",
+            "created": "2026-09-01",
+            "status": "Done",
+            "state": "noCommit",
+            "shippedIn": "",
+            "why": "planned for v0.4.0, archived with no commit: with card 34, v0.4.0 says both"
+          }
+        ],
+        "expect": {
+          "v0.1.0": {
+            "plannedShipped": null,
+            "carried": null,
+            "unplanned": null,
+            "plannedLine": ""
+          },
+          "v0.2.0": {
             "plannedShipped": [],
             "carried": [],
             "unplanned": [
               {
-                "id": "21",
-                "file": "Task21-no-line.prompt.md",
+                "id": "32",
+                "file": "Task32-unplanned.prompt.md",
                 "folder": "archive",
-                "title": "No release line",
+                "title": "Shipped unplanned",
                 "status": "Done",
-                "shippedIn": "v0.1.0",
+                "shippedIn": "v0.2.0",
                 "shippedLine": "",
                 "carriedFrom": null,
                 "carriedLine": "",
@@ -1303,14 +1389,43 @@
                 "sources": []
               }
             ],
-            "plannedLine": "No card was planned for v0.1.0."
+            "plannedLine": "Every card planned for v0.2.0 shipped in an earlier release."
+          },
+          "v0.3.0": {
+            "plannedShipped": [],
+            "carried": [],
+            "unplanned": [
+              {
+                "id": "34",
+                "file": "Task34-early-again.prompt.md",
+                "folder": "archive",
+                "title": "Shipped early again",
+                "status": "Done",
+                "shippedIn": "v0.3.0",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "plannedLine": "Every card planned for v0.3.0 was archived with nothing to ship."
+          },
+          "v0.4.0": {
+            "plannedShipped": [],
+            "carried": [],
+            "unplanned": [],
+            "plannedLine": "Every card planned for v0.4.0 shipped in an earlier release or was archived with nothing to ship."
           }
         }
       }
     ]
   },
   "reachedMilestones": {
-    "_": "The GitHub milestones each shipped release reached (Select-P20ReachedMilestones): reached is the Milestones panel's rule (every issue closed, and at least one), and it was reached when its last issue closed. A release's window runs from the moment the release tag before it in time was cut, not included, to its own, included -- by time, not version, so v1.0.1, a patch tagged after v1.1.0, has a window of its own that overlaps no other. Each reached milestone is listed under one release and no other: Planned for v1.2.0, reached before v1.1.0 was cut, is v1.1.0's. A milestone still open, one with no issues and one reached after the newest tag are under none. The tracker is Read-P20RepoMilestones's shape; unread, every release says why.",
+    "_": "The GitHub milestones each shipped release reached (Select-P20ReachedMilestones): reached is the Milestones panel's rule (every issue closed, and at least one), and it was reached when its last issue closed. A release's window runs from the moment the release tag before it in time was cut, not included, to its own, included -- by time, not version, so v1.0.1, a patch tagged after v1.1.0, has a window of its own that overlaps no other. Each reached milestone is listed under one release and no other: Planned for v1.2.0, reached before v1.1.0 was cut, is v1.1.0's. A milestone still open, one with no issues and one reached after the newest tag are under none. The tracker is Read-P20RepoMilestones's shape; unread, every release says the tracker was not read, a sentence ending at its full stop, and carries gh's own words for why apart from it (why).",
     "refs": [
       "v1.0.0\t2026-10-01\t2026-10-01T12:00:00Z",
       "v1.1.0\t2026-11-20\t2026-11-20T12:00:00+00:00",
@@ -1464,7 +1579,8 @@
             "reachedLine": "reached 2026-12-01"
           }
         ],
-        "line": ""
+        "line": "",
+        "why": ""
       },
       "v1.1.0": {
         "milestones": [
@@ -1493,7 +1609,8 @@
             "reachedLine": "reached 2026-11-19"
           }
         ],
-        "line": ""
+        "line": "",
+        "why": ""
       },
       "v1.0.1": {
         "milestones": [
@@ -1510,7 +1627,8 @@
             "reachedLine": "reached 2026-11-23"
           }
         ],
-        "line": ""
+        "line": "",
+        "why": ""
       },
       "v1.0.0": {
         "milestones": [
@@ -1527,7 +1645,8 @@
             "reachedLine": "reached 2026-10-01"
           }
         ],
-        "line": ""
+        "line": "",
+        "why": ""
       }
     },
     "unread": {
@@ -1539,19 +1658,23 @@
       "expect": {
         "v1.2.0": {
           "milestones": [],
-          "line": "The GitHub milestones reached in this release were not read (gh did not answer)."
+          "line": "The GitHub milestones reached in this release were not read.",
+          "why": "gh did not answer"
         },
         "v1.1.0": {
           "milestones": [],
-          "line": "The GitHub milestones reached in this release were not read (gh did not answer)."
+          "line": "The GitHub milestones reached in this release were not read.",
+          "why": "gh did not answer"
         },
         "v1.0.1": {
           "milestones": [],
-          "line": "The GitHub milestones reached in this release were not read (gh did not answer)."
+          "line": "The GitHub milestones reached in this release were not read.",
+          "why": "gh did not answer"
         },
         "v1.0.0": {
           "milestones": [],
-          "line": "The GitHub milestones reached in this release were not read (gh did not answer)."
+          "line": "The GitHub milestones reached in this release were not read.",
+          "why": "gh did not answer"
         }
       }
     }

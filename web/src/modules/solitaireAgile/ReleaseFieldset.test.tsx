@@ -19,6 +19,7 @@ import {
   releasePages,
   shippedCardsName,
   shippedGroupName,
+  themeWords,
 } from "./releases";
 import type { ReleasePage } from "./releases";
 
@@ -566,12 +567,26 @@ describe("the timeline", () => {
     expect(group.querySelectorAll("[data-shipped-group]")).toHaveLength(0);
   });
 
-  it("a shipped release that planned nothing: the verb's sentence, then its cards, every one unplanned", () => {
+  it("a shipped release no card was planned for: its cards as one flat list, no sentence and no group heading", () => {
     render(<ReleaseFieldset page={at("v1.0.0")} />);
     const group = screen.getByRole("group");
-    expect(text(group.querySelector("[data-planned-line]"))).toBe(
-      "No card was planned for v1.0.0.",
-    );
+    const cards = within(group).getByRole("list", { name: shippedCardsName("v1.0.0") });
+    expect(within(cards).getAllByRole("listitem")).toHaveLength(1);
+    expect(group.querySelector("[data-shipped-groups]")).toBeNull();
+    expect(group.querySelector("[data-planned-line]")).toBeNull();
+    expect(text(group)).not.toContain("planned");
+  });
+
+  it("a shipped release whose planned cards all shipped earlier: the groups stay, with the verb's short muted line", () => {
+    const line = "Every card planned for v1.9.0 shipped in an earlier release.";
+    const none = {
+      plannedShipped: [],
+      carried: [],
+      unplanned: at("v1.10.0").shippedGroups!.unplanned,
+    };
+    render(<ReleaseFieldset page={{ ...at("v1.9.0"), shippedGroups: none, plannedLine: line }} />);
+    const group = screen.getByRole("group");
+    expect(text(group.querySelector("[data-planned-line]"))).toBe(line);
     expect(
       Array.from(group.querySelectorAll("[data-shipped-group]")).map((g) =>
         g.getAttribute("data-shipped-group"),
@@ -579,6 +594,16 @@ describe("the timeline", () => {
     ).toEqual(["unplanned"]);
     // Said plainly: no error tone for a fact.
     expect(group.querySelector("[data-planned-line]")?.getAttribute("role")).toBeNull();
+  });
+
+  it("a shipped release whose plan had a theme shows it, before its cards, as the release in progress does", () => {
+    render(<ReleaseFieldset page={at("v1.10.0")} />);
+    const group = screen.getByRole("group", { name: /v1\.10\.0/ });
+    const theme = group.querySelector("[data-release-theme]")!;
+    expect(text(theme)).toBe(themeWords("Releases as a timeline"));
+    expect(group.querySelector("[data-release-theme] ~ [data-shipped-groups]")).not.toBeNull();
+    render(<ReleaseFieldset page={at("v1.9.0")} />);
+    expect(screen.getAllByRole("group")[1].querySelector("[data-release-theme]")).toBeNull();
   });
 
   it("a shipped release from an agent that predates the groups keeps the one flat list", () => {
@@ -598,14 +623,34 @@ describe("the timeline", () => {
     expect(text(frame)).not.toContain(NO_SHIPPED_RELEASE_MILESTONE);
   });
 
-  it("a shipped release whose milestones were not read: the verb's sentence, plainly", () => {
+  it("a shipped release whose milestones were not read: the verb's sentence, then gh's own words on a line of their own", () => {
     const page = releasePages(RELEASE_READS.wrappedUnread).find((p) => p.key === "v1.9.0")!;
     render(<ReleaseFieldset page={page} />);
     const frame = screen.getByRole("group").querySelector("[data-release-milestones]")!;
     expect(text(frame.querySelector("[data-release-milestones-unread]"))).toBe(
-      "The GitHub milestones reached in this release were not read (gh is not installed here).",
+      "The GitHub milestones reached in this release were not read.",
     );
+    const why = frame.querySelector("[data-release-milestones-why]")!;
+    expect(text(why)).toBe("gh is not installed here");
+    expect(
+      frame.querySelector("[data-release-milestones-unread] + [data-release-milestones-why]"),
+    ).not.toBeNull();
+    expect(text(frame)).not.toContain("(");
     expect(text(frame)).not.toContain(NO_SHIPPED_RELEASE_MILESTONE);
+  });
+
+  it("a shipped release from an agent that does not say its milestones claims none were reached", () => {
+    const timelineRead = RELEASE_READS.timeline;
+    const read = {
+      ...timelineRead,
+      tags: timelineRead.tags.map(({ milestones: _m, milestonesLine: _l, ...t }) => t),
+    };
+    const page = releasePages(read).find((p) => p.key === "v1.10.0")!;
+    expect(page.milestonesKnown).toBe(false);
+    render(<ReleaseFieldset page={page} />);
+    const group = screen.getByRole("group");
+    expect(text(group)).not.toContain(NO_SHIPPED_RELEASE_MILESTONE);
+    expect(group.querySelector("[data-release-milestones]")).toBeNull();
   });
 
   it("the release in progress: its checkpoint cut since the last release, before its notes so far", () => {
