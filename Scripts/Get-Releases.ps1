@@ -19,7 +19,12 @@
     minor, changed or fixed patch) -- a suggestion, never a tag. The release in progress is
     named for its plan where a release's order file is titled with the next tag,
     and lists the plan's cards -- current/, backlog/ and archive/ -- in order with
-    each one's state, the cards a cut tag did not contain carried in first. The
+    each one's state, the cards a cut tag did not contain carried in first. A plan
+    whose order file names GitHub milestones (`**GitHub milestone:** <title>`, one
+    line each) lists their issues in the same list, each labelled with its
+    milestone, an issue a card is joined to on its id shown once as the card, and
+    carries each milestone's progress; gh is read for that alone, and a tracker
+    that does not answer is one sentence while the cards still show. The
     rule is Scripts/Read-Releases.ps1's.
 
     Each missing part is a sentence and exit 0, never an error: a Space that is
@@ -261,7 +266,19 @@ foreach ($pc in $planCards) {
 }
 $orderFiles = @{}
 if ($hubRoot) { $orderFiles = Read-P20ReleaseOrderFiles -SpaceDir (Join-Path $hubRoot $folderName) -Quiet }
-$plan = Invoke-P20ReleasePlan -Cards $planCards -Files $orderFiles -Tags $tags -Prefix $p
+# The GitHub milestones the plan wraps (its **GitHub milestone:** lines): the
+# tracker is asked only when there is one, and only read. A Space that is local
+# or archived is not asked, as Triage does not ask it.
+$tracker = $null
+$wraps = @(Get-P20NextPlanMilestones -Cards $planCards -Files $orderFiles -Tags $tags)
+if ($wraps.Count -gt 0) {
+    $spaceStatus = [string]$resolvedSpace.status
+    if ($spaceStatus -eq 'local' -or $spaceStatus -eq 'archive') {
+        $tracker = @{ ok = $false; why = (Format-P20ReleasesWord 'whyNotAsked' @{ space = $spaceLabel; status = $spaceStatus }); milestones = @() }
+    }
+    else { $tracker = Read-P20PlanMilestones -Repo $read.repo -Titles $wraps }
+}
+$plan = Invoke-P20ReleasePlan -Cards $planCards -Files $orderFiles -Tags $tags -Prefix $p -Tracker $tracker -Repo $read.repo
 foreach ($key in @($plan.Keys)) { $read.next[$key] = $plan[$key] }
 # A planned release goes by its tag; with none it keeps the changelog's word.
 if ($plan.tag) { $read.next.label = [string]$plan.tag }

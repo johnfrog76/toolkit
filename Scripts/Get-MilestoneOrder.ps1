@@ -305,6 +305,33 @@ function Get-P20ReleaseThemeStamp {
     return '**Theme:**'
 }
 
+function Get-P20ReleaseGitHubMilestoneStamp {
+    # The order file's line that names a GitHub milestone the plan wraps, repeated
+    # for more than one. Written by hand; read by the Releases read
+    # (Invoke-P20ReleasePlan), which carries what it found in its -AsJson. The
+    # CLI's alone, like the theme: no other half reads the file for it.
+    return '**GitHub milestone:**'
+}
+
+function Get-P20ReleaseGitHubMilestones {
+    <#
+      The GitHub milestones an order file names: the value of EVERY
+      `**GitHub milestone:** <title>` line, in file order, each trimmed and each
+      title once. Read by the card-line rule (Get-P20CardLineValue): a
+      parenthesised placeholder, `(none)`, and an empty line name nothing.
+    #>
+    param([AllowEmptyString()][AllowNull()][string]$Text)
+    $stamp = Get-P20ReleaseGitHubMilestoneStamp
+    $titles = New-Object System.Collections.Generic.List[string]
+    foreach ($m in [regex]::Matches("$Text", '(?m)^' + [regex]::Escape($stamp) + '[ \t]*([^\r\n]*?)[ \t]*\r?$')) {
+        $value = $m.Groups[1].Value
+        if (-not $value -or $value.StartsWith('(')) { continue }
+        if (-not $titles.Contains($value)) { [void]$titles.Add($value) }
+    }
+    # Enumerated, as any list a function returns: the caller wraps it in @().
+    return $titles.ToArray()
+}
+
 function New-P20MilestoneOrderText {
     # A new milestone file: the title, a Theme placeholder a person fills in, the
     # day it was made, and an Order holding the one id.

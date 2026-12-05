@@ -1,0 +1,1135 @@
+{
+  "_": "A plan that wraps GitHub milestones (docs/modules/solitaire-agile.md, \"A plan wraps GitHub milestones\"): one row per input the rule distinguishes. Each row is a plan's order file (`files`, keyed as Read-P20ReleaseOrderFiles keys them), the Space's cards as the Releases read holds them (`release` is the card's release as Get-P20CardMilestone reads it, the Sprint fallback included), and `tracker`, the read of the milestones the order file's `**GitHub milestone:**` lines name -- null when it names none, else ok with each found milestone and its issues, or ok false with why. `expect` is what Releases -AsJson carries in `next`: `asked`, the titles the verb asks the tracker about; the plan's one ordered list (`cards`, each row a card or an issue); its progress; each wrapped milestone with its own progress or its sentence; and `milestonesLine`, why the tracker was not read. The rule is the CLI's alone (Scripts/Read-Releases.ps1, Invoke-P20ReleasePlan): tkTestToolkit -Releases runs every row through it, Tests/test_ritual_releases.py holds GET /api/ritual/releases to serve each row's `next` unchanged, and the web's ReleaseFieldset.test.tsx draws them.",
+  "tags": [
+    "v1.1.0\t2026-11-20"
+  ],
+  "repo": "acme/widgets",
+  "rows": [
+    {
+      "name": "noMilestone",
+      "why": "a plan that names no GitHub milestone reads as it always did: its cards, no labels, and nothing asked of the tracker",
+      "files": {
+        "releases/v1-2-0.md": "# v1.2.0\n\n**Theme:** wraps a milestone\n**Created:** 2026-11-01\n\n## Order\n\n- 301\n"
+      },
+      "cards": [
+        {
+          "id": "301",
+          "file": "Task301-planned-first.prompt.md",
+          "folder": "current",
+          "title": "Planned first",
+          "release": "v1.2.0",
+          "created": "2026-11-02",
+          "status": "Active",
+          "state": "noCommit",
+          "shippedIn": ""
+        },
+        {
+          "id": "302",
+          "file": "Task302-planned-second.prompt.md",
+          "folder": "archive",
+          "title": "Planned second",
+          "release": "v1.2.0",
+          "created": "2026-11-01",
+          "status": "Done",
+          "state": "noCommit",
+          "shippedIn": ""
+        }
+      ],
+      "tracker": null,
+      "expect": {
+        "asked": [],
+        "cards": [
+          {
+            "id": "301",
+            "file": "Task301-planned-first.prompt.md",
+            "folder": "current",
+            "title": "Planned first",
+            "status": "Active",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": []
+          },
+          {
+            "id": "302",
+            "file": "Task302-planned-second.prompt.md",
+            "folder": "archive",
+            "title": "Planned second",
+            "status": "Done",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": []
+          }
+        ],
+        "progressLine": "1 of 2 cards done",
+        "planLine": "",
+        "milestones": [],
+        "milestonesLine": ""
+      }
+    },
+    {
+      "name": "oneMilestone",
+      "why": "one milestone: its issues follow the plan's cards, by number, each labelled with it, and the cards labelled with their release line",
+      "files": {
+        "releases/v1-2-0.md": "# v1.2.0\n\n**Theme:** wraps a milestone\n**GitHub milestone:** Sprint 4\n**Created:** 2026-11-01\n\n## Order\n\n- 301\n"
+      },
+      "cards": [
+        {
+          "id": "301",
+          "file": "Task301-planned-first.prompt.md",
+          "folder": "current",
+          "title": "Planned first",
+          "release": "v1.2.0",
+          "created": "2026-11-02",
+          "status": "Active",
+          "state": "noCommit",
+          "shippedIn": ""
+        },
+        {
+          "id": "302",
+          "file": "Task302-planned-second.prompt.md",
+          "folder": "archive",
+          "title": "Planned second",
+          "release": "v1.2.0",
+          "created": "2026-11-01",
+          "status": "Done",
+          "state": "noCommit",
+          "shippedIn": ""
+        }
+      ],
+      "tracker": {
+        "ok": true,
+        "why": "",
+        "milestones": [
+          {
+            "title": "Sprint 4",
+            "number": 4,
+            "url": "https://github.com/acme/widgets/milestone/4",
+            "issues": [
+              {
+                "number": 412,
+                "title": "Second issue",
+                "state": "open",
+                "url": "https://github.com/acme/widgets/issues/412"
+              },
+              {
+                "number": 410,
+                "title": "First issue",
+                "state": "open",
+                "url": "https://github.com/acme/widgets/issues/410"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "asked": [
+          "Sprint 4"
+        ],
+        "cards": [
+          {
+            "id": "301",
+            "file": "Task301-planned-first.prompt.md",
+            "folder": "current",
+            "title": "Planned first",
+            "status": "Active",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [
+              "from its release line v1.2.0"
+            ]
+          },
+          {
+            "id": "302",
+            "file": "Task302-planned-second.prompt.md",
+            "folder": "archive",
+            "title": "Planned second",
+            "status": "Done",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [
+              "from its release line v1.2.0"
+            ]
+          },
+          {
+            "id": "410",
+            "file": "",
+            "folder": "",
+            "title": "First issue",
+            "status": "Open",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "issue",
+            "issue": 410,
+            "url": "https://github.com/acme/widgets/issues/410",
+            "sources": [
+              "from GitHub milestone Sprint 4"
+            ]
+          },
+          {
+            "id": "412",
+            "file": "",
+            "folder": "",
+            "title": "Second issue",
+            "status": "Open",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "issue",
+            "issue": 412,
+            "url": "https://github.com/acme/widgets/issues/412",
+            "sources": [
+              "from GitHub milestone Sprint 4"
+            ]
+          }
+        ],
+        "progressLine": "1 of 2 cards done",
+        "planLine": "",
+        "milestones": [
+          {
+            "title": "Sprint 4",
+            "found": true,
+            "number": 4,
+            "url": "https://github.com/acme/widgets/milestone/4",
+            "done": 0,
+            "total": 2,
+            "reached": false,
+            "line": "0 of 2 issues closed"
+          }
+        ],
+        "milestonesLine": ""
+      }
+    },
+    {
+      "name": "twoMilestones",
+      "why": "two milestones: the issues the order file does not list go by milestone in the plan's order, then by number",
+      "files": {
+        "releases/v1-2-0.md": "# v1.2.0\n\n**Theme:** wraps a milestone\n**GitHub milestone:** Sprint 5\n**GitHub milestone:** Sprint 4\n**Created:** 2026-11-01\n\n## Order\n\n- 301\n"
+      },
+      "cards": [
+        {
+          "id": "301",
+          "file": "Task301-planned-first.prompt.md",
+          "folder": "current",
+          "title": "Planned first",
+          "release": "v1.2.0",
+          "created": "2026-11-02",
+          "status": "Active",
+          "state": "noCommit",
+          "shippedIn": ""
+        },
+        {
+          "id": "302",
+          "file": "Task302-planned-second.prompt.md",
+          "folder": "archive",
+          "title": "Planned second",
+          "release": "v1.2.0",
+          "created": "2026-11-01",
+          "status": "Done",
+          "state": "noCommit",
+          "shippedIn": ""
+        }
+      ],
+      "tracker": {
+        "ok": true,
+        "why": "",
+        "milestones": [
+          {
+            "title": "Sprint 4",
+            "number": 4,
+            "url": "https://github.com/acme/widgets/milestone/4",
+            "issues": [
+              {
+                "number": 410,
+                "title": "In Sprint 4",
+                "state": "open",
+                "url": "https://github.com/acme/widgets/issues/410"
+              }
+            ]
+          },
+          {
+            "title": "Sprint 5",
+            "number": 5,
+            "url": "https://github.com/acme/widgets/milestone/5",
+            "issues": [
+              {
+                "number": 420,
+                "title": "In Sprint 5, higher number",
+                "state": "open",
+                "url": "https://github.com/acme/widgets/issues/420"
+              },
+              {
+                "number": 415,
+                "title": "In Sprint 5",
+                "state": "open",
+                "url": "https://github.com/acme/widgets/issues/415"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "asked": [
+          "Sprint 5",
+          "Sprint 4"
+        ],
+        "cards": [
+          {
+            "id": "301",
+            "file": "Task301-planned-first.prompt.md",
+            "folder": "current",
+            "title": "Planned first",
+            "status": "Active",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [
+              "from its release line v1.2.0"
+            ]
+          },
+          {
+            "id": "302",
+            "file": "Task302-planned-second.prompt.md",
+            "folder": "archive",
+            "title": "Planned second",
+            "status": "Done",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [
+              "from its release line v1.2.0"
+            ]
+          },
+          {
+            "id": "415",
+            "file": "",
+            "folder": "",
+            "title": "In Sprint 5",
+            "status": "Open",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "issue",
+            "issue": 415,
+            "url": "https://github.com/acme/widgets/issues/415",
+            "sources": [
+              "from GitHub milestone Sprint 5"
+            ]
+          },
+          {
+            "id": "420",
+            "file": "",
+            "folder": "",
+            "title": "In Sprint 5, higher number",
+            "status": "Open",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "issue",
+            "issue": 420,
+            "url": "https://github.com/acme/widgets/issues/420",
+            "sources": [
+              "from GitHub milestone Sprint 5"
+            ]
+          },
+          {
+            "id": "410",
+            "file": "",
+            "folder": "",
+            "title": "In Sprint 4",
+            "status": "Open",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "issue",
+            "issue": 410,
+            "url": "https://github.com/acme/widgets/issues/410",
+            "sources": [
+              "from GitHub milestone Sprint 4"
+            ]
+          }
+        ],
+        "progressLine": "1 of 2 cards done",
+        "planLine": "",
+        "milestones": [
+          {
+            "title": "Sprint 5",
+            "found": true,
+            "number": 5,
+            "url": "https://github.com/acme/widgets/milestone/5",
+            "done": 0,
+            "total": 2,
+            "reached": false,
+            "line": "0 of 2 issues closed"
+          },
+          {
+            "title": "Sprint 4",
+            "found": true,
+            "number": 4,
+            "url": "https://github.com/acme/widgets/milestone/4",
+            "done": 0,
+            "total": 1,
+            "reached": false,
+            "line": "0 of 1 issue closed"
+          }
+        ],
+        "milestonesLine": ""
+      }
+    },
+    {
+      "name": "issueIsCard",
+      "why": "an issue a card is joined to on its id is that card's row once, with the card's state, labelled with both sources",
+      "files": {
+        "releases/v1-2-0.md": "# v1.2.0\n\n**Theme:** wraps a milestone\n**GitHub milestone:** Sprint 4\n**Created:** 2026-11-01\n\n## Order\n\n- 301\n"
+      },
+      "cards": [
+        {
+          "id": "301",
+          "file": "Task301-planned-first.prompt.md",
+          "folder": "current",
+          "title": "Planned first",
+          "release": "v1.2.0",
+          "created": "2026-11-02",
+          "status": "Active",
+          "state": "noCommit",
+          "shippedIn": ""
+        },
+        {
+          "id": "302",
+          "file": "Task302-planned-second.prompt.md",
+          "folder": "archive",
+          "title": "Planned second",
+          "release": "v1.2.0",
+          "created": "2026-11-01",
+          "status": "Done",
+          "state": "noCommit",
+          "shippedIn": ""
+        },
+        {
+          "id": "410",
+          "file": "Task410-the-card-of-issue-410.prompt.md",
+          "folder": "current",
+          "title": "The card of issue 410",
+          "release": "v1.2.0",
+          "created": "2026-11-03",
+          "status": "In Progress",
+          "state": "noCommit",
+          "shippedIn": ""
+        }
+      ],
+      "tracker": {
+        "ok": true,
+        "why": "",
+        "milestones": [
+          {
+            "title": "Sprint 4",
+            "number": 4,
+            "url": "https://github.com/acme/widgets/milestone/4",
+            "issues": [
+              {
+                "number": 410,
+                "title": "The issue's own title",
+                "state": "open",
+                "url": "https://github.com/acme/widgets/issues/410"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "asked": [
+          "Sprint 4"
+        ],
+        "cards": [
+          {
+            "id": "301",
+            "file": "Task301-planned-first.prompt.md",
+            "folder": "current",
+            "title": "Planned first",
+            "status": "Active",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [
+              "from its release line v1.2.0"
+            ]
+          },
+          {
+            "id": "302",
+            "file": "Task302-planned-second.prompt.md",
+            "folder": "archive",
+            "title": "Planned second",
+            "status": "Done",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [
+              "from its release line v1.2.0"
+            ]
+          },
+          {
+            "id": "410",
+            "file": "Task410-the-card-of-issue-410.prompt.md",
+            "folder": "current",
+            "title": "The card of issue 410",
+            "status": "In Progress",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": 410,
+            "url": "https://github.com/acme/widgets/issues/410",
+            "sources": [
+              "from GitHub milestone Sprint 4",
+              "from its release line v1.2.0"
+            ]
+          }
+        ],
+        "progressLine": "1 of 3 cards done",
+        "planLine": "",
+        "milestones": [
+          {
+            "title": "Sprint 4",
+            "found": true,
+            "number": 4,
+            "url": "https://github.com/acme/widgets/milestone/4",
+            "done": 0,
+            "total": 1,
+            "reached": false,
+            "line": "0 of 1 issue closed"
+          }
+        ],
+        "milestonesLine": ""
+      }
+    },
+    {
+      "name": "disagree",
+      "why": "a card whose release line names another release and whose issue the wrapped milestone holds: shown once, both labels, nothing rewritten",
+      "files": {
+        "releases/v1-2-0.md": "# v1.2.0\n\n**Theme:** wraps a milestone\n**GitHub milestone:** Sprint 4\n**Created:** 2026-11-01\n\n## Order\n\n- 301\n"
+      },
+      "cards": [
+        {
+          "id": "301",
+          "file": "Task301-planned-first.prompt.md",
+          "folder": "current",
+          "title": "Planned first",
+          "release": "v1.2.0",
+          "created": "2026-11-02",
+          "status": "Active",
+          "state": "noCommit",
+          "shippedIn": ""
+        },
+        {
+          "id": "302",
+          "file": "Task302-planned-second.prompt.md",
+          "folder": "archive",
+          "title": "Planned second",
+          "release": "v1.2.0",
+          "created": "2026-11-01",
+          "status": "Done",
+          "state": "noCommit",
+          "shippedIn": ""
+        },
+        {
+          "id": "411",
+          "file": "Task411-aimed-at-a-later-release.prompt.md",
+          "folder": "current",
+          "title": "Aimed at a later release",
+          "release": "v1.3.0",
+          "created": "2026-11-01",
+          "status": "In Progress",
+          "state": "noCommit",
+          "shippedIn": ""
+        }
+      ],
+      "tracker": {
+        "ok": true,
+        "why": "",
+        "milestones": [
+          {
+            "title": "Sprint 4",
+            "number": 4,
+            "url": "https://github.com/acme/widgets/milestone/4",
+            "issues": [
+              {
+                "number": 411,
+                "title": "Issue 411",
+                "state": "open",
+                "url": "https://github.com/acme/widgets/issues/411"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "asked": [
+          "Sprint 4"
+        ],
+        "cards": [
+          {
+            "id": "301",
+            "file": "Task301-planned-first.prompt.md",
+            "folder": "current",
+            "title": "Planned first",
+            "status": "Active",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [
+              "from its release line v1.2.0"
+            ]
+          },
+          {
+            "id": "302",
+            "file": "Task302-planned-second.prompt.md",
+            "folder": "archive",
+            "title": "Planned second",
+            "status": "Done",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [
+              "from its release line v1.2.0"
+            ]
+          },
+          {
+            "id": "411",
+            "file": "Task411-aimed-at-a-later-release.prompt.md",
+            "folder": "current",
+            "title": "Aimed at a later release",
+            "status": "In Progress",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": 411,
+            "url": "https://github.com/acme/widgets/issues/411",
+            "sources": [
+              "from GitHub milestone Sprint 4",
+              "from its release line v1.3.0"
+            ]
+          }
+        ],
+        "progressLine": "1 of 3 cards done",
+        "planLine": "",
+        "milestones": [
+          {
+            "title": "Sprint 4",
+            "found": true,
+            "number": 4,
+            "url": "https://github.com/acme/widgets/milestone/4",
+            "done": 0,
+            "total": 1,
+            "reached": false,
+            "line": "0 of 1 issue closed"
+          }
+        ],
+        "milestonesLine": ""
+      }
+    },
+    {
+      "name": "orderedIssue",
+      "why": "the order file's own order wins for an issue it lists: issue 412 is first, before every card",
+      "files": {
+        "releases/v1-2-0.md": "# v1.2.0\n\n**Theme:** wraps a milestone\n**GitHub milestone:** Sprint 4\n**Created:** 2026-11-01\n\n## Order\n\n- 412\n- 301\n"
+      },
+      "cards": [
+        {
+          "id": "301",
+          "file": "Task301-planned-first.prompt.md",
+          "folder": "current",
+          "title": "Planned first",
+          "release": "v1.2.0",
+          "created": "2026-11-02",
+          "status": "Active",
+          "state": "noCommit",
+          "shippedIn": ""
+        },
+        {
+          "id": "302",
+          "file": "Task302-planned-second.prompt.md",
+          "folder": "archive",
+          "title": "Planned second",
+          "release": "v1.2.0",
+          "created": "2026-11-01",
+          "status": "Done",
+          "state": "noCommit",
+          "shippedIn": ""
+        }
+      ],
+      "tracker": {
+        "ok": true,
+        "why": "",
+        "milestones": [
+          {
+            "title": "Sprint 4",
+            "number": 4,
+            "url": "https://github.com/acme/widgets/milestone/4",
+            "issues": [
+              {
+                "number": 410,
+                "title": "Unlisted",
+                "state": "open",
+                "url": "https://github.com/acme/widgets/issues/410"
+              },
+              {
+                "number": 412,
+                "title": "Listed first",
+                "state": "open",
+                "url": "https://github.com/acme/widgets/issues/412"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "asked": [
+          "Sprint 4"
+        ],
+        "cards": [
+          {
+            "id": "412",
+            "file": "",
+            "folder": "",
+            "title": "Listed first",
+            "status": "Open",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "issue",
+            "issue": 412,
+            "url": "https://github.com/acme/widgets/issues/412",
+            "sources": [
+              "from GitHub milestone Sprint 4"
+            ]
+          },
+          {
+            "id": "301",
+            "file": "Task301-planned-first.prompt.md",
+            "folder": "current",
+            "title": "Planned first",
+            "status": "Active",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [
+              "from its release line v1.2.0"
+            ]
+          },
+          {
+            "id": "302",
+            "file": "Task302-planned-second.prompt.md",
+            "folder": "archive",
+            "title": "Planned second",
+            "status": "Done",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [
+              "from its release line v1.2.0"
+            ]
+          },
+          {
+            "id": "410",
+            "file": "",
+            "folder": "",
+            "title": "Unlisted",
+            "status": "Open",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "issue",
+            "issue": 410,
+            "url": "https://github.com/acme/widgets/issues/410",
+            "sources": [
+              "from GitHub milestone Sprint 4"
+            ]
+          }
+        ],
+        "progressLine": "1 of 2 cards done",
+        "planLine": "",
+        "milestones": [
+          {
+            "title": "Sprint 4",
+            "found": true,
+            "number": 4,
+            "url": "https://github.com/acme/widgets/milestone/4",
+            "done": 0,
+            "total": 2,
+            "reached": false,
+            "line": "0 of 2 issues closed"
+          }
+        ],
+        "milestonesLine": ""
+      }
+    },
+    {
+      "name": "closedIssue",
+      "why": "a closed issue is in the list, Closed, and counts toward its milestone's progress; every issue closed is reached",
+      "files": {
+        "releases/v1-2-0.md": "# v1.2.0\n\n**Theme:** wraps a milestone\n**GitHub milestone:** Sprint 4\n**Created:** 2026-11-01\n\n## Order\n\n- 301\n"
+      },
+      "cards": [
+        {
+          "id": "301",
+          "file": "Task301-planned-first.prompt.md",
+          "folder": "current",
+          "title": "Planned first",
+          "release": "v1.2.0",
+          "created": "2026-11-02",
+          "status": "Active",
+          "state": "noCommit",
+          "shippedIn": ""
+        },
+        {
+          "id": "302",
+          "file": "Task302-planned-second.prompt.md",
+          "folder": "archive",
+          "title": "Planned second",
+          "release": "v1.2.0",
+          "created": "2026-11-01",
+          "status": "Done",
+          "state": "noCommit",
+          "shippedIn": ""
+        }
+      ],
+      "tracker": {
+        "ok": true,
+        "why": "",
+        "milestones": [
+          {
+            "title": "Sprint 4",
+            "number": 4,
+            "url": "https://github.com/acme/widgets/milestone/4",
+            "issues": [
+              {
+                "number": 410,
+                "title": "Closed already",
+                "state": "closed",
+                "url": "https://github.com/acme/widgets/issues/410"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "asked": [
+          "Sprint 4"
+        ],
+        "cards": [
+          {
+            "id": "301",
+            "file": "Task301-planned-first.prompt.md",
+            "folder": "current",
+            "title": "Planned first",
+            "status": "Active",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [
+              "from its release line v1.2.0"
+            ]
+          },
+          {
+            "id": "302",
+            "file": "Task302-planned-second.prompt.md",
+            "folder": "archive",
+            "title": "Planned second",
+            "status": "Done",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [
+              "from its release line v1.2.0"
+            ]
+          },
+          {
+            "id": "410",
+            "file": "",
+            "folder": "",
+            "title": "Closed already",
+            "status": "Closed",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "issue",
+            "issue": 410,
+            "url": "https://github.com/acme/widgets/issues/410",
+            "sources": [
+              "from GitHub milestone Sprint 4"
+            ]
+          }
+        ],
+        "progressLine": "1 of 2 cards done",
+        "planLine": "",
+        "milestones": [
+          {
+            "title": "Sprint 4",
+            "found": true,
+            "number": 4,
+            "url": "https://github.com/acme/widgets/milestone/4",
+            "done": 1,
+            "total": 1,
+            "reached": true,
+            "line": "1 of 1 issue closed"
+          }
+        ],
+        "milestonesLine": ""
+      }
+    },
+    {
+      "name": "trackerUnread",
+      "why": "the tracker not read: the plan's cards still show, unlabelled, and one sentence says why",
+      "files": {
+        "releases/v1-2-0.md": "# v1.2.0\n\n**Theme:** wraps a milestone\n**GitHub milestone:** Sprint 4\n**Created:** 2026-11-01\n\n## Order\n\n- 301\n"
+      },
+      "cards": [
+        {
+          "id": "301",
+          "file": "Task301-planned-first.prompt.md",
+          "folder": "current",
+          "title": "Planned first",
+          "release": "v1.2.0",
+          "created": "2026-11-02",
+          "status": "Active",
+          "state": "noCommit",
+          "shippedIn": ""
+        },
+        {
+          "id": "302",
+          "file": "Task302-planned-second.prompt.md",
+          "folder": "archive",
+          "title": "Planned second",
+          "release": "v1.2.0",
+          "created": "2026-11-01",
+          "status": "Done",
+          "state": "noCommit",
+          "shippedIn": ""
+        }
+      ],
+      "tracker": {
+        "ok": false,
+        "why": "gh is not installed here",
+        "milestones": []
+      },
+      "expect": {
+        "asked": [
+          "Sprint 4"
+        ],
+        "cards": [
+          {
+            "id": "301",
+            "file": "Task301-planned-first.prompt.md",
+            "folder": "current",
+            "title": "Planned first",
+            "status": "Active",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": []
+          },
+          {
+            "id": "302",
+            "file": "Task302-planned-second.prompt.md",
+            "folder": "archive",
+            "title": "Planned second",
+            "status": "Done",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": []
+          }
+        ],
+        "progressLine": "1 of 2 cards done",
+        "planLine": "",
+        "milestones": [],
+        "milestonesLine": "The GitHub milestones this plan wraps were not read (gh is not installed here), so only its cards show."
+      }
+    },
+    {
+      "name": "missingTitle",
+      "why": "a milestone title the repository does not have: listed with its sentence, the found one beside it read as usual",
+      "files": {
+        "releases/v1-2-0.md": "# v1.2.0\n\n**Theme:** wraps a milestone\n**GitHub milestone:** Sprint 4\n**GitHub milestone:** Sprint 99\n**Created:** 2026-11-01\n\n## Order\n\n- 301\n"
+      },
+      "cards": [
+        {
+          "id": "301",
+          "file": "Task301-planned-first.prompt.md",
+          "folder": "current",
+          "title": "Planned first",
+          "release": "v1.2.0",
+          "created": "2026-11-02",
+          "status": "Active",
+          "state": "noCommit",
+          "shippedIn": ""
+        },
+        {
+          "id": "302",
+          "file": "Task302-planned-second.prompt.md",
+          "folder": "archive",
+          "title": "Planned second",
+          "release": "v1.2.0",
+          "created": "2026-11-01",
+          "status": "Done",
+          "state": "noCommit",
+          "shippedIn": ""
+        }
+      ],
+      "tracker": {
+        "ok": true,
+        "why": "",
+        "milestones": [
+          {
+            "title": "Sprint 4",
+            "number": 4,
+            "url": "https://github.com/acme/widgets/milestone/4",
+            "issues": []
+          }
+        ]
+      },
+      "expect": {
+        "asked": [
+          "Sprint 4",
+          "Sprint 99"
+        ],
+        "cards": [
+          {
+            "id": "301",
+            "file": "Task301-planned-first.prompt.md",
+            "folder": "current",
+            "title": "Planned first",
+            "status": "Active",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": []
+          },
+          {
+            "id": "302",
+            "file": "Task302-planned-second.prompt.md",
+            "folder": "archive",
+            "title": "Planned second",
+            "status": "Done",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": []
+          }
+        ],
+        "progressLine": "1 of 2 cards done",
+        "planLine": "",
+        "milestones": [
+          {
+            "title": "Sprint 4",
+            "found": true,
+            "number": 4,
+            "url": "https://github.com/acme/widgets/milestone/4",
+            "done": 0,
+            "total": 0,
+            "reached": false,
+            "line": "no issues yet"
+          },
+          {
+            "title": "Sprint 99",
+            "found": false,
+            "number": null,
+            "url": "",
+            "done": 0,
+            "total": 0,
+            "reached": false,
+            "line": "No GitHub milestone titled Sprint 99 in acme/widgets."
+          }
+        ],
+        "milestonesLine": ""
+      }
+    }
+  ]
+}
