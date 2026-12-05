@@ -121,9 +121,11 @@ export function homeTabPlan(env: HomePlanInput | undefined): Record<HomeTabId, H
 }
 
 /**
- * The drawer's filters (filter text, repo, state, type) only reach a card
- * that reads them as props -- PR Comments, My Pull Requests, Active Prompts
- * and My Work (`homeTabs()` in index.tsx). Every other card on the plan takes
+ * The drawer's filters only reach a card that reads them as props
+ * (`homeTabs()` in index.tsx): the filter text and the repo reach PR Comments,
+ * My Pull Requests, Active Prompts and My Work; the type row reaches all of
+ * them but My Pull Requests, because a pull request has no type; the state
+ * row reaches Active Prompts and My Work. Every other card on the plan takes
  * none, so a tab whose cards are all outside this set is a tab the drawer
  * cannot filter.
  */

@@ -133,6 +133,20 @@ Microsoft Entra directory is the case where signing in works for one half of the
 - **The tenant.** If the Space pins a directory (`spaces.<slug>.tenant`) the account is not a member of,
   the token request fails with `AADSTS50020`. Set the tenant to one the account is in, or remove it.
 
+Set a machine up in this order:
+
+1. Make a personal access token for the account at `https://dev.azure.com/<org>/_usersSettings/tokens`
+   (User settings, then Personal access tokens), with the scopes the verbs use: Work Items (Read & write)
+   and Code (Read & write). Name it after the machine.
+2. `az logout`
+3. `az login --allow-no-subscriptions`
+4. `az devops login --organization https://dev.azure.com/<org>`, then paste the token when asked. It is
+   kept in the operating system's keychain.
+5. Check: `{prefix}Env` shows the ADO Add-on row as `connected (<org>)`. A refused sign-in shows there instead, naming its code.
+
+**Each machine gets its own token.** A token is stored in that machine's keychain and Sync does not carry
+it. Making one per machine, named for it, means a lost machine's token can be revoked alone.
+
 **A refused sign-in says so.** Every Azure DevOps REST call a verb makes goes through one rule
 (`Invoke-P20AdoRest`, `Scripts/Get-AdoToken.ps1`): it sends `X-TFS-FedAuthRedirect: Suppress`, so the
 service answers a refused identity in words rather than with a redirect to its sign-in page, and it reads a
@@ -339,6 +353,12 @@ both halves assert it. `GET /api/env` serves
   org's projects, matched on a card's ADO link) on an Azure DevOps Space only; and on a GitHub Space's
   Issues tab the issue filters -- state, assignee, worked by, kind, severity, milestone -- with search
   over the issue's number, title and labels. The Issues list shows what they are set to in one line. A collapsed drawer is inert: Tab skips it and a screen reader does not read it.
+  On Focus the type row reaches Active Cards, My Work and PR Comments: a work item matches by its own type,
+  read through the configured type table (`workItemTypes`), and a PR Comments row by its card's type, from
+  the card list Active Cards holds. My Pull Requests is left out on purpose, because a pull request has no
+  type; it keeps its search and project filters. A chip that empties a panel leaves it in its "filtered"
+  empty state (`No work items match the filters`, `No PR comments match the filters`). While a type is
+  chosen the row stays drawn, even once no card has that type, so the filter can always be cleared.
   A card with no ADO repository -- no link, or a GitHub issue link -- belongs to none of those projects and is never hidden by the repo row; only a card whose ADO link names a different project is filtered out.
   `drawerSections` in `homeTabs.ts` decides, per tab; [SCENARIOS](../SCENARIOS.md) has the grid. The
   control is drawn on every tab of a strip: on a tab with no sections (Stats) it is disabled, with

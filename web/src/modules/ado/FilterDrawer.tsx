@@ -5,7 +5,7 @@ import { FilterBadge } from "../../shared/FilterBadge";
 import { getProjectTag } from "./repoTags";
 import { useGetEnvQuery } from "../../shell/api";
 import { useGetStatusQuery } from "./api.ado";
-import { linkRowOf, showLinkRow, typeRowOf } from "./promptFilters";
+import { linkRowOf, showLinkRow, showTypeRow, typeRowOf } from "./promptFilters";
 import type { DrawerSection } from "./homeTabs";
 import { IssueFilterRows } from "./IssueFilterRows";
 import { DesignKindRow, DocsFolderRow } from "./DocFilterRows";
@@ -142,8 +142,8 @@ export function FilterDrawer({
   // move.)
   const { data: status } = useGetStatusQuery();
   const typeRow = useMemo(
-    () => typeRowOf(status?.prompts ?? [], env?.cardTypes ?? []),
-    [status?.prompts, env?.cardTypes],
+    () => typeRowOf(status?.prompts ?? [], env?.cardTypes ?? [], typeFilter),
+    [status?.prompts, env?.cardTypes, typeFilter],
   );
   const cardCount = status?.prompts.length ?? 0;
   const stateCounts = useMemo(() => {
@@ -232,8 +232,12 @@ export function FilterDrawer({
           {/* Type is a coarse cut, not a way to find one card: the measured
               payoff is "hide the half that are Bugs". Text finds one card. A
               card whose heading names no configured type is "Untyped", its own
-              badge and inside All. Only an active badge ever hides a card. */}
-          {has("cards") && cardCount > 0 && (
+              badge and inside All. Only an active badge ever hides a card.
+              The row reaches My Work (a work item's type, read through the
+              same configured table) and PR Comments (each row's card's type)
+              as well; My Pull Requests is left out, because a pull request
+              has no type (promptFilters.ts, MyPRs.tsx). */}
+          {has("cards") && showTypeRow(cardCount, typeFilter) && (
             <div className={styles.typeRow} role="radiogroup" aria-label="Card type">
               <FilterBadge
                 label="All"

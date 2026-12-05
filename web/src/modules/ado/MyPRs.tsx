@@ -72,6 +72,12 @@ function roleBadgeColor(role: string): "brand" | "informative" {
   return role === "Author" ? "brand" : "informative";
 }
 
+/** My Pull Requests takes the drawer's search and project row, and NOT its type
+ *  row, on purpose: a pull request has no type of its own. The tracker gives it
+ *  none, so any type put on it here would be a guess -- and a row hidden by a
+ *  guess is worse than one the chip left alone. The other three
+ *  Focus panels each have a type to read: a card's heading, a work item's own
+ *  type, a review row's card. */
 export function MyPRs({
   filter = "",
   activeRepo = null,

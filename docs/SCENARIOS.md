@@ -67,7 +67,7 @@ both places draw `web/src/modules/solitaireAgile/MilestonesPanel.shared.test.tsx
 
 | Space | Tab | The drawer holds | Why |
 | --- | --- | --- | --- |
-| ado | Focus, Board | search; ToolKit's card rows (type, tracker link, lane); the repo row (a card with no ADO repository stays in view under it) | as it always was: every row reaches a card or My Work there |
+| ado | Focus, Board | search; ToolKit's card rows (type, tracker link, lane); the repo row (a card with no ADO repository stays in view under it) | as it always was: every row reaches a card or My Work there. The type row reaches Active Cards, My Work (the work item's own type, through `workItemTypes`) and PR Comments (each row's card), and not My Pull Requests, which has no type |
 | github | **Issues** | search ("Issue number, title or label"); **the issue filters** -- state, assignee, worked by, kind, severity, milestone | the chips live in ONE place; the list says what they are set to in one line under its header |
 | github | Board | search; ToolKit's card rows -- **no repo row** | the repo row matches a card's ADO link, so it is ADO furniture on gh soil |
 | local | Board | search; ToolKit's card rows | the files, and the board of them |
