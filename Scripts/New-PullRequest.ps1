@@ -751,7 +751,7 @@ try {
         Write-CliError -Message "A PR already exists for branch '$currentBranch' targeting '$TargetBranch'." -Hint "Fetch it with $(Get-CliPrefix)GetPRComments -BranchName $currentBranch."
     } elseif ($statusCode -eq 404) {
         Write-CliError -Message "Repository '$Repository' not found in project '$Project'." -Hint "Pass -Project and -Repository, or check the Space's projects in hub.json."
-    } elseif ($msg -match 'refused|8888|proxy') {
+    } elseif ($msg -notmatch 'refused the sign-in' -and $msg -match 'refused|8888|proxy') {
         Write-CliError -Message "Create PR failed -- $msg" -Hint "A debugging proxy may be stale: [System.Net.Http.HttpClient]::DefaultProxy = New-Object System.Net.WebProxy"
     } else {
         Write-CliError -Message "Create PR failed -- $msg" -Hint "Check $(Get-CliPrefix)Log -Errors."
@@ -835,7 +835,7 @@ if (-not $SkipWorkItem -and $workItemId) {
     } catch {
         $msg = $_.Exception.Message
         Write-Host "[~] Failed to update work item state -- $msg" -ForegroundColor Yellow
-        if ($msg -match 'refused|8888|proxy') {
+        if ($msg -notmatch 'refused the sign-in' -and $msg -match 'refused|8888|proxy') {
             Write-Host "    Hint: Fiddler proxy may be stale. Run:" -ForegroundColor DarkGray
             Write-Host "    [System.Net.Http.HttpClient]::DefaultProxy = New-Object System.Net.WebProxy" -ForegroundColor DarkGray
         } elseif ($msg -match '400') {
@@ -879,7 +879,7 @@ if (-not $SkipWorkItem -and $workItemId) {
     } catch {
         $msg = $_.Exception.Message
         Write-Host "[~] Failed to post comment -- $msg" -ForegroundColor Yellow
-        if ($msg -match 'refused|8888|proxy') {
+        if ($msg -notmatch 'refused the sign-in' -and $msg -match 'refused|8888|proxy') {
             Write-Host "    Hint: Fiddler proxy may be stale. Clear with [System.Net.Http.HttpClient]::DefaultProxy = New-Object System.Net.WebProxy" -ForegroundColor DarkGray
         }
         Write-ToolkitLog -Type WARN -Source "$(Get-CliPrefix)NewPR" -Detail "comment: $msg"
