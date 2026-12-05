@@ -1914,16 +1914,21 @@ opens on the release in progress**. The look is the owner's, accepted on 2026-12
   3.5:1, and a pale one on a dark theme, about 10:1), named `Reached` -- the GitHub milestone's name, the verb's
   `n of m issues closed`, a bar in the `progressTrack` and `progressFill` roles (named `<name>: n of m issues
   closed`), and Open on GitHub, named for the milestone. A title the repository has no milestone for is its name
-  and the verb's `No GitHub milestone titled <title> in <repo>.`, with no bar and no link. When the tracker was
+  and the verb's `No GitHub milestone titled <title> in <repo>.`, with no bar and no link, and its tile's place
+  kept so the names stay aligned but drawn empty and hidden from a screen reader -- no trophy, no padlock, no
+  `Locked`, because a trophy, even a locked one, claims the milestone exists. When the tracker was
   not read the frame holds the verb's one sentence, plain. A plan that wraps none says `No GitHub milestone is
   attached to this release yet.`, and a shipped release `No GitHub milestone was attached to this release.` --
   a shipped release is over, so nothing "yet"; its milestones are not read
   ([A shipped release's GitHub milestones frame is empty](../KNOWN-GAPS.md#a-shipped-releases-github-milestones-frame-is-empty)).
-- **The plan's issues**, in the same list as its cards: an issue no card is joined to reads `#<n>`, its title
-  and the tracker's `Open` or `Closed` in a quiet badge (the Done check where the row's `state` is `closed`), and
-  a row's source chips are outline, neutral badges: the text cut with an ellipsis past a width, the whole title in
-  the shared tooltip, each chip a tab stop so the tooltip is reachable by keyboard, and named for what it is
-  (`GitHub milestone: <title>`, `Release line: <tag>`). A card held by its release line alone wears none.
+- **The plan's issues**, in the same list as its cards: an issue no card is joined to reads `#<n>` as
+  plain text, then its title as a link to the issue on GitHub in a new tab (named `<title> (opens issue #<n> on
+  GitHub in a new tab)`), and the tracker's `Open` or `Closed` in a quiet badge (the Done check where the row's
+  `state` is `closed`); a card's title is not a link. A row's source chips are outline, neutral badges, their text
+  cut with an ellipsis past a width. Only a chip whose text IS cut off -- measured in the page, the way the list's
+  rows measure theirs, and again whenever it resizes -- is a tab stop with the whole text in the shared tooltip
+  and a name that says what it is (`GitHub milestone: <title>`, `Release line: <tag>`); a chip that shows all of
+  its text is a plain badge. A card held by its release line alone wears none.
 - **The panel below the releases** is drawn only when it has something to say. When the milestones read
   answered, the repository has no milestones at all, and the releases read answered ok with a release
   drawn (so a release's own frame is on the page), the full GitHub milestones panel is not drawn and leaves no
