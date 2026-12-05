@@ -30,7 +30,7 @@ import type { ReleaseNoteGroup, ReleasePlanCard } from "./api.solitaireAgile";
 
 // One release, drawn as a fieldset (docs/modules/solitaire-agile.md, "The Releases
 // tab: one release per page"): a border with its tag and state knocked out of the
-// top as the legend, the line under it, the frame of its GitHub milestones, and --
+// top as the legend, the line under it (and, in progress, the version it suggests), the frame of its GitHub milestones, and --
 // for the release in progress -- its plan (the theme, the progress and the cards in
 // order, the carried first, each with its state), its notes so far and where it runs. The in-progress release wears the
 // brand border, a shipped one a quiet neutral border. Every colour is a token: a
@@ -70,6 +70,8 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   separator: { color: tokens.colorNeutralForeground3 },
+  // The suggested version, one line under the summary, in the summary's colour.
+  suggested: { color: tokens.colorNeutralForeground2 },
   frame: {
     display: "flex",
     flexDirection: "column",
@@ -387,6 +389,11 @@ export function ReleaseFieldset({ page }: { page: ReleasePage }) {
           />
         ) : null}
       </div>
+      {inProgress && page.suggested ? (
+        <Body1 className={styles.suggested} data-release-suggested="">
+          {page.suggested}
+        </Body1>
+      ) : null}
       {inProgress ? <ReleasePlan page={page} /> : null}
       {inProgress ? <ReleaseNotes notes={page.notes} /> : null}
       <div className={styles.frame} data-release-milestones="">

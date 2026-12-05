@@ -13,7 +13,7 @@ const FIXTURE = path.resolve(__dirname, "../../../../Tests/fixtures/rituals/rele
 
 const table = JSON.parse(fs.readFileSync(FIXTURE, "utf8")) as {
   reads: Record<
-    "shipped" | "planned" | "noTags" | "noBranch" | "behind" | "noClone",
+    "shipped" | "planned" | "nothingWaiting" | "noTags" | "noBranch" | "behind" | "noClone",
     ReleasesResponse
   >;
   milestones: ReleaseMilestone[];

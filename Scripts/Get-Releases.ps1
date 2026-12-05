@@ -14,7 +14,9 @@
     GitHub Release page and its changelog entry count (its section of
     CHANGELOG.md at the tag), and one release IN PROGRESS follows the newest
     tag: the commits since it on the clone's local main, the compare view, and
-    the entries waiting in changelog.d/ on main. The release in progress is
+    the entries waiting in changelog.d/ on main, and the version it suggests:
+    the newest tag bumped by the largest kind waiting there (removed major, added
+    minor, changed or fixed patch) -- a suggestion, never a tag. The release in progress is
     named for its plan where a release's order file is titled with the next tag,
     and lists the plan's cards -- current/, backlog/ and archive/ -- in order with
     each one's state, the cards a cut tag did not contain carried in first. The

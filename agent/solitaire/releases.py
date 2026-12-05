@@ -8,8 +8,9 @@ each card of the Space with its shipped-in and the line a card's page shows
 ("Shipped in v1.7.0", "Not in a release yet", "Commits not in this clone",
 "No commit") -- and ``next``, the release in progress after the newest tag,
 which the Releases tab opens on: named for its plan's tag where a plan is
-titled with one, with the plan's cards in order and their states, and the cards
-a cut tag did not contain carried in first.
+titled with one, with the plan's cards in order and their states, the cards
+a cut tag did not contain carried in first, and the version it suggests from
+the changelog.d/ entries waiting to fold.
 
 **One reader, the CLI's.** The route does not read git or a card itself: it runs
 ``Releases -AsJson`` in a child PowerShell through the bridge's own runner
@@ -87,6 +88,20 @@ class ReleaseNoteGroup(BaseModel):
     entries: list[str] = []
 
 
+class ReleaseSuggestion(BaseModel):
+    """The version the release in progress suggests: the newest release tag bumped
+    by the largest kind waiting in changelog.d/ -- removed major, added minor,
+    changed or fixed patch. The rule is the CLI's (Get-P20SuggestedVersion); this
+    passes it through. A suggestion only: nothing tags, folds or publishes."""
+
+    version: str | None = None  # "v1.3.0"; None with no suggestion
+    bump: str | None = None  # major, minor or patch; None with no suggestion
+    counts: dict[str, int] | None = None  # the waiting entries by kind; None when they were not counted
+    # "Suggested version: v1.3.0 (minor, from 2 added entries)", or why there is none;
+    # "" where the read's own line already says why (no changelog.d/, a failed read).
+    line: str = ""
+
+
 class ReleaseNext(BaseModel):
     """The release in progress: after the newest tag, to the tip of the clone's
     local default branch (the whole branch with no tag). A count that could not
@@ -111,6 +126,7 @@ class ReleaseNext(BaseModel):
     entries: int | None = None  # the entries waiting in changelog.d/ on main
     entriesLine: str = ""
     notes: list[ReleaseNoteGroup] = []  # the notes so far: the waiting entries, grouped by kind
+    suggested: ReleaseSuggestion | None = None  # the version it suggests; None from a verb that predates it
     url: str = ""  # the compare view from the last tag to the branch, else the branch's commits
     closing: str = ""  # "From v1.10.0 to the tip of main. The tag moves this release to Shipped."
 

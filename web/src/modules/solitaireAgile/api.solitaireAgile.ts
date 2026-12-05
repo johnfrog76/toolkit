@@ -771,6 +771,21 @@ export interface ReleaseNoteGroup {
   entries: string[];
 }
 
+/** The version the release in progress suggests: the newest release tag bumped by the
+ *  largest kind waiting in changelog.d/ (removed major, added minor, changed or fixed
+ *  patch). The rule is the CLI's; this half draws `line` verbatim. */
+export interface ReleaseSuggestion {
+  /** "v1.3.0"; null with no suggestion. */
+  version: string | null;
+  /** major, minor or patch; null with no suggestion. */
+  bump: string | null;
+  /** The waiting entries by kind; null when they were not counted. */
+  counts: Record<string, number> | null;
+  /** "Suggested version: v1.3.0 (minor, from 2 added entries)", or why there is none;
+   *  "" where the read's own line already says why. */
+  line: string;
+}
+
 /** The release in progress: after the newest tag, to the tip of the clone's local
  *  default branch -- the whole branch where there is no tag. A count that could not
  *  be read is null with its sentence, never 0. Every line is the verb's. Its plan --
@@ -808,6 +823,8 @@ export interface ReleaseNext {
   entriesLine: string;
   /** The notes so far: the waiting entries themselves, grouped by kind. Absent from an older agent. */
   notes?: ReleaseNoteGroup[];
+  /** The version it suggests, or why there is none. Absent from an older agent. */
+  suggested?: ReleaseSuggestion | null;
   /** The compare view from the last tag to the branch, else the branch's commits. */
   url: string;
   /** "From v1.10.0 to the tip of main. The tag moves this release to Shipped." */
