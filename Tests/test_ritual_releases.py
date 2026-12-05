@@ -14,8 +14,9 @@ agent/solitaire/releases.py. Holds:
    tell the verb's stated refusal from a failure.
    Each release's GitHub Release, its changelog entry count and ``next``, the
    release in progress with its plan -- its tag, its cards in order with their
-   states, the carried marked, and its progress -- pass through whole, the shared table's reads
-   (``Tests/fixtures/rituals/releases.json``, which the web's tab draws) unchanged.
+   states, the carried marked, and its progress -- and the version it suggests pass
+   through whole, the shared tables' reads (``Tests/fixtures/rituals/releases.json``,
+   which the web's tab draws, and ``suggested-version.json``'s rows) unchanged.
 3. The failures: a missing part is the verb's own ``ok`` false and its sentence,
    served 200; a card that names nothing is 404; a verb that fails, card or no
    card, or answers no JSON, is 502; a verb not in the table 503.
@@ -90,6 +91,12 @@ def _answer() -> dict:
                 {"kind": "fixed", "heading": "Fixed", "entries": ["A fix."]},
                 {"kind": "other", "heading": "Other", "entries": ["Written by hand."]},
             ],
+            "suggested": {
+                "version": "v1.2.0",
+                "bump": "minor",
+                "counts": {"added": 2, "changed": 0, "removed": 0, "fixed": 1},
+                "line": "Suggested version: v1.2.0 (minor, from 2 added and 1 fixed entries)",
+            },
             "url": "https://github.com/acme/widgets/compare/v1.1.0...main",
             "closing": "From v1.1.0 to the tip of main. The tag moves this release to Shipped.",
             "tag": "v1.2.0",
@@ -297,6 +304,12 @@ class TheRoute(unittest.TestCase):
                 "commitsLine": "no local main or master branch in this clone",
                 "entries": None,
                 "entriesLine": "no local branch to read changelog.d/ from",
+                "suggested": {
+                    "version": None,
+                    "bump": None,
+                    "counts": None,
+                    "line": "No suggested version: there is no release tag to count from.",
+                },
                 "url": "https://github.com/acme/widgets/commits/main",
                 "closing": "From the first commit to the tip of main. The tag moves this release to Shipped.",
                 "notes": [],
@@ -346,6 +359,46 @@ class TheRoute(unittest.TestCase):
         self.assertEqual(
             [(c["id"], c["shippedLine"]) for c in n["cards"] if c["shippedIn"]], [("K7M2", "Shipped in v1.10.0")]
         )
+
+    def test_the_suggested_version_passes_through_every_row_of_the_shared_table(self):
+        # Tests/fixtures/rituals/suggested-version.json: one row per input the rule
+        # distinguishes, each row's expect what the verb prints as next.suggested. The
+        # rule is the CLI's (tkTestToolkit -Releases runs it on the same rows); the
+        # route serves each unchanged, in the model's shape.
+        fixture = Path(__file__).resolve().parent / "fixtures" / "rituals" / "suggested-version.json"
+        rows = json.loads(fixture.read_text("utf-8"))["rows"]
+        self.assertEqual(
+            [r["name"] for r in rows],
+            [
+                "removed",
+                "added",
+                "fixedOnly",
+                "changedOnly",
+                "mixed",
+                "noEntries",
+                "noTag",
+                "rcNewer",
+                "notRead",
+                "noVTag",
+                "zeroAdded",
+                "zeroRemoved",
+                "outOfOrder",
+            ],
+        )
+        for row in rows:
+            answer = _answer()
+            answer["next"]["suggested"] = row["expect"]
+            self.reply = answer
+            got = self.client.get(self.path).json()["next"]["suggested"]
+            self.assertEqual(got, row["expect"], row["name"])
+            # A suggestion names a version and its bump together, or neither.
+            self.assertEqual(got["version"] is None, got["bump"] is None, row["name"])
+
+    def test_a_verb_that_predates_the_suggestion_still_reads_with_none(self):
+        old = _answer()
+        del old["next"]["suggested"]
+        self.reply = old
+        self.assertIsNone(self.client.get(self.path).json()["next"]["suggested"])
 
     def test_a_verb_that_predates_the_plan_still_reads_with_no_plan(self):
         old = _answer()
@@ -502,6 +555,8 @@ class TheRouteWithTheFlagOff(TheRoute):
     test_the_notes_so_far_pass_through_grouped_by_kind = None
     test_the_shared_tables_planned_read_carries_its_notes_and_a_shipped_member = None
     test_the_shared_tables_reads_are_served_unchanged = None
+    test_the_suggested_version_passes_through_every_row_of_the_shared_table = None
+    test_a_verb_that_predates_the_suggestion_still_reads_with_none = None
     test_space_passes_through_and_card_is_filtered_here_not_passed = None
     test_a_card_found_is_its_rows_by_id_or_exact_file_each_folder_kept = None
     test_with_a_card_a_missing_part_is_still_its_sentence_200 = None

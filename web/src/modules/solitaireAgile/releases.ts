@@ -78,6 +78,10 @@ export interface ReleasePage {
   state: ReleaseState;
   /** The line under the legend, part by part: when (or how far), then its entries. */
   parts: string[];
+  /** The release in progress's suggested version, the verb's line ("Suggested version:
+   *  v1.3.0 (minor, from 2 added entries)", or why there is none); "" on a shipped
+   *  release, and where the read already says why. */
+  suggested: string;
   /** Open on GitHub: the tag's GitHub Release, or the compare view; "" where there is none. */
   url: string;
   /** The release in progress's last line: where it runs from and what ends it. */
@@ -130,6 +134,7 @@ export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] 
     label: t.tag,
     state: "shipped",
     parts: [taggedWords(t.date), t.entriesLine ?? ""].filter(Boolean),
+    suggested: "",
     url: t.url ?? "",
     closing: "",
     milestones: [],
@@ -148,6 +153,7 @@ export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] 
       label: next.label,
       state: "inProgress",
       parts: [next.commitsLine, next.entriesLine].filter(Boolean),
+      suggested: next.suggested?.line ?? "",
       url: next.url,
       closing: next.closing,
       milestones: [],
