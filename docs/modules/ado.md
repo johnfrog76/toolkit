@@ -133,6 +133,20 @@ Microsoft Entra directory is the case where signing in works for one half of the
 - **The tenant.** If the Space pins a directory (`spaces.<slug>.tenant`) the account is not a member of,
   the token request fails with `AADSTS50020`. Set the tenant to one the account is in, or remove it.
 
+Set a machine up in this order:
+
+1. Make a personal access token for the account at `https://dev.azure.com/<org>/_usersSettings/tokens`
+   (User settings, then Personal access tokens), with the scopes the verbs use: Work Items (Read & write)
+   and Code (Read & write). Name it after the machine.
+2. `az logout`
+3. `az login --allow-no-subscriptions`
+4. `az devops login --organization https://dev.azure.com/<org>`, then paste the token when asked. It is
+   kept in the operating system's keychain.
+5. Check: `{prefix}Env` shows the ADO Add-on row as `connected (<org>)`. A refused sign-in shows there instead, naming its code.
+
+**Each machine gets its own token.** A token is stored in that machine's keychain and Sync does not carry
+it. Making one per machine, named for it, means a lost machine's token can be revoked alone.
+
 **A refused sign-in says so.** Every Azure DevOps REST call a verb makes goes through one rule
 (`Invoke-P20AdoRest`, `Scripts/Get-AdoToken.ps1`): it sends `X-TFS-FedAuthRedirect: Suppress`, so the
 service answers a refused identity in words rather than with a redirect to its sign-in page, and it reads a
