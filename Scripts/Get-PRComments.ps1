@@ -602,7 +602,7 @@ try {
             # User specified project -- search only that one
             $prListUri = "$org/$encodedProject/_apis/git/repositories/$Repository/pullRequests?searchCriteria.sourceRefName=refs/heads/$BranchName&api-version=7.1"
             try {
-                $prList = Invoke-RestMethod -Uri $prListUri -Headers $headers -Method Get
+                $prList = Invoke-P20AdoRest -Uri $prListUri -Headers $headers -Method Get -Org $org -What "the PR search in '$Project'"
             }
             catch {
                 Write-CliError -Message "Failed to query PRs for branch '$BranchName' in $Project/$Repository." -Hint $_.Exception.Message
@@ -625,7 +625,7 @@ try {
                 $tryEncoded = [Uri]::EscapeDataString($proj.Name)
                 $tryUri = "$org/$tryEncoded/_apis/git/repositories/$($proj.Repo)/pullRequests?searchCriteria.sourceRefName=refs/heads/$BranchName&api-version=7.1"
                 try {
-                    $prList = Invoke-RestMethod -Uri $tryUri -Headers $headers -Method Get
+                    $prList = Invoke-P20AdoRest -Uri $tryUri -Headers $headers -Method Get -Org $org -What "the PR search in '$($proj.Name)'"
                     if ($prList.count -gt 0) {
                         $PullRequestId = $prList.value[0].pullRequestId
                         $prTitle = $prList.value[0].title
@@ -661,7 +661,7 @@ try {
     if (-not $PSBoundParameters.ContainsKey('Project')) {
         try {
             $prLookupUri = "$org/_apis/git/pullrequests/$($PullRequestId)?api-version=7.1"
-            $prInfo = Invoke-RestMethod -Uri $prLookupUri -Headers $headers -Method Get
+            $prInfo = Invoke-P20AdoRest -Uri $prLookupUri -Headers $headers -Method Get -Org $org -What "PR #$PullRequestId"
             $Repository = $prInfo.repository.name
             $prRepoProjectName = $prInfo.repository.project.name
             if ($prRepoProjectName) { $Project = $prRepoProjectName }
@@ -688,7 +688,7 @@ try {
     Write-Host "Fetching threads for PR #$($PullRequestId)..." -ForegroundColor DarkGray
     $threadsUri = "$org/$encodedProject/_apis/git/repositories/$Repository/pullRequests/$PullRequestId/threads?api-version=7.1"
     try {
-        $response = Invoke-RestMethod -Uri $threadsUri -Headers $headers -Method Get
+        $response = Invoke-P20AdoRest -Uri $threadsUri -Headers $headers -Method Get -Org $org -What "the threads of PR #$PullRequestId"
     }
     catch {
         if ($_.Exception.Response.StatusCode -eq 404) {
@@ -728,7 +728,7 @@ try {
             $workItemIds = @()
             try {
                 $wiUri = "$org/$encodedProject/_apis/git/repositories/$Repository/pullRequests/$PullRequestId/workitems?api-version=7.1"
-                $wiResponse = Invoke-RestMethod -Uri $wiUri -Headers $headers -Method Get
+                $wiResponse = Invoke-P20AdoRest -Uri $wiUri -Headers $headers -Method Get -Org $org -What "the work items linked to PR #$PullRequestId"
                 $workItemIds = @($wiResponse.value | ForEach-Object { $_.id })
             }
             catch {

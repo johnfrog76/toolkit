@@ -346,7 +346,7 @@ try {
     if (-not $userSpecifiedProject -and -not $userSpecifiedRepo) {
         $orgLevelUri = "$org/_apis/git/pullrequests/$($PullRequestId)?api-version=7.1"
         try {
-            $prInfo = Invoke-RestMethod -Uri $orgLevelUri -Headers $headers -Method Get
+            $prInfo = Invoke-P20AdoRest -Uri $orgLevelUri -Headers $headers -Method Get -Org $org -What 'the pull request'
             $resolvedRepo = $prInfo.repository.name
             $resolvedProject = $prInfo.repository.project.name
             if ($resolvedProject -and $resolvedRepo) {
@@ -365,7 +365,7 @@ try {
     $commentBody = @{ content = $Reply; parentCommentId = 1 } | ConvertTo-Json
     $commentUri = "$org/$encodedProject/_apis/git/repositories/$Repository/pullRequests/$PullRequestId/threads/$ThreadId/comments?api-version=7.1"
     try {
-        $result = Invoke-RestMethod -Uri $commentUri -Headers $headers -Method Post -Body (ConvertTo-P20Utf8Body $commentBody)
+        $result = Invoke-P20AdoRest -Uri $commentUri -Headers $headers -Method Post -Body (ConvertTo-P20Utf8Body $commentBody) -Org $org -What 'the reply'
         Write-Host "Reply posted to thread $ThreadId (comment ID: $($result.id))" -ForegroundColor Green
     } catch {
         if ($_.Exception.Response.StatusCode -eq 404) {
@@ -395,7 +395,7 @@ try {
             $statusBody = @{ status = $numericStatus } | ConvertTo-Json
             $threadUri = "$org/$encodedProject/_apis/git/repositories/$Repository/pullRequests/$PullRequestId/threads/$($ThreadId)?api-version=7.1"
             try {
-                Invoke-RestMethod -Uri $threadUri -Headers $headers -Method Patch -Body (ConvertTo-P20Utf8Body $statusBody) | Out-Null
+                Invoke-P20AdoRest -Uri $threadUri -Headers $headers -Method Patch -Body (ConvertTo-P20Utf8Body $statusBody) -Org $org -What "the thread's status" -NoExit | Out-Null
                 Write-Host "Thread $ThreadId status set to '$Status'" -ForegroundColor Green
             } catch {
                 Write-Host "Warning: Reply posted, but failed to update thread status to '$Status'." -ForegroundColor Yellow

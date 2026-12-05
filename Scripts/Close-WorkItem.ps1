@@ -234,7 +234,7 @@ $headers = Get-P20AdoHeaders -Token $adoToken -OrgUrl $org -ContentType 'applica
 # --- Fetch current work item state ---
 try {
     $wiUri = "$org/_apis/wit/workitems/$($Id)?api-version=7.1"
-    $wi = Invoke-RestMethod -Uri $wiUri -Headers (Get-P20AdoHeaders -Token $adoToken -OrgUrl $org) -Method Get
+    $wi = Invoke-P20AdoRest -Uri $wiUri -Headers (Get-P20AdoHeaders -Token $adoToken -OrgUrl $org) -Method Get -Org $org -What 'the work item'
     $currentState = $wi.fields.'System.State'
     $title = $wi.fields.'System.Title'
     $workItemType = $wi.fields.'System.WorkItemType'
@@ -336,7 +336,7 @@ else {
 
     try {
         $patchUri = "$org/_apis/wit/workitems/$($Id)?api-version=7.1"
-        Invoke-RestMethod -Uri $patchUri -Headers $headers -Method Patch -Body (ConvertTo-P20Utf8Body $patchBody) | Out-Null
+        Invoke-P20AdoRest -Uri $patchUri -Headers $headers -Method Patch -Body (ConvertTo-P20Utf8Body $patchBody) -Org $org -What 'closing the work item' | Out-Null
         Write-Host "[+] Set state to $targetState ($adoReason)" -ForegroundColor Green
     }
     catch {
@@ -359,7 +359,7 @@ try {
     $project = $wi.fields.'System.TeamProject'
     $commentUri = "$org/$([Uri]::EscapeDataString($project))/_apis/wit/workItems/$Id/comments?api-version=7.1-preview"
     $commentBody = @{ text = $Comment } | ConvertTo-Json -Depth 3
-    Invoke-RestMethod -Uri $commentUri -Headers $commentHeaders -Method Post -Body (ConvertTo-P20Utf8Body $commentBody) | Out-Null
+    Invoke-P20AdoRest -Uri $commentUri -Headers $commentHeaders -Method Post -Body (ConvertTo-P20Utf8Body $commentBody) -Org $org -What 'the closing comment' -NoExit | Out-Null
     Write-Host "[+] Posted comment to discussion" -ForegroundColor Green
 }
 catch {

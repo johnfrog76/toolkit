@@ -703,7 +703,7 @@ try {
 $encodedProject = [Uri]::EscapeDataString($Project)
 try {
     $refsUri = "$org/$encodedProject/_apis/git/repositories/$Repository/refs?filter=heads/$([Uri]::EscapeDataString($currentBranch))&api-version=7.1"
-    $refs = Invoke-RestMethod -Uri $refsUri -Headers $headers -Method Get
+    $refs = Invoke-P20AdoRest -Uri $refsUri -Headers $headers -Method Get -Org $org -What "the repository's branches"
     $exact = @($refs.value | Where-Object { $_.name -eq "refs/heads/$currentBranch" })
     if ($exact.Count -eq 0) {
         Write-CliError -Message "Branch '$currentBranch' is not on Azure DevOps ($Project/$Repository), so there is nothing to open a pull request from." `
@@ -737,7 +737,7 @@ $jsonBody = $prBody | ConvertTo-Json -Depth 3
 
 try {
     $uri = "$org/$encodedProject/_apis/git/repositories/$Repository/pullrequests?api-version=7.1"
-    $pr = Invoke-RestMethod -Uri $uri -Headers $headers -Method Post -Body (ConvertTo-P20Utf8Body $jsonBody)
+    $pr = Invoke-P20AdoRest -Uri $uri -Headers $headers -Method Post -Body (ConvertTo-P20Utf8Body $jsonBody) -Org $org -What 'creating the pull request'
 } catch {
     # ONE block: this used to print a red [!] line and then an Error: under it.
     $statusCode = $_.Exception.Response.StatusCode
@@ -777,7 +777,7 @@ if ($AutoComplete -and $prId) {
         } | ConvertTo-Json -Depth 3
 
         $acUri = "$org/$encodedProject/_apis/git/repositories/$Repository/pullrequests/$($prId)?api-version=7.1"
-        Invoke-RestMethod -Uri $acUri -Headers $headers -Method Patch -Body (ConvertTo-P20Utf8Body $acBody) | Out-Null
+        Invoke-P20AdoRest -Uri $acUri -Headers $headers -Method Patch -Body (ConvertTo-P20Utf8Body $acBody) -Org $org -What 'setting auto-complete' -NoExit | Out-Null
         Write-Host "[+] Auto-complete enabled (squash, delete branch)" -ForegroundColor Green
     } catch {
         Write-Host "[~] PR created but auto-complete failed -- $($_.Exception.Message)" -ForegroundColor Yellow
@@ -791,7 +791,7 @@ if (-not $SkipWorkItem -and $workItemId) {
 
     try {
         $wiUri = "$org/_apis/wit/workitems/$($workItemId)?api-version=7.1"
-        $wi = Invoke-RestMethod -Uri $wiUri -Headers $headers -Method Get
+        $wi = Invoke-P20AdoRest -Uri $wiUri -Headers $headers -Method Get -Org $org -What 'the work item' -NoExit
         $currentState = $wi.fields.'System.State'
 
         if ($currentState -eq 'Code Review' -or $currentState -eq 'Resolved' -or $currentState -eq 'Closed') {
@@ -808,7 +808,7 @@ if (-not $SkipWorkItem -and $workItemId) {
             $codeReviewIsValid = $true
             try {
                 $statesUri = "$org/$wiProject/_apis/wit/workitemtypes/$([Uri]::EscapeDataString($wiType))/states?api-version=7.1"
-                $states = Invoke-RestMethod -Uri $statesUri -Headers $headers -Method Get
+                $states = Invoke-P20AdoRest -Uri $statesUri -Headers $headers -Method Get -Org $org -What "the work item's states" -NoExit
                 $codeReviewIsValid = [bool]($states.value | Where-Object { $_.name -eq 'Code Review' })
             } catch {
                 # Couldn't determine valid states -- fall back to attempting.
@@ -828,7 +828,7 @@ if (-not $SkipWorkItem -and $workItemId) {
                     @{ op = "add"; path = "/fields/System.Reason"; value = "Work started" }
                 ) | ConvertTo-Json -Depth 3
 
-                Invoke-RestMethod -Uri $wiUri -Headers $patchHeaders -Method Patch -Body (ConvertTo-P20Utf8Body $statePatch) | Out-Null
+                Invoke-P20AdoRest -Uri $wiUri -Headers $patchHeaders -Method Patch -Body (ConvertTo-P20Utf8Body $statePatch) -Org $org -What "the work item's state" -NoExit | Out-Null
                 Write-Host "[+] Work item moved to Code Review" -ForegroundColor Green
             }
         }
@@ -874,7 +874,7 @@ if (-not $SkipWorkItem -and $workItemId) {
 
         $commentUri = "$org/$encodedWiProject/_apis/wit/workItems/$workItemId/comments?api-version=7.1-preview"
         $commentBody = @{ text = $commentText } | ConvertTo-Json -Depth 3
-        Invoke-RestMethod -Uri $commentUri -Headers $headers -Method Post -Body (ConvertTo-P20Utf8Body $commentBody) | Out-Null
+        Invoke-P20AdoRest -Uri $commentUri -Headers $headers -Method Post -Body (ConvertTo-P20Utf8Body $commentBody) -Org $org -What 'the work item comment' -NoExit | Out-Null
         Write-Host "[+] Comment posted to work item" -ForegroundColor Green
     } catch {
         $msg = $_.Exception.Message
