@@ -605,7 +605,7 @@ export interface PRCommentItem {
   thread_id: number;
   file_path: string;
   line: number | null;
-  published_date?: string;
+  published_date?: string | null;
   reviewer: string;
   severity: string;
   category: string;

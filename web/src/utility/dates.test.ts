@@ -11,6 +11,7 @@ import {
   nextWeekday,
   previousMonth,
   timeAgo,
+  formatDate,
 } from "./dates";
 
 // A zone WEST of UTC, late in the evening: the moment toISOString() gets the day
@@ -104,6 +105,40 @@ describe("timeAgo", () => {
     ["2024-09-01T12:00:00-07:00", "2 years ago"],
   ])("%s is %s", (iso, words) => {
     expect(timeAgo(iso, now)).toBe(words);
+  });
+});
+
+// One table of a review comment's Published line, shared with the agent
+// (Tests/test_pr_comments_published.py) and the CLI (tkTestToolkit -PRComments).
+// The page gets what the agent serves; "" leaves the age slot empty. A line's raw
+// value, which the page never gets, still never prints NaN.
+describe("timeAgo over the shared Published table", () => {
+  type Row = { name: string; line: string; served: string | null; ago: string };
+  const table = JSON.parse(
+    fs.readFileSync(
+      path.resolve(__dirname, "../../../Tests/fixtures/pr-comments/published-dates.json"),
+      "utf8",
+    ),
+  ) as { now: string; rows: Row[] };
+  const now = DateTime.fromISO(table.now, { zone: PACIFIC });
+
+  it.each(table.rows.map((r) => [r.name, r] as const))("%s", (_name, row) => {
+    expect(timeAgo(row.served, now)).toBe(row.ago);
+  });
+
+  it.each(table.rows.map((r) => [r.name, r] as const))(
+    "%s: the raw line never prints NaN",
+    (_name, row) => {
+      const raw = row.line.slice("Published:".length).trim();
+      expect(timeAgo(raw, now)).not.toMatch(/NaN/);
+      expect(formatDate(raw)).not.toMatch(/NaN|Invalid/);
+    },
+  );
+
+  it("no moment at all is an empty slot", () => {
+    expect(timeAgo(null, now)).toBe("");
+    expect(timeAgo(undefined, now)).toBe("");
+    expect(formatDate(null)).toBe("");
   });
 });
 
