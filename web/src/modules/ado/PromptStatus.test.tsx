@@ -164,3 +164,19 @@ describe("Active Cards, as a list panel", () => {
     expect(screen.getByRole("alert").textContent).toContain("Could not load your cards");
   });
 });
+
+// The state dropdown names its axis: "All states", never a bare "All".
+describe("Active Cards' state dropdown", () => {
+  it("reads All states, and keeps the other states' names", () => {
+    prompts = [card(1)];
+    failed = false;
+    mount({ stateOptions: ["All", "Active", "InProgress"] });
+    const select = screen.getByRole("combobox", { name: "State" }) as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
+      "All states",
+      "Active",
+      "InProgress",
+    ]);
+    expect(select.value).toBe("All");
+  });
+});

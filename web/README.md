@@ -502,7 +502,19 @@ flow card actions etc"), converged on this:
   Growth Item, New 1:1, New Reminder, Generate Review, New ADO Item or **New GitHub Issue** on a gh
   space. The Cards list's + is **New card**, because its
   dialog has doors and every default door makes a card; Home's floating + is **Create**, for the same
-  dialog on every tab.
+  dialog on every tab. **My Work's + carries its word** (`labelled`): it makes an item on the tracker,
+  not a card, and sits beside Active Cards' bare +, so it reads **New ADO item**, or **New GitHub
+  issue** on a gh space, beside the icon, in the subtle button's neutral colour and never truncated
+  (`NEW_TRACKER_ITEM` in `MyWork.tsx`). Every control that opens the card dialog stays as it was.
+- **A Focus panel's dropdown names its axis.** The option that filters nothing reads **All states** on
+  Active Cards and My Work and **All roles** on My Pull Requests, never a bare "All"; its value stays
+  `All`, which every filter rule reads, and the other options keep their names (`axisOptions.ts`).
+- **The page's filter toggle says it is one.** Top right of Home, the icon and the word **Filters**, then
+  a round brand badge with the number of filters in force, drawn only when there is one. A filter counts
+  when it is off its default -- the "All" of the type, link, lane and repo rows and an empty search are
+  defaults, and so are the Issues tab's open issues assigned to anyone -- and only on a row the tab's
+  drawer draws: `activeFilterCount` in `filterCount.ts`, the one rule, held as a table in
+  `filterCount.test.ts`. Its accessible name carries the count (`Filters, 2 active`).
 - **A form dialog**: the title names the thing (title case), the house dismiss (`DialogDismiss`) top
   right, **Cancel** (secondary) and one primary: **Submit** to create, **Save** to edit, **Generate**
   for the review scaffolds. A refusal stays in the dialog in the verb's words.
@@ -2138,7 +2150,9 @@ paragraph:
 | `src/modules/ado/typeRowPanels.render.test.tsx` | The same table drawn in My Work, PR Comments and My Pull Requests, each panel built by the ado module's Focus tab under the chip: the rows each chip keeps, the filtered empty state where a chip keeps none (`No work items match the filters`, `No PR comments match the filters`), every pull request under every chip, and a review row whose card is not in the card list showing under All only |
 | `src/modules/ado/TrackerBadge.test.tsx` | The card's tracker chip as a table: `github` wears **gh**, `ado` wears **ado**, and `none`, an absent field (an older agent) or an unknown word wear nothing |
 | `src/modules/ado/Board.badge.test.tsx` | The board's card face in a mixed Space: a GitHub-born, an ADO-born and a custom card each wear their own chip, the custom one none |
-| `src/modules/ado/FilterDrawer.test.tsx` | The drawer's linkedness row: drawn in a mixed Space with counts from the cards, a badge sets its filter and the active one sets All back, absent where every card is custom, kept while a filter is active; and its type row: absent with no cards and no type chosen, kept while a type is chosen -- the chosen chip at 0 after its last card is gone, Untyped after no card is untyped -- so it can be set back to All |
+| `src/modules/ado/filterCount.test.ts` | The Filters toggle's count as a table: a choice counts only when it is off its default and only on a row the tab's drawer draws -- the five card choices, the repo row alone, the Issues tab's six axes and its search, Design's kind and Docs' folder |
+| `src/modules/ado/axisOptions.test.ts` | A Focus panel's dropdown names its axis in the option that filters nothing -- All states, All roles -- with the value left `All` and the other options untouched |
+| `src/modules/ado/FilterDrawer.test.tsx` | The page toggle reads Filters, with a count only while a filter is in force and none on a tab with no filters; the drawer's linkedness row: drawn in a mixed Space with counts from the cards, a badge sets its filter and the active one sets All back, absent where every card is custom, kept while a filter is active; and its type row: absent with no cards and no type chosen, kept while a type is chosen -- the chosen chip at 0 after its last card is gone, Untyped after no card is untyped -- so it can be set back to All |
 | `src/modules/ado/Billing.test.tsx` | Daily Activity's week stepper: it opens on this week with *Later week* disabled, one step back asks `week=last`, three back ask that week's Monday to Friday as `since`/`until`; Monday found as the script finds it (a Sunday ends the week before) and a week in another year named with its year; the agent's `error` shown as the week that could not be built |
 | `src/modules/ado/billingNote.test.ts` | The sentence under the week on Daily Activity: what it was built from, and the cards that are NOT on it and why -- singular and plural, silence for a count of zero, and the git clause only for a hub that has git |
 | `src/modules/ado/useLandCard.test.tsx` | Land asks first, naming the card; Land runs `POST /api/cmd/Land` with the card's file and says once that it landed; a refusal keeps the confirm open with the verb's own sentence; Cancel runs nothing |

@@ -212,3 +212,31 @@ describe("the filter drawer's type row", () => {
     expect(onChange).toHaveBeenLastCalledWith("All");
   });
 });
+
+// The page toggle says it is a filter, and how many filters are in force:
+// the word beside the icon, and a count only when one is chosen
+// (activeFilterCount, pinned as a table in filterCount.test.ts).
+describe("the filter drawer's toggle", () => {
+  it("reads Filters, with no count while nothing is chosen", () => {
+    prompts = [CUSTOM];
+    drawer("All");
+    const toggle = screen.getByRole("button", { name: "Filters" });
+    expect(toggle.textContent).toBe("Filters");
+    expect(toggle.querySelector("[data-filter-count-badge]")).toBeNull();
+  });
+
+  it("carries the count of the choices off their default", () => {
+    prompts = [LINKED_GH, CUSTOM];
+    drawer("Custom", jest.fn(), undefined, { filter: "Bug", onChange: jest.fn() });
+    const toggle = screen.getByRole("button", { name: "Filters, 2 active" });
+    expect(toggle.textContent).toBe("Filters2");
+    expect(toggle.querySelector("[data-filter-count-badge]")?.textContent).toBe("2");
+  });
+
+  it("draws no count on a tab with no filters", () => {
+    prompts = [CUSTOM];
+    drawer("Custom", jest.fn(), [], { filter: "Bug", onChange: jest.fn() });
+    const toggle = screen.getByRole("button", { name: "Filters" });
+    expect(toggle.querySelector("[data-filter-count-badge]")).toBeNull();
+  });
+});

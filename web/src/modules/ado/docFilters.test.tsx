@@ -98,6 +98,8 @@ const DOCS = [
 
 jest.mock("./api.ado", () => ({
   useGetStatusQuery: () => ({ data: { count: 0, prompts: [] } }),
+  // The drawer's filter count reads the Issues list only on the Issues tab.
+  useGetWorkItemsQuery: () => ({ data: undefined }),
   useLazySearchDesignQuery: () => [() => Promise.resolve(), { isFetching: false }],
   useGetDesignQuery: () => ({
     isLoading: false,

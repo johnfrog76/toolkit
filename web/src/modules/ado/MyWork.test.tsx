@@ -232,19 +232,25 @@ describe("a pinned issue", () => {
 });
 
 // The footer + names what it makes in the tracker's own words: on gh
-// it said "New ADO Item" once.
+// it said "New ADO Item" once. It makes an item on the tracker, not a card,
+// so the word is drawn beside the +, not only on hover -- Active Cards'
+// bare + sits beside it and opens the card dialog.
 describe("the Issues tab's footer +", () => {
-  it("on gh: New GitHub Issue", () => {
+  it("on gh: New GitHub issue, as a visible word", () => {
     tracker = "github";
     mount();
-    expect(screen.getByRole("button", { name: "New GitHub Issue" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "New ADO Item" })).toBeNull();
+    const button = screen.getByRole("button", { name: "New GitHub issue" });
+    expect(button.textContent).toBe("New GitHub issue");
+    expect(button.hasAttribute("data-create-labelled")).toBe(true);
+    expect(screen.queryByRole("button", { name: /New ADO item/i })).toBeNull();
   });
 
-  it("on ADO: New ADO Item", () => {
+  it("on ADO: New ADO item, as a visible word", () => {
     tracker = "ado";
     mount();
-    expect(screen.getByRole("button", { name: "New ADO Item" })).toBeTruthy();
+    const button = screen.getByRole("button", { name: "New ADO item" });
+    expect(button.textContent).toBe("New ADO item");
+    expect(screen.queryByRole("button", { name: /New GitHub issue/i })).toBeNull();
   });
 });
 
@@ -790,5 +796,20 @@ describe("a row whose item has a card", () => {
     fireEvent.click(screen.getByRole("button", { name: `Actions for ${ITEM.title}` }));
     const items = (await screen.findAllByRole("menuitem")).map((m) => m.textContent);
     expect(items[0]).toBe("Make a card");
+  });
+});
+
+// The state dropdown names its axis: "All states", never a bare "All". The
+// value under it stays "All".
+describe("My Work's state dropdown", () => {
+  it("reads All states, and keeps the other states' names", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 0, items: [], ok: true } };
+    mount({ stateOptions: ["All", "Active"] });
+    const select = screen.getByRole("combobox", { name: "State" }) as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => [o.value, o.textContent])).toEqual([
+      ["All", "All states"],
+      ["Active", "Active"],
+    ]);
   });
 });

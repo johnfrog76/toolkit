@@ -6,6 +6,10 @@ export interface CreateButtonProps {
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  /** Set, the word is drawn beside the +, in the subtle button's own neutral
+   *  colour: for a + that makes something other than what its neighbours'
+   *  make, so it reads as what it is without a hover. */
+  labelled?: boolean;
 }
 
 /**
@@ -18,7 +22,25 @@ export interface CreateButtonProps {
  * Item" opens "New Growth Item"), so the button promises exactly what appears.
  * It is the tooltip and the accessible name at once.
  */
-export function CreateButton({ label, onClick, disabled }: CreateButtonProps) {
+export function CreateButton({ label, onClick, disabled, labelled }: CreateButtonProps) {
+  // The word never truncates: it is short, and a cut-off "New GitHub iss..."
+  // would bring back the ambiguity the word is there to remove. The foot gives
+  // it the room; the pager in the middle is what gives way.
+  if (labelled) {
+    return (
+      <Button
+        icon={<AddRegular />}
+        size="small"
+        appearance="subtle"
+        onClick={onClick}
+        disabled={disabled}
+        style={{ whiteSpace: "nowrap" }}
+        data-create-labelled=""
+      >
+        {label}
+      </Button>
+    );
+  }
   return (
     <Tooltip content={label} relationship="label">
       <Button

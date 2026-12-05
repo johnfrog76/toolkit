@@ -10,6 +10,9 @@ import type { DrawerSection } from "./homeTabs";
 import { IssueFilterRows } from "./IssueFilterRows";
 import { DesignKindRow, DocsFolderRow } from "./DocFilterRows";
 import { useDesignFilters, useDocsFilters } from "./docFilters";
+import { useGetWorkItemsQuery } from "./api.ado";
+import { effectiveIssueChoice, useIssueChoices } from "./useIssueChoices";
+import { activeFilterCount } from "./filterCount";
 
 const useStyles = makeStyles({
   // No margin: the space under the drawer is the tab strip's wrapper
@@ -68,6 +71,25 @@ const useStyles = makeStyles({
     justifyContent: "center",
     marginBottom: tokens.spacingVerticalS,
   },
+  // The count of filters in force, beside the toggle's word: a round brand
+  // badge, drawn only while there is one.
+  count: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    minWidth: "16px",
+    height: "16px",
+    paddingLeft: tokens.spacingHorizontalXXS,
+    paddingRight: tokens.spacingHorizontalXXS,
+    marginLeft: tokens.spacingHorizontalXS,
+    boxSizing: "border-box",
+    borderRadius: tokens.borderRadiusCircular,
+    backgroundColor: tokens.colorBrandBackground,
+    color: tokens.colorNeutralForegroundOnBrand,
+    fontSize: tokens.fontSizeBase100,
+    fontWeight: tokens.fontWeightSemibold,
+    lineHeight: tokens.lineHeightBase100,
+  },
   tagBadge: {
     fontWeight: tokens.fontWeightSemibold,
     fontSize: tokens.fontSizeBase100,
@@ -103,6 +125,14 @@ const CARD_DRAWER: DrawerSection[] = ["search", "cards", "ado"];
  *  stays, disabled, and this is its tooltip. One constant, so the test and the
  *  documents read the same words. */
 export const NO_FILTERS = "No filters on this tab";
+
+/** The page toggle's word: it says it is a filter without a hover. */
+export const FILTERS_LABEL = "Filters";
+
+/** The toggle's accessible name: its word, and how many filters are in force. */
+export function filtersName(count: number): string {
+  return count > 0 ? `${FILTERS_LABEL}, ${count} active` : FILTERS_LABEL;
+}
 
 export function FilterDrawer({
   value,
@@ -176,6 +206,27 @@ export function FilterDrawer({
   const totalCount = Object.values(repoCounts).reduce((s, c) => s + c, 0);
   const panelOpen = open && !none;
 
+  // The Issues tab's choices in effect: the same cache entry the list and the
+  // drawer's issue rows read, asked only where the Issues section is drawn.
+  const issueChoices = useIssueChoices();
+  const { data: issueData } = useGetWorkItemsQuery(issueChoices.queryArg, {
+    skip: !has("issues"),
+  });
+  const issues = has("issues")
+    ? effectiveIssueChoice(issueChoices.stored, issueData?.items ?? []).choice
+    : undefined;
+  const activeCount = activeFilterCount({
+    sections,
+    text: text?.value ?? value,
+    typeFilter,
+    linkFilter,
+    stateFilter,
+    activeRepo,
+    issues,
+    designKind: design.kind,
+    docsFolder: docs.folder,
+  });
+
   return (
     <div className={styles.root}>
       <div className={styles.toggle}>
@@ -187,12 +238,19 @@ export function FilterDrawer({
             appearance="subtle"
             icon={<FilterRegular />}
             onClick={() => setOpen((o) => !o)}
-            title={none ? undefined : "Filters"}
-            aria-label="Filters"
+            aria-label={filtersName(none ? 0 : activeCount)}
             aria-expanded={none ? undefined : open}
             aria-controls={none ? undefined : "filter-panel"}
             disabledFocusable={none}
-          />
+            data-filter-count={none ? undefined : activeCount}
+          >
+            {FILTERS_LABEL}
+            {!none && activeCount > 0 ? (
+              <span className={styles.count} aria-hidden="true" data-filter-count-badge="">
+                {activeCount}
+              </span>
+            ) : null}
+          </Button>
         </Tooltip>
       </div>
       <div

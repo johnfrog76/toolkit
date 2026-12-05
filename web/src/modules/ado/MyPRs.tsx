@@ -18,6 +18,7 @@ import { trackerName } from "./TrackerBadge";
 import { CommentRegular, CloudRegular } from "@fluentui/react-icons";
 import { useGetPrsQuery, useFetchPrCommentsMutation, type PRInfo } from "./api.ado";
 import { getProjectTag } from "./repoTags";
+import { ALL_ROLES, axisOptions } from "./axisOptions";
 import { BranchRequestRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 import type { EmptyMessage } from "../../shared/EmptyState";
@@ -198,13 +199,16 @@ export function MyPRs({
           <Select
             size="small"
             value={roleFilter}
+            aria-label="Role"
             onChange={(_e, d) => setRoleFilter(d.value)}
             style={{ minWidth: 0 }}
             disabled={failed || isLoading || isFetching}
           >
-            <option value="All">All</option>
-            <option value="Author">Author</option>
-            <option value="Reviewer">Reviewer</option>
+            {axisOptions(["All", "Author", "Reviewer"], ALL_ROLES).map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
           </Select>
           <RefreshButton onClick={handleRefetch} isFetching={userRefetching} disabled={isLoading} />
           {/* Nothing was read, so no count: left out rather than reading 0. */}

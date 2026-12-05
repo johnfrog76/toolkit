@@ -113,3 +113,17 @@ describe("My Pull Requests: Fetch PR comments names the row's project and reposi
     });
   });
 });
+
+// The role dropdown names its axis: "All roles", never a bare "All".
+describe("My Pull Requests' role dropdown", () => {
+  it("reads All roles, Author, Reviewer", () => {
+    prsAnswer = { data: { count: 0, prs: [], reason: null, ok: true } };
+    render(<MyPRs />);
+    const select = screen.getByRole("combobox", { name: "Role" }) as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => [o.value, o.textContent])).toEqual([
+      ["All", "All roles"],
+      ["Author", "Author"],
+      ["Reviewer", "Reviewer"],
+    ]);
+  });
+});
