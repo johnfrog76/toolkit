@@ -197,6 +197,21 @@ class PrsReasons(unittest.TestCase):
             body = client.get("/api/prs?creator_only=1").json()
         self.assertEqual(body["count"], 1)
         self.assertIsNone(body["reason"])
+        self.assertTrue(body["ok"], "rows beside another project's failure: the list was read")
+
+    def test_creator_empty_and_reviewer_failed_is_a_failed_read(self):
+        """No rows, and one of the two queries did not answer: the read failed."""
+
+        def run(cmd, **kw):
+            if "--reviewer" in cmd:
+                return mock.Mock(returncode=0, stdout="", stderr="")
+            return mock.Mock(returncode=0, stdout="[]", stderr="")
+
+        with _Tier1(_cfg(), run):
+            body = client.get("/api/prs").json()
+        self.assertEqual(body["count"], 0)
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["reason"], accounting.ADO_NO_ANSWER_REASON)
 
     def test_a_clean_empty_answer_has_no_reason(self):
         az = _az_that(stdout="[]")
@@ -298,6 +313,44 @@ class HelperShape(unittest.TestCase):
         self.assertEqual(rows, [])
         self.assertIn("no output", why.logged)
         self.assertEqual(why.said, accounting.ADO_NO_ANSWER_REASON)
+
+
+class GhWorkItemsOk(unittest.TestCase):
+    """The GitHub path says ``ok`` too: false only when a gh read failed and
+    left no items. The web acts on it for Azure DevOps only."""
+
+    ISSUE = {"number": 3, "title": "t", "state": "OPEN", "updatedAt": "2026-09-22T00:00:00Z", "url": "u"}
+
+    def _run(self, answers):
+        def run(cmd, **kw):
+            repo = next((a for a in cmd if a.startswith("o/")), "")
+            code, out = answers[repo]
+            return subprocess.CompletedProcess(args=cmd, returncode=code, stdout=out, stderr="boom" if code else "")
+
+        return run
+
+    def test_the_table(self):
+        rows = [
+            ("both answer empty", {"o/a": (0, "[]"), "o/b": (0, "[]")}, True, 0),
+            ("one fails, the other empty", {"o/a": (1, ""), "o/b": (0, "[]")}, False, 0),
+            ("one fails, the other has rows", {"o/a": (1, ""), "o/b": (0, json.dumps([self.ISSUE]))}, True, 1),
+            ("both fail", {"o/a": (1, ""), "o/b": (1, "")}, False, 0),
+        ]
+        for case, answers, ok, count in rows:
+            with (
+                self.subTest(case=case),
+                mock.patch.object(accounting, "tracker_repos", lambda _o, _p: ["o/a", "o/b"]),
+                mock.patch.object(accounting.subprocess, "run", self._run(answers)),
+            ):
+                resp = accounting._github_work_items("https://github.com/o", [], True)
+            self.assertEqual(resp.ok, ok, case)
+            self.assertEqual(resp.count, count, case)
+
+    def test_no_repository_is_explained_not_failed(self):
+        with mock.patch.object(accounting, "tracker_repos", lambda _o, _p: []):
+            resp = accounting._github_work_items("https://github.com/o", [], True)
+        self.assertTrue(resp.ok)
+        self.assertIn("names no repository", resp.reason)
 
 
 class GhRepoUnreadable(unittest.TestCase):

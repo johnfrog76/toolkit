@@ -125,8 +125,15 @@ foreach ($proj in $projects) {
     }
 
     if (-not $CreatorOnly) {
-        # PRs where I'm a reviewer
-        $reviewing = (Invoke-AdoPrList @('--org', $org, '--project', $proj.Name, '--repository', $proj.Repo, '--status', 'active', '--reviewer', $email)).Items
+        # PRs where I'm a reviewer -- a failed read here is a failed read too:
+        # named the same way, and the project counted once.
+        $r = Invoke-AdoPrList @('--org', $org, '--project', $proj.Name, '--repository', $proj.Repo, '--status', 'active', '--reviewer', $email)
+        if (-not $r.Ok) {
+            $why = if ($r.Error) { " -- az: $($r.Error)" } else { '' }
+            Write-Host "  Project '$($proj.Name)' (repo '$($proj.Repo)') did not answer in $org$why" -ForegroundColor Yellow
+            if ($failed -notcontains $proj.Name) { $failed += $proj.Name }
+        }
+        $reviewing = $r.Items
 
         if ($reviewing) {
             # Exclude PRs already listed as author
@@ -142,8 +149,13 @@ foreach ($proj in $projects) {
     }
 }
 
-if ($projects.Count -gt 0 -and $failed.Count -eq $projects.Count) {
-    Write-CliError -Message "No configured project answered in $org ($($failed -join ', '))." `
+# A failed read with no rows is a failed read, never "No active PRs found." --
+# the rule the agent's /prs answers by. Rows beside a failure still print, under
+# the project's warning line above.
+if ($failed.Count -gt 0 -and $allPRs.Count -eq 0) {
+    $message = if ($failed.Count -eq $projects.Count) { "No configured project answered in $org ($($failed -join ', '))." }
+               else { "Not every configured project answered in $org ($($failed -join ', ')), and no PR was found in the rest." }
+    Write-CliError -Message $message `
         -Hint "Check the active Space's project and repo names -- ${p}Env shows them; a placeholder like YourProject is not a real project."
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }

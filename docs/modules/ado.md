@@ -225,7 +225,7 @@ not JSON, or exit 0 with no output at all, which is a read that did not happen a
 (an empty answer is `[]`). A list with rows in it carries no reason. `/dashboard` states that call as one
 sentence naming the command and the project. `/work-items` and `/prs` also say WHETHER the read failed, in
 `ok`: `false` when the list is empty because the tracker did not answer, `true` for every answer that was
-read, an explained empty one such as no `projects` included. Their reason for a failed `az` read is what to
+read, an explained empty one such as no `projects` included. The GitHub path of `/work-items` sets `ok` the same way -- false only when a `gh` read failed and left no items -- and the web acts on it for Azure DevOps only. Their reason for a failed `az` read is what to
 do next -- "Azure DevOps didn't answer. Check you're signed in (`az login --allow-no-subscriptions`), then
 refresh.", or the install sentence when there is no `az` -- and the command, its project and its exit code
 go to the Log. The shared table `Tests/fixtures/ado-read/table.json` holds each answer and its verdict, and

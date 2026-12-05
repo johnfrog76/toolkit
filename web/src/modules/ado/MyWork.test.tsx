@@ -5,7 +5,6 @@ import { IssueFilterRows } from "./IssueFilterRows";
 import type { WorkItemInfo } from "./api.ado";
 import { workItemsPath } from "./issueAxes";
 import { expectListPanelShape } from "../../shell/kinds/panelShapeAssert";
-import { SIGN_IN as AZ_SIGN_IN } from "../../shell/consts";
 
 /** A chip's accessible name is its label then its count, where it has one. */
 const chipName = (label: string) =>
@@ -594,7 +593,8 @@ describe("the Issues list, as a compact list panel", () => {
 // one sentence, never as "nothing assigned to you" with tool output under it;
 // an answer with nothing in it is the plain empty state.
 describe("on ADO, a read that failed is a failure, and an empty answer is empty", () => {
-  const SIGN_IN = `Azure DevOps didn't answer. Check you're signed in (\`${AZ_SIGN_IN.azCommand}\`), then refresh.`;
+  // The agent's sentence is the agent's; the panel draws whatever it says.
+  const SIGN_IN = "The tracker did not answer: a stand-in sentence for what to do next.";
 
   it("ok false: the error state, the agent's sentence, no tool output", () => {
     tracker = "ado";

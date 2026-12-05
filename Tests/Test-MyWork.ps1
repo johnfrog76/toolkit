@@ -58,7 +58,8 @@ function Get-AzStub($row) {
     return ($lines -join "`n")
 }
 
-function Invoke-Verb([string]$Verb, $row) {
+function Invoke-Verb([string]$Verb, $row, [string]$Stub = '', [string]$Setup = '') {
+    if (-not $Stub) { $Stub = Get-AzStub $row }
     $pkgQ = $pkgRoot -replace "'", "''"
     $body = @"
 `$env:PSModulePath = '$pkgQ'
@@ -69,7 +70,8 @@ Import-Module '$pkgQ/utilities.psm1' -DisableNameChecking -Force *> `$null
 `$global:P20Env = @{ Tier = 1; OrgStatus = 'active'; ActiveSpace = 'azure-demo'; GitInstalled = `$true; RepoFound = `$true; AzCliInstalled = `$true; AzAuthenticated = `$true; AdoReachable = `$true }
 `$global:P20Config.Org = '$org'
 `$global:P20Config.Email = 'someone@example.com'
-$(Get-AzStub $row)
+$Setup
+$Stub
 $prefix$Verb
 "EXIT=`$LASTEXITCODE"
 exit `$LASTEXITCODE
@@ -115,6 +117,9 @@ try {
         if ($row.stderr) {
             Assert-True "MyWork, $($row.case): what az said is in the line" ($work.Out -match 'TF400813') $work.Out
         }
+        if ($row.stdout) {
+            Assert-True "MyWork, $($row.case): az's own line is kept in the terminal" ($work.Out -match [regex]::Escape($row.stdout)) $work.Out
+        }
         if ($row.raises -eq 'missing') {
             Assert-True "MyWork, $($row.case): the line says az is not there" ($work.Out -match 'az is not installed, or not on the PATH') $work.Out
         }
@@ -123,6 +128,47 @@ try {
             ($prs.Out -match "did not answer in $([regex]::Escape($org))" -and $prs.Out -notmatch 'No active PRs found') $prs.Out
         Assert-True "MyPRs, $($row.case): every project failed, so a stated refusal, exit 2" `
             ($prs.Out -match 'Error: No configured project answered' -and $prs.Code -eq 2) "exit $($prs.Code)`n$($prs.Out)"
+    }
+
+    # -- MyPRs, one read failing beside another ------------------------------
+    # The agent's rule: a failure with no rows is a failed read; rows beside a
+    # failure still print, under the project's warning line. The stub answers
+    # by project and by role: a project named Two answers nothing at exit 0,
+    # and so does the reviewer query when the row says so.
+    $prRow = '[{"pullRequestId":7,"title":"Fix the thing","sourceRefName":"refs/heads/fix","targetRefName":"refs/heads/main","creationDate":"2026-09-22T00:00:00Z"}]'
+    $twoProjects = "`$global:P20Config.Projects = @([pscustomobject]@{ name = 'One'; repo = 'R1' }, [pscustomobject]@{ name = 'Two'; repo = 'R2' })"
+    $oneProject = "`$global:P20Config.Projects = @([pscustomobject]@{ name = 'One'; repo = 'R1' })"
+    $mixed = @(
+        @{ Case = 'the creator query answers [] and the reviewer query fails'; Setup = $oneProject
+           Stub = "function global:az { `$a = `$args -join ' '; `$global:LASTEXITCODE = 0; if (`$a -match '--reviewer') { return }; '[]' }"
+           Refuses = $true; Named = @('One'); Rows = $false; Sentence = 'No configured project answered' }
+        @{ Case = 'project One answers [] and Two fails'; Setup = $twoProjects
+           Stub = "function global:az { `$a = `$args -join ' '; `$global:LASTEXITCODE = 0; if (`$a -match '--project Two') { return }; '[]' }"
+           Refuses = $true; Named = @('Two'); Rows = $false; Sentence = 'Not every configured project answered' }
+        @{ Case = 'project One answers rows and Two fails'; Setup = $twoProjects
+           Stub = "function global:az { `$a = `$args -join ' '; `$global:LASTEXITCODE = 0; if (`$a -match '--project Two') { return }; if (`$a -match '--creator') { '$prRow' } else { '[]' } }"
+           Refuses = $false; Named = @('Two'); Rows = $true; Sentence = '' }
+    )
+    foreach ($m in $mixed) {
+        $r = Invoke-Verb 'MyPRs' $null $m.Stub $m.Setup
+        foreach ($name in $m.Named) {
+            $lines = @([regex]::Matches($r.Out, "Project '$name' \(repo '[^']+'\) did not answer"))
+            Assert-True "MyPRs, $($m.Case): '$name' is named as not answering, once" ($lines.Count -eq 1) $r.Out
+        }
+        foreach ($name in @('One', 'Two') | Where-Object { $m.Named -notcontains $_ }) {
+            Assert-True "MyPRs, $($m.Case): '$name' answered, so it is not named" ($r.Out -notmatch "Project '$name' ") $r.Out
+        }
+        Assert-True "MyPRs, $($m.Case): never 'No active PRs found.'" ($r.Out -notmatch 'No active PRs found') $r.Out
+        if ($m.Refuses) {
+            Assert-True "MyPRs, $($m.Case): a stated refusal, exit 2" `
+                ($r.Out -match "Error: $($m.Sentence)" -and $r.Code -eq 2 -and @([regex]::Matches($r.Out, '(?m)^Error: ')).Count -eq 1) "exit $($r.Code)`n$($r.Out)"
+            Assert-True "MyPRs, $($m.Case): the project is listed once in the refusal" `
+                (@([regex]::Matches($r.Out, "\($([regex]::Escape(($m.Named -join ', ')))\)")).Count -eq 1) $r.Out
+        }
+        else {
+            Assert-True "MyPRs, $($m.Case): the rows print beside the warning, exit 0" `
+                ($r.Out -match 'My Active Pull Requests' -and $r.Out -match 'Fix the thing' -and $r.Out -notmatch '(?m)^Error:' -and $r.Code -eq 0) "exit $($r.Code)`n$($r.Out)"
+        }
     }
 }
 catch {

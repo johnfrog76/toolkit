@@ -310,7 +310,8 @@ call and answers `(rows, failure)`, so a caller cannot take the rows without see
 `/work-items` and `/prs` carry what to do instead -- *Azure DevOps didn't answer. Check you're
 signed in (`az login --allow-no-subscriptions`), then refresh.*, or the install sentence when there
 is no `az` -- and say that the read failed in `ok`, false only then, so a card draws a failure and
-not an empty state. The rule about populated lists holds throughout: rows from one project carry no
+not an empty state. The GitHub path of `/work-items` sets `ok` too, false only when a `gh` read failed
+and left no items; the web acts on it for Azure DevOps only. The rule about populated lists holds throughout: rows from one project carry no
 reason for another's failure, and leave `ok` true. `Tests/test_accounting_reasons.py` stubs
 `subprocess.run` inside the module for every shape of failure, and `Tests/test_ado_read.py` runs both
 routes over the shared table `Tests/fixtures/ado-read/table.json`, which the CLI's `-MyWork` suite

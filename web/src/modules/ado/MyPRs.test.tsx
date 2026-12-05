@@ -1,7 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { MyPRs } from "./MyPRs";
 import type { PRsResponse } from "./api.ado";
-import { SIGN_IN as AZ_SIGN_IN } from "../../shell/consts";
 
 // My Pull Requests reads /prs as My Work reads /work-items: `ok` false is a
 // read that failed, drawn as the panel's error state with the agent's one
@@ -18,7 +17,8 @@ jest.mock("./api.ado", () => ({
   useFetchPrCommentsMutation: () => [jest.fn(), { isLoading: false }],
 }));
 
-const SIGN_IN = `Azure DevOps didn't answer. Check you're signed in (\`${AZ_SIGN_IN.azCommand}\`), then refresh.`;
+// The agent's sentence is the agent's; the panel draws whatever it says.
+const SIGN_IN = "The tracker did not answer: a stand-in sentence for what to do next.";
 
 describe("My Pull Requests: a failed read is a failure, an empty answer is empty", () => {
   it("ok false: the error state, the agent's sentence, no tool output", () => {

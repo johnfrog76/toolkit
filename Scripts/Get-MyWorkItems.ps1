@@ -122,7 +122,10 @@ if ($answered) {
 if (-not $answered) {
     # Said as the GitHub path says it, not read as "no work items".
     $p = if (Get-Command Get-CliPrefix -ErrorAction SilentlyContinue) { Get-CliPrefix } else { '' }
-    $said = if ($query.Code -ne 0) { @($query.Lines | Where-Object { "$_".Trim() })[0] } else { $null }
+    # What az said, where it said anything: its stderr on a non-zero exit, or
+    # the first line of an answer that was not JSON ("Please run 'az login'...").
+    # The terminal may show a tool's own words; the web's panel never does.
+    $said = if ($query.Code -ne 0) { @($query.Lines | Where-Object { "$_".Trim() })[0] } else { @($query.Out | Where-Object { "$_".Trim() })[0] }
     Write-Host "Azure DevOps did not answer the work item query in $org$(if ($said) { ": $said" } else { '.' }) ${p}Env shows the tier." -ForegroundColor Yellow
     return
 }
