@@ -1,5 +1,5 @@
 {
-  "_": "The suggested version of the release in progress (docs/modules/solitaire-agile.md, \"The suggested version\"), one row per input the rule distinguishes. tags are `git for-each-ref` lines (a name, a tab, its day), files the changelog.d/ files waiting on the branch and their lines (null: the entries could not be read), and expect the `next.suggested` row `Releases -AsJson` prints. Tests/Test-Releases.ps1 runs the CLI's rule (Get-P20SuggestedVersion over ConvertFrom-P20TagRefs and Get-P20EntryKindCounts) on every row; Tests/test_ritual_releases.py holds the route to serve every row's expect unchanged.",
+  "_": "The suggested version of the release in progress (docs/modules/solitaire-agile.md, \"Releases: what shipped, read from git\", The suggested version), one row per input the rule distinguishes. tags are `git for-each-ref` lines (a name, a tab, its day), files the changelog.d/ files waiting on the branch and their lines (null: the entries could not be read), and expect the `next.suggested` row `Releases -AsJson` prints. Tests/Test-Releases.ps1 runs the CLI's rule (Get-P20SuggestedVersion over ConvertFrom-P20TagRefs and Get-P20EntryKindCounts) on every row; Tests/test_ritual_releases.py holds the route to serve every row's expect unchanged.",
   "rows": [
     {
       "name": "removed",
