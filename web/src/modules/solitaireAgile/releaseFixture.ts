@@ -6,7 +6,8 @@ import type { ReleaseMilestone } from "./releases";
 // The Releases tab's tests read the SHARED table (Tests/fixtures/rituals/releases.json),
 // the reads Tests/test_ritual_releases.py holds the route to serve unchanged -- `wrapped`
 // a plan that wraps GitHub milestones, `wrappedUnread` the same with the tracker not
-// read -- and milestone rows on their own, which ReleaseFieldset.test.tsx draws one by
+// read, `timeline` shipped releases with their cards, notes and checkpoints and the plans
+// after the next -- and milestone rows on their own, which ReleaseFieldset.test.tsx draws one by
 // one. Test-only: nothing in the app imports this file.
 
 const FIXTURE = path.resolve(__dirname, "../../../../Tests/fixtures/rituals/releases.json");
@@ -21,7 +22,8 @@ const table = JSON.parse(fs.readFileSync(FIXTURE, "utf8")) as {
     | "behind"
     | "noClone"
     | "wrapped"
-    | "wrappedUnread",
+    | "wrappedUnread"
+    | "timeline",
     ReleasesResponse
   >;
   milestones: ReleaseMilestone[];

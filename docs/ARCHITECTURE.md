@@ -149,7 +149,7 @@ reached rule under the same gate: the read `GET /api/milestones` (the Stats card
 `GET /api/ritual/org/presets` serves the org presets the package ships in `samples/org-presets/`, each read by the same reader and served in the same shape, for the Org tab to preview; it needs no hub and writes nothing.
 `GET /api/ritual/releases` is which release each card shipped in, read from git: it runs the CLI's `Releases -AsJson`
 through the bridge's runner, as `GET /api/usage/burn` runs `Burn -AsJson`, so the rule is the CLI's alone, under the
-same gate; the Releases tab draws it one release per page, opening on the release in progress ([Team Agile](modules/solitaire-agile.md), "The Releases tab: one release per page"); a card's page draws its line in the card page's `card-line` slot, in the header beside **Copy the file path** ([Team Agile](modules/solitaire-agile.md), "Releases: what shipped, read from git").
+same gate; the Releases tab draws it one release per page -- the shipped releases, the release in progress and the plans after it -- opening on the release in progress ([Team Agile](modules/solitaire-agile.md), "The Releases tab: one release per page"); a card's page draws its line in the card page's `card-line` slot, in the header beside **Copy the file path** ([Team Agile](modules/solitaire-agile.md), "Releases: what shipped, read from git").
 `GET /api/ritual/triage` (V1) is the same shape for triage, against `Tests/fixtures/rituals/triage.json`;
 its answers are the CLI's `Route`, which the web runs only as `POST /api/cmd/Route` -- the module's
 first write is a tracker label, through the bridge like every other. The hand-off block (`StartWork`)

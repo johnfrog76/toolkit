@@ -195,12 +195,13 @@ What the plan is worked out to be, each time it is read, by `Releases` from the 
 | **its cards** | every card in `current/`, `backlog/` and `archive/` whose release line names it, in the order this file gives and then unranked by `**Created:**` -- the order rule above, read over the archive too, because a finished card is part of the release |
 | **each card's state, and the progress** | the one state rule ([the card](cards.md#state-is-derived-never-stored)), and the `Done` cards of all of them |
 | **carried** | a card whose line names a plan at or below the newest tag shows first in the next release, marked `Carried from <tag>`, when it is still open in `current/` or `backlog/`, whatever it shipped in, or archived with a commit in no release yet |
+| **the plans after it** | every plan above the next release, in version order, each its own page on the Releases tab after the next one's, `Planned`: its cards and the GitHub milestones it wraps read by the same rule, its own `-rc` tags as its checkpoints (`v2.0.0-rc.1` is `v2.0.0`'s), nothing carried in, and no notes, suggested version or dates |
 
 A plan's title is read from an order file only where the rule above finds that file for that title, and from a
 card's line only where the card has not shipped. The next release is read against the newest tag alone, so two
-shapes read wrong until the timeline draws every plan: a maintenance plan on an older line (`v1.7.1` after
-`v1.8.0` is tagged) reads as carried into the next plan, and a stray far-ahead tag (`v10.0.0` typed for
-`v1.10.0`) leaves no next release ([Known gaps](../KNOWN-GAPS.md#the-next-release-is-read-from-the-newest-tag-alone)).
+shapes read wrong: a maintenance plan on an older line (`v1.7.1` after `v1.8.0` is tagged) reads as carried
+into the next plan, and a stray far-ahead tag (`v10.0.0` typed for `v1.10.0`) leaves no next release, and so no
+later plan ([Known gaps](../KNOWN-GAPS.md#the-next-release-is-read-from-the-newest-tag-alone)).
 
 **Carried is derived, and never written.** When a tag is cut nothing runs: the next read sees the tag, the plan
 it named becomes the record of what shipped, and the cards the tag did not contain read as carried. A carried
@@ -251,9 +252,9 @@ Azure DevOps; `MyWork` lists what is assigned to you") and `GET /api/backlog` is
 
 ## Not yet
 
-The order is read by the CLI and the agent, and `Backlog` prints it. One release's order is drawn: Team
-Agile's Releases tab draws the next release's plan, its cards in order ([A plan](#a-plan-a-release-named-for-its-tag)).
-A release that is no plan, and the plans after the next, are drawn nowhere yet, and the Backlog page on Home is a later piece of work. `Plan` never writes the tracker -- a
+The order is read by the CLI and the agent, and `Backlog` prints it. The plans' orders are drawn: Team Agile's
+Releases tab draws the next release's plan and each plan after it, their cards in order
+([A plan](#a-plan-a-release-named-for-its-tag)). A release that is no plan is drawn nowhere yet, and the Backlog page on Home is a later piece of work. `Plan` never writes the tracker -- a
 GitHub milestone's description is not a release's order, and mirroring the file into it is not built. A plan
 reads the GitHub milestones it wraps, and no verb writes the `**GitHub milestone:**` line yet.
 

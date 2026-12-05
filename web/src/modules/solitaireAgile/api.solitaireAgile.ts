@@ -733,9 +733,18 @@ export interface ReleaseCardRef {
   title: string;
 }
 
+/** A checkpoint: a pre-release tag (`v1.7.0-rc.1`) inside a release, never a release
+ *  of its own, with the cards first shipped at it, in file order. The rule is the CLI's. */
+export interface ReleaseCheckpoint {
+  tag: string;
+  date: string;
+  cards: ReleaseCardRef[];
+}
+
 export interface ReleaseTag {
   tag: string;
   date: string;
+  /** The cards it shipped, by the shipped rule: one flat list, in file order. */
   cards: ReleaseCardRef[];
   /** The tag's GitHub Release. Absent from an agent that predates it. */
   url?: string;
@@ -743,6 +752,11 @@ export interface ReleaseTag {
   entries?: number | null;
   /** "3 changelog entries", or why there is no count -- the verb's words. */
   entriesLine?: string;
+  /** Its own notes: its CHANGELOG.md section at the tag, grouped by kind; none without
+   *  one. Absent from an agent that predates them. */
+  notes?: ReleaseNoteGroup[];
+  /** Its -rc tags since the release before it, oldest first. Absent from an older agent. */
+  checkpoints?: ReleaseCheckpoint[];
 }
 
 /** A card of the release in progress's plan, in the plan's order: the carried first. */
@@ -869,10 +883,30 @@ export interface ReleaseNext {
   notes?: ReleaseNoteGroup[];
   /** The version it suggests, or why there is none. Absent from an older agent. */
   suggested?: ReleaseSuggestion | null;
+  /** The -rc tags cut since the newest release tag, oldest first. Absent from an older agent. */
+  checkpoints?: ReleaseCheckpoint[];
   /** The compare view from the last tag to the branch, else the branch's commits. */
   url: string;
   /** "From v1.10.0 to the tip of main. The tag moves this release to Shipped." */
   closing: string;
+}
+
+/** A plan after the next release: its cards and wrapped GitHub milestones, read by the
+ *  next release's own rule, nothing carried in, and no notes, suggestion or dates. */
+export interface ReleaseLaterPlan {
+  tag: string;
+  theme: string;
+  planFile: string;
+  /** "No card names v2.0.0 yet."; "" with cards. */
+  planLine: string;
+  cards: ReleasePlanCard[];
+  done: number;
+  total: number;
+  progressLine: string;
+  milestones: ReleasePlanMilestone[];
+  milestonesLine: string;
+  /** Its own -rc tags (vX.Y.Z-rc.N for its X.Y.Z), oldest first; absent from a verb that predates them. */
+  checkpoints?: ReleaseCheckpoint[];
 }
 
 export interface ReleaseCard extends ReleaseCardRef {
@@ -900,6 +934,8 @@ export interface ReleasesResponse {
   stale: string;
   /** The release in progress; null (or absent, from an older agent) where the read could not happen. */
   next?: ReleaseNext | null;
+  /** The plans after the next release, in version order. Absent from an older agent. */
+  later?: ReleaseLaterPlan[];
   tags: ReleaseTag[];
   cards: ReleaseCard[];
   text: string;

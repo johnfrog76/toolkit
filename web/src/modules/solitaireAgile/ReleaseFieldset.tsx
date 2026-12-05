@@ -23,26 +23,39 @@ import { ROW } from "../../shared/CardActions";
 import { roleTokens } from "../../shell/themeRoles";
 import { laneBadgeColor, laneBadgeGlyph, useLaneLabel } from "../ado/laneNames";
 import {
+  CHECKPOINTS_LABEL,
   NO_RELEASE_MILESTONE,
   NO_SHIPPED_RELEASE_MILESTONE,
   RELEASE_MILESTONES_LABEL,
   RELEASE_STATE_WORDS,
   RELEASE_NOTES_LABEL,
+  SHIPPED_NOTES_LABEL,
+  checkpointCardsWords,
+  noShippedCards,
   planCardsName,
   planRowId,
+  shippedCardsName,
+  taggedWords,
   themeWords,
 } from "./releases";
 import type { ReleaseMilestone, ReleasePage } from "./releases";
-import type { ReleaseNoteGroup, ReleasePlanCard, ReleasePlanSource } from "./api.solitaireAgile";
+import type {
+  ReleaseCheckpoint,
+  ReleaseNoteGroup,
+  ReleasePlanCard,
+  ReleasePlanSource,
+} from "./api.solitaireAgile";
 
 // One release, drawn as a fieldset (docs/modules/solitaire-agile.md, "The Releases
 // tab: one release per page"): a border with its tag and state knocked out of the
 // top as the legend, the line under it (and, in progress, the version it suggests), the frame of its GitHub milestones, and --
-// for the release in progress -- its plan (the theme, the progress and its one list in
+// for the release in progress and a plan after it -- its plan (the theme, the progress and its one list in
 // order: the carried first, each card with its state, and the issues of the GitHub
-// milestones it wraps, each with its milestone's chip), its notes so far
-// and where it runs. The in-progress release wears the
-// brand border, a shipped one a quiet neutral border. Every colour is a token: a
+// milestones it wraps, each with its milestone's chip); for a shipped release the cards
+// it shipped; its checkpoints, each -rc tag with the cards first shipped at it; its notes
+// (so far, in progress; its own, shipped) and, in progress, where it runs. The in-progress release wears the
+// brand border, a shipped one a quiet neutral border, a plan after it a quieter dashed
+// one. Every colour is a token: a
 // Fluent one, or a theme role (themeRoles.ts) by name for the trophy and the bar.
 
 const TILE_PX = 40;
@@ -59,6 +72,8 @@ const useStyles = makeStyles({
   },
   inProgress: { border: `${tokens.strokeWidthThick} solid ${tokens.colorBrandStroke1}` },
   shipped: { border: `${tokens.strokeWidthThick} solid ${tokens.colorNeutralStroke2}` },
+  // A plan after the next release: nothing of it is tagged, so its box is drawn dashed.
+  planned: { border: `${tokens.strokeWidthThick} dashed ${tokens.colorNeutralStroke2}` },
   legend: {
     display: "flex",
     alignItems: "center",
@@ -198,6 +213,47 @@ const useStyles = makeStyles({
     overflow: "hidden",
     clipPath: "inset(50%)",
     whiteSpace: "nowrap",
+  },
+  // A shipped release's cards: the id and the title, one row each.
+  shippedCard: {
+    display: "grid",
+    gridTemplateColumns: "minmax(48px, auto) minmax(0, 1fr)",
+    alignItems: "center",
+    columnGap: tokens.spacingHorizontalM,
+    paddingBottom: tokens.spacingVerticalXS,
+    borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke3}`,
+  },
+  // The checkpoints: two columns shared by every row -- the tag, its day and its count
+  // sized to the widest, then the cards, which wrap inside their own column. So the
+  // tags make one left edge and the cards another. Where the first column would leave
+  // the cards too little room, the cards drop to their own line, indented under the tag.
+  checkpoints: {
+    listStyleType: "none",
+    margin: 0,
+    padding: 0,
+    display: "grid",
+    gridTemplateColumns: "max-content minmax(0, 1fr)",
+    columnGap: tokens.spacingHorizontalL,
+    rowGap: tokens.spacingVerticalXS,
+    "@media (max-width: 599px)": { gridTemplateColumns: "minmax(0, 1fr)" },
+  },
+  checkpoint: {
+    display: "grid",
+    gridTemplateColumns: "subgrid",
+    gridColumn: "1 / -1",
+    alignItems: "baseline",
+    rowGap: tokens.spacingVerticalXXS,
+  },
+  checkpointMeta: {
+    display: "flex",
+    alignItems: "baseline",
+    columnGap: tokens.spacingHorizontalS,
+    whiteSpace: "nowrap",
+  },
+  checkpointCards: {
+    minWidth: 0,
+    overflowWrap: "anywhere",
+    "@media (max-width: 599px)": { paddingLeft: tokens.spacingHorizontalL },
   },
   // The notes so far: a label, then each kind's heading and its entries.
   notes: { display: "flex", flexDirection: "column", rowGap: tokens.spacingVerticalXS },
@@ -420,14 +476,16 @@ export function ReleasePlanRow({ card }: { card: ReleasePlanCard }) {
   );
 }
 
-/** The notes so far: the waiting changelog entries, under the headings the fold will
- *  put them under. Headings two and three: the page's own heading is level one. */
-function ReleaseNotes({ notes }: { notes: ReleaseNoteGroup[] }) {
+/** A release's notes, under the headings the fold puts them under: the waiting changelog
+ *  entries on the release in progress ("Release notes so far"), a shipped release's own
+ *  from its CHANGELOG.md section ("Release notes"). Headings two and three: the page's
+ *  own heading is level one. */
+function ReleaseNotes({ notes, label }: { notes: ReleaseNoteGroup[]; label: string }) {
   const styles = useStyles();
   if (!notes.length) return null;
   return (
-    <section className={styles.notes} aria-label={RELEASE_NOTES_LABEL} data-release-notes="">
-      <h2 className={styles.notesLabel}>{RELEASE_NOTES_LABEL}</h2>
+    <section className={styles.notes} aria-label={label} data-release-notes="">
+      <h2 className={styles.notesLabel}>{label}</h2>
       {notes.map((g) => (
         <Fragment key={g.kind}>
           <h3 className={styles.noteHeading}>{g.heading}</h3>
@@ -444,7 +502,93 @@ function ReleaseNotes({ notes }: { notes: ReleaseNoteGroup[] }) {
   );
 }
 
-/** The release in progress's plan: what it is for, how far along, and its cards. */
+/** A shipped release's cards, by the shipped rule -- the one flat list a card's "Shipped
+ *  in" line agrees with: the id, then the title. With none, one plain sentence. */
+function ShippedCards({ page }: { page: ReleasePage }) {
+  const styles = useStyles();
+  const gap = <span className={styles.srOnly}>, </span>;
+  if (!page.shippedCards.length)
+    return (
+      <Body1 className={styles.frameEmpty} data-shipped-cards="">
+        {noShippedCards(page.label)}
+      </Body1>
+    );
+  return (
+    // role="list", as ListPanel's: a list drawn without bullets loses its role in Safari.
+    <ul
+      role="list"
+      className={styles.planCards}
+      aria-label={shippedCardsName(page.label)}
+      data-shipped-cards=""
+    >
+      {page.shippedCards.map((c) => (
+        <li key={`${c.folder}/${c.file}`} className={styles.shippedCard} data-shipped-card={c.id}>
+          <Caption1 className={styles.cardId}>{c.id}</Caption1>
+          <Body1 className={styles.cardTitle}>
+            {gap}
+            {c.title}
+          </Body1>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A release's checkpoints, oldest first: each -rc tag on one row of two columns -- the
+ *  tag, the day it was tagged and how many cards were first shipped at it, then those
+ *  cards, id and title, wrapping within their own column. A checkpoint is never a page of
+ *  its own. */
+function Checkpoints({ checkpoints }: { checkpoints: ReleaseCheckpoint[] }) {
+  const styles = useStyles();
+  if (!checkpoints.length) return null;
+  const dot = (
+    <span className={styles.separator} aria-hidden>
+      ·
+    </span>
+  );
+  const gap = <span className={styles.srOnly}>, </span>;
+  return (
+    <section className={styles.notes} aria-label={CHECKPOINTS_LABEL} data-release-checkpoints="">
+      <h2 className={styles.notesLabel}>{CHECKPOINTS_LABEL}</h2>
+      <ul role="list" className={styles.checkpoints}>
+        {checkpoints.map((cp) => {
+          const day = taggedWords(cp.date);
+          return (
+            <li key={cp.tag} className={styles.checkpoint} data-checkpoint={cp.tag}>
+              <span className={styles.checkpointMeta} data-checkpoint-meta="">
+                <Body1Strong>{cp.tag}</Body1Strong>
+                {day ? (
+                  <>
+                    {dot}
+                    {gap}
+                    <Body1 className={styles.count}>{day}</Body1>
+                  </>
+                ) : null}
+                {dot}
+                {gap}
+                <Body1 className={styles.count}>{checkpointCardsWords(cp.cards.length)}</Body1>
+              </span>
+              {cp.cards.length ? (
+                <Body1 className={styles.checkpointCards} data-checkpoint-cards="">
+                  {gap}
+                  {cp.cards.map((c, i) => (
+                    <Fragment key={`${c.folder}/${c.file}`}>
+                      {i > 0 ? ", " : null}
+                      <span className={styles.cardId}>{c.id}</span> {c.title}
+                    </Fragment>
+                  ))}
+                </Body1>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** The plan of the release in progress, or of a plan after it: what it is for, how far
+ *  along, and its cards. */
 function ReleasePlan({ page }: { page: ReleasePage }) {
   const styles = useStyles();
   const { theme, progress, cards, planLine, label } = page;
@@ -481,9 +625,11 @@ function ReleasePlan({ page }: { page: ReleasePage }) {
 export function ReleaseFieldset({ page }: { page: ReleasePage }) {
   const styles = useStyles();
   const inProgress = page.state === "inProgress";
+  const shipped = page.state === "shipped";
+  const planned = page.state === "planned";
   return (
     <fieldset
-      className={mergeClasses(styles.fieldset, inProgress ? styles.inProgress : styles.shipped)}
+      className={mergeClasses(styles.fieldset, styles[page.state])}
       data-release={page.key}
       data-release-state={page.state}
     >
@@ -493,34 +639,40 @@ export function ReleaseFieldset({ page }: { page: ReleasePage }) {
           {RELEASE_STATE_WORDS[page.state]}
         </Badge>
       </legend>
-      <div className={styles.line} data-release-line="">
-        {page.parts.map((part, i) => (
-          <Fragment key={`${i}-${part}`}>
-            {i > 0 ? (
-              <span className={styles.separator} aria-hidden>
-                ·
-              </span>
-            ) : null}
-            <Body1>{part}</Body1>
-          </Fragment>
-        ))}
-        {page.url ? (
-          <CardActions
-            primaryAction={ROW.external.action({
-              detail: "GitHub",
-              href: page.url,
-              subject: page.label,
-            })}
-          />
-        ) : null}
-      </div>
+      {/* A plan after the next release has no line: no tag, no date, no page on GitHub. */}
+      {page.parts.length || page.url ? (
+        <div className={styles.line} data-release-line="">
+          {page.parts.map((part, i) => (
+            <Fragment key={`${i}-${part}`}>
+              {i > 0 ? (
+                <span className={styles.separator} aria-hidden>
+                  ·
+                </span>
+              ) : null}
+              <Body1>{part}</Body1>
+            </Fragment>
+          ))}
+          {page.url ? (
+            <CardActions
+              primaryAction={ROW.external.action({
+                detail: "GitHub",
+                href: page.url,
+                subject: page.label,
+              })}
+            />
+          ) : null}
+        </div>
+      ) : null}
       {inProgress && page.suggested ? (
         <Body1 className={styles.suggested} data-release-suggested="">
           {page.suggested}
         </Body1>
       ) : null}
-      {inProgress ? <ReleasePlan page={page} /> : null}
-      {inProgress ? <ReleaseNotes notes={page.notes} /> : null}
+      {inProgress || planned ? <ReleasePlan page={page} /> : null}
+      {shipped ? <ShippedCards page={page} /> : null}
+      <Checkpoints checkpoints={page.checkpoints} />
+      {inProgress ? <ReleaseNotes notes={page.notes} label={RELEASE_NOTES_LABEL} /> : null}
+      {shipped ? <ReleaseNotes notes={page.notes} label={SHIPPED_NOTES_LABEL} /> : null}
       <div className={styles.frame} data-release-milestones="">
         <Caption1Strong className={styles.frameLabel}>{RELEASE_MILESTONES_LABEL}</Caption1Strong>
         {page.milestonesLine ? (
@@ -537,7 +689,7 @@ export function ReleaseFieldset({ page }: { page: ReleasePage }) {
           </ul>
         ) : page.milestonesLine ? null : (
           <Body1 className={styles.frameEmpty}>
-            {inProgress ? NO_RELEASE_MILESTONE : NO_SHIPPED_RELEASE_MILESTONE}
+            {shipped ? NO_SHIPPED_RELEASE_MILESTONE : NO_RELEASE_MILESTONE}
           </Body1>
         )}
       </div>
