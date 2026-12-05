@@ -1,5 +1,5 @@
 {
-  "_": "The Releases tab's table (docs/modules/solitaire-agile.md, \"The Releases tab: one release per page\"). Each `reads` entry is what `Releases -AsJson` prints and GET /api/ritual/releases serves -- the fields the tab draws, the cards left out: `shipped` has three release tags, one whose CHANGELOG.md has no section for it, and a release in progress with commits and waiting entries; `planned` is the same clone with a plan, an order file titled `v1.11.0` -- the next release, named for its tag, with its theme, its cards in order (one carried from v1.10.0, the tag that did not contain it) each with its state (one that shipped in an earlier tag with its Shipped in line), its progress and its notes so far, the waiting changelog entries grouped by kind, and the version it suggests; `nothingWaiting` is the `shipped` clone with nothing in changelog.d/, so the release in progress says no version is suggested and why; `noTags` is a clone with no release tag, so the release in progress is the whole of main and there is no changelog.d/; `noBranch` is a clone with neither its default branch nor main nor master, so nothing is counted; `behind` is a clone that fetched a tag its main does not have yet, so the release in progress cannot be read; `noClone` is a missing part, ok false and its sentence. Tests/Test-Releases.ps1 holds `shipped` and `planned` (a plan card too) to the verb's own keys and types, Tests/test_ritual_releases.py holds the route to serve each unchanged, and the web's ReleasesPager.test.tsx draws each. `milestones` are the rows of a release's GitHub milestones frame, locked and reached, which nothing feeds until GitHub milestones are mapped to releases: ReleaseFieldset.test.tsx draws them.",
+  "_": "The Releases tab's table (docs/modules/solitaire-agile.md, \"The Releases tab: one release per page\"). Each `reads` entry is what `Releases -AsJson` prints and GET /api/ritual/releases serves -- the fields the tab draws, the cards left out: `shipped` has three release tags, one whose CHANGELOG.md has no section for it, and a release in progress with commits and waiting entries; `planned` is the same clone with a plan, an order file titled `v1.11.0` -- the next release, named for its tag, with its theme, its cards in order (one carried from v1.10.0, the tag that did not contain it) each with its state (one that shipped in an earlier tag with its Shipped in line), its progress and its notes so far, the waiting changelog entries grouped by kind, and the version it suggests; `nothingWaiting` is the `shipped` clone with nothing in changelog.d/, so the release in progress says no version is suggested and why; `noTags` is a clone with no release tag, so the release in progress is the whole of main and there is no changelog.d/; `noBranch` is a clone with neither its default branch nor main nor master, so nothing is counted; `behind` is a clone that fetched a tag its main does not have yet, so the release in progress cannot be read; `noClone` is a missing part, ok false and its sentence. Tests/Test-Releases.ps1 holds `shipped` and `planned` (a plan card too) to the verb's own keys and types, Tests/test_ritual_releases.py holds the route to serve each unchanged, and the web's ReleasesPager.test.tsx draws each. `wrapped` is the `planned` read whose order file names three GitHub milestones (**GitHub milestone:** lines): the plan's one list holds their issues beside its cards, an issue a card is joined to on its id shown once as the card with the milestone's chip and a release line chip, a card held by its release line alone with no chip, and the frame each milestone with its progress, the one not in the repository with its sentence; `wrappedUnread` is the same plan with the tracker not read, its cards unlabelled and one sentence. Tests/Test-Releases.ps1 holds `wrapped`'s next, a plan row and a milestone to the verb's keys. `milestones` are milestone rows on their own, locked and reached, which ReleaseFieldset.test.tsx draws one by one.",
   "reads": {
     "shipped": {
       "space": "widgets",
@@ -41,7 +41,9 @@
         "cards": [],
         "done": 0,
         "total": 0,
-        "progressLine": ""
+        "progressLine": "",
+        "milestones": [],
+        "milestonesLine": ""
       },
       "tags": [
         {
@@ -135,7 +137,12 @@
             "shippedIn": null,
             "shippedLine": "",
             "carriedFrom": "v1.10.0",
-            "carriedLine": "Carried from v1.10.0"
+            "carriedLine": "Carried from v1.10.0",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [],
+            "state": null
           },
           {
             "id": "K7M2",
@@ -146,7 +153,12 @@
             "shippedIn": "v1.10.0",
             "shippedLine": "Shipped in v1.10.0",
             "carriedFrom": null,
-            "carriedLine": ""
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [],
+            "state": null
           },
           {
             "id": "141",
@@ -157,7 +169,12 @@
             "shippedIn": null,
             "shippedLine": "",
             "carriedFrom": null,
-            "carriedLine": ""
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [],
+            "state": null
           },
           {
             "id": "P2X5",
@@ -168,12 +185,19 @@
             "shippedIn": null,
             "shippedLine": "",
             "carriedFrom": null,
-            "carriedLine": ""
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [],
+            "state": null
           }
         ],
         "done": 1,
         "total": 4,
-        "progressLine": "1 of 4 cards done"
+        "progressLine": "1 of 4 cards done",
+        "milestones": [],
+        "milestonesLine": ""
       },
       "tags": [
         {
@@ -244,7 +268,9 @@
         "cards": [],
         "done": 0,
         "total": 0,
-        "progressLine": ""
+        "progressLine": "",
+        "milestones": [],
+        "milestonesLine": ""
       },
       "tags": [
         {
@@ -310,7 +336,9 @@
         "cards": [],
         "done": 0,
         "total": 0,
-        "progressLine": ""
+        "progressLine": "",
+        "milestones": [],
+        "milestonesLine": ""
       },
       "tags": [],
       "cards": [],
@@ -351,7 +379,9 @@
         "cards": [],
         "done": 0,
         "total": 0,
-        "progressLine": ""
+        "progressLine": "",
+        "milestones": [],
+        "milestonesLine": ""
       },
       "tags": [
         {
@@ -401,7 +431,9 @@
         "cards": [],
         "done": 0,
         "total": 0,
-        "progressLine": ""
+        "progressLine": "",
+        "milestones": [],
+        "milestonesLine": ""
       },
       "tags": [
         {
@@ -454,22 +486,444 @@
       "tags": [],
       "cards": [],
       "text": "Releases -- widgets"
+    },
+    "wrapped": {
+      "space": "widgets",
+      "repo": "acme/widgets",
+      "ok": true,
+      "reason": "",
+      "hint": "",
+      "checkout": "/clones/widgets",
+      "checkoutSource": "configured",
+      "fetchedAt": "2026-12-01T09:15:00-08:00",
+      "stale": "Tags are this clone's own and may be behind the remote: last fetched 2026-12-01 09:15.",
+      "next": {
+        "label": "v1.11.0",
+        "since": "v1.10.0",
+        "branch": "main",
+        "behind": false,
+        "commits": 32,
+        "commitsLine": "32 commits since v1.10.0",
+        "entries": 21,
+        "entriesLine": "21 changelog entries",
+        "notes": [
+          {
+            "kind": "added",
+            "heading": "Added",
+            "entries": [
+              "A release can be planned for its tag, and the Releases tab opens on it."
+            ]
+          },
+          {
+            "kind": "fixed",
+            "heading": "Fixed",
+            "entries": [
+              "The Releases tab keeps its place when the read refreshes.",
+              "A card's state reads the same on the board and in its release."
+            ]
+          }
+        ],
+        "suggested": {
+          "version": "v1.11.0",
+          "bump": "minor",
+          "counts": {
+            "added": 1,
+            "changed": 0,
+            "removed": 0,
+            "fixed": 2
+          },
+          "line": "Suggested version: v1.11.0 (minor, from 1 added and 2 fixed entries)"
+        },
+        "url": "https://github.com/acme/widgets/compare/v1.10.0...main",
+        "closing": "From v1.10.0 to the tip of main. The tag moves this release to Shipped.",
+        "tag": "v1.11.0",
+        "theme": "the standup sees the work",
+        "planFile": "releases/v1-11-0.md",
+        "planLine": "",
+        "cards": [
+          {
+            "id": "Q4R9",
+            "file": "Q4R9-carried.prompt.md",
+            "folder": "current",
+            "title": "Read the plan's order",
+            "status": "In Progress",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": "v1.10.0",
+            "carriedLine": "Carried from v1.10.0",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [],
+            "state": null
+          },
+          {
+            "id": "150",
+            "file": "",
+            "folder": "",
+            "title": "Draw the frame from the read",
+            "status": "Open",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "issue",
+            "issue": 150,
+            "url": "https://github.com/acme/widgets/issues/150",
+            "sources": [
+              {
+                "kind": "milestone",
+                "text": "M3 -- the release tab",
+                "name": "GitHub milestone: M3 -- the release tab"
+              }
+            ],
+            "state": "open"
+          },
+          {
+            "id": "K7M2",
+            "file": "Task-K7M2-done.prompt.md",
+            "folder": "archive",
+            "title": "Name the plan for its tag",
+            "status": "Done",
+            "shippedIn": "v1.10.0",
+            "shippedLine": "Shipped in v1.10.0",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [],
+            "state": null
+          },
+          {
+            "id": "141",
+            "file": "Task141-review.prompt.md",
+            "folder": "current",
+            "title": "Open on the next release",
+            "status": "Code Review",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": 141,
+            "url": "https://github.com/acme/widgets/issues/141",
+            "sources": [
+              {
+                "kind": "milestone",
+                "text": "M3 -- the release tab",
+                "name": "GitHub milestone: M3 -- the release tab"
+              },
+              {
+                "kind": "release",
+                "text": "release line",
+                "name": "Release line: v1.11.0"
+              }
+            ],
+            "state": null
+          },
+          {
+            "id": "P2X5",
+            "file": "P2X5-waiting.prompt.md",
+            "folder": "backlog",
+            "title": "Carry what the tag left",
+            "status": "Backlog",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [],
+            "state": null
+          },
+          {
+            "id": "152",
+            "file": "",
+            "folder": "",
+            "title": "Name each source",
+            "status": "Closed",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "issue",
+            "issue": 152,
+            "url": "https://github.com/acme/widgets/issues/152",
+            "sources": [
+              {
+                "kind": "milestone",
+                "text": "M3 -- the release tab",
+                "name": "GitHub milestone: M3 -- the release tab"
+              }
+            ],
+            "state": "closed"
+          },
+          {
+            "id": "310",
+            "file": "",
+            "folder": "",
+            "title": "Shipped in, on every card",
+            "status": "Closed",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "issue",
+            "issue": 310,
+            "url": "https://github.com/acme/widgets/issues/310",
+            "sources": [
+              {
+                "kind": "milestone",
+                "text": "M2 -- shipped in",
+                "name": "GitHub milestone: M2 -- shipped in"
+              }
+            ],
+            "state": "closed"
+          }
+        ],
+        "done": 1,
+        "total": 4,
+        "progressLine": "1 of 4 cards done",
+        "milestones": [
+          {
+            "title": "M3 -- the release tab",
+            "found": true,
+            "number": 3,
+            "url": "https://github.com/acme/widgets/milestone/3",
+            "done": 1,
+            "total": 3,
+            "reached": false,
+            "line": "1 of 3 issues closed"
+          },
+          {
+            "title": "M2 -- shipped in",
+            "found": true,
+            "number": 2,
+            "url": "https://github.com/acme/widgets/milestone/2",
+            "done": 1,
+            "total": 1,
+            "reached": true,
+            "line": "1 of 1 issue closed"
+          },
+          {
+            "title": "M9 -- not yet made",
+            "found": false,
+            "number": null,
+            "url": "",
+            "done": 0,
+            "total": 0,
+            "reached": false,
+            "line": "No GitHub milestone titled M9 -- not yet made in acme/widgets."
+          }
+        ],
+        "milestonesLine": ""
+      },
+      "tags": [
+        {
+          "tag": "v1.10.0",
+          "date": "2026-11-30",
+          "cards": [],
+          "url": "https://github.com/acme/widgets/releases/tag/v1.10.0",
+          "entries": 14,
+          "entriesLine": "14 changelog entries"
+        },
+        {
+          "tag": "v1.9.0",
+          "date": "2026-11-27",
+          "cards": [],
+          "url": "https://github.com/acme/widgets/releases/tag/v1.9.0",
+          "entries": 1,
+          "entriesLine": "1 changelog entry"
+        },
+        {
+          "tag": "v1.0.0",
+          "date": "2026-10-01",
+          "cards": [],
+          "url": "https://github.com/acme/widgets/releases/tag/v1.0.0",
+          "entries": null,
+          "entriesLine": "no [1.0.0] section in CHANGELOG.md at v1.0.0"
+        }
+      ],
+      "cards": [],
+      "text": ""
+    },
+    "wrappedUnread": {
+      "space": "widgets",
+      "repo": "acme/widgets",
+      "ok": true,
+      "reason": "",
+      "hint": "",
+      "checkout": "/clones/widgets",
+      "checkoutSource": "configured",
+      "fetchedAt": "2026-12-01T09:15:00-08:00",
+      "stale": "Tags are this clone's own and may be behind the remote: last fetched 2026-12-01 09:15.",
+      "next": {
+        "label": "v1.11.0",
+        "since": "v1.10.0",
+        "branch": "main",
+        "behind": false,
+        "commits": 32,
+        "commitsLine": "32 commits since v1.10.0",
+        "entries": 21,
+        "entriesLine": "21 changelog entries",
+        "notes": [
+          {
+            "kind": "added",
+            "heading": "Added",
+            "entries": [
+              "A release can be planned for its tag, and the Releases tab opens on it."
+            ]
+          },
+          {
+            "kind": "fixed",
+            "heading": "Fixed",
+            "entries": [
+              "The Releases tab keeps its place when the read refreshes.",
+              "A card's state reads the same on the board and in its release."
+            ]
+          }
+        ],
+        "suggested": {
+          "version": "v1.11.0",
+          "bump": "minor",
+          "counts": {
+            "added": 1,
+            "changed": 0,
+            "removed": 0,
+            "fixed": 2
+          },
+          "line": "Suggested version: v1.11.0 (minor, from 1 added and 2 fixed entries)"
+        },
+        "url": "https://github.com/acme/widgets/compare/v1.10.0...main",
+        "closing": "From v1.10.0 to the tip of main. The tag moves this release to Shipped.",
+        "tag": "v1.11.0",
+        "theme": "the standup sees the work",
+        "planFile": "releases/v1-11-0.md",
+        "planLine": "",
+        "cards": [
+          {
+            "id": "Q4R9",
+            "file": "Q4R9-carried.prompt.md",
+            "folder": "current",
+            "title": "Read the plan's order",
+            "status": "In Progress",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": "v1.10.0",
+            "carriedLine": "Carried from v1.10.0",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [],
+            "state": null
+          },
+          {
+            "id": "K7M2",
+            "file": "Task-K7M2-done.prompt.md",
+            "folder": "archive",
+            "title": "Name the plan for its tag",
+            "status": "Done",
+            "shippedIn": "v1.10.0",
+            "shippedLine": "Shipped in v1.10.0",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [],
+            "state": null
+          },
+          {
+            "id": "141",
+            "file": "Task141-review.prompt.md",
+            "folder": "current",
+            "title": "Open on the next release",
+            "status": "Code Review",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [],
+            "state": null
+          },
+          {
+            "id": "P2X5",
+            "file": "P2X5-waiting.prompt.md",
+            "folder": "backlog",
+            "title": "Carry what the tag left",
+            "status": "Backlog",
+            "shippedIn": null,
+            "shippedLine": "",
+            "carriedFrom": null,
+            "carriedLine": "",
+            "kind": "card",
+            "issue": null,
+            "url": "",
+            "sources": [],
+            "state": null
+          }
+        ],
+        "done": 1,
+        "total": 4,
+        "progressLine": "1 of 4 cards done",
+        "milestones": [],
+        "milestonesLine": "The GitHub milestones this plan wraps were not read (gh is not installed here), so only its cards show."
+      },
+      "tags": [
+        {
+          "tag": "v1.10.0",
+          "date": "2026-11-30",
+          "cards": [],
+          "url": "https://github.com/acme/widgets/releases/tag/v1.10.0",
+          "entries": 14,
+          "entriesLine": "14 changelog entries"
+        },
+        {
+          "tag": "v1.9.0",
+          "date": "2026-11-27",
+          "cards": [],
+          "url": "https://github.com/acme/widgets/releases/tag/v1.9.0",
+          "entries": 1,
+          "entriesLine": "1 changelog entry"
+        },
+        {
+          "tag": "v1.0.0",
+          "date": "2026-10-01",
+          "cards": [],
+          "url": "https://github.com/acme/widgets/releases/tag/v1.0.0",
+          "entries": null,
+          "entriesLine": "no [1.0.0] section in CHANGELOG.md at v1.0.0"
+        }
+      ],
+      "cards": [],
+      "text": "Releases -- widgets"
     }
   },
   "milestones": [
     {
       "title": "M3 -- the release tab",
+      "found": true,
+      "number": 3,
+      "url": "https://github.com/acme/widgets/milestone/3",
       "done": 3,
       "total": 8,
       "reached": false,
-      "url": "https://github.com/acme/widgets/milestone/3"
+      "line": "3 of 8 issues closed"
     },
     {
       "title": "M2 -- shipped in",
+      "found": true,
+      "number": 2,
+      "url": "https://github.com/acme/widgets/milestone/2",
       "done": 5,
       "total": 5,
       "reached": true,
-      "url": "https://github.com/acme/widgets/milestone/2"
+      "line": "5 of 5 issues closed"
     }
   ]
 }

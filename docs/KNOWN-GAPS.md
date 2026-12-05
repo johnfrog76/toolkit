@@ -150,20 +150,20 @@ named for its tag"
 
 **Issue:** [#326](https://github.com/johnfrog76/toolkit/issues/326), the timeline, which draws every plan
 
-### A release's GitHub milestones frame is empty
+### A shipped release's GitHub milestones frame is empty
 
-**What you see:** On Team Agile's Releases tab every release, shipped or in progress, has a frame labelled
-`GitHub milestones` that says `No GitHub milestone is attached to this release yet.` on the release in progress
-and `No GitHub milestone was attached to this release.` on a shipped one. Nothing maps a GitHub
-milestone to a release yet, so the frame has nothing to hold. The row it will draw -- a trophy tile, locked
-or reached, the GitHub milestone's name, `n of m cards`, its bar and Open on GitHub -- is built and tested,
-and nothing in the app feeds it. Where the repository has GitHub milestones, they are still listed under the releases, in
-the panel the Stats tab draws too.
+**What you see:** On Team Agile's Releases tab the release in progress lists the GitHub milestones its plan
+wraps (its order file's `**GitHub milestone:**` lines), each with its progress. A shipped release's frame
+still says `No GitHub milestone was attached to this release.`: the milestones reached between its tag and
+the one before it are not read, and planned-and-shipped, carried and shipped-without-a-plan are not shown
+side by side. A plan that wraps no milestone says `No GitHub milestone is attached to this release yet.`, as
+before. No verb writes the `**GitHub milestone:**` line either: it is written by hand. Where the repository
+has GitHub milestones, they are still listed under the releases, in the panel the Stats tab draws too.
 
 **Where you meet it:** [Team Agile](modules/solitaire-agile.md#the-releases-tab-one-release-per-page), "The
 Releases tab: one release per page"
 
-**Issue:** [#325](https://github.com/johnfrog76/toolkit/issues/325)
+**Issue:** [#776](https://github.com/johnfrog76/toolkit/issues/776)
 
 ### A webhook set after the agent started is not seen
 

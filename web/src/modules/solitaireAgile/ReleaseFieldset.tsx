@@ -4,13 +4,20 @@ import {
   Body1Strong,
   Caption1,
   Caption1Strong,
+  Link,
   ProgressBar,
+  Tooltip,
   makeStyles,
   mergeClasses,
   tokens,
 } from "@fluentui/react-components";
-import { LockClosedFilled, TrophyFilled, TrophyRegular } from "@fluentui/react-icons";
-import { Fragment } from "react";
+import {
+  CheckmarkRegular,
+  LockClosedFilled,
+  TrophyFilled,
+  TrophyRegular,
+} from "@fluentui/react-icons";
+import { Fragment, useLayoutEffect, useState } from "react";
 import { CardActions } from "../../shared/CardActions";
 import { ROW } from "../../shared/CardActions";
 import { roleTokens } from "../../shell/themeRoles";
@@ -20,19 +27,21 @@ import {
   NO_SHIPPED_RELEASE_MILESTONE,
   RELEASE_MILESTONES_LABEL,
   RELEASE_STATE_WORDS,
-  cardsWords,
   RELEASE_NOTES_LABEL,
   planCardsName,
+  planRowId,
   themeWords,
 } from "./releases";
 import type { ReleaseMilestone, ReleasePage } from "./releases";
-import type { ReleaseNoteGroup, ReleasePlanCard } from "./api.solitaireAgile";
+import type { ReleaseNoteGroup, ReleasePlanCard, ReleasePlanSource } from "./api.solitaireAgile";
 
 // One release, drawn as a fieldset (docs/modules/solitaire-agile.md, "The Releases
 // tab: one release per page"): a border with its tag and state knocked out of the
 // top as the legend, the line under it (and, in progress, the version it suggests), the frame of its GitHub milestones, and --
-// for the release in progress -- its plan (the theme, the progress and the cards in
-// order, the carried first, each with its state), its notes so far and where it runs. The in-progress release wears the
+// for the release in progress -- its plan (the theme, the progress and its one list in
+// order: the carried first, each card with its state, and the issues of the GitHub
+// milestones it wraps, each with its milestone's chip), its notes so far
+// and where it runs. The in-progress release wears the
 // brand border, a shipped one a quiet neutral border. Every colour is a token: a
 // Fluent one, or a theme role (themeRoles.ts) by name for the trophy and the bar.
 
@@ -112,6 +121,8 @@ const useStyles = makeStyles({
     backgroundColor: tokens.colorNeutralBackground1,
   },
   locked: { color: roleTokens.trophyLocked },
+  // A title the repository has no milestone for: the tile's place kept, drawn empty.
+  emptyTile: { width: `${TILE_PX}px`, height: `${TILE_PX}px` },
   reached: {
     color: roleTokens.trophyReached,
     border: `${tokens.strokeWidthThin} solid ${roleTokens.trophyReached}`,
@@ -162,6 +173,15 @@ const useStyles = makeStyles({
   },
   cardId: { fontFamily: tokens.fontFamilyMonospace, color: tokens.colorNeutralForeground3 },
   cardTitle: { minWidth: 0, overflowWrap: "anywhere" },
+  // A source chip: its text cut with an ellipsis past a width, the whole in its tooltip.
+  sourceText: {
+    display: "inline-block",
+    maxWidth: "14ch",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    verticalAlign: "bottom",
+  },
   badges: {
     display: "flex",
     flexWrap: "wrap",
@@ -208,61 +228,149 @@ const useStyles = makeStyles({
 export const TILE_NAMES = { locked: "Locked", reached: "Reached" } as const;
 
 /** A GitHub milestone inside a release: a trophy tile (locked, with a padlock; or
- *  reached, gold), its name and "n of m cards", a bar in the progress roles, and
- *  Open on GitHub, named for the milestone. */
+ *  reached, gold), its name and the verb's "n of m issues closed", a bar in the
+ *  progress roles, and Open on GitHub, named for the milestone. A title the
+ *  repository has no milestone for is its name and the verb's sentence: no bar, no
+ *  link, and its tile's place kept but empty and hidden -- a trophy, even a locked
+ *  one, would claim the milestone exists. */
 export function ReleaseMilestoneRow({ milestone }: { milestone: ReleaseMilestone }) {
   const styles = useStyles();
-  const { title, done, total, reached, url } = milestone;
-  const count = cardsWords(milestone);
+  const { title, done, total, reached, url, found, line } = milestone;
+  const count = line;
   return (
-    <li className={styles.row} data-release-milestone={reached ? "reached" : "locked"}>
-      <span
-        className={mergeClasses(styles.tile, reached ? styles.reached : styles.locked)}
-        role="img"
-        aria-label={reached ? TILE_NAMES.reached : TILE_NAMES.locked}
-      >
-        {reached ? <TrophyFilled /> : <TrophyRegular />}
-        {reached ? null : (
-          <span className={styles.lock} data-padlock="" aria-hidden>
-            <LockClosedFilled />
-          </span>
-        )}
-      </span>
+    <li
+      className={styles.row}
+      data-release-milestone={found ? (reached ? "reached" : "locked") : "missing"}
+    >
+      {found ? (
+        <span
+          className={mergeClasses(styles.tile, reached ? styles.reached : styles.locked)}
+          role="img"
+          aria-label={reached ? TILE_NAMES.reached : TILE_NAMES.locked}
+        >
+          {reached ? <TrophyFilled /> : <TrophyRegular />}
+          {reached ? null : (
+            <span className={styles.lock} data-padlock="" aria-hidden>
+              <LockClosedFilled />
+            </span>
+          )}
+        </span>
+      ) : (
+        <span className={styles.emptyTile} data-empty-tile="" aria-hidden />
+      )}
       <span className={styles.name}>
         <Body1Strong>{title}</Body1Strong>
         <Caption1 className={styles.count}>{count}</Caption1>
       </span>
-      <ProgressBar
-        className={styles.track}
-        bar={{ className: styles.fill }}
-        value={total > 0 ? done / total : 0}
-        thickness="large"
-        aria-label={`${title}: ${count}`}
-      />
-      <CardActions
-        primaryAction={ROW.external.action({ detail: "GitHub", href: url, subject: title })}
-      />
+      {found ? (
+        <>
+          <ProgressBar
+            className={styles.track}
+            bar={{ className: styles.fill }}
+            value={total > 0 ? done / total : 0}
+            thickness="large"
+            aria-label={`${title}: ${count}`}
+          />
+          <CardActions
+            primaryAction={ROW.external.action({ detail: "GitHub", href: url, subject: title })}
+          />
+        </>
+      ) : null}
     </li>
   );
 }
 
-/** One card of the plan: its id, its title, its state -- named and coloured as the
- *  board names and colours it -- and, where they apply, the verb's "Shipped in <tag>"
- *  and "Carried from <tag>". A screen reader hears the parts apart, a comma between. */
+/** A row's source chip, outline and neutral: the verb's text, cut with an ellipsis past
+ *  its width. Only a chip whose text IS cut off -- measured in the page, as the list's
+ *  rows measure theirs (CardItem's LineItem), and again whenever it resizes -- is a tab
+ *  stop with the whole text in the shared tooltip and a name that says what it is
+ *  ("GitHub milestone: <title>", "Release line: <tag>"); one that shows all its text is
+ *  a plain badge. */
+function SourceChip({ source }: { source: ReleasePlanSource }) {
+  const styles = useStyles();
+  const [textEl, setTextEl] = useState<HTMLSpanElement | null>(null);
+  const [cutOff, setCutOff] = useState(false);
+  useLayoutEffect(() => {
+    if (!textEl) return;
+    // One px of slack: Chromium rounds a subpixel width up on one side.
+    const measure = () => setCutOff(textEl.scrollWidth > textEl.clientWidth + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(textEl);
+    return () => observer.disconnect();
+  }, [textEl, source.text]);
+  const text = (
+    <span ref={setTextEl} className={styles.sourceText}>
+      {source.text}
+    </span>
+  );
+  if (!cutOff) {
+    return (
+      <Badge
+        appearance="outline"
+        shape="rounded"
+        color="informative"
+        data-plan-source={source.kind}
+      >
+        {text}
+      </Badge>
+    );
+  }
+  return (
+    <Tooltip content={source.text} relationship="description">
+      <Badge
+        appearance="outline"
+        shape="rounded"
+        color="informative"
+        data-plan-source={source.kind}
+        data-cut-off=""
+        tabIndex={0}
+        role="img"
+        aria-label={source.name}
+      >
+        {text}
+      </Badge>
+    </Tooltip>
+  );
+}
+
+/** What an issue's title link says it does. */
+export const issueLinkName = (title: string, issue: number | string): string =>
+  `${title} (opens issue #${issue} on GitHub in a new tab)`;
+
+/** One row of the plan: its id, its title, its state -- a card's named and coloured
+ *  as the board names and colours it, an issue's the tracker's Open or Closed -- and,
+ *  where they apply, the verb's "Shipped in <tag>", "Carried from <tag>" and its source
+ *  chips (the milestone's title; a release line on a joined card; none on a card held by
+ *  its release line alone). A screen reader hears the parts apart, a comma between. */
 export function ReleasePlanRow({ card }: { card: ReleasePlanCard }) {
   const styles = useStyles();
   const laneLabel = useLaneLabel();
   const gap = <span className={styles.srOnly}>, </span>;
+  const isIssue = card.kind === "issue";
   return (
     <li
       className={styles.planCard}
       data-plan-card={card.id}
+      data-plan-kind={card.kind ?? "card"}
       data-carried={card.carriedFrom ? card.carriedFrom : undefined}
     >
-      <Caption1 className={styles.cardId}>{card.id}</Caption1>
+      <Caption1 className={styles.cardId}>{planRowId(card)}</Caption1>
       <Body1 className={styles.cardTitle}>
         {gap}
-        {card.title}
+        {isIssue && card.url ? (
+          <Link
+            href={card.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={issueLinkName(card.title, card.issue ?? card.id)}
+          >
+            {card.title}
+          </Link>
+        ) : (
+          card.title
+        )}
       </Body1>
       <span className={styles.badges}>
         {card.carriedLine ? (
@@ -281,15 +389,32 @@ export function ReleasePlanRow({ card }: { card: ReleasePlanCard }) {
             </Badge>
           </>
         ) : null}
+        {(card.sources ?? []).map((source) => (
+          <Fragment key={`${source.kind}-${source.text}`}>
+            {gap}
+            <SourceChip source={source} />
+          </Fragment>
+        ))}
         {gap}
-        <Badge
-          appearance="tint"
-          shape="rounded"
-          color={laneBadgeColor(card.status)}
-          icon={laneBadgeGlyph(card.status)}
-        >
-          {laneLabel(card.status)}
-        </Badge>
+        {isIssue ? (
+          <Badge
+            appearance="tint"
+            shape="rounded"
+            color="informative"
+            icon={card.state === "closed" ? <CheckmarkRegular aria-hidden /> : undefined}
+          >
+            {card.status}
+          </Badge>
+        ) : (
+          <Badge
+            appearance="tint"
+            shape="rounded"
+            color={laneBadgeColor(card.status)}
+            icon={laneBadgeGlyph(card.status)}
+          >
+            {laneLabel(card.status)}
+          </Badge>
+        )}
       </span>
     </li>
   );
@@ -398,13 +523,19 @@ export function ReleaseFieldset({ page }: { page: ReleasePage }) {
       {inProgress ? <ReleaseNotes notes={page.notes} /> : null}
       <div className={styles.frame} data-release-milestones="">
         <Caption1Strong className={styles.frameLabel}>{RELEASE_MILESTONES_LABEL}</Caption1Strong>
+        {page.milestonesLine ? (
+          // The tracker was not read: the verb's one sentence, said plainly.
+          <Body1 className={styles.frameEmpty} data-release-milestones-unread="">
+            {page.milestonesLine}
+          </Body1>
+        ) : null}
         {page.milestones.length ? (
           <ul className={styles.rows} aria-label={`${RELEASE_MILESTONES_LABEL} in ${page.label}`}>
             {page.milestones.map((m) => (
-              <ReleaseMilestoneRow key={m.url || m.title} milestone={m} />
+              <ReleaseMilestoneRow key={m.title} milestone={m} />
             ))}
           </ul>
-        ) : (
+        ) : page.milestonesLine ? null : (
           <Body1 className={styles.frameEmpty}>
             {inProgress ? NO_RELEASE_MILESTONE : NO_SHIPPED_RELEASE_MILESTONE}
           </Body1>
