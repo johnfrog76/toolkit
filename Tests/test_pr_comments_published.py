@@ -1,6 +1,6 @@
 """A review comment's ``Published:`` line, as the agent serves it.
 
-GetPRComments writes ISO 8601 with its offset. Cards written before that carry
+GetPRComments writes ISO 8601 in UTC, ending in Z. Cards written before that carry
 the moment as PowerShell formatted a ``[datetime]`` -- ``MM/dd/yyyy HH:mm:ss``,
 US order, UTC -- and the page printed "NaN years ago" for every one. The agent
 reads both shapes and serves one ISO string; anything else is served as None.

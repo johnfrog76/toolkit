@@ -101,7 +101,7 @@ class SuggestResponse(BaseModel):
 _OPEN_DECISION = "take / reject / modify"
 
 # A comment's Published: line, in the two shapes cards carry. GetPRComments writes
-# ISO 8601 with its offset; before that, pwsh 7 wrote the tracker's UTC moment as
+# ISO 8601 in UTC, ending in Z; before that, pwsh 7 wrote the tracker's UTC moment as
 # a [datetime] in a string, which PowerShell formats MM/dd/yyyy HH:mm:ss whatever
 # the machine's culture -- US order, no zone. Both are served as one ISO string in
 # UTC, the writer's own shape; anything else is served as None, never guessed.

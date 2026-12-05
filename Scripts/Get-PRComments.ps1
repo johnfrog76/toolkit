@@ -197,15 +197,20 @@ function ConvertTo-P20PublishedDate {
         agent still reads. Both arrive here and leave as one string. The fraction is
         written only where there is one. A string that is not a date is kept as it
         came, so the card still holds what the tracker said; the agent reads it as no
-        date. Pure, so the suite lifts it out of this file.
+        date. A [datetime] with no zone -- pwsh 7's reading of ISO with no offset,
+        which 5.1 keeps as that string -- is written as that string, with no Z: the
+        zone is not known, and a Z would be a guess. Pure, so the suite lifts it out
+        of this file.
     #>
     param($Value)
     if ($null -eq $Value) { return '' }
+    $invariant = [Globalization.CultureInfo]::InvariantCulture
     $utc = $null
     if ($Value -is [datetime]) {
-        $utc = $Value
-        if ($utc.Kind -eq [DateTimeKind]::Local) { $utc = $utc.ToUniversalTime() }
-        elseif ($utc.Kind -eq [DateTimeKind]::Unspecified) { $utc = [datetime]::SpecifyKind($utc, [DateTimeKind]::Utc) }
+        if ($Value.Kind -eq [DateTimeKind]::Unspecified) {
+            return $Value.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", $invariant)
+        }
+        $utc = $Value.ToUniversalTime()
     }
     elseif ($Value -is [DateTimeOffset]) {
         $utc = $Value.UtcDateTime
@@ -216,14 +221,14 @@ function ConvertTo-P20PublishedDate {
         $parsed = [DateTimeOffset]::MinValue
         $styles = [Globalization.DateTimeStyles]::AssumeUniversal
         if ($text -match '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$' -and
-            [DateTimeOffset]::TryParse($text, [Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$parsed)) {
+            [DateTimeOffset]::TryParse($text, $invariant, $styles, [ref]$parsed)) {
             $utc = $parsed.UtcDateTime
         }
         else {
             return $text
         }
     }
-    return $utc.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", [Globalization.CultureInfo]::InvariantCulture)
+    return $utc.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", $invariant)
 }
 
 if ($Help) { Show-Help }

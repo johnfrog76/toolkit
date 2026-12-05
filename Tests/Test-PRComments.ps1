@@ -1131,7 +1131,11 @@ if ($pubFunc.Success) {
     $pubJson = Get-Content -LiteralPath (Join-Path $scriptDir 'fixtures/pr-comments/published-dates.json') -Raw -Encoding UTF8
     $pubTable = ($pubJson -replace '"served": "', '"served": "served=') | ConvertFrom-Json
     $invariant = [Globalization.CultureInfo]::InvariantCulture
-    $cultures = @('en-US', 'en-GB', 'de-DE', 'ja-JP', 'ar-SA')
+    # ar-SA and th-TH count years on other calendars, fi-FI writes a time with dots:
+    # a date formatted in the machine's culture is wrong in each.
+    $cultures = @('en-US', 'en-GB', 'de-DE', 'ja-JP', 'ar-SA', 'th-TH', 'fi-FI')
+    # The GitHub path: gh's created_at, which pwsh 7 hands over as a [datetime].
+    . (Join-Path $pkgRoot 'Scripts/Read-GitHubPRThreads.ps1')
     $savedCulture = [Threading.Thread]::CurrentThread.CurrentCulture
     try {
         foreach ($row in @($pubTable.rows)) {
@@ -1147,6 +1151,11 @@ if ($pubFunc.Success) {
                     Assert-True "[$c] $($row.name): the same moment as pwsh 7's [datetime] is written the same" ($asDate -eq $served) "got '$asDate'"
                     $asLocal = ConvertTo-P20PublishedDate ([DateTimeOffset]::Parse($value, $invariant).LocalDateTime)
                     Assert-True "[$c] $($row.name): and as a local [datetime], the same" ($asLocal -eq $served) "got '$asLocal'"
+                    if ($served -notmatch '\.') {
+                        # GitHub sends whole seconds; its reader formats them before this writer sees them.
+                        $gh = ConvertTo-P20PublishedDate (ConvertTo-P20GitHubDate ([DateTimeOffset]::Parse($value, $invariant).UtcDateTime))
+                        Assert-True "[$c] $($row.name): on a GitHub Space the same moment is written the same" ($gh -eq $served) "got '$gh'"
+                    }
                 }
                 elseif ($row.shape -eq 'legacy') {
                     # What the old writer did: the tracker's UTC [datetime] in a string. The
@@ -1159,6 +1168,14 @@ if ($pubFunc.Success) {
                 else {
                     $kept = ConvertTo-P20PublishedDate $value
                     Assert-True "[$c] $($row.name): a value that is not a date is kept as it came" ($kept -eq $value) "got '$kept'"
+                    if ($value -match '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$') {
+                        # pwsh 7 reads ISO with no offset as a [datetime] with no zone; 5.1 keeps
+                        # the string. Both are written as the tracker sent them, with no Z.
+                        $unspecified = [datetime]::ParseExact($value, 'yyyy-MM-ddTHH:mm:ss', $invariant)
+                        $asUnspecified = ConvertTo-P20PublishedDate $unspecified
+                        Assert-True "[$c] $($row.name): as a [datetime] with no zone it is written as sent, with no Z" `
+                            (($unspecified.Kind -eq [DateTimeKind]::Unspecified) -and ($asUnspecified -eq $value)) "got '$asUnspecified'"
+                    }
                 }
             }
         }
