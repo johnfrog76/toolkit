@@ -11,7 +11,9 @@ which the Releases tab opens on: named for its plan's tag where a plan is
 titled with one, with the plan's cards in order and their states, the cards
 a cut tag did not contain carried in first, and the version it suggests from
 the changelog.d/ entries waiting to fold. The read is a timeline: a shipped
-release also carries its notes (its CHANGELOG.md section at its tag) and its
+release also carries its notes (its CHANGELOG.md section at its tag), its cards
+by what was planned for it -- planned and shipped, planned and carried forward,
+shipped without being planned -- the GitHub milestones reached in its window, and its
 checkpoints, the pre-release tags inside it, each with the cards first shipped
 at it that it shipped; a checkpoint vX.Y.Z-rc.N goes in X.Y.Z's box -- its release,
 else its plan (the next release or a later one), else the lowest release above
@@ -86,17 +88,6 @@ class ReleaseCheckpoint(BaseModel):
     cards: list[ReleaseCardRef] = []
 
 
-class ReleaseTag(BaseModel):
-    tag: str
-    date: str = ""
-    cards: list[ReleaseCardRef] = []
-    url: str = ""  # the tag's GitHub Release
-    entries: int | None = None  # its section of CHANGELOG.md at the tag; None when there is none
-    entriesLine: str = ""  # "3 changelog entries", or why there is no count
-    notes: list[ReleaseNoteGroup] = []  # its CHANGELOG.md section at the tag, grouped by kind; none without one
-    checkpoints: list[ReleaseCheckpoint] = []  # its -rc tags since the release before it, oldest first
-
-
 class ReleasePlanSource(BaseModel):
     """One source chip on a plan row: kind milestone or release, the chip's text
     ("Sprint 4", "release line", "release line v1.3.0") and its accessible name
@@ -147,6 +138,36 @@ class ReleasePlanMilestone(BaseModel):
     total: int = 0
     reached: bool = False  # every issue closed, and at least one
     line: str = ""  # "2 of 4 issues closed", or why there is no count
+
+
+class ReleaseReachedMilestone(ReleasePlanMilestone):
+    """A GitHub milestone a shipped release reached: every issue closed, and at least
+    one, its last issue closed in the release's window -- after the release tag before
+    it in time was cut, and by its own. The rule is the CLI's (Select-P20ReachedMilestones)."""
+
+    reachedAt: str | None = None  # when its last issue closed, ISO 8601 UTC
+    reachedLine: str = ""  # "reached <yyyy-MM-dd>", the verb's words
+
+
+class ReleaseTag(BaseModel):
+    tag: str
+    date: str = ""
+    cards: list[ReleaseCardRef] = []
+    url: str = ""  # the tag's GitHub Release
+    entries: int | None = None  # its section of CHANGELOG.md at the tag; None when there is none
+    entriesLine: str = ""  # "3 changelog entries", or why there is no count
+    notes: list[ReleaseNoteGroup] = []  # its CHANGELOG.md section at the tag, grouped by kind; none without one
+    checkpoints: list[ReleaseCheckpoint] = []  # its -rc tags since the release before it, oldest first
+    # Its cards by what was planned for it, the CLI's rule (Invoke-P20ShippedGroups):
+    # planned and shipped, planned and carried forward, shipped without being planned.
+    plannedShipped: list[ReleasePlanCard] = []
+    carried: list[ReleasePlanCard] = []
+    unplanned: list[ReleasePlanCard] = []
+    plannedLine: str = ""  # "No card was planned for v1.0.0." where it shipped cards and none was planned
+    # The GitHub milestones reached in its window (Select-P20ReachedMilestones), and why
+    # they were not read where the tracker did not answer.
+    milestones: list[ReleaseReachedMilestone] = []
+    milestonesLine: str = ""
 
 
 class ReleaseSuggestion(BaseModel):

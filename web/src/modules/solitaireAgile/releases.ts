@@ -5,7 +5,7 @@ import type {
   ReleaseLaterPlan,
   ReleaseNoteGroup,
   ReleasePlanCard,
-  ReleasePlanMilestone,
+  ReleaseReachedMilestone,
   ReleasesResponse,
 } from "./api.solitaireAgile";
 
@@ -35,8 +35,9 @@ export const RELEASE_MILESTONES_LABEL = "GitHub milestones";
 /** The empty frame on the release in progress: its plan names no GitHub milestone yet
  *  (an order file's `**GitHub milestone:**` line is what attaches one). */
 export const NO_RELEASE_MILESTONE = "No GitHub milestone is attached to this release yet.";
-/** The empty frame on a shipped release: it is over, so nothing "yet". */
-export const NO_SHIPPED_RELEASE_MILESTONE = "No GitHub milestone was attached to this release.";
+/** The empty frame on a shipped release: no GitHub milestone's last issue closed in its
+ *  window -- after the release before it was cut, and by its own tag. */
+export const NO_SHIPPED_RELEASE_MILESTONE = "No GitHub milestone was reached in this release.";
 
 /** The tab's sentences where the read did not answer. */
 export const RELEASES_UNREAD = "Could not read the releases";
@@ -64,12 +65,35 @@ export const RELEASES_PAGER = "Releases, one per page";
 
 /**
  * A GitHub milestone inside a release: what its row draws -- the verb's read of a
- * milestone the release in progress's plan wraps (its order file's
- * `**GitHub milestone:**` lines): its issues closed of all of them, reached when every
- * one is, its page, and `line`, the verb's words for its progress or for a title the
- * repository does not have. A shipped release's frame has none yet.
+ * milestone a plan wraps (its order file's `**GitHub milestone:**` lines), or of one a
+ * shipped release reached in its window: its issues closed of all of them, reached when
+ * every one is, its page, and `line`, the verb's words for its progress or for a title the
+ * repository does not have; on a shipped release, `reachedLine` says when.
  */
-export type ReleaseMilestone = ReleasePlanMilestone;
+export type ReleaseMilestone = ReleaseReachedMilestone;
+
+/** A shipped release's cards by what was planned for it, each group the verb's rows. */
+export interface ShippedGroups {
+  plannedShipped: ReleasePlanCard[];
+  carried: ReleasePlanCard[];
+  unplanned: ReleasePlanCard[];
+}
+
+/** The groups' names, in the order a shipped release draws them -- the verb's own words
+ *  in the terminal. */
+export const SHIPPED_GROUP_WORDS: Record<keyof ShippedGroups, string> = {
+  plannedShipped: "Planned and shipped",
+  carried: "Planned and carried forward",
+  unplanned: "Shipped without being planned",
+};
+export const SHIPPED_GROUP_ORDER: (keyof ShippedGroups)[] = [
+  "plannedShipped",
+  "carried",
+  "unplanned",
+];
+/** A group's list name: "Planned and shipped in v1.10.0". */
+export const shippedGroupName = (key: keyof ShippedGroups, label: string): string =>
+  `${SHIPPED_GROUP_WORDS[key]} in ${label}`;
 
 /** One page of the tab: one release. */
 export interface ReleasePage {
@@ -103,6 +127,11 @@ export interface ReleasePage {
   notes: ReleaseNoteGroup[];
   /** A shipped release's cards, by the shipped rule: one flat list. None on any other page. */
   shippedCards: ReleaseCardRef[];
+  /** A shipped release's cards by what was planned for it; null on any other page, and
+   *  from an agent that predates them (the flat list then stands). */
+  shippedGroups: ShippedGroups | null;
+  /** The verb's "No card was planned for <tag>." where it shipped cards and none was; "". */
+  plannedLine: string;
   /** Its checkpoints, the -rc tags inside it, oldest first, each with the cards first
    *  shipped at it; none on a plan. */
   checkpoints: ReleaseCheckpoint[];
@@ -169,6 +198,8 @@ function plannedPage(plan: ReleaseLaterPlan): ReleasePage {
     planLine: plan.planLine ?? "",
     notes: [],
     shippedCards: [],
+    shippedGroups: null,
+    plannedLine: "",
     checkpoints: plan.checkpoints ?? [],
   };
 }
@@ -185,14 +216,22 @@ export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] 
     suggested: "",
     url: t.url ?? "",
     closing: "",
-    milestones: [],
-    milestonesLine: "",
+    milestones: t.milestones ?? [],
+    milestonesLine: t.milestonesLine ?? "",
     theme: "",
     cards: [],
     progress: null,
     planLine: "",
     notes: t.notes ?? [],
     shippedCards: t.cards ?? [],
+    shippedGroups: t.plannedShipped
+      ? {
+          plannedShipped: t.plannedShipped,
+          carried: t.carried ?? [],
+          unplanned: t.unplanned ?? [],
+        }
+      : null,
+    plannedLine: t.plannedLine ?? "",
     checkpoints: t.checkpoints ?? [],
   }));
   const next = read.next;
@@ -220,6 +259,8 @@ export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] 
       planLine: next.planLine ?? "",
       notes: next.notes ?? [],
       shippedCards: [],
+      shippedGroups: null,
+      plannedLine: "",
       checkpoints: next.checkpoints ?? [],
     },
     ...later,

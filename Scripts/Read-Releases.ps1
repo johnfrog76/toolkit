@@ -54,7 +54,12 @@
     version order: its cards and its wrapped milestones by the same rule, nothing
     carried in, no notes, no suggested version and no dates. A shipped release
     carries its own NOTES, its section of CHANGELOG.md at its tag grouped as the
-    notes so far are (Read-P20ReleaseNotes).
+    notes so far are (Read-P20ReleaseNotes); its cards BY WHAT WAS PLANNED --
+    planned and shipped, planned and carried forward, shipped without being
+    planned -- from the release lines as they stand and the one carried rule
+    (Invoke-P20ShippedGroups, Test-P20CardCarried); and the GitHub milestones it
+    REACHED, each one whose last issue closed between the release before it in
+    time and its own tag (Select-P20ReachedMilestones).
 
     The release in progress SUGGESTS its version (Get-P20SuggestedVersion): the
     newest release tag bumped by the largest kind waiting in changelog.d/ --
@@ -70,9 +75,12 @@
     has. So the cost is a process per release, and the lines read are the
     repository's commits once, not once per release. Every git call goes through
     Invoke-P20TrackerRead (AGENTS.md, "Traps worth knowing"), which the caller
-    dot-sources. gh is asked only where a drawn plan -- the next release, or a
-    later plan -- wraps a milestone: one read of the repository's milestones and
-    one per wrapped milestone of its issues, for every plan at once.
+    dot-sources -- and so does every gh call, read-only. Where a drawn plan -- the
+    next release, or a later plan -- wraps a milestone: one read of the
+    repository's milestones and one per wrapped milestone of its issues, for every
+    plan at once. Where there is a release tag: one read of the milestones and one
+    of every issue with a milestone (Read-P20RepoMilestones), for every shipped
+    release at once. A tag's moment comes with its day, from the one for-each-ref.
 
 .NOTES
     PowerShell 5.1 compatible (ASCII only). Reads no module state.
@@ -186,6 +194,14 @@ function Get-P20ReleasesWords {
         suggestedKind = '{n} {kind}'
         noSuggestTag = 'No suggested version: there is no release tag to count from.'
         noSuggestEntries = 'No suggested version: nothing is waiting in changelog.d/.'
+        # A shipped release's cards, by what was planned (Invoke-P20ShippedGroups),
+        # and the GitHub milestones reached in its window (Select-P20ReachedMilestones).
+        groupPlanned = 'Planned and shipped'
+        groupCarried = 'Planned and carried forward'
+        groupUnplanned = 'Shipped without being planned'
+        noPlanFor    = 'No card was planned for {tag}.'
+        reachedOn    = 'reached {day}'
+        reachedUnread = 'The GitHub milestones reached in this release were not read ({why}).'
     }
 }
 
@@ -393,9 +409,11 @@ function Invoke-P20Checkpoints {
 
 function ConvertFrom-P20TagRefs {
     <#
-      `git for-each-ref` lines -- name, a tab, its day (yyyy-MM-dd) -- into the
-      release tags, newest version first: @{ tag; date; version }. Anything
-      that is not a release tag, or whose version does not parse, is left out.
+      `git for-each-ref` lines -- name, a tab, its day (yyyy-MM-dd), and, after
+      another tab, its moment (ISO 8601 with its offset) -- into the release tags,
+      newest version first: @{ tag; date; version; at }, at '' where the line has
+      no moment. Anything that is not a release tag, or whose version does not
+      parse, is left out.
     #>
     param([string[]]$Lines = @())
     $rows = @()
@@ -407,7 +425,9 @@ function ConvertFrom-P20TagRefs {
         if ($null -eq $version) { continue }
         $date = ''
         if ($cols.Count -ge 2) { $date = $cols[1].Trim() }
-        $rows += , @{ tag = $name; date = $date; version = $version }
+        $at = ''
+        if ($cols.Count -ge 3) { $at = $cols[2].Trim() }
+        $rows += , @{ tag = $name; date = $date; version = $version; at = $at }
     }
     return @($rows | Sort-Object -Property @{ Expression = { $_.version }; Descending = $true })
 }
@@ -660,6 +680,276 @@ function ConvertTo-P20PlanMilestoneRow {
     return $row
 }
 
+function Test-P20ShippedBy {
+    # PURE. Whether a release at or below -Through (a release tag's System.Version)
+    # holds the card: its shippedIn names a release tag no higher. A card in no
+    # release is not.
+    param($Row, $Through)
+    if ($null -eq $Row -or $null -eq $Through) { return $false }
+    $v = Get-P20ReleaseVersion ([string]$Row.shippedIn)
+    return ($null -ne $v -and $v -le $Through)
+}
+
+function Test-P20CardCarried {
+    <#
+      PURE: THE CARRIED RULE, once. A card is carried past -Through (a release
+      tag's System.Version) when its release line names a plan at or below it,
+      and it is still open -- in current/ or backlog/, whatever git says it
+      shipped in: open work never disappears -- or archived with a commit no
+      release at or below -Through holds (state unreleased, or shipped in a
+      release above it). An archived card that shipped by then, or with no
+      commit here, has nothing left to ship. -Row is a plan card row (release,
+      folder, state, shippedIn). The release in progress asks it through the
+      newest tag (Invoke-P20ReleasePlan), where no release is above; a shipped
+      release through the tag before it and through its own
+      (Invoke-P20ShippedGroups).
+    #>
+    param($Row, $Through, [string]$Archive = 'archive')
+    if ($null -eq $Row -or $null -eq $Through) { return $false }
+    $v = Get-P20ReleaseVersion ([string]$Row.release)
+    if ($null -eq $v -or $v -gt $Through) { return $false }
+    if ([string]$Row.folder -ne $Archive) { return $true }
+    $state = [string]$Row.state
+    if ($state -eq 'unreleased') { return $true }
+    return ($state -eq 'shipped' -and -not (Test-P20ShippedBy -Row $Row -Through $Through))
+}
+
+function ConvertTo-P20PlanCardRow {
+    # One card as a plan row draws it: its id, file, folder, title and the one state
+    # rule's word, "Shipped in <tag>" where it shipped, and "Carried from <tag>" where
+    # -From names the plan it was carried from. No issue and no source chip: a
+    # wrapped milestone's join adds those (Invoke-P20ReleasePlan).
+    param($Card, [string]$From = '')
+    $shippedIn = $null
+    $shippedLine = ''
+    if ([string]$Card.shippedIn) { $shippedIn = [string]$Card.shippedIn; $shippedLine = Format-P20ReleasesWord 'shipped' @{ tag = $shippedIn } }
+    $fromTag = $null
+    $fromLine = ''
+    if ($From) { $fromTag = $From; $fromLine = Format-P20ReleasesWord 'carried' @{ tag = $From } }
+    return [ordered]@{
+        id          = [string]$Card.id
+        file        = [string]$Card.file
+        folder      = [string]$Card.folder
+        title       = [string]$Card.title
+        status      = [string]$Card.status
+        shippedIn   = $shippedIn
+        shippedLine = $shippedLine
+        carriedFrom = $fromTag
+        carriedLine = $fromLine
+        kind        = 'card'
+        issue       = $null
+        state       = $null
+        url         = ''
+        sources     = [object[]]@()
+    }
+}
+
+function Invoke-P20ShippedGroups {
+    <#
+      PURE: each shipped release's cards, by what was planned for it. Nothing is
+      stored: the release lines are the hub's as they stand (no verb moves one when
+      a tag is cut), and the rest is the shipped rule's and the carried rule's.
+
+      For a release T, with P the release tag below it by version (none for the
+      first):
+        - PLANNED FOR T: a card whose release line names a version above P and at
+          or below T -- T itself, or a plan passed over between them -- and a card
+          CARRIED INTO T: its line at or below P, carried past P by the one rule
+          (Test-P20CardCarried) and in no release by P. These are the cards the
+          release in progress listed while T was being built.
+        - PLANNED AND SHIPPED: planned for T, and shipped in T. A card carried
+          into T keeps its "Carried from <tag>" mark.
+        - PLANNED AND CARRIED FORWARD: planned for T, not shipped in T, carried
+          past T by the one rule and in no release by T -- once per id
+          (Select-P20ReleaseCardOfId), and not where a file of its id shipped in T;
+          ordered as the release in progress orders the carried, by the plan they
+          came from, then by file name. Each keeps its state and, where it shipped
+          later, its "Shipped in <tag>".
+        - SHIPPED WITHOUT BEING PLANNED: shipped in T, and not planned for it.
+      The first and the last partition T's cards (Invoke-P20ReleasesFill's). A card
+      planned for T that shipped in an earlier release, or archived with nothing to
+      ship, is in none of the three.
+
+      -Cards are the plan's rows (id, file, folder, title, release, status, state,
+      shippedIn -- state and shippedIn the git read's) from current/, backlog/ and
+      archive/; -Tags ConvertFrom-P20TagRefs's. Returns a map of each tag to the
+      ordered @{ plannedShipped; carried; unplanned; plannedLine }: each group
+      ConvertTo-P20PlanCardRow's rows, the shipped two in file order (ordinal, then
+      folder) and with no "Shipped in" line, the page being that release's;
+      plannedLine "No card was planned for <tag>." where none was and it shipped some,
+      else ''.
+    #>
+    param($Cards = @(), $Tags = @(), [string]$Archive = 'archive')
+    $out = @{}
+    $up = @(@($Tags) | Where-Object { $null -ne $_ } | Sort-Object -Property @{ Expression = { $_.version } })
+    $byFile = @{}
+    $names = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($c in @($Cards)) {
+        if ($null -eq $c) { continue }
+        $key = [string]$c.file + [char]0 + [string]$c.folder
+        if ($byFile.ContainsKey($key)) { continue }
+        $byFile[$key] = $c
+        $names.Add($key)
+    }
+    $names.Sort([System.StringComparer]::Ordinal)
+    $prev = $null
+    foreach ($t in $up) {
+        $tag = [string]$t.tag
+        $through = $t.version
+        $plannedShipped = @()
+        $unplanned = @()
+        $shippedIds = @{}
+        $carriedById = @{}
+        $anyPlanned = $false
+        foreach ($key in $names) {
+            $c = $byFile[$key]
+            $line = Get-P20ReleaseVersion ([string]$c.release)
+            $from = ''
+            $planned = $false
+            if ($null -ne $line -and $line -le $through) {
+                if ($null -eq $prev -or $line -gt $prev) { $planned = $true }
+                elseif ((Test-P20CardCarried -Row $c -Through $prev -Archive $Archive) -and -not (Test-P20ShippedBy -Row $c -Through $prev)) {
+                    $planned = $true
+                    $from = [string]$c.release
+                }
+            }
+            if ($planned) { $anyPlanned = $true }
+            if ([string]$c.state -eq 'shipped' -and [string]$c.shippedIn -ceq $tag) {
+                $row = ConvertTo-P20PlanCardRow -Card $c -From $from
+                $row.shippedLine = ''
+                $shippedIds[[string]$c.id] = $true
+                if ($planned) { $plannedShipped += , $row } else { $unplanned += , $row }
+                continue
+            }
+            if (-not $planned) { continue }
+            if (-not (Test-P20CardCarried -Row $c -Through $through -Archive $Archive) -or (Test-P20ShippedBy -Row $c -Through $through)) { continue }
+            $id = [string]$c.id
+            if (-not $carriedById.ContainsKey($id)) { $carriedById[$id] = @() }
+            $carriedById[$id] += , @{ card = $c; from = $from }
+        }
+        $carried = New-Object System.Collections.Generic.List[object]
+        foreach ($id in @($carriedById.Keys)) {
+            if ($shippedIds.ContainsKey($id)) { continue }
+            $one = Select-P20ReleaseCardOfId -Rows @($carriedById[$id] | ForEach-Object { $_.card }) -Archive $Archive
+            $from = ''
+            foreach ($pair in @($carriedById[$id])) { if ([object]::ReferenceEquals($pair.card, $one)) { $from = [string]$pair.from } }
+            [void]$carried.Add(@{ card = $one; from = $from })
+        }
+        $carried.Sort([System.Comparison[object]] {
+                param($a, $b)
+                $va = Get-P20ReleaseVersion ([string]$a.card.release); $vb = Get-P20ReleaseVersion ([string]$b.card.release)
+                $byVersion = $va.CompareTo($vb)
+                if ($byVersion -ne 0) { return $byVersion }
+                return [string]::CompareOrdinal([string]$a.card.file, [string]$b.card.file)
+            })
+        $carriedRows = @()
+        foreach ($pair in $carried.ToArray()) { $carriedRows += , (ConvertTo-P20PlanCardRow -Card $pair.card -From $pair.from) }
+        $plannedLine = ''
+        # Said where it explains the list: the release shipped cards, and none was planned.
+        if (-not $anyPlanned -and $unplanned.Count -gt 0) { $plannedLine = Format-P20ReleasesWord 'noPlanFor' @{ tag = $tag } }
+        $out[$tag] = [ordered]@{
+            plannedShipped = [object[]]$plannedShipped
+            carried        = [object[]]$carriedRows
+            unplanned      = [object[]]$unplanned
+            plannedLine    = $plannedLine
+        }
+        $prev = $through
+    }
+    return $out
+}
+
+function ConvertTo-P20Moment {
+    # A moment as a UTC DateTime: an ISO 8601 text with its offset (one with none,
+    # or a bare day, read as UTC), or a DateTime ConvertFrom-Json made of one; $null
+    # for anything that does not read.
+    param($Value)
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [DateTimeOffset]) { return $Value.UtcDateTime }
+    if ($Value -is [DateTime]) {
+        if ($Value.Kind -eq [DateTimeKind]::Unspecified) { return [DateTime]::SpecifyKind($Value, [DateTimeKind]::Utc) }
+        return $Value.ToUniversalTime()
+    }
+    $text = ([string]$Value).Trim()
+    if (-not $text) { return $null }
+    $dto = [DateTimeOffset]::MinValue
+    $styles = [System.Globalization.DateTimeStyles]::AssumeUniversal
+    if ([DateTimeOffset]::TryParse($text, [System.Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$dto)) { return $dto.UtcDateTime }
+    return $null
+}
+
+function Select-P20ReachedMilestones {
+    <#
+      PURE: the GitHub milestones each shipped release REACHED. -Tracker is
+      Read-P20RepoMilestones's @{ ok; why; milestones } -- every milestone of the
+      repository with its issues, each issue's closedAt -- or $null where nothing
+      was asked; -Tags ConvertFrom-P20TagRefs's, each with its moment (at).
+
+        - REACHED is the Milestones panel's rule, as ConvertTo-P20PlanMilestoneRow
+          applies it: every issue closed, and at least one. So a milestone with no
+          issues is never reached, and never listed.
+        - It was reached WHEN its last issue closed: the latest closedAt of its
+          issues. One whose closes do not all read is not placed.
+        - A release's WINDOW runs from the moment the release tag before it IN TIME
+          was cut, not included, to its own moment, included; the first in time has
+          no start. Windows go by time, not version, so a patch tagged on an older
+          line after a newer release does not overlap it: every moment is in one
+          window at most, and a milestone is listed under that release and no other,
+          whatever its title says or a plan wrapped -- one reached earlier than
+          planned is listed where it was reached. One reached after the newest tag
+          is in no shipped release's window. A tag's moment is its at, else its day
+          (read as its first moment, UTC); a tag with neither is no window.
+
+      Returns a map of each tag to the ordered @{ milestones; line }: milestones
+      ConvertTo-P20PlanMilestoneRow's rows with reachedAt (the moment, ISO 8601 UTC)
+      and reachedLine ("reached <yyyy-MM-dd>"), in the order they were reached then
+      by title; line the sentence where the tracker was not read ('' otherwise).
+    #>
+    param($Tracker = $null, $Tags = @(), [string]$Repo = '')
+    $out = @{}
+    $timed = @()
+    foreach ($t in @($Tags)) {
+        if ($null -eq $t) { continue }
+        $out[[string]$t.tag] = [ordered]@{ milestones = [object[]]@(); line = '' }
+        $at = ConvertTo-P20Moment $t.at
+        if ($null -eq $at) { $at = ConvertTo-P20Moment $t.date }
+        if ($null -ne $at) { $timed += , @{ tag = [string]$t.tag; at = $at; version = $t.version } }
+    }
+    if ($null -eq $Tracker) { return $out }
+    if (-not $Tracker.ok) {
+        foreach ($key in @($out.Keys)) { $out[$key].line = Format-P20ReleasesWord 'reachedUnread' @{ why = [string]$Tracker.why } }
+        return $out
+    }
+    $timed = @($timed | Sort-Object -Property @{ Expression = { $_.at } }, @{ Expression = { $_.version } })
+    $found = @()
+    foreach ($m in @($Tracker.milestones)) {
+        if ($null -eq $m) { continue }
+        $row = ConvertTo-P20PlanMilestoneRow -Title ([string]$m.title) -Found $m -Repo $Repo
+        if (-not $row.reached) { continue }
+        $last = $null
+        $unread = $false
+        foreach ($i in @($m.issues | Where-Object { $null -ne $_ })) {
+            $when = ConvertTo-P20Moment $i.closedAt
+            if ($null -eq $when) { $unread = $true; break }
+            if ($null -eq $last -or $when -gt $last) { $last = $when }
+        }
+        if ($unread -or $null -eq $last) { continue }
+        $start = $null
+        foreach ($t in $timed) {
+            if ($last -le $t.at -and ($null -eq $start -or $last -gt $start)) {
+                $row['reachedAt'] = $last.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
+                $row['reachedLine'] = Format-P20ReleasesWord 'reachedOn' @{ day = $last.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture) }
+                $found += , @{ tag = $t.tag; at = $last; row = $row }
+                break
+            }
+            $start = $t.at
+        }
+    }
+    foreach ($f in @($found | Sort-Object -Property @{ Expression = { $_.at } }, @{ Expression = { [string]$_.row.title } })) {
+        $out[$f.tag].milestones = [object[]](@($out[$f.tag].milestones) + , $f.row)
+    }
+    return $out
+}
+
 function Invoke-P20ReleasePlan {
     <#
       PURE: the release in progress's plan. A PLAN is a release whose title is a
@@ -670,12 +960,13 @@ function Invoke-P20ReleasePlan {
 
         - THE NEXT RELEASE is Select-P20NextPlan's. A card that shipped in an
           earlier tag does not, alone, make its plan.
-        - CARRIED is derived, never written: a card whose line names a plan at or
-          below the newest tag, and which is still open in current/ or backlog/
-          (whatever git says it shipped in), or archived with a commit no release
-          holds yet. It shows first in the release in progress, marked with the
-          plan it came from; its own line is not touched. An archived card that
-          shipped, or with no commit here, has nothing left to ship.
+        - CARRIED is derived, never written (Test-P20CardCarried through the
+          newest tag): a card whose line names a plan at or below the newest tag,
+          and which is still open in current/ or backlog/ (whatever git says it
+          shipped in), or archived with a commit no release holds yet. It shows
+          first in the release in progress, marked with the plan it came from; its
+          own line is not touched. An archived card that shipped, or with no
+          commit here, has nothing left to ship.
         - Each card's STATUS is the one state rule's word (Get-PromptFileStatus),
           the progress the Done ones of the cards, and a card that shipped
           carries its "Shipped in <tag>" line beside its status.
@@ -806,11 +1097,7 @@ function Invoke-P20ReleasePlan {
     if ($null -ne $newest -and -not $NoCarried) {
         foreach ($row in @($Cards)) {
             if (-not $row) { continue }
-            $v = Get-P20ReleaseVersion ([string]$row.release)
-            if ($null -eq $v -or $v -gt $newest) { continue }
-            # Open work never disappears; an archived card only while a commit of
-            # it waits for a release.
-            if ([string]$row.folder -eq $archive -and [string]$row.state -ne 'unreleased') { continue }
+            if (-not (Test-P20CardCarried -Row $row -Through $newest -Archive $archive)) { continue }
             $id = [string]$row.id
             # A card the plan holds is there once, as the plan's.
             if ($byId.ContainsKey($id)) { continue }
@@ -838,31 +1125,7 @@ function Invoke-P20ReleasePlan {
         param([string]$Title)
         return [ordered]@{ kind = 'milestone'; text = (Format-P20ReleasesWord 'sourceMilestone' @{ title = $Title }); name = (Format-P20ReleasesWord 'sourceMilestoneName' @{ title = $Title }) }
     }
-    $newRow = {
-        param($Card, [string]$From)
-        $shippedIn = $null
-        $shippedLine = ''
-        if ([string]$Card.shippedIn) { $shippedIn = [string]$Card.shippedIn; $shippedLine = Format-P20ReleasesWord 'shipped' @{ tag = $shippedIn } }
-        $fromTag = $null
-        $fromLine = ''
-        if ($From) { $fromTag = $From; $fromLine = Format-P20ReleasesWord 'carried' @{ tag = $From } }
-        return [ordered]@{
-            id          = [string]$Card.id
-            file        = [string]$Card.file
-            folder      = [string]$Card.folder
-            title       = [string]$Card.title
-            status      = [string]$Card.status
-            shippedIn   = $shippedIn
-            shippedLine = $shippedLine
-            carriedFrom = $fromTag
-            carriedLine = $fromLine
-            kind        = 'card'
-            issue       = $null
-            state       = $null
-            url         = ''
-            sources     = [object[]]@()
-        }
-    }
+    $newRow = { param($Card, [string]$From) return (ConvertTo-P20PlanCardRow -Card $Card -From $From) }
     # The progress counts the cards this plan holds: its own by their release line,
     # and the carried. A card shown only because its issue is in a wrapped milestone,
     # its line naming another release (or none), is not this plan's to count.
@@ -1000,44 +1263,101 @@ function Read-P20PlanMilestones {
       reason -- when gh is not here or does not answer; nothing throws.
     #>
     param([string]$Repo, [string[]]$Titles = @())
-    $fail = {
-        param($Read)
-        if ($Read.Code -eq 127) { return @{ ok = $false; why = (Format-P20ReleasesWord 'whyGhMissing'); milestones = @() } }
-        $first = @(@($Read.Err) + @($Read.Out) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }) | Select-Object -First 1
-        if ($first) { return @{ ok = $false; why = (Format-P20ReleasesWord 'whyGhNoAnswer' @{ error = ([string]$first).TrimEnd('.') }); milestones = @() } }
-        return @{ ok = $false; why = (Format-P20ReleasesWord 'whyGhSilent'); milestones = @() }
-    }
-    # Every page: a repository past a hundred milestones, closed ones counted, would
-    # otherwise read a real title as missing. One JSON object a line.
-    $list = Invoke-P20TrackerRead 'gh' @('api', '--method', 'GET', '--paginate', ('repos/' + $Repo + '/milestones'), '-f', 'state=all', '-F', 'per_page=100', '--jq', 'map(tojson)[]')
-    if ($list.Code -ne 0) { return (& $fail $list) }
-    $all = @()
-    foreach ($line in @($list.Out)) {
-        $text = ([string]$line).Trim()
-        if (-not $text) { continue }
-        try { $m = ConvertFrom-Json -InputObject $text }
-        catch { return @{ ok = $false; why = (Format-P20ReleasesWord 'whyNotJson'); milestones = @() } }
-        if ($null -ne $m) { $all += , $m }
-    }
+    $list = Read-P20GhObjects -Repo $Repo -Path 'milestones'
+    if (-not $list.ok) { return @{ ok = $false; why = $list.why; milestones = @() } }
     $out = @()
     foreach ($title in @($Titles)) {
         $hit = $null
-        foreach ($m in $all) { if ([string]$m.title -ceq $title) { $hit = $m; break } }
+        foreach ($m in @($list.items)) { if ([string]$m.title -ceq $title) { $hit = $m; break } }
         if ($null -eq $hit) { continue }
-        $read = Invoke-P20TrackerRead 'gh' @('api', '--method', 'GET', '--paginate', ('repos/' + $Repo + '/issues'),
-            '-f', ('milestone=' + [string]$hit.number), '-f', 'state=all', '-F', 'per_page=100', '--jq', 'map(tojson)[]')
-        if ($read.Code -ne 0) { return (& $fail $read) }
+        $read = Read-P20GhObjects -Repo $Repo -Path 'issues' -Fields @(('milestone=' + [string]$hit.number))
+        if (-not $read.ok) { return @{ ok = $false; why = $read.why; milestones = @() } }
         $issues = @()
-        foreach ($line in @($read.Out)) {
-            $text = ([string]$line).Trim()
-            if (-not $text) { continue }
-            try { $i = ConvertFrom-Json -InputObject $text }
-            catch { return @{ ok = $false; why = (Format-P20ReleasesWord 'whyNotJson'); milestones = @() } }
+        foreach ($i in @($read.items)) {
             # The issues endpoint lists pull requests too; a milestone's issues are issues.
-            if ($null -eq $i -or $i.PSObject.Properties.Name -contains 'pull_request') { continue }
-            $issues += , @{ number = [int]$i.number; title = [string]$i.title; state = ([string]$i.state).ToLowerInvariant(); url = [string]$i.html_url }
+            if ($i.PSObject.Properties.Name -contains 'pull_request') { continue }
+            $issues += , (ConvertTo-P20GhIssue $i)
         }
         $out += , @{ title = [string]$hit.title; number = [int]$hit.number; url = [string]$hit.html_url; issues = $issues }
+    }
+    return @{ ok = $true; why = ''; milestones = $out }
+}
+
+function Read-P20GhObjects {
+    <#
+      One read-only gh api list, every page: `gh api --method GET --paginate
+      repos/<repo>/<path> [-f <field>]... -f state=all -F per_page=100 --jq
+      map(tojson)[]`, one JSON object a line, through Invoke-P20TrackerRead.
+      Returns @{ ok; why; items }: ok false with why -- the sentence's reason --
+      when gh is not here, does not answer, or answers with something that is not
+      JSON; nothing throws.
+    #>
+    param([string]$Repo, [string]$Path, [string[]]$Fields = @())
+    $ghArgs = @('api', '--method', 'GET', '--paginate', ('repos/' + $Repo + '/' + $Path))
+    foreach ($f in @($Fields)) { $ghArgs += @('-f', $f) }
+    $ghArgs += @('-f', 'state=all', '-F', 'per_page=100', '--jq', 'map(tojson)[]')
+    $read = Invoke-P20TrackerRead 'gh' $ghArgs
+    if ($read.Code -ne 0) {
+        if ($read.Code -eq 127) { return @{ ok = $false; why = (Format-P20ReleasesWord 'whyGhMissing'); items = @() } }
+        $first = @(@($read.Err) + @($read.Out) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }) | Select-Object -First 1
+        if ($first) { return @{ ok = $false; why = (Format-P20ReleasesWord 'whyGhNoAnswer' @{ error = ([string]$first).TrimEnd('.') }); items = @() } }
+        return @{ ok = $false; why = (Format-P20ReleasesWord 'whyGhSilent'); items = @() }
+    }
+    $items = @()
+    foreach ($line in @($read.Out)) {
+        $text = ([string]$line).Trim()
+        if (-not $text) { continue }
+        try { $o = ConvertFrom-Json -InputObject $text }
+        catch { return @{ ok = $false; why = (Format-P20ReleasesWord 'whyNotJson'); items = @() } }
+        if ($null -ne $o) { $items += , $o }
+    }
+    return @{ ok = $true; why = ''; items = $items }
+}
+
+function ConvertTo-P20GhIssue {
+    # One issue gh answered, as the milestone reads keep it: its number, title,
+    # state (lower case), page, and closedAt -- the moment it closed, ISO 8601 UTC,
+    # '' while it is open.
+    param($Issue)
+    $closedAt = ''
+    $when = ConvertTo-P20Moment $Issue.closed_at
+    if ($null -ne $when) { $closedAt = $when.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture) }
+    return @{ number = [int]$Issue.number; title = [string]$Issue.title; state = ([string]$Issue.state).ToLowerInvariant(); url = [string]$Issue.html_url; closedAt = $closedAt }
+}
+
+function Read-P20RepoMilestones {
+    <#
+      The tracker read behind the milestones a shipped release reached
+      (Select-P20ReachedMilestones takes it as -Tracker): every milestone of the
+      repository, every state, and its issues. Read-only, through
+      Invoke-P20TrackerRead, a query as gh api -f/-F fields and never in the path:
+      ONE read of the milestones, as Read-P20PlanMilestones makes it, and where
+      there is any, ONE read of every issue that has a milestone, open and closed
+      (`gh api --method GET --paginate repos/<repo>/issues -f milestone=* -f
+      state=all -F per_page=100`, a pull request left out), each issue to its
+      milestone by number. Returns @{ ok; why; milestones }, Read-P20PlanMilestones's
+      shape, each issue's closedAt with it; nothing throws.
+    #>
+    param([string]$Repo)
+    $list = Read-P20GhObjects -Repo $Repo -Path 'milestones'
+    if (-not $list.ok) { return @{ ok = $false; why = $list.why; milestones = @() } }
+    if (@($list.items).Count -eq 0) { return @{ ok = $true; why = ''; milestones = @() } }
+    $read = Read-P20GhObjects -Repo $Repo -Path 'issues' -Fields @('milestone=*')
+    if (-not $read.ok) { return @{ ok = $false; why = $read.why; milestones = @() } }
+    $byNumber = @{}
+    foreach ($i in @($read.items)) {
+        if ($i.PSObject.Properties.Name -contains 'pull_request') { continue }
+        if ($null -eq $i.milestone -or $null -eq $i.milestone.number) { continue }
+        $key = [string][int]$i.milestone.number
+        if (-not $byNumber.ContainsKey($key)) { $byNumber[$key] = @() }
+        $byNumber[$key] += , (ConvertTo-P20GhIssue $i)
+    }
+    $out = @()
+    foreach ($m in @($list.items)) {
+        $key = [string][int]$m.number
+        $issues = @()
+        if ($byNumber.ContainsKey($key)) { $issues = @($byNumber[$key]) }
+        $out += , @{ title = [string]$m.title; number = [int]$m.number; url = [string]$m.html_url; issues = $issues }
     }
     return @{ ok = $true; why = ''; milestones = $out }
 }
@@ -1053,7 +1373,7 @@ function Read-P20TagRefs {
     # tags newest version first (ConvertFrom-P20TagRefs) and the checkpoints
     # oldest first (ConvertFrom-P20CheckpointRefs). Never fetches.
     param([string]$Root)
-    $read = Invoke-P20TrackerRead 'git' @('-C', $Root, 'for-each-ref', '--format=%(refname:strip=2)%09%(creatordate:short)', 'refs/tags')
+    $read = Invoke-P20TrackerRead 'git' @('-C', $Root, 'for-each-ref', '--format=%(refname:strip=2)%09%(creatordate:short)%09%(creatordate:iso-strict)', 'refs/tags')
     if ($read.Code -ne 0) { return @{ tags = @(); checkpoints = @() } }
     return @{ tags = @(ConvertFrom-P20TagRefs -Lines @($read.Out)); checkpoints = @(ConvertFrom-P20CheckpointRefs -Lines @($read.Out)) }
 }
@@ -1672,9 +1992,33 @@ function Format-P20ReleasesText {
         $head = '{0}  {1}  {2}' -f $t.tag, $t.date, (& $count @($t.cards).Count)
         if ($t.entriesLine) { $head += '  ' + [string]$t.entriesLine }
         $lines.Add($head)
-        foreach ($c in @($t.cards)) { $lines.Add(('  {0}  {1}' -f $c.id, $c.title)) }
+        # Its cards by what was planned (Invoke-P20ShippedGroups): planned and
+        # shipped, planned and carried forward -- each with its state -- then
+        # shipped without being planned; each group only where it has a card. A
+        # read with no groups (built by hand) keeps the one flat list.
+        if ($t.Contains('plannedShipped')) {
+            if ([string]$t.plannedLine) { $lines.Add('  ' + [string]$t.plannedLine) }
+            foreach ($group in @(@('plannedShipped', 'groupPlanned', $false), @('carried', 'groupCarried', $true), @('unplanned', 'groupUnplanned', $false))) {
+                $members = @($t[$group[0]] | Where-Object { $_ })
+                if ($members.Count -eq 0) { continue }
+                $lines.Add(('  {0}  {1}' -f (Format-P20ReleasesWord $group[1]), (& $count $members.Count)))
+                foreach ($c in $members) {
+                    $row = '    {0}  {1}' -f $c.id, $c.title
+                    if ($group[2]) { $row = '    {0}  {1}  {2}' -f $c.id, $c.status, $c.title }
+                    foreach ($said in @([string]$c.shippedLine, [string]$c.carriedLine)) { if ($said) { $row += '  -- ' + $said } }
+                    $lines.Add($row)
+                }
+            }
+        }
+        else { foreach ($c in @($t.cards)) { $lines.Add(('  {0}  {1}' -f $c.id, $c.title)) } }
         & $checkpointLines $t.checkpoints
         & $noteLines $t.notes (Format-P20ReleasesWord 'shippedNotes')
+        # The GitHub milestones reached in its window, or why they were not read.
+        if (@($t.milestones | Where-Object { $_ }).Count -gt 0 -or [string]$t.milestonesLine) {
+            $lines.Add('  ' + (Format-P20ReleasesWord 'milestones'))
+            if ([string]$t.milestonesLine) { $lines.Add('    ' + [string]$t.milestonesLine) }
+            foreach ($m in @($t.milestones | Where-Object { $_ })) { $lines.Add(('    {0}  {1}  -- {2}' -f $m.title, $m.line, $m.reachedLine)) }
+        }
     }
     foreach ($group in @(@('unreleased', 'unreleased'), @('notInClone', 'notInClone'), @('noCommit', 'noCommit'))) {
         $members = @($Read.cards | Where-Object { $_.state -eq $group[0] })

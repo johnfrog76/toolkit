@@ -195,6 +195,7 @@ What the plan is worked out to be, each time it is read, by `Releases` from the 
 | **its cards** | every card in `current/`, `backlog/` and `archive/` whose release line names it, in the order this file gives and then unranked by `**Created:**` -- the order rule above, read over the archive too, because a finished card is part of the release |
 | **each card's state, and the progress** | the one state rule ([the card](cards.md#state-is-derived-never-stored)), and the `Done` cards of all of them |
 | **carried** | a card whose line names a plan at or below the newest tag shows first in the next release, marked `Carried from <tag>`, when it is still open in `current/` or `backlog/`, whatever it shipped in, or archived with a commit in no release yet |
+| **a shipped release, by its plan** | each release tag's cards in three groups: **planned and shipped**, **planned and carried forward** and **shipped without being planned** -- read from these same release lines as they stand, with no plan file kept from the day it was cut (below) |
 | **the plans after it** | every plan above the next release, in version order, each its own page on the Releases tab after the next one's, `Planned`: its cards and the GitHub milestones it wraps read by the same rule, its own `-rc` tags as its checkpoints (`v2.0.0-rc.1` is `v2.0.0`'s), nothing carried in, and no notes, suggested version or dates |
 
 A plan's title is read from an order file only where the rule above finds that file for that title, and from a
@@ -207,6 +208,27 @@ later plan ([Known gaps](../KNOWN-GAPS.md#the-next-release-is-read-from-the-newe
 it named becomes the record of what shipped, and the cards the tag did not contain read as carried. A carried
 card's own line still names the plan it was aimed at, and its order file still lists it; `Plan <id> -Milestone
 <the next tag>` moves it, when a person wants the line to say so.
+
+**A shipped release keeps its plan the same way.** Nothing is stored when a tag is cut, and the order file
+lives in the hub, not in the repository the tag is in, so there is no copy of the plan "as it was" to read.
+What a shipped release was planned to hold is read from the cards' release lines as they stand -- which is
+exactly what the plan was, because no verb moves a line when a tag is cut. A card is **planned for** a release
+`T` when its line names a version above the release tag before `T` and at or below `T` (`T` itself, or a plan
+passed over between them), or when it was **carried into** `T`: its line names a plan at or below the release
+before `T`, and it was carried past that release by the carried rule and had shipped in none. Those are the cards
+the Releases tab listed while `T` was being built. Then:
+
+| Group | A card that |
+| --- | --- |
+| planned and shipped | is planned for `T`, and shipped in `T` (a card carried into `T` keeps its `Carried from <tag>`) |
+| planned and carried forward | is planned for `T`, did not ship in `T` or before it, and is carried past `T` by the carried rule: still open, or archived with a commit only a later release holds (its `Shipped in <tag>` beside it) or none does yet |
+| shipped without being planned | shipped in `T`, and was not planned for it |
+
+A card planned for `T` that shipped in an earlier release, or archived with no commit here, is in none of the
+three: it has nothing left to ship. The first release has no tag before it, so every card whose line names a
+version at or below it is planned for it. A release no card was planned for says `No card was planned for <tag>.`
+over its cards, every one of them unplanned. The order file orders the release in progress; a shipped
+release's groups are in file order, the carried in the order the release in progress gives them.
 
 ## A plan wraps GitHub milestones
 
@@ -233,13 +255,21 @@ by the card-line rule: every one, in file order, the value trimmed, each title o
 or an empty value names nothing (`Get-P20ReleaseGitHubMilestones`, `Scripts/Get-MilestoneOrder.ps1`). The
 stamp is the CLI's own, as `**Theme:**` is: only the `Releases` read reads the file for it, and the agent and
 the web take what that read carries. **The line is written by hand**: no verb writes it yet, and `Plan` leaves
-it where it is. Nothing here writes the tracker -- the milestone is GitHub's, created on GitHub, and an issue is
+it where it is ([No verb writes a plan's GitHub milestone line](../KNOWN-GAPS.md#no-verb-writes-a-plans-github-milestone-line)). Nothing here writes the tracker -- the milestone is GitHub's, created on GitHub, and an issue is
 put in it with `Route -Milestone`.
 
 `## Order` may then list an issue's number as well as a card's id: `- 412` ranks issue 412 where it stands. An
 id the order file lists that is neither a member card nor a wrapped issue is skipped, as before. What the plan
 reads from the tracker -- each milestone's issues, open and closed, in the plan's one list, joined to a card on
 the id -- is [Team Agile's Releases read](../modules/solitaire-agile.md#releases-what-shipped-read-from-git).
+
+**A shipped release lists the milestones it reached**, whether or not a plan wrapped them: every GitHub
+milestone whose last issue closed in the release's window, by the reached rule the Milestones panel uses --
+every issue closed, and at least one. The window runs from the moment the release tag before it, in time, was
+cut to its own moment, so a milestone reached earlier than its plan said shows under the release where it was
+actually reached, and under no other. A milestone with no issues is never reached; one reached since the newest
+tag is under no shipped release yet. The read and its rule are
+[Team Agile's](../modules/solitaire-agile.md#releases-what-shipped-read-from-git).
 
 ## Not on an Azure DevOps Space
 

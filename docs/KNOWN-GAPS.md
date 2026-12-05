@@ -150,20 +150,18 @@ named for its tag"
 
 **Issue:** [#785](https://github.com/johnfrog76/toolkit/issues/785)
 
-### A shipped release's GitHub milestones frame is empty
+### No verb writes a plan's GitHub milestone line
 
-**What you see:** On Team Agile's Releases tab the release in progress lists the GitHub milestones its plan
-wraps (its order file's `**GitHub milestone:**` lines), each with its progress. A shipped release's frame
-still says `No GitHub milestone was attached to this release.`: the milestones reached between its tag and
-the one before it are not read, and planned-and-shipped, carried and shipped-without-a-plan are not shown
-side by side. A plan that wraps no milestone says `No GitHub milestone is attached to this release yet.`, as
-before. No verb writes the `**GitHub milestone:**` line either: it is written by hand. Where the repository
-has GitHub milestones, they are still listed under the releases, in the panel the Stats tab draws too.
+**What you see:** On Team Agile's Releases tab a plan lists the GitHub milestones its order file names
+(`**GitHub milestone:** <title>`, one line each), with their issues beside its cards, and each shipped release
+lists the milestones reached in its window. A plan that names none says `No GitHub milestone is attached to
+this release yet.` The `**GitHub milestone:**` line is written by hand: `Plan` does not write it.
 
 **Where you meet it:** [Team Agile](modules/solitaire-agile.md#the-releases-tab-one-release-per-page), "The
-Releases tab: one release per page"
+Releases tab: one release per page"; [Releases](hub/milestones.md#a-plan-wraps-github-milestones), "A plan
+wraps GitHub milestones"
 
-**Issue:** [#776](https://github.com/johnfrog76/toolkit/issues/776)
+**Issue:** [#781](https://github.com/johnfrog76/toolkit/issues/781)
 
 ### A webhook set after the agent started is not seen
 

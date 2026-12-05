@@ -33,7 +33,13 @@
     release above it, else the release in progress -- with the cards first shipped
     at it that its box shipped. Every plan above the next release is a later plan,
     in version order, Planned, with its cards, wrapped milestones and checkpoints
-    and no dates. The rule is Scripts/Read-Releases.ps1's.
+    and no dates. Each shipped release also carries its cards by what was planned
+    for it -- planned and shipped, planned and carried forward, shipped without
+    being planned, from the cards' release lines as they stand -- and the GitHub
+    milestones reached in its window (every issue closed, the last between the
+    release before it in time and its own tag), gh read once for every release and
+    a tracker that does not answer one sentence each. The rule is
+    Scripts/Read-Releases.ps1's.
 
     Each missing part is a sentence and exit 0, never an error: a Space that is
     not on GitHub, a Space with no clone here (naming spaceCheckouts.<slug>.path),
@@ -297,6 +303,30 @@ foreach ($key in @($plan.Keys)) { $read.next[$key] = $plan[$key] }
 if ($plan.tag) { $read.next.label = [string]$plan.tag }
 # The plans after the next release, in version order, each filled by the same rule.
 $read.later = [object[]]@(Invoke-P20LaterPlans -Cards $planCards -Files $orderFiles -Tags $tags -Prefix $p -Tracker $tracker -Repo $read.repo)
+
+# -- Each shipped release by what was planned, and the milestones reached in it ------
+# The groups are the release lines as they stand and git's answer; the milestones the
+# tracker's, read once for every release -- and, as the plan's, not asked of a Space
+# that is local or archived, nor where there is no release tag to place one under.
+$groups = Invoke-P20ShippedGroups -Cards $planCards -Tags $tags -Archive ([string]$folders.archive)
+$repoMilestones = $null
+if ($tags.Count -gt 0) {
+    $spaceStatus = [string]$resolvedSpace.status
+    if ($spaceStatus -eq 'local' -or $spaceStatus -eq 'archive') {
+        $repoMilestones = @{ ok = $false; why = (Format-P20ReleasesWord 'whyNotAsked' @{ space = $spaceLabel; status = $spaceStatus }); milestones = @() }
+    }
+    else { $repoMilestones = Read-P20RepoMilestones -Repo $read.repo }
+}
+$reached = Select-P20ReachedMilestones -Tracker $repoMilestones -Tags $tags -Repo $read.repo
+foreach ($t in @($fill.tags)) {
+    $g = $groups[[string]$t.tag]
+    $t['plannedShipped'] = [object[]]@($g.plannedShipped)
+    $t['carried'] = [object[]]@($g.carried)
+    $t['unplanned'] = [object[]]@($g.unplanned)
+    $t['plannedLine'] = [string]$g.plannedLine
+    $t['milestones'] = [object[]]@($reached[[string]$t.tag].milestones)
+    $t['milestonesLine'] = [string]$reached[[string]$t.tag].line
+}
 
 # -- The checkpoints: the -rc tags, each with the cards first shipped at it ----------
 # The same rule over the releases and the checkpoints together; read only where

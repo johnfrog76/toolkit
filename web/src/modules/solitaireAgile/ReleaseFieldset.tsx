@@ -29,10 +29,13 @@ import {
   RELEASE_MILESTONES_LABEL,
   RELEASE_STATE_WORDS,
   RELEASE_NOTES_LABEL,
+  SHIPPED_GROUP_ORDER,
+  SHIPPED_GROUP_WORDS,
   SHIPPED_NOTES_LABEL,
   checkpointCardsWords,
   noShippedCards,
   planCardsName,
+  shippedGroupName,
   planRowId,
   shippedCardsName,
   taggedWords,
@@ -51,8 +54,9 @@ import type {
 // top as the legend, the line under it (and, in progress, the version it suggests), the frame of its GitHub milestones, and --
 // for the release in progress and a plan after it -- its plan (the theme, the progress and its one list in
 // order: the carried first, each card with its state, and the issues of the GitHub
-// milestones it wraps, each with its milestone's chip); for a shipped release the cards
-// it shipped; its checkpoints, each -rc tag with the cards first shipped at it; its notes
+// milestones it wraps, each with its milestone's chip); for a shipped release its cards
+// by what was planned -- planned and shipped, planned and carried forward, shipped
+// without being planned -- and the GitHub milestones reached in it; its checkpoints, each -rc tag with the cards first shipped at it; its notes
 // (so far, in progress; its own, shipped) and, in progress, where it runs. The in-progress release wears the
 // brand border, a shipped one a quiet neutral border, a plan after it a quieter dashed
 // one. Every colour is a token: a
@@ -264,6 +268,8 @@ const useStyles = makeStyles({
     fontWeight: tokens.fontWeightSemibold,
     lineHeight: tokens.lineHeightBase400,
   },
+  // A shipped group's count beside its name, quieter than the name.
+  groupCount: { fontWeight: tokens.fontWeightRegular, color: tokens.colorNeutralForeground3 },
   noteHeading: {
     margin: 0,
     fontSize: tokens.fontSizeBase300,
@@ -284,15 +290,18 @@ const useStyles = makeStyles({
 export const TILE_NAMES = { locked: "Locked", reached: "Reached" } as const;
 
 /** A GitHub milestone inside a release: a trophy tile (locked, with a padlock; or
- *  reached, gold), its name and the verb's "n of m issues closed", a bar in the
+ *  reached, gold), its name and the verb's "n of m issues closed" (and, on a shipped
+ *  release, when it was reached), a bar in the
  *  progress roles, and Open on GitHub, named for the milestone. A title the
  *  repository has no milestone for is its name and the verb's sentence: no bar, no
  *  link, and its tile's place kept but empty and hidden -- a trophy, even a locked
  *  one, would claim the milestone exists. */
 export function ReleaseMilestoneRow({ milestone }: { milestone: ReleaseMilestone }) {
   const styles = useStyles();
-  const { title, done, total, reached, url, found, line } = milestone;
-  const count = line;
+  const { title, done, total, reached, url, found, line, reachedLine } = milestone;
+  // On a shipped release, when it was reached beside its count: "1 of 1 issue closed,
+  // reached <day>".
+  const count = reachedLine ? `${line}, ${reachedLine}` : line;
   return (
     <li
       className={styles.row}
@@ -502,8 +511,55 @@ function ReleaseNotes({ notes, label }: { notes: ReleaseNoteGroup[]; label: stri
   );
 }
 
+/** A shipped release's cards by what was planned for it, each group the verb's rows in
+ *  its own list, headed with its name and its count, and only where it has a card: planned
+ *  and shipped (a card carried into the release marked so), planned and carried forward
+ *  (each with its state, and where it shipped later), then shipped without being planned.
+ *  The verb's sentence where none was planned; "No card shipped in <tag>." where it
+ *  shipped none. */
+function ShippedGroups({ page }: { page: ReleasePage }) {
+  const styles = useStyles();
+  const groups = page.shippedGroups;
+  if (!groups) return null;
+  const shippedNone = !groups.plannedShipped.length && !groups.unplanned.length;
+  return (
+    <div className={styles.plan} data-shipped-groups="">
+      {page.plannedLine ? (
+        <Body1 className={styles.frameEmpty} data-planned-line="">
+          {page.plannedLine}
+        </Body1>
+      ) : null}
+      {shippedNone ? (
+        <Body1 className={styles.frameEmpty} data-shipped-cards="">
+          {noShippedCards(page.label)}
+        </Body1>
+      ) : null}
+      {SHIPPED_GROUP_ORDER.map((key) => {
+        const rows = groups[key];
+        if (!rows.length) return null;
+        const name = shippedGroupName(key, page.label);
+        return (
+          <section key={key} className={styles.notes} data-shipped-group={key}>
+            <h2 className={styles.noteHeading}>
+              {SHIPPED_GROUP_WORDS[key]}
+              <span className={styles.groupCount}> · {checkpointCardsWords(rows.length)}</span>
+            </h2>
+            {/* role="list", as ListPanel's: a list drawn without bullets loses its role in Safari. */}
+            <ol role="list" className={styles.planCards} aria-label={name}>
+              {rows.map((c) => (
+                <ReleasePlanRow key={`${c.folder}/${c.file}`} card={c} />
+              ))}
+            </ol>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 /** A shipped release's cards, by the shipped rule -- the one flat list a card's "Shipped
- *  in" line agrees with: the id, then the title. With none, one plain sentence. */
+ *  in" line agrees with: the id, then the title. With none, one plain sentence. Drawn
+ *  where the read has no groups (an agent that predates them). */
 function ShippedCards({ page }: { page: ReleasePage }) {
   const styles = useStyles();
   const gap = <span className={styles.srOnly}>, </span>;
@@ -669,7 +725,8 @@ export function ReleaseFieldset({ page }: { page: ReleasePage }) {
         </Body1>
       ) : null}
       {inProgress || planned ? <ReleasePlan page={page} /> : null}
-      {shipped ? <ShippedCards page={page} /> : null}
+      {shipped && page.shippedGroups ? <ShippedGroups page={page} /> : null}
+      {shipped && !page.shippedGroups ? <ShippedCards page={page} /> : null}
       <Checkpoints checkpoints={page.checkpoints} />
       {inProgress ? <ReleaseNotes notes={page.notes} label={RELEASE_NOTES_LABEL} /> : null}
       {shipped ? <ReleaseNotes notes={page.notes} label={SHIPPED_NOTES_LABEL} /> : null}

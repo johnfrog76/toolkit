@@ -757,6 +757,29 @@ export interface ReleaseTag {
   notes?: ReleaseNoteGroup[];
   /** Its -rc tags since the release before it, oldest first. Absent from an older agent. */
   checkpoints?: ReleaseCheckpoint[];
+  /** Its cards by what was planned for it, the CLI's rule: planned and shipped (a card
+   *  carried into it marked "Carried from <tag>"), planned and carried forward (each with
+   *  its state, and "Shipped in <tag>" where it shipped later), and shipped without being
+   *  planned. Absent from an agent that predates them. */
+  plannedShipped?: ReleasePlanCard[];
+  carried?: ReleasePlanCard[];
+  unplanned?: ReleasePlanCard[];
+  /** "No card was planned for v1.0.0." where it shipped cards and none was planned; "". */
+  plannedLine?: string;
+  /** The GitHub milestones reached in its window: every issue closed, the last after the
+   *  release before it was cut and by its own tag. */
+  milestones?: ReleaseReachedMilestone[];
+  /** Why they were not read, the verb's sentence; "" when they were. */
+  milestonesLine?: string;
+}
+
+/** A GitHub milestone a shipped release reached: its row as a plan's milestone draws it,
+ *  and when its last issue closed. */
+export interface ReleaseReachedMilestone extends ReleasePlanMilestone {
+  /** ISO 8601, UTC. */
+  reachedAt?: string | null;
+  /** "reached <yyyy-MM-dd>", the verb's words. */
+  reachedLine?: string;
 }
 
 /** A card of the release in progress's plan, in the plan's order: the carried first. */

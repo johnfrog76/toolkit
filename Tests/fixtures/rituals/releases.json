@@ -1,5 +1,5 @@
 {
-  "_": "The Releases tab's table (docs/modules/solitaire-agile.md, \"The Releases tab: one release per page\"). Each `reads` entry is what `Releases -AsJson` prints and GET /api/ritual/releases serves -- the fields the tab draws, the cards left out: `shipped` has three release tags, one whose CHANGELOG.md has no section for it, and a release in progress with commits and waiting entries; `planned` is the same clone with a plan, an order file titled `v1.11.0` -- the next release, named for its tag, with its theme, its cards in order (one carried from v1.10.0, the tag that did not contain it) each with its state (one that shipped in an earlier tag with its Shipped in line), its progress and its notes so far, the waiting changelog entries grouped by kind, and the version it suggests; `nothingWaiting` is the `shipped` clone with nothing in changelog.d/, so the release in progress says no version is suggested and why; `noTags` is a clone with no release tag, so the release in progress is the whole of main and there is no changelog.d/; `noBranch` is a clone with neither its default branch nor main nor master, so nothing is counted; `behind` is a clone that fetched a tag its main does not have yet, so the release in progress cannot be read; `noClone` is a missing part, ok false and its sentence. Tests/Test-Releases.ps1 holds `shipped` and `planned` (a plan card too) to the verb's own keys and types, Tests/test_ritual_releases.py holds the route to serve each unchanged, and the web's ReleasesPager.test.tsx draws each. `wrapped` is the `planned` read whose order file names three GitHub milestones (**GitHub milestone:** lines): the plan's one list holds their issues beside its cards, an issue a card is joined to on its id shown once as the card with the milestone's chip and a release line chip, a card held by its release line alone with no chip, and the frame each milestone with its progress, the one not in the repository with its sentence; `wrappedUnread` is the same plan with the tracker not read, its cards unlabelled and one sentence. Tests/Test-Releases.ps1 holds `wrapped`'s next, a plan row and a milestone to the verb's keys. `milestones` are milestone rows on their own, locked and reached, which ReleaseFieldset.test.tsx draws one by one. `timeline` is the `planned` read as a timeline: each shipped release with the cards it shipped and its notes (its CHANGELOG.md section at its tag), v1.10.0 with two checkpoints (-rc tags) each holding the cards first shipped at it, the release in progress with a checkpoint cut since v1.10.0, and the plans after the next release in `later`: v1.12.0 with its cards and a wrapped GitHub milestone, and v2.0.0, which no card names yet, holding its own checkpoint v2.0.0-rc.1 (a checkpoint goes in its own release's or plan's box). Every read carries `later`, each tag's `notes` and `checkpoints`, next's `checkpoints`, and each later plan's `checkpoints`; Tests/Test-Releases.ps1 holds `timeline`'s top level, a tag, a checkpoint, its card and a notes group to the verb's keys and types.",
+  "_": "The Releases tab's table (docs/modules/solitaire-agile.md, \"The Releases tab: one release per page\"). Each `reads` entry is what `Releases -AsJson` prints and GET /api/ritual/releases serves -- the fields the tab draws, the cards left out: `shipped` has three release tags, one whose CHANGELOG.md has no section for it, and a release in progress with commits and waiting entries; `planned` is the same clone with a plan, an order file titled `v1.11.0` -- the next release, named for its tag, with its theme, its cards in order (one carried from v1.10.0, the tag that did not contain it) each with its state (one that shipped in an earlier tag with its Shipped in line), its progress and its notes so far, the waiting changelog entries grouped by kind, and the version it suggests; `nothingWaiting` is the `shipped` clone with nothing in changelog.d/, so the release in progress says no version is suggested and why; `noTags` is a clone with no release tag, so the release in progress is the whole of main and there is no changelog.d/; `noBranch` is a clone with neither its default branch nor main nor master, so nothing is counted; `behind` is a clone that fetched a tag its main does not have yet, so the release in progress cannot be read; `noClone` is a missing part, ok false and its sentence. Tests/Test-Releases.ps1 holds `shipped` and `planned` (a plan card too) to the verb's own keys and types, Tests/test_ritual_releases.py holds the route to serve each unchanged, and the web's ReleasesPager.test.tsx draws each. `wrapped` is the `planned` read whose order file names three GitHub milestones (**GitHub milestone:** lines): the plan's one list holds their issues beside its cards, an issue a card is joined to on its id shown once as the card with the milestone's chip and a release line chip, a card held by its release line alone with no chip, and the frame each milestone with its progress, the one not in the repository with its sentence; `wrappedUnread` is the same plan with the tracker not read, its cards unlabelled and one sentence. Tests/Test-Releases.ps1 holds `wrapped`'s next, a plan row and a milestone to the verb's keys. `milestones` are milestone rows on their own, locked and reached, which ReleaseFieldset.test.tsx draws one by one. `timeline` is the `planned` read as a timeline: each shipped release with the cards it shipped and its notes (its CHANGELOG.md section at its tag), v1.10.0 with two checkpoints (-rc tags) each holding the cards first shipped at it, the release in progress with a checkpoint cut since v1.10.0, and the plans after the next release in `later`: v1.12.0 with its cards and a wrapped GitHub milestone, and v2.0.0, which no card names yet, holding its own checkpoint v2.0.0-rc.1 (a checkpoint goes in its own release's or plan's box). Each of `timeline`'s shipped releases also carries its cards by what was planned -- `plannedShipped` (v1.10.0's 128 carried into it from v1.9.0), `carried` (Q4R9, carried forward from v1.10.0) and `unplanned` (v1.10.0's 130, and all of v1.0.0, whose `plannedLine` says no card was planned for it) -- and the GitHub milestones reached in its window, `milestones`: M2 under v1.9.0 with when it was reached. `wrappedUnread`'s releases say in `milestonesLine` why their milestones were not read. Every read carries `later`, each tag's `notes`, `checkpoints`, groups and `milestones`, next's `checkpoints`, and each later plan's `checkpoints`; Tests/Test-Releases.ps1 holds `timeline`'s top level, a tag, a checkpoint, its card and a notes group to the verb's keys and types.",
   "reads": {
     "shipped": {
       "space": "widgets",
@@ -56,6 +56,12 @@
           "entries": 14,
           "entriesLine": "14 changelog entries",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         },
         {
@@ -66,6 +72,12 @@
           "entries": 1,
           "entriesLine": "1 changelog entry",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         },
         {
@@ -76,6 +88,12 @@
           "entries": null,
           "entriesLine": "no [1.0.0] section in CHANGELOG.md at v1.0.0",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         }
       ],
@@ -218,6 +236,12 @@
           "entries": 14,
           "entriesLine": "14 changelog entries",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         },
         {
@@ -228,6 +252,12 @@
           "entries": 1,
           "entriesLine": "1 changelog entry",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         },
         {
@@ -238,6 +268,12 @@
           "entries": null,
           "entriesLine": "no [1.0.0] section in CHANGELOG.md at v1.0.0",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         }
       ],
@@ -299,6 +335,12 @@
           "entries": 14,
           "entriesLine": "14 changelog entries",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         },
         {
@@ -309,6 +351,12 @@
           "entries": 1,
           "entriesLine": "1 changelog entry",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         },
         {
@@ -319,6 +367,12 @@
           "entries": null,
           "entriesLine": "no [1.0.0] section in CHANGELOG.md at v1.0.0",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         }
       ],
@@ -420,6 +474,12 @@
           "entries": null,
           "entriesLine": "no CHANGELOG.md at v0.1.0",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         }
       ],
@@ -476,6 +536,12 @@
           "entries": 6,
           "entriesLine": "6 changelog entries",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         },
         {
@@ -486,6 +552,12 @@
           "entries": 14,
           "entriesLine": "14 changelog entries",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         },
         {
@@ -496,6 +568,12 @@
           "entries": 1,
           "entriesLine": "1 changelog entry",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         },
         {
@@ -506,6 +584,12 @@
           "entries": null,
           "entriesLine": "no [1.0.0] section in CHANGELOG.md at v1.0.0",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         }
       ],
@@ -772,6 +856,12 @@
           "entries": 14,
           "entriesLine": "14 changelog entries",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         },
         {
@@ -782,6 +872,12 @@
           "entries": 1,
           "entriesLine": "1 changelog entry",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         },
         {
@@ -792,6 +888,12 @@
           "entries": null,
           "entriesLine": "no [1.0.0] section in CHANGELOG.md at v1.0.0",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         }
       ],
@@ -934,6 +1036,12 @@
           "entries": 14,
           "entriesLine": "14 changelog entries",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "The GitHub milestones reached in this release were not read (gh is not installed here).",
           "checkpoints": []
         },
         {
@@ -944,6 +1052,12 @@
           "entries": 1,
           "entriesLine": "1 changelog entry",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "The GitHub milestones reached in this release were not read (gh is not installed here).",
           "checkpoints": []
         },
         {
@@ -954,6 +1068,12 @@
           "entries": null,
           "entriesLine": "no [1.0.0] section in CHANGELOG.md at v1.0.0",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "The GitHub milestones reached in this release were not read (gh is not installed here).",
           "checkpoints": []
         }
       ],
@@ -1254,6 +1374,79 @@
               ]
             }
           ],
+          "plannedShipped": [
+            {
+              "id": "K7M2",
+              "file": "Task-K7M2-done.prompt.md",
+              "folder": "archive",
+              "title": "Name the plan for its tag",
+              "status": "Done",
+              "shippedIn": "v1.10.0",
+              "shippedLine": "",
+              "carriedFrom": null,
+              "carriedLine": "",
+              "kind": "card",
+              "issue": null,
+              "state": null,
+              "url": "",
+              "sources": []
+            },
+            {
+              "id": "128",
+              "file": "Task128-suggest.prompt.md",
+              "folder": "archive",
+              "title": "Suggest the next version",
+              "status": "Done",
+              "shippedIn": "v1.10.0",
+              "shippedLine": "",
+              "carriedFrom": "v1.9.0",
+              "carriedLine": "Carried from v1.9.0",
+              "kind": "card",
+              "issue": null,
+              "state": null,
+              "url": "",
+              "sources": []
+            }
+          ],
+          "carried": [
+            {
+              "id": "Q4R9",
+              "file": "Q4R9-carried.prompt.md",
+              "folder": "current",
+              "title": "Read the plan's order",
+              "status": "In Progress",
+              "shippedIn": null,
+              "shippedLine": "",
+              "carriedFrom": null,
+              "carriedLine": "",
+              "kind": "card",
+              "issue": null,
+              "state": null,
+              "url": "",
+              "sources": []
+            }
+          ],
+          "unplanned": [
+            {
+              "id": "130",
+              "file": "130-notes-so-far.prompt.md",
+              "folder": "archive",
+              "title": "Show the notes so far",
+              "status": "Done",
+              "shippedIn": "v1.10.0",
+              "shippedLine": "",
+              "carriedFrom": null,
+              "carriedLine": "",
+              "kind": "card",
+              "issue": null,
+              "state": null,
+              "url": "",
+              "sources": []
+            }
+          ],
+          "plannedLine": "",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": [
             {
               "tag": "v1.10.0-rc.1",
@@ -1310,6 +1503,42 @@
               ]
             }
           ],
+          "plannedShipped": [
+            {
+              "id": "117",
+              "file": "117-shipped-in.prompt.md",
+              "folder": "archive",
+              "title": "Say which release a card shipped in",
+              "status": "Done",
+              "shippedIn": "v1.9.0",
+              "shippedLine": "",
+              "carriedFrom": null,
+              "carriedLine": "",
+              "kind": "card",
+              "issue": null,
+              "state": null,
+              "url": "",
+              "sources": []
+            }
+          ],
+          "carried": [],
+          "unplanned": [],
+          "plannedLine": "",
+          "milestones": [
+            {
+              "title": "M2 -- shipped in",
+              "found": true,
+              "number": 2,
+              "url": "https://github.com/acme/widgets/milestone/2",
+              "done": 5,
+              "total": 5,
+              "reached": true,
+              "line": "5 of 5 issues closed",
+              "reachedAt": "2026-11-26T15:00:00Z",
+              "reachedLine": "reached 2026-11-26"
+            }
+          ],
+          "milestonesLine": "",
           "checkpoints": []
         },
         {
@@ -1327,6 +1556,29 @@
           "entries": null,
           "entriesLine": "no [1.0.0] section in CHANGELOG.md at v1.0.0",
           "notes": [],
+          "plannedShipped": [],
+          "carried": [],
+          "unplanned": [
+            {
+              "id": "101",
+              "file": "Task101-the-first.prompt.md",
+              "folder": "archive",
+              "title": "The first",
+              "status": "Done",
+              "shippedIn": "v1.0.0",
+              "shippedLine": "",
+              "carriedFrom": null,
+              "carriedLine": "",
+              "kind": "card",
+              "issue": null,
+              "state": null,
+              "url": "",
+              "sources": []
+            }
+          ],
+          "plannedLine": "No card was planned for v1.0.0.",
+          "milestones": [],
+          "milestonesLine": "",
           "checkpoints": []
         }
       ],
