@@ -1697,28 +1697,36 @@ GitHub's; the release is the plan. The rule is `Invoke-P20ReleasePlan` again, an
 
 - **The tracker is only read.** `Releases` asks `gh` only where the next plan names a milestone, through
   `Invoke-P20TrackerRead` with every query as `gh api -f`/`-F` fields, never in the path: one read of the
-  repository's milestones (`gh api --method GET repos/<repo>/milestones -f state=all -F per_page=100`), then one
+  repository's milestones, every page of them (`gh api --method GET --paginate repos/<repo>/milestones -f
+  state=all -F per_page=100 --jq map(tojson)[]`, so a title past the first hundred is still found), then one
   read per wrapped milestone of its issues (`gh api --method GET --paginate repos/<repo>/issues -f
   milestone=<number> -f state=all -F per_page=100`), a pull request left out. A plan that names none asks
   nothing, and reads exactly as before.
-- **Where each row came from** is said on it, in the verb's words: `from GitHub milestone <title>` on an issue,
-  `from its release line <tag>` on a card -- the labels appear only once a wrapped milestone has issues, so a
-  plan that wraps nothing reads as it always did.
+- **A source chip says where a row came from, and only where that is news.** A card the plan holds by its
+  release line alone -- the default -- has no chip, so a plan that wraps nothing reads as it always did. A row a
+  wrapped milestone brought has one chip, the milestone's title (`Sprint 4`), named for what it is
+  (`GitHub milestone: Sprint 4`). A card joined to a milestone's issue has that chip and a second, `release line`
+  (named `Release line: <tag>`), which says its tag only when the line names another release than the plan's:
+  `release line v2.0.0`. Every word is the verb's (`Get-P20ReleasesWords`); the terminal prints the same chips.
 - **Joined on the id.** An issue whose number is a card's id -- the join the standup, Triage and the suggestion
   already use ([The join](#the-join)) -- is **that card's row, once**: the card's title and state, the issue's
-  number and page, and both labels. The card's release line and the issue's GitHub milestone are two owners
-  with no mirror: when they disagree -- the card's line names `v1.3.0`, its issue sits in a milestone the
-  `v1.2.0` plan wraps -- the row shows both labels and nothing is rewritten.
+  number and page, the milestone's chip and the `release line` chip. The card's release line and the issue's
+  GitHub milestone are two owners with no mirror: when they disagree -- the card's line names `v1.3.0`, its
+  issue sits in a milestone the `v1.2.0` plan wraps -- the row shows, its chip says `release line v1.3.0`, it is
+  **not counted** in the `v1.2.0` plan's progress (its line puts it in another release), and nothing is
+  rewritten.
 - **The order.** The order file's own order wins for every entry it lists, card or issue (`- 412` ranks issue
   412); then the cards it does not list, by `**Created:**`; then the issues it does not list, by milestone in the
   plan's order, then by number. Carried cards still come first; a carried card whose issue a wrapped milestone
-  holds is in the list once, as that row.
+  holds is in the list once, as that row -- first, with its `Carried from <tag>` mark, its issue's number and
+  page, and the milestone's chip (its mark already names its release line, so no `release line` chip).
 - **An issue's state** is the tracker's, `Open` or `Closed`, and the plan's progress stays its cards':
-  `1 of 4 cards done`. Each milestone's own progress is its issues closed of all of them, `2 of 4 issues
+  `1 of 4 cards done` counts the cards whose own release line names this plan and the cards carried into it --
+  never an issue, and never a joined card whose line names another release. Each milestone's own progress is its issues closed of all of them, `2 of 4 issues
   closed` (`1 of 1 issue closed`, `no issues yet`), reached when every issue is closed and there is at least one
   -- the rule the Milestones panel uses.
 - **When the tracker cannot be read** -- `gh` not installed, signed out or not answering, or a Space that is
-  `local` or `archive` and so not asked -- the plan's cards still show, unlabelled, and one sentence says why:
+  `local` or `archive` and so not asked -- the plan's cards still show, with no chip, and one sentence says why:
   `The GitHub milestones this plan wraps were not read (gh is not installed here), so only its cards show.` A
   title the repository has no milestone for is listed in the frame with `No GitHub milestone titled <title> in
   <repo>.`, the others read as usual. Never an error, never a silent gap. A Space that is not on GitHub has no
@@ -1732,17 +1740,21 @@ templates** -- every card written before the release line existed reads its rele
 dropping the fallback would move those cards out of their releases -- and **the suggestion shares the rule**:
 its nearest destination reads the same title from the same reader ([The suggestion](#the-suggestion-one-next-move-derived)),
 so the two would stop agreeing. What stops a card being counted twice is the join: a card the Sprint line puts
-in the plan and whose issue a wrapped milestone holds is one row, with both labels.
+in the plan and whose issue a wrapped milestone holds is one row, with both chips.
 
 In the JSON, each row of `next.cards` also carries `kind` (`card`, or `issue` for an issue no card is joined
-to), `issue` (the GitHub issue's number, or null), `url` (its page, or `""`) and `sources` (the labels above,
-empty where the plan wraps nothing); `next.milestones` lists each wrapped milestone -- `title`, `found`,
+to), `issue` (the GitHub issue's number, or null), `url` (its page, or `""`), `state` (an issue row's `open` or `closed` on the tracker, the word a reader
+compares on while `status` keeps the verb's `Open` or `Closed`; null on a card's row) and `sources` (the chips
+above, each `{kind, text, name}` -- `kind` `milestone` or `release`, `text` the chip, `name` its accessible
+name -- empty on a card held by its line alone); `next.milestones` lists each wrapped milestone -- `title`, `found`,
 `number`, `url`, `done`, `total`, `reached` and `line` -- and `next.milestonesLine` is the sentence when the
-tracker was not read, else `""`. In the text an issue goes by `#<n>`, each label follows its row after ` -- `,
+tracker was not read, else `""`. In the text an issue goes by `#<n>`, each chip's text follows its row after ` -- ` (`#412  Open  Listed first
+-- Sprint 4`, `502  Active  Aimed at another release  -- Sprint 4  -- release line v2.0.0`),
 and the milestones follow the cards under `GitHub milestones`, each with its line.
 `Tests/fixtures/rituals/plan-milestones.json` holds the rule, one row per input it distinguishes -- no
 milestone, one, two, an issue that is also a card, a release line and a milestone that disagree, an issue the
-order file orders, a closed issue, the tracker unread, a title the repository lacks -- asserted by
+order file orders, a closed issue, the tracker unread, a title the repository lacks, a carried card whose
+issue is wrapped -- asserted by
 `tkTestToolkit -Releases` and by `Tests/test_ritual_releases.py`, which holds the route to serve each unchanged.
 
 What a shipped release does with the milestones reached in its window -- planned and shipped, carried, and
@@ -1908,9 +1920,10 @@ opens on the release in progress**. The look is the owner's, accepted on 2026-12
   a shipped release is over, so nothing "yet"; its milestones are not read
   ([A shipped release's GitHub milestones frame is empty](../KNOWN-GAPS.md#a-shipped-releases-github-milestones-frame-is-empty)).
 - **The plan's issues**, in the same list as its cards: an issue no card is joined to reads `#<n>`, its title
-  and the tracker's `Open` or `Closed` in a quiet badge (`Closed` with the Done check), and every row carries
-  its labels as outline badges -- `from GitHub milestone <title>`, `from its release line <tag>` -- read apart
-  by a screen reader like the rest of the row.
+  and the tracker's `Open` or `Closed` in a quiet badge (the Done check where the row's `state` is `closed`), and
+  a row's source chips are outline, neutral badges: the text cut with an ellipsis past a width, the whole title in
+  the shared tooltip, each chip a tab stop so the tooltip is reachable by keyboard, and named for what it is
+  (`GitHub milestone: <title>`, `Release line: <tag>`). A card held by its release line alone wears none.
 - **The panel below the releases** is drawn only when it has something to say. When the milestones read
   answered, the repository has no milestones at all, and the releases read answered ok with a release
   drawn (so a release's own frame is on the page), the full GitHub milestones panel is not drawn and leaves no
