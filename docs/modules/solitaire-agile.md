@@ -182,7 +182,7 @@ every module is off), so it answers once any `tk*` command has loaded the module
 | `StartWork <id> [-Clip] [-Prompt <path>] [-Space <slug>] [-Launch] [-WhatIf]` | prints the hand-off block for a card in `current/`, or for the Space's GitHub issue `<id>` when no card carries it ([below](#startwork-the-hand-off-block)). `-Clip` puts it on the clipboard and says so in one line; `-Prompt` carries another prompt for this call. `-Launch` hands the same block to a session in a new worktree of the Space's repository, the model from the item's size, and returns with its PID and log ([-Launch](#the-launch-the-block-handed-to-a-session)); `-WhatIf` prints what a launch would run | none -- it reads. With `-Launch`, in the repository you stand in: a worktree under `.claude/worktrees/`, three `*.log` files in its git folder (`git rev-parse --git-path startwork`, never the working tree), and `/.claude/worktrees/` added to its local exclude file unless a rule already ignores it |
 | `OrgChart [-Tree <id>] [-AsJson]` | prints the org as a tree from the hub's `org.json`, one line per seat -- `Position · model [space] (session)`, indented by level, a seat's own `roleTitle` in place of the position's title and `· merges` after the seat that holds the merge; a vacant seat says `vacant`, the owner's line shows the person, a position with no seats is a pool shown once with its default-model text; no machine is printed. The text ends with one count, `staffed: <n> of <seats>` -- a pool counting no seat, a seat staffed where it names a model or a person ([the count](../hub/org.md#positions-seats-and-the-three-shapes)). `-Tree` prints another tree of the file by id; `-AsJson` prints the response the agent serves at `GET /api/ritual/org`, less the fields only the agent adds (the prompt fields and a seat's `modelName`) ([the shape](../hub/org.md#the-response)). The file is checked whole first, and a failing one is refused with the sentence ([what is checked](../hub/org.md#what-is-checked)); no hub configured and no `org.json` are refused too, all exit 2. A read like `StartWork`'s | no -- one file in, nothing written |
 | `Staff [-Preset <S\|M\|L>] [-Tree <id>] [-Title <text>] [-Owner <name>] [-VpEngineering <model>] [-VpProduct <model>] [-Seat <position[.seat]>] [-Vacate] [-Activate] [-WhatIf]` | the org file's one writer ([the one writer](../hub/org.md#the-one-writer-staff)). `-Preset S\|M\|L` saves a tree from the preset of that size -- creating `org.json` when there is none -- with `preset` set and the default models filled in as model ids (the VP of engineering and the team leads Opus, the VP of product Fable with `merges: true`, the intern and the butler Haiku, every builder pool's line Sonnet, each by the role a position names; the rest vacant); `-VpEngineering`, `-VpProduct`, `-Owner` and `-Title` change those. A saved tree is a draft: `-Activate <tree-id>`, alone, is the one way to choose the tree in use. Its id is `-Tree`, else the preset's id, then `-2`, `-3`; an existing id, a fourth tree, an unknown `-Activate` id, a model not in the map and a file that fails its checks are refused, exit 2, writing nothing. `-Seat <position>.<seat>` -- or the position's id alone where it has one seat -- staffs one seat, and `-Seat ... -Vacate` takes its model and session away and nothing else, never on the owner's seat ([the one writer](../hub/org.md#the-one-writer-staff)). Every other tree, key and note is kept; the result is checked with `OrgChart`'s checks before it lands; two-space JSON, UTF-8 with no BOM, through `Write-CardText`. `-WhatIf` prints the file and writes nothing | yes -- `org.json` at the hub root, and nothing else |
-| `Releases [-Space <slug>] [-Card <id>] [-AsJson]` | prints the release in progress after the newest tag (its commits since that tag on the clone's local default branch -- `origin/HEAD`'s, else `main`, else `master` -- and the changelog entries waiting in `changelog.d/` and under `## [Unreleased]`; nothing counted, and one sentence, when the branch is behind that tag) -- named for its plan's tag where an order file is titled with one, with the plan's theme, its progress and its cards in order, each with its state, the cards a cut tag did not contain carried in first ([the plan](#releases-what-shipped-read-from-git)) -- then each release tag of the Space's clone on this machine, newest version first, with its day, its changelog entry count and the cards it shipped, then the cards not in a release yet, the cards whose commits the clone does not have and the cards with no commit; `-Card` prints one card's line -- `Shipped in v1.7.0`, `Not in a release yet`, `Commits not in this clone` or `No commit` ([Releases](#releases-what-shipped-read-from-git)). Local tags only, never a fetch, and it always says the tags may be behind the remote and when the clone last fetched. No clone here, a clone with no release tags and a Space that is not on GitHub are each a sentence and exit 0; an undeclared `-Space` and a `-Card` that names no card are refused, exit 2. `-AsJson` prints what `GET /api/ritual/releases` serves | no -- the clone and the cards are read, nothing written |
+| `Releases [-Space <slug>] [-Card <id>] [-CardsOnly] [-AsJson]` | prints the release in progress after the newest tag (its commits since that tag on the clone's local default branch -- `origin/HEAD`'s, else `main`, else `master` -- and the changelog entries waiting in `changelog.d/` and under `## [Unreleased]`; nothing counted, and one sentence, when the branch is behind that tag) -- named for its plan's tag where an order file is titled with one, with the plan's theme, its progress and its cards in order, each with its state, the cards a cut tag did not contain carried in first ([the plan](#releases-what-shipped-read-from-git)) -- then each release tag of the Space's clone on this machine, newest version first, with its day, its changelog entry count and the cards it shipped, then the cards not in a release yet, the cards whose commits the clone does not have and the cards with no commit; `-Card` prints one card's line -- `Shipped in v1.7.0`, `Not in a release yet`, `Commits not in this clone` or `No commit` ([Releases](#releases-what-shipped-read-from-git)). `-Card` and `-CardsOnly` ask the tracker nothing. Local tags only, never a fetch, and it always says the tags may be behind the remote and when the clone last fetched. No clone here, a clone with no release tags and a Space that is not on GitHub are each a sentence and exit 0; an undeclared `-Space` and a `-Card` that names no card are refused, exit 2. `-AsJson` prints what `GET /api/ritual/releases` serves | no -- the clone and the cards are read, nothing written |
 
 **The walk list** (`Standup -Walk`). The PC's morning as one printout: the standup's title line, then
 one block per open `verify-close` issue by number, each the line the standup prints (`  Walk       #<n> <title>`) <!-- markdownlint-disable-line MD038 -- the span shows the printed line with its indent, which is the point -->
@@ -1757,8 +1757,10 @@ GitHub's; the release is the plan. The rule is `Invoke-P20ReleasePlan` again, an
   closed` (`1 of 1 issue closed`, `no issues yet`), reached when every issue is closed and there is at least one
   -- the rule the Milestones panel uses.
 - **When the tracker cannot be read** -- `gh` not installed, signed out or not answering, or a Space that is
-  `local` or `archive` and so not asked -- the plan's cards still show, with no chip, and one sentence says why:
-  `The GitHub milestones this plan wraps were not read (gh is not installed here), so only its cards show.` A
+  `local` or `archive` and so not asked -- the plan's cards still show, with no chip, and one sentence says so,
+  ending at its full stop: `The GitHub milestones this plan wraps were not read, so only its cards show.` The
+  reason, in gh's own words (`gh is not installed here`), travels apart from it, in `milestonesWhy`, and is said
+  on the line under it -- the one not-read rule, which a shipped release's reached milestones follow too. A
   title the repository has no milestone for is listed in the frame with `No GitHub milestone titled <title> in
   <repo>.`, the others read as usual. Never an error, never a silent gap. A Space that is not on GitHub has no
   Releases read at all, so it never gets this far.
@@ -1779,7 +1781,7 @@ compares on while `status` keeps the verb's `Open` or `Closed`; null on a card's
 above, each `{kind, text, name}` -- `kind` `milestone` or `release`, `text` the chip, `name` its accessible
 name -- empty on a card held by its line alone); `next.milestones` lists each wrapped milestone -- `title`, `found`,
 `number`, `url`, `done`, `total`, `reached` and `line` -- and `next.milestonesLine` is the sentence when the
-tracker was not read, else `""`. In the text an issue goes by `#<n>`, each chip's text follows its row after ` -- ` (`#412  Open  Listed first
+tracker was not read, else `""`, and `next.milestonesWhy` gh's words for why (a later plan's the same). In the text an issue goes by `#<n>`, each chip's text follows its row after ` -- ` (`#412  Open  Listed first
 -- Sprint 4`, `502  Active  Aimed at another release  -- Sprint 4  -- release line v2.0.0`),
 and the milestones follow the cards under `GitHub milestones`, each with its line.
 `Tests/fixtures/rituals/release-timeline.json` holds the timeline's rules -- which names are checkpoints and
@@ -1795,8 +1797,86 @@ order file orders, a closed issue, the tracker unread, a title the repository la
 issue is wrapped -- asserted by
 `tkTestToolkit -Releases` and by `Tests/test_ritual_releases.py`, which holds the route to serve each unchanged.
 
-What a shipped release does with the milestones reached in its window -- planned and shipped, carried, and
-shipped without a plan, side by side -- is not built ([#776](https://github.com/johnfrog76/toolkit/issues/776)).
+**A shipped release, by what was planned for it** (`Invoke-P20ShippedGroups`). Each release tag's cards are
+also read in three groups, from the cards' release lines as they stand and git's answer -- nothing is stored,
+and no verb moves a line when a tag is cut, so the lines are the plan as it was (the order file is the hub's,
+not the repository's, so there is no copy of it at the tag to read). For a release `T`, with `P` the release
+tag below it by version:
+
+- **Planned for `T`**: a card whose release line names a version above `P` and at or below `T` -- `T`, or a plan
+  passed over between them -- and a card **carried into `T`**: its line at or below `P`, carried past `P` by
+  the one carried rule (`Test-P20CardCarried`, the rule the release in progress uses) and in no release by
+  `P`. These are the cards the release in progress listed while `T` was being built, with one difference, on
+  purpose: an open card that already shipped by `P` is not planned for `T`, though the release in progress
+  still lists it (below). The first release has no `P`: every line at or below it is its plan.
+- **Planned and shipped** (`plannedShipped`): planned for `T`, and shipped in `T`. A card carried into `T`
+  keeps its `Carried from <tag>`.
+- **Planned and carried forward** (`carried`): planned for `T`, shipped neither in `T` nor before it, and
+  carried past `T` by the same rule -- still open in `current/` or `backlog/`, or archived with a commit only a
+  later release holds (it keeps its `Shipped in <tag>`) or none does yet. Once per id (a card's open round
+  stands for it, as in the plan), never where a round of it shipped in `T`, in the order the release in progress
+  gives the carried: by the plan it came from, then by file name. Each keeps its state.
+- **Shipped without being planned** (`unplanned`): shipped in `T`, and not planned for it.
+
+The first and the last are exactly `T`'s cards, in file order. A card planned for `T` that shipped in an
+earlier release, or archived with no commit here, is in none of the three: it has nothing left to ship. One
+rule, two readers of it: the release in progress carries what the newest release carries forward, but for an
+open card that already shipped -- the release in progress keeps it, with its `Shipped in <tag>` (open work
+never disappears there), while a shipped release never carries a card past the release that shipped it.
+**A release no card was planned for has no groups.** There is no plan to compare against -- a release cut
+before planning, say -- so `plannedShipped` and `carried` are `null`, `unplanned` is every card it shipped, as
+the groups' own rows, and they are drawn as the one flat list with no heading; nothing says no card was
+planned. **Where cards were planned and neither planned group
+holds one**, the groups stay and `plannedLine` says why, so the release does not read as unplanned:
+`Every card planned for <tag> shipped in an earlier release.`, `Every card planned for <tag> was archived with
+nothing to ship.`, or `Every card planned for <tag> shipped in an earlier release or was archived with nothing
+to ship.` where it was both; else `""`.
+
+**The theme of the plan a shipped release had.** Each release tag carries `theme`, from the order file titled
+with its tag (the one rule that finds the release in progress's, `Select-P20ReleaseOrderFile`), or `""` with
+none; the text prints `Theme: <theme>` under the release's line, and the tab draws it before its cards, where
+the release in progress draws its own.
+
+**The GitHub milestones a shipped release reached** (`Select-P20ReachedMilestones`). Every GitHub milestone of
+the repository, whatever a plan wraps, read once for the whole read (`Read-P20RepoMilestones`, read-only,
+through `Invoke-P20TrackerRead`): one read of the milestones, every page, and, where there is any, one read of
+every issue that has a milestone, open and closed (`gh api --method GET --paginate repos/<repo>/issues -f
+milestone=* -f state=all -F per_page=100`), each to its milestone by number, a pull request left out, each
+issue's `closed_at` kept. Where there is a release tag, the plans' wrapped milestones are taken from that same
+answer (`Select-P20PlanMilestones`), so one `Releases` read lists the milestones once; with no tag, the plans'
+own read stands. **`-Card` and `-CardsOnly` ask the tracker nothing**: a card's line is git's alone, so neither
+milestone read is made, and the plans' and the releases' milestones come back empty. The agent passes
+`-CardsOnly` for a read with `?card=` -- a card page's "Shipped in" line.
+
+- **Reached** is the Milestones panel's rule, applied as a plan's milestone row applies it
+  (`ConvertTo-P20PlanMilestoneRow`): every issue closed, and at least one. A milestone with no issues is never
+  reached, and never listed.
+- **When**: its last issue's close, the latest `closed_at` of its issues.
+- **The window**: a release's runs from the moment the release tag before it **in time** was cut, not
+  included, to its own moment, included (each tag's `creatordate`, read with its day by the one
+  `for-each-ref`; a lightweight tag's is its commit's). The first release in time has no start. Windows go by
+  time, not by version, so a patch tagged on an older line after a newer release (`v1.0.1` cut after
+  `v1.1.0`) has a window of its own and none overlaps: a milestone is listed under one release and **no
+  other**, whatever its title says or a plan wrapped -- one reached earlier than planned is listed where it
+  was reached. One reached since the newest tag is under no shipped release.
+- **When the tracker cannot be read** -- or the Space is `local` or `archive` and so not asked -- each shipped
+  release's `milestonesLine` says so in a sentence that ends at its full stop, `The GitHub milestones reached in
+  this release were not read.`, and `milestonesWhy` carries the reason in gh's own words (`gh did not answer`),
+  which the tab draws on a muted caption line of its own under it, never inside the sentence. Its groups, which
+  are git's, still show. The text says it once, under the releases rather than under each: `The GitHub
+  milestones the releases reached were not read.`, then the reason on the next line. The tracker is not asked
+  where there is no release tag.
+- **A lightweight tag's moment is its commit's**, so an issue closed after the release commit and before the tag
+  was cut counts toward the next release; see [Known gaps](../KNOWN-GAPS.md#a-lightweight-tag-ends-a-releases-milestone-window-at-its-commit).
+
+`Tests/fixtures/rituals/release-timeline.json`'s `shippedGroups` holds the groups -- three releases, a card in
+each group, a card carried into a release and out of the next, a plan passed over, a card shipped early, one
+shipped and left open, one dropped with nothing to ship, a card's two rounds, a release with no plan, and
+releases whose planned cards are each in no group (shipped earlier, archived with nothing to ship, both) -- and
+its `reachedMilestones` the windows: a milestone reached before the first tag, one by its last close, one
+reached earlier than planned, one in a patch's window, one at a tag's very moment, one after the newest tag,
+one still open and one with no issues; and the tracker unread. Both are asserted by `tkTestToolkit -Releases`
+and by `Tests/test_ritual_releases.py`.
 
 **The suggested version** (#327). The release in progress suggests its number from the kinds of the
 `changelog.d/` entries waiting to fold. The base is the newest release tag -- the one the read already counts
@@ -1863,8 +1943,13 @@ v1.2.0  2 commits since v1.1.0  2 changelog entries
       - The Releases tab keeps its place.
   From v1.1.0 to the tip of main. The tag moves this release to Shipped.
 v1.1.0  2026-11-20  2 cards  3 changelog entries
-  102  Behind the rc tag
-  K7M2  Landed by Land
+  Theme: the board reads back
+  Planned and shipped  1 card
+    K7M2  Landed by Land
+  Planned and carried forward  1 card
+    P4Q7  Active  Not tagged yet
+  Shipped without being planned  1 card
+    102  Behind the rc tag
   Checkpoint v1.1.0-rc.1  2026-11-19  1 card
     102  Behind the rc tag
   Release notes
@@ -1873,6 +1958,8 @@ v1.1.0  2026-11-20  2 cards  3 changelog entries
       - Another.
     Fixed
       - A fix.
+  GitHub milestones
+    Sprint 4  3 of 3 issues closed  -- reached 2026-11-18
 v1.0.0  2026-10-01  no cards  no [1.0.0] section in CHANGELOG.md at v1.0.0
 
 Not in a release yet  1 card
@@ -1889,19 +1976,28 @@ The text reads back from the future: each plan after the next release, the furth
 with its plan's lines and its checkpoints; then the release in progress; then each release, newest first. Inside a release, its
 cards, then each checkpoint (`Checkpoint <tag>  <day>  <n> cards`, oldest first, the cards first shipped at it
 under it), then its notes -- `Release notes` on a shipped release, `Release notes so far` on the release in
-progress, where the checkpoints come after the plan.
+progress, where the checkpoints come after the plan. A shipped release's cards are its three groups, each
+headed with its count and only where it has a card -- the carried with their state -- under `Theme: <theme>`
+where the plan it had names one, and after the verb's line where every card planned for it is in no group; a
+release no card was planned for keeps the one flat list, with no heading and no sentence. Its milestones come
+last, under `GitHub milestones`, each with its line and when it was reached. Where the tracker was not read,
+no release says so: one sentence under the releases does, with gh's words on the line after it.
 
 `-AsJson` (what the route serves) carries `space`, `repo`, `ok`, `reason` and `hint` (a missing part's
 sentence and the key that fixes it), `checkout` and `checkoutSource` (`configured` or `found`), `fetchedAt`
 (local time with its offset, or null), `stale` (the line above), `next` (the release in progress, below; null
 where the read could not happen), `later` (the plans after it, in version order, each `tag`, `theme`,
-`planFile`, `planLine`, `cards`, `done`, `total`, `progressLine`, `milestones` and `milestonesLine`, as `next`
+`planFile`, `planLine`, `cards`, `done`, `total`, `progressLine`, `milestones`, `milestonesLine` and `milestonesWhy`, as `next`
 carries its plan, and its own `checkpoints`; empty with none), `tags` (each `tag`, `date`, its `cards` by `id`, `file`, `folder` and
 `title`, its `url` -- the tag's GitHub Release -- its `entries` and `entriesLine`, its `notes` (each `kind`,
-`heading`, `entries`) and its `checkpoints` (each `tag`, `date` and `cards` by `id`, `file`, `folder` and
-`title`, oldest first), newest first; `next` also carries its plan, above, and its `checkpoints`), `cards` (each `id`, `file`, `title`, `folder`, `state` -- `shipped`,
+`heading`, `entries`), its `checkpoints` (each `tag`, `date` and `cards` by `id`, `file`, `folder` and
+`title`, oldest first), its groups `plannedShipped`, `carried` and `unplanned` (each row a plan card's, below)
+(where no card was planned for it the first two `null` and `unplanned` every card it shipped) and `plannedLine`, its plan's `theme`, and its `milestones` (each a
+plan milestone's fields, below, with `reachedAt`, ISO 8601 UTC, and `reachedLine`, `reached 2026-11-18`),
+`milestonesLine` and `milestonesWhy` (gh's words, apart from the sentence), newest first; `next` also carries its plan, above, and its `checkpoints`), `cards` (each `id`, `file`, `title`, `folder`, `state` -- `shipped`,
 `unreleased`, `notInClone` or `noCommit` -- `shippedIn`, `hash`, `hashSource` -- `squash` or `bullet` -- and `line`, the
 sentence a card's page shows) and `text`. `-Card <id>` narrows `cards` to that card (every round of it).
+`-Card` and `-CardsOnly` read no GitHub milestone, so every `milestones` is empty and every line `""`.
 
 **Each missing part is a sentence, exit 0**, and `ok` false in the JSON:
 
@@ -1969,11 +2065,21 @@ progress**, never on a later plan. A checkpoint is never a page: it is a line in
   Code Review`, never as one run of words. With no plan, or a plan no card names, and nothing carried: the
   sentence, and no bar and no list. A later plan draws the same, its `planLine` `No card names <tag> yet.`
   where no card names it, and never a carried card. A shipped release draws no plan.
-- **A shipped release's cards**, where the plan would be: the cards it shipped by the shipped rule -- the same
-  read a card's `Shipped in` line comes from -- as one flat list named `Cards shipped in <tag>`, a row each with
-  the id and the title (a screen reader hears a comma between them). With none, `No card shipped in <tag>.`,
-  plain. What was planned, carried and unplanned, and the GitHub milestones reached in its window, are not drawn
-  ([#776](https://github.com/johnfrog76/toolkit/issues/776)).
+- **A shipped release's cards**, where the plan would be: its three groups, in the verb's order, each only
+  where it has a card -- a level-two heading, the group's name and its count after a dot in quieter text
+  (`Planned and shipped · 2 cards`, `Planned and carried forward · 1 card`, `Shipped without being planned ·
+  1 card`), over an ordered list named `<group> in <tag>` (`Planned and shipped in v1.10.0`), one row a card
+  drawn as a plan's row is: the id, the title, `Carried from <tag>` and `Shipped in <tag>` in outline badges
+  where they apply, and the state in its tint badge. A large gap (`spacingVerticalL`) between one group and the
+  next makes the groups read as blocks; the first follows the theme, or the line above, at the section's own
+  spacing, so no gap on the page is larger than the one between two groups. Above them, the verb's `plannedLine` in muted text where every card planned for
+  the release is in no group (`Every card planned for <tag> shipped in an earlier release.`); with no card
+  shipped, `No card shipped in <tag>.`, plain, and the carried group still under it where there is one. A
+  release no card was planned for draws the one flat list named `Cards shipped in <tag>`, with no heading and
+  no sentence, each row the groups' own row with its state badge -- one tab draws a shipped card one way. A
+  read from an agent that predates the groups draws that list with the id and the title alone. Before the
+  cards, `Theme: <theme>` where the plan the release had names one, where the release in progress draws its
+  own.
 - **The checkpoints**, on any page that holds one, after its cards or its plan and before the notes and the
   GitHub milestones frame: a region named `Checkpoints`, with that as its level-two heading, then one row a
   checkpoint, oldest first, in two columns every row shares -- first the `-rc` tag, `Tagged <day>` and the
@@ -1999,10 +2105,16 @@ progress**, never on a later plan. A checkpoint is never a page: it is a line in
   and the verb's `No GitHub milestone titled <title> in <repo>.`, with no bar and no link, and its tile's place
   kept so the names stay aligned but drawn empty and hidden from a screen reader -- no trophy, no padlock, no
   `Locked`, because a trophy, even a locked one, claims the milestone exists. When the tracker was
-  not read the frame holds the verb's one sentence, plain. A plan that wraps none says `No GitHub milestone is
-  attached to this release yet.` (a later plan the same), and a shipped release `No GitHub milestone was attached to this release.` --
-  a shipped release is over, so nothing "yet"; its milestones are not read
-  ([A shipped release's GitHub milestones frame is empty](../KNOWN-GAPS.md#a-shipped-releases-github-milestones-frame-is-empty)).
+  not read the frame holds the verb's sentence, plain and ending at its full stop, and gh's own words
+  (`milestonesWhy`) on a caption line under it in the third neutral foreground -- the one not-read rule, the
+  shipped release's the same. A plan that wraps none says `No GitHub milestone is
+  attached to this release yet.` (a later plan the same). **On a shipped release** the frame holds the GitHub
+  milestones reached in its window, drawn the same way, each reached, its count followed by when (`5 of 5
+  issues closed, reached 2026-11-26`); with none, `No GitHub milestone was reached in this release.`, and where
+  the tracker was not read, the same: the verb's sentence, then gh's words on the caption line. A read that does not say which milestones there are --
+  an agent that predates them -- draws no frame on a shipped release, rather than claim none was reached. The `**GitHub milestone:**` line a plan reads is
+  written by hand
+  ([No verb writes a plan's GitHub milestone line](../KNOWN-GAPS.md#no-verb-writes-a-plans-github-milestone-line)).
 - **The plan's issues**, in the same list as its cards: an issue no card is joined to reads `#<n>` as
   plain text, then its title as a link to the issue on GitHub in a new tab (named `<title> (opens issue #<n> on
   GitHub in a new tab)`), and the tracker's `Open` or `Closed` in a quiet badge (the Done check where the row's
@@ -2709,10 +2821,12 @@ Each of these is a block on [Known gaps](../KNOWN-GAPS.md), with its issue:
 - **The bell and Home's tips do not suggest yet.** They are the suggestion's later surfaces, behind the
   same switch; the chair's line and [the PM Corner](#the-pm-corner-the-line-the-chevron-the-confetti) are the two built
   ([The bell and Home's tips carry no suggestion](../KNOWN-GAPS.md#the-bell-and-homes-tips-carry-no-suggestion)).
-- **A shipped release's GitHub milestones frame is empty.** The release in progress lists the milestones its
-  plan wraps; a shipped release says `No GitHub milestone was attached to this release.`, because the
-  milestones reached in its window are not read yet, and no verb writes the `**GitHub milestone:**` line
-  ([A shipped release's GitHub milestones frame is empty](../KNOWN-GAPS.md#a-shipped-releases-github-milestones-frame-is-empty)).
+- **No verb writes a plan's GitHub milestone line.** A plan reads the milestones its order file names, and a
+  shipped release lists the ones reached in its window, but the `**GitHub milestone:**` line is written by hand
+  ([No verb writes a plan's GitHub milestone line](../KNOWN-GAPS.md#no-verb-writes-a-plans-github-milestone-line)).
+- **A lightweight tag ends a release's milestone window at its commit.** An issue closed after the release
+  commit and before the tag was cut counts toward the next release
+  ([A lightweight tag ends a release's milestone window at its commit](../KNOWN-GAPS.md#a-lightweight-tag-ends-a-releases-milestone-window-at-its-commit)).
 - **The celebration's mark is per browser.** Another browser, or one whose site data was cleared, celebrates a
   reached milestone once more on first sight
   ([A reached milestone celebrates once per browser](../KNOWN-GAPS.md#a-reached-milestone-celebrates-once-per-browser)).

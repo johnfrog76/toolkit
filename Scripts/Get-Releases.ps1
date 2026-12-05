@@ -33,7 +33,15 @@
     release above it, else the release in progress -- with the cards first shipped
     at it that its box shipped. Every plan above the next release is a later plan,
     in version order, Planned, with its cards, wrapped milestones and checkpoints
-    and no dates. The rule is Scripts/Read-Releases.ps1's.
+    and no dates. Each shipped release also carries its cards by what was planned
+    for it -- planned and shipped, planned and carried forward, shipped without
+    being planned, from the cards' release lines as they stand -- and the GitHub
+    milestones reached in its window (every issue closed, the last between the
+    release before it in time and its own tag). The repository's milestones are
+    listed once for the whole read -- the plans' wrapped milestones are taken from
+    the same answer -- and a tracker that does not answer is one sentence, printed
+    once under the releases. -Card and -CardsOnly ask gh nothing: the cards'
+    shipped-in is git's alone. The rule is Scripts/Read-Releases.ps1's.
 
     Each missing part is a sentence and exit 0, never an error: a Space that is
     not on GitHub, a Space with no clone here (naming spaceCheckouts.<slug>.path),
@@ -54,6 +62,11 @@
     A declared Space's slug, to read instead of the one you are in.
 .PARAMETER Card
     One card, by its id or its file name: print only its line.
+.PARAMETER CardsOnly
+    Read only what the cards need -- each card's shipped-in, from git -- and ask
+    the tracker nothing: no GitHub milestone is read, so the plans' and the
+    releases' milestones come back empty. What the agent passes for a card page's
+    "Shipped in" line; -Card implies it.
 .PARAMETER AsJson
     Print what GET /api/ritual/releases serves -- text included -- as JSON.
 
@@ -74,6 +87,8 @@ param(
     [Parameter(Mandatory = $false)]
     [string]$Card,
     [Parameter(Mandatory = $false)]
+    [switch]$CardsOnly,
+    [Parameter(Mandatory = $false)]
     [switch]$AsJson,
     [Parameter(Mandatory = $false)]
     [switch]$Help
@@ -87,7 +102,7 @@ if ($Help) {
     Write-Host "  ${p}Releases -- which release each card shipped in, read from git" -ForegroundColor Cyan
     Write-Host ""
     Write-Host "  Usage:" -ForegroundColor Yellow
-    Write-Host "    ${p}Releases [-Space <slug>] [-Card <id>] [-AsJson]"
+    Write-Host "    ${p}Releases [-Space <slug>] [-Card <id>] [-CardsOnly] [-AsJson]"
     Write-Host ""
     Write-Host "  Each release tag (v<major>.<minor>.<patch>) with the cards it shipped, from the Space's clone on this machine. Never fetches; writes nothing."
     Write-Host ""
@@ -131,8 +146,11 @@ $read = [ordered]@{
     text           = ''
 }
 
+# Why the milestones the releases reached were not read, where they were not: the
+# text says it once (Format-P20ReleasesText -ReachedWhy).
+$reachedWhy = ''
 $emit = {
-    $read.text = Format-P20ReleasesText -Read $read -Card $Card
+    $read.text = Format-P20ReleasesText -Read $read -Card $Card -ReachedWhy $reachedWhy
     if ($AsJson) { Write-Output ($read | ConvertTo-Json -Depth 8) }
     else { Write-Output $read.text }
     exit 0
@@ -278,16 +296,27 @@ foreach ($pc in $planCards) {
 }
 $orderFiles = @{}
 if ($hubRoot) { $orderFiles = Read-P20ReleaseOrderFiles -SpaceDir (Join-Path $hubRoot $folderName) -Quiet }
-# The GitHub milestones the plan wraps (its **GitHub milestone:** lines): the
-# tracker is asked only when there is one, and only read. A Space that is local
-# or archived is not asked, as Triage does not ask it.
+# The GitHub milestones: the ones every drawn plan wraps (its **GitHub milestone:**
+# lines -- the next release's and each later plan's) and the ones each shipped
+# release reached. The tracker is only read, and asked once: where there is a
+# release tag, every milestone with its issues (Read-P20RepoMilestones), the plans'
+# taken from that same answer; with no tag, the plans' alone. A Space that is local
+# or archived is not asked, as Triage does not ask it -- and -Card or -CardsOnly
+# asks nothing, its answer being the cards'.
 $tracker = $null
-# Every drawn plan's -- the next release's and each later plan's -- in one read.
+$repoMilestones = $null
 $wraps = @(Get-P20PlanMilestones -Cards $planCards -Files $orderFiles -Tags $tags)
-if ($wraps.Count -gt 0) {
+$cardsOnlyRead = [bool]$CardsOnly -or [bool]$Card
+if (-not $cardsOnlyRead -and ($wraps.Count -gt 0 -or $tags.Count -gt 0)) {
     $spaceStatus = [string]$resolvedSpace.status
     if ($spaceStatus -eq 'local' -or $spaceStatus -eq 'archive') {
-        $tracker = @{ ok = $false; why = (Format-P20ReleasesWord 'whyNotAsked' @{ space = $spaceLabel; status = $spaceStatus }); milestones = @() }
+        $notAsked = @{ ok = $false; why = (Format-P20ReleasesWord 'whyNotAsked' @{ space = $spaceLabel; status = $spaceStatus }); milestones = @() }
+        if ($wraps.Count -gt 0) { $tracker = $notAsked }
+        if ($tags.Count -gt 0) { $repoMilestones = $notAsked }
+    }
+    elseif ($tags.Count -gt 0) {
+        $repoMilestones = Read-P20RepoMilestones -Repo $read.repo
+        if ($wraps.Count -gt 0) { $tracker = Select-P20PlanMilestones -Read $repoMilestones -Titles $wraps }
     }
     else { $tracker = Read-P20PlanMilestones -Repo $read.repo -Titles $wraps }
 }
@@ -297,6 +326,30 @@ foreach ($key in @($plan.Keys)) { $read.next[$key] = $plan[$key] }
 if ($plan.tag) { $read.next.label = [string]$plan.tag }
 # The plans after the next release, in version order, each filled by the same rule.
 $read.later = [object[]]@(Invoke-P20LaterPlans -Cards $planCards -Files $orderFiles -Tags $tags -Prefix $p -Tracker $tracker -Repo $read.repo)
+
+# -- Each shipped release by what was planned, and the milestones reached in it ------
+# The groups are the release lines as they stand and git's answer; the milestones the
+# one tracker read's above.
+$groups = Invoke-P20ShippedGroups -Cards $planCards -Tags $tags -Archive ([string]$folders.archive)
+if ($null -ne $repoMilestones -and -not $repoMilestones.ok) { $reachedWhy = [string]$repoMilestones.why }
+$reached = Select-P20ReachedMilestones -Tracker $repoMilestones -Tags $tags -Repo $read.repo
+foreach ($t in @($fill.tags)) {
+    $g = $groups[[string]$t.tag]
+    # A release no card was planned for has no planned groups ($null); its unplanned is
+    # every card it shipped, the one flat list.
+    foreach ($key in @('plannedShipped', 'carried', 'unplanned')) {
+        $t[$key] = $null
+        if ($null -ne $g[$key]) { $t[$key] = [object[]]@($g[$key]) }
+    }
+    $t['plannedLine'] = [string]$g.plannedLine
+    # Its plan's theme: the order file titled with its tag, as the release in progress reads its own.
+    $t['theme'] = ''
+    $own = Select-P20ReleaseOrderFile -Files $orderFiles -Title ([string]$t.tag)
+    if ($own.Exists) { $t['theme'] = [string](Get-P20CardLineValue -Content $own.Text -Stamp (Get-P20ReleaseThemeStamp)).Value }
+    $t['milestones'] = [object[]]@($reached[[string]$t.tag].milestones)
+    $t['milestonesLine'] = [string]$reached[[string]$t.tag].line
+    $t['milestonesWhy'] = [string]$reached[[string]$t.tag].why
+}
 
 # -- The checkpoints: the -rc tags, each with the cards first shipped at it ----------
 # The same rule over the releases and the checkpoints together; read only where

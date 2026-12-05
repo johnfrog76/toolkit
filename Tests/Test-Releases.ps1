@@ -65,6 +65,16 @@
                       after the next; typed, a shipped release's notes and
                       checkpoint, a checkpoint cut since the last release, and a
                       later plan with its own checkpoint, in the text and the JSON.
+                      A shipped release's cards by what was planned and the
+                      GitHub milestones it reached: the same table's
+                      shippedGroups and reachedMilestones through the rule, the
+                      read behind the milestones with gh stood in for, and typed
+                      over dated tags with a gh stub -- the groups, a shipped
+                      release's theme and the milestones in the JSON and the
+                      text, the milestones listed once a read (the plan's taken
+                      from the same answer), -Card and -CardsOnly asking gh
+                      nothing, and with no tracker answering the groups still
+                      there and one sentence, said once in the text.
 #>
 param([switch]$Help)
 $ErrorActionPreference = 'Stop'
@@ -211,8 +221,8 @@ foreach ($row in @($wrapTable.rows)) {
     $asked = @(Get-P20NextPlanMilestones -Cards @($row.cards) -Files $rowFiles -Tags $wrapTags)
     $got = Invoke-P20ReleasePlan -Cards @($row.cards) -Files $rowFiles -Tags $wrapTags -Prefix 'tk' -Tracker $row.tracker -Repo ([string]$wrapTable.repo)
     $want = $row.expect
-    $gotRow = (& $asJson @($asked)) + ' ' + (& $asJson @($got.cards)) + ' ' + (& $asJson @($got.milestones)) + " [$($got.progressLine)] [$($got.planLine)] [$($got.milestonesLine)]"
-    $wantRow = (& $asJson @($want.asked)) + ' ' + (& $asJson @($want.cards)) + ' ' + (& $asJson @($want.milestones)) + " [$($want.progressLine)] [$($want.planLine)] [$($want.milestonesLine)]"
+    $gotRow = (& $asJson @($asked)) + ' ' + (& $asJson @($got.cards)) + ' ' + (& $asJson @($got.milestones)) + " [$($got.progressLine)] [$($got.planLine)] [$($got.milestonesLine)] [$($got.milestonesWhy)]"
+    $wantRow = (& $asJson @($want.asked)) + ' ' + (& $asJson @($want.cards)) + ' ' + (& $asJson @($want.milestones)) + " [$($want.progressLine)] [$($want.planLine)] [$($want.milestonesLine)] [$($want.milestonesWhy)]"
     Assert-True "a plan wraps GitHub milestones: $($row.name) -- $($row.why)" ($gotRow -ceq $wantRow) $gotRow
 }
 Assert-True 'a plan wraps GitHub milestones: the table has a row for each input the rule distinguishes' ((@($wrapTable.rows | ForEach-Object { $_.name }) -join ',') -ceq 'noMilestone,oneMilestone,twoMilestones,issueIsCard,disagree,orderedIssue,closedIssue,trackerUnread,missingTitle,carriedWrapped')
@@ -282,10 +292,60 @@ Assert-True 'later plans: the tracker is asked once for every drawn plan''s GitH
 $got = & $asJson @(Invoke-P20LaterPlans -Cards @($lc.cards) -Files $lcFiles -Tags $lcTags -Prefix 'tk' -Tracker $lc.tracker -Repo ([string]$tl.repo))
 Assert-True 'later plans: every plan above the next, in version order, each its cards in its order file''s order and its wrapped milestone, nothing carried in; a plan passed over and a release that is no plan not among them' ($got -ceq (& $asJson @($lc.expect.later))) $got
 
+# A shipped release's cards by what was planned, every case of the shared table: planned
+# and shipped, planned and carried forward, shipped without being planned.
+foreach ($sg in @($tl.shippedGroups.cases)) {
+    $sgTags = @(ConvertFrom-P20TagRefs -Lines @($sg.refs))
+    $sgGot = Invoke-P20ShippedGroups -Cards @($sg.cards) -Tags $sgTags
+    foreach ($t in $sgTags) {
+        $want = $sg.expect.([string]$t.tag)
+        foreach ($key in @('plannedShipped', 'carried', 'unplanned')) {
+            $got = & $asJson @($sgGot[[string]$t.tag][$key])
+            Assert-True "shipped groups ($($sg.name)): $($t.tag) $key" ($got -ceq (& $asJson @($want.$key))) $got
+        }
+        Assert-True "shipped groups ($($sg.name)): $($t.tag) plannedLine" ([string]$sgGot[[string]$t.tag].plannedLine -ceq [string]$want.plannedLine) ([string]$sgGot[[string]$t.tag].plannedLine)
+    }
+}
+# Every card a release shipped is in one of its two shipped groups, once.
+$sg = @($tl.shippedGroups.cases)[0]
+$sgGot = Invoke-P20ShippedGroups -Cards @($sg.cards) -Tags @(ConvertFrom-P20TagRefs -Lines @($sg.refs))
+foreach ($tag in @('v1.0.0', 'v1.1.0', 'v1.2.0')) {
+    $shippedFiles = @(@($sg.cards) | Where-Object { $_.state -eq 'shipped' -and $_.shippedIn -ceq $tag } | ForEach-Object { [string]$_.file } | Sort-Object)
+    $grouped = @(@($sgGot[$tag].plannedShipped) + @($sgGot[$tag].unplanned) | ForEach-Object { [string]$_.file } | Sort-Object)
+    Assert-True "shipped groups: $tag's planned-and-shipped and unplanned are exactly the cards it shipped" (($shippedFiles -join ',') -ceq ($grouped -join ',')) ($grouped -join ',')
+}
+# The carried rule is one: the release in progress's carried are what the newest release
+# carries forward, by the same rule (an open card that shipped is the release in
+# progress's alone: open work never disappears there).
+$sgTags = @(ConvertFrom-P20TagRefs -Lines @($sg.refs))
+$inProgress = Invoke-P20ReleasePlan -Cards @($sg.cards) -Files @{} -Tags $sgTags -Prefix 'tk'
+$carriedNow = @($inProgress.cards | Where-Object { $_.carriedFrom } | ForEach-Object { [string]$_.id } | Sort-Object)
+$carriedForward = @($sgGot['v1.2.0'].carried | ForEach-Object { [string]$_.id } | Sort-Object)
+Assert-True 'the carried rule is one: what the newest release carries forward is what the release in progress carries in, but for an open card already shipped' ((@($carriedNow | Where-Object { $_ -ne '10' }) -join ',') -ceq ($carriedForward -join ',') -and $carriedNow -contains '10') "now [$($carriedNow -join ',')] forward [$($carriedForward -join ',')]"
+
+# The GitHub milestones each shipped release reached, by time windows: every release of
+# the shared table, and the tracker unread.
+$rm = $tl.reachedMilestones
+$rmTags = @(ConvertFrom-P20TagRefs -Lines @($rm.refs))
+$rmGot = Select-P20ReachedMilestones -Tracker $rm.tracker -Tags $rmTags -Repo ([string]$tl.repo)
+foreach ($t in $rmTags) {
+    $got = & $asJson $rmGot[[string]$t.tag]
+    Assert-True "reached milestones: $($t.tag) lists the milestones whose last issue closed in its window, and only those" ($got -ceq (& $asJson $rm.expect.([string]$t.tag))) $got
+}
+$listed = @($rmTags | ForEach-Object { @($rmGot[[string]$_.tag].milestones) } | ForEach-Object { [string]$_.title })
+Assert-True 'reached milestones: each listed once, under one release; still open, no issues and reached after the newest tag under none' ($listed.Count -eq @($listed | Select-Object -Unique).Count -and $listed -notcontains 'Still open' -and $listed -notcontains 'No issues' -and $listed -notcontains 'After the last tag') ($listed -join ',')
+$rmGot = Select-P20ReachedMilestones -Tracker $rm.unread.tracker -Tags $rmTags -Repo ([string]$tl.repo)
+foreach ($t in $rmTags) {
+    $got = & $asJson $rmGot[[string]$t.tag]
+    Assert-True "reached milestones, the tracker unread: $($t.tag) says why, and lists none" ($got -ceq (& $asJson $rm.unread.expect.([string]$t.tag))) $got
+}
+$rmGot = Select-P20ReachedMilestones -Tracker $null -Tags $rmTags
+Assert-True 'reached milestones, nothing asked: none, and no sentence' (@($rmTags | Where-Object { @($rmGot[[string]$_.tag].milestones).Count -gt 0 -or [string]$rmGot[[string]$_.tag].line }).Count -eq 0)
+
 # The tracker read behind it: gh stood in for by a table of answers, keyed by what
 # is read (the milestones, or one milestone's issues); every call is recorded.
 function Invoke-WrapRead {
-    param([hashtable]$Answers, [string[]]$Titles)
+    param([hashtable]$Answers, [string[]]$Titles, [switch]$All)
     $script:wrapCalls = New-Object System.Collections.Generic.List[string]
     function Invoke-P20TrackerRead {
         param([string]$Tool, [string[]]$GhArgs)
@@ -298,6 +358,8 @@ function Invoke-WrapRead {
         if ($a.ContainsKey('Err')) { $err = @($a.Err) }
         return [pscustomobject]@{ Code = $a.Code; Out = @($a.Out); Err = $err; Lines = @($a.Out) + $err }
     }
+    # -All: the read behind the milestones a shipped release reached, every milestone.
+    if ($All) { return (Read-P20RepoMilestones -Repo 'acme/widgets') }
     return (Read-P20PlanMilestones -Repo 'acme/widgets' -Titles $Titles)
 }
 # --paginate with --jq map(tojson)[]: one milestone object a line, every page's.
@@ -327,6 +389,29 @@ foreach ($case in @(
     $wr = Invoke-WrapRead $case[1] @('Sprint 4')
     Assert-True "the tracker read: $($case[0]) is not ok, and says why: '$($case[2])'" ($wr.ok -eq $false -and $wr.why -ceq $case[2]) "$($wr.ok) [$($wr.why)]"
 }
+# The read behind the milestones a shipped release reached: every milestone, and one
+# read of every issue with a milestone, each to its milestone by number, a pull request
+# left out, each issue's close kept as a moment.
+$wr = Invoke-WrapRead -All @{
+    'list'               = @{ Code = 0; Out = $msList }
+    'issues milestone=*' = @{ Code = 0; Out = @('{"number":412,"title":"Open one","state":"open","html_url":"https://github.com/acme/widgets/issues/412","closed_at":null,"milestone":{"number":4}}', '{"number":413,"title":"A pull request","state":"closed","html_url":"x","pull_request":{},"closed_at":"2026-11-02T10:00:00Z","milestone":{"number":4}}', '{"number":510,"title":"Closed one","state":"closed","html_url":"https://github.com/acme/widgets/issues/510","closed_at":"2026-11-03T10:00:00+02:00","milestone":{"number":5}}') }
+}
+$wrRows = @($wr.milestones | ForEach-Object { "$($_.title)#$($_.number):" + (@($_.issues | ForEach-Object { "$($_.number)/$($_.state)/$($_.closedAt)" }) -join ',') })
+Assert-True 'the reached read: every milestone with its issues, a pull request left out, each close a UTC moment and an open issue none' ($wr.ok -and ($wrRows -join ' ') -ceq 'Sprint 4#4:412/open/ Sprint 5#5:510/closed/2026-11-03T08:00:00Z') ($wrRows -join ' ')
+Assert-True 'the reached read: one read of every page of the milestones and one of every issue with a milestone, each a GET with its query as -f/-F fields' ($script:wrapCalls.Count -eq 2 -and $script:wrapCalls[1] -ceq 'gh api --method GET --paginate repos/acme/widgets/issues -f milestone=* -f state=all -F per_page=100 --jq map(tojson)[]') (@($script:wrapCalls) -join ' | ')
+$wr = Invoke-WrapRead -All @{ 'list' = @{ Code = 0; Out = @() } }
+Assert-True 'the reached read: a repository with no milestone asks for no issue' ($wr.ok -and @($wr.milestones).Count -eq 0 -and $script:wrapCalls.Count -eq 1) (@($script:wrapCalls) -join ' | ')
+$wr = Invoke-WrapRead -All @{ 'list' = @{ Code = 0; Out = $msList }; 'issues milestone=*' = @{ Code = 1; Out = @(); Err = @('HTTP 502') } }
+Assert-True 'the reached read: the issues read failing is not ok, and says why' ($wr.ok -eq $false -and $wr.why -ceq 'gh did not answer: HTTP 502') $wr.why
+# The plan's wrapped milestones taken from that same answer, so a read with both lists
+# the milestones once: each wrapped title the repository has, in the plan's order, with
+# its issues; a title it lacks not found; a failed read failed with its reason.
+$repoRead = @{ ok = $true; why = ''; milestones = @(@{ title = 'Sprint 4'; number = 4; url = 'u4'; issues = @(@{ number = 412; state = 'open' }) }, @{ title = 'Sprint 5'; number = 5; url = 'u5'; issues = @() }) }
+$sel = Select-P20PlanMilestones -Read $repoRead -Titles @('Sprint 5', 'Sprint 99', 'Sprint 4')
+$selRows = @($sel.milestones | ForEach-Object { "$($_.title)#$($_.number):$(@($_.issues).Count)" })
+Assert-True 'the plan''s milestones from the shared read: the wrapped titles it has, in the plan''s order, with their issues' ($sel.ok -and ($selRows -join ' ') -ceq 'Sprint 5#5:0 Sprint 4#4:1') ($selRows -join ' ')
+$sel = Select-P20PlanMilestones -Read @{ ok = $false; why = 'gh did not answer'; milestones = @() } -Titles @('Sprint 4')
+Assert-True 'the plan''s milestones from the shared read: a failed read is failed, with its reason' ($sel.ok -eq $false -and $sel.why -ceq 'gh did not answer') $sel.why
 
 $noPlan = Invoke-P20ReleasePlan -Cards @() -Files @{} -Tags $planTags -Prefix 'tk'
 Assert-True 'no plan: no tag, no cards, and the sentence that starts one' ($null -eq $noPlan.tag -and @($noPlan.cards).Count -eq 0 -and $noPlan.planLine -ceq 'No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.') $noPlan.planLine
@@ -655,17 +740,23 @@ try {
     # A Space with plans: v1.0.0 and v1.1.0 cut, a commit after them. The next
     # release is v1.2.0, the lowest plan above the newest tag; v1.3.0 is later, M2
     # no plan at all, and v0.9.0 a plan passed over when v1.0.0 was cut.
+    # The two release commits carry fixed days, so each tag has a moment a milestone's
+    # last close can fall either side of (a lightweight tag's moment is its commit's).
     New-Clone -Path $planned -Origin 'https://github.com/acme/planned.git'
+    $env:GIT_COMMITTER_DATE = '2026-10-01T12:00:00Z'
     $q1 = Add-Commit $planned 'q1'
     $null = Invoke-P20TestGit '-C' $planned 'tag' 'v1.0.0'
+    $env:GIT_COMMITTER_DATE = '2026-11-20T12:00:00Z'
     $q2 = Add-Commit $planned 'q2'
     $null = Invoke-P20TestGit '-C' $planned 'tag' 'v1.1.0'
+    Remove-Item Env:\GIT_COMMITTER_DATE
     # A checkpoint of the later plan: v1.3.0-rc.1 goes in v1.3.0's box, not the
     # release in progress's, though it is above every release tag.
     $null = Invoke-P20TestGit '-C' $planned 'tag' 'v1.3.0-rc.1'
     $q3 = Add-Commit $planned 'q3'
     New-OrderFile 'planned' 'releases' 'v1-2-0.md' "# v1.2.0`n`n**Theme:** the plan comes first`n**Created:** 2026-10-01`n`n## Order`n`n- 302`n- 301 waits in the backlog`n- 999`n"
     New-OrderFile 'planned' 'releases' 'v1-3-0.md' "# v1.3.0`n`n**Theme:** (not set)`n**Created:** 2026-10-02`n`n## Order`n`n- 310`n"
+    New-OrderFile 'planned' 'releases' 'v1-1-0.md' "# v1.1.0`n`n**Theme:** what shipped first`n**Created:** 2026-09-01`n`n## Order`n`n- 307`n"
     New-OrderFile 'planned' 'milestones' 'm2.md' "# M2`n`n## Order`n`n- 311`n"
     New-PlanCard 'planned' 'backlog' 'Task301-planned.prompt.md' 'Task 301: Planned, waiting' 'v1.2.0'
     New-PlanCard 'planned' 'current' 'Task302-started.prompt.md' 'Task 302: Started' 'v1.2.0' -Lines @("- $q3 begun")
@@ -718,7 +809,8 @@ try {
     Assert-True 'FETCH_HEAD absent: the tags may be behind, and the clone never fetched' ($r.Inner -match 'may be behind the remote: never fetched\.') $r.Inner
     Assert-True 'the release in progress first: its commits since the last tag, its waiting entries, its suggested version, where it runs' ($r.Inner -match '(?s)never fetched\.\n\nUnreleased  2 commits since v1\.1\.0  4 changelog entries\n  Suggested version: v1\.2\.0 \(minor, from 1 added and 2 fixed entries\)\n  No plan for the next release yet: tkPlan <id> -Milestone v<major>\.<minor>\.<patch> starts one\.\n  Checkpoint v1\.2\.0-rc\.1  \d{4}-\d{2}-\d{2}  2 cards\n    K7M2  Landed again\n    P4Q7  Not tagged yet\n  Release notes so far\n    Added\n      - seven\n    Fixed\n      - eight\n      - eight again, one file two entries\n    Other\n      - written by hand, waiting\n  From v1\.1\.0 to the tip of main\. The tag moves this release to Shipped\.\nv1\.1\.0 ') $r.Inner
     Assert-True 'releases newest first, each with its notes; the rc tags and the tag that is no release are not releases' ($r.Inner -match '(?s)\nv1\.1\.0  \d{4}-\d{2}-\d{2}  5 cards  3 changelog entries\n.*\nv1\.0\.0  \d{4}-\d{2}-\d{2}  1 card  no \[1\.0\.0\] section in CHANGELOG\.md at v1\.0\.0\n' -and $r.Inner -notmatch '(?m)^v1\.1\.0-rc\.1' -and $r.Inner -notmatch '(?m)^v1\.2\.0-rc\.1' -and $r.Inner -notmatch 'nightly') $r.Inner
-    Assert-True 'a shipped release, the text: its cards, then its checkpoint with the cards first shipped at it, then its notes from CHANGELOG.md at its tag' ($r.Inner -match '(?s)\nv1\.1\.0  [^\n]*\n  102  Behind the rc tag\n  K7M2  Landed by Land\n  105  Work across two releases\n  106  Its squash hash is not here\n  107  An older hash written last\n  Checkpoint v1\.1\.0-rc\.1  \d{4}-\d{2}-\d{2}  2 cards\n    102  Behind the rc tag\n    106  Its squash hash is not here\n  Release notes\n    Added\n      - one wrapped\n      - two\n    Fixed\n      - three\nv1\.0\.0 ') $r.Inner
+    Assert-True 'a shipped release, the text: no card was planned for it, so its cards are the one flat list, with no group heading and no sentence; then its checkpoint with the cards first shipped at it, then its notes from CHANGELOG.md at its tag, and no milestones block of its own' ($r.Inner -match '(?s)\nv1\.1\.0  [^\n]*\n  102  Behind the rc tag\n  K7M2  Landed by Land\n  105  Work across two releases\n  106  Its squash hash is not here\n  107  An older hash written last\n  Checkpoint v1\.1\.0-rc\.1  \d{4}-\d{2}-\d{2}  2 cards\n    102  Behind the rc tag\n    106  Its squash hash is not here\n  Release notes\n    Added\n      - one wrapped\n      - two\n    Fixed\n      - three\nv1\.0\.0 ' -and $r.Inner -notmatch 'No card was planned' -and $r.Inner -notmatch 'Shipped without being planned') $r.Inner
+    Assert-True 'the GitHub milestones unread: said once, under the releases -- the product''s sentence ending at its full stop, gh''s own words on the next line' ($r.Inner -match '(?s)\n\nThe GitHub milestones the releases reached were not read\.\n  gh did not answer\n\nNot in a release yet' -and @([regex]::Matches($r.Inner, 'were not read')).Count -eq 1) $r.Inner
     Assert-True 'v1.1.0 lists the cards it shipped first, the card behind the rc among them' ($r.Inner -match '(?s)v1\.1\.0 .*  102  Behind the rc tag.*  K7M2  Landed by Land.*  105  Work across two releases.*  106  Its squash hash is not here.*v1\.0\.0') $r.Inner
     Assert-True 'v1.0.0 lists the first card' ($r.Inner -match '(?s)v1\.0\.0  [^\n]*\n  101  The first') $r.Inner
     Assert-True 'cards no release holds yet are listed, never dropped' ($r.Inner -match '(?s)Not in a release yet  2 cards\n  K7M2  Landed again\n  P4Q7  Not tagged yet') $r.Inner
@@ -922,20 +1014,94 @@ try {
     $kb = @($pb.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
     Assert-True 'the shared fixture''s planned read: a plan card has the verb''s keys' ($ka -ceq $kb) "verb [$ka] fixture [$kb]"
 
+    # -- A shipped release by what was planned, and the milestones reached in it -----------
+    # gh stood in for: the repository's milestones, and every issue with a milestone, each
+    # with when it closed. Sprint A's last issue closed before v1.0.0 was cut, Sprint B's
+    # between v1.0.0 and v1.1.0 (a pull request open in it does not count), Later's after
+    # v1.1.0, and Open has an issue open.
+    $ghReached = @'
+$a = $args -join ' '
+if ($a -match 'milestone=\d') { Write-Host 'GH-CALLED-PLAN' }
+if ($a -match '/milestones ') { Write-Host 'GH-CALLED-LIST' }
+$global:LASTEXITCODE = 0
+if ($a -match 'repos/acme/planned/milestones') {
+    return @('{"title":"Sprint A","number":1,"html_url":"https://github.com/acme/planned/milestone/1","state":"closed"}',
+        '{"title":"Sprint B","number":2,"html_url":"https://github.com/acme/planned/milestone/2","state":"open"}',
+        '{"title":"Later","number":3,"html_url":"https://github.com/acme/planned/milestone/3","state":"open"}',
+        '{"title":"Open","number":4,"html_url":"https://github.com/acme/planned/milestone/4","state":"open"}')
+}
+if ($a -match 'repos/acme/planned/issues' -and $a -match 'milestone=\*') {
+    return @('{"number":11,"title":"A","state":"closed","html_url":"https://github.com/acme/planned/issues/11","closed_at":"2026-09-20T10:00:00Z","milestone":{"number":1}}',
+        '{"number":21,"title":"B","state":"closed","html_url":"https://github.com/acme/planned/issues/21","closed_at":"2026-11-01T10:00:00Z","milestone":{"number":2}}',
+        '{"number":22,"title":"A pull request","state":"open","html_url":"https://github.com/acme/planned/pull/22","closed_at":null,"pull_request":{},"milestone":{"number":2}}',
+        '{"number":31,"title":"Late","state":"closed","html_url":"https://github.com/acme/planned/issues/31","closed_at":"2026-11-25T10:00:00Z","milestone":{"number":3}}',
+        '{"number":41,"title":"Still open","state":"open","html_url":"https://github.com/acme/planned/issues/41","closed_at":null,"milestone":{"number":4}}')
+}
+$global:LASTEXITCODE = 1
+return ''
+'@
+    $r = Invoke-Verb 'tkReleases -Space planned -AsJson' -Gh $ghReached
+    $j = ConvertFrom-RunJson $r
+    $tagOf = @{}
+    foreach ($t in @(if ($j) { $j.tags } else { @() })) { $tagOf[[string]$t.tag] = $t }
+    $groupsOf = {
+        param($T)
+        if (-not $T) { return '' }
+        return (@('plannedShipped', 'carried', 'unplanned') | ForEach-Object { $k = $_; "$k=" + (@($T.$k | ForEach-Object { "$($_.id)$(if ($_.carriedLine) { '<' + $_.carriedLine + '>' })$(if ($_.shippedLine) { '[' + $_.shippedLine + ']' })" }) -join ',') }) -join ' '
+    }
+    $g110 = & $groupsOf $tagOf['v1.1.0']
+    Assert-True 'a shipped release by what was planned, typed: v1.1.0''s planned and shipped (one carried into it from v1.0.0), its planned and carried forward in the carried order, none unplanned' ($r.Exit -eq '0' -and $g110 -ceq 'plannedShipped=307,309<Carried from v1.0.0> carried=312<Carried from v0.9.0>,306<Carried from v1.0.0>,305 unplanned=' -and [string]$tagOf['v1.1.0'].plannedLine -ceq '') $g110
+    $g100 = & $groupsOf $tagOf['v1.0.0']
+    Assert-True 'a shipped release by what was planned, typed: v1.0.0, the first release, shipped nothing it planned, and carried forward a card that shipped in v1.1.0 with its Shipped in' ($g100 -ceq 'plannedShipped= carried=312,306,309[Shipped in v1.1.0] unplanned=') $g100
+    $ms = @(@('v1.0.0', 'v1.1.0') | ForEach-Object { $t = $tagOf[$_]; "$_=" + (@($t.milestones | ForEach-Object { "$($_.title)/$($_.reached)/$($_.line)/$($_.reachedLine)" }) -join ',') + "|$($t.milestonesLine)" })
+    $fixtureMs = @(@($fixture.reads.timeline.tags | Where-Object { $_.tag -ceq 'v1.9.0' })[0].milestones)[0]
+    $verbMs = @($tagOf['v1.1.0'].milestones)[0]
+    $kv = @($verbMs.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
+    $kx = @($fixtureMs.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
+    Assert-True 'the shared fixture''s timeline read: a reached milestone has the verb''s keys' ($kv -ceq $kx) "verb [$kv] fixture [$kx]"
+    Assert-True 'the milestones a shipped release reached, typed: each under the release whose window its last close fell in, a pull request not counted; one reached since the newest tag, and one still open, under none' (($ms -join ' ') -ceq 'v1.0.0=Sprint A/True/1 of 1 issue closed/reached 2026-09-20| v1.1.0=Sprint B/True/1 of 1 issue closed/reached 2026-11-01|' -and $r.All -notmatch 'GH-CALLED-PLAN') ($ms -join ' ')
+    # A shipped group row of the shared fixture has the verb's keys: no card was planned
+    # for any release of the read above, so the planned Space's read is the one to hold.
+    $firstRow = { param($Tags) @(@($Tags) | ForEach-Object { $t = $_; @('plannedShipped', 'carried', 'unplanned') | ForEach-Object { @($t.$_) } } | Where-Object { $null -ne $_ })[0] }
+    $verbRow = & $firstRow @(if ($j) { $j.tags } else { @() })
+    $fixtureRow = & $firstRow $fixture.reads.timeline.tags
+    $kv = @($verbRow.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
+    $kx = @($fixtureRow.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
+    Assert-True 'the shared fixture''s timeline read: a shipped group row has the verb''s keys' ($null -ne $verbRow -and $kv -ceq $kx) "verb [$kv] fixture [$kx]"
+    Assert-True 'one Releases read lists the repository''s milestones once' (@([regex]::Matches($r.All, 'GH-CALLED-LIST')).Count -eq 1) $r.All
+    Assert-True 'a shipped release whose plan has a theme carries it, read from the order file titled with its tag; one with no order file none' ($tagOf['v1.1.0'].theme -ceq 'what shipped first' -and [string]$tagOf['v1.0.0'].theme -ceq '') "[$($tagOf['v1.1.0'].theme)] [$($tagOf['v1.0.0'].theme)]"
+    # -Card and -CardsOnly: a card's line is git's alone, so the tracker is not asked.
+    $r = Invoke-Verb 'tkReleases -Space planned -Card 307' -Gh $ghReached
+    Assert-True '-Card asks the tracker nothing: no milestone list, no issue read' ($r.Exit -eq '0' -and $r.All -notmatch 'GH-CALLED' -and $r.Inner -match '(?m)^307  Shipped on time -- Shipped in v1\.1\.0$') $r.All
+    $r = Invoke-Verb 'tkReleases -Space planned -CardsOnly -AsJson' -Gh $ghReached
+    $j = ConvertFrom-RunJson $r
+    Assert-True '-CardsOnly asks the tracker nothing, and its read carries the cards and no milestone' ($r.Exit -eq '0' -and $r.All -notmatch 'GH-CALLED' -and $j -and @($j.cards).Count -gt 0 -and @($j.tags | Where-Object { @($_.milestones).Count -gt 0 -or $_.milestonesLine }).Count -eq 0 -and @($j.next.milestones).Count -eq 0) $r.All
+    $r = Invoke-Verb 'tkReleases -Space planned' -Gh $ghReached
+    Assert-True 'a shipped release by what was planned, the text: each group with its count, the carried with their state, then the milestones it reached' ($r.Inner -match '(?s)\nv1\.1\.0  [^\n]*\n  Theme: what shipped first\n  Planned and shipped  2 cards\n    307  Shipped on time\n    309  Shipped a release late  -- Carried from v1\.0\.0\n  Planned and carried forward  3 cards\n    312  Active  A plan passed over  -- Carried from v0\.9\.0\n    306  Done  Merged after the tag  -- Carried from v1\.0\.0\n    305  Active  Still open\n  GitHub milestones\n    Sprint B  1 of 1 issue closed  -- reached 2026-11-01\nv1\.0\.0 ') $r.Inner
+    $r = Invoke-Verb 'tkReleases -Space planned -AsJson'
+    $j = ConvertFrom-RunJson $r
+    $t110 = @(if ($j) { @($j.tags | Where-Object { $_.tag -ceq 'v1.1.0' }) } else { @() })[0]
+    Assert-True 'no tracker answering: the groups from git still show, and the milestones line says why they are missing' ($t110 -and (& $groupsOf $t110) -ceq $g110 -and @($t110.milestones).Count -eq 0 -and $t110.milestonesLine -ceq 'The GitHub milestones reached in this release were not read.' -and $t110.milestonesWhy -ceq 'gh did not answer') "$($t110.milestonesLine) | $($t110.milestonesWhy) | $(& $groupsOf $t110)"
+
     # -- A plan that wraps GitHub milestones, gh stood in for -----------------------------
-    # The stub answers the two reads the verb makes and nothing else; it says on the
-    # host when it is called, so a plan with no milestone line can be seen not to ask.
+    # The stub answers the two reads the verb makes and nothing else -- the milestones,
+    # and every issue with one, the one answer the plan and the shipped releases share
+    # (the clone has a release tag) -- and says on the host which it was asked, so a
+    # read can be seen to list the milestones once, and a plan with no milestone line
+    # to ask for no milestone's issues.
     $ghWrapped = @'
 $a = $args -join ' '
-if ($a -match 'milestone') { Write-Host 'GH-CALLED' }
+if ($a -match 'milestone=\d') { Write-Host 'GH-CALLED-PLAN' }
+if ($a -match '/milestones ') { Write-Host 'GH-CALLED-LIST' }
+if ($a -match '/issues ') { Write-Host 'GH-CALLED-ISSUES' }
 $global:LASTEXITCODE = 0
 if ($a -match 'repos/acme/wrapped/milestones') { return '{"title":"Sprint 4","number":4,"html_url":"https://github.com/acme/wrapped/milestone/4","state":"open"}' }
-if ($a -match 'repos/acme/wrapped/issues' -and $a -match 'milestone=4') {
-    return @('{"number":502,"title":"Issue 502","state":"closed","html_url":"https://github.com/acme/wrapped/issues/502"}',
-        '{"number":412,"title":"Listed first","state":"open","html_url":"https://github.com/acme/wrapped/issues/412"}',
-        '{"number":501,"title":"Issue 501","state":"open","html_url":"https://github.com/acme/wrapped/issues/501"}',
-        '{"number":410,"title":"Closed already","state":"closed","html_url":"https://github.com/acme/wrapped/issues/410"}',
-        '{"number":504,"title":"Issue 504","state":"open","html_url":"https://github.com/acme/wrapped/issues/504"}')
+if ($a -match 'repos/acme/wrapped/issues' -and $a -match 'milestone=\*') {
+    return @('{"number":502,"title":"Issue 502","state":"closed","html_url":"https://github.com/acme/wrapped/issues/502","closed_at":"2026-11-01T10:00:00Z","milestone":{"number":4}}',
+        '{"number":412,"title":"Listed first","state":"open","html_url":"https://github.com/acme/wrapped/issues/412","closed_at":null,"milestone":{"number":4}}',
+        '{"number":501,"title":"Issue 501","state":"open","html_url":"https://github.com/acme/wrapped/issues/501","closed_at":null,"milestone":{"number":4}}',
+        '{"number":410,"title":"Closed already","state":"closed","html_url":"https://github.com/acme/wrapped/issues/410","closed_at":"2026-11-01T10:00:00Z","milestone":{"number":4}}',
+        '{"number":504,"title":"Issue 504","state":"open","html_url":"https://github.com/acme/wrapped/issues/504","closed_at":null,"milestone":{"number":4}}')
 }
 $global:LASTEXITCODE = 1
 return ''
@@ -961,22 +1127,27 @@ return ''
     $ke = @(@($n.milestones)[0].PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
     $kf = @(@($fixtureNext.milestones)[0].PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ','
     Assert-True 'the shared fixture''s wrapped read has the verb''s keys: next, a plan row and a milestone' ($ka -ceq $kb -and $kc -ceq $kd -and $ke -ceq $kf) "next [$ka] [$kb]; row [$kc] [$kd]; milestone [$ke] [$kf]"
+    Assert-True 'a plan that wraps milestones and a release tag share one tracker read: the milestones listed once, every issue with one read once, no milestone''s issues read on their own' (@([regex]::Matches($r.All, 'GH-CALLED-LIST')).Count -eq 1 -and @([regex]::Matches($r.All, 'GH-CALLED-ISSUES')).Count -eq 1 -and $r.All -notmatch 'GH-CALLED-PLAN') $r.All
     $r = Invoke-Verb 'tkReleases -Space wrapped' -Gh $ghWrapped
     Assert-True 'a plan wraps a milestone, the text: an issue by its number, each chip after the state (none on a card held by its line alone), then the milestones with their progress' ($r.Inner -match '(?m)^    504  Active  Carried, and in the milestone  -- Carried from v1\.0\.0  -- Sprint 4$' -and $r.Inner -match '(?m)^    #412  Open  Listed first  -- Sprint 4$' -and $r.Inner -match '(?m)^    501  Code Review  The card of issue 501  -- Sprint 4  -- release line$' -and $r.Inner -match '(?m)^    503  Backlog  A card with no issue$' -and $r.Inner -match '(?m)^    502  Active  Aimed at another release  -- Sprint 4  -- release line v2\.0\.0$' -and $r.Inner -match '(?s)\n  GitHub milestones\n    Sprint 4  2 of 5 issues closed\n    Sprint 99  No GitHub milestone titled Sprint 99 in acme/wrapped\.\n') $r.Inner
     $r = Invoke-Verb 'tkReleases -Space wrapped -AsJson'
     $j = ConvertFrom-RunJson $r
     $n = if ($j) { $j.next } else { $null }
-    Assert-True 'a plan wraps a milestone, the tracker not answering: exit 0, the plan''s cards still there unlabelled, one sentence, no milestone rows' ($r.Exit -eq '0' -and $n -and (@($n.cards | ForEach-Object { $_.id }) -join ',') -ceq '504,501,503' -and @($n.cards | Where-Object { @($_.sources).Count -gt 0 }).Count -eq 0 -and @($n.milestones).Count -eq 0 -and $n.milestonesLine -ceq 'The GitHub milestones this plan wraps were not read (gh did not answer), so only its cards show.') "$($n.milestonesLine) $(@($n.cards | ForEach-Object { $_.id }) -join ',')"
+    Assert-True 'a plan wraps a milestone, the tracker not answering: exit 0, the plan''s cards still there unlabelled, one sentence, no milestone rows' ($r.Exit -eq '0' -and $n -and (@($n.cards | ForEach-Object { $_.id }) -join ',') -ceq '504,501,503' -and @($n.cards | Where-Object { @($_.sources).Count -gt 0 }).Count -eq 0 -and @($n.milestones).Count -eq 0 -and $n.milestonesLine -ceq 'The GitHub milestones this plan wraps were not read, so only its cards show.' -and $n.milestonesWhy -ceq 'gh did not answer') "$($n.milestonesLine) [$($n.milestonesWhy)] $(@($n.cards | ForEach-Object { $_.id }) -join ',')"
+    $r = Invoke-Verb 'tkReleases -Space wrapped'
+    Assert-True 'a plan wraps a milestone, the tracker not answering, the text: the sentence ends at its full stop, gh''s own words on the line under it -- the one not-read rule, as the shipped releases'' (said once, under them)' ($r.Inner -match '(?s)\n  GitHub milestones\n    The GitHub milestones this plan wraps were not read, so only its cards show\.\n      gh did not answer\n' -and $r.Inner -match '(?s)\nThe GitHub milestones the releases reached were not read\.\n  gh did not answer\n') $r.Inner
     $r = Invoke-Verb 'tkReleases -Space planned -AsJson' -Gh $ghWrapped
     $j = ConvertFrom-RunJson $r
-    Assert-True 'a plan that names no milestone asks the tracker nothing, and its read has no milestones' ($r.All -notmatch 'GH-CALLED' -and $j -and @($j.next.milestones).Count -eq 0 -and $j.next.milestonesLine -ceq '' -and @($j.next.cards | Where-Object { @($_.sources).Count -gt 0 -or $_.kind -ne 'card' }).Count -eq 0) $r.All
+    # The milestones a shipped release reached are read on their own (one list, one read
+    # of every issue with a milestone); the plan asks for no milestone's issues.
+    Assert-True 'a plan that names no milestone asks the tracker for no milestone''s issues, and its read has no milestones' ($r.All -notmatch 'GH-CALLED-PLAN' -and $j -and @($j.next.milestones).Count -eq 0 -and $j.next.milestonesLine -ceq '' -and @($j.next.cards | Where-Object { @($_.sources).Count -gt 0 -or $_.kind -ne 'card' }).Count -eq 0) $r.All
 
     $r = Invoke-Verb 'tkReleases -Space nowhere'
     Assert-True 'an undeclared -Space: exit 2, one Error' ($r.Exit -eq '2' -and @([regex]::Matches($r.All, '(?m)^Error: ')).Count -eq 1 -and $r.All -match "No Space 'nowhere' is declared") $r.All
 
     # -- Help, and off means absent ---------------------------------------------------------
     $r = Invoke-Verb 'tkReleases -Help'
-    Assert-True '-Help: the usage line' ($r.Inner -match 'Releases \[-Space <slug>\] \[-Card <id>\] \[-AsJson\]') $r.Inner
+    Assert-True '-Help: the usage line' ($r.Inner -match 'Releases \[-Space <slug>\] \[-Card <id>\] \[-CardsOnly\] \[-AsJson\]') $r.Inner
     $r = Invoke-Verb "if (Get-Command tkReleases -ErrorAction SilentlyContinue) { 'THERE' } else { 'ABSENT' }; if (Get-Command Get-P20Releases -ErrorAction SilentlyContinue) { 'FN' } else { 'NOFN' }" -On $false
     Assert-True 'Team Agile off: no Releases verb and no function' ($r.Inner -match 'ABSENT' -and $r.Inner -match 'NOFN') $r.Inner
 

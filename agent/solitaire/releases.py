@@ -11,7 +11,9 @@ which the Releases tab opens on: named for its plan's tag where a plan is
 titled with one, with the plan's cards in order and their states, the cards
 a cut tag did not contain carried in first, and the version it suggests from
 the changelog.d/ entries waiting to fold. The read is a timeline: a shipped
-release also carries its notes (its CHANGELOG.md section at its tag) and its
+release also carries its notes (its CHANGELOG.md section at its tag), its cards
+by what was planned for it -- planned and shipped, planned and carried forward,
+shipped without being planned -- the GitHub milestones reached in its window, and its
 checkpoints, the pre-release tags inside it, each with the cards first shipped
 at it that it shipped; a checkpoint vX.Y.Z-rc.N goes in X.Y.Z's box -- its release,
 else its plan (the next release or a later one), else the lowest release above
@@ -57,6 +59,8 @@ from .standup import api
 ROUTE = rituals_releases_route().removeprefix(API_PREFIX)
 # The verb, by its name in the CLI's command table; the function is the table's.
 RELEASES_COMMAND = "Releases"
+# Its switch for a read that keeps only the cards: no tracker read behind it.
+RELEASES_CARDS_ONLY = "-CardsOnly"
 
 
 class ReleaseCardRef(BaseModel):
@@ -84,17 +88,6 @@ class ReleaseCheckpoint(BaseModel):
     tag: str = ""
     date: str = ""
     cards: list[ReleaseCardRef] = []
-
-
-class ReleaseTag(BaseModel):
-    tag: str
-    date: str = ""
-    cards: list[ReleaseCardRef] = []
-    url: str = ""  # the tag's GitHub Release
-    entries: int | None = None  # its section of CHANGELOG.md at the tag; None when there is none
-    entriesLine: str = ""  # "3 changelog entries", or why there is no count
-    notes: list[ReleaseNoteGroup] = []  # its CHANGELOG.md section at the tag, grouped by kind; none without one
-    checkpoints: list[ReleaseCheckpoint] = []  # its -rc tags since the release before it, oldest first
 
 
 class ReleasePlanSource(BaseModel):
@@ -149,6 +142,41 @@ class ReleasePlanMilestone(BaseModel):
     line: str = ""  # "2 of 4 issues closed", or why there is no count
 
 
+class ReleaseReachedMilestone(ReleasePlanMilestone):
+    """A GitHub milestone a shipped release reached: every issue closed, and at least
+    one, its last issue closed in the release's window -- after the release tag before
+    it in time was cut, and by its own. The rule is the CLI's (Select-P20ReachedMilestones)."""
+
+    reachedAt: str | None = None  # when its last issue closed, ISO 8601 UTC
+    reachedLine: str = ""  # "reached <yyyy-MM-dd>", the verb's words
+
+
+class ReleaseTag(BaseModel):
+    tag: str
+    date: str = ""
+    cards: list[ReleaseCardRef] = []
+    url: str = ""  # the tag's GitHub Release
+    entries: int | None = None  # its section of CHANGELOG.md at the tag; None when there is none
+    entriesLine: str = ""  # "3 changelog entries", or why there is no count
+    notes: list[ReleaseNoteGroup] = []  # its CHANGELOG.md section at the tag, grouped by kind; none without one
+    checkpoints: list[ReleaseCheckpoint] = []  # its -rc tags since the release before it, oldest first
+    # Its cards by what was planned for it, the CLI's rule (Invoke-P20ShippedGroups):
+    # planned and shipped, planned and carried forward, shipped without being planned.
+    # plannedShipped and carried are None where no card was planned for it, when
+    # unplanned is every card it shipped, the one flat list; all three None from a verb
+    # that predates the groups -- never an empty list standing in for one.
+    plannedShipped: list[ReleasePlanCard] | None = None
+    carried: list[ReleasePlanCard] | None = None
+    unplanned: list[ReleasePlanCard] | None = None
+    plannedLine: str = ""  # why the planned groups are empty where cards were planned; "" otherwise
+    theme: str = ""  # its plan's theme, from the order file titled with its tag; "" with none
+    # The GitHub milestones reached in its window (Select-P20ReachedMilestones): None
+    # from a verb that predates them, or a read that asked only for the cards (-CardsOnly).
+    milestones: list[ReleaseReachedMilestone] | None = None
+    milestonesLine: str = ""  # "... were not read." where the tracker did not answer
+    milestonesWhy: str = ""  # gh's own words for why, said on a line of their own
+
+
 class ReleaseSuggestion(BaseModel):
     """The version the release in progress suggests: the newest release tag bumped
     by the largest kind waiting in changelog.d/ -- removed major, added minor,
@@ -180,7 +208,8 @@ class ReleaseNext(BaseModel):
     total: int = 0
     progressLine: str = ""  # "1 of 4 cards done"; "" with no cards
     milestones: list[ReleasePlanMilestone] = []  # the GitHub milestones the plan wraps
-    milestonesLine: str = ""  # why the tracker was not read; "" when it was, or was not asked
+    milestonesLine: str = ""  # that the tracker was not read, ending at its full stop; "" when it was, or was not asked
+    milestonesWhy: str = ""  # why not, gh's own words, said on a line of their own
     since: str | None = None  # the newest release tag, None with no tag
     branch: str | None = None  # the default branch read (origin/HEAD's, else main, else master); None: none here
     behind: bool = False  # the newest tag is not on the branch yet (fetched, not pulled): nothing counted
@@ -211,6 +240,7 @@ class ReleaseLaterPlan(BaseModel):
     progressLine: str = ""
     milestones: list[ReleasePlanMilestone] = []
     milestonesLine: str = ""
+    milestonesWhy: str = ""
     checkpoints: list[ReleaseCheckpoint] = []  # its own -rc tags (vX.Y.Z-rc.N for its X.Y.Z), oldest first
 
 
@@ -265,13 +295,17 @@ def cards_named(cards: list[dict], card: str) -> list[dict]:
     return [c for c in cards if card and (c.get("id") == card or c.get("file") == card)]
 
 
-def read_releases(space: str = "") -> dict:
+def read_releases(space: str = "", cards_only: bool = False) -> dict:
     """``Releases -AsJson`` through the bridge's runner, parsed. Blocking:
-    PowerShell runs here. Any failure of the verb is 502."""
+    PowerShell runs here. Any failure of the verb is 502. ``cards_only`` passes
+    ``-CardsOnly``: the verb asks the tracker nothing, for a read that keeps only
+    the cards (a card page's "Shipped in" line)."""
     function = bridge.command_map().get(RELEASES_COMMAND)
     if not function:
         raise HTTPException(status_code=503, detail=f"'{RELEASES_COMMAND}' is not in this CLI's command table.")
     params = ["-AsJson"]
+    if cards_only:
+        params.append(RELEASES_CARDS_ONLY)
     if space:
         params += ["-Space", space]
     why = bridge.reject_reason(params)
@@ -298,7 +332,8 @@ async def get_releases(space: str = "", card: str = ""):
     # 404 naming it before any verb runs, as the milestones route's is.
     if space:
         accounting.space_entry(load_config(), space)
-    data = await asyncio.to_thread(read_releases, space)
+    # A card's line is git's alone: the verb is not asked to read the tracker for it.
+    data = await asyncio.to_thread(read_releases, space, bool(card))
     # A missing part (ok false) is its sentence, 200, with or without a card.
     if card and data.get("ok"):
         # Filtered here, not by the verb's -Card, until the bridge can tell a stated refusal from a failure.

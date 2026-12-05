@@ -19,7 +19,8 @@ agent/solitaire/releases.py. Holds:
    which the web's tab draws, and ``suggested-version.json``'s rows) unchanged --
    and the timeline with them: each shipped release's notes and checkpoints, the
    release in progress's checkpoints and ``later``, the plans after the next
-   release (``release-timeline.json``'s cases).
+   release, and each shipped release's cards by what was planned and the GitHub
+   milestones reached in it (``release-timeline.json``'s cases).
 3. The failures: a missing part is the verb's own ``ok`` false and its sentence,
    served 200; a card that names nothing is 404; a verb that fails, card or no
    card, or answers no JSON, is 502; a verb not in the table 503.
@@ -67,6 +68,7 @@ _NO_PLAN = {
     "progressLine": "",
     "milestones": [],
     "milestonesLine": "",
+    "milestonesWhy": "",
 }
 
 # What a plan card row carries when its plan wraps no GitHub milestone.
@@ -143,6 +145,7 @@ def _answer() -> dict:
             "progressLine": "0 of 2 cards done",
             "milestones": [],
             "milestonesLine": "",
+            "milestonesWhy": "",
         },
         "tags": [
             {
@@ -435,15 +438,24 @@ class TheRoute(unittest.TestCase):
         for row in rows:
             expect = row["expect"]
             answer = _answer()
-            for key in ("cards", "progressLine", "planLine", "milestones", "milestonesLine"):
+            for key in ("cards", "progressLine", "planLine", "milestones", "milestonesLine", "milestonesWhy"):
                 answer["next"][key] = expect[key]
             self.reply = answer
             got = self.client.get(self.path).json()["next"]
-            for key in ("cards", "progressLine", "planLine", "milestones", "milestonesLine"):
+            for key in ("cards", "progressLine", "planLine", "milestones", "milestonesLine", "milestonesWhy"):
                 self.assertEqual(got[key], expect[key], f"{row['name']}: {key}")
             # An issue's row is once: no id twice in the one list.
             ids = [c["id"] for c in got["cards"]]
             self.assertEqual(len(ids), len(set(ids)), row["name"])
+        # Not read: the sentence ends at its full stop, and gh's words travel apart.
+        unread = next(r["expect"] for r in rows if r["name"] == "trackerUnread")
+        self.assertEqual(
+            (unread["milestonesLine"], unread["milestonesWhy"]),
+            (
+                "The GitHub milestones this plan wraps were not read, so only its cards show.",
+                "gh is not installed here",
+            ),
+        )
 
     def test_the_timeline_passes_through_every_case_of_the_shared_table(self):
         # Tests/fixtures/rituals/release-timeline.json: a release with two checkpoints
@@ -512,6 +524,125 @@ class TheRoute(unittest.TestCase):
             self.assertEqual({t["tag"]: t["checkpoints"] for t in body["tags"]}, expect["releases"], case["name"])
             self.assertEqual(body["next"]["checkpoints"], expect["next"], case["name"])
             self.assertEqual({p["tag"]: p["checkpoints"] for p in body["later"]}, expect["later"], case["name"])
+
+    def test_a_shipped_releases_groups_and_reached_milestones_pass_through_the_shared_table(self):
+        # Tests/fixtures/rituals/release-timeline.json: a shipped release's cards by what
+        # was planned -- planned and shipped, planned and carried forward, shipped without
+        # being planned -- and the GitHub milestones reached in its window. The rule is
+        # the CLI's (tkTestToolkit -Releases runs every case); the route serves each
+        # release's groups and milestones unchanged, in the model's shape.
+        fixture = Path(__file__).resolve().parent / "fixtures" / "rituals" / "release-timeline.json"
+        table = json.loads(fixture.read_text("utf-8"))
+        cases = {c["name"]: c for c in table["shippedGroups"]["cases"]}
+        self.assertEqual(sorted(cases), ["a release with no plan", "every planned card in no group", "three releases"])
+        groups = ("plannedShipped", "carried", "unplanned", "plannedLine")
+        for case in cases.values():
+            answer = _answer()
+            template = answer["tags"][0]
+            answer["tags"] = [{**template, "tag": tag, **want} for tag, want in case["expect"].items()]
+            self.reply = answer
+            body = self.client.get(self.path).json()
+            self.assertEqual({t["tag"]: {k: t[k] for k in groups} for t in body["tags"]}, case["expect"], case["name"])
+        # The three groups of v1.1.0, as the table reads them: a card carried into it
+        # keeps its mark; a card planned and closed with nothing to ship is in none.
+        three = cases["three releases"]["expect"]["v1.1.0"]
+        self.assertEqual([c["id"] for c in three["plannedShipped"]], ["1", "12", "4", "7"])
+        self.assertEqual([c["carriedLine"] for c in three["plannedShipped"]][2], "Carried from v1.0.0")
+        self.assertEqual([c["id"] for c in three["carried"]], ["3", "5"])
+        self.assertEqual([c["id"] for c in three["unplanned"]], ["11", "2"])
+        self.assertNotIn("6", [c["id"] for g in groups[:3] for c in three[g]])
+        # A release no card was planned for has no planned groups: unplanned is its
+        # cards, the one flat list, drawn with the groups' rows and no heading.
+        none = cases["a release with no plan"]["expect"]["v0.1.0"]
+        self.assertEqual(
+            (none["plannedShipped"], none["carried"], [c["id"] for c in none["unplanned"]], none["plannedLine"]),
+            (None, None, ["21"], ""),
+        )
+        # Cards were planned and none is in either planned group: the line says why.
+        hidden = cases["every planned card in no group"]["expect"]
+        self.assertEqual(
+            {tag: want["plannedLine"] for tag, want in hidden.items()},
+            {
+                "v0.1.0": "",
+                "v0.2.0": "Every card planned for v0.2.0 shipped in an earlier release.",
+                "v0.3.0": "Every card planned for v0.3.0 was archived with nothing to ship.",
+                "v0.4.0": "Every card planned for v0.4.0 shipped in an earlier release"
+                " or was archived with nothing to ship.",
+            },
+        )
+
+        reached = table["reachedMilestones"]
+        for expect in (reached["expect"], reached["unread"]["expect"]):
+            answer = _answer()
+            template = answer["tags"][0]
+            answer["tags"] = [
+                {
+                    **template,
+                    "tag": tag,
+                    "milestones": want["milestones"],
+                    "milestonesLine": want["line"],
+                    "milestonesWhy": want["why"],
+                }
+                for tag, want in expect.items()
+            ]
+            self.reply = answer
+            body = self.client.get(self.path).json()
+            self.assertEqual(
+                {
+                    t["tag"]: {"milestones": t["milestones"], "line": t["milestonesLine"], "why": t["milestonesWhy"]}
+                    for t in body["tags"]
+                },
+                expect,
+            )
+        # Each reached milestone is listed under one release and no other; one reached
+        # earlier than planned is under the release it was reached in.
+        listed = [m["title"] for want in reached["expect"].values() for m in want["milestones"]]
+        self.assertEqual(len(listed), len(set(listed)))
+        self.assertIn("Planned for v1.2.0", [m["title"] for m in reached["expect"]["v1.1.0"]["milestones"]])
+        for gone in ("Still open", "No issues", "After the last tag"):
+            self.assertNotIn(gone, listed)
+        # The tracker unread: every release lists none, says so in a sentence that ends
+        # at its full stop, and carries gh's own words apart from it.
+        unread = reached["unread"]["expect"].values()
+        self.assertEqual(
+            {(len(w["milestones"]), w["line"], w["why"]) for w in unread},
+            {(0, "The GitHub milestones reached in this release were not read.", "gh did not answer")},
+        )
+
+    def test_a_verb_that_predates_shipped_groups_still_reads_with_none(self):
+        old = _answer()
+        for t in old["tags"]:
+            for key in (
+                "plannedShipped",
+                "carried",
+                "unplanned",
+                "plannedLine",
+                "theme",
+                "milestones",
+                "milestonesLine",
+                "milestonesWhy",
+            ):
+                t.pop(key, None)
+        self.reply = old
+        body = self.client.get(self.path).json()
+        # None, never an empty list standing in: the web draws the flat list and no
+        # milestone sentence for a read that did not say.
+        self.assertEqual(
+            {
+                (
+                    t["plannedShipped"],
+                    t["carried"],
+                    t["unplanned"],
+                    t["plannedLine"],
+                    t["theme"],
+                    t["milestones"],
+                    t["milestonesLine"],
+                    t["milestonesWhy"],
+                )
+                for t in body["tags"]
+            },
+            {(None, None, None, "", "", None, "", "")},
+        )
 
     def test_a_verb_that_predates_the_timeline_still_reads_with_none(self):
         old = _answer()
@@ -582,7 +713,13 @@ class TheRoute(unittest.TestCase):
         self.assertEqual(cards["K7M2-landed.prompt.md"]["hashSource"], "squash")
 
     def test_space_passes_through_and_card_is_filtered_here_not_passed(self):
+        # The card is filtered here; the verb is told only that the cards are all this
+        # read keeps (-CardsOnly), so it asks the tracker nothing.
         self.client.get(f"{self.path}?space=gadgets&card=K7M2")
+        self.assertEqual(self.calls, [("Get-P20Releases", ["-AsJson", "-CardsOnly", "-Space", "gadgets"])])
+
+    def test_a_read_without_a_card_asks_for_the_whole_read(self):
+        self.client.get(f"{self.path}?space=gadgets")
         self.assertEqual(self.calls, [("Get-P20Releases", ["-AsJson", "-Space", "gadgets"])])
 
     def test_a_card_found_is_its_rows_by_id_or_exact_file_each_folder_kept(self):
@@ -704,7 +841,10 @@ class TheRouteWithTheFlagOff(TheRoute):
     test_a_verb_that_predates_wrapped_milestones_still_reads_with_none = None
     test_the_timeline_passes_through_every_case_of_the_shared_table = None
     test_a_verb_that_predates_the_timeline_still_reads_with_none = None
+    test_a_shipped_releases_groups_and_reached_milestones_pass_through_the_shared_table = None
+    test_a_verb_that_predates_shipped_groups_still_reads_with_none = None
     test_space_passes_through_and_card_is_filtered_here_not_passed = None
+    test_a_read_without_a_card_asks_for_the_whole_read = None
     test_a_card_found_is_its_rows_by_id_or_exact_file_each_folder_kept = None
     test_with_a_card_a_missing_part_is_still_its_sentence_200 = None
     test_an_unknown_space_is_404_naming_it_and_no_verb_runs = None
