@@ -119,6 +119,16 @@ describe("the suggested version", () => {
     );
   });
 
+  it("a tag, and nothing waiting in changelog.d/: the verb's sentence says why", () => {
+    const next = releasePages(RELEASE_READS.nothingWaiting).find(
+      (p) => p.key === NEXT_RELEASE_KEY,
+    )!;
+    render(<ReleaseFieldset page={next} />);
+    expect(text(document.querySelector("[data-release-suggested]"))).toBe(
+      "No suggested version: nothing is waiting in changelog.d/.",
+    );
+  });
+
   it("a shipped release shows none", () => {
     for (const page of releasePages(RELEASE_READS.planned).filter((p) => p.state === "shipped")) {
       const { unmount } = render(<ReleaseFieldset page={page} />);
