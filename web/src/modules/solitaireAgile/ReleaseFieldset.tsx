@@ -223,15 +223,38 @@ const useStyles = makeStyles({
     paddingBottom: tokens.spacingVerticalXS,
     borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke3}`,
   },
-  // A checkpoint: one line -- its tag, its day, its count and its cards -- wrapping as it must.
+  // The checkpoints: two columns shared by every row -- the tag, its day and its count
+  // sized to the widest, then the cards, which wrap inside their own column. So the
+  // tags make one left edge and the cards another. Where the first column would leave
+  // the cards too little room, the cards drop to their own line, indented under the tag.
+  checkpoints: {
+    listStyleType: "none",
+    margin: 0,
+    padding: 0,
+    display: "grid",
+    gridTemplateColumns: "max-content minmax(0, 1fr)",
+    columnGap: tokens.spacingHorizontalL,
+    rowGap: tokens.spacingVerticalXS,
+    "@media (max-width: 599px)": { gridTemplateColumns: "minmax(0, 1fr)" },
+  },
   checkpoint: {
-    display: "flex",
-    flexWrap: "wrap",
+    display: "grid",
+    gridTemplateColumns: "subgrid",
+    gridColumn: "1 / -1",
     alignItems: "baseline",
-    columnGap: tokens.spacingHorizontalS,
     rowGap: tokens.spacingVerticalXXS,
   },
-  checkpointCards: { minWidth: 0, overflowWrap: "anywhere" },
+  checkpointMeta: {
+    display: "flex",
+    alignItems: "baseline",
+    columnGap: tokens.spacingHorizontalS,
+    whiteSpace: "nowrap",
+  },
+  checkpointCards: {
+    minWidth: 0,
+    overflowWrap: "anywhere",
+    "@media (max-width: 599px)": { paddingLeft: tokens.spacingHorizontalL },
+  },
   // The notes so far: a label, then each kind's heading and its entries.
   notes: { display: "flex", flexDirection: "column", rowGap: tokens.spacingVerticalXS },
   // The section's title leads, and each kind sits one step below it.
@@ -511,9 +534,10 @@ function ShippedCards({ page }: { page: ReleasePage }) {
   );
 }
 
-/** A release's checkpoints, oldest first: each -rc tag on one line -- the tag, the day it
- *  was tagged, how many cards were first shipped at it, and those cards, id and title. A
- *  checkpoint is never a page of its own. */
+/** A release's checkpoints, oldest first: each -rc tag on one row of two columns -- the
+ *  tag, the day it was tagged and how many cards were first shipped at it, then those
+ *  cards, id and title, wrapping within their own column. A checkpoint is never a page of
+ *  its own. */
 function Checkpoints({ checkpoints }: { checkpoints: ReleaseCheckpoint[] }) {
   const styles = useStyles();
   if (!checkpoints.length) return null;
@@ -526,35 +550,34 @@ function Checkpoints({ checkpoints }: { checkpoints: ReleaseCheckpoint[] }) {
   return (
     <section className={styles.notes} aria-label={CHECKPOINTS_LABEL} data-release-checkpoints="">
       <h2 className={styles.notesLabel}>{CHECKPOINTS_LABEL}</h2>
-      <ul role="list" className={styles.planCards}>
+      <ul role="list" className={styles.checkpoints}>
         {checkpoints.map((cp) => {
           const day = taggedWords(cp.date);
           return (
             <li key={cp.tag} className={styles.checkpoint} data-checkpoint={cp.tag}>
-              <Body1Strong>{cp.tag}</Body1Strong>
-              {day ? (
-                <>
-                  {dot}
-                  {gap}
-                  <Body1 className={styles.count}>{day}</Body1>
-                </>
-              ) : null}
-              {dot}
-              {gap}
-              <Body1 className={styles.count}>{checkpointCardsWords(cp.cards.length)}</Body1>
+              <span className={styles.checkpointMeta} data-checkpoint-meta="">
+                <Body1Strong>{cp.tag}</Body1Strong>
+                {day ? (
+                  <>
+                    {dot}
+                    {gap}
+                    <Body1 className={styles.count}>{day}</Body1>
+                  </>
+                ) : null}
+                {dot}
+                {gap}
+                <Body1 className={styles.count}>{checkpointCardsWords(cp.cards.length)}</Body1>
+              </span>
               {cp.cards.length ? (
-                <>
-                  {dot}
+                <Body1 className={styles.checkpointCards} data-checkpoint-cards="">
                   {gap}
-                  <Body1 className={styles.checkpointCards}>
-                    {cp.cards.map((c, i) => (
-                      <Fragment key={`${c.folder}/${c.file}`}>
-                        {i > 0 ? ", " : null}
-                        <span className={styles.cardId}>{c.id}</span> {c.title}
-                      </Fragment>
-                    ))}
-                  </Body1>
-                </>
+                  {cp.cards.map((c, i) => (
+                    <Fragment key={`${c.folder}/${c.file}`}>
+                      {i > 0 ? ", " : null}
+                      <span className={styles.cardId}>{c.id}</span> {c.title}
+                    </Fragment>
+                  ))}
+                </Body1>
               ) : null}
             </li>
           );

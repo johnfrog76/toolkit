@@ -76,7 +76,8 @@
     }
   },
   "checkpoints": {
-    "_": "One case: v1.0.0, then v1.1.0 with two checkpoints on the way, then a checkpoint cut since v1.1.0, which the release in progress holds. firstIn maps each full hash to the earliest boundary holding it, release or checkpoint -- what one rev-list per tag reads. A card is first shipped at a checkpoint when the shipped rule, run with the checkpoints as boundaries, answers that checkpoint.",
+    "name": "rc tags on the way",
+    "_": "One case: v1.0.0, then v1.1.0 with two checkpoints on the way, then a checkpoint cut since v1.1.0, which the release in progress holds. firstIn maps each full hash to the earliest boundary holding it, release or checkpoint -- what one rev-list per tag reads. A card is first shipped at a checkpoint when the shipped rule, run with the checkpoints as boundaries, answers that checkpoint. releaseFirstIn is the release-only map (Read-P20ReleaseFirstIn over the release tags alone): a checkpoint lists only a card its own page shipped.",
     "refs": [
       "v1.0.0\t2026-10-01",
       "v1.1.0-rc.1\t2026-11-10",
@@ -100,6 +101,14 @@
       "ddd4000": "v1.1.0",
       "eee5000": "v1.2.0-rc.1"
     },
+    "releaseFirstIn": {
+      "aaa1000": "v1.0.0",
+      "bbb2000": "v1.1.0",
+      "ccc3000": "v1.1.0",
+      "ddd4000": "v1.1.0"
+    },
+    "nextTag": "",
+    "later": [],
     "cards": [
       {
         "id": "1",
@@ -242,9 +251,246 @@
             }
           ]
         }
-      ]
+      ],
+      "later": {}
     }
   },
+  "checkpointCases": [
+    {
+      "name": "a branch the release did not contain",
+      "_": "A checkpoint lists only a card its own release shipped. v1.0.0 on main; on a branch, commit xxx1 tagged v1.1.0-rc.1; on main, commit yyy2 tagged v1.1.0, which does not contain xxx1; the branch merged, and zzz3 tagged v1.2.0. The release-only map puts xxx1 in v1.2.0, so its card shipped in v1.2.0 and v1.1.0's rc.1 lists nothing.",
+      "refs": [
+        "v1.0.0\t2026-10-01",
+        "v1.1.0-rc.1\t2026-11-10",
+        "v1.1.0\t2026-11-20",
+        "v1.2.0\t2026-12-01"
+      ],
+      "known": {
+        "aaa1": "aaa1000",
+        "xxx1": "xxx1000",
+        "yyy2": "yyy2000",
+        "zzz3": "zzz3000"
+      },
+      "firstIn": {
+        "aaa1000": "v1.0.0",
+        "xxx1000": "v1.1.0-rc.1",
+        "yyy2000": "v1.1.0",
+        "zzz3000": "v1.2.0"
+      },
+      "releaseFirstIn": {
+        "aaa1000": "v1.0.0",
+        "xxx1000": "v1.2.0",
+        "yyy2000": "v1.1.0",
+        "zzz3000": "v1.2.0"
+      },
+      "nextTag": "",
+      "later": [],
+      "cards": [
+        {
+          "id": "21",
+          "file": "Task21-on-the-rc-branch.prompt.md",
+          "folder": "archive",
+          "title": "On the rc branch",
+          "squash": [],
+          "bullets": [
+            "xxx1"
+          ],
+          "why": "its commit is first in v1.1.0-rc.1, but v1.1.0 was cut from main without it: it ships in v1.2.0, so v1.1.0's checkpoint does not list it"
+        },
+        {
+          "id": "22",
+          "file": "Task22-on-main.prompt.md",
+          "folder": "archive",
+          "title": "On main",
+          "squash": [],
+          "bullets": [
+            "yyy2"
+          ],
+          "why": "its commit is in v1.1.0 itself: no checkpoint holds it"
+        }
+      ],
+      "expect": {
+        "releases": {
+          "v1.2.0": [],
+          "v1.1.0": [
+            {
+              "tag": "v1.1.0-rc.1",
+              "date": "2026-11-10",
+              "cards": []
+            }
+          ],
+          "v1.0.0": []
+        },
+        "next": [],
+        "later": {}
+      }
+    },
+    {
+      "name": "each rc in its own box",
+      "_": "A checkpoint goes in its own release's box: vX.Y.Z-rc.N belongs to X.Y.Z where vX.Y.Z is tagged, else to the plan for X.Y.Z -- the next release (nextTag) or a later plan (later) -- else to the lowest release tag above it, else to the release in progress.",
+      "refs": [
+        "v0.9.0-rc.1\t2026-09-20",
+        "v1.0.0\t2026-10-01",
+        "v1.1.0-rc.1\t2026-11-01",
+        "v1.2.0-rc.1\t2026-11-05",
+        "v1.3.0-rc.1\t2026-11-10",
+        "v2.0.0-rc.1\t2026-11-15"
+      ],
+      "known": {
+        "a0a0": "a0a0000",
+        "b1b1": "b1b1000",
+        "c2c2": "c2c2000",
+        "d3d3": "d3d3000",
+        "e4e4": "e4e4000"
+      },
+      "firstIn": {
+        "a0a0000": "v0.9.0-rc.1",
+        "b1b1000": "v1.1.0-rc.1",
+        "c2c2000": "v1.2.0-rc.1",
+        "d3d3000": "v1.3.0-rc.1",
+        "e4e4000": "v2.0.0-rc.1"
+      },
+      "releaseFirstIn": {
+        "a0a0000": "v1.0.0"
+      },
+      "nextTag": "v1.1.0",
+      "later": [
+        "v1.3.0",
+        "v2.0.0"
+      ],
+      "cards": [
+        {
+          "id": "31",
+          "file": "Task31-before-the-first.prompt.md",
+          "folder": "archive",
+          "title": "Before the first release",
+          "squash": [],
+          "bullets": [
+            "a0a0"
+          ],
+          "why": "v0.9.0 is no tag and no plan: its rc goes to the lowest release above it, v1.0.0, which shipped the card"
+        },
+        {
+          "id": "32",
+          "file": "Task32-next-rc.prompt.md",
+          "folder": "current",
+          "title": "At the next release's rc",
+          "squash": [],
+          "bullets": [
+            "b1b1"
+          ],
+          "why": "v1.1.0 is the next release's plan: its rc is the next release's"
+        },
+        {
+          "id": "33",
+          "file": "Task33-no-plan-rc.prompt.md",
+          "folder": "current",
+          "title": "At an rc with no plan",
+          "squash": [],
+          "bullets": [
+            "c2c2"
+          ],
+          "why": "v1.2.0 is no tag and no plan, and no release is above it: the release in progress's"
+        },
+        {
+          "id": "34",
+          "file": "Task34-later-rc.prompt.md",
+          "folder": "current",
+          "title": "At a later plan's rc",
+          "squash": [],
+          "bullets": [
+            "d3d3"
+          ],
+          "why": "v1.3.0 is a later plan: its rc is that plan's, never the next release's"
+        },
+        {
+          "id": "35",
+          "file": "Task35-major-rc.prompt.md",
+          "folder": "current",
+          "title": "At the major's rc",
+          "squash": [],
+          "bullets": [
+            "e4e4"
+          ],
+          "why": "v2.0.0 is a later plan: its rc is that plan's, not v1.3.0's"
+        }
+      ],
+      "expect": {
+        "releases": {
+          "v1.0.0": [
+            {
+              "tag": "v0.9.0-rc.1",
+              "date": "2026-09-20",
+              "cards": [
+                {
+                  "id": "31",
+                  "file": "Task31-before-the-first.prompt.md",
+                  "folder": "archive",
+                  "title": "Before the first release"
+                }
+              ]
+            }
+          ]
+        },
+        "next": [
+          {
+            "tag": "v1.1.0-rc.1",
+            "date": "2026-11-01",
+            "cards": [
+              {
+                "id": "32",
+                "file": "Task32-next-rc.prompt.md",
+                "folder": "current",
+                "title": "At the next release's rc"
+              }
+            ]
+          },
+          {
+            "tag": "v1.2.0-rc.1",
+            "date": "2026-11-05",
+            "cards": [
+              {
+                "id": "33",
+                "file": "Task33-no-plan-rc.prompt.md",
+                "folder": "current",
+                "title": "At an rc with no plan"
+              }
+            ]
+          }
+        ],
+        "later": {
+          "v1.3.0": [
+            {
+              "tag": "v1.3.0-rc.1",
+              "date": "2026-11-10",
+              "cards": [
+                {
+                  "id": "34",
+                  "file": "Task34-later-rc.prompt.md",
+                  "folder": "current",
+                  "title": "At a later plan's rc"
+                }
+              ]
+            }
+          ],
+          "v2.0.0": [
+            {
+              "tag": "v2.0.0-rc.1",
+              "date": "2026-11-15",
+              "cards": [
+                {
+                  "id": "35",
+                  "file": "Task35-major-rc.prompt.md",
+                  "folder": "current",
+                  "title": "At the major's rc"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
   "notes": {
     "_": "A shipped release's notes: its ## [x.y.z] section of CHANGELOG.md at its tag, each entry under its ### heading, grouped as the notes so far are -- the fold's order (Added, Changed, Removed, Fixed), then a heading written by hand, then Other; a wrapped entry joined; 1.1.0 is not 1.10.0; no section is no notes.",
     "changelog": "# Changelog\n\n## [Unreleased]\n\n- waiting, not shipped\n\n## [1.10.0] - 2026-11-30\n\n- written with no heading\n\n## [1.1.0] - 2026-11-20\n\n### Fixed\n\n- three\n\n### Added\n\n- one\n  wrapped onto a second line\n- two\n\n### Security\n\n- its own heading\n\n## [1.0.0] - 2026-10-01\n\n### Changed\n\n- the first\n",

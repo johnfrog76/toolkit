@@ -58,11 +58,13 @@
                       The timeline: the shared table
                       (fixtures/rituals/release-timeline.json) through the rule --
                       which names are checkpoints (-rc tags) and their order beside
-                      the releases, each checkpoint's cards and the release it
-                      belongs to, a shipped release's notes from its CHANGELOG.md
-                      section, and the plans after the next; typed, a shipped
-                      release's notes and checkpoint, a checkpoint cut since the
-                      last release, and a later plan, in the text and the JSON.
+                      the releases, each checkpoint's cards and the page it
+                      belongs to (its own release's or plan's), a branch -rc tag
+                      its release did not contain listing no card, a shipped
+                      release's notes from its CHANGELOG.md section, and the plans
+                      after the next; typed, a shipped release's notes and
+                      checkpoint, a checkpoint cut since the last release, and a
+                      later plan with its own checkpoint, in the text and the JSON.
 #>
 param([switch]$Help)
 $ErrorActionPreference = 'Stop'
@@ -229,21 +231,41 @@ $tlOrder = @(Get-P20TimelineTags -Tags @(ConvertFrom-P20TagRefs -Lines @($tl.tag
 [array]::Reverse($tlOrder)
 Assert-True 'releases and checkpoints on one line: by version, a release''s checkpoints by number before it, a name that is neither left out' (($tlOrder -join ',') -ceq (@($tl.tagRows.order.expect) -join ',')) ($tlOrder -join ',')
 Assert-True 'the release tags read beside them are unchanged: no checkpoint among them' ((@(ConvertFrom-P20TagRefs -Lines @($tl.tagRows.order.refs) | ForEach-Object { $_.tag }) -join ',') -ceq 'v1.1.0,v1.0.0')
+# Each checkpoint case: the main one, then the cases of its placement and its cards
+# (a branch the release did not contain; each rc in its own release's or plan's box).
+$cpCases = @(@($tl.checkpoints) + @($tl.checkpointCases))
+foreach ($cpCase in $cpCases) {
+    $cpTags = @(ConvertFrom-P20TagRefs -Lines @($cpCase.refs))
+    $cpRows = @(ConvertFrom-P20CheckpointRefs -Lines @($cpCase.refs))
+    $cpKnown = @{}
+    foreach ($p in @($cpCase.known.PSObject.Properties)) { $cpKnown[$p.Name] = [string]$p.Value }
+    $cpIn = @{}
+    foreach ($p in @($cpCase.firstIn.PSObject.Properties)) { $cpIn[$p.Name] = [string]$p.Value }
+    $cpShipped = @{}
+    foreach ($p in @($cpCase.releaseFirstIn.PSObject.Properties)) { $cpShipped[$p.Name] = [string]$p.Value }
+    $cpLater = [string[]]@($cpCase.later | Where-Object { $_ })
+    $cpGot = Invoke-P20Checkpoints -Cards @($cpCase.cards) -Tags $cpTags -Checkpoints $cpRows -Timeline @(Get-P20TimelineTags -Tags $cpTags -Checkpoints $cpRows) -FirstIn $cpIn -Known $cpKnown -ReleaseFirstIn $cpShipped -NextTag ([string]$cpCase.nextTag) -Later $cpLater
+    $cpName = [string]$cpCase.name
+    foreach ($t in $cpTags) {
+        $got = & $asJson @($cpGot.releases[[string]$t.tag])
+        $want = & $asJson @($cpCase.expect.releases.([string]$t.tag))
+        Assert-True "checkpoints ($cpName): $($t.tag) holds its own -rc tags, oldest first, each with the cards first shipped at it that it shipped" ($got -ceq $want) $got
+    }
+    $got = & $asJson @($cpGot.next)
+    Assert-True "checkpoints ($cpName): the release in progress holds its own and those above every release; a card a release shipped, or not whole yet, is not its" ($got -ceq (& $asJson @($cpCase.expect.next))) $got
+    $wantLater = @($cpCase.expect.later.PSObject.Properties | ForEach-Object { $_.Name })
+    Assert-True "checkpoints ($cpName): a later plan holds its own -rc tags, and only a later plan named" ((@($cpGot.later.Keys | Sort-Object) -join ',') -ceq (@($wantLater | Sort-Object) -join ',')) (@($cpGot.later.Keys) -join ',')
+    foreach ($name in $wantLater) {
+        $got = & $asJson @($cpGot.later[$name])
+        Assert-True "checkpoints ($cpName): later plan $name holds its own -rc tags" ($got -ceq (& $asJson @($cpCase.expect.later.$name))) $got
+    }
+}
 $cpCase = $tl.checkpoints
 $cpTags = @(ConvertFrom-P20TagRefs -Lines @($cpCase.refs))
-$cpRows = @(ConvertFrom-P20CheckpointRefs -Lines @($cpCase.refs))
 $cpKnown = @{}
 foreach ($p in @($cpCase.known.PSObject.Properties)) { $cpKnown[$p.Name] = [string]$p.Value }
 $cpIn = @{}
 foreach ($p in @($cpCase.firstIn.PSObject.Properties)) { $cpIn[$p.Name] = [string]$p.Value }
-$cpGot = Invoke-P20Checkpoints -Cards @($cpCase.cards) -Tags $cpTags -Checkpoints $cpRows -Timeline @(Get-P20TimelineTags -Tags $cpTags -Checkpoints $cpRows) -FirstIn $cpIn -Known $cpKnown
-foreach ($t in $cpTags) {
-    $got = & $asJson @($cpGot.releases[[string]$t.tag])
-    $want = & $asJson @($cpCase.expect.releases.([string]$t.tag))
-    Assert-True "checkpoints: $($t.tag) holds the -rc tags between the release before it and its own, oldest first, each with the cards first shipped at it" ($got -ceq $want) $got
-}
-$got = & $asJson @($cpGot.next)
-Assert-True 'checkpoints: one cut since the newest release is the release in progress''s; a card whole only at the release, or not yet, is at no checkpoint' ($got -ceq (& $asJson @($cpCase.expect.next))) $got
 $none = Invoke-P20Checkpoints -Cards @($cpCase.cards) -Tags $cpTags -Checkpoints @() -Timeline $cpTags -FirstIn $cpIn -Known $cpKnown
 Assert-True 'checkpoints: none cut is none anywhere, every release kept' (@($none.next).Count -eq 0 -and @($none.releases.Keys).Count -eq 2 -and @($none.releases['v1.1.0']).Count -eq 0)
 foreach ($row in @($tl.notes.rows)) {
@@ -638,6 +660,9 @@ try {
     $null = Invoke-P20TestGit '-C' $planned 'tag' 'v1.0.0'
     $q2 = Add-Commit $planned 'q2'
     $null = Invoke-P20TestGit '-C' $planned 'tag' 'v1.1.0'
+    # A checkpoint of the later plan: v1.3.0-rc.1 goes in v1.3.0's box, not the
+    # release in progress's, though it is above every release tag.
+    $null = Invoke-P20TestGit '-C' $planned 'tag' 'v1.3.0-rc.1'
     $q3 = Add-Commit $planned 'q3'
     New-OrderFile 'planned' 'releases' 'v1-2-0.md' "# v1.2.0`n`n**Theme:** the plan comes first`n**Created:** 2026-10-01`n`n## Order`n`n- 302`n- 301 waits in the backlog`n- 999`n"
     New-OrderFile 'planned' 'releases' 'v1-3-0.md' "# v1.3.0`n`n**Theme:** (not set)`n**Created:** 2026-10-02`n`n## Order`n`n- 310`n"
@@ -876,11 +901,13 @@ try {
     $p308 = @($j.cards | Where-Object { $_.file -eq 'Task308-nothing-left.prompt.md' })[0]
     Assert-True 'a plan: what shipped is unchanged -- backlog/ is not read for it, an archived card with no commit still No commit' ($p308 -and $p308.state -ceq 'noCommit' -and @($j.cards | Where-Object { $_.folder -eq 'backlog' }).Count -eq 0) $r.Inner
     $r = Invoke-Verb 'tkReleases -Space planned'
-    Assert-True 'a plan after the next, the text: first, the furthest out, its tag and Planned, its progress and its cards, then the next release' ($r.Inner -match '(?s)never fetched\.\n\nv1\.3\.0  Planned\n  0 of 1 cards done\n    310  Backlog  A later plan\nv1\.2\.0  ') $r.Inner
+    Assert-True 'a plan after the next, the text: first, the furthest out, its tag and Planned, its progress and its cards, then the next release' ($r.Inner -match '(?s)never fetched\.\n\nv1\.3\.0  Planned\n  0 of 1 cards done\n    310  Backlog  A later plan\n  Checkpoint v1\.3\.0-rc\.1  \d{4}-\d{2}-\d{2}  no cards\nv1\.2\.0  ') $r.Inner
     Assert-True 'a plan, the text: the tag, the theme, the progress, then each card with its state, the carried marked' ($r.Inner -match '(?s)\nv1\.2\.0  1 commit since v1\.1\.0  no changelog\.d/ on main\n  Theme: the plan comes first\n  2 of 8 cards done\n    312  Active  A plan passed over  -- Carried from v0\.9\.0\n    306  Done  Merged after the tag  -- Carried from v1\.0\.0\n    309  In Progress  Shipped a release late  -- Shipped in v1\.1\.0  -- Carried from v1\.0\.0\n    305  Active  Still open  -- Carried from v1\.1\.0\n    302  In Progress  Started\n    301  Backlog  Planned, waiting\n    304  Code Review  In review\n    303  Done  Done already\n  From v1\.1\.0 to the tip of main\.') $r.Inner
     $later = if ($j) { @($j.later) } else { @() }
     $laterRows = @($later | ForEach-Object { "$($_.tag)|$($_.theme)|$($_.planFile)|$($_.planLine)|$($_.progressLine)|" + (@($_.cards | ForEach-Object { "$($_.id)=$($_.status)/$($_.carriedFrom)" }) -join '+') })
     Assert-True 'a plan after the next release: a later plan by its tag, its cards and its progress, nothing carried, and the next release unchanged' ($n.tag -ceq 'v1.2.0' -and ($laterRows -join ' ') -ceq 'v1.3.0||releases/v1-3-0.md||0 of 1 cards done|310=Backlog/' -and @($later)[0].total -eq 1) ($laterRows -join ' ')
+    $laterCp = @(@($later)[0].checkpoints | ForEach-Object { "$($_.tag):" + @($_.cards).Count })
+    Assert-True 'a later plan''s checkpoint: v1.3.0-rc.1 in v1.3.0''s box, none in the release in progress''s' (($laterCp -join ' ') -ceq 'v1.3.0-rc.1:0' -and @($n.checkpoints).Count -eq 0) "$($laterCp -join ' ') / $(@($n.checkpoints).Count)"
     $r = Invoke-Verb 'tkReleases -Space plain -AsJson'
     $j = ConvertFrom-RunJson $r
     $n = if ($j) { $j.next } else { $null }

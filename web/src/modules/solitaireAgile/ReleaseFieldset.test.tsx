@@ -506,9 +506,20 @@ describe("the timeline", () => {
     expect(
       Array.from(checkpoints.querySelectorAll("[data-checkpoint]")).map((li) => text(li)),
     ).toEqual([
-      "v1.10.0-rc.1·, Tagged 25 November 2026·, 1 card·, 128 Suggest the next version",
-      "v1.10.0-rc.2·, Tagged 28 November 2026·, 2 cards·, K7M2 Name the plan for its tag, 130 Show the notes so far",
+      "v1.10.0-rc.1·, Tagged 25 November 2026·, 1 card, 128 Suggest the next version",
+      "v1.10.0-rc.2·, Tagged 28 November 2026·, 2 cards, K7M2 Name the plan for its tag, 130 Show the notes so far",
     ]);
+    // Two columns: the tag, its day and its count; then the cards, a block of their own
+    // that wraps within itself, never back under the tag.
+    const rc2 = checkpoints.querySelector('[data-checkpoint="v1.10.0-rc.2"]')!;
+    expect(
+      Array.from(rc2.children).map((el) =>
+        el.getAttributeNames().find((n) => n.startsWith("data-")),
+      ),
+    ).toEqual(["data-checkpoint-meta", "data-checkpoint-cards"]);
+    expect(text(rc2.querySelector("[data-checkpoint-meta]"))).toBe(
+      "v1.10.0-rc.2·, Tagged 28 November 2026·, 2 cards",
+    );
     const notes = within(group).getByRole("region", { name: SHIPPED_NOTES_LABEL });
     expect(
       within(notes)
@@ -584,6 +595,25 @@ describe("the timeline", () => {
     const group = screen.getByRole("group", { name: /v2\.0\.0/ });
     expect(text(group.querySelector("[data-release-plan]"))).toBe("No card names v2.0.0 yet.");
     expect(text(group.querySelector("[data-release-milestones]"))).toContain(NO_RELEASE_MILESTONE);
+  });
+
+  it("a plan's own checkpoint: on its Planned page, after its cards and before the GitHub milestones frame", () => {
+    render(<ReleaseFieldset page={at("v2.0.0")} />);
+    const group = screen.getByRole("group", { name: /v2\.0\.0/ });
+    const checkpoints = within(group).getByRole("region", { name: "Checkpoints" });
+    expect(
+      Array.from(checkpoints.querySelectorAll("[data-checkpoint]")).map((li) => text(li)),
+    ).toEqual(["v2.0.0-rc.1·, Tagged 3 December 2026·, no cards"]);
+    const order = Array.from(
+      group.querySelectorAll(
+        "[data-release-plan], [data-release-checkpoints], [data-release-milestones]",
+      ),
+    ).map((el) => el.getAttributeNames().find((n) => n.startsWith("data-")));
+    expect(order).toEqual([
+      "data-release-plan",
+      "data-release-checkpoints",
+      "data-release-milestones",
+    ]);
   });
 
   it("an agent that predates the timeline: no notes, no checkpoints and no plans after", () => {

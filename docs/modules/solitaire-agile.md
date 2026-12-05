@@ -1548,9 +1548,10 @@ Tags are this clone's own and may be behind the remote: last fetched 2026-12-03 
   `v1.7.0-rc.1` is one, `v1.7.0-rc1` and `v1.7.0-beta.1` are not. It is never a release and never the base the
   suggested version counts from; it is a point inside one. On one line with the releases, a release's
   checkpoints come before it by their number (`-rc.2` before `-rc.12`), after the release before it
-  (`Get-P20TagOrder`). **A checkpoint belongs to** the lowest release tag above it -- so a shipped release
-  holds the checkpoints between the release before it and its own -- and one above the newest release tag
-  belongs to the release in progress.
+  (`Get-P20TagOrder`). **A checkpoint goes in its own release's box:** `vX.Y.Z-rc.N` belongs to `X.Y.Z` --
+  to that release where `vX.Y.Z` is tagged; else to the plan for `X.Y.Z` where it is the next release or a
+  later plan (so a Planned page can hold checkpoints too); else to the lowest release tag above it; else to the
+  release in progress. So `v2.0.0-rc.1` is the plan `v2.0.0`'s, never `v1.3.0`'s because `v1.3.0` is next.
 - **Which hashes stand for a card.** The bullets `Land` writes, `- <hash> #<n> squash-merged to <base> <day>`
   (`Format-P20SquashBullet` in `Scripts/Add-CommitBullet.ps1`, which `Land` writes with and
   `Get-P20CardSquashHashes` reads back), when the clone has any of them. Otherwise the card's other commit
@@ -1567,6 +1568,10 @@ Tags are this clone's own and may be behind the remote: last fetched 2026-12-03 
   itself, and no checkpoint holds it (`Invoke-P20Checkpoints`). So a card whose commits are in `-rc.1` and
   `-rc.2` is `-rc.2`'s, and one with a commit after `-rc.2` and before `v1.7.0` is in no checkpoint, though it
   shipped in `v1.7.0`. A card's shipped-in, and a release's cards, are read from the releases alone, unchanged.
+  **A checkpoint lists only a card its box shipped**: on a release's page, a card whose shipped-in is that
+  release; on the release in progress's or a plan's, a card in no release yet. A commit on a branch tagged
+  `v1.1.0-rc.1` that `v1.1.0` -- cut from main without it -- does not contain ships in whichever later release
+  does, and `v1.1.0`'s checkpoint does not list its card.
 - **A card is its folder and its file.** `NewPrompt` may put a fresh card in `current/` under the name of an
   archived round; the two are two cards, each with its own line, and the release keeps the archived one.
   `-Card <id>` prints each, and the JSON tells them apart by `folder`.
@@ -1780,7 +1785,9 @@ and the milestones follow the cards under `GitHub milestones`, each with its lin
 `Tests/fixtures/rituals/release-timeline.json` holds the timeline's rules -- which names are checkpoints and
 their order beside the releases; one release with two checkpoints and one cut since it, each with the cards first
 shipped at it (a card whole at `-rc.1`, one at `-rc.2` by its later commit, one by its squash bullet, one whole
-only at the release, one not yet); a shipped release's notes; and the plans after the next -- asserted by
+only at the release, one not yet); a branch `-rc` tag its release did not contain, whose card is in no checkpoint;
+each `-rc` tag in its own box -- a release's, the next release's, a later plan's, the lowest release above it, or
+the release in progress; a shipped release's notes; and the plans after the next -- asserted by
 `tkTestToolkit -Releases` and by `Tests/test_ritual_releases.py`, which holds the route to serve each unchanged.
 `Tests/fixtures/rituals/plan-milestones.json` holds the rule, one row per input it distinguishes -- no
 milestone, one, two, an issue that is also a card, a release line and a milestone that disagree, an issue the
@@ -1879,7 +1886,7 @@ No commit  1 card
 ```
 
 The text reads back from the future: each plan after the next release, the furthest first, as `<tag>  Planned`
-with its plan's lines; then the release in progress; then each release, newest first. Inside a release, its
+with its plan's lines and its checkpoints; then the release in progress; then each release, newest first. Inside a release, its
 cards, then each checkpoint (`Checkpoint <tag>  <day>  <n> cards`, oldest first, the cards first shipped at it
 under it), then its notes -- `Release notes` on a shipped release, `Release notes so far` on the release in
 progress, where the checkpoints come after the plan.
@@ -1889,7 +1896,7 @@ sentence and the key that fixes it), `checkout` and `checkoutSource` (`configure
 (local time with its offset, or null), `stale` (the line above), `next` (the release in progress, below; null
 where the read could not happen), `later` (the plans after it, in version order, each `tag`, `theme`,
 `planFile`, `planLine`, `cards`, `done`, `total`, `progressLine`, `milestones` and `milestonesLine`, as `next`
-carries its plan; empty with none), `tags` (each `tag`, `date`, its `cards` by `id`, `file`, `folder` and
+carries its plan, and its own `checkpoints`; empty with none), `tags` (each `tag`, `date`, its `cards` by `id`, `file`, `folder` and
 `title`, its `url` -- the tag's GitHub Release -- its `entries` and `entriesLine`, its `notes` (each `kind`,
 `heading`, `entries`) and its `checkpoints` (each `tag`, `date` and `cards` by `id`, `file`, `folder` and
 `title`, oldest first), newest first; `next` also carries its plan, above, and its `checkpoints`), `cards` (each `id`, `file`, `title`, `folder`, `state` -- `shipped`,
@@ -1967,12 +1974,14 @@ progress**, never on a later plan. A checkpoint is never a page: it is a line in
   the id and the title (a screen reader hears a comma between them). With none, `No card shipped in <tag>.`,
   plain. What was planned, carried and unplanned, and the GitHub milestones reached in its window, are not drawn
   ([#776](https://github.com/johnfrog76/toolkit/issues/776)).
-- **The checkpoints**, on a shipped release and on the release in progress, after its cards or its plan: a
-  region named `Checkpoints`, with that as its level-two heading, then one line a checkpoint, oldest first --
-  the `-rc` tag, `Tagged <day>`, the verb's count (`1 card`, `2 cards`, `no cards`), and the cards first shipped
-  at it, each its id and title, separated by commas. A shipped release shows the checkpoints between the
-  release before it and its own; the release in progress, those cut since the newest release. With none, nothing
-  is drawn.
+- **The checkpoints**, on any page that holds one, after its cards or its plan and before the notes and the
+  GitHub milestones frame: a region named `Checkpoints`, with that as its level-two heading, then one row a
+  checkpoint, oldest first, in two columns every row shares -- first the `-rc` tag, `Tagged <day>` and the
+  verb's count (`1 card`, `2 cards`, `no cards`), sized to the widest; then the cards first shipped at it, each
+  its id and title, separated by commas, wrapping inside their own column. So the tags make one left edge and the
+  cards another, and a row that fits reads as one line. Below 600 pixels the cards drop to their own line,
+  indented under the tag. Each checkpoint is on its own release's or plan's page (the rule above). With none,
+  nothing is drawn.
 - **The notes so far**, after the checkpoints on the release in progress: a region named `Release notes so
   far` with that as its level-two heading, then each kind's heading at level three -- `Added`, `Changed`,
   `Removed`, `Fixed`, in the fold's order, then any other -- over a bulleted list of its entries, each the

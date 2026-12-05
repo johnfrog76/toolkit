@@ -905,6 +905,8 @@ export interface ReleaseLaterPlan {
   progressLine: string;
   milestones: ReleasePlanMilestone[];
   milestonesLine: string;
+  /** Its own -rc tags (vX.Y.Z-rc.N for its X.Y.Z), oldest first; absent from a verb that predates them. */
+  checkpoints?: ReleaseCheckpoint[];
 }
 
 export interface ReleaseCard extends ReleaseCardRef {

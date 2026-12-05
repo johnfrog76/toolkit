@@ -147,7 +147,8 @@ export const planRowId = (card: ReleasePlanCard): string =>
   card.kind === "issue" ? `#${card.id}` : card.id;
 
 /** A plan after the next release, as a page: Planned, no dates and no link -- nothing of
- *  it is tagged -- its plan read as the next release's is, and no notes or checkpoints. */
+ *  it is tagged as a release -- its plan read as the next release's is, no notes, and its
+ *  own checkpoints (vX.Y.Z-rc.N for its X.Y.Z). */
 function plannedPage(plan: ReleaseLaterPlan): ReleasePage {
   return {
     key: plan.tag,
@@ -168,7 +169,7 @@ function plannedPage(plan: ReleaseLaterPlan): ReleasePage {
     planLine: plan.planLine ?? "",
     notes: [],
     shippedCards: [],
-    checkpoints: [],
+    checkpoints: plan.checkpoints ?? [],
   };
 }
 

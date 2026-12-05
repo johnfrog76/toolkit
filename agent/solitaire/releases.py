@@ -13,8 +13,10 @@ a cut tag did not contain carried in first, and the version it suggests from
 the changelog.d/ entries waiting to fold. The read is a timeline: a shipped
 release also carries its notes (its CHANGELOG.md section at its tag) and its
 checkpoints, the pre-release tags inside it, each with the cards first shipped
-at it; the release in progress carries the checkpoints cut since the newest tag;
-and ``later`` lists every plan after the next release. A plan that wraps GitHub milestones
+at it that it shipped; a checkpoint vX.Y.Z-rc.N goes in X.Y.Z's box -- its release,
+else its plan (the next release or a later one), else the lowest release above
+it, else the release in progress; and ``later`` lists every plan after the next
+release. A plan that wraps GitHub milestones
 (its order file's ``**GitHub milestone:**`` lines) carries their issues in the
 same list and each milestone's progress -- the verb reads the tracker for
 them, and this passes them through.
@@ -187,7 +189,7 @@ class ReleaseNext(BaseModel):
     entries: int | None = None  # the entries waiting in changelog.d/ on main
     entriesLine: str = ""
     notes: list[ReleaseNoteGroup] = []  # the notes so far: the waiting entries, grouped by kind
-    checkpoints: list[ReleaseCheckpoint] = []  # the -rc tags cut since the newest release tag, oldest first
+    checkpoints: list[ReleaseCheckpoint] = []  # its own -rc tags, and those above every release and plan, oldest first
     suggested: ReleaseSuggestion | None = None  # the version it suggests; None from a verb that predates it
     url: str = ""  # the compare view from the last tag to the branch, else the branch's commits
     closing: str = ""  # "From v1.10.0 to the tip of main. The tag moves this release to Shipped."
@@ -196,7 +198,8 @@ class ReleaseNext(BaseModel):
 class ReleaseLaterPlan(BaseModel):
     """A plan after the next release, in version order: its cards and the GitHub
     milestones it wraps, read by the next release's own rule, with nothing carried in
-    -- and no notes, no suggested version and no dates, for nothing of it is tagged."""
+    -- and no notes, no suggested version and no dates, for nothing of it is tagged
+    as a release; an -rc tag of its own version is one of its checkpoints."""
 
     tag: str = ""  # the plan's tag
     theme: str = ""
@@ -208,6 +211,7 @@ class ReleaseLaterPlan(BaseModel):
     progressLine: str = ""
     milestones: list[ReleasePlanMilestone] = []
     milestonesLine: str = ""
+    checkpoints: list[ReleaseCheckpoint] = []  # its own -rc tags (vX.Y.Z-rc.N for its X.Y.Z), oldest first
 
 
 class ReleaseCard(BaseModel):

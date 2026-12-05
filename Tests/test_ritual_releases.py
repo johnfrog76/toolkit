@@ -448,8 +448,9 @@ class TheRoute(unittest.TestCase):
     def test_the_timeline_passes_through_every_case_of_the_shared_table(self):
         # Tests/fixtures/rituals/release-timeline.json: a release with two checkpoints
         # (-rc tags) and one cut since the last release, each with the cards first
-        # shipped at it; a shipped release's notes from its CHANGELOG.md section; the
-        # plans after the next release. The rule is the CLI's (tkTestToolkit -Releases
+        # shipped at it that its box shipped, each in its own release's or plan's
+        # box; a shipped release's notes from its CHANGELOG.md section; the plans
+        # after the next release. The rule is the CLI's (tkTestToolkit -Releases
         # runs every case); the route serves each expect unchanged, in the model's shape.
         fixture = Path(__file__).resolve().parent / "fixtures" / "rituals" / "release-timeline.json"
         table = json.loads(fixture.read_text("utf-8"))
@@ -484,9 +485,33 @@ class TheRoute(unittest.TestCase):
         answer["later"] = later
         self.reply = answer
         got = self.client.get(self.path).json()["later"]
-        self.assertEqual(got, later)
+        self.assertEqual([{k: p[k] for k in want} for p, want in zip(got, later, strict=True)], later)
+        # A later plan's checkpoints default to none where the verb filled none.
+        self.assertEqual([p["checkpoints"] for p in got], [[], []])
         # Nothing is carried into a later plan: the carried go to the release in progress.
         self.assertEqual([c["carriedFrom"] for p in got for c in p["cards"]], [None] * 4)
+
+        # Each checkpoint goes in its own release's or plan's box, and lists only a card
+        # that box shipped: a branch v1.1.0 did not contain lists nothing at its rc.1;
+        # v2.0.0-rc.1 is the later plan v2.0.0's, never the next release's.
+        cases = {c["name"]: c for c in table["checkpointCases"]}
+        self.assertEqual(sorted(cases), ["a branch the release did not contain", "each rc in its own box"])
+        self.assertEqual(cases["a branch the release did not contain"]["expect"]["releases"]["v1.1.0"][0]["cards"], [])
+        own = cases["each rc in its own box"]["expect"]
+        self.assertEqual([c["tag"] for c in own["later"]["v2.0.0"]], ["v2.0.0-rc.1"])
+        self.assertNotIn("v2.0.0-rc.1", [c["tag"] for c in own["next"]])
+        for case in [table["checkpoints"], *table["checkpointCases"]]:
+            expect = case["expect"]
+            answer = _answer()
+            template = answer["tags"][0]
+            answer["tags"] = [{**template, "tag": tag, "checkpoints": rows} for tag, rows in expect["releases"].items()]
+            answer["next"]["checkpoints"] = expect["next"]
+            answer["later"] = [{**later[0], "tag": tag, "checkpoints": rows} for tag, rows in expect["later"].items()]
+            self.reply = answer
+            body = self.client.get(self.path).json()
+            self.assertEqual({t["tag"]: t["checkpoints"] for t in body["tags"]}, expect["releases"], case["name"])
+            self.assertEqual(body["next"]["checkpoints"], expect["next"], case["name"])
+            self.assertEqual({p["tag"]: p["checkpoints"] for p in body["later"]}, expect["later"], case["name"])
 
     def test_a_verb_that_predates_the_timeline_still_reads_with_none(self):
         old = _answer()

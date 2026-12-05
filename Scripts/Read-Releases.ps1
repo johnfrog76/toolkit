@@ -17,9 +17,11 @@
         release. Tags are ordered by version, never by date or name.
       - A CHECKPOINT is a tag v<major>.<minor>.<patch>-rc.<n> (Test-P20CheckpointTag):
         never a release, and never the base the next version counts from, but a
-        point inside one. It belongs to the lowest release tag above it, or to
-        the release in progress, and holds the cards first shipped at it -- the
-        shipped rule below run with the checkpoints as boundaries too
+        point inside one. vX.Y.Z-rc.N belongs to X.Y.Z: the release where vX.Y.Z
+        is tagged, else the plan for X.Y.Z (the next release or a later one), else
+        the lowest release tag above it, else the release in progress. It holds
+        the cards first shipped at it -- the shipped rule below run with the
+        checkpoints as boundaries too -- that the page it belongs to shipped
         (Invoke-P20Checkpoints).
       - WHICH HASHES stand for a card (Get-P20CardRelease): the bullets Land
         writes, `- <hash> #<n> squash-merged to <base> <day>`, when the
@@ -286,10 +288,11 @@ function Get-P20TimelineTags {
 
 function Invoke-P20Checkpoints {
     <#
-      PURE: each checkpoint's cards, and the release each checkpoint belongs to.
-      A checkpoint belongs to the lowest release tag above it (v1.7.0-rc.1 and
-      -rc.2 to v1.7.0, the ones between the release before it and its own); one
-      above the newest release tag belongs to the release in progress.
+      PURE: each checkpoint's cards, and the page each checkpoint belongs to.
+      A checkpoint goes in its OWN release's box: vX.Y.Z-rc.N belongs to X.Y.Z --
+      to that release where vX.Y.Z is tagged, else to the plan for X.Y.Z where it
+      is the next release (-NextTag) or a later plan (-Later), else to the lowest
+      release tag above it, else to the release in progress.
 
       A card FIRST SHIPPED AT a checkpoint by the shipped rule run with the
       checkpoints as boundaries too: Get-P20CardRelease over -Timeline
@@ -297,29 +300,63 @@ function Invoke-P20Checkpoints {
       boundary holding it, release or checkpoint (Read-P20ReleaseFirstIn over the
       same rows). Where that answer is a checkpoint, the card is that checkpoint's;
       where it is a release tag, the card was not whole until the release itself,
-      and no checkpoint holds it. -Cards are Invoke-P20ReleasesFill's input rows
-      (@{ id; file; title; folder; squash; bullets }); -Known the short hash -> full
-      hash map.
+      and no checkpoint holds it. And a checkpoint lists only a card its page
+      shipped: on a release's page, a card whose release (Get-P20CardRelease over
+      -Tags with -ReleaseFirstIn, the release-only map) is that release; on the
+      release in progress's or a plan's, a card in no release yet. A commit on a
+      branch tagged v1.1.0-rc.1 that v1.1.0 does not contain ships in whichever
+      later release does, and v1.1.0's checkpoint does not list its card. -Cards
+      are Invoke-P20ReleasesFill's input rows (@{ id; file; title; folder; squash;
+      bullets }); -Known the short hash -> full hash map.
 
-      Returns @{ releases; next }: releases a map of each release tag to its
-      checkpoints, next the release in progress's -- each list oldest first, each
-      checkpoint the ordered @{ tag; date; cards }, its cards @{ id; file; folder;
-      title } in file order (ordinal, then folder), as a release's are.
+      Returns @{ releases; next; later }: releases a map of each release tag to
+      its checkpoints, next the release in progress's, later a map of each later
+      plan's title to its checkpoints -- each list oldest first, each checkpoint
+      the ordered @{ tag; date; cards }, its cards @{ id; file; folder; title } in
+      file order (ordinal, then folder), as a release's are.
     #>
-    param($Cards = @(), $Tags = @(), $Checkpoints = @(), $Timeline = @(), $FirstIn = @{}, [hashtable]$Known = @{})
+    param($Cards = @(), $Tags = @(), $Checkpoints = @(), $Timeline = @(), $FirstIn = @{}, [hashtable]$Known = @{}, $ReleaseFirstIn = @{}, [string]$NextTag = '', [string[]]$Later = @())
     $releases = @{}
     foreach ($t in @($Tags)) { $releases[[string]$t.tag] = @() }
+    $laterMap = @{}
+    foreach ($l in @($Later)) { if ($l) { $laterMap[[string]$l] = @() } }
     $next = @()
-    $isCheckpoint = @{}
-    $rows = @{}
     $oldestFirst = @(@($Checkpoints) | Where-Object { $null -ne $_ } | Sort-Object -Property @{ Expression = { Get-P20TagOrder ([string]$_.tag) } })
-    foreach ($cp in $oldestFirst) {
-        $isCheckpoint[[string]$cp.tag] = $true
-        $rows[[string]$cp.tag] = [ordered]@{ tag = [string]$cp.tag; date = [string]$cp.date; cards = [object[]]@() }
-    }
-    if ($oldestFirst.Count -eq 0) { return @{ releases = $releases; next = [object[]]@() } }
+    if ($oldestFirst.Count -eq 0) { return @{ releases = $releases; next = [object[]]@(); later = $laterMap } }
 
-    # The cards, in file order, each to the checkpoint it first shipped at.
+    # Each checkpoint to its page: its own release, else its own plan, else the
+    # lowest release tag above it, else the release in progress. A page is
+    # @{ kind = 'release' | 'next' | 'later'; tag }.
+    $byVersion = @{}
+    foreach ($t in @($Tags)) { if ($null -ne $t) { $byVersion[[string](Get-P20ReleaseVersion ([string]$t.tag))] = [string]$t.tag } }
+    $planOf = @{}
+    if ($NextTag) { $v = Get-P20ReleaseVersion $NextTag; if ($null -ne $v) { $planOf[[string]$v] = @{ kind = 'next'; tag = $NextTag } } }
+    foreach ($l in @($Later)) {
+        $v = Get-P20ReleaseVersion ([string]$l)
+        if ($null -ne $v -and -not $planOf.ContainsKey([string]$v)) { $planOf[[string]$v] = @{ kind = 'later'; tag = [string]$l } }
+    }
+    $releasesUp = @(@($Tags) | Where-Object { $null -ne $_ } | Sort-Object -Property @{ Expression = { $_.version } })
+    $pageOf = @{}
+    $rows = @{}
+    foreach ($cp in $oldestFirst) {
+        $name = [string]$cp.tag
+        $rows[$name] = [ordered]@{ tag = $name; date = [string]$cp.date; cards = [object[]]@() }
+        $order = Get-P20TagOrder $name
+        $own = [string](New-Object System.Version($order.Major, $order.Minor, $order.Build))
+        $page = $null
+        if ($byVersion.ContainsKey($own)) { $page = @{ kind = 'release'; tag = $byVersion[$own] } }
+        elseif ($planOf.ContainsKey($own)) { $page = $planOf[$own] }
+        else {
+            foreach ($t in $releasesUp) {
+                if ((Get-P20TagOrder ([string]$t.tag)) -gt $order) { $page = @{ kind = 'release'; tag = [string]$t.tag }; break }
+            }
+            if ($null -eq $page) { $page = @{ kind = 'next'; tag = '' } }
+        }
+        $pageOf[$name] = $page
+    }
+
+    # The cards, in file order, each to the checkpoint it first shipped at --
+    # where that checkpoint's page shipped it.
     $names = New-Object 'System.Collections.Generic.List[string]'
     $byFile = @{}
     foreach ($c in @($Cards)) {
@@ -334,22 +371,24 @@ function Invoke-P20Checkpoints {
         $c = $byFile[$key]
         $pick = Get-P20CardRelease -Squash @($c.squash) -Bullets @($c.bullets) -Known $Known -FirstIn $FirstIn -Tags $Timeline
         $at = [string]$pick.tag
-        if (-not $at -or -not $isCheckpoint.ContainsKey($at)) { continue }
+        if (-not $at -or -not $rows.ContainsKey($at)) { continue }
+        $shipped = [string](Get-P20CardRelease -Squash @($c.squash) -Bullets @($c.bullets) -Known $Known -FirstIn $ReleaseFirstIn -Tags $Tags).tag
+        $page = $pageOf[$at]
+        if ($page.kind -eq 'release') { if ($shipped -cne [string]$page.tag) { continue } }
+        elseif ($shipped) { continue }
         $rows[$at].cards = [object[]](@($rows[$at].cards) + , ([ordered]@{ id = [string]$c.id; file = [string]$c.file; folder = [string]$c.folder; title = [string]$c.title }))
     }
 
-    # Each checkpoint to the lowest release tag above it, else the release in progress.
-    $releasesUp = @(@($Tags) | Where-Object { $null -ne $_ } | Sort-Object -Property @{ Expression = { $_.version } })
     foreach ($cp in $oldestFirst) {
-        $order = Get-P20TagOrder ([string]$cp.tag)
-        $owner = $null
-        foreach ($t in $releasesUp) {
-            if ((Get-P20TagOrder ([string]$t.tag)) -gt $order) { $owner = [string]$t.tag; break }
+        $name = [string]$cp.tag
+        $page = $pageOf[$name]
+        switch ($page.kind) {
+            'release' { $releases[[string]$page.tag] = [object[]](@($releases[[string]$page.tag]) + , $rows[$name]) }
+            'later' { $laterMap[[string]$page.tag] = [object[]](@($laterMap[[string]$page.tag]) + , $rows[$name]) }
+            default { $next += , $rows[$name] }
         }
-        if ($owner) { $releases[$owner] = [object[]](@($releases[$owner]) + , $rows[[string]$cp.tag]) }
-        else { $next += , $rows[[string]$cp.tag] }
     }
-    return @{ releases = $releases; next = [object[]]$next }
+    return @{ releases = $releases; next = [object[]]$next; later = $laterMap }
 }
 
 function ConvertFrom-P20TagRefs {
@@ -1431,8 +1470,8 @@ function Read-P20NextRelease {
         entries     = $null
         entriesLine = ''
         notes       = [object[]]@()
-        # The checkpoints cut since the newest release tag (Invoke-P20Checkpoints),
-        # filled in by the verb.
+        # The checkpoints this release holds (Invoke-P20Checkpoints), filled in
+        # by the verb.
         checkpoints = [object[]]@()
         url         = (Get-P20NextReleaseUrl -Repo $Repo -Since $since -Branch $shown)
         closing     = (Format-P20ReleasesWord 'closingAll' @{ branch = $shown })
@@ -1539,7 +1578,8 @@ function Format-P20ReleasesText {
     <#
       The read as text, newest first as a timeline reads back: the title, where it
       was read from and when the clone last fetched; then each plan after the next
-      release, the furthest first, each `<tag>  Planned` with its plan; then the
+      release, the furthest first, each `<tag>  Planned` with its plan and its
+      checkpoints; then the
       release in progress with its plan, its checkpoints and its notes so far; then
       each release newest first with its cards, its checkpoints and its notes; then
       the cards not in a release yet and the cards with no commit. With -Card, the
@@ -1614,6 +1654,7 @@ function Format-P20ReleasesText {
     foreach ($plan in $later) {
         $lines.Add(('{0}  {1}' -f $plan.tag, (Format-P20ReleasesWord 'planned')))
         & $planLines $plan
+        & $checkpointLines $plan.checkpoints
     }
     if ($Read.next) {
         $parts = @([string]$Read.next.label, [string]$Read.next.commitsLine, [string]$Read.next.entriesLine) | Where-Object { $_ }
