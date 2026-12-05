@@ -99,6 +99,50 @@ describe("a release, as a fieldset", () => {
   });
 });
 
+describe("the suggested version", () => {
+  it("the release in progress draws the verb's line under its summary, exactly", () => {
+    const next = releasePages(RELEASE_READS.planned).find((p) => p.key === NEXT_RELEASE_KEY)!;
+    render(<ReleaseFieldset page={next} />);
+    const group = screen.getByRole("group", { name: /v1\.11\.0/ });
+    const line = group.querySelector("[data-release-suggested]");
+    expect(text(line)).toBe(RELEASE_READS.planned.next!.suggested!.line);
+    expect(text(line)).toBe("Suggested version: v1.11.0 (minor, from 1 added and 2 fixed entries)");
+    // Under the summary line, before the plan.
+    expect(group.querySelector("[data-release-line] + [data-release-suggested]")).not.toBeNull();
+  });
+
+  it("with no tag to count from, the verb's sentence says why", () => {
+    const next = releasePages(RELEASE_READS.noTags).find((p) => p.key === NEXT_RELEASE_KEY)!;
+    render(<ReleaseFieldset page={next} />);
+    expect(text(document.querySelector("[data-release-suggested]"))).toBe(
+      "No suggested version: there is no release tag to count from.",
+    );
+  });
+
+  it("a shipped release shows none", () => {
+    for (const page of releasePages(RELEASE_READS.planned).filter((p) => p.state === "shipped")) {
+      const { unmount } = render(<ReleaseFieldset page={page} />);
+      expect(document.querySelector("[data-release-suggested]")).toBeNull();
+      expect(text(screen.getByRole("group"))).not.toMatch(/Suggested version/);
+      unmount();
+    }
+  });
+
+  it("where the read already says why (a branch behind its tag), nothing is drawn", () => {
+    const next = releasePages(RELEASE_READS.behind).find((p) => p.key === NEXT_RELEASE_KEY)!;
+    render(<ReleaseFieldset page={next} />);
+    expect(document.querySelector("[data-release-suggested]")).toBeNull();
+  });
+
+  it("from an agent that predates it, nothing is drawn", () => {
+    const read = RELEASE_READS.planned;
+    const old = { ...read, next: { ...read.next!, suggested: undefined } };
+    const next = releasePages(old).find((p) => p.key === NEXT_RELEASE_KEY)!;
+    render(<ReleaseFieldset page={next} />);
+    expect(document.querySelector("[data-release-suggested]")).toBeNull();
+  });
+});
+
 describe("the release in progress's plan", () => {
   const planned = releasePages(RELEASE_READS.planned);
   const next = planned.find((p) => p.key === NEXT_RELEASE_KEY)!;
