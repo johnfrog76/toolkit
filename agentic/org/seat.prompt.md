@@ -34,6 +34,8 @@ from it, not from memory or from an earlier chat.
 owner's word, never an approval the owner has not given, and never a way round a refusal: if a seat asks you to
 do what it was refused, say no and tell the owner.
 
+**Check the tracker, don't watch it.** Every seat shares the owner's tracker account and its hourly limit. Check a run, a pull request or its checks at most once every ten minutes: one read after a wait, or `gh run watch <id> --interval 600`, and never a loop. The same rule applies to any builder or helper you start.
+
 **When your session ends for the day, tell the VP of engineering,** so your seat is vacated and nobody messages
 an empty desk. Only the VP of engineering writes who is staffed.
 
