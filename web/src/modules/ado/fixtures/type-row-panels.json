@@ -1,0 +1,91 @@
+{
+  "_comment": "The filter drawer's type row, by panel: what each Focus panel shows under each chip. One row per chip the drawer can draw for these cards -- every configured type, a configured type the tracker holds no work item of (Meeting, Spike), and the untyped chip. Asserted by typeRowPanels.test.tsx. My Pull Requests is left out of the type row on purpose (a pull request has no type), so its column is every pull request in every row.",
+  "cardTypes": ["User Story", "Task", "Feature", "Bug", "Spike", "Meeting"],
+  "cards": [
+    { "file": "141-login-fails.prompt.md", "type": "Bug" },
+    { "file": "US-144-sign-in.prompt.md", "type": "User Story" },
+    { "file": "Task150-tidy-logs.prompt.md", "type": "Task" },
+    { "file": "K7M2-notes.prompt.md", "type": null }
+  ],
+  "workItems": [
+    { "id": 141, "type": "Bug" },
+    { "id": 144, "type": "User Story" },
+    { "id": 150, "type": "Task" },
+    { "id": 160, "type": "Epic" }
+  ],
+  "reviewRows": [
+    { "file": "141-login-fails.prompt.md" },
+    { "file": "US-144-sign-in.prompt.md" },
+    { "file": "K7M2-notes.prompt.md" },
+    { "file": "Task200-left-current.prompt.md" }
+  ],
+  "pullRequests": [701, 702],
+  "rows": [
+    {
+      "chip": "All",
+      "status": [
+        "141-login-fails.prompt.md",
+        "US-144-sign-in.prompt.md",
+        "Task150-tidy-logs.prompt.md",
+        "K7M2-notes.prompt.md"
+      ],
+      "work": [141, 144, 150, 160],
+      "comments": [
+        "141-login-fails.prompt.md",
+        "US-144-sign-in.prompt.md",
+        "K7M2-notes.prompt.md",
+        "Task200-left-current.prompt.md"
+      ],
+      "prs": [701, 702]
+    },
+    {
+      "chip": "User Story",
+      "status": ["US-144-sign-in.prompt.md"],
+      "work": [144],
+      "comments": ["US-144-sign-in.prompt.md"],
+      "prs": [701, 702]
+    },
+    {
+      "chip": "Task",
+      "status": ["Task150-tidy-logs.prompt.md"],
+      "work": [150],
+      "comments": [],
+      "prs": [701, 702]
+    },
+    {
+      "chip": "Feature",
+      "status": [],
+      "work": [],
+      "comments": [],
+      "prs": [701, 702]
+    },
+    {
+      "chip": "Bug",
+      "status": ["141-login-fails.prompt.md"],
+      "work": [141],
+      "comments": ["141-login-fails.prompt.md"],
+      "prs": [701, 702]
+    },
+    {
+      "chip": "Spike",
+      "status": [],
+      "work": [],
+      "comments": [],
+      "prs": [701, 702]
+    },
+    {
+      "chip": "Meeting",
+      "status": [],
+      "work": [],
+      "comments": [],
+      "prs": [701, 702]
+    },
+    {
+      "chip": "Untyped",
+      "status": ["K7M2-notes.prompt.md"],
+      "work": [160],
+      "comments": ["K7M2-notes.prompt.md"],
+      "prs": [701, 702]
+    }
+  ]
+}

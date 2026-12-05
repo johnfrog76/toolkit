@@ -232,7 +232,11 @@ export function FilterDrawer({
           {/* Type is a coarse cut, not a way to find one card: the measured
               payoff is "hide the half that are Bugs". Text finds one card. A
               card whose heading names no configured type is "Untyped", its own
-              badge and inside All. Only an active badge ever hides a card. */}
+              badge and inside All. Only an active badge ever hides a card.
+              The row reaches My Work (a work item's type, read through the
+              same configured table) and PR Comments (each row's card's type)
+              as well; My Pull Requests is left out, because a pull request
+              has no type (promptFilters.ts, MyPRs.tsx). */}
           {has("cards") && cardCount > 0 && (
             <div className={styles.typeRow} role="radiogroup" aria-label="Card type">
               <FilterBadge

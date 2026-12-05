@@ -25,6 +25,7 @@ import type { CompactItemData, MetaItem } from "../../shell/CardItem";
 import { TaskListSquareLtrRegular } from "@fluentui/react-icons";
 import type { EmptyMessage } from "../../shared/EmptyState";
 import { CodeSpans } from "../../shared/CodeSpans";
+import { UNTYPED, filterWorkItemsByType } from "./promptFilters";
 
 /** A tracker item's own moves, on no other record. Close and Resolve read like
  *  Complete and are not it: they close the item on the tracker, and nothing in
@@ -83,11 +84,14 @@ export function MyWork({
   globalState = "All",
   stateOptions = ["All"],
   activeRepo = null,
+  typeFilter = "All",
 }: {
   filter?: string;
   globalState?: string;
   stateOptions?: string[];
   activeRepo?: string | null;
+  /** The filter drawer's type row: a card type, UNTYPED, or "All". */
+  typeFilter?: string;
 }) {
   // On a GitHub space this card IS the Issues tab ("Backlog" before): default
   // ALL -- "until I assign something we see nothing" was the pain -- with a
@@ -163,16 +167,26 @@ export function MyWork({
   // (issueMatches). The shell's lane and repo filters are card filters
   // with no control on this tab, so they never reach it: a lane chosen on the
   // Board cannot silently empty the Issues. ADO keeps its rows as they were.
+  // On Azure DevOps this is a Focus card, under the drawer's type row, and it
+  // honours that row: a work item's type is read through the configured type
+  // table (workItemCardType, promptFilters.ts) -- the table that types a card -- so "Bug" means
+  // the same on every panel, and a chip with no work-item counterpart (Meeting)
+  // leaves the list empty, in its filtered state.
+  const configuredTypes = env?.cardTypes ?? [];
+  const typeActive = !isGithub && typeFilter !== "All";
   const searched = isGithub
     ? filterIssues(allItems, issueChoice).filter((i) => issueMatches(i, filter))
     : (() => {
         const repoFiltered = activeRepo
           ? allItems.filter((i) => i.project === activeRepo)
           : allItems;
-        const filtered =
+        const stateFiltered =
           activeState === "All"
             ? repoFiltered
             : repoFiltered.filter((i) => i.state === activeState);
+        const filtered = typeActive
+          ? filterWorkItemsByType(stateFiltered, typeFilter, configuredTypes)
+          : stateFiltered;
         return filter
           ? filtered.filter(
               (i) =>
@@ -239,6 +253,14 @@ export function MyWork({
               data?.reason ??
               `${words.Items} assigned to you in ${words.tracker} show up here, ready to become a card.`,
           };
+  // What the filters kept, in words: "active", "Bug", "active Bug", or nothing
+  // when only the project row hid the items.
+  const filteredWords = [
+    activeState === "All" ? "" : activeState.toLowerCase(),
+    typeActive ? (typeFilter === UNTYPED ? "untyped" : typeFilter) : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   const filteredEmpty: EmptyMessage | undefined =
     !error && allItems.length > 0
       ? {
@@ -248,7 +270,7 @@ export function MyWork({
             ? `No ${words.short} matching "${filter}"`
             : isGithub
               ? "No GitHub issues match the filters"
-              : `No ${stateFilter.toLowerCase()} ${words.short}`,
+              : `No ${filteredWords || "matching"} ${words.short}`,
           detail: `${allItems.length} hidden by the filter.`,
         }
       : undefined;

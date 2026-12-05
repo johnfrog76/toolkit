@@ -158,7 +158,15 @@ function homeTabs(ctx: CardContext): Partial<Record<HomeTabId, ReactElement[]>> 
   // import another module's card, it may not fork one. The plan names them only
   // when growth is on.
   const build: Record<HomeCardId, () => ReactElement> = {
-    comments: () => <PRCommentsList key="comments" filter={filterValue} activeRepo={activeRepo} />,
+    comments: () => (
+      <PRCommentsList
+        key="comments"
+        filter={filterValue}
+        activeRepo={activeRepo}
+        typeFilter={typeFilter}
+      />
+    ),
+    // No typeFilter, on purpose: a pull request has no type of its own (see MyPRs).
     prs: () => <MyPRs key="prs" filter={filterValue} activeRepo={activeRepo} />,
     status: () => (
       <PromptStatus
@@ -178,6 +186,7 @@ function homeTabs(ctx: CardContext): Partial<Record<HomeTabId, ReactElement[]>> 
         globalState={stateFilter}
         stateOptions={stateOptions}
         activeRepo={activeRepo}
+        typeFilter={typeFilter}
       />
     ),
     // Where My Work and My PRs would be. Said, not faked -- see ConnectAdoCard.
