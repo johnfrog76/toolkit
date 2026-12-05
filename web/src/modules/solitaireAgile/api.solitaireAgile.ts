@@ -760,8 +760,9 @@ export interface ReleaseTag {
   /** Its cards by what was planned for it, the CLI's rule: planned and shipped (a card
    *  carried into it marked "Carried from <tag>"), planned and carried forward (each with
    *  its state, and "Shipped in <tag>" where it shipped later), and shipped without being
-   *  planned. Null where no card was planned for it -- its cards are then `cards`, one
-   *  flat list -- and absent (or null) from an agent that predates them. */
+   *  planned. Where no card was planned for it, plannedShipped and carried are null and
+   *  unplanned is every card it shipped, drawn as one flat list with no heading; all
+   *  three absent (or null) from an agent that predates them. */
   plannedShipped?: ReleasePlanCard[] | null;
   carried?: ReleasePlanCard[] | null;
   unplanned?: ReleasePlanCard[] | null;
@@ -895,8 +896,11 @@ export interface ReleaseNext {
   progressLine?: string;
   /** The GitHub milestones the plan wraps, each with its progress. */
   milestones?: ReleasePlanMilestone[];
-  /** Why the tracker was not read, the verb's one sentence; "" when it was, or was not asked. */
+  /** That the tracker was not read, the verb's sentence ending at its full stop; "" when
+   *  it was, or was not asked. */
   milestonesLine?: string;
+  /** Why not, gh's own words, drawn on a line of their own under the sentence; "". */
+  milestonesWhy?: string;
   /** The newest release tag; null with no tag. */
   since: string | null;
   /** The default branch read (origin/HEAD's, else main, else master); null: none here. */
@@ -935,6 +939,7 @@ export interface ReleaseLaterPlan {
   progressLine: string;
   milestones: ReleasePlanMilestone[];
   milestonesLine: string;
+  milestonesWhy?: string;
   /** Its own -rc tags (vX.Y.Z-rc.N for its X.Y.Z), oldest first; absent from a verb that predates them. */
   checkpoints?: ReleaseCheckpoint[];
 }

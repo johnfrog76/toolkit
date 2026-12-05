@@ -68,6 +68,7 @@ _NO_PLAN = {
     "progressLine": "",
     "milestones": [],
     "milestonesLine": "",
+    "milestonesWhy": "",
 }
 
 # What a plan card row carries when its plan wraps no GitHub milestone.
@@ -144,6 +145,7 @@ def _answer() -> dict:
             "progressLine": "0 of 2 cards done",
             "milestones": [],
             "milestonesLine": "",
+            "milestonesWhy": "",
         },
         "tags": [
             {
@@ -436,15 +438,24 @@ class TheRoute(unittest.TestCase):
         for row in rows:
             expect = row["expect"]
             answer = _answer()
-            for key in ("cards", "progressLine", "planLine", "milestones", "milestonesLine"):
+            for key in ("cards", "progressLine", "planLine", "milestones", "milestonesLine", "milestonesWhy"):
                 answer["next"][key] = expect[key]
             self.reply = answer
             got = self.client.get(self.path).json()["next"]
-            for key in ("cards", "progressLine", "planLine", "milestones", "milestonesLine"):
+            for key in ("cards", "progressLine", "planLine", "milestones", "milestonesLine", "milestonesWhy"):
                 self.assertEqual(got[key], expect[key], f"{row['name']}: {key}")
             # An issue's row is once: no id twice in the one list.
             ids = [c["id"] for c in got["cards"]]
             self.assertEqual(len(ids), len(set(ids)), row["name"])
+        # Not read: the sentence ends at its full stop, and gh's words travel apart.
+        unread = next(r["expect"] for r in rows if r["name"] == "trackerUnread")
+        self.assertEqual(
+            (unread["milestonesLine"], unread["milestonesWhy"]),
+            (
+                "The GitHub milestones this plan wraps were not read, so only its cards show.",
+                "gh is not installed here",
+            ),
+        )
 
     def test_the_timeline_passes_through_every_case_of_the_shared_table(self):
         # Tests/fixtures/rituals/release-timeline.json: a release with two checkpoints
@@ -540,10 +551,12 @@ class TheRoute(unittest.TestCase):
         self.assertEqual([c["id"] for c in three["carried"]], ["3", "5"])
         self.assertEqual([c["id"] for c in three["unplanned"]], ["11", "2"])
         self.assertNotIn("6", [c["id"] for g in groups[:3] for c in three[g]])
-        # A release no card was planned for has no groups: its cards stay the flat list.
+        # A release no card was planned for has no planned groups: unplanned is its
+        # cards, the one flat list, drawn with the groups' rows and no heading.
+        none = cases["a release with no plan"]["expect"]["v0.1.0"]
         self.assertEqual(
-            cases["a release with no plan"]["expect"]["v0.1.0"],
-            {"plannedShipped": None, "carried": None, "unplanned": None, "plannedLine": ""},
+            (none["plannedShipped"], none["carried"], [c["id"] for c in none["unplanned"]], none["plannedLine"]),
+            (None, None, ["21"], ""),
         )
         # Cards were planned and none is in either planned group: the line says why.
         hidden = cases["every planned card in no group"]["expect"]

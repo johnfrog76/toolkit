@@ -335,7 +335,8 @@ if ($null -ne $repoMilestones -and -not $repoMilestones.ok) { $reachedWhy = [str
 $reached = Select-P20ReachedMilestones -Tracker $repoMilestones -Tags $tags -Repo $read.repo
 foreach ($t in @($fill.tags)) {
     $g = $groups[[string]$t.tag]
-    # A release no card was planned for has no groups ($null): its cards stay `cards`.
+    # A release no card was planned for has no planned groups ($null); its unplanned is
+    # every card it shipped, the one flat list.
     foreach ($key in @('plannedShipped', 'carried', 'unplanned')) {
         $t[$key] = $null
         if ($null -ne $g[$key]) { $t[$key] = [object[]]@($g[$key]) }

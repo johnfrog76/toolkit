@@ -269,8 +269,11 @@ const useStyles = makeStyles({
     fontWeight: tokens.fontWeightSemibold,
     lineHeight: tokens.lineHeightBase400,
   },
-  // A shipped group: a large gap above its heading, so the groups read as blocks.
+  // A shipped group after another: a large gap between the two, so the groups read as
+  // blocks. The first follows the theme or the line above at the section's own spacing.
   group: { marginTop: tokens.spacingVerticalL },
+  // gh's own words under the not-read sentence: the third neutral foreground, a footnote.
+  why: { color: tokens.colorNeutralForeground3 },
   // A shipped group's count beside its name, quieter than the name.
   groupCount: { fontWeight: tokens.fontWeightRegular, color: tokens.colorNeutralForeground3 },
   noteHeading: {
@@ -539,14 +542,13 @@ function ShippedGroups({ page }: { page: ReleasePage }) {
           {noShippedCards(page.label)}
         </Body1>
       ) : null}
-      {SHIPPED_GROUP_ORDER.map((key) => {
+      {SHIPPED_GROUP_ORDER.filter((key) => groups[key].length).map((key, i) => {
         const rows = groups[key];
-        if (!rows.length) return null;
         const name = shippedGroupName(key, page.label);
         return (
           <section
             key={key}
-            className={mergeClasses(styles.notes, styles.group)}
+            className={i ? mergeClasses(styles.notes, styles.group) : styles.notes}
             data-shipped-group={key}
           >
             <h2 className={styles.noteHeading}>
@@ -567,11 +569,27 @@ function ShippedGroups({ page }: { page: ReleasePage }) {
 }
 
 /** A shipped release's cards, by the shipped rule -- the one flat list a card's "Shipped
- *  in" line agrees with: the id, then the title. With none, one plain sentence. Drawn
- *  where the read has no groups (an agent that predates them). */
+ *  in" line agrees with, with no heading. Drawn where the read has no groups: a release no
+ *  card was planned for, as the groups' own rows (id, title, state); from an agent that
+ *  predates those rows, the id, then the title. With none, one plain sentence. */
 function ShippedCards({ page }: { page: ReleasePage }) {
   const styles = useStyles();
   const gap = <span className={styles.srOnly}>, </span>;
+  if (page.shippedRows?.length)
+    // A release no card was planned for: the verb's rows, drawn as the groups draw
+    // theirs (the state badge with them), one list with no heading.
+    return (
+      <ol
+        role="list"
+        className={styles.planCards}
+        aria-label={shippedCardsName(page.label)}
+        data-shipped-cards=""
+      >
+        {page.shippedRows.map((c) => (
+          <ReleasePlanRow key={`${c.folder}/${c.file}`} card={c} />
+        ))}
+      </ol>
+    );
   if (!page.shippedCards.length)
     return (
       <Body1 className={styles.frameEmpty} data-shipped-cards="">
@@ -753,7 +771,7 @@ export function ReleaseFieldset({ page }: { page: ReleasePage }) {
           ) : null}
           {page.milestonesLine && page.milestonesWhy ? (
             // Why, in gh's own words: a line of its own, never inside the sentence.
-            <Caption1 className={styles.frameEmpty} data-release-milestones-why="">
+            <Caption1 className={styles.why} data-release-milestones-why="">
               {page.milestonesWhy}
             </Caption1>
           ) : null}

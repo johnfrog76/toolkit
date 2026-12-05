@@ -179,7 +179,9 @@ function Get-P20ReleasesWords {
         milestoneProgressOne = '{done} of 1 issue closed'
         milestoneNoIssues = 'no issues yet'
         milestoneMissing = 'No GitHub milestone titled {title} in {repo}.'
-        milestonesUnread = 'The GitHub milestones this plan wraps were not read ({why}), so only its cards show.'
+        # Each not-read sentence ends at its full stop; gh's own words (the why) travel
+        # apart from it, on a line of their own (milestonesWhy), never inside it.
+        milestonesUnread = 'The GitHub milestones this plan wraps were not read, so only its cards show.'
         whyGhMissing = 'gh is not installed here'
         whyNotAsked  = '{space} is {status}, so its tracker is not asked'
         whyGhNoAnswer = 'gh did not answer: {error}'
@@ -788,8 +790,9 @@ function Invoke-P20ShippedGroups {
       ordered @{ plannedShipped; carried; unplanned; plannedLine }: each group
       ConvertTo-P20PlanCardRow's rows, the shipped two in file order (ordinal, then
       folder) and with no "Shipped in" line, the page being that release's;
-      a release NO card was planned for has no groups at all -- the three are $null and
-      its cards stay the one flat list, there being no plan to compare against; and
+      a release NO card was planned for has no planned groups -- plannedShipped and
+      carried are $null, there being no plan to compare against -- and unplanned is
+      every card it shipped, drawn as the one flat list with no heading; and
       plannedLine, where cards were planned and none is in either planned group, "Every card planned
       for <tag> shipped in an earlier release." (or "... was archived with nothing to
       ship.", or both); else ''.
@@ -875,8 +878,9 @@ function Invoke-P20ShippedGroups {
             $plannedLine = Format-P20ReleasesWord $word @{ tag = $tag }
         }
         if (-not $anyPlanned) {
-            # No plan to compare against: no groups, and its cards stay the one flat list.
-            $out[$tag] = [ordered]@{ plannedShipped = $null; carried = $null; unplanned = $null; plannedLine = '' }
+            # No plan to compare against: no planned groups ($null), and unplanned is its
+            # cards, the one flat list -- the same rows the groups draw, with no heading.
+            $out[$tag] = [ordered]@{ plannedShipped = $null; carried = $null; unplanned = [object[]]$unplanned; plannedLine = '' }
         }
         else {
             $out[$tag] = [ordered]@{
@@ -1053,11 +1057,13 @@ function Invoke-P20ReleasePlan {
     if ($found -and $found.Exists) { $wrapped = @(Get-P20ReleaseGitHubMilestones $found.Text) }
     $milestones = @()
     $milestonesLine = ''
+    $milestonesWhy = ''
     $issueOf = @{}          # issue number (string) -> @{ issue; title; rank }
     $issueOrder = New-Object System.Collections.Generic.List[string]
     if ($wrapped.Count -gt 0 -and $null -ne $Tracker) {
         if (-not $Tracker.ok) {
-            $milestonesLine = Format-P20ReleasesWord 'milestonesUnread' @{ why = [string]$Tracker.why }
+            $milestonesLine = Format-P20ReleasesWord 'milestonesUnread'
+            $milestonesWhy = [string]$Tracker.why
         }
         else {
             $rank = 0
@@ -1258,6 +1264,7 @@ function Invoke-P20ReleasePlan {
         progressLine   = $progressLine
         milestones     = [object[]]$milestones
         milestonesLine = $milestonesLine
+        milestonesWhy  = $milestonesWhy
     }
 }
 
@@ -1990,6 +1997,15 @@ function Format-P20ReleasesText {
     # A plan's lines, the next release's and a later one's alike: its theme, its
     # progress (or why there is none), its cards in order -- each with the one state
     # rule's word and its marks -- then the GitHub milestones it wraps.
+    # THE NOT-READ RULE, once, for a plan's wrapped milestones and a shipped release's
+    # reached ones alike: the product's sentence, ending at its full stop, then gh's
+    # own words on the next line at the same indent -- never inside the sentence.
+    $unreadLines = {
+        param([string]$Line, [string]$Why, [string]$Indent)
+        if (-not $Line) { return }
+        $lines.Add($Indent + $Line)
+        if ($Why) { $lines.Add($Indent + '  ' + $Why) }
+    }
     $planLines = {
         param($Plan)
         if ($Plan.theme) { $lines.Add('  ' + (Format-P20ReleasesWord 'theme' @{ theme = $Plan.theme })) }
@@ -2006,7 +2022,7 @@ function Format-P20ReleasesText {
         }
         if (@($Plan.milestones).Count -gt 0 -or [string]$Plan.milestonesLine) {
             $lines.Add('  ' + (Format-P20ReleasesWord 'milestones'))
-            if ([string]$Plan.milestonesLine) { $lines.Add('    ' + [string]$Plan.milestonesLine) }
+            & $unreadLines ([string]$Plan.milestonesLine) ([string]$Plan.milestonesWhy) '    '
             foreach ($m in @($Plan.milestones)) { if ($m) { $lines.Add(('    {0}  {1}' -f $m.title, $m.line)) } }
         }
     }
@@ -2059,8 +2075,9 @@ function Format-P20ReleasesText {
         # Its cards by what was planned (Invoke-P20ShippedGroups): planned and
         # shipped, planned and carried forward -- each with its state -- then
         # shipped without being planned; each group only where it has a card. A
-        # release no card was planned for has no groups, and keeps the one flat
-        # list, as does a read with none (built by hand).
+        # release no card was planned for has no planned groups, and its cards are
+        # the one flat list; a read with no groups at all (built by hand) keeps its
+        # cards' flat list too.
         if ($null -ne $t.plannedShipped) {
             if ([string]$t.plannedLine) { $lines.Add('  ' + [string]$t.plannedLine) }
             foreach ($group in @(@('plannedShipped', 'groupPlanned', $false), @('carried', 'groupCarried', $true), @('unplanned', 'groupUnplanned', $false))) {
@@ -2075,6 +2092,8 @@ function Format-P20ReleasesText {
                 }
             }
         }
+        # A release no card was planned for: its cards, the one flat list, no heading.
+        elseif ($null -ne $t.unplanned) { foreach ($c in @($t.unplanned | Where-Object { $_ })) { $lines.Add(('  {0}  {1}' -f $c.id, $c.title)) } }
         else { foreach ($c in @($t.cards)) { $lines.Add(('  {0}  {1}' -f $c.id, $c.title)) } }
         & $checkpointLines $t.checkpoints
         & $noteLines $t.notes (Format-P20ReleasesWord 'shippedNotes')
@@ -2084,18 +2103,13 @@ function Format-P20ReleasesText {
         if ($ReachedWhy) { $unreadLine = '' }
         if (@($t.milestones | Where-Object { $_ }).Count -gt 0 -or $unreadLine) {
             $lines.Add('  ' + (Format-P20ReleasesWord 'milestones'))
-            if ($unreadLine) {
-                $lines.Add('    ' + $unreadLine)
-                if ([string]$t.milestonesWhy) { $lines.Add('    ' + [string]$t.milestonesWhy) }
-            }
+            & $unreadLines $unreadLine ([string]$t.milestonesWhy) '    '
             foreach ($m in @($t.milestones | Where-Object { $_ })) { $lines.Add(('    {0}  {1}  -- {2}' -f $m.title, $m.line, $m.reachedLine)) }
         }
     }
     if ($ReachedWhy -and @($Read.tags).Count -gt 0) {
         $lines.Add('')
-        # The product's sentence, then gh's own words on the next line.
-        $lines.Add((Format-P20ReleasesWord 'reachedUnreadAll'))
-        $lines.Add('  ' + $ReachedWhy)
+        & $unreadLines (Format-P20ReleasesWord 'reachedUnreadAll') $ReachedWhy ''
     }
     foreach ($group in @(@('unreleased', 'unreleased'), @('notInClone', 'notInClone'), @('noCommit', 'noCommit'))) {
         $members = @($Read.cards | Where-Object { $_.state -eq $group[0] })

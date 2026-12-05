@@ -162,8 +162,9 @@ class ReleaseTag(BaseModel):
     checkpoints: list[ReleaseCheckpoint] = []  # its -rc tags since the release before it, oldest first
     # Its cards by what was planned for it, the CLI's rule (Invoke-P20ShippedGroups):
     # planned and shipped, planned and carried forward, shipped without being planned.
-    # None where no card was planned for it (its cards are `cards`, one flat list) and
-    # from a verb that predates the groups -- never an empty list standing in for one.
+    # plannedShipped and carried are None where no card was planned for it, when
+    # unplanned is every card it shipped, the one flat list; all three None from a verb
+    # that predates the groups -- never an empty list standing in for one.
     plannedShipped: list[ReleasePlanCard] | None = None
     carried: list[ReleasePlanCard] | None = None
     unplanned: list[ReleasePlanCard] | None = None
@@ -207,7 +208,8 @@ class ReleaseNext(BaseModel):
     total: int = 0
     progressLine: str = ""  # "1 of 4 cards done"; "" with no cards
     milestones: list[ReleasePlanMilestone] = []  # the GitHub milestones the plan wraps
-    milestonesLine: str = ""  # why the tracker was not read; "" when it was, or was not asked
+    milestonesLine: str = ""  # that the tracker was not read, ending at its full stop; "" when it was, or was not asked
+    milestonesWhy: str = ""  # why not, gh's own words, said on a line of their own
     since: str | None = None  # the newest release tag, None with no tag
     branch: str | None = None  # the default branch read (origin/HEAD's, else main, else master); None: none here
     behind: bool = False  # the newest tag is not on the branch yet (fetched, not pulled): nothing counted
@@ -238,6 +240,7 @@ class ReleaseLaterPlan(BaseModel):
     progressLine: str = ""
     milestones: list[ReleasePlanMilestone] = []
     milestonesLine: str = ""
+    milestonesWhy: str = ""
     checkpoints: list[ReleaseCheckpoint] = []  # its own -rc tags (vX.Y.Z-rc.N for its X.Y.Z), oldest first
 
 

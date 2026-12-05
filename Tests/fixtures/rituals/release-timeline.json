@@ -769,7 +769,8 @@
               "line": "0 of 2 issues closed"
             }
           ],
-          "milestonesLine": ""
+          "milestonesLine": "",
+          "milestonesWhy": ""
         },
         {
           "tag": "v2.0.0",
@@ -781,13 +782,14 @@
           "total": 0,
           "progressLine": "",
           "milestones": [],
-          "milestonesLine": ""
+          "milestonesLine": "",
+          "milestonesWhy": ""
         }
       ]
     }
   },
   "shippedGroups": {
-    "_": "A shipped release's cards by what was planned for it (Invoke-P20ShippedGroups): planned and shipped, planned and carried forward (the carried rule, Test-P20CardCarried), and shipped without being planned. A card is planned for a release T when its release line names a version above the release before T and at or below T, or it was carried into T: its line at or below the release before T, carried past it, and in no release by then. Each card's state and shippedIn are the git read's, as the plan's rows are. A release no card was planned for has no groups (each null): its cards stay the one flat list. Where cards were planned and none is in either planned group, plannedLine says why. Nothing is stored.",
+    "_": "A shipped release's cards by what was planned for it (Invoke-P20ShippedGroups): planned and shipped, planned and carried forward (the carried rule, Test-P20CardCarried), and shipped without being planned. A card is planned for a release T when its release line names a version above the release before T and at or below T, or it was carried into T: its line at or below the release before T, carried past it, and in no release by then. Each card's state and shippedIn are the git read's, as the plan's rows are. A release no card was planned for has no planned groups (plannedShipped and carried null), and unplanned is its cards, the one flat list. Where cards were planned and none is in either planned group, plannedLine says why. Nothing is stored.",
     "cases": [
       {
         "name": "three releases",
@@ -1253,7 +1255,7 @@
       },
       {
         "name": "a release with no plan",
-        "_": "The first release, and no card's line names it: there is no plan to compare against, so it has no groups at all -- each is null, and its cards stay the one flat list. A card naming a later plan is not this release's.",
+        "_": "The first release, and no card's line names it: there is no plan to compare against, so it has no planned groups (plannedShipped and carried null), and unplanned is every card it shipped, drawn as the one flat list with no heading. A card naming a later plan is not this release's.",
         "refs": [
           "v0.1.0\t2026-10-01\t2026-10-01T12:00:00Z"
         ],
@@ -1285,7 +1287,24 @@
           "v0.1.0": {
             "plannedShipped": null,
             "carried": null,
-            "unplanned": null,
+            "unplanned": [
+              {
+                "id": "21",
+                "file": "Task21-no-line.prompt.md",
+                "folder": "archive",
+                "title": "No release line",
+                "status": "Done",
+                "shippedIn": "v0.1.0",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
             "plannedLine": ""
           }
         }
@@ -1365,7 +1384,24 @@
           "v0.1.0": {
             "plannedShipped": null,
             "carried": null,
-            "unplanned": null,
+            "unplanned": [
+              {
+                "id": "31",
+                "file": "Task31-shipped-early.prompt.md",
+                "folder": "archive",
+                "title": "Shipped a release early",
+                "status": "Done",
+                "shippedIn": "v0.1.0",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
             "plannedLine": ""
           },
           "v0.2.0": {

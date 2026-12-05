@@ -221,8 +221,8 @@ foreach ($row in @($wrapTable.rows)) {
     $asked = @(Get-P20NextPlanMilestones -Cards @($row.cards) -Files $rowFiles -Tags $wrapTags)
     $got = Invoke-P20ReleasePlan -Cards @($row.cards) -Files $rowFiles -Tags $wrapTags -Prefix 'tk' -Tracker $row.tracker -Repo ([string]$wrapTable.repo)
     $want = $row.expect
-    $gotRow = (& $asJson @($asked)) + ' ' + (& $asJson @($got.cards)) + ' ' + (& $asJson @($got.milestones)) + " [$($got.progressLine)] [$($got.planLine)] [$($got.milestonesLine)]"
-    $wantRow = (& $asJson @($want.asked)) + ' ' + (& $asJson @($want.cards)) + ' ' + (& $asJson @($want.milestones)) + " [$($want.progressLine)] [$($want.planLine)] [$($want.milestonesLine)]"
+    $gotRow = (& $asJson @($asked)) + ' ' + (& $asJson @($got.cards)) + ' ' + (& $asJson @($got.milestones)) + " [$($got.progressLine)] [$($got.planLine)] [$($got.milestonesLine)] [$($got.milestonesWhy)]"
+    $wantRow = (& $asJson @($want.asked)) + ' ' + (& $asJson @($want.cards)) + ' ' + (& $asJson @($want.milestones)) + " [$($want.progressLine)] [$($want.planLine)] [$($want.milestonesLine)] [$($want.milestonesWhy)]"
     Assert-True "a plan wraps GitHub milestones: $($row.name) -- $($row.why)" ($gotRow -ceq $wantRow) $gotRow
 }
 Assert-True 'a plan wraps GitHub milestones: the table has a row for each input the rule distinguishes' ((@($wrapTable.rows | ForEach-Object { $_.name }) -join ',') -ceq 'noMilestone,oneMilestone,twoMilestones,issueIsCard,disagree,orderedIssue,closedIssue,trackerUnread,missingTitle,carriedWrapped')
@@ -1133,7 +1133,9 @@ return ''
     $r = Invoke-Verb 'tkReleases -Space wrapped -AsJson'
     $j = ConvertFrom-RunJson $r
     $n = if ($j) { $j.next } else { $null }
-    Assert-True 'a plan wraps a milestone, the tracker not answering: exit 0, the plan''s cards still there unlabelled, one sentence, no milestone rows' ($r.Exit -eq '0' -and $n -and (@($n.cards | ForEach-Object { $_.id }) -join ',') -ceq '504,501,503' -and @($n.cards | Where-Object { @($_.sources).Count -gt 0 }).Count -eq 0 -and @($n.milestones).Count -eq 0 -and $n.milestonesLine -ceq 'The GitHub milestones this plan wraps were not read (gh did not answer), so only its cards show.') "$($n.milestonesLine) $(@($n.cards | ForEach-Object { $_.id }) -join ',')"
+    Assert-True 'a plan wraps a milestone, the tracker not answering: exit 0, the plan''s cards still there unlabelled, one sentence, no milestone rows' ($r.Exit -eq '0' -and $n -and (@($n.cards | ForEach-Object { $_.id }) -join ',') -ceq '504,501,503' -and @($n.cards | Where-Object { @($_.sources).Count -gt 0 }).Count -eq 0 -and @($n.milestones).Count -eq 0 -and $n.milestonesLine -ceq 'The GitHub milestones this plan wraps were not read, so only its cards show.' -and $n.milestonesWhy -ceq 'gh did not answer') "$($n.milestonesLine) [$($n.milestonesWhy)] $(@($n.cards | ForEach-Object { $_.id }) -join ',')"
+    $r = Invoke-Verb 'tkReleases -Space wrapped'
+    Assert-True 'a plan wraps a milestone, the tracker not answering, the text: the sentence ends at its full stop, gh''s own words on the line under it -- the one not-read rule, as the shipped releases'' (said once, under them)' ($r.Inner -match '(?s)\n  GitHub milestones\n    The GitHub milestones this plan wraps were not read, so only its cards show\.\n      gh did not answer\n' -and $r.Inner -match '(?s)\nThe GitHub milestones the releases reached were not read\.\n  gh did not answer\n') $r.Inner
     $r = Invoke-Verb 'tkReleases -Space planned -AsJson' -Gh $ghWrapped
     $j = ConvertFrom-RunJson $r
     # The milestones a shipped release reached are read on their own (one list, one read

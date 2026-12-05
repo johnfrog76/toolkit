@@ -465,9 +465,13 @@ describe("a plan that wraps GitHub milestones", () => {
     )!;
     render(<ReleaseFieldset page={unread} />);
     const frame = screen.getByRole("group").querySelector("[data-release-milestones]")!;
+    // The one not-read rule: the sentence ends at its full stop, gh's words under it.
     expect(text(frame.querySelector("[data-release-milestones-unread]"))).toBe(
-      "The GitHub milestones this plan wraps were not read (gh is not installed here), so only its cards show.",
+      "The GitHub milestones this plan wraps were not read, so only its cards show.",
     );
+    expect(
+      text(frame.querySelector("[data-release-milestones-unread] + [data-release-milestones-why]")),
+    ).toBe("gh is not installed here");
     expect(text(frame)).not.toContain(NO_RELEASE_MILESTONE);
     expect(frame.querySelectorAll("[data-release-milestone]")).toHaveLength(0);
     const list = screen.getByRole("list", { name: planCardsName("v1.11.0") });
@@ -506,6 +510,10 @@ describe("the timeline", () => {
     ]);
     expect(rows("carried")).toEqual(["Q4R9, Read the plan's order, In Progress"]);
     expect(rows("unplanned")).toEqual(["130, Show the notes so far, Done"]);
+    // The large gap is between groups: the first has the section's own spacing.
+    const sections = Array.from(group.querySelectorAll("[data-shipped-group]"));
+    expect(sections[1].className).not.toBe(sections[0].className);
+    expect(sections[2].className).toBe(sections[1].className);
     expect(
       Array.from(group.querySelectorAll("[data-shipped-group] > h2")).map((h) => text(h)),
     ).toEqual([
@@ -571,8 +579,14 @@ describe("the timeline", () => {
     render(<ReleaseFieldset page={at("v1.0.0")} />);
     const group = screen.getByRole("group");
     const cards = within(group).getByRole("list", { name: shippedCardsName("v1.0.0") });
-    expect(within(cards).getAllByRole("listitem")).toHaveLength(1);
+    // The groups' own row, its state badge with it: one tab draws a shipped card one way.
+    expect(
+      within(cards)
+        .getAllByRole("listitem")
+        .map((li) => text(li)),
+    ).toEqual(["101, The first, Done"]);
     expect(group.querySelector("[data-shipped-groups]")).toBeNull();
+    expect(group.querySelector("h2")).toBeNull();
     expect(group.querySelector("[data-planned-line]")).toBeNull();
     expect(text(group)).not.toContain("planned");
   });

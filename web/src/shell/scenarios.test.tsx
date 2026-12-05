@@ -921,7 +921,10 @@ describe("the scenario grid: what each configuration shows", () => {
     ]);
     const unread = inProgress("wrappedUnread");
     expect(unread.milestones).toEqual([]);
-    expect(unread.milestonesLine).toMatch(/^The GitHub milestones this plan wraps were not read/);
+    expect(unread.milestonesLine).toBe(
+      "The GitHub milestones this plan wraps were not read, so only its cards show.",
+    );
+    expect(unread.milestonesWhy).toBe("gh is not installed here");
     expect(inProgress("planned").milestones).toEqual([]);
     // A shipped release: its cards by what was planned -- planned and shipped, planned
     // and carried forward, shipped without being planned -- and the GitHub milestones
@@ -935,8 +938,9 @@ describe("the scenario grid: what each configuration shows", () => {
       ["Q4R9"],
       ["130"],
     ]);
-    // No card was planned for v1.0.0: no groups, its cards the one flat list, no sentence.
+    // No card was planned for v1.0.0: no groups, its rows the one flat list, no sentence.
     expect(shipped("timeline", "v1.0.0").shippedGroups).toBeNull();
+    expect(shipped("timeline", "v1.0.0").shippedRows?.map((c) => c.id)).toEqual(["101"]);
     expect(shipped("timeline", "v1.0.0").plannedLine).toBe("");
     expect(shipped("timeline", "v1.10.0").theme).toBe("Releases as a timeline");
     expect(shipped("timeline", "v1.9.0").milestones.map((m) => [m.title, m.reachedLine])).toEqual([

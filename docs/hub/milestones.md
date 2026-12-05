@@ -229,7 +229,8 @@ three: it has nothing left to ship; where that leaves every card planned for `T`
 why -- `Every card planned for <tag> shipped in an earlier release.`, `... was archived with nothing to ship.`, or
 both -- so it does not read as unplanned. The first release has no tag before it, so every card whose line names a
 version at or below it is planned for it. A release no card was planned for has no groups at all -- there is no
-plan to compare against -- and its cards stay one flat list. The order file orders the release in progress; a
+plan to compare against -- and its cards are one flat list with no heading, each row drawn as the groups draw
+theirs. The order file orders the release in progress; a
 shipped release's groups are in file order, the carried in the order the release in progress gives them. A
 shipped release also shows the theme of its plan: the `**Theme:**` line of the order file titled with its tag.
 

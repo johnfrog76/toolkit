@@ -1757,8 +1757,10 @@ GitHub's; the release is the plan. The rule is `Invoke-P20ReleasePlan` again, an
   closed` (`1 of 1 issue closed`, `no issues yet`), reached when every issue is closed and there is at least one
   -- the rule the Milestones panel uses.
 - **When the tracker cannot be read** -- `gh` not installed, signed out or not answering, or a Space that is
-  `local` or `archive` and so not asked -- the plan's cards still show, with no chip, and one sentence says why:
-  `The GitHub milestones this plan wraps were not read (gh is not installed here), so only its cards show.` A
+  `local` or `archive` and so not asked -- the plan's cards still show, with no chip, and one sentence says so,
+  ending at its full stop: `The GitHub milestones this plan wraps were not read, so only its cards show.` The
+  reason, in gh's own words (`gh is not installed here`), travels apart from it, in `milestonesWhy`, and is said
+  on the line under it -- the one not-read rule, which a shipped release's reached milestones follow too. A
   title the repository has no milestone for is listed in the frame with `No GitHub milestone titled <title> in
   <repo>.`, the others read as usual. Never an error, never a silent gap. A Space that is not on GitHub has no
   Releases read at all, so it never gets this far.
@@ -1779,7 +1781,7 @@ compares on while `status` keeps the verb's `Open` or `Closed`; null on a card's
 above, each `{kind, text, name}` -- `kind` `milestone` or `release`, `text` the chip, `name` its accessible
 name -- empty on a card held by its line alone); `next.milestones` lists each wrapped milestone -- `title`, `found`,
 `number`, `url`, `done`, `total`, `reached` and `line` -- and `next.milestonesLine` is the sentence when the
-tracker was not read, else `""`. In the text an issue goes by `#<n>`, each chip's text follows its row after ` -- ` (`#412  Open  Listed first
+tracker was not read, else `""`, and `next.milestonesWhy` gh's words for why (a later plan's the same). In the text an issue goes by `#<n>`, each chip's text follows its row after ` -- ` (`#412  Open  Listed first
 -- Sprint 4`, `502  Active  Aimed at another release  -- Sprint 4  -- release line v2.0.0`),
 and the milestones follow the cards under `GitHub milestones`, each with its line.
 `Tests/fixtures/rituals/release-timeline.json` holds the timeline's rules -- which names are checkpoints and
@@ -1822,8 +1824,9 @@ rule, two readers of it: the release in progress carries what the newest release
 open card that already shipped -- the release in progress keeps it, with its `Shipped in <tag>` (open work
 never disappears there), while a shipped release never carries a card past the release that shipped it.
 **A release no card was planned for has no groups.** There is no plan to compare against -- a release cut
-before planning, say -- so `plannedShipped`, `carried` and `unplanned` are `null`, its cards stay the one flat
-list in `cards`, and nothing says no card was planned. **Where cards were planned and neither planned group
+before planning, say -- so `plannedShipped` and `carried` are `null`, `unplanned` is every card it shipped, as
+the groups' own rows, and they are drawn as the one flat list with no heading; nothing says no card was
+planned. **Where cards were planned and neither planned group
 holds one**, the groups stay and `plannedLine` says why, so the release does not read as unplanned:
 `Every card planned for <tag> shipped in an earlier release.`, `Every card planned for <tag> was archived with
 nothing to ship.`, or `Every card planned for <tag> shipped in an earlier release or was archived with nothing
@@ -1984,12 +1987,12 @@ no release says so: one sentence under the releases does, with gh's words on the
 sentence and the key that fixes it), `checkout` and `checkoutSource` (`configured` or `found`), `fetchedAt`
 (local time with its offset, or null), `stale` (the line above), `next` (the release in progress, below; null
 where the read could not happen), `later` (the plans after it, in version order, each `tag`, `theme`,
-`planFile`, `planLine`, `cards`, `done`, `total`, `progressLine`, `milestones` and `milestonesLine`, as `next`
+`planFile`, `planLine`, `cards`, `done`, `total`, `progressLine`, `milestones`, `milestonesLine` and `milestonesWhy`, as `next`
 carries its plan, and its own `checkpoints`; empty with none), `tags` (each `tag`, `date`, its `cards` by `id`, `file`, `folder` and
 `title`, its `url` -- the tag's GitHub Release -- its `entries` and `entriesLine`, its `notes` (each `kind`,
 `heading`, `entries`), its `checkpoints` (each `tag`, `date` and `cards` by `id`, `file`, `folder` and
 `title`, oldest first), its groups `plannedShipped`, `carried` and `unplanned` (each row a plan card's, below)
-(`null` where no card was planned for it) and `plannedLine`, its plan's `theme`, and its `milestones` (each a
+(where no card was planned for it the first two `null` and `unplanned` every card it shipped) and `plannedLine`, its plan's `theme`, and its `milestones` (each a
 plan milestone's fields, below, with `reachedAt`, ISO 8601 UTC, and `reachedLine`, `reached 2026-11-18`),
 `milestonesLine` and `milestonesWhy` (gh's words, apart from the sentence), newest first; `next` also carries its plan, above, and its `checkpoints`), `cards` (each `id`, `file`, `title`, `folder`, `state` -- `shipped`,
 `unreleased`, `notInClone` or `noCommit` -- `shippedIn`, `hash`, `hashSource` -- `squash` or `bullet` -- and `line`, the
@@ -2067,12 +2070,14 @@ progress**, never on a later plan. A checkpoint is never a page: it is a line in
   (`Planned and shipped · 2 cards`, `Planned and carried forward · 1 card`, `Shipped without being planned ·
   1 card`), over an ordered list named `<group> in <tag>` (`Planned and shipped in v1.10.0`), one row a card
   drawn as a plan's row is: the id, the title, `Carried from <tag>` and `Shipped in <tag>` in outline badges
-  where they apply, and the state in its tint badge. A large gap (`spacingVerticalL`) above each heading makes
-  the groups read as blocks. Above them, the verb's `plannedLine` in muted text where every card planned for
+  where they apply, and the state in its tint badge. A large gap (`spacingVerticalL`) between one group and the
+  next makes the groups read as blocks; the first follows the theme, or the line above, at the section's own
+  spacing, so no gap on the page is larger than the one between two groups. Above them, the verb's `plannedLine` in muted text where every card planned for
   the release is in no group (`Every card planned for <tag> shipped in an earlier release.`); with no card
   shipped, `No card shipped in <tag>.`, plain, and the carried group still under it where there is one. A
-  release no card was planned for, and a read from an agent that predates the groups, draw the one flat list
-  named `Cards shipped in <tag>`, a row each with the id and the title -- no heading, no sentence. Before the
+  release no card was planned for draws the one flat list named `Cards shipped in <tag>`, with no heading and
+  no sentence, each row the groups' own row with its state badge -- one tab draws a shipped card one way. A
+  read from an agent that predates the groups draws that list with the id and the title alone. Before the
   cards, `Theme: <theme>` where the plan the release had names one, where the release in progress draws its
   own.
 - **The checkpoints**, on any page that holds one, after its cards or its plan and before the notes and the
@@ -2100,12 +2105,13 @@ progress**, never on a later plan. A checkpoint is never a page: it is a line in
   and the verb's `No GitHub milestone titled <title> in <repo>.`, with no bar and no link, and its tile's place
   kept so the names stay aligned but drawn empty and hidden from a screen reader -- no trophy, no padlock, no
   `Locked`, because a trophy, even a locked one, claims the milestone exists. When the tracker was
-  not read the frame holds the verb's one sentence, plain. A plan that wraps none says `No GitHub milestone is
+  not read the frame holds the verb's sentence, plain and ending at its full stop, and gh's own words
+  (`milestonesWhy`) on a caption line under it in the third neutral foreground -- the one not-read rule, the
+  shipped release's the same. A plan that wraps none says `No GitHub milestone is
   attached to this release yet.` (a later plan the same). **On a shipped release** the frame holds the GitHub
   milestones reached in its window, drawn the same way, each reached, its count followed by when (`5 of 5
   issues closed, reached 2026-11-26`); with none, `No GitHub milestone was reached in this release.`, and where
-  the tracker was not read, the verb's sentence, plain and ending at its full stop, with gh's own words
-  (`milestonesWhy`) on a muted caption line under it. A read that does not say which milestones there are --
+  the tracker was not read, the same: the verb's sentence, then gh's words on the caption line. A read that does not say which milestones there are --
   an agent that predates them -- draws no frame on a shipped release, rather than claim none was reached. The `**GitHub milestone:**` line a plan reads is
   written by hand
   ([No verb writes a plan's GitHub milestone line](../KNOWN-GAPS.md#no-verb-writes-a-plans-github-milestone-line)).

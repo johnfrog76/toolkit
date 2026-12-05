@@ -133,6 +133,10 @@ export interface ReleasePage {
   notes: ReleaseNoteGroup[];
   /** A shipped release's cards, by the shipped rule: one flat list. None on any other page. */
   shippedCards: ReleaseCardRef[];
+  /** A shipped release no card was planned for: its cards as the verb's rows (the groups'
+   *  row, with the state), one flat list with no heading; null where it had a plan, on any
+   *  other page, and from an agent that predates the rows (shippedCards then stands). */
+  shippedRows: ReleasePlanCard[] | null;
   /** A shipped release's cards by what was planned for it; null on any other page, on a
    *  release no card was planned for, and from an agent that predates them (the flat
    *  list then stands). */
@@ -197,7 +201,7 @@ function plannedPage(plan: ReleaseLaterPlan): ReleasePage {
     milestones: plan.milestones ?? [],
     milestonesKnown: true,
     milestonesLine: plan.milestonesLine ?? "",
-    milestonesWhy: "",
+    milestonesWhy: plan.milestonesWhy ?? "",
     theme: plan.theme ?? "",
     cards: plan.cards ?? [],
     progress:
@@ -207,6 +211,7 @@ function plannedPage(plan: ReleaseLaterPlan): ReleasePage {
     planLine: plan.planLine ?? "",
     notes: [],
     shippedCards: [],
+    shippedRows: null,
     shippedGroups: null,
     plannedLine: "",
     checkpoints: plan.checkpoints ?? [],
@@ -235,6 +240,7 @@ export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] 
     planLine: "",
     notes: t.notes ?? [],
     shippedCards: t.cards ?? [],
+    shippedRows: !t.plannedShipped && t.unplanned ? t.unplanned : null,
     shippedGroups: t.plannedShipped
       ? {
           plannedShipped: t.plannedShipped,
@@ -262,7 +268,7 @@ export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] 
       milestones: next.milestones ?? [],
       milestonesKnown: true,
       milestonesLine: next.milestonesLine ?? "",
-      milestonesWhy: "",
+      milestonesWhy: next.milestonesWhy ?? "",
       theme: next.theme ?? "",
       cards: next.cards ?? [],
       progress:
@@ -272,6 +278,7 @@ export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] 
       planLine: next.planLine ?? "",
       notes: next.notes ?? [],
       shippedCards: [],
+      shippedRows: null,
       shippedGroups: null,
       plannedLine: "",
       checkpoints: next.checkpoints ?? [],
