@@ -1,0 +1,543 @@
+{
+  "_": "The Releases timeline (docs/modules/solitaire-agile.md, \"Releases: what shipped, read from git\"): the rules behind a shipped release's notes, its checkpoints and the plans after the next release, one shared table. tkTestToolkit -Releases runs every case through the CLI's own rule (Scripts/Read-Releases.ps1); Tests/test_ritual_releases.py holds the route to serve each expect unchanged. A rule the CLI owns: change a row here, and both suites say so.",
+  "repo": "acme/widgets",
+  "tagRows": {
+    "_": "Which tag names are checkpoints: v<major>.<minor>.<patch>-rc.<n> and nothing after it. A checkpoint is never a release tag.",
+    "rows": [
+      {
+        "name": "v1.1.0-rc.1",
+        "checkpoint": true,
+        "release": false
+      },
+      {
+        "name": "v1.1.0-rc.0",
+        "checkpoint": true,
+        "release": false
+      },
+      {
+        "name": "v1.1.0-rc.12",
+        "checkpoint": true,
+        "release": false
+      },
+      {
+        "name": "v1.1.0-rc1",
+        "checkpoint": false,
+        "release": false
+      },
+      {
+        "name": "v1.1.0-rc.01",
+        "checkpoint": false,
+        "release": false
+      },
+      {
+        "name": "v1.1.0-beta.1",
+        "checkpoint": false,
+        "release": false
+      },
+      {
+        "name": "V1.1.0-rc.1",
+        "checkpoint": false,
+        "release": false
+      },
+      {
+        "name": "v01.1.0-rc.1",
+        "checkpoint": false,
+        "release": false
+      },
+      {
+        "name": "1.1.0-rc.1",
+        "checkpoint": false,
+        "release": false
+      },
+      {
+        "name": "v1.1.0",
+        "checkpoint": false,
+        "release": true
+      }
+    ],
+    "order": {
+      "_": "Release tags and checkpoints on one line, by version: a release's checkpoints by their number (rc.2 before rc.12), then the release, then the next version's.",
+      "refs": [
+        "v1.1.0",
+        "v1.2.0-rc.1",
+        "v1.1.0-rc.12",
+        "v1.0.0",
+        "v1.1.0-rc.2",
+        "nightly",
+        "v1.1.0-beta.1"
+      ],
+      "expect": [
+        "v1.0.0",
+        "v1.1.0-rc.2",
+        "v1.1.0-rc.12",
+        "v1.1.0",
+        "v1.2.0-rc.1"
+      ]
+    }
+  },
+  "checkpoints": {
+    "_": "One case: v1.0.0, then v1.1.0 with two checkpoints on the way, then a checkpoint cut since v1.1.0, which the release in progress holds. firstIn maps each full hash to the earliest boundary holding it, release or checkpoint -- what one rev-list per tag reads. A card is first shipped at a checkpoint when the shipped rule, run with the checkpoints as boundaries, answers that checkpoint.",
+    "refs": [
+      "v1.0.0\t2026-10-01",
+      "v1.1.0-rc.1\t2026-11-10",
+      "v1.1.0-rc.2\t2026-11-15",
+      "v1.1.0\t2026-11-20",
+      "v1.2.0-rc.1\t2026-12-01",
+      "nightly\t2026-12-02"
+    ],
+    "known": {
+      "aaa1": "aaa1000",
+      "bbb2": "bbb2000",
+      "ccc3": "ccc3000",
+      "ddd4": "ddd4000",
+      "eee5": "eee5000",
+      "fff6": "fff6000"
+    },
+    "firstIn": {
+      "aaa1000": "v1.0.0",
+      "bbb2000": "v1.1.0-rc.1",
+      "ccc3000": "v1.1.0-rc.2",
+      "ddd4000": "v1.1.0",
+      "eee5000": "v1.2.0-rc.1"
+    },
+    "cards": [
+      {
+        "id": "1",
+        "file": "Task1-shipped-before.prompt.md",
+        "folder": "archive",
+        "title": "Shipped in v1.0.0",
+        "squash": [],
+        "bullets": [
+          "aaa1"
+        ],
+        "why": "its only commit is in v1.0.0, which has no checkpoint"
+      },
+      {
+        "id": "2",
+        "file": "Task2-at-rc1.prompt.md",
+        "folder": "archive",
+        "title": "Whole at rc.1",
+        "squash": [],
+        "bullets": [
+          "bbb2"
+        ],
+        "why": "its only commit is in v1.1.0-rc.1"
+      },
+      {
+        "id": "3",
+        "file": "Task3-at-rc2.prompt.md",
+        "folder": "archive",
+        "title": "Whole at rc.2",
+        "squash": [],
+        "bullets": [
+          "bbb2",
+          "ccc3"
+        ],
+        "why": "a card ships when its last commit ships: the later of rc.1 and rc.2"
+      },
+      {
+        "id": "4",
+        "file": "Task4-squash-at-rc2.prompt.md",
+        "folder": "archive",
+        "title": "Landed at rc.2",
+        "squash": [
+          "ccc3"
+        ],
+        "bullets": [
+          "ddd4"
+        ],
+        "why": "the squash bullet Land writes stands for the card first"
+      },
+      {
+        "id": "5",
+        "file": "Task5-at-the-release.prompt.md",
+        "folder": "archive",
+        "title": "Whole at the release",
+        "squash": [],
+        "bullets": [
+          "bbb2",
+          "ddd4"
+        ],
+        "why": "its last commit is in v1.1.0 itself, past rc.2: no checkpoint holds it"
+      },
+      {
+        "id": "6",
+        "file": "Task6-at-the-next-rc.prompt.md",
+        "folder": "current",
+        "title": "At the next checkpoint",
+        "squash": [],
+        "bullets": [
+          "eee5"
+        ],
+        "why": "a checkpoint cut since v1.1.0: the release in progress's"
+      },
+      {
+        "id": "7",
+        "file": "Task7-not-yet.prompt.md",
+        "folder": "current",
+        "title": "Not whole yet",
+        "squash": [],
+        "bullets": [
+          "eee5",
+          "fff6"
+        ],
+        "why": "one commit in no tag yet: in no checkpoint"
+      },
+      {
+        "id": "8",
+        "file": "Task8-no-commit.prompt.md",
+        "folder": "current",
+        "title": "No commit",
+        "squash": [],
+        "bullets": [],
+        "why": "no commit: in no checkpoint"
+      }
+    ],
+    "expect": {
+      "releases": {
+        "v1.1.0": [
+          {
+            "tag": "v1.1.0-rc.1",
+            "date": "2026-11-10",
+            "cards": [
+              {
+                "id": "2",
+                "file": "Task2-at-rc1.prompt.md",
+                "folder": "archive",
+                "title": "Whole at rc.1"
+              }
+            ]
+          },
+          {
+            "tag": "v1.1.0-rc.2",
+            "date": "2026-11-15",
+            "cards": [
+              {
+                "id": "3",
+                "file": "Task3-at-rc2.prompt.md",
+                "folder": "archive",
+                "title": "Whole at rc.2"
+              },
+              {
+                "id": "4",
+                "file": "Task4-squash-at-rc2.prompt.md",
+                "folder": "archive",
+                "title": "Landed at rc.2"
+              }
+            ]
+          }
+        ],
+        "v1.0.0": []
+      },
+      "next": [
+        {
+          "tag": "v1.2.0-rc.1",
+          "date": "2026-12-01",
+          "cards": [
+            {
+              "id": "6",
+              "file": "Task6-at-the-next-rc.prompt.md",
+              "folder": "current",
+              "title": "At the next checkpoint"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "notes": {
+    "_": "A shipped release's notes: its ## [x.y.z] section of CHANGELOG.md at its tag, each entry under its ### heading, grouped as the notes so far are -- the fold's order (Added, Changed, Removed, Fixed), then a heading written by hand, then Other; a wrapped entry joined; 1.1.0 is not 1.10.0; no section is no notes.",
+    "changelog": "# Changelog\n\n## [Unreleased]\n\n- waiting, not shipped\n\n## [1.10.0] - 2026-11-30\n\n- written with no heading\n\n## [1.1.0] - 2026-11-20\n\n### Fixed\n\n- three\n\n### Added\n\n- one\n  wrapped onto a second line\n- two\n\n### Security\n\n- its own heading\n\n## [1.0.0] - 2026-10-01\n\n### Changed\n\n- the first\n",
+    "rows": [
+      {
+        "name": "groupedInTheFoldsOrder",
+        "version": "1.1.0",
+        "expect": [
+          {
+            "kind": "added",
+            "heading": "Added",
+            "entries": [
+              "one wrapped onto a second line",
+              "two"
+            ]
+          },
+          {
+            "kind": "fixed",
+            "heading": "Fixed",
+            "entries": [
+              "three"
+            ]
+          },
+          {
+            "kind": "security",
+            "heading": "Security",
+            "entries": [
+              "its own heading"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "noHeading",
+        "version": "1.10.0",
+        "expect": [
+          {
+            "kind": "other",
+            "heading": "Other",
+            "entries": [
+              "written with no heading"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "theLastSection",
+        "version": "1.0.0",
+        "expect": [
+          {
+            "kind": "changed",
+            "heading": "Changed",
+            "entries": [
+              "the first"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "noSection",
+        "version": "2.0.0",
+        "expect": []
+      }
+    ]
+  },
+  "later": {
+    "_": "The plans after the next release: v1.1.0 is tagged, v1.2.0 is next, v1.3.0 and v2.0.0 are later -- in version order, each with its cards in its order file's order, a wrapped GitHub milestone read the way the next release's is, nothing carried in. v1.0.0 is a plan passed over (its open card is carried into the next release, never a later plan), and M2 is no plan.",
+    "tags": [
+      "v1.1.0\t2026-11-20"
+    ],
+    "files": {
+      "releases/v1-2-0.md": "# v1.2.0\n\n**Theme:** next\n\n## Order\n\n- 20\n",
+      "releases/v1-3-0.md": "# v1.3.0\n\n**Theme:** the one after\n**GitHub milestone:** Sprint 6\n\n## Order\n\n- 31\n- 30\n",
+      "releases/v2-0-0.md": "# v2.0.0\n\n**Theme:** (not set)\n\n## Order\n",
+      "milestones/m2.md": "# M2\n\n## Order\n\n- 40\n"
+    },
+    "cards": [
+      {
+        "id": "10",
+        "file": "Task10-carried.prompt.md",
+        "folder": "current",
+        "title": "Carried into next",
+        "release": "v1.0.0",
+        "created": "2026-10-01",
+        "status": "Active",
+        "state": "noCommit",
+        "shippedIn": ""
+      },
+      {
+        "id": "20",
+        "file": "Task20-next.prompt.md",
+        "folder": "current",
+        "title": "In the next release",
+        "release": "v1.2.0",
+        "created": "2026-10-02",
+        "status": "In Progress",
+        "state": "unreleased",
+        "shippedIn": ""
+      },
+      {
+        "id": "30",
+        "file": "Task30-later.prompt.md",
+        "folder": "backlog",
+        "title": "Later, ranked second",
+        "release": "v1.3.0",
+        "created": "2026-10-03",
+        "status": "Backlog",
+        "state": "noCommit",
+        "shippedIn": ""
+      },
+      {
+        "id": "31",
+        "file": "Task31-later-done.prompt.md",
+        "folder": "archive",
+        "title": "Later, done early",
+        "release": "v1.3.0",
+        "created": "2026-10-04",
+        "status": "Done",
+        "state": "shipped",
+        "shippedIn": "v1.1.0"
+      },
+      {
+        "id": "32",
+        "file": "Task32-later-unranked.prompt.md",
+        "folder": "backlog",
+        "title": "Later, not ranked",
+        "release": "v1.3.0",
+        "created": "2026-10-05",
+        "status": "Backlog",
+        "state": "noCommit",
+        "shippedIn": ""
+      },
+      {
+        "id": "40",
+        "file": "Task40-m2.prompt.md",
+        "folder": "backlog",
+        "title": "Not a plan",
+        "release": "M2",
+        "created": "2026-10-06",
+        "status": "Backlog",
+        "state": "noCommit",
+        "shippedIn": ""
+      }
+    ],
+    "tracker": {
+      "ok": true,
+      "why": "",
+      "milestones": [
+        {
+          "title": "Sprint 6",
+          "number": 6,
+          "url": "https://github.com/acme/widgets/milestone/6",
+          "issues": [
+            {
+              "number": 600,
+              "title": "An issue in Sprint 6",
+              "state": "open",
+              "url": "https://github.com/acme/widgets/issues/600"
+            },
+            {
+              "number": 32,
+              "title": "The issue of card 32",
+              "state": "open",
+              "url": "https://github.com/acme/widgets/issues/32"
+            }
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "asked": [
+        "Sprint 6"
+      ],
+      "next": "v1.2.0",
+      "later": [
+        {
+          "tag": "v1.3.0",
+          "theme": "the one after",
+          "planFile": "releases/v1-3-0.md",
+          "planLine": "",
+          "cards": [
+            {
+              "id": "31",
+              "file": "Task31-later-done.prompt.md",
+              "folder": "archive",
+              "title": "Later, done early",
+              "status": "Done",
+              "shippedIn": "v1.1.0",
+              "shippedLine": "Shipped in v1.1.0",
+              "carriedFrom": null,
+              "carriedLine": "",
+              "kind": "card",
+              "issue": null,
+              "state": null,
+              "url": "",
+              "sources": []
+            },
+            {
+              "id": "30",
+              "file": "Task30-later.prompt.md",
+              "folder": "backlog",
+              "title": "Later, ranked second",
+              "status": "Backlog",
+              "shippedIn": null,
+              "shippedLine": "",
+              "carriedFrom": null,
+              "carriedLine": "",
+              "kind": "card",
+              "issue": null,
+              "state": null,
+              "url": "",
+              "sources": []
+            },
+            {
+              "id": "32",
+              "file": "Task32-later-unranked.prompt.md",
+              "folder": "backlog",
+              "title": "Later, not ranked",
+              "status": "Backlog",
+              "shippedIn": null,
+              "shippedLine": "",
+              "carriedFrom": null,
+              "carriedLine": "",
+              "kind": "card",
+              "issue": 32,
+              "state": null,
+              "url": "https://github.com/acme/widgets/issues/32",
+              "sources": [
+                {
+                  "kind": "milestone",
+                  "text": "Sprint 6",
+                  "name": "GitHub milestone: Sprint 6"
+                },
+                {
+                  "kind": "release",
+                  "text": "release line",
+                  "name": "Release line: v1.3.0"
+                }
+              ]
+            },
+            {
+              "id": "600",
+              "file": "",
+              "folder": "",
+              "title": "An issue in Sprint 6",
+              "status": "Open",
+              "shippedIn": null,
+              "shippedLine": "",
+              "carriedFrom": null,
+              "carriedLine": "",
+              "kind": "issue",
+              "issue": 600,
+              "state": "open",
+              "url": "https://github.com/acme/widgets/issues/600",
+              "sources": [
+                {
+                  "kind": "milestone",
+                  "text": "Sprint 6",
+                  "name": "GitHub milestone: Sprint 6"
+                }
+              ]
+            }
+          ],
+          "done": 1,
+          "total": 3,
+          "progressLine": "1 of 3 cards done",
+          "milestones": [
+            {
+              "title": "Sprint 6",
+              "found": true,
+              "number": 6,
+              "url": "https://github.com/acme/widgets/milestone/6",
+              "done": 0,
+              "total": 2,
+              "reached": false,
+              "line": "0 of 2 issues closed"
+            }
+          ],
+          "milestonesLine": ""
+        },
+        {
+          "tag": "v2.0.0",
+          "theme": "",
+          "planFile": "releases/v2-0-0.md",
+          "planLine": "No card names v2.0.0 yet.",
+          "cards": [],
+          "done": 0,
+          "total": 0,
+          "progressLine": "",
+          "milestones": [],
+          "milestonesLine": ""
+        }
+      ]
+    }
+  }
+}

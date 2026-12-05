@@ -24,8 +24,15 @@
     line each) lists their issues in the same list, each labelled with its
     milestone, an issue a card is joined to on its id shown once as the card, and
     carries each milestone's progress; gh is read for that alone, and a tracker
-    that does not answer is one sentence while the cards still show. The
-    rule is Scripts/Read-Releases.ps1's.
+    that does not answer is one sentence while the cards still show.
+
+    The read is a timeline. A shipped release also carries its notes -- its
+    section of CHANGELOG.md at its tag, under Added, Changed, Removed and Fixed --
+    and its checkpoints: each -rc tag between the release before it and its own,
+    with the cards first shipped at it; the release in progress carries the
+    checkpoints cut since the newest tag. Every plan above the next release is a
+    later plan, in version order, Planned, with its cards and wrapped milestones
+    and no dates. The rule is Scripts/Read-Releases.ps1's.
 
     Each missing part is a sentence and exit 0, never an error: a Space that is
     not on GitHub, a Space with no clone here (naming spaceCheckouts.<slug>.path),
@@ -117,6 +124,7 @@ $read = [ordered]@{
     fetchedAt      = $null
     stale          = ''
     next           = $null
+    later          = @()
     tags           = @()
     cards          = @()
     text           = ''
@@ -240,7 +248,9 @@ foreach ($pair in @(@([string]$folders.current, $currentDir), @([string]$folders
 }
 
 # -- Git: the release tags, each one's commits, and which card hashes are here --------
-$tags = @(Read-P20ReleaseTags -Root $root)
+$refs = Read-P20TagRefs -Root $root
+$tags = @($refs.tags)
+$checkpoints = @($refs.checkpoints)
 $firstIn = Read-P20ReleaseFirstIn -Root $root -Tags $tags
 $asked = @()
 foreach ($c in $cards) { $asked += @($c.squash) + @($c.bullets) }
@@ -248,14 +258,28 @@ $known = Find-P20RepoHashes -Root $root -Hashes $asked
 
 $fill = Invoke-P20ReleasesFill -Cards $cards -Tags $tags -FirstIn $firstIn -Known $known
 
+# -- The checkpoints: the -rc tags, each with the cards first shipped at it ----------
+# The same rule over the releases and the checkpoints together; read only where
+# there is a checkpoint, so a clone with none costs nothing more.
+$byCheckpoint = @{ releases = @{}; next = @() }
+if ($checkpoints.Count -gt 0) {
+    $timeline = @(Get-P20TimelineTags -Tags $tags -Checkpoints $checkpoints)
+    $timelineIn = Read-P20ReleaseFirstIn -Root $root -Tags $timeline
+    $byCheckpoint = Invoke-P20Checkpoints -Cards $cards -Tags $tags -Checkpoints $checkpoints -Timeline $timeline -FirstIn $timelineIn -Known $known
+}
+
 # -- Each release's page and notes, and the release in progress after the last tag ---
 foreach ($t in @($fill.tags)) {
     $notes = Read-P20ReleaseNotes -Root $root -Tag ([string]$t.tag)
     $t['url'] = Get-P20ReleaseUrl -Repo $read.repo -Tag ([string]$t.tag)
     $t['entries'] = $notes.entries
     $t['entriesLine'] = [string]$notes.line
+    $t['notes'] = [object[]]@($notes.notes)
+    $t['checkpoints'] = [object[]]@()
+    if ($byCheckpoint.releases.ContainsKey([string]$t.tag)) { $t['checkpoints'] = [object[]]@($byCheckpoint.releases[[string]$t.tag]) }
 }
 $read.next = Read-P20NextRelease -Root $root -Repo $read.repo -Tags $tags
+$read.next.checkpoints = [object[]]@($byCheckpoint.next)
 
 # -- The plan: the next release's order file and cards, and the cards carried into it --
 $stateOf = @{}
@@ -270,7 +294,8 @@ if ($hubRoot) { $orderFiles = Read-P20ReleaseOrderFiles -SpaceDir (Join-Path $hu
 # tracker is asked only when there is one, and only read. A Space that is local
 # or archived is not asked, as Triage does not ask it.
 $tracker = $null
-$wraps = @(Get-P20NextPlanMilestones -Cards $planCards -Files $orderFiles -Tags $tags)
+# Every drawn plan's -- the next release's and each later plan's -- in one read.
+$wraps = @(Get-P20PlanMilestones -Cards $planCards -Files $orderFiles -Tags $tags)
 if ($wraps.Count -gt 0) {
     $spaceStatus = [string]$resolvedSpace.status
     if ($spaceStatus -eq 'local' -or $spaceStatus -eq 'archive') {
@@ -282,6 +307,8 @@ $plan = Invoke-P20ReleasePlan -Cards $planCards -Files $orderFiles -Tags $tags -
 foreach ($key in @($plan.Keys)) { $read.next[$key] = $plan[$key] }
 # A planned release goes by its tag; with none it keeps the changelog's word.
 if ($plan.tag) { $read.next.label = [string]$plan.tag }
+# The plans after the next release, in version order, each filled by the same rule.
+$read.later = [object[]]@(Invoke-P20LaterPlans -Cards $planCards -Files $orderFiles -Tags $tags -Prefix $p -Tracker $tracker -Repo $read.repo)
 $read.ok = $true
 $read.tags = [object[]]@($fill.tags)
 $read.cards = [object[]]@($fill.cards)

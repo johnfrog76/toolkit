@@ -15,6 +15,12 @@
       - A RELEASE TAG is a local tag named v<major>.<minor>.<patch> and nothing
         else (Test-P20ReleaseTag). A prerelease tag (v1.7.0-rc.1) is not a
         release. Tags are ordered by version, never by date or name.
+      - A CHECKPOINT is a tag v<major>.<minor>.<patch>-rc.<n> (Test-P20CheckpointTag):
+        never a release, and never the base the next version counts from, but a
+        point inside one. It belongs to the lowest release tag above it, or to
+        the release in progress, and holds the cards first shipped at it -- the
+        shipped rule below run with the checkpoints as boundaries too
+        (Invoke-P20Checkpoints).
       - WHICH HASHES stand for a card (Get-P20CardRelease): the bullets Land
         writes, `- <hash> #<n> squash-merged to <base> <day>`, when the
         repository has any of them; otherwise every other commit bullet of the
@@ -42,6 +48,12 @@
     id shown once as that card (Read-P20PlanMilestones reads the tracker, read-only;
     Invoke-P20ReleasePlan places them).
 
+    Every plan above the next release is a LATER PLAN (Invoke-P20LaterPlans), in
+    version order: its cards and its wrapped milestones by the same rule, nothing
+    carried in, no notes, no suggested version and no dates. A shipped release
+    carries its own NOTES, its section of CHANGELOG.md at its tag grouped as the
+    notes so far are (Read-P20ReleaseNotes).
+
     The release in progress SUGGESTS its version (Get-P20SuggestedVersion): the
     newest release tag bumped by the largest kind waiting in changelog.d/ --
     removed major, added minor, changed or fixed patch. A suggestion only: the
@@ -50,13 +62,15 @@
     The reads are local and never fetch: one `git for-each-ref` for the tags,
     one `git rev-list <previous release>..<release>` per release tag, oldest
     first (the oldest read whole), so each commit is listed once and kept with
-    the first release that holds it, and one `git rev-list --no-walk
+    the first release that holds it -- and, where there are checkpoints, the same
+    again over the releases and checkpoints together, one per tag -- and one `git rev-list --no-walk
     --ignore-missing` per hundred card hashes to learn which the repository
     has. So the cost is a process per release, and the lines read are the
     repository's commits once, not once per release. Every git call goes through
     Invoke-P20TrackerRead (AGENTS.md, "Traps worth knowing"), which the caller
-    dot-sources. gh is asked only for a plan that wraps a milestone: one read of
-    the repository's milestones and one per wrapped milestone of its issues.
+    dot-sources. gh is asked only where a drawn plan -- the next release, or a
+    later plan -- wraps a milestone: one read of the repository's milestones and
+    one per wrapped milestone of its issues, for every plan at once.
 
 .NOTES
     PowerShell 5.1 compatible (ASCII only). Reads no module state.
@@ -130,6 +144,12 @@ function Get-P20ReleasesWords {
         noPlanCarried = 'No plan for the next release yet. The cards below were carried from releases already tagged; {prefix}Plan <id> -Milestone v<major>.<minor>.<patch> starts a plan.'
         emptyPlanCarried = 'No card names {tag} yet. The cards below were carried from releases already tagged.'
         notes        = 'Release notes so far'
+        # The timeline: a shipped release's own notes (its CHANGELOG.md section at
+        # its tag), a checkpoint (an -rc tag) with the cards first shipped at it,
+        # and a plan after the next release, which has no tag and no date yet.
+        shippedNotes = 'Release notes'
+        checkpoint   = 'Checkpoint {tag}'
+        planned      = 'Planned'
         # The GitHub milestones a plan wraps (its order file's **GitHub milestone:**
         # lines): where each entry of the plan's one list came from, an issue's
         # tracker state, each milestone's progress, and why the tracker was not read.
@@ -196,6 +216,140 @@ function Get-P20ReleaseVersion {
         $n[$i] = $v
     }
     return (New-Object System.Version($n[0], $n[1], $n[2]))
+}
+
+function Test-P20CheckpointTag {
+    # A CHECKPOINT is a pre-release tag on the way to a release:
+    # v<major>.<minor>.<patch>-rc.<n> and nothing after it. v1.7.0-rc.1 is one;
+    # v1.7.0-rc1, v1.7.0-beta.1 and v1.7.0 are not.
+    param([AllowEmptyString()][AllowNull()][string]$Name)
+    return ("$Name" -cmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.(0|[1-9][0-9]*)$')
+}
+
+function Get-P20TagOrder {
+    <#
+      Where a release tag or a checkpoint stands on one line, as a four-part
+      System.Version to sort by: v1.7.0-rc.1 is 1.7.0.1, and v1.7.0 is
+      1.7.0.<Int32.MaxValue>, after every one of its checkpoints and before
+      v1.7.1's. $null for any other name, or a part that does not fit an Int32.
+    #>
+    param([AllowEmptyString()][AllowNull()][string]$Name)
+    $last = [int]::MaxValue
+    $core = "$Name"
+    if (Test-P20CheckpointTag $Name) {
+        $at = $core.IndexOf('-rc.')
+        if (-not [int]::TryParse($core.Substring($at + 4), [System.Globalization.NumberStyles]::None, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$last)) { return $null }
+        if ($last -eq [int]::MaxValue) { return $null }
+        $core = $core.Substring(0, $at)
+    }
+    $v = Get-P20ReleaseVersion $core
+    if ($null -eq $v) { return $null }
+    return (New-Object System.Version($v.Major, $v.Minor, $v.Build, $last))
+}
+
+function ConvertFrom-P20CheckpointRefs {
+    <#
+      `git for-each-ref` lines, as ConvertFrom-P20TagRefs reads them, into the
+      checkpoints, oldest first: @{ tag; date; version } with version
+      Get-P20TagOrder's. Any name that is not a checkpoint is left out.
+    #>
+    param([string[]]$Lines = @())
+    $rows = @()
+    foreach ($line in @($Lines)) {
+        $cols = "$line".Split([char]9)
+        $name = $cols[0].Trim()
+        if (-not (Test-P20CheckpointTag $name)) { continue }
+        $order = Get-P20TagOrder $name
+        if ($null -eq $order) { continue }
+        $date = ''
+        if ($cols.Count -ge 2) { $date = $cols[1].Trim() }
+        $rows += , @{ tag = $name; date = $date; version = $order }
+    }
+    return @($rows | Sort-Object -Property @{ Expression = { $_.version } })
+}
+
+function Get-P20TimelineTags {
+    <#
+      PURE. The release tags and the checkpoints on one line, each
+      @{ tag; date; version } with version Get-P20TagOrder's: the boundaries the
+      shipped rule runs over to say which checkpoint a card first shipped at
+      (Read-P20ReleaseFirstIn, Get-P20CardRelease, Invoke-P20Checkpoints).
+    #>
+    param($Tags = @(), $Checkpoints = @())
+    $rows = @()
+    foreach ($t in @($Tags) + @($Checkpoints)) {
+        if ($null -eq $t) { continue }
+        $rows += , @{ tag = [string]$t.tag; date = [string]$t.date; version = (Get-P20TagOrder ([string]$t.tag)) }
+    }
+    return @($rows | Sort-Object -Property @{ Expression = { $_.version }; Descending = $true })
+}
+
+function Invoke-P20Checkpoints {
+    <#
+      PURE: each checkpoint's cards, and the release each checkpoint belongs to.
+      A checkpoint belongs to the lowest release tag above it (v1.7.0-rc.1 and
+      -rc.2 to v1.7.0, the ones between the release before it and its own); one
+      above the newest release tag belongs to the release in progress.
+
+      A card FIRST SHIPPED AT a checkpoint by the shipped rule run with the
+      checkpoints as boundaries too: Get-P20CardRelease over -Timeline
+      (Get-P20TimelineTags) with -FirstIn mapping each full hash to the earliest
+      boundary holding it, release or checkpoint (Read-P20ReleaseFirstIn over the
+      same rows). Where that answer is a checkpoint, the card is that checkpoint's;
+      where it is a release tag, the card was not whole until the release itself,
+      and no checkpoint holds it. -Cards are Invoke-P20ReleasesFill's input rows
+      (@{ id; file; title; folder; squash; bullets }); -Known the short hash -> full
+      hash map.
+
+      Returns @{ releases; next }: releases a map of each release tag to its
+      checkpoints, next the release in progress's -- each list oldest first, each
+      checkpoint the ordered @{ tag; date; cards }, its cards @{ id; file; folder;
+      title } in file order (ordinal, then folder), as a release's are.
+    #>
+    param($Cards = @(), $Tags = @(), $Checkpoints = @(), $Timeline = @(), $FirstIn = @{}, [hashtable]$Known = @{})
+    $releases = @{}
+    foreach ($t in @($Tags)) { $releases[[string]$t.tag] = @() }
+    $next = @()
+    $isCheckpoint = @{}
+    $rows = @{}
+    $oldestFirst = @(@($Checkpoints) | Where-Object { $null -ne $_ } | Sort-Object -Property @{ Expression = { Get-P20TagOrder ([string]$_.tag) } })
+    foreach ($cp in $oldestFirst) {
+        $isCheckpoint[[string]$cp.tag] = $true
+        $rows[[string]$cp.tag] = [ordered]@{ tag = [string]$cp.tag; date = [string]$cp.date; cards = [object[]]@() }
+    }
+    if ($oldestFirst.Count -eq 0) { return @{ releases = $releases; next = [object[]]@() } }
+
+    # The cards, in file order, each to the checkpoint it first shipped at.
+    $names = New-Object 'System.Collections.Generic.List[string]'
+    $byFile = @{}
+    foreach ($c in @($Cards)) {
+        if ($null -eq $c) { continue }
+        $key = [string]$c.file + [char]0 + [string]$c.folder
+        if ($byFile.ContainsKey($key)) { continue }
+        $byFile[$key] = $c
+        $names.Add($key)
+    }
+    $names.Sort([System.StringComparer]::Ordinal)
+    foreach ($key in $names) {
+        $c = $byFile[$key]
+        $pick = Get-P20CardRelease -Squash @($c.squash) -Bullets @($c.bullets) -Known $Known -FirstIn $FirstIn -Tags $Timeline
+        $at = [string]$pick.tag
+        if (-not $at -or -not $isCheckpoint.ContainsKey($at)) { continue }
+        $rows[$at].cards = [object[]](@($rows[$at].cards) + , ([ordered]@{ id = [string]$c.id; file = [string]$c.file; folder = [string]$c.folder; title = [string]$c.title }))
+    }
+
+    # Each checkpoint to the lowest release tag above it, else the release in progress.
+    $releasesUp = @(@($Tags) | Where-Object { $null -ne $_ } | Sort-Object -Property @{ Expression = { $_.version } })
+    foreach ($cp in $oldestFirst) {
+        $order = Get-P20TagOrder ([string]$cp.tag)
+        $owner = $null
+        foreach ($t in $releasesUp) {
+            if ((Get-P20TagOrder ([string]$t.tag)) -gt $order) { $owner = [string]$t.tag; break }
+        }
+        if ($owner) { $releases[$owner] = [object[]](@($releases[$owner]) + , $rows[[string]$cp.tag]) }
+        else { $next += , $rows[[string]$cp.tag] }
+    }
+    return @{ releases = $releases; next = [object[]]$next }
 }
 
 function ConvertFrom-P20TagRefs {
@@ -354,17 +508,15 @@ function Select-P20ReleaseCardOfId {
     return $best
 }
 
-function Select-P20NextPlan {
+function Get-P20PlanTitles {
     <#
-      PURE: which plan is next. A PLAN'S TITLE comes from an order file whose
+      PURE: every plan's title. A PLAN'S TITLE comes from an order file whose
       heading names it and which the one rule resolves that title to (a file at
       another slug does not count), or from the release line of a card that has
-      not shipped. THE NEXT RELEASE is the plan with the lowest version above the
-      newest release tag (with no tag, the lowest plan). '' for none.
+      not shipped; only a title that is a release tag (Get-P20ReleaseVersion) is a
+      plan. Returns @{ title; version } rows, lowest version first.
     #>
-    param($Cards = @(), [hashtable]$Files = @{}, $Tags = @())
-    $newest = $null
-    if (@($Tags).Count -gt 0) { $newest = @($Tags)[0].version }
+    param($Cards = @(), [hashtable]$Files = @{})
     $titles = New-Object System.Collections.Generic.List[string]
     foreach ($row in @($Cards)) {
         if (-not $row -or -not [string]$row.release -or [string]$row.state -eq 'shipped') { continue }
@@ -377,15 +529,42 @@ function Select-P20NextPlan {
         if ((Select-P20ReleaseOrderFile -Files $Files -Title $t).Key -cne [string]$key) { continue }
         [void]$titles.Add($t)
     }
-    $next = ''
-    $nextVersion = $null
+    $rows = @()
     foreach ($t in $titles) {
         $v = Get-P20ReleaseVersion $t
         if ($null -eq $v) { continue }
-        if ($null -ne $newest -and $v -le $newest) { continue }
-        if ($null -eq $nextVersion -or $v -lt $nextVersion) { $next = $t; $nextVersion = $v }
+        $rows += , @{ title = $t; version = $v }
     }
-    return $next
+    return @($rows | Sort-Object -Property @{ Expression = { $_.version } })
+}
+
+function Select-P20NextPlan {
+    <#
+      PURE: which plan is next. THE NEXT RELEASE is the plan (Get-P20PlanTitles)
+      with the lowest version above the newest release tag (with no tag, the
+      lowest plan). '' for none.
+    #>
+    param($Cards = @(), [hashtable]$Files = @{}, $Tags = @())
+    $newest = $null
+    if (@($Tags).Count -gt 0) { $newest = @($Tags)[0].version }
+    foreach ($p in @(Get-P20PlanTitles -Cards $Cards -Files $Files)) {
+        if ($null -ne $newest -and $p.version -le $newest) { continue }
+        return [string]$p.title
+    }
+    return ''
+}
+
+function Select-P20LaterPlans {
+    <#
+      PURE: the plans after the next release, lowest version first -- every plan
+      (Get-P20PlanTitles) above the next one. None where there is no next release:
+      then no plan is above the newest tag.
+    #>
+    param($Cards = @(), [hashtable]$Files = @{}, $Tags = @())
+    $next = Select-P20NextPlan -Cards $Cards -Files $Files -Tags $Tags
+    if (-not $next) { return @() }
+    $nextVersion = Get-P20ReleaseVersion $next
+    return @(@(Get-P20PlanTitles -Cards $Cards -Files $Files) | Where-Object { $_.version -gt $nextVersion } | ForEach-Object { [string]$_.title })
 }
 
 function Get-P20NextPlanMilestones {
@@ -400,6 +579,25 @@ function Get-P20NextPlanMilestones {
     $found = Select-P20ReleaseOrderFile -Files $Files -Title $next
     if (-not $found.Exists) { return @() }
     return @(Get-P20ReleaseGitHubMilestones $found.Text)
+}
+
+function Get-P20PlanMilestones {
+    <#
+      PURE: the GitHub milestones every drawn plan names -- the next release's
+      and each later plan's (Select-P20LaterPlans) -- each title once, in plan
+      order then file order. What the verb asks the tracker for, once, before the
+      plans are filled.
+    #>
+    param($Cards = @(), [hashtable]$Files = @{}, $Tags = @())
+    $out = New-Object System.Collections.Generic.List[string]
+    $next = Select-P20NextPlan -Cards $Cards -Files $Files -Tags $Tags
+    if (-not $next) { return @() }
+    foreach ($title in @(@($next) + @(Select-P20LaterPlans -Cards $Cards -Files $Files -Tags $Tags))) {
+        $found = Select-P20ReleaseOrderFile -Files $Files -Title $title
+        if (-not $found.Exists) { continue }
+        foreach ($m in @(Get-P20ReleaseGitHubMilestones $found.Text)) { if (-not $out.Contains($m)) { [void]$out.Add($m) } }
+    }
+    return @($out.ToArray())
 }
 
 function ConvertTo-P20PlanMilestoneRow {
@@ -464,20 +662,25 @@ function Invoke-P20ReleasePlan {
       backlog/ and archive/; an id several files share is one card
       (Select-P20ReleaseCardOfId). -Files is Read-P20ReleaseOrderFiles's; -Tags
       ConvertFrom-P20TagRefs's, newest first; -Repo the repository a missing
-      milestone is said of.
+      milestone is said of. -Title names the plan to fill instead of the next one,
+      and -NoCarried leaves the carried out: a later plan (Invoke-P20LaterPlans).
       Returns the ordered fields the JSON's `next` carries: tag, theme, planFile,
       planLine, cards (id, file, folder, title, status, shippedIn, shippedLine,
       carriedFrom, carriedLine, kind, issue, url, sources), done, total,
       progressLine, milestones (title, found, number, url, done, total, reached,
       line) and milestonesLine.
     #>
-    param($Cards = @(), [hashtable]$Files = @{}, $Tags = @(), [string]$Prefix = '', $Tracker = $null, [string]$Repo = '')
+    param($Cards = @(), [hashtable]$Files = @{}, $Tags = @(), [string]$Prefix = '', $Tracker = $null, [string]$Repo = '',
+        [string]$Title = '', [switch]$NoCarried)
     $c = Get-P20Consts
     $archive = [string]$c.folders.archive
     $doneWord = [string]$c.status.done
     $newest = $null
     if (@($Tags).Count -gt 0) { $newest = @($Tags)[0].version }
-    $next = Select-P20NextPlan -Cards $Cards -Files $Files -Tags $Tags
+    # -Title fills a later plan (Invoke-P20LaterPlans) by the same rule; -NoCarried
+    # leaves out the carried, which only the release in progress takes in.
+    $next = $Title
+    if (-not $next) { $next = Select-P20NextPlan -Cards $Cards -Files $Files -Tags $Tags }
     $found = $null
     if ($next) { $found = Select-P20ReleaseOrderFile -Files $Files -Title $next }
 
@@ -561,7 +764,7 @@ function Invoke-P20ReleasePlan {
 
     # -- The cards carried from a plan whose tag was cut ------------------------------
     $carriedById = @{}
-    if ($null -ne $newest) {
+    if ($null -ne $newest -and -not $NoCarried) {
         foreach ($row in @($Cards)) {
             if (-not $row) { continue }
             $v = Get-P20ReleaseVersion ([string]$row.release)
@@ -722,6 +925,28 @@ function Invoke-P20ReleasePlan {
     }
 }
 
+function Invoke-P20LaterPlans {
+    <#
+      PURE: every plan after the next release (Select-P20LaterPlans), lowest
+      version first, each filled by Invoke-P20ReleasePlan's own rule with -Title
+      and -NoCarried: its cards whose release line names it, in its order file's
+      order, each with its state; the GitHub milestones it wraps, read the way the
+      next release's are (-Tracker is the one read for every drawn plan,
+      Get-P20PlanMilestones); its progress. A later plan carries nothing in -- the
+      carried go to the release in progress -- and has no notes, no suggested
+      version and no dates: nothing about it is tagged yet. Returns the rows the
+      JSON's `later` carries, each the fields `next` carries for its plan (tag,
+      theme, planFile, planLine, cards, done, total, progressLine, milestones,
+      milestonesLine).
+    #>
+    param($Cards = @(), [hashtable]$Files = @{}, $Tags = @(), [string]$Prefix = '', $Tracker = $null, [string]$Repo = '')
+    $out = @()
+    foreach ($title in @(Select-P20LaterPlans -Cards $Cards -Files $Files -Tags $Tags)) {
+        $out += , (Invoke-P20ReleasePlan -Cards $Cards -Files $Files -Tags $Tags -Prefix $Prefix -Tracker $Tracker -Repo $Repo -Title $title -NoCarried)
+    }
+    return [object[]]$out
+}
+
 function Read-P20PlanMilestones {
     <#
       The tracker read behind a plan's GitHub milestones: what Invoke-P20ReleasePlan
@@ -781,9 +1006,17 @@ function Read-P20PlanMilestones {
 function Read-P20ReleaseTags {
     # The clone's local release tags, newest version first. Never fetches.
     param([string]$Root)
+    return @((Read-P20TagRefs -Root $Root).tags)
+}
+
+function Read-P20TagRefs {
+    # The clone's local tags, read once: @{ tags; checkpoints } -- the release
+    # tags newest version first (ConvertFrom-P20TagRefs) and the checkpoints
+    # oldest first (ConvertFrom-P20CheckpointRefs). Never fetches.
+    param([string]$Root)
     $read = Invoke-P20TrackerRead 'git' @('-C', $Root, 'for-each-ref', '--format=%(refname:strip=2)%09%(creatordate:short)', 'refs/tags')
-    if ($read.Code -ne 0) { return @() }
-    return @(ConvertFrom-P20TagRefs -Lines @($read.Out))
+    if ($read.Code -ne 0) { return @{ tags = @(); checkpoints = @() } }
+    return @{ tags = @(ConvertFrom-P20TagRefs -Lines @($read.Out)); checkpoints = @(ConvertFrom-P20CheckpointRefs -Lines @($read.Out)) }
 }
 
 function Read-P20ReleaseFirstIn {
@@ -958,6 +1191,10 @@ function ConvertTo-P20ReleaseNotes {
       written by hand under `## [Unreleased]` in -Changelog first, then
       changelog.d/'s -- the fold puts the folder's after the hand-written ones.
 
+      -Section names the CHANGELOG.md section read instead of `Unreleased`: a
+      shipped release's notes are its own `## [x.y.z]` section at its tag, read by
+      the same rule with no -EntryLines (Read-P20ReleaseNotes).
+
       -EntryLines is `git grep -e ^ <rev> -- changelog.d/` output,
       `<rev>:changelog.d/<file>:<line>`: a *.md file other than README.md is an
       entry file, its kind the `<id>.<kind>.md` name's (any other name 'other').
@@ -965,8 +1202,9 @@ function ConvertTo-P20ReleaseNotes {
       counts -- and the indented lines under it, joined with a space; the dash is
       not kept.
     #>
-    param([string[]]$EntryLines = @(), [AllowEmptyString()][AllowNull()][string]$Changelog = '')
+    param([string[]]$EntryLines = @(), [AllowEmptyString()][AllowNull()][string]$Changelog = '', [string]$Section = 'Unreleased')
     $kinds = Get-P20ChangelogKinds
+    $sectionHead = '^##\s+\[' + [regex]::Escape($Section) + '\]'
     $groups = [ordered]@{}
     $headings = @{}
     $add = {
@@ -1000,7 +1238,7 @@ function ConvertTo-P20ReleaseNotes {
     foreach ($line in @("$Changelog" -split "\r?\n")) {
         if ($line -match '^##\s') {
             if ($inside) { break }
-            if ($line -match '^##\s+\[Unreleased\]') { $inside = $true }
+            if ($line -match $sectionHead) { $inside = $true }
             continue
         }
         if (-not $inside) { continue }
@@ -1139,19 +1377,24 @@ function Format-P20EntriesWord {
 
 function Read-P20ReleaseNotes {
     <#
-      A shipped release's changelog entry count, read from CHANGELOG.md as it
-      stood AT ITS TAG (`git show <tag>:CHANGELOG.md`; the release folds its
-      entries in before the tag, so the section is there). Returns
-      @{ entries; line }: entries $null with its sentence when the tag has no
-      CHANGELOG.md or the file has no section for it -- a state, never an error.
+      A shipped release's changelog entry count and its notes, read from
+      CHANGELOG.md as it stood AT ITS TAG (`git show <tag>:CHANGELOG.md`; the
+      release folds its entries in before the tag, so the section is there): the
+      notes its `## [x.y.z]` section's entries under its `###` headings, grouped as
+      the notes so far are (ConvertTo-P20ReleaseNotes -Section). Returns
+      @{ entries; line; notes }: entries $null and no notes, with its sentence,
+      when the tag has no CHANGELOG.md or the file has no section for it -- a
+      state, never an error.
     #>
     param([string]$Root, [string]$Tag)
     $version = "$Tag".Substring(1)
     $read = Invoke-P20TrackerRead 'git' @('-C', $Root, 'show', ('refs/tags/' + $Tag + ':CHANGELOG.md'))
-    if ($read.Code -ne 0) { return @{ entries = $null; line = (Format-P20ReleasesWord 'noChangelog' @{ tag = $Tag }) } }
-    $n = Get-P20ChangelogEntryCount -Text (@($read.Out) -join "`n") -Version $version
-    if ($null -eq $n) { return @{ entries = $null; line = (Format-P20ReleasesWord 'noSection' @{ version = $version; tag = $Tag }) } }
-    return @{ entries = [int]$n; line = (Format-P20EntriesWord $n) }
+    if ($read.Code -ne 0) { return @{ entries = $null; line = (Format-P20ReleasesWord 'noChangelog' @{ tag = $Tag }); notes = [object[]]@() } }
+    $text = (@($read.Out) -join "`n")
+    $n = Get-P20ChangelogEntryCount -Text $text -Version $version
+    if ($null -eq $n) { return @{ entries = $null; line = (Format-P20ReleasesWord 'noSection' @{ version = $version; tag = $Tag }); notes = [object[]]@() } }
+    $notes = [object[]]@(ConvertTo-P20ReleaseNotes -Changelog $text -Section $version)
+    return @{ entries = [int]$n; line = (Format-P20EntriesWord $n); notes = $notes }
 }
 
 function Read-P20NextRelease {
@@ -1188,6 +1431,9 @@ function Read-P20NextRelease {
         entries     = $null
         entriesLine = ''
         notes       = [object[]]@()
+        # The checkpoints cut since the newest release tag (Invoke-P20Checkpoints),
+        # filled in by the verb.
+        checkpoints = [object[]]@()
         url         = (Get-P20NextReleaseUrl -Repo $Repo -Since $since -Branch $shown)
         closing     = (Format-P20ReleasesWord 'closingAll' @{ branch = $shown })
         # Until the entries are counted by kind: no tag's sentence, or none.
@@ -1291,10 +1537,13 @@ function Read-P20NextRelease {
 
 function Format-P20ReleasesText {
     <#
-      The read as text: the title, where it was read from and when the clone last
-      fetched, then each release newest first with its cards, then the cards not
-      in a release yet and the cards with no commit. With -Card, the one card's line.
-      A read that could not happen is its sentence.
+      The read as text, newest first as a timeline reads back: the title, where it
+      was read from and when the clone last fetched; then each plan after the next
+      release, the furthest first, each `<tag>  Planned` with its plan; then the
+      release in progress with its plan, its checkpoints and its notes so far; then
+      each release newest first with its cards, its checkpoints and its notes; then
+      the cards not in a release yet and the cards with no commit. With -Card, the
+      one card's line. A read that could not happen is its sentence.
     #>
     param($Read, [string]$Card = '')
     $lines = New-Object System.Collections.Generic.List[string]
@@ -1311,16 +1560,20 @@ function Format-P20ReleasesText {
         foreach ($c in @($Read.cards)) { $lines.Add(('{0}  {1} -- {2}' -f $c.id, $c.title, $c.line)) }
         return (($lines.ToArray()) -join "`n")
     }
-    if ($Read.next) {
-        $parts = @([string]$Read.next.label, [string]$Read.next.commitsLine, [string]$Read.next.entriesLine) | Where-Object { $_ }
-        $lines.Add((@($parts) -join '  '))
-        # The suggested version, or why there is none.
-        if ($Read.next.suggested -and $Read.next.suggested.line) { $lines.Add('  ' + [string]$Read.next.suggested.line) }
-        # The plan: its theme, its progress (or why there is none), then its cards
-        # in order, the carried first, each with the one state rule's word.
-        if ($Read.next.theme) { $lines.Add('  ' + (Format-P20ReleasesWord 'theme' @{ theme = $Read.next.theme })) }
-        foreach ($said in @([string]$Read.next.progressLine, [string]$Read.next.planLine)) { if ($said) { $lines.Add('  ' + $said) } }
-        foreach ($pc in @($Read.next.cards)) {
+    $count = {
+        param([int]$N)
+        if ($N -eq 0) { return (Format-P20ReleasesWord 'tagNoCards') }
+        if ($N -eq 1) { return (Format-P20ReleasesWord 'tagOneCard') }
+        return (Format-P20ReleasesWord 'tagCards' @{ n = $N })
+    }
+    # A plan's lines, the next release's and a later one's alike: its theme, its
+    # progress (or why there is none), its cards in order -- each with the one state
+    # rule's word and its marks -- then the GitHub milestones it wraps.
+    $planLines = {
+        param($Plan)
+        if ($Plan.theme) { $lines.Add('  ' + (Format-P20ReleasesWord 'theme' @{ theme = $Plan.theme })) }
+        foreach ($said in @([string]$Plan.progressLine, [string]$Plan.planLine)) { if ($said) { $lines.Add('  ' + $said) } }
+        foreach ($pc in @($Plan.cards)) {
             if (-not $pc) { continue }
             # An issue no card is joined to goes by its number, as the tracker names it.
             $rowId = [string]$pc.id
@@ -1330,34 +1583,57 @@ function Format-P20ReleasesText {
             foreach ($said in @(@([string]$pc.shippedLine, [string]$pc.carriedLine) + $chips)) { if ($said) { $row += '  -- ' + [string]$said } }
             $lines.Add($row)
         }
-        # The GitHub milestones the plan wraps: each with its progress, or why not.
-        if (@($Read.next.milestones).Count -gt 0 -or [string]$Read.next.milestonesLine) {
+        if (@($Plan.milestones).Count -gt 0 -or [string]$Plan.milestonesLine) {
             $lines.Add('  ' + (Format-P20ReleasesWord 'milestones'))
-            if ([string]$Read.next.milestonesLine) { $lines.Add('    ' + [string]$Read.next.milestonesLine) }
-            foreach ($m in @($Read.next.milestones)) { if ($m) { $lines.Add(('    {0}  {1}' -f $m.title, $m.line)) } }
+            if ([string]$Plan.milestonesLine) { $lines.Add('    ' + [string]$Plan.milestonesLine) }
+            foreach ($m in @($Plan.milestones)) { if ($m) { $lines.Add(('    {0}  {1}' -f $m.title, $m.line)) } }
         }
+    }
+    # A release's checkpoints, oldest first: each its tag, its day and its cards.
+    $checkpointLines = {
+        param($Checkpoints)
+        foreach ($cp in @($Checkpoints)) {
+            if (-not $cp) { continue }
+            $lines.Add(('  {0}  {1}  {2}' -f (Format-P20ReleasesWord 'checkpoint' @{ tag = $cp.tag }), $cp.date, (& $count @($cp.cards).Count)))
+            foreach ($c in @($cp.cards)) { $lines.Add(('    {0}  {1}' -f $c.id, $c.title)) }
+        }
+    }
+    # Notes under a label, each kind's heading and its entries.
+    $noteLines = {
+        param($Notes, [string]$Label)
+        if (@($Notes).Count -eq 0) { return }
+        $lines.Add('  ' + $Label)
+        foreach ($group in @($Notes)) {
+            $lines.Add('    ' + [string]$group.heading)
+            foreach ($entry in @($group.entries)) { $lines.Add('      - ' + [string]$entry) }
+        }
+    }
+    # The plans after the next release, the furthest first.
+    $later = @($Read.later | Where-Object { $_ })
+    [array]::Reverse($later)
+    foreach ($plan in $later) {
+        $lines.Add(('{0}  {1}' -f $plan.tag, (Format-P20ReleasesWord 'planned')))
+        & $planLines $plan
+    }
+    if ($Read.next) {
+        $parts = @([string]$Read.next.label, [string]$Read.next.commitsLine, [string]$Read.next.entriesLine) | Where-Object { $_ }
+        $lines.Add((@($parts) -join '  '))
+        # The suggested version, or why there is none.
+        if ($Read.next.suggested -and $Read.next.suggested.line) { $lines.Add('  ' + [string]$Read.next.suggested.line) }
+        & $planLines $Read.next
+        & $checkpointLines $Read.next.checkpoints
         # The notes so far: the waiting entries, under the headings the fold will use.
-        if (@($Read.next.notes).Count -gt 0) {
-            $lines.Add('  ' + (Format-P20ReleasesWord 'notes'))
-            foreach ($group in @($Read.next.notes)) {
-                $lines.Add('    ' + [string]$group.heading)
-                foreach ($entry in @($group.entries)) { $lines.Add('      - ' + [string]$entry) }
-            }
-        }
+        & $noteLines $Read.next.notes (Format-P20ReleasesWord 'notes')
         $lines.Add('  ' + [string]$Read.next.closing)
     }
     if (@($Read.tags).Count -eq 0) { $lines.Add((Format-P20ReleasesWord 'noTags')) }
-    $count = {
-        param([int]$N)
-        if ($N -eq 0) { return (Format-P20ReleasesWord 'tagNoCards') }
-        if ($N -eq 1) { return (Format-P20ReleasesWord 'tagOneCard') }
-        return (Format-P20ReleasesWord 'tagCards' @{ n = $N })
-    }
     foreach ($t in @($Read.tags)) {
         $head = '{0}  {1}  {2}' -f $t.tag, $t.date, (& $count @($t.cards).Count)
         if ($t.entriesLine) { $head += '  ' + [string]$t.entriesLine }
         $lines.Add($head)
         foreach ($c in @($t.cards)) { $lines.Add(('  {0}  {1}' -f $c.id, $c.title)) }
+        & $checkpointLines $t.checkpoints
+        & $noteLines $t.notes (Format-P20ReleasesWord 'shippedNotes')
     }
     foreach ($group in @(@('unreleased', 'unreleased'), @('notInClone', 'notInClone'), @('noCommit', 'noCommit'))) {
         $members = @($Read.cards | Where-Object { $_.state -eq $group[0] })

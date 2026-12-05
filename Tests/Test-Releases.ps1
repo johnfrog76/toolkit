@@ -55,6 +55,14 @@
                       a gh stub: issues beside the cards, a joined card once with
                       both sources, each milestone's progress, the tracker not
                       answering a sentence, and a plan with none asking nothing.
+                      The timeline: the shared table
+                      (fixtures/rituals/release-timeline.json) through the rule --
+                      which names are checkpoints (-rc tags) and their order beside
+                      the releases, each checkpoint's cards and the release it
+                      belongs to, a shipped release's notes from its CHANGELOG.md
+                      section, and the plans after the next; typed, a shipped
+                      release's notes and checkpoint, a checkpoint cut since the
+                      last release, and a later plan, in the text and the JSON.
 #>
 param([switch]$Help)
 $ErrorActionPreference = 'Stop'
@@ -209,6 +217,48 @@ Assert-True 'a plan wraps GitHub milestones: the table has a row for each input 
 $wrapText = "# v1.2.0`r`n`r`n**GitHub milestone:** Sprint 4`r`n**GitHub milestone:**   Sprint 5  `r`n**GitHub milestone:** Sprint 4`r`n**GitHub milestone:** (none)`r`n**GitHub milestone:**`r`n - **GitHub milestone:** not at a line's start`r`n"
 Assert-True 'the GitHub milestone lines: every one, in file order, trimmed, each title once; a placeholder, an empty line and one not at a line''s start name nothing; CRLF reads' ((@(Get-P20ReleaseGitHubMilestones $wrapText) -join '|') -ceq 'Sprint 4|Sprint 5') (@(Get-P20ReleaseGitHubMilestones $wrapText) -join '|')
 Assert-True 'the GitHub milestone lines: a file with none names none' (@(Get-P20ReleaseGitHubMilestones "# v1.2.0`n`n## Order`n").Count -eq 0)
+
+# The timeline: the shared table (Tests/fixtures/rituals/release-timeline.json) -- which
+# names are checkpoints, their order beside the releases, each checkpoint's cards and
+# the release it belongs to, a shipped release's notes, and the plans after the next.
+$tl = Get-Content -LiteralPath (Join-Path $pkgRoot 'Tests/fixtures/rituals/release-timeline.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+foreach ($row in @($tl.tagRows.rows)) {
+    Assert-True "a checkpoint: '$($row.name)' is $(if ($row.checkpoint) { '' } else { 'not ' })one, and $(if ($row.release) { '' } else { 'not ' })a release" ((Test-P20CheckpointTag $row.name) -eq $row.checkpoint -and (Test-P20ReleaseTag $row.name) -eq $row.release)
+}
+$tlOrder = @(Get-P20TimelineTags -Tags @(ConvertFrom-P20TagRefs -Lines @($tl.tagRows.order.refs)) -Checkpoints @(ConvertFrom-P20CheckpointRefs -Lines @($tl.tagRows.order.refs)) | ForEach-Object { $_.tag })
+[array]::Reverse($tlOrder)
+Assert-True 'releases and checkpoints on one line: by version, a release''s checkpoints by number before it, a name that is neither left out' (($tlOrder -join ',') -ceq (@($tl.tagRows.order.expect) -join ',')) ($tlOrder -join ',')
+Assert-True 'the release tags read beside them are unchanged: no checkpoint among them' ((@(ConvertFrom-P20TagRefs -Lines @($tl.tagRows.order.refs) | ForEach-Object { $_.tag }) -join ',') -ceq 'v1.1.0,v1.0.0')
+$cpCase = $tl.checkpoints
+$cpTags = @(ConvertFrom-P20TagRefs -Lines @($cpCase.refs))
+$cpRows = @(ConvertFrom-P20CheckpointRefs -Lines @($cpCase.refs))
+$cpKnown = @{}
+foreach ($p in @($cpCase.known.PSObject.Properties)) { $cpKnown[$p.Name] = [string]$p.Value }
+$cpIn = @{}
+foreach ($p in @($cpCase.firstIn.PSObject.Properties)) { $cpIn[$p.Name] = [string]$p.Value }
+$cpGot = Invoke-P20Checkpoints -Cards @($cpCase.cards) -Tags $cpTags -Checkpoints $cpRows -Timeline @(Get-P20TimelineTags -Tags $cpTags -Checkpoints $cpRows) -FirstIn $cpIn -Known $cpKnown
+foreach ($t in $cpTags) {
+    $got = & $asJson @($cpGot.releases[[string]$t.tag])
+    $want = & $asJson @($cpCase.expect.releases.([string]$t.tag))
+    Assert-True "checkpoints: $($t.tag) holds the -rc tags between the release before it and its own, oldest first, each with the cards first shipped at it" ($got -ceq $want) $got
+}
+$got = & $asJson @($cpGot.next)
+Assert-True 'checkpoints: one cut since the newest release is the release in progress''s; a card whole only at the release, or not yet, is at no checkpoint' ($got -ceq (& $asJson @($cpCase.expect.next))) $got
+$none = Invoke-P20Checkpoints -Cards @($cpCase.cards) -Tags $cpTags -Checkpoints @() -Timeline $cpTags -FirstIn $cpIn -Known $cpKnown
+Assert-True 'checkpoints: none cut is none anywhere, every release kept' (@($none.next).Count -eq 0 -and @($none.releases.Keys).Count -eq 2 -and @($none.releases['v1.1.0']).Count -eq 0)
+foreach ($row in @($tl.notes.rows)) {
+    $got = & $asJson @(ConvertTo-P20ReleaseNotes -Changelog ([string]$tl.notes.changelog) -Section ([string]$row.version))
+    Assert-True "a shipped release's notes: $($row.name) -- its [$($row.version)] section, grouped as the notes so far are" ($got -ceq (& $asJson @($row.expect))) $got
+}
+$lc = $tl.later
+$lcFiles = @{}
+foreach ($f in @($lc.files.PSObject.Properties)) { $lcFiles[$f.Name] = [string]$f.Value }
+$lcTags = @(ConvertFrom-P20TagRefs -Lines @($lc.tags))
+Assert-True 'later plans: the next release is still the lowest plan above the newest tag' ((Select-P20NextPlan -Cards @($lc.cards) -Files $lcFiles -Tags $lcTags) -ceq [string]$lc.expect.next)
+$got = & $asJson @(Get-P20PlanMilestones -Cards @($lc.cards) -Files $lcFiles -Tags $lcTags)
+Assert-True 'later plans: the tracker is asked once for every drawn plan''s GitHub milestones' ($got -ceq (& $asJson @($lc.expect.asked))) $got
+$got = & $asJson @(Invoke-P20LaterPlans -Cards @($lc.cards) -Files $lcFiles -Tags $lcTags -Prefix 'tk' -Tracker $lc.tracker -Repo ([string]$tl.repo))
+Assert-True 'later plans: every plan above the next, in version order, each its cards in its order file''s order and its wrapped milestone, nothing carried in; a plan passed over and a release that is no plan not among them' ($got -ceq (& $asJson @($lc.expect.later))) $got
 
 # The tracker read behind it: gh stood in for by a table of answers, keyed by what
 # is read (the milestones, or one milestone's issues); every call is recorded.
@@ -525,7 +575,8 @@ try {
 '@, $utf8)
 
     # The clone: a lightweight release tag, an -rc tag, an annotated release tag,
-    # a commit no release holds, and a tag that is no release.
+    # a commit no release holds, a tag that is no release and an -rc tag after
+    # the last release.
     # v1.0.0's CHANGELOG.md has no section for it; v1.1.0's has three entries.
     # After the last release, changelog.d/ on main holds three entries in two
     # files (one holding two), its README.md and a file that is no entry.
@@ -538,6 +589,8 @@ try {
     $null = Invoke-P20TestGit '-C' $clone 'tag' '-a' 'v1.1.0' '-m' 'Release 1.1.0'
     $c4 = Add-Commit $clone 'four'
     $null = Invoke-P20TestGit '-C' $clone 'tag' 'nightly'
+    # A checkpoint cut since the last release: the release in progress's.
+    $null = Invoke-P20TestGit '-C' $clone 'tag' 'v1.2.0-rc.1'
     $null = Add-Commit $clone 'five' @{ 'changelog.d/README.md' = "# changelog.d`n`n- not an entry`n"; 'changelog.d/7.added.md' = "- seven`n"; 'changelog.d/8.fixed.md' = "- eight`n- eight again, one file two entries`n"; 'changelog.d/notes.txt' = "- not an entry, not .md`n"; 'CHANGELOG.md' = "# Changelog`n`n## [Unreleased]`n`n- written by hand, waiting`n`n## [1.1.0] - 2026-11-20`n`n### Added`n`n- one`n  wrapped`n- two`n`n### Fixed`n`n- three`n" }
     Assert-True 'the scratch clone has its four commits' (@($c1, $c2, $c3, $c4 | Where-Object { $_ -match '^[0-9a-f]{7}$' }).Count -eq 4) "$c1 $c2 $c3 $c4"
 
@@ -638,8 +691,9 @@ try {
     Assert-True 'the title names the Space' ($r.Inner -match '(?m)^Releases -- widgets$') $r.Inner
     Assert-True 'it says where it read and that nothing is fetched' ($r.Inner -match 'the clone of acme/widgets on this machine\. Nothing is fetched\.') $r.Inner
     Assert-True 'FETCH_HEAD absent: the tags may be behind, and the clone never fetched' ($r.Inner -match 'may be behind the remote: never fetched\.') $r.Inner
-    Assert-True 'the release in progress first: its commits since the last tag, its waiting entries, its suggested version, where it runs' ($r.Inner -match '(?s)never fetched\.\n\nUnreleased  2 commits since v1\.1\.0  4 changelog entries\n  Suggested version: v1\.2\.0 \(minor, from 1 added and 2 fixed entries\)\n  No plan for the next release yet: tkPlan <id> -Milestone v<major>\.<minor>\.<patch> starts one\.\n  Release notes so far\n    Added\n      - seven\n    Fixed\n      - eight\n      - eight again, one file two entries\n    Other\n      - written by hand, waiting\n  From v1\.1\.0 to the tip of main\. The tag moves this release to Shipped\.\nv1\.1\.0 ') $r.Inner
-    Assert-True 'releases newest first, each with its notes; the rc and the tag that is no release are not releases' ($r.Inner -match '(?s)\nv1\.1\.0  \d{4}-\d{2}-\d{2}  5 cards  3 changelog entries\n.*\nv1\.0\.0  \d{4}-\d{2}-\d{2}  1 card  no \[1\.0\.0\] section in CHANGELOG\.md at v1\.0\.0\n' -and $r.Inner -notmatch 'rc\.1' -and $r.Inner -notmatch 'nightly') $r.Inner
+    Assert-True 'the release in progress first: its commits since the last tag, its waiting entries, its suggested version, where it runs' ($r.Inner -match '(?s)never fetched\.\n\nUnreleased  2 commits since v1\.1\.0  4 changelog entries\n  Suggested version: v1\.2\.0 \(minor, from 1 added and 2 fixed entries\)\n  No plan for the next release yet: tkPlan <id> -Milestone v<major>\.<minor>\.<patch> starts one\.\n  Checkpoint v1\.2\.0-rc\.1  \d{4}-\d{2}-\d{2}  2 cards\n    K7M2  Landed again\n    P4Q7  Not tagged yet\n  Release notes so far\n    Added\n      - seven\n    Fixed\n      - eight\n      - eight again, one file two entries\n    Other\n      - written by hand, waiting\n  From v1\.1\.0 to the tip of main\. The tag moves this release to Shipped\.\nv1\.1\.0 ') $r.Inner
+    Assert-True 'releases newest first, each with its notes; the rc tags and the tag that is no release are not releases' ($r.Inner -match '(?s)\nv1\.1\.0  \d{4}-\d{2}-\d{2}  5 cards  3 changelog entries\n.*\nv1\.0\.0  \d{4}-\d{2}-\d{2}  1 card  no \[1\.0\.0\] section in CHANGELOG\.md at v1\.0\.0\n' -and $r.Inner -notmatch '(?m)^v1\.1\.0-rc\.1' -and $r.Inner -notmatch '(?m)^v1\.2\.0-rc\.1' -and $r.Inner -notmatch 'nightly') $r.Inner
+    Assert-True 'a shipped release, the text: its cards, then its checkpoint with the cards first shipped at it, then its notes from CHANGELOG.md at its tag' ($r.Inner -match '(?s)\nv1\.1\.0  [^\n]*\n  102  Behind the rc tag\n  K7M2  Landed by Land\n  105  Work across two releases\n  106  Its squash hash is not here\n  107  An older hash written last\n  Checkpoint v1\.1\.0-rc\.1  \d{4}-\d{2}-\d{2}  2 cards\n    102  Behind the rc tag\n    106  Its squash hash is not here\n  Release notes\n    Added\n      - one wrapped\n      - two\n    Fixed\n      - three\nv1\.0\.0 ') $r.Inner
     Assert-True 'v1.1.0 lists the cards it shipped first, the card behind the rc among them' ($r.Inner -match '(?s)v1\.1\.0 .*  102  Behind the rc tag.*  K7M2  Landed by Land.*  105  Work across two releases.*  106  Its squash hash is not here.*v1\.0\.0') $r.Inner
     Assert-True 'v1.0.0 lists the first card' ($r.Inner -match '(?s)v1\.0\.0  [^\n]*\n  101  The first') $r.Inner
     Assert-True 'cards no release holds yet are listed, never dropped' ($r.Inner -match '(?s)Not in a release yet  2 cards\n  K7M2  Landed again\n  P4Q7  Not tagged yet') $r.Inner
@@ -682,6 +736,14 @@ try {
         Assert-True '-AsJson: a release carries its GitHub Release address' ($v110.url -ceq 'https://github.com/acme/widgets/releases/tag/v1.1.0' -and $v100.url -ceq 'https://github.com/acme/widgets/releases/tag/v1.0.0') "$($v110.url) $($v100.url)"
         Assert-True '-AsJson: its entries, counted at its tag' ($v110.entries -eq 3 -and $v110.entriesLine -ceq '3 changelog entries') "$($v110.entries) $($v110.entriesLine)"
         Assert-True '-AsJson: a tag whose CHANGELOG.md has no section for it: null, and says so' ($null -eq $v100.entries -and $v100.entriesLine -ceq 'no [1.0.0] section in CHANGELOG.md at v1.0.0') "$($v100.entries) $($v100.entriesLine)"
+        $v110Notes = @($v110.notes | ForEach-Object { "$($_.kind)/$($_.heading): " + (@($_.entries) -join ' | ') })
+        Assert-True '-AsJson: a shipped release''s notes -- its section of CHANGELOG.md at its tag, under its headings, a wrapped entry joined' (($v110Notes -join ' # ') -ceq 'added/Added: one wrapped | two # fixed/Fixed: three') ($v110Notes -join ' # ')
+        Assert-True '-AsJson: a tag with no section has no notes' (@($v100.notes).Count -eq 0)
+        $cpOf = { param($List) @($List | ForEach-Object { "$($_.tag):" + (@($_.cards | ForEach-Object { "$($_.folder)/$($_.id)" }) -join '+') }) -join ' ' }
+        Assert-True '-AsJson: a shipped release''s checkpoints -- the -rc tag before it, with the cards first shipped at it' ((& $cpOf $v110.checkpoints) -ceq 'v1.1.0-rc.1:current/102+archive/106' -and @($v110.checkpoints)[0].date -match '^\d{4}-\d{2}-\d{2}$') (& $cpOf $v110.checkpoints)
+        Assert-True '-AsJson: a release with no -rc tag before it has no checkpoints' (@($v100.checkpoints).Count -eq 0)
+        Assert-True '-AsJson: the release in progress''s checkpoints -- cut since the newest release, the cards first shipped at it; still Not in a release yet' ((& $cpOf $j.next.checkpoints) -ceq 'v1.2.0-rc.1:archive/K7M2+current/P4Q7' -and @($j.cards | Where-Object { $_.file -eq 'P4Q7-not-yet.prompt.md' })[0].state -ceq 'unreleased') (& $cpOf $j.next.checkpoints)
+        Assert-True '-AsJson: no plan after the next, no later plans' (@($j.later).Count -eq 0)
         $n = $j.next
         Assert-True '-AsJson: the release in progress, after the newest tag' ($n -and $n.label -ceq 'Unreleased' -and $n.since -ceq 'v1.1.0' -and $n.branch -ceq 'main' -and $n.behind -eq $false) $r.Inner
         Assert-True '-AsJson: its commits since the last tag on local main' ($n.commits -eq 2 -and $n.commitsLine -ceq '2 commits since v1.1.0') "$($n.commits) $($n.commitsLine)"
@@ -717,7 +779,12 @@ try {
         $drift += & $shape @($j.next.notes)[0] @($fixture.reads.planned.next.notes)[0] 'a notes group'
         $drift += & $shape $j.next.suggested $fixture.reads.planned.next.suggested 'suggested'
         $drift += & $shape $j.next.suggested.counts $fixture.reads.planned.next.suggested.counts 'suggested counts'
-        Assert-True 'the shared fixture''s shipped read has the verb''s keys and types: top level, next, a tag, a notes group and the suggested version' ($drift.Count -eq 0) ($drift -join '; ')
+        $drift += & $shape $j $fixture.reads.timeline 'timeline top'
+        $drift += & $shape @($j.tags)[0] @($fixture.reads.timeline.tags)[0] 'timeline tag'
+        $drift += & $shape @(@($j.tags)[0].checkpoints)[0] @(@($fixture.reads.timeline.tags)[0].checkpoints)[0] 'a checkpoint'
+        $drift += & $shape @(@(@($j.tags)[0].checkpoints)[0].cards)[0] @(@(@($fixture.reads.timeline.tags)[0].checkpoints)[0].cards)[0] 'a checkpoint card'
+        $drift += & $shape @(@($j.tags)[0].notes)[0] @(@($fixture.reads.timeline.tags)[0].notes)[0] 'a shipped notes group'
+        Assert-True 'the shared fixture''s shipped and timeline reads have the verb''s keys and types: top level, next, a tag, a notes group, the suggested version, a checkpoint and its card' ($drift.Count -eq 0) ($drift -join '; ')
         Assert-True '-AsJson: the compare view from the last tag to main' ($n.url -ceq 'https://github.com/acme/widgets/compare/v1.1.0...main') $n.url
         Assert-True '-AsJson: its closing line' ($n.closing -ceq 'From v1.1.0 to the tip of main. The tag moves this release to Shipped.') $n.closing
     }
@@ -809,7 +876,11 @@ try {
     $p308 = @($j.cards | Where-Object { $_.file -eq 'Task308-nothing-left.prompt.md' })[0]
     Assert-True 'a plan: what shipped is unchanged -- backlog/ is not read for it, an archived card with no commit still No commit' ($p308 -and $p308.state -ceq 'noCommit' -and @($j.cards | Where-Object { $_.folder -eq 'backlog' }).Count -eq 0) $r.Inner
     $r = Invoke-Verb 'tkReleases -Space planned'
+    Assert-True 'a plan after the next, the text: first, the furthest out, its tag and Planned, its progress and its cards, then the next release' ($r.Inner -match '(?s)never fetched\.\n\nv1\.3\.0  Planned\n  0 of 1 cards done\n    310  Backlog  A later plan\nv1\.2\.0  ') $r.Inner
     Assert-True 'a plan, the text: the tag, the theme, the progress, then each card with its state, the carried marked' ($r.Inner -match '(?s)\nv1\.2\.0  1 commit since v1\.1\.0  no changelog\.d/ on main\n  Theme: the plan comes first\n  2 of 8 cards done\n    312  Active  A plan passed over  -- Carried from v0\.9\.0\n    306  Done  Merged after the tag  -- Carried from v1\.0\.0\n    309  In Progress  Shipped a release late  -- Shipped in v1\.1\.0  -- Carried from v1\.0\.0\n    305  Active  Still open  -- Carried from v1\.1\.0\n    302  In Progress  Started\n    301  Backlog  Planned, waiting\n    304  Code Review  In review\n    303  Done  Done already\n  From v1\.1\.0 to the tip of main\.') $r.Inner
+    $later = if ($j) { @($j.later) } else { @() }
+    $laterRows = @($later | ForEach-Object { "$($_.tag)|$($_.theme)|$($_.planFile)|$($_.planLine)|$($_.progressLine)|" + (@($_.cards | ForEach-Object { "$($_.id)=$($_.status)/$($_.carriedFrom)" }) -join '+') })
+    Assert-True 'a plan after the next release: a later plan by its tag, its cards and its progress, nothing carried, and the next release unchanged' ($n.tag -ceq 'v1.2.0' -and ($laterRows -join ' ') -ceq 'v1.3.0||releases/v1-3-0.md||0 of 1 cards done|310=Backlog/' -and @($later)[0].total -eq 1) ($laterRows -join ' ')
     $r = Invoke-Verb 'tkReleases -Space plain -AsJson'
     $j = ConvertFrom-RunJson $r
     $n = if ($j) { $j.next } else { $null }

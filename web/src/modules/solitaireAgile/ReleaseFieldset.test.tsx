@@ -13,8 +13,11 @@ import {
   NO_SHIPPED_RELEASE_MILESTONE,
   RELEASE_MILESTONES_LABEL,
   RELEASE_NOTES_LABEL,
+  SHIPPED_NOTES_LABEL,
+  noShippedCards,
   planCardsName,
   releasePages,
+  shippedCardsName,
 } from "./releases";
 import type { ReleasePage } from "./releases";
 
@@ -468,5 +471,131 @@ describe("a plan that wraps GitHub milestones", () => {
     const list = screen.getByRole("list", { name: planCardsName("v1.11.0") });
     expect(within(list).getAllByRole("listitem")).toHaveLength(4);
     expect(list.querySelectorAll("[data-plan-source]")).toHaveLength(0);
+  });
+});
+
+describe("the timeline", () => {
+  const timeline = releasePages(RELEASE_READS.timeline);
+  const at = (key: string) => timeline.find((p) => p.key === key)!;
+
+  it("pages in order: shipped oldest first, the release in progress, then each plan after it", () => {
+    expect(timeline.map((p) => `${p.label}:${p.state}`)).toEqual([
+      "v1.0.0:shipped",
+      "v1.9.0:shipped",
+      "v1.10.0:shipped",
+      "v1.11.0:inProgress",
+      "v1.12.0:planned",
+      "v2.0.0:planned",
+    ]);
+  });
+
+  it("a shipped release: the cards it shipped, its checkpoints, then its notes", () => {
+    render(<ReleaseFieldset page={at("v1.10.0")} />);
+    const group = screen.getByRole("group", { name: /v1\.10\.0/ });
+    const cards = within(group).getByRole("list", { name: shippedCardsName("v1.10.0") });
+    expect(
+      within(cards)
+        .getAllByRole("listitem")
+        .map((li) => text(li)),
+    ).toEqual([
+      "K7M2, Name the plan for its tag",
+      "128, Suggest the next version",
+      "130, Show the notes so far",
+    ]);
+    const checkpoints = within(group).getByRole("region", { name: "Checkpoints" });
+    expect(
+      Array.from(checkpoints.querySelectorAll("[data-checkpoint]")).map((li) => text(li)),
+    ).toEqual([
+      "v1.10.0-rc.1·, Tagged 25 November 2026·, 1 card·, 128 Suggest the next version",
+      "v1.10.0-rc.2·, Tagged 28 November 2026·, 2 cards·, K7M2 Name the plan for its tag, 130 Show the notes so far",
+    ]);
+    const notes = within(group).getByRole("region", { name: SHIPPED_NOTES_LABEL });
+    expect(
+      within(notes)
+        .getAllByRole("heading")
+        .map((h) => `${h.tagName}:${text(h)}`),
+    ).toEqual(["H2:Release notes", "H3:Added", "H3:Fixed"]);
+    expect(text(notes)).toContain("The next release suggests its version number.");
+    // Its plan, its suggestion and its closing are the release in progress's.
+    expect(group.querySelector("[data-release-plan]")).toBeNull();
+    expect(within(group).queryByRole("region", { name: RELEASE_NOTES_LABEL })).toBeNull();
+    // In order: the cards, the checkpoints, the notes, the frame.
+    const order = Array.from(
+      group.querySelectorAll(
+        "[data-shipped-cards], [data-release-checkpoints], [data-release-notes], [data-release-milestones]",
+      ),
+    ).map((el) => el.getAttributeNames().find((n) => n.startsWith("data-")));
+    expect(order).toEqual([
+      "data-shipped-cards",
+      "data-release-checkpoints",
+      "data-release-notes",
+      "data-release-milestones",
+    ]);
+  });
+
+  it("a shipped release with no checkpoint draws none; one with no card says so", () => {
+    render(<ReleaseFieldset page={{ ...at("v1.9.0"), shippedCards: [] }} />);
+    const group = screen.getByRole("group");
+    expect(group.querySelector("[data-release-checkpoints]")).toBeNull();
+    expect(text(group.querySelector("[data-shipped-cards]"))).toBe(noShippedCards("v1.9.0"));
+  });
+
+  it("the release in progress: its checkpoint cut since the last release, before its notes so far", () => {
+    render(<ReleaseFieldset page={at(NEXT_RELEASE_KEY)} />);
+    const group = screen.getByRole("group", { name: /v1\.11\.0/ });
+    expect(
+      Array.from(group.querySelectorAll("[data-checkpoint]")).map((li) =>
+        li.getAttribute("data-checkpoint"),
+      ),
+    ).toEqual(["v1.11.0-rc.1"]);
+    expect(group.querySelector("[data-release-checkpoints] ~ [data-release-notes]")).not.toBeNull();
+    expect(group.querySelector("[data-shipped-cards]")).toBeNull();
+  });
+
+  it("a plan after the next: Planned, a dashed box, no line, no date and no link; its plan and its GitHub milestone", () => {
+    render(<ReleaseFieldset page={at("v1.12.0")} />);
+    const group = screen.getByRole("group", { name: /v1\.12\.0/ });
+    expect(group.getAttribute("data-release-state")).toBe("planned");
+    expect(text(group.querySelector("legend"))).toContain("v1.12.0Planned");
+    expect(group.querySelector("[data-release-line]")).toBeNull();
+    expect(group.querySelector("[data-release-suggested]")).toBeNull();
+    expect(within(group).queryByRole("link", { name: /Open on GitHub: v1\.12\.0/ })).toBeNull();
+    expect(text(group)).toContain("Theme: the timeline");
+    expect(
+      within(group).getByRole("progressbar", { name: "v1.12.0: 0 of 2 cards done" }),
+    ).toBeTruthy();
+    const list = within(group).getByRole("list", { name: planCardsName("v1.12.0") });
+    expect(
+      Array.from(list.querySelectorAll("[data-plan-card]")).map((r) =>
+        r.getAttribute("data-plan-card"),
+      ),
+    ).toEqual(["Z3K8", "160", "161"]);
+    expect(group.querySelectorAll("[data-carried]")).toHaveLength(0);
+    expect(group.querySelector("[data-release-notes]")).toBeNull();
+    expect(group.querySelector("[data-release-checkpoints]")).toBeNull();
+    const frame = group.querySelector("[data-release-milestones]")!;
+    expect(text(frame)).toContain("Sprint 7");
+    expect(text(frame)).toContain("0 of 2 issues closed");
+    expect(text(group)).not.toMatch(/The tag moves this release/);
+  });
+
+  it("a plan no card names yet: the verb's sentence, and the frame says none is attached yet", () => {
+    render(<ReleaseFieldset page={at("v2.0.0")} />);
+    const group = screen.getByRole("group", { name: /v2\.0\.0/ });
+    expect(text(group.querySelector("[data-release-plan]"))).toBe("No card names v2.0.0 yet.");
+    expect(text(group.querySelector("[data-release-milestones]"))).toContain(NO_RELEASE_MILESTONE);
+  });
+
+  it("an agent that predates the timeline: no notes, no checkpoints and no plans after", () => {
+    const { later: _later, next, ...older } = RELEASE_READS.timeline;
+    const { checkpoints: _cp, ...oldNext } = next!;
+    const pages = releasePages({
+      ...older,
+      next: oldNext,
+      tags: older.tags.map(({ notes: _n, checkpoints: _c, ...t }) => t),
+    });
+    expect(pages.map((p) => p.state)).toEqual(["shipped", "shipped", "shipped", "inProgress"]);
+    expect(pages.flatMap((p) => p.checkpoints)).toEqual([]);
+    expect(pages.filter((p) => p.state === "shipped").flatMap((p) => p.notes)).toEqual([]);
   });
 });

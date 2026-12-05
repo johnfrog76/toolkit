@@ -16,7 +16,10 @@ agent/solitaire/releases.py. Holds:
    release in progress with its plan -- its tag, its cards in order with their
    states, the carried marked, and its progress -- and the version it suggests pass
    through whole, the shared tables' reads (``Tests/fixtures/rituals/releases.json``,
-   which the web's tab draws, and ``suggested-version.json``'s rows) unchanged.
+   which the web's tab draws, and ``suggested-version.json``'s rows) unchanged --
+   and the timeline with them: each shipped release's notes and checkpoints, the
+   release in progress's checkpoints and ``later``, the plans after the next
+   release (``release-timeline.json``'s cases).
 3. The failures: a missing part is the verb's own ``ok`` false and its sentence,
    served 200; a card that names nothing is 404; a verb that fails, card or no
    card, or answers no JSON, is 502; a verb not in the table 503.
@@ -104,6 +107,7 @@ def _answer() -> dict:
             },
             "url": "https://github.com/acme/widgets/compare/v1.1.0...main",
             "closing": "From v1.1.0 to the tip of main. The tag moves this release to Shipped.",
+            "checkpoints": [],
             "tag": "v1.2.0",
             "theme": "the plan comes first",
             "planFile": "releases/v1-2-0.md",
@@ -322,6 +326,7 @@ class TheRoute(unittest.TestCase):
                 "url": "https://github.com/acme/widgets/commits/main",
                 "closing": "From the first commit to the tip of main. The tag moves this release to Shipped.",
                 "notes": [],
+                "checkpoints": [],
                 **_NO_PLAN,
             },
         }
@@ -439,6 +444,62 @@ class TheRoute(unittest.TestCase):
             # An issue's row is once: no id twice in the one list.
             ids = [c["id"] for c in got["cards"]]
             self.assertEqual(len(ids), len(set(ids)), row["name"])
+
+    def test_the_timeline_passes_through_every_case_of_the_shared_table(self):
+        # Tests/fixtures/rituals/release-timeline.json: a release with two checkpoints
+        # (-rc tags) and one cut since the last release, each with the cards first
+        # shipped at it; a shipped release's notes from its CHANGELOG.md section; the
+        # plans after the next release. The rule is the CLI's (tkTestToolkit -Releases
+        # runs every case); the route serves each expect unchanged, in the model's shape.
+        fixture = Path(__file__).resolve().parent / "fixtures" / "rituals" / "release-timeline.json"
+        table = json.loads(fixture.read_text("utf-8"))
+        cp = table["checkpoints"]["expect"]
+        self.assertEqual(sorted(cp["releases"]), ["v1.0.0", "v1.1.0"])
+        self.assertEqual([c["tag"] for c in cp["releases"]["v1.1.0"]], ["v1.1.0-rc.1", "v1.1.0-rc.2"])
+        answer = _answer()
+        for t in answer["tags"]:
+            t["checkpoints"] = cp["releases"][t["tag"]]
+        answer["next"]["checkpoints"] = cp["next"]
+        self.reply = answer
+        body = self.client.get(self.path).json()
+        self.assertEqual({t["tag"]: t["checkpoints"] for t in body["tags"]}, cp["releases"])
+        self.assertEqual(body["next"]["checkpoints"], cp["next"])
+        # A checkpoint is never a release of its own: no tag row is named for one.
+        self.assertEqual([t["tag"] for t in body["tags"]], ["v1.1.0", "v1.0.0"])
+
+        rows = table["notes"]["rows"]
+        self.assertEqual(
+            [r["name"] for r in rows], ["groupedInTheFoldsOrder", "noHeading", "theLastSection", "noSection"]
+        )
+        for row in rows:
+            answer = _answer()
+            answer["tags"][0]["notes"] = row["expect"]
+            self.reply = answer
+            got = self.client.get(self.path).json()["tags"][0]["notes"]
+            self.assertEqual(got, row["expect"], row["name"])
+
+        later = table["later"]["expect"]["later"]
+        self.assertEqual([p["tag"] for p in later], ["v1.3.0", "v2.0.0"])
+        answer = _answer()
+        answer["later"] = later
+        self.reply = answer
+        got = self.client.get(self.path).json()["later"]
+        self.assertEqual(got, later)
+        # Nothing is carried into a later plan: the carried go to the release in progress.
+        self.assertEqual([c["carriedFrom"] for p in got for c in p["cards"]], [None] * 4)
+
+    def test_a_verb_that_predates_the_timeline_still_reads_with_none(self):
+        old = _answer()
+        del old["next"]["checkpoints"]
+        old.pop("later", None)
+        for t in old["tags"]:
+            t.pop("notes", None)
+            t.pop("checkpoints", None)
+        self.reply = old
+        body = self.client.get(self.path).json()
+        self.assertEqual(body["later"], [])
+        self.assertEqual(body["next"]["checkpoints"], [])
+        self.assertEqual([(t["notes"], t["checkpoints"]) for t in body["tags"]], [([], [])] * 2)
 
     def test_a_verb_that_predates_wrapped_milestones_still_reads_with_none(self):
         old = _answer()
@@ -616,6 +677,8 @@ class TheRouteWithTheFlagOff(TheRoute):
     test_a_verb_that_predates_the_suggestion_still_reads_with_none = None
     test_a_plan_that_wraps_github_milestones_passes_through_every_row_of_the_shared_table = None
     test_a_verb_that_predates_wrapped_milestones_still_reads_with_none = None
+    test_the_timeline_passes_through_every_case_of_the_shared_table = None
+    test_a_verb_that_predates_the_timeline_still_reads_with_none = None
     test_space_passes_through_and_card_is_filtered_here_not_passed = None
     test_a_card_found_is_its_rows_by_id_or_exact_file_each_folder_kept = None
     test_with_a_card_a_missing_part_is_still_its_sentence_200 = None
