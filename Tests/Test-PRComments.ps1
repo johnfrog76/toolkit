@@ -1116,6 +1116,60 @@ if ($recFunc.Success -and $recBlock.Success) {
 }
 
 Write-Host ""
+Write-Host "-- A comment's Published: line is ISO 8601 on every host and culture --" -ForegroundColor Cyan
+# The shared table (Tests/fixtures/pr-comments/published-dates.json) is also asserted by
+# Tests/test_pr_comments_published.py (the agent serves it) and web/src/utility/dates.test.ts
+# (the page's age). Here: the writer, lifted out of the script like the filter above.
+$pubFunc = [regex]::Match($sourceText, '(?s)function ConvertTo-P20PublishedDate \{.*?\n\}\n')
+Assert-True "the Published: writer is found in the script" $pubFunc.Success
+Assert-True "the card's Published: line goes through the writer, never a [datetime] in a string" `
+    ($sourceText -match '\$publishedDate = ConvertTo-P20PublishedDate \$thisComment\.publishedDate')
+if ($pubFunc.Success) {
+    Invoke-Expression $pubFunc.Value
+    # pwsh 7's ConvertFrom-Json turns a bare ISO string into a [datetime] -- the very
+    # conversion this case is about -- so served is read with a prefix that keeps it text.
+    $pubJson = Get-Content -LiteralPath (Join-Path $scriptDir 'fixtures/pr-comments/published-dates.json') -Raw -Encoding UTF8
+    $pubTable = ($pubJson -replace '"served": "', '"served": "served=') | ConvertFrom-Json
+    $invariant = [Globalization.CultureInfo]::InvariantCulture
+    $cultures = @('en-US', 'en-GB', 'de-DE', 'ja-JP', 'ar-SA')
+    $savedCulture = [Threading.Thread]::CurrentThread.CurrentCulture
+    try {
+        foreach ($row in @($pubTable.rows)) {
+            $value = ([string]$row.line).Substring('Published:'.Length).Trim()
+            $served = $null
+            if ($null -ne $row.served) { $served = ([string]$row.served).Substring('served='.Length) }
+            foreach ($c in $cultures) {
+                [Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::GetCultureInfo($c)
+                if ($row.shape -eq 'iso') {
+                    $asText = ConvertTo-P20PublishedDate $value
+                    Assert-True "[$c] $($row.name): the tracker's string is written as $served" ($asText -eq $served) "got '$asText'"
+                    $asDate = ConvertTo-P20PublishedDate ([DateTimeOffset]::Parse($value, $invariant).UtcDateTime)
+                    Assert-True "[$c] $($row.name): the same moment as pwsh 7's [datetime] is written the same" ($asDate -eq $served) "got '$asDate'"
+                    $asLocal = ConvertTo-P20PublishedDate ([DateTimeOffset]::Parse($value, $invariant).LocalDateTime)
+                    Assert-True "[$c] $($row.name): and as a local [datetime], the same" ($asLocal -eq $served) "got '$asLocal'"
+                }
+                elseif ($row.shape -eq 'legacy') {
+                    # What the old writer did: the tracker's UTC [datetime] in a string. The
+                    # agent reads this shape as US order in UTC; this proves that is what it is.
+                    $utc = [DateTimeOffset]::Parse($served, $invariant).UtcDateTime
+                    Assert-True "[$c] $($row.name): the old writer's shape is the tracker's UTC moment, month first" ("$utc" -eq $value) "got '$utc'"
+                    $now = ConvertTo-P20PublishedDate $utc
+                    Assert-True "[$c] $($row.name): the same moment is now written as $served" ($now -eq $served) "got '$now'"
+                }
+                else {
+                    $kept = ConvertTo-P20PublishedDate $value
+                    Assert-True "[$c] $($row.name): a value that is not a date is kept as it came" ($kept -eq $value) "got '$kept'"
+                }
+            }
+        }
+        Assert-True "no date at all writes nothing" ((ConvertTo-P20PublishedDate $null) -eq '')
+    }
+    finally {
+        [Threading.Thread]::CurrentThread.CurrentCulture = $savedCulture
+    }
+}
+
+Write-Host ""
 Write-Host "-- GitHub: three channels become the card's threads (pure) --" -ForegroundColor Cyan
 # Scripts/Read-GitHubPRThreads.ps1 turns gh's REST payloads into the thread
 # shape the card writer reads. One row per input the filter distinguishes.
