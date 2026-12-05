@@ -316,7 +316,8 @@ both halves assert it. `GET /api/env` serves
   read through the configured type table (`workItemTypes`), and a PR Comments row by its card's type, from
   the card list Active Cards holds. My Pull Requests is left out on purpose, because a pull request has no
   type; it keeps its search and project filters. A chip that empties a panel leaves it in its "filtered"
-  empty state.
+  empty state (`No work items match the filters`, `No PR comments match the filters`). While a type is
+  chosen the row stays drawn, even once no card has that type, so the filter can always be cleared.
   A card with no ADO repository -- no link, or a GitHub issue link -- belongs to none of those projects and is never hidden by the repo row; only a card whose ADO link names a different project is filtered out.
   `drawerSections` in `homeTabs.ts` decides, per tab; [SCENARIOS](../SCENARIOS.md) has the grid. The
   control is drawn on every tab of a strip: on a tab with no sections (Stats) it is disabled, with

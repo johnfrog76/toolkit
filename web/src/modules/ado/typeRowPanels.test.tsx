@@ -4,7 +4,8 @@
  * predicates each panel filters with (promptFilters.ts), and once through the
  * ado module's own Focus tab, so a panel cannot hold the predicate and miss the
  * chip. typeRowPanels.render.test.tsx draws the same table in the two panels
- * that read it newly, My Work and PR Comments.
+ * that read it newly, My Work and PR Comments, and in My Pull Requests, which
+ * it leaves alone.
  */
 (globalThis as unknown as { matchMedia: unknown }).matchMedia = (query: string) => ({
   matches: false,
@@ -58,8 +59,9 @@ describe("the type row, by panel (fixtures/type-row-panels.json)", () => {
     const comments = filterReviewRowsByType(table.reviewRows, row.chip, cards).map((r) => r.file);
     expect(comments).toEqual(row.comments);
 
-    // My Pull Requests is not filtered by type: every row keeps every PR.
-    expect(row.prs).toEqual(table.pullRequests);
+    // My Pull Requests has no type predicate to run: the Focus tab test below
+    // shows it is never handed the chip, and typeRowPanels.render.test.tsx
+    // draws it under every chip with every pull request in it.
   });
 
   it.each(table.rows)("$chip: the Focus tab hands the chip to every panel but My PRs", (row) => {

@@ -5,7 +5,7 @@ import { FilterBadge } from "../../shared/FilterBadge";
 import { getProjectTag } from "./repoTags";
 import { useGetEnvQuery } from "../../shell/api";
 import { useGetStatusQuery } from "./api.ado";
-import { linkRowOf, showLinkRow, typeRowOf } from "./promptFilters";
+import { linkRowOf, showLinkRow, showTypeRow, typeRowOf } from "./promptFilters";
 import type { DrawerSection } from "./homeTabs";
 import { IssueFilterRows } from "./IssueFilterRows";
 import { DesignKindRow, DocsFolderRow } from "./DocFilterRows";
@@ -142,8 +142,8 @@ export function FilterDrawer({
   // move.)
   const { data: status } = useGetStatusQuery();
   const typeRow = useMemo(
-    () => typeRowOf(status?.prompts ?? [], env?.cardTypes ?? []),
-    [status?.prompts, env?.cardTypes],
+    () => typeRowOf(status?.prompts ?? [], env?.cardTypes ?? [], typeFilter),
+    [status?.prompts, env?.cardTypes, typeFilter],
   );
   const cardCount = status?.prompts.length ?? 0;
   const stateCounts = useMemo(() => {
@@ -237,7 +237,7 @@ export function FilterDrawer({
               same configured table) and PR Comments (each row's card's type)
               as well; My Pull Requests is left out, because a pull request
               has no type (promptFilters.ts, MyPRs.tsx). */}
-          {has("cards") && cardCount > 0 && (
+          {has("cards") && showTypeRow(cardCount, typeFilter) && (
             <div className={styles.typeRow} role="radiogroup" aria-label="Card type">
               <FilterBadge
                 label="All"

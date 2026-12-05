@@ -25,7 +25,7 @@ import type { CompactItemData, MetaItem } from "../../shell/CardItem";
 import { TaskListSquareLtrRegular } from "@fluentui/react-icons";
 import type { EmptyMessage } from "../../shared/EmptyState";
 import { CodeSpans } from "../../shared/CodeSpans";
-import { UNTYPED, filterWorkItemsByType } from "./promptFilters";
+import { filterWorkItemsByType } from "./promptFilters";
 
 /** A tracker item's own moves, on no other record. Close and Resolve read like
  *  Complete and are not it: they close the item on the tracker, and nothing in
@@ -253,14 +253,6 @@ export function MyWork({
               data?.reason ??
               `${words.Items} assigned to you in ${words.tracker} show up here, ready to become a card.`,
           };
-  // What the filters kept, in words: "active", "Bug", "active Bug", or nothing
-  // when only the project row hid the items.
-  const filteredWords = [
-    activeState === "All" ? "" : activeState.toLowerCase(),
-    typeActive ? (typeFilter === UNTYPED ? "untyped" : typeFilter) : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
   const filteredEmpty: EmptyMessage | undefined =
     !error && allItems.length > 0
       ? {
@@ -268,9 +260,9 @@ export function MyWork({
           tone: "filtered",
           title: filter
             ? `No ${words.short} matching "${filter}"`
-            : isGithub
-              ? "No GitHub issues match the filters"
-              : `No ${filteredWords || "matching"} ${words.short}`,
+            : // One sentence for any filter -- state, project or type -- as PR
+              // Comments says it; the line under it says how many were hidden.
+              `No ${isGithub ? "GitHub issues" : words.short} match the filters`,
           detail: `${allItems.length} hidden by the filter.`,
         }
       : undefined;

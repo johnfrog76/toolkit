@@ -1,5 +1,5 @@
 {
-  "_comment": "The filter drawer's type row, by panel: what each Focus panel shows under each chip. One row per chip the drawer can draw for these cards -- every configured type, a configured type the tracker holds no work item of (Meeting, Spike), and the untyped chip. Asserted by typeRowPanels.test.tsx. My Pull Requests is left out of the type row on purpose (a pull request has no type), so its column is every pull request in every row.",
+  "_comment": "The filter drawer's type row, by panel: what each Focus panel shows under each chip. One row per chip the drawer can draw for these cards -- every configured type, including the ones no work item below has (Feature, Spike, Meeting), and the untyped chip; Epic is a work item type the table does not name, so it reads as Untyped. Asserted by typeRowPanels.test.tsx and typeRowPanels.render.test.tsx. My Pull Requests is left out of the type row on purpose (a pull request has no type), so its column is every pull request in every row.",
   "cardTypes": ["User Story", "Task", "Feature", "Bug", "Spike", "Meeting"],
   "cards": [
     { "file": "141-login-fails.prompt.md", "type": "Bug" },
