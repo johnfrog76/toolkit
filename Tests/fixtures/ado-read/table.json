@@ -1,0 +1,11 @@
+{
+  "_comment": "What an az list read answered, and whether it is a list. ONE table, two readers: Tests/test_ado_read.py drives the agent's /work-items and /prs over it with subprocess stubbed, and Tests/Test-MyWork.ps1 types MyWork and MyPRs over it with az stubbed as a function. `read` is the verdict both halves must reach: `empty` is an answer with nothing in it, drawn as the plain empty state and printed as `No assigned work items found.`; `failed` is a read that did not happen, drawn as the panel's error state and printed as the verb's `did not answer` line. `raises` is how the read ended when it did not return: `timeout` (the clock ran out) or `missing` (no az to run). `said` is the agent's sentence for a failed read: `missing` is the install sentence, `signIn` the sign-in one; neither carries the command or its exit code, which go to the log. `cli`, where present, says why the CLI cannot take the row: its read has no clock of its own.",
+  "rows": [
+    { "case": "exit 0 with []",                     "exit": 0, "stdout": "[]", "stderr": "", "raises": "",        "read": "empty",  "said": "" },
+    { "case": "exit 0 with no output",              "exit": 0, "stdout": "",   "stderr": "", "raises": "",        "read": "failed", "said": "signIn" },
+    { "case": "exit 0 with output that is not JSON", "exit": 0, "stdout": "Please run 'az login' to setup account.", "stderr": "", "raises": "", "read": "failed", "said": "signIn" },
+    { "case": "a non-zero exit with stderr",        "exit": 1, "stdout": "",   "stderr": "ERROR: TF400813: The user is not authorized to access this resource.", "raises": "", "read": "failed", "said": "signIn" },
+    { "case": "a timeout",                          "exit": 0, "stdout": "",   "stderr": "", "raises": "timeout", "read": "failed", "said": "signIn", "cli": "MyWork's read through Invoke-P20TrackerRead has no clock of its own, so nothing in the CLI ends it as a timeout" },
+    { "case": "az not installed",                   "exit": 0, "stdout": "",   "stderr": "", "raises": "missing", "read": "failed", "said": "missing" }
+  ]
+}

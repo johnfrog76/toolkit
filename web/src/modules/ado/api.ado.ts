@@ -263,6 +263,14 @@ export interface PRsResponse {
    * "no pull requests" is the bug it exists for.
    */
   reason?: string | null;
+  /**
+   * False when the list is empty because Azure DevOps did not answer -- a
+   * failed read, drawn as the panel's error state with `reason` as its one
+   * sentence (what to do; the command and its exit code are the agent's log).
+   * True, or absent from an older agent, for every answer that was read, an
+   * explained empty one such as "no projects configured" included.
+   */
+  ok?: boolean;
 }
 
 /** The pane's reports -- GitHub's own vocabulary, nothing else. */
@@ -575,6 +583,8 @@ export interface WorkItemsResponse {
   items: WorkItemInfo[];
   /** See PRsResponse.reason. */
   reason?: string | null;
+  /** See PRsResponse.ok. */
+  ok?: boolean;
 }
 
 export interface PRCommentSummary {

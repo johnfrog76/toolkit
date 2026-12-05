@@ -13,6 +13,11 @@ assigned to you" from "the call failed" until it did too.
 A
 populated list carries no reason: a warning beside rows reads as a failure that
 did not happen.
+
+/prs and /work-items also say WHETHER the read failed, in ``ok``: false when the
+list is empty because the tracker did not answer, so a card draws a failure
+rather than an empty state. Their reason for a failed ``az`` read is what to
+do next; the command, its target and its exit code are the log's.
 """
 
 import asyncio
@@ -45,6 +50,7 @@ from ..core.config import (
     tracker_repos,
 )
 from ..core.consts import (
+    az_login_command,
     gh_repo_missing_markers,
     rituals_worker_label_prefix,
     visibility_private,
@@ -68,13 +74,38 @@ def no_projects_reason(slug: str) -> str:
     )
 
 
-def _az_json(cmd: list[str], route: str, verb: str, target: str) -> tuple[list[dict], str | None]:
+# What an ADO list says when az did not answer -- the panel's one sentence. The
+# command, its target and its exit code are the log's, never the list's: a
+# card that shows `az boards query` and "exit code 0" names a tool and gives
+# nothing to do next.
+AZ_MISSING_REASON = "az CLI not found on PATH -- install it, or start the agent from a shell that has it."
+ADO_NO_ANSWER_REASON = f"Azure DevOps didn't answer. Check you're signed in (`{az_login_command()}`), then refresh."
+
+
+@dataclass(frozen=True)
+class AzFailure:
+    """One ``az`` read that did not answer: ``missing`` when there is no ``az``
+    to run, and ``logged``, the sentence the log has, command and all."""
+
+    missing: bool
+    logged: str
+
+    @property
+    def said(self) -> str:
+        """The sentence a list shows for this failure: what to do, no tool output."""
+        return AZ_MISSING_REASON if self.missing else ADO_NO_ANSWER_REASON
+
+
+def _az_read(cmd: list[str], route: str, verb: str, target: str) -> tuple[list[dict], AzFailure | None]:
     """Run one ``az`` command and parse its JSON.
 
-    ``(rows, None)`` on success; ``([], reason)`` on any failure, with the
-    reason a sentence a card can show and the same sentence written to the log.
-    ``WARNING`` lines az prints on stdout are dropped before parsing.
+    ``(rows, None)`` on success; ``([], failure)`` on any failure, its whole
+    sentence written to the log. Exit 0 with nothing on stdout is a failure,
+    not an empty list: an empty answer is ``[]``, and no output at all is the
+    shape of a read that did not happen. ``WARNING`` lines az prints on stdout
+    are dropped before parsing.
     """
+    missing = False
     try:
         result = run_read(cmd, AZ_TIMEOUT_SECONDS)  # through the shell on Windows: az.cmd needs it
         lines = [ln for ln in result.stdout.splitlines() if not ln.startswith("WARNING")]
@@ -83,21 +114,29 @@ def _az_json(cmd: list[str], route: str, verb: str, target: str) -> tuple[list[d
             return json.loads(text), None
         stderr = result.stderr.strip().splitlines()
         detail = stderr[0][:200] if stderr else f"exit code {result.returncode}, no output"
-        reason = f"`az {verb}` failed for {target}: {detail}"
-        log_writer.write_log("WARN", route, reason)
+        logged = f"`az {verb}` failed for {target}: {detail}"
+        log_writer.write_log("WARN", route, logged)
     except subprocess.TimeoutExpired:
-        reason = f"`az {verb}` timed out after {AZ_TIMEOUT_SECONDS}s for {target}"
-        log_writer.write_log("WARN", route, reason)
+        logged = f"`az {verb}` timed out after {AZ_TIMEOUT_SECONDS}s for {target}"
+        log_writer.write_log("WARN", route, logged)
     except FileNotFoundError:
-        reason = "az CLI not found on PATH -- install it, or start the agent from a shell that has it."
-        log_writer.write_log("ERR", route, reason)
+        missing = True
+        logged = AZ_MISSING_REASON
+        log_writer.write_log("ERR", route, logged)
     except json.JSONDecodeError as e:
-        reason = f"`az {verb}` returned output that is not JSON for {target}: {e}"
-        log_writer.write_log("ERR", route, reason)
+        logged = f"`az {verb}` returned output that is not JSON for {target}: {e}"
+        log_writer.write_log("ERR", route, logged)
     except ChildReadError as e:
-        reason = f"`az {verb}` failed for {target}: {e}"
-        log_writer.write_log("ERR", route, reason)
-    return [], reason
+        logged = f"`az {verb}` failed for {target}: {e}"
+        log_writer.write_log("ERR", route, logged)
+    return [], AzFailure(missing=missing, logged=logged)
+
+
+def _az_json(cmd: list[str], route: str, verb: str, target: str) -> tuple[list[dict], str | None]:
+    """:func:`_az_read`, its failure as the logged sentence -- the shape the
+    dashboard's counts and pipelines state their reason in."""
+    rows, failure = _az_read(cmd, route, verb, target)
+    return rows, (failure.logged if failure else None)
 
 
 class PRInfo(BaseModel):
@@ -119,10 +158,14 @@ class PRsResponse(BaseModel):
     # None at Tier 2/3, which is not a gap: a local or unreachable org
     # legitimately has no PRs and the tier badge already says so.
     reason: str | None = None
+    # False when the list is empty because the tracker did not answer -- a
+    # failed read, which a card draws as a failure. True for every answer that
+    # was read, an explained empty one ("no projects configured") included.
+    ok: bool = True
 
 
 # ---------------------------------------------------------------------------
-def _az_pr_list(org: str, project: str, repo: str, role_flag: str, email: str) -> tuple[list[dict], str | None]:
+def _az_pr_list(org: str, project: str, repo: str, role_flag: str, email: str) -> tuple[list[dict], AzFailure | None]:
     """``az repos pr list`` -- ``(rows, None)``, or ``([], why)``."""
     cmd = [
         "az",
@@ -142,7 +185,7 @@ def _az_pr_list(org: str, project: str, repo: str, role_flag: str, email: str) -
         "--output",
         "json",
     ]
-    return _az_json(cmd, "agent/prs", "repos pr list", f"{project}/{repo}")
+    return _az_read(cmd, "agent/prs", "repos pr list", f"{project}/{repo}")
 
 
 @api.get("/prs", response_model=PRsResponse)
@@ -178,7 +221,7 @@ async def get_prs(creator_only: bool = False):
 
     all_prs: list[PRInfo] = []
     author_ids: set[int] = set()
-    failures: list[str] = []
+    failures: list[AzFailure] = []
 
     for proj_name, repo_name in targets:
         # PRs I created
@@ -240,8 +283,10 @@ async def get_prs(creator_only: bool = False):
 
     log_writer.write_log("CMD", "agent/prs", f"{len(all_prs)} PRs")
     # The first failure, and only beside an empty list -- see the module docstring.
-    reason = failures[0] if (failures and not all_prs) else None
-    return PRsResponse(count=len(all_prs), prs=all_prs, reason=reason)
+    # Said as what to do; what az said is in the log.
+    if failures and not all_prs:
+        return PRsResponse(count=0, prs=[], reason=failures[0].said, ok=False)
+    return PRsResponse(count=len(all_prs), prs=all_prs)
 
 
 # GET /api/work-items — work items assigned to me (mirrors Get-MyWorkItems.ps1)
@@ -280,12 +325,15 @@ class WorkItemsResponse(BaseModel):
     count: int
     items: list[WorkItemInfo]
     reason: str | None = None
+    # False when the list is empty because the tracker did not answer; see
+    # PRsResponse.ok.
+    ok: bool = True
 
 
-def _az_wiql(org: str, project: str, wiql: str) -> tuple[list[dict], str | None]:
-    """``az boards query --wiql`` -- ``(rows, None)``, or ``([], why)``."""
+def _az_wiql(org: str, project: str, wiql: str) -> tuple[list[dict], AzFailure | None]:
+    """``az boards query --wiql`` -- ``(rows, None)``, or ``([], failure)``."""
     cmd = ["az", "boards", "query", "--org", org, "--project", project, "--wiql", wiql, "--output", "json"]
-    return _az_json(cmd, "agent/work-items", "boards query", project)
+    return _az_read(cmd, "agent/work-items", "boards query", project)
 
 
 # The GitHub half of /work-items -- the BACKLOG VIEW. One route,
@@ -465,8 +513,9 @@ def _github_work_items(org: str, projects: list[dict], all_items: bool, state: s
     stamped.sort(key=lambda t: t[0], reverse=True)
     items = [i for _, i in stamped]
     log_writer.write_log("CMD", "agent/work-items", f"{len(items)} issues (gh, all={int(all_items)}, state={state})")
-    reason = failures[0] if (failures and not items) else None
-    return WorkItemsResponse(count=len(items), items=items, reason=reason)
+    if failures and not items:
+        return WorkItemsResponse(count=0, items=[], reason=failures[0], ok=False)
+    return WorkItemsResponse(count=len(items), items=items)
 
 
 # GET /api/issue-report -- the pane's REPORTS: how the product's
@@ -1176,7 +1225,7 @@ async def get_work_items(all: int = 0, state: str = "open"):
 
     all_items: list[WorkItemInfo] = []
     seen_ids: set[int] = set()
-    failures: list[str] = []
+    failures: list[AzFailure] = []
     for proj_name in names:
         rows, failed = await asyncio.to_thread(_az_wiql, org, proj_name, wiql)
         if failed:
@@ -1211,14 +1260,17 @@ async def get_work_items(all: int = 0, state: str = "open"):
     log_writer.write_log("CMD", "agent/work-items", f"{len(all_items)} items")
     # A reason only when there is nothing to show AND something to fix: @Me may
     # well have answered, and a populated list with a warning on it reads as a
-    # failure that did not happen. Identity first, then the first call that failed.
+    # failure that did not happen. Identity first, then the first call that failed,
+    # said as what to do -- what az said is in the log. A read that failed is
+    # ``ok`` false whichever sentence leads, so the card draws a failure.
     reason = None
     if not all_items:
         if missing_identity:
             reason = IDENTITY_MISSING_REASON
         elif failures:
-            reason = failures[0]
-    return WorkItemsResponse(count=len(all_items), items=all_items, reason=reason)
+            reason = failures[0].said
+    ok = bool(all_items) or not failures
+    return WorkItemsResponse(count=len(all_items), items=all_items, reason=reason, ok=ok)
 
 
 # ---------------------------------------------------------------------------
@@ -1391,7 +1443,7 @@ async def get_dashboard():
             results = await asyncio.gather(
                 *[_az_call(_az_pr_list, org, pn, rn, "--creator", email) for pn, rn in targets]
             )
-            failures.extend(why for _rows, why in results if why)
+            failures.extend(why.logged for _rows, why in results if why)
             return sum(len(rows) for rows, _why in results)
 
         async def count_work_items():
@@ -1402,7 +1454,7 @@ async def get_dashboard():
             )
             names = [p.get("name", "") for p in projects if p.get("name", "")]
             results = await asyncio.gather(*[_az_call(_az_wiql, org, pn, wiql) for pn in names])
-            failures.extend(why for _rows, why in results if why)
+            failures.extend(why.logged for _rows, why in results if why)
             seen_ids: set[int] = set()
             for rows, _why in results:
                 for row in rows:

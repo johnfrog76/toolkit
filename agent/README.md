@@ -301,13 +301,21 @@ The same field carries the other two things that make a Tier-1 list empty for a 
 An org with no `projects` answers *No
 projects configured for `<slug>`: add `projects` to the org in hub.json* before any `az` call is
 made. And when `az` itself fails -- a timeout, no `az` on PATH, a non-zero exit, output that is not
-JSON -- the **first** failure is the reason, as one sentence naming the command and the project it
-was asked about (*`az repos pr list` failed for Demo/WebApp: TF400813: ...*), the same sentence the
-log gets. One helper, `_az_json`, runs every `az` call and answers `(rows, why)`, so a caller cannot
-take the rows without seeing the failure. The rule about populated lists holds throughout: rows from
-one project carry no reason for another's failure. `/dashboard/pipelines/{project}` carries it too,
-on `ProjectPipelines.reason`. `Tests/test_accounting_reasons.py` stubs `subprocess.run` inside the
-module for every shape of failure.
+JSON, or exit 0 with no output at all (an empty answer is `[]`; no output is a read that did not
+happen) -- the log gets one sentence naming the command and the project it was asked about
+(*`az repos pr list` failed for Demo/WebApp: TF400813: ...*). One helper, `_az_read`, runs every `az`
+call and answers `(rows, failure)`, so a caller cannot take the rows without seeing the failure;
+`_az_json` is the same read with the failure as the logged sentence, which `/dashboard` and
+`/dashboard/pipelines/{project}` (on `ProjectPipelines.reason`) still carry as their reason.
+`/work-items` and `/prs` carry what to do instead -- *Azure DevOps didn't answer. Check you're
+signed in (`az login --allow-no-subscriptions`), then refresh.*, or the install sentence when there
+is no `az` -- and say that the read failed in `ok`, false only then, so a card draws a failure and
+not an empty state. The GitHub path of `/work-items` sets `ok` too, false only when a `gh` read failed
+and left no items; the web acts on it for Azure DevOps only. The rule about populated lists holds throughout: rows from one project carry no
+reason for another's failure, and leave `ok` true. `Tests/test_accounting_reasons.py` stubs
+`subprocess.run` inside the module for every shape of failure, and `Tests/test_ado_read.py` runs both
+routes over the shared table `Tests/fixtures/ado-read/table.json`, which the CLI's `-MyWork` suite
+types `MyWork` and `MyPRs` over too.
 
 ### How a `gh`, `az` or `git` child is read
 

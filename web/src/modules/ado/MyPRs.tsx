@@ -21,6 +21,7 @@ import { getProjectTag } from "./repoTags";
 import { BranchRequestRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 import type { EmptyMessage } from "../../shared/EmptyState";
+import { CodeSpans } from "../../shared/CodeSpans";
 
 /** A pull request's own move. Its page is the tracker's, so the row's one
  *  exposed action is the vocabulary's external link. */
@@ -112,6 +113,9 @@ export function MyPRs({
     : roleFiltered;
 
   const prIcon = <BranchRequestRegular />;
+  // The agent answered that Azure DevOps did not: nothing was read.
+  const readFailed = data?.ok === false;
+  const failed = !!error || readFailed;
   const emptyMessage: EmptyMessage | undefined = error
     ? "status" in error && error.status === 503
       ? {
@@ -126,28 +130,43 @@ export function MyPRs({
           title: "Could not load your pull requests",
           detail: "Azure DevOps did not answer. Nothing was read.",
         }
-    : filteredPrs.length > 0
-      ? undefined
-      : allPrs.length === 0
-        ? // A stated reason beats an empty state. The agent sends one only when
-          // the emptiness is a gap the reader can close -- an identity it could
-          // not resolve -- and rendering that as "No active PRs" is exactly the
-          // silence this replaced. So the reason is the second line, under the fact.
-          {
-            icon: prIcon,
-            title: "No active pull requests",
-            detail: data?.reason ?? "Ones you open, and ones waiting on your review, show up here.",
-          }
-        : {
-            icon: prIcon,
-            tone: "filtered",
-            title: filter
-              ? `No pull requests matching "${filter}"`
-              : roleFilter !== "All"
-                ? `No ${roleFilter.toLowerCase()} pull requests`
-                : "No matching pull requests",
-            detail: `${allPrs.length} hidden by the filter.`,
-          };
+    : readFailed
+      ? // The agent answered that Azure DevOps did not: a failed read, drawn
+        // as one, with the agent's one sentence (what to do, no tool output).
+        {
+          icon: prIcon,
+          tone: "error",
+          title: "Could not load your pull requests",
+          // A command in the sentence is drawn as code, not as backticks.
+          detail: data?.reason ? (
+            <CodeSpans text={data.reason} />
+          ) : (
+            "Azure DevOps did not answer. Nothing was read."
+          ),
+        }
+      : filteredPrs.length > 0
+        ? undefined
+        : allPrs.length === 0
+          ? // A stated reason beats an empty state. The agent sends one only when
+            // the emptiness is a gap the reader can close -- an identity it could
+            // not resolve -- and rendering that as "No active PRs" is exactly the
+            // silence this replaced. So the reason is the second line, under the fact.
+            {
+              icon: prIcon,
+              title: "No active pull requests",
+              detail:
+                data?.reason ?? "Ones you open, and ones waiting on your review, show up here.",
+            }
+          : {
+              icon: prIcon,
+              tone: "filtered",
+              title: filter
+                ? `No pull requests matching "${filter}"`
+                : roleFilter !== "All"
+                  ? `No ${roleFilter.toLowerCase()} pull requests`
+                  : "No matching pull requests",
+              detail: `${allPrs.length} hidden by the filter.`,
+            };
 
   return (
     <PanelFrame
@@ -167,16 +186,19 @@ export function MyPRs({
             value={roleFilter}
             onChange={(_e, d) => setRoleFilter(d.value)}
             style={{ minWidth: 0 }}
-            disabled={!!error || isLoading || isFetching}
+            disabled={failed || isLoading || isFetching}
           >
             <option value="All">All</option>
             <option value="Author">Author</option>
             <option value="Reviewer">Reviewer</option>
           </Select>
           <RefreshButton onClick={handleRefetch} isFetching={userRefetching} disabled={isLoading} />
-          <Badge color="informative" appearance="filled" size="large">
-            {filteredPrs.length}
-          </Badge>
+          {/* Nothing was read, so no count: left out rather than reading 0. */}
+          {failed ? null : (
+            <Badge color="informative" appearance="filled" size="large">
+              {filteredPrs.length}
+            </Badge>
+          )}
         </>
       }
       empty={emptyMessage ? <EmptyState {...emptyMessage} /> : undefined}
