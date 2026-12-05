@@ -290,19 +290,19 @@ A card item is one entry inside a list panel, drawn by `ListPanel` from `CardIte
 (`src/shell/CardItem.tsx`). A panel never renders one itself. It is a plain element styled with Fluent
 tokens, not a Fluent `Card`.
 
-| Field of `CardItemData` | Type                              | Notes                                                                                     |
-| ----------------------- | --------------------------------- | ----------------------------------------------------------------------------------------- |
-| `id`                    | `string`                          | Stable among the panel's items; the position on the page when left out.                   |
-| `title`                 | `string`                          | Required. One line, clamped, plain text: never a link.                                    |
-| `description`           | `string`                          | Two lines, clamped; the band stays, empty, when there is none.                            |
-| `badges`                | `BadgeSpec[]`                     | Status badges beside the title: `{ label, color?, appearance?, shape?, glyph?, title? }`. |
-| `meta`                  | `MetaItem[]`                      | The meta band: `{ badge: BadgeSpec }` or `{ text, title?, shrink?, tone?, mono? }`.       |
-| `thumb`                 | `ThumbSpec`                       | A small picture at the start of the meta band: `{ url, label }`.                          |
-| `progress`              | `ProgressSpec`                    | A bar and `done/total` in the meta band; nothing when `total` is 0. See below.            |
-| `primary`               | `PrimaryAction`                   | Required. The one exposed action, Open, built from `ROW.open.action()`.                   |
-| `menu`                  | `MenuAction[]`                    | Every other action, in the `...` menu; an external link is drawn last.                    |
-| `name`                  | `string`                          | The menu's accessible name is `Actions for <name>`; the title when left out.              |
-| `busy`                  | `boolean`                         | A write on this item is running: the menu trigger spins.                                  |
+| Field of `CardItemData` | Type            | Notes                                                                                     |
+| ----------------------- | --------------- | ----------------------------------------------------------------------------------------- |
+| `id`                    | `string`        | Stable among the panel's items; the position on the page when left out.                   |
+| `title`                 | `string`        | Required. One line, clamped, plain text: never a link.                                    |
+| `description`           | `string`        | Two lines, clamped; the band stays, empty, when there is none.                            |
+| `badges`                | `BadgeSpec[]`   | Status badges beside the title: `{ label, color?, appearance?, shape?, glyph?, title? }`. |
+| `meta`                  | `MetaItem[]`    | The meta band: `{ badge: BadgeSpec }` or `{ text, title?, shrink?, tone?, mono? }`.       |
+| `thumb`                 | `ThumbSpec`     | A small picture at the start of the meta band: `{ url, label }`.                          |
+| `progress`              | `ProgressSpec`  | A bar and `done/total` in the meta band; nothing when `total` is 0. See below.            |
+| `primary`               | `PrimaryAction` | Required. The one exposed action, Open, built from `ROW.open.action()`.                   |
+| `menu`                  | `MenuAction[]`  | Every other action, in the `...` menu; an external link is drawn last.                    |
+| `name`                  | `string`        | The menu's accessible name is `Actions for <name>`; the title when left out.              |
+| `busy`                  | `boolean`       | A write on this item is running: the menu trigger spins.                                  |
 
 `ProgressSpec` is `{ done, total, label?, tone? }`. `label` says what the bar counts in words
 (`5 of 8 closed`): the bar's native title, and its accessible name after the item's title; left out, a
@@ -543,6 +543,41 @@ Props:
 | `action` | `ReactNode`                        | A button or link under the text.               |
 
 **Used by:** nearly every panel, among them Prompts, the Dashboard and Configuration. **Pattern:** one component, three tones. **Test:** none of its own yet.
+
+## `CodeSpans`
+
+**What it is for:** a sentence from the agent or the CLI that names a command in backticks, drawn
+with each backtick span as inline code -- monospace, the backticks gone. The sentence itself is not
+changed, so the log and the terminal keep reading the same words.
+
+**Use it** for a `reason` the agent sends, in an `EmptyState`'s `detail` or a status line: My Work's
+and My Pull Requests' failed read. **Do not use it** for a document, which is markdown
+(`MarkdownViewer`, `MarkdownBlock`): only a backtick pair is read here, and a stray backtick stays.
+
+Props:
+
+| Prop   | Type     | Notes                                       |
+| ------ | -------- | ------------------------------------------- |
+| `text` | `string` | The sentence as it came, backticks and all. |
+
+**Used by:** My Work, My Pull Requests. **Pattern:** one function over `splitCodeSpans`. **Test:**
+[`CodeSpans.test.tsx`](src/shared/CodeSpans.test.tsx).
+
+## `splitCodeSpans`
+
+**What it is for:** the pieces of a sentence -- plain runs and code spans, in order -- which
+`CodeSpans` draws.
+
+**Use it** where the pieces are needed as data. **Do not use it** to parse markdown.
+
+Props (its parameters):
+
+| Prop   | Type     | Notes                  |
+| ------ | -------- | ---------------------- |
+| `text` | `string` | The sentence to split. |
+
+**Used by:** `CodeSpans`. **Pattern:** one regex, a backtick pair with something in it. **Test:**
+[`CodeSpans.test.tsx`](src/shared/CodeSpans.test.tsx).
 
 ## `RefreshButton`
 

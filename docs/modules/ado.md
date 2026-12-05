@@ -238,8 +238,11 @@ both halves assert it. `GET /api/env` serves
   Each list has three states besides its rows: **empty** -- `No ADO work items assigned to you` (or `No
   active pull requests`), with the route's reason under it when it has one, drawn plainly; **failed** --
   the route answered `ok: false`, so `Could not load the ADO work items` (or `Could not load your pull
-  requests`) in the error tone, the reason as its one sentence and no tool output; and **unreachable** --
-  the agent itself did not answer, the same title with `Azure DevOps did not answer. Nothing was read.`
+  requests`) in the error tone, the reason as its one sentence and no tool output (a backtick span in it
+  drawn as inline code, the backticks gone); and **unreachable** -- the agent itself did not answer, the
+  same title with `Azure DevOps did not answer. Nothing was read.` Failed or unreachable, nothing was
+  read: the filter (State, or Role) is disabled and the header's count pill is left out rather than
+  reading 0.
   A PR Comments page answers a thread in place: an open thread with no reply in the card gets a
   reply box, **Suggest a reply** drafts one through the agent's model route when `ANTHROPIC_API_KEY`
   is set (the box says so when it is not), and **Post reply** runs `ReplyPR` through the bridge --

@@ -594,7 +594,7 @@ describe("the Issues list, as a compact list panel", () => {
 // an answer with nothing in it is the plain empty state.
 describe("on ADO, a read that failed is a failure, and an empty answer is empty", () => {
   // The agent's sentence is the agent's; the panel draws whatever it says.
-  const SIGN_IN = "The tracker did not answer: a stand-in sentence for what to do next.";
+  const SIGN_IN = "The tracker did not answer: a stand-in sentence, then `some-tool --flag`.";
 
   it("ok false: the error state, the agent's sentence, no tool output", () => {
     tracker = "ado";
@@ -602,9 +602,36 @@ describe("on ADO, a read that failed is a failure, and an empty answer is empty"
     mount();
     const alert = screen.getByRole("alert");
     expect(within(alert).getByText("Could not load the ADO work items")).toBeTruthy();
-    expect(within(alert).getByText(SIGN_IN)).toBeTruthy();
+    // The backtick span is inline code: the words are there, the backticks are not.
+    const code = alert.querySelector("code");
+    expect(code?.textContent).toBe("some-tool --flag");
+    expect(alert.textContent).toContain("a stand-in sentence, then some-tool --flag.");
+    expect(alert.textContent).not.toContain("`");
     expect(screen.queryByText("No ADO work items assigned to you")).toBeNull();
     expect(document.body.textContent).not.toMatch(/boards query|exit code/);
+  });
+
+  it("ok false: the state picker is disabled and no count reads 0", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 0, items: [], reason: SIGN_IN, ok: false } };
+    mount({ stateOptions: ["All", "Active"] });
+    expect((screen.getByRole("combobox") as HTMLSelectElement).disabled).toBe(true);
+    expect(document.querySelector("[data-panel-count]")).toBeNull();
+  });
+
+  it("an agent that did not answer: no count reads 0 either", () => {
+    tracker = "ado";
+    workAnswer = { error: { status: 500 } };
+    mount();
+    expect(document.querySelector("[data-panel-count]")).toBeNull();
+  });
+
+  it("an empty answer keeps its picker and its count", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 0, items: [], reason: null, ok: true } };
+    mount({ stateOptions: ["All", "Active"] });
+    expect((screen.getByRole("combobox") as HTMLSelectElement).disabled).toBe(false);
+    expect(document.querySelector("[data-panel-count]")?.textContent).toBe("0");
   });
 
   it("ok false with no sentence still reads as a failure", () => {

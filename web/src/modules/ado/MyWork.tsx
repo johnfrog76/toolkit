@@ -24,6 +24,7 @@ import { ListPanel } from "../../shell/kinds/ListPanel";
 import type { CompactItemData, MetaItem } from "../../shell/CardItem";
 import { TaskListSquareLtrRegular } from "@fluentui/react-icons";
 import type { EmptyMessage } from "../../shared/EmptyState";
+import { CodeSpans } from "../../shared/CodeSpans";
 
 /** A tracker item's own moves, on no other record. Close and Resolve read like
  *  Complete and are not it: they close the item on the tracker, and nothing in
@@ -210,7 +211,12 @@ export function MyWork({
           icon: workIcon,
           tone: "error",
           title: `Could not load the ${words.items}`,
-          detail: data?.reason ?? `${words.tracker} did not answer. Nothing was read.`,
+          // A command in the sentence is drawn as code, not as backticks.
+          detail: data?.reason ? (
+            <CodeSpans text={data.reason} />
+          ) : (
+            `${words.tracker} did not answer. Nothing was read.`
+          ),
         }
       : // A stated reason beats an empty state -- see MyPRs.
         isGithub && showAll
@@ -367,7 +373,9 @@ export function MyWork({
               ]
         }
         refresh={{ onClick: handleRefetch, isFetching: userRefetching, disabled: isLoading }}
-        count={searchFiltered.length}
+        // Nothing was read, so there is no count to show: the pill is left out
+        // rather than reading 0 beside "Could not load".
+        count={error || readFailed ? undefined : searchFiltered.length}
         status={
           pinRefusal
             ? {
