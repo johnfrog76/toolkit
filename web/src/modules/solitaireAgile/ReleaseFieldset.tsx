@@ -5,6 +5,7 @@ import {
   Caption1,
   Caption1Strong,
   ProgressBar,
+  Tooltip,
   makeStyles,
   mergeClasses,
   tokens,
@@ -31,14 +32,14 @@ import {
   themeWords,
 } from "./releases";
 import type { ReleaseMilestone, ReleasePage } from "./releases";
-import type { ReleaseNoteGroup, ReleasePlanCard } from "./api.solitaireAgile";
+import type { ReleaseNoteGroup, ReleasePlanCard, ReleasePlanSource } from "./api.solitaireAgile";
 
 // One release, drawn as a fieldset (docs/modules/solitaire-agile.md, "The Releases
 // tab: one release per page"): a border with its tag and state knocked out of the
 // top as the legend, the line under it (and, in progress, the version it suggests), the frame of its GitHub milestones, and --
 // for the release in progress -- its plan (the theme, the progress and its one list in
 // order: the carried first, each card with its state, and the issues of the GitHub
-// milestones it wraps, each row labelled with where it came from), its notes so far
+// milestones it wraps, each with its milestone's chip), its notes so far
 // and where it runs. The in-progress release wears the
 // brand border, a shipped one a quiet neutral border. Every colour is a token: a
 // Fluent one, or a theme role (themeRoles.ts) by name for the trophy and the bar.
@@ -169,6 +170,15 @@ const useStyles = makeStyles({
   },
   cardId: { fontFamily: tokens.fontFamilyMonospace, color: tokens.colorNeutralForeground3 },
   cardTitle: { minWidth: 0, overflowWrap: "anywhere" },
+  // A source chip: its text cut with an ellipsis past a width, the whole in its tooltip.
+  sourceText: {
+    display: "inline-block",
+    maxWidth: "14ch",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    verticalAlign: "bottom",
+  },
   badges: {
     display: "flex",
     flexWrap: "wrap",
@@ -210,9 +220,6 @@ const useStyles = makeStyles({
     rowGap: tokens.spacingVerticalXXS,
   },
 });
-
-/** The verb's word for a closed issue, which wears the Done check. */
-const ISSUE_CLOSED = "Closed";
 
 /** What the tile says to a screen reader. */
 export const TILE_NAMES = { locked: "Locked", reached: "Reached" } as const;
@@ -261,11 +268,33 @@ export function ReleaseMilestoneRow({ milestone }: { milestone: ReleaseMilestone
   );
 }
 
+/** A row's source chip, outline and neutral: the verb's text, cut with an ellipsis past
+ *  its width, the whole in the shared tooltip, reachable by keyboard, and named for what
+ *  it is ("GitHub milestone: <title>", "Release line: <tag>"). */
+function SourceChip({ source }: { source: ReleasePlanSource }) {
+  const styles = useStyles();
+  return (
+    <Tooltip content={source.text} relationship="description">
+      <Badge
+        appearance="outline"
+        shape="rounded"
+        color="informative"
+        data-plan-source={source.kind}
+        tabIndex={0}
+        role="img"
+        aria-label={source.name}
+      >
+        <span className={styles.sourceText}>{source.text}</span>
+      </Badge>
+    </Tooltip>
+  );
+}
+
 /** One row of the plan: its id, its title, its state -- a card's named and coloured
  *  as the board names and colours it, an issue's the tracker's Open or Closed -- and,
- *  where they apply, the verb's "Shipped in <tag>", "Carried from <tag>" and where the
- *  row came from ("from GitHub milestone <title>", "from its release line <tag>"). A
- *  screen reader hears the parts apart, a comma between. */
+ *  where they apply, the verb's "Shipped in <tag>", "Carried from <tag>" and its source
+ *  chips (the milestone's title; a release line on a joined card; none on a card held by
+ *  its release line alone). A screen reader hears the parts apart, a comma between. */
 export function ReleasePlanRow({ card }: { card: ReleasePlanCard }) {
   const styles = useStyles();
   const laneLabel = useLaneLabel();
@@ -301,11 +330,9 @@ export function ReleasePlanRow({ card }: { card: ReleasePlanCard }) {
           </>
         ) : null}
         {(card.sources ?? []).map((source) => (
-          <Fragment key={source}>
+          <Fragment key={`${source.kind}-${source.text}`}>
             {gap}
-            <Badge appearance="outline" shape="rounded" color="informative" data-plan-source="">
-              {source}
-            </Badge>
+            <SourceChip source={source} />
           </Fragment>
         ))}
         {gap}
@@ -314,7 +341,7 @@ export function ReleasePlanRow({ card }: { card: ReleasePlanCard }) {
             appearance="tint"
             shape="rounded"
             color="informative"
-            icon={card.status === ISSUE_CLOSED ? <CheckmarkRegular aria-hidden /> : undefined}
+            icon={card.state === "closed" ? <CheckmarkRegular aria-hidden /> : undefined}
           >
             {card.status}
           </Badge>

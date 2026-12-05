@@ -1,5 +1,10 @@
 import { render, screen, within } from "@testing-library/react";
-import { ReleaseFieldset, ReleaseMilestoneRow, TILE_NAMES } from "./ReleaseFieldset";
+import {
+  ReleaseFieldset,
+  ReleaseMilestoneRow,
+  ReleasePlanRow,
+  TILE_NAMES,
+} from "./ReleaseFieldset";
 import { RELEASE_MILESTONES, RELEASE_READS } from "./releaseFixture";
 import {
   NEXT_RELEASE_KEY,
@@ -281,7 +286,7 @@ describe("a GitHub milestone's row inside a release", () => {
 describe("a plan that wraps GitHub milestones", () => {
   const next = releasePages(RELEASE_READS.wrapped).find((p) => p.key === NEXT_RELEASE_KEY)!;
 
-  it("lists the milestones' issues in the plan's one list, each row labelled with where it came from", () => {
+  it("lists the milestones' issues in the plan's one list: the milestone's chip on its rows, a release line chip on a joined card, none on a card held by its line alone", () => {
     render(<ReleaseFieldset page={next} />);
     const list = screen.getByRole("list", { name: planCardsName("v1.11.0") });
     const rows = within(list).getAllByRole("listitem");
@@ -296,18 +301,52 @@ describe("a plan that wraps GitHub milestones", () => {
       "issue:152",
       "issue:310",
     ]);
-    // An issue no card is joined to goes by its number, with the tracker's Open or Closed.
-    expect(text(rows[1])).toBe(
-      "#150, Draw the frame from the read, from GitHub milestone M3 -- the release tab, Open",
-    );
-    expect(text(rows[6])).toBe(
-      "#310, Shipped in, on every card, from GitHub milestone M2 -- shipped in, Closed",
-    );
-    // A card joined to an issue is there once, as the card, with both sources.
+    // An issue no card is joined to goes by its number, with its milestone's title as a
+    // chip and the tracker's Open or Closed.
+    expect(text(rows[1])).toBe("#150, Draw the frame from the read, M3 -- the release tab, Open");
+    expect(text(rows[6])).toBe("#310, Shipped in, on every card, M2 -- shipped in, Closed");
+    // The chip is named for what it is, and reachable by keyboard for its tooltip.
+    const chip = within(rows[1]).getByRole("img", {
+      name: "GitHub milestone: M3 -- the release tab",
+    });
+    expect(chip.getAttribute("data-plan-source")).toBe("milestone");
+    expect(chip.getAttribute("tabindex")).toBe("0");
+    // A card joined to an issue is there once, as the card: the milestone's chip and a
+    // plain release line chip, the plan's own release left unsaid.
     expect(text(rows[3])).toBe(
-      "141, Open on the next release, from GitHub milestone M3 -- the release tab, from its release line v1.11.0, Code Review",
+      "141, Open on the next release, M3 -- the release tab, release line, Code Review",
     );
-    expect(rows[3].querySelectorAll("[data-plan-source]")).toHaveLength(2);
+    expect(
+      Array.from(rows[3].querySelectorAll("[data-plan-source]")).map((c) =>
+        c.getAttribute("aria-label"),
+      ),
+    ).toEqual(["GitHub milestone: M3 -- the release tab", "Release line: v1.11.0"]);
+    // A card the plan holds by its release line alone wears no chip.
+    for (const i of [0, 2, 4])
+      expect(rows[i].querySelectorAll("[data-plan-source]")).toHaveLength(0);
+  });
+
+  it("a joined card whose release line names another release: its chip says that release", () => {
+    const card = next.cards.find((c) => c.id === "141")!;
+    const elsewhere = {
+      ...card,
+      sources: [
+        card.sources![0],
+        { kind: "release" as const, text: "release line v2.0.0", name: "Release line: v2.0.0" },
+      ],
+    };
+    render(<ReleasePlanRow card={elsewhere} />);
+    expect(screen.getByRole("img", { name: "Release line: v2.0.0" }).textContent).toBe(
+      "release line v2.0.0",
+    );
+  });
+
+  it("an issue's Done check follows the tracker's state, not the word beside it", () => {
+    const issue = next.cards.find((c) => c.id === "152")!;
+    const { container, rerender } = render(<ReleasePlanRow card={issue} />);
+    expect(container.querySelectorAll("svg").length).toBeGreaterThan(0);
+    rerender(<ReleasePlanRow card={{ ...issue, state: "open" }} />);
+    expect(container.querySelectorAll("svg")).toHaveLength(0);
   });
 
   it("draws each milestone in the frame with its own progress and its link, a missing one with the verb's sentence", () => {

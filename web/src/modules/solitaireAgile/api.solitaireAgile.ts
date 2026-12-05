@@ -767,9 +767,22 @@ export interface ReleasePlanCard {
   /** The GitHub issue's number and page, where the row has one; null and "" otherwise. */
   issue?: number | null;
   url?: string;
-  /** Where the row came from, the verb's words: "from GitHub milestone <title>", and
-   *  "from its release line <tag>" for a card -- both for a card joined to an issue. */
-  sources?: string[];
+  /** The row's source chips, the verb's words: none on a card the plan holds by its
+   *  release line alone; the milestone's title on a milestone's row; that and a
+   *  release line chip on a card joined to a milestone's issue. */
+  sources?: ReleasePlanSource[];
+  /** An issue row's state on the tracker, compared on for the Done check; status keeps
+   *  the verb's word ("Open", "Closed"). Null on a card's row. */
+  state?: "open" | "closed" | null;
+}
+
+/** One source chip on a plan row: its kind, its text ("Sprint 4", "release line",
+ *  "release line v1.3.0") and its accessible name ("GitHub milestone: Sprint 4",
+ *  "Release line: v1.3.0") -- every word the verb's. */
+export interface ReleasePlanSource {
+  kind: "milestone" | "release";
+  text: string;
+  name: string;
 }
 
 /** A GitHub milestone the plan wraps (its order file's **GitHub milestone:** line), with
