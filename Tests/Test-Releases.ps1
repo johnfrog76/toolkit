@@ -185,6 +185,29 @@ Assert-True 'notes: none waiting is none' (@(ConvertTo-P20ReleaseNotes -EntryLin
 $noPlan = Invoke-P20ReleasePlan -Cards @() -Files @{} -Tags $planTags -Prefix 'tk'
 Assert-True 'no plan: no tag, no cards, and the sentence that starts one' ($null -eq $noPlan.tag -and @($noPlan.cards).Count -eq 0 -and $noPlan.planLine -ceq 'No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.') $noPlan.planLine
 
+# The suggested version: the shared table (Tests/fixtures/rituals/suggested-version.json),
+# one row per input the rule distinguishes, run through the CLI's own rule.
+$suggestTable = Get-Content -LiteralPath (Join-Path $pkgRoot 'Tests/fixtures/rituals/suggested-version.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+foreach ($row in @($suggestTable.rows)) {
+    $rowTags = @(ConvertFrom-P20TagRefs -Lines @($row.tags))
+    $rowCounts = $null
+    if ($null -ne $row.files) {
+        $rowLines = @()
+        foreach ($f in @($row.files.PSObject.Properties)) { foreach ($l in @($f.Value)) { $rowLines += ('refs/heads/main:changelog.d/' + $f.Name + ':' + $l) } }
+        $rowCounts = Get-P20EntryKindCounts -EntryLines $rowLines
+    }
+    $got = Get-P20SuggestedVersion -Tags $rowTags -Counts $rowCounts
+    $want = $row.expect
+    $gotCounts = 'null'
+    if ($null -ne $got.counts) { $gotCounts = (@($got.counts.Keys | ForEach-Object { "$_=$($got.counts[$_])" }) -join ',') }
+    $wantCounts = 'null'
+    if ($null -ne $want.counts) { $wantCounts = (@($want.counts.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ',') }
+    $gotRow = "$($got.version)|$($got.bump)|$gotCounts|$($got.line)"
+    $wantRow = "$($want.version)|$($want.bump)|$wantCounts|$($want.line)"
+    Assert-True "the suggested version: $($row.name) reads '$($want.line)'" ($gotRow -ceq $wantRow -and ($null -eq $got.version) -eq ($null -eq $want.version)) $gotRow
+}
+Assert-True 'the suggested version: the table has a row for each input the rule distinguishes' ((@($suggestTable.rows | ForEach-Object { $_.name }) -join ',') -ceq 'removed,added,fixedOnly,changedOnly,mixed,noEntries,noTag,rcNewer,notRead')
+
 # A release's notes: its CHANGELOG.md section's entries, and changelog.d/'s.
 $changelog = "# Changelog`n`n## [Unreleased]`n`n- waiting, not 1.1.0's`n`n## [1.10.0] - 2026-11-30`n`n- not 1.1.0's either`n`n## [1.1.0] - 2026-11-20`n`n### Added`n`n- one`n  wrapped onto a second line`n- two`n`n### Fixed`n`n- three`n-not a dash and a space`n`n## [1.0.0] - 2026-10-01`n`n- the first`n"
 foreach ($row in @(
@@ -247,6 +270,16 @@ $ok = @{
 $with = { param($Key, $Answer) $t = @{}; foreach ($k in $ok.Keys) { $t[$k] = $ok[$k] }; $t[$Key] = $Answer; return $t }
 $n = Invoke-NextWith $ok
 Assert-True 'the counts when every read answers: commits, changelog.d/ and [Unreleased] together' ($n.commits -eq 5 -and $n.entries -eq 3 -and $n.branch -ceq 'main') "$($n.commits) $($n.entries) $($n.branch)"
+$n = Invoke-NextWith (& $with 'grep' @{ Code = 0; Out = @('refs/heads/main:changelog.d/7.added.md:- seven') })
+Assert-True 'the suggested version: from the changelog.d/ entries by kind, the newest tag bumped' ($n.suggested.version -ceq 'v1.2.0' -and $n.suggested.line -ceq 'Suggested version: v1.2.0 (minor, from 1 added entry)') "$($n.suggested.version) $($n.suggested.line)"
+$n = Invoke-NextWith (& $with 'grep' @{ Code = 2; Out = @() })
+Assert-True 'the suggested version: entries that could not be read suggest nothing and say nothing more' ($null -eq $n.suggested.version -and $null -eq $n.suggested.counts -and $n.suggested.line -ceq '') "$($n.suggested.version) [$($n.suggested.line)]"
+$n = Invoke-NextWith (& $with 'grep' @{ Code = 1; Out = @() })
+Assert-True 'the suggested version: nothing in changelog.d/ is its sentence' ($null -eq $n.suggested.version -and $n.suggested.line -ceq 'No suggested version: nothing is waiting in changelog.d/.') "$($n.suggested.line)"
+$n = Invoke-NextWith (& $with 'ls-tree' @{ Code = 128; Out = @() })
+Assert-True 'the suggested version: no changelog.d/ on the branch suggests nothing and adds no sentence of its own' ($null -eq $n.suggested.version -and $null -eq $n.suggested.counts -and $n.suggested.line -ceq '') "$($n.suggested.line)"
+$n = Invoke-NextWith (& $with 'merge-base' @{ Code = 1; Out = @() })
+Assert-True 'the suggested version: a branch behind its tag suggests nothing, the read''s sentence says why' ($null -eq $n.suggested.version -and $n.suggested.line -ceq '') "$($n.suggested.line)"
 $n = Invoke-NextWith (& $with 'rev-list' @{ Code = 128; Out = @() })
 Assert-True 'rev-list --count failing: commits null and a sentence, never 0' ($null -eq $n.commits -and $n.commitsLine -ceq 'the commits could not be counted' -and $n.entries -eq 3) "$($n.commits) $($n.commitsLine)"
 $n = Invoke-NextWith (& $with 'merge-base' @{ Code = 128; Out = @() })
@@ -514,7 +547,7 @@ try {
     Assert-True 'the title names the Space' ($r.Inner -match '(?m)^Releases -- widgets$') $r.Inner
     Assert-True 'it says where it read and that nothing is fetched' ($r.Inner -match 'the clone of acme/widgets on this machine\. Nothing is fetched\.') $r.Inner
     Assert-True 'FETCH_HEAD absent: the tags may be behind, and the clone never fetched' ($r.Inner -match 'may be behind the remote: never fetched\.') $r.Inner
-    Assert-True 'the release in progress first: its commits since the last tag, its waiting entries, where it runs' ($r.Inner -match '(?s)never fetched\.\n\nUnreleased  2 commits since v1\.1\.0  4 changelog entries\n  No plan for the next release yet: tkPlan <id> -Milestone v<major>\.<minor>\.<patch> starts one\.\n  Release notes so far\n    Added\n      - seven\n    Fixed\n      - eight\n      - eight again, one file two entries\n    Other\n      - written by hand, waiting\n  From v1\.1\.0 to the tip of main\. The tag moves this release to Shipped\.\nv1\.1\.0 ') $r.Inner
+    Assert-True 'the release in progress first: its commits since the last tag, its waiting entries, its suggested version, where it runs' ($r.Inner -match '(?s)never fetched\.\n\nUnreleased  2 commits since v1\.1\.0  4 changelog entries\n  Suggested version: v1\.2\.0 \(minor, from 1 added and 2 fixed entries\)\n  No plan for the next release yet: tkPlan <id> -Milestone v<major>\.<minor>\.<patch> starts one\.\n  Release notes so far\n    Added\n      - seven\n    Fixed\n      - eight\n      - eight again, one file two entries\n    Other\n      - written by hand, waiting\n  From v1\.1\.0 to the tip of main\. The tag moves this release to Shipped\.\nv1\.1\.0 ') $r.Inner
     Assert-True 'releases newest first, each with its notes; the rc and the tag that is no release are not releases' ($r.Inner -match '(?s)\nv1\.1\.0  \d{4}-\d{2}-\d{2}  5 cards  3 changelog entries\n.*\nv1\.0\.0  \d{4}-\d{2}-\d{2}  1 card  no \[1\.0\.0\] section in CHANGELOG\.md at v1\.0\.0\n' -and $r.Inner -notmatch 'rc\.1' -and $r.Inner -notmatch 'nightly') $r.Inner
     Assert-True 'v1.1.0 lists the cards it shipped first, the card behind the rc among them' ($r.Inner -match '(?s)v1\.1\.0 .*  102  Behind the rc tag.*  K7M2  Landed by Land.*  105  Work across two releases.*  106  Its squash hash is not here.*v1\.0\.0') $r.Inner
     Assert-True 'v1.0.0 lists the first card' ($r.Inner -match '(?s)v1\.0\.0  [^\n]*\n  101  The first') $r.Inner
@@ -565,6 +598,8 @@ try {
         Assert-True '-AsJson: no plan -- no tag, no cards, the label the changelog''s word, and the sentence that says how to start one' ($null -eq $n.tag -and $n.label -ceq 'Unreleased' -and @($n.cards).Count -eq 0 -and $n.total -eq 0 -and $n.done -eq 0 -and $n.progressLine -ceq '' -and $n.planFile -ceq '' -and $n.theme -ceq '' -and $n.planLine -ceq 'No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.') "$($n.tag) $($n.label) $($n.planLine)"
         $noteRows = @($n.notes | ForEach-Object { "$($_.heading): " + (@($_.entries) -join ' | ') })
         Assert-True '-AsJson: the notes so far -- changelog.d/''s entries by kind, the one by hand with no heading last, README.md and a .txt not among them' (($noteRows -join ' # ') -ceq 'Added: seven # Fixed: eight | eight again, one file two entries # Other: written by hand, waiting') ($noteRows -join ' # ')
+        $sv = $n.suggested
+        Assert-True '-AsJson: the suggested version -- the newest tag bumped by the largest kind waiting in changelog.d/, its counts by kind, the one line' ($sv.version -ceq 'v1.2.0' -and $sv.bump -ceq 'minor' -and "$($sv.counts.added),$($sv.counts.changed),$($sv.counts.removed),$($sv.counts.fixed)" -ceq '1,0,0,2' -and $sv.line -ceq 'Suggested version: v1.2.0 (minor, from 1 added and 2 fixed entries)') "$($sv.version) $($sv.bump) $($sv.line)"
         # The fixture the web and the route are held to has the verb's shape: the same
         # keys, and the same type wherever both have a value.
         $fixture = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures/rituals/releases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -589,7 +624,9 @@ try {
         $drift += & $shape @($j.tags)[0] @($fixture.reads.shipped.tags)[0] 'tag'
         $drift += & $shape $j.next $fixture.reads.planned.next 'planned next'
         $drift += & $shape @($j.next.notes)[0] @($fixture.reads.planned.next.notes)[0] 'a notes group'
-        Assert-True 'the shared fixture''s shipped read has the verb''s keys and types: top level, next, a tag and a notes group' ($drift.Count -eq 0) ($drift -join '; ')
+        $drift += & $shape $j.next.suggested $fixture.reads.planned.next.suggested 'suggested'
+        $drift += & $shape $j.next.suggested.counts $fixture.reads.planned.next.suggested.counts 'suggested counts'
+        Assert-True 'the shared fixture''s shipped read has the verb''s keys and types: top level, next, a tag, a notes group and the suggested version' ($drift.Count -eq 0) ($drift -join '; ')
         Assert-True '-AsJson: the compare view from the last tag to main' ($n.url -ceq 'https://github.com/acme/widgets/compare/v1.1.0...main') $n.url
         Assert-True '-AsJson: its closing line' ($n.closing -ceq 'From v1.1.0 to the tip of main. The tag moves this release to Shipped.') $n.closing
     }

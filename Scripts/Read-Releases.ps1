@@ -38,6 +38,11 @@
     above the newest tag, and the cards a cut tag did not contain are carried into
     it -- derived on every read, never written.
 
+    The release in progress SUGGESTS its version (Get-P20SuggestedVersion): the
+    newest release tag bumped by the largest kind waiting in changelog.d/ --
+    removed major, added minor, changed or fixed patch. A suggestion only: the
+    number and the tag stay a person's call.
+
     The reads are local and never fetch: one `git for-each-ref` for the tags,
     one `git rev-list <previous release>..<release>` per release tag, oldest
     first (the oldest read whole), so each commit is listed once and kept with
@@ -120,6 +125,15 @@ function Get-P20ReleasesWords {
         noPlanCarried = 'No plan for the next release yet. The cards below were carried from releases already tagged; {prefix}Plan <id> -Milestone v<major>.<minor>.<patch> starts a plan.'
         emptyPlanCarried = 'No card names {tag} yet. The cards below were carried from releases already tagged.'
         notes        = 'Release notes so far'
+        # The suggested version: the next number, worked out from the newest
+        # release tag and the kinds of the changelog.d/ entries waiting to fold.
+        # {from} is the counts by kind, as suggestedFromOne/Many say them.
+        suggested    = 'Suggested version: {version} ({bump}, from {from})'
+        suggestedFromOne  = '{parts} entry'
+        suggestedFromMany = '{parts} entries'
+        suggestedKind = '{n} {kind}'
+        noSuggestTag = 'No suggested version: there is no release tag to count from.'
+        noSuggestEntries = 'No suggested version: nothing is waiting in changelog.d/.'
     }
 }
 
@@ -752,6 +766,86 @@ function ConvertTo-P20ReleaseNotes {
     return $notes
 }
 
+function Get-P20EntryKindCounts {
+    <#
+      PURE. The entries waiting in changelog.d/, counted by kind: an ordered map
+      of each kind Get-P20ChangelogKinds names (added, changed, removed, fixed,
+      in the fold's order) to how many entry lines its files hold. -EntryLines
+      is `git grep -e ^ <rev> -- changelog.d/` output, the lines
+      ConvertTo-P20ReleaseNotes reads: a *.md file other than README.md is an
+      entry file, its kind the `<id>.<kind>.md` name's, and an entry is a line
+      that starts with a dash and a space. A file whose name names no such kind
+      counts toward none.
+    #>
+    param([string[]]$EntryLines = @())
+    $kinds = Get-P20ChangelogKinds
+    $counts = [ordered]@{}
+    foreach ($k in @($kinds.Keys)) { $counts[$k] = 0 }
+    foreach ($raw in @($EntryLines)) {
+        $m = [regex]::Match("$raw", '^[^:]*:changelog\.d/([^/:]+):(.*)$')
+        if (-not $m.Success) { continue }
+        $name = $m.Groups[1].Value
+        if ($name -notmatch '\.md$' -or $name -eq 'README.md') { continue }
+        $km = [regex]::Match($name, '\.([a-z]+)\.md$')
+        if (-not $km.Success -or -not $kinds.Contains($km.Groups[1].Value)) { continue }
+        if ($m.Groups[2].Value.StartsWith('- ')) { $counts[$km.Groups[1].Value]++ }
+    }
+    return $counts
+}
+
+function Get-P20SuggestedVersion {
+    <#
+      PURE. The version the release in progress suggests: the newest release tag
+      (-Tags, ConvertFrom-P20TagRefs's, newest first -- a prerelease tag is never
+      one) bumped by the largest kind waiting in changelog.d/ (-Counts,
+      Get-P20EntryKindCounts's): any removed entry is major (x+1.0.0), else any
+      added entry minor (x.y+1.0), else changed or fixed entries patch (x.y.z+1).
+      Nothing marks an entry as breaking: a breaking change is the owner's call.
+
+      Returns the ordered row the JSON's `next.suggested` carries: version and
+      bump ($null when there is no suggestion), counts (each kind's entries;
+      $null when they could not be read) and line, the one sentence both halves
+      print. With no release tag, or nothing waiting, the line says why; where
+      the entries were not counted by kind -- no changelog.d/ on the branch, a
+      read that failed, a branch behind its tag -- the read's own line already
+      says why, and this line is ''. A suggestion only: nothing tags, folds or
+      publishes.
+    #>
+    param($Tags = @(), $Counts = $null)
+    $row = [ordered]@{ version = $null; bump = $null; counts = $null; line = '' }
+    $kinds = Get-P20ChangelogKinds
+    $total = 0
+    if ($null -ne $Counts) {
+        $row.counts = [ordered]@{}
+        foreach ($k in @($kinds.Keys)) {
+            $n = 0
+            if ($Counts.Contains($k)) { $n = [int]$Counts[$k] }
+            $row.counts[$k] = $n
+            $total += $n
+        }
+    }
+    $newest = $null
+    if (@($Tags).Count -gt 0) { $newest = @($Tags)[0].version }
+    if ($null -eq $newest) { $row.line = Format-P20ReleasesWord 'noSuggestTag'; return $row }
+    if ($null -eq $row.counts) { return $row }
+    if ($total -eq 0) { $row.line = Format-P20ReleasesWord 'noSuggestEntries'; return $row }
+    if ($row.counts['removed'] -gt 0) { $row.bump = 'major'; $v = New-Object System.Version(($newest.Major + 1), 0, 0) }
+    elseif ($row.counts['added'] -gt 0) { $row.bump = 'minor'; $v = New-Object System.Version($newest.Major, ($newest.Minor + 1), 0) }
+    else { $row.bump = 'patch'; $v = New-Object System.Version($newest.Major, $newest.Minor, ($newest.Build + 1)) }
+    $row.version = 'v' + $v.ToString(3)
+    # "2 added", "1 added and 2 fixed", "1 added, 1 changed and 2 fixed", in the fold's order.
+    $parts = @()
+    foreach ($k in @($kinds.Keys)) {
+        if ($row.counts[$k] -gt 0) { $parts += (Format-P20ReleasesWord 'suggestedKind' @{ n = $row.counts[$k]; kind = $k }) }
+    }
+    $joined = $parts[-1]
+    if ($parts.Count -gt 1) { $joined = (@($parts[0..($parts.Count - 2)]) -join ', ') + ' and ' + $parts[-1] }
+    $from = Format-P20ReleasesWord 'suggestedFromMany' @{ parts = $joined }
+    if ($total -eq 1) { $from = Format-P20ReleasesWord 'suggestedFromOne' @{ parts = $joined } }
+    $row.line = Format-P20ReleasesWord 'suggested' @{ version = $row.version; bump = $row.bump; from = $from }
+    return $row
+}
+
 function Format-P20EntriesWord {
     # "3 changelog entries", "1 changelog entry", "no changelog entries".
     param([int]$N)
@@ -789,8 +883,10 @@ function Read-P20NextRelease {
       for whether the folder is there and one `git grep -c` for its dash lines;
       and `show <branch>:CHANGELOG.md` for the entries written by hand under
       `## [Unreleased]`, which the fold keeps and a shipped count includes. A
-      read that fails is a null count and a sentence, never 0. Returns the
-      ordered row the JSON carries as `next`.
+      read that fails is a null count and a sentence, never 0. The changelog.d/
+      entries are counted by kind too (Get-P20EntryKindCounts), for the
+      suggested version (Get-P20SuggestedVersion). Returns the ordered row the
+      JSON carries as `next`.
     #>
     param([string]$Root, [string]$Repo, $Tags = @())
     $since = ''
@@ -811,6 +907,8 @@ function Read-P20NextRelease {
         notes       = [object[]]@()
         url         = (Get-P20NextReleaseUrl -Repo $Repo -Since $since -Branch $shown)
         closing     = (Format-P20ReleasesWord 'closingAll' @{ branch = $shown })
+        # Until the entries are counted by kind: no tag's sentence, or none.
+        suggested   = (Get-P20SuggestedVersion -Tags $Tags -Counts $null)
     }
     if ($since) {
         $row.since = $since
@@ -862,6 +960,7 @@ function Read-P20NextRelease {
     $waiting = $null
     $failed = $false
     $entryLines = @()
+    $kindCounts = $null
     $logText = ''
     $dir = Invoke-P20TrackerRead 'git' @('-C', $Root, 'ls-tree', '--name-only', ($ref + ':changelog.d'))
     if ($dir.Code -eq 0) {
@@ -872,11 +971,13 @@ function Read-P20NextRelease {
             # The entries themselves: every line of the folder's files at the branch,
             # read the same way (no checkout), for the notes so far.
             $all = Invoke-P20TrackerRead 'git' @('-C', $Root, 'grep', '-e', '^', $ref, '--', 'changelog.d/')
-            if ($all.Code -eq 0) { $entryLines = @($all.Out) }
+            if ($all.Code -eq 0) { $entryLines = @($all.Out); $kindCounts = Get-P20EntryKindCounts -EntryLines $entryLines }
         }
-        elseif ($grep.Code -eq 1) { $waiting = 0 }
+        elseif ($grep.Code -eq 1) { $waiting = 0; $kindCounts = Get-P20EntryKindCounts }
         else { $failed = $true }
     }
+    # No changelog.d/ on the branch: the entries line already says so, and the
+    # suggestion adds nothing to it ($kindCounts stays $null).
     $log = Invoke-P20TrackerRead 'git' @('-C', $Root, 'show', ($ref + ':CHANGELOG.md'))
     if ($log.Code -eq 0) {
         $logText = (@($log.Out) -join "`n")
@@ -891,6 +992,7 @@ function Read-P20NextRelease {
         $row.entriesLine = Format-P20ReleasesWord 'noEntryCount'
         return $row
     }
+    $row.suggested = Get-P20SuggestedVersion -Tags $Tags -Counts $kindCounts
     if ($null -eq $waiting) {
         $row.entriesLine = Format-P20ReleasesWord 'noEntryDir' @{ branch = $branch }
         return $row
@@ -926,6 +1028,8 @@ function Format-P20ReleasesText {
     if ($Read.next) {
         $parts = @([string]$Read.next.label, [string]$Read.next.commitsLine, [string]$Read.next.entriesLine) | Where-Object { $_ }
         $lines.Add((@($parts) -join '  '))
+        # The suggested version, or why there is none.
+        if ($Read.next.suggested -and $Read.next.suggested.line) { $lines.Add('  ' + [string]$Read.next.suggested.line) }
         # The plan: its theme, its progress (or why there is none), then its cards
         # in order, the carried first, each with the one state rule's word.
         if ($Read.next.theme) { $lines.Add('  ' + (Format-P20ReleasesWord 'theme' @{ theme = $Read.next.theme })) }
