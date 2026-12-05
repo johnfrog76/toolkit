@@ -191,17 +191,26 @@ export function replyStatusesFor(tracker?: string): ReplyStatus[] {
   ) as ReplyStatus[];
 }
 
+// The box's first option and its starting value: the reply goes without a
+// -Status, as ReplyPR does when none is given, so the thread's status stays as
+// it was. A status is sent only once someone picks one.
+export const NO_STATUS_CHANGE = "noChange";
+export const NO_STATUS_CHANGE_LABEL = "no change";
+export type StatusChoice = ReplyStatus | typeof NO_STATUS_CHANGE;
+
 // What a model's recommendation means for the thread's status: taking the
 // comment fixes it. On Azure DevOps rejecting it is "won't fix" and modifying
 // it is still pending; GitHub keeps neither, so both leave the thread open.
-export function statusFor(recommendation: string, tracker?: string): ReplyStatus {
+// Any other answer suggests nothing: no change.
+export function statusFor(recommendation: string, tracker?: string): StatusChoice {
   if (recommendation === "take") return "fixed";
   if (tracker === "github") {
-    return recommendation === "reject" || recommendation === "modify" ? "active" : "fixed";
+    if (recommendation === "reject" || recommendation === "modify") return "active";
+    return NO_STATUS_CHANGE;
   }
   if (recommendation === "reject") return "wontFix";
   if (recommendation === "modify") return "pending";
-  return "fixed";
+  return NO_STATUS_CHANGE;
 }
 
 // Said in a draft whose status leaves the thread open on GitHub.
@@ -209,18 +218,20 @@ const LEFT_OPEN_NOTE = "Leaving this thread open.";
 
 interface ReplyDraft {
   reply: string;
-  status: ReplyStatus;
+  status: StatusChoice;
+  // The status the model's recommendation maps to: offered in the box, never applied.
+  suggested?: StatusChoice;
   hint?: string;
 }
 
 const WORKFLOW_GUIDE = `## How to triage PR comments
 
-1. **Answer a thread here** — type a reply, or let **Suggest a reply** draft one, pick the thread's status and **Post reply**: it goes to the tracker and into the card's \`${TOKENS.prReviewHeading}\` section in one step
+1. **Answer a thread here** — type a reply, or let **Suggest a reply** draft one, leave the status on "no change" or pick one, and **Post reply**: it goes to the tracker and into the card's \`${TOKENS.prReviewHeading}\` section in one step
 2. **Or triage in the file** — open the card in VS Code and ask Copilot Chat to triage using the ado-comments workflow; it reads the code, recommends decisions and drafts replies into the card
 3. **Review each comment** — confirm or edit the decision (\`take\` / \`reject\` / \`modify\`) and reply text
 4. **Make code changes** for \`take\` and \`modify\` decisions
 5. **Commit and push** — the commit hash gets added to the prompt file
-6. **Come back here** and click **Resolve** on each triaged comment to post its reply
+6. **Come back here** and click **Resolve** on each triaged comment to post its reply as fixed
 
 ## Quick start
 
@@ -266,7 +277,7 @@ export function PRCommentsDetail({
   const [suggestingThreads, setSuggestingThreads] = useState<Set<number>>(new Set());
 
   function draftFor(threadId: number): ReplyDraft {
-    return drafts[threadId] ?? { reply: "", status: "fixed" };
+    return drafts[threadId] ?? { reply: "", status: NO_STATUS_CHANGE };
   }
 
   function setDraft(threadId: number, patch: Partial<ReplyDraft>) {
@@ -317,8 +328,8 @@ export function PRCommentsDetail({
         (answer.recommendation === "reject" || answer.recommendation === "modify");
       setDraft(threadId, {
         reply: leftOpen ? `${answer.draft_reply}\n\n${LEFT_OPEN_NOTE}` : answer.draft_reply,
-        status: statusFor(answer.recommendation, env?.tracker),
-        hint: `Suggested: ${answer.recommendation} (${answer.confidence} confidence). Edit it before you post.`,
+        suggested: statusFor(answer.recommendation, env?.tracker),
+        hint: `Suggested: ${answer.recommendation} (${answer.confidence} confidence), status ${statusFor(answer.recommendation, env?.tracker)}. Edit it, and pick the status if you want it, before you post.`,
       });
     } catch (e: unknown) {
       const msg = errorText(e, "Suggest failed");
@@ -348,8 +359,7 @@ export function PRCommentsDetail({
           String(threadId),
           "-Reply",
           draft.reply.trim(),
-          "-Status",
-          draft.status,
+          ...(draft.status === NO_STATUS_CHANGE ? [] : ["-Status", draft.status]),
         ],
       }).unwrap();
       setResolvedThreads((prev: Set<number>) => new Set(prev).add(threadId));
@@ -471,7 +481,7 @@ export function PRCommentsDetail({
       )}
 
       {/* ── Comment cards ── */}
-      {[...detail.comments].reverse().map((comment) => {
+      {detail.comments.map((comment) => {
         const hasDecision = comment.decision && comment.decision !== "take / reject / modify";
         const hasReply = comment.reply && comment.reply.trim().length > 0;
         const triaged = hasDecision && hasReply;
@@ -628,17 +638,26 @@ export function PRCommentsDetail({
                     <Dropdown
                       aria-label={`Status for comment ${comment.number}`}
                       size="small"
-                      value={draftFor(comment.thread_id).status}
+                      value={
+                        draftFor(comment.thread_id).status === NO_STATUS_CHANGE
+                          ? NO_STATUS_CHANGE_LABEL
+                          : draftFor(comment.thread_id).status
+                      }
                       selectedOptions={[draftFor(comment.thread_id).status]}
                       onOptionSelect={(_, d) =>
                         setDraft(comment.thread_id, {
-                          status: (d.optionValue as ReplyStatus) ?? "fixed",
+                          status: (d.optionValue as StatusChoice) ?? NO_STATUS_CHANGE,
                         })
                       }
                     >
+                      <Option value={NO_STATUS_CHANGE} text={NO_STATUS_CHANGE_LABEL}>
+                        {NO_STATUS_CHANGE_LABEL}
+                      </Option>
                       {replyStatusesFor(env?.tracker).map((value) => (
-                        <Option key={value} value={value}>
-                          {value}
+                        <Option key={value} value={value} text={value}>
+                          {draftFor(comment.thread_id).suggested === value
+                            ? `${value} (suggested)`
+                            : value}
                         </Option>
                       ))}
                     </Dropdown>
