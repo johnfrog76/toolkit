@@ -582,7 +582,7 @@ row that draws them, and listed here. Two kinds, both named:
 | `cover.addBefore` | Add before | `ImageAddRegular` | one record | a card's cover |
 | `cover.replaceBefore` | Replace before | `ImageAddRegular` | one record | a card's cover |
 | `pr.fetchComments` | Fetch PR comments | `CommentRegular` | one record | My PRs: `GetPRComments` with the row's number, `-Project` and `-Repository` (`buildPrCommentsParams`), so a boards-only first project is never read |
-| `issue.makeCard` | Make a card | `DocumentAddRegular` | one record | the Issues tab |
+| `issue.makeCard` | Make a card | `DocumentAddRegular` | one record | the Issues tab, on a row whose item has no card (one that has reads `open` as **Open card**) |
 | `issue.close` | Close issue | `CheckmarkCircleRegular` | different move: it closes the issue on GitHub | the Issues tab |
 | `issue.resolve` | Resolve Work Item | `CheckmarkCircleRegular` | different move: it resolves the work item on Azure DevOps | the Issues tab |
 | `issue.pin` | Pin on *the tracker* | `PinRegular` | one record | the Issues tab |
@@ -1168,6 +1168,25 @@ wordmark's default blob, and by no theme.
   while the write runs, the refetch is what moves it. The reading room says **Pinned on GitHub** beside
   the state and carries the same Pin / Unpin in its header controls. An ADO row has no pin.
   `MyWork.test.tsx`, "a pinned issue"; `IssueDetailPage.test.tsx`.
+- **A row whose item already has a card says so.** My Work on Azure DevOps and the Issues tab on a
+  GitHub Space read the card list the app already holds (`useGetStatusQuery`, the cached
+  `GET /api/status` Active Cards uses -- no new fetch). A row whose item has a card wears a **card**
+  chip beside its type badge -- the shared badge, outline and informative, the tracker chip's family,
+  with Open card's document icon before the word (decorative, so it does not read as a second type
+  badge), its title naming the card's file -- and its menu's **Make a card** becomes **Open card**, which opens
+  the card's page (`cardPath`, as Active Cards does); a row with no card keeps Make a card, and the
+  primary action does not change. The match is **by id** (`cardForItem.ts`): the card's `id` as the
+  agent read it from the FILENAME with the one card-id rule, so a type prefix (`Task1410-`, `US-144-`)
+  is not part of it, card 1410 is not row 141 and card 141 is not row 1410, and a number in a slug or a
+  title matches nothing. On Azure DevOps the id is the whole match. **On a GitHub Space the repo must
+  match too**, because one Space may read several repos and owner/a#12 is not owner/b#12: the card's
+  issue URL (its own link) must name the row's owner/repo, compared ignoring case. A GitHub card with no
+  issue URL matches nothing: `NewPrompt` always writes the URL, so only a hand-written card misses the
+  chip, and its row's Make a card still returns it.
+  The cards that count are the ones `/api/status` serves, the Space's `current/` and `backlog/` -- a
+  planned card is still the item's record, and on a GitHub Space it is where a new card lands -- never an
+  archived one; where two share an id, the one in `current/` wins over a backlog copy. One table pins it, `src/modules/ado/fixtures/card-for-item.json`:
+  `cardForItem.test.ts` row by row, and `MyWork.test.tsx` ("a row whose item has a card") drawn as rows.
 - **A card whose issue is pinned says so on the Board.** The agent serves `pinned`
   on the card (`GET /api/status`, GitHub Space at Tier 1 only); the Board's card face wears the pin and
   **Pinned on GitHub** (the name from `trackerName()`) in its meta line, so the card keeps its box, and
