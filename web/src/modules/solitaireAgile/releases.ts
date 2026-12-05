@@ -1,5 +1,8 @@
 import { dayWords } from "../ado/milestones";
 import type {
+  ReleaseCardRef,
+  ReleaseCheckpoint,
+  ReleaseLaterPlan,
   ReleaseNoteGroup,
   ReleasePlanCard,
   ReleasePlanMilestone,
@@ -7,21 +10,23 @@ import type {
 } from "./api.solitaireAgile";
 
 // The Releases tab's pages (docs/modules/solitaire-agile.md, "The Releases tab: one
-// release per page"): the CLI's `Releases -AsJson` read, turned into one page per
-// release -- every shipped release tag, oldest first, then the release in progress
-// after the newest tag, which the tab opens on -- named for its plan's tag where a
-// plan is titled with one, and holding the plan's cards. Every count and every
-// sentence on a page is the verb's (`entriesLine`, `commitsLine`, `closing`,
-// `progressLine`, `planLine`, `carriedLine`, `shippedLine`, each note's `heading`); this file adds only the words the
-// browser draws around them.
+// release per page"): the CLI's `Releases -AsJson` read, turned into a timeline, one
+// page per release -- every shipped release tag, oldest first, then the release in
+// progress after the newest tag, which the tab opens on -- named for its plan's tag
+// where a plan is titled with one, and holding the plan's cards -- then each plan
+// after it, in version order. Every count and every sentence on a page is the verb's
+// (`entriesLine`, `commitsLine`, `closing`, `progressLine`, `planLine`, `carriedLine`,
+// `shippedLine`, each note's `heading`); this file adds only the words the browser
+// draws around them.
 
 /** A release's state, as its legend's pill says it. */
-export type ReleaseState = "inProgress" | "shipped";
+export type ReleaseState = "inProgress" | "shipped" | "planned";
 
 /** The pill's words. */
 export const RELEASE_STATE_WORDS: Record<ReleaseState, string> = {
   inProgress: "In progress",
   shipped: "Shipped",
+  planned: "Planned",
 };
 
 /** The frame inside a release that holds its GitHub milestones, labelled as GitHub's. */
@@ -93,16 +98,33 @@ export interface ReleasePage {
   cards: ReleasePlanCard[];
   progress: { done: number; total: number; line: string } | null;
   planLine: string;
-  /** The waiting changelog entries, grouped by kind in the fold's order; none on a shipped release. */
+  /** The notes, grouped by kind in the fold's order: the waiting entries on the release in
+   *  progress, a shipped release's own from its CHANGELOG.md section; none on a plan. */
   notes: ReleaseNoteGroup[];
+  /** A shipped release's cards, by the shipped rule: one flat list. None on any other page. */
+  shippedCards: ReleaseCardRef[];
+  /** Its checkpoints, the -rc tags inside it, oldest first, each with the cards first
+   *  shipped at it; none on a plan. */
+  checkpoints: ReleaseCheckpoint[];
 }
 
 /** The plan's words around the verb's: the theme's label, and the list's name. */
 export const themeWords = (theme: string): string => `Theme: ${theme}`;
 export const planCardsName = (label: string): string => `Cards in ${label}`;
 
-/** The notes' label, the verb's own words in the terminal ("Release notes so far"). */
+/** The notes' label, the verb's own words in the terminal: "Release notes so far" on the
+ *  release in progress, "Release notes" on a shipped release. */
 export const RELEASE_NOTES_LABEL = "Release notes so far";
+export const SHIPPED_NOTES_LABEL = "Release notes";
+
+/** A shipped release's cards: the list's name, and the sentence where it shipped none. */
+export const shippedCardsName = (label: string): string => `Cards shipped in ${label}`;
+export const noShippedCards = (label: string): string => `No card shipped in ${label}.`;
+
+/** The checkpoints: their region's name, and each one's words. */
+export const CHECKPOINTS_LABEL = "Checkpoints";
+export const checkpointCardsWords = (n: number): string =>
+  n === 0 ? "no cards" : n === 1 ? "1 card" : `${n} cards`;
 
 /** The key of the release in progress's page. */
 export const NEXT_RELEASE_KEY = "next";
@@ -124,8 +146,35 @@ export const nextName = (label: string): string => `Next: ${label}`;
 export const planRowId = (card: ReleasePlanCard): string =>
   card.kind === "issue" ? `#${card.id}` : card.id;
 
-/** The read as pages: every release tag, oldest first, then the release in progress.
- *  None where the read could not happen. */
+/** A plan after the next release, as a page: Planned, no dates and no link -- nothing of
+ *  it is tagged as a release -- its plan read as the next release's is, no notes, and its
+ *  own checkpoints (vX.Y.Z-rc.N for its X.Y.Z). */
+function plannedPage(plan: ReleaseLaterPlan): ReleasePage {
+  return {
+    key: plan.tag,
+    label: plan.tag,
+    state: "planned",
+    parts: [],
+    suggested: "",
+    url: "",
+    closing: "",
+    milestones: plan.milestones ?? [],
+    milestonesLine: plan.milestonesLine ?? "",
+    theme: plan.theme ?? "",
+    cards: plan.cards ?? [],
+    progress:
+      plan.total && plan.total > 0
+        ? { done: plan.done ?? 0, total: plan.total, line: plan.progressLine ?? "" }
+        : null,
+    planLine: plan.planLine ?? "",
+    notes: [],
+    shippedCards: [],
+    checkpoints: plan.checkpoints ?? [],
+  };
+}
+
+/** The read as pages: every release tag, oldest first, then the release in progress, then
+ *  each plan after it in version order. None where the read could not happen. */
 export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] {
   if (!read || !read.ok) return [];
   const shipped: ReleasePage[] = [...read.tags].reverse().map((t) => ({
@@ -142,10 +191,14 @@ export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] 
     cards: [],
     progress: null,
     planLine: "",
-    notes: [],
+    notes: t.notes ?? [],
+    shippedCards: t.cards ?? [],
+    checkpoints: t.checkpoints ?? [],
   }));
   const next = read.next;
+  // A plan after the next release exists only beside a next one: it is above it.
   if (!next) return shipped;
+  const later = (read.later ?? []).map(plannedPage);
   return [
     ...shipped,
     {
@@ -166,13 +219,19 @@ export function releasePages(read: ReleasesResponse | undefined): ReleasePage[] 
           : null,
       planLine: next.planLine ?? "",
       notes: next.notes ?? [],
+      shippedCards: [],
+      checkpoints: next.checkpoints ?? [],
     },
+    ...later,
   ];
 }
 
-/** Which page shows: the chosen one while it is still in the read, else the last --
- *  the release in progress (or, from an agent that predates it, the newest tag). */
+/** Which page shows: the chosen one while it is still in the read, else the release in
+ *  progress -- the plans after it come later, and the tab never opens on one -- else, from
+ *  an agent that predates it, the last page, the newest tag. */
 export function pageIndex(pages: ReleasePage[], chosen: string | null): number {
   const at = chosen === null ? -1 : pages.findIndex((p) => p.key === chosen);
-  return at >= 0 ? at : pages.length - 1;
+  if (at >= 0) return at;
+  const next = pages.findIndex((p) => p.key === NEXT_RELEASE_KEY);
+  return next >= 0 ? next : pages.length - 1;
 }

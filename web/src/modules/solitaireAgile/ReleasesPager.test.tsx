@@ -74,6 +74,22 @@ describe("the releases, one per page", () => {
     expect(off("Next: v1.11.0")).toBe(false);
   });
 
+  it("a timeline: still opens on the next release, the plans after it paged forward to", () => {
+    answer = { isLoading: false, data: RELEASE_READS.timeline };
+    render(<ReleasesPager />);
+    expect(shown().getAttribute("data-release")).toBe("next");
+    expect(text(shown().querySelector("legend"))).toContain("v1.11.0In progress");
+    expect(where()).toBe("4 of 6");
+    fireEvent.click(screen.getByRole("button", { name: "Next: v1.12.0" }));
+    expect(shown().getAttribute("data-release-state")).toBe("planned");
+    expect(text(shown().querySelector("legend"))).toContain("v1.12.0Planned");
+    expect(where()).toBe("5 of 6");
+    expect(off("Previous: v1.11.0")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Next: v2.0.0" }));
+    expect(where()).toBe("6 of 6");
+    expect(off("Next")).toBe(true);
+  });
+
   it("says the tags may be behind the remote, with when the clone last fetched", () => {
     answer = { isLoading: false, data: RELEASE_READS.shipped };
     render(<ReleasesPager />);

@@ -892,6 +892,19 @@ describe("the scenario grid: what each configuration shows", () => {
     });
     expect(opens("noTags")).toEqual({ pages: ["Unreleased:inProgress"], opens: "Unreleased" });
     expect(opens("noClone")).toEqual({ pages: [], opens: "" });
+    // A timeline: every plan after the next release is a page of its own after it,
+    // Planned; a checkpoint is never a page; the tab still opens on the next release.
+    expect(opens("timeline")).toEqual({
+      pages: [
+        "v1.0.0:shipped",
+        "v1.9.0:shipped",
+        "v1.10.0:shipped",
+        "v1.11.0:inProgress",
+        "v1.12.0:planned",
+        "v2.0.0:planned",
+      ],
+      opens: "v1.11.0",
+    });
     // A plan that wraps GitHub milestones: their issues in its one list, the frame each
     // milestone; the tracker not read, the cards alone and one sentence in the frame.
     const inProgress = (name: string) => releasePages(reads[name]).find((p) => p.key === "next")!;

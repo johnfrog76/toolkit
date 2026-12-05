@@ -10,7 +10,13 @@ each card of the Space with its shipped-in and the line a card's page shows
 which the Releases tab opens on: named for its plan's tag where a plan is
 titled with one, with the plan's cards in order and their states, the cards
 a cut tag did not contain carried in first, and the version it suggests from
-the changelog.d/ entries waiting to fold. A plan that wraps GitHub milestones
+the changelog.d/ entries waiting to fold. The read is a timeline: a shipped
+release also carries its notes (its CHANGELOG.md section at its tag) and its
+checkpoints, the pre-release tags inside it, each with the cards first shipped
+at it that it shipped; a checkpoint vX.Y.Z-rc.N goes in X.Y.Z's box -- its release,
+else its plan (the next release or a later one), else the lowest release above
+it, else the release in progress; and ``later`` lists every plan after the next
+release. A plan that wraps GitHub milestones
 (its order file's ``**GitHub milestone:**`` lines) carries their issues in the
 same list and each milestone's progress -- the verb reads the tracker for
 them, and this passes them through.
@@ -60,6 +66,26 @@ class ReleaseCardRef(BaseModel):
     title: str = ""
 
 
+class ReleaseNoteGroup(BaseModel):
+    """Changelog entries of one kind, under the heading the fold uses: the release in
+    progress's waiting entries, or a shipped release's own, from its CHANGELOG.md
+    section at its tag."""
+
+    kind: str = ""  # added, changed, removed, fixed; a heading written by hand, lowercased; other
+    heading: str = ""  # "Added", "Changed", "Removed", "Fixed", a hand-written heading, or "Other"
+    entries: list[str] = []
+
+
+class ReleaseCheckpoint(BaseModel):
+    """A checkpoint: a pre-release tag (v1.7.0-rc.1) inside a release, never a release
+    of its own, with the cards first shipped at it -- the shipped rule run with the
+    checkpoints as boundaries too. The rule is the CLI's (Invoke-P20Checkpoints)."""
+
+    tag: str = ""
+    date: str = ""
+    cards: list[ReleaseCardRef] = []
+
+
 class ReleaseTag(BaseModel):
     tag: str
     date: str = ""
@@ -67,6 +93,8 @@ class ReleaseTag(BaseModel):
     url: str = ""  # the tag's GitHub Release
     entries: int | None = None  # its section of CHANGELOG.md at the tag; None when there is none
     entriesLine: str = ""  # "3 changelog entries", or why there is no count
+    notes: list[ReleaseNoteGroup] = []  # its CHANGELOG.md section at the tag, grouped by kind; none without one
+    checkpoints: list[ReleaseCheckpoint] = []  # its -rc tags since the release before it, oldest first
 
 
 class ReleasePlanSource(BaseModel):
@@ -121,14 +149,6 @@ class ReleasePlanMilestone(BaseModel):
     line: str = ""  # "2 of 4 issues closed", or why there is no count
 
 
-class ReleaseNoteGroup(BaseModel):
-    """The waiting changelog entries of one kind, under the heading the fold will use."""
-
-    kind: str = ""  # added, changed, removed, fixed; a heading written by hand, lowercased; other
-    heading: str = ""  # "Added", "Changed", "Removed", "Fixed", a hand-written heading, or "Other"
-    entries: list[str] = []
-
-
 class ReleaseSuggestion(BaseModel):
     """The version the release in progress suggests: the newest release tag bumped
     by the largest kind waiting in changelog.d/ -- removed major, added minor,
@@ -169,9 +189,29 @@ class ReleaseNext(BaseModel):
     entries: int | None = None  # the entries waiting in changelog.d/ on main
     entriesLine: str = ""
     notes: list[ReleaseNoteGroup] = []  # the notes so far: the waiting entries, grouped by kind
+    checkpoints: list[ReleaseCheckpoint] = []  # its own -rc tags, and those above every release and plan, oldest first
     suggested: ReleaseSuggestion | None = None  # the version it suggests; None from a verb that predates it
     url: str = ""  # the compare view from the last tag to the branch, else the branch's commits
     closing: str = ""  # "From v1.10.0 to the tip of main. The tag moves this release to Shipped."
+
+
+class ReleaseLaterPlan(BaseModel):
+    """A plan after the next release, in version order: its cards and the GitHub
+    milestones it wraps, read by the next release's own rule, with nothing carried in
+    -- and no notes, no suggested version and no dates, for nothing of it is tagged
+    as a release; an -rc tag of its own version is one of its checkpoints."""
+
+    tag: str = ""  # the plan's tag
+    theme: str = ""
+    planFile: str = ""
+    planLine: str = ""  # "No card names v2.0.0 yet."; "" with cards
+    cards: list[ReleasePlanCard] = []
+    done: int = 0
+    total: int = 0
+    progressLine: str = ""
+    milestones: list[ReleasePlanMilestone] = []
+    milestonesLine: str = ""
+    checkpoints: list[ReleaseCheckpoint] = []  # its own -rc tags (vX.Y.Z-rc.N for its X.Y.Z), oldest first
 
 
 class ReleaseCard(BaseModel):
@@ -197,6 +237,7 @@ class Releases(BaseModel):
     fetchedAt: str | None = None  # the clone's FETCH_HEAD, local time with its offset
     stale: str = ""  # the tags may be behind the remote, and when they were last fetched
     next: ReleaseNext | None = None  # the release in progress; None where the read could not happen
+    later: list[ReleaseLaterPlan] = []  # the plans after the next release, in version order
     tags: list[ReleaseTag] = []
     cards: list[ReleaseCard] = []
     text: str = ""
