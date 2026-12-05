@@ -86,6 +86,8 @@ function mount(opts: { hideGuide?: boolean } = { hideGuide: true }) {
 }
 
 beforeEach(() => {
+  // The how-to opens by itself on a first visit only; every test is a first visit.
+  window.localStorage.clear();
   env.anthropicConfigured = true;
   env.tracker = "ado";
   runCommand.mockReset();
