@@ -272,7 +272,11 @@ const useStyles = makeStyles({
   // A shipped group after another: a large gap between the two, so the groups read as
   // blocks. The first follows the theme or the line above at the section's own spacing.
   group: { marginTop: tokens.spacingVerticalL },
+  // The not-read sentence: a step above gh's words under it, so the product's own
+  // sentence leads. A plain empty sentence stays in frameEmpty's third foreground.
+  unread: { color: tokens.colorNeutralForeground2 },
   // gh's own words under the not-read sentence: the third neutral foreground, a footnote.
+  // Not lower: at caption size a quieter token would fall under the contrast floor.
   why: { color: tokens.colorNeutralForeground3 },
   // A shipped group's count beside its name, quieter than the name.
   groupCount: { fontWeight: tokens.fontWeightRegular, color: tokens.colorNeutralForeground3 },
@@ -765,7 +769,7 @@ export function ReleaseFieldset({ page }: { page: ReleasePage }) {
           <Caption1Strong className={styles.frameLabel}>{RELEASE_MILESTONES_LABEL}</Caption1Strong>
           {page.milestonesLine ? (
             // The tracker was not read: the verb's one sentence, said plainly.
-            <Body1 className={styles.frameEmpty} data-release-milestones-unread="">
+            <Body1 className={styles.unread} data-release-milestones-unread="">
               {page.milestonesLine}
             </Body1>
           ) : null}
