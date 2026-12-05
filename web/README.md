@@ -1172,7 +1172,8 @@ wordmark's default blob, and by no theme.
   GitHub Space read the card list the app already holds (`useGetStatusQuery`, the cached
   `GET /api/status` Active Cards uses -- no new fetch). A row whose item has a card wears a **card**
   chip beside its type badge -- the shared badge, outline and informative, the tracker chip's family,
-  its title naming the card's file -- and its menu's **Make a card** becomes **Open card**, which opens
+  with Open card's document icon before the word (decorative, so it does not read as a second type
+  badge), its title naming the card's file -- and its menu's **Make a card** becomes **Open card**, which opens
   the card's page (`cardPath`, as Active Cards does); a row with no card keeps Make a card, and the
   primary action does not change. The match is **by id** (`cardForItem.ts`): the card's `id` as the
   agent read it from the FILENAME with the one card-id rule, so a type prefix (`Task1410-`, `US-144-`)

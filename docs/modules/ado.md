@@ -284,7 +284,7 @@ both halves assert it. `GET /api/env` serves
   same title with `Azure DevOps did not answer. Nothing was read.` Failed or unreachable, nothing was
   read: the filter (State, or Role) is disabled and the header's count pill is left out rather than
   reading 0.
-  A My Work row whose work item already has a card in this Space wears a **card** chip beside its type,
+  A My Work row whose work item already has a card in this Space wears a **card** chip, with a document icon, beside its type,
   and its menu's **Make a card** reads **Open card**, which opens the card's page; a row with no card
   keeps Make a card. A GitHub Space's Issues tab does the same for an issue with a card. The match is by
   id -- the id in the card's filename, read with the one card-id rule, so card 1410 is not work item

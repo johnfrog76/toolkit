@@ -727,6 +727,18 @@ describe("a row whose item has a card", () => {
     },
   );
 
+  it("the chip wears Open card's document icon, decorative, so its text is still just card", () => {
+    tracker = "ado";
+    statusPrompts = CARDS;
+    workAnswer = { data: { count: 1, items: rowsFor([141]) } };
+    mount();
+    const chip = document.querySelector("[title^='Has a card:']")!;
+    expect(chip.textContent).toBe("card");
+    const svg = chip.querySelector("svg");
+    expect(svg).not.toBeNull();
+    expect(svg!.getAttribute("aria-hidden")).toBe("true");
+  });
+
   it("Open card opens the card's page, by its filename", async () => {
     tracker = "github";
     statusPrompts = withIssueUrls(CARDS);

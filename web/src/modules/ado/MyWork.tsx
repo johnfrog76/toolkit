@@ -62,6 +62,9 @@ function typeBadgeColor(type: string): "brand" | "informative" | "warning" | "su
   return "informative";
 }
 
+/** The card chip's glyph: the icon the row menu's Open card wears (ROW.open). */
+const OpenCardGlyph = ROW.open.icon;
+
 /** The issue list's nouns, in the tracker's own words. */
 function trackerWords(isGithub: boolean) {
   return isGithub
@@ -289,11 +292,13 @@ export function MyWork({
           onClick: () => openDialog("create", String(item.id)),
         });
     // The row's record, worn beside its type: the shared badge, neutral, the
-    // tracker chip's family.
+    // tracker chip's family, with the document Open card wears in the menu so
+    // it does not read as a second type. The glyph is decorative; the word is "card".
     const cardChip: MetaItem | null = card
       ? {
           badge: {
             label: "card",
+            glyph: <OpenCardGlyph />,
             appearance: "outline",
             color: "informative",
             title: `Has a card: ${card.file}`,
