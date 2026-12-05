@@ -587,7 +587,7 @@ hidden, as Standup, Triage and Org each draw theirs.
 | a milestone with no issues | `no issues yet`, open or closed on GitHub; never reached, never awarded |
 | no tracker (`tracker.ok` false) | `Could not read the GitHub milestones`, with the reason |
 | a Refresh that could not read (its answer `tracker.ok` false, or none) | `Could not read the GitHub milestones`, with the reason -- never the kept rows as though refreshed |
-| no milestones (the read answered, none at all) | the panel is not drawn below the releases, and leaves no gap -- each release's own GitHub milestones frame already says so. A wait or a failure is not none: those keep the panel. The Stats card still says `No GitHub milestones yet`, with `GitHub milestones are made on GitHub; each one shows here with how far along it is.` |
+| no milestones (the read answered, none at all), and a release is drawn above | the panel is not drawn below the releases, and leaves no gap -- the release's own GitHub milestones frame already says so. With the releases read loading, failed or `ok` false (no frame on the page), or the milestones read waiting, failed or its Refresh failed, the panel is drawn, empty state included. The Stats card still says `No GitHub milestones yet`, with `GitHub milestones are made on GitHub; each one shows here with how far along it is.` |
 | nothing (the agent is away) | `Could not read the GitHub milestones` -- an error |
 
 ### Team Agile's org chart (on; `web/src/modules/solitaireAgile/OrgPage.test.tsx`)

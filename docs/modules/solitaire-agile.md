@@ -1450,9 +1450,10 @@ panel the Stats tab's card draws, so a milestone reads the same in both places (
 the core's panel; the core imports nothing of the module, so with Team Agile off none of this tab's code is
 loaded. The panel is titled `GitHub milestones` and every row says `GitHub milestone`, so it never claims
 to be a release, the toolkit's own word. The page draws its own level-one heading, `Releases`, visually
-hidden (the strip already says it), as Standup, Triage and Org each draw theirs. The
-empty state reads `No GitHub milestones yet`: GitHub milestones are made on GitHub, and each one shows here
-with how far along it is. A compact list panel, paged like every list: one tile row (reached, in flight,
+hidden (the strip already says it), as Standup, Triage and Org each draw theirs. Where
+the repository has no milestones and a release frame is on the page, the panel is not drawn
+([below](#the-releases-tab-one-release-per-page)); the Stats card's empty state reads `No GitHub milestones
+yet`: GitHub milestones are made on GitHub, and each one shows there with how far along it is. A compact list panel, paged like every list: one tile row (reached, in flight,
 issues left), then one card item per GitHub milestone, in the shared order (`ado/milestones.ts`: in flight,
 most complete first; then reached, the one GitHub still shows open first; then empty) -- the title and a
 state badge, a bar of closed over total in the release roles (the tracker's own two numbers, `5 of 8` beside
@@ -1798,9 +1799,14 @@ opens on the release in progress**. The look is the owner's, accepted on 2026-12
   tests draw it until #325 (`ReleaseFieldset.test.tsx`, over the shared table's `milestones`;
   [A release's GitHub milestones frame is empty](../KNOWN-GAPS.md#a-releases-github-milestones-frame-is-empty)).
 - **The panel below the releases** is drawn only when it has something to say. When the milestones read
-  answered and the repository has no milestones at all, the full GitHub milestones panel is not drawn and
-  leaves no gap: the release's own frame is the one place that says so. While the read is waiting, or when it
-  failed, the panel is drawn as ever. The Stats tab's card is unchanged.
+  answered, the repository has no milestones at all, and the releases read answered ok with a release
+  drawn (so a release's own frame is on the page), the full GitHub milestones panel is not drawn and leaves no
+  gap: that frame is the one place that says so. While either read is waiting, or when either failed (or a
+  Refresh did, or there is no release to draw), the panel is drawn as ever, with `No GitHub milestones yet`
+  where it is empty; while the milestones read is out it is one line (the title, a spinner and `Reading the
+  GitHub milestones...`), so the page does not jump when the read answers with none. With no milestones
+  the panel's Refresh goes with it: the tab re-reads them through the Stats tab's Refresh, through a write
+  that moves an issue, or when you come back after the kept read has gone stale. The Stats tab's card is unchanged.
 - **The release in progress ends** with the verb's `closing`: `From <last tag> to the tip of main. The tag
   moves this release to Shipped.`, or `From the first commit ...` with no tag.
 - **Paging.** Under the fieldset, a navigation landmark (`Releases, one per page`): **Previous** and **Next**,
