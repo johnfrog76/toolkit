@@ -9,9 +9,12 @@ import { makeStyles, tokens } from "@fluentui/react-components";
 // the one thing read, and a stray backtick with no partner stays as it is.
 
 const useStyles = makeStyles({
+  // One line: a command broken at its own hyphen is copied wrong, so the
+  // sentence wraps around the span rather than inside it.
   code: {
     fontFamily: tokens.fontFamilyMonospace,
     fontSize: "0.95em",
+    whiteSpace: "nowrap",
   },
 });
 

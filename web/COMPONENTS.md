@@ -547,8 +547,9 @@ Props:
 ## `CodeSpans`
 
 **What it is for:** a sentence from the agent or the CLI that names a command in backticks, drawn
-with each backtick span as inline code -- monospace, the backticks gone. The sentence itself is not
-changed, so the log and the terminal keep reading the same words.
+with each backtick span as inline code -- monospace, the backticks gone, and kept on one line so a
+command is never broken at its own hyphen. The sentence itself is not changed, so the log and the
+terminal keep reading the same words.
 
 **Use it** for a `reason` the agent sends, in an `EmptyState`'s `detail` or a status line: My Work's
 and My Pull Requests' failed read. **Do not use it** for a document, which is markdown
