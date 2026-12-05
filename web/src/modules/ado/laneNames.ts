@@ -1,3 +1,5 @@
+import { createElement, type ReactElement } from "react";
+import { CheckmarkRegular } from "@fluentui/react-icons";
 import { useGetEnvQuery } from "../../shell/api";
 import { STATUS } from "../../shell/consts";
 
@@ -32,6 +34,22 @@ export function laneConfigKey(orgSlug: string, status: string): string {
  */
 export function laneLabel(names: Record<string, string> | undefined, status: string): string {
   return names?.[status] ?? status;
+}
+
+/** A state's badge colour, the board's: In Progress and Code Review stand out, the
+ *  rest are quiet. Never the danger tone: a state is not a failure. */
+export function laneBadgeColor(status: string): "success" | "warning" | "informative" {
+  if (status === STATUS.inProgress) return "success";
+  if (status === STATUS.codeReview) return "warning";
+  return "informative";
+}
+
+/** A state's badge glyph: a check on Done, so a finished card does not read like one not
+ *  started -- Done and Active share the quiet colour. Nothing on the other states. */
+export function laneBadgeGlyph(status: string): ReactElement | undefined {
+  return status === STATUS.done
+    ? createElement(CheckmarkRegular, { "aria-hidden": true })
+    : undefined;
 }
 
 /** `(status) => label` for the active org, from `/env`. */

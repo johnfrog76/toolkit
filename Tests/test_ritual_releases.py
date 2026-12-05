@@ -13,7 +13,8 @@ agent/solitaire/releases.py. Holds:
    -- a row whose id or file is exactly it, each folder kept -- until the bridge can
    tell the verb's stated refusal from a failure.
    Each release's GitHub Release, its changelog entry count and ``next``, the
-   release in progress, pass through whole, the shared table's reads
+   release in progress with its plan -- its tag, its cards in order with their
+   states, the carried marked, and its progress -- pass through whole, the shared table's reads
    (``Tests/fixtures/rituals/releases.json``, which the web's tab draws) unchanged.
 3. The failures: a missing part is the verb's own ``ok`` false and its sentence,
    served 200; a card that names nothing is 404; a verb that fails, card or no
@@ -50,6 +51,19 @@ except Exception as e:  # pragma: no cover - environment without the deps
     skip_module(f"cannot import the app ({type(e).__name__}: {e})")
 
 
+# The plan's fields where there is no plan: what the verb prints then.
+_NO_PLAN = {
+    "tag": None,
+    "theme": "",
+    "planFile": "",
+    "planLine": "No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.",
+    "cards": [],
+    "done": 0,
+    "total": 0,
+    "progressLine": "",
+}
+
+
 def _answer() -> dict:
     """What ``Releases -AsJson`` prints for a Space with one release and four cards."""
     return {
@@ -63,7 +77,7 @@ def _answer() -> dict:
         "fetchedAt": "2026-11-30T09:15:00-08:00",
         "stale": "Tags are this clone's own and may be behind the remote: last fetched 2026-11-30 09:15.",
         "next": {
-            "label": "Unreleased",
+            "label": "v1.2.0",
             "since": "v1.1.0",
             "branch": "main",
             "behind": False,
@@ -71,8 +85,44 @@ def _answer() -> dict:
             "commitsLine": "12 commits since v1.1.0",
             "entries": 4,
             "entriesLine": "4 changelog entries",
+            "notes": [
+                {"kind": "added", "heading": "Added", "entries": ["One thing.", "Another."]},
+                {"kind": "fixed", "heading": "Fixed", "entries": ["A fix."]},
+                {"kind": "other", "heading": "Other", "entries": ["Written by hand."]},
+            ],
             "url": "https://github.com/acme/widgets/compare/v1.1.0...main",
             "closing": "From v1.1.0 to the tip of main. The tag moves this release to Shipped.",
+            "tag": "v1.2.0",
+            "theme": "the plan comes first",
+            "planFile": "releases/v1-2-0.md",
+            "planLine": "",
+            "cards": [
+                {
+                    "id": "P4Q7",
+                    "file": "P4Q7-not-yet.prompt.md",
+                    "folder": "current",
+                    "title": "Not yet",
+                    "status": "In Progress",
+                    "shippedIn": "v1.1.0",
+                    "shippedLine": "Shipped in v1.1.0",
+                    "carriedFrom": "v1.1.0",
+                    "carriedLine": "Carried from v1.1.0",
+                },
+                {
+                    "id": "103",
+                    "file": "Task103-no-commit.prompt.md",
+                    "folder": "current",
+                    "title": "No commit",
+                    "status": "Active",
+                    "shippedIn": None,
+                    "shippedLine": "",
+                    "carriedFrom": None,
+                    "carriedLine": "",
+                },
+            ],
+            "done": 0,
+            "total": 2,
+            "progressLine": "0 of 2 cards done",
         },
         "tags": [
             {
@@ -249,6 +299,8 @@ class TheRoute(unittest.TestCase):
                 "entriesLine": "no local branch to read changelog.d/ from",
                 "url": "https://github.com/acme/widgets/commits/main",
                 "closing": "From the first commit to the tip of main. The tag moves this release to Shipped.",
+                "notes": [],
+                **_NO_PLAN,
             },
         }
         body = self.client.get(self.path).json()
@@ -263,6 +315,51 @@ class TheRoute(unittest.TestCase):
             self.reply = read
             body = self.client.get(self.path).json()
             self.assertEqual(body, read, name)
+
+    def test_the_plan_passes_through_its_cards_in_order_the_carried_marked(self):
+        n = self.client.get(self.path).json()["next"]
+        self.assertEqual(
+            (n["tag"], n["label"], n["planFile"], n["progressLine"]),
+            ("v1.2.0", "v1.2.0", "releases/v1-2-0.md", "0 of 2 cards done"),
+        )
+        self.assertEqual(
+            [(c["id"], c["status"], c["carriedFrom"], c["carriedLine"]) for c in n["cards"]],
+            [("P4Q7", "In Progress", "v1.1.0", "Carried from v1.1.0"), ("103", "Active", None, "")],
+        )
+
+    def test_the_notes_so_far_pass_through_grouped_by_kind(self):
+        n = self.client.get(self.path).json()["next"]
+        self.assertEqual(
+            [(g["kind"], g["heading"], g["entries"]) for g in n["notes"]],
+            [
+                ("added", "Added", ["One thing.", "Another."]),
+                ("fixed", "Fixed", ["A fix."]),
+                ("other", "Other", ["Written by hand."]),
+            ],
+        )
+
+    def test_the_shared_tables_planned_read_carries_its_notes_and_a_shipped_member(self):
+        fixture = Path(__file__).resolve().parent / "fixtures" / "rituals" / "releases.json"
+        self.reply = json.loads(fixture.read_text("utf-8"))["reads"]["planned"]
+        n = self.client.get(self.path).json()["next"]
+        self.assertEqual([g["heading"] for g in n["notes"]], ["Added", "Fixed"])
+        self.assertEqual(
+            [(c["id"], c["shippedLine"]) for c in n["cards"] if c["shippedIn"]], [("K7M2", "Shipped in v1.10.0")]
+        )
+
+    def test_a_verb_that_predates_the_plan_still_reads_with_no_plan(self):
+        old = _answer()
+        del old["next"]["notes"]
+        for key in _NO_PLAN:
+            del old["next"][key]
+        old["next"]["label"] = "Unreleased"
+        self.reply = old
+        n = self.client.get(self.path).json()["next"]
+        self.assertEqual(
+            (n["tag"], n["theme"], n["planFile"], n["planLine"], n["cards"], n["done"], n["total"], n["progressLine"]),
+            (None, "", "", "", [], 0, 0, ""),
+        )
+        self.assertEqual(n["notes"], [])
 
     def test_a_verb_that_predates_the_fields_still_reads(self):
         old = _answer()
@@ -400,6 +497,10 @@ class TheRouteWithTheFlagOff(TheRoute):
     test_the_release_in_progress_is_served_whole = None
     test_no_branch_and_no_tag_are_sentences_with_null_counts = None
     test_a_verb_that_predates_the_fields_still_reads = None
+    test_the_plan_passes_through_its_cards_in_order_the_carried_marked = None
+    test_a_verb_that_predates_the_plan_still_reads_with_no_plan = None
+    test_the_notes_so_far_pass_through_grouped_by_kind = None
+    test_the_shared_tables_planned_read_carries_its_notes_and_a_shipped_member = None
     test_the_shared_tables_reads_are_served_unchanged = None
     test_space_passes_through_and_card_is_filtered_here_not_passed = None
     test_a_card_found_is_its_rows_by_id_or_exact_file_each_folder_kept = None

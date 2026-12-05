@@ -1,4 +1,5 @@
-import { laneConfigKey, laneLabel } from "./laneNames";
+import { STATUS } from "../../shell/consts";
+import { laneBadgeColor, laneBadgeGlyph, laneConfigKey, laneLabel } from "./laneNames";
 
 describe("laneLabel", () => {
   const demo = { Active: "To do", "In Progress": "Doing", "Code Review": "Waiting", Done: "Done" };
@@ -34,5 +35,19 @@ describe("laneConfigKey", () => {
 
   it("names the org it is for -- two spaces never collide", () => {
     expect(laneConfigKey("acme", "Active")).toBe("spaces.acme.laneNames.active");
+  });
+});
+
+describe("a state's badge", () => {
+  it("Done carries a check, so it never reads like Active, which shares its quiet colour", () => {
+    expect(laneBadgeColor(STATUS.done)).toBe(laneBadgeColor(STATUS.active));
+    expect(laneBadgeGlyph(STATUS.done)).toBeDefined();
+  });
+
+  it("no other state carries a glyph, and none is drawn in the danger tone", () => {
+    for (const s of [STATUS.backlog, STATUS.active, STATUS.inProgress, STATUS.codeReview]) {
+      expect(laneBadgeGlyph(s)).toBeUndefined();
+    }
+    for (const s of Object.values(STATUS)) expect(laneBadgeColor(s)).not.toBe("danger");
   });
 });
