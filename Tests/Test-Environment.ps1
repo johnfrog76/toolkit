@@ -785,18 +785,22 @@ function global:az {
     $global:LASTEXITCODE = 1
     Write-Error '__SAID__'
 }
-tkEnv *>&1 | Out-String
+tkEnv *>&1 | Out-String -Width 4096
 '@
         $refusedEnv = Invoke-LiveChild -Space 'liveado' -Snippet ($snippet.Replace('__SAID__', $row.Said))
+        # Windows PowerShell 5.1 wraps Out-String at the console's width, which breaks
+        # the row and the tier line across lines. Ask for a wide width, and match each
+        # line on the output read as one run of words, so a wrap cannot split a match.
+        $flatEnv = $refusedEnv.Out -replace '\s+', ' '
         if ($row.Code) {
             Assert-True "Env, Azure DevOps refusing the sign-in ($($row.Why)): the tracker row names the code and the next step" `
-                ($refusedEnv.Out -match ('\[X\]\s+ADO Add-on\s+refused the sign-in \(acme, ' + $row.Code + '\) -- sign in again \(az login\), check spaces\.liveado\.tenant, or az devops login with a personal access token -- docs/modules/ado\.md, "Signing in with a personal Microsoft account"')) $refusedEnv.Out
+                ($flatEnv -match ('\[X\]\s+ADO Add-on\s+refused the sign-in \(acme, ' + $row.Code + '\) -- sign in again \(az login\), check spaces\.liveado\.tenant, or az devops login with a personal access token -- docs/modules/ado\.md, "Signing in with a personal Microsoft account"')) $refusedEnv.Out
             Assert-True "Env, Azure DevOps refusing the sign-in ($($row.Why)): never 'unreachable', and the tier line says why" `
-                ($refusedEnv.Out -notmatch 'ADO Add-on\s+unreachable' -and $refusedEnv.Out -match ("Tier:[^\n]*Azure DevOps refused the sign-in \(" + $row.Code + "\)")) $refusedEnv.Out
+                ($flatEnv -notmatch 'ADO Add-on\s+unreachable' -and $flatEnv -match ("Tier: [^\[]*Azure DevOps refused the sign-in \(" + $row.Code + "\)")) $refusedEnv.Out
         }
         else {
             Assert-True "Env, Azure DevOps, $($row.Why): the row still reads unreachable" `
-                ($refusedEnv.Out -match '\[X\]\s+ADO Add-on\s+unreachable \(acme\)' -and $refusedEnv.Out -notmatch 'refused the sign-in') $refusedEnv.Out
+                ($flatEnv -match '\[X\]\s+ADO Add-on\s+unreachable \(acme\)' -and $flatEnv -notmatch 'refused the sign-in') $refusedEnv.Out
         }
     }
 }
