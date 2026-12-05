@@ -1455,7 +1455,17 @@ are prompts, and agile lanes are a better view for how multiple items flow for h
   a card whose heading names no configured type -- **counted from the cards on screen** (`typeRowOf`, over
   the same `/api/status` the list reads), never from config. Type is a coarse cut, not a way to find one
   card: the measured payoff is "hide the half that are Bugs". Untyped is its own badge and inside All; only
-  an active badge ever hides a card. A **linkedness row** -- **All / Linked / Custom** --
+  an active badge ever hides a card. The row means the same on every Focus panel that has a type to read:
+  **Active Cards** reads the card's heading, **My Work** reads the work item's own type through the same
+  configured table (`workItemTypes`, served as `cardTypes`; a type the table does not name, an Epic, is
+  Untyped), and **PR Comments** reads each row's card from the card list Active Cards holds (a row whose card
+  is not in that list shows under All only). **My Pull Requests is left out on purpose**: a pull request has
+  no type, so it keeps filtering by search and project. A chip that empties a panel leaves it in its
+  "filtered" empty state, one sentence for any filter -- `No work items match the filters` and
+  `No PR comments match the filters`, each over `N hidden by the filter.` -- as a chip no work item matches
+  does in My Work (`promptFilters.ts`; the table is `src/modules/ado/fixtures/type-row-panels.json`). While a
+  type is chosen the row stays drawn, the chosen chip at 0 if no card has that type any more, so the filter
+  can always be cleared (`showTypeRow`, the linkedness row's rule). A **linkedness row** -- **All / Linked / Custom** --
   answers the question a mixed Space raises: which cards have a tracker's ledger behind them? It reads the
   card model's `linked` (the agent's one tracker-link rule; the web parses no link) and never asks WHICH
   tracker. It is drawn only in a MIXED Space: where every card is custom -- every `local` Space -- or every
@@ -2105,9 +2115,11 @@ paragraph:
 | `src/shared/rowVocabulary.test.ts` | One vocabulary for every row's menu: reads every source file and fails on a row action typed by hand, an own move that is a vocabulary move under another word or wears its icon, a word on two records, and a README that disagrees -- and proves it on rows written wrong on purpose ([One vocabulary for row actions](#one-vocabulary-for-row-actions)) |
 | `src/modules/ado/logChart.test.ts` | The Log card's chart puts the oldest day on the left whatever order the agent serves entries in, and its badge says `latest 500` only when the answer was cut at the cap and nothing narrows it |
 | `src/modules/ado/promptFilters.test.ts` | The predicates the list and the board share: state, sprint, text -- an exact id, a substring, the words in any order and never a typo -- type with Untyped inside All, the type row counted from the cards, and the unlinked cards a repo filter hid; and linkedness as a table: All / Linked / Custom over ADO-born, GitHub-born and custom cards, composed with the other filters, counted from the cards, and when the row is drawn -- a mixed Space, never an all-custom or all-linked one unless a filter is active |
+| `src/modules/ado/typeRowPanels.test.tsx` | The drawer's type row, by panel, as one shared table (`fixtures/type-row-panels.json`): every chip -- each configured type, including the ones no fixture work item has (Feature, Spike, Meeting), and Untyped -- by Active Cards, My Work, PR Comments and My Pull Requests, through the predicates each panel filters with; and through the ado module's Focus tab, which hands the chip to every panel but My Pull Requests |
+| `src/modules/ado/typeRowPanels.render.test.tsx` | The same table drawn in My Work, PR Comments and My Pull Requests, each panel built by the ado module's Focus tab under the chip: the rows each chip keeps, the filtered empty state where a chip keeps none (`No work items match the filters`, `No PR comments match the filters`), every pull request under every chip, and a review row whose card is not in the card list showing under All only |
 | `src/modules/ado/TrackerBadge.test.tsx` | The card's tracker chip as a table: `github` wears **gh**, `ado` wears **ado**, and `none`, an absent field (an older agent) or an unknown word wear nothing |
 | `src/modules/ado/Board.badge.test.tsx` | The board's card face in a mixed Space: a GitHub-born, an ADO-born and a custom card each wear their own chip, the custom one none |
-| `src/modules/ado/FilterDrawer.test.tsx` | The drawer's linkedness row: drawn in a mixed Space with counts from the cards, a badge sets its filter and the active one sets All back, absent where every card is custom, kept while a filter is active |
+| `src/modules/ado/FilterDrawer.test.tsx` | The drawer's linkedness row: drawn in a mixed Space with counts from the cards, a badge sets its filter and the active one sets All back, absent where every card is custom, kept while a filter is active; and its type row: absent with no cards and no type chosen, kept while a type is chosen -- the chosen chip at 0 after its last card is gone, Untyped after no card is untyped -- so it can be set back to All |
 | `src/modules/ado/Billing.test.tsx` | Daily Activity's week stepper: it opens on this week with *Later week* disabled, one step back asks `week=last`, three back ask that week's Monday to Friday as `since`/`until`; Monday found as the script finds it (a Sunday ends the week before) and a week in another year named with its year; the agent's `error` shown as the week that could not be built |
 | `src/modules/ado/billingNote.test.ts` | The sentence under the week on Daily Activity: what it was built from, and the cards that are NOT on it and why -- singular and plural, silence for a count of zero, and the git clause only for a hub that has git |
 | `src/modules/ado/useLandCard.test.tsx` | Land asks first, naming the card; Land runs `POST /api/cmd/Land` with the card's file and says once that it landed; a refusal keeps the confirm open with the verb's own sentence; Cancel runs nothing |

@@ -60,7 +60,12 @@ const LINKED_GH = card("Task4-filter.prompt.md", "https://github.com/johnfrog76/
 const LINKED_ADO = card("141-search.prompt.md", "https://dev.azure.com/o/p/_workitems/edit/141");
 const CUSTOM = card("Spike-K7M2-wallet.prompt.md", null);
 
-function drawer(linkFilter: string, onLinkChange = jest.fn(), sections?: DrawerSection[]) {
+function drawer(
+  linkFilter: string,
+  onLinkChange = jest.fn(),
+  sections?: DrawerSection[],
+  type: { filter: string; onChange: jest.Mock } = { filter: "All", onChange: jest.fn() },
+) {
   render(
     <FilterDrawer
       sections={sections}
@@ -71,8 +76,8 @@ function drawer(linkFilter: string, onLinkChange = jest.fn(), sections?: DrawerS
       stateFilter="All"
       onStateChange={() => {}}
       stateOptions={["All"]}
-      typeFilter="All"
-      onTypeChange={() => {}}
+      typeFilter={type.filter}
+      onTypeChange={type.onChange}
       linkFilter={linkFilter}
       onLinkChange={onLinkChange}
     />,
@@ -171,5 +176,39 @@ describe("the filter drawer's panel when it is closed", () => {
     drawer("All", jest.fn(), []);
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     expect(document.getElementById("filter-panel")?.hasAttribute("inert")).toBe(true);
+  });
+});
+
+// The type row reaches My Work and PR Comments as well as the cards, so a row
+// that vanished under an active chip would leave those panels filtered with no
+// control to clear it. Like the linkedness row, it stays while a type is active.
+describe("the filter drawer's type row", () => {
+  const typeRow = () => screen.getByRole("radiogroup", { name: "Card type" });
+
+  it("is absent with no cards and no type chosen", () => {
+    prompts = [];
+    drawer("All");
+    expect(screen.queryByRole("radiogroup", { name: "Card type" })).toBeNull();
+  });
+
+  it("stays, with the active chip at 0, after the last card of that type is gone", () => {
+    prompts = [];
+    const onChange = jest.fn();
+    drawer("All", jest.fn(), undefined, { filter: "Bug", onChange });
+    const bug = within(typeRow()).getByRole("radio", { name: /^Bug/ });
+    expect(bug.getAttribute("aria-checked")).toBe("true");
+    expect(bug.textContent).toBe("Bug0");
+    fireEvent.click(bug);
+    expect(onChange).toHaveBeenLastCalledWith("All");
+  });
+
+  it("keeps an active Untyped chip once no card is untyped", () => {
+    prompts = [{ ...CUSTOM, type: "Spike" }];
+    const onChange = jest.fn();
+    drawer("All", jest.fn(), undefined, { filter: "Untyped", onChange });
+    const untyped = within(typeRow()).getByRole("radio", { name: /^Untyped/ });
+    expect(untyped.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(typeRow()).getByRole("radio", { name: /^All/ }));
+    expect(onChange).toHaveBeenLastCalledWith("All");
   });
 });

@@ -71,7 +71,63 @@ function matchesText(p: PromptInfo, text: string): boolean {
 }
 
 function matchesType(p: PromptInfo, type: string): boolean {
-  return type === UNTYPED ? p.type === null : p.type === type;
+  return typeChipShows(p.type, type);
+}
+
+// The type row is one question asked of every panel it sits above: does a
+// thing of THIS type show under THAT chip? A card answers with its heading's
+// type; a tracker work item and a review row answer through the helpers below,
+// so there is one rule and one list of type names -- the configured table.
+
+/** Does a thing whose card type is `type` show under the type row's `chip`?
+ *  `type` is a configured name, `null` for a thing that names no configured
+ *  type (the Untyped chip's), or `undefined` when its type cannot be read at
+ *  all -- which shows under All and under no chip, Untyped included: a chip is
+ *  a claim about the type, and nothing here can back it. */
+export function typeChipShows(type: string | null | undefined, chip: string): boolean {
+  if (chip === "All") return true;
+  if (type === undefined) return false;
+  return chip === UNTYPED ? type === null : type === chip;
+}
+
+/** A tracker work item's type, read through the configured type table
+ *  (`workItemTypes`, served by /env as `cardTypes`): the configured name it
+ *  matches, ignoring case, or `null` -- untyped -- for a type the table does not
+ *  name (an Epic, say). The same table names a card's type, so a Bug work item
+ *  and a Bug card answer the same chip, and no second list of names exists. */
+export function workItemCardType(type: string, configured: string[]): string | null {
+  const t = type.trim().toLowerCase();
+  return configured.find((name) => name.toLowerCase() === t) ?? null;
+}
+
+/** A review row's type is its CARD's: the card list's own `type`, found by the
+ *  file the row was read from. `undefined` when the list does not hold that file
+ *  (not loaded yet, or the card left `current/` since), so the row shows under
+ *  All only. */
+export function cardTypeOfFile(file: string, prompts: PromptInfo[]): string | null | undefined {
+  const card = prompts.find((p) => p.file === file);
+  return card ? card.type : undefined;
+}
+
+/** My Work's rows under the type row (MyWork.tsx, an Azure DevOps Space). */
+export function filterWorkItemsByType<T extends { type: string }>(
+  items: T[],
+  chip: string,
+  configured: string[],
+): T[] {
+  if (chip === "All") return items;
+  return items.filter((i) => typeChipShows(workItemCardType(i.type, configured), chip));
+}
+
+/** PR Comments' rows under the type row (PRCommentsList.tsx): each row is the
+ *  review on one card, found in the card list by its file. */
+export function filterReviewRowsByType<T extends { file: string }>(
+  rows: T[],
+  chip: string,
+  prompts: PromptInfo[],
+): T[] {
+  if (chip === "All") return rows;
+  return rows.filter((r) => typeChipShows(cardTypeOfFile(r.file, prompts), chip));
 }
 
 export function filterPrompts(prompts: PromptInfo[], f: PromptFilter): PromptInfo[] {
@@ -102,10 +158,14 @@ export function filterPrompts(prompts: PromptInfo[], f: PromptFilter): PromptInf
  *  configured types come first in config's order, then any type a card names
  *  that config does not (a team's old vocabulary), then UNTYPED when a card has
  *  no type. A configured type with no card is listed at 0, so the row is the
- *  same shape from one week to the next. */
+ *  same shape from one week to the next. An ACTIVE chip the cards no longer
+ *  name (the last untyped card archived, a team's old type gone) stays on the
+ *  row at 0, so the filter it holds can always be set back -- showLinkRow's
+ *  rule, for the type row. */
 export function typeRowOf(
   prompts: PromptInfo[],
   configured: string[],
+  active = "All",
 ): Array<{ label: string; count: number }> {
   const counts = new Map<string, number>();
   let untyped = 0;
@@ -117,7 +177,17 @@ export function typeRowOf(
   const extra = [...counts.keys()].filter((t) => !configured.includes(t)).sort();
   for (const label of extra) row.push({ label, count: counts.get(label)! });
   if (untyped > 0) row.push({ label: UNTYPED, count: untyped });
+  if (active !== "All" && !row.some((t) => t.label === active))
+    row.push({ label: active, count: 0 });
   return row;
+}
+
+/** Whether the drawer draws the type row: while there are cards to count, and
+ *  -- the way out -- while a type is ACTIVE, even with no card left. The chip
+ *  reaches My Work and PR Comments as well, so a row that vanished under an
+ *  active chip would leave those panels filtered with no control to clear it. */
+export function showTypeRow(cardCount: number, active: string): boolean {
+  return cardCount > 0 || active !== "All";
 }
 
 /** The linkedness row's counts, COUNTED FROM THE CARDS like the type row. */
