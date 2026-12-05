@@ -142,7 +142,7 @@ Set a machine up in this order:
 3. `az login --allow-no-subscriptions`
 4. `az devops login --organization https://dev.azure.com/<org>`, then paste the token when asked. It is
    kept in the operating system's keychain.
-5. Check: `{prefix}Env` shows the ADO Add-on row reachable.
+5. Check: `{prefix}Env` shows the ADO Add-on row as `connected (<org>)`. A refused sign-in shows there instead, naming its code.
 
 **Each machine gets its own token.** A token is stored in that machine's keychain and Sync does not carry
 it. Making one per machine, named for it, means a lost machine's token can be revoked alone.
