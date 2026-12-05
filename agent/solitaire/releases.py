@@ -10,7 +10,10 @@ each card of the Space with its shipped-in and the line a card's page shows
 which the Releases tab opens on: named for its plan's tag where a plan is
 titled with one, with the plan's cards in order and their states, the cards
 a cut tag did not contain carried in first, and the version it suggests from
-the changelog.d/ entries waiting to fold.
+the changelog.d/ entries waiting to fold. A plan that wraps GitHub milestones
+(its order file's ``**GitHub milestone:**`` lines) carries their issues in the
+same list and each milestone's progress -- the verb reads the tracker for
+them, and this passes them through.
 
 **One reader, the CLI's.** The route does not read git or a card itself: it runs
 ``Releases -AsJson`` in a child PowerShell through the bridge's own runner
@@ -78,6 +81,30 @@ class ReleasePlanCard(BaseModel):
     shippedLine: str = ""  # "Shipped in v1.10.0", the verb's words; "" when it has not shipped
     carriedFrom: str | None = None  # the plan whose tag was cut without it; None: planned here
     carriedLine: str = ""  # "Carried from v1.10.0", the verb's words; "" when not carried
+    # A plan that wraps GitHub milestones lists their issues in the same list: kind is
+    # "issue" for an issue no card is joined to (status then "Open" or "Closed"), "card"
+    # otherwise. issue and url are the GitHub issue's, where the row has one.
+    kind: str = "card"
+    issue: int | None = None
+    url: str = ""
+    # Where the row came from, the verb's words: "from GitHub milestone <title>", and
+    # "from its release line <tag>" for a card; both for a card joined to an issue.
+    sources: list[str] = []
+
+
+class ReleasePlanMilestone(BaseModel):
+    """A GitHub milestone the plan wraps (its order file's **GitHub milestone:** line),
+    with its own progress from its issues; found false where the repository has no
+    milestone of that title, and the line then says so."""
+
+    title: str = ""
+    found: bool = False
+    number: int | None = None
+    url: str = ""  # the milestone's page on GitHub; "" when not found
+    done: int = 0  # its closed issues
+    total: int = 0
+    reached: bool = False  # every issue closed, and at least one
+    line: str = ""  # "2 of 4 issues closed", or why there is no count
 
 
 class ReleaseNoteGroup(BaseModel):
@@ -118,6 +145,8 @@ class ReleaseNext(BaseModel):
     done: int = 0  # the cards whose state is Done
     total: int = 0
     progressLine: str = ""  # "1 of 4 cards done"; "" with no cards
+    milestones: list[ReleasePlanMilestone] = []  # the GitHub milestones the plan wraps
+    milestonesLine: str = ""  # why the tracker was not read; "" when it was, or was not asked
     since: str | None = None  # the newest release tag, None with no tag
     branch: str | None = None  # the default branch read (origin/HEAD's, else main, else master); None: none here
     behind: bool = False  # the newest tag is not on the branch yet (fetched, not pulled): nothing counted

@@ -62,7 +62,12 @@ _NO_PLAN = {
     "done": 0,
     "total": 0,
     "progressLine": "",
+    "milestones": [],
+    "milestonesLine": "",
 }
+
+# What a plan card row carries when its plan wraps no GitHub milestone.
+_A_CARD = {"kind": "card", "issue": None, "url": "", "sources": []}
 
 
 def _answer() -> dict:
@@ -114,6 +119,7 @@ def _answer() -> dict:
                     "shippedLine": "Shipped in v1.1.0",
                     "carriedFrom": "v1.1.0",
                     "carriedLine": "Carried from v1.1.0",
+                    **_A_CARD,
                 },
                 {
                     "id": "103",
@@ -125,11 +131,14 @@ def _answer() -> dict:
                     "shippedLine": "",
                     "carriedFrom": None,
                     "carriedLine": "",
+                    **_A_CARD,
                 },
             ],
             "done": 0,
             "total": 2,
             "progressLine": "0 of 2 cards done",
+            "milestones": [],
+            "milestonesLine": "",
         },
         "tags": [
             {
@@ -394,6 +403,53 @@ class TheRoute(unittest.TestCase):
             # A suggestion names a version and its bump together, or neither.
             self.assertEqual(got["version"] is None, got["bump"] is None, row["name"])
 
+    def test_a_plan_that_wraps_github_milestones_passes_through_every_row_of_the_shared_table(self):
+        # Tests/fixtures/rituals/plan-milestones.json: one row per input the rule
+        # distinguishes -- no milestone, one, two, an issue that is also a card, a card
+        # whose release line and issue milestone disagree, an issue the order file
+        # orders, a closed issue, the tracker unread, a title the repository lacks. The
+        # rule is the CLI's (tkTestToolkit -Releases runs every row); the route serves
+        # each row's plan unchanged, in the model's shape, every field kept.
+        fixture = Path(__file__).resolve().parent / "fixtures" / "rituals" / "plan-milestones.json"
+        rows = json.loads(fixture.read_text("utf-8"))["rows"]
+        self.assertEqual(
+            [r["name"] for r in rows],
+            [
+                "noMilestone",
+                "oneMilestone",
+                "twoMilestones",
+                "issueIsCard",
+                "disagree",
+                "orderedIssue",
+                "closedIssue",
+                "trackerUnread",
+                "missingTitle",
+            ],
+        )
+        for row in rows:
+            expect = row["expect"]
+            answer = _answer()
+            for key in ("cards", "progressLine", "planLine", "milestones", "milestonesLine"):
+                answer["next"][key] = expect[key]
+            self.reply = answer
+            got = self.client.get(self.path).json()["next"]
+            for key in ("cards", "progressLine", "planLine", "milestones", "milestonesLine"):
+                self.assertEqual(got[key], expect[key], f"{row['name']}: {key}")
+            # An issue's row is once: no id twice in the one list.
+            ids = [c["id"] for c in got["cards"]]
+            self.assertEqual(len(ids), len(set(ids)), row["name"])
+
+    def test_a_verb_that_predates_wrapped_milestones_still_reads_with_none(self):
+        old = _answer()
+        del old["next"]["milestones"], old["next"]["milestonesLine"]
+        for c in old["next"]["cards"]:
+            for key in ("kind", "issue", "url", "sources"):
+                del c[key]
+        self.reply = old
+        n = self.client.get(self.path).json()["next"]
+        self.assertEqual((n["milestones"], n["milestonesLine"]), ([], ""))
+        self.assertEqual({(c["kind"], c["issue"], c["url"]) for c in n["cards"]}, {("card", None, "")})
+
     def test_a_verb_that_predates_the_suggestion_still_reads_with_none(self):
         old = _answer()
         del old["next"]["suggested"]
@@ -557,6 +613,8 @@ class TheRouteWithTheFlagOff(TheRoute):
     test_the_shared_tables_reads_are_served_unchanged = None
     test_the_suggested_version_passes_through_every_row_of_the_shared_table = None
     test_a_verb_that_predates_the_suggestion_still_reads_with_none = None
+    test_a_plan_that_wraps_github_milestones_passes_through_every_row_of_the_shared_table = None
+    test_a_verb_that_predates_wrapped_milestones_still_reads_with_none = None
     test_space_passes_through_and_card_is_filtered_here_not_passed = None
     test_a_card_found_is_its_rows_by_id_or_exact_file_each_folder_kept = None
     test_with_a_card_a_missing_part_is_still_its_sentence_200 = None
