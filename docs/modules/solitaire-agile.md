@@ -126,7 +126,7 @@ its one worker, and an active GitHub Space reads its cards beside its issues, jo
 
 | Half | Team Agile's | Not Team Agile's, though it sits beside it |
 | --- | --- | --- |
-| CLI | `Config/solitaireAgile.commands.psd1` + `.ps1` (seven wrappers); `Scripts/Get-Releases.ps1` (the `Releases` verb: which Space, its clone, its cards, the text or the response) and `Scripts/Read-Releases.ps1` (its one rule: what a release tag is, which hash stands for a card, shipped in, the git reads); `Scripts/Get-OrgChart.ps1` (the `OrgChart` verb: the hub, the file, the text or the response) and `Scripts/Read-OrgChart.ps1` (its one reader, which the inventory row, `Staff` and the suite use too); `Scripts/Set-Staff.ps1` (the `Staff` verb: the org file's one writer, through `Write-CardText` and the `ConvertTo-P20ConfigJson` serializer of `Scripts/Write-ConfigJson.ps1`); `Scripts/Start-Work.ps1` (the hand-off block: the id through `Resolve-P20CardArgument`, else the Space's issue; the Space's note or its `howIWork` sentence, `Get-P20HowIWorkSentence` in `Scripts/Resolve-HowIWork.ps1`; the kind's prompt); `Scripts/Get-Standup.ps1` (the verb: which Space, which source, the two `gh` reads or the card read, the printing); `Scripts/Standup-Rules.ps1` (the issues, cards and joined fills and the rendering, pure; the source rule; the card reader); `Scripts/Suggest-Rules.ps1` (the suggestion: the nearest milestone, the rule, the joined list as its items, the switch, pure); `Scripts/Resolve-TeamSize.ps1` (the room's size, a Space's `features.teamSize` read the one way, shared with the inventory row); `Scripts/Get-Triage.ps1` and `Scripts/Triage-Rules.ps1` (triage's read, and its grouping and text, pure); `Scripts/Set-Route.ps1` (the one write: one `gh issue edit` per switch); `Scripts/Ritual-Common.ps1` (the skeleton the three verb scripts share -- which Space, and the two-reads-to-`@{ ok; value }` gh layer Standup and Triage call; Route keeps its own gh-call shape but shares the Space resolution); the inventory row (from the psd1) and its question in `Config/settings-workflows.json`; the menu heading `Team Agile` (category `rituals`) | `Scripts/Resolve-Tracker.ps1` -- which repo a GitHub Space means, shared with every GitHub verb; the card rules a standup reads cards through -- `Resolve-CardName.ps1` (the id), `Get-PromptFileStatus.ps1` (the state, and `Test-P20CardBillable`) |
+| CLI | `Config/solitaireAgile.commands.psd1` + `.ps1` (seven wrappers); `Scripts/Get-Releases.ps1` (the `Releases` verb: which Space, its clone, its cards, the text or the response) and `Scripts/Read-Releases.ps1` (its one rule: what a release tag is, which hash stands for a card, shipped in, the git reads, and the plan -- which release is next, its cards and the carried); `Scripts/Get-OrgChart.ps1` (the `OrgChart` verb: the hub, the file, the text or the response) and `Scripts/Read-OrgChart.ps1` (its one reader, which the inventory row, `Staff` and the suite use too); `Scripts/Set-Staff.ps1` (the `Staff` verb: the org file's one writer, through `Write-CardText` and the `ConvertTo-P20ConfigJson` serializer of `Scripts/Write-ConfigJson.ps1`); `Scripts/Start-Work.ps1` (the hand-off block: the id through `Resolve-P20CardArgument`, else the Space's issue; the Space's note or its `howIWork` sentence, `Get-P20HowIWorkSentence` in `Scripts/Resolve-HowIWork.ps1`; the kind's prompt); `Scripts/Get-Standup.ps1` (the verb: which Space, which source, the two `gh` reads or the card read, the printing); `Scripts/Standup-Rules.ps1` (the issues, cards and joined fills and the rendering, pure; the source rule; the card reader); `Scripts/Suggest-Rules.ps1` (the suggestion: the nearest milestone, the rule, the joined list as its items, the switch, pure); `Scripts/Resolve-TeamSize.ps1` (the room's size, a Space's `features.teamSize` read the one way, shared with the inventory row); `Scripts/Get-Triage.ps1` and `Scripts/Triage-Rules.ps1` (triage's read, and its grouping and text, pure); `Scripts/Set-Route.ps1` (the one write: one `gh issue edit` per switch); `Scripts/Ritual-Common.ps1` (the skeleton the three verb scripts share -- which Space, and the two-reads-to-`@{ ok; value }` gh layer Standup and Triage call; Route keeps its own gh-call shape but shares the Space resolution); the inventory row (from the psd1) and its question in `Config/settings-workflows.json`; the menu heading `Team Agile` (category `rituals`) | `Scripts/Resolve-Tracker.ps1` -- which repo a GitHub Space means, shared with every GitHub verb; the card rules a standup reads cards through -- `Resolve-CardName.ps1` (the id), `Get-PromptFileStatus.ps1` (the state, and `Test-P20CardBillable`) |
 | Agent | `agent/solitaire/standup.py` and `triage.py` -- one gated router, with `suggest.py` the suggestion's rule beside them, `GET /api/ritual/standup` and `GET /api/ritual/triage`, **reads only**; `org.py`, `GET /api/ritual/org`, the org chart's reader (a mirror of `Read-OrgChart.ps1`) on the same router, which reads the hub's `org.json` and no tracker; `releases.py`, `GET /api/ritual/releases`, which runs the CLI's `Releases -AsJson` through the bridge and serves what it printed -- no rule of its own; a triage answer reaches the tracker only as `POST /api/cmd/Route`, the bridge | `space_scope` in `agent/ado/accounting.py`, the `?space=` rule `/issue-report` uses; `card_id` and the state rule in `agent/core/parsers.py` |
 | Web | `web/src/modules/solitaireAgile/` -- the descriptor, the Standup \| Releases \| Triage \| Org strip (`RitualPage.tsx`), the standup page, the Triage page, the hand-off's copy box (`StartWorkBox.tsx`, a `lazyPart`), a card page's "Shipped in" line (`ShippedInLine.tsx`, a `lazyPart` in the card page's `CARD_LINE_SLOT`), the suggestion's dismiss (`suggestDismiss.ts`), and `stage/`: the cast's scenes, drawn in the refined cast (`cast.tsx`, `refined.tsx`), the room (`seats.ts`), the empty desk (`RefinedDesk.tsx`, its eight drinks and their deal in `EmptyDesk.tsx`), the generated deck and the played route | the shell; the deck engine (`web/src/modules/deck/engine/`) and its second resolver `GeneratedDeckHost.tsx`, which the played view borrows |
 | Data | `Config/ceremonies.json` (the standup's slots, queue kinds, registers and `kinds` -- the bug and feature kinds a dressed sentence may count by; triage's three question slots, its severities `sev1`-`sev3`, its `deepWaterLabel` and the words of its text) and `Config/standup-vocabulary.json` (`phrasebook`, `nothing`, `nothingToday`, `excuses`, `fakeWork`, and `verbs`, the standup register's words offered to the model), read by both halves, never typed in code (D-SA2) | the model profile, `agent/core/model.py` (`ai.model`, `ANTHROPIC_API_KEY`), which the dress calls through and the PR review and the notes tidy-up share |
@@ -182,7 +182,7 @@ every module is off), so it answers once any `tk*` command has loaded the module
 | `StartWork <id> [-Clip] [-Prompt <path>] [-Space <slug>] [-Launch] [-WhatIf]` | prints the hand-off block for a card in `current/`, or for the Space's GitHub issue `<id>` when no card carries it ([below](#startwork-the-hand-off-block)). `-Clip` puts it on the clipboard and says so in one line; `-Prompt` carries another prompt for this call. `-Launch` hands the same block to a session in a new worktree of the Space's repository, the model from the item's size, and returns with its PID and log ([-Launch](#the-launch-the-block-handed-to-a-session)); `-WhatIf` prints what a launch would run | none -- it reads. With `-Launch`, in the repository you stand in: a worktree under `.claude/worktrees/`, three `*.log` files in its git folder (`git rev-parse --git-path startwork`, never the working tree), and `/.claude/worktrees/` added to its local exclude file unless a rule already ignores it |
 | `OrgChart [-Tree <id>] [-AsJson]` | prints the org as a tree from the hub's `org.json`, one line per seat -- `Position · model [space] (session)`, indented by level, a seat's own `roleTitle` in place of the position's title and `· merges` after the seat that holds the merge; a vacant seat says `vacant`, the owner's line shows the person, a position with no seats is a pool shown once with its default-model text; no machine is printed. The text ends with one count, `staffed: <n> of <seats>` -- a pool counting no seat, a seat staffed where it names a model or a person ([the count](../hub/org.md#positions-seats-and-the-three-shapes)). `-Tree` prints another tree of the file by id; `-AsJson` prints the response the agent serves at `GET /api/ritual/org`, less the fields only the agent adds (the prompt fields and a seat's `modelName`) ([the shape](../hub/org.md#the-response)). The file is checked whole first, and a failing one is refused with the sentence ([what is checked](../hub/org.md#what-is-checked)); no hub configured and no `org.json` are refused too, all exit 2. A read like `StartWork`'s | no -- one file in, nothing written |
 | `Staff [-Preset <S\|M\|L>] [-Tree <id>] [-Title <text>] [-Owner <name>] [-VpEngineering <model>] [-VpProduct <model>] [-Seat <position[.seat]>] [-Vacate] [-Activate] [-WhatIf]` | the org file's one writer ([the one writer](../hub/org.md#the-one-writer-staff)). `-Preset S\|M\|L` saves a tree from the preset of that size -- creating `org.json` when there is none -- with `preset` set and the default models filled in as model ids (the VP of engineering and the team leads Opus, the VP of product Fable with `merges: true`, the intern and the butler Haiku, every builder pool's line Sonnet, each by the role a position names; the rest vacant); `-VpEngineering`, `-VpProduct`, `-Owner` and `-Title` change those. A saved tree is a draft: `-Activate <tree-id>`, alone, is the one way to choose the tree in use. Its id is `-Tree`, else the preset's id, then `-2`, `-3`; an existing id, a fourth tree, an unknown `-Activate` id, a model not in the map and a file that fails its checks are refused, exit 2, writing nothing. `-Seat <position>.<seat>` -- or the position's id alone where it has one seat -- staffs one seat, and `-Seat ... -Vacate` takes its model and session away and nothing else, never on the owner's seat ([the one writer](../hub/org.md#the-one-writer-staff)). Every other tree, key and note is kept; the result is checked with `OrgChart`'s checks before it lands; two-space JSON, UTF-8 with no BOM, through `Write-CardText`. `-WhatIf` prints the file and writes nothing | yes -- `org.json` at the hub root, and nothing else |
-| `Releases [-Space <slug>] [-Card <id>] [-AsJson]` | prints the release in progress after the newest tag (its commits since that tag on the clone's local default branch -- `origin/HEAD`'s, else `main`, else `master` -- and the changelog entries waiting in `changelog.d/` and under `## [Unreleased]`; nothing counted, and one sentence, when the branch is behind that tag), then each release tag of the Space's clone on this machine, newest version first, with its day, its changelog entry count and the cards it shipped, then the cards not in a release yet, the cards whose commits the clone does not have and the cards with no commit; `-Card` prints one card's line -- `Shipped in v1.7.0`, `Not in a release yet`, `Commits not in this clone` or `No commit` ([Releases](#releases-what-shipped-read-from-git)). Local tags only, never a fetch, and it always says the tags may be behind the remote and when the clone last fetched. No clone here, a clone with no release tags and a Space that is not on GitHub are each a sentence and exit 0; an undeclared `-Space` and a `-Card` that names no card are refused, exit 2. `-AsJson` prints what `GET /api/ritual/releases` serves | no -- the clone and the cards are read, nothing written |
+| `Releases [-Space <slug>] [-Card <id>] [-AsJson]` | prints the release in progress after the newest tag (its commits since that tag on the clone's local default branch -- `origin/HEAD`'s, else `main`, else `master` -- and the changelog entries waiting in `changelog.d/` and under `## [Unreleased]`; nothing counted, and one sentence, when the branch is behind that tag) -- named for its plan's tag where an order file is titled with one, with the plan's theme, its progress and its cards in order, each with its state, the cards a cut tag did not contain carried in first ([the plan](#releases-what-shipped-read-from-git)) -- then each release tag of the Space's clone on this machine, newest version first, with its day, its changelog entry count and the cards it shipped, then the cards not in a release yet, the cards whose commits the clone does not have and the cards with no commit; `-Card` prints one card's line -- `Shipped in v1.7.0`, `Not in a release yet`, `Commits not in this clone` or `No commit` ([Releases](#releases-what-shipped-read-from-git)). Local tags only, never a fetch, and it always says the tags may be behind the remote and when the clone last fetched. No clone here, a clone with no release tags and a Space that is not on GitHub are each a sentence and exit 0; an undeclared `-Space` and a `-Card` that names no card are refused, exit 2. `-AsJson` prints what `GET /api/ritual/releases` serves | no -- the clone and the cards are read, nothing written |
 
 **The walk list** (`Standup -Walk`). The PC's morning as one printout: the standup's title line, then
 one block per open `verify-close` issue by number, each the line the standup prints (`  Walk       #<n> <title>`) <!-- markdownlint-disable-line MD038 -- the span shows the printed line with its indent, which is the point -->
@@ -1450,9 +1450,10 @@ panel the Stats tab's card draws, so a milestone reads the same in both places (
 the core's panel; the core imports nothing of the module, so with Team Agile off none of this tab's code is
 loaded. The panel is titled `GitHub milestones` and every row says `GitHub milestone`, so it never claims
 to be a release, the toolkit's own word. The page draws its own level-one heading, `Releases`, visually
-hidden (the strip already says it), as Standup, Triage and Org each draw theirs. The
-empty state reads `No GitHub milestones yet`: GitHub milestones are made on GitHub, and each one shows here
-with how far along it is. A compact list panel, paged like every list: one tile row (reached, in flight,
+hidden (the strip already says it), as Standup, Triage and Org each draw theirs. Where
+the repository has no milestones and a release frame is on the page, the panel is not drawn
+([below](#the-releases-tab-one-release-per-page)); the Stats card's empty state reads `No GitHub milestones
+yet`: GitHub milestones are made on GitHub, and each one shows there with how far along it is. A compact list panel, paged like every list: one tile row (reached, in flight,
 issues left), then one card item per GitHub milestone, in the shared order (`ado/milestones.ts`: in flight,
 most complete first; then reached, the one GitHub still shows open first; then empty) -- the title and a
 state badge, a bar of closed over total in the release roles (the tracker's own two numbers, `5 of 8` beside
@@ -1573,9 +1574,9 @@ and one `git rev-list --no-walk --ignore-missing` per hundred card hashes to lea
 cost is a process per release, and the lines read are the repository's commits once rather than once per
 release: over eleven release tags and about two hundred cards the verb answers in about one and a half
 seconds after the import, the range reads a quarter of a second of it. Each release's notes add one
-`git show <tag>:CHANGELOG.md` per tag, and the release in progress up to eight, below: the
+`git show <tag>:CHANGELOG.md` per tag, and the release in progress up to nine, below: the
 default branch (one `symbolic-ref`, then a `rev-parse` per branch tried, at most two), `merge-base
---is-ancestor`, `rev-list --count`, `ls-tree`, `grep -c` and one `show` of `CHANGELOG.md`.
+--is-ancestor`, `rev-list --count`, `ls-tree`, `grep -c`, one `grep -e ^` for the notes' lines and one `show` of `CHANGELOG.md`.
 
 **A release's page and notes.** Each release tag carries its GitHub Release,
 `https://github.com/<owner>/<repo>/releases/tag/<tag>`, built from the Space's repository address, and its
@@ -1622,6 +1623,70 @@ is a local branch; null when none is. It has no tag yet, so its `label` is the c
 | a count that could not be read | `the commits could not be counted` | `the changelog entries could not be counted` | as above |
 | no default branch, `main` or `master` here | `no local main or master branch in this clone` (or the branch `origin/HEAD` names) | `no local branch to read changelog.d/ from` | as above |
 
+**The plan: the next release, named for its tag** (#324). Before its tag, a release is a plan: the cards aimed
+at one target tag, in order. A plan is a release -- the order file and the card's `**Release:**` line
+([Releases -- the order file](../hub/milestones.md)) -- whose title is a release tag, `v<major>.<minor>.<patch>`
+by the same rule as a tag (`Test-P20ReleaseTag`). `Plan <id> -Milestone v1.11.0` makes one: the card's line
+says `v1.11.0`, and its order file is `releases/v1-11-0.md` with `# v1.11.0` as its heading -- the file and its
+`## Order` keep their shape, and nothing is migrated. Any other release (`M2 -- 1.2.0`) reads as it always has,
+and is no plan. The rule is `Invoke-P20ReleasePlan` (`Read-Releases.ps1`), pure, and the route serves what the
+verb printed, so it exists once.
+
+- **A plan's title** comes from an order file whose `#` heading names it and which the one rule finds for that
+  title ([Where the order file is](../hub/milestones.md#where-the-order-file-is) -- a file headed `# v1.11.0` at
+  another title's slug is no plan), or from the release line of a card that has not shipped. A card that shipped
+  in an earlier tag does not, alone, make its plan.
+- **The next release** is the plan with the lowest version above the newest release tag (with no tag, the
+  lowest plan). A plan at or below the newest tag is not next: its tag was cut, or a later one was. Later plans
+  are not drawn yet. Two shapes this rule reads wrong, until the timeline (#326) draws every plan: a
+  maintenance plan on an older line (`v1.7.1` after `v1.8.0` is tagged) reads as carried into the next plan,
+  and a stray far-ahead tag (`v10.0.0` typed for `v1.10.0`) leaves no plan above it, so there is no next
+  release ([Known gaps](../KNOWN-GAPS.md#the-next-release-is-read-from-the-newest-tag-alone)).
+- **Its cards** are the cards of `current/`, `backlog/` and `archive/` whose release line names it, in the order
+  file's order and then the unranked by `**Created:**` -- the one order rule (`Get-P20MilestoneOrder`), read over
+  every folder here because a finished card is part of the release. An id several files share is one card: the
+  open one before an archived round, then the later round by its number (`-r10` after `-r9`), then the later
+  file name.
+- **Each card's state** is the one state rule's word -- `Backlog`, `Active`, `In Progress`, `Code Review`,
+  `Done` ([State is derived](../hub/cards.md#state-is-derived-never-stored)) -- and **the progress** is the
+  `Done` cards of all of them: `1 of 4 cards done`. A card that has shipped also carries its `Shipped in <tag>`
+  line beside its state, so a member that shipped in an earlier tag never reads as plain `Done`.
+- **Carried is derived, never written.** A card whose line names a plan at or below the newest tag is carried
+  into the next release when it is still open in `current/` or `backlog/`, whatever it shipped in, or when it is
+  archived and a commit of it is in no release yet. An archived card that shipped, or that has no commit here,
+  is not carried. A carried card shows first, marked `Carried from <the plan's tag>`, oldest plan first. Its own
+  line is not touched: nothing writes when a tag is cut, and the next read sees it. A plan passed over --
+  `v0.9.0` never cut when `v1.0.0` was -- carries its cards the same way.
+- **The notes so far** are the entries waiting to be folded, read at the same branch as their count, with no
+  checkout: one `git grep -e ^ <branch> -- changelog.d/` for the folder's lines, each `*.md` file but its
+  `README.md` an entry file, its kind the `<id>.<kind>.md` name's; and the entries written by hand under
+  `## [Unreleased]` in the branch's `CHANGELOG.md`, which the count already counts, each under its `###`
+  heading. An entry is a line that starts with a dash and a space -- the lines the count counts -- with the
+  indented lines under it joined on. They are grouped under the headings the fold will put them under, in the
+  fold's order: `Added`, `Changed`, `Removed`, `Fixed`, from the one table the fold itself reads
+  (`Get-P20ChangelogKinds`, `Scripts/Get-ChangelogKinds.ps1`); then a heading written by hand that is none of those,
+  as written; then `Other`, for an entry with no heading or a kind the fold has none for. Inside a heading, the
+  entries written by hand come first, as the fold leaves them (`ConvertTo-P20ReleaseNotes`).
+
+In the JSON, `next` carries `tag` (the plan's tag, null with none), `theme` (the order file's `**Theme:**`, `""`
+when unset or left `(not set)`), `planFile` (`releases/v1-11-0.md`, `""` with no file), `cards` (each `id`,
+`file`, `folder`, `title`, `status` -- the state word -- `shippedIn` and `shippedLine`, the verb's `Shipped in
+v1.10.0` or null and `""`, `carriedFrom`, the plan's tag or null, and `carriedLine`, the verb's `Carried from
+v1.10.0` or `""`), `done`, `total` and `progressLine`, `notes` (each `kind`, `heading` and `entries`, empty
+where nothing waits or the count could not be read), and `planLine`, why no planned card is listed:
+
+| The next release | `planLine` |
+| --- | --- |
+| no plan, nothing carried | `No plan for the next release yet: <prefix>Plan <id> -Milestone v<major>.<minor>.<patch> starts one.` |
+| no plan, cards carried | `No plan for the next release yet. The cards below were carried from releases already tagged; <prefix>Plan <id> -Milestone v<major>.<minor>.<patch> starts a plan.` |
+| a plan no card names, nothing carried | `No card names v1.11.0 yet.` |
+| a plan no card names, cards carried | `No card names v1.11.0 yet. The cards below were carried from releases already tagged.` |
+| a plan with cards | `""` |
+
+A plan names the release: `label` is its tag, so the tab's legend reads `v1.11.0` where it read `Unreleased`.
+In the text, as on the tab, the plan's lines come in one order: the theme, the progress, `planLine`, the cards,
+then the notes.
+
 **The text**, then **the JSON**:
 
 ```text
@@ -1629,7 +1694,17 @@ Releases -- toolkit
 Read from /Users/you/Repos/toolkit, the clone of johnfrog76/toolkit on this machine. Nothing is fetched.
 Tags are this clone's own and may be behind the remote: last fetched 2026-12-03 16:24.
 
-Unreleased  2 commits since v1.1.0  2 changelog entries
+v1.2.0  2 commits since v1.1.0  2 changelog entries
+  Theme: the plan comes first
+  1 of 3 cards done
+    P4Q7  Active  Not tagged yet  -- Carried from v1.1.0
+    141  Done  Name the plan for its tag  -- Shipped in v1.1.0
+    Q2W8  Backlog  Open on the next release
+  Release notes so far
+    Added
+      - A release can be planned for its tag.
+    Fixed
+      - The Releases tab keeps its place.
   From v1.1.0 to the tip of main. The tag moves this release to Shipped.
 v1.1.0  2026-11-20  2 cards  3 changelog entries
   102  Behind the rc tag
@@ -1650,7 +1725,8 @@ No commit  1 card
 sentence and the key that fixes it), `checkout` and `checkoutSource` (`configured` or `found`), `fetchedAt`
 (local time with its offset, or null), `stale` (the line above), `next` (the release in progress, below; null
 where the read could not happen), `tags` (each `tag`, `date`, its `cards` by `id`, `file`, `folder` and
-`title`, its `url` -- the tag's GitHub Release -- and its `entries` and `entriesLine`, below, newest first), `cards` (each `id`, `file`, `title`, `folder`, `state` -- `shipped`,
+`title`, its `url` -- the tag's GitHub Release -- and its `entries` and `entriesLine`, below, newest first; `next`
+also carries its plan, above), `cards` (each `id`, `file`, `title`, `folder`, `state` -- `shipped`,
 `unreleased`, `notInClone` or `noCommit` -- `shippedIn`, `hash`, `hashSource` -- `squash` or `bullet` -- and `line`, the
 sentence a card's page shows) and `text`. `-Card <id>` narrows `cards` to that card (every round of it).
 
@@ -1687,8 +1763,8 @@ opens on the release in progress**. The look is the owner's, accepted on 2026-12
 - **The fieldset.** A border with padding, the release's name and a state pill knocked out of the top border
   as the legend: `Unreleased` and `In progress` for the release in progress, in the brand border
   (`colorBrandStroke1`); the tag and `Shipped` for a shipped release, in a quiet neutral border
-  (`colorNeutralStroke2`). The release in progress has no tag yet, so its legend is the verb's `label`; a
-  release has no name of its own until plans come with #324, and none is drawn.
+  (`colorNeutralStroke2`). The release in progress's legend is the verb's `label`: its plan's tag where a plan
+  is titled with one (`v1.11.0` and `In progress`), else `Unreleased`, which promises no tag nobody chose.
 - **The line under the legend.** For a shipped release, `Tagged <day>` (a day as the GitHub milestones panel
   writes one, `30 November 2026`) and its `entriesLine`; for the release in progress, its `commitsLine` and
   `entriesLine`. Last, the shared **Open on GitHub** control (`ROW.external`, the one every row uses), to the
@@ -1696,6 +1772,23 @@ opens on the release in progress**. The look is the owner's, accepted on 2026-12
   `Open on GitHub: Unreleased` -- so the visible words stay **Open on GitHub**. Each missing part is its own
   words in its place: `no CHANGELOG.md at v1.0.0`, `no changelog.d/ on main`, `no local main or master
   branch in this clone`, and a branch behind its newest tag says so in one sentence, with no counts.
+- **The plan**, on the release in progress alone, between the line and the GitHub milestones frame
+  (`ReleasePlan` in `ReleaseFieldset.tsx`), in the text's order: `Theme: <theme>` where the order file has one;
+  a bar in the `progressTrack` and `progressFill` roles with the verb's `1 of 4 cards done` beside it (named
+  `<tag>: 1 of 4 cards done`); the verb's `planLine`, where there is one, in plain secondary text; then the
+  cards in the plan's order, an ordered list named `Cards in <tag>` (with `role="list"`, as `ListPanel`'s, so it
+  keeps its role unbulleted), one row each -- the id, the title, `Carried from <tag>` and `Shipped in <tag>` in
+  outline badges where they apply, and the state in a tint badge, named as the board names it for this org
+  (`useLaneLabel`, so a Space that names its lanes reads `Doing` for `In Progress`) and coloured as the board
+  colours it (`laneBadgeColor` in `ado/laneNames.ts`, the one mapping the Status page's cards use: `In
+  Progress` success, `Code Review` warning, the rest informative; never the danger tone). A comma a screen
+  reader hears and nobody sees sits between the parts, so the row is read as `141, Open on the next release,
+  Code Review`, never as one run of words. With no plan, or a plan no card names, and nothing carried: the
+  sentence, and no bar and no list. A shipped release draws no plan.
+- **The notes so far**, under the plan on the release in progress alone: a region named `Release notes so
+  far` with that as its level-two heading, then each kind's heading at level three -- `Added`, `Changed`,
+  `Removed`, `Fixed`, in the fold's order, then any other -- over a bulleted list of its entries, each the
+  entry's own words. Where nothing waits, nothing is drawn; the count stays on the line under the legend.
 - **The GitHub milestones frame.** Inside every release, labelled `GitHub milestones`. Nothing maps a GitHub
   milestone to a release yet (#325 will), so the frame on the release in progress says `No GitHub milestone
   is attached to this release yet.` and on a shipped release `No GitHub milestone was attached to this
@@ -1705,6 +1798,15 @@ opens on the release in progress**. The look is the owner's, accepted on 2026-12
   `progressFill` roles (named `<name>: n of m cards`), and Open on GitHub, named for the milestone. Only its
   tests draw it until #325 (`ReleaseFieldset.test.tsx`, over the shared table's `milestones`;
   [A release's GitHub milestones frame is empty](../KNOWN-GAPS.md#a-releases-github-milestones-frame-is-empty)).
+- **The panel below the releases** is drawn only when it has something to say. When the milestones read
+  answered, the repository has no milestones at all, and the releases read answered ok with a release
+  drawn (so a release's own frame is on the page), the full GitHub milestones panel is not drawn and leaves no
+  gap: that frame is the one place that says so. While either read is waiting, or when either failed (or a
+  Refresh did, or there is no release to draw), the panel is drawn as ever, with `No GitHub milestones yet`
+  where it is empty; while the milestones read is out it is one line (the title, a spinner and `Reading the
+  GitHub milestones...`), so the page does not jump when the read answers with none. With no milestones
+  the panel's Refresh goes with it: the tab re-reads them through the Stats tab's Refresh, through a write
+  that moves an issue, or when you come back after the kept read has gone stale. The Stats tab's card is unchanged.
 - **The release in progress ends** with the verb's `closing`: `From <last tag> to the tip of main. The tag
   moves this release to Shipped.`, or `From the first commit ...` with no tag.
 - **Paging.** Under the fieldset, a navigation landmark (`Releases, one per page`): **Previous** and **Next**,

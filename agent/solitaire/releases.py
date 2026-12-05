@@ -7,7 +7,9 @@ the cards it shipped, its GitHub Release and its changelog entry count, and
 each card of the Space with its shipped-in and the line a card's page shows
 ("Shipped in v1.7.0", "Not in a release yet", "Commits not in this clone",
 "No commit") -- and ``next``, the release in progress after the newest tag,
-which the Releases tab opens on.
+which the Releases tab opens on: named for its plan's tag where a plan is
+titled with one, with the plan's cards in order and their states, and the cards
+a cut tag did not contain carried in first.
 
 **One reader, the CLI's.** The route does not read git or a card itself: it runs
 ``Releases -AsJson`` in a child PowerShell through the bridge's own runner
@@ -63,12 +65,44 @@ class ReleaseTag(BaseModel):
     entriesLine: str = ""  # "3 changelog entries", or why there is no count
 
 
+class ReleasePlanCard(BaseModel):
+    """A card of the release in progress's plan, in its order: the carried first."""
+
+    id: str = ""
+    file: str = ""
+    folder: str = ""  # current, backlog or archive
+    title: str = ""
+    status: str = ""  # the one state rule's word: Backlog, Active, In Progress, Code Review, Done
+    shippedIn: str | None = None  # the release it shipped in, when it did
+    shippedLine: str = ""  # "Shipped in v1.10.0", the verb's words; "" when it has not shipped
+    carriedFrom: str | None = None  # the plan whose tag was cut without it; None: planned here
+    carriedLine: str = ""  # "Carried from v1.10.0", the verb's words; "" when not carried
+
+
+class ReleaseNoteGroup(BaseModel):
+    """The waiting changelog entries of one kind, under the heading the fold will use."""
+
+    kind: str = ""  # added, changed, removed, fixed; a heading written by hand, lowercased; other
+    heading: str = ""  # "Added", "Changed", "Removed", "Fixed", a hand-written heading, or "Other"
+    entries: list[str] = []
+
+
 class ReleaseNext(BaseModel):
     """The release in progress: after the newest tag, to the tip of the clone's
     local default branch (the whole branch with no tag). A count that could not
-    be read is None with its sentence, never 0. Every line is the verb's."""
+    be read is None with its sentence, never 0. Every line is the verb's. Its
+    plan -- the order file titled with the next release's tag -- names it, and
+    lists its cards with the ones a cut tag did not contain carried in first."""
 
-    label: str = ""  # "Unreleased": it has no tag yet
+    label: str = ""  # the plan's tag, else "Unreleased": it has no tag yet
+    tag: str | None = None  # the next release's tag, from its plan; None with no plan
+    theme: str = ""  # the plan's Theme line; "" when unset
+    planFile: str = ""  # the plan's order file, e.g. releases/v1-11-0.md; "" with none
+    planLine: str = ""  # why there are no planned cards (no plan, or no card names it); "" otherwise
+    cards: list[ReleasePlanCard] = []
+    done: int = 0  # the cards whose state is Done
+    total: int = 0
+    progressLine: str = ""  # "1 of 4 cards done"; "" with no cards
     since: str | None = None  # the newest release tag, None with no tag
     branch: str | None = None  # the default branch read (origin/HEAD's, else main, else master); None: none here
     behind: bool = False  # the newest tag is not on the branch yet (fetched, not pulled): nothing counted
@@ -76,6 +110,7 @@ class ReleaseNext(BaseModel):
     commitsLine: str = ""  # "12 commits since v1.10.0", or why there is no count
     entries: int | None = None  # the entries waiting in changelog.d/ on main
     entriesLine: str = ""
+    notes: list[ReleaseNoteGroup] = []  # the notes so far: the waiting entries, grouped by kind
     url: str = ""  # the compare view from the last tag to the branch, else the branch's commits
     closing: str = ""  # "From v1.10.0 to the tip of main. The tag moves this release to Shipped."
 

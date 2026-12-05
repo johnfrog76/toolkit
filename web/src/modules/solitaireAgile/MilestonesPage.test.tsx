@@ -23,6 +23,7 @@ import {
 import { resetCelebrateMemory } from "./celebrate";
 import { ConfettiProvider } from "../../shell/ConfettiProvider";
 import { TROPHY_NAME } from "./Trophy";
+import { RELEASE_READS } from "./releaseFixture";
 import { MilestonesPage, STAGE_WORDS } from "./MilestonesPage";
 import { countWords, orderMilestones } from "../ado/milestones";
 
@@ -61,6 +62,7 @@ jest.mock("react-confetti", () => ({
 let response: { data?: MilestonesResponse; isLoading: boolean; error?: unknown } = {
   isLoading: false,
 };
+let releasesAnswer: { data?: unknown; isLoading: boolean; error?: unknown } = { isLoading: true };
 let asked: string[] = [];
 const refreshed: string[] = [];
 // What the tab's latest Refresh answered: nothing yet, by default.
@@ -77,7 +79,7 @@ jest.mock("./api.solitaireAgile", () => ({
     refreshAnswer,
   ],
   // The releases above the panel (ReleasesPager.test.tsx holds them): still reading here.
-  useGetReleasesQuery: () => ({ isLoading: true }),
+  useGetReleasesQuery: () => releasesAnswer,
 }));
 jest.mock("../../shell/api", () => ({
   useGetEnvQuery: () => ({ isLoading: false, data: { config: { activeSpace: "widgets" } } }),
@@ -103,6 +105,7 @@ beforeEach(() => {
   asked = [];
   reduced = false;
   response = { isLoading: false, data: ok(table.expected) };
+  releasesAnswer = { isLoading: true };
   window.matchMedia = ((q: string) => ({
     matches: reduced && q.includes("prefers-reduced-motion"),
     media: q,
@@ -432,16 +435,55 @@ describe("the Releases tab", () => {
     expect(rows()).toHaveLength(0);
   });
 
-  it("no milestones: says so, as a fact rather than an error", () => {
+  it("no milestones, releases not drawn (loading, errored, not ok): the panel is drawn", () => {
     response = { isLoading: false, data: ok([]) };
+    for (const answer of [
+      { isLoading: true },
+      { isLoading: false, error: { status: 500 } },
+      { isLoading: false, data: RELEASE_READS.noClone },
+    ]) {
+      releasesAnswer = answer;
+      const { unmount } = render(<MilestonesPage />);
+      expect(screen.getByText("No GitHub milestones yet")).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it("no milestones and a failed Refresh: the panel is drawn", () => {
+    response = { isLoading: false, data: ok([]) };
+    releasesAnswer = { isLoading: false, data: RELEASE_READS.shipped };
+    refreshAnswer = { isLoading: false, error: { status: 500 } };
     render(<MilestonesPage />);
-    expect(screen.getByText("No GitHub milestones yet")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "GitHub milestones are made on GitHub; each one shows here with how far along it is.",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText("Could not read the GitHub milestones")).toBeTruthy();
+    refreshAnswer = { isLoading: false };
+  });
+
+  it("no milestones, a release frame on the page: the full panel is not drawn, and leaves no gap", () => {
+    response = { isLoading: false, data: ok([]) };
+    releasesAnswer = { isLoading: false, data: RELEASE_READS.shipped };
+    render(<MilestonesPage />);
+    expect(screen.queryByText("No GitHub milestones yet")).toBeNull();
+    // Only the release frame's own label remains; the panel's title is not drawn.
+    expect(screen.getAllByText("GitHub milestones")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /refresh/i })).toBeNull();
+  });
+
+  it("loading: the panel is drawn, reading", () => {
+    response = { isLoading: true };
+    render(<MilestonesPage />);
+    // One line: the title and the reading words, with no list body and no panel height.
     expect(screen.getByText("GitHub milestones")).toBeTruthy();
+    expect(screen.getByText("Reading the GitHub milestones...")).toBeTruthy();
+    expect(screen.queryByText("No GitHub milestones yet")).toBeNull();
+    expect(document.querySelector("[data-panel-kind]")).toBeNull();
+    expect(rows()).toHaveLength(0);
+  });
+
+  it("milestones: the panel is drawn", () => {
+    response = { isLoading: false, data: ok(table.expected) };
+    render(<MilestonesPage />);
+    expect(screen.getByText("GitHub milestones")).toBeTruthy();
+    expect(rows().length).toBeGreaterThan(0);
   });
 
   it("the agent away: an error, never an empty list", () => {

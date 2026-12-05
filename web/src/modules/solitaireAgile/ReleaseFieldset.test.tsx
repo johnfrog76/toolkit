@@ -6,9 +6,19 @@ import {
   NO_RELEASE_MILESTONE,
   NO_SHIPPED_RELEASE_MILESTONE,
   RELEASE_MILESTONES_LABEL,
+  RELEASE_NOTES_LABEL,
+  planCardsName,
   releasePages,
 } from "./releases";
 import type { ReleasePage } from "./releases";
+
+// The state's name is the board's (useLaneLabel, from /env): a stand-in here, an
+// org that names its lanes when a test sets one.
+let laneNames: Record<string, string> = {};
+jest.mock("../ado/laneNames", () => ({
+  ...jest.requireActual("../ado/laneNames"),
+  useLaneLabel: () => (status: string) => laneNames[status] ?? status,
+}));
 
 // One release as a fieldset (docs/modules/solitaire-agile.md, "The Releases tab: one
 // release per page"), over the shared table's reads (Tests/fixtures/rituals/releases.json):
@@ -86,6 +96,95 @@ describe("a release, as a fieldset", () => {
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     expect(screen.queryByText(NO_RELEASE_MILESTONE)).toBeNull();
     expect(screen.queryByText(NO_SHIPPED_RELEASE_MILESTONE)).toBeNull();
+  });
+});
+
+describe("the release in progress's plan", () => {
+  const planned = releasePages(RELEASE_READS.planned);
+  const next = planned.find((p) => p.key === NEXT_RELEASE_KEY)!;
+
+  it("names the release for its plan's tag, and draws its theme, its progress and its cards in order", () => {
+    render(<ReleaseFieldset page={next} />);
+    const group = screen.getByRole("group", { name: /v1\.11\.0/ });
+    expect(text(group.querySelector("legend"))).toContain("v1.11.0In progress");
+    expect(
+      within(group).getByRole("link", { name: "Open on GitHub: v1.11.0" }).getAttribute("href"),
+    ).toBe("https://github.com/acme/widgets/compare/v1.10.0...main");
+    const plan = group.querySelector("[data-release-plan]")!;
+    expect(text(plan)).toContain("Theme: the standup sees the work");
+    expect(text(plan)).toContain("1 of 4 cards done");
+    const bar = within(group).getByRole("progressbar", { name: "v1.11.0: 1 of 4 cards done" });
+    expect(bar.getAttribute("aria-valuenow")).toBe("0.25");
+    const list = within(group).getByRole("list", { name: planCardsName("v1.11.0") });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows.map((r) => r.getAttribute("data-plan-card"))).toEqual([
+      "Q4R9",
+      "K7M2",
+      "141",
+      "P2X5",
+    ]);
+    // A comma, heard and not seen, between each part: never one run of words.
+    expect(rows.map((r) => text(r))).toEqual([
+      "Q4R9, Read the plan's order, Carried from v1.10.0, In Progress",
+      "K7M2, Name the plan for its tag, Shipped in v1.10.0, Done",
+      "141, Open on the next release, Code Review",
+      "P2X5, Carry what the tag left, Backlog",
+    ]);
+    expect(list.getAttribute("role")).toBe("list");
+  });
+
+  it("names each state as the board names it, for an org that names its lanes", () => {
+    laneNames = { "In Progress": "Doing", Backlog: "To do" };
+    try {
+      render(<ReleaseFieldset page={next} />);
+      const rows = screen.getAllByRole("listitem").filter((r) => r.hasAttribute("data-plan-card"));
+      expect(text(rows[0])).toMatch(/, Doing$/);
+      expect(text(rows[3])).toMatch(/, To do$/);
+    } finally {
+      laneNames = {};
+    }
+  });
+
+  it("draws the notes so far under the fold's headings, in its order", () => {
+    render(<ReleaseFieldset page={next} />);
+    const notes = screen.getByRole("region", { name: RELEASE_NOTES_LABEL });
+    expect(
+      within(notes)
+        .getAllByRole("heading")
+        .map((h) => `${h.tagName}:${text(h)}`),
+    ).toEqual(["H2:Release notes so far", "H3:Added", "H3:Fixed"]);
+    expect(
+      Array.from(notes.querySelectorAll("[data-note-kind]")).map(
+        (ul) => `${ul.getAttribute("data-note-kind")}=${ul.querySelectorAll("li").length}`,
+      ),
+    ).toEqual(["added=1", "fixed=2"]);
+    expect(text(notes)).toContain("The Releases tab keeps its place when the read refreshes.");
+  });
+
+  it("no notes waiting: no notes section", () => {
+    render(<ReleaseFieldset page={byKey(NEXT_RELEASE_KEY)} />);
+    expect(screen.queryByRole("region", { name: RELEASE_NOTES_LABEL })).toBeNull();
+  });
+
+  it("marks a carried card with the plan it came from, and no other", () => {
+    render(<ReleaseFieldset page={next} />);
+    const carried = document.querySelectorAll("[data-carried]");
+    expect(Array.from(carried).map((r) => r.getAttribute("data-carried"))).toEqual(["v1.10.0"]);
+  });
+
+  it("with no plan yet: the verb's sentence, no list and no bar, and the legend keeps Unreleased", () => {
+    render(<ReleaseFieldset page={byKey(NEXT_RELEASE_KEY)} />);
+    const group = screen.getByRole("group", { name: /Unreleased/ });
+    expect(text(group.querySelector("[data-release-plan]"))).toBe(
+      "No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.",
+    );
+    expect(within(group).queryByRole("progressbar")).toBeNull();
+    expect(within(group).queryByRole("list")).toBeNull();
+  });
+
+  it("a shipped release draws no plan", () => {
+    render(<ReleaseFieldset page={planned.find((p) => p.key === "v1.10.0")!} />);
+    expect(screen.getByRole("group").querySelector("[data-release-plan]")).toBeNull();
   });
 });
 
