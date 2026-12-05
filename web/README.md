@@ -581,7 +581,7 @@ row that draws them, and listed here. Two kinds, both named:
 | `cover.replace` | Replace cover | `ImageEditRegular` | one record | a card's cover, on its page |
 | `cover.addBefore` | Add before | `ImageAddRegular` | one record | a card's cover |
 | `cover.replaceBefore` | Replace before | `ImageAddRegular` | one record | a card's cover |
-| `pr.fetchComments` | Fetch PR comments | `CommentRegular` | one record | My PRs |
+| `pr.fetchComments` | Fetch PR comments | `CommentRegular` | one record | My PRs: `GetPRComments` with the row's number, `-Project` and `-Repository` (`buildPrCommentsParams`), so a boards-only first project is never read |
 | `issue.makeCard` | Make a card | `DocumentAddRegular` | one record | the Issues tab |
 | `issue.close` | Close issue | `CheckmarkCircleRegular` | different move: it closes the issue on GitHub | the Issues tab |
 | `issue.resolve` | Resolve Work Item | `CheckmarkCircleRegular` | different move: it resolves the work item on Azure DevOps | the Issues tab |

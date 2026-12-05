@@ -103,6 +103,20 @@ function Get-P20TrackerRepos {
 }
 
 <#
+ The Space's projects that hold a repository, in their configured order -- the
+ one rule for "which project may be asked for a repository or a pull request".
+ A boards-only project says hasRepo: false (Config writes it that way for a
+ project given with no repo); one that does not say it is read as having one.
+ My Work asks the first of these for its query; GetPRComments takes its default
+ project from the first and searches only these for a branch's pull request.
+ The agent reads the same flag the same way: p.get("hasRepo", True).
+#>
+function Get-P20RepoProjects {
+    param($Projects)
+    return @($Projects | Where-Object { $_ -and $_.hasRepo -ne $false })
+}
+
+<#
  Whether a pull request URL (or, with -Kind issue, a work item link) read from a
  card is on the Space's tracker. The one
  test a verb makes before it asks that address anything or sends a credential:

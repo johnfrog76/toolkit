@@ -103,8 +103,9 @@ $wiql = "SELECT [System.Id], [System.Title], [System.State], [System.WorkItemTyp
 # az boards query needs *a* project for the call even though the WIQL spans the
 # org. Prefer one that actually has a repo: config carries placeholder projects
 # with hasRepo=false, and the first of those was being used, which is both
-# fragile and misleading in any error message the call produces.
-$realProjects = @($cfg.Projects | Where-Object { $_.hasRepo -ne $false } | ForEach-Object { $_.name })
+# fragile and misleading in any error message the call produces. The rule is
+# Get-P20RepoProjects (Resolve-Tracker.ps1), which GetPRComments reads too.
+$realProjects = @(Get-P20RepoProjects -Projects $cfg.Projects | ForEach-Object { $_.name })
 $queryProject = if ($realProjects.Count -gt 0) { $realProjects[0] }
                 elseif ($projects.Count -gt 0) { $projects[0] }
                 else { $null }
