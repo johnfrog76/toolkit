@@ -188,12 +188,12 @@ function Find-P20CardForWorkItem {
 function ConvertTo-P20PublishedDate {
     <#
         A comment's date as the card's Published: line carries it: ISO 8601 in UTC,
-        "2026-12-04T20:15:45.123Z", the same bytes on every host and culture
-        (docs/hub/cards.md, "PR Review Comments").
+        ending in Z, the same bytes on every host and culture (docs/hub/cards.md,
+        "Inside the file").
 
         The tracker sends an ISO string. pwsh 7 turns it into a [datetime] on the way
         in and Windows PowerShell 5.1 does not, and "$date" in a string formats a
-        [datetime] as "12/04/2026 20:15:45" -- the shape older cards carry, which the
+        [datetime] as MM/dd/yyyy HH:mm:ss -- the shape older cards carry, which the
         agent still reads. Both arrive here and leave as one string. The fraction is
         written only where there is one. A string that is not a date is kept as it
         came, so the card still holds what the tracker said; the agent reads it as no
