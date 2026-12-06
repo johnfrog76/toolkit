@@ -34,7 +34,7 @@ import { billableOutcomeMessage, useBillableToggle } from "./useBillableToggle";
 import type { CommandResponse, PromptInfo } from "./api.ado";
 import { commandResultMessage } from "./cliBridge";
 import { laneFor, laneHint, lanesFor, legalMoves } from "./legalMoves";
-import { laneConfigKey, useLaneLabel } from "./laneNames";
+import { laneConfigKey, useEmptyLaneTitle, useLaneLabel } from "./laneNames";
 import { LaneLabelEditor } from "./LaneLabelEditor";
 import { TrackerBadge, trackerName } from "./TrackerBadge";
 import { BoardCover } from "./CardCover";
@@ -291,6 +291,7 @@ export function Board() {
   const [archive] = useArchivePromptMutation();
   const [moveCard] = useMoveCardMutation();
   const laneLabel = useLaneLabel();
+  const emptyTitle = useEmptyLaneTitle();
   // The pencil writes spaces.<slug>.laneNames.<key> for the ACTIVE org, so it
   // needs one: absent for an archived org's retrospective (read-only, by the
   // same rule every other write on that view follows) or the moment before
@@ -593,7 +594,7 @@ export function Board() {
                 <EmptyState
                   icon={<DocumentTextRegular />}
                   tone={all.length > 0 && shown.length < all.length ? "filtered" : "empty"}
-                  title={`Nothing ${laneLabel(lane).toLowerCase()}`}
+                  title={emptyTitle(lane)}
                 />
               ) : (
                 <div className={styles.laneCards}>
