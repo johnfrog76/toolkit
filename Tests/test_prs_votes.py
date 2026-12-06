@@ -181,8 +181,10 @@ class OpenThreadsByPr(unittest.TestCase):
         self.assertEqual(counts, {39: 1, 40: 0})
 
     def test_a_card_that_cannot_be_read_is_skipped_and_reads_as_never_fetched(self):
-        """A card that vanished after the listing, or that raises on read, is
-        skipped -- its pull request has no key -- and the others still count."""
+        """The two OSErrors a read can meet -- a card that vanished after the
+        listing (FileNotFoundError) and one the file system refuses
+        (PermissionError) -- are skipped: its pull request has no key, and the
+        others still count. Bytes that are not UTF-8 never raise (errors="replace")."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             cur = root / "current"

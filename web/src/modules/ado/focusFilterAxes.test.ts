@@ -31,6 +31,8 @@ const input = (over: Partial<FocusAxesInput> = {}): FocusAxesInput => ({
   hasPrs: true,
   typeFilter: "All",
   linkFilter: "All",
+  laneFilter: "All",
+  workState: "Active",
   laneLabel: (s) => s,
   ...over,
 });
@@ -92,6 +94,25 @@ describe("the Focus tab's axes", () => {
     const a = axis(FOCUS_AXIS.prRole);
     expect(a.choices.map((c) => c.label)).toEqual(["Needs you", "Author", "Reviewer", "All roles"]);
     expect(a.choices.map((c) => a.count!(c.value))).toEqual([2, 2, 1, 3]);
+  });
+
+  it("Work state: a state in force that no item carries is still offered, before All states", () => {
+    const a = axis(FOCUS_AXIS.workState, input({ workState: "Resolved" }));
+    expect(a.choices.map((c) => c.value)).toEqual(["Active", "Closed", "New", "Resolved", "All"]);
+    expect(a.count!("Resolved")).toBe(0);
+    expect(activeChips([a], { workState: "Resolved" }).map((c) => c.label)).toEqual(["Resolved"]);
+    // Before the list loads, the address's state is still a choice.
+    expect(workStateValues([], "Closed")).toEqual(["Active", "Closed", "All"]);
+    expect(workStateValues([], "All")).toEqual(["Active", "All"]);
+  });
+
+  it("Card lane: a lane in force that no card is in is still offered, even with no cards", () => {
+    const a = axis(FOCUS_AXIS.lane, input({ laneFilter: "Code Review" }));
+    expect(a.choices.map((c) => c.value)).toEqual(["All", "Active", "In Progress", "Code Review"]);
+    expect(a.count!("Code Review")).toBe(0);
+    const none = axis(FOCUS_AXIS.lane, input({ cards: [], laneFilter: "Active" }));
+    expect(none.choices.map((c) => c.value)).toEqual(["All", "Active"]);
+    expect(keys(input({ cards: [] }))).not.toContain(FOCUS_AXIS.lane);
   });
 
   it("Card lane: the lanes in play, in board order, named by the Space, counted", () => {

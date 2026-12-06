@@ -10,9 +10,22 @@ function Where() {
 }
 
 /** The panel at an address: its role choice is the address's. */
+/** The page's bar, as far as a panel's Show all reaches it: the Filters button the focus
+ *  goes to (shared/FilterBar.tsx's focusFilterButton). */
+function BarStub() {
+  return (
+    <div data-filter-bar="">
+      <button type="button" data-filter-button="">
+        Filters
+      </button>
+    </div>
+  );
+}
+
 function renderPrs(path = "/", props: Parameters<typeof MyPRs>[0] = {}) {
   return render(
     <MemoryRouter initialEntries={[path]}>
+      <BarStub />
       <MyPRs {...props} />
       <Where />
     </MemoryRouter>,
@@ -250,6 +263,8 @@ describe("My Pull Requests: nothing needs you", () => {
     });
     expect(screen.getByTestId("where").textContent).toBe("/?prRole=All");
     expect(titles()).toHaveLength(3);
+    // The button that was clicked is gone; the focus is on the bar's Filters button.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Filters" }));
   });
 });
 

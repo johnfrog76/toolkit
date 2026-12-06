@@ -35,7 +35,7 @@ export function PromptStatus({
   linkFilter = "All",
 }: {
   filter?: string;
-  /** The Card lane: the bar's on Focus, the drawer's lane row on the Board. */
+  /** The Card lane: the shell's lane filter, chosen in the Focus tab's bar. */
   globalState?: string;
   activeRepo?: string | null;
   typeFilter?: string;

@@ -5,6 +5,7 @@
 // which every Focus panel reads as props; Work state and PR role are Focus's own, in the
 // address (focusChoices.ts), never written while they are the default.
 import { useMemo } from "react";
+import { useSearchParams } from "react-router";
 import { FilterBar } from "../../shared/FilterBar";
 import { useUrlFilters } from "../../shared/useUrlFilters";
 import { useGetEnvQuery } from "../../shell/api";
@@ -35,6 +36,10 @@ export function FocusFilterBar(props: FocusFilterBarProps) {
   const { data: work } = useGetWorkItemsQuery(undefined, { skip: !hasWork });
   const { data: prs } = useGetPrsQuery(undefined, { skip: !hasPrs });
   const url = useUrlFilters(FOCUS_URL_AXES);
+  // Whether the address holds a Focus choice: Clear all writes it only then, so a Clear
+  // all that changes nothing in it pushes no history entry.
+  const [params] = useSearchParams();
+  const addressHolds = FOCUS_URL_AXES.some((a) => params.has(a.key));
 
   const linkFilter = props.linkFilter ?? ALL_VALUE;
   const stateLabel = props.stateLabel;
@@ -50,9 +55,23 @@ export function FocusFilterBar(props: FocusFilterBarProps) {
         hasPrs,
         typeFilter: props.typeFilter,
         linkFilter,
+        laneFilter: props.stateFilter,
+        workState: url.values[FOCUS_AXIS.workState],
         laneLabel: stateLabel ?? ((s: string) => s),
       }),
-    [status, env, work, prs, hasWork, hasPrs, props.typeFilter, linkFilter, stateLabel],
+    [
+      status,
+      env,
+      work,
+      prs,
+      hasWork,
+      hasPrs,
+      props.typeFilter,
+      linkFilter,
+      props.stateFilter,
+      url.values,
+      stateLabel,
+    ],
   );
   const values: Record<string, string> = {
     [FOCUS_AXIS.type]: props.typeFilter,
@@ -82,7 +101,7 @@ export function FocusFilterBar(props: FocusFilterBarProps) {
         props.onRepoChange(null);
         props.onStateChange(ALL_VALUE);
         props.onChange("");
-        url.clear();
+        if (addressHolds) url.clear();
       }}
     />
   );

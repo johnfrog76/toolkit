@@ -43,6 +43,7 @@ jest.mock("../../shell/api", () => ({
 jest.mock("./api.ado", () => ({
   useGetStatusQuery: () => ({ data: { count: 0, prompts: [] } }),
   useGetWorkItemsQuery: () => ({ data: { count: 0, items: [] }, isFetching: false }),
+  useGetPrsQuery: () => ({ data: { count: 0, prs: [] }, isFetching: false }),
   useGetDesignQuery: () => ({ data: undefined }),
   useGetDocsQuery: () => ({ data: { supported: true, repo: "o/r", readme: null, items: [] } }),
   useGetEngagementSummaryQuery: () => ({ isLoading: false }),
@@ -97,10 +98,10 @@ beforeEach(() => {
   mockEnvState.loading = false;
 });
 
-function at(path: string) {
+function at(path: string, strip = GH_STRIP) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <ShellProvider value={tabsValue()}>
+      <ShellProvider value={tabsValue(strip)}>
         <AdoHome />
       </ShellProvider>
       <Where />
@@ -176,8 +177,8 @@ describe("Home's head: the drawer and what follows it", () => {
 });
 
 // The bar belongs to the PAGE on a GitHub Space: search and Filters above the strip,
-// on every tab, in place of the top-right toggle. Focus on an Azure DevOps Space keeps
-// its drawer.
+// on every tab, in place of the top-right toggle. On an Azure DevOps Space only Focus
+// leads with it; the other tabs keep the drawer (below).
 describe("the GitHub Space's search-and-filters bar", () => {
   it.each(GH_STRIP.map(([id, label]) => [label, id] as const))(
     "leads %s with the search, before the Filters button and the strip",
@@ -251,16 +252,36 @@ describe("the GitHub Space's search-and-filters bar", () => {
     expect(container.querySelector("[data-filter-bar]")).toBeNull();
     expect(container.querySelector("#filter-panel")).toBeNull();
   });
+});
 
-  it("is not drawn on an Azure DevOps Space: Focus keeps its drawer", () => {
+// On an Azure DevOps Space the control is per tab: Focus leads with the bar, and every
+// other tab keeps the top-right drawer -- never both, never neither.
+const ADO_STRIP: [HomeTabId, string, string][] = [
+  ["cards", "Focus", "/"],
+  ["board", "Board", "/board"],
+];
+describe("the Azure DevOps Space's filter control", () => {
+  const asAdo = (run: () => void) => {
     const tracker = ENV.tracker;
     ENV.tracker = "ado";
     try {
-      const { container } = at("/backlog");
-      expect(container.querySelector("[data-filter-bar]")).toBeNull();
-      expect(container.querySelector("#filter-panel")).not.toBeNull();
+      run();
     } finally {
       ENV.tracker = tracker;
     }
-  });
+  };
+
+  it("Focus leads with the bar, and draws no drawer", () =>
+    asAdo(() => {
+      const { container } = at("/", ADO_STRIP);
+      expect(container.querySelector("[data-filter-bar]")).not.toBeNull();
+      expect(container.querySelector("#filter-panel")).toBeNull();
+    }));
+
+  it("the Board keeps the drawer, and draws no bar", () =>
+    asAdo(() => {
+      const { container } = at("/board", ADO_STRIP);
+      expect(container.querySelector("#filter-panel")).not.toBeNull();
+      expect(container.querySelector("[data-filter-bar]")).toBeNull();
+    }));
 });

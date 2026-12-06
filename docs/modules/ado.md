@@ -384,8 +384,8 @@ both halves assert it. `GET /api/env` serves
   **Tracker link** (a Space that mixes linked and custom cards), **Project**, **Card lane** (Active
   Cards' lanes), **Work state** (My Work: Active, the other states, All states) and **PR role** (My Pull
   Requests: Needs you, Author, Reviewer, All roles) -- each default drawn selected, each choice counted
-  and a zero dimmed, a chip for each choice off its default, and each panel's count reads "2 of 9" while
-  it is narrowed. Work state and PR role are in the address, never written at their default.
+  and a zero dimmed, a chip for each choice off its default, and the count on Active Cards, My Work and
+  My Pull Requests reads "2 of 9" while it is narrowed (PR Comments keeps its "N open"). Work state and PR role are in the address, never written at their default.
   A GitHub Space's page leads with the bar instead, above its tab strip on every tab: a search box, a Filters button and, opened by it, a card. On the Issues tab
   the card holds the issue filters -- Status, Assignee, Model, Type, Severity, Milestone -- each choice off
   its default is a removable chip beside the button with Clear all, the list's count reads "11 of 154"

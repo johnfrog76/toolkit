@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { FOCUS_SEARCH_HINT, FocusFilterBar } from "./FocusFilterBar";
 import type { PRInfo } from "./api.ado";
@@ -23,8 +23,16 @@ jest.mock("./api.ado", () => ({
   useGetPrsQuery: () => ({ data: { prs: PRS } }),
 }));
 
+// Every location the router passes through: a navigation adds one.
+const visited: string[] = [];
+beforeEach(() => {
+  visited.length = 0;
+});
 function Where() {
   const loc = useLocation();
+  useEffect(() => {
+    visited.push(loc.pathname + loc.search);
+  }, [loc.key, loc.pathname, loc.search]);
   return <div data-testid="where">{loc.pathname + loc.search}</div>;
 }
 
@@ -131,5 +139,25 @@ describe("the Focus tab's bar", () => {
     });
     expect(screen.getByTestId("where").textContent).toBe("/");
     expect(screen.getByRole("button", { name: /^Filters\b/ }).textContent).toBe("Filters");
+  });
+
+  it("Clear all with nothing in the address pushes no history entry", async () => {
+    mount();
+    openPanel();
+    const lane = within(group("Card lane"))
+      .getAllByRole("radio")
+      .find((r) => r.textContent?.startsWith("Active"))!;
+    fireEvent.click(lane);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    });
+    expect(screen.getByTestId("lane").textContent).toBe("All");
+    expect(visited).toEqual(["/"]);
+  });
+
+  it("a Work state in the address that no item carries is drawn selected", () => {
+    mount("/?workState=Closed");
+    openPanel();
+    expect(checked("Work state")).toEqual(["Closed"]);
   });
 });

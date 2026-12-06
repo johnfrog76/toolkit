@@ -261,9 +261,11 @@ def open_threads_by_pr() -> dict[int, int]:
             continue
         # A card that went between the listing and the read, or cannot be read,
         # is skipped: its pull request reads as never fetched, and /prs still answers.
+        # Bytes that are not UTF-8 cannot raise here (errors="replace"); only the
+        # file system can, as an OSError.
         try:
             content = f.read_text(encoding="utf-8-sig", errors="replace")
-        except (OSError, UnicodeDecodeError) as exc:
+        except OSError as exc:
             log_writer.write_log("WARN", "agent/prs", f"skipped {f.name}: {type(exc).__name__}")
             continue
         if token_pr_review_heading() not in content:

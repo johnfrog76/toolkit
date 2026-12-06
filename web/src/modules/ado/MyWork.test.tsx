@@ -111,6 +111,18 @@ function Where() {
 // the panel opened so its groups can be reached. On ADO there is no bar.
 // On ADO the rows' tests are about rows, not the state My Work opens on (its own
 // describe, below), so they read every state unless a path says otherwise.
+/** The page's bar, as far as a panel's Show all reaches it: the Filters button the focus
+ *  goes to (shared/FilterBar.tsx's focusFilterButton). */
+function BarStub() {
+  return (
+    <div data-filter-bar="">
+      <button type="button" data-filter-button="">
+        Filters
+      </button>
+    </div>
+  );
+}
+
 function mount(
   props: Parameters<typeof MyWork>[0] = {},
   path = tracker === "ado" ? "/backlog?workState=All" : "/backlog",
@@ -129,7 +141,9 @@ function mount(
         onTypeChange={() => {}}
         sections={["search", "issues"]}
       />
-    ) : null;
+    ) : (
+      <BarStub />
+    );
   const r = render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
@@ -929,6 +943,8 @@ describe("on ADO, My Work opens on Active", () => {
     });
     expect(screen.getByTestId("where").textContent).toBe("/?workState=All");
     expect(screen.getByText("Item 3")).toBeTruthy();
+    // The button that was clicked is gone; the focus is on the bar's Filters button.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Filters" }));
   });
 
   it("one work item is singular", () => {

@@ -47,6 +47,10 @@ export interface FocusAxesInput {
   /** The choices in force, so a row that would otherwise hide keeps its way out. */
   typeFilter: string;
   linkFilter: string;
+  /** The card lane and the work state in force: a choice no loaded row carries is still
+   *  offered, so its radio is drawn selected and its chip and count are right. */
+  laneFilter: string;
+  workState: string;
   /** What a lane is called in this Space. */
   laneLabel: (status: string) => string;
 }
@@ -54,12 +58,17 @@ export interface FocusAxesInput {
 const countOf = <T>(rows: readonly T[], keep: (r: T) => boolean) => rows.filter(keep).length;
 
 /** My Work's state choices: Active first, then the tracker's other states as the list
- *  carries them, then All states. */
-export function workStateValues(items: readonly { state: string }[]): string[] {
+ *  carries them, then the state in force if no item carries it (an address that names one,
+ *  or a list not loaded yet), then All states. */
+export function workStateValues(items: readonly { state: string }[], current?: string): string[] {
   const seen = Array.from(new Set(items.map((i) => i.state)))
     .filter((s) => s && s !== WORK_DEFAULT_STATE)
     .sort();
-  return [WORK_DEFAULT_STATE, ...seen, ALL_VALUE];
+  const held =
+    current && current !== WORK_DEFAULT_STATE && current !== ALL_VALUE && !seen.includes(current)
+      ? [current]
+      : [];
+  return [WORK_DEFAULT_STATE, ...seen, ...held, ALL_VALUE];
 }
 
 export function focusFilterAxes(input: FocusAxesInput): FilterAxis[] {
@@ -117,6 +126,10 @@ export function focusFilterAxes(input: FocusAxesInput): FilterAxis[] {
     (a, b) =>
       (LANE_ORDER.indexOf(a) + 1 || 99) - (LANE_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b),
   );
+  // A lane in force that no card is in stays offered, so it can be seen and undone.
+  if (input.laneFilter !== ALL_VALUE && !lanes.includes(input.laneFilter)) {
+    lanes.push(input.laneFilter);
+  }
   if (lanes.length > 0) {
     axes.push({
       key: FOCUS_AXIS.lane,
@@ -134,7 +147,7 @@ export function focusFilterAxes(input: FocusAxesInput): FilterAxis[] {
     axes.push({
       key: FOCUS_AXIS.workState,
       label: "Work state",
-      choices: workStateValues(workItems).map((s) => ({
+      choices: workStateValues(workItems, input.workState).map((s) => ({
         value: s,
         label: s === ALL_VALUE ? ALL_STATES : s,
       })),

@@ -298,8 +298,9 @@ export function AdoHome() {
           data-home-head=""
         >
           {showDrawer ? (
-            // A GitHub Space's page leads with the search-and-filters bar; an Azure
-            // DevOps Space keeps its drawer, toggled from the top right.
+            // A GitHub Space's page leads with the search-and-filters bar on every tab;
+            // an Azure DevOps Space leads Focus with Focus's own bar and keeps the
+            // drawer, toggled from the top right, on its other tabs.
             github ? (
               <PageFilterBar {...drawerProps} />
             ) : focusBar ? (
