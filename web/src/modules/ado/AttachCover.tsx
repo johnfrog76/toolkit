@@ -19,9 +19,13 @@ import { buildCoverParams, commandResultMessage } from "./cliBridge";
 //
 // Where the control lives: a VISIBLE drop zone, with a file
 // picker and paste as the other ways in. With no cover the zone IS the
-// cover's box, under the header, the same 16:10 the picture will fill -- so
-// nothing jumps when the picture lands. With a cover, the header's actions
+// cover's box, under the header: a short 180 px while empty, growing to the 16:10
+// the picture will fill once there is one. With a cover, the header's actions
 // take over: Replace cover, Add before, Delete the cover.
+
+/** The card page's empty drop zone: short, so the card's own content stays in
+ *  view. A picture, once held, takes the zone to the 16:10 the board shows. */
+export const EMPTY_COVER_ZONE_HEIGHT = "180px";
 
 const useStyles = makeStyles({
   zoneBox: { marginBottom: tokens.spacingVerticalM },
@@ -190,6 +194,7 @@ export function AttachZone({
         file={file}
         onFile={setFile}
         disabled={busy}
+        emptyHeight={EMPTY_COVER_ZONE_HEIGHT}
         next={attachRef}
       />
       <div className={styles.row}>
@@ -199,7 +204,10 @@ export function AttachZone({
           size="small"
           disabled={!file || busy}
           onClick={async () => {
-            if (file && (await send(file, kind))) setFile(null);
+            // Kept on success: the picture and its 16:10 box stay until the
+            // card refetches and the page unmounts this zone, so it never
+            // collapses to the empty height in between.
+            if (file) await send(file, kind);
           }}
         >
           {busy ? "Attaching…" : label}
