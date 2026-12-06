@@ -292,6 +292,8 @@ describe("the Azure DevOps Space's filter control", () => {
       at("/?prRole=Author", ADO_STRIP);
       fireEvent.click(screen.getByRole("tab", { name: "Board" }));
       expect(whereNow()).toBe("/board?prRole=Author");
+      // Board ignores the Focus-only key: it does not count it as one of its own choices.
+      expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy();
       fireEvent.click(screen.getByRole("tab", { name: "Focus" }));
       expect(whereNow()).toBe("/?prRole=Author");
       fireEvent.click(screen.getByRole("button", { name: /^Filters\b/ }));
