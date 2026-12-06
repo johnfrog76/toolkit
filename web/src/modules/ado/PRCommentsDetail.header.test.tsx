@@ -133,15 +133,20 @@ describe("the open count in the header", () => {
     expect(badgeClasses(one)).not.toEqual(badgeClasses(screen.getByTestId("danger")));
   });
 
-  it("keeps the success badge at zero", () => {
+  it("is the same grey pill at zero, not the success badge", () => {
     render(
-      <Badge color="success" appearance="filled" size="medium" data-testid="ref">
-        ref
-      </Badge>,
+      <>
+        <Badge color="informative" appearance="filled" size="medium" data-testid="ref">
+          ref
+        </Badge>
+        <Badge color="success" appearance="filled" size="medium" data-testid="success">
+          success
+        </Badge>
+      </>,
     );
     open();
-    expect(badgeClasses(screen.getByText("0 open"))).toEqual(
-      badgeClasses(screen.getByTestId("ref")),
-    );
+    const zero = screen.getByText("0 open");
+    expect(badgeClasses(zero)).toEqual(badgeClasses(screen.getByTestId("ref")));
+    expect(badgeClasses(zero)).not.toEqual(badgeClasses(screen.getByTestId("success")));
   });
 });
