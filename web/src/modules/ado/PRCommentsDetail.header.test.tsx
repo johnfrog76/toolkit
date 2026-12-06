@@ -88,3 +88,36 @@ describe("the PR comments page header", () => {
     expect(screen.getByText("PR 77")).toBeTruthy();
   });
 });
+
+describe("the open count in the header", () => {
+  it("keeps the success badge at zero and goes grey, not red, with open comments", () => {
+    const { unmount } = open();
+    const zero = screen.getByText("0 open");
+    unmount();
+    answer.data.open_count = 1;
+    answer.data.total_count = 1;
+    answer.data.comments = [
+      {
+        number: 1,
+        thread_id: 1,
+        file_path: "a.ts",
+        line: 1,
+        reviewer: "Sam",
+        severity: "low",
+        category: "style",
+        status: "active",
+        comment_text: "c",
+        code_suggestion: "",
+        decision: "",
+        reply: "",
+        is_open: true,
+      },
+    ];
+    open();
+    const one = screen.getByText("1 open");
+    expect(one.className).not.toEqual(zero.className);
+    answer.data.open_count = 0;
+    answer.data.total_count = 0;
+    answer.data.comments = [];
+  });
+});

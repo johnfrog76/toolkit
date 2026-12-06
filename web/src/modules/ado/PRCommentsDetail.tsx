@@ -20,6 +20,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { HairlineDivider } from "../../shared/HairlineDivider";
+import { OpenCountBadge } from "../../shared/CountChip";
 import { timeAgo, formatDate } from "../../utility/dates";
 import { DetailHeader } from "../../shared/DetailHeader";
 import {
@@ -577,9 +578,13 @@ export function PRCommentsDetail({
         // The round's badges first, then the shared File line, then the rest.
         metaLead={
           <>
-            <Badge appearance="filled" color={openCount > 0 ? "danger" : "success"} size="medium">
-              {openCount} open
-            </Badge>
+            {openCount > 0 ? (
+              <OpenCountBadge count={openCount} />
+            ) : (
+              <Badge appearance="filled" color="success" size="medium">
+                {openCount} open
+              </Badge>
+            )}
             <Badge appearance="outline" color="informative" size="medium">
               {detail.total_count} total
             </Badge>

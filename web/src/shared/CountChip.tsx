@@ -6,10 +6,23 @@ import { Badge } from "@fluentui/react-components";
  * component, so ListPanel and a panel still on PanelFrame draw the same pill
  * rather than two.
  */
+/** The one neutral look a count pill has: Fluent's grey `informative` fill. A count is
+ *  information, so it never wears the error colour; failure keeps that for itself. */
+export const COUNT_CHIP_LOOK = { color: "informative", appearance: "filled" } as const;
+
 export function CountChip({ count, label }: { count: number | string; label?: string }) {
   return (
-    <Badge color="informative" appearance="filled" size="large" aria-label={label} data-panel-count>
+    <Badge {...COUNT_CHIP_LOOK} size="large" aria-label={label} data-panel-count>
       {count}
+    </Badge>
+  );
+}
+
+/** An open-comment count, "2 open": the same grey pill, at the row's size. */
+export function OpenCountBadge({ count }: { count: number }) {
+  return (
+    <Badge {...COUNT_CHIP_LOOK} size="medium">
+      {count} open
     </Badge>
   );
 }

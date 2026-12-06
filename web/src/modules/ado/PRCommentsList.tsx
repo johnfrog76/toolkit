@@ -11,6 +11,7 @@ import {
 } from "@fluentui/react-components";
 import { RefreshButton } from "../../shared/RefreshButton";
 import { PanelFrame } from "../../shared/PanelFrame";
+import { CountChip, OpenCountBadge } from "../../shared/CountChip";
 import { CommentRegular, ArrowRightRegular, FolderRegular } from "@fluentui/react-icons";
 import { useGetEnvQuery } from "../../shell/api";
 import { useGetPrCommentsQuery, useGetPrsQuery, useGetStatusQuery } from "./api.ado";
@@ -148,9 +149,7 @@ export function PRCommentsList({
           <FolderRegular />
           <Subtitle2>PR Comments</Subtitle2>
           {!loading && !userRefetching && !errorMsg && data && data.count > 0 && (
-            <Badge appearance="filled" color="danger" size="medium">
-              {totalOpen} open
-            </Badge>
+            <CountChip count={`${totalOpen} open`} />
           )}
         </>
       }
@@ -187,9 +186,7 @@ export function PRCommentsList({
                 />
               </div>
               <div className={styles.itemMeta}>
-                <Badge appearance="filled" color="danger" size="medium">
-                  {item.open_count} open
-                </Badge>
+                <OpenCountBadge count={item.open_count} />
                 <Badge appearance="outline" color="informative" size="medium">
                   {item.total_count} total
                 </Badge>
