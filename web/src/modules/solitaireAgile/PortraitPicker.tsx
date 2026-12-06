@@ -4,8 +4,8 @@ import { RefinedPortrait } from "../../shared/refinedFaces";
 import type { FaceId } from "../../shared/refinedFaces";
 import { portraitChoices } from "./orgChart";
 
-// A seat's portrait question in the seat dialog (docs/modules/solitaire-agile.md,
-// "The web UI"), for any seat that takes one: one radio group, drawn as a grid of
+// A seat's portrait question, asked in a dialog of its own over the seat dialog
+// (docs/modules/solitaire-agile.md, "The web UI"), for any seat that takes one: one radio group, drawn as a grid of
 // uniform picture tiles, the seat's own default first. A tile carries no caption:
 // its name is in a Fluent Tooltip, shown on hover and on keyboard focus, and is
 // the radio's accessible name. Hover, the selected tile and keyboard focus share
@@ -111,10 +111,10 @@ const useStyles = makeStyles({
   },
 });
 
-/** The words for a portrait another seat holds: the word and that seat. */
-export const takenWords = (holder: string): string => `Taken: ${holder}`;
+/** The words for a portrait another seat holds, which a locked tile's tooltip shows. */
+export const takenWords = (holder: string): string => `In use by ${holder}`;
 
-/** A tile's tooltip and its radio's accessible name: the portrait's name, then who holds it. */
+/** A tile's radio accessible name: the portrait's name, then who holds it. */
 export const portraitTip = (label: string, holder?: string): string =>
   holder ? `${label}. ${takenWords(holder)}` : label;
 
@@ -157,7 +157,7 @@ export function PortraitPicker({
           return (
             <Tooltip
               key={c.value || "default"}
-              content={tip}
+              content={holder ? takenWords(holder) : c.label}
               relationship="inaccessible"
               positioning="above"
               withArrow

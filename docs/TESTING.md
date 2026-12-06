@@ -979,8 +979,8 @@ through `PUT /api/config` into the scratch package. It opens the Org tab on the 
 over it (no serious or critical finding, the Fluent focus sentinels left out as `--a11y` leaves them), clicks
 **Assign** on the second team lead's vacant seat, runs axe over the seat dialog, saves with a session typed, and
 reads `org.json` back: the seat holds the model's id and the session, and its plate offers **Change**. It opens the
-owner's **Change**, runs axe over the dialog with its portrait picker, finds the portrait the VP of product reserves offered as taken (`Designer. Taken: VP of product`, aria-disabled, its tooltip shown on hover and when the arrow keys reach it, not chosen), moves the choice with an arrow key within the one
-radio group, chooses New hire and saves, and reads `org.json` back -- the owner's seat holds `portrait: new-hire` and its name
+owner's **Change**, runs axe over the dialog, opens **Change portrait**, runs axe over the picker dialog over it, finds the portrait the VP of product reserves locked (`Designer. In use by VP of product`, aria-disabled, its tooltip `In use by VP of product` shown on hover and when the arrow keys reach it, not chosen), moves the choice with an arrow key within the one
+radio group, chooses New hire, confirms (focus returns to the link) and saves, and reads `org.json` back -- the owner's seat holds `portrait: new-hire` and its name
 as it was -- and the owner's card draws the new hire. Then it picks the
 Executive Suite (Small) in View, opens **Use this org** and saves, waits for `org.json` to hold the new tree as a
 draft (its `preset` set, `activeTree` unchanged), and asserts the page shows the draft with its line; then it picks

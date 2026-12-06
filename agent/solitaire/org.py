@@ -160,6 +160,7 @@ def _whole(value: Any) -> int | None:
 
 # The root position's seat, in the rule that names the seats taking a portrait.
 PORTRAIT_ROOT = "root"
+PORTRAIT_ALL = "all"
 
 
 def portraits() -> tuple[str, ...]:
@@ -171,14 +172,16 @@ def portraits() -> tuple[str, ...]:
 
 def takes_portrait(is_root: bool, prompt: str, rule: tuple[str, ...] | None = None) -> bool:
     """Does a seat of this position take a portrait? consts.json
-    org.portraitSeats is the one rule: ``root`` names the root position's seat,
-    any other entry a key of org.roles, naming the seats of a position whose
+    org.portraitSeats is the one rule: ``all`` names every seat, ``root`` the
+    root position's seat, any other entry a key of org.roles, naming the seats of a position whose
     role (its prompt) is that file. Test-P20OrgTakesPortrait is the same rule,
     and Tests/fixtures/org/portraits.json holds the two to it. Every name is
     matched exactly, case included. ``rule`` stands in for the consts' list (the
     shared table's rule rows)."""
     roles = consts()["org"]["roles"]
     for entry in org_portrait_seats() if rule is None else rule:
+        if entry == PORTRAIT_ALL:
+            return True
         if entry == PORTRAIT_ROOT:
             if is_root:
                 return True
@@ -211,18 +214,15 @@ def executive_face(is_root: bool, prompt: str) -> str:
 
 
 def reserved_portrait(is_root: bool, prompt: str, portrait: str) -> str:
-    """What an executive seat RESERVES (docs/hub/org.md, "A seat's portrait"),
-    staffed or vacant -- so no later write that staffs a seat can break the
-    uniqueness: its own portrait where the seat takes one and it is an id the
-    tool draws; else its executive face; '' for a seat that is no executive's.
-    What an executive reserves is unique among the executives.
+    """What a seat RESERVES (docs/hub/org.md, "A seat's portrait"), staffed or
+    vacant -- so no later write that staffs a seat can break the uniqueness: its
+    own portrait where the seat takes one and it is an id the tool draws; else
+    its executive face; '' for a seat that is no executive's and chose none.
+    What a seat reserves is unique across every seat of the tree.
     Get-P20OrgReservedPortrait is the same rule."""
-    face = executive_face(is_root, prompt)
-    if not face:
-        return ""
     if takes_portrait(is_root, prompt) and is_portrait(portrait):
         return _text(portrait)
-    return face
+    return executive_face(is_root, prompt)
 
 
 def portrait_holder(chart: dict, portrait: str, except_address: str = "", stored: str = "") -> str:

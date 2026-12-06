@@ -24,7 +24,7 @@ import {
 import { FAMILIES, FAMILY_NAMES, TEST_ETAG, modelNameOf, orgResponse } from "./orgFixture";
 import { CHANGED_SINCE_TEXT, SeatDialog, VACATE_WORD, canVacate } from "./SeatDialog";
 import { UseOrgDialog } from "./UseOrgDialog";
-import { portraitChoices, portraitIds, seatFace, takesPortrait } from "./orgChart";
+import { plateTitle, portraitChoices, portraitIds, seatFace, takesPortrait } from "./orgChart";
 import { portraitTip, takenWords } from "./PortraitPicker";
 import { ORG } from "../../shell/consts";
 
@@ -1095,6 +1095,18 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
   };
   const radio = (dialog: HTMLElement, name: string) =>
     within(dialog).getByRole("radio", { name }) as HTMLInputElement;
+  /** "Change portrait": the picker opens as a second dialog over the seat dialog. */
+  const openPicker = (dialog: HTMLElement) => {
+    fireEvent.click(within(dialog).getByTestId("org-seat-portrait-change"));
+    return screen.getByTestId("org-portrait-dialog");
+  };
+  /** Open the picker, choose a portrait by name and confirm it: the seat dialog's preview follows. */
+  const choose = async (dialog: HTMLElement, name: string) => {
+    const picker = openPicker(dialog);
+    fireEvent.click(radio(picker, name));
+    fireEvent.click(within(picker).getByTestId("org-portrait-confirm"));
+    await waitFor(() => expect(screen.queryByTestId("org-portrait-dialog")).toBeNull());
+  };
   const lastParams = () => runStaff.mock.calls[runStaff.mock.calls.length - 1][0].params;
 
   /** The name each family's current model is served by (familyNames). */
@@ -1314,9 +1326,12 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
   it("the owner's seat asks for the name and the portrait, and a name that starts with a dash travels as the name", async () => {
     draw();
     const dialog = open("owner", "Change Owner, Sam");
-    // No model question: the only radios are the portrait's.
+    // No model question, and no inline picker: the portrait is a link to its own dialog.
     expect(within(dialog).queryByTestId("org-seat-model")).toBeNull();
-    expect(within(dialog).getAllByRole("radio")).toHaveLength(portraitIds().length + 1);
+    expect(within(dialog).queryAllByRole("radio")).toHaveLength(0);
+    expect(within(dialog).getByTestId("org-seat-portrait-change").textContent).toBe(
+      "Change portrait",
+    );
     expect(within(dialog).queryByTestId("org-seat-session")).toBeNull();
     expect((within(dialog).getByTestId("org-seat-person") as HTMLInputElement).value).toBe("Sam");
     fireEvent.change(within(dialog).getByTestId("org-seat-person"), {
@@ -1335,17 +1350,18 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     ]);
   });
 
-  it("the owner's portrait is one radio group of small portraits, Default first and chosen, each named", () => {
+  it("the picker is one radio group of small portraits, Default first and chosen, each named", async () => {
     draw();
-    const dialog = open("owner", "Change Owner, Sam");
+    const seatDialog = open("owner", "Change Owner, Sam");
+    const dialog = openPicker(seatDialog);
     const group = within(dialog).getByRole("radiogroup", { name: "Portrait" });
     const radios = within(group).getAllByRole("radio") as HTMLInputElement[];
     expect(radios.map((r) => r.value)).toEqual(["", ...portraitIds()]);
     // Each radio is named for its portrait, and draws it; no tile carries a caption.
     // (A taken one's name goes on to say who holds it: the next test.)
-    expect(radios.map((r) => r.getAttribute("aria-label")!.replace(/\. Taken: .*$/, ""))).toEqual(
-      portraitChoices("owner").map((c) => c.label),
-    );
+    expect(
+      radios.map((r) => r.getAttribute("aria-label")!.replace(/\. In use by .*$/, "")),
+    ).toEqual(portraitChoices("owner").map((c) => c.label));
     for (const t of within(group).getAllByTestId(/^org-portrait-/)) expect(t.textContent).toBe("");
     for (const c of portraitChoices("owner")) {
       expect(
@@ -1361,11 +1377,13 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     // One group: every radio shares its name, so the arrow keys move within it.
     expect(new Set(radios.map((r) => r.name)).size).toBe(1);
     // Nothing chosen differently is nothing to save.
-    fireEvent.click(within(dialog).getByTestId("org-seat-save"));
+    fireEvent.click(within(dialog).getByTestId("org-portrait-confirm"));
+    await waitFor(() => expect(screen.queryByTestId("org-portrait-dialog")).toBeNull());
+    fireEvent.click(within(seatDialog).getByTestId("org-seat-save"));
     expect(runStaff).not.toHaveBeenCalled();
   });
 
-  it("the picker is offered exactly where the one rule names the seat (consts.json org.portraitSeats)", () => {
+  it("the portrait link is offered exactly where the one rule names the seat (consts.json org.portraitSeats)", () => {
     draw();
     for (const [id, name] of [
       ["owner", "Change Owner, Sam"],
@@ -1375,7 +1393,7 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     ]) {
       const position = response.data!.tree.positions.find((p) => p.id === id)!;
       const dialog = open(id, name);
-      expect([id, Boolean(within(dialog).queryByTestId("org-seat-portrait"))]).toEqual([
+      expect([id, Boolean(within(dialog).queryByTestId("org-seat-portrait-change"))]).toEqual([
         id,
         takesPortrait(position),
       ]);
@@ -1385,7 +1403,7 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
 
   it("a tile's name is its tooltip, on hover and on focus, and its radio's name", async () => {
     draw();
-    const dialog = open("owner", "Change Owner, Sam");
+    const dialog = openPicker(open("owner", "Change Owner, Sam"));
     const tile = within(dialog).getByTestId("org-portrait-minimalist");
     fireEvent.pointerEnter(tile);
     fireEvent.mouseEnter(tile);
@@ -1397,9 +1415,9 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     expect(await screen.findByText("QA alchemist", {}, { timeout: 3000 })).toBeTruthy();
   });
 
-  it("a portrait another executive reserves is offered as taken: reachable, not choosable, named so once", async () => {
+  it("a portrait another seat reserves is locked: reachable, not choosable, named so once", async () => {
     draw();
-    const dialog = open("owner", "Change Owner, Sam");
+    const dialog = openPicker(open("owner", "Change Owner, Sam"));
     const chart = response.data!.tree.positions;
     const reserved = chart.flatMap((p) =>
       p.reportsTo === null
@@ -1429,12 +1447,19 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
       fireEvent.click(input);
       expect(radio(dialog, "Default").checked).toBe(true);
       expect(input.checked).toBe(false);
-      // And the tooltip says the same.
+      // The tooltip says who holds it, on hover and on keyboard focus.
+      const words = `In use by ${title}`;
+      expect(takenWords(title)).toBe(words);
       fireEvent.pointerEnter(tile);
       fireEvent.mouseEnter(tile);
-      expect(await screen.findByText(tip, {}, { timeout: 3000 })).toBeTruthy();
+      expect(await screen.findByText(words, {}, { timeout: 3000 })).toBeTruthy();
       fireEvent.pointerLeave(tile);
       fireEvent.mouseLeave(tile);
+      await waitFor(() => expect(screen.queryByText(words)).toBeNull());
+      fireEvent.focus(input);
+      expect(await screen.findByText(words, {}, { timeout: 3000 })).toBeTruthy();
+      fireEvent.blur(input);
+      await waitFor(() => expect(screen.queryByText(words)).toBeNull());
     }
     const takenCount = within(dialog)
       .getAllByTestId(/^org-portrait-/)
@@ -1462,6 +1487,7 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
         kind: string;
         value: string;
         outcome: string;
+        seat?: string;
         holder?: string;
         present?: string;
         stored?: Record<string, string>;
@@ -1497,7 +1523,8 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
               const vacant = (row.vacant ?? []).includes(address);
               const model = vacant ? null : (s.model ?? null);
               const person = vacant ? null : (s.person ?? null);
-              const stored = address === "owner.owner" ? row.present : row.stored?.[address];
+              const stored =
+                address === (row.seat ?? "owner.owner") ? row.present : row.stored?.[address];
               const seat: OrgSeat = {
                 id: s.id,
                 roleTitle: null,
@@ -1539,31 +1566,42 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
               expect([p.id, seatFace(p, i)]).toEqual([p.id, s.reserves]);
           });
         }
-        // The picker marks exactly the faces another executive reserves, each with its seat.
-        const dialog = open("owner", "Change Owner, Sam");
-        const ownerSeat = positions[0].seats[0];
+        // The picker locks exactly the faces another seat reserves, each with its seat.
+        const [positionId, seatId] = (row.seat ?? "owner.owner").split(".");
+        const editedPosition = positions.find((p) => p.id === positionId)!;
+        const editedIndex = editedPosition.seats.findIndex((x) => x.id === seatId);
+        const editedSeat = editedPosition.seats[editedIndex];
+        fireEvent.click(within(office(positionId)).getAllByTestId("org-seat-action")[editedIndex]);
+        const dialog = openPicker(screen.getByTestId("org-seat-dialog"));
         const want: Record<string, string> = {};
         for (const p of positions)
           for (const s of p.seats)
             if (
               s.reserves &&
-              !(p.id === "owner" && s.id === "owner") &&
-              s.reserves !== ownerSeat.portrait
+              portraitIds().includes(s.reserves) &&
+              !(p.id === positionId && s.id === seatId) &&
+              s.reserves !== editedSeat.portrait
             )
-              want[s.reserves] ??= p.title;
+              want[s.reserves] ??= plateTitle(p, s);
         const got: Record<string, string> = {};
         for (const t of within(dialog).getAllByTestId(/^org-portrait-/))
           if (t.hasAttribute("data-taken"))
             got[t.getAttribute("data-testid")!.replace("org-portrait-", "")] = t
               .querySelector("input")!
               .getAttribute("aria-label")!
-              .replace(/^.*\. Taken: /, "");
+              .replace(/^.*\. In use by /, "");
         expect(got).toEqual(want);
-        // What Staff answers, the picker agrees with: a refused-taken id is a taken tile naming the holder.
+        // What Staff answers, the picker agrees with: a refused-taken id is a locked tile naming the holder.
         const value = row.value.trim();
         if (row.outcome === "refused-taken") {
-          const holderTitle = positions.find((p) => p.id === row.holder!.split(".")[0])!.title;
-          expect(got[value]).toBe(holderTitle);
+          const [holderPosition, holderSeat] = row.holder!.split(".");
+          const holder = positions.find((p) => p.id === holderPosition)!;
+          expect(got[value]).toBe(
+            plateTitle(
+              holder,
+              holder.seats.find((x) => x.id === holderSeat)!,
+            ),
+          );
         } else {
           expect(got[value]).toBeUndefined();
         }
@@ -1571,29 +1609,29 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     }
   });
 
-  it("while a save is in flight, every portrait tile is disabled and drawn so", async () => {
+  it("while a save is in flight, the portrait link and the form are disabled", async () => {
     let finish: (r: CommandResponse) => void = () => {};
     staffAnswer = () => new Promise<CommandResponse>((r) => (finish = r));
     draw();
     const dialog = open("owner", "Change Owner, Sam");
-    const tiles = () => within(dialog).getAllByTestId(/^org-portrait-/);
-    const free = () => tiles().filter((t) => !t.hasAttribute("data-taken"));
-    for (const t of free()) expect(t.getAttribute("data-disabled")).toBeNull();
-    fireEvent.click(radio(dialog, "QA alchemist"));
+    const link = within(dialog).getByTestId("org-seat-portrait-change") as HTMLButtonElement;
+    expect(link.disabled).toBe(false);
+    await choose(dialog, "QA alchemist");
     fireEvent.click(within(dialog).getByTestId("org-seat-save"));
     await waitFor(() => expect(runStaff).toHaveBeenCalledTimes(1));
-    for (const r of within(dialog).getAllByRole("radio") as HTMLInputElement[])
-      expect(r.disabled).toBe(true);
-    for (const t of tiles()) expect(t.getAttribute("data-disabled")).toBe("true");
+    expect(link.disabled).toBe(true);
     finish({ status: "success", output: "", error: "", duration: 1 } as CommandResponse);
   });
 
   it("choosing a portrait saves it through the one Staff call, with the name if it changed too", async () => {
     draw();
     let dialog = open("owner", "Change Owner, Sam");
-    fireEvent.click(radio(dialog, "New hire"));
-    expect(radio(dialog, "New hire").checked).toBe(true);
-    expect(radio(dialog, "Default").checked).toBe(false);
+    await choose(dialog, "New hire");
+    // The preview follows at once; nothing is written until Save.
+    expect(within(dialog).getByTestId("org-seat-portrait-preview").getAttribute("data-face")).toBe(
+      "new-hire",
+    );
+    expect(runStaff).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByTestId("org-seat-save"));
     await waitFor(() => expect(runStaff).toHaveBeenCalledTimes(1));
     expect(lastParams()).toEqual([
@@ -1610,7 +1648,7 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     runStaff.mockClear();
     dialog = open("owner", "Change Owner, Sam");
     fireEvent.change(within(dialog).getByTestId("org-seat-person"), { target: { value: "Kim" } });
-    fireEvent.click(radio(dialog, "Minimalist"));
+    await choose(dialog, "Minimalist");
     fireEvent.click(within(dialog).getByTestId("org-seat-save"));
     await waitFor(() => expect(runStaff).toHaveBeenCalledTimes(1));
     expect(lastParams()).toEqual([
@@ -1639,8 +1677,13 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     expect(sign(owner)).toBe("Owner");
     expect(plates(owner)).toEqual(["Sam"]);
     const dialog = open("owner", "Change Owner, Sam");
-    expect(radio(dialog, "QA alchemist").checked).toBe(true);
-    fireEvent.click(radio(dialog, "Default"));
+    expect(within(dialog).getByTestId("org-seat-portrait-preview").getAttribute("data-face")).toBe(
+      "qa",
+    );
+    expect(radio(openPicker(dialog), "QA alchemist").checked).toBe(true);
+    fireEvent.click(radio(screen.getByTestId("org-portrait-dialog"), "Default"));
+    fireEvent.click(screen.getByTestId("org-portrait-confirm"));
+    await waitFor(() => expect(screen.queryByTestId("org-portrait-dialog")).toBeNull());
     fireEvent.click(within(dialog).getByTestId("org-seat-save"));
     await waitFor(() => expect(runStaff).toHaveBeenCalledTimes(1));
     expect(lastParams()).toEqual([
@@ -1655,6 +1698,96 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     ]);
   });
 
+  it("every seat's dialog shows its face beside the title, with the link; the preview names the seat", () => {
+    draw();
+    for (const [id, name] of [
+      ["owner", "Change Owner, Sam"],
+      ["vp-product", `Change VP of product, ${modelNameOf("fable")}`],
+      ["pm", `Change PM, ${modelNameOf("opus")}`],
+    ]) {
+      const dialog = open(id, name);
+      const preview = within(dialog).getByRole("img", { name: /'s portrait$/ });
+      expect(preview.getAttribute("data-face")).toBeTruthy();
+      expect(within(dialog).getByRole("button", { name: "Change portrait" })).toBeTruthy();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    }
+  });
+
+  it("the picker opens over the seat dialog, which stays; confirming updates the preview, Save writes it", async () => {
+    draw();
+    const dialog = open("pm", `Change PM, ${modelNameOf("opus")}`);
+    const before = within(dialog)
+      .getByTestId("org-seat-portrait-preview")
+      .getAttribute("data-face");
+    const picker = openPicker(dialog);
+    // The seat dialog is still there beneath it.
+    expect(screen.getByTestId("org-seat-dialog")).toBeTruthy();
+    expect(picker.textContent).toContain("Choose a portrait for PM");
+    // Picking in the picker changes nothing until it is confirmed.
+    fireEvent.click(radio(picker, "Ops dev"));
+    expect(within(dialog).getByTestId("org-seat-portrait-preview").getAttribute("data-face")).toBe(
+      before,
+    );
+    fireEvent.click(within(picker).getByTestId("org-portrait-confirm"));
+    await waitFor(() => expect(screen.queryByTestId("org-portrait-dialog")).toBeNull());
+    expect(within(dialog).getByTestId("org-seat-portrait-preview").getAttribute("data-face")).toBe(
+      "ops-dev",
+    );
+    expect(runStaff).not.toHaveBeenCalled();
+    // Focus is back on the link that opened the picker.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(dialog).getByTestId("org-seat-portrait-change")),
+    );
+    fireEvent.click(within(dialog).getByTestId("org-seat-save"));
+    await waitFor(() => expect(runStaff).toHaveBeenCalledTimes(1));
+    expect(lastParams()).toEqual([
+      "-Seat",
+      "pm.pm",
+      "-Tree",
+      TREE(),
+      "-Portrait",
+      "ops-dev",
+      "-IfMatch",
+      TEST_ETAG,
+    ]);
+  });
+
+  it("cancelling the picker, or the seat dialog, discards the choice", async () => {
+    draw();
+    let dialog = open("pm", `Change PM, ${modelNameOf("opus")}`);
+    const before = within(dialog)
+      .getByTestId("org-seat-portrait-preview")
+      .getAttribute("data-face");
+    let picker = openPicker(dialog);
+    fireEvent.click(radio(picker, "Ops dev"));
+    fireEvent.click(within(picker).getByTestId("org-portrait-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("org-portrait-dialog")).toBeNull());
+    expect(within(dialog).getByTestId("org-seat-portrait-preview").getAttribute("data-face")).toBe(
+      before,
+    );
+    // Confirmed, then the seat dialog cancelled: nothing is written, and a fresh dialog starts clean.
+    picker = openPicker(dialog);
+    fireEvent.click(radio(picker, "Ops dev"));
+    fireEvent.click(within(picker).getByTestId("org-portrait-confirm"));
+    await waitFor(() => expect(screen.queryByTestId("org-portrait-dialog")).toBeNull());
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByTestId("org-seat-dialog")).toBeNull());
+    expect(runStaff).not.toHaveBeenCalled();
+    dialog = open("pm", `Change PM, ${modelNameOf("opus")}`);
+    expect(within(dialog).getByTestId("org-seat-portrait-preview").getAttribute("data-face")).toBe(
+      before,
+    );
+  });
+
+  it("Escape in the picker closes the picker alone", async () => {
+    draw();
+    const dialog = open("pm", `Change PM, ${modelNameOf("opus")}`);
+    const picker = openPicker(dialog);
+    fireEvent.keyDown(picker, { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("org-portrait-dialog")).toBeNull());
+    expect(screen.getByTestId("org-seat-dialog")).toBeTruthy();
+  });
+
   it("a portrait save that finds the org changed offers the reload, as every save does", async () => {
     staffAnswer = () =>
       Promise.resolve({
@@ -1665,7 +1798,7 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
       } as CommandResponse);
     draw();
     const dialog = open("owner", "Change Owner, Sam");
-    fireEvent.click(radio(dialog, "QA alchemist"));
+    await choose(dialog, "QA alchemist");
     fireEvent.click(within(dialog).getByTestId("org-seat-save"));
     await waitFor(() => expect(within(dialog).getByTestId("org-seat-conflict")).toBeTruthy());
     expect(within(dialog).getByTestId("org-seat-conflict").textContent).toContain(

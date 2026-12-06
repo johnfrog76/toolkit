@@ -560,8 +560,8 @@ title**'s field in place, filled with the position's title and taking the focus 
 position's title already differs from its role's (`promptTitle`). The title is sent only where it differs from
 the position's. Where a position has several seats, the open field says that its role name and title change for
 all of them. The owner's seat asks for the **name**. A seat that takes a portrait -- the one rule is `consts.json`
-`org.portraitSeats` ([A seat's portrait](../hub/org.md#a-seats-portrait)), today the owner's seat alone -- also
-asks for its **portrait**: one radio group named `Portrait` for a screen reader, with no visible label (the grid speaks
+`org.portraitSeats` ([A seat's portrait](../hub/org.md#a-seats-portrait)), today every seat -- also
+shows its **portrait**: a 32px preview of the face it draws beside the dialog's title (an image named `<seat>'s portrait`), and a quiet **Change portrait** link after the title, the same link style as **Use a different title**. The link opens the picker as **a second dialog** over this one, which stays open beneath it, titled `Choose a portrait for <seat>`, with **Cancel** and a primary **Use this portrait**. Choosing in it writes nothing: confirming closes the picker, returns the focus to the link and updates the preview at once, the portrait travels with the seat dialog's own **Save**, and cancelling the seat dialog discards it. The owner's dialog has no inline picker; it uses the same link and picker. The picker is one radio group named `Portrait` for a screen reader, with no visible label (the grid speaks
 for itself), drawn as a grid of uniform picture tiles with one gap between rows and columns and a little room on both sides -- 0.5rem on the left, a few pixels kept free on the right -- so
 a tile's outline, and a taken tile's lock, are never clipped at the dialog's edge (`PortraitPicker.tsx`, one component that takes the seat it edits -- its address, its
 portrait, its own default face -- and nothing that is the owner's). A tile carries no caption: its name is in a Fluent
@@ -571,13 +571,12 @@ candidate characters of `org.portraitCandidates` while it lists any (Robot, Alie
 written). The radios are the browser's own, hidden behind their tiles, so the arrow keys move the choice and Tab enters
 and leaves the group as one stop. Hover, the chosen tile and keyboard focus share one outline -- the brand stroke, 2px,
 off the tile by 2px -- and the chosen tile keeps it at rest, so the choice is a shape and not a colour alone, and the
-native checked state carries it for a screen reader. A portrait another executive seat reserves -- staffed or vacant,
+native checked state carries it for a screen reader. A portrait another seat reserves -- its chosen portrait, or an executive seat's default face, staffed or vacant,
 the route's `reserves`, read and never worked out again ([A seat's portrait](../hub/org.md#a-seats-portrait)) -- is
-offered as **taken**: its picture faded and a small lock over its top corner, drawn plainly with no error tone. Its
+**locked**: its picture faded and a small lock over its top corner, drawn plainly with no error tone. Its
 radio is `aria-disabled` rather than disabled, so the pointer and the arrow keys still reach it and its tooltip, while
-choosing it changes nothing; its tooltip and its accessible name are the same words, once: `Designer. Taken: VP of
-product`. The portrait the seat already stores is never offered as taken to it. While a save is in flight every tile
-is disabled and dimmed. Choosing another sends `-Portrait <id>`, and Default `-Portrait ''`, in the same one Save. The chosen
+choosing it changes nothing; its tooltip reads `In use by VP of product`, on hover and on keyboard focus, and its accessible name is the portrait's name then the same words, once: `Designer. In use by VP of
+product`. The portrait the seat already stores is never locked against it. While a save is in flight the link is disabled, as the rest of the form is. Choosing another sends `-Portrait <id>`, and Default `-Portrait ''`, in the same one Save. The chosen
 portrait is drawn on the seat's card; the name and the title are as they were. **Save** sends only what differs from the file --
 `Staff -Seat <position>.<seat> -Tree <id> ... -IfMatch <etag>` through the bridge, the tree the page shows and the
 route's `etag` -- and a Save that changes nothing closes with nothing written. A value that starts with a dash

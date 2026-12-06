@@ -389,8 +389,8 @@ class ASeatsPortrait(OrgBase):
                     self.assertEqual(len(got.warnings), 1, got.warnings)
 
     def unique_tree(self, row):
-        """The table's tree, changed as a unique row says: the owner's stored
-        portrait, seats emptied of model and person, positions taken out."""
+        """The table's tree, changed as a unique row says: the row's seat's stored
+        portrait (the owner's unless it names one), seats emptied of model and person, positions taken out."""
         tree = json.loads(json.dumps(self.TABLE["tree"]))
         tree["positions"] = [p for p in tree["positions"] if p["id"] not in row.get("drop", [])]
         for position in tree["positions"]:
@@ -401,7 +401,7 @@ class ASeatsPortrait(OrgBase):
                 if address in row.get("vacant", []):
                     seat.pop("model", None)
                     seat.pop("person", None)
-                if address == "owner.owner" and "present" in row:
+                if address == row.get("seat", "owner.owner") and "present" in row:
                     seat["portrait"] = row["present"]
                 if address in row.get("stored", {}):
                     seat["portrait"] = row["stored"][address]
@@ -421,7 +421,7 @@ class ASeatsPortrait(OrgBase):
                 self.assertEqual(reserves, row["reserves"])
                 want = row["value"].strip()
                 holder = (
-                    org.portrait_holder(got.chart, want, "owner.owner", row.get("present", ""))
+                    org.portrait_holder(got.chart, want, row.get("seat", "owner.owner"), row.get("present", ""))
                     if org.is_portrait(want)
                     else ""
                 )
