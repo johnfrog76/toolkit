@@ -416,7 +416,7 @@ the items it was handed, not the process's own list, so it cannot tell "this pro
 
 **Where you meet it:** [Azure DevOps](modules/ado.md#the-web-ui), "The web UI"
 
-**Issue:** [#745](https://github.com/johnfrog76/toolkit/issues/745)
+**Issue:** [#818](https://github.com/johnfrog76/toolkit/issues/818)
 
 ### Needs you knows your vote only when your sign-in is the reviewer's unique name
 
@@ -427,7 +427,7 @@ review stays under Needs you after you vote. Nothing guesses at a looser match.
 
 **Where you meet it:** [Azure DevOps](modules/ado.md#the-web-ui), "The web UI"
 
-**Issue:** [#745](https://github.com/johnfrog76/toolkit/issues/745)
+**Issue:** [#820](https://github.com/johnfrog76/toolkit/issues/820)
 
 ## True by design
 
