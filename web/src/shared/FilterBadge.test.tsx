@@ -22,6 +22,28 @@ function ruleFor(cls: string): string {
 }
 
 describe("FilterBadge", () => {
+  // Selected is semibold, which is wider. A row of chips must not move when the choice
+  // changes (smoke:studio holds it in a browser), so the label reserves its semibold width
+  // in both states, with generated content that adds no text and no name.
+  it("reserves the label's semibold width selected or not, and reads the label once", () => {
+    for (const active of [true, false]) {
+      const { unmount } = render(
+        <FilterBadge label="Products" count={3} active={active} onClick={() => {}} />,
+      );
+      const radio = screen.getByRole("radio", { name: "Products 3" });
+      const label = radio.querySelector<HTMLElement>("[data-chip-label]")!;
+      expect(label.getAttribute("data-text")).toBe("Products");
+      expect(label.textContent).toBe("Products");
+      expect(radio.textContent).toBe("Products3");
+      // jsdom drops `content: attr()`, so smoke:studio is what proves the sizer is drawn.
+      const css = ruleFor(label.className);
+      expect(css).toMatch(/::after\s*\{[^}]*visibility:\s*hidden/);
+      expect(css).toMatch(/::after\s*\{[^}]*height:\s*0/);
+      expect(css).toMatch(/::after\s*\{[^}]*font-weight:\s*var\(--fontWeightSemibold\)/);
+      unmount();
+    }
+  });
+
   it("the Fluent theme carries each appearance's colour, per theme", () => {
     for (const t of THEMES) {
       const f = fluentThemeFor(t) as unknown as Record<string, string>;

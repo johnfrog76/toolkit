@@ -632,7 +632,9 @@ not use it** for a status label: it is a control.
 **Selected is filled, one colour on every row:** the theme's `toolkitChipTabColorOne` (`chips` in
 `shell/themeList.ts`, slot one, the theme's brand foreground) with `colorNeutralBackground1` text in
 semibold. There are no per-row colours: a per-row fill turned pink-red in the dark themes, and that
-tone is kept for real failures. **A zero count is dimmed, not disabled:** the label is
+tone is kept for real failures. **A chip is one width, selected or not:** the label reserves its
+semibold width with a hidden, zero-height `::after` copy (`data-text`), generated content that is
+neither text nor part of the name, so choosing a chip never moves the row (`smoke:studio` holds it). **A zero count is dimmed, not disabled:** the label is
 `colorNeutralForeground3`, and the chip stays clickable and focusable, so a choice that shows nothing
 can still be undone.
 

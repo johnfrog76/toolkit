@@ -42,6 +42,22 @@ const useStyles = makeStyles({
       backgroundColor: SELECTED_CHIP,
     },
   },
+  // The label is as wide as its semibold self whether selected or not: a hidden, zero-height
+  // semibold copy (generated content, so it is neither text nor name) holds the width, and
+  // choosing a chip never moves its neighbours.
+  label: {
+    display: "inline-flex",
+    flexDirection: "column",
+    "::after": {
+      content: "attr(data-text)",
+      fontWeight: tokens.fontWeightSemibold,
+      height: 0,
+      overflow: "hidden",
+      visibility: "hidden",
+      userSelect: "none",
+      pointerEvents: "none",
+    },
+  },
   // A choice that would show nothing is dimmed, never disabled: a remembered zero
   // choice can always be undone, and its count is still read out.
   zero: {
@@ -93,7 +109,9 @@ export function FilterBadge({
         }
       }}
     >
-      {label}
+      <span className={styles.label} data-text={label} data-chip-label="">
+        {label}
+      </span>
       {children}
       {count !== null && (
         <CounterBadge count={count} showZero appearance="filled" color="informative" size="small" />
