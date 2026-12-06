@@ -1,15 +1,12 @@
-// The Issues tab's filter choices, held ONCE for two readers:
-// the filter drawer, where they are set, and the list under it, which applies
-// them. Each is remembered per browser under its own key, and a change in one
-// place re-renders the other (useSharedPersistedValue).
-import { useSharedPersistedValue } from "../../shared/usePersistedState";
+// The Issues tab's filter choices, held in the ADDRESS (useUrlFilters): the bar
+// above the tabs sets them, the list under it applies them, and a link or a
+// refresh keeps them. The per-browser keys that held them before are dropped;
+// a value one of them still holds is not read.
+import { useMemo } from "react";
+import { useUrlFilters } from "../../shared/useUrlFilters";
+import type { UrlAxis } from "../../shared/useUrlFilters";
 import {
-  ISSUE_ASSIGNEE_KEY,
-  ISSUE_KIND_KEY,
-  ISSUE_MILESTONE_KEY,
-  ISSUE_SEV_KEY,
-  ISSUE_STATE_KEY,
-  ISSUE_WORKER_KEY,
+  ASSIGNEE_CHIPS,
   ISSUE_DEFAULTS,
   KIND_CHOICES,
   SEV_CHOICES,
@@ -18,64 +15,84 @@ import {
 } from "./issueAxes";
 import type { AssigneeChoice, IssueFilterChoice, IssueStateChoice } from "./issueAxes";
 
+const anyOf = (list: readonly string[]) => (v: string) => v === "all" || list.includes(v);
+
+/** The six axes as the address holds them, each key its query parameter. Worked by and
+ *  milestone take any value here: whether it is a choice depends on the list, and
+ *  effectiveIssueChoice reads one the list does not carry as all. */
+export const ISSUE_URL_AXES = [
+  {
+    key: "state",
+    default: ISSUE_DEFAULTS.state,
+    valid: (v) => STATE_CHIPS.some((c) => c.value === v),
+  },
+  {
+    key: "assignee",
+    default: ISSUE_DEFAULTS.assignee,
+    valid: (v) => ASSIGNEE_CHIPS.some((c) => c.value === v),
+  },
+  { key: "worker", default: ISSUE_DEFAULTS.worker },
+  { key: "kind", default: ISSUE_DEFAULTS.kind, valid: anyOf(KIND_CHOICES) },
+  { key: "sev", default: ISSUE_DEFAULTS.sev, valid: anyOf(SEV_CHOICES) },
+  { key: "milestone", default: ISSUE_DEFAULTS.milestone },
+] as const satisfies readonly (UrlAxis & { key: keyof IssueFilterChoice })[];
+
+/** The two axes the AGENT answers: GET /api/work-items?state=&all=. */
+export interface IssueQueryArg {
+  all: boolean;
+  state: IssueStateChoice;
+}
+
 export interface IssueChoices {
-  /** What was chosen, as remembered -- before the list has been read. */
+  /** What the address holds -- before the list has been read. */
   stored: IssueFilterChoice;
-  setState: (v: IssueStateChoice) => void;
-  setAssignee: (v: AssigneeChoice) => void;
-  setWorker: (v: string) => void;
-  setKind: (v: string) => void;
-  setSev: (v: string) => void;
-  setMilestone: (v: string) => void;
-  /** The two axes the AGENT answers: GET /api/work-items?state=&all=. */
-  queryArg: { all: boolean; state: IssueStateChoice };
+  /** One axis to a value (a history entry). */
+  set: (axis: keyof IssueFilterChoice, value: string) => void;
+  /** The search, as the address holds it. */
+  text: string;
+  /** The search (replaces the history entry). */
+  setText: (text: string) => void;
+  /** Every axis to its default and the search emptied. */
+  clear: () => void;
+  /** The same, in place of the current history entry: a Space switch. */
+  reset: () => void;
+  /** One object per combination of the two agent axes: the same reference while only the
+   *  browser-side axes or the search change, so the query keeps its one cache entry. */
+  queryArg: IssueQueryArg;
 }
 
 export function useIssueChoices(): IssueChoices {
-  const state = useSharedPersistedValue(ISSUE_STATE_KEY, ISSUE_DEFAULTS.state, (v) =>
-    STATE_CHIPS.some((c) => c.value === v),
+  const url = useUrlFilters(ISSUE_URL_AXES);
+  const v = url.values;
+  const stored = useMemo<IssueFilterChoice>(
+    () => ({
+      state: v.state as IssueStateChoice,
+      assignee: v.assignee as AssigneeChoice,
+      worker: v.worker,
+      kind: v.kind,
+      sev: v.sev,
+      milestone: v.milestone,
+    }),
+    [v],
   );
-  const assignee = useSharedPersistedValue(
-    ISSUE_ASSIGNEE_KEY,
-    ISSUE_DEFAULTS.assignee,
-    (v) => v === "all" || v === "me",
-  );
-  const worker = useSharedPersistedValue(ISSUE_WORKER_KEY, ISSUE_DEFAULTS.worker);
-  const kind = useSharedPersistedValue(
-    ISSUE_KIND_KEY,
-    ISSUE_DEFAULTS.kind,
-    (v) => v === "all" || (KIND_CHOICES as readonly string[]).includes(v),
-  );
-  const sev = useSharedPersistedValue(
-    ISSUE_SEV_KEY,
-    ISSUE_DEFAULTS.sev,
-    (v) => v === "all" || (SEV_CHOICES as readonly string[]).includes(v),
-  );
-  const milestone = useSharedPersistedValue(ISSUE_MILESTONE_KEY, ISSUE_DEFAULTS.milestone);
-  const stored: IssueFilterChoice = {
-    state: state.value as IssueStateChoice,
-    assignee: assignee.value as AssigneeChoice,
-    worker: worker.value,
-    kind: kind.value,
-    sev: sev.value,
-    milestone: milestone.value,
-  };
+  const all = stored.assignee !== "me";
+  const state = stored.state;
+  const queryArg = useMemo(() => ({ all, state }), [all, state]);
   return {
     stored,
-    setState: state.setValue,
-    setAssignee: assignee.setValue,
-    setWorker: worker.setValue,
-    setKind: kind.setValue,
-    setSev: sev.setValue,
-    setMilestone: milestone.setValue,
-    queryArg: { all: stored.assignee !== "me", state: stored.state },
+    set: url.set,
+    text: url.text,
+    setText: url.setText,
+    clear: url.clear,
+    reset: url.reset,
+    queryArg,
   };
 }
 
 /** The choices in effect against the rows the agent answered, and the options
- *  those rows offer. A remembered worker or milestone the list no longer
- *  carries reads as all -- otherwise its chip would be gone and the filter
- *  would hide everything with nothing on screen to undo it. */
+ *  those rows offer. A worker or milestone the list no longer carries reads as
+ *  all -- otherwise its chip would be gone and the filter would hide everything
+ *  with nothing on screen to undo it. */
 export function effectiveIssueChoice(
   stored: IssueFilterChoice,
   items: { worker?: string; sprint: string }[],

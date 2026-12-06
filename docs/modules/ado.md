@@ -330,8 +330,8 @@ both halves assert it. `GET /api/env` serves
   folder, the day it closed and its outcome, the id and the repository are the table at the top of the body, and
   the document keeps its own H1, read as a level-2 heading.
   Gated by the tracker and Tier 1, nothing else: no flag, and an ADO or local Space has no such tab.
-  The address must name a repo; an owner-grained one is refused with a sentence. The filter drawer
-  narrows the list by text over the titles and by kind (design note | spec); the header says
+  The address must name a repo; an owner-grained one is refused with a sentence. The page's search
+  and Filters panel narrow the list by text over the titles and by kind (design note | spec); the header says
   what is set.
 - **Docs, on a GitHub Space** (D-S12) -- the fifth Home tab, last: what the product IS, beside
   Design's what it will be. It lands on the repo's `README.md` in the reading room, with everything
@@ -356,13 +356,20 @@ both halves assert it. `GET /api/env` serves
   room reads its documents through the same resolver, its images included; its `#N` mentions stay
   text. Which paths are docs is the contract's
   (`consts.json` `docs`), so the room never links to a path the agent refuses. Same gate as Design:
-  GitHub, Tier 1, an address that names a repo; no flag. The filter drawer narrows the folded `docs/`
+  GitHub, Tier 1, an address that names a repo; no flag. The page's search and Filters panel narrow the folded `docs/`
   tree -- and only that, never the README -- by text over titles and paths and by folder, the folders
   the tree actually has.
-- **The filter drawer** -- ToolKit's card filters wherever cards are drawn; the repo row (the
-  org's projects, matched on a card's ADO link) on an Azure DevOps Space only; and on a GitHub Space's
-  Issues tab the issue filters -- state, assignee, worked by, kind, severity, milestone -- with search
-  over the issue's number, title and labels. The Issues list shows what they are set to in one line. A collapsed drawer is inert: Tab skips it and a screen reader does not read it.
+- **The filter drawer and the search-and-filters bar** -- ToolKit's card filters wherever cards are
+  drawn; the repo row (the org's projects, matched on a card's ADO link) on an Azure DevOps Space only.
+  An Azure DevOps Space keeps the drawer, toggled from the top right; a collapsed drawer is inert: Tab
+  skips it and a screen reader does not read it. A GitHub Space's page leads with the bar instead, above
+  its tab strip on every tab: a search box, a Filters button and, opened by it, a card. On the Issues tab
+  the card holds the issue filters -- Status, Assignee, Model, Type, Severity, Milestone -- each choice off
+  its default is a removable chip beside the button with Clear all, the list's count reads "11 of 154"
+  while it is narrowed, and every choice is in the address (`?state=closed&kind=bug&q=auth`), so a view
+  survives a refresh and travels with a link; the search covers the issue's number, title and labels.
+  The Board, Design and Docs put their rows in the card as they were; Stats keeps the bar with Filters
+  disabled. The Issues list shows what is set in one line.
   On Focus the type row reaches Active Cards, My Work and PR Comments: a work item matches by its own type,
   read through the configured type table (`workItemTypes`), and a PR Comments row by its card's type, from
   the card list Active Cards holds. My Pull Requests is left out on purpose, because a pull request has no

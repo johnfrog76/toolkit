@@ -212,7 +212,7 @@ a live note, with its Closed date and outcome. No `design/` at all: the empty st
 folders would give and links here (**Learn more**). Files with no id: one line under the list, counted,
 naming `StampDesign` (or `StampDesign -Hub`) and linking here. Never inference, never a blank (D-DL11).
 
-**The library**, the design lifecycle's search across designs. One box over the Design tab (the filter drawer's) and one over Hub Designs:
+**The library**, the design lifecycle's search across designs. One box over the Design tab (the page's search bar) and one over Hub Designs:
 it filters on the title, the description, the id and the file names of the design's note and spec at once, every word in any order, across every state -- so a design can be found by the file name its row prints -- and opens the collapsed groups that
 have a match. **Search inside** runs the same words over the documents' text, on the button only, after
 the groups are drawn: on disk for the hub's folders (`GET /api/studio/design/search?q=`); for a repo

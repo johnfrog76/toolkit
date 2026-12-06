@@ -6,17 +6,6 @@
 /** The ledger's state axis, in gh's own words. Open is the route's default. */
 export type IssueStateChoice = "all" | "open" | "closed";
 
-/** Where each choice is remembered, per browser -- shared by the filter
- *  drawer that sets it and the list that reads it
- *  (useSharedPersistedValue). */
-export const ISSUE_STATE_KEY = "ado.issues.state";
-export const ISSUE_ASSIGNEE_KEY = "ado.issues.assignee";
-export const ISSUE_WORKER_KEY = "ado.issues.worker";
-/** GitHub's own label vocabulary, in the drawer. */
-export const ISSUE_KIND_KEY = "ado.issues.kind";
-export const ISSUE_SEV_KEY = "ado.issues.sev";
-export const ISSUE_MILESTONE_KEY = "ado.issues.milestone";
-
 export type AssigneeChoice = "all" | "me";
 
 /** The chips' words, one place: the drawer draws them, the tab's summary
@@ -34,15 +23,16 @@ export const ASSIGNEE_CHIPS: { value: AssigneeChoice; label: string }[] = [
 export const KIND_CHOICES = ["bug", "feat", "issue"] as const;
 export const SEV_CHOICES = ["sev1", "sev2", "sev3"] as const;
 
-/** What the list is asked to show, all six axes. "all" is off. */
-export interface IssueFilterChoice {
+/** What the list is asked to show, all six axes. "all" is off. Each key is also the
+ *  axis's query parameter in the address (useIssueChoices). */
+export type IssueFilterChoice = {
   state: IssueStateChoice;
   assignee: AssigneeChoice;
   worker: string;
   kind: string;
   sev: string;
   milestone: string;
-}
+};
 
 /** Each axis as it stands before anyone chooses: open issues, assigned to
  *  anyone, every worker, kind, severity and milestone. The hook that holds the

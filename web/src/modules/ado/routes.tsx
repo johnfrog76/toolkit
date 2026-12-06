@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Body1,
   Button,
@@ -41,7 +41,9 @@ import {
 } from "../../shell/settingsWorkflows";
 import { useGetEngagementSummaryQuery, useGetEngagementWorkBreakdownQuery } from "./api.ado";
 import { FilterDrawer } from "./FilterDrawer";
-import { drawerSections } from "./homeTabs";
+import { PageFilterBar } from "./PageFilterBar";
+import { drawerSections, filterControl } from "./homeTabs";
+import { useIssueChoices } from "./useIssueChoices";
 import { trackerName } from "./TrackerBadge";
 import { GH_EXPLAIN } from "./ghExplain";
 import { TabRows } from "../../shared/TabRows";
@@ -240,6 +242,32 @@ export function AdoHome() {
   // control disabled. No strip, no hop, so the slot is drawn only where a
   // drawer has something in it.
   const showDrawer = showStrip || sections.length > 0;
+  const github = filterControl(env) === "bar";
+  const drawerProps = {
+    value: filters.filterValue,
+    onChange: filters.setFilterValue,
+    activeRepo: filters.activeRepo,
+    onRepoChange: filters.setActiveRepo,
+    stateFilter: filters.stateFilter,
+    onStateChange: filters.setStateFilter,
+    stateOptions: filters.stateOptions,
+    stateLabel: laneLabel,
+    typeFilter: filters.typeFilter,
+    onTypeChange: filters.setTypeFilter,
+    linkFilter: filters.linkFilter,
+    onLinkChange: filters.setLinkFilter,
+    sections,
+  };
+
+  // The Issues' choices are the address's, and a Space switch does not navigate: so
+  // when the Space changes they are reset in place, and a filter chosen in one Space
+  // never narrows the next -- as the shell's own filters are reset (filtersSlice.ts).
+  const { reset: resetIssueChoices } = useIssueChoices();
+  const lastSpace = useRef(activeSlug);
+  useEffect(() => {
+    if (lastSpace.current && activeSlug && activeSlug !== lastSpace.current) resetIssueChoices();
+    if (activeSlug) lastSpace.current = activeSlug;
+  }, [activeSlug, resetIssueChoices]);
 
   const { isLoading: engSummaryLoading } = useGetEngagementSummaryQuery(activeSlug, {
     skip: !isArchive || !activeSlug,
@@ -261,21 +289,13 @@ export function AdoHome() {
           data-home-head=""
         >
           {showDrawer ? (
-            <FilterDrawer
-              value={filters.filterValue}
-              onChange={filters.setFilterValue}
-              activeRepo={filters.activeRepo}
-              onRepoChange={filters.setActiveRepo}
-              stateFilter={filters.stateFilter}
-              onStateChange={filters.setStateFilter}
-              stateOptions={filters.stateOptions}
-              stateLabel={laneLabel}
-              typeFilter={filters.typeFilter}
-              onTypeChange={filters.setTypeFilter}
-              linkFilter={filters.linkFilter}
-              onLinkChange={filters.setLinkFilter}
-              sections={sections}
-            />
+            // A GitHub Space's page leads with the search-and-filters bar; an Azure
+            // DevOps Space keeps its drawer, toggled from the top right.
+            github ? (
+              <PageFilterBar {...drawerProps} />
+            ) : (
+              <FilterDrawer {...drawerProps} />
+            )
           ) : null}
           {archiveLoading ? null : banner}
         </div>
@@ -295,7 +315,10 @@ export function AdoHome() {
                 selectedValue={tabId}
                 onTabSelect={(_e, d) => {
                   const next = tabs.find((t) => t.id === d.value);
-                  if (next) navigate(next.path);
+                  // On a GitHub Space the choices are the address's, and the bar is
+                  // the page's: they go with you from tab to tab.
+                  if (next)
+                    navigate(github ? { pathname: next.path, search: location.search } : next.path);
                 }}
               >
                 {tabs.map((t) => (

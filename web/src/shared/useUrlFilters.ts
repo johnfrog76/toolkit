@@ -1,0 +1,150 @@
+// A page's filter choices, held in the ADDRESS and nowhere else: `?state=closed&kind=bug&q=auth`.
+// A view survives a refresh and travels with a link, and there is never a second copy that
+// can drift from the first. Defaults are never written, so the default view has a clean
+// address. A value in the address that is not a valid choice is ignored -- read as the
+// default -- and is dropped the next time the choices are written.
+//
+// History: a change of axis PUSHES, so back and forward step through real filter changes;
+// the search box REPLACES, so typing a word is one entry, not one per keystroke. Whether
+// the panel is open is not a choice and is never here.
+import { useCallback, useMemo, useState } from "react";
+import { useLocation, useNavigationType, useSearchParams } from "react-router";
+
+/** The search's query parameter. */
+export const SEARCH_PARAM = "q";
+
+/** Marks a history entry whose choices were reset from outside the search box (Clear all, a
+ *  Space switch), so the box takes the address's words back. */
+export const URL_FILTERS_RESET = "urlFiltersReset";
+
+/** One axis as the address holds it. */
+export interface UrlAxis {
+  key: string;
+  default: string;
+  /** Whether a value read from the address is a choice. Left out: any non-empty value. */
+  valid?: (value: string) => boolean;
+}
+
+/** The choices the address holds, one per axis; a missing or invalid value is the default. */
+export function readUrlChoices(
+  params: URLSearchParams,
+  axes: readonly UrlAxis[],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const a of axes) {
+    const raw = params.get(a.key);
+    out[a.key] = raw && (a.valid ? a.valid(raw) : true) ? raw : a.default;
+  }
+  return out;
+}
+
+/** The address with these choices: defaults and invalid values left out, the search kept
+ *  only while it holds words. Every parameter that is not an axis's is kept as it was. */
+export function writeUrlChoices(
+  params: URLSearchParams,
+  axes: readonly UrlAxis[],
+  values: Readonly<Record<string, string>>,
+  text: string,
+): URLSearchParams {
+  const next = new URLSearchParams(params);
+  for (const a of axes) {
+    const v = values[a.key];
+    if (v === undefined || v === a.default || !v || (a.valid && !a.valid(v))) next.delete(a.key);
+    else next.set(a.key, v);
+  }
+  if (text.trim() !== "") next.set(SEARCH_PARAM, text);
+  else next.delete(SEARCH_PARAM);
+  return next;
+}
+
+export interface UrlFilters {
+  /** Every axis's value, the default where the address holds none or an invalid one. */
+  values: Record<string, string>;
+  /** The search text, as the address holds it. */
+  text: string;
+  /** One axis to a value; pushes a history entry. */
+  set: (key: string, value: string) => void;
+  /** The search text; replaces the current entry. */
+  setText: (text: string) => void;
+  /** Every axis to its default and the search emptied; pushes a history entry. */
+  clear: () => void;
+  /** The same, in place of the current entry: for a reset nobody chose, a Space switch. */
+  reset: () => void;
+}
+
+/** The axes must be a stable array (a module constant), so the values keep their identity. */
+export function useUrlFilters(axes: readonly UrlAxis[]): UrlFilters {
+  const [params, setParams] = useSearchParams();
+  const key = params.toString();
+  // Keyed on the address's text, so a render that did not change it keeps the same object.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const values = useMemo(() => readUrlChoices(params, axes), [key, axes]);
+  const text = params.get(SEARCH_PARAM) ?? "";
+  const set = useCallback(
+    (k: string, v: string) =>
+      setParams((prev) =>
+        writeUrlChoices(
+          prev,
+          axes,
+          { ...readUrlChoices(prev, axes), [k]: v },
+          prev.get(SEARCH_PARAM) ?? "",
+        ),
+      ),
+    [setParams, axes],
+  );
+  const setText = useCallback(
+    (t: string) =>
+      setParams((prev) => writeUrlChoices(prev, axes, readUrlChoices(prev, axes), t), {
+        replace: true,
+      }),
+    [setParams, axes],
+  );
+  const clear = useCallback(
+    () =>
+      setParams((prev) => writeUrlChoices(prev, axes, {}, ""), {
+        state: { [URL_FILTERS_RESET]: true },
+      }),
+    [setParams, axes],
+  );
+  // Nothing to reset is no navigation at all, so a page with no choices in its address
+  // is left exactly as it was.
+  const holds = axes.some((a) => params.has(a.key)) || params.has(SEARCH_PARAM);
+  const reset = useCallback(() => {
+    if (!holds) return;
+    setParams((prev) => writeUrlChoices(prev, axes, {}, ""), {
+      replace: true,
+      state: { [URL_FILTERS_RESET]: true },
+    });
+  }, [setParams, axes, holds]);
+  return { values, text, set, setText, clear, reset };
+}
+
+/**
+ * The search box over an address-held search: the box is local state, so typing never
+ * waits on the address, and each keystroke writes the address in place (setText
+ * replaces). The box takes the address's words back only when something else moved
+ * them -- a step back or forward through history, or a reset (URL_FILTERS_RESET) -- so
+ * an address that lags behind fast typing never undoes a letter.
+ */
+export function useSearchInput(
+  text: string,
+  setText: (text: string) => void,
+): [string, (value: string) => void] {
+  const [input, setInput] = useState(text);
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const [seen, setSeen] = useState(location.key);
+  if (seen !== location.key) {
+    setSeen(location.key);
+    const reset = !!(location.state as Record<string, unknown> | null)?.[URL_FILTERS_RESET];
+    if ((navigationType === "POP" || reset) && input !== text) setInput(text);
+  }
+  const change = useCallback(
+    (v: string) => {
+      setInput(v);
+      setText(v);
+    },
+    [setText],
+  );
+  return [input, change];
+}

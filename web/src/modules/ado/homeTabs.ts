@@ -194,3 +194,14 @@ export function drawerSections(env: HomePlanInput | undefined, tab: HomeTabId): 
 export function tabHasFilterableCard(env: HomePlanInput | undefined, tab: HomeTabId): boolean {
   return drawerSections(env, tab).length > 0;
 }
+
+/**
+ * Which filter control a Space's Home page leads with. A GitHub Space's page has the
+ * search-and-filters BAR above its tab strip, on every tab (PageFilterBar.tsx); every
+ * other Space keeps the DRAWER, toggled from the top right (FilterDrawer.tsx).
+ */
+export type FilterControl = "bar" | "drawer";
+
+export function filterControl(env: HomePlanInput | undefined): FilterControl {
+  return env?.tracker === "github" ? "bar" : "drawer";
+}

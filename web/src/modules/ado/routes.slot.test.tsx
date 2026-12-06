@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { ShellProvider } from "../../shell/cards";
 import type { ShellValue } from "../../shell/cards";
 import type { HomeTabId } from "../../shell/registry";
@@ -78,12 +78,19 @@ const tabsValue = (): ShellValue => ({
   },
 });
 
+function Where() {
+  const loc = useLocation();
+  return <output data-testid="where">{loc.pathname + loc.search}</output>;
+}
+const whereNow = () => screen.getByTestId("where").textContent;
+
 function at(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <ShellProvider value={tabsValue()}>
         <AdoHome />
       </ShellProvider>
+      <Where />
     </MemoryRouter>,
   );
 }
@@ -152,5 +159,65 @@ describe("Home's head: the drawer and what follows it", () => {
     expect(head).not.toBeNull();
     expect(rulesOf(head)).toContain(`padding-bottom: ${controlRowsSpace}`);
     expect(rulesOf(head)).not.toMatch(/margin/);
+  });
+});
+
+// The bar belongs to the PAGE on a GitHub Space: search and Filters above the strip,
+// on every tab, in place of the top-right toggle. Focus on an Azure DevOps Space keeps
+// its drawer.
+describe("the GitHub Space's search-and-filters bar", () => {
+  it.each(GH_STRIP.map(([id, label]) => [label, id] as const))(
+    "leads %s with the search, before the Filters button and the strip",
+    (_label, id) => {
+      const { container } = at(pathOf(id));
+      const bar = container.querySelector("[data-filter-bar]");
+      expect(bar).not.toBeNull();
+      const search = screen.getByRole("searchbox");
+      expect(bar!.contains(search)).toBe(true);
+      const button = screen.getByRole("button", { name: /^Filters\b/ });
+      expect(
+        search.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    },
+  );
+
+  it("carries the choices in the address from tab to tab", () => {
+    at("/backlog?kind=bug");
+    fireEvent.click(screen.getByRole("tab", { name: "Board" }));
+    expect(whereNow()).toBe("/board?kind=bug");
+    fireEvent.click(screen.getByRole("tab", { name: "Issues" }));
+    expect(whereNow()).toBe("/backlog?kind=bug");
+  });
+
+  it("a Space switch resets the choices in place, so one Space never narrows the next", () => {
+    const r = at("/backlog?kind=bug&q=auth");
+    const was = ENV.config.activeSpace;
+    ENV.config.activeSpace = "y";
+    try {
+      r.rerender(
+        <MemoryRouter initialEntries={["/backlog?kind=bug&q=auth"]}>
+          <ShellProvider value={tabsValue()}>
+            <AdoHome />
+          </ShellProvider>
+          <Where />
+        </MemoryRouter>,
+      );
+      expect(whereNow()).toBe("/backlog");
+      expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("");
+    } finally {
+      ENV.config.activeSpace = was;
+    }
+  });
+
+  it("is not drawn on an Azure DevOps Space: Focus keeps its drawer", () => {
+    const tracker = ENV.tracker;
+    ENV.tracker = "ado";
+    try {
+      const { container } = at("/backlog");
+      expect(container.querySelector("[data-filter-bar]")).toBeNull();
+      expect(container.querySelector("#filter-panel")).not.toBeNull();
+    } finally {
+      ENV.tracker = tracker;
+    }
   });
 });

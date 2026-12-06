@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useDeferredValue, useState } from "react";
 import { useUserRefetch } from "../../hooks/useUserRefetch";
 import { useNavigate } from "react-router";
 import {
@@ -15,7 +15,15 @@ import type { ActionDialogTab } from "./ActionDialog";
 import { useEditWorkItemMutation, useGetStatusQuery, useGetWorkItemsQuery } from "./api.ado";
 import type { CommandResponse } from "./api.ado";
 import { commandResultMessage } from "./cliBridge";
-import { filterIssues, issueFilterSummary, issueMatches, pinnedFirst } from "./issueAxes";
+import {
+  ISSUE_DEFAULTS,
+  filterIssues,
+  issueFilterSummary,
+  issueMatches,
+  pinnedFirst,
+} from "./issueAxes";
+import type { IssueFilterChoice } from "./issueAxes";
+import { narrowedCount } from "../../shared/filterAxes";
 import { effectiveIssueChoice, useIssueChoices } from "./useIssueChoices";
 import { useGetEnvQuery } from "../../shell/api";
 import type { WorkItemInfo } from "./api.ado";
@@ -95,6 +103,9 @@ function trackerWords(isGithub: boolean) {
       };
 }
 
+/** The Issues' axes the browser applies to the list the agent answered. */
+const BROWSER_AXES: (keyof IssueFilterChoice)[] = ["worker", "kind", "sev", "milestone"];
+
 export function MyWork({
   filter = "",
   globalState = "All",
@@ -115,12 +126,15 @@ export function MyWork({
   const navigate = useNavigate();
   const { data: env } = useGetEnvQuery();
   const isGithub = env?.tracker === "github";
-  // The Issues tab's filters live in the FILTER DRAWER (the owner: "no
-  // reason why GitHub issues tags and filters not live in here"); this list
-  // reads the same choices (useIssueChoices, shared per browser) and says
-  // them in one line. Two axes the AGENT answers: which state gh lists,
-  // and whose -- open issues, assigned to anyone, until a chip is chosen.
+  // The Issues tab's filters live in the page's search-and-filters bar; this list
+  // reads the same choices (useIssueChoices, from the address) and says them in
+  // one line. Two axes the AGENT answers: which state gh lists, and whose --
+  // open issues, assigned to anyone, until a chip is chosen. The search is
+  // the address's too, read through useDeferredValue so a long list never
+  // holds up the box.
   const issueChoices = useIssueChoices();
+  const issueText = useDeferredValue(issueChoices.text);
+  const listFilter = isGithub ? issueText : filter;
   const issueState = issueChoices.stored.state;
   const showAll = issueChoices.stored.assignee !== "me";
   const { data, isLoading, isFetching, error, refetch } = useGetWorkItemsQuery(
@@ -197,7 +211,7 @@ export function MyWork({
   const configuredTypes = env?.cardTypes ?? [];
   const typeActive = !isGithub && typeFilter !== "All";
   const searched = isGithub
-    ? filterIssues(allItems, issueChoice).filter((i) => issueMatches(i, filter))
+    ? filterIssues(allItems, issueChoice).filter((i) => issueMatches(i, issueText))
     : (() => {
         const repoFiltered = activeRepo
           ? allItems.filter((i) => i.project === activeRepo)
@@ -217,6 +231,11 @@ export function MyWork({
             )
           : filtered;
       })();
+  // Narrowed in the browser: a list-side axis off its default, or words searched.
+  const issuesNarrowed =
+    isGithub &&
+    (issueText.trim() !== "" ||
+      BROWSER_AXES.some((axis) => issueChoice[axis] !== ISSUE_DEFAULTS[axis]));
   // Pinned rows first, within whatever the filters kept.
   const searchFiltered = isGithub ? pinnedFirst(searched) : searched;
   const workIcon = <TaskListSquareLtrRegular />;
@@ -280,8 +299,8 @@ export function MyWork({
       ? {
           icon: workIcon,
           tone: "filtered",
-          title: filter
-            ? `No ${words.short} matching "${filter}"`
+          title: listFilter
+            ? `No ${words.short} matching "${listFilter}"`
             : // One sentence for any filter -- state, project or type -- as PR
               // Comments says it; the line under it says how many were hidden.
               `No ${isGithub ? "GitHub issues" : words.short} match the filters`,
@@ -428,7 +447,15 @@ export function MyWork({
         refresh={{ onClick: handleRefetch, isFetching: userRefetching, disabled: isLoading }}
         // Nothing was read, so there is no count to show: the pill is left out
         // rather than reading 0 beside "Could not load".
-        count={error || readFailed ? undefined : searchFiltered.length}
+        // On the Issues, a narrowed list says so: "11 of 154", the second number
+        // what the agent's query returned.
+        count={
+          error || readFailed
+            ? undefined
+            : isGithub
+              ? narrowedCount(searchFiltered.length, allItems.length, issuesNarrowed)
+              : searchFiltered.length
+        }
         status={
           pinRefusal
             ? {
@@ -441,7 +468,7 @@ export function MyWork({
               }
             : undefined
         }
-        footLeft={isGithub ? issueFilterSummary(issueChoice, filter) : undefined}
+        footLeft={isGithub ? issueFilterSummary(issueChoice, issueText) : undefined}
         create={{
           label: words.create,
           onClick: () => openDialog("new-item"),

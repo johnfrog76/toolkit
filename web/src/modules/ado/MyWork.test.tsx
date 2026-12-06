@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { MyWork } from "./MyWork";
-import { IssueFilterRows } from "./IssueFilterRows";
+import { PageFilterBar } from "./PageFilterBar";
 import type { PromptInfo, WorkItemInfo } from "./api.ado";
 import cardTable from "./fixtures/card-for-item.json";
 import { workItemsPath } from "./issueAxes";
@@ -105,13 +105,27 @@ function Where() {
   return <div data-testid="where">{loc.pathname + loc.search}</div>;
 }
 
-// The Issues tab as Home draws it on a GitHub Space: the filter drawer's
-// Issues section above the list, the two reading one set of choices. On ADO
-// the drawer holds no Issues section, so none is drawn.
-function mount(props: Parameters<typeof MyWork>[0] = {}) {
-  const drawer = tracker === "github" ? <IssueFilterRows /> : null;
-  return render(
-    <MemoryRouter initialEntries={["/backlog"]}>
+// The Issues tab as Home draws it on a GitHub Space: the page's search-and-filters
+// bar above the list, the two reading one set of choices from the address, with
+// the panel opened so its groups can be reached. On ADO there is no bar.
+function mount(props: Parameters<typeof MyWork>[0] = {}, path = "/backlog") {
+  const drawer =
+    tracker === "github" ? (
+      <PageFilterBar
+        value=""
+        onChange={() => {}}
+        activeRepo={null}
+        onRepoChange={() => {}}
+        stateFilter="All"
+        onStateChange={() => {}}
+        stateOptions={["All"]}
+        typeFilter="All"
+        onTypeChange={() => {}}
+        sections={["search", "issues"]}
+      />
+    ) : null;
+  const r = render(
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route
           path="*"
@@ -126,6 +140,8 @@ function mount(props: Parameters<typeof MyWork>[0] = {}) {
       </Routes>
     </MemoryRouter>,
   );
+  if (drawer) fireEvent.click(screen.getByRole("button", { name: /^Filters\b/ }));
+  return r;
 }
 
 describe("an Issues row", () => {
@@ -192,9 +208,8 @@ describe("a pinned issue", () => {
 
   it("a filter still answers its question: a pin routed to Opus is not under Sonnet", () => {
     tracker = "github";
-    window.localStorage.setItem("ado.issues.worker", "sonnet");
     workAnswer = { data: { count: rows.length, items: rows } };
-    mount();
+    mount({}, "/backlog?worker=sonnet");
     expect(titles()).toEqual(["for sonnet"]);
   });
 
@@ -359,7 +374,7 @@ describe("the Issues tab's states say where and what", () => {
     workAnswer = { data: { count: 0, items: [] } };
     mount();
     fireEvent.click(
-      within(screen.getByRole("radiogroup", { name: "Assigned to" })).getByRole("radio", {
+      within(screen.getByRole("radiogroup", { name: "Assignee" })).getByRole("radio", {
         name: chipName("me"),
       }),
     );
@@ -389,31 +404,32 @@ describe("the Issues tab's chip groups", () => {
   it("opens on today's view -- open issues, assigned to all -- and asks for nothing closed", () => {
     tracker = "github";
     mount();
-    expect(chip("Issue state", "open").getAttribute("aria-checked")).toBe("true");
-    expect(chip("Assigned to", "assigned to all").getAttribute("aria-checked")).toBe("true");
+    expect(chip("Status", "open").getAttribute("aria-checked")).toBe("true");
+    expect(chip("Assignee", "assigned to all").getAttribute("aria-checked")).toBe("true");
     expect(lastArg).toEqual({ all: true, state: "open" });
   });
 
   it("state and assignee are two controls, and each choice is asked of the agent", () => {
     tracker = "github";
     mount();
-    fireEvent.click(chip("Issue state", "closed"));
+    fireEvent.click(chip("Status", "closed"));
     expect(lastArg).toEqual({ all: true, state: "closed" });
-    fireEvent.click(chip("Assigned to", "me"));
+    fireEvent.click(chip("Assignee", "me"));
     expect(lastArg).toEqual({ all: false, state: "closed" });
-    fireEvent.click(chip("Issue state", "all issues"));
+    fireEvent.click(chip("Status", "all issues"));
     expect(lastArg).toEqual({ all: false, state: "all" });
   });
 
-  it("the choice is remembered per browser", () => {
+  it("the choice is kept in the address, and read back from it", () => {
     tracker = "github";
     const first = mount();
-    fireEvent.click(chip("Issue state", "closed"));
-    fireEvent.click(chip("Assigned to", "me"));
+    fireEvent.click(chip("Status", "closed"));
+    fireEvent.click(chip("Assignee", "me"));
+    expect(screen.getByTestId("where").textContent).toBe("/backlog?state=closed&assignee=me");
     first.unmount();
-    mount();
-    expect(chip("Issue state", "closed").getAttribute("aria-checked")).toBe("true");
-    expect(chip("Assigned to", "me").getAttribute("aria-checked")).toBe("true");
+    mount({}, "/backlog?state=closed&assignee=me");
+    expect(chip("Status", "closed").getAttribute("aria-checked")).toBe("true");
+    expect(chip("Assignee", "me").getAttribute("aria-checked")).toBe("true");
     expect(lastArg).toEqual({ all: false, state: "closed" });
   });
 
@@ -440,12 +456,11 @@ describe("the Issues tab's chip groups", () => {
 
   it("an empty closed view says so, names the filter, and the chips stay reachable", () => {
     tracker = "github";
-    window.localStorage.setItem("ado.issues.state", "closed");
     workAnswer = { data: { count: 0, items: [] } };
-    mount();
+    mount({}, "/backlog?state=closed");
     expect(screen.getByText("No closed GitHub issues")).toBeTruthy();
     expect(screen.getByText("closed issues · assigned to all")).toBeTruthy();
-    expect(chip("Issue state", "open")).toBeTruthy();
+    expect(chip("Status", "open")).toBeTruthy();
   });
 
   describe("worked by", () => {
@@ -461,7 +476,7 @@ describe("the Issues tab's chip groups", () => {
       tracker = "github";
       workAnswer = { data: { count: items.length, items } };
       mount();
-      const labels = within(group("Worked by"))
+      const labels = within(group("Model"))
         .getAllByRole("radio")
         .map((r) => r.textContent);
       expect(labels).toEqual(["all5", "opus1", "fable1", "sonnet1", "haiku1"]);
@@ -477,24 +492,24 @@ describe("the Issues tab's chip groups", () => {
       }
     });
 
-    it("choosing one filters the list and is remembered", () => {
+    it("choosing one filters the list and is kept in the address", () => {
       tracker = "github";
       workAnswer = { data: { count: items.length, items } };
       const first = mount();
-      fireEvent.click(chip("Worked by", "fable"));
+      fireEvent.click(chip("Model", "fable"));
       expect(screen.getByText("one for fable")).toBeTruthy();
       expect(screen.queryByText("one for opus")).toBeNull();
+      expect(screen.getByTestId("where").textContent).toBe("/backlog?worker=fable");
       first.unmount();
-      mount();
-      expect(chip("Worked by", "fable").getAttribute("aria-checked")).toBe("true");
+      mount({}, "/backlog?worker=fable");
+      expect(chip("Model", "fable").getAttribute("aria-checked")).toBe("true");
       expect(screen.queryByText("one for opus")).toBeNull();
     });
 
-    it("no worker labels, no group -- and a remembered worker the list lost reads as all", () => {
+    it("no worker labels, no group -- and a worker in the address the list lost reads as all", () => {
       tracker = "github";
-      window.localStorage.setItem("ado.issues.worker", "opus");
-      mount();
-      expect(screen.queryByRole("radiogroup", { name: "Worked by" })).toBeNull();
+      mount({}, "/backlog?worker=opus");
+      expect(screen.queryByRole("radiogroup", { name: "Model" })).toBeNull();
       expect(screen.getByText(ITEM.title)).toBeTruthy();
     });
   });
@@ -509,7 +524,7 @@ describe("the Issues tab's chip groups", () => {
 
 // The Issues filters live in the filter drawer; the tab says what they
 // are set to in one line, and search reaches the issues.
-describe("the Issues filters, in the drawer", () => {
+describe("the Issues filters, in the bar", () => {
   const rows: WorkItemInfo[] = [
     {
       ...ITEM,
@@ -554,21 +569,22 @@ describe("the Issues filters, in the drawer", () => {
     expect(shown()).toEqual(["Bug: the drawer hides the search"]);
     expect(screen.getByText("open issues · assigned to all · sev2")).toBeTruthy();
     fireEvent.click(chip("Severity", "any sev"));
-    fireEvent.click(chip("Kind", "feat"));
+    fireEvent.click(chip("Type", "feat"));
     expect(shown()).toEqual(["Feature: milestones on Stats"]);
-    fireEvent.click(chip("Kind", "feat")); // the active chip sets it back
+    fireEvent.click(chip("Type", "any kind"));
     fireEvent.click(chip("Milestone", "Next three"));
     expect(shown()).toEqual(["Bug: the drawer hides the search"]);
   });
 
-  it("the label choices are remembered per browser, like the chip groups", () => {
+  it("the label choices are kept in the address, like the chip groups", () => {
     tracker = "github";
     workAnswer = { data: { count: rows.length, items: rows } };
     const first = mount();
-    fireEvent.click(chip("Kind", "bug"));
+    fireEvent.click(chip("Type", "bug"));
+    expect(screen.getByTestId("where").textContent).toBe("/backlog?kind=bug");
     first.unmount();
-    mount();
-    expect(chip("Kind", "bug").getAttribute("aria-checked")).toBe("true");
+    mount({}, "/backlog?kind=bug");
+    expect(chip("Type", "bug").getAttribute("aria-checked")).toBe("true");
     expect(shown()).toEqual(["Bug: the drawer hides the search"]);
   });
 
@@ -582,8 +598,33 @@ describe("the Issues filters, in the drawer", () => {
   ])("search %s reaches the issues", (text, want) => {
     tracker = "github";
     workAnswer = { data: { count: rows.length, items: rows } };
-    mount({ filter: text });
+    mount({}, `/backlog?q=${encodeURIComponent(text)}`);
     expect(shown()).toEqual(want);
+  });
+
+  // While the list is narrowed in the browser, its count says so: "1 of 3", the second
+  // number what the agent's query returned. The agent's own axes narrow nothing here.
+  it.each([
+    ["/backlog", "3"],
+    ["/backlog?state=closed", "3"],
+    ["/backlog?assignee=me", "3"],
+    ["/backlog?kind=bug", "1 of 3"],
+    ["/backlog?sev=sev2&kind=bug", "1 of 3"],
+    ["/backlog?q=feature", "1 of 3"],
+    ["/backlog?kind=bogus", "3"],
+    ["/backlog?worker=opus&kind=issue", "0 of 3"],
+  ])("at %s the header count reads %s", (path, want) => {
+    tracker = "github";
+    workAnswer = { data: { count: rows.length, items: rows } };
+    const { container } = mount({}, path);
+    expect(container.querySelector("[data-panel-count]")?.textContent).toBe(want);
+  });
+
+  it("on ADO the count is the number alone, as it always was", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: rows.length, items: rows } };
+    const { container } = mount({ filter: "Bug" }, "/backlog?kind=bug");
+    expect(container.querySelector("[data-panel-count]")?.textContent).toBe("1");
   });
 
   it("a lane or repo chosen for the cards never empties the Issues", () => {

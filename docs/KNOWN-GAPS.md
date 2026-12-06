@@ -38,7 +38,7 @@ Azure DevOps routes still exist.
 
 ### The Docs tab reads one repository, and only reads
 
-**What you see:** The filter drawer narrows the `docs/` tree by title and path; there is no search inside
+**What you see:** The page's search and Filters panel narrow the `docs/` tree by title and path; there is no search inside
 the documents' text, and none across other repositories' docs. A document is not edited in the room: a
 change is a commit in its repository. An image past the 10 MB the asset route serves is a broken image in
 the room (the agent answers 413 and says so); it opens on GitHub.

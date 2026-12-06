@@ -78,10 +78,11 @@ const PR_COMMENTS_CLOSED = [
   { group: "the board and cards", route: "/pr-comments/402-timeout-on-large-files.prompt.md" },
 ];
 const HOW_TO_TOGGLE = /How to triage PR comments/;
-// Home with a filter in force: the page toggle draws its count only then, and
-// no other pass sets one -- so the toggle's name, built from its content, is
-// checked with the count in it as well. The search is typed through the drawer,
-// the way a person sets it; the toggle must then be named "Filters 1 active".
+// Home with a filter in force: the Filters button draws its count only then, and
+// no other pass sets one -- so the button's name, built from its content, is
+// checked with the count in it as well. The search is typed the way a person
+// types it -- into the drawer on Focus, into the bar on a GitHub Space's page;
+// the button must then be named "Filters 1 active".
 const FILTER_ACTIVE = [{ group: "shell and Home", route: "/" }];
 const FILTER_ACTIVE_NAME = /^Filters 1 active$/;
 async function setOneFilter(page) {
