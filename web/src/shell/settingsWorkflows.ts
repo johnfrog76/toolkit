@@ -54,6 +54,9 @@ export interface WorkflowEntry {
   /** The Space this entry is about -- its tip follows that Space, and
    *  its walk goes there when the Space is declared. */
   space?: string;
+  /** A journey's goal is "have a Space on this tracker", so ANY declared Space
+   *  that is `active` on it meets the goal and retires the tip, not only `space`. */
+  metBy?: TrackerKind;
   tip?: string;
   /** Radios in the drawer, each writing its value to `answerKey`. */
   answers?: WorkflowAnswer[];
@@ -67,6 +70,8 @@ export interface WorkflowEntry {
 export interface DeclaredSpace {
   slug: string;
   status?: string;
+  /** /env's derived tracker for the Space's address -- the one rule the web uses. */
+  tracker?: TrackerKind;
 }
 
 export const WORKFLOW_ENTRIES: WorkflowEntry[] = (workflows as { entries: WorkflowEntry[] })
@@ -196,12 +201,18 @@ export function tippableEntries(surfaces: SurfaceRow[]): WorkflowEntry[] {
 
 /** The tips that belong to one Space, in the list's order. A journey
  *  (an entry with a `route`) tips while its Space is declared and still
- *  `local` -- connecting it is what retires the tip, and a Space hidden by
+ *  `local` -- connecting it is what retires the tip (so does any declared Space
+ *  `active` on the entry's `metBy` tracker), and a Space hidden by
  *  Hide Demo is not declared; any other entry tips while you are IN its Space. */
 export function spaceTipEntries(declared: DeclaredSpace[], activeSpace: string): WorkflowEntry[] {
   return WORKFLOW_ENTRIES.filter((e) => {
     if (!e.tip || !e.space) return false;
-    if (e.route) return declared.some((s) => s.slug === e.space && s.status === "local");
+    if (e.route) {
+      if (e.metBy && declared.some((s) => s.status === "active" && s.tracker === e.metBy)) {
+        return false;
+      }
+      return declared.some((s) => s.slug === e.space && s.status === "local");
+    }
     return e.space === activeSpace;
   });
 }

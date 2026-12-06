@@ -264,6 +264,91 @@ describe("the demo Spaces' tips", () => {
     ).not.toContain("connect-github");
   });
 
+  // Which journeys retire when ANOTHER Space meets their goal: a declared Space
+  // active on the entry's tracker. Rows: [name, spaces, journey, tips?].
+  const demo = (slug: string, tracker: "ado" | "github") => ({
+    slug,
+    status: "local",
+    tracker,
+  });
+  const other = (status: string, tracker: "ado" | "github") => ({
+    slug: "work",
+    status,
+    tracker,
+  });
+  const withTracker = [
+    demo("azure-demo", "ado"),
+    { slug: "demo", status: "local" },
+    demo("github-demo", "github"),
+  ];
+  it.each([
+    ["Azure demo local, no other ADO Space", withTracker, "connect-azure", true],
+    [
+      "Azure demo local, another Space active on ADO",
+      [...withTracker, other("active", "ado")],
+      "connect-azure",
+      false,
+    ],
+    [
+      "Azure demo connected",
+      withTracker.map((s) => (s.slug === "azure-demo" ? { ...s, status: "active" } : s)),
+      "connect-azure",
+      false,
+    ],
+    [
+      "Azure demo hidden",
+      [...withTracker.filter((s) => s.slug !== "azure-demo")],
+      "connect-azure",
+      false,
+    ],
+    [
+      "another ADO Space declared but local",
+      [...withTracker, other("local", "ado")],
+      "connect-azure",
+      true,
+    ],
+    [
+      "an active GitHub Space does not meet the Azure journey",
+      [...withTracker, other("active", "github")],
+      "connect-azure",
+      true,
+    ],
+    ["GitHub demo local, no other GitHub Space", withTracker, "connect-github", true],
+    [
+      "GitHub demo local, another Space active on GitHub",
+      [...withTracker, other("active", "github")],
+      "connect-github",
+      false,
+    ],
+    [
+      "GitHub demo connected",
+      withTracker.map((s) => (s.slug === "github-demo" ? { ...s, status: "active" } : s)),
+      "connect-github",
+      false,
+    ],
+    [
+      "GitHub demo hidden",
+      [...withTracker.filter((s) => s.slug !== "github-demo")],
+      "connect-github",
+      false,
+    ],
+    [
+      "another GitHub Space declared but local",
+      [...withTracker, other("local", "github")],
+      "connect-github",
+      true,
+    ],
+    [
+      "an active ADO Space does not meet the GitHub journey",
+      [...withTracker, other("active", "ado")],
+      "connect-github",
+      true,
+    ],
+  ])("a journey retires once another Space meets it: %s", (_n, spaces, id, tips) => {
+    const ids = spaceTipEntries(spaces, "work").map((e) => e.id);
+    expect(ids.includes(id as string)).toBe(tips);
+  });
+
   it("the Demo's tip is said only while you are in Demo", () => {
     expect(spaceTipEntries(shipped, "demo").map((e) => e.id)).toContain("demo");
     expect(spaceTipEntries(shipped, "github-demo").map((e) => e.id)).not.toContain("demo");
