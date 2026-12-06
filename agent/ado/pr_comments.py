@@ -246,6 +246,29 @@ def _parse_pr_comments(content: str) -> tuple[int, int, list[dict]]:
     return pr_id, round_num, comments
 
 
+def open_threads_by_pr() -> dict[int, int]:
+    """Each pull request whose review comments have been fetched into a card in
+    ``current/``, and how many of its threads are open -- the same parse and the
+    same open rule as ``/pr-comments``. A pull request whose comments were never
+    fetched is not a key: "not fetched" is not "nothing open". Two cards on one
+    pull request add up. A file read, and nothing but a file read."""
+    current_dir, _ = resolve_dirs()
+    if not current_dir.exists():
+        return {}
+    counts: dict[int, int] = {}
+    for f in hub_files(current_dir, hub_root()):
+        if not f.name.endswith(PROMPT_SUFFIX):
+            continue
+        content = f.read_text(encoding="utf-8-sig", errors="replace")
+        if token_pr_review_heading() not in content:
+            continue
+        pr_id, _, comments = _parse_pr_comments(content)
+        if not pr_id:
+            continue
+        counts[pr_id] = counts.get(pr_id, 0) + sum(1 for c in comments if c["is_open"])
+    return counts
+
+
 def _get_prompt_title(content: str) -> str:
     m = re.search(r"(?m)^#\s+(.+)", content)
     if not m:

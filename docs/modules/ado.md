@@ -236,7 +236,7 @@ switch.
 
 | Route | Tier | Reads |
 | --- | --- | --- |
-| `GET /api/prs` | 1 | ADO via `az`, filtered by the resolved identity |
+| `GET /api/prs` | 1 | ADO via `az`, filtered by the resolved identity; each row carries `reviewers` (name, unique name and Azure DevOps's vote, from the same `az repos pr list` row), `my_vote` (the identity's own vote, or null when it is not among them by name) and `open_threads` (open threads in the card that fetched its review comments, or null when none has) |
 | `GET /api/status` | 2+ | the Card model; on a GitHub Space at Tier 1 each card also carries `pinned` -- its issue is in the repository's pinned set, asked once per repo by `gh api graphql` and dropped when `EditItem` runs; at Tier 2, on Azure DevOps and with no tracker `gh` is not asked and `pinned` is false |
 | `GET /api/backlog` | 2+ | the Backlog's rows, a folder read ([releases](../hub/milestones.md#the-backlog-the-order-as-a-table)); on an Azure DevOps Space a **404** naming `MyWork` -- the company's backlog is in Azure DevOps, so ToolKit shows none, and `Backlog` refuses the same way |
 | `GET /api/work-items` | 1 | ADO via `az` (WIQL); on a GitHub Space `gh issue list`, with `?state=open\|closed\|all` and `?all=1` as the Issues tab's two agent axes; a gh row carries `pinned`, GitHub's own `isPinned` |

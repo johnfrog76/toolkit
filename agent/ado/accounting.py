@@ -60,6 +60,7 @@ from ..core.consts import (
 from ..core.identity import IDENTITY_MISSING_REASON, resolve_identity, warn_no_identity
 from ..core.tier import _resolve_tier
 from .design import LIST_TTL_SECONDS
+from .pr_comments import open_threads_by_pr
 
 api = APIRouter()
 
@@ -139,6 +140,16 @@ def _az_json(cmd: list[str], route: str, verb: str, target: str) -> tuple[list[d
     return rows, (failure.logged if failure else None)
 
 
+class PRReviewer(BaseModel):
+    """One reviewer of a pull request and their vote, as ``az repos pr list``
+    already answers it -- no second call. The vote is Azure DevOps's own number,
+    passed through; the web names the numbers (web/src/modules/ado/needsYou.ts)."""
+
+    name: str = ""
+    unique_name: str = ""
+    vote: int = 0
+
+
 class PRInfo(BaseModel):
     pull_request_id: int
     title: str
@@ -149,6 +160,16 @@ class PRInfo(BaseModel):
     source_branch: str
     target_branch: str
     url: str
+    # Every reviewer and their vote, from the same list read.
+    reviewers: list[PRReviewer] = []
+    # The signed-in user's own vote -- the reviewer whose unique name is the
+    # identity /prs filters by -- or None when they are not among the reviewers
+    # by name (a reviewer through a team, or an author nobody added).
+    my_vote: int | None = None
+    # Open review threads in the card that fetched this pull request's comments
+    # (pr_comments.open_threads_by_pr); None when no card in current/ has them --
+    # never fetched, which is not the same as none open.
+    open_threads: int | None = None
 
 
 class PRsResponse(BaseModel):
@@ -188,6 +209,39 @@ def _az_pr_list(org: str, project: str, repo: str, role_flag: str, email: str) -
     return _az_read(cmd, "agent/prs", "repos pr list", f"{project}/{repo}")
 
 
+def _pr_info(pr: dict, role: str, org: str, project: str, repo: str, email: str, threads: dict[int, int]) -> PRInfo:
+    """One row of ``az repos pr list`` as the panel's model. The reviewers and
+    their votes are the same row's -- no second call -- and "you" is the identity
+    the list was asked for, matched on the reviewer's unique name, ignoring case."""
+    pr_id = pr.get("pullRequestId", 0)
+    reviewers = [
+        PRReviewer(
+            name=str(r.get("displayName") or ""),
+            unique_name=str(r.get("uniqueName") or ""),
+            vote=int(r.get("vote") or 0),
+        )
+        for r in (pr.get("reviewers") or [])
+        if isinstance(r, dict)
+    ]
+    me = email.strip().lower()
+    my_vote = next((r.vote for r in reviewers if me and r.unique_name.strip().lower() == me), None)
+    proj_encoded = project.replace(" ", "%20")
+    return PRInfo(
+        pull_request_id=pr_id,
+        title=pr.get("title", ""),
+        role=role,
+        project=project,
+        repo=repo,
+        created=pr.get("creationDate", "")[:10],
+        source_branch=pr.get("sourceRefName", "").replace("refs/heads/", ""),
+        target_branch=pr.get("targetRefName", "").replace("refs/heads/", ""),
+        url=f"{org}/{proj_encoded}/_git/{repo}/pullrequest/{pr_id}",
+        reviewers=reviewers,
+        my_vote=my_vote,
+        open_threads=threads.get(pr_id),
+    )
+
+
 @api.get("/prs", response_model=PRsResponse)
 async def get_prs(creator_only: bool = False):
     cfg = load_config()
@@ -222,6 +276,9 @@ async def get_prs(creator_only: bool = False):
     all_prs: list[PRInfo] = []
     author_ids: set[int] = set()
     failures: list[AzFailure] = []
+    # Open threads per pull request, from the cards that fetched them: a file
+    # read, once for the request.
+    threads = await asyncio.to_thread(open_threads_by_pr)
 
     for proj_name, repo_name in targets:
         # PRs I created
@@ -229,26 +286,8 @@ async def get_prs(creator_only: bool = False):
         if failed:
             failures.append(failed)
         for pr in created:
-            pr_id = pr.get("pullRequestId", 0)
-            author_ids.add(pr_id)
-            src = pr.get("sourceRefName", "").replace("refs/heads/", "")
-            tgt = pr.get("targetRefName", "").replace("refs/heads/", "")
-            created_date = pr.get("creationDate", "")[:10]
-            proj_encoded = proj_name.replace(" ", "%20")
-            url = f"{org}/{proj_encoded}/_git/{repo_name}/pullrequest/{pr_id}"
-            all_prs.append(
-                PRInfo(
-                    pull_request_id=pr_id,
-                    title=pr.get("title", ""),
-                    role="Author",
-                    project=proj_name,
-                    repo=repo_name,
-                    created=created_date,
-                    source_branch=src,
-                    target_branch=tgt,
-                    url=url,
-                )
-            )
+            author_ids.add(pr.get("pullRequestId", 0))
+            all_prs.append(_pr_info(pr, "Author", org, proj_name, repo_name, email, threads))
 
         # PRs where I'm a reviewer
         if not creator_only:
@@ -256,27 +295,9 @@ async def get_prs(creator_only: bool = False):
             if failed:
                 failures.append(failed)
             for pr in reviewing:
-                pr_id = pr.get("pullRequestId", 0)
-                if pr_id in author_ids:
+                if pr.get("pullRequestId", 0) in author_ids:
                     continue  # already listed as author
-                src = pr.get("sourceRefName", "").replace("refs/heads/", "")
-                tgt = pr.get("targetRefName", "").replace("refs/heads/", "")
-                created_date = pr.get("creationDate", "")[:10]
-                proj_encoded = proj_name.replace(" ", "%20")
-                url = f"{org}/{proj_encoded}/_git/{repo_name}/pullrequest/{pr_id}"
-                all_prs.append(
-                    PRInfo(
-                        pull_request_id=pr_id,
-                        title=pr.get("title", ""),
-                        role="Reviewer",
-                        project=proj_name,
-                        repo=repo_name,
-                        created=created_date,
-                        source_branch=src,
-                        target_branch=tgt,
-                        url=url,
-                    )
-                )
+                all_prs.append(_pr_info(pr, "Reviewer", org, proj_name, repo_name, email, threads))
 
     # Sort: Authors first, then by created date descending
     all_prs.sort(key=lambda p: (0 if p.role == "Author" else 1, p.created), reverse=False)
