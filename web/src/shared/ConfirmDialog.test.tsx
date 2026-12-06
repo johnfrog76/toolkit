@@ -74,6 +74,20 @@ describe("ConfirmDialog", () => {
     expect(onAlt).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the alternative's label on one line, so the button sizes to it", () => {
+    render(
+      <ConfirmDialog
+        open
+        what="Land it."
+        confirmLabel="Land"
+        alternative={{ label: "Archive only", onClick: () => {} }}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Archive only" }).style.whiteSpace).toBe("nowrap");
+  });
+
   it("holds the alternative while busy", () => {
     render(
       <ConfirmDialog

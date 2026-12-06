@@ -94,7 +94,12 @@ export function ConfirmDialog({
               Cancel
             </Button>
             {alternative ? (
-              <Button appearance="secondary" onClick={alternative.onClick} disabled={busy}>
+              <Button
+                appearance="secondary"
+                onClick={alternative.onClick}
+                disabled={busy}
+                style={{ whiteSpace: "nowrap" }}
+              >
                 {alternative.label}
               </Button>
             ) : null}
