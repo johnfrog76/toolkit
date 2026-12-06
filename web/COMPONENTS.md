@@ -629,19 +629,100 @@ title.
 **Use it** for a single-select row (radios) or, with `multi`, a multi-select row (checkboxes). **Do
 not use it** for a status label: it is a control.
 
+**Selected is filled, one colour on every row:** the theme's `toolkitChipTabColorOne` (`chips` in
+`shell/themeList.ts`, slot one, the theme's brand foreground) with `colorNeutralBackground1` text in
+semibold. There are no per-row colours: a per-row fill turned pink-red in the dark themes, and that
+tone is kept for real failures. **A chip is one width, selected or not:** the label reserves its
+semibold width with a hidden, zero-height `::after` copy (`data-text`), generated content that is
+neither text nor part of the name, so choosing a chip never moves the row (`smoke:studio` holds it). **A zero count is dimmed, not disabled:** the label is
+`colorNeutralForeground3`, and the chip stays clickable and focusable, so a choice that shows nothing
+can still be undone.
+
 Props:
 
-| Prop         | Type                    | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ------------ | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `label`      | `string`                | The chip's text.                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `count`      | `number \| null`        | Required: the count beside the label, zero drawn too. `null` says no count on purpose, for a chip that is a tab and not a filter.                                                                                                                                                                                                                                                                                                         |
-| `active`     | `boolean`               | Selected.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `onClick`    | `() => void`            | Toggle; Space and Enter work too.                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `appearance` | `FilterBadgeAppearance` | A slot, not a colour: `tabColorOne` (default), `tabColorTwo`, `tabColorThree` or `tabColorFour`. `tabColorOne` is the theme's interactive colour, the one its links, selected nav item and tab strip use; the other three are for rows that group by colour. The selected border takes the slot's colour from the theme in force (`chips` in `shell/themeList.ts`), so it follows dark and light, and each row of chips keeps one colour. |
-| `children`   | `ReactNode`             | Extra content after the label.                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `multi`      | `boolean`               | Checkbox semantics instead of radio.                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Prop       | Type             | Notes                                                                                                                             |
+| ---------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `label`    | `string`         | The chip's text.                                                                                                                  |
+| `count`    | `number \| null` | Required: the count beside the label, zero drawn too. `null` says no count on purpose, for a chip that is a tab and not a filter. |
+| `active`   | `boolean`        | Selected.                                                                                                                         |
+| `onClick`  | `() => void`     | Toggle; Space and Enter work too.                                                                                                 |
+| `children` | `ReactNode`      | Extra content after the label.                                                                                                    |
+| `multi`    | `boolean`        | Checkbox semantics instead of radio.                                                                                              |
 
-**Used by:** the doc filters, Create Prompt, the Dashboard and the design groups. **Pattern:** an ARIA radio or checkbox on a div. **Test:** [`FilterBadge.test.tsx`](src/shared/FilterBadge.test.tsx), and `themeList.test.ts` for the colours.
+**Used by:** the filter frame's panel, the Focus drawer, the doc filters, Create Prompt, the
+Dashboard and the design groups. **Pattern:** an ARIA radio or checkbox on a div. **Test:**
+[`FilterBadge.test.tsx`](src/shared/FilterBadge.test.tsx), and `themeList.test.ts` for the colours.
+
+## `FilterBar`
+
+**What it is for:** the search-and-filters frame a collection page leads with. A `SearchBox` (360 px),
+a secondary **Filters** button (funnel, the word, a round count while n > 0 choices are in force, a
+chevron down when closed and up when open), the active choices as dismissible chips with **Clear
+all**, and, opened by the button, a card holding each axis as a labelled radio group.
+
+**Use it** above a page's tab strip, left-aligned to the content's edge. A page passes its filters as
+**axes**, data rather than markup: each a `key`, a `label`, its `choices`, a `default` and a `count`
+function or none (`FilterAxis` in `src/shared/filterAxes.ts`). The frame draws each axis as a radio
+group named by its label, works out the chips and the count from the values, and leaves defaults out.
+Anything that is not an axis goes in the panel's one slot, `children`. **Do not** keep the chips or the
+count as state: they are derived. Hold the choices in the address with `useUrlFilters`
+(`src/shared/useUrlFilters.ts`): an axis change pushes a history entry, the search replaces one, and
+whether the panel is open is the frame's own state, never the address's.
+
+The pieces, as drawn:
+
+- **The chips** sit on the toolbar after the button and wrap as a group to their own row when the
+  width runs out, never moving or resizing the search or the button. Each is a `Tag` in a dismissible
+  `TagGroup`, so Backspace and Delete remove one and focus moves to the next: `colorBrandBackground2`
+  fill, `colorBrandForeground2` text, a 1 px `toolkitChipTabColorOne` edge, fully rounded, 24 px,
+  base200. × resets that axis; Clear all (`colorBrandForeground2`) resets every axis and empties the
+  search, and is offered while only the search holds words.
+- **The panel** is a card with the list card's surface and edge (`cardSurface`,
+  `borderRadiusMedium`), `spacingVerticalM` under the toolbar, padded L / L, pushing what follows
+  down. Close (a subtle `DismissRegular` button, top right) and Escape both close it and return focus
+  to Filters. Inside, an 80 px label column (`colorNeutralForeground3`, base200), then the chips,
+  wrapping under the first chip, with 48 px kept clear on the right.
+- **With no axes and no slot** the button stays, disabled but focusable, with the "No filters on
+  this tab" tooltip.
+- **The count** is the choices off their default, one per chip. The search is never counted: it sits
+  on the toolbar and shows its own words, and it is no chip. A page whose panel is its slot passes
+  `activeCount`, from the one rule (`activeFilterCount` with `searchOnToolbar`), which leaves the
+  search out the same way; only the Focus drawer, whose search is inside it, counts its search. A
+  list narrowed in the browser says so with `narrowedCount`: "11 of 154".
+
+Props:
+
+| Prop           | Type                                          | Notes                                                                                                                                                                                      |
+| -------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `search`       | `{ value, onChange, placeholder, disabled? }` | The search box: its text, its change and its placeholder. `disabled` keeps the box in its place, empty, with `No filters on this tab` as its placeholder and its name, and takes no words. |
+| `axes`         | `readonly FilterAxis[]`                       | The page's filters as data; each a radio group and, off its default, a chip.                                                                                                               |
+| `values`       | `Readonly<Record<string, string>>`            | Each axis's value by key; a missing one is at its default.                                                                                                                                 |
+| `onAxisChange` | `(key: string, value: string) => void`        | A radio in the panel, or a chip's ×, which passes the default.                                                                                                                             |
+| `onClearAll`   | `() => void`                                  | Every axis to its default and the search emptied. Without it, no Clear all.                                                                                                                |
+| `activeCount`  | `number`                                      | The count on Filters, for a page whose filters are its slot.                                                                                                                               |
+| `children`     | `ReactNode`                                   | The panel's one slot, for anything that is not an axis.                                                                                                                                    |
+
+**Used by:** a GitHub Space's page (`modules/ado/PageFilterBar.tsx`): Issues passes its axes, and
+Board, Design and Docs put their drawer rows in the slot. **Pattern:** a toolbar, a dismissible
+`TagGroup` and a region the button controls. **Test:**
+[`FilterBar.test.tsx`](src/shared/FilterBar.test.tsx), and `filterAxes.test.ts` and
+`useUrlFilters.test.tsx` for the rules.
+
+## `FiltersLabel`
+
+**What it is for:** the words inside a Filters button: "Filters", then, while n > 0, the round count
+and a word only a screen reader hears, so the button is named "Filters 2 active".
+
+**Use it** inside any Filters button, so the frame and the Focus drawer's toggle read the same.
+
+Props:
+
+| Prop    | Type     | Notes                                             |
+| ------- | -------- | ------------------------------------------------- |
+| `count` | `number` | The choices in force; at 0 the word stands alone. |
+
+**Used by:** `FilterBar` and the Focus drawer. **Pattern:** inline text. **Test:**
+[`FilterBar.test.tsx`](src/shared/FilterBar.test.tsx).
 
 ## `StatTiles`
 

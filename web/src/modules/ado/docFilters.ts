@@ -1,6 +1,5 @@
-// The Design and Docs tabs' filters, held ONCE for two readers, the way
-// the Issues tab's are (useIssueChoices): the filter drawer sets them, the list
-// applies them. Pure rules here, so every axis is tested without a render; the
+// The Design and Docs tabs' filters, held ONCE for two readers: the filters
+// panel sets them, the list applies them. Pure rules here, so every axis is tested without a render; the
 // values are remembered per browser (useSharedPersistedValue).
 import { useSharedPersistedValue } from "../../shared/usePersistedState";
 import type { Design, DocEntry } from "./api.ado";

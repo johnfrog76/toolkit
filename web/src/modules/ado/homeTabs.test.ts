@@ -4,7 +4,7 @@
  * row produces are the ones Home drew before the tabs.
  * What the table adds is where each one goes.
  */
-import { drawerSections, homeTabPlan, tabHasFilterableCard } from "./homeTabs";
+import { drawerSections, filterControl, homeTabPlan, tabHasFilterableCard } from "./homeTabs";
 import type { DrawerSection, HomePlanInput } from "./homeTabs";
 import type { HomeTabId } from "../../shell/registry";
 
@@ -263,5 +263,18 @@ const sectionRows: [string, HomePlanInput | undefined, HomeTabId, DrawerSection[
 describe("drawerSections: which filters the drawer holds on this tab", () => {
   it.each(sectionRows)("%s", (_why, env, tab, want) => {
     expect(drawerSections(env, tab)).toEqual(want);
+  });
+});
+
+describe("filterControl: the bar or the drawer", () => {
+  it.each<[HomePlanInput | undefined, string | null]>([
+    [{ spaceStatus: "active", tier: 1, tracker: "github" }, "bar"],
+    [{ spaceStatus: "local", tracker: "github" }, "bar"],
+    [{ spaceStatus: "active", tier: 1, tracker: "ado" }, "drawer"],
+    [{ spaceStatus: "local" }, "drawer"],
+    [{ spaceStatus: "archive", tracker: "ado" }, "drawer"],
+    [undefined, null],
+  ])("%j leads with %s", (env, want) => {
+    expect(filterControl(env)).toBe(want);
   });
 });

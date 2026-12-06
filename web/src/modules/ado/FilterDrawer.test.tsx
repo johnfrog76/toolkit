@@ -2,8 +2,9 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { FilterDrawer } from "./FilterDrawer";
 import type { PromptInfo } from "./api.ado";
 import type { DrawerSection } from "./homeTabs";
-import { ISSUE_WORKER_KEY } from "./issueAxes";
 
+// The Focus drawer, an Azure DevOps Space's: a GitHub Space's page has the
+// search-and-filters bar instead (PageFilterBar.test.tsx), so no Issues here.
 // The drawer's linkedness row. The rule (which card is linked, when the
 // row is drawn) is pinned as a table in promptFilters.test.ts; this holds the
 // control: drawn in a mixed Space and absent in an all-custom one, counted from
@@ -16,25 +17,6 @@ jest.mock("../../shell/api", () => ({
 }));
 jest.mock("./api.ado", () => ({
   useGetStatusQuery: () => ({ data: { count: prompts.length, prompts } }),
-  useGetWorkItemsQuery: () => ({
-    data: {
-      count: 1,
-      items: [
-        {
-          id: 1,
-          title: "t",
-          type: "Bug",
-          state: "open",
-          project: "p",
-          sprint: "M1",
-          updated: "",
-          url: "",
-          worker: "opus",
-        },
-      ],
-    },
-    isFetching: false,
-  }),
 }));
 
 function card(file: string, ado_url: string | null): PromptInfo {
@@ -116,20 +98,6 @@ describe("the filter drawer's linkedness row", () => {
     prompts = [CUSTOM, card("Task-W3X7-bench.prompt.md", null)];
     drawer("All");
     expect(screen.queryByRole("radiogroup", { name: "Tracker link" })).toBeNull();
-  });
-
-  // The drawer's sections follow the tab. On a GitHub Space's Issues tab
-  // it holds search and the issue filters, and none of the card rows.
-  it("on the Issues it holds the issue filters and searches the issues, not the cards", () => {
-    prompts = [LINKED_GH, LINKED_ADO, CUSTOM];
-    window.localStorage.clear();
-    drawer("All", jest.fn(), ["search", "issues"]);
-    for (const g of ["Issue state", "Assigned to", "Worked by", "Kind", "Severity", "Milestone"]) {
-      expect(screen.getByRole("radiogroup", { name: g })).toBeTruthy();
-    }
-    expect(screen.queryByRole("radiogroup", { name: "Tracker link" })).toBeNull();
-    expect(screen.queryByRole("radiogroup", { name: "Card type" })).toBeNull();
-    expect(screen.getByPlaceholderText("Issue number, title or label")).toBeTruthy();
   });
 
   it("with no sections named it is the card drawer it always was", () => {
@@ -241,28 +209,6 @@ describe("the filter drawer's toggle", () => {
   it("draws no count on a tab with no filters", () => {
     prompts = [CUSTOM];
     drawer("Custom", jest.fn(), [], { filter: "Bug", onChange: jest.fn() });
-    const toggle = screen.getByRole("button", { name: "Filters" });
-    expect(toggle.querySelector("[data-filter-count-badge]")).toBeNull();
-  });
-});
-
-// On the Issues tab the count reads the choices IN EFFECT, not the stored
-// ones: a remembered worker the list no longer carries reads as all, so it
-// is not a filter in force and must not be counted.
-describe("the filter drawer's count on the Issues tab", () => {
-  beforeEach(() => window.localStorage.clear());
-
-  it("counts a stored worker the list still carries", () => {
-    prompts = [];
-    window.localStorage.setItem(ISSUE_WORKER_KEY, "opus");
-    drawer("All", jest.fn(), ["search", "issues"]);
-    expect(screen.getByRole("button", { name: "Filters 1 active" })).toBeTruthy();
-  });
-
-  it("does not count a stored worker the list no longer carries", () => {
-    prompts = [];
-    window.localStorage.setItem(ISSUE_WORKER_KEY, "ghost");
-    drawer("All", jest.fn(), ["search", "issues"]);
     const toggle = screen.getByRole("button", { name: "Filters" });
     expect(toggle.querySelector("[data-filter-count-badge]")).toBeNull();
   });

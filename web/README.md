@@ -1137,39 +1137,68 @@ wordmark's default blob, and by no theme.
   tab can be linked and Back walks between them; there is no memory of the last tab. **`/` is the
   strip's first tab**: on a GitHub space Home lands on the Issues, and the Board keeps `/board`;
   everywhere else `/` is Focus.
-- **The Issues tab reads the whole ledger**: three chip groups -- in the filter
-  drawer, see the next bullet -- three controls, never one -- **state** `[all issues] [open] [closed]`, **assignee**
-  `[assigned to all] [me]`, and **worked by** `[all] [opus] [fable] [sonnet]`. State and assignee are
-  asked of the agent (`GET /api/work-items?state=&all=`, the path from `issueAxes.ts`); worked by
-  filters the answered list. The default is open, assigned to all -- and **closed or all issues is the opt-in** that pulls the closed ones. Each choice is
-  remembered per browser (`useSharedPersistedValue`, keys `ado.issues.state|assignee|worker`). The worker
-  chips are the worker labels the list carries -- the agent reads a worker from a label whose
+- **The Issues tab reads the whole ledger**: six groups in the page's Filters panel (next bullet), each
+  one control -- **Status** `[all issues] [open] [closed]`, **Assignee** `[assigned to all] [me]`,
+  **Model** `[all] [opus] [fable] [sonnet]`, **Type**, **Severity** and **Milestone**. Status and
+  assignee are asked of the agent (`GET /api/work-items?state=&all=`, the path from `issueAxes.ts`); the
+  other four and the search filter the answered list in the browser, so they never refetch. The default
+  is open, assigned to all -- and **closed or all issues is the opt-in** that pulls the closed ones. The
+  Model chips are the worker labels the list carries -- the agent reads a worker from a label whose
   description starts `Routed to`, so a fourth is a label away -- with opus, fable, sonnet first in that
-  order; a remembered worker the list no longer carries reads as all. Every row wears its worker's
-  label and, when closed, `closed <date>`; closed rows sort after open ones, newest-closed first, and
-  open the reading room like any other. `MyWork.test.tsx`, "the Issues tab's chip groups".
-- **The filter drawer carries the Issues filters.** In the owner's words: *"there is no reason why
-  GitHub issues tags and filters not live in here -- we cannot have ADO and Issues in the same space and
-  so it is conditional logic."* The drawer is built of SECTIONS, and `drawerSections(env, tab)` in
-  `homeTabs.ts` names them per tab by the drawer's own rule one level down -- a section shows only where
-  it reaches a card: **search** on any filterable tab; **cards** (ToolKit's type, tracker-link and lane
-  rows) wherever cards are drawn, on every tracker; **ado** (the org's projects, the repo row -- it
-  matches a card's ADO link) on an Azure DevOps Space only, so the GitHub Board never shows it; and
-  **issues** on a GitHub Space's Issues tab: `IssueFilterRows.tsx`, the Issues tab's chip groups (state,
-  assignee, worked by) and GitHub's labels as rows (kind, severity, milestone). The Issues tab's drawer holds no card row, since none reaches an issue.
-  **One place for the chips**: the list does not draw them; it says what the drawer is set to in one
-  line under its header (`issueFilterSummary`: `open issues · assigned to all · sev2`), above an empty
-  list too, so a filter that hid everything is named where it bites and undone in the drawer. The
-  choices are held once for both readers (`useIssueChoices`, over `useSharedPersistedValue` -- the
-  per-browser value that tells every holder of its key when it changes), so kind, sev and milestone are
-  remembered per browser like the chips. **Search includes the Issues**: on that tab the box reads
+  order; a worker the list no longer carries reads as all. Every row wears its worker's label and, when
+  closed, `closed <date>`; closed rows sort after open ones, newest-closed first, and open the reading
+  room like any other. `MyWork.test.tsx`, "the Issues tab's chip groups".
+- **A GitHub Space's page leads with a search bar, and the filters open in a card beside it.** The
+  bar belongs to the PAGE (`filterControl` in `homeTabs.ts` says `bar` on a GitHub Space, `drawer`
+  elsewhere, and nothing until `/env` answers, so no control is drawn and then swapped for the other;
+  `PageFilterBar.tsx` draws it): above the tab strip, left-aligned to the content's edge, on every tab,
+  in place of the top-right funnel. It is the shared frame, `FilterBar` ([`COMPONENTS.md`](COMPONENTS.md#filterbar)):
+  a 360 px search, a secondary **Filters** button with its count and a chevron, the active choices as
+  dismissible chips with **Clear all**, and the panel, a card under the toolbar that pushes the tabs and
+  the list down. What it holds is the tab's, by `drawerSections(env, tab)` -- the drawer's SECTIONS, one
+  level down: a section shows only where it reaches a card. **The count on Filters is the choices off
+  their default** -- the one rule, `activeFilterCount`, with `searchOnToolbar`: the search sits on the
+  toolbar showing its own words, so it is neither a chip nor counted. Clear all still empties it, and
+  is offered while only the search holds words. The Focus drawer, whose search is inside it, still
+  counts its search.
+  - **Issues** gets the whole design. Its filters are AXES, data (`issueFilterAxes.ts`): key, label,
+    choices, default and a count, or none for status and assignee, whose chips carry no count because
+    only the answer to the one asked is held. The frame draws them as labelled radio groups, works out
+    the chips (`bug ×`, `sev2 ×`) and the count from the choices, and leaves the defaults out. While
+    the list is narrowed in the browser its header count reads **"11 of 154"** (`narrowedCount`), the
+    second number what the agent's query returned.
+  - **Board, Design and Docs** put the rows their drawer always had -- ToolKit's card rows, Design's
+    kind, Docs' folder -- unchanged into the panel's one slot (`FilterRows`), with the search they had
+    (`useDrawerSearch`) and their count less the search (`useDrawerCount`). They have no chips or "x of y" yet; each gets
+    those on a card of its own.
+  - **Stats** keeps the bar, with Filters disabled but focusable and the "No filters on this tab"
+    tooltip, and the search box disabled with the same words as its placeholder: Stats has nothing to
+    search, so the box takes no words.
+
+  **The address is the one source of the Issues' choices**: `?state=closed&kind=bug&q=auth`, read and
+  written by `useUrlFilters` (`src/shared/useUrlFilters.ts`) through `useIssueChoices`. A default is
+  never written. On an axis with a fixed list of choices (status, assignee, type, severity), a value
+  that is not a choice is ignored and read as the default, and dropped the next time the choices are
+  written; worker and milestone, whose choices come from the list itself, keep a value until it is
+  cleared. An axis change **pushes** a history entry; the search **replaces** the current entry and
+  adds none, so typing never grows the history and Back steps through real filter changes. The box is
+  local state (`useSearchInput`), the list filters on `useDeferredValue` of the address's words, and the
+  box takes the address's words back only on Back, Forward or a reset. Whether the panel is open is the
+  frame's own state, never the address's. Only status and assignee reach the agent, as one stable
+  `queryArg` object -- the same reference while only the browser-side axes or the search change -- so
+  each combination is one cache entry. The choices travel with the tab strip on a GitHub Space, and a
+  successful Space switch resets them in place, so one Space's filter never narrows the next. The
+  per-browser keys the choices had before (`ado.issues.*`) are no longer read.
+  **The list still says what is set** in one line under its header (`issueFilterSummary`:
+  `open issues · assigned to all · sev2`). **Search includes the Issues**: on that tab the box reads
   "Issue number, title or label", a number is that issue only (`12`, with or without its `#`, never 112 -- an id is not a
   substring), and words match the title, the labels, the worker and the milestone in any order
   (`issueMatches`). The shell's lane and repo filters are card filters with no control on the Issues
   tab, so they do not reach the GitHub list: a lane chosen on the Board cannot silently empty the
-  Issues. Stats, Design and Docs have no section yet -- a section for them is a name in `drawerSections` and
-  a branch in `FilterDrawer`. `homeTabs.test.ts` ("drawerSections"), `FilterDrawer.test.tsx`,
-  `MyWork.test.tsx` ("the Issues filters, in the drawer").
+  Issues. An Azure DevOps Space keeps its drawer, toggled from the top right (`FilterDrawer.tsx`).
+  `PageFilterBar.test.tsx`, `FilterBar.test.tsx`, `useUrlFilters.test.tsx`, `filterAxes.test.ts`,
+  `routes.slot.test.tsx` ("the GitHub Space's search-and-filters bar"), `homeTabs.test.ts`
+  ("drawerSections", "filterControl"), `MyWork.test.tsx` ("the Issues filters, in the bar").
 - **An issue can be pinned -- the tracker's own pin.** The row reads `pinned` from
   `GET /api/work-items` (GitHub's `isPinned`), so a pin set on github.com or on the other machine shows
   here, and "stays pinned" needs no store of ours. Pinned rows sort first **within what the chips
@@ -1314,7 +1343,8 @@ wordmark's default blob, and by no theme.
   `drawerSections(...).length > 0`, over the same plan that decides which
   cards are on the tab) -- Focus,
   ordinarily, and on a GitHub space also Issues, since that is where My Work lives there; Sprint and
-  Actions hold no card the drawer's filters change, so it is absent, not merely inert.
+  Actions hold no card the drawer's filters change, so it is absent, not merely inert. On a GitHub
+  Space the search-and-filters bar takes the drawer's place, on every tab (above).
 - **The tab names the page; the page says what it holds.** The Daily tab's page is `/daily` and is
   headed "Daily Activity" -- the page is a record of activity, not a day; `/billing` redirects to
   it. The subtitle carries the one rule true of every hub -- the cards'
@@ -2153,9 +2183,13 @@ paragraph:
 | `src/modules/ado/typeRowPanels.render.test.tsx` | The same table drawn in My Work, PR Comments and My Pull Requests, each panel built by the ado module's Focus tab under the chip: the rows each chip keeps, the filtered empty state where a chip keeps none (`No work items match the filters`, `No PR comments match the filters`), every pull request under every chip, and a review row whose card is not in the card list showing under All only |
 | `src/modules/ado/TrackerBadge.test.tsx` | The card's tracker chip as a table: `github` wears **gh**, `ado` wears **ado**, and `none`, an absent field (an older agent) or an unknown word wear nothing |
 | `src/modules/ado/Board.badge.test.tsx` | The board's card face in a mixed Space: a GitHub-born, an ADO-born and a custom card each wear their own chip, the custom one none |
-| `src/modules/ado/filterCount.test.ts` | The Filters toggle's count as a table: a choice counts only when it is off its default and only on a row the tab's drawer draws -- the five card choices, the repo row alone, the Issues tab's six axes and its search, Design's kind and Docs' folder |
+| `src/modules/ado/filterCount.test.ts` | The Filters count as a table, the Focus drawer's and the bar's: a choice counts only when it is off its default and only on a row the tab's drawer draws -- the five card choices, the repo row alone, the Issues tab's six axes, Design's kind and Docs' folder; the search counts in the drawer, and on the bar (`searchOnToolbar`) it does not |
 | `src/modules/ado/axisOptions.test.ts` | A Focus panel's dropdown names its axis in the option that filters nothing -- All states, All roles -- with the value left `All` and the other options untouched |
-| `src/modules/ado/FilterDrawer.test.tsx` | The page toggle reads Filters, with a count only while a filter is in force and none on a tab with no filters; the drawer's linkedness row: drawn in a mixed Space with counts from the cards, a badge sets its filter and the active one sets All back, absent where every card is custom, kept while a filter is active; and its type row: absent with no cards and no type chosen, kept while a type is chosen -- the chosen chip at 0 after its last card is gone, Untyped after no card is untyped -- so it can be set back to All |
+| `src/modules/ado/FilterDrawer.test.tsx` | The Focus drawer, an Azure DevOps Space's: the page toggle reads Filters, with a count only while a filter is in force and none on a tab with no filters; the drawer's linkedness row: drawn in a mixed Space with counts from the cards, a badge sets its filter and the active one sets All back, absent where every card is custom, kept while a filter is active; and its type row: absent with no cards and no type chosen, kept while a type is chosen -- the chosen chip at 0 after its last card is gone, Untyped after no card is untyped -- so it can be set back to All |
+| `src/modules/ado/PageFilterBar.test.tsx` | A GitHub Space's search-and-filters bar: on Issues the panel's groups in the design's order, the chips and the count drawn from the address, a value that is not a choice read as the default (a table, one row per axis), a radio writing its axis and never a default, × and Clear all taking choices out of the address, typing replacing `q` so Back steps over the letters and the box follows, the panel's open state never in the address, a per-browser key ignored, the agent asked with one stable object that only status and assignee change, a zero chip dimmed and still chosen; `activeFilterCount` on the bar being one per chip on every shape, the search never counted; Board's, Design's and Docs' rows in the slot with their own search, the search left out of their count, and Stats disabled |
+| `src/shared/FilterBar.test.tsx` | The shared frame with axes as data: the toolbar's order, the panel the button controls and its chevron, the count as "Filters n active" with the search never in it, a page's own count, the active chips after the button, shown open or closed, absent at the default, × resetting one axis, Delete and Backspace removing a chip with focus moving to the next and back to Filters after the last, Clear all, Clear all offered for words alone, each axis a radio group named by its label, Close and Escape returning focus to Filters, the slot, and a tab with nothing to filter |
+| `src/shared/filterAxes.test.ts` | The frame's rules as tables: the active chips from the axes and their values -- the Filters count is one per chip -- defaults never a chip; and "x of y" |
+| `src/shared/useUrlFilters.test.tsx` | The address as the one source: what is read (a value that is not a choice is the default), what is written (no default, no invalid value, other parameters kept), an axis change pushing and the search replacing, the same values object while the address holds still, and a reset that replaces and, with nothing to reset, does not navigate |
 | `src/modules/ado/Billing.test.tsx` | Daily Activity's week stepper: it opens on this week with *Later week* disabled, one step back asks `week=last`, three back ask that week's Monday to Friday as `since`/`until`; Monday found as the script finds it (a Sunday ends the week before) and a week in another year named with its year; the agent's `error` shown as the week that could not be built |
 | `src/modules/ado/billingNote.test.ts` | The sentence under the week on Daily Activity: what it was built from, and the cards that are NOT on it and why -- singular and plural, silence for a count of zero, and the git clause only for a hub that has git |
 | `src/modules/ado/useLandCard.test.tsx` | Land asks first, naming the card; Land runs `POST /api/cmd/Land` with the card's file and says once that it landed; a refusal keeps the confirm open with the verb's own sentence; Cancel runs nothing |

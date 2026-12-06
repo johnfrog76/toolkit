@@ -39,7 +39,7 @@ import {
 } from "./registry";
 import type { CardContext } from "./registry";
 import type { EnvStatus, HowIWork, SpaceInfo } from "./api";
-import { drawerSections } from "../modules/ado/homeTabs";
+import { drawerSections, filterControl } from "../modules/ado/homeTabs";
 import { cardActions } from "../modules/ado/cardActions";
 import { summaryTiles } from "../modules/ado/summaryTiles";
 import {
@@ -556,6 +556,14 @@ describe("the scenario grid: what each configuration shows", () => {
     expect(drawerSections(gh, "docs")).toEqual(["search", "folder"]);
     expect(drawerSections(gh, "sprint")).toEqual([]);
     expect(drawerSections(ado, "sprint")).toEqual([]);
+  });
+
+  // A GitHub Space's page leads with the search-and-filters bar, above the strip, on
+  // every tab; Focus on Azure DevOps keeps its top-right drawer.
+  it("a GitHub Space's page has the search-and-filters bar; Azure DevOps keeps the drawer", () => {
+    expect(filterControl(env({ status: "active", tier: 1, tracker: "github" }))).toBe("bar");
+    expect(filterControl(env({ status: "active", tier: 1, tracker: "ado" }))).toBe("drawer");
+    expect(filterControl(env({ status: "local", tier: 3, tracker: "none" }))).toBe("drawer");
   });
 
   // Team Agile's played standup is Team Agile's route, not the deck

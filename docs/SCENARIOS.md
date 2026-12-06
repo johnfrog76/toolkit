@@ -63,17 +63,21 @@ tab); the strip's order and addresses are `web/src/shell/registry.test.tsx`.
 `web/src/modules/ado/MilestonesCard.test.tsx`, the rule `Tests/test_milestones.py`, and the one panel
 both places draw `web/src/modules/solitaireAgile/MilestonesPanel.shared.test.tsx`.
 
-### The filter drawer, by tab
+### The filters, by tab
 
-| Space | Tab | The drawer holds | Why |
+A GitHub Space's page leads with the **search-and-filters bar**: a search box and a Filters button
+above the tab strip, on every tab, the panel a card under them. Every other Space keeps the **drawer**,
+toggled from the top right. Which one is `filterControl` in `homeTabs.ts`; what each holds is the tab's.
+
+| Space | Tab | The bar or the drawer holds | Why |
 | --- | --- | --- | --- |
 | ado | Focus, Board | search; ToolKit's card rows (type, tracker link, lane); the repo row (a card with no ADO repository stays in view under it) | as it always was: every row reaches a card or My Work there. The type row reaches Active Cards, My Work (the work item's own type, through `workItemTypes`) and PR Comments (each row's card), and not My Pull Requests, which has no type |
-| github | **Issues** | search ("Issue number, title or label"); **the issue filters** -- state, assignee, worked by, kind, severity, milestone | the chips live in ONE place; the list says what they are set to in one line under its header |
-| github | Board | search; ToolKit's card rows -- **no repo row** | the repo row matches a card's ADO link, so it is ADO furniture on gh soil |
+| github | **Issues** | **the bar**: search ("Issue number, title or label"); the panel's groups **Status, Assignee, Model, Type, Severity, Milestone**; a removable chip on the toolbar per choice off its default, with Clear all; the list's count reads "11 of 154" while narrowed; every choice in the address | the choices live in ONE place -- the address -- and a chip says a filter is on even with the panel closed; the list still says what they are set to in one line under its header |
+| github | Board | **the bar**: search; ToolKit's card rows in the panel's slot -- **no repo row** | the repo row matches a card's ADO link, so it is ADO furniture on gh soil |
 | local | Board | search; ToolKit's card rows | the files, and the board of them |
-| github | **Design** | search over the title, description, id and the note's and spec's file names; **kind** (design note, spec) (L2); with words in the box, **Search inside** on the tab's header runs them over the documents' text -- on disk in the Space's checkout where this machine names one, else through the tracker's code search -- on the button only (L2b) -- and the Archived group's **outcome** chips, shipped / dropped / nothing said | the list grows with every design; the kind is what a design HAS -- a spec, or a note alone -- and a search opens the collapsed Complete and Archived groups that have a match; search inside says its reason in a row when it cannot run, and which source it searched: the clone and its branch, or GitHub's default branch only |
-| github | **Docs** | search over titles and paths; **folder** -- the folders the tree actually has (`docs/`, `docs/hub/`, ...) | narrows the FOLDED `docs/` tree only; the README and its Documentation table are untouched, so the landing page's index is unchanged |
-| github | Stats | **the slot, disabled** -- tooltip `No filters on this tab` | filters nothing, by design: a reader of Stats wants the whole picture |
+| github | **Design** | **the bar**: search over the title, description, id and the note's and spec's file names; **kind** (design note, spec) (L2); with words in the box, **Search inside** on the tab's header runs them over the documents' text -- on disk in the Space's checkout where this machine names one, else through the tracker's code search -- on the button only (L2b) -- and the Archived group's **outcome** chips, shipped / dropped / nothing said | the list grows with every design; the kind is what a design HAS -- a spec, or a note alone -- and a search opens the collapsed Complete and Archived groups that have a match; search inside says its reason in a row when it cannot run, and which source it searched: the clone and its branch, or GitHub's default branch only |
+| github | **Docs** | **the bar**: search over titles and paths; **folder** -- the folders the tree actually has (`docs/`, `docs/hub/`, ...) | narrows the FOLDED `docs/` tree only; the README and its Documentation table are untouched, so the landing page's index is unchanged |
+| github | Stats | **the bar**, its Filters button disabled -- tooltip `No filters on this tab` -- and its search box disabled, with the same words as its placeholder | filters nothing, by design: a reader of Stats wants the whole picture |
 | ado | Sprint, Actions | **the slot, disabled** -- the same tooltip | no section reaches a card there -- yet: a section is one name in `drawerSections` |
 
 The strip's **toolbar slot is on every tab** of a strip: the same filter control, in the same place
@@ -82,12 +86,14 @@ where it has none, so nothing on the page moves when a tab is switched. A Space 
 local Demo's Board, an archived Space -- has no slot to keep level, and draws it only where a drawer has
 something in it. `web/src/modules/ado/routes.slot.test.tsx` renders the GitHub strip on all five tabs.
 
-`scenarios.test.tsx`, "the filter drawer holds what reaches the tab"; the table itself is
+`scenarios.test.tsx`, "the filter drawer holds what reaches the tab" and "a GitHub Space's page has
+the search-and-filters bar"; the table itself is
 `web/src/modules/ado/homeTabs.test.ts` ("drawerSections"); Design's and Docs' filters are
 `web/src/modules/ado/docFilters.test.tsx`.
 
 **After a Space switch the drawer is clear**: search, repo, state, type, link and skill tag are back
-at their defaults, and Design's and Docs' remembered filters are cleared with them -- a filter chosen in one
+at their defaults, Design's and Docs' remembered filters are cleared with them, and the Issues' choices
+are taken out of the address in place -- a filter chosen in one
 Space never narrows the next. The Spaces card's filter and Reminders' are not about one Space and
 stay. The reset is the filters slice answering the successful switch (`web/src/shell/filtersSlice.test.tsx`).
 

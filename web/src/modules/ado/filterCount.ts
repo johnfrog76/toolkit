@@ -4,7 +4,9 @@
 // type, link, state and repo rows, an empty search, the Issues tab's open
 // issues assigned to anyone -- and only on a row this tab's drawer draws
 // (`drawerSections` in homeTabs.ts), so the count never names a filter the
-// open drawer would not show.
+// open drawer would not show. The search counts only where it sits inside the
+// drawer (Focus): on a GitHub Space's search-and-filters bar it is on the
+// toolbar, showing its own words, and `searchOnToolbar` leaves it out.
 import { initialFilters } from "../../shell/filterDefaults";
 import { ALL } from "./docFilters";
 import { ISSUE_DEFAULTS } from "./issueAxes";
@@ -25,6 +27,9 @@ export interface FilterCountInput {
   designKind?: string;
   /** Docs' folder row. */
   docsFolder?: string;
+  /** The search sits on a toolbar, not inside the drawer: it shows its own words and is not
+   *  counted. Left out, it is counted, as the Focus drawer counts it. */
+  searchOnToolbar?: boolean;
 }
 
 const ISSUE_AXES = Object.keys(ISSUE_DEFAULTS) as (keyof IssueFilterChoice)[];
@@ -32,7 +37,7 @@ const ISSUE_AXES = Object.keys(ISSUE_DEFAULTS) as (keyof IssueFilterChoice)[];
 export function activeFilterCount(input: FilterCountInput): number {
   const has = (s: DrawerSection) => input.sections.includes(s);
   let n = 0;
-  if (has("search") && input.text.trim() !== "") n += 1;
+  if (has("search") && !input.searchOnToolbar && input.text.trim() !== "") n += 1;
   if (has("cards")) {
     if (input.typeFilter !== initialFilters.typeFilter) n += 1;
     if (input.linkFilter !== initialFilters.linkFilter) n += 1;

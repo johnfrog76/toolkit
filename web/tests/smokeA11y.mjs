@@ -31,7 +31,13 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { answerWithAgents, launchChromium, openRoute, setFlags, startStack } from "./smokeStack.mjs";
+import {
+  answerWithAgents,
+  launchChromium,
+  openRoute,
+  setFlags,
+  startStack,
+} from "./smokeStack.mjs";
 
 const FIXTURE_HUB = "Tests/fixtures/hub";
 const SPACE = "test";
@@ -40,7 +46,9 @@ const SETTLE_MS = 1500;
 const LOADING_GRACE_MS = 60000;
 // The shipped sample Azure Space, unconnected, with the deck module on: Home draws the Prompt Poet's
 // first-run banner there (`firstRun.poet` defaults true), which the fixture's own Space never does.
-const SAMPLE_SPACE = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "consts.json"), "utf8")).spaces.azureDemo;
+const SAMPLE_SPACE = JSON.parse(
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "consts.json"), "utf8"),
+).spaces.azureDemo;
 const SAMPLE_HOME = [{ group: "deck", module: "deck", route: "/" }];
 const IMPACTS = ["critical", "serious", "moderate", "minor"];
 
@@ -64,8 +72,12 @@ const FLAGS = ["growth", "communication", "organize", "deck", "lounge", "solitai
 // THEME_KEY in useCurrentTheme.ts, FIRST_LIGHT in themeList.ts, and aurora --
 // the dark theme the issue names (theme.ts).
 const WEB_SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
-const themeKey = /const THEME_KEY = "([^"]+)"/.exec(readFileSync(join(WEB_SRC, "hooks", "useCurrentTheme.ts"), "utf8"))?.[1];
-const firstLight = /FIRST_LIGHT = "([^"]+)"/.exec(readFileSync(join(WEB_SRC, "shell", "themeList.ts"), "utf8"))?.[1];
+const themeKey = /const THEME_KEY = "([^"]+)"/.exec(
+  readFileSync(join(WEB_SRC, "hooks", "useCurrentTheme.ts"), "utf8"),
+)?.[1];
+const firstLight = /FIRST_LIGHT = "([^"]+)"/.exec(
+  readFileSync(join(WEB_SRC, "shell", "themeList.ts"), "utf8"),
+)?.[1];
 const THEMES = [firstLight, "aurora"];
 // The PR comments page's how-to opens by itself on a first visit only, which is
 // every visit of the passes above. One more visit per theme sets the key it
@@ -78,19 +90,33 @@ const PR_COMMENTS_CLOSED = [
   { group: "the board and cards", route: "/pr-comments/402-timeout-on-large-files.prompt.md" },
 ];
 const HOW_TO_TOGGLE = /How to triage PR comments/;
-// Home with a filter in force: the page toggle draws its count only then, and
-// no other pass sets one -- so the toggle's name, built from its content, is
-// checked with the count in it as well. The search is typed through the drawer,
-// the way a person sets it; the toggle must then be named "Filters 1 active".
+// Home with a filter in force: the Filters button draws its count only then, and
+// no other pass sets one -- so the button's name, built from its content, is
+// checked with the count in it as well. The filter is set the way a person sets
+// it: on Focus a search typed into the drawer, which counts there; on a GitHub
+// Space's search-and-filters bar, where the search is on the toolbar and is not
+// counted, the first choice off its default in the panel's first group. Either
+// way the button must then be named "Filters 1 active".
 const FILTER_ACTIVE = [{ group: "shell and Home", route: "/" }];
 const FILTER_ACTIVE_NAME = /^Filters 1 active$/;
 async function setOneFilter(page) {
   const toggle = page.getByRole("button", { name: /^Filters\b/ });
   await toggle.click();
-  await page.getByRole("searchbox").first().fill("upload");
+  if ((await page.locator("[data-filter-bar]").count()) > 0) {
+    // Type, a browser-side axis: it never refetches, so the step does not depend on fetch
+    // timing. The panel's first group stands in on a tab that has no Type.
+    const type = page.getByRole("radiogroup", { name: "Type" });
+    const group = (await type.count()) > 0 ? type.first() : page.getByRole("radiogroup").first();
+    await group.locator('[role="radio"][aria-checked="false"]').first().click();
+  } else {
+    await page.getByRole("searchbox").first().fill("upload");
+  }
   await toggle.click();
   const named = await page.getByRole("button", { name: FILTER_ACTIVE_NAME }).count();
-  if (named !== 1) throw new Error("Home's Filters toggle did not read \"Filters 1 active\" with a search typed, so the scan would not cover its count");
+  if (named !== 1)
+    throw new Error(
+      'Home\'s Filters button did not read "Filters 1 active" with one filter set, so the scan would not cover its count',
+    );
 }
 
 // Every page, by group (the fix PRs' groups) and the module that mounts it
@@ -123,11 +149,19 @@ const PAGES = [
   { group: "Studio", route: "/studio/prompts/pr-ship" },
   // the opt-in modules
   { group: "growth", module: "growth", route: "/growth" },
-  { group: "growth", module: "growth", route: "/growth/goals/goal-2026-improve-test-coverage-patterns.prompt.md" },
+  {
+    group: "growth",
+    module: "growth",
+    route: "/growth/goals/goal-2026-improve-test-coverage-patterns.prompt.md",
+  },
   { group: "growth", module: "growth", route: "/skills" },
   { group: "communication", module: "communication", route: "/communication" },
   { group: "communication", module: "communication", route: "/communication/1on1/2026-02-05.md" },
-  { group: "communication", module: "communication", route: "/communication/sessions/2026-02-05.md" },
+  {
+    group: "communication",
+    module: "communication",
+    route: "/communication/sessions/2026-02-05.md",
+  },
   { group: "communication", module: "communication", route: "/communication/sessions/new" },
   { group: "organize", module: "organize", route: "/organize" },
   { group: "deck", module: "deck", route: "/decks" },
@@ -168,7 +202,15 @@ async function auditContext(browser, theme, storage = {}) {
   return ctx;
 }
 
-async function auditPass(browser, stack, { mode, theme, storage, prepare }, findings, notes, AxeBuilder, only) {
+async function auditPass(
+  browser,
+  stack,
+  { mode, theme, storage, prepare },
+  findings,
+  notes,
+  AxeBuilder,
+  only,
+) {
   const ctx = await auditContext(browser, theme, storage);
   const page = await ctx.newPage();
   const errors = [];
@@ -180,7 +222,9 @@ async function auditPass(browser, stack, { mode, theme, storage, prepare }, find
       try {
         await openRoute(page, stack.base, p.route);
       } catch (err) {
-        notes.push(`${p.route} [${theme}, modules ${mode}]: did not open -- ${String(err.message ?? err).split("\n")[0]}`);
+        notes.push(
+          `${p.route} [${theme}, modules ${mode}]: did not open -- ${String(err.message ?? err).split("\n")[0]}`,
+        );
         continue;
       }
       // A pass that audits a state, not only a page, sets it here (setOneFilter).
@@ -197,19 +241,26 @@ async function auditPass(browser, stack, { mode, theme, storage, prepare }, find
       const stillLoading = () => page.evaluate(() => /\bLoading\b/.test(document.body.innerText));
       if (await stillLoading()) {
         await page
-          .waitForFunction(() => !/\bLoading\b/.test(document.body.innerText), null, { timeout: LOADING_GRACE_MS })
+          .waitForFunction(() => !/\bLoading\b/.test(document.body.innerText), null, {
+            timeout: LOADING_GRACE_MS,
+          })
           .then(() => page.waitForTimeout(SETTLE_MS))
           .catch(() => {});
-        if (await stillLoading()) notes.push(`${p.route} [${theme}, modules ${mode}]: still loading when axe ran`);
+        if (await stillLoading())
+          notes.push(`${p.route} [${theme}, modules ${mode}]: still loading when axe ran`);
       }
       const text = await page.evaluate(() => document.body.innerText);
-      if (NOT_DRAWN.test(text)) notes.push(`${p.route} [${theme}, modules ${mode}]: drew "${NOT_DRAWN.exec(text)[0]}"`);
-      if (errors.length > 0) notes.push(`${p.route} [${theme}, modules ${mode}]: page error -- ${errors.join(" | ")}`);
+      if (NOT_DRAWN.test(text))
+        notes.push(`${p.route} [${theme}, modules ${mode}]: drew "${NOT_DRAWN.exec(text)[0]}"`);
+      if (errors.length > 0)
+        notes.push(`${p.route} [${theme}, modules ${mode}]: page error -- ${errors.join(" | ")}`);
       let result;
       try {
         result = await new AxeBuilder({ page }).exclude(TABSTER_DUMMY).analyze();
       } catch (err) {
-        notes.push(`${p.route} [${theme}, modules ${mode}]: axe did not run -- ${String(err.message ?? err).split("\n")[0]}`);
+        notes.push(
+          `${p.route} [${theme}, modules ${mode}]: axe did not run -- ${String(err.message ?? err).split("\n")[0]}`,
+        );
         continue;
       }
       for (const v of result.violations) {
@@ -237,11 +288,15 @@ async function auditPass(browser, stack, { mode, theme, storage, prepare }, find
 
 export async function runA11y({ repoRoot, agentPort, webPort, python }) {
   if (!themeKey || !firstLight) {
-    console.error("FAIL  could not read the theme key or FIRST_LIGHT from the web source -- nothing to set the theme with.");
+    console.error(
+      "FAIL  could not read the theme key or FIRST_LIGHT from the web source -- nothing to set the theme with.",
+    );
     return 1;
   }
   if (!guideSeenKey) {
-    console.error("FAIL  could not read PR_COMMENTS_GUIDE_SEEN_KEY from PRCommentsDetail.tsx -- nothing to close the how-to with.");
+    console.error(
+      "FAIL  could not read PR_COMMENTS_GUIDE_SEEN_KEY from PRCommentsDetail.tsx -- nothing to close the how-to with.",
+    );
     return 1;
   }
   // Imported here, not at the top: smoke.mjs imports this file for every mode,
@@ -251,14 +306,23 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
   try {
     ({ AxeBuilder } = await import("@axe-core/playwright"));
   } catch {
-    console.error("FAIL  @axe-core/playwright is not installed. Run `npm install` (or `npm ci`) in web/, then re-run.");
+    console.error(
+      "FAIL  @axe-core/playwright is not installed. Run `npm install` (or `npm ci`) in web/, then re-run.",
+    );
     return 1;
   }
   const browser = await launchChromium();
   console.log(`smoke: a11y -- starting a scratch agent and Vite on ${FIXTURE_HUB}`);
   let stack;
   try {
-    stack = await startStack({ repoRoot, hub: join(repoRoot, FIXTURE_HUB), space: SPACE, agentPort, webPort, python });
+    stack = await startStack({
+      repoRoot,
+      hub: join(repoRoot, FIXTURE_HUB),
+      space: SPACE,
+      agentPort,
+      webPort,
+      python,
+    });
   } catch (err) {
     console.error(`FAIL  ${err.message}`);
     await browser.close();
@@ -275,10 +339,15 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
         // Team Agile's pages mount only where the Space is answered With agents,
         // so the ON pass runs on the fixture's Space answered so.
         const answered = await answerWithAgents(stack.base, SPACE);
-        if (answered.status !== "success") throw new Error(`answer the Space With agents: ${answered.error ?? answered.status}`);
+        if (answered.status !== "success")
+          throw new Error(`answer the Space With agents: ${answered.error ?? answered.status}`);
       }
-      const wrote = await setFlags(stack.base, Object.fromEntries(FLAGS.map((f) => [f, mode === "on"])));
-      if (wrote.status !== "success") throw new Error(`Config -Set every module flag ${mode}: ${wrote.error ?? wrote.status}`);
+      const wrote = await setFlags(
+        stack.base,
+        Object.fromEntries(FLAGS.map((f) => [f, mode === "on"])),
+      );
+      if (wrote.status !== "success")
+        throw new Error(`Config -Set every module flag ${mode}: ${wrote.error ?? wrote.status}`);
       for (const theme of THEMES) {
         console.log(`smoke: a11y -- modules ${mode}, ${theme}`);
         visited += await auditPass(browser, stack, { mode, theme }, findings, notes, AxeBuilder);
@@ -292,35 +361,79 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
       const probe = await probeCtx.newPage();
       await openRoute(probe, stack.base, PR_COMMENTS_CLOSED[0].route);
       await probe.waitForTimeout(SETTLE_MS);
-      const expanded = await probe.getByRole("button", { name: HOW_TO_TOGGLE }).getAttribute("aria-expanded");
+      const expanded = await probe
+        .getByRole("button", { name: HOW_TO_TOGGLE })
+        .getAttribute("aria-expanded");
       await probeCtx.close();
-      if (expanded !== "false") throw new Error(`the PR comments page's how-to was not closed (aria-expanded ${expanded}), so the scan would not cover it`);
-      visited += await auditPass(browser, stack, { mode: "on", theme, storage }, findings, notes, AxeBuilder, PR_COMMENTS_CLOSED);
+      if (expanded !== "false")
+        throw new Error(
+          `the PR comments page's how-to was not closed (aria-expanded ${expanded}), so the scan would not cover it`,
+        );
+      visited += await auditPass(
+        browser,
+        stack,
+        { mode: "on", theme, storage },
+        findings,
+        notes,
+        AxeBuilder,
+        PR_COMMENTS_CLOSED,
+      );
     }
     // Home with one filter in force, so the toggle's count is drawn.
     for (const theme of THEMES) {
       console.log(`smoke: a11y -- Home with a filter in force, ${theme}`);
-      visited += await auditPass(browser, stack, { mode: "on", theme, prepare: setOneFilter }, findings, notes, AxeBuilder, FILTER_ACTIVE);
+      visited += await auditPass(
+        browser,
+        stack,
+        { mode: "on", theme, prepare: setOneFilter },
+        findings,
+        notes,
+        AxeBuilder,
+        FILTER_ACTIVE,
+      );
     }
     // The Prompt Poet's offer, on the sample Space it is made on: the banner must be drawn there
     // for the scan to cover it.
     await stack.stop();
-    stack = await startStack({ repoRoot, hub: join(repoRoot, FIXTURE_HUB), space: SAMPLE_SPACE, python });
+    stack = await startStack({
+      repoRoot,
+      hub: join(repoRoot, FIXTURE_HUB),
+      space: SAMPLE_SPACE,
+      python,
+    });
     const deckOn = await setFlags(stack.base, { deck: true });
-    if (deckOn.status !== "success") throw new Error(`Config -Set features.deck on the sample Space: ${deckOn.error ?? deckOn.status}`);
+    if (deckOn.status !== "success")
+      throw new Error(
+        `Config -Set features.deck on the sample Space: ${deckOn.error ?? deckOn.status}`,
+      );
     for (const theme of THEMES) {
       console.log(`smoke: a11y -- the sample Space's Home with the first-run offer, ${theme}`);
       const probe = await browser.newPage({ viewport: VIEWPORT });
       await openRoute(probe, stack.base, "/");
       await probe.waitForTimeout(SETTLE_MS);
-      const drawn = await probe.getByRole("button", { name: "Hide the Prompt Poet banner" }).count();
+      const drawn = await probe
+        .getByRole("button", { name: "Hide the Prompt Poet banner" })
+        .count();
       await probe.close();
-      if (drawn === 0) throw new Error("the sample Space's Home did not draw the Prompt Poet's banner, so the scan would not cover it");
-      visited += await auditPass(browser, stack, { mode: "on", theme }, findings, notes, AxeBuilder, SAMPLE_HOME);
+      if (drawn === 0)
+        throw new Error(
+          "the sample Space's Home did not draw the Prompt Poet's banner, so the scan would not cover it",
+        );
+      visited += await auditPass(
+        browser,
+        stack,
+        { mode: "on", theme },
+        findings,
+        notes,
+        AxeBuilder,
+        SAMPLE_HOME,
+      );
     }
   } catch (err) {
     broke = true;
-    console.error(`FAIL  a11y: the run did not finish -- ${String(err && err.stack ? err.stack : err)}`);
+    console.error(
+      `FAIL  a11y: the run did not finish -- ${String(err && err.stack ? err.stack : err)}`,
+    );
     console.error(stack.logs());
   } finally {
     await browser.close();
@@ -331,9 +444,16 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
     const hits = findings.filter((f) => f.impact === impact);
     console.log("");
     console.log(`== ${impact} (${hits.length}) ==`);
-    hits.sort((a, b) => a.group.localeCompare(b.group) || a.route.localeCompare(b.route) || a.rule.localeCompare(b.rule));
+    hits.sort(
+      (a, b) =>
+        a.group.localeCompare(b.group) ||
+        a.route.localeCompare(b.route) ||
+        a.rule.localeCompare(b.rule),
+    );
     for (const f of hits) {
-      console.log(`${impact}  ${f.group}  ${f.route}  [${f.theme}, modules ${f.mode}]  ${f.rule} -- ${f.help}`);
+      console.log(
+        `${impact}  ${f.group}  ${f.route}  [${f.theme}, modules ${f.mode}]  ${f.rule} -- ${f.help}`,
+      );
       console.log(`    ${f.helpUrl}`);
       for (const t of f.targets) console.log(`    ${t}`);
     }
@@ -349,6 +469,7 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
     `smoke: a11y -- ${count("critical")} critical, ${count("serious")} serious, ${count("moderate")} moderate, ${count("minor")} minor over ${visited} pages`,
   );
   const blocking = count("critical") + count("serious");
-  if (blocking > 0) console.error(`FAIL  a11y: ${blocking} serious or critical finding(s) -- listed above`);
+  if (blocking > 0)
+    console.error(`FAIL  a11y: ${blocking} serious or critical finding(s) -- listed above`);
   return broke || blocking > 0 ? 1 : 0;
 }

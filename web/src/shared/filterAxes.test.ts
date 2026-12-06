@@ -1,0 +1,67 @@
+import { activeChips, narrowedCount } from "./filterAxes";
+import type { FilterAxis } from "./filterAxes";
+
+// The frame's rules: the chips -- and so the Filters count, one per chip -- are derived
+// from the axes and their values, and a default is never a chip. The search is no chip.
+const AXES: FilterAxis[] = [
+  {
+    key: "state",
+    label: "Status",
+    default: "open",
+    choices: [
+      { value: "all", label: "all issues" },
+      { value: "open", label: "open" },
+      { value: "closed", label: "closed" },
+    ],
+  },
+  {
+    key: "kind",
+    label: "Type",
+    default: "all",
+    choices: [
+      { value: "all", label: "any kind" },
+      { value: "bug", label: "bug" },
+    ],
+    count: () => 3,
+  },
+  {
+    key: "sev",
+    label: "Severity",
+    default: "all",
+    choices: [
+      { value: "all", label: "any sev" },
+      { value: "sev2", label: "sev2" },
+    ],
+  },
+];
+
+describe("activeChips", () => {
+  it.each<[string, Record<string, string>, string[]]>([
+    ["nothing chosen", {}, []],
+    ["every axis at its default, spelled out", { state: "open", kind: "all", sev: "all" }, []],
+    ["one axis off its default", { kind: "bug" }, ["bug"]],
+    ["two, in the axes' order", { sev: "sev2", kind: "bug" }, ["bug", "sev2"]],
+    ["a choice named by its label", { state: "all" }, ["all issues"]],
+    ["a value no choice carries is named by itself", { state: "draft" }, ["draft"]],
+    ["a key no axis has is ignored", { worker: "opus" }, []],
+  ])("%s", (_name, values, chips) => {
+    expect(activeChips(AXES, values).map((c) => c.label)).toEqual(chips);
+  });
+
+  it("a chip carries its axis's key and value, so its × can reset it", () => {
+    expect(activeChips(AXES, { sev: "sev2" })).toEqual([
+      { key: "sev", value: "sev2", label: "sev2" },
+    ]);
+  });
+});
+
+describe("narrowedCount", () => {
+  it.each<[number, number, boolean, number | string]>([
+    [154, 154, false, 154],
+    [11, 154, true, "11 of 154"],
+    [154, 154, true, "154 of 154"],
+    [0, 3, true, "0 of 3"],
+  ])("%i shown of %i, narrowed %s: %s", (shown, total, narrowed, want) => {
+    expect(narrowedCount(shown, total, narrowed)).toBe(want);
+  });
+});

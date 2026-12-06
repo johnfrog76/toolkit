@@ -577,7 +577,7 @@ fields, so nothing downstream parses a heading or a filename (`PromptInfo`, `age
 | `id` | the filename, by the one id rule | a **string**; `null` for a file that is not a card |
 | `type`, `name` | the heading | `null` / `""` when the heading does not fit |
 | `title` | the heading, whole, cut to 60 characters | predates the model; kept for display |
-| `linked` | an `https://` `**ADO Link:**` | the only difference between an ADO card and any other. The filter drawer's **Linked / Custom** row reads it and nothing else |
+| `linked` | an `https://` `**ADO Link:**` | the only difference between an ADO card and any other. The card filters' **Linked / Custom** row reads it and nothing else |
 | `tracker` | the tracker rule (`tracker()`, D-G2) over the card's OWN `**ADO Link:**`, never the Space's address | `github`, `ado`, or `none` -- `none` exactly when not `linked`. The card's **gh** / **ado** badge, first in the list row's meta line and on the board's card face; a custom card wears none |
 | `pinned` | NOT read from the file -- asked of the tracker: the card's `tracker` is `github`, its `**ADO Link:**` is an issue of the Space's own repository, and that number is in the repository's pinned set (one `gh api graphql` `pinnedIssues` call per repo, held 60 seconds and dropped when `EditItem` runs) | `false` unless all three hold **and** the Space is GitHub at Tier 1; at Tier 2, on Azure DevOps and on no tracker `gh` is not asked. The board's card face wears the pin and "Pinned on GitHub" in its meta line and sorts pinned cards first within a lane; the list and the detail route do not carry it |
 | `billable` | no `**Billable:** no` line | default `true` |
