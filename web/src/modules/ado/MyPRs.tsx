@@ -202,33 +202,27 @@ export function MyPRs({
               detail:
                 data?.reason ?? "Ones you open, and ones waiting on your review, show up here.",
             }
-          : needsYouView && !filter
+          : // Needs you emptied the list. When the repo filter emptied it first,
+            // that is the filter's state, said as it always was.
+            needsYouView && !filter && repoFiltered.length > 0
             ? {
                 icon: prIcon,
                 tone: "filtered",
                 title: FOCUS_WORDS.prs.emptyTitle,
-                detail:
-                  repoFiltered.length > 0 || uncountedLine ? (
-                    <>
-                      {FOCUS_WORDS.prs.emptyDetail(repoFiltered.length)}
-                      {uncountedLine ? (
-                        <span className={styles.uncounted}>{uncountedLine}</span>
-                      ) : null}
-                    </>
-                  ) : undefined,
-                action:
-                  repoFiltered.length > 0 ? (
-                    <Button size="small" appearance="subtle" onClick={showAllRoles}>
-                      {FOCUS_WORDS.prs.showAll}
-                    </Button>
-                  ) : undefined,
+                detail: FOCUS_WORDS.prs.emptyDetail(repoFiltered.length),
+                action: (
+                  <Button size="small" appearance="outline" onClick={showAllRoles}>
+                    {FOCUS_WORDS.prs.showAll}
+                  </Button>
+                ),
+                note: uncountedLine,
               }
             : {
                 icon: prIcon,
                 tone: "filtered",
                 title: filter
                   ? `No pull requests matching "${filter}"`
-                  : roleFilter !== ALL_VALUE
+                  : roleFilter !== ALL_VALUE && !needsYouView
                     ? `No ${roleFilter.toLowerCase()} pull requests`
                     : "No matching pull requests",
                 detail: `${allPrs.length} hidden by the filter.`,

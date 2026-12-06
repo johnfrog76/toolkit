@@ -9,8 +9,8 @@ describe("Focus's default-view words", () => {
 
   it("My Pull Requests' empty state", () => {
     expect(FOCUS_WORDS.prs.emptyTitle).toBe("Nothing needs you right now");
-    expect(FOCUS_WORDS.prs.emptyDetail(3)).toBe("3 pull requests in All roles.");
-    expect(FOCUS_WORDS.prs.emptyDetail(1)).toBe("1 pull request in All roles.");
+    expect(FOCUS_WORDS.prs.emptyDetail(3)).toBe("3 pull requests across all roles.");
+    expect(FOCUS_WORDS.prs.emptyDetail(1)).toBe("1 pull request across all roles.");
     expect(FOCUS_WORDS.prs.emptyDetail(0)).toBeUndefined();
     expect(FOCUS_WORDS.prs.showAll).toBe("Show all roles");
   });
@@ -27,8 +27,8 @@ describe("Focus's default-view words", () => {
 
   it("My Work's empty state", () => {
     expect(FOCUS_WORDS.work.emptyTitle).toBe("Nothing active right now");
-    expect(FOCUS_WORDS.work.emptyDetail(5)).toBe("5 work items in All states.");
-    expect(FOCUS_WORDS.work.emptyDetail(1)).toBe("1 work item in All states.");
+    expect(FOCUS_WORDS.work.emptyDetail(5)).toBe("5 work items in all states.");
+    expect(FOCUS_WORDS.work.emptyDetail(1)).toBe("1 work item in all states.");
     expect(FOCUS_WORDS.work.emptyDetail(0)).toBeUndefined();
     expect(FOCUS_WORDS.work.showAll).toBe("Show all states");
   });

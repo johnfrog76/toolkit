@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router";
 import { MyPRs } from "./MyPRs";
+import { buttonClassFor } from "./fluentAppearance.testUtil";
 import type { PRInfo, PRsResponse } from "./api.ado";
 
 function Where() {
@@ -9,10 +10,10 @@ function Where() {
 }
 
 /** The panel at an address: its role choice is the address's. */
-function renderPrs(path = "/") {
+function renderPrs(path = "/", props: Parameters<typeof MyPRs>[0] = {}) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <MyPRs />
+      <MyPRs {...props} />
       <Where />
     </MemoryRouter>,
   );
@@ -232,19 +233,25 @@ describe("My Pull Requests: nothing needs you", () => {
     prsAnswer = answer(QUIET);
     renderPrs();
     expect(screen.getByText("Nothing needs you right now")).toBeTruthy();
-    expect(screen.getByText("3 pull requests in All roles.", { exact: false })).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Open threads aren't counted on 2 of your pull requests: their comments haven't been fetched.",
-      ),
-    ).toBeTruthy();
+    const count = screen.getByText("3 pull requests across all roles.");
+    const button = screen.getByRole("button", { name: "Show all roles" });
+    const note = screen.getByText(
+      "Open threads aren't counted on 2 of your pull requests: their comments haven't been fetched.",
+    );
+    // Title, count, the button, then the note as its own paragraph.
+    const title = screen.getByText("Nothing needs you right now");
+    const after = (a: Element, b: Element) =>
+      !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(title, count) && after(count, button) && after(button, note)).toBe(true);
+    expect(note.tagName).toBe("P");
+    expect(button.className).toBe(buttonClassFor({ appearance: "outline", size: "small" }));
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("one pull request is singular", () => {
     prsAnswer = answer([pr(2, { role: "Reviewer", my_vote: 10 })]);
     renderPrs();
-    expect(screen.getByText("1 pull request in All roles.", { exact: false })).toBeTruthy();
+    expect(screen.getByText("1 pull request across all roles.")).toBeTruthy();
   });
 
   it("Show all roles sets the dropdown and leaves the focus on it", async () => {
@@ -258,5 +265,18 @@ describe("My Pull Requests: nothing needs you", () => {
     expect(select.value).toBe("All");
     expect(titles()).toHaveLength(3);
     expect(document.activeElement).toBe(select);
+  });
+});
+
+// The project filter, not the role, emptied the list: the filter's own state, as
+// before, never "Nothing needs you" with nothing behind it.
+describe("My Pull Requests: a project filter that empties Needs you", () => {
+  it("is the filter's state, with what it hid", () => {
+    prsAnswer = answer([pr(1, { role: "Reviewer", my_vote: 0 }), pr(2, { my_vote: 10 })]);
+    renderPrs("/", { activeRepo: "Elsewhere" });
+    expect(screen.getByText("No matching pull requests")).toBeTruthy();
+    expect(screen.getByText("2 hidden by the filter.")).toBeTruthy();
+    expect(screen.queryByText("Nothing needs you right now")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show all roles" })).toBeNull();
   });
 });

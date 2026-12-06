@@ -236,7 +236,7 @@ switch.
 
 | Route | Tier | Reads |
 | --- | --- | --- |
-| `GET /api/prs` | 1 | ADO via `az`, filtered by the resolved identity; each row carries `reviewers` (name, unique name and Azure DevOps's vote, from the same `az repos pr list` row), `my_vote` (the identity's own vote, or null when it is not among them by name) and `open_threads` (open threads in the card that fetched its review comments, or null when none has) |
+| `GET /api/prs` | 1 | ADO via `az`, filtered by the resolved identity; each row carries `reviewers` (name, unique name, Azure DevOps's vote and whether they declined, from the same `az repos pr list` row), `has_declined` on each reviewer, `my_vote` (the identity's own vote, or null when it is not among them by name), `my_declined`, `is_draft`, and `open_threads` (open threads in the card that fetched its review comments, or null when none has) |
 | `GET /api/status` | 2+ | the Card model; on a GitHub Space at Tier 1 each card also carries `pinned` -- its issue is in the repository's pinned set, asked once per repo by `gh api graphql` and dropped when `EditItem` runs; at Tier 2, on Azure DevOps and with no tracker `gh` is not asked and `pinned` is false |
 | `GET /api/backlog` | 2+ | the Backlog's rows, a folder read ([releases](../hub/milestones.md#the-backlog-the-order-as-a-table)); on an Azure DevOps Space a **404** naming `MyWork` -- the company's backlog is in Azure DevOps, so ToolKit shows none, and `Backlog` refuses the same way |
 | `GET /api/work-items` | 1 | ADO via `az` (WIQL); on a GitHub Space `gh issue list`, with `?state=open\|closed\|all` and `?all=1` as the Issues tab's two agent axes; a gh row carries `pinned`, GitHub's own `isPinned` |
@@ -284,18 +284,22 @@ both halves assert it. `GET /api/env` serves
   same title with `Azure DevOps did not answer. Nothing was read.` Failed or unreachable, nothing was
   read: the filter (State, or Role) is disabled and the header's count pill is left out rather than
   reading 0.
-  **Focus opens on what is live.** My Work opens on **Active**, the tracker's state for work being worked
-  on, and My Pull Requests on **Needs you**, the first of its four choices (Needs you, Author, Reviewer, All
+  **Focus opens on what is live.** My Work opens on **Active**, the state name the Agile and CMMI
+  processes give work being worked on, and My Pull Requests on **Needs you**, the first of its four choices (Needs you, Author, Reviewer, All
   roles), across every repository the Space lists. A pull request needs you when you are a reviewer who has
-  not voted yet, or you are its author and either a reviewer voted waiting for author or rejected, or the
-  card that fetched its review comments (`GetPRComments`) has open threads. The votes come from the list
-  read the panel already makes -- `az repos pr list` answers every reviewer and their vote -- and the
-  threads from the cards in `current/`; a pull request of yours whose comments were never fetched is not
+  not voted yet -- unless it is a draft or you declined to review it -- or you are its author and either a
+  reviewer voted waiting for author or rejected, or the card that fetched its review comments
+  (`GetPRComments`) has open threads; a draft stays under that author rule. The votes, the declines and
+  the draft flag come from the list read the panel already makes -- `az repos pr list` answers them for
+  every reviewer -- and the threads from the cards in `current/`, read again when comments are fetched or
+  a thread is answered; a pull request of yours whose comments were never fetched is not
   counted by thread, and one quiet line says how many that leaves out. Both choices are in Focus's address
   (`?workState=`, `?prRole=`), never written while they are the default: a bare Focus link opens on the
   defaults, a changed choice survives a reload and travels with a link, and a Space switch resets it.
   Emptied by its default, a panel says so -- `Nothing needs you right now`, `Nothing active right now` --
-  with how many the All choice holds and a button that shows them.
+  with how many the All choice holds and a button that shows them; emptied by the project filter first,
+  it keeps the filter's own state. Known gaps: [My Work opens on Active even where the process has no Active state](../KNOWN-GAPS.md#my-work-opens-on-active-even-where-the-process-has-no-active-state), and
+  [Needs you knows your vote only when your sign-in is the reviewer's unique name](../KNOWN-GAPS.md#needs-you-knows-your-vote-only-when-your-sign-in-is-the-reviewers-unique-name).
   A My Work row whose work item already has a card in this Space wears a **card** chip, with a document icon, beside its type,
   and its menu's **Make a card** reads **Open card**, which opens the card's page; a row with no card
   keeps Make a card. A GitHub Space's Issues tab does the same for an issue with a card. The match is by

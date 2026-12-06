@@ -511,9 +511,9 @@ flow card actions etc"), converged on this:
   Active Cards and My Work and **All roles** on My Pull Requests, never a bare "All"; its value stays
   `All`, which every filter rule reads, and the other options keep their names (`axisOptions.ts`).
 - **Focus opens on what is live, and the choice is the address's.** On an Azure DevOps Space My Work opens
-  on **Active**, the tracker's own state, and My Pull Requests on **Needs you**, first in its dropdown
-  before Author, Reviewer and All roles. A pull request needs you when you are a reviewer who has not voted,
-  or its author and a reviewer voted waiting for author or rejected, or the card that fetched its review
+  on **Active**, the Agile and CMMI processes' state name, and My Pull Requests on **Needs you**, first in its dropdown
+  before Author, Reviewer and All roles. A pull request needs you when you are a reviewer who has not voted
+  (not on a draft, and not once you declined it), or its author and a reviewer voted waiting for author or rejected, or the card that fetched its review
   comments has open threads; comments never fetched are not counted, and the panel says how many of yours
   that leaves out, in one quiet line (`needsYou.ts`, the rule, pinned by the table in `needsYou.test.ts`).
   Both choices live in the address as `?workState=` and `?prRole=` -- keys the Issues' never use -- and a
@@ -521,8 +521,10 @@ flow card actions etc"), converged on this:
   changed choice survives a reload, and a Space switch resets them with the Issues' in one step
   (`focusChoices.ts`). No per-browser key holds them. Each default view's empty state says what it
   filtered -- **Nothing needs you right now**, **Nothing active right now** -- with how many the All choice
-  holds and a small **Show all roles** / **Show all states** button that sets the dropdown and leaves the
-  focus on it. Every one of these words is in `focusWords.ts`.
+  holds ("2 pull requests across all roles.", "5 work items in all states.") and a small outline **Show
+  all roles** / **Show all states** button that sets the dropdown and leaves the focus on it, and under it,
+  as its own paragraph (`EmptyState`'s `note`), the line naming what Needs you could not count; a project filter that empties the list first keeps the filter's own state. Fetching a pull
+  request's comments, and a reply through `ReplyPR`, refetch `/prs` (the `Prs` tag). Every one of these words is in `focusWords.ts`.
 - **The page's filter toggle says it is one.** Top right of Home, the icon and the word **Filters**, then
   a round brand badge with the number of filters in force, drawn only when there is one. A filter counts
   when it is off its default -- the "All" of the type, link, lane and repo rows and an empty search are
@@ -2197,7 +2199,7 @@ paragraph:
 | `src/modules/ado/TrackerBadge.test.tsx` | The card's tracker chip as a table: `github` wears **gh**, `ado` wears **ado**, and `none`, an absent field (an older agent) or an unknown word wear nothing |
 | `src/modules/ado/Board.badge.test.tsx` | The board's card face in a mixed Space: a GitHub-born, an ADO-born and a custom card each wear their own chip, the custom one none |
 | `src/modules/ado/filterCount.test.ts` | The Filters count as a table, the Focus drawer's and the bar's: a choice counts only when it is off its default and only on a row the tab's drawer draws -- the five card choices, the repo row alone, the Issues tab's six axes, Design's kind and Docs' folder; the search counts in the drawer, and on the bar (`searchOnToolbar`) it does not |
-| `src/modules/ado/needsYou.test.ts` | The "Needs you" rule as a table over votes, roles and thread counts: a reviewer with no vote (named, or through a team) needs you and one who voted does not; your own pull request needs you on a waiting-for-author or rejected vote or open fetched threads, and not when every thread is resolved; comments never fetched are not counted, and those rows are the ones the quiet line counts; both roles at once; Azure DevOps's five votes by name |
+| `src/modules/ado/needsYou.test.ts` | The "Needs you" rule as a table over votes, roles and thread counts: a reviewer with no vote (named, or through a team) needs you and one who voted does not; your own pull request needs you on a waiting-for-author or rejected vote or open fetched threads, and not when every thread is resolved; comments never fetched are not counted, and those rows are the ones the quiet line counts; both roles at once; a draft out for its reviewers and under the author rule for its author; a declined review out, unless the author rule holds; Azure DevOps's five votes by name |
 | `src/modules/ado/focusWords.test.ts` | Focus's default-view words, singular, plural and none: the two empty states' titles and sub-lines, the Show all buttons, and the line naming the pull requests whose threads were not counted |
 | `src/modules/ado/focusChoices.test.ts` | Focus's two choices in the address: no key shared with the Issues' axes or the search, a bare address is Active and Needs you, a default is never written, a role that is not a choice reads as the default, and a Space switch's reset clears both sets in one step |
 | `src/modules/ado/axisOptions.test.ts` | A Focus panel's dropdown names its axis in the option that filters nothing -- All states, All roles -- with the value left `All` and the other options untouched |

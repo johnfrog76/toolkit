@@ -52,8 +52,9 @@ CFG = {
 }
 
 
-def _pr(pr_id, reviewers):
+def _pr(pr_id, reviewers, **over):
     return {
+        **over,
         "pullRequestId": pr_id,
         "title": f"PR {pr_id}",
         "sourceRefName": "refs/heads/a",
@@ -71,6 +72,8 @@ REVIEWING = [
     _pr(3, [{"displayName": "Me", "uniqueName": "someone@example.com", "vote": 0}]),
     _pr(4, [{"displayName": "Me", "uniqueName": "SOMEONE@example.com", "vote": 10}]),
     _pr(5, [{"displayName": "[Demo]\\Team", "uniqueName": "vstfs:///Classification/TeamProject/x", "vote": 0}]),
+    _pr(6, [{"displayName": "Me", "uniqueName": "someone@example.com", "vote": 0, "hasDeclined": True}]),
+    _pr(7, [{"displayName": "Me", "uniqueName": "someone@example.com", "vote": 0}], isDraft=True),
 ]
 
 
@@ -108,13 +111,21 @@ class PrsVotes(unittest.TestCase):
 
     def test_reviewers_and_votes_come_from_the_same_read(self):
         self.assertEqual(
-            self.by_id[1]["reviewers"], [{"name": "Reviewer One", "unique_name": "one@example.com", "vote": -5}]
+            self.by_id[1]["reviewers"],
+            [{"name": "Reviewer One", "unique_name": "one@example.com", "vote": -5, "has_declined": False}],
         )
         self.assertEqual(len(self.calls), 2, "one creator read and one reviewer read, nothing more")
 
     def test_my_vote_is_the_identitys_ignoring_case(self):
         self.assertEqual(self.by_id[3]["my_vote"], 0)
         self.assertEqual(self.by_id[4]["my_vote"], 10)
+
+    def test_a_declined_review_and_a_draft_come_from_the_same_row(self):
+        self.assertTrue(self.by_id[6]["my_declined"])
+        self.assertTrue(self.by_id[6]["reviewers"][0]["has_declined"])
+        self.assertFalse(self.by_id[3]["my_declined"])
+        self.assertTrue(self.by_id[7]["is_draft"])
+        self.assertFalse(self.by_id[3]["is_draft"])
 
     def test_not_listed_by_name_is_no_vote_of_mine(self):
         self.assertIsNone(self.by_id[5]["my_vote"])
@@ -168,6 +179,35 @@ class OpenThreadsByPr(unittest.TestCase):
             ):
                 counts = pr_comments.open_threads_by_pr()
         self.assertEqual(counts, {39: 1, 40: 0})
+
+    def test_a_card_that_cannot_be_read_is_skipped_and_reads_as_never_fetched(self):
+        """A card that vanished after the listing, or that raises on read, is
+        skipped -- its pull request has no key -- and the others still count."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cur = root / "current"
+            cur.mkdir()
+            good = cur / "141-open.prompt.md"
+            good.write_text(CARD.format(pr=39, d1="take / reject / modify", r1=""), encoding="utf-8")
+            gone = cur / "142-gone.prompt.md"
+            bad = cur / "143-unreadable.prompt.md"
+            bad.write_text(CARD.format(pr=41, d1="take / reject / modify", r1=""), encoding="utf-8")
+            real_read = Path.read_text
+
+            def read_text(self, *a, **kw):
+                if self.name == bad.name:
+                    raise PermissionError(13, "Permission denied", str(self))
+                return real_read(self, *a, **kw)
+
+            with (
+                mock.patch.object(pr_comments, "resolve_dirs", lambda: (cur, root / "archive")),
+                mock.patch.object(pr_comments, "hub_root", lambda: root),
+                # The listing names a card that is gone by the time it is read.
+                mock.patch.object(pr_comments, "hub_files", lambda *_a, **_k: [good, gone, bad]),
+                mock.patch.object(Path, "read_text", read_text),
+            ):
+                counts = pr_comments.open_threads_by_pr()
+        self.assertEqual(counts, {39: 1})
 
 
 if __name__ == "__main__":

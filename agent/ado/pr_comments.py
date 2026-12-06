@@ -259,7 +259,13 @@ def open_threads_by_pr() -> dict[int, int]:
     for f in hub_files(current_dir, hub_root()):
         if not f.name.endswith(PROMPT_SUFFIX):
             continue
-        content = f.read_text(encoding="utf-8-sig", errors="replace")
+        # A card that went between the listing and the read, or cannot be read,
+        # is skipped: its pull request reads as never fetched, and /prs still answers.
+        try:
+            content = f.read_text(encoding="utf-8-sig", errors="replace")
+        except (OSError, UnicodeDecodeError) as exc:
+            log_writer.write_log("WARN", "agent/prs", f"skipped {f.name}: {type(exc).__name__}")
+            continue
         if token_pr_review_heading() not in content:
             continue
         pr_id, _, comments = _parse_pr_comments(content)

@@ -534,13 +534,14 @@ filter), `error` (nothing was read -- never dressed as empty). **Do not use it**
 
 Props:
 
-| Prop     | Type                               | Notes                                          |
-| -------- | ---------------------------------- | ---------------------------------------------- |
-| `icon`   | `ReactElement`                     | The card's own icon, for the plain empty case. |
-| `title`  | `ReactNode`                        | What is true.                                  |
-| `detail` | `ReactNode`                        | A reason, or what to do next.                  |
-| `tone`   | `"empty" \| "filtered" \| "error"` | Default `empty`; `error` is announced.         |
-| `action` | `ReactNode`                        | A button or link under the text.               |
+| Prop     | Type                               | Notes                                                                                                  |
+| -------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `icon`   | `ReactElement`                     | The card's own icon, for the plain empty case.                                                         |
+| `title`  | `ReactNode`                        | What is true.                                                                                          |
+| `detail` | `ReactNode`                        | A reason, or what to do next.                                                                          |
+| `tone`   | `"empty" \| "filtered" \| "error"` | Default `empty`; `error` is announced.                                                                 |
+| `action` | `ReactNode`                        | A button or link under the text.                                                                       |
+| `note`   | `ReactNode`                        | A quiet fact under the action, its own paragraph: L above it, base200, Foreground3 -- never a warning. |
 
 **Used by:** nearly every panel, among them Prompts, the Dashboard and Configuration. **Pattern:** one component, three tones. **Test:** none of its own yet.
 

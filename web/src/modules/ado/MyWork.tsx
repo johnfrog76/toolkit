@@ -309,8 +309,15 @@ export function MyWork({
           };
   // My Work's default view, emptied by nothing but its own default: says what is
   // filtered and offers the way back to every state.
+  // Only when the state emptied it: a repo filter that emptied the list first
+  // keeps the filter's own state.
   const activeDefaultEmpty =
-    !isGithub && !globalActive && stateFilter === WORK_DEFAULT_STATE && !listFilter && !typeActive;
+    !isGithub &&
+    !globalActive &&
+    stateFilter === WORK_DEFAULT_STATE &&
+    !listFilter &&
+    !typeActive &&
+    repoFiltered.length > 0;
   const filteredEmpty: EmptyMessage | undefined =
     !error && allItems.length > 0 && activeDefaultEmpty
       ? {
@@ -318,12 +325,11 @@ export function MyWork({
           tone: "filtered",
           title: FOCUS_WORDS.work.emptyTitle,
           detail: FOCUS_WORDS.work.emptyDetail(repoFiltered.length),
-          action:
-            repoFiltered.length > 0 ? (
-              <Button size="small" appearance="subtle" onClick={showAllStates}>
-                {FOCUS_WORDS.work.showAll}
-              </Button>
-            ) : undefined,
+          action: (
+            <Button size="small" appearance="outline" onClick={showAllStates}>
+              {FOCUS_WORDS.work.showAll}
+            </Button>
+          ),
         }
       : !error && allItems.length > 0
         ? {

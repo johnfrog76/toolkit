@@ -148,6 +148,8 @@ class PRReviewer(BaseModel):
     name: str = ""
     unique_name: str = ""
     vote: int = 0
+    # The reviewer declined to review it (Azure DevOps's ``hasDeclined``).
+    has_declined: bool = False
 
 
 class PRInfo(BaseModel):
@@ -166,6 +168,10 @@ class PRInfo(BaseModel):
     # identity /prs filters by -- or None when they are not among the reviewers
     # by name (a reviewer through a team, or an author nobody added).
     my_vote: int | None = None
+    # The signed-in user declined to review it -- the same reviewer entry as my_vote.
+    my_declined: bool = False
+    # A draft pull request (Azure DevOps's ``isDraft``): not yet asking for review.
+    is_draft: bool = False
     # Open review threads in the card that fetched this pull request's comments
     # (pr_comments.open_threads_by_pr); None when no card in current/ has them --
     # never fetched, which is not the same as none open.
@@ -219,12 +225,13 @@ def _pr_info(pr: dict, role: str, org: str, project: str, repo: str, email: str,
             name=str(r.get("displayName") or ""),
             unique_name=str(r.get("uniqueName") or ""),
             vote=int(r.get("vote") or 0),
+            has_declined=bool(r.get("hasDeclined")),
         )
         for r in (pr.get("reviewers") or [])
         if isinstance(r, dict)
     ]
     me = email.strip().lower()
-    my_vote = next((r.vote for r in reviewers if me and r.unique_name.strip().lower() == me), None)
+    mine = next((r for r in reviewers if me and r.unique_name.strip().lower() == me), None)
     proj_encoded = project.replace(" ", "%20")
     return PRInfo(
         pull_request_id=pr_id,
@@ -237,7 +244,9 @@ def _pr_info(pr: dict, role: str, org: str, project: str, repo: str, email: str,
         target_branch=pr.get("targetRefName", "").replace("refs/heads/", ""),
         url=f"{org}/{proj_encoded}/_git/{repo}/pullrequest/{pr_id}",
         reviewers=reviewers,
-        my_vote=my_vote,
+        my_vote=mine.vote if mine else None,
+        my_declined=bool(mine and mine.has_declined),
+        is_draft=bool(pr.get("isDraft")),
         open_threads=threads.get(pr_id),
     )
 

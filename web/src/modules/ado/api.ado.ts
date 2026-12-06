@@ -256,6 +256,10 @@ export interface PRInfo {
   reviewers?: PRReviewer[];
   /** The signed-in user's own vote; null when they are not among the reviewers by name. */
   my_vote?: number | null;
+  /** The signed-in user declined to review it. */
+  my_declined?: boolean;
+  /** A draft: not yet asking for review. */
+  is_draft?: boolean;
   /** Open threads in the card that fetched this pull request's comments; null when
    *  no card has them -- never fetched, which is not the same as none open. */
   open_threads?: number | null;
@@ -265,6 +269,7 @@ export interface PRReviewer {
   name: string;
   unique_name: string;
   vote: number;
+  has_declined?: boolean;
 }
 
 export interface PRsResponse {
@@ -896,6 +901,9 @@ export interface StressReposResponse {
 
 // -- Endpoints ---------------------------------------------------------------
 
+/** The verbs that write a review thread in a card: what invalidates "Prs". */
+export const PR_THREAD_WRITERS = ["ReplyPR"];
+
 // `enhanceEndpoints` is how a module adds its own tag types to a slice it did
 // not create. Declaring them on the shell's `createApi` would put every
 // module's vocabulary in the shell.
@@ -908,6 +916,9 @@ const adoApi = api.enhanceEndpoints({
   addTagTypes: [
     "Status",
     "PrComments",
+    // My Pull Requests: its Needs you reads the open threads of the cards that
+    // fetched each pull request's comments, so a write to those threads refetches it.
+    "Prs",
     "Config",
     "Billing",
     "Issues",
@@ -936,6 +947,7 @@ export const adoEndpoints = adoApi.injectEndpoints({
     getPrs: builder.query<PRsResponse, void>({
       query: () => "prs",
       keepUnusedDataFor: CACHE_TTL,
+      providesTags: ["Prs"],
     }),
 
     // GET /api/work-items
@@ -1152,6 +1164,11 @@ export const adoEndpoints = adoApi.injectEndpoints({
         method: "POST",
         body: { params: params ?? [] },
       }),
+      // A verb that writes a review thread's reply (the PR Comments page's
+      // Post reply and Resolve run ReplyPR here) changes the card's open
+      // threads, so the comments and My Pull Requests' Needs you are read again.
+      invalidatesTags: (_result, _error, { name }) =>
+        PR_THREAD_WRITERS.includes(name) ? ["PrComments", "Prs"] : [],
     }),
 
     // POST /api/cmd/Archive
@@ -1262,7 +1279,7 @@ export const adoEndpoints = adoApi.injectEndpoints({
         method: "POST",
         body: { params: buildPrCommentsParams(fields) },
       }),
-      invalidatesTags: ["Status", "PrComments"],
+      invalidatesTags: ["Status", "PrComments", "Prs"],
     }),
 
     // POST /api/cmd/NewPR

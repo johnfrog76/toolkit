@@ -95,6 +95,41 @@ const TABLE: [string, NeedsYouInput, boolean, boolean][] = [
     true,
     false,
   ],
+  [
+    "draft, you're a reviewer: out",
+    { role: "Reviewer", my_vote: 0, reviewers: [ME(0)], is_draft: true },
+    false,
+    false,
+  ],
+  [
+    "draft, you're the author with open threads: in",
+    { role: "Author", my_vote: null, reviewers: [OTHER(0)], open_threads: 1, is_draft: true },
+    true,
+    false,
+  ],
+  [
+    "you declined, vote 0: out",
+    {
+      role: "Reviewer",
+      my_vote: 0,
+      my_declined: true,
+      reviewers: [{ ...ME(0), has_declined: true }],
+    },
+    false,
+    false,
+  ],
+  [
+    "you declined, but you're also the author with a waiting-for-author vote: in, by the author rule",
+    {
+      role: "Author",
+      my_vote: 0,
+      my_declined: true,
+      reviewers: [{ ...ME(0), has_declined: true }, OTHER(-5)],
+      open_threads: 0,
+    },
+    true,
+    false,
+  ],
 ];
 
 describe("Needs you", () => {

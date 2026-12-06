@@ -22,7 +22,7 @@ export const PR_ROLE = { author: "Author", reviewer: "Reviewer" } as const;
 const BACK_TO_AUTHOR: readonly number[] = [ADO_VOTE.waitingForAuthor, ADO_VOTE.rejected];
 
 export type NeedsYouInput = Pick<PRInfo, "role"> &
-  Partial<Pick<PRInfo, "reviewers" | "my_vote" | "open_threads">>;
+  Partial<Pick<PRInfo, "reviewers" | "my_vote" | "open_threads" | "my_declined" | "is_draft">>;
 
 /** Whether you are a reviewer of it: listed as one (`--reviewer`), or named among
  *  its reviewers on a pull request you wrote. */
@@ -33,13 +33,18 @@ function reviewing(pr: NeedsYouInput): boolean {
 /**
  * A pull request needs you when either
  *  - you are a reviewer and have not voted yet (a reviewer through a team, not
- *    named, has not voted either), or
+ *    named, has not voted either) -- unless it is a draft, which is not asking
+ *    for review yet, or you declined to review it; or
  *  - you are its author and it has something for you to answer: a reviewer voted
  *    waiting for author or rejected, or its card's fetched comments have open
  *    threads. Comments never fetched are not counted (threadsUncounted).
  */
 export function needsYou(pr: NeedsYouInput): boolean {
-  const asReviewer = reviewing(pr) && (pr.my_vote ?? ADO_VOTE.noVote) === ADO_VOTE.noVote;
+  const asReviewer =
+    reviewing(pr) &&
+    !pr.is_draft &&
+    !pr.my_declined &&
+    (pr.my_vote ?? ADO_VOTE.noVote) === ADO_VOTE.noVote;
   const asAuthor =
     pr.role === PR_ROLE.author &&
     ((pr.reviewers ?? []).some((r) => BACK_TO_AUTHOR.includes(r.vote)) ||

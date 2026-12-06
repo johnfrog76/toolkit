@@ -1,6 +1,5 @@
 // The words Focus's two default views say -- My Pull Requests' "Needs you" and My
 // Work's "Active" -- in one place, so a change of wording is a change here.
-import { ALL_ROLES, ALL_STATES } from "./axisOptions";
 
 /** My Pull Requests' first choice, and its value in the address. */
 export const NEEDS_YOU = { value: "NeedsYou", label: "Needs you" } as const;
@@ -15,7 +14,7 @@ export const FOCUS_WORDS = {
     emptyTitle: "Nothing needs you right now",
     /** The sub-line: how many the "All" choice holds. None at 0. */
     emptyDetail: (n: number) =>
-      n > 0 ? `${plural(n, "pull request", "pull requests")} in ${ALL_ROLES}.` : undefined,
+      n > 0 ? `${plural(n, "pull request", "pull requests")} across all roles.` : undefined,
     showAll: "Show all roles",
     /** Author pull requests Needs you left out without counting their threads. None at 0. */
     uncounted: (n: number) =>
@@ -28,7 +27,7 @@ export const FOCUS_WORDS = {
   work: {
     emptyTitle: "Nothing active right now",
     emptyDetail: (n: number) =>
-      n > 0 ? `${plural(n, "work item", "work items")} in ${ALL_STATES}.` : undefined,
+      n > 0 ? `${plural(n, "work item", "work items")} in all states.` : undefined,
     showAll: "Show all states",
   },
 } as const;

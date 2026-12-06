@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { MyWork } from "./MyWork";
+import { buttonClassFor } from "./fluentAppearance.testUtil";
 import { PageFilterBar } from "./PageFilterBar";
 import type { PromptInfo, WorkItemInfo } from "./api.ado";
 import cardTable from "./fixtures/card-for-item.json";
@@ -936,7 +937,10 @@ describe("on ADO, My Work opens on Active", () => {
     workAnswer = { data: { count: 5, items: [1, 2, 3, 4, 5].map((n) => wi(n, "New")) } };
     mount({ stateOptions: OPTIONS }, "/");
     expect(screen.getByText("Nothing active right now")).toBeTruthy();
-    expect(screen.getByText("5 work items in All states.")).toBeTruthy();
+    expect(screen.getByText("5 work items in all states.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show all states" }).className).toBe(
+      buttonClassFor({ appearance: "outline", size: "small" }),
+    );
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Show all states" }));
       await new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -950,7 +954,17 @@ describe("on ADO, My Work opens on Active", () => {
     tracker = "ado";
     workAnswer = { data: { count: 1, items: [wi(1, "New")] } };
     mount({ stateOptions: OPTIONS }, "/");
-    expect(screen.getByText("1 work item in All states.")).toBeTruthy();
+    expect(screen.getByText("1 work item in all states.")).toBeTruthy();
+  });
+
+  it("a project filter that empties it first is the filter's state, as before", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 2, items: [wi(1, "Active"), wi(2, "New")] } };
+    mount({ stateOptions: OPTIONS, activeRepo: "elsewhere" }, "/");
+    expect(screen.getByText("No work items match the filters")).toBeTruthy();
+    expect(screen.getByText("2 hidden by the filter.")).toBeTruthy();
+    expect(screen.queryByText("Nothing active right now")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show all states" })).toBeNull();
   });
 
   it("a tracker with no Active state still names what the dropdown holds", () => {
