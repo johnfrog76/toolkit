@@ -56,31 +56,27 @@ describe("the open-count badge", () => {
     expect(classOf(row)).toEqual(medium);
   });
 
-  it("is the green success badge at zero, the done state", () => {
+  it("is the same grey pill at zero, neither success nor failure", () => {
     render(
       <>
         <OpenCountBadge count={0} />
-        <Badge color="success" appearance="filled" size="medium" data-testid="done">
+        <Badge color="informative" appearance="filled" size="medium" data-testid="ref">
+          0 open
+        </Badge>
+        <Badge color="success" appearance="filled" size="medium" data-testid="success">
           0 open
         </Badge>
       </>,
     );
-    expect(classOf(screen.getAllByText("0 open")[0])).toEqual(classOf(screen.getByTestId("done")));
+    const zero = screen.getAllByText("0 open")[0];
+    expect(classOf(zero)).toEqual(classOf(screen.getByTestId("ref")));
+    expect(classOf(zero)).not.toEqual(classOf(screen.getByTestId("success")));
   });
 
   it("reads at 4.5:1 or better in every theme the app ships", () => {
     for (const t of [...THEMES, ...Object.values(SKIN_THEMES)]) {
       const f = fluentThemeFor(t);
       const ratio = contrastRatio(f.colorNeutralForeground3, f.colorNeutralBackground5);
-      expect({ theme: t.id, ok: ratio >= AA_TEXT }).toEqual({ theme: t.id, ok: true });
-    }
-  });
-
-  // Fluent's filled success: colorNeutralForegroundOnBrand on colorPaletteGreenBackground3.
-  it("reads at 4.5:1 or better at zero in every theme the app ships", () => {
-    for (const t of [...THEMES, ...Object.values(SKIN_THEMES)]) {
-      const f = fluentThemeFor(t);
-      const ratio = contrastRatio(f.colorNeutralForegroundOnBrand, f.colorPaletteGreenBackground3);
       expect({ theme: t.id, ok: ratio >= AA_TEXT }).toEqual({ theme: t.id, ok: true });
     }
   });
