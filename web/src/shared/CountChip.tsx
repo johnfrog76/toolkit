@@ -18,10 +18,13 @@ export function CountChip({ count, label }: { count: number | string; label?: st
   );
 }
 
-/** An open-comment count, "2 open": the same grey pill, at the row's size. */
+/** An open-comment count, "2 open": the same grey pill, at the row's size. Zero open
+ *  is done, so "0 open" wears the success fill, on a panel row and a page header alike. */
 export function OpenCountBadge({ count }: { count: number }) {
+  const look =
+    count === 0 ? ({ color: "success", appearance: "filled" } as const) : COUNT_CHIP_LOOK;
   return (
-    <Badge {...COUNT_CHIP_LOOK} size="medium">
+    <Badge {...look} size="medium">
       {count} open
     </Badge>
   );

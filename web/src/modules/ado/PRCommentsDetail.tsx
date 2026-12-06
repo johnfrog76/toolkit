@@ -578,13 +578,7 @@ export function PRCommentsDetail({
         // The round's badges first, then the shared File line, then the rest.
         metaLead={
           <>
-            {openCount > 0 ? (
-              <OpenCountBadge count={openCount} />
-            ) : (
-              <Badge appearance="filled" color="success" size="medium">
-                {openCount} open
-              </Badge>
-            )}
+            <OpenCountBadge count={openCount} />
             <Badge appearance="outline" color="informative" size="medium">
               {detail.total_count} total
             </Badge>
