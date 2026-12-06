@@ -385,7 +385,10 @@ export function SeatDialog({
       <DialogSurface className={styles.surface} data-testid="org-seat-dialog">
         <DialogBody>
           <DialogTitle action={<DialogDismiss disabled={locked} />}>
-            <span className={styles.heading}>
+            {verb} {title}
+          </DialogTitle>
+          <DialogContent className={styles.content}>
+            <div className={styles.heading} data-testid="org-seat-portrait-row">
               <span
                 className={styles.preview}
                 role="img"
@@ -394,9 +397,6 @@ export function SeatDialog({
                 data-face={shownFace}
               >
                 <RefinedPortrait face={shownFace} className={styles.previewPicture} />
-              </span>
-              <span>
-                {verb} {title}
               </span>
               {takes ? (
                 <Button
@@ -414,9 +414,7 @@ export function SeatDialog({
                   {CHANGE_PORTRAIT_WORD}
                 </Button>
               ) : null}
-            </span>
-          </DialogTitle>
-          <DialogContent className={styles.content}>
+            </div>
             {owner ? (
               <Field label="Name">
                 <Input

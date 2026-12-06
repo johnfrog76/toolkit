@@ -1713,6 +1713,22 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     }
   });
 
+  it("the seat dialog's accessible name is its title alone, the portrait link outside it", () => {
+    draw();
+    const dialog = open("pm", `Change PM, ${modelNameOf("opus")}`);
+    const name = dialog.getAttribute("aria-label") ?? "";
+    const labelled = dialog.getAttribute("aria-labelledby");
+    const text = labelled
+      ? labelled
+          .split(" ")
+          .map((id) => document.getElementById(id)?.textContent ?? "")
+          .join(" ")
+      : name;
+    expect(text.trim()).toBe("Change PM");
+    expect(text).not.toContain("Change portrait");
+    expect(screen.getByRole("dialog", { name: "Change PM" })).toBe(dialog);
+  });
+
   it("the picker opens over the seat dialog, which stays; confirming updates the preview, Save writes it", async () => {
     draw();
     const dialog = open("pm", `Change PM, ${modelNameOf("opus")}`);
