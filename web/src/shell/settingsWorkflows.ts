@@ -17,8 +17,9 @@
  *
  * An entry that names a `space` (the three demo Spaces, one per grain,
  * D-W17) is about THAT Space, so it is not read against the inventory: a
- * journey tips while the Space is declared and still `local`, and walks that
- * Space; anything else tips while you are in it (spaceTipEntries).
+ * journey tips while the Space is declared and still `local` (connecting it
+ * retires the tip, and so does any declared `active` Space on the entry's
+ * `metBy` tracker), and walks that Space; anything else tips while you are in it (spaceTipEntries).
  */
 import workflows from "@workflows";
 import type { SurfaceRow } from "./api";

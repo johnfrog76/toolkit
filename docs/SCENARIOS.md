@@ -417,9 +417,10 @@ tips (a module not configured) follow. The old "switch to Example" tip is gone: 
 
 | Machine | Tips the demo Spaces add | Retired by |
 | --- | --- | --- |
-| `tkStart`, in Demo | `connect-github` (Try it: `/connect/github-demo`), `connect-azure` (Try it: `/connect/azure-demo`), then the Demo's own: "This is the Demo Space: cards with no tracker." | connecting each demo; leaving Demo |
-| in the GitHub demo or the Azure demo, still `local` | its own connect tip (and the other's); the generic "connect a board" tip stands aside there | connecting it |
-| a demo connected (`active`) | none from it | -- |
+| `tkStart`, in Demo | `connect-github` (Try it: `/connect/github-demo`), `connect-azure` (Try it: `/connect/azure-demo`), then the Demo's own: "This is the Demo Space: cards with no tracker." | connecting each demo, or any declared Space `active` on that tracker (Azure DevOps for `connect-azure`, GitHub for `connect-github`); leaving Demo |
+| in the GitHub demo or the Azure demo, still `local` | its own connect tip (and the other's); the generic "connect a board" tip stands aside there | connecting it, or any declared Space `active` on Azure DevOps (the Azure tip) or GitHub (the GitHub tip) |
+| a demo connected (`active`), or another Space `active` on its tracker | none from it | -- |
+| another Space on that tracker that is `local` or `archive`, or an `active` one with no address | the tip stays: only an `active` Space on the tracker meets the goal | connecting it |
 | **Hide Demo** on | none: a Space the list leaves out is not declared | turning it off |
 | a hub without the demos | none; the drawer's "How do I connect…" questions walk the Space you are in | -- |
 | a local Space of your own | the generic "connect a board to a GitHub repo or an Azure DevOps organization" (Try it: `/connect/<slug>`) | connecting it |

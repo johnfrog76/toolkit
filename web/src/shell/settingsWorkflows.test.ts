@@ -313,6 +313,42 @@ describe("the demo Spaces' tips", () => {
       "connect-azure",
       true,
     ],
+    [
+      "an active Space with no address (connect-azure)",
+      [...withTracker, { slug: "work", status: "active", tracker: "none" as const }],
+      "connect-azure",
+      true,
+    ],
+    [
+      "an active Space with no tracker field (connect-azure)",
+      [...withTracker, { slug: "work", status: "active" }],
+      "connect-azure",
+      true,
+    ],
+    [
+      "an archived ado Space does not retire it",
+      [...withTracker, other("archive", "ado")],
+      "connect-azure",
+      true,
+    ],
+    [
+      "an active Space with no address (connect-github)",
+      [...withTracker, { slug: "work", status: "active", tracker: "none" as const }],
+      "connect-github",
+      true,
+    ],
+    [
+      "an active Space with no tracker field (connect-github)",
+      [...withTracker, { slug: "work", status: "active" }],
+      "connect-github",
+      true,
+    ],
+    [
+      "an archived github Space does not retire it",
+      [...withTracker, other("archive", "github")],
+      "connect-github",
+      true,
+    ],
     ["GitHub demo local, no other GitHub Space", withTracker, "connect-github", true],
     [
       "GitHub demo local, another Space active on GitHub",
