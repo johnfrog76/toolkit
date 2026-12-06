@@ -4,7 +4,7 @@ import { useNavigate } from "react-router";
 import { DocumentTextRegular, FolderRegular } from "@fluentui/react-icons";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { ActionDialog } from "./ActionDialog";
-import { ALL_STATES, axisOptions } from "./axisOptions";
+import { narrowedCount } from "../../shared/filterAxes";
 import { archiveWhat } from "./confirmWords";
 import { cardActionData, useCardActionContext } from "./CardActionMenu";
 import { commandResultMessage } from "./cliBridge";
@@ -30,14 +30,13 @@ import type { EmptyMessage } from "../../shared/EmptyState";
 export function PromptStatus({
   filter = "",
   globalState = "All",
-  stateOptions = ["All"],
   activeRepo = null,
   typeFilter = "All",
   linkFilter = "All",
 }: {
   filter?: string;
+  /** The Card lane: the shell's lane filter, chosen in the Focus tab's bar. */
   globalState?: string;
-  stateOptions?: string[];
   activeRepo?: string | null;
   typeFilter?: string;
   linkFilter?: string;
@@ -62,7 +61,6 @@ export function PromptStatus({
     file: string;
     result: CommandResponse;
   } | null>(null);
-  const [statusFilter, setStatusFilter] = useState("All");
   const [dialogState, setDialogState] = useState<{
     open: boolean;
     tab: ActionDialogTab;
@@ -88,8 +86,9 @@ export function PromptStatus({
   );
   // ONE set of predicates, shared with the board (promptFilters.ts): two pictures
   // of the same cards must never be able to show different cards.
-  const globalActive = globalState !== "All";
-  const activeStatus = globalActive ? globalState : statusFilter;
+  // The lane is the page's filter (Focus's bar, Card lane): the panel has no control of
+  // its own, so two controls can never disagree about which cards are shown.
+  const activeStatus = globalState;
   const searchFiltered = filterPrompts(prompts, {
     activeRepo,
     status: activeStatus,
@@ -294,17 +293,13 @@ export function PromptStatus({
         empty={empty}
         filteredEmpty={filteredEmpty}
         loading={reading ? { label: "Loading prompts..." } : undefined}
-        pickers={[
-          {
-            label: "State",
-            value: activeStatus,
-            options: axisOptions(stateOptions, ALL_STATES),
-            onChange: setStatusFilter,
-            disabled: globalActive || isError || reading,
-          },
-        ]}
         refresh={{ onClick: handleRefetch, isFetching: userRefetching, disabled: isLoading }}
-        count={searchFiltered.length}
+        // "3 of 12" while the page's filters or its search narrow the list.
+        count={narrowedCount(
+          searchFiltered.length,
+          prompts.length,
+          searchFiltered.length < prompts.length,
+        )}
         status={status}
         create={{ label: "New card", onClick: () => openDialog("create") }}
       />

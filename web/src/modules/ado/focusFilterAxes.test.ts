@@ -1,0 +1,136 @@
+import { activeChips } from "../../shared/filterAxes";
+import type { PromptInfo, PRInfo, WorkItemInfo } from "./api.ado";
+import {
+  FOCUS_AXIS,
+  focusFilterAxes,
+  workStateValues,
+  type FocusAxesInput,
+} from "./focusFilterAxes";
+
+// The Focus tab's axes as the frame takes them: data, in the panel's order, each with its
+// default and a count per choice. The frame draws them (shared/FilterBar.test.tsx).
+const card = (status: string, type = "Bug"): PromptInfo =>
+  ({ status, type, linked: true }) as unknown as PromptInfo;
+const item = (state: string): WorkItemInfo => ({ state }) as unknown as WorkItemInfo;
+const pr = (p: Partial<PRInfo>): PRInfo => ({ role: "Author", ...p }) as unknown as PRInfo;
+
+const input = (over: Partial<FocusAxesInput> = {}): FocusAxesInput => ({
+  cards: [card("Active"), card("In Progress", "Task"), card("Active")],
+  cardTypes: ["Bug", "Task"],
+  projects: [{ name: "Alpha" }, { name: "Alpha" }, { name: "Beta" }],
+  workItems: [item("Active"), item("New"), item("Closed"), item("Active")],
+  prs: [
+    pr({ role: "Reviewer", my_vote: 0 }), // needs you
+    pr({
+      role: "Author",
+      reviewers: [{ name: "r", unique_name: "r", vote: -5, has_declined: false }],
+    }), // needs you
+    pr({ role: "Author", reviewers: [] }),
+  ],
+  hasWork: true,
+  hasPrs: true,
+  typeFilter: "All",
+  linkFilter: "All",
+  laneFilter: "All",
+  workState: "Active",
+  laneLabel: (s) => s,
+  ...over,
+});
+
+const keys = (i = input()) => focusFilterAxes(i).map((a) => a.key);
+const axis = (key: string, i = input()) => focusFilterAxes(i).find((a) => a.key === key)!;
+
+describe("the Focus tab's axes", () => {
+  it("come in order: Type, Project, Card lane, Work state, PR role", () => {
+    expect(keys()).toEqual([
+      FOCUS_AXIS.type,
+      FOCUS_AXIS.project,
+      FOCUS_AXIS.lane,
+      FOCUS_AXIS.workState,
+      FOCUS_AXIS.prRole,
+    ]);
+    expect(focusFilterAxes(input()).map((a) => a.label)).toEqual([
+      "Type",
+      "Project",
+      "Card lane",
+      "Work state",
+      "PR role",
+    ]);
+  });
+
+  it("hold an axis only for a panel the tab holds", () => {
+    expect(keys(input({ hasWork: false, hasPrs: false }))).not.toEqual(
+      expect.arrayContaining([FOCUS_AXIS.workState]),
+    );
+    expect(keys(input({ hasPrs: false }))).not.toContain(FOCUS_AXIS.prRole);
+  });
+
+  it("open on their defaults: no chip, and Active and Needs you are the selected choices", () => {
+    expect(activeChips(focusFilterAxes(input()), {})).toEqual([]);
+    expect(axis(FOCUS_AXIS.workState).default).toBe("Active");
+    expect(axis(FOCUS_AXIS.prRole).default).toBe("NeedsYou");
+    for (const k of [FOCUS_AXIS.type, FOCUS_AXIS.project, FOCUS_AXIS.lane])
+      expect(axis(k).default).toBe("All");
+  });
+
+  it("chip only a choice off its default", () => {
+    const chips = activeChips(focusFilterAxes(input()), {
+      workState: "Active",
+      prRole: "All",
+      lane: "In Progress",
+    });
+    expect(chips.map((c) => c.label)).toEqual(["In Progress", "All roles"]);
+  });
+
+  it("Work state: Active, then the other states, then All states, counted", () => {
+    const a = axis(FOCUS_AXIS.workState);
+    expect(a.choices.map((c) => c.label)).toEqual(["Active", "Closed", "New", "All states"]);
+    expect(a.choices.map((c) => a.count!(c.value))).toEqual([2, 1, 1, 4]);
+    // Active leads even when nothing is in it.
+    expect(workStateValues([item("New")])).toEqual(["Active", "New", "All"]);
+  });
+
+  it("PR role: Needs you, Author, Reviewer, All roles, counted", () => {
+    const a = axis(FOCUS_AXIS.prRole);
+    expect(a.choices.map((c) => c.label)).toEqual(["Needs you", "Author", "Reviewer", "All roles"]);
+    expect(a.choices.map((c) => a.count!(c.value))).toEqual([2, 2, 1, 3]);
+  });
+
+  it("Work state: a state in force that no item carries is still offered, before All states", () => {
+    const a = axis(FOCUS_AXIS.workState, input({ workState: "Resolved" }));
+    expect(a.choices.map((c) => c.value)).toEqual(["Active", "Closed", "New", "Resolved", "All"]);
+    expect(a.count!("Resolved")).toBe(0);
+    expect(activeChips([a], { workState: "Resolved" }).map((c) => c.label)).toEqual(["Resolved"]);
+    // Before the list loads, the address's state is still a choice.
+    expect(workStateValues([], "Closed")).toEqual(["Active", "Closed", "All"]);
+    expect(workStateValues([], "All")).toEqual(["Active", "All"]);
+  });
+
+  it("Card lane: a lane in force that no card is in is still offered, even with no cards", () => {
+    const a = axis(FOCUS_AXIS.lane, input({ laneFilter: "Code Review" }));
+    expect(a.choices.map((c) => c.value)).toEqual(["All", "Active", "In Progress", "Code Review"]);
+    expect(a.count!("Code Review")).toBe(0);
+    const none = axis(FOCUS_AXIS.lane, input({ cards: [], laneFilter: "Active" }));
+    expect(none.choices.map((c) => c.value)).toEqual(["All", "Active"]);
+    expect(keys(input({ cards: [] }))).not.toContain(FOCUS_AXIS.lane);
+  });
+
+  it("Card lane: the lanes in play, in board order, named by the Space, counted", () => {
+    const a = axis(FOCUS_AXIS.lane, input({ laneLabel: (s) => `lane ${s}` }));
+    expect(a.choices.map((c) => c.value)).toEqual(["All", "Active", "In Progress"]);
+    expect(a.choices[1].label).toBe("lane Active");
+    expect(a.choices.map((c) => a.count!(c.value))).toEqual([3, 2, 1]);
+  });
+
+  it("Project: each configured project once, counted as configured", () => {
+    const a = axis(FOCUS_AXIS.project);
+    expect(a.choices.map((c) => c.label)).toEqual(["All", "Alpha", "Beta"]);
+    expect(a.choices.map((c) => a.count!(c.value))).toEqual([3, 2, 1]);
+  });
+
+  it("a choice with nothing in it counts zero, which the frame dims", () => {
+    const a = axis(FOCUS_AXIS.prRole, input({ prs: [pr({ role: "Author", reviewers: [] })] }));
+    expect(a.count!("NeedsYou")).toBe(0);
+    expect(a.count!("Reviewer")).toBe(0);
+  });
+});

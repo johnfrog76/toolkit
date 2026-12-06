@@ -1,6 +1,36 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router";
 import { MyPRs } from "./MyPRs";
-import type { PRsResponse } from "./api.ado";
+import { buttonClassFor } from "./fluentAppearance.testUtil";
+import type { PRInfo, PRsResponse } from "./api.ado";
+
+function Where() {
+  const loc = useLocation();
+  return <div data-testid="where">{loc.pathname + loc.search}</div>;
+}
+
+/** The panel at an address: its role choice is the address's. */
+/** The page's bar, as far as a panel's Show all reaches it: the Filters button the focus
+ *  goes to (shared/FilterBar.tsx's focusFilterButton). */
+function BarStub() {
+  return (
+    <div data-filter-bar="">
+      <button type="button" data-filter-button="">
+        Filters
+      </button>
+    </div>
+  );
+}
+
+function renderPrs(path = "/", props: Parameters<typeof MyPRs>[0] = {}) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <BarStub />
+      <MyPRs {...props} />
+      <Where />
+    </MemoryRouter>,
+  );
+}
 
 // My Pull Requests reads /prs as My Work reads /work-items: `ok` false is a
 // read that failed, drawn as the panel's error state with the agent's one
@@ -24,7 +54,7 @@ const SIGN_IN = "The tracker did not answer: a stand-in sentence, then `some-too
 describe("My Pull Requests: a failed read is a failure, an empty answer is empty", () => {
   it("ok false: the error state, the agent's sentence, no tool output", () => {
     prsAnswer = { data: { count: 0, prs: [], reason: SIGN_IN, ok: false } };
-    render(<MyPRs />);
+    renderPrs();
     const alert = screen.getByRole("alert");
     expect(within(alert).getByText("Could not load your pull requests")).toBeTruthy();
     // The backtick span is inline code: the words are there, the backticks are not.
@@ -35,30 +65,27 @@ describe("My Pull Requests: a failed read is a failure, an empty answer is empty
     expect(document.body.textContent).not.toMatch(/repos pr list|exit code/);
   });
 
-  it("ok false: the role filter is disabled, as My Work's is, and no count reads 0", () => {
+  it("ok false: no count reads 0", () => {
     prsAnswer = { data: { count: 0, prs: [], reason: SIGN_IN, ok: false } };
-    render(<MyPRs />);
-    expect((screen.getByRole("combobox") as HTMLSelectElement).disabled).toBe(true);
+    renderPrs();
     expect(screen.queryByText("0")).toBeNull();
   });
 
-  it("an agent that did not answer: the filter is disabled and no count reads 0", () => {
+  it("an agent that did not answer: no count reads 0", () => {
     prsAnswer = { error: { status: 500 } };
-    render(<MyPRs />);
-    expect((screen.getByRole("combobox") as HTMLSelectElement).disabled).toBe(true);
+    renderPrs();
     expect(screen.queryByText("0")).toBeNull();
   });
 
-  it("an empty answer keeps its filter and its count", () => {
+  it("an empty answer keeps its count", () => {
     prsAnswer = { data: { count: 0, prs: [], reason: null, ok: true } };
-    render(<MyPRs />);
-    expect((screen.getByRole("combobox") as HTMLSelectElement).disabled).toBe(false);
+    renderPrs();
     expect(screen.getByText("0")).toBeTruthy();
   });
 
   it("an empty answer: the plain empty state, no error tone", () => {
     prsAnswer = { data: { count: 0, prs: [], reason: null, ok: true } };
-    render(<MyPRs />);
+    renderPrs();
     expect(screen.getByText("No active pull requests")).toBeTruthy();
     expect(
       screen.getByText("Ones you open, and ones waiting on your review, show up here."),
@@ -69,7 +96,7 @@ describe("My Pull Requests: a failed read is a failure, an empty answer is empty
   it("an agent that predates ok: a stated reason stays under the empty state", () => {
     const why = "No identity: set `email` in config.local.json.";
     prsAnswer = { data: { count: 0, prs: [], reason: why } };
-    render(<MyPRs />);
+    renderPrs();
     expect(screen.getByText("No active pull requests")).toBeTruthy();
     expect(screen.getByText(why)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -102,7 +129,7 @@ describe("My Pull Requests: Fetch PR comments names the row's project and reposi
         ],
       },
     };
-    render(<MyPRs />);
+    renderPrs("/?prRole=All");
     fireEvent.click(screen.getByRole("button", { name: "Actions for Widget fix" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Fetch PR comments/ }));
     await waitFor(() => expect(fetchComments).toHaveBeenCalledTimes(1));
@@ -114,16 +141,142 @@ describe("My Pull Requests: Fetch PR comments names the row's project and reposi
   });
 });
 
-// The role dropdown names its axis: "All roles", never a bare "All".
-describe("My Pull Requests' role dropdown", () => {
-  it("reads All roles, Author, Reviewer", () => {
+// The role is the page's bar's (PR role): the panel has no dropdown of its own.
+describe("My Pull Requests' role", () => {
+  it("has no dropdown in the panel", () => {
     prsAnswer = { data: { count: 0, prs: [], reason: null, ok: true } };
-    render(<MyPRs />);
-    const select = screen.getByRole("combobox", { name: "Role" }) as HTMLSelectElement;
-    expect(Array.from(select.options).map((o) => [o.value, o.textContent])).toEqual([
-      ["All", "All roles"],
-      ["Author", "Author"],
-      ["Reviewer", "Reviewer"],
-    ]);
+    renderPrs();
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+});
+
+const pr = (id: number, over: Partial<PRInfo>): PRInfo => ({
+  pull_request_id: id,
+  title: `PR ${id}`,
+  role: "Reviewer",
+  project: "Web",
+  repo: "web",
+  created: "2026-12-01",
+  source_branch: `you/${id}`,
+  target_branch: "main",
+  url: `https://dev.azure.com/o/Web/_git/web/pullrequest/${id}`,
+  reviewers: [],
+  my_vote: 0,
+  open_threads: null,
+  ...over,
+});
+const answer = (prs: PRInfo[]) => ({ data: { count: prs.length, prs, reason: null, ok: true } });
+const titles = () => screen.queryAllByText(/^PR \d+$/).map((el) => el.textContent);
+
+describe("My Pull Requests opens on Needs you", () => {
+  const MIXED = [
+    pr(1, { role: "Reviewer", my_vote: 0 }),
+    pr(2, { role: "Reviewer", my_vote: 10 }),
+    pr(3, { role: "Author", my_vote: null, open_threads: 2 }),
+    pr(4, {
+      role: "Author",
+      my_vote: null,
+      reviewers: [{ name: "R", unique_name: "r", vote: -5 }],
+    }),
+    pr(5, { role: "Author", my_vote: null, open_threads: null }),
+  ];
+
+  it("lists what needs you, and nothing you have approved", () => {
+    prsAnswer = answer(MIXED);
+    renderPrs();
+    expect(titles()).toEqual(["PR 1", "PR 3", "PR 4"]);
+    // The header's count says it is narrowed: "3 of 5".
+    expect(screen.getByText("3 of 5")).toBeTruthy();
+  });
+
+  it("All roles from the address: every pull request, the number alone", () => {
+    prsAnswer = answer(MIXED);
+    renderPrs("/?prRole=All");
+    expect(titles()).toHaveLength(5);
+    expect(screen.getByText("5")).toBeTruthy();
+  });
+
+  it("a changed choice survives a reload: the address is read back", () => {
+    prsAnswer = answer(MIXED);
+    renderPrs("/?prRole=Author");
+    expect(titles()).toEqual(["PR 3", "PR 4", "PR 5"]);
+  });
+
+  it("says at the list's foot which of yours it could not count, quietly", () => {
+    prsAnswer = answer(MIXED);
+    renderPrs();
+    const line = screen.getByText(
+      "Open threads aren't counted on 1 of your pull requests: its comments haven't been fetched.",
+    );
+    expect(line).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("no line when every one of yours was counted, and none under another role", () => {
+    prsAnswer = answer(MIXED.slice(0, 4));
+    renderPrs();
+    expect(screen.queryByText(/aren't counted/)).toBeNull();
+    prsAnswer = answer(MIXED);
+    renderPrs("/?prRole=All");
+    expect(screen.queryByText(/aren't counted/)).toBeNull();
+  });
+});
+
+describe("My Pull Requests: nothing needs you", () => {
+  const QUIET = [
+    pr(2, { role: "Reviewer", my_vote: 10 }),
+    pr(5, { role: "Author", my_vote: null, open_threads: null }),
+    pr(6, { role: "Author", my_vote: null, open_threads: null }),
+  ];
+
+  it("says so, how many are in All roles, and what was not counted", () => {
+    prsAnswer = answer(QUIET);
+    renderPrs();
+    expect(screen.getByText("Nothing needs you right now")).toBeTruthy();
+    const count = screen.getByText("3 pull requests across all roles.");
+    const button = screen.getByRole("button", { name: "Show all roles" });
+    const note = screen.getByText(
+      "Open threads aren't counted on 2 of your pull requests: their comments haven't been fetched.",
+    );
+    // Title, count, the button, then the note as its own paragraph.
+    const title = screen.getByText("Nothing needs you right now");
+    const after = (a: Element, b: Element) =>
+      !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(title, count) && after(count, button) && after(button, note)).toBe(true);
+    expect(note.tagName).toBe("P");
+    expect(button.className).toBe(buttonClassFor({ appearance: "outline", size: "small" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("one pull request is singular", () => {
+    prsAnswer = answer([pr(2, { role: "Reviewer", my_vote: 10 })]);
+    renderPrs();
+    expect(screen.getByText("1 pull request across all roles.")).toBeTruthy();
+  });
+
+  it("Show all roles sets the PR role to All roles, in the address", async () => {
+    prsAnswer = answer(QUIET);
+    renderPrs();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Show all roles" }));
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+    });
+    expect(screen.getByTestId("where").textContent).toBe("/?prRole=All");
+    expect(titles()).toHaveLength(3);
+    // The button that was clicked is gone; the focus is on the bar's Filters button.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Filters" }));
+  });
+});
+
+// The project filter, not the role, emptied the list: the filter's own state, as
+// before, never "Nothing needs you" with nothing behind it.
+describe("My Pull Requests: a project filter that empties Needs you", () => {
+  it("is the filter's state, with what it hid", () => {
+    prsAnswer = answer([pr(1, { role: "Reviewer", my_vote: 0 }), pr(2, { my_vote: 10 })]);
+    renderPrs("/", { activeRepo: "Elsewhere" });
+    expect(screen.getByText("No matching pull requests")).toBeTruthy();
+    expect(screen.getByText("2 hidden by the filter.")).toBeTruthy();
+    expect(screen.queryByText("Nothing needs you right now")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show all roles" })).toBeNull();
   });
 });

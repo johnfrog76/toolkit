@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { MyWork } from "./MyWork";
+import { buttonClassFor } from "./fluentAppearance.testUtil";
 import { PageFilterBar } from "./PageFilterBar";
 import type { PromptInfo, WorkItemInfo } from "./api.ado";
 import cardTable from "./fixtures/card-for-item.json";
@@ -108,7 +109,24 @@ function Where() {
 // The Issues tab as Home draws it on a GitHub Space: the page's search-and-filters
 // bar above the list, the two reading one set of choices from the address, with
 // the panel opened so its groups can be reached. On ADO there is no bar.
-function mount(props: Parameters<typeof MyWork>[0] = {}, path = "/backlog") {
+// On ADO the rows' tests are about rows, not the state My Work opens on (its own
+// describe, below), so they read every state unless a path says otherwise.
+/** The page's bar, as far as a panel's Show all reaches it: the Filters button the focus
+ *  goes to (shared/FilterBar.tsx's focusFilterButton). */
+function BarStub() {
+  return (
+    <div data-filter-bar="">
+      <button type="button" data-filter-button="">
+        Filters
+      </button>
+    </div>
+  );
+}
+
+function mount(
+  props: Parameters<typeof MyWork>[0] = {},
+  path = tracker === "ado" ? "/backlog?workState=All" : "/backlog",
+) {
   const drawer =
     tracker === "github" ? (
       <PageFilterBar
@@ -123,7 +141,9 @@ function mount(props: Parameters<typeof MyWork>[0] = {}, path = "/backlog") {
         onTypeChange={() => {}}
         sections={["search", "issues"]}
       />
-    ) : null;
+    ) : (
+      <BarStub />
+    );
   const r = render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
@@ -620,17 +640,17 @@ describe("the Issues filters, in the bar", () => {
     expect(container.querySelector("[data-panel-count]")?.textContent).toBe(want);
   });
 
-  it("on ADO the count is the number alone, as it always was", () => {
+  it("on ADO the Issues' choices do not reach it: its search narrows it, said as x of y", () => {
     tracker = "ado";
     workAnswer = { data: { count: rows.length, items: rows } };
-    const { container } = mount({ filter: "Bug" }, "/backlog?kind=bug");
-    expect(container.querySelector("[data-panel-count]")?.textContent).toBe("1");
+    const { container } = mount({ filter: "Bug" }, "/backlog?kind=bug&workState=All");
+    expect(container.querySelector("[data-panel-count]")?.textContent).toBe(`1 of ${rows.length}`);
   });
 
   it("a lane or repo chosen for the cards never empties the Issues", () => {
     tracker = "github";
     workAnswer = { data: { count: rows.length, items: rows } };
-    mount({ globalState: "Active", activeRepo: "somewhere-else" });
+    mount({ activeRepo: "somewhere-else" }, "/backlog?workState=New");
     expect(shown()).toHaveLength(3);
   });
 });
@@ -696,11 +716,10 @@ describe("on ADO, a read that failed is a failure, and an empty answer is empty"
     expect(document.body.textContent).not.toMatch(/boards query|exit code/);
   });
 
-  it("ok false: the state picker is disabled and no count reads 0", () => {
+  it("ok false: no count reads 0", () => {
     tracker = "ado";
     workAnswer = { data: { count: 0, items: [], reason: SIGN_IN, ok: false } };
-    mount({ stateOptions: ["All", "Active"] });
-    expect((screen.getByRole("combobox") as HTMLSelectElement).disabled).toBe(true);
+    mount();
     expect(document.querySelector("[data-panel-count]")).toBeNull();
   });
 
@@ -711,11 +730,10 @@ describe("on ADO, a read that failed is a failure, and an empty answer is empty"
     expect(document.querySelector("[data-panel-count]")).toBeNull();
   });
 
-  it("an empty answer keeps its picker and its count", () => {
+  it("an empty answer keeps its count", () => {
     tracker = "ado";
     workAnswer = { data: { count: 0, items: [], reason: null, ok: true } };
-    mount({ stateOptions: ["All", "Active"] });
-    expect((screen.getByRole("combobox") as HTMLSelectElement).disabled).toBe(false);
+    mount();
     expect(document.querySelector("[data-panel-count]")?.textContent).toBe("0");
   });
 
@@ -873,17 +891,83 @@ describe("a row whose item has a card", () => {
   });
 });
 
-// The state dropdown names its axis: "All states", never a bare "All". The
-// value under it stays "All".
-describe("My Work's state dropdown", () => {
-  it("reads All states, and keeps the other states' names", () => {
+// On an Azure DevOps Space My Work opens on Active -- the tracker's own word for
+// work being worked on -- with every other state one click away. The choice is
+// the address's: never written while it is the default, read back on a reload.
+describe("on ADO, My Work opens on Active", () => {
+  const wi = (id: number, state: string): WorkItemInfo => ({
+    ...ITEM,
+    id,
+    title: `Item ${id}`,
+    state,
+    type: "Bug",
+    url: `https://dev.azure.com/o/p/_workitems/edit/${id}`,
+  });
+  const count = () => document.querySelector("[data-panel-count]")?.textContent;
+
+  it("shows the active items, says x of y, has no dropdown, and writes nothing", () => {
     tracker = "ado";
-    workAnswer = { data: { count: 0, items: [], ok: true } };
-    mount({ stateOptions: ["All", "Active"] });
-    const select = screen.getByRole("combobox", { name: "State" }) as HTMLSelectElement;
-    expect(Array.from(select.options).map((o) => [o.value, o.textContent])).toEqual([
-      ["All", "All states"],
-      ["Active", "Active"],
-    ]);
+    workAnswer = { data: { count: 2, items: [wi(1, "Active"), wi(2, "New")] } };
+    mount({}, "/");
+    expect(screen.getByText("Item 1")).toBeTruthy();
+    expect(screen.queryByText("Item 2")).toBeNull();
+    expect(count()).toBe("1 of 2");
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.getByTestId("where").textContent).toBe("/");
+  });
+
+  it("reads the Work state from the address: All, or another state", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 2, items: [wi(1, "Active"), wi(2, "New")] } };
+    const r = mount({}, "/?workState=All");
+    expect(screen.getByText("Item 2")).toBeTruthy();
+    expect(count()).toBe("2");
+    r.unmount();
+    mount({}, "/?workState=New");
+    expect(screen.queryByText("Item 1")).toBeNull();
+    expect(screen.getByText("Item 2")).toBeTruthy();
+  });
+
+  it("nothing active: says so, how many are in all states, and Show all states sets the axis", async () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 5, items: [1, 2, 3, 4, 5].map((n) => wi(n, "New")) } };
+    mount({}, "/");
+    expect(screen.getByText("Nothing active right now")).toBeTruthy();
+    expect(screen.getByText("5 work items in all states.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show all states" }).className).toBe(
+      buttonClassFor({ appearance: "outline", size: "small" }),
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Show all states" }));
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+    });
+    expect(screen.getByTestId("where").textContent).toBe("/?workState=All");
+    expect(screen.getByText("Item 3")).toBeTruthy();
+    // The button that was clicked is gone; the focus is on the bar's Filters button.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Filters" }));
+  });
+
+  it("one work item is singular", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 1, items: [wi(1, "New")] } };
+    mount({}, "/");
+    expect(screen.getByText("1 work item in all states.")).toBeTruthy();
+  });
+
+  it("a project filter that empties it first is the filter's state, as before", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 2, items: [wi(1, "Active"), wi(2, "New")] } };
+    mount({ activeRepo: "elsewhere" }, "/");
+    expect(screen.getByText("No work items match the filters")).toBeTruthy();
+    expect(screen.getByText("2 hidden by the filter.")).toBeTruthy();
+    expect(screen.queryByText("Nothing active right now")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show all states" })).toBeNull();
+  });
+
+  it("a process with no Active state still opens on Active (a known gap)", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 1, items: [wi(1, "Committed")] } };
+    mount({}, "/");
+    expect(screen.getByText("Nothing active right now")).toBeTruthy();
   });
 });
