@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { FilterBar } from "./FilterBar";
+import { FilterBar, focusFilterButton } from "./FilterBar";
 import type { FilterAxis } from "./filterAxes";
 import { NO_FILTERS } from "./filterAxes";
 
@@ -238,6 +238,48 @@ describe("the panel", () => {
     expect(screen.getByRole("button", { name: "Filters 1 active" })).toBeTruthy();
   });
 
+  // Enter or Space on a native button fires its click, so a click on the focused toggle
+  // is what the keyboard does (jsdom has no key-to-click, and no user-event here).
+  it("opened from the toggle with the focus on it, moves the focus to the first chip", () => {
+    render(<Page />);
+    act(() => filtersButton().focus());
+    fireEvent.click(filtersButton());
+    const first = within(screen.getByRole("radiogroup", { name: "Status" })).getAllByRole(
+      "radio",
+    )[0];
+    expect(document.activeElement).toBe(first);
+  });
+
+  it("opened again after closing, moves the focus to the first chip again", () => {
+    render(<Page />);
+    fireEvent.click(filtersButton());
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(document.activeElement).toBe(filtersButton());
+    fireEvent.click(filtersButton());
+    expect(document.activeElement?.getAttribute("role")).toBe("radio");
+    expect(document.activeElement?.textContent).toContain("all issues");
+  });
+
+  it("closed from the toggle itself, keeps the focus on the toggle", () => {
+    render(<Page />);
+    act(() => filtersButton().focus());
+    fireEvent.click(filtersButton());
+    act(() => filtersButton().focus());
+    fireEvent.click(filtersButton());
+    expect(screen.queryByRole("region")).toBeNull();
+    expect(document.activeElement).toBe(filtersButton());
+  });
+
+  it("with only a page's slot, moves the focus to the slot's first control", () => {
+    render(
+      <FilterBar search={{ value: "", onChange: () => {}, placeholder: "Title" }} axes={[]}>
+        <button type="button">Slot control</button>
+      </FilterBar>,
+    );
+    fireEvent.click(filtersButton());
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Slot control" }));
+  });
+
   it("Close and Escape both close it and return focus to Filters", () => {
     render(<Page />);
     fireEvent.click(filtersButton());
@@ -293,5 +335,29 @@ describe("a tab with nothing to filter", () => {
     act(() => button.focus());
     fireEvent.focus(button);
     expect((await screen.findByText(NO_FILTERS)).textContent).toBe("No filters on this tab");
+  });
+});
+
+// A control that sets a choice and then goes (an empty state's Show all) hands the focus
+// to the page's Filters button, on the next frame, so it is never lost to the page.
+describe("focusFilterButton", () => {
+  it("moves the focus to the bar's Filters button", async () => {
+    render(<FilterBar search={{ value: "", onChange: () => {}, placeholder: "Find" }} />);
+    await act(async () => {
+      focusFilterButton();
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+    });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Filters/ }));
+  });
+
+  it("leaves the focus where it is on a page with no bar", async () => {
+    render(<button>Here</button>);
+    const here = screen.getByRole("button", { name: "Here" });
+    here.focus();
+    await act(async () => {
+      focusFilterButton();
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+    });
+    expect(document.activeElement).toBe(here);
   });
 });

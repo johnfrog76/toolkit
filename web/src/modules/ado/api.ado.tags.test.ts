@@ -99,3 +99,46 @@ describe("a write through the bridge invalidates the tracker's reads", () => {
     ]).toEqual([2, 2, 1, 2]);
   });
 });
+
+// My Pull Requests' Needs you reads the open threads of the cards that fetched
+// each pull request's comments, so fetching or answering them reads /prs again.
+describe("a write to a pull request's review threads refetches My Pull Requests", () => {
+  beforeEach(() => {
+    fetched.length = 0;
+  });
+
+  async function subscribed() {
+    const store = makeStore();
+    await Promise.all([
+      store.dispatch(e.getPrs.initiate()),
+      store.dispatch(e.getPrComments.initiate()),
+    ]);
+    expect([count("/prs"), count("pr-comments")]).toEqual([1, 1]);
+    return store;
+  }
+
+  it("Fetch PR comments refetches /prs and the comments", async () => {
+    const store = await subscribed();
+    await store.dispatch(
+      e.fetchPrComments.initiate({ pullRequestId: 42, project: "Web", repository: "web" }),
+    );
+    await settle();
+    expect([count("/prs"), count("pr-comments")]).toEqual([2, 2]);
+  });
+
+  it("a reply or a resolve through ReplyPR refetches /prs and the comments", async () => {
+    const store = await subscribed();
+    await store.dispatch(
+      e.runCommand.initiate({ name: "ReplyPR", params: ["42", "7", "-Reply", "Done."] }),
+    );
+    await settle();
+    expect([count("/prs"), count("pr-comments")]).toEqual([2, 2]);
+  });
+
+  it("another verb through the bridge leaves /prs alone", async () => {
+    const store = await subscribed();
+    await store.dispatch(e.runCommand.initiate({ name: "Sync" }));
+    await settle();
+    expect([count("/prs"), count("pr-comments")]).toEqual([1, 1]);
+  });
+});

@@ -196,15 +196,31 @@ export function tabHasFilterableCard(env: HomePlanInput | undefined, tab: HomeTa
 }
 
 /**
- * Which filter control a Space's Home page leads with. A GitHub Space's page has the
- * search-and-filters BAR above its tab strip, on every tab (PageFilterBar.tsx); every
- * other Space keeps the DRAWER, toggled from the top right (FilterDrawer.tsx). Until
- * /env answers the tracker is unknown, so there is NONE: drawing the drawer first would
- * jump to the bar a moment later on a GitHub Space.
+ * Which filter control a Home tab leads with. A GitHub Space's page has the
+ * search-and-filters BAR above its tab strip, on every tab (PageFilterBar.tsx); so does an
+ * Azure DevOps Space's Focus tab -- the tab whose cards are Active Cards beside the tracker's
+ * lists -- (FocusFilterBar.tsx). Every other tab keeps the DRAWER, toggled from the top
+ * right (FilterDrawer.tsx). Until /env answers the tracker is unknown, so there is NONE:
+ * drawing the drawer first would jump to the bar a moment later.
  */
 export type FilterControl = "bar" | "drawer" | null;
 
-export function filterControl(env: HomePlanInput | undefined): FilterControl {
+export function filterControl(
+  env: HomePlanInput | undefined,
+  tab: HomeTabId = "cards",
+): FilterControl {
   if (!env) return null;
-  return env.tracker === "github" ? "bar" : "drawer";
+  if (env.tracker === "github") return "bar";
+  return isFocusTab(env, tab) ? "bar" : "drawer";
+}
+
+/** The Focus tab of an Azure DevOps Home: the cards tab while it holds Active Cards. An
+ *  archived Space's one tab (its retrospective) and a local Space's Board are not. */
+export function isFocusTab(env: HomePlanInput | undefined, tab: HomeTabId): boolean {
+  return (
+    !!env &&
+    env.tracker !== "github" &&
+    tab === "cards" &&
+    homeTabPlan(env).cards.includes("status")
+  );
 }

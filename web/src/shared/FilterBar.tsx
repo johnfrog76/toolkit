@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   Button,
@@ -9,6 +9,7 @@ import {
   makeStyles,
   mergeClasses,
   tokens,
+  useFocusFinders,
 } from "@fluentui/react-components";
 import {
   ChevronDownRegular,
@@ -143,6 +144,15 @@ const useStyles = makeStyles({
   slotAfterGrid: { marginTop: tokens.spacingVerticalM },
 });
 
+/** Moves the focus to the page's Filters button -- for a control that sets a choice and
+ *  then goes (an empty state's "Show all"), so the focus is never lost to the page. On the
+ *  next frame, once the control is gone. A page with no bar leaves the focus where it is. */
+export function focusFilterButton(): void {
+  requestAnimationFrame(() => {
+    document.querySelector<HTMLButtonElement>("[data-filter-bar] [data-filter-button]")?.focus();
+  });
+}
+
 /** What the Filters button says: the word, then -- while n > 0 -- the count, and a word only
  *  a screen reader hears, so the button is named "Filters 2 active". One inline span, so the
  *  spaces between the parts are real text. */
@@ -227,6 +237,25 @@ export function FilterBar({
   const showActive =
     axes.length > 0 && (chips.length > 0 || (!!onClearAll && search.value.trim() !== ""));
 
+  const panel = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const slot = useRef<HTMLDivElement>(null);
+  const { findFirstFocusable } = useFocusFinders();
+  // Opened from the toggle (a click, or Enter or Space on it), the panel takes the focus to
+  // its first filter: the first chip, else the first control in a page's slot, else Close.
+  // Fluent's focus finder walks each part by its own tab-order rules, skipping disabled and
+  // hidden controls. Only on that opening, never on a render while it is already open.
+  const focusOnOpen = useRef(false);
+  useEffect(() => {
+    if (!panelOpen || !focusOnOpen.current) return;
+    focusOnOpen.current = false;
+    const first =
+      (grid.current && findFirstFocusable(grid.current)) ||
+      (slot.current && findFirstFocusable(slot.current)) ||
+      (panel.current && findFirstFocusable(panel.current));
+    first?.focus();
+  }, [panelOpen, findFirstFocusable]);
+
   const close = () => {
     setOpen(false);
     button.current?.focus();
@@ -259,10 +288,14 @@ export function FilterBar({
             className={styles.filtersButton}
             appearance="secondary"
             icon={<FilterRegular />}
-            onClick={() => setOpen((o) => !o)}
+            onClick={() => {
+              if (!open) focusOnOpen.current = true;
+              setOpen((o) => !o);
+            }}
             aria-expanded={none ? undefined : panelOpen}
             aria-controls={none ? undefined : panelId}
             disabledFocusable={none}
+            data-filter-button=""
             data-filter-count={none ? undefined : count}
           >
             <FiltersLabel count={none ? 0 : count} />
@@ -318,6 +351,7 @@ export function FilterBar({
         ) : null}
       </div>
       <div
+        ref={panel}
         id={panelId}
         role="region"
         aria-labelledby={labelId}
@@ -341,7 +375,7 @@ export function FilterBar({
           onClick={close}
         />
         {axes.length > 0 ? (
-          <div className={styles.grid}>
+          <div ref={grid} className={styles.grid}>
             {axes.map((axis) => {
               const value = axisValue(axis, values);
               const id = `${panelId}-${axis.key}`;
@@ -364,7 +398,10 @@ export function FilterBar({
           </div>
         ) : null}
         {children ? (
-          <div className={mergeClasses(styles.slot, axes.length > 0 && styles.slotAfterGrid)}>
+          <div
+            className={mergeClasses(styles.slot, axes.length > 0 && styles.slotAfterGrid)}
+            ref={slot}
+          >
             {children}
           </div>
         ) : null}

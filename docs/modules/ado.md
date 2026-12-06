@@ -236,7 +236,7 @@ switch.
 
 | Route | Tier | Reads |
 | --- | --- | --- |
-| `GET /api/prs` | 1 | ADO via `az`, filtered by the resolved identity |
+| `GET /api/prs` | 1 | ADO via `az`, filtered by the resolved identity; each row carries `reviewers` (name, unique name, Azure DevOps's vote and whether they declined, from the same `az repos pr list` row), `has_declined` on each reviewer, `my_vote` (the identity's own vote, or null when it is not among them by name), `my_declined`, `is_draft`, and `open_threads` (open threads in the card that fetched its review comments, or null when none has) |
 | `GET /api/status` | 2+ | the Card model; on a GitHub Space at Tier 1 each card also carries `pinned` -- its issue is in the repository's pinned set, asked once per repo by `gh api graphql` and dropped when `EditItem` runs; at Tier 2, on Azure DevOps and with no tracker `gh` is not asked and `pinned` is false |
 | `GET /api/backlog` | 2+ | the Backlog's rows, a folder read ([releases](../hub/milestones.md#the-backlog-the-order-as-a-table)); on an Azure DevOps Space a **404** naming `MyWork` -- the company's backlog is in Azure DevOps, so ToolKit shows none, and `Backlog` refuses the same way |
 | `GET /api/work-items` | 1 | ADO via `az` (WIQL); on a GitHub Space `gh issue list`, with `?state=open\|closed\|all` and `?all=1` as the Issues tab's two agent axes; a gh row carries `pinned`, GitHub's own `isPinned` |
@@ -282,8 +282,25 @@ both halves assert it. `GET /api/env` serves
   requests`) in the error tone, the reason as its one sentence and no tool output (a backtick span in it
   drawn as inline code, the backticks gone); and **unreachable** -- the agent itself did not answer, the
   same title with `Azure DevOps did not answer. Nothing was read.` Failed or unreachable, nothing was
-  read: the filter (State, or Role) is disabled and the header's count pill is left out rather than
-  reading 0.
+  read: the header's count pill is left out rather than reading 0.
+  **Focus opens on what is live.** My Work opens on **Active**, the state name the Agile and CMMI
+  processes give work being worked on, and My Pull Requests on **Needs you**, the first of its four choices (Needs you, Author, Reviewer, All
+  roles), across every repository the Space lists. Both are axes of the tab's search-and-filters bar (below),
+  **Work state** and **PR role**; no panel has a dropdown of its own. A pull request needs you when you are a reviewer who has
+  not voted yet -- unless it is a draft or you declined to review it -- or you are its author and either a
+  reviewer voted waiting for author or rejected, or the card that fetched its review comments
+  (`GetPRComments`) has open threads; a draft stays under that author rule. The votes, the declines and
+  the draft flag come from the list read the panel already makes -- `az repos pr list` answers them for
+  every reviewer -- and the threads from the cards in `current/`, read again when comments are fetched or
+  a thread is answered; a pull request of yours whose comments were never fetched is not
+  counted by thread, and one quiet line says how many that leaves out. Both choices are in Focus's address
+  (`?workState=`, `?prRole=`), never written while they are the default: a bare Focus link opens on the
+  defaults, a changed choice survives a reload and travels with a link, and a Space switch resets it.
+  Emptied by its default, a panel says so -- `Nothing needs you right now`, `Nothing active right now` --
+  with how many the All choice holds and a button that sets the bar's axis to All and moves the focus to
+  the bar's Filters button; emptied by the project filter first,
+  it keeps the filter's own state. Known gaps: [My Work opens on Active even where the process has no Active state](../KNOWN-GAPS.md#my-work-opens-on-active-even-where-the-process-has-no-active-state), and
+  [Needs you knows your vote only when your sign-in is the reviewer's unique name](../KNOWN-GAPS.md#needs-you-knows-your-vote-only-when-your-sign-in-is-the-reviewers-unique-name).
   A My Work row whose work item already has a card in this Space wears a **card** chip, with a document icon, beside its type,
   and its menu's **Make a card** reads **Open card**, which opens the card's page; a row with no card
   keeps Make a card. A GitHub Space's Issues tab does the same for an issue with a card. The match is by
@@ -361,9 +378,15 @@ both halves assert it. `GET /api/env` serves
   the tree actually has.
 - **The filter drawer and the search-and-filters bar** -- ToolKit's card filters wherever cards are
   drawn; the repo row (the org's projects, matched on a card's ADO link) on an Azure DevOps Space only.
-  An Azure DevOps Space keeps the drawer, toggled from the top right; a collapsed drawer is inert: Tab
-  skips it and a screen reader does not read it. A GitHub Space's page leads with the bar instead, above
-  its tab strip on every tab: a search box, a Filters button and, opened by it, a card. On the Issues tab
+  An Azure DevOps Space keeps the drawer on every tab but Focus, toggled from the top right; a collapsed
+  drawer is inert: Tab skips it and a screen reader does not read it. **Focus on an Azure DevOps Space
+  leads with the bar**: the search ("Card id, title or file"), then Filters, whose card holds **Type**,
+  **Tracker link** (a Space that mixes linked and custom cards), **Project**, **Card lane** (Active
+  Cards' lanes), **Work state** (My Work: Active, the other states, All states) and **PR role** (My Pull
+  Requests: Needs you, Author, Reviewer, All roles) -- each default drawn selected, each choice counted
+  and a zero dimmed, a chip for each choice off its default, and the count on Active Cards, My Work and
+  My Pull Requests reads "2 of 9" while it is narrowed (PR Comments keeps its "N open"). Work state and PR role are in the address, never written at their default.
+  A GitHub Space's page leads with the bar instead, above its tab strip on every tab: a search box, a Filters button and, opened by it, a card. On the Issues tab
   the card holds the issue filters -- Status, Assignee, Model, Type, Severity, Milestone -- each choice off
   its default is a removable chip beside the button with Clear all, the list's count reads "11 of 154"
   while it is narrowed, and every choice is in the address (`?state=closed&kind=bug&q=auth`), so a view

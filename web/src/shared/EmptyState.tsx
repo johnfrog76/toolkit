@@ -30,6 +30,15 @@ const useStyles = makeStyles({
   title: { textAlign: "center" },
   detail: { maxWidth: "36ch", color: tokens.colorNeutralForeground3, textAlign: "center" },
   action: { marginTop: tokens.spacingVerticalXS },
+  // A quiet fact after the action, its own paragraph: L above it in all (the
+  // root's gap is S of that).
+  note: {
+    marginTop: `calc(${tokens.spacingVerticalL} - ${tokens.spacingVerticalS})`,
+    maxWidth: "36ch",
+    fontSize: tokens.fontSizeBase200,
+    color: tokens.colorNeutralForeground3,
+    textAlign: "center",
+  },
 });
 
 /** What a card has to say when it has no body. `PanelFrame` takes one as its
@@ -42,9 +51,11 @@ export interface EmptyMessage {
   detail?: ReactNode;
   tone?: "empty" | "filtered" | "error";
   action?: ReactNode;
+  /** A quiet fact under the action, as its own paragraph: never a warning. */
+  note?: ReactNode;
 }
 
-export function EmptyState({ icon, title, detail, tone = "empty", action }: EmptyMessage) {
+export function EmptyState({ icon, title, detail, tone = "empty", action, note }: EmptyMessage) {
   const styles = useStyles();
   const shown =
     tone === "error" ? (
@@ -66,6 +77,7 @@ export function EmptyState({ icon, title, detail, tone = "empty", action }: Empt
       <Subtitle2 className={styles.title}>{title}</Subtitle2>
       {detail ? <Caption1 className={styles.detail}>{detail}</Caption1> : null}
       {action ? <div className={styles.action}>{action}</div> : null}
+      {note ? <p className={styles.note}>{note}</p> : null}
     </div>
   );
 }

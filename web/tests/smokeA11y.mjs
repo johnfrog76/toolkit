@@ -119,6 +119,51 @@ async function setOneFilter(page) {
     );
 }
 
+// Opening the filters panel moves the focus to its first chip, on every open; the ring is
+// :focus-visible's, so a mouse open draws none and a keyboard open does. jsdom does not track
+// how the focus came, so this is checked here, in a browser: once, on Home, in one theme.
+async function checkFilterOpenFocus(browser, base) {
+  const firstChipFocus = async (how) => {
+    const page = await browser.newPage({ viewport: VIEWPORT });
+    try {
+      await openRoute(page, base, "/");
+      await page.waitForTimeout(SETTLE_MS);
+      const toggle = page.locator("[data-filter-bar] [data-filter-button]").first();
+      if ((await toggle.count()) === 0)
+        throw new Error("Home drew no search-and-filters bar, so the filter focus was not checked");
+      if (how === "mouse") {
+        await toggle.click();
+      } else {
+        await toggle.focus();
+        await page.keyboard.press("Enter");
+      }
+      await page.waitForTimeout(SETTLE_MS);
+      return await page.evaluate(() => {
+        const el = document.activeElement;
+        const panel = el?.closest('[role="region"]');
+        const first = panel?.querySelector('[role="radio"], [role="checkbox"]');
+        return {
+          onFirstChip: !!first && el === first,
+          focusVisible: !!el && el.matches(":focus-visible"),
+          what: `${el?.getAttribute("role") ?? el?.tagName} "${(el?.textContent ?? "").trim().slice(0, 24)}"`,
+        };
+      });
+    } finally {
+      await page.close();
+    }
+  };
+  const mouse = await firstChipFocus("mouse");
+  if (!mouse.onFirstChip || mouse.focusVisible)
+    throw new Error(
+      `a mouse click on Filters should focus the panel's first chip with no ring; the focus was on ${mouse.what}, :focus-visible ${mouse.focusVisible}`,
+    );
+  const keyboard = await firstChipFocus("keyboard");
+  if (!keyboard.onFirstChip || !keyboard.focusVisible)
+    throw new Error(
+      `Enter on Filters should focus the panel's first chip with its ring; the focus was on ${keyboard.what}, :focus-visible ${keyboard.focusVisible}`,
+    );
+}
+
 // Every page, by group (the fix PRs' groups) and the module that mounts it
 // (null: core, mounted in both passes). Parameters are the fixture hub's files.
 const PAGES = [
@@ -392,6 +437,9 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
         FILTER_ACTIVE,
       );
     }
+    // Where the focus goes when the filters panel opens, and whether it draws a ring.
+    console.log("smoke: a11y -- the filters panel's focus on open, mouse and keyboard");
+    await checkFilterOpenFocus(browser, stack.base);
     // The Prompt Poet's offer, on the sample Space it is made on: the banner must be drawn there
     // for the scan to cover it.
     await stack.stop();
