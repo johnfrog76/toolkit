@@ -31,6 +31,11 @@ export interface ArchiveOnly {
   run: () => void;
 }
 
+/** "Work item #141" opens a sentence; inside one it reads "work item #141". */
+function midSentence(item: string): string {
+  return item.charAt(0).toLowerCase() + item.slice(1);
+}
+
 /** What the card is called, for the sentences. */
 export function landName(card: LandCard): string {
   return card.name || card.title || card.file;
@@ -53,7 +58,7 @@ export function landWhat(card: LandCard, archiveOnly?: ArchiveOnly) {
           {" "}
           Archive only moves the card
           {archiveOnly.item
-            ? ` and does not close ${archiveOnly.item}${on ? ` on ${on}` : ""}`
+            ? ` and does not close ${midSentence(archiveOnly.item)}${on ? ` on ${on}` : ""}`
             : ""}
           .
         </>

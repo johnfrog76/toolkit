@@ -106,7 +106,7 @@ describe("a Code Review card dropped on Done", () => {
     expect(dialog.textContent).toMatch(/Land The work/);
     expect(dialog.textContent).toMatch(/the work item behind it is closed/);
     expect(dialog.textContent).toMatch(
-      /Archive only moves the card and does not close Work item #141 on Azure DevOps\./,
+      /Archive only moves the card and does not close work item #141 on Azure DevOps\./,
     );
     expect(screen.getByRole("button", { name: "Land" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Archive only" })).toBeTruthy();
@@ -224,7 +224,7 @@ describe("the Land dialog's other branches", () => {
     });
     const text = (await screen.findByRole("dialog")).textContent ?? "";
     expect(text).toMatch(/the issue behind it is closed/);
-    expect(text).toMatch(/does not close Issue #88 on GitHub\./);
+    expect(text).toMatch(/does not close issue #88 on GitHub\./);
     expect(text).not.toMatch(/work item/i);
   });
 
