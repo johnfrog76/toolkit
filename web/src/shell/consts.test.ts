@@ -583,8 +583,8 @@ describe("consts.json", () => {
       portraitCandidates: ["robot", "alien", "kubernetes-wizard"],
       // The executive seats, by the rule's entry, and the face each draws with no portrait.
       executivePortraits: { root: "owner", vpEngineering: "ultrawide", vpProduct: "designer" },
-      // The one rule naming the seats that take a portrait: the root's seat today.
-      portraitSeats: ["root"],
+      // The one rule naming the seats that take a portrait: every seat today.
+      portraitSeats: ["all"],
     });
 
     // The model map a card's Agent id is looked up in (docs/hub/cards.md).
