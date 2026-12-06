@@ -1113,7 +1113,7 @@ questions are one file, **`Config/settings-workflows.json`**, read by all three 
   door -- and draws the tips at the foot of Home from the entries that carry a `tip`, while every
   surface of the entry reads `not configured` (never `off`: an answered no is respected, D-W3).
 
-**An entry** is `{ id, question, sentence, surfaces[], door, anchor?, route?, space?, tip? }`. `surfaces` are inventory
+**An entry** is `{ id, question, sentence, surfaces[], door, anchor?, route?, space?, metBy?, tip? }`. `surfaces` are inventory
 keys (`features.growth`, `email`, `TEAMS_WEBHOOK_*`, `tracker.github`); one question may cover two (meetings and
 reminders, D-W9). **The door is one of three** (D-W4): `change` opens the drawer at `anchor` (`{slug}`
 is the active Space); `walk` is a journey -- the connect wizard, below -- offered as *Set it up* when
@@ -1138,7 +1138,10 @@ pick of *With agents* also runs `HowWeWork`, and only it says when the answer wa
 **An entry that names a `space`** is about that one Space -- the demo Spaces, one per grain
 ([the add-on's demo Spaces](modules/ado.md#the-demo-spaces-one-per-grain)) -- and its tip is not
 read against the inventory. A journey (an entry with a `route`) tips while that Space is declared and
-still `local`, and connecting it retires the tip; its walk goes to that Space when it is declared and to
+still `local`, and connecting it retires the tip. So does any declared Space that is `active` on the tracker the
+entry's `metBy` names (`ado` or `github`, the tracker /env derives from the Space's address): the goal is "have a
+Space on that tracker", and any one meets it. `metBy` is read by the web alone; the CLI and agent pass it through
+untouched. Its walk goes to that Space when it is declared and to
 the one you are in when it is not, so the same question still walks your own Space on a hub without the
 demos. Any other such entry tips while you are in its Space (the Demo's). A Space that **Hide Demo**
 leaves out of the list is not declared, so its tip goes too. These tips come first in the rotation,
