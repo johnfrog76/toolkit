@@ -25,7 +25,9 @@ const useStyles = makeStyles({
   },
   error: { color: tokens.colorPaletteRedForeground1 },
   icon: { fontSize: "28px", lineHeight: 0 },
-  // Fluent's Caption1 sets its own alignment, so this has to say so.
+  // Fluent's Text sets its own alignment (start), so a title or detail that wraps
+  // has to centre itself, or its second line hangs from the left.
+  title: { textAlign: "center" },
   detail: { maxWidth: "36ch", color: tokens.colorNeutralForeground3, textAlign: "center" },
   action: { marginTop: tokens.spacingVerticalXS },
   // A quiet fact after the action, its own paragraph: L above it in all (the
@@ -72,7 +74,7 @@ export function EmptyState({ icon, title, detail, tone = "empty", action, note }
       <span className={styles.icon} aria-hidden>
         {shown}
       </span>
-      <Subtitle2>{title}</Subtitle2>
+      <Subtitle2 className={styles.title}>{title}</Subtitle2>
       {detail ? <Caption1 className={styles.detail}>{detail}</Caption1> : null}
       {action ? <div className={styles.action}>{action}</div> : null}
       {note ? <p className={styles.note}>{note}</p> : null}
