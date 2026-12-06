@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router";
 import { ShellProvider } from "../../shell/cards";
 import type { ShellValue } from "../../shell/cards";
@@ -283,5 +283,30 @@ describe("the Azure DevOps Space's filter control", () => {
       const { container } = at("/board", ADO_STRIP);
       expect(container.querySelector("#filter-panel")).not.toBeNull();
       expect(container.querySelector("[data-filter-bar]")).toBeNull();
+    }));
+
+  // The address's choices travel with you on every Space: a tab ignores the keys it does
+  // not read, and they are still there on the way back.
+  it("keeps Focus's PR role through a visit to the Board and back", () =>
+    asAdo(() => {
+      at("/?prRole=Author", ADO_STRIP);
+      fireEvent.click(screen.getByRole("tab", { name: "Board" }));
+      expect(whereNow()).toBe("/board?prRole=Author");
+      fireEvent.click(screen.getByRole("tab", { name: "Focus" }));
+      expect(whereNow()).toBe("/?prRole=Author");
+      fireEvent.click(screen.getByRole("button", { name: /^Filters\b/ }));
+      const role = screen.getByRole("radiogroup", { name: "PR role" });
+      const on = within(role)
+        .getAllByRole("radio")
+        .filter((r) => r.getAttribute("aria-checked") === "true");
+      expect(on.map((r) => r.querySelector("[data-chip-label]")?.textContent)).toEqual(["Author"]);
+    }));
+
+  it("keeps Focus's work state and the search words through the same trip", () =>
+    asAdo(() => {
+      at("/?workState=All&prRole=Author&q=auth", ADO_STRIP);
+      fireEvent.click(screen.getByRole("tab", { name: "Board" }));
+      fireEvent.click(screen.getByRole("tab", { name: "Focus" }));
+      expect(whereNow()).toBe("/?workState=All&prRole=Author&q=auth");
     }));
 });
