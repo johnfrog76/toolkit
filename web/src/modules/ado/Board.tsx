@@ -19,7 +19,7 @@ import {
   PinRegular,
 } from "@fluentui/react-icons";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
-import { archiveWhat } from "./confirmWords";
+import { archiveWhat, linkedItemName, staysOpenSentence } from "./confirmWords";
 import { EmptyState } from "../../shared/EmptyState";
 import { StatusMessage } from "../../shared/StatusMessage";
 import { thinScrollbar } from "../../shared/thinScrollbar";
@@ -360,9 +360,9 @@ export function Board() {
   };
   const open = (p: PromptInfo) => navigate(cardPath(p.file));
 
-  const runArchive = async () => {
-    if (!pending) return;
-    const card = pending;
+  const runArchive = async (chosen?: PromptInfo) => {
+    const card = chosen ?? pending;
+    if (!card) return;
     setPending(null);
     setMoving(card.file);
     setOutcome(null);
@@ -392,7 +392,14 @@ export function Board() {
   // the refetch moves the card. No optimistic update, no copy of the answer.
   const runMove = async (card: PromptInfo, to: Lane) => {
     if (to === STATUS.done) {
-      setPending(card);
+      // A linked Code Review card finishes with Land (the merge, the item, the
+      // archive); archiving alone is the second choice. Any other card archives
+      // as before -- with nothing on the tracker, there is nothing to close.
+      if (card.status === STATUS.codeReview && card.linked) {
+        land.open(card, { item: linkedItemName(card), run: () => void runArchive(card) });
+      } else {
+        setPending(card);
+      }
       return;
     }
     setMoving(card.file);
@@ -622,9 +629,14 @@ export function Board() {
 
       <ConfirmDialog
         open={pending !== null}
-        what={archiveWhat(pending?.name || pending?.title || pending?.file || "")}
+        what={archiveWhat(
+          pending?.name || pending?.title || pending?.file || "",
+          pending && linkedItemName(pending)
+            ? staysOpenSentence(linkedItemName(pending) as string, pending.tracker)
+            : undefined,
+        )}
         onCancel={() => setPending(null)}
-        onConfirm={runArchive}
+        onConfirm={() => void runArchive()}
       />
       <ActionDialog
         open={dialogTab !== null}

@@ -29,6 +29,8 @@ export interface ConfirmDialogProps {
   confirmDisabled?: boolean;
   /** A stated refusal, in the verb's own words -- shown under the act. */
   message?: ReactNode;
+  /** A second way forward, drawn between Cancel and the primary action. */
+  alternative?: { label: string; onClick: () => void };
 }
 
 /**
@@ -58,6 +60,7 @@ export function ConfirmDialog({
   busy = false,
   confirmDisabled = false,
   message,
+  alternative,
 }: ConfirmDialogProps) {
   return (
     <Dialog
@@ -89,6 +92,11 @@ export function ConfirmDialog({
             <Button appearance="secondary" onClick={onCancel} disabled={busy}>
               Cancel
             </Button>
+            {alternative ? (
+              <Button appearance="secondary" onClick={alternative.onClick} disabled={busy}>
+                {alternative.label}
+              </Button>
+            ) : null}
             <Button appearance="primary" onClick={onConfirm} disabled={busy || confirmDisabled}>
               {busy ? <Spinner size="tiny" aria-label="Working..." /> : confirmLabel}
             </Button>

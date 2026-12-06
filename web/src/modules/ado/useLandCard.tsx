@@ -21,27 +21,42 @@ import { commandResultMessage } from "./cliBridge";
 
 type LandCard = Pick<PromptInfo, "file" | "name" | "title">;
 
+/** Offered when Land is reached from a drop on Done: the way to archive without closing. */
+export interface ArchiveOnly {
+  /** What stays open, for the sentence: the item's kind and number. */
+  item: string | null;
+  run: () => void;
+}
+
 /** What the card is called, for the sentences. */
 export function landName(card: LandCard): string {
   return card.name || card.title || card.file;
 }
 
 /** `what` for the confirm: the act, then what follows it. */
-export function landWhat(card: LandCard) {
+export function landWhat(card: LandCard, archiveOnly?: ArchiveOnly) {
   return (
     <>
       Land <strong>{landName(card)}</strong>. Its merge is recorded on the card, the issue behind it
       is closed with a comment naming the commit, and the card moves to the archive.
+      {archiveOnly ? (
+        <>
+          {" "}
+          Archive only moves the card{archiveOnly.item ? `; ${archiveOnly.item} stays open` : ""}.
+        </>
+      ) : null}
     </>
   );
 }
 
 function LandConfirm({
   card,
+  archiveOnly,
   onCancel,
   onLanded,
 }: {
   card: LandCard;
+  archiveOnly?: ArchiveOnly;
   onCancel: () => void;
   onLanded: (sentence: string) => void;
 }) {
@@ -69,8 +84,9 @@ function LandConfirm({
   return (
     <ConfirmDialog
       open
-      what={landWhat(card)}
+      what={landWhat(card, archiveOnly)}
       confirmLabel="Land"
+      alternative={archiveOnly ? { label: "Archive only", onClick: archiveOnly.run } : undefined}
       busy={busy}
       message={message}
       onCancel={onCancel}
@@ -80,7 +96,7 @@ function LandConfirm({
 }
 
 export function useLandCard(): {
-  open: (card: PromptInfo) => void;
+  open: (card: PromptInfo, archiveOnly?: ArchiveOnly) => void;
   /** The confirm while a card asked for it; null otherwise. */
   dialog: ReactElement | null;
   /** The sentence said once a card landed. */
@@ -88,10 +104,12 @@ export function useLandCard(): {
   clearLanded: () => void;
 } {
   const [card, setCard] = useState<PromptInfo | null>(null);
+  const [archiveOnly, setArchiveOnly] = useState<ArchiveOnly | undefined>(undefined);
   const [landed, setLanded] = useState<string | null>(null);
 
-  const open = useCallback((c: PromptInfo) => {
+  const open = useCallback((c: PromptInfo, only?: ArchiveOnly) => {
     setLanded(null);
+    setArchiveOnly(only);
     setCard(c);
   }, []);
 
@@ -100,6 +118,17 @@ export function useLandCard(): {
     <LandConfirm
       key={card.file}
       card={card}
+      archiveOnly={
+        archiveOnly
+          ? {
+              ...archiveOnly,
+              run: () => {
+                setCard(null);
+                archiveOnly.run();
+              },
+            }
+          : undefined
+      }
       onCancel={() => setCard(null)}
       onLanded={(sentence) => {
         setLanded(sentence);
