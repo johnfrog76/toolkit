@@ -105,8 +105,8 @@ export function PromptDetailPage() {
           />
         }
       >
-        {/* No cover yet: the drop zone IS the cover's box, under the header, the
-            same 16:10 the picture will fill -- nothing jumps when it lands (C2). */}
+        {/* No cover yet: the drop zone is the cover's place, under the header --
+            a short empty box that takes the picture's 16:10 once one is held (C2). */}
         {data && !hasCover && (
           <AttachZone
             filename={data.filename}
