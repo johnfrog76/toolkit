@@ -78,7 +78,6 @@ export function IssueFilterRows() {
               key={w}
               label={w}
               count={n((i) => i.worker === w)}
-              appearance="tabColorThree"
               active={choice.worker === w}
               onClick={() => c.setWorker(choice.worker === w ? "all" : w)}
             />
@@ -89,7 +88,6 @@ export function IssueFilterRows() {
         <FilterBadge
           label="any kind"
           count={items.length}
-          appearance="tabColorTwo"
           active={choice.kind === "all"}
           onClick={() => c.setKind("all")}
         />
@@ -98,7 +96,6 @@ export function IssueFilterRows() {
             key={k}
             label={k}
             count={n((i) => issueKind(i) === k)}
-            appearance="tabColorTwo"
             active={choice.kind === k}
             onClick={() => c.setKind(choice.kind === k ? "all" : k)}
           />
@@ -108,7 +105,6 @@ export function IssueFilterRows() {
         <FilterBadge
           label="any sev"
           count={items.length}
-          appearance="tabColorTwo"
           active={choice.sev === "all"}
           onClick={() => c.setSev("all")}
         />
@@ -117,7 +113,6 @@ export function IssueFilterRows() {
             key={s}
             label={s}
             count={n((i) => (i.labels ?? []).includes(s))}
-            appearance="tabColorTwo"
             active={choice.sev === s}
             onClick={() => c.setSev(choice.sev === s ? "all" : s)}
           />

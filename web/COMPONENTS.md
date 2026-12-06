@@ -629,19 +629,27 @@ title.
 **Use it** for a single-select row (radios) or, with `multi`, a multi-select row (checkboxes). **Do
 not use it** for a status label: it is a control.
 
+**Selected is filled, one colour on every row:** the theme's `toolkitChipTabColorOne` (`chips` in
+`shell/themeList.ts`, slot one, the theme's brand foreground) with `colorNeutralBackground1` text in
+semibold. There are no per-row colours: a per-row fill turned pink-red in the dark themes, and that
+tone is kept for real failures. **A zero count is dimmed, not disabled:** the label is
+`colorNeutralForeground3`, and the chip stays clickable and focusable, so a choice that shows nothing
+can still be undone.
+
 Props:
 
-| Prop         | Type                    | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ------------ | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `label`      | `string`                | The chip's text.                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `count`      | `number \| null`        | Required: the count beside the label, zero drawn too. `null` says no count on purpose, for a chip that is a tab and not a filter.                                                                                                                                                                                                                                                                                                         |
-| `active`     | `boolean`               | Selected.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `onClick`    | `() => void`            | Toggle; Space and Enter work too.                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `appearance` | `FilterBadgeAppearance` | A slot, not a colour: `tabColorOne` (default), `tabColorTwo`, `tabColorThree` or `tabColorFour`. `tabColorOne` is the theme's interactive colour, the one its links, selected nav item and tab strip use; the other three are for rows that group by colour. The selected border takes the slot's colour from the theme in force (`chips` in `shell/themeList.ts`), so it follows dark and light, and each row of chips keeps one colour. |
-| `children`   | `ReactNode`             | Extra content after the label.                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `multi`      | `boolean`               | Checkbox semantics instead of radio.                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Prop       | Type             | Notes                                                                                                                             |
+| ---------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `label`    | `string`         | The chip's text.                                                                                                                  |
+| `count`    | `number \| null` | Required: the count beside the label, zero drawn too. `null` says no count on purpose, for a chip that is a tab and not a filter. |
+| `active`   | `boolean`        | Selected.                                                                                                                         |
+| `onClick`  | `() => void`     | Toggle; Space and Enter work too.                                                                                                 |
+| `children` | `ReactNode`      | Extra content after the label.                                                                                                    |
+| `multi`    | `boolean`        | Checkbox semantics instead of radio.                                                                                              |
 
-**Used by:** the doc filters, Create Prompt, the Dashboard and the design groups. **Pattern:** an ARIA radio or checkbox on a div. **Test:** [`FilterBadge.test.tsx`](src/shared/FilterBadge.test.tsx), and `themeList.test.ts` for the colours.
+**Used by:** the filter drawer, the doc filters, Create Prompt, the
+Dashboard and the design groups. **Pattern:** an ARIA radio or checkbox on a div. **Test:**
+[`FilterBadge.test.tsx`](src/shared/FilterBadge.test.tsx), and `themeList.test.ts` for the colours.
 
 ## `StatTiles`
 

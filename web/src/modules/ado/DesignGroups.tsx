@@ -220,7 +220,6 @@ export function DesignGroups({
                   <FilterBadge
                     label="any outcome"
                     count={outcomeCounts.all}
-                    appearance="tabColorOne"
                     active={outcome === ALL_OUTCOMES}
                     onClick={() => setOutcome(ALL_OUTCOMES)}
                   />
@@ -229,7 +228,6 @@ export function DesignGroups({
                       key={o}
                       label={o}
                       count={outcomeCounts.byOutcome[o] ?? 0}
-                      appearance="tabColorOne"
                       active={outcome === o}
                       onClick={() => setOutcome(outcome === o ? ALL_OUTCOMES : o)}
                     />
@@ -237,7 +235,6 @@ export function DesignGroups({
                   <FilterBadge
                     label="nothing said"
                     count={outcomeCounts.none}
-                    appearance="tabColorOne"
                     active={outcome === NO_OUTCOME}
                     onClick={() => setOutcome(outcome === NO_OUTCOME ? ALL_OUTCOMES : NO_OUTCOME)}
                   />
