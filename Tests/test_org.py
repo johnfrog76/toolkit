@@ -361,7 +361,9 @@ class ASeatsPortrait(OrgBase):
         with self.narrow():
             for row in self.TABLE["narrow"]["seats"]:
                 position = {p["id"]: p for p in self.TABLE["tree"]["positions"]}[row["seat"].split(".")[0]]
-                self.assertEqual(org.takes_portrait(not position.get("reportsTo"), position.get("prompt", "")), row["takes"])
+                self.assertEqual(
+                    org.takes_portrait(not position.get("reportsTo"), position.get("prompt", "")), row["takes"]
+                )
                 if "present" in row and not row["takes"]:
                     ran += 1
                     with self.subTest(seat=row["seat"]):
@@ -371,7 +373,9 @@ class ASeatsPortrait(OrgBase):
                         self.assertEqual(len(got.warnings), 1, got.warnings)
                         self.assertIn("is on a seat that takes none -- ignored", got.warnings[0])
                         self.assertTrue(
-                            got.warnings[0].endswith(f"Staff -Seat {row['seat']} -Tree portraits -Portrait '' removes it."),
+                            got.warnings[0].endswith(
+                                f"Staff -Seat {row['seat']} -Tree portraits -Portrait '' removes it."
+                            ),
                             got.warnings[0],
                         )
                 if row["value"] and row["outcome"] in ("written", "refused-seat"):
