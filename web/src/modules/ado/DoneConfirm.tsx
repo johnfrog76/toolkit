@@ -24,6 +24,8 @@ import { doneWhat, itemOutcome } from "./confirmWords";
 
 export interface DoneOutcome {
   file: string;
+  /** The card's title, as the question named it: the result answers in the same words. */
+  name: string;
   result: CommandResponse;
   /** What became of the card's item, said after the result; null for a card with none. */
   item: string | null;
@@ -63,6 +65,8 @@ export function DoneConfirm({
     }
   };
 
+  const name = card.name || card.title || card.file;
+
   const confirm = async () => {
     setBusy(true);
     try {
@@ -72,18 +76,19 @@ export function DoneConfirm({
         : await archive({ file: card.file }).unwrap();
       onDone({
         file: card.file,
+        name,
         result,
         item: result.status === "success" ? itemOutcome(card, landing) : null,
       });
     } catch {
-      onDone({ file: card.file, result: UNREACHABLE, item: null });
+      onDone({ file: card.file, name, result: UNREACHABLE, item: null });
     }
   };
 
   return (
     <ConfirmDialog
       open
-      what={doneWhat(card.name || card.title || card.file)}
+      what={doneWhat(name)}
       confirmLabel="Archive"
       busy={busy}
       onCancel={onCancel}

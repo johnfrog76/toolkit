@@ -318,6 +318,7 @@ export function Board() {
   const [outcome, setOutcome] = useState<{
     file: string;
     result: CommandResponse;
+    name?: DoneOutcome["name"];
     item?: DoneOutcome["item"];
   } | null>(null);
 
@@ -465,7 +466,7 @@ export function Board() {
             {outcome.result.status === "success"
               ? outcome.result.command === "Move"
                 ? `Moved ${outcome.file}`
-                : `Archived ${outcome.file}${outcome.item ? `. ${outcome.item}` : ""}`
+                : `Archived ${outcome.name ? `"${outcome.name}"` : outcome.file}${outcome.item ? `. ${outcome.item}` : ""}`
               : commandResultMessage(outcome.result, `${outcome.file} was not moved`)}
           </StatusMessage>
         ) : null}

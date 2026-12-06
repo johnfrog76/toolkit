@@ -146,9 +146,7 @@ describe("Archive on a card with a pull request", () => {
     await waitFor(() => expect(land).toHaveBeenCalledWith({ file: inReview.file }));
     expect(preview).toHaveBeenCalledWith({ file: inReview.file });
     expect(archive).not.toHaveBeenCalled();
-    expect(
-      await screen.findByText(`Archived ${inReview.file}. Work item #141 closed.`),
-    ).toBeTruthy();
+    expect(await screen.findByText(`Archived "The work". Work item #141 closed.`)).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
@@ -165,9 +163,7 @@ describe("Archive on a card with a pull request", () => {
     await pressArchive();
     await waitFor(() => expect(archive).toHaveBeenCalledWith({ file: inReview.file }));
     expect(land).not.toHaveBeenCalled();
-    expect(
-      await screen.findByText(`Archived ${inReview.file}. Work item #141 stays open.`),
-    ).toBeTruthy();
+    expect(await screen.findByText(`Archived "The work". Work item #141 stays open.`)).toBeTruthy();
   });
 
   it("a tracker that cannot be asked: Archive runs, never Land", async () => {
@@ -206,7 +202,7 @@ describe("Archive on a card with a pull request", () => {
     });
     dropOnDone(gh);
     await pressArchive();
-    expect(await screen.findByText(`Archived ${gh.file}. Issue #88 closed.`)).toBeTruthy();
+    expect(await screen.findByText(`Archived "The work". Issue #88 closed.`)).toBeTruthy();
   });
 });
 
@@ -219,9 +215,7 @@ describe("Archive on a card with no pull request", () => {
     await waitFor(() => expect(archive).toHaveBeenCalledWith({ file: card.file }));
     expect(preview).not.toHaveBeenCalled();
     expect(land).not.toHaveBeenCalled();
-    expect(
-      await screen.findByText(`Archived ${card.file}. Work item #141 stays open.`),
-    ).toBeTruthy();
+    expect(await screen.findByText(`Archived "The work". Work item #141 stays open.`)).toBeTruthy();
   });
 
   it("an unlinked card says only that it was archived", async () => {
@@ -229,7 +223,7 @@ describe("Archive on a card with no pull request", () => {
     const card = make({ id: "K7M2", linked: false, tracker: "none", ado_url: null });
     dropOnDone(card);
     await pressArchive();
-    expect(await screen.findByText(`Archived ${card.file}`)).toBeTruthy();
+    expect(await screen.findByText(`Archived "The work"`)).toBeTruthy();
   });
 
   it("a linked short-id card names the item by its link's number, never its id", async () => {
@@ -242,7 +236,7 @@ describe("Archive on a card with no pull request", () => {
     });
     dropOnDone(card);
     await pressArchive();
-    expect(await screen.findByText(`Archived ${card.file}. Issue #88 stays open.`)).toBeTruthy();
+    expect(await screen.findByText(`Archived "The work". Issue #88 stays open.`)).toBeTruthy();
   });
 
   it("an agent that does not answer archives nothing and says so", async () => {
