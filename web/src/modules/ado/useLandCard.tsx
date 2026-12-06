@@ -31,7 +31,7 @@ export interface ArchiveOnly {
   run: () => void;
 }
 
-/** "Work item #141" opens a sentence; inside one it reads "work item #141". */
+/** The item opens a sentence with a capital ("Work item ..."); inside one it is lowercase ("work item ..."). */
 function midSentence(item: string): string {
   return item.charAt(0).toLowerCase() + item.slice(1);
 }
