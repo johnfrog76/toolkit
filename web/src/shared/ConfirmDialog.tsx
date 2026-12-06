@@ -37,7 +37,8 @@ export interface ConfirmDialogProps {
  * "Are you sure?" -- the one step between a person and an act they may regret.
  *
  * The owner's sketch: the question, one line naming the act,
- * Cancel (secondary) and Submit (primary), and the house dismiss top right.
+ * Cancel (secondary) and Submit (primary), an optional `alternative` between them
+ * for a second way forward, and the house dismiss top right.
  * Nothing runs until Submit; Cancel, the dismiss, Escape and the scrim all
  * leave everything as it was. The act itself stays with the caller -- this
  * only asks.

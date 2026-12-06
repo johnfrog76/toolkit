@@ -204,11 +204,13 @@ writes `backlog/` unless told `-Now`), and `/api/status` reads `backlog/` beside
 footer sentence names the first lane the Space really has (`a new card is Backlog` / `a new card is Active`).
 Done is a drop target, not a list. A drop, or the card's **Move to** item,
 runs `Move` through the bridge -- the same verb for every lane (`docs/hub/cards.md`, "State is derived,
-never stored"). What the Done drop asks depends on the card: a **linked Code Review** card offers **Land**
-first (the merge recorded, the work item closed, the card archived) and **Archive only** second, and a Land
-refusal -- the pull request has not merged -- is shown in the dialog with the card left where it was; a
-linked card from any other lane says its work item stays open on the tracker before it archives; a card with
-no work item confirms as it always did. The table is the five-lane board; on an Azure DevOps Space drop its Backlog row and
+never stored"). What the Done drop asks -- the drop and the card's **Move to Done** item ask the same,
+both go through one move -- depends on the card: a **Code Review** card offers **Land** first (the merge
+recorded, the issue or work item closed when the card has one, the card archived) and **Archive only**
+second, which says it does not close the item; a Land refusal -- the pull request has not merged -- is shown
+in the dialog, which stays open, with the card left where it was; a linked card from any other lane says its
+item stays open on the tracker before it archives; an unlinked card gets no such sentence and confirms as it
+always did. The table is the five-lane board; on an Azure DevOps Space drop its Backlog row and
 column entries:
 
 | A card's status | Its lane | It may be moved to | Refused, and why |

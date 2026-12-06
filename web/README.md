@@ -1498,7 +1498,7 @@ are prompts, and agile lanes are a better view for how multiple items flow for h
   **No optimistic update and no local copy of a card**: state is derived from the file, so a card moves
   when the file says it has, and a refusal leaves it exactly where it was, with the CLI's own sentence.
 - **One move a person makes**: drop a card on Done, or **Move to Done** from the card's menu -- confirm, then
-  `Archive` through the bridge. A linked Code Review card is offered `Land` first (`useLandCard`, the same
+  `Archive` through the bridge. A Code Review card is offered `Land` first (`useLandCard`, the same
   hook as the card menu's Land, with its refusal kept in the dialog) and **Archive only** second; a linked
   card from another lane is told its work item stays open (`staysOpenSentence`); an unlinked card confirms
   as before. Each choice is an existing verb through the bridge, `Land` or `Archive`. `legalMoves(state)` is one pure function that drives BOTH the drop target

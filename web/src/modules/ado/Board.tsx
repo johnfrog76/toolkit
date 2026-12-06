@@ -392,10 +392,10 @@ export function Board() {
   // the refetch moves the card. No optimistic update, no copy of the answer.
   const runMove = async (card: PromptInfo, to: Lane) => {
     if (to === STATUS.done) {
-      // A linked Code Review card finishes with Land (the merge, the item, the
-      // archive); archiving alone is the second choice. Any other card archives
-      // as before -- with nothing on the tracker, there is nothing to close.
-      if (card.status === STATUS.codeReview && card.linked) {
+      // A Code Review card finishes with Land (the merge recorded, the item closed
+      // when it has one, the archive); archiving alone is the second choice. Any
+      // other card archives as before.
+      if (card.status === STATUS.codeReview) {
         land.open(card, { item: linkedItemName(card), run: () => void runArchive(card) });
       } else {
         setPending(card);

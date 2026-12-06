@@ -18,8 +18,11 @@ import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useLandCardMutation } from "./api.ado";
 import type { PromptInfo } from "./api.ado";
 import { commandResultMessage } from "./cliBridge";
+import { itemWord } from "./confirmWords";
+import { trackerName } from "./TrackerBadge";
 
-type LandCard = Pick<PromptInfo, "file" | "name" | "title">;
+type LandCard = Pick<PromptInfo, "file" | "name" | "title"> &
+  Partial<Pick<PromptInfo, "linked" | "tracker" | "id" | "ado_url">>;
 
 /** Offered when Land is reached from a drop on Done: the way to archive without closing. */
 export interface ArchiveOnly {
@@ -33,16 +36,26 @@ export function landName(card: LandCard): string {
   return card.name || card.title || card.file;
 }
 
-/** `what` for the confirm: the act, then what follows it. */
+/** `what` for the confirm: the act, then what follows it. The item behind a card is
+ *  named in its tracker's own word, and a card with none has no close to describe. */
 export function landWhat(card: LandCard, archiveOnly?: ArchiveOnly) {
+  const on = trackerName(card.tracker);
+  const closes =
+    card.linked === false
+      ? " and"
+      : `, the ${itemWord(card.tracker)} behind it is closed with a comment naming the commit, and`;
   return (
     <>
-      Land <strong>{landName(card)}</strong>. Its merge is recorded on the card, the issue behind it
-      is closed with a comment naming the commit, and the card moves to the archive.
+      Land <strong>{landName(card)}</strong>. Its merge is recorded on the card
+      {closes} the card moves to the archive.
       {archiveOnly ? (
         <>
           {" "}
-          Archive only moves the card{archiveOnly.item ? `; ${archiveOnly.item} stays open` : ""}.
+          Archive only moves the card
+          {archiveOnly.item
+            ? ` and does not close ${archiveOnly.item}${on ? ` on ${on}` : ""}`
+            : ""}
+          .
         </>
       ) : null}
     </>

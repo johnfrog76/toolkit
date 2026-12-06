@@ -485,7 +485,7 @@ Props:
 | `onCancel`        | `() => void`                             | Cancel, the dismiss, Escape and the scrim.                         |
 | `title`           | `string`                                 | Default `Are you sure?`.                                           |
 | `confirmLabel`    | `string`                                 | Default `Submit`.                                                  |
-| `busy`            | `boolean`                                | The act is running: Submit spins, both buttons are held.           |
+| `busy`            | `boolean`                                | The act is running: Submit spins, every button is held.            |
 | `confirmDisabled` | `boolean`                                | Submit cannot be pressed; nothing spins.                           |
 | `message`         | `ReactNode`                              | A stated refusal, shown under the act while the dialog stays open. |
 | `alternative`     | `{ label: string; onClick: () => void }` | A second way forward, drawn between Cancel and the primary action. |

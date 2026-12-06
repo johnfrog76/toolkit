@@ -393,8 +393,8 @@ lanes. **Writing the token IS the transition**, and **every lane has two writers
 token, and a person's. `ThreadHash` moves a card to In Progress and so does `Move -To InProgress` (a
 `**Started:**` line); `NewPR` moves it to Code Review and so does `Move -To CodeReview` (a `**Review:**`
 line); `Archive` moves it to Done and so does `Move -To Done`, which IS `Archive`. Dropping a card on a
-lane of the board runs `Move`; on Done, a linked Code Review card is offered `Land` first and `Archive` second,
-and any other linked card is told its work item stays open, because `Archive` never touches the tracker. The rule does not care who wrote the line, and editing the file by hand is
+lane of the board runs `Move`; on Done, a Code Review card is offered `Land` first and `Archive` second,
+and any other card with an issue or work item behind it is told that item stays open, because `Archive` never touches the tracker. The rule does not care who wrote the line, and editing the file by hand is
 still a legitimate way to correct a state. A card travels one way: `Move` refuses a lane behind the card.
 
 **A new card is planned, and pulled into play.** `NewPrompt <id>`, `NewPrompt -Title` and the web's New
