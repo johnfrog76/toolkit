@@ -81,6 +81,37 @@ const rows: [string, Partial<FilterCountInput>, number][] = [
   ["Design's kind at all", { sections: DESIGN, designKind: "all" }, 0],
   ["Docs' folder", { sections: DOCS, docsFolder: "hub", text: "cards" }, 2],
   ["Docs' folder off Docs", { docsFolder: "hub" }, 0],
+  // On a GitHub Space's search-and-filters bar the search is on the toolbar, showing its
+  // own words: it is not counted, and n is the choices off their default.
+  ["the bar: search words alone", { searchOnToolbar: true, text: "recipe" }, 0],
+  [
+    "the bar: the Issues, every axis and a search",
+    {
+      sections: ISSUES,
+      searchOnToolbar: true,
+      text: "pin",
+      issues: {
+        state: "all",
+        assignee: "me",
+        worker: "opus",
+        kind: "bug",
+        sev: "sev2",
+        milestone: "M1",
+      },
+    },
+    6,
+  ],
+  [
+    "the bar: Board's type and a search",
+    { sections: ["search", "cards"], searchOnToolbar: true, typeFilter: "Bug", text: "x" },
+    1,
+  ],
+  [
+    "the bar: Docs' folder and a search",
+    { sections: DOCS, searchOnToolbar: true, docsFolder: "hub", text: "cards" },
+    1,
+  ],
+  ["the drawer still counts its search", { searchOnToolbar: false, text: "recipe" }, 1],
 ];
 
 describe("activeFilterCount", () => {

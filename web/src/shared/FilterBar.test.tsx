@@ -106,10 +106,15 @@ describe("the toolbar", () => {
     expect(screen.queryByRole("region")).toBeNull();
   });
 
-  it("counts the choices off their default, the search included, as 'Filters n active'", () => {
+  it("counts the choices off their default as 'Filters n active', and never the search", () => {
     render(<Page initial={{ kind: "bug", sev: "sev2" }} initialText="auth" />);
-    const button = screen.getByRole("button", { name: "Filters 3 active" });
-    expect(button.querySelector("[data-filter-count-badge]")?.textContent).toBe("3");
+    const button = screen.getByRole("button", { name: "Filters 2 active" });
+    expect(button.querySelector("[data-filter-count-badge]")?.textContent).toBe("2");
+  });
+
+  it("words in the search alone draw no count: the box shows them", () => {
+    render(<Page initialText="auth" />);
+    expect(filtersButton().textContent).toBe("Filters");
   });
 
   it("uses a page's own count where it gives one", () => {

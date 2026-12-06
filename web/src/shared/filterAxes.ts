@@ -60,16 +60,6 @@ export function activeChips(
   return out;
 }
 
-/** The count on the Filters button: each axis off its default, and the search when it
- *  holds words -- the same rule as the Focus drawer's count (filterCount.ts). */
-export function filtersInForce(
-  axes: readonly FilterAxis[],
-  values: Readonly<Record<string, string>>,
-  text: string,
-): number {
-  return activeChips(axes, values).length + (text.trim() !== "" ? 1 : 0);
-}
-
 /** The list header's count: "11 of 154" while the list is narrowed, else the number alone.
  *  `total` is what the agent's query returned; `shown` is what the browser kept of it. */
 export function narrowedCount(shown: number, total: number, narrowed: boolean): number | string {

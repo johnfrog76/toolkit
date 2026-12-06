@@ -42,7 +42,7 @@ export function PageFilterBar(props: PageFilterBarProps) {
 function DrawerBar({ value, onChange, ...rows }: PageFilterBarProps) {
   const sections = rows.sections ?? [];
   const text = useDrawerSearch(sections, value, onChange);
-  const count = useDrawerCount(rows, sections, text.value);
+  const count = useDrawerCount(rows, sections, text.value, true);
   return (
     <FilterBar
       search={{ value: text.value, onChange: text.set, placeholder: text.hint }}
@@ -81,7 +81,8 @@ function IssuesBar({ sections }: { sections: NonNullable<FilterRowsProps["sectio
         c.set(key as keyof IssueFilterChoice, v);
       }}
       onClearAll={c.clear}
-      // The one count rule (filterCount.ts), the same the Focus drawer wears.
+      // The one count rule (filterCount.ts). The search is on the toolbar, showing its own
+      // words, so it is not counted: n is the choices off their default.
       activeCount={activeFilterCount({
         sections,
         text: input,
@@ -90,6 +91,7 @@ function IssuesBar({ sections }: { sections: NonNullable<FilterRowsProps["sectio
         stateFilter: initialFilters.stateFilter,
         activeRepo: initialFilters.activeRepo,
         issues: choice,
+        searchOnToolbar: true,
       })}
     />
   );

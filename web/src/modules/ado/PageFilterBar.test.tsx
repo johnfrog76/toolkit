@@ -4,7 +4,7 @@ import { PageFilterBar } from "./PageFilterBar";
 import type { DrawerSection } from "./homeTabs";
 import type { PromptInfo, WorkItemInfo } from "./api.ado";
 import { activeFilterCount } from "./filterCount";
-import { activeChips, filtersInForce } from "../../shared/filterAxes";
+import { activeChips } from "../../shared/filterAxes";
 import { issueFilterAxes } from "./issueFilterAxes";
 import { ISSUE_DEFAULTS } from "./issueAxes";
 import type { IssueFilterChoice } from "./issueAxes";
@@ -177,7 +177,8 @@ describe("the Issues bar", () => {
     const box = screen.getByRole("searchbox");
     for (const v of ["a", "au", "auth"]) fireEvent.change(box, { target: { value: v } });
     expect(whereNow()).toBe("?kind=bug&q=auth");
-    expect(screen.getByRole("button", { name: "Filters 2 active" })).toBeTruthy();
+    // The search is on the toolbar, showing its own words: it is not counted.
+    expect(screen.getByRole("button", { name: "Filters 1 active" })).toBeTruthy();
     // Back steps through the filter change, not the letters, and the box follows.
     fireEvent.click(screen.getByRole("button", { name: "history back" }));
     expect(whereNow()).toBe("");
@@ -227,9 +228,9 @@ describe("the Issues bar", () => {
   });
 });
 
-// The count on Filters is the one rule (filterCount.ts), and the frame's own derivation
-// from the axes agrees with it on every shape.
-describe("the Issues count: the frame's derivation and activeFilterCount agree", () => {
+// The count on Filters is the one rule (filterCount.ts), with the search left out because
+// it sits on the toolbar: n is the choices off their default, one per chip, on every shape.
+describe("the Issues count: activeFilterCount on the bar is one per chip", () => {
   const axes = issueFilterAxes(ITEMS, ["opus", "sonnet"], ["M1"]);
   it.each<[string, Partial<IssueFilterChoice>, string]>([
     ["defaults", {}, ""],
@@ -251,9 +252,9 @@ describe("the Issues count: the frame's derivation and activeFilterCount agree",
       stateFilter: initialFilters.stateFilter,
       activeRepo: initialFilters.activeRepo,
       issues: choice,
+      searchOnToolbar: true,
     });
-    expect(filtersInForce(axes, choice, text)).toBe(rule);
-    expect(activeChips(axes, choice).length).toBe(rule - (text.trim() ? 1 : 0));
+    expect(activeChips(axes, choice).length).toBe(rule);
   });
 });
 
@@ -282,8 +283,8 @@ describe("Board, Design and Docs: their rows in the slot", () => {
     const box = screen.getByRole("searchbox") as HTMLInputElement;
     expect(box.placeholder).toBe("Card id, title or file");
     expect(box.value).toBe("upload");
-    // The count is the drawer's own: the search is one filter in force.
-    expect(screen.getByRole("button", { name: "Filters 1 active" })).toBeTruthy();
+    // The search is on the toolbar, showing its own words: it is not counted.
+    expect(filtersButton().textContent).toBe("Filters");
     expect(chipGroup()).toBeNull();
     expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
     open();

@@ -20,14 +20,7 @@ import { Escape } from "@fluentui/keyboard-keys";
 import { FilterBadge } from "./FilterBadge";
 import { cardBorder, cardSurface } from "./cardSurface";
 import { chipToken } from "../shell/themeList";
-import {
-  FILTERS_ACTIVE,
-  FILTERS_LABEL,
-  NO_FILTERS,
-  activeChips,
-  axisValue,
-  filtersInForce,
-} from "./filterAxes";
+import { FILTERS_ACTIVE, FILTERS_LABEL, NO_FILTERS, activeChips, axisValue } from "./filterAxes";
 import type { FilterAxis } from "./filterAxes";
 
 const useStyles = makeStyles({
@@ -189,7 +182,7 @@ export interface FilterBarProps {
   /** Every axis to its default and the search emptied. Without it there is no Clear all. */
   onClearAll?: () => void;
   /** The count on Filters, for a page whose filters are its slot rather than axes. Left out,
-   *  the count is the axes off their default and the search when it holds words. */
+   *  the count is the axes off their default -- one per chip. The search is not counted. */
   activeCount?: number;
   /** One slot in the panel for anything that is not an axis. */
   children?: ReactNode;
@@ -219,7 +212,9 @@ export function FilterBar({
   const none = axes.length === 0 && !children;
   const panelOpen = open && !none;
   const chips = activeChips(axes, values);
-  const count = activeCount ?? filtersInForce(axes, values, search.value);
+  // The search is on the toolbar showing its own words, so it is never counted: n is the
+  // choices off their default, one per chip.
+  const count = activeCount ?? chips.length;
   // The chips row is the axes' alone; Clear all is offered while anything is in force,
   // the search included, because it empties the search too.
   const showActive =

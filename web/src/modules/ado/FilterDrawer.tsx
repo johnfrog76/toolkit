@@ -127,11 +127,13 @@ export function useDrawerSearch(
   return { value, set: onChange, hint: "Card id, title or file" };
 }
 
-/** How many of a drawer tab's choices are in force -- filterCount.ts's one rule, fed. */
+/** How many of a drawer tab's choices are in force -- filterCount.ts's one rule, fed.
+ *  `searchOnToolbar`: the search is on the bar's toolbar, so it is not counted. */
 export function useDrawerCount(
   props: Pick<FilterRowsProps, "activeRepo" | "stateFilter" | "typeFilter" | "linkFilter">,
   sections: DrawerSection[],
   text: string,
+  searchOnToolbar = false,
 ): number {
   const design = useDesignFilters();
   const docs = useDocsFilters();
@@ -144,6 +146,7 @@ export function useDrawerCount(
     activeRepo: props.activeRepo,
     designKind: design.kind,
     docsFolder: docs.folder,
+    searchOnToolbar,
   });
 }
 

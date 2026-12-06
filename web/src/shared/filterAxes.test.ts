@@ -1,8 +1,8 @@
-import { activeChips, filtersInForce, narrowedCount } from "./filterAxes";
+import { activeChips, narrowedCount } from "./filterAxes";
 import type { FilterAxis } from "./filterAxes";
 
-// The frame's rules: chips and the count are derived from the axes and their values,
-// and a default is never a chip and never counted.
+// The frame's rules: the chips -- and so the Filters count, one per chip -- are derived
+// from the axes and their values, and a default is never a chip. The search is no chip.
 const AXES: FilterAxis[] = [
   {
     key: "state",
@@ -35,27 +35,17 @@ const AXES: FilterAxis[] = [
   },
 ];
 
-describe("activeChips and filtersInForce", () => {
-  it.each<[string, Record<string, string>, string, string[], number]>([
-    ["nothing chosen", {}, "", [], 0],
-    [
-      "every axis at its default, spelled out",
-      { state: "open", kind: "all", sev: "all" },
-      "",
-      [],
-      0,
-    ],
-    ["one axis off its default", { kind: "bug" }, "", ["bug"], 1],
-    ["two, in the axes' order", { sev: "sev2", kind: "bug" }, "", ["bug", "sev2"], 2],
-    ["a choice named by its label", { state: "all" }, "", ["all issues"], 1],
-    ["a value no choice carries is named by itself", { state: "draft" }, "", ["draft"], 1],
-    ["the search counts, but is no chip", {}, "auth", [], 1],
-    ["blank search counts nothing", {}, "   ", [], 0],
-    ["chips and search together", { kind: "bug", sev: "sev2" }, "auth", ["bug", "sev2"], 3],
-    ["a key no axis has is ignored", { worker: "opus" }, "", [], 0],
-  ])("%s", (_name, values, text, chips, count) => {
+describe("activeChips", () => {
+  it.each<[string, Record<string, string>, string[]]>([
+    ["nothing chosen", {}, []],
+    ["every axis at its default, spelled out", { state: "open", kind: "all", sev: "all" }, []],
+    ["one axis off its default", { kind: "bug" }, ["bug"]],
+    ["two, in the axes' order", { sev: "sev2", kind: "bug" }, ["bug", "sev2"]],
+    ["a choice named by its label", { state: "all" }, ["all issues"]],
+    ["a value no choice carries is named by itself", { state: "draft" }, ["draft"]],
+    ["a key no axis has is ignored", { worker: "opus" }, []],
+  ])("%s", (_name, values, chips) => {
     expect(activeChips(AXES, values).map((c) => c.label)).toEqual(chips);
-    expect(filtersInForce(AXES, values, text)).toBe(count);
   });
 
   it("a chip carries its axis's key and value, so its × can reset it", () => {

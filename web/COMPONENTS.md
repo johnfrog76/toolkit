@@ -682,10 +682,11 @@ The pieces, as drawn:
   wrapping under the first chip, with 48 px kept clear on the right.
 - **With no axes and no slot** the button stays, disabled but focusable, with the "No filters on
   this tab" tooltip.
-- **The count:** `activeCount` when given (a page whose panel is its slot), else the axes off their
-  default plus one while the search holds words (`filtersInForce`), the same rule as the Focus
-  drawer's (`activeFilterCount`). A list narrowed in the browser says so with `narrowedCount`:
-  "11 of 154".
+- **The count** is the choices off their default, one per chip. The search is never counted: it sits
+  on the toolbar and shows its own words, and it is no chip. A page whose panel is its slot passes
+  `activeCount`, from the one rule (`activeFilterCount` with `searchOnToolbar`), which leaves the
+  search out the same way; only the Focus drawer, whose search is inside it, counts its search. A
+  list narrowed in the browser says so with `narrowedCount`: "11 of 154".
 
 Props:
 

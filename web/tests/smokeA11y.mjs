@@ -80,18 +80,24 @@ const PR_COMMENTS_CLOSED = [
 const HOW_TO_TOGGLE = /How to triage PR comments/;
 // Home with a filter in force: the Filters button draws its count only then, and
 // no other pass sets one -- so the button's name, built from its content, is
-// checked with the count in it as well. The search is typed the way a person
-// types it -- into the drawer on Focus, into the bar on a GitHub Space's page;
-// the button must then be named "Filters 1 active".
+// checked with the count in it as well. The filter is set the way a person sets
+// it: on Focus a search typed into the drawer, which counts there; on a GitHub
+// Space's search-and-filters bar, where the search is on the toolbar and is not
+// counted, the first choice off its default in the panel's first group. Either
+// way the button must then be named "Filters 1 active".
 const FILTER_ACTIVE = [{ group: "shell and Home", route: "/" }];
 const FILTER_ACTIVE_NAME = /^Filters 1 active$/;
 async function setOneFilter(page) {
   const toggle = page.getByRole("button", { name: /^Filters\b/ });
   await toggle.click();
-  await page.getByRole("searchbox").first().fill("upload");
+  if ((await page.locator("[data-filter-bar]").count()) > 0) {
+    await page.getByRole("radiogroup").first().locator('[role="radio"][aria-checked="false"]').first().click();
+  } else {
+    await page.getByRole("searchbox").first().fill("upload");
+  }
   await toggle.click();
   const named = await page.getByRole("button", { name: FILTER_ACTIVE_NAME }).count();
-  if (named !== 1) throw new Error("Home's Filters toggle did not read \"Filters 1 active\" with a search typed, so the scan would not cover its count");
+  if (named !== 1) throw new Error("Home's Filters button did not read \"Filters 1 active\" with one filter set, so the scan would not cover its count");
 }
 
 // Every page, by group (the fix PRs' groups) and the module that mounts it
