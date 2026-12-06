@@ -116,15 +116,7 @@ export function namedFile(file: File): File {
   return new File([file], `pasted.${ext}`, { type: file.type });
 }
 
-export function ImageDropZone({
-  label,
-  hint,
-  file,
-  onFile,
-  disabled = false,
-  compact = false,
-  next,
-}: {
+export type ImageDropZoneProps = {
   /** What the zone is for: "Add cover", "A picture". Also its accessible name. */
   label: string;
   hint?: ReactNode;
@@ -134,10 +126,25 @@ export function ImageDropZone({
   disabled?: boolean;
   /** A shorter box for a dialog. */
   compact?: boolean;
+  /** A fixed CSS height for the zone while it holds no picture (for example
+   *  "180px"). Holding one, the zone returns to its 16:10 box. Ignored when
+   *  `compact`. */
+  emptyHeight?: string;
   /** The button that acts on the file. The zone reads what to press from its
    *  own label, so the two never drift, and hands it focus once a file is in. */
   next?: RefObject<HTMLButtonElement | null>;
-}) {
+};
+
+export function ImageDropZone({
+  label,
+  hint,
+  file,
+  onFile,
+  disabled = false,
+  compact = false,
+  emptyHeight,
+  next,
+}: ImageDropZoneProps) {
   const styles = useStyles();
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -219,6 +226,7 @@ export function ImageDropZone({
         style={{
           backgroundImage: preview ? `url("${preview}")` : undefined,
           ...(compact ? { aspectRatio: "16 / 6" } : {}),
+          ...(!compact && !file && emptyHeight ? { aspectRatio: "auto", height: emptyHeight } : {}),
         }}
         onClick={file ? undefined : open}
         onDragOver={(e) => {

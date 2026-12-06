@@ -38,6 +38,7 @@ const SHARED_FILES = [
   "src/shared/InfoTip.tsx",
   "src/shared/HairlineDivider.tsx",
   "src/shared/TabRows.tsx",
+  "src/shared/ImageDropZone.tsx",
   "src/shell/lazy.tsx",
 ];
 
@@ -48,6 +49,7 @@ const SHARED_FILES = [
  */
 const SOURCES: Record<string, { type: string } | "none"> = {
   PanelFrame: { type: "PanelFrameProps" },
+  ImageDropZone: { type: "ImageDropZoneProps" },
   ListPanel: { type: "ListPanelProps" },
   CARD_LIST_CLASS: "none",
   CardActions: { type: "CardActionsProps" },

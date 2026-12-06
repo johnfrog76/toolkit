@@ -887,3 +887,54 @@ Props:
 | `style` | `CSSProperties` | Merged over the rule's own style. |
 
 **Used by:** the Dashboard, Test Health, Configuration and `PanelFrame`. **Pattern:** a styled `hr`. **Test:** none of its own yet.
+
+## `ImageDropZone`
+
+**What it is for:** one picture in, by drop, paste or a file picker; it hands the caller a `File` and writes nothing.
+
+**Use it** where a person attaches one image. **Do not use it** for several files.
+
+Props:
+
+| Prop          | Type                                   | Notes                                                                                                                                          |
+| ------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`       | `string`                               | What the zone is for; also its accessible name.                                                                                                |
+| `hint`        | `ReactNode`                            | A line under the picker, while the zone is empty.                                                                                              |
+| `file`        | `File \| null`                         | The image it holds. The caller owns it.                                                                                                        |
+| `onFile`      | `(file: File \| null) => void`         | Called with the image, or `null` on Remove.                                                                                                    |
+| `disabled`    | `boolean`                              | Takes nothing.                                                                                                                                 |
+| `compact`     | `boolean`                              | A shorter 16:6 box, for a dialog.                                                                                                              |
+| `emptyHeight` | `string`                               | A fixed CSS height while the zone holds no picture, such as `"180px"`. Holding one, the zone returns to its 16:10 box. Ignored when `compact`. |
+| `next`        | `RefObject<HTMLButtonElement \| null>` | The button that acts on the file; the zone reads what to press from its label and hands it focus once a file is in.                            |
+
+**Used by:** the card page's cover (`AttachCover`, with `EMPTY_COVER_ZONE_HEIGHT`, 180 px) and the create dialog (`compact`). **Test:** `ImageDropZone.test.tsx`, `AttachCover.test.tsx`.
+
+## `imageProblem`
+
+**What it is for:** the sentence the Cover verb would say about a file, or `null` when it takes it. **Used by:** `ImageDropZone`. **Test:** `ImageDropZone.test.tsx`.
+
+Props:
+
+| Prop   | Type                           | Notes                                   |
+| ------ | ------------------------------ | --------------------------------------- |
+| `file` | `Pick<File, "name" \| "size">` | The file to check by its name and size. |
+
+## `imageFrom`
+
+**What it is for:** the one image among what was dropped or pasted, or `null`. **Used by:** `ImageDropZone`. **Test:** `ImageDropZone.test.tsx`.
+
+Props:
+
+| Prop    | Type                                | Notes                              |
+| ------- | ----------------------------------- | ---------------------------------- |
+| `items` | `DataTransfer \| null \| undefined` | The drop's or the paste's payload. |
+
+## `namedFile`
+
+**What it is for:** a pasted snap has no name; this gives it one the verb can take, from its type. **Used by:** `ImageDropZone`. **Test:** `ImageDropZone.test.tsx`.
+
+Props:
+
+| Prop   | Type   | Notes             |
+| ------ | ------ | ----------------- |
+| `file` | `File` | The file to name. |
