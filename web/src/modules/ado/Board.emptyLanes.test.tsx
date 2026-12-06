@@ -51,7 +51,7 @@ function draw(names: Record<string, string>) {
 
 describe("an empty Board lane's title", () => {
   it.each([
-    ["Backlog", "Nothing in backlog"],
+    ["Backlog", "Nothing in the backlog"],
     ["Active", "Nothing active"],
     ["In Progress", "Nothing in progress"],
     ["Code Review", "Nothing in review"],

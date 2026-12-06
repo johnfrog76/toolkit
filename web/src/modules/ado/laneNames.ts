@@ -41,7 +41,7 @@ export function laneLabel(names: Record<string, string> | undefined, status: str
  * drop target and never draws one, but it has a phrase so the table is whole.
  */
 export const EMPTY_LANE_TITLE: Record<string, string> = {
-  [STATUS.backlog]: "Nothing in backlog",
+  [STATUS.backlog]: "Nothing in the backlog",
   [STATUS.active]: "Nothing active",
   [STATUS.inProgress]: "Nothing in progress",
   [STATUS.codeReview]: "Nothing in review",

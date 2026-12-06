@@ -60,7 +60,7 @@ describe("a state's badge", () => {
 
 describe("emptyLaneTitle", () => {
   it.each([
-    ["Backlog", undefined, "Nothing in backlog"],
+    ["Backlog", undefined, "Nothing in the backlog"],
     ["Active", undefined, "Nothing active"],
     ["In Progress", undefined, "Nothing in progress"],
     ["Code Review", undefined, "Nothing in review"],
