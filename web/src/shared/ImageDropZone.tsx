@@ -17,8 +17,9 @@ import { ASSETS } from "../shell/consts";
 // uploads it and runs the verb (docs/hub/cards.md, "A card's pictures")
 // -- nothing here writes anywhere. What the verb would refuse is refused
 // here first, in the verb's own terms (the type list, the size with the
-// number), so the person hears it before a shell starts. The zone keeps its
-// box whether or not it holds a picture: no layout jump.
+// number), so the person hears it before a shell starts. Holding a
+// picture the zone is a 16:10 box; empty, a caller may ask for a shorter one
+// (`emptyHeight`), so it grows when a picture arrives.
 
 const useStyles = makeStyles({
   zone: {
@@ -158,6 +159,13 @@ export function ImageDropZone({
   const [staged, setStaged] = useState<{ replaced: string | null; press: string } | null>(null);
   const [taken, setTaken] = useState(0);
 
+  // The caller can empty the zone from outside; a picture it no longer holds
+  // is not drawn (`shown`) and its URL is let go.
+  useEffect(() => {
+    if (!file && preview) URL.revokeObjectURL(preview);
+  }, [file, preview]);
+  const shown = file ? preview : null;
+
   useEffect(() => {
     if (taken === 0) return;
     const button = next?.current;
@@ -224,7 +232,7 @@ export function ImageDropZone({
           disabled && styles.disabled,
         )}
         style={{
-          backgroundImage: preview ? `url("${preview}")` : undefined,
+          backgroundImage: shown ? `url("${shown}")` : undefined,
           ...(compact ? { aspectRatio: "16 / 6" } : {}),
           ...(!compact && !file && emptyHeight ? { aspectRatio: "auto", height: emptyHeight } : {}),
         }}

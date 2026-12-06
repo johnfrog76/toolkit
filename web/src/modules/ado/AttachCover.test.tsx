@@ -144,6 +144,72 @@ describe("the zone for a card with no cover", () => {
     expect(screen.getByRole("group", { name: "Add cover" }).style.height).toBe("180px");
   });
 
+  it("a rejected file leaves the empty zone at 180 px", () => {
+    render(<AttachZone filename={FILE} content={BARE} kind="cover" onDone={jest.fn()} />);
+    fireEvent.change(screen.getByLabelText("Add cover: choose a file"), {
+      target: { files: [new File([new Uint8Array(4)], "notes.txt", { type: "text/plain" })] },
+    });
+    expect(screen.getByRole("alert").textContent).toMatch(/notes\.txt/);
+    expect(screen.getByRole("group", { name: "Add cover" }).style.height).toBe("180px");
+  });
+
+  it("a saved picture keeps its 16:10 box (never 180 px) while the card reloads", async () => {
+    const heights: string[] = [];
+    const watch = new MutationObserver(() => {
+      const z = document.querySelector<HTMLElement>("[data-image-drop-zone]");
+      if (z) heights.push(z.style.height);
+    });
+    render(<AttachZone filename={FILE} content={BARE} kind="cover" onDone={jest.fn()} />);
+    watch.observe(document.body, { subtree: true, attributes: true, childList: true });
+    fireEvent.change(screen.getByLabelText("Add cover: choose a file"), {
+      target: { files: [png()] },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Add cover" }));
+    });
+    watch.disconnect();
+    const zone = screen.getByRole("group", { name: "Add cover: shot.png" });
+    expect(zone.style.height).toBe("");
+    expect(heights).not.toContain("180px");
+  });
+
+  it("a failed save keeps the picture, 16:10, and says why", async () => {
+    coverReply = { status: "error", output: "Error: nope", error: "exit code 2" };
+    render(<AttachZone filename={FILE} content={BARE} kind="cover" onDone={jest.fn()} />);
+    fireEvent.change(screen.getByLabelText("Add cover: choose a file"), {
+      target: { files: [png()] },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Add cover" }));
+    });
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Add cover: shot.png" }).style.height).toBe("");
+  });
+
+  it("Replace cover and Add before open at 180 px too, on a card with a cover", () => {
+    const { unmount } = render(
+      <AttachZone
+        filename={FILE}
+        content={COVERED}
+        kind="cover"
+        onDone={jest.fn()}
+        onClose={jest.fn()}
+      />,
+    );
+    expect(screen.getByRole("group", { name: "Replace cover" }).style.height).toBe("180px");
+    unmount();
+    render(
+      <AttachZone
+        filename={FILE}
+        content={COVERED}
+        kind="before"
+        onDone={jest.fn()}
+        onClose={jest.fn()}
+      />,
+    );
+    expect(screen.getByRole("group", { name: "Add before" }).style.height).toBe("180px");
+  });
+
   // A drop STAGES the picture; the button attaches it. So the zone says which
   // button, in that button's own words, and the button takes focus.
   it("a dropped picture names the button to press, and the button takes focus", () => {

@@ -204,7 +204,10 @@ export function AttachZone({
           size="small"
           disabled={!file || busy}
           onClick={async () => {
-            if (file && (await send(file, kind))) setFile(null);
+            // Kept on success: the picture and its 16:10 box stay until the
+            // card refetches and the page unmounts this zone, so it never
+            // collapses to the empty height in between.
+            if (file) await send(file, kind);
           }}
         >
           {busy ? "Attaching…" : label}

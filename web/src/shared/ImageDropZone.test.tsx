@@ -131,6 +131,31 @@ describe("the zone", () => {
     expect(zoneOf("Add cover").style.height).toBe("");
   });
 
+  it("a picture the caller empties from outside leaves no preview behind", () => {
+    const revoke = jest.fn();
+    URL.createObjectURL = jest.fn(() => "blob:x");
+    URL.revokeObjectURL = revoke;
+    const Host = () => {
+      const [f, setF] = useState<File | null>(null);
+      return (
+        <>
+          <ImageDropZone label="Add cover" file={f} onFile={setF} />
+          <button onClick={() => setF(null)}>outside</button>
+        </>
+      );
+    };
+    render(<Host />);
+    fireEvent.change(screen.getByLabelText("Add cover: choose a file"), {
+      target: { files: [png()] },
+    });
+    expect(
+      screen.getByRole("group", { name: "Add cover: shot.png" }).style.backgroundImage,
+    ).toContain("blob:x");
+    fireEvent.click(screen.getByText("outside"));
+    expect(screen.getByRole("group", { name: "Add cover" }).style.backgroundImage).toBe("");
+    expect(revoke).toHaveBeenCalledWith("blob:x");
+  });
+
   // A drop stages the file; the caller's button acts on it. The zone reads
   // that button's label rather than being told it, so the two never drift.
   describe("what happens next", () => {

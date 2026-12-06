@@ -896,16 +896,16 @@ Props:
 
 Props:
 
-| Prop          | Type                                   | Notes                                                                                                                                          |
-| ------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `label`       | `string`                               | What the zone is for; also its accessible name.                                                                                                |
-| `hint`        | `ReactNode`                            | A line under the picker, while the zone is empty.                                                                                              |
-| `file`        | `File \| null`                         | The image it holds. The caller owns it.                                                                                                        |
-| `onFile`      | `(file: File \| null) => void`         | Called with the image, or `null` on Remove.                                                                                                    |
-| `disabled`    | `boolean`                              | Takes nothing.                                                                                                                                 |
-| `compact`     | `boolean`                              | A shorter 16:6 box, for a dialog.                                                                                                              |
-| `emptyHeight` | `string`                               | A fixed CSS height while the zone holds no picture, such as `"180px"`. Holding one, the zone returns to its 16:10 box. Ignored when `compact`. |
-| `next`        | `RefObject<HTMLButtonElement \| null>` | The button that acts on the file; the zone reads what to press from its label and hands it focus once a file is in.                            |
+| Prop          | Type                                   | Notes                                                                                                                                                                            |
+| ------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`       | `string`                               | What the zone is for; also its accessible name.                                                                                                                                  |
+| `hint`        | `ReactNode`                            | A line under the picker, while the zone is empty.                                                                                                                                |
+| `file`        | `File \| null`                         | The image it holds. The caller owns it.                                                                                                                                          |
+| `onFile`      | `(file: File \| null) => void`         | Called with the image, or `null` on Remove.                                                                                                                                      |
+| `disabled`    | `boolean`                              | Takes nothing.                                                                                                                                                                   |
+| `compact`     | `boolean`                              | A shorter 16:6 box, for a dialog.                                                                                                                                                |
+| `emptyHeight` | `string`                               | A fixed CSS height while the zone holds no picture, such as `"180px"`. Holding one, the zone is its 16:10 box, and stays so until the caller empties it. Ignored when `compact`. |
+| `next`        | `RefObject<HTMLButtonElement \| null>` | The button that acts on the file; the zone reads what to press from its label and hands it focus once a file is in.                                                              |
 
 **Used by:** the card page's cover (`AttachCover`, with `EMPTY_COVER_ZONE_HEIGHT`, 180 px) and the create dialog (`compact`). **Test:** `ImageDropZone.test.tsx`, `AttachCover.test.tsx`.
 
