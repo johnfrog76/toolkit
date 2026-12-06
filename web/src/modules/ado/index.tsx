@@ -137,16 +137,7 @@ export const adoModule: ToolkitModule = {
  * (homeTabs.ts) -- data, pinned by a table; this only builds each card.
  */
 function homeTabs(ctx: CardContext): Partial<Record<HomeTabId, ReactElement[]>> {
-  const {
-    env,
-    filterValue,
-    stateFilter,
-    stateOptions,
-    activeRepo,
-    typeFilter,
-    linkFilter,
-    activeSkillTag,
-  } = ctx;
+  const { env, filterValue, stateFilter, activeRepo, typeFilter, linkFilter, activeSkillTag } = ctx;
   const activeSlug = env?.config?.activeSpace ?? "";
   const isArchived = env?.spaceStatus === "archive";
   // Clicking a skill tag filters the breakdown beside it, and clicking the
@@ -173,21 +164,13 @@ function homeTabs(ctx: CardContext): Partial<Record<HomeTabId, ReactElement[]>> 
         key="status"
         filter={filterValue}
         globalState={stateFilter}
-        stateOptions={stateOptions}
         activeRepo={activeRepo}
         typeFilter={typeFilter}
         linkFilter={linkFilter}
       />
     ),
     work: () => (
-      <MyWork
-        key="work"
-        filter={filterValue}
-        globalState={stateFilter}
-        stateOptions={stateOptions}
-        activeRepo={activeRepo}
-        typeFilter={typeFilter}
-      />
+      <MyWork key="work" filter={filterValue} activeRepo={activeRepo} typeFilter={typeFilter} />
     ),
     // Where My Work and My PRs would be. Said, not faked -- see ConnectAdoCard.
     // The Board tab's one card IS the board. Home draws it in place of a grid

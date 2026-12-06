@@ -43,7 +43,9 @@ import { useGetEngagementSummaryQuery, useGetEngagementWorkBreakdownQuery } from
 import { FilterDrawer } from "./FilterDrawer";
 import { PageFilterBar } from "./PageFilterBar";
 import { drawerSections, filterControl } from "./homeTabs";
-import { useIssueChoices } from "./useIssueChoices";
+import { useUrlFilters } from "../../shared/useUrlFilters";
+import { HOME_URL_AXES } from "./focusChoices";
+import { FocusFilterBar } from "./FocusFilterBar";
 import { trackerName } from "./TrackerBadge";
 import { GH_EXPLAIN } from "./ghExplain";
 import { TabRows } from "../../shared/TabRows";
@@ -242,9 +244,10 @@ export function AdoHome() {
   // control disabled. No strip, no hop, so the slot is drawn only where a
   // drawer has something in it. Until /env answers there is no control at all
   // (filterControl), so a GitHub Space never draws the drawer and then jumps to the bar.
-  const control = filterControl(env);
+  const control = filterControl(env, tabId);
   const showDrawer = control !== null && (showStrip || sections.length > 0);
-  const github = control === "bar";
+  const github = control === "bar" && env?.tracker === "github";
+  const focusBar = control === "bar" && !github;
   const drawerProps = {
     value: filters.filterValue,
     onChange: filters.setFilterValue,
@@ -261,7 +264,7 @@ export function AdoHome() {
     sections,
   };
 
-  // The Issues' choices are the address's, and a Space switch does not navigate: so
+  // The Issues' choices and Focus's are the address's, and a Space switch does not navigate: so
   // when the Space changes they are reset in place, and a filter chosen in one Space
   // never narrows the next -- as the shell's own filters are reset (filtersSlice.ts).
   // An address for a tab this Home does not have -- /sprint in an archived org,
@@ -269,7 +272,7 @@ export function AdoHome() {
   // navigation drops the query too, so a Space switch that lands here does not
   // reset as well: one navigation, not two.
   const redirecting = !tab && tabs.length > 0 && location.pathname !== "/";
-  const { reset: resetIssueChoices } = useIssueChoices();
+  const { reset: resetIssueChoices } = useUrlFilters(HOME_URL_AXES);
   const lastSpace = useRef(activeSlug);
   useEffect(() => {
     const switched = lastSpace.current && activeSlug && activeSlug !== lastSpace.current;
@@ -295,10 +298,13 @@ export function AdoHome() {
           data-home-head=""
         >
           {showDrawer ? (
-            // A GitHub Space's page leads with the search-and-filters bar; an Azure
-            // DevOps Space keeps its drawer, toggled from the top right.
+            // A GitHub Space's page leads with the search-and-filters bar on every tab;
+            // an Azure DevOps Space leads Focus with Focus's own bar and keeps the
+            // drawer, toggled from the top right, on its other tabs.
             github ? (
               <PageFilterBar {...drawerProps} />
+            ) : focusBar ? (
+              <FocusFilterBar {...drawerProps} />
             ) : (
               <FilterDrawer {...drawerProps} />
             )

@@ -559,11 +559,18 @@ describe("the scenario grid: what each configuration shows", () => {
   });
 
   // A GitHub Space's page leads with the search-and-filters bar, above the strip, on
-  // every tab; Focus on Azure DevOps keeps its top-right drawer.
-  it("a GitHub Space's page has the search-and-filters bar; Azure DevOps keeps the drawer", () => {
-    expect(filterControl(env({ status: "active", tier: 1, tracker: "github" }))).toBe("bar");
-    expect(filterControl(env({ status: "active", tier: 1, tracker: "ado" }))).toBe("drawer");
-    expect(filterControl(env({ status: "local", tier: 3, tracker: "none" }))).toBe("drawer");
+  // every tab; so does Focus on Azure DevOps. Azure DevOps's other tabs keep the drawer.
+  it("a GitHub Space's page and Azure DevOps's Focus have the search-and-filters bar; Azure DevOps's other tabs keep the drawer", () => {
+    expect(filterControl(env({ status: "active", tier: 1, tracker: "github" }), "backlog")).toBe(
+      "bar",
+    );
+    expect(filterControl(env({ status: "active", tier: 1, tracker: "ado" }), "cards")).toBe("bar");
+    expect(filterControl(env({ status: "active", tier: 1, tracker: "ado" }), "board")).toBe(
+      "drawer",
+    );
+    expect(filterControl(env({ status: "local", tier: 3, tracker: "none" }), "board")).toBe(
+      "drawer",
+    );
   });
 
   // Team Agile's played standup is Team Agile's route, not the deck

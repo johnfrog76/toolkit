@@ -1,6 +1,7 @@
 import { useDeferredValue, useState } from "react";
 import { useUserRefetch } from "../../hooks/useUserRefetch";
 import { useNavigate } from "react-router";
+import { Button } from "@fluentui/react-components";
 import {
   CloudRegular,
   DocumentAddRegular,
@@ -10,7 +11,10 @@ import {
 } from "@fluentui/react-icons";
 import { ROW, defineRowMoves } from "../../shared/CardActions";
 import { ActionDialog } from "./ActionDialog";
-import { ALL_STATES, axisOptions } from "./axisOptions";
+import { ALL_VALUE } from "./axisOptions";
+import { focusFilterButton } from "../../shared/FilterBar";
+import { FOCUS_WORDS, WORK_DEFAULT_STATE } from "./focusWords";
+import { useFocusChoice } from "./focusChoices";
 import type { ActionDialogTab } from "./ActionDialog";
 import { useEditWorkItemMutation, useGetStatusQuery, useGetWorkItemsQuery } from "./api.ado";
 import type { CommandResponse } from "./api.ado";
@@ -108,14 +112,10 @@ const BROWSER_AXES: (keyof IssueFilterChoice)[] = ["worker", "kind", "sev", "mil
 
 export function MyWork({
   filter = "",
-  globalState = "All",
-  stateOptions = ["All"],
   activeRepo = null,
   typeFilter = "All",
 }: {
   filter?: string;
-  globalState?: string;
-  stateOptions?: string[];
   activeRepo?: string | null;
   /** The filter drawer's type row: a card type, UNTYPED, or "All". */
   typeFilter?: string;
@@ -140,9 +140,16 @@ export function MyWork({
   const { data, isLoading, isFetching, error, refetch } = useGetWorkItemsQuery(
     isGithub ? issueChoices.queryArg : undefined,
   );
-  const globalActive = globalState !== "All";
-  const [stateFilter, setStateFilter] = useState("All");
-  const activeState = globalActive ? globalState : stateFilter;
+  // On Azure DevOps the state is the address's (focusChoices.ts), chosen in the page's
+  // bar (Work state): Active until another is chosen. The Card lane is the cards' alone.
+  const [stateFilter, setStateFilter] = useFocusChoice("workState");
+  const activeState = stateFilter;
+  // "Show all states": the bar's Work state to All states, through the same setter, so
+  // its chip, its count and the address follow; the focus goes to the bar's Filters button.
+  const showAllStates = () => {
+    setStateFilter(ALL_VALUE);
+    focusFilterButton();
+  };
   const [dialogState, setDialogState] = useState<{
     open: boolean;
     tab: ActionDialogTab;
@@ -210,12 +217,10 @@ export function MyWork({
   // leaves the list empty, in its filtered state.
   const configuredTypes = env?.cardTypes ?? [];
   const typeActive = !isGithub && typeFilter !== "All";
+  const repoFiltered = activeRepo ? allItems.filter((i) => i.project === activeRepo) : allItems;
   const searched = isGithub
     ? filterIssues(allItems, issueChoice).filter((i) => issueMatches(i, issueText))
     : (() => {
-        const repoFiltered = activeRepo
-          ? allItems.filter((i) => i.project === activeRepo)
-          : allItems;
         const stateFiltered =
           activeState === "All"
             ? repoFiltered
@@ -294,19 +299,41 @@ export function MyWork({
               data?.reason ??
               `${words.Items} assigned to you in ${words.tracker} show up here, ready to become a card.`,
           };
+  // My Work's default view, emptied by nothing but its own default: says what is
+  // filtered and offers the way back to every state.
+  // Only when the state emptied it: a repo filter that emptied the list first
+  // keeps the filter's own state.
+  const activeDefaultEmpty =
+    !isGithub &&
+    stateFilter === WORK_DEFAULT_STATE &&
+    !listFilter &&
+    !typeActive &&
+    repoFiltered.length > 0;
   const filteredEmpty: EmptyMessage | undefined =
-    !error && allItems.length > 0
+    !error && allItems.length > 0 && activeDefaultEmpty
       ? {
           icon: workIcon,
           tone: "filtered",
-          title: listFilter
-            ? `No ${words.short} matching "${listFilter}"`
-            : // One sentence for any filter -- state, project or type -- as PR
-              // Comments says it; the line under it says how many were hidden.
-              `No ${isGithub ? "GitHub issues" : words.short} match the filters`,
-          detail: `${allItems.length} hidden by the filter.`,
+          title: FOCUS_WORDS.work.emptyTitle,
+          detail: FOCUS_WORDS.work.emptyDetail(repoFiltered.length),
+          action: (
+            <Button size="small" appearance="outline" onClick={showAllStates}>
+              {FOCUS_WORDS.work.showAll}
+            </Button>
+          ),
         }
-      : undefined;
+      : !error && allItems.length > 0
+        ? {
+            icon: workIcon,
+            tone: "filtered",
+            title: listFilter
+              ? `No ${words.short} matching "${listFilter}"`
+              : // One sentence for any filter -- state, project or type -- as PR
+                // Comments says it; the line under it says how many were hidden.
+                `No ${isGithub ? "GitHub issues" : words.short} match the filters`,
+            detail: `${allItems.length} hidden by the filter.`,
+          }
+        : undefined;
 
   // A tracker item, as a compact card item -- the list carries no description,
   // so the panel is compact and no item keeps an empty band: the title is text, the one exposed action
@@ -429,21 +456,8 @@ export function MyWork({
             ? { label: isGithub ? "Fetching issues..." : "Fetching work items..." }
             : undefined
         }
-        // An Azure DevOps Space picks a state here; a GitHub Space's filters
-        // are the drawer's, and the foot says what they are set to.
-        pickers={
-          isGithub
-            ? undefined
-            : [
-                {
-                  label: "State",
-                  value: activeState,
-                  options: axisOptions(stateOptions, ALL_STATES),
-                  onChange: setStateFilter,
-                  disabled: globalActive || !!error || readFailed || reading,
-                },
-              ]
-        }
+        // Its filters are the page's bar: on a GitHub Space the Issues', on Azure DevOps
+        // Focus's (the Work state). The foot of the Issues says what they are set to.
         refresh={{ onClick: handleRefetch, isFetching: userRefetching, disabled: isLoading }}
         // Nothing was read, so there is no count to show: the pill is left out
         // rather than reading 0 beside "Could not load".
@@ -454,7 +468,11 @@ export function MyWork({
             ? undefined
             : isGithub
               ? narrowedCount(searchFiltered.length, allItems.length, issuesNarrowed)
-              : searchFiltered.length
+              : narrowedCount(
+                  searchFiltered.length,
+                  allItems.length,
+                  searchFiltered.length < allItems.length,
+                )
         }
         status={
           pinRefusal
