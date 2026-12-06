@@ -141,18 +141,21 @@ describe("Active Cards, as a list panel", () => {
     expect(screen.getByTestId("where").textContent).not.toBe("/");
   });
 
-  it("the state picker narrows the list, and a state with no card says which", () => {
+  it("the page's Card lane narrows the list, says x of y, and a lane with no card says which", () => {
     prompts = [card(1), card(2, { status: "In Progress" })];
-    const { container } = mount({ stateOptions: ["All", "Active", "In Progress", "Code Review"] });
-    fireEvent.change(screen.getByRole("combobox", { name: "State" }), {
-      target: { value: "In Progress" },
-    });
-    expectListPanelShape(panel(container), { titles: ["Card 2"], total: 1 });
-    fireEvent.change(screen.getByRole("combobox", { name: "State" }), {
-      target: { value: "Code Review" },
-    });
+    const first = mount({ globalState: "In Progress" });
+    expectListPanelShape(panel(first.container), { titles: ["Card 2"], total: 1 });
+    expect(first.container.querySelector("[data-panel-count]")?.textContent).toBe("1 of 2");
+    first.unmount();
+    mount({ globalState: "Code Review" });
     expect(screen.getByText("No cards are Code Review")).toBeTruthy();
     expect(screen.getByText("2 hidden by the filter.")).toBeTruthy();
+  });
+
+  it("unnarrowed, the count is the number alone", () => {
+    prompts = [card(1), card(2)];
+    const { container } = mount();
+    expect(container.querySelector("[data-panel-count]")?.textContent).toBe("2");
   });
 
   it("no cards, and a failed read, are two different sentences", () => {
@@ -165,18 +168,12 @@ describe("Active Cards, as a list panel", () => {
   });
 });
 
-// The state dropdown names its axis: "All states", never a bare "All".
-describe("Active Cards' state dropdown", () => {
-  it("reads All states, and keeps the other states' names", () => {
+// The lane is the page's filter (Focus's bar, Card lane): the panel has no control of its own.
+describe("Active Cards' lane", () => {
+  it("has no dropdown in the panel", () => {
     prompts = [card(1)];
     failed = false;
-    mount({ stateOptions: ["All", "Active", "InProgress"] });
-    const select = screen.getByRole("combobox", { name: "State" }) as HTMLSelectElement;
-    expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
-      "All states",
-      "Active",
-      "InProgress",
-    ]);
-    expect(select.value).toBe("All");
+    mount();
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 });

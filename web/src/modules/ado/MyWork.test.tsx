@@ -626,17 +626,17 @@ describe("the Issues filters, in the bar", () => {
     expect(container.querySelector("[data-panel-count]")?.textContent).toBe(want);
   });
 
-  it("on ADO the count is the number alone, as it always was", () => {
+  it("on ADO the Issues' choices do not reach it: its search narrows it, said as x of y", () => {
     tracker = "ado";
     workAnswer = { data: { count: rows.length, items: rows } };
     const { container } = mount({ filter: "Bug" }, "/backlog?kind=bug&workState=All");
-    expect(container.querySelector("[data-panel-count]")?.textContent).toBe("1");
+    expect(container.querySelector("[data-panel-count]")?.textContent).toBe(`1 of ${rows.length}`);
   });
 
   it("a lane or repo chosen for the cards never empties the Issues", () => {
     tracker = "github";
     workAnswer = { data: { count: rows.length, items: rows } };
-    mount({ globalState: "Active", activeRepo: "somewhere-else" });
+    mount({ activeRepo: "somewhere-else" }, "/backlog?workState=New");
     expect(shown()).toHaveLength(3);
   });
 });
@@ -702,11 +702,10 @@ describe("on ADO, a read that failed is a failure, and an empty answer is empty"
     expect(document.body.textContent).not.toMatch(/boards query|exit code/);
   });
 
-  it("ok false: the state picker is disabled and no count reads 0", () => {
+  it("ok false: no count reads 0", () => {
     tracker = "ado";
     workAnswer = { data: { count: 0, items: [], reason: SIGN_IN, ok: false } };
-    mount({ stateOptions: ["All", "Active"] });
-    expect((screen.getByRole("combobox") as HTMLSelectElement).disabled).toBe(true);
+    mount();
     expect(document.querySelector("[data-panel-count]")).toBeNull();
   });
 
@@ -717,11 +716,10 @@ describe("on ADO, a read that failed is a failure, and an empty answer is empty"
     expect(document.querySelector("[data-panel-count]")).toBeNull();
   });
 
-  it("an empty answer keeps its picker and its count", () => {
+  it("an empty answer keeps its count", () => {
     tracker = "ado";
     workAnswer = { data: { count: 0, items: [], reason: null, ok: true } };
-    mount({ stateOptions: ["All", "Active"] });
-    expect((screen.getByRole("combobox") as HTMLSelectElement).disabled).toBe(false);
+    mount();
     expect(document.querySelector("[data-panel-count]")?.textContent).toBe("0");
   });
 
@@ -879,21 +877,6 @@ describe("a row whose item has a card", () => {
   });
 });
 
-// The state dropdown names its axis: "All states", never a bare "All". The
-// value under it stays "All".
-describe("My Work's state dropdown", () => {
-  it("reads All states, and keeps the other states' names", () => {
-    tracker = "ado";
-    workAnswer = { data: { count: 0, items: [], ok: true } };
-    mount({ stateOptions: ["All", "Active"] });
-    const select = screen.getByRole("combobox", { name: "State" }) as HTMLSelectElement;
-    expect(Array.from(select.options).map((o) => [o.value, o.textContent])).toEqual([
-      ["All", "All states"],
-      ["Active", "Active"],
-    ]);
-  });
-});
-
 // On an Azure DevOps Space My Work opens on Active -- the tracker's own word for
 // work being worked on -- with every other state one click away. The choice is
 // the address's: never written while it is the default, read back on a reload.
@@ -906,36 +889,35 @@ describe("on ADO, My Work opens on Active", () => {
     type: "Bug",
     url: `https://dev.azure.com/o/p/_workitems/edit/${id}`,
   });
-  const OPTIONS = ["All", "Active", "New"];
-  const picker = () => screen.getByRole("combobox", { name: "State" }) as HTMLSelectElement;
+  const count = () => document.querySelector("[data-panel-count]")?.textContent;
 
-  it("shows the active items, and the dropdown says Active", () => {
+  it("shows the active items, says x of y, has no dropdown, and writes nothing", () => {
     tracker = "ado";
     workAnswer = { data: { count: 2, items: [wi(1, "Active"), wi(2, "New")] } };
-    mount({ stateOptions: OPTIONS }, "/");
-    expect(picker().value).toBe("Active");
+    mount({}, "/");
     expect(screen.getByText("Item 1")).toBeTruthy();
     expect(screen.queryByText("Item 2")).toBeNull();
+    expect(count()).toBe("1 of 2");
+    expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.getByTestId("where").textContent).toBe("/");
   });
 
-  it("All states is one choice away, kept in the address, and read back", () => {
+  it("reads the Work state from the address: All, or another state", () => {
     tracker = "ado";
     workAnswer = { data: { count: 2, items: [wi(1, "Active"), wi(2, "New")] } };
-    const r = mount({ stateOptions: OPTIONS }, "/");
-    fireEvent.change(picker(), { target: { value: "All" } });
+    const r = mount({}, "/?workState=All");
     expect(screen.getByText("Item 2")).toBeTruthy();
-    expect(screen.getByTestId("where").textContent).toBe("/?workState=All");
+    expect(count()).toBe("2");
     r.unmount();
-    mount({ stateOptions: OPTIONS }, "/?workState=New");
-    expect(picker().value).toBe("New");
+    mount({}, "/?workState=New");
     expect(screen.queryByText("Item 1")).toBeNull();
+    expect(screen.getByText("Item 2")).toBeTruthy();
   });
 
-  it("nothing active: says so, how many are in All states, and offers them", async () => {
+  it("nothing active: says so, how many are in all states, and Show all states sets the axis", async () => {
     tracker = "ado";
     workAnswer = { data: { count: 5, items: [1, 2, 3, 4, 5].map((n) => wi(n, "New")) } };
-    mount({ stateOptions: OPTIONS }, "/");
+    mount({}, "/");
     expect(screen.getByText("Nothing active right now")).toBeTruthy();
     expect(screen.getByText("5 work items in all states.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Show all states" }).className).toBe(
@@ -945,33 +927,31 @@ describe("on ADO, My Work opens on Active", () => {
       fireEvent.click(screen.getByRole("button", { name: "Show all states" }));
       await new Promise((r) => requestAnimationFrame(() => r(null)));
     });
-    expect(picker().value).toBe("All");
+    expect(screen.getByTestId("where").textContent).toBe("/?workState=All");
     expect(screen.getByText("Item 3")).toBeTruthy();
-    expect(document.activeElement).toBe(picker());
   });
 
   it("one work item is singular", () => {
     tracker = "ado";
     workAnswer = { data: { count: 1, items: [wi(1, "New")] } };
-    mount({ stateOptions: OPTIONS }, "/");
+    mount({}, "/");
     expect(screen.getByText("1 work item in all states.")).toBeTruthy();
   });
 
   it("a project filter that empties it first is the filter's state, as before", () => {
     tracker = "ado";
     workAnswer = { data: { count: 2, items: [wi(1, "Active"), wi(2, "New")] } };
-    mount({ stateOptions: OPTIONS, activeRepo: "elsewhere" }, "/");
+    mount({ activeRepo: "elsewhere" }, "/");
     expect(screen.getByText("No work items match the filters")).toBeTruthy();
     expect(screen.getByText("2 hidden by the filter.")).toBeTruthy();
     expect(screen.queryByText("Nothing active right now")).toBeNull();
     expect(screen.queryByRole("button", { name: "Show all states" })).toBeNull();
   });
 
-  it("a tracker with no Active state still names what the dropdown holds", () => {
+  it("a process with no Active state still opens on Active (a known gap)", () => {
     tracker = "ado";
     workAnswer = { data: { count: 1, items: [wi(1, "Committed")] } };
-    mount({ stateOptions: ["All", "Committed"] }, "/");
-    expect(picker().value).toBe("Active");
+    mount({}, "/");
     expect(screen.getByText("Nothing active right now")).toBeTruthy();
   });
 });

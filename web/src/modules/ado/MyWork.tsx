@@ -1,4 +1,4 @@
-import { useDeferredValue, useRef, useState } from "react";
+import { useDeferredValue, useState } from "react";
 import { useUserRefetch } from "../../hooks/useUserRefetch";
 import { useNavigate } from "react-router";
 import { Button } from "@fluentui/react-components";
@@ -11,7 +11,8 @@ import {
 } from "@fluentui/react-icons";
 import { ROW, defineRowMoves } from "../../shared/CardActions";
 import { ActionDialog } from "./ActionDialog";
-import { ALL_STATES, ALL_VALUE, axisOptions } from "./axisOptions";
+import { ALL_VALUE } from "./axisOptions";
+import { focusFilterButton } from "../../shared/FilterBar";
 import { FOCUS_WORDS, WORK_DEFAULT_STATE } from "./focusWords";
 import { useFocusChoice } from "./focusChoices";
 import type { ActionDialogTab } from "./ActionDialog";
@@ -111,14 +112,10 @@ const BROWSER_AXES: (keyof IssueFilterChoice)[] = ["worker", "kind", "sev", "mil
 
 export function MyWork({
   filter = "",
-  globalState = "All",
-  stateOptions = ["All"],
   activeRepo = null,
   typeFilter = "All",
 }: {
   filter?: string;
-  globalState?: string;
-  stateOptions?: string[];
   activeRepo?: string | null;
   /** The filter drawer's type row: a card type, UNTYPED, or "All". */
   typeFilter?: string;
@@ -143,20 +140,15 @@ export function MyWork({
   const { data, isLoading, isFetching, error, refetch } = useGetWorkItemsQuery(
     isGithub ? issueChoices.queryArg : undefined,
   );
-  const globalActive = globalState !== "All";
-  // The panel's own state is the address's (focusChoices.ts): Active until another
-  // is chosen. The drawer's state row, when set, still wins.
+  // On Azure DevOps the state is the address's (focusChoices.ts), chosen in the page's
+  // bar (Work state): Active until another is chosen. The Card lane is the cards' alone.
   const [stateFilter, setStateFilter] = useFocusChoice("workState");
-  const stateSelect = useRef<HTMLSelectElement>(null);
-  const activeState = globalActive ? globalState : stateFilter;
-  // The tracker may not have the default state among this list's; the dropdown
-  // still names what it holds.
-  const stateChoices = stateOptions.includes(activeState)
-    ? stateOptions
-    : [...stateOptions, activeState];
+  const activeState = stateFilter;
+  // "Show all states": the bar's Work state to All states, through the same setter, so
+  // its chip, its count and the address follow; the focus goes to the bar's Filters button.
   const showAllStates = () => {
     setStateFilter(ALL_VALUE);
-    requestAnimationFrame(() => stateSelect.current?.focus());
+    focusFilterButton();
   };
   const [dialogState, setDialogState] = useState<{
     open: boolean;
@@ -313,7 +305,6 @@ export function MyWork({
   // keeps the filter's own state.
   const activeDefaultEmpty =
     !isGithub &&
-    !globalActive &&
     stateFilter === WORK_DEFAULT_STATE &&
     !listFilter &&
     !typeActive &&
@@ -465,22 +456,8 @@ export function MyWork({
             ? { label: isGithub ? "Fetching issues..." : "Fetching work items..." }
             : undefined
         }
-        // An Azure DevOps Space picks a state here; a GitHub Space's filters
-        // are the drawer's, and the foot says what they are set to.
-        pickers={
-          isGithub
-            ? undefined
-            : [
-                {
-                  label: "State",
-                  value: activeState,
-                  options: axisOptions(stateChoices, ALL_STATES),
-                  onChange: setStateFilter,
-                  selectRef: stateSelect,
-                  disabled: globalActive || !!error || readFailed || reading,
-                },
-              ]
-        }
+        // Its filters are the page's bar: on a GitHub Space the Issues', on Azure DevOps
+        // Focus's (the Work state). The foot of the Issues says what they are set to.
         refresh={{ onClick: handleRefetch, isFetching: userRefetching, disabled: isLoading }}
         // Nothing was read, so there is no count to show: the pill is left out
         // rather than reading 0 beside "Could not load".
@@ -491,7 +468,11 @@ export function MyWork({
             ? undefined
             : isGithub
               ? narrowedCount(searchFiltered.length, allItems.length, issuesNarrowed)
-              : searchFiltered.length
+              : narrowedCount(
+                  searchFiltered.length,
+                  allItems.length,
+                  searchFiltered.length < allItems.length,
+                )
         }
         status={
           pinRefusal

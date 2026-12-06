@@ -229,7 +229,7 @@ Props:
 | `empty`          | `EmptyMessage`                  | Required. Shown when there are no items: nothing yet, or nothing could be read (`tone: "error"`).                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `filteredEmpty`  | `EmptyMessage`                  | Shown instead when a filter or a search hid every item.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `filters`        | `FilterRow[]`                   | Rows of chips: `{ label, chips: [{ id, label, count?, active, onSelect }] }`. The rows sit in one wrapper (`data-panel-filters`), a column spaced by `filterRowGap` (Fluent's XS, 4 px, `src/shell/layoutTokens.ts`); a row has no margin and no tint of its own. The wrapper owns the space below the rows, `filtersSpaceBelow` (`controlRowsSpace`, Fluent's M, 12 px), and the list under it drops its own top padding, so the chips sit 12 px under the header rule and 12 px over the first item. |
-| `pickers`        | `SelectSlot[]`                  | Small selects, in the header unless `controlsInBody` is set: `{ label, value, options, onChange, disabled?, selectRef? }` -- `selectRef` for a panel that moves the focus to its select.                                                                                                                                                                                                                                                                                                               |
+| `pickers`        | `SelectSlot[]`                  | Small selects, in the header unless `controlsInBody` is set: `{ label, value, options, onChange, disabled? }`.                                                                                                                                                                                                                                                                                                                                                                                         |
 | `search`         | `SearchSlot`                    | The header's search box: `{ label, placeholder?, value, onChange }`. What a deeper search finds is handed to the kind as `items`, never drawn as a block over the list.                                                                                                                                                                                                                                                                                                                                |
 | `controlsInBody` | `boolean`                       | Set, `pickers` and `search` sit in a row at the top of the body, above the lead and under the `filtersSpaceBelow` rule, and the header runs the action, refresh and count alone. Unset, they stay in the header. The Log card sets it.                                                                                                                                                                                                                                                                 |
 | `action`         | `ActionSlot`                    | One header button for a thing the whole panel does: `{ label, glyph, onClick, disabled?, title? }`.                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -704,10 +704,23 @@ Props:
 | `children`     | `ReactNode`                                   | The panel's one slot, for anything that is not an axis.                                                                                                                                    |
 
 **Used by:** a GitHub Space's page (`modules/ado/PageFilterBar.tsx`): Issues passes its axes, and
-Board, Design and Docs put their drawer rows in the slot. **Pattern:** a toolbar, a dismissible
+Board, Design and Docs put their drawer rows in the slot; and an Azure DevOps Space's Focus tab
+(`modules/ado/FocusFilterBar.tsx`), whose axes are `focusFilterAxes.ts`'s. **Pattern:** a toolbar, a dismissible
 `TagGroup` and a region the button controls. **Test:**
 [`FilterBar.test.tsx`](src/shared/FilterBar.test.tsx), and `filterAxes.test.ts` and
 `useUrlFilters.test.tsx` for the rules.
+
+## `focusFilterButton`
+
+**What it is for:** moving the focus to the page's Filters button, on the next frame, for a control
+that sets a choice and then goes -- an empty state's **Show all roles** or **Show all states** -- so
+the focus is never lost to the page. A page with no bar leaves the focus where it is.
+
+**Use it** right after the choice is set, through the same setter the bar uses. The button carries
+`data-filter-button`, inside `[data-filter-bar]`.
+
+**Used by:** My Pull Requests and My Work. **Pattern:** a function, no props. **Test:**
+[`FilterBar.test.tsx`](src/shared/FilterBar.test.tsx).
 
 ## `FiltersLabel`
 

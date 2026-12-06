@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useUserRefetch } from "../../hooks/useUserRefetch";
 import {
   Card,
@@ -7,7 +7,6 @@ import {
   Caption1,
   Badge,
   Button,
-  Select,
   Tooltip,
   makeStyles,
   mergeClasses,
@@ -20,9 +19,11 @@ import { trackerName } from "./TrackerBadge";
 import { CommentRegular, CloudRegular } from "@fluentui/react-icons";
 import { useGetPrsQuery, useFetchPrCommentsMutation, type PRInfo } from "./api.ado";
 import { getProjectTag } from "./repoTags";
-import { ALL_ROLES, ALL_VALUE, axisOptions } from "./axisOptions";
+import { ALL_VALUE } from "./axisOptions";
 import { FOCUS_WORDS, NEEDS_YOU } from "./focusWords";
-import { PR_ROLE_CHOICES, useFocusChoice } from "./focusChoices";
+import { useFocusChoice } from "./focusChoices";
+import { focusFilterButton } from "../../shared/FilterBar";
+import { narrowedCount } from "../../shared/filterAxes";
 import { needsYou, threadsUncounted } from "./needsYou";
 import { BranchRequestRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
@@ -104,9 +105,9 @@ export function MyPRs({
   const { data, isLoading, error, isFetching, refetch } = useGetPrsQuery();
   const [fetchComments] = useFetchPrCommentsMutation();
   const [fetchingPrIds, setFetchingPrIds] = useState<Set<number>>(new Set());
-  // The role is the address's (focusChoices.ts): "Needs you" until another is chosen.
+  // The role is the address's (focusChoices.ts), chosen in the page's bar (PR role):
+  // "Needs you" until another is chosen.
   const [roleFilter, setRoleFilter] = useFocusChoice("prRole");
-  const roleSelect = useRef<HTMLSelectElement>(null);
 
   const [userRefetching, handleRefetch] = useUserRefetch(isFetching, refetch);
 
@@ -143,11 +144,12 @@ export function MyPRs({
   // Your pull requests Needs you left out without counting their threads.
   const uncounted = needsYouView ? repoFiltered.filter(threadsUncounted).length : 0;
   const uncountedLine = FOCUS_WORDS.prs.uncounted(uncounted);
-  // "Show all roles": the dropdown to All, and the focus to the dropdown, so it is
-  // never lost to the page when the empty state the button sat in goes.
+  // "Show all roles": the bar's PR role to All roles, through the same setter, so its chip,
+  // its count and the address follow; the focus goes to the bar's Filters button, never
+  // lost to the page when the empty state the button sat in goes.
   const showAllRoles = () => {
     setRoleFilter(ALL_VALUE);
-    requestAnimationFrame(() => roleSelect.current?.focus());
+    focusFilterButton();
   };
   const filteredPrs = filter
     ? roleFiltered.filter(
@@ -241,26 +243,12 @@ export function MyPRs({
       }
       headerRight={
         <>
-          <Select
-            size="small"
-            ref={roleSelect}
-            value={roleFilter}
-            aria-label="Role"
-            onChange={(_e, d) => setRoleFilter(d.value)}
-            style={{ minWidth: 0 }}
-            disabled={failed || isLoading || isFetching}
-          >
-            {axisOptions(PR_ROLE_CHOICES, ALL_ROLES).map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.value === NEEDS_YOU.value ? NEEDS_YOU.label : o.label}
-              </option>
-            ))}
-          </Select>
           <RefreshButton onClick={handleRefetch} isFetching={userRefetching} disabled={isLoading} />
           {/* Nothing was read, so no count: left out rather than reading 0. */}
           {failed ? null : (
             <Badge color="informative" appearance="filled" size="large">
-              {filteredPrs.length}
+              {/* "2 of 9" while the bar or the search narrows the list. */}
+              {narrowedCount(filteredPrs.length, allPrs.length, filteredPrs.length < allPrs.length)}
             </Badge>
           )}
         </>

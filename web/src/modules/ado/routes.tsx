@@ -45,6 +45,7 @@ import { PageFilterBar } from "./PageFilterBar";
 import { drawerSections, filterControl } from "./homeTabs";
 import { useUrlFilters } from "../../shared/useUrlFilters";
 import { HOME_URL_AXES } from "./focusChoices";
+import { FocusFilterBar } from "./FocusFilterBar";
 import { trackerName } from "./TrackerBadge";
 import { GH_EXPLAIN } from "./ghExplain";
 import { TabRows } from "../../shared/TabRows";
@@ -243,9 +244,10 @@ export function AdoHome() {
   // control disabled. No strip, no hop, so the slot is drawn only where a
   // drawer has something in it. Until /env answers there is no control at all
   // (filterControl), so a GitHub Space never draws the drawer and then jumps to the bar.
-  const control = filterControl(env);
+  const control = filterControl(env, tabId);
   const showDrawer = control !== null && (showStrip || sections.length > 0);
-  const github = control === "bar";
+  const github = control === "bar" && env?.tracker === "github";
+  const focusBar = control === "bar" && !github;
   const drawerProps = {
     value: filters.filterValue,
     onChange: filters.setFilterValue,
@@ -300,6 +302,8 @@ export function AdoHome() {
             // DevOps Space keeps its drawer, toggled from the top right.
             github ? (
               <PageFilterBar {...drawerProps} />
+            ) : focusBar ? (
+              <FocusFilterBar {...drawerProps} />
             ) : (
               <FilterDrawer {...drawerProps} />
             )

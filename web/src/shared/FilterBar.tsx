@@ -143,6 +143,15 @@ const useStyles = makeStyles({
   slotAfterGrid: { marginTop: tokens.spacingVerticalM },
 });
 
+/** Moves the focus to the page's Filters button -- for a control that sets a choice and
+ *  then goes (an empty state's "Show all"), so the focus is never lost to the page. On the
+ *  next frame, once the control is gone. A page with no bar leaves the focus where it is. */
+export function focusFilterButton(): void {
+  requestAnimationFrame(() => {
+    document.querySelector<HTMLButtonElement>("[data-filter-bar] [data-filter-button]")?.focus();
+  });
+}
+
 /** What the Filters button says: the word, then -- while n > 0 -- the count, and a word only
  *  a screen reader hears, so the button is named "Filters 2 active". One inline span, so the
  *  spaces between the parts are real text. */
@@ -263,6 +272,7 @@ export function FilterBar({
             aria-expanded={none ? undefined : panelOpen}
             aria-controls={none ? undefined : panelId}
             disabledFocusable={none}
+            data-filter-button=""
             data-filter-count={none ? undefined : count}
           >
             <FiltersLabel count={none ? 0 : count} />

@@ -1,0 +1,166 @@
+// The Focus tab's filters on an Azure DevOps Space, as the search-and-filters frame takes
+// them: AXES, as data (shared/filterAxes.ts), in the panel's order -- Type, Tracker link
+// (a mixed Space only), Project, Card lane, Work state, PR role. The frame draws each as a
+// radio group under its label and works out the chips and the count. Type, link, project
+// and lane are the shell's filters, as the drawer's rows were; Work state and PR role are
+// Focus's own, held in the address (focusChoices.ts). The defaults are Focus's rules
+// (focusWords.ts, needsYou.ts), not the control's.
+import type { FilterAxis } from "../../shared/filterAxes";
+import type { PromptInfo, PRInfo, WorkItemInfo } from "./api.ado";
+import { ALL_ROLES, ALL_STATES, ALL_VALUE } from "./axisOptions";
+import { NEEDS_YOU, WORK_DEFAULT_STATE } from "./focusWords";
+import { PR_ROLE, needsYou } from "./needsYou";
+import { linkRowOf, showLinkRow, showTypeRow, typeRowOf } from "./promptFilters";
+import { STATUS } from "../../shell/consts";
+
+/** The axes' keys: the shell's four, then the address's two (FOCUS_URL_AXES). */
+export const FOCUS_AXIS = {
+  type: "type",
+  link: "link",
+  project: "project",
+  lane: "lane",
+  workState: "workState",
+  prRole: "prRole",
+} as const;
+
+/** The value the project axis holds for "no project chosen" (the shell's null). */
+export const ALL_PROJECTS = ALL_VALUE;
+
+/** The order lanes are offered in: the cards in play, then the backlog. */
+const LANE_ORDER: readonly string[] = [
+  STATUS.active,
+  STATUS.inProgress,
+  STATUS.codeReview,
+  STATUS.backlog,
+];
+
+export interface FocusAxesInput {
+  cards: readonly PromptInfo[];
+  cardTypes: readonly string[];
+  /** The Space's projects, as configured (a name may repeat: one per repository). */
+  projects: readonly { name: string }[];
+  workItems: readonly WorkItemInfo[];
+  prs: readonly PRInfo[];
+  /** Which panels the tab holds: an axis only for a panel that is there. */
+  hasWork: boolean;
+  hasPrs: boolean;
+  /** The choices in force, so a row that would otherwise hide keeps its way out. */
+  typeFilter: string;
+  linkFilter: string;
+  /** What a lane is called in this Space. */
+  laneLabel: (status: string) => string;
+}
+
+const countOf = <T>(rows: readonly T[], keep: (r: T) => boolean) => rows.filter(keep).length;
+
+/** My Work's state choices: Active first, then the tracker's other states as the list
+ *  carries them, then All states. */
+export function workStateValues(items: readonly { state: string }[]): string[] {
+  const seen = Array.from(new Set(items.map((i) => i.state)))
+    .filter((s) => s && s !== WORK_DEFAULT_STATE)
+    .sort();
+  return [WORK_DEFAULT_STATE, ...seen, ALL_VALUE];
+}
+
+export function focusFilterAxes(input: FocusAxesInput): FilterAxis[] {
+  const { cards, workItems, prs } = input;
+  const axes: FilterAxis[] = [];
+  const cardCount = cards.length;
+
+  if (showTypeRow(cardCount, input.typeFilter)) {
+    const row = typeRowOf([...cards], [...input.cardTypes], input.typeFilter);
+    axes.push({
+      key: FOCUS_AXIS.type,
+      label: "Type",
+      choices: [
+        { value: ALL_VALUE, label: "All" },
+        ...row.map((t) => ({ value: t.label, label: t.label })),
+      ],
+      default: ALL_VALUE,
+      count: (v) => (v === ALL_VALUE ? cardCount : (row.find((t) => t.label === v)?.count ?? 0)),
+    });
+  }
+
+  if (showLinkRow([...cards], input.linkFilter)) {
+    const link = linkRowOf([...cards]);
+    axes.push({
+      key: FOCUS_AXIS.link,
+      label: "Tracker link",
+      choices: [
+        { value: ALL_VALUE, label: "All" },
+        { value: "Linked", label: "Linked" },
+        { value: "Custom", label: "Custom" },
+      ],
+      default: ALL_VALUE,
+      count: (v) => (v === "Linked" ? link.linked : v === "Custom" ? link.custom : cardCount),
+    });
+  }
+
+  // The configured projects, once each, counted as the drawer's row counted them.
+  const projectCounts = new Map<string, number>();
+  for (const p of input.projects) projectCounts.set(p.name, (projectCounts.get(p.name) ?? 0) + 1);
+  if (projectCounts.size > 0) {
+    const total = input.projects.length;
+    axes.push({
+      key: FOCUS_AXIS.project,
+      label: "Project",
+      choices: [
+        { value: ALL_PROJECTS, label: "All" },
+        ...[...projectCounts.keys()].map((name) => ({ value: name, label: name })),
+      ],
+      default: ALL_PROJECTS,
+      count: (v) => (v === ALL_PROJECTS ? total : (projectCounts.get(v) ?? 0)),
+    });
+  }
+
+  const lanes = Array.from(new Set(cards.map((c) => c.status))).sort(
+    (a, b) =>
+      (LANE_ORDER.indexOf(a) + 1 || 99) - (LANE_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b),
+  );
+  if (lanes.length > 0) {
+    axes.push({
+      key: FOCUS_AXIS.lane,
+      label: "Card lane",
+      choices: [
+        { value: ALL_VALUE, label: "All" },
+        ...lanes.map((s) => ({ value: s, label: input.laneLabel(s) })),
+      ],
+      default: ALL_VALUE,
+      count: (v) => (v === ALL_VALUE ? cardCount : countOf(cards, (c) => c.status === v)),
+    });
+  }
+
+  if (input.hasWork) {
+    axes.push({
+      key: FOCUS_AXIS.workState,
+      label: "Work state",
+      choices: workStateValues(workItems).map((s) => ({
+        value: s,
+        label: s === ALL_VALUE ? ALL_STATES : s,
+      })),
+      default: WORK_DEFAULT_STATE,
+      count: (v) => (v === ALL_VALUE ? workItems.length : countOf(workItems, (i) => i.state === v)),
+    });
+  }
+
+  if (input.hasPrs) {
+    axes.push({
+      key: FOCUS_AXIS.prRole,
+      label: "PR role",
+      choices: [
+        { value: NEEDS_YOU.value, label: NEEDS_YOU.label },
+        { value: PR_ROLE.author, label: PR_ROLE.author },
+        { value: PR_ROLE.reviewer, label: PR_ROLE.reviewer },
+        { value: ALL_VALUE, label: ALL_ROLES },
+      ],
+      default: NEEDS_YOU.value,
+      count: (v) =>
+        v === ALL_VALUE
+          ? prs.length
+          : v === NEEDS_YOU.value
+            ? countOf(prs, needsYou)
+            : countOf(prs, (p) => p.role === v),
+    });
+  }
+  return axes;
+}

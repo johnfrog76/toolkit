@@ -52,24 +52,21 @@ describe("My Pull Requests: a failed read is a failure, an empty answer is empty
     expect(document.body.textContent).not.toMatch(/repos pr list|exit code/);
   });
 
-  it("ok false: the role filter is disabled, as My Work's is, and no count reads 0", () => {
+  it("ok false: no count reads 0", () => {
     prsAnswer = { data: { count: 0, prs: [], reason: SIGN_IN, ok: false } };
     renderPrs();
-    expect((screen.getByRole("combobox") as HTMLSelectElement).disabled).toBe(true);
     expect(screen.queryByText("0")).toBeNull();
   });
 
-  it("an agent that did not answer: the filter is disabled and no count reads 0", () => {
+  it("an agent that did not answer: no count reads 0", () => {
     prsAnswer = { error: { status: 500 } };
     renderPrs();
-    expect((screen.getByRole("combobox") as HTMLSelectElement).disabled).toBe(true);
     expect(screen.queryByText("0")).toBeNull();
   });
 
-  it("an empty answer keeps its filter and its count", () => {
+  it("an empty answer keeps its count", () => {
     prsAnswer = { data: { count: 0, prs: [], reason: null, ok: true } };
     renderPrs();
-    expect((screen.getByRole("combobox") as HTMLSelectElement).disabled).toBe(false);
     expect(screen.getByText("0")).toBeTruthy();
   });
 
@@ -131,19 +128,12 @@ describe("My Pull Requests: Fetch PR comments names the row's project and reposi
   });
 });
 
-// The role dropdown names its axis: "All roles", never a bare "All".
-describe("My Pull Requests' role dropdown", () => {
-  it("reads Needs you, Author, Reviewer, All roles, and opens on Needs you", () => {
+// The role is the page's bar's (PR role): the panel has no dropdown of its own.
+describe("My Pull Requests' role", () => {
+  it("has no dropdown in the panel", () => {
     prsAnswer = { data: { count: 0, prs: [], reason: null, ok: true } };
     renderPrs();
-    const select = screen.getByRole("combobox", { name: "Role" }) as HTMLSelectElement;
-    expect(Array.from(select.options).map((o) => [o.value, o.textContent])).toEqual([
-      ["NeedsYou", "Needs you"],
-      ["Author", "Author"],
-      ["Reviewer", "Reviewer"],
-      ["All", "All roles"],
-    ]);
-    expect(select.value).toBe("NeedsYou");
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 });
 
@@ -182,23 +172,20 @@ describe("My Pull Requests opens on Needs you", () => {
     prsAnswer = answer(MIXED);
     renderPrs();
     expect(titles()).toEqual(["PR 1", "PR 3", "PR 4"]);
-    expect(screen.getByText("3")).toBeTruthy();
+    // The header's count says it is narrowed: "3 of 5".
+    expect(screen.getByText("3 of 5")).toBeTruthy();
   });
 
-  it("All roles is one choice away, and the choice is the address's", () => {
+  it("All roles from the address: every pull request, the number alone", () => {
     prsAnswer = answer(MIXED);
-    renderPrs();
-    fireEvent.change(screen.getByRole("combobox", { name: "Role" }), { target: { value: "All" } });
+    renderPrs("/?prRole=All");
     expect(titles()).toHaveLength(5);
-    expect(screen.getByTestId("where").textContent).toBe("/?prRole=All");
+    expect(screen.getByText("5")).toBeTruthy();
   });
 
   it("a changed choice survives a reload: the address is read back", () => {
     prsAnswer = answer(MIXED);
     renderPrs("/?prRole=Author");
-    expect((screen.getByRole("combobox", { name: "Role" }) as HTMLSelectElement).value).toBe(
-      "Author",
-    );
     expect(titles()).toEqual(["PR 3", "PR 4", "PR 5"]);
   });
 
@@ -254,17 +241,15 @@ describe("My Pull Requests: nothing needs you", () => {
     expect(screen.getByText("1 pull request across all roles.")).toBeTruthy();
   });
 
-  it("Show all roles sets the dropdown and leaves the focus on it", async () => {
+  it("Show all roles sets the PR role to All roles, in the address", async () => {
     prsAnswer = answer(QUIET);
     renderPrs();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Show all roles" }));
       await new Promise((r) => requestAnimationFrame(() => r(null)));
     });
-    const select = screen.getByRole("combobox", { name: "Role" }) as HTMLSelectElement;
-    expect(select.value).toBe("All");
+    expect(screen.getByTestId("where").textContent).toBe("/?prRole=All");
     expect(titles()).toHaveLength(3);
-    expect(document.activeElement).toBe(select);
   });
 });
 

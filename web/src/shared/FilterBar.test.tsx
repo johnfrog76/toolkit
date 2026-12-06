@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { FilterBar } from "./FilterBar";
+import { FilterBar, focusFilterButton } from "./FilterBar";
 import type { FilterAxis } from "./filterAxes";
 import { NO_FILTERS } from "./filterAxes";
 
@@ -293,5 +293,29 @@ describe("a tab with nothing to filter", () => {
     act(() => button.focus());
     fireEvent.focus(button);
     expect((await screen.findByText(NO_FILTERS)).textContent).toBe("No filters on this tab");
+  });
+});
+
+// A control that sets a choice and then goes (an empty state's Show all) hands the focus
+// to the page's Filters button, on the next frame, so it is never lost to the page.
+describe("focusFilterButton", () => {
+  it("moves the focus to the bar's Filters button", async () => {
+    render(<FilterBar search={{ value: "", onChange: () => {}, placeholder: "Find" }} />);
+    await act(async () => {
+      focusFilterButton();
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+    });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Filters/ }));
+  });
+
+  it("leaves the focus where it is on a page with no bar", async () => {
+    render(<button>Here</button>);
+    const here = screen.getByRole("button", { name: "Here" });
+    here.focus();
+    await act(async () => {
+      focusFilterButton();
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+    });
+    expect(document.activeElement).toBe(here);
   });
 });
