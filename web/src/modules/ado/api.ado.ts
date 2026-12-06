@@ -252,6 +252,19 @@ export interface PRInfo {
   source_branch: string;
   target_branch: string;
   url: string;
+  /** Every reviewer and their vote, Azure DevOps's own number (needsYou.ts names them). */
+  reviewers?: PRReviewer[];
+  /** The signed-in user's own vote; null when they are not among the reviewers by name. */
+  my_vote?: number | null;
+  /** Open threads in the card that fetched this pull request's comments; null when
+   *  no card has them -- never fetched, which is not the same as none open. */
+  open_threads?: number | null;
+}
+
+export interface PRReviewer {
+  name: string;
+  unique_name: string;
+  vote: number;
 }
 
 export interface PRsResponse {

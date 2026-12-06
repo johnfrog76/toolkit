@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode, Ref } from "react";
 import {
   Badge,
   Button,
@@ -175,6 +175,9 @@ export interface SelectSlot {
   options: SelectOption[];
   onChange: (value: string) => void;
   disabled?: boolean;
+  /** The select element, for a panel that moves the focus to it (an empty
+   *  state's "Show all" button, which goes once it is pressed). */
+  selectRef?: Ref<HTMLSelectElement>;
 }
 
 /** The header's search box. The panel filters; the template resets the page. */
@@ -489,6 +492,7 @@ export function ListPanel<T>(props: ListPanelProps<T>) {
           key={p.label}
           size="small"
           className={styles.picker}
+          ref={p.selectRef}
           aria-label={p.label}
           value={p.value}
           disabled={p.disabled}

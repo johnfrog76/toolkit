@@ -510,6 +510,19 @@ flow card actions etc"), converged on this:
 - **A Focus panel's dropdown names its axis.** The option that filters nothing reads **All states** on
   Active Cards and My Work and **All roles** on My Pull Requests, never a bare "All"; its value stays
   `All`, which every filter rule reads, and the other options keep their names (`axisOptions.ts`).
+- **Focus opens on what is live, and the choice is the address's.** On an Azure DevOps Space My Work opens
+  on **Active**, the tracker's own state, and My Pull Requests on **Needs you**, first in its dropdown
+  before Author, Reviewer and All roles. A pull request needs you when you are a reviewer who has not voted,
+  or its author and a reviewer voted waiting for author or rejected, or the card that fetched its review
+  comments has open threads; comments never fetched are not counted, and the panel says how many of yours
+  that leaves out, in one quiet line (`needsYou.ts`, the rule, pinned by the table in `needsYou.test.ts`).
+  Both choices live in the address as `?workState=` and `?prRole=` -- keys the Issues' never use -- and a
+  default is never written, so a bare Focus link and arriving from the nav open on Active and Needs you, a
+  changed choice survives a reload, and a Space switch resets them with the Issues' in one step
+  (`focusChoices.ts`). No per-browser key holds them. Each default view's empty state says what it
+  filtered -- **Nothing needs you right now**, **Nothing active right now** -- with how many the All choice
+  holds and a small **Show all roles** / **Show all states** button that sets the dropdown and leaves the
+  focus on it. Every one of these words is in `focusWords.ts`.
 - **The page's filter toggle says it is one.** Top right of Home, the icon and the word **Filters**, then
   a round brand badge with the number of filters in force, drawn only when there is one. A filter counts
   when it is off its default -- the "All" of the type, link, lane and repo rows and an empty search are
@@ -2184,6 +2197,9 @@ paragraph:
 | `src/modules/ado/TrackerBadge.test.tsx` | The card's tracker chip as a table: `github` wears **gh**, `ado` wears **ado**, and `none`, an absent field (an older agent) or an unknown word wear nothing |
 | `src/modules/ado/Board.badge.test.tsx` | The board's card face in a mixed Space: a GitHub-born, an ADO-born and a custom card each wear their own chip, the custom one none |
 | `src/modules/ado/filterCount.test.ts` | The Filters count as a table, the Focus drawer's and the bar's: a choice counts only when it is off its default and only on a row the tab's drawer draws -- the five card choices, the repo row alone, the Issues tab's six axes, Design's kind and Docs' folder; the search counts in the drawer, and on the bar (`searchOnToolbar`) it does not |
+| `src/modules/ado/needsYou.test.ts` | The "Needs you" rule as a table over votes, roles and thread counts: a reviewer with no vote (named, or through a team) needs you and one who voted does not; your own pull request needs you on a waiting-for-author or rejected vote or open fetched threads, and not when every thread is resolved; comments never fetched are not counted, and those rows are the ones the quiet line counts; both roles at once; Azure DevOps's five votes by name |
+| `src/modules/ado/focusWords.test.ts` | Focus's default-view words, singular, plural and none: the two empty states' titles and sub-lines, the Show all buttons, and the line naming the pull requests whose threads were not counted |
+| `src/modules/ado/focusChoices.test.ts` | Focus's two choices in the address: no key shared with the Issues' axes or the search, a bare address is Active and Needs you, a default is never written, a role that is not a choice reads as the default, and a Space switch's reset clears both sets in one step |
 | `src/modules/ado/axisOptions.test.ts` | A Focus panel's dropdown names its axis in the option that filters nothing -- All states, All roles -- with the value left `All` and the other options untouched |
 | `src/modules/ado/FilterDrawer.test.tsx` | The Focus drawer, an Azure DevOps Space's: the page toggle reads Filters, with a count only while a filter is in force and none on a tab with no filters; the drawer's linkedness row: drawn in a mixed Space with counts from the cards, a badge sets its filter and the active one sets All back, absent where every card is custom, kept while a filter is active; and its type row: absent with no cards and no type chosen, kept while a type is chosen -- the chosen chip at 0 after its last card is gone, Untyped after no card is untyped -- so it can be set back to All |
 | `src/modules/ado/PageFilterBar.test.tsx` | A GitHub Space's search-and-filters bar: on Issues the panel's groups in the design's order, the chips and the count drawn from the address, a value that is not a choice read as the default (a table, one row per axis), a radio writing its axis and never a default, × and Clear all taking choices out of the address, typing replacing `q` so Back steps over the letters and the box follows, the panel's open state never in the address, a per-browser key ignored, the agent asked with one stable object that only status and assignee change, a zero chip dimmed and still chosen; `activeFilterCount` on the bar being one per chip on every shape, the search never counted; Board's, Design's and Docs' rows in the slot with their own search, the search left out of their count, and Stats disabled |

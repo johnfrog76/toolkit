@@ -43,7 +43,8 @@ import { useGetEngagementSummaryQuery, useGetEngagementWorkBreakdownQuery } from
 import { FilterDrawer } from "./FilterDrawer";
 import { PageFilterBar } from "./PageFilterBar";
 import { drawerSections, filterControl } from "./homeTabs";
-import { useIssueChoices } from "./useIssueChoices";
+import { useUrlFilters } from "../../shared/useUrlFilters";
+import { HOME_URL_AXES } from "./focusChoices";
 import { trackerName } from "./TrackerBadge";
 import { GH_EXPLAIN } from "./ghExplain";
 import { TabRows } from "../../shared/TabRows";
@@ -261,7 +262,7 @@ export function AdoHome() {
     sections,
   };
 
-  // The Issues' choices are the address's, and a Space switch does not navigate: so
+  // The Issues' choices and Focus's are the address's, and a Space switch does not navigate: so
   // when the Space changes they are reset in place, and a filter chosen in one Space
   // never narrows the next -- as the shell's own filters are reset (filtersSlice.ts).
   // An address for a tab this Home does not have -- /sprint in an archived org,
@@ -269,7 +270,7 @@ export function AdoHome() {
   // navigation drops the query too, so a Space switch that lands here does not
   // reset as well: one navigation, not two.
   const redirecting = !tab && tabs.length > 0 && location.pathname !== "/";
-  const { reset: resetIssueChoices } = useIssueChoices();
+  const { reset: resetIssueChoices } = useUrlFilters(HOME_URL_AXES);
   const lastSpace = useRef(activeSlug);
   useEffect(() => {
     const switched = lastSpace.current && activeSlug && activeSlug !== lastSpace.current;

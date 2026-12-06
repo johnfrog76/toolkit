@@ -105,8 +105,10 @@ function focusPanel(key: string, chip: string): ReactElement {
   return card;
 }
 
-function draw(key: string, chip: string) {
-  return render(<MemoryRouter>{focusPanel(key, chip)}</MemoryRouter>);
+// My Pull Requests opens on Needs you, which is not this table's question: it is
+// drawn under All roles, so every pull request is a candidate for the chip.
+function draw(key: string, chip: string, path = "/") {
+  return render(<MemoryRouter initialEntries={[path]}>{focusPanel(key, chip)}</MemoryRouter>);
 }
 
 const titles = (prefix: string) =>
@@ -135,7 +137,7 @@ describe("the type row, drawn in the Focus panels", () => {
 
     // My Pull Requests is left out of the type row: whatever the chip, every
     // pull request is drawn.
-    draw("prs", row.chip);
+    draw("prs", row.chip, "/?prRole=All");
     expect(titles("Pull request ")).toEqual(row.prs.map((id) => `Pull request ${id}`).sort());
   });
 

@@ -284,6 +284,18 @@ both halves assert it. `GET /api/env` serves
   same title with `Azure DevOps did not answer. Nothing was read.` Failed or unreachable, nothing was
   read: the filter (State, or Role) is disabled and the header's count pill is left out rather than
   reading 0.
+  **Focus opens on what is live.** My Work opens on **Active**, the tracker's state for work being worked
+  on, and My Pull Requests on **Needs you**, the first of its four choices (Needs you, Author, Reviewer, All
+  roles), across every repository the Space lists. A pull request needs you when you are a reviewer who has
+  not voted yet, or you are its author and either a reviewer voted waiting for author or rejected, or the
+  card that fetched its review comments (`GetPRComments`) has open threads. The votes come from the list
+  read the panel already makes -- `az repos pr list` answers every reviewer and their vote -- and the
+  threads from the cards in `current/`; a pull request of yours whose comments were never fetched is not
+  counted by thread, and one quiet line says how many that leaves out. Both choices are in Focus's address
+  (`?workState=`, `?prRole=`), never written while they are the default: a bare Focus link opens on the
+  defaults, a changed choice survives a reload and travels with a link, and a Space switch resets it.
+  Emptied by its default, a panel says so -- `Nothing needs you right now`, `Nothing active right now` --
+  with how many the All choice holds and a button that shows them.
   A My Work row whose work item already has a card in this Space wears a **card** chip, with a document icon, beside its type,
   and its menu's **Make a card** reads **Open card**, which opens the card's page; a row with no card
   keeps Make a card. A GitHub Space's Issues tab does the same for an issue with a card. The match is by

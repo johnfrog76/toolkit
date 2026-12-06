@@ -1,6 +1,7 @@
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useRef, useState } from "react";
 import { useUserRefetch } from "../../hooks/useUserRefetch";
 import { useNavigate } from "react-router";
+import { Button } from "@fluentui/react-components";
 import {
   CloudRegular,
   DocumentAddRegular,
@@ -10,7 +11,9 @@ import {
 } from "@fluentui/react-icons";
 import { ROW, defineRowMoves } from "../../shared/CardActions";
 import { ActionDialog } from "./ActionDialog";
-import { ALL_STATES, axisOptions } from "./axisOptions";
+import { ALL_STATES, ALL_VALUE, axisOptions } from "./axisOptions";
+import { FOCUS_WORDS, WORK_DEFAULT_STATE } from "./focusWords";
+import { useFocusChoice } from "./focusChoices";
 import type { ActionDialogTab } from "./ActionDialog";
 import { useEditWorkItemMutation, useGetStatusQuery, useGetWorkItemsQuery } from "./api.ado";
 import type { CommandResponse } from "./api.ado";
@@ -141,8 +144,20 @@ export function MyWork({
     isGithub ? issueChoices.queryArg : undefined,
   );
   const globalActive = globalState !== "All";
-  const [stateFilter, setStateFilter] = useState("All");
+  // The panel's own state is the address's (focusChoices.ts): Active until another
+  // is chosen. The drawer's state row, when set, still wins.
+  const [stateFilter, setStateFilter] = useFocusChoice("workState");
+  const stateSelect = useRef<HTMLSelectElement>(null);
   const activeState = globalActive ? globalState : stateFilter;
+  // The tracker may not have the default state among this list's; the dropdown
+  // still names what it holds.
+  const stateChoices = stateOptions.includes(activeState)
+    ? stateOptions
+    : [...stateOptions, activeState];
+  const showAllStates = () => {
+    setStateFilter(ALL_VALUE);
+    requestAnimationFrame(() => stateSelect.current?.focus());
+  };
   const [dialogState, setDialogState] = useState<{
     open: boolean;
     tab: ActionDialogTab;
@@ -210,12 +225,10 @@ export function MyWork({
   // leaves the list empty, in its filtered state.
   const configuredTypes = env?.cardTypes ?? [];
   const typeActive = !isGithub && typeFilter !== "All";
+  const repoFiltered = activeRepo ? allItems.filter((i) => i.project === activeRepo) : allItems;
   const searched = isGithub
     ? filterIssues(allItems, issueChoice).filter((i) => issueMatches(i, issueText))
     : (() => {
-        const repoFiltered = activeRepo
-          ? allItems.filter((i) => i.project === activeRepo)
-          : allItems;
         const stateFiltered =
           activeState === "All"
             ? repoFiltered
@@ -294,19 +307,36 @@ export function MyWork({
               data?.reason ??
               `${words.Items} assigned to you in ${words.tracker} show up here, ready to become a card.`,
           };
+  // My Work's default view, emptied by nothing but its own default: says what is
+  // filtered and offers the way back to every state.
+  const activeDefaultEmpty =
+    !isGithub && !globalActive && stateFilter === WORK_DEFAULT_STATE && !listFilter && !typeActive;
   const filteredEmpty: EmptyMessage | undefined =
-    !error && allItems.length > 0
+    !error && allItems.length > 0 && activeDefaultEmpty
       ? {
           icon: workIcon,
           tone: "filtered",
-          title: listFilter
-            ? `No ${words.short} matching "${listFilter}"`
-            : // One sentence for any filter -- state, project or type -- as PR
-              // Comments says it; the line under it says how many were hidden.
-              `No ${isGithub ? "GitHub issues" : words.short} match the filters`,
-          detail: `${allItems.length} hidden by the filter.`,
+          title: FOCUS_WORDS.work.emptyTitle,
+          detail: FOCUS_WORDS.work.emptyDetail(repoFiltered.length),
+          action:
+            repoFiltered.length > 0 ? (
+              <Button size="small" appearance="subtle" onClick={showAllStates}>
+                {FOCUS_WORDS.work.showAll}
+              </Button>
+            ) : undefined,
         }
-      : undefined;
+      : !error && allItems.length > 0
+        ? {
+            icon: workIcon,
+            tone: "filtered",
+            title: listFilter
+              ? `No ${words.short} matching "${listFilter}"`
+              : // One sentence for any filter -- state, project or type -- as PR
+                // Comments says it; the line under it says how many were hidden.
+                `No ${isGithub ? "GitHub issues" : words.short} match the filters`,
+            detail: `${allItems.length} hidden by the filter.`,
+          }
+        : undefined;
 
   // A tracker item, as a compact card item -- the list carries no description,
   // so the panel is compact and no item keeps an empty band: the title is text, the one exposed action
@@ -438,8 +468,9 @@ export function MyWork({
                 {
                   label: "State",
                   value: activeState,
-                  options: axisOptions(stateOptions, ALL_STATES),
+                  options: axisOptions(stateChoices, ALL_STATES),
                   onChange: setStateFilter,
+                  selectRef: stateSelect,
                   disabled: globalActive || !!error || readFailed || reading,
                 },
               ]

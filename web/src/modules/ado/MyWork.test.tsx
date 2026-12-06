@@ -108,7 +108,12 @@ function Where() {
 // The Issues tab as Home draws it on a GitHub Space: the page's search-and-filters
 // bar above the list, the two reading one set of choices from the address, with
 // the panel opened so its groups can be reached. On ADO there is no bar.
-function mount(props: Parameters<typeof MyWork>[0] = {}, path = "/backlog") {
+// On ADO the rows' tests are about rows, not the state My Work opens on (its own
+// describe, below), so they read every state unless a path says otherwise.
+function mount(
+  props: Parameters<typeof MyWork>[0] = {},
+  path = tracker === "ado" ? "/backlog?workState=All" : "/backlog",
+) {
   const drawer =
     tracker === "github" ? (
       <PageFilterBar
@@ -623,7 +628,7 @@ describe("the Issues filters, in the bar", () => {
   it("on ADO the count is the number alone, as it always was", () => {
     tracker = "ado";
     workAnswer = { data: { count: rows.length, items: rows } };
-    const { container } = mount({ filter: "Bug" }, "/backlog?kind=bug");
+    const { container } = mount({ filter: "Bug" }, "/backlog?kind=bug&workState=All");
     expect(container.querySelector("[data-panel-count]")?.textContent).toBe("1");
   });
 
@@ -885,5 +890,74 @@ describe("My Work's state dropdown", () => {
       ["All", "All states"],
       ["Active", "Active"],
     ]);
+  });
+});
+
+// On an Azure DevOps Space My Work opens on Active -- the tracker's own word for
+// work being worked on -- with every other state one click away. The choice is
+// the address's: never written while it is the default, read back on a reload.
+describe("on ADO, My Work opens on Active", () => {
+  const wi = (id: number, state: string): WorkItemInfo => ({
+    ...ITEM,
+    id,
+    title: `Item ${id}`,
+    state,
+    type: "Bug",
+    url: `https://dev.azure.com/o/p/_workitems/edit/${id}`,
+  });
+  const OPTIONS = ["All", "Active", "New"];
+  const picker = () => screen.getByRole("combobox", { name: "State" }) as HTMLSelectElement;
+
+  it("shows the active items, and the dropdown says Active", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 2, items: [wi(1, "Active"), wi(2, "New")] } };
+    mount({ stateOptions: OPTIONS }, "/");
+    expect(picker().value).toBe("Active");
+    expect(screen.getByText("Item 1")).toBeTruthy();
+    expect(screen.queryByText("Item 2")).toBeNull();
+    expect(screen.getByTestId("where").textContent).toBe("/");
+  });
+
+  it("All states is one choice away, kept in the address, and read back", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 2, items: [wi(1, "Active"), wi(2, "New")] } };
+    const r = mount({ stateOptions: OPTIONS }, "/");
+    fireEvent.change(picker(), { target: { value: "All" } });
+    expect(screen.getByText("Item 2")).toBeTruthy();
+    expect(screen.getByTestId("where").textContent).toBe("/?workState=All");
+    r.unmount();
+    mount({ stateOptions: OPTIONS }, "/?workState=New");
+    expect(picker().value).toBe("New");
+    expect(screen.queryByText("Item 1")).toBeNull();
+  });
+
+  it("nothing active: says so, how many are in All states, and offers them", async () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 5, items: [1, 2, 3, 4, 5].map((n) => wi(n, "New")) } };
+    mount({ stateOptions: OPTIONS }, "/");
+    expect(screen.getByText("Nothing active right now")).toBeTruthy();
+    expect(screen.getByText("5 work items in All states.")).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Show all states" }));
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+    });
+    expect(picker().value).toBe("All");
+    expect(screen.getByText("Item 3")).toBeTruthy();
+    expect(document.activeElement).toBe(picker());
+  });
+
+  it("one work item is singular", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 1, items: [wi(1, "New")] } };
+    mount({ stateOptions: OPTIONS }, "/");
+    expect(screen.getByText("1 work item in All states.")).toBeTruthy();
+  });
+
+  it("a tracker with no Active state still names what the dropdown holds", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 1, items: [wi(1, "Committed")] } };
+    mount({ stateOptions: ["All", "Committed"] }, "/");
+    expect(picker().value).toBe("Active");
+    expect(screen.getByText("Nothing active right now")).toBeTruthy();
   });
 });

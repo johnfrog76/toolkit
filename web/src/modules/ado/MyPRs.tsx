@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useUserRefetch } from "../../hooks/useUserRefetch";
 import {
   Card,
@@ -6,9 +6,11 @@ import {
   Body1,
   Caption1,
   Badge,
+  Button,
   Select,
   Tooltip,
   makeStyles,
+  mergeClasses,
   tokens,
 } from "@fluentui/react-components";
 import { RefreshButton } from "../../shared/RefreshButton";
@@ -19,6 +21,9 @@ import { CommentRegular, CloudRegular } from "@fluentui/react-icons";
 import { useGetPrsQuery, useFetchPrCommentsMutation, type PRInfo } from "./api.ado";
 import { getProjectTag } from "./repoTags";
 import { ALL_ROLES, ALL_VALUE, axisOptions } from "./axisOptions";
+import { FOCUS_WORDS, NEEDS_YOU } from "./focusWords";
+import { PR_ROLE_CHOICES, useFocusChoice } from "./focusChoices";
+import { needsYou, threadsUncounted } from "./needsYou";
 import { BranchRequestRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 import type { EmptyMessage } from "../../shared/EmptyState";
@@ -67,6 +72,15 @@ const useStyles = makeStyles({
     fontFamily: "monospace",
     fontSize: tokens.fontSizeBase200,
   },
+  // A quiet fact, never a warning: what Needs you could not count.
+  uncounted: {
+    display: "block",
+    color: tokens.colorNeutralForeground3,
+    fontSize: tokens.fontSizeBase200,
+  },
+  uncountedFoot: {
+    marginTop: tokens.spacingVerticalS,
+  },
 });
 
 function roleBadgeColor(role: string): "brand" | "informative" {
@@ -90,7 +104,9 @@ export function MyPRs({
   const { data, isLoading, error, isFetching, refetch } = useGetPrsQuery();
   const [fetchComments] = useFetchPrCommentsMutation();
   const [fetchingPrIds, setFetchingPrIds] = useState<Set<number>>(new Set());
-  const [roleFilter, setRoleFilter] = useState<string>(ALL_VALUE);
+  // The role is the address's (focusChoices.ts): "Needs you" until another is chosen.
+  const [roleFilter, setRoleFilter] = useFocusChoice("prRole");
+  const roleSelect = useRef<HTMLSelectElement>(null);
 
   const [userRefetching, handleRefetch] = useUserRefetch(isFetching, refetch);
 
@@ -117,8 +133,22 @@ export function MyPRs({
 
   const allPrs = data?.prs ?? [];
   const repoFiltered = activeRepo ? allPrs.filter((pr) => pr.project === activeRepo) : allPrs;
+  const needsYouView = roleFilter === NEEDS_YOU.value;
   const roleFiltered =
-    roleFilter === ALL_VALUE ? repoFiltered : repoFiltered.filter((pr) => pr.role === roleFilter);
+    roleFilter === ALL_VALUE
+      ? repoFiltered
+      : needsYouView
+        ? repoFiltered.filter(needsYou)
+        : repoFiltered.filter((pr) => pr.role === roleFilter);
+  // Your pull requests Needs you left out without counting their threads.
+  const uncounted = needsYouView ? repoFiltered.filter(threadsUncounted).length : 0;
+  const uncountedLine = FOCUS_WORDS.prs.uncounted(uncounted);
+  // "Show all roles": the dropdown to All, and the focus to the dropdown, so it is
+  // never lost to the page when the empty state the button sat in goes.
+  const showAllRoles = () => {
+    setRoleFilter(ALL_VALUE);
+    requestAnimationFrame(() => roleSelect.current?.focus());
+  };
   const filteredPrs = filter
     ? roleFiltered.filter(
         (pr) =>
@@ -172,16 +202,37 @@ export function MyPRs({
               detail:
                 data?.reason ?? "Ones you open, and ones waiting on your review, show up here.",
             }
-          : {
-              icon: prIcon,
-              tone: "filtered",
-              title: filter
-                ? `No pull requests matching "${filter}"`
-                : roleFilter !== ALL_VALUE
-                  ? `No ${roleFilter.toLowerCase()} pull requests`
-                  : "No matching pull requests",
-              detail: `${allPrs.length} hidden by the filter.`,
-            };
+          : needsYouView && !filter
+            ? {
+                icon: prIcon,
+                tone: "filtered",
+                title: FOCUS_WORDS.prs.emptyTitle,
+                detail:
+                  repoFiltered.length > 0 || uncountedLine ? (
+                    <>
+                      {FOCUS_WORDS.prs.emptyDetail(repoFiltered.length)}
+                      {uncountedLine ? (
+                        <span className={styles.uncounted}>{uncountedLine}</span>
+                      ) : null}
+                    </>
+                  ) : undefined,
+                action:
+                  repoFiltered.length > 0 ? (
+                    <Button size="small" appearance="subtle" onClick={showAllRoles}>
+                      {FOCUS_WORDS.prs.showAll}
+                    </Button>
+                  ) : undefined,
+              }
+            : {
+                icon: prIcon,
+                tone: "filtered",
+                title: filter
+                  ? `No pull requests matching "${filter}"`
+                  : roleFilter !== ALL_VALUE
+                    ? `No ${roleFilter.toLowerCase()} pull requests`
+                    : "No matching pull requests",
+                detail: `${allPrs.length} hidden by the filter.`,
+              };
 
   return (
     <PanelFrame
@@ -198,15 +249,16 @@ export function MyPRs({
         <>
           <Select
             size="small"
+            ref={roleSelect}
             value={roleFilter}
             aria-label="Role"
             onChange={(_e, d) => setRoleFilter(d.value)}
             style={{ minWidth: 0 }}
             disabled={failed || isLoading || isFetching}
           >
-            {axisOptions([ALL_VALUE, "Author", "Reviewer"], ALL_ROLES).map((o) => (
+            {axisOptions(PR_ROLE_CHOICES, ALL_ROLES).map((o) => (
               <option key={o.value} value={o.value}>
-                {o.label}
+                {o.value === NEEDS_YOU.value ? NEEDS_YOU.label : o.label}
               </option>
             ))}
           </Select>
@@ -267,6 +319,11 @@ export function MyPRs({
           </div>
         </Card>
       ))}
+      {filteredPrs.length > 0 && uncountedLine ? (
+        <Caption1 className={mergeClasses(styles.uncounted, styles.uncountedFoot)}>
+          {uncountedLine}
+        </Caption1>
+      ) : null}
     </PanelFrame>
   );
 }
