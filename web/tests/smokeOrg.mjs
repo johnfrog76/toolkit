@@ -216,30 +216,48 @@ export async function runOrg({ repoRoot, agentPort, webPort, python }) {
       .catch(() => false);
     check("org: after Vacate, focus is on the seat's Assign button", backOnAssign);
 
-    // The owner's portrait: axe over the Change dialog with the picker, the choice moved
-    // with the arrow keys as one radio group, Save, org.json read back, the card redrawn.
+    // The owner's portrait: the link in the Change dialog opens the picker as a second
+    // dialog; axe over it, the choice moved with the arrow keys as one radio group,
+    // confirmed, Save on the seat dialog, org.json read back, the card redrawn.
     const owner = page.locator('[data-testid="org-office"][data-position="owner"]');
     await owner.locator('[data-testid="org-seat-action"]').click();
     await dialog.waitFor();
     await sleep(1000);
+    const seatOnly = await blocking();
+    check(
+      "org: axe on the owner's Change dialog finds nothing serious or critical",
+      seatOnly.length === 0,
+      seatOnly.join(" | "),
+    );
+    const changeLink = dialog.getByTestId("org-seat-portrait-change");
+    await changeLink.click();
+    const picker = page.getByTestId("org-portrait-dialog");
+    await picker.waitFor();
+    await sleep(1000);
     const withPicker = await blocking();
     check(
-      "org: axe on the owner's Change dialog with the portrait picker finds nothing serious or critical",
+      "org: axe on the portrait picker dialog over the seat dialog finds nothing serious or critical",
       withPicker.length === 0,
       withPicker.join(" | "),
     );
-    const portraits = dialog.getByRole("radiogroup", { name: "Portrait" });
-    // A portrait another executive reserves is offered as taken: the VP of product's face.
+    const portraits = picker.getByRole("radiogroup", { name: "Portrait" });
+    // A portrait another seat reserves is locked: the VP of product's face.
     // It stays reachable: its radio is aria-disabled, not disabled, and its tooltip says who holds it.
-    const taken = "Designer. Taken: VP of product";
-    const designer = dialog.getByTestId("org-portrait-designer");
-    const designerRadio = portraits.getByRole("radio", { name: taken });
+    const taken = "Designer";
+    const takenTip = "In use by VP of product";
+    const designer = picker.getByTestId("org-portrait-designer");
+    const designerRadio = portraits.getByRole("radio", { name: taken, exact: true });
+    const heldDescription = await designerRadio.evaluate(
+      (el) => document.getElementById(el.getAttribute("aria-describedby") ?? "")?.textContent,
+    );
     check(
       "org: the portrait the VP of product reserves is offered as taken, named so, and not disabled for the keyboard",
       (await designer.getAttribute("data-taken")) === "true" &&
         (await designerRadio.getAttribute("aria-disabled")) === "true" &&
         // Playwright counts aria-disabled as disabled; the native property is what the keyboard reads.
-        !(await designerRadio.evaluate((el) => el.disabled)),
+        !(await designerRadio.evaluate((el) => el.disabled)) &&
+        // The name is the portrait's; who holds it is the description.
+        heldDescription === takenTip,
     );
     const tipShown = async (text) =>
       page
@@ -250,7 +268,7 @@ export async function runOrg({ repoRoot, agentPort, webPort, python }) {
         .then(() => true)
         .catch(() => false);
     await designer.hover();
-    check("org: hovering the taken tile shows its tooltip", await tipShown(taken));
+    check("org: hovering the locked tile shows its tooltip", await tipShown(takenTip));
     // By keyboard: focus Default, then arrow until focus lands on the taken tile; choosing it does nothing.
     await portraits.getByRole("radio", { name: "Default" }).focus();
     await page.keyboard.press("ArrowRight");
@@ -272,12 +290,23 @@ export async function runOrg({ repoRoot, agentPort, webPort, python }) {
     const landed = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
     check(
       "org: the arrow keys reach the taken tile, its tooltip shown, and it is not chosen",
-      landed === taken && (await tipShown(taken)) && !(await designerRadio.isChecked()),
+      landed === taken && (await tipShown(takenTip)) && !(await designerRadio.isChecked()),
       String(landed),
     );
     // Away from the tooltips, then choose by the tile, as a pointer does.
     await page.mouse.move(0, 0);
-    await dialog.getByTestId("org-portrait-new-hire").click();
+    await picker.getByTestId("org-portrait-new-hire").click();
+    await picker.getByTestId("org-portrait-confirm").click();
+    await picker.waitFor({ state: "hidden" });
+    const backOnLink = await page
+      .waitForFunction(
+        () => document.activeElement?.getAttribute("data-testid") === "org-seat-portrait-change",
+        undefined,
+        { timeout: 10000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check("org: closing the picker returns focus to Change portrait", backOnLink);
     await page.getByTestId("org-seat-save").click();
     const ownerOf = (d) =>
       d.trees.find((t) => t.id === before.activeTree)?.positions.find((p) => !p.reportsTo)

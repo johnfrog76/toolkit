@@ -26,12 +26,14 @@ import type { StaffSeatFields } from "../ado/cliBridge";
 import type { CommandResponse } from "../ado/api.ado";
 import type { OrgPosition, OrgSeat } from "./api.solitaireAgile";
 import { refusalText } from "./UseOrgDialog";
+import { RefinedPortrait } from "../../shared/refinedFaces";
 import { PortraitPicker } from "./PortraitPicker";
 import {
   ASSIGN_WORD,
   CHANGE_WORD,
   isChangedSince,
   isOwnerPosition,
+  isPortrait,
   isTeamLead,
   plateTitle,
   HELD_MODEL,
@@ -42,6 +44,7 @@ import {
   seatPortrait,
   defaultSeatFace,
   takenPortraits,
+  executiveFace,
   takesPortrait,
 } from "./orgChart";
 
@@ -50,9 +53,12 @@ import {
 // fewest questions, each already answered: the model (the seat's own, or its
 // position's default), the session's name, the role title, and for a team
 // lead the Space it serves. The owner's seat asks for the name alone. A seat
-// that takes a portrait (consts.json org.portraitSeats: today the owner's) also
-// asks which one the chart draws -- its own default, the cast's people, or four
-// characters of their own -- and the title never changes with it. Save is
+// that takes a portrait (consts.json org.portraitSeats: today every seat) shows
+// the face it draws beside the title, and a quiet link, "Change portrait", opens
+// the picker in a dialog of its own over this one -- its own default, the cast's
+// people, or the characters of their own, those another seat holds locked. A
+// choice confirmed there only updates the preview; it is saved with this
+// dialog's Save, and Cancel discards it. The title never changes with it. Save is
 // the one write: Staff -Seat through the bridge (POST /api/cmd/Staff), with
 // the chart's etag as -IfMatch, so a file changed since the page read it is
 // refused and the dialog offers a reload instead of writing over it. Only what
@@ -67,7 +73,25 @@ import {
 const useStyles = makeStyles({
   surface: { maxWidth: "480px" },
   content: { display: "flex", flexDirection: "column", rowGap: tokens.spacingVerticalM },
+  confirm: { whiteSpace: "nowrap" },
   note: { color: tokens.colorNeutralForeground2 },
+  // The dialog's own title: the seat's face, the words, and the portrait link.
+  heading: {
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    columnGap: tokens.spacingHorizontalS,
+  },
+  preview: {
+    display: "inline-block",
+    width: "32px",
+    height: "32px",
+    flexShrink: 0,
+    borderRadius: tokens.borderRadiusMedium,
+    overflow: "hidden",
+    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+  },
+  previewPicture: { width: "100%", height: "100%", display: "block" },
   titleRow: {
     display: "flex",
     justifyContent: "space-between",
@@ -123,6 +147,11 @@ export const VACATE_WORD = "Vacate this seat";
 export function canVacate(position: OrgPosition, seat: OrgSeat): boolean {
   return !isOwnerPosition(position) && Boolean(seat.model || seat.session);
 }
+
+/** The quiet link that opens the portrait picker in its own dialog. */
+export const CHANGE_PORTRAIT_WORD = "Change portrait";
+/** The picker dialog's confirming button. */
+export const USE_PORTRAIT_WORD = "Use this portrait";
 
 /** The control that opens the role title's field in place. */
 export const OTHER_TITLE = "Use a different title";
@@ -223,6 +252,10 @@ export function SeatDialog({
   const [model, setModel] = useState(start);
   const [person, setPerson] = useState(seat.person ?? "");
   const [portrait, setPortrait] = useState(seatPortrait(seat));
+  // The picker is a second dialog over this one; its draft is what it would confirm.
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [draft, setDraft] = useState(seatPortrait(seat));
+  const portraitLink = useRef<HTMLButtonElement>(null);
   const [session, setSession] = useState(seat.session ?? "");
   const [space, setSpace] = useState(seat.space ?? NO_SPACE);
   const [roleTitle, setRoleTitle] = useState(position.title);
@@ -275,6 +308,22 @@ export function SeatDialog({
   const verb = seat.state === "vacant" ? ASSIGN_WORD : CHANGE_WORD;
   const choices = seatChoices(position, seat, families, familyNames);
   const note = sharedRoleNote(position);
+  const takes = takesPortrait(position);
+  const seatIndex = Math.max(
+    0,
+    position.seats.findIndex((s) => s.id === seat.id),
+  );
+  const defaultFace = defaultSeatFace(position, seatIndex, order);
+  const takenByOthers = takenPortraits(positions, position, seat);
+  // An executive seat's Default draws its executive face: locked while another seat reserves it.
+  const executive = executiveFace(position);
+  const defaultHolder = executive ? takenByOthers[executive] : undefined;
+  const shownFace = portrait && isPortrait(portrait) ? portrait : defaultFace;
+  const closePicker = () => {
+    setPickerOpen(false);
+    // Focus goes back to the link that opened it, once it is drawn again.
+    setTimeout(() => portraitLink.current?.focus(), 0);
+  };
   const spaceName = (slug: string) =>
     slug === NO_SPACE ? NO_SPACE_LABEL : (spaces.find((s) => s.slug === slug)?.name ?? slug);
   // A seat may serve a Space /env does not offer (a dismissed demo): it stays a choice.
@@ -333,7 +382,7 @@ export function SeatDialog({
     <Dialog
       open
       onOpenChange={(_e, d) => {
-        if (d.open || locked) return;
+        if (d.open || locked || pickerOpen) return;
         // Escape while Vacate asks answers the question, not the dialog.
         if (asking && d.type === "escapeKeyDown") keep();
         else onClose();
@@ -345,6 +394,33 @@ export function SeatDialog({
             {verb} {title}
           </DialogTitle>
           <DialogContent className={styles.content}>
+            <div className={styles.heading} data-testid="org-seat-portrait-row">
+              <span
+                className={styles.preview}
+                role="img"
+                aria-label={`${title}'s portrait`}
+                data-testid="org-seat-portrait-preview"
+                data-face={shownFace}
+              >
+                <RefinedPortrait face={shownFace} className={styles.previewPicture} />
+              </span>
+              {takes ? (
+                <Button
+                  appearance="transparent"
+                  size="small"
+                  className={styles.titleLink}
+                  ref={portraitLink}
+                  onClick={() => {
+                    setDraft(portrait);
+                    setPickerOpen(true);
+                  }}
+                  disabled={locked}
+                  data-testid="org-seat-portrait-change"
+                >
+                  {CHANGE_PORTRAIT_WORD}
+                </Button>
+              ) : null}
+            </div>
             {owner ? (
               <Field label="Name">
                 <Input
@@ -466,23 +542,6 @@ export function SeatDialog({
                 ) : null}
               </>
             )}
-            {takesPortrait(position) ? (
-              <PortraitPicker
-                address={`${position.id}.${seat.id}`}
-                value={portrait}
-                defaultFace={defaultSeatFace(
-                  position,
-                  Math.max(
-                    0,
-                    position.seats.findIndex((s) => s.id === seat.id),
-                  ),
-                  order,
-                )}
-                taken={takenPortraits(positions, position, seat)}
-                onChange={setPortrait}
-                disabled={locked}
-              />
-            ) : null}
             {/* The status region stays mounted, its text swapped in. */}
             <div role="status" data-testid="org-seat-refusal-region">
               {conflict ? (
@@ -518,6 +577,46 @@ export function SeatDialog({
             </Button>
           </DialogActions>
         </DialogBody>
+        {takes ? (
+          <Dialog
+            open={pickerOpen}
+            onOpenChange={(_e, d) => {
+              if (!d.open) closePicker();
+            }}
+          >
+            <DialogSurface className={styles.surface} data-testid="org-portrait-dialog">
+              <DialogBody>
+                <DialogTitle action={<DialogDismiss />}>Choose a portrait for {title}</DialogTitle>
+                <DialogContent className={styles.content}>
+                  <PortraitPicker
+                    address={`${position.id}.${seat.id}`}
+                    value={draft}
+                    defaultFace={defaultFace}
+                    taken={takenByOthers}
+                    defaultHolder={defaultHolder}
+                    onChange={setDraft}
+                  />
+                </DialogContent>
+                <DialogActions>
+                  <Button onClick={closePicker} data-testid="org-portrait-cancel">
+                    Cancel
+                  </Button>
+                  <Button
+                    appearance="primary"
+                    className={styles.confirm}
+                    onClick={() => {
+                      setPortrait(draft);
+                      closePicker();
+                    }}
+                    data-testid="org-portrait-confirm"
+                  >
+                    {USE_PORTRAIT_WORD}
+                  </Button>
+                </DialogActions>
+              </DialogBody>
+            </DialogSurface>
+          </Dialog>
+        ) : null}
       </DialogSurface>
     </Dialog>
   );

@@ -36,7 +36,8 @@
     -RoleName (the role file) and -RoleTitle belong to the POSITION, so they
     change every seat of it. -Portrait is the seat's picture on the Org page, one
     of consts.json org.portraits, on a seat consts.json org.portraitSeats names
-    (today the owner's alone) and an id is refused on any other; the empty value,
+    (today every seat), an id another seat reserves is refused naming that seat,
+    and an id is refused on any seat the rule does not name; the empty value,
     which takes the key away, goes on any seat (docs/hub/org.md, "A seat's
     portrait"). The owner's seat (the root's) takes -Person and -Portrait only. An empty -Model, -Person, -Session, -Space, -RoleTitle or
     -Portrait takes that key away -- an empty -Portrait is the default picture. -Vacate takes the seat's model and its session away and nothing else:
@@ -93,7 +94,7 @@
 .PARAMETER RoleTitle
     The position's title, for every seat of the position.
 .PARAMETER Portrait
-    The seat's portrait on the Org page: one of consts.json org.portraits. Empty is the default. Only on a seat org.portraitSeats names.
+    The seat's portrait on the Org page: one of consts.json org.portraits. Empty is the default. On any seat org.portraitSeats names (today every seat); one no other seat reserves.
 .PARAMETER Merges
     Give the seat the merge. An org has one seat that merges, so the flag MOVES:
     it is taken off every other seat of the tree that holds it, and the change
@@ -584,20 +585,20 @@ else {
         Stop-Staff "-Portrait does not go on '$seatAddress', a $editTitle's seat: in the tree '$seatTreeId', $which." `
             "Choose a portrait on one of those seats: '${p}Staff -Seat <position>.<seat> -Portrait <id>' (docs/hub/org.md, `"A seat's portrait`")."
     }
-    # Executives' portraits are unique (consts.json org.executivePortraits): an id
-    # another executive seat of this tree reserves -- staffed or vacant, its own
-    # portrait or its face when it holds none -- is taken. Read from the reader's
-    # own chart (reserves). The id the seat already stores is never taken from it:
+    # A chosen portrait is unique across the tree: an id another seat of it
+    # reserves -- staffed or vacant, its own portrait, or an executive's face
+    # (consts.json org.executivePortraits) when it holds none -- is taken. Read
+    # from the reader's own chart (reserves). The id the seat already stores is never taken from it:
     # the same again is a re-choice, and writes nothing.
     $wantPortrait = ([string]$Portrait).Trim()
     $storedPortrait = Get-P20OrgText (Get-P20OrgField $editSeat 'portrait')
-    if ($wantPortrait -and (Get-P20OrgExecutiveFace -IsRoot $isRoot -Prompt (Get-P20OrgText (Get-P20OrgField $editPosition 'prompt')))) {
+    if ($wantPortrait -and (Test-P20OrgPortrait $wantPortrait)) {
         $treeRead = Read-P20OrgChart -PromptsRoot $hubRoot -PackageRoot $repoRoot -TreeId $seatTreeId
         $holder = $null
         if ($treeRead.Status -eq 'ok') { $holder = Find-P20OrgPortraitHolder -Chart $treeRead.Chart -Portrait $wantPortrait -Except "$editPositionId.$editSeatId" -Stored $storedPortrait }
         if ($holder) {
-            Stop-Staff "-Portrait '$wantPortrait' is taken: $($holder.Address), the $($holder.Title)'s seat, reserves it, and an executive's portrait is its own." `
-                "Choose one no other executive reserves; ${p}OrgChart -AsJson gives each executive seat's under reserves."
+            Stop-Staff "-Portrait '$wantPortrait' is taken: $($holder.Address), the $($holder.Title)'s seat, reserves it, and a portrait is one seat's own." `
+                "Choose one no other seat reserves; ${p}OrgChart -AsJson gives each seat's under reserves."
         }
     }
     if ($isRoot) {
@@ -779,7 +780,7 @@ if ($after.Status -ne 'ok') {
         'docs/hub/org.md lists what is checked.'
 }
 
-# Executives' portraits stay unique (docs/hub/org.md, "A seat's portrait"): what
+# Portraits stay unique (docs/hub/org.md, "A seat's portrait"): what
 # the tree's seats reserve after this write, read by the reader from the text
 # about to be written, against the same tree as the file holds it now. The rule:
 # no portrait may end with two or more seats reserving it AND more seats than
@@ -821,7 +822,7 @@ foreach ($face in @($heldAfter.Faces)) {
     else {
         $first = "Do not give the position $takingOn the role that reserves '$face': each of its seats would reserve it."
     }
-    Stop-Staff "This would leave $($now.Count) executive seats of the tree '$targetId' reserving the portrait '$face': $seats, and an executive's portrait is its own; nothing was written." `
+    Stop-Staff "This would leave $($now.Count) seats of the tree '$targetId' reserving the portrait '$face': $seats, and a portrait is one seat's own; nothing was written." `
         $first
 }
 
