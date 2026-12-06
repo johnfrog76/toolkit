@@ -1,12 +1,14 @@
 // A page's filter choices, held in the ADDRESS and nowhere else: `?state=closed&kind=bug&q=auth`.
 // A view survives a refresh and travels with a link, and there is never a second copy that
 // can drift from the first. Defaults are never written, so the default view has a clean
-// address. A value in the address that is not a valid choice is ignored -- read as the
-// default -- and is dropped the next time the choices are written.
+// address. On an axis with a `valid` rule, a value in the address that is not a choice is
+// ignored -- read as the default -- and dropped the next time the choices are written. An
+// axis with no rule (worker, milestone: their choices come from the list itself) keeps any
+// value until it is cleared, because a value the list has not loaded yet is not wrong.
 //
 // History: a change of axis PUSHES, so back and forward step through real filter changes;
-// the search box REPLACES, so typing a word is one entry, not one per keystroke. Whether
-// the panel is open is not a choice and is never here.
+// the search box REPLACES the current entry and adds none, so typing never grows the
+// history. Whether the panel is open is not a choice and is never here.
 import { useCallback, useMemo, useState } from "react";
 import { useLocation, useNavigationType, useSearchParams } from "react-router";
 

@@ -690,15 +690,15 @@ The pieces, as drawn:
 
 Props:
 
-| Prop           | Type                                   | Notes                                                                        |
-| -------------- | -------------------------------------- | ---------------------------------------------------------------------------- |
-| `search`       | `{ value, onChange, placeholder }`     | The search box: its text, its change and its placeholder.                    |
-| `axes`         | `readonly FilterAxis[]`                | The page's filters as data; each a radio group and, off its default, a chip. |
-| `values`       | `Readonly<Record<string, string>>`     | Each axis's value by key; a missing one is at its default.                   |
-| `onAxisChange` | `(key: string, value: string) => void` | A radio in the panel, or a chip's ×, which passes the default.               |
-| `onClearAll`   | `() => void`                           | Every axis to its default and the search emptied. Without it, no Clear all.  |
-| `activeCount`  | `number`                               | The count on Filters, for a page whose filters are its slot.                 |
-| `children`     | `ReactNode`                            | The panel's one slot, for anything that is not an axis.                      |
+| Prop           | Type                                          | Notes                                                                                                                                                                                      |
+| -------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `search`       | `{ value, onChange, placeholder, disabled? }` | The search box: its text, its change and its placeholder. `disabled` keeps the box in its place, empty, with `No filters on this tab` as its placeholder and its name, and takes no words. |
+| `axes`         | `readonly FilterAxis[]`                       | The page's filters as data; each a radio group and, off its default, a chip.                                                                                                               |
+| `values`       | `Readonly<Record<string, string>>`            | Each axis's value by key; a missing one is at its default.                                                                                                                                 |
+| `onAxisChange` | `(key: string, value: string) => void`        | A radio in the panel, or a chip's ×, which passes the default.                                                                                                                             |
+| `onClearAll`   | `() => void`                                  | Every axis to its default and the search emptied. Without it, no Clear all.                                                                                                                |
+| `activeCount`  | `number`                                      | The count on Filters, for a page whose filters are its slot.                                                                                                                               |
+| `children`     | `ReactNode`                                   | The panel's one slot, for anything that is not an axis.                                                                                                                                    |
 
 **Used by:** a GitHub Space's page (`modules/ado/PageFilterBar.tsx`): Issues passes its axes, and
 Board, Design and Docs put their drawer rows in the slot. **Pattern:** a toolbar, a dismissible

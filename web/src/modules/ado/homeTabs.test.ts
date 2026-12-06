@@ -267,14 +267,14 @@ describe("drawerSections: which filters the drawer holds on this tab", () => {
 });
 
 describe("filterControl: the bar or the drawer", () => {
-  it.each<[HomePlanInput | undefined, string]>([
+  it.each<[HomePlanInput | undefined, string | null]>([
     [{ spaceStatus: "active", tier: 1, tracker: "github" }, "bar"],
     [{ spaceStatus: "local", tracker: "github" }, "bar"],
     [{ spaceStatus: "active", tier: 1, tracker: "ado" }, "drawer"],
     [{ spaceStatus: "local" }, "drawer"],
     [{ spaceStatus: "archive", tracker: "ado" }, "drawer"],
-    [undefined, "drawer"],
-  ])("%j leads with the %s", (env, want) => {
+    [undefined, null],
+  ])("%j leads with %s", (env, want) => {
     expect(filterControl(env)).toBe(want);
   });
 });

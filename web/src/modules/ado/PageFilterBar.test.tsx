@@ -32,6 +32,7 @@ const ITEMS: WorkItemInfo[] = [
 ];
 
 const queryArgs: unknown[] = [];
+const fetching = { now: false };
 let prompts: PromptInfo[] = [];
 jest.mock("../../shell/api", () => ({
   useGetEnvQuery: () => ({ data: { tracker: "github", cardTypes: [], config: { projects: [] } } }),
@@ -39,7 +40,7 @@ jest.mock("../../shell/api", () => ({
 jest.mock("./api.ado", () => ({
   useGetWorkItemsQuery: (arg: unknown) => {
     queryArgs.push(arg);
-    return { data: { count: ITEMS.length, items: ITEMS }, isFetching: false };
+    return { data: { count: ITEMS.length, items: ITEMS }, isFetching: fetching.now };
   },
   useGetStatusQuery: () => ({ data: { count: prompts.length, prompts } }),
   useGetDesignQuery: () => ({ data: undefined }),
@@ -64,12 +65,17 @@ function Where() {
 }
 const whereNow = () => screen.getByTestId("where").textContent;
 
-function mount(path: string, sections: DrawerSection[] = ["search", "issues"], filter = "") {
+function mount(
+  path: string,
+  sections: DrawerSection[] = ["search", "issues"],
+  filter = "",
+  onChange: (v: string) => void = () => {},
+) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <PageFilterBar
         value={filter}
-        onChange={() => {}}
+        onChange={onChange}
         activeRepo={null}
         onRepoChange={() => {}}
         stateFilter="All"
@@ -101,6 +107,7 @@ const radio = (group: string, name: string) =>
   });
 
 beforeEach(() => {
+  fetching.now = false;
   queryArgs.length = 0;
   prompts = [];
   window.localStorage.clear();
@@ -186,6 +193,19 @@ describe("the Issues bar", () => {
     fireEvent.click(screen.getByRole("button", { name: "history forward" }));
     expect(whereNow()).toBe("?kind=bug&q=auth");
     expect((box as HTMLInputElement).value).toBe("auth");
+  });
+
+  // The address is the one source: a state or assignee change while the list is still
+  // fetching changes the query's argument, whether made by a radio, a chip's × or Clear all.
+  it("while the list is fetching, status and assignee still change, × included", () => {
+    fetching.now = true;
+    mount("/backlog?state=closed&assignee=me");
+    fireEvent.click(within(chipGroup()!).getByRole("button", { name: /^closed/ }));
+    expect(whereNow()).toBe("?assignee=me");
+    open();
+    fireEvent.click(radio("Assignee", "assigned to all"));
+    expect(whereNow()).toBe("");
+    expect(queryArgs[queryArgs.length - 1]).toEqual({ all: true, state: "open" });
   });
 
   it("whether the panel is open is never in the address", () => {
@@ -301,5 +321,24 @@ describe("Board, Design and Docs: their rows in the slot", () => {
     mount("/sprint", []);
     expect(screen.getByRole("searchbox")).toBeTruthy();
     expect(filtersButton().getAttribute("aria-disabled")).toBe("true");
+  });
+
+  // Stats has nothing to search. A live box there would write the shell's filter text,
+  // which narrows the Board, not Stats, and no count would flag it.
+  it("typing on Stats changes nothing: the box is disabled and says why", () => {
+    const onChange = jest.fn();
+    mount("/sprint", [], "", onChange);
+    const box = screen.getByRole("searchbox") as HTMLInputElement;
+    expect(box.disabled).toBe(true);
+    expect(box.placeholder).toBe("No filters on this tab");
+    fireEvent.change(box, { target: { value: "auth" } });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(whereNow()).toBe("");
+    expect(filtersButton().textContent).toBe("Filters");
+  });
+
+  it("Stats shows none of the shell's words in its disabled box", () => {
+    mount("/sprint", [], "upload");
+    expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("");
   });
 });

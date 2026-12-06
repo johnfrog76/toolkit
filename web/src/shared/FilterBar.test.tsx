@@ -270,6 +270,17 @@ describe("the panel", () => {
 });
 
 describe("a tab with nothing to filter", () => {
+  it("can disable the search too: it keeps its place, says why and takes no words", () => {
+    const onChange = jest.fn();
+    render(<FilterBar search={{ value: "old", onChange, placeholder: "Title", disabled: true }} />);
+    const box = screen.getByRole("searchbox") as HTMLInputElement;
+    expect(box.disabled).toBe(true);
+    expect(box.value).toBe("");
+    expect(box.placeholder).toBe(NO_FILTERS);
+    fireEvent.change(box, { target: { value: "x" } });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("keeps the bar; Filters is disabled but focusable, with the tooltip", async () => {
     render(<FilterBar search={{ value: "", onChange: () => {}, placeholder: "Title" }} />);
     expect(screen.getByRole("searchbox")).toBeTruthy();

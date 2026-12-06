@@ -171,7 +171,14 @@ export function FiltersLabel({ count }: FiltersLabelProps) {
 
 export interface FilterBarProps {
   /** The search box: its text, its change, and the words it shows while empty. */
-  search: { value: string; onChange: (value: string) => void; placeholder: string };
+  search: {
+    value: string;
+    onChange: (value: string) => void;
+    placeholder: string;
+    /** A tab with nothing to search: the box stays, in its place and size, disabled, and
+     *  says "No filters on this tab" -- so words typed there can never narrow another tab. */
+    disabled?: boolean;
+  };
   /** The page's filters as data. Each is a radio group in the panel and, off its default, a
    *  chip on the toolbar; the count on Filters is worked out from them. */
   axes?: readonly FilterAxis[];
@@ -236,10 +243,13 @@ export function FilterBar({
       <div className={styles.toolbar} role="toolbar" aria-label="Search and filters">
         <SearchBox
           className={styles.search}
-          placeholder={search.placeholder}
-          aria-label={search.placeholder}
-          value={search.value}
-          onChange={(_e, d) => search.onChange(d.value)}
+          placeholder={search.disabled ? NO_FILTERS : search.placeholder}
+          aria-label={search.disabled ? NO_FILTERS : search.placeholder}
+          value={search.disabled ? "" : search.value}
+          disabled={search.disabled}
+          onChange={(_e, d) => {
+            if (!search.disabled) search.onChange(d.value);
+          }}
         />
         {/* disabledFocusable, not disabled: the button stays in the tab order and keeps
             aria-disabled, so the tooltip is reachable by keyboard; the click does nothing. */}

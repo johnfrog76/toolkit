@@ -1149,7 +1149,8 @@ wordmark's default blob, and by no theme.
   closed, `closed <date>`; closed rows sort after open ones, newest-closed first, and open the reading
   room like any other. `MyWork.test.tsx`, "the Issues tab's chip groups".
 - **A GitHub Space's page leads with a search bar, and the filters open in a card beside it.** The
-  bar belongs to the PAGE (`filterControl` in `homeTabs.ts` says `bar` on a GitHub Space,
+  bar belongs to the PAGE (`filterControl` in `homeTabs.ts` says `bar` on a GitHub Space, `drawer`
+  elsewhere, and nothing until `/env` answers, so no control is drawn and then swapped for the other;
   `PageFilterBar.tsx` draws it): above the tab strip, left-aligned to the content's edge, on every tab,
   in place of the top-right funnel. It is the shared frame, `FilterBar` ([`COMPONENTS.md`](COMPONENTS.md#filterbar)):
   a 360 px search, a secondary **Filters** button with its count and a chevron, the active choices as
@@ -1171,13 +1172,16 @@ wordmark's default blob, and by no theme.
     (`useDrawerSearch`) and their count less the search (`useDrawerCount`). They have no chips or "x of y" yet; each gets
     those on a card of its own.
   - **Stats** keeps the bar, with Filters disabled but focusable and the "No filters on this tab"
-    tooltip.
+    tooltip, and the search box disabled with the same words as its placeholder: Stats has nothing to
+    search, so the box takes no words.
 
   **The address is the one source of the Issues' choices**: `?state=closed&kind=bug&q=auth`, read and
   written by `useUrlFilters` (`src/shared/useUrlFilters.ts`) through `useIssueChoices`. A default is
-  never written; a value that is not a choice is ignored and read as the default, and dropped the next
-  time the choices are written. An axis change **pushes** a history entry; the search **replaces** the
-  one it is on, so typing a word is one entry and Back steps through real filter changes. The box is
+  never written. On an axis with a fixed list of choices (status, assignee, type, severity), a value
+  that is not a choice is ignored and read as the default, and dropped the next time the choices are
+  written; worker and milestone, whose choices come from the list itself, keep a value until it is
+  cleared. An axis change **pushes** a history entry; the search **replaces** the current entry and
+  adds none, so typing never grows the history and Back steps through real filter changes. The box is
   local state (`useSearchInput`), the list filters on `useDeferredValue` of the address's words, and the
   box takes the address's words back only on Back, Forward or a reset. Whether the panel is open is the
   frame's own state, never the address's. Only status and assignee reach the agent, as one stable

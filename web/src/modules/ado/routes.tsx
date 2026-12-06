@@ -240,9 +240,11 @@ export function AdoHome() {
   // The strip's toolbar slot is drawn on EVERY tab of a strip so
   // nothing moves between tabs: with no sections the drawer renders its
   // control disabled. No strip, no hop, so the slot is drawn only where a
-  // drawer has something in it.
-  const showDrawer = showStrip || sections.length > 0;
-  const github = filterControl(env) === "bar";
+  // drawer has something in it. Until /env answers there is no control at all
+  // (filterControl), so a GitHub Space never draws the drawer and then jumps to the bar.
+  const control = filterControl(env);
+  const showDrawer = control !== null && (showStrip || sections.length > 0);
+  const github = control === "bar";
   const drawerProps = {
     value: filters.filterValue,
     onChange: filters.setFilterValue,
@@ -262,12 +264,18 @@ export function AdoHome() {
   // The Issues' choices are the address's, and a Space switch does not navigate: so
   // when the Space changes they are reset in place, and a filter chosen in one Space
   // never narrows the next -- as the shell's own filters are reset (filtersSlice.ts).
+  // An address for a tab this Home does not have -- /sprint in an archived org,
+  // /actions at Tier 2 -- goes to `/` rather than showing an empty page. That
+  // navigation drops the query too, so a Space switch that lands here does not
+  // reset as well: one navigation, not two.
+  const redirecting = !tab && tabs.length > 0 && location.pathname !== "/";
   const { reset: resetIssueChoices } = useIssueChoices();
   const lastSpace = useRef(activeSlug);
   useEffect(() => {
-    if (lastSpace.current && activeSlug && activeSlug !== lastSpace.current) resetIssueChoices();
+    const switched = lastSpace.current && activeSlug && activeSlug !== lastSpace.current;
+    if (switched && !redirecting) resetIssueChoices();
     if (activeSlug) lastSpace.current = activeSlug;
-  }, [activeSlug, resetIssueChoices]);
+  }, [activeSlug, resetIssueChoices, redirecting]);
 
   const { isLoading: engSummaryLoading } = useGetEngagementSummaryQuery(activeSlug, {
     skip: !isArchive || !activeSlug,
@@ -277,9 +285,7 @@ export function AdoHome() {
   });
   const archiveLoading = isArchive && (engSummaryLoading || workBreakdownLoading);
 
-  // An address for a tab this Home does not have -- /sprint in an archived org,
-  // /actions at Tier 2 -- goes to Cards rather than showing an empty page.
-  if (!tab && tabs.length > 0 && location.pathname !== "/") return <Navigate to="/" replace />;
+  if (redirecting) return <Navigate to="/" replace />;
 
   return (
     <>

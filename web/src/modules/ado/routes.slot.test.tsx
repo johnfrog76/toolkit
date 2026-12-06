@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router";
 import { ShellProvider } from "../../shell/cards";
@@ -33,8 +34,10 @@ const ENV = {
   cardTypes: [],
   config: { projects: [], activeSpace: "x", spaces: [{ slug: "x", name: "X", status: "active" }] },
 };
+// While /env has not answered, the page cannot know its tracker, so it draws no control.
+const mockEnvState = { loading: false };
 jest.mock("../../shell/api", () => ({
-  useGetEnvQuery: () => ({ data: ENV, isFetching: false }),
+  useGetEnvQuery: () => ({ data: mockEnvState.loading ? undefined : ENV, isFetching: false }),
   useGetSurfacesQuery: () => ({ data: undefined, isFetching: false }),
 }));
 jest.mock("./api.ado", () => ({
@@ -56,9 +59,9 @@ const GH_STRIP: [HomeTabId, string, string][] = [
   ["docs", "Docs", "/docs"],
 ];
 const pathOf = (id: string) => GH_STRIP.find((t) => t[0] === id)![2];
-const tabsValue = (): ShellValue => ({
+const tabsValue = (strip = GH_STRIP): ShellValue => ({
   cards: { home: [], system: [] },
-  homeTabs: GH_STRIP.map(([id, label, path]) => ({ id, label, path, cards: [] })),
+  homeTabs: strip.map(([id, label, path]) => ({ id, label, path, cards: [] })),
   systemTabs: [],
   slot: () => [],
   openSettings: () => {},
@@ -78,11 +81,21 @@ const tabsValue = (): ShellValue => ({
   },
 });
 
+// Every location the router passes through, in order: a navigation adds one.
+const visited: string[] = [];
 function Where() {
   const loc = useLocation();
+  useEffect(() => {
+    visited.push(loc.pathname + loc.search);
+  }, [loc.key, loc.pathname, loc.search]);
   return <output data-testid="where">{loc.pathname + loc.search}</output>;
 }
 const whereNow = () => screen.getByTestId("where").textContent;
+
+beforeEach(() => {
+  visited.length = 0;
+  mockEnvState.loading = false;
+});
 
 function at(path: string) {
   return render(
@@ -207,6 +220,36 @@ describe("the GitHub Space's search-and-filters bar", () => {
     } finally {
       ENV.config.activeSpace = was;
     }
+  });
+
+  it("a Space switch onto a tab the new Space lacks goes home once, not reset and then redirected", () => {
+    const r = at("/backlog?state=closed");
+    const was = ENV.config.activeSpace;
+    ENV.config.activeSpace = "y";
+    try {
+      visited.length = 0;
+      r.rerender(
+        <MemoryRouter initialEntries={["/backlog?state=closed"]}>
+          <ShellProvider value={tabsValue(GH_STRIP.filter(([id]) => id !== "backlog"))}>
+            <AdoHome />
+          </ShellProvider>
+          <Where />
+        </MemoryRouter>,
+      );
+      expect(whereNow()).toBe("/");
+      expect(visited).toEqual(["/"]);
+    } finally {
+      ENV.config.activeSpace = was;
+    }
+  });
+
+  it("draws no filter control while /env loads, so nothing jumps from drawer to bar", () => {
+    mockEnvState.loading = true;
+    const { container } = at("/backlog?kind=bug");
+    expect(screen.queryByRole("button", { name: /^Filters\b/ })).toBeNull();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(container.querySelector("[data-filter-bar]")).toBeNull();
+    expect(container.querySelector("#filter-panel")).toBeNull();
   });
 
   it("is not drawn on an Azure DevOps Space: Focus keeps its drawer", () => {

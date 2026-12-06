@@ -1002,7 +1002,8 @@ visit puts the key the page remembers the visit under (`PR_COMMENTS_GUIDE_SEEN_K
 `aria-expanded="false"` before axe runs. Then one visit per theme opens Home with a filter in force --
 no other pass sets one, and the page's Filters button draws its count only then: on Focus it types a search into
 the drawer, which counts there; on a GitHub Space's search-and-filters bar, where the search is on the toolbar
-and is not counted, it chooses the first choice off its default in the panel's first group; then it checks the button is named `Filters 1 active` (its name is its content, so axe's
+and is not counted, it chooses the first choice off its default in the panel's **Type** group -- a
+browser-side axis, so the step never waits on a refetch -- or in its first group on a tab with no Type; then it checks the button is named `Filters 1 active` (its name is its content, so axe's
 `label-content-name-mismatch` reads the count too), then runs axe. One thing is left out of every analysis, `[data-tabster-dummy]`: the
 `<i tabindex="0" aria-hidden="true">` focus sentinels Fluent's tabster inserts around its focus roots,
 which axe reads as `aria-hidden-focus` on every page and which are Fluent's markup, not ours -- the

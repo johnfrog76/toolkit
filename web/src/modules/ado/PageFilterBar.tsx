@@ -45,7 +45,14 @@ function DrawerBar({ value, onChange, ...rows }: PageFilterBarProps) {
   const count = useDrawerCount(rows, sections, text.value, true);
   return (
     <FilterBar
-      search={{ value: text.value, onChange: text.set, placeholder: text.hint }}
+      // A tab whose sections hold no search (Stats) keeps the box, disabled: the shell's
+      // filter text it would otherwise write narrows the Board, not this tab.
+      search={{
+        value: text.value,
+        onChange: text.set,
+        placeholder: text.hint,
+        disabled: !sections.includes("search"),
+      }}
       activeCount={count}
     >
       {sections.length > 0 ? <FilterRows {...rows} sections={sections} /> : null}
@@ -57,7 +64,7 @@ function DrawerBar({ value, onChange, ...rows }: PageFilterBarProps) {
 function IssuesBar({ sections }: { sections: NonNullable<FilterRowsProps["sections"]> }) {
   const c = useIssueChoices();
   // The same cache entry the list reads -- no second fetch.
-  const { data, isFetching } = useGetWorkItemsQuery(c.queryArg);
+  const { data } = useGetWorkItemsQuery(c.queryArg);
   const items = data?.items ?? [];
   const { choice, workers, milestones } = effectiveIssueChoice(c.stored, items);
   const axes = issueFilterAxes(items, workers, milestones);
@@ -75,11 +82,9 @@ function IssuesBar({ sections }: { sections: NonNullable<FilterRowsProps["sectio
       }}
       axes={axes}
       values={choice}
-      onAxisChange={(key, v) => {
-        // State and assignee are asked of the agent: one question at a time.
-        if (isFetching && (key === "state" || key === "assignee")) return;
-        c.set(key as keyof IssueFilterChoice, v);
-      }}
+      // The address is the one source: a state or assignee change while the list is
+      // fetching only changes the query's argument, and the agent's newest answer wins.
+      onAxisChange={(key, v) => c.set(key as keyof IssueFilterChoice, v)}
       onClearAll={c.clear}
       // The one count rule (filterCount.ts). The search is on the toolbar, showing its own
       // words, so it is not counted: n is the choices off their default.
