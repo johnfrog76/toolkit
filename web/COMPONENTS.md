@@ -680,8 +680,10 @@ The pieces, as drawn:
   search, and is offered while only the search holds words.
 - **The panel** is a card with the list card's surface and edge (`cardSurface`,
   `borderRadiusMedium`), `spacingVerticalM` under the toolbar, padded L / L, pushing what follows
-  down. Opened from Filters (a click, or Enter or Space on it), it moves the focus to its first filter:
-  the first chip, else the first control in a page's slot, else Close. Close (a subtle
+  down. Opened from Filters (a click, or Enter or Space on it), it moves the focus to its first filter
+  -- the first chip, else the first control in a page's slot, else Close -- found with Fluent's
+  `useFocusFinders`; on every open, with no key gate, and the ring is `:focus-visible`'s, so a mouse
+  open draws none and a keyboard open does. Close (a subtle
   `DismissRegular` button, top right) and Escape both close it and return focus to Filters, and
   closing it from Filters leaves the focus there. Inside, an 80 px label column (`colorNeutralForeground3`, base200), then the chips,
   wrapping under the first chip, with 48 px kept clear on the right.

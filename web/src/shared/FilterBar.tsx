@@ -9,6 +9,7 @@ import {
   makeStyles,
   mergeClasses,
   tokens,
+  useFocusFinders,
 } from "@fluentui/react-components";
 import {
   ChevronDownRegular,
@@ -237,23 +238,23 @@ export function FilterBar({
     axes.length > 0 && (chips.length > 0 || (!!onClearAll && search.value.trim() !== ""));
 
   const panel = useRef<HTMLDivElement>(null);
-  // Opened from the toggle (a click or Enter/Space on it), the panel takes the focus to its
-  // first filter: the first chip, else the first control in a page's slot, else Close. Only
-  // on that opening, never on a render while it is already open.
+  const grid = useRef<HTMLDivElement>(null);
+  const slot = useRef<HTMLDivElement>(null);
+  const { findFirstFocusable } = useFocusFinders();
+  // Opened from the toggle (a click, or Enter or Space on it), the panel takes the focus to
+  // its first filter: the first chip, else the first control in a page's slot, else Close.
+  // Fluent's focus finder walks each part by its own tab-order rules, skipping disabled and
+  // hidden controls. Only on that opening, never on a render while it is already open.
   const focusOnOpen = useRef(false);
   useEffect(() => {
     if (!panelOpen || !focusOnOpen.current) return;
     focusOnOpen.current = false;
-    const root = panel.current;
-    if (!root) return;
     const first =
-      root.querySelector<HTMLElement>('[role="radio"], [role="checkbox"]') ??
-      root.querySelector<HTMLElement>(
-        "[data-filter-slot] :is(button, input, select, textarea, [tabindex]:not([tabindex='-1']))",
-      ) ??
-      root.querySelector<HTMLElement>("button");
+      (grid.current && findFirstFocusable(grid.current)) ||
+      (slot.current && findFirstFocusable(slot.current)) ||
+      (panel.current && findFirstFocusable(panel.current));
     first?.focus();
-  }, [panelOpen]);
+  }, [panelOpen, findFirstFocusable]);
 
   const close = () => {
     setOpen(false);
@@ -374,7 +375,7 @@ export function FilterBar({
           onClick={close}
         />
         {axes.length > 0 ? (
-          <div className={styles.grid}>
+          <div ref={grid} className={styles.grid}>
             {axes.map((axis) => {
               const value = axisValue(axis, values);
               const id = `${panelId}-${axis.key}`;
@@ -399,7 +400,7 @@ export function FilterBar({
         {children ? (
           <div
             className={mergeClasses(styles.slot, axes.length > 0 && styles.slotAfterGrid)}
-            data-filter-slot=""
+            ref={slot}
           >
             {children}
           </div>
