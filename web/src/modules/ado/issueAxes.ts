@@ -44,6 +44,19 @@ export interface IssueFilterChoice {
   milestone: string;
 }
 
+/** Each axis as it stands before anyone chooses: open issues, assigned to
+ *  anyone, every worker, kind, severity and milestone. The hook that holds the
+ *  choices starts here, and the filter drawer counts a choice as active only
+ *  where it differs from this. */
+export const ISSUE_DEFAULTS: IssueFilterChoice = {
+  state: "open",
+  assignee: "all",
+  worker: "all",
+  kind: "all",
+  sev: "all",
+  milestone: "all",
+};
+
 interface IssueLike {
   id: number;
   title: string;

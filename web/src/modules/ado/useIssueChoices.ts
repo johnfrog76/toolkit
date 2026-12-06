@@ -10,6 +10,7 @@ import {
   ISSUE_SEV_KEY,
   ISSUE_STATE_KEY,
   ISSUE_WORKER_KEY,
+  ISSUE_DEFAULTS,
   KIND_CHOICES,
   SEV_CHOICES,
   STATE_CHIPS,
@@ -31,26 +32,26 @@ export interface IssueChoices {
 }
 
 export function useIssueChoices(): IssueChoices {
-  const state = useSharedPersistedValue(ISSUE_STATE_KEY, "open", (v) =>
+  const state = useSharedPersistedValue(ISSUE_STATE_KEY, ISSUE_DEFAULTS.state, (v) =>
     STATE_CHIPS.some((c) => c.value === v),
   );
   const assignee = useSharedPersistedValue(
     ISSUE_ASSIGNEE_KEY,
-    "all",
+    ISSUE_DEFAULTS.assignee,
     (v) => v === "all" || v === "me",
   );
-  const worker = useSharedPersistedValue(ISSUE_WORKER_KEY, "all");
+  const worker = useSharedPersistedValue(ISSUE_WORKER_KEY, ISSUE_DEFAULTS.worker);
   const kind = useSharedPersistedValue(
     ISSUE_KIND_KEY,
-    "all",
+    ISSUE_DEFAULTS.kind,
     (v) => v === "all" || (KIND_CHOICES as readonly string[]).includes(v),
   );
   const sev = useSharedPersistedValue(
     ISSUE_SEV_KEY,
-    "all",
+    ISSUE_DEFAULTS.sev,
     (v) => v === "all" || (SEV_CHOICES as readonly string[]).includes(v),
   );
-  const milestone = useSharedPersistedValue(ISSUE_MILESTONE_KEY, "all");
+  const milestone = useSharedPersistedValue(ISSUE_MILESTONE_KEY, ISSUE_DEFAULTS.milestone);
   const stored: IssueFilterChoice = {
     state: state.value as IssueStateChoice,
     assignee: assignee.value as AssigneeChoice,

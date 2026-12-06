@@ -195,6 +195,9 @@ export interface RefreshSlot {
 export interface CreateSlot {
   label: string;
   onClick: () => void;
+  /** Draw the label beside the +, for a panel whose + makes something other
+   *  than a card (CreateButton). */
+  labelled?: boolean;
 }
 
 /** One header button for a thing the whole panel does. */
@@ -567,7 +570,13 @@ export function ListPanel<T>(props: ListPanelProps<T>) {
           ) : undefined
         }
         footerRight={
-          create ? <CreateButton label={create.label} onClick={create.onClick} /> : undefined
+          create ? (
+            <CreateButton
+              label={create.label}
+              onClick={create.onClick}
+              labelled={create.labelled}
+            />
+          ) : undefined
         }
         footNote={footNote}
         body={

@@ -238,7 +238,7 @@ Props:
 | `countLabel`     | `string`                        | The count chip's accessible name: `12 prompts`.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `lead`           | `ListLead`                      | What sits above the items, either or both: rows of figures, `stats: [{ label, stats: [{ id, count, label, tone?, detail? }] }]`, drawn as `StatTile`s with `detail` as the native title, then a chart, `chart: { label, chart }`. Also, opt-in: `tag`, a centred featured line under the header, and `chips: [{ id, label, value?, failures?, tone?, detail? }]`, a row of `StatChip`s above the figures. A line item's data takes `badgeFirst` to put its badges before its meta.                     |
 | `status`         | `PanelStatus`                   | What a write came to (`success` or `error`, dismissable) or what the panel is doing (`busy`).                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `create`         | `CreateSlot`                    | The foot's **+**: `{ label, onClick }`; the label is the title of the dialog it opens.                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `create`         | `CreateSlot`                    | The foot's **+**: `{ label, onClick, labelled? }`; the label is the title of the dialog it opens, drawn beside the + when `labelled`.                                                                                                                                                                                                                                                                                                                                                                  |
 | `footLeft`       | `string`                        | Words at the foot's left.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `footNote`       | `ReactElement`                  | One line under the foot.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `loading`        | `LoadingSlot`                   | `{ label }`, present while the panel is reading.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -602,19 +602,25 @@ Props:
 
 **What it is for:** a panel's footer **+**, how every panel that makes something says so.
 
-**Use it** in `footerRight`, with `label` set to the title of the dialog it opens, word for word. **Do
-not use it** for an action that does not open a creating dialog.
+**Use it** in `footerRight`, with `label` set to the title of the dialog it opens, word for word -- or,
+for a `labelled` button, the same words in sentence case. **Do not use it** for an action that does not
+open a creating dialog.
 
 Props:
 
-| Prop       | Type         | Notes                                                              |
-| ---------- | ------------ | ------------------------------------------------------------------ |
-| `label`    | `string`     | The dialog's own title; it is the tooltip and the accessible name. |
-| `onClick`  | `() => void` | Opens the dialog.                                                  |
-| `disabled` | `boolean`    | Disabled.                                                          |
+| Prop       | Type         | Notes                                                                                                                                               |
+| ---------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`    | `string`     | The dialog's own title. Icon-only, it is the tooltip and the accessible name, word for word; `labelled`, the same words are shown in sentence case. |
+| `onClick`  | `() => void` | Opens the dialog.                                                                                                                                   |
+| `disabled` | `boolean`    | Disabled.                                                                                                                                           |
+| `labelled` | `boolean`    | Draws `label` beside the +, in the subtle button's neutral colour, never truncated. For a + that makes something other than a card.                 |
 
-**Used by:** the panels that make something: Prompts, My Work and the Studio cards. **Pattern:** the label promises exactly what appears. **Test:** none of its own
-yet.
+**Used by:** the panels that make something: Prompts, My Work and the Studio cards. My Work's is
+`labelled` -- "New ADO item", or "New GitHub issue" on a GitHub Space, opening "New ADO Item" or "New
+GitHub Issue" -- because it makes an item on the tracker, and Active Cards' bare + beside it opens the
+card dialog. A `ListPanel` asks for it with `create.labelled`. **Pattern:** the label promises exactly
+what appears. **Test:** `MyWork.test.tsx` holds the labelled one and its pairing with the dialog's
+title.
 
 ## `FilterBadge`
 

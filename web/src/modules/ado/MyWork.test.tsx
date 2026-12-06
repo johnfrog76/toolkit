@@ -15,11 +15,23 @@ const chipName = (label: string) =>
 // action goes somewhere, the menu holds the rest. On a gh space the exposed
 // action is the reading room and github.com is a menu item; on ADO
 // there is no reading room, so the row still opens the board.
-jest.mock("./ActionDialog", () => ({ ActionDialog: () => null }));
+// The dialog is drawn for real only where a test asks (`realDialog`): the
+// pairing of My Work's create button with the dialog it opens.
+let realDialog = false;
+jest.mock("./ActionDialog", () => {
+  const actual = jest.requireActual("./ActionDialog");
+  return {
+    ...actual,
+    ActionDialog: (props: Parameters<typeof actual.ActionDialog>[0]) =>
+      realDialog ? actual.ActionDialog(props) : null,
+  };
+});
 
 let tracker = "github";
 jest.mock("../../shell/api", () => ({
   useGetEnvQuery: () => ({ data: { tracker } }),
+  useGetSpaceVisibilityQuery: () => ({ data: undefined }),
+  useRefreshSpaceVisibilityMutation: () => [jest.fn(), { isLoading: false }],
 }));
 
 const ITEM: WorkItemInfo = {
@@ -62,6 +74,11 @@ jest.mock("./api.ado", () => ({
     { isLoading: false },
   ],
   useGetStatusQuery: () => ({ data: { count: statusPrompts.length, prompts: statusPrompts } }),
+  useCreatePromptMutation: () => [jest.fn()],
+  useUploadAssetMutation: () => [jest.fn()],
+  useResolveBugMutation: () => [jest.fn()],
+  useCreatePRMutation: () => [jest.fn()],
+  useCreateAdoItemMutation: () => [jest.fn()],
   useGetWorkItemsQuery: (arg: unknown) => {
     lastArg = arg;
     return {
@@ -79,6 +96,7 @@ beforeEach(() => {
   statusPrompts = [];
   editCalls.length = 0;
   editAnswer = { status: "success" };
+  realDialog = false;
   window.localStorage.clear();
 });
 
@@ -232,19 +250,40 @@ describe("a pinned issue", () => {
 });
 
 // The footer + names what it makes in the tracker's own words: on gh
-// it said "New ADO Item" once.
+// it said "New ADO Item" once. It makes an item on the tracker, not a card,
+// so the word is drawn beside the +, not only on hover -- Active Cards'
+// bare + sits beside it and opens the card dialog.
 describe("the Issues tab's footer +", () => {
-  it("on gh: New GitHub Issue", () => {
+  it("on gh: New GitHub issue, as a visible word", () => {
     tracker = "github";
     mount();
-    expect(screen.getByRole("button", { name: "New GitHub Issue" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "New ADO Item" })).toBeNull();
+    const button = screen.getByRole("button", { name: "New GitHub issue" });
+    expect(button.textContent).toBe("New GitHub issue");
+    expect(button.hasAttribute("data-create-labelled")).toBe(true);
+    expect(screen.queryByRole("button", { name: /New ADO item/i })).toBeNull();
   });
 
-  it("on ADO: New ADO Item", () => {
+  it("on ADO: New ADO item, as a visible word", () => {
     tracker = "ado";
     mount();
-    expect(screen.getByRole("button", { name: "New ADO Item" })).toBeTruthy();
+    const button = screen.getByRole("button", { name: "New ADO item" });
+    expect(button.textContent).toBe("New ADO item");
+    expect(screen.queryByRole("button", { name: /New GitHub issue/i })).toBeNull();
+  });
+
+  // The button shows the dialog's title in sentence case; the dialog keeps its
+  // title case. The same words, so the button promises what opens.
+  it.each([
+    ["ado", "New ADO item", "New ADO Item"],
+    ["github", "New GitHub issue", "New GitHub Issue"],
+  ])("on %s: %s opens the dialog of the same words", (tr, word, title) => {
+    tracker = tr;
+    realDialog = true;
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: word }));
+    const heading = within(screen.getByRole("dialog")).getByRole("heading").textContent ?? "";
+    expect(heading).toBe(title);
+    expect(heading.toLowerCase()).toBe(word.toLowerCase());
   });
 });
 
@@ -790,5 +829,20 @@ describe("a row whose item has a card", () => {
     fireEvent.click(screen.getByRole("button", { name: `Actions for ${ITEM.title}` }));
     const items = (await screen.findAllByRole("menuitem")).map((m) => m.textContent);
     expect(items[0]).toBe("Make a card");
+  });
+});
+
+// The state dropdown names its axis: "All states", never a bare "All". The
+// value under it stays "All".
+describe("My Work's state dropdown", () => {
+  it("reads All states, and keeps the other states' names", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 0, items: [], ok: true } };
+    mount({ stateOptions: ["All", "Active"] });
+    const select = screen.getByRole("combobox", { name: "State" }) as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => [o.value, o.textContent])).toEqual([
+      ["All", "All states"],
+      ["Active", "Active"],
+    ]);
   });
 });

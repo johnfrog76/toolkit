@@ -10,6 +10,7 @@ import {
 } from "@fluentui/react-icons";
 import { ROW, defineRowMoves } from "../../shared/CardActions";
 import { ActionDialog } from "./ActionDialog";
+import { ALL_STATES, axisOptions } from "./axisOptions";
 import type { ActionDialogTab } from "./ActionDialog";
 import { useEditWorkItemMutation, useGetStatusQuery, useGetWorkItemsQuery } from "./api.ado";
 import type { CommandResponse } from "./api.ado";
@@ -65,6 +66,14 @@ function typeBadgeColor(type: string): "brand" | "informative" | "warning" | "su
 /** The card chip's glyph: the icon the row menu's Open card wears (ROW.open). */
 const OpenCardGlyph = ROW.open.icon;
 
+/** The foot's create control, in the tracker's own words. It makes an item on
+ *  the tracker, not a card, so it carries its word beside the + and never
+ *  reads as Active Cards' bare + next to it. */
+export const NEW_TRACKER_ITEM = {
+  github: "New GitHub issue",
+  ado: "New ADO item",
+} as const;
+
 /** The issue list's nouns, in the tracker's own words. */
 function trackerWords(isGithub: boolean) {
   return isGithub
@@ -74,6 +83,7 @@ function trackerWords(isGithub: boolean) {
         items: "GitHub issues",
         Items: "Issues",
         short: "issues",
+        create: NEW_TRACKER_ITEM.github,
       }
     : {
         tracker: trackerName("ado"),
@@ -81,6 +91,7 @@ function trackerWords(isGithub: boolean) {
         items: "ADO work items",
         Items: "Work items",
         short: "work items",
+        create: NEW_TRACKER_ITEM.ado,
       };
 }
 
@@ -408,7 +419,7 @@ export function MyWork({
                 {
                   label: "State",
                   value: activeState,
-                  options: stateOptions.map((s) => ({ value: s, label: s })),
+                  options: axisOptions(stateOptions, ALL_STATES),
                   onChange: setStateFilter,
                   disabled: globalActive || !!error || readFailed || reading,
                 },
@@ -432,8 +443,9 @@ export function MyWork({
         }
         footLeft={isGithub ? issueFilterSummary(issueChoice, filter) : undefined}
         create={{
-          label: isGithub ? "New GitHub Issue" : "New ADO Item",
+          label: words.create,
           onClick: () => openDialog("new-item"),
+          labelled: true,
         }}
       />
       <ActionDialog

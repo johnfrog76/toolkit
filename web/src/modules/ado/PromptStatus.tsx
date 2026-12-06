@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import { DocumentTextRegular, FolderRegular } from "@fluentui/react-icons";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { ActionDialog } from "./ActionDialog";
+import { ALL_STATES, axisOptions } from "./axisOptions";
 import { archiveWhat } from "./confirmWords";
 import { cardActionData, useCardActionContext } from "./CardActionMenu";
 import { commandResultMessage } from "./cliBridge";
@@ -297,7 +298,7 @@ export function PromptStatus({
           {
             label: "State",
             value: activeStatus,
-            options: stateOptions.map((s) => ({ value: s, label: s })),
+            options: axisOptions(stateOptions, ALL_STATES),
             onChange: setStatusFilter,
             disabled: globalActive || isError || reading,
           },
