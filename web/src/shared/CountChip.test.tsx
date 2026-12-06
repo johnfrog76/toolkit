@@ -4,7 +4,7 @@ import { Badge } from "@fluentui/react-components";
 import { render, screen } from "@testing-library/react";
 import { AA_TEXT, contrastRatio } from "./accent";
 import { CountChip, OpenCountBadge } from "./CountChip";
-import { THEMES } from "../shell/themeList";
+import { SKIN_THEMES, THEMES } from "../shell/themeList";
 import { fluentThemeFor } from "../shell/theme";
 
 const classOf = (el: HTMLElement) => el.className.split(/\s+/).filter(Boolean);
@@ -32,13 +32,32 @@ describe("the open-count badge", () => {
       <>
         <CountChip count="2 open" />
         <OpenCountBadge count={2} />
+        <Badge color="informative" appearance="filled" size="large" data-testid="large">
+          x
+        </Badge>
+        <Badge color="informative" appearance="filled" size="medium" data-testid="medium">
+          x
+        </Badge>
       </>,
     );
-    expect(screen.getByText("2 open", { selector: "[data-panel-count]" })).toBeTruthy();
+    const chip = screen.getByText("2 open", { selector: "[data-panel-count]" });
+    const row = screen.getAllByText("2 open").find((e) => e !== chip)!;
+    const large = classOf(screen.getByTestId("large"));
+    const medium = classOf(screen.getByTestId("medium"));
+    const sizeOnly = new Set(
+      [...large, ...medium].filter((c) => !(large.includes(c) && medium.includes(c))),
+    );
+    const without = (el: HTMLElement) =>
+      classOf(el)
+        .filter((c) => !sizeOnly.has(c))
+        .sort();
+    expect(without(chip)).toEqual(without(row));
+    expect(classOf(chip)).toEqual(large);
+    expect(classOf(row)).toEqual(medium);
   });
 
   it("reads at 4.5:1 or better in every theme the app ships", () => {
-    for (const t of THEMES) {
+    for (const t of [...THEMES, ...Object.values(SKIN_THEMES)]) {
       const f = fluentThemeFor(t);
       const ratio = contrastRatio(f.colorNeutralForeground3, f.colorNeutralBackground5);
       expect({ theme: t.id, ok: ratio >= AA_TEXT }).toEqual({ theme: t.id, ok: true });
