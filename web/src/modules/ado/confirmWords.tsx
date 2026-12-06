@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { RE } from "../../shell/consts";
 import type { PromptInfo } from "./api.ado";
-import { trackerName } from "./TrackerBadge";
 
 // What the archive confirm says, once. The list's row and the board's card
 // both archive a card, and each wrote its own question -- "Archive Prompt /
@@ -10,20 +9,25 @@ import { trackerName } from "./TrackerBadge";
 // what follows it.
 
 /** `what` for the shared ConfirmDialog when a card is archived. */
-export function archiveWhat(name: string, staysOpen?: string): ReactNode {
+export function archiveWhat(name: string): ReactNode {
   return (
     <>
       Archive card <strong>{name}</strong>. It moves to the archive, stamped closed today -- a card
       travels one way.
-      {staysOpen ? <> {staysOpen}</> : null}
     </>
   );
+}
+
+/** `what` for the board's drop on Done: the one question, whatever the card. Whether the
+ *  pull request merged is asked after Archive is pressed, not before. */
+export function doneWhat(name: string): string {
+  return `Archive card "${name}"?`;
 }
 
 type LinkedCard = Pick<PromptInfo, "linked" | "id" | "ado_url"> & { tracker?: string };
 
 /** The tracker's own word for a card's item: "issue" on GitHub, "work item" otherwise. */
-export function itemWord(tracker?: string): string {
+function itemWord(tracker?: string): string {
   return tracker === "github" ? "issue" : "work item";
 }
 
@@ -39,18 +43,14 @@ export function itemNumber(card: Pick<PromptInfo, "id" | "ado_url">): string | n
   return null;
 }
 
-/** What a linked card's tracker item is called in a sentence: "Issue" and its number on GitHub,
- *  "Work item" and its number otherwise, the bare word when no number can be found. A card with
- *  no item (not linked) has none. */
-export function linkedItemName(card: LinkedCard): string | null {
+/** What became of a card's item once the card was archived, said after the result:
+ *  "Work item #<n> closed." when Land closed it, "Work item #<n> stays open." when the card
+ *  was only archived. In the tracker's own word, "issue" on GitHub. A card with no item says
+ *  nothing (null). */
+export function itemOutcome(card: LinkedCard, closed: boolean): string | null {
   if (!card.linked) return null;
   const word = itemWord(card.tracker);
-  const label = word.charAt(0).toUpperCase() + word.slice(1);
   const n = itemNumber(card);
-  return n ? `${label} #${n}` : label;
-}
-
-/** The sentence an Archive says when the card's item stays open. */
-export function staysOpenSentence(name: string, tracker?: string): string {
-  return `${name} stays open on ${trackerName(tracker) || "the tracker"}.`;
+  const item = n ? `${word.charAt(0).toUpperCase()}${word.slice(1)} #${n}` : `The ${word}`;
+  return `${item} ${closed ? "closed" : "stays open"}.`;
 }

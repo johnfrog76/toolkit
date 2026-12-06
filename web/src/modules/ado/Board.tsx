@@ -18,14 +18,14 @@ import {
   DocumentTextRegular,
   PinRegular,
 } from "@fluentui/react-icons";
-import { ConfirmDialog } from "../../shared/ConfirmDialog";
-import { archiveWhat, linkedItemName, staysOpenSentence } from "./confirmWords";
+import { DoneConfirm } from "./DoneConfirm";
+import type { DoneOutcome } from "./DoneConfirm";
 import { EmptyState } from "../../shared/EmptyState";
 import { StatusMessage } from "../../shared/StatusMessage";
 import { thinScrollbar } from "../../shared/thinScrollbar";
 import { useShellFilters } from "../../shell/cards";
 import { STATUS } from "../../shell/consts";
-import { useArchivePromptMutation, useGetStatusQuery, useMoveCardMutation } from "./api.ado";
+import { useGetStatusQuery, useMoveCardMutation } from "./api.ado";
 import { ActionDialog } from "./ActionDialog";
 import type { ActionDialogTab } from "./ActionDialog";
 import { CardActionMenu, useCardActionContext } from "./CardActionMenu";
@@ -288,7 +288,6 @@ export function Board() {
     pollingInterval: POLL_MS,
     skipPollingIfUnfocused: true,
   });
-  const [archive] = useArchivePromptMutation();
   const [moveCard] = useMoveCardMutation();
   const laneLabel = useLaneLabel();
   const emptyTitle = useEmptyLaneTitle();
@@ -316,7 +315,11 @@ export function Board() {
   const [dialogTab, setDialogTab] = useState<ActionDialogTab | null>(null);
   const [pending, setPending] = useState<PromptInfo | null>(null);
   const [moving, setMoving] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<{ file: string; result: CommandResponse } | null>(null);
+  const [outcome, setOutcome] = useState<{
+    file: string;
+    result: CommandResponse;
+    item?: DoneOutcome["item"];
+  } | null>(null);
 
   const all = useMemo(() => data?.prompts ?? [], [data]);
   // The WIP line counts every card in play, filters or no: a filtered view is
@@ -360,46 +363,12 @@ export function Board() {
   };
   const open = (p: PromptInfo) => navigate(cardPath(p.file));
 
-  const runArchive = async (chosen?: PromptInfo) => {
-    const card = chosen ?? pending;
-    if (!card) return;
-    setPending(null);
-    setMoving(card.file);
-    setOutcome(null);
-    try {
-      // The mutation invalidates Status; the refetch is what moves the card.
-      const result = await archive({ file: card.file }).unwrap();
-      setOutcome({ file: card.file, result });
-    } catch {
-      setOutcome({
-        file: card.file,
-        result: {
-          command: "Archive",
-          status: "error",
-          exit_code: -1,
-          output: null,
-          error: "Could not reach the agent. Nothing was archived.",
-          duration: 0,
-        },
-      });
-    } finally {
-      setMoving(null);
-    }
-  };
-
   // A person's move: Done asks first (archiving is the one move that changes
   // where the file IS); the other lanes write a line through the Move verb and
   // the refetch moves the card. No optimistic update, no copy of the answer.
   const runMove = async (card: PromptInfo, to: Lane) => {
     if (to === STATUS.done) {
-      // A Code Review card finishes with Land (the merge recorded, the item closed
-      // when it has one, the archive); archiving alone is the second choice. Any
-      // other card archives as before.
-      if (card.status === STATUS.codeReview) {
-        land.open(card, { item: linkedItemName(card), run: () => void runArchive(card) });
-      } else {
-        setPending(card);
-      }
+      setPending(card);
       return;
     }
     setMoving(card.file);
@@ -496,7 +465,7 @@ export function Board() {
             {outcome.result.status === "success"
               ? outcome.result.command === "Move"
                 ? `Moved ${outcome.file}`
-                : `Archived ${outcome.file}`
+                : `Archived ${outcome.file}${outcome.item ? `. ${outcome.item}` : ""}`
               : commandResultMessage(outcome.result, `${outcome.file} was not moved`)}
           </StatusMessage>
         ) : null}
@@ -627,17 +596,17 @@ export function Board() {
         })}
       </div>
 
-      <ConfirmDialog
-        open={pending !== null}
-        what={archiveWhat(
-          pending?.name || pending?.title || pending?.file || "",
-          pending && linkedItemName(pending)
-            ? staysOpenSentence(linkedItemName(pending) as string, pending.tracker)
-            : undefined,
-        )}
-        onCancel={() => setPending(null)}
-        onConfirm={() => void runArchive()}
-      />
+      {pending ? (
+        <DoneConfirm
+          key={pending.file}
+          card={pending}
+          onCancel={() => setPending(null)}
+          onDone={(done) => {
+            setPending(null);
+            setOutcome(done);
+          }}
+        />
+      ) : null}
       <ActionDialog
         open={dialogTab !== null}
         onClose={() => setDialogTab(null)}

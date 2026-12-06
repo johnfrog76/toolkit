@@ -29,16 +29,13 @@ export interface ConfirmDialogProps {
   confirmDisabled?: boolean;
   /** A stated refusal, in the verb's own words -- shown under the act. */
   message?: ReactNode;
-  /** A second way forward, drawn between Cancel and the primary action. */
-  alternative?: { label: string; onClick: () => void };
 }
 
 /**
  * "Are you sure?" -- the one step between a person and an act they may regret.
  *
  * The owner's sketch: the question, one line naming the act,
- * Cancel (secondary) and Submit (primary), an optional `alternative` between them
- * for a second way forward, and the house dismiss top right.
+ * Cancel (secondary) and Submit (primary), and the house dismiss top right.
  * Nothing runs until Submit; Cancel, the dismiss, Escape and the scrim all
  * leave everything as it was. The act itself stays with the caller -- this
  * only asks.
@@ -61,7 +58,6 @@ export function ConfirmDialog({
   busy = false,
   confirmDisabled = false,
   message,
-  alternative,
 }: ConfirmDialogProps) {
   return (
     <Dialog
@@ -93,16 +89,6 @@ export function ConfirmDialog({
             <Button appearance="secondary" onClick={onCancel} disabled={busy}>
               Cancel
             </Button>
-            {alternative ? (
-              <Button
-                appearance="secondary"
-                onClick={alternative.onClick}
-                disabled={busy}
-                style={{ whiteSpace: "nowrap" }}
-              >
-                {alternative.label}
-              </Button>
-            ) : null}
             <Button appearance="primary" onClick={onConfirm} disabled={busy || confirmDisabled}>
               {busy ? <Spinner size="tiny" aria-label="Working..." /> : confirmLabel}
             </Button>

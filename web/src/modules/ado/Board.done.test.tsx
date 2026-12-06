@@ -3,10 +3,12 @@ import { MemoryRouter } from "react-router";
 import { Board } from "./Board";
 import type { PromptInfo } from "./api.ado";
 
-// Dropping a card on Done. A Code Review card offers Land (the merge, the work
-// item, the archive) with Archive only second; a linked card from any other
-// lane archives and says its item stays open; an unlinked card confirms as it
-// always did. Every path runs an existing verb through the bridge.
+// Dropping a card on Done: one question for every card -- "Are you sure?
+// Archive card "<title>"?", Cancel or Archive. On Archive, a card with a pull
+// request asks Land -WhatIf whether it merged: merged, Land runs (the merge
+// recorded, the item closed, the archive); otherwise Archive runs. The board's
+// result line says what became of the item. Every path runs an existing verb
+// through the bridge.
 
 function make(over: Partial<PromptInfo>): PromptInfo {
   return {
@@ -33,6 +35,7 @@ function make(over: Partial<PromptInfo>): PromptInfo {
 let current: PromptInfo = make({});
 const archive = jest.fn();
 const land = jest.fn();
+const preview = jest.fn();
 const answer = (status: string, extra: Record<string, unknown> = {}) => ({
   unwrap: () =>
     Promise.resolve({
@@ -65,6 +68,7 @@ jest.mock("./api.ado", () => {
     }),
     useArchivePromptMutation: () => [archive, { isLoading: false }],
     useLandCardMutation: () => [land, { isLoading: false }],
+    usePreviewLandMutation: () => [preview, { isLoading: false }],
     useMoveCardMutation: mutation,
     useSetBillableMutation: mutation,
     useWriteConfigMutation: mutation,
@@ -97,159 +101,156 @@ const inReview = make({ status: "Code Review", pr_url: "https://example.test/pr/
 beforeEach(() => {
   archive.mockReset();
   land.mockReset();
+  preview.mockReset();
 });
 
-describe("a Code Review card dropped on Done", () => {
-  it("offers Land first and Archive only second, and runs nothing yet", async () => {
-    dropOnDone(inReview);
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog.textContent).toMatch(/Land The work/);
-    expect(dialog.textContent).toMatch(/the work item behind it is closed/);
-    expect(dialog.textContent).toMatch(
-      /Archive only moves the card and does not close work item #141 on Azure DevOps\./,
-    );
-    expect(screen.getByRole("button", { name: "Land" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Archive only" })).toBeTruthy();
-    expect(land).not.toHaveBeenCalled();
-    expect(archive).not.toHaveBeenCalled();
-  });
+const pressArchive = async () =>
+  fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
 
-  it("Land runs the Land verb with the card's file and says it landed", async () => {
-    land.mockReturnValue(answer("success", { command: "Land" }));
-    dropOnDone(inReview);
-    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
-    await waitFor(() => expect(land).toHaveBeenCalledWith({ file: inReview.file }));
-    expect(await screen.findByText(/Landed The work/)).toBeTruthy();
-    expect(archive).not.toHaveBeenCalled();
-  });
-
-  it("shows Land's own refusal, keeps the dialog open, and archives nothing", async () => {
-    land.mockReturnValue(
-      answer("error", { command: "Land", exit_code: 2, error: "PR #1 has not merged yet." }),
-    );
-    dropOnDone(inReview);
-    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/has not merged yet/);
-    expect(archive).not.toHaveBeenCalled();
-  });
-
-  it("Archive only runs the Archive verb and never Land", async () => {
-    archive.mockReturnValue(answer("success", { command: "Archive" }));
-    dropOnDone(inReview);
-    fireEvent.click(await screen.findByRole("button", { name: "Archive only" }));
-    await waitFor(() => expect(archive).toHaveBeenCalledWith({ file: inReview.file }));
-    expect(land).not.toHaveBeenCalled();
-  });
-});
-
-describe("any other card dropped on Done", () => {
-  it.each(["Active", "In Progress"])(
-    "a linked %s card says its work item stays open",
+describe("the question a drop on Done asks", () => {
+  it.each(["Active", "In Progress", "Code Review"])(
+    "is the same for a %s card, and runs nothing yet",
     async (status) => {
-      dropOnDone(make({ status }));
+      dropOnDone(
+        make({ status, pr_url: status === "Code Review" ? "https://example.test/pr/1" : null }),
+      );
       const dialog = await screen.findByRole("dialog");
-      expect(dialog.textContent).toMatch(/Archive card The work/);
-      expect(dialog.textContent).toMatch(/Work item #141 stays open on Azure DevOps\./);
-      expect(screen.queryByRole("button", { name: "Land" })).toBeNull();
+      expect(dialog.textContent).toMatch(/Are you sure\?/);
+      expect(dialog.textContent).toMatch(/Archive card "The work"\?/);
+      expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(
+        expect.arrayContaining(["Cancel", "Archive"]),
+      );
+      expect(screen.queryByRole("button", { name: /^Land$|Archive only|and archive/ })).toBeNull();
+      expect(preview).not.toHaveBeenCalled();
+      expect(land).not.toHaveBeenCalled();
+      expect(archive).not.toHaveBeenCalled();
     },
   );
 
-  it("says issue on a GitHub card", async () => {
-    dropOnDone(
-      make({
-        id: "88",
-        tracker: "github",
-        status: "Active",
-        ado_url: "https://github.com/o/r/issues/88",
-      }),
-    );
-    expect((await screen.findByRole("dialog")).textContent).toMatch(
-      /Issue #88 stays open on GitHub\./,
-    );
-  });
-
-  it("archives on Submit", async () => {
-    archive.mockReturnValue(answer("success", { command: "Archive" }));
-    dropOnDone(make({ status: "In Progress" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
-    await waitFor(() => expect(archive).toHaveBeenCalled());
-  });
-
-  it("an unlinked card confirms as it always did, with no stays-open line", async () => {
-    dropOnDone(make({ id: "K7M2", linked: false, tracker: "none", ado_url: null }));
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog.textContent).toMatch(/a card travels one way\./);
-    expect(dialog.textContent).not.toMatch(/stays open/);
-  });
-
-  it("an unlinked Code Review card offers Land, with no close clause and no stays-open line", async () => {
-    dropOnDone(
-      make({ id: "K7M2", linked: false, tracker: "none", ado_url: null, status: "Code Review" }),
-    );
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog.textContent).toMatch(
-      /Land The work\. Its merge is recorded on the card and the card moves to the archive\./,
-    );
-    expect(dialog.textContent).not.toMatch(/behind it|stays open|does not close/);
-    expect(screen.getByRole("button", { name: "Land" })).toBeTruthy();
-  });
-
-  it("a linked short-id card names the item by its link's number, never its id", async () => {
-    dropOnDone(
-      make({
-        id: "K7M2",
-        tracker: "github",
-        status: "Active",
-        ado_url: "https://github.com/o/r/issues/88",
-      }),
-    );
-    expect((await screen.findByRole("dialog")).textContent).toMatch(
-      /Issue #88 stays open on GitHub/,
-    );
-  });
-
-  it("a linked short-id card on Azure DevOps names the number from /edit/", async () => {
-    dropOnDone(make({ id: "K7M2", status: "Active" }));
-    expect((await screen.findByRole("dialog")).textContent).toMatch(/Work item #141 stays open/);
+  it("Cancel runs nothing", async () => {
+    dropOnDone(inReview);
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(preview).not.toHaveBeenCalled();
+    expect(land).not.toHaveBeenCalled();
+    expect(archive).not.toHaveBeenCalled();
   });
 });
 
-describe("the Land dialog's other branches", () => {
-  it("says issue, in GitHub's own word, throughout", async () => {
-    dropOnDone({
-      ...inReview,
+describe("Archive on a card with a pull request", () => {
+  it("merged: asks Land -WhatIf, then Land runs, never Archive, and the item is said closed", async () => {
+    preview.mockReturnValue(answer("success", { command: "Land" }));
+    land.mockReturnValue(answer("success", { command: "Land" }));
+    dropOnDone(inReview);
+    await pressArchive();
+    await waitFor(() => expect(land).toHaveBeenCalledWith({ file: inReview.file }));
+    expect(preview).toHaveBeenCalledWith({ file: inReview.file });
+    expect(archive).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText(`Archived ${inReview.file}. Work item #141 closed.`),
+    ).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("not merged: Archive runs, never Land, and the item is said to stay open", async () => {
+    preview.mockReturnValue(
+      answer("error", {
+        command: "Land",
+        exit_code: 2,
+        error: "Pull request #1 is open, not merged.",
+      }),
+    );
+    archive.mockReturnValue(answer("success", { command: "Archive" }));
+    dropOnDone(inReview);
+    await pressArchive();
+    await waitFor(() => expect(archive).toHaveBeenCalledWith({ file: inReview.file }));
+    expect(land).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText(`Archived ${inReview.file}. Work item #141 stays open.`),
+    ).toBeTruthy();
+  });
+
+  it("a tracker that cannot be asked: Archive runs, never Land", async () => {
+    preview.mockReturnValue({ unwrap: () => Promise.reject(new Error("no answer")) });
+    archive.mockReturnValue(answer("success", { command: "Archive" }));
+    dropOnDone(inReview);
+    await pressArchive();
+    await waitFor(() => expect(archive).toHaveBeenCalledWith({ file: inReview.file }));
+    expect(land).not.toHaveBeenCalled();
+  });
+
+  it("a refusal from Land itself, after a merged answer, is shown and nothing else runs", async () => {
+    preview.mockReturnValue(answer("success", { command: "Land" }));
+    land.mockReturnValue(
+      answer("error", {
+        command: "Land",
+        exit_code: 2,
+        error: "The work item could not be closed.",
+      }),
+    );
+    dropOnDone(inReview);
+    await pressArchive();
+    expect(await screen.findByText(/The work item could not be closed\./)).toBeTruthy();
+    expect(archive).not.toHaveBeenCalled();
+  });
+
+  it("says issue, in GitHub's own word", async () => {
+    preview.mockReturnValue(answer("success", { command: "Land" }));
+    land.mockReturnValue(answer("success", { command: "Land" }));
+    const gh = make({
+      status: "Code Review",
+      pr_url: "https://example.test/pr/1",
       id: "88",
       tracker: "github",
       ado_url: "https://github.com/o/r/issues/88",
     });
-    const text = (await screen.findByRole("dialog")).textContent ?? "";
-    expect(text).toMatch(/the issue behind it is closed/);
-    expect(text).toMatch(/does not close issue #88 on GitHub\./);
-    expect(text).not.toMatch(/work item/i);
+    dropOnDone(gh);
+    await pressArchive();
+    expect(await screen.findByText(`Archived ${gh.file}. Issue #88 closed.`)).toBeTruthy();
+  });
+});
+
+describe("Archive on a card with no pull request", () => {
+  it("never asks the tracker: Archive runs, and a linked card's item is said to stay open", async () => {
+    archive.mockReturnValue(answer("success", { command: "Archive" }));
+    const card = make({ status: "In Progress" });
+    dropOnDone(card);
+    await pressArchive();
+    await waitFor(() => expect(archive).toHaveBeenCalledWith({ file: card.file }));
+    expect(preview).not.toHaveBeenCalled();
+    expect(land).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText(`Archived ${card.file}. Work item #141 stays open.`),
+    ).toBeTruthy();
   });
 
-  it("after a refusal keeps the dialog open, Archive only and Cancel work, and Archive only archives", async () => {
-    land.mockReturnValue(
-      answer("error", { command: "Land", exit_code: 2, error: "PR #1 has not merged yet." }),
-    );
+  it("an unlinked card says only that it was archived", async () => {
     archive.mockReturnValue(answer("success", { command: "Archive" }));
-    dropOnDone(inReview);
-    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
-    await screen.findByRole("alert");
-    const only = screen.getByRole("button", { name: "Archive only" }) as HTMLButtonElement;
-    expect(only.disabled).toBe(false);
-    expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(
-      false,
-    );
-    fireEvent.click(only);
-    await waitFor(() => expect(archive).toHaveBeenCalledWith({ file: inReview.file }));
+    const card = make({ id: "K7M2", linked: false, tracker: "none", ado_url: null });
+    dropOnDone(card);
+    await pressArchive();
+    expect(await screen.findByText(`Archived ${card.file}`)).toBeTruthy();
   });
 
-  it("Archive only closes the dialog and announces the archive", async () => {
+  it("a linked short-id card names the item by its link's number, never its id", async () => {
     archive.mockReturnValue(answer("success", { command: "Archive" }));
-    dropOnDone(inReview);
-    fireEvent.click(await screen.findByRole("button", { name: "Archive only" }));
-    expect(await screen.findByText(`Archived ${inReview.file}`)).toBeTruthy();
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const card = make({
+      id: "K7M2",
+      tracker: "github",
+      status: "Active",
+      ado_url: "https://github.com/o/r/issues/88",
+    });
+    dropOnDone(card);
+    await pressArchive();
+    expect(await screen.findByText(`Archived ${card.file}. Issue #88 stays open.`)).toBeTruthy();
+  });
+
+  it("an agent that does not answer archives nothing and says so", async () => {
+    archive.mockReturnValue({ unwrap: () => Promise.reject(new Error("down")) });
+    dropOnDone(make({ status: "Active" }));
+    await pressArchive();
+    expect(
+      await screen.findByText(/Could not reach the agent\. Nothing was archived\./),
+    ).toBeTruthy();
   });
 });

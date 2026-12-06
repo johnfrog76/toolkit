@@ -17,9 +17,6 @@ const card = {
   name: "A merged card",
   title: "Task 146: A merged card",
   status: "Code Review",
-  linked: true,
-  tracker: "ado",
-  ado_url: "https://dev.azure.com/o/p/_workitems/edit/146",
 } as PromptInfo;
 
 function answer(status: string, extra: Record<string, unknown> = {}) {
@@ -49,7 +46,7 @@ beforeEach(() => land.mockReset());
 it("asks first, naming the card and the three things that follow", () => {
   drawn();
   expect(screen.getByText("A merged card")).toBeTruthy();
-  expect(screen.getByRole("dialog").textContent).toMatch(/work item behind it is closed/);
+  expect(screen.getByRole("dialog").textContent).toMatch(/issue behind it is closed/);
   expect(land).not.toHaveBeenCalled();
 });
 

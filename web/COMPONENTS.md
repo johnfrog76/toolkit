@@ -477,18 +477,17 @@ Submit. **Do not use it** as a form dialog; the act itself stays with the caller
 
 Props:
 
-| Prop              | Type                                     | Notes                                                                                                                      |
-| ----------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `open`            | `boolean`                                | Whether the dialog is showing.                                                                                             |
-| `what`            | `ReactNode`                              | The act, named, with one sentence of what follows.                                                                         |
-| `onConfirm`       | `() => void`                             | Runs on Submit only.                                                                                                       |
-| `onCancel`        | `() => void`                             | Cancel, the dismiss, Escape and the scrim.                                                                                 |
-| `title`           | `string`                                 | Default `Are you sure?`.                                                                                                   |
-| `confirmLabel`    | `string`                                 | Default `Submit`.                                                                                                          |
-| `busy`            | `boolean`                                | The act is running: Submit spins, every button is held.                                                                    |
-| `confirmDisabled` | `boolean`                                | Submit cannot be pressed; nothing spins.                                                                                   |
-| `message`         | `ReactNode`                              | A stated refusal, shown under the act while the dialog stays open.                                                         |
-| `alternative`     | `{ label: string; onClick: () => void }` | A second way forward, drawn between Cancel and the primary action. Its label stays on one line and the button sizes to it. |
+| Prop              | Type         | Notes                                                              |
+| ----------------- | ------------ | ------------------------------------------------------------------ |
+| `open`            | `boolean`    | Whether the dialog is showing.                                     |
+| `what`            | `ReactNode`  | The act, named, with one sentence of what follows.                 |
+| `onConfirm`       | `() => void` | Runs on Submit only.                                               |
+| `onCancel`        | `() => void` | Cancel, the dismiss, Escape and the scrim.                         |
+| `title`           | `string`     | Default `Are you sure?`.                                           |
+| `confirmLabel`    | `string`     | Default `Submit`.                                                  |
+| `busy`            | `boolean`    | The act is running: Submit spins, both buttons are held.           |
+| `confirmDisabled` | `boolean`    | Submit cannot be pressed; nothing spins.                           |
+| `message`         | `ReactNode`  | A stated refusal, shown under the act while the dialog stays open. |
 
 **Used by:** archive, close and retire flows: Prompts, the board and the Land card hook. **Pattern:** a controlled dialog; the caller owns `open`. **Test:**
 [`ConfirmDialog.test.tsx`](src/shared/ConfirmDialog.test.tsx).

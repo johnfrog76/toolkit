@@ -18,63 +18,30 @@ import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useLandCardMutation } from "./api.ado";
 import type { PromptInfo } from "./api.ado";
 import { commandResultMessage } from "./cliBridge";
-import { itemWord } from "./confirmWords";
-import { trackerName } from "./TrackerBadge";
 
-type LandCard = Pick<PromptInfo, "file" | "name" | "title"> &
-  Partial<Pick<PromptInfo, "linked" | "tracker" | "id" | "ado_url">>;
-
-/** Offered when Land is reached from a drop on Done: the way to archive without closing. */
-export interface ArchiveOnly {
-  /** What stays open, for the sentence: the item's kind and number. */
-  item: string | null;
-  run: () => void;
-}
-
-/** The item opens a sentence with a capital ("Work item ..."); inside one it is lowercase ("work item ..."). */
-function midSentence(item: string): string {
-  return item.charAt(0).toLowerCase() + item.slice(1);
-}
+type LandCard = Pick<PromptInfo, "file" | "name" | "title">;
 
 /** What the card is called, for the sentences. */
 export function landName(card: LandCard): string {
   return card.name || card.title || card.file;
 }
 
-/** `what` for the confirm: the act, then what follows it. The item behind a card is
- *  named in its tracker's own word, and a card with none has no close to describe. */
-export function landWhat(card: LandCard, archiveOnly?: ArchiveOnly) {
-  const on = trackerName(card.tracker);
-  const closes =
-    card.linked === false
-      ? " and"
-      : `, the ${itemWord(card.tracker)} behind it is closed with a comment naming the commit, and`;
+/** `what` for the confirm: the act, then what follows it. */
+export function landWhat(card: LandCard) {
   return (
     <>
-      Land <strong>{landName(card)}</strong>. Its merge is recorded on the card
-      {closes} the card moves to the archive.
-      {archiveOnly ? (
-        <>
-          {" "}
-          Archive only moves the card
-          {archiveOnly.item
-            ? ` and does not close ${midSentence(archiveOnly.item)}${on ? ` on ${on}` : ""}`
-            : ""}
-          .
-        </>
-      ) : null}
+      Land <strong>{landName(card)}</strong>. Its merge is recorded on the card, the issue behind it
+      is closed with a comment naming the commit, and the card moves to the archive.
     </>
   );
 }
 
 function LandConfirm({
   card,
-  archiveOnly,
   onCancel,
   onLanded,
 }: {
   card: LandCard;
-  archiveOnly?: ArchiveOnly;
   onCancel: () => void;
   onLanded: (sentence: string) => void;
 }) {
@@ -102,9 +69,8 @@ function LandConfirm({
   return (
     <ConfirmDialog
       open
-      what={landWhat(card, archiveOnly)}
+      what={landWhat(card)}
       confirmLabel="Land"
-      alternative={archiveOnly ? { label: "Archive only", onClick: archiveOnly.run } : undefined}
       busy={busy}
       message={message}
       onCancel={onCancel}
@@ -114,7 +80,7 @@ function LandConfirm({
 }
 
 export function useLandCard(): {
-  open: (card: PromptInfo, archiveOnly?: ArchiveOnly) => void;
+  open: (card: PromptInfo) => void;
   /** The confirm while a card asked for it; null otherwise. */
   dialog: ReactElement | null;
   /** The sentence said once a card landed. */
@@ -122,12 +88,10 @@ export function useLandCard(): {
   clearLanded: () => void;
 } {
   const [card, setCard] = useState<PromptInfo | null>(null);
-  const [archiveOnly, setArchiveOnly] = useState<ArchiveOnly | undefined>(undefined);
   const [landed, setLanded] = useState<string | null>(null);
 
-  const open = useCallback((c: PromptInfo, only?: ArchiveOnly) => {
+  const open = useCallback((c: PromptInfo) => {
     setLanded(null);
-    setArchiveOnly(only);
     setCard(c);
   }, []);
 
@@ -136,17 +100,6 @@ export function useLandCard(): {
     <LandConfirm
       key={card.file}
       card={card}
-      archiveOnly={
-        archiveOnly
-          ? {
-              ...archiveOnly,
-              run: () => {
-                setCard(null);
-                archiveOnly.run();
-              },
-            }
-          : undefined
-      }
       onCancel={() => setCard(null)}
       onLanded={(sentence) => {
         setLanded(sentence);
