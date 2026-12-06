@@ -92,6 +92,15 @@ const useStyles = makeStyles({
     display: "block",
     borderRadius: tokens.borderRadiusSmall,
   },
+  // The words a locked tile's radio is described by: read, never drawn.
+  srOnly: {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+    whiteSpace: "nowrap",
+  },
   // A taken tile: the picture faded and a lock over a corner, so it does not rest on colour.
   takenPicture: { opacity: 0.4 },
   lock: {
@@ -114,15 +123,12 @@ const useStyles = makeStyles({
 /** The words for a portrait another seat holds, which a locked tile's tooltip shows. */
 export const takenWords = (holder: string): string => `In use by ${holder}`;
 
-/** A tile's radio accessible name: the portrait's name, then who holds it. */
-export const portraitTip = (label: string, holder?: string): string =>
-  holder ? `${label}. ${takenWords(holder)}` : label;
-
 export function PortraitPicker({
   address,
   value,
   defaultFace,
   taken = {},
+  defaultHolder,
   onChange,
   disabled = false,
 }: {
@@ -134,6 +140,8 @@ export function PortraitPicker({
   defaultFace: FaceId;
   /** Portraits another seat already reserves, each by that seat's title: offered, not choosable. */
   taken?: Record<string, string>;
+  /** The seat that reserves this seat's own default face, for an executive seat's Default tile: locked while another seat holds it. */
+  defaultHolder?: string;
   onChange: (value: string) => void;
   disabled?: boolean;
 }) {
@@ -152,14 +160,14 @@ export function PortraitPicker({
         {portraitChoices(defaultFace).map((c) => {
           const checked = c.value === value;
           // Reserved by another seat: offered as taken, unless it is this seat's own choice already.
-          const holder = !checked && c.value ? taken[c.value] : undefined;
-          const tip = portraitTip(c.label, holder);
+          const holder = checked ? undefined : c.value ? taken[c.value] : defaultHolder;
+          const descId = `${name}-${c.value || "default"}-in-use`;
           return (
             <Tooltip
               key={c.value || "default"}
               content={holder ? takenWords(holder) : c.label}
               relationship="inaccessible"
-              positioning="above"
+              positioning="below"
               withArrow
             >
               <label
@@ -177,9 +185,17 @@ export function PortraitPicker({
                   // focusable, so its tooltip is reached, but choosing it does nothing.
                   disabled={disabled}
                   aria-disabled={holder ? true : undefined}
-                  aria-label={tip}
+                  // The name is the portrait's; who holds a locked one is its description.
+                  aria-label={c.label}
+                  aria-describedby={holder ? descId : undefined}
                   onChange={() => {
                     if (!holder) onChange(c.value);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !holder) {
+                      e.preventDefault();
+                      onChange(c.value);
+                    }
                   }}
                   className={styles.input}
                 />
@@ -200,6 +216,11 @@ export function PortraitPicker({
                     </span>
                   ) : null}
                 </span>
+                {holder ? (
+                  <span id={descId} className={styles.srOnly}>
+                    {takenWords(holder)}
+                  </span>
+                ) : null}
               </label>
             </Tooltip>
           );

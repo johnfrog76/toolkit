@@ -498,8 +498,8 @@ function ConvertTo-P20OrgChart {
             # The seat's portrait, where the rule names the seat and the id is one
             # the tool draws; else nothing, so a file without it reads as before.
             if ((Test-P20OrgTakesPortrait -IsRoot ($Level -eq 0) -Prompt $Position.Prompt) -and (Test-P20OrgPortrait $seat.Portrait)) { $one['portrait'] = $seat.Portrait }
-            # What an executive seat reserves, staffed or vacant, so the page draws
-            # "taken" and Staff refuses it from one fact.
+            # What a seat reserves, staffed or vacant, so the page draws it
+            # "locked" and Staff refuses it from one fact.
             $reserves = Get-P20OrgReservedPortrait -IsRoot ($Level -eq 0) -Prompt $Position.Prompt -Portrait $seat.Portrait
             if ($reserves) { $one['reserves'] = $reserves }
             $seats.Add($one)

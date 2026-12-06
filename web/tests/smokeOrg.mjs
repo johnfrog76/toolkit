@@ -243,16 +243,21 @@ export async function runOrg({ repoRoot, agentPort, webPort, python }) {
     const portraits = picker.getByRole("radiogroup", { name: "Portrait" });
     // A portrait another seat reserves is locked: the VP of product's face.
     // It stays reachable: its radio is aria-disabled, not disabled, and its tooltip says who holds it.
-    const taken = "Designer. In use by VP of product";
+    const taken = "Designer";
     const takenTip = "In use by VP of product";
     const designer = picker.getByTestId("org-portrait-designer");
-    const designerRadio = portraits.getByRole("radio", { name: taken });
+    const designerRadio = portraits.getByRole("radio", { name: taken, exact: true });
+    const heldDescription = await designerRadio.evaluate(
+      (el) => document.getElementById(el.getAttribute("aria-describedby") ?? "")?.textContent,
+    );
     check(
       "org: the portrait the VP of product reserves is offered as taken, named so, and not disabled for the keyboard",
       (await designer.getAttribute("data-taken")) === "true" &&
         (await designerRadio.getAttribute("aria-disabled")) === "true" &&
         // Playwright counts aria-disabled as disabled; the native property is what the keyboard reads.
-        !(await designerRadio.evaluate((el) => el.disabled)),
+        !(await designerRadio.evaluate((el) => el.disabled)) &&
+        // The name is the portrait's; who holds it is the description.
+        heldDescription === takenTip,
     );
     const tipShown = async (text) =>
       page

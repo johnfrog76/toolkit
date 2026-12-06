@@ -352,17 +352,33 @@ class ASeatsPortrait(OrgBase):
             with self.subTest(rule=row["rule"], prompt=row["prompt"], root=row["isRoot"]):
                 self.assertEqual(org.takes_portrait(row["isRoot"], row["prompt"], tuple(row["rule"])), row["takes"])
 
-    def test_a_stray_portrait_is_said_with_how_to_remove_it(self):
-        for row in self.TABLE["seats"]:
-            if "present" not in row or row["takes"]:
-                continue
-            with self.subTest(seat=row["seat"]):
-                got = org.read_org_chart(json.dumps(self.with_portrait(row["seat"], row["present"])), lambda _n: True)
-                self.assertEqual(len(got.warnings), 1, got.warnings)
-                self.assertTrue(
-                    got.warnings[0].endswith(f"Staff -Seat {row['seat']} -Tree portraits -Portrait '' removes it."),
-                    got.warnings[0],
-                )
+    def narrow(self):
+        """The rule the narrow rows are read under, set over consts.json for the run."""
+        return mock.patch.object(org, "org_portrait_seats", lambda: tuple(self.TABLE["narrow"]["rule"]))
+
+    def test_a_stray_portrait_is_said_with_how_to_remove_it_under_a_narrower_rule(self):
+        ran = 0
+        with self.narrow():
+            for row in self.TABLE["narrow"]["seats"]:
+                position = {p["id"]: p for p in self.TABLE["tree"]["positions"]}[row["seat"].split(".")[0]]
+                self.assertEqual(org.takes_portrait(not position.get("reportsTo"), position.get("prompt", "")), row["takes"])
+                if "present" in row and not row["takes"]:
+                    ran += 1
+                    with self.subTest(seat=row["seat"]):
+                        got = org.read_org_chart(
+                            json.dumps(self.with_portrait(row["seat"], row["present"])), lambda _n: True
+                        )
+                        self.assertEqual(len(got.warnings), 1, got.warnings)
+                        self.assertIn("is on a seat that takes none -- ignored", got.warnings[0])
+                        self.assertTrue(
+                            got.warnings[0].endswith(f"Staff -Seat {row['seat']} -Tree portraits -Portrait '' removes it."),
+                            got.warnings[0],
+                        )
+                if row["value"] and row["outcome"] in ("written", "refused-seat"):
+                    got = org.read_org_chart(json.dumps(self.with_portrait(row["seat"], row["value"])), lambda _n: True)
+                    served = [s for p in got.chart["tree"]["positions"] for s in p["seats"] if "portrait" in s]
+                    self.assertEqual(len(served), 1 if row["outcome"] == "written" else 0, row["kind"])
+        self.assertGreater(ran, 0, "the narrow rows ran no stray-portrait case")
 
     def test_every_seat_row(self):
         positions = {p["id"]: p for p in self.TABLE["tree"]["positions"]}
@@ -419,6 +435,25 @@ class ASeatsPortrait(OrgBase):
                     if "reserves" in s
                 }
                 self.assertEqual(reserves, row["reserves"])
+                if row["outcome"] == "refused-duplicate":
+                    self.assertEqual(row["value"], "")
+                    # The empty value clears the seat's choice, so it reserves its face again:
+                    # the after-write check counts seats per face, and this adds one to a held face.
+                    cleared = self.unique_tree({**row, "present": ""})
+                    again = org.read_org_chart(json.dumps(cleared), lambda _n: True)
+                    after = [
+                        f"{p['id']}.{s['id']}"
+                        for p in again.chart["tree"]["positions"]
+                        for s in p["seats"]
+                        if s.get("reserves") == row["face"]
+                    ]
+                    before = [a for a, r in reserves.items() if r == row["face"]]
+                    self.assertEqual(after, row["seatsAfter"])
+                    self.assertGreaterEqual(len(after), 2)
+                    self.assertGreater(len(after), len(before))
+                    # portrait_holder names no seat for the empty value: the refusal is the after-write one.
+                    self.assertEqual(org.portrait_holder(got.chart, "", row["seat"], row.get("present", "")), "")
+                    continue
                 want = row["value"].strip()
                 holder = (
                     org.portrait_holder(got.chart, want, row.get("seat", "owner.owner"), row.get("present", ""))

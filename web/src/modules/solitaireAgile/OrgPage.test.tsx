@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import type { CommandResponse } from "../ado/api.ado";
 import type {
@@ -25,7 +25,7 @@ import { FAMILIES, FAMILY_NAMES, TEST_ETAG, modelNameOf, orgResponse } from "./o
 import { CHANGED_SINCE_TEXT, SeatDialog, VACATE_WORD, canVacate } from "./SeatDialog";
 import { UseOrgDialog } from "./UseOrgDialog";
 import { plateTitle, portraitChoices, portraitIds, seatFace, takesPortrait } from "./orgChart";
-import { portraitTip, takenWords } from "./PortraitPicker";
+import { takenWords } from "./PortraitPicker";
 import { ORG } from "../../shell/consts";
 
 // The Org tab (docs/modules/solitaire-agile.md, "The web UI"): the tree the
@@ -1362,7 +1362,11 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     expect(
       radios.map((r) => r.getAttribute("aria-label")!.replace(/\. In use by .*$/, "")),
     ).toEqual(portraitChoices("owner").map((c) => c.label));
-    for (const t of within(group).getAllByTestId(/^org-portrait-/)) expect(t.textContent).toBe("");
+    // No caption: the only words in a tile are a locked one's description, read and never drawn.
+    for (const t of within(group).getAllByTestId(/^org-portrait-/))
+      expect(t.textContent).toBe(
+        t.hasAttribute("data-taken") ? descriptionOf(t.querySelector("input")!) : "",
+      );
     for (const c of portraitChoices("owner")) {
       expect(
         within(group).getByRole("radio", { name: new RegExp(`^${c.label}(\\. |$)`) }),
@@ -1381,6 +1385,45 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     await waitFor(() => expect(screen.queryByTestId("org-portrait-dialog")).toBeNull());
     fireEvent.click(within(seatDialog).getByTestId("org-seat-save"));
     expect(runStaff).not.toHaveBeenCalled();
+  });
+
+  it("the picker is a roving radio group: one chosen tile, Enter chooses, a locked tile does not", () => {
+    draw();
+    const picker = openPicker(open("pm", `Change PM, ${modelNameOf("opus")}`));
+    const radios = within(picker).getAllByRole("radio") as HTMLInputElement[];
+    // One group, one stop: the browser tabs into the chosen radio of a named group.
+    expect(new Set(radios.map((r) => r.name)).size).toBe(1);
+    expect(radios.filter((r) => r.checked).map((r) => r.value)).toEqual([""]);
+    const minimalist = radio(picker, "Minimalist");
+    fireEvent.keyDown(minimalist, { key: "Enter" });
+    expect(minimalist.checked).toBe(true);
+    expect(radio(picker, "Default").checked).toBe(false);
+    expect(radios.filter((r) => r.checked)).toHaveLength(1);
+    // "Use this portrait" keeps to one line.
+    expect(getComputedStyle(within(picker).getByTestId("org-portrait-confirm")).whiteSpace).toBe(
+      "nowrap",
+    );
+  });
+
+  it("only the chosen tile and the focused one are outlined, however many tiles focus passes over", () => {
+    draw();
+    const picker = openPicker(open("pm", `Change PM, ${modelNameOf("opus")}`));
+    const outlined = () =>
+      within(picker)
+        .getAllByRole("radio")
+        .filter(
+          (r) => getComputedStyle(r.nextElementSibling as HTMLElement).outlineStyle === "solid",
+        )
+        .map((r) => (r as HTMLInputElement).value);
+    expect(outlined()).toEqual([""]);
+    for (const name of ["Minimalist", "PM", "Dev hero", "Designer"]) {
+      act(() => radio(picker, name).focus());
+      // Focus draws its ring in CSS (:focus-visible); nothing else is left outlined behind it.
+      expect(outlined()).toEqual([""]);
+    }
+    act(() => (document.activeElement as HTMLElement).blur());
+    fireEvent.click(radio(picker, "Dev hero"));
+    expect(outlined()).toEqual(["dev-hero"]);
   });
 
   it("the portrait link is offered exactly where the one rule names the seat (consts.json org.portraitSeats)", () => {
@@ -1415,6 +1458,14 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     expect(await screen.findByText("QA alchemist", {}, { timeout: 3000 })).toBeTruthy();
   });
 
+  /** The words a radio is described by (aria-describedby), or "". */
+  const descriptionOf = (el: HTMLElement) =>
+    (el.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .filter(Boolean)
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+
   it("a portrait another seat reserves is locked: reachable, not choosable, named so once", async () => {
     draw();
     const dialog = openPicker(open("owner", "Change Owner, Sam"));
@@ -1438,11 +1489,10 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
       expect(tile.getAttribute("data-taken")).toBe("true");
       // The lock over a corner, not colour alone.
       expect(tile.querySelector("[data-portrait-lock]")).toBeTruthy();
-      // Its name says it is taken, once: the name, then who holds it; no description beside it.
-      const tip = portraitTip(names[face], title);
-      expect(tip).toBe(`${names[face]}. ${takenWords(title)}`);
-      expect(within(dialog).getByRole("radio", { name: tip })).toBe(input);
-      expect(input.getAttribute("aria-describedby")).toBeNull();
+      // Its name is the portrait's alone; who holds it is its description, once.
+      expect(within(dialog).getByRole("radio", { name: names[face] })).toBe(input);
+      expect(input.getAttribute("aria-label")).toBe(names[face]);
+      expect(descriptionOf(input)).toBe(takenWords(title));
       // Choosing it does nothing.
       fireEvent.click(input);
       expect(radio(dialog, "Default").checked).toBe(true);
@@ -1450,16 +1500,18 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
       // The tooltip says who holds it, on hover and on keyboard focus.
       const words = `In use by ${title}`;
       expect(takenWords(title)).toBe(words);
+      const tipText = async () =>
+        (await screen.findByRole("tooltip", {}, { timeout: 3000 })).textContent;
       fireEvent.pointerEnter(tile);
       fireEvent.mouseEnter(tile);
-      expect(await screen.findByText(words, {}, { timeout: 3000 })).toBeTruthy();
+      expect(await tipText()).toBe(words);
       fireEvent.pointerLeave(tile);
       fireEvent.mouseLeave(tile);
-      await waitFor(() => expect(screen.queryByText(words)).toBeNull());
+      await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
       fireEvent.focus(input);
-      expect(await screen.findByText(words, {}, { timeout: 3000 })).toBeTruthy();
+      expect(await tipText()).toBe(words);
       fireEvent.blur(input);
-      await waitFor(() => expect(screen.queryByText(words)).toBeNull());
+      await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
     }
     const takenCount = within(dialog)
       .getAllByTestId(/^org-portrait-/)
@@ -1489,6 +1541,7 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
         outcome: string;
         seat?: string;
         holder?: string;
+        seatsAfter?: string[];
         present?: string;
         stored?: Record<string, string>;
         vacant?: string[];
@@ -1586,15 +1639,26 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
         const got: Record<string, string> = {};
         for (const t of within(dialog).getAllByTestId(/^org-portrait-/))
           if (t.hasAttribute("data-taken"))
-            got[t.getAttribute("data-testid")!.replace("org-portrait-", "")] = t
-              .querySelector("input")!
-              .getAttribute("aria-label")!
-              .replace(/^.*\. In use by /, "");
+            got[t.getAttribute("data-testid")!.replace("org-portrait-", "")] = descriptionOf(
+              t.querySelector("input")!,
+            ).replace(/^In use by /, "");
+        // An executive seat's Default draws its face: locked while another seat holds that face.
+        if (row.outcome === "refused-duplicate") {
+          const other = row.seatsAfter!.find((a) => a !== (row.seat ?? "owner.owner"))!;
+          const [op, os] = other.split(".");
+          const holderPosition = positions.find((p) => p.id === op)!;
+          want["default"] = plateTitle(
+            holderPosition,
+            holderPosition.seats.find((x) => x.id === os)!,
+          );
+        }
         expect(got).toEqual(want);
         // What Staff answers, the picker agrees with: a refused-taken id is a locked tile naming the holder.
-        const value = row.value.trim();
-        if (row.outcome === "refused-taken") {
-          const [holderPosition, holderSeat] = row.holder!.split(".");
+        const value = row.value.trim() || "default";
+        if (row.outcome === "refused-taken" || row.outcome === "refused-duplicate") {
+          const holderAddress =
+            row.holder ?? row.seatsAfter!.find((a) => a !== (row.seat ?? "owner.owner"))!;
+          const [holderPosition, holderSeat] = holderAddress.split(".");
           const holder = positions.find((p) => p.id === holderPosition)!;
           expect(got[value]).toBe(
             plateTitle(

@@ -457,8 +457,8 @@ def _chart(tree: dict, active_tree: str) -> dict:
             # the tool draws; else nothing, so a file without it reads as before.
             if takes_portrait(level == 0, position["prompt"]) and is_portrait(s["portrait"]):
                 seat["portrait"] = s["portrait"]
-            # What an executive seat reserves, staffed or vacant, so the page draws
-            # "taken" and Staff refuses it from one fact.
+            # What a seat reserves, staffed or vacant, so the page draws it
+            # "locked" and Staff refuses it from one fact.
             reserves = reserved_portrait(level == 0, position["prompt"], s["portrait"])
             if reserves:
                 seat["reserves"] = reserves

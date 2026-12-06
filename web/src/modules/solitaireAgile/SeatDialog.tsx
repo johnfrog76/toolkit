@@ -44,6 +44,7 @@ import {
   seatPortrait,
   defaultSeatFace,
   takenPortraits,
+  executiveFace,
   takesPortrait,
 } from "./orgChart";
 
@@ -72,6 +73,7 @@ import {
 const useStyles = makeStyles({
   surface: { maxWidth: "480px" },
   content: { display: "flex", flexDirection: "column", rowGap: tokens.spacingVerticalM },
+  confirm: { whiteSpace: "nowrap" },
   note: { color: tokens.colorNeutralForeground2 },
   // The dialog's own title: the seat's face, the words, and the portrait link.
   heading: {
@@ -312,6 +314,10 @@ export function SeatDialog({
     position.seats.findIndex((s) => s.id === seat.id),
   );
   const defaultFace = defaultSeatFace(position, seatIndex, order);
+  const takenByOthers = takenPortraits(positions, position, seat);
+  // An executive seat's Default draws its executive face: locked while another seat reserves it.
+  const executive = executiveFace(position);
+  const defaultHolder = executive ? takenByOthers[executive] : undefined;
   const shownFace = portrait && isPortrait(portrait) ? portrait : defaultFace;
   const closePicker = () => {
     setPickerOpen(false);
@@ -586,7 +592,8 @@ export function SeatDialog({
                     address={`${position.id}.${seat.id}`}
                     value={draft}
                     defaultFace={defaultFace}
-                    taken={takenPortraits(positions, position, seat)}
+                    taken={takenByOthers}
+                    defaultHolder={defaultHolder}
                     onChange={setDraft}
                   />
                 </DialogContent>
@@ -596,6 +603,7 @@ export function SeatDialog({
                   </Button>
                   <Button
                     appearance="primary"
+                    className={styles.confirm}
                     onClick={() => {
                       setPortrait(draft);
                       closePicker();

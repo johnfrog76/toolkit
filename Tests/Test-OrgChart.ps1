@@ -1307,50 +1307,81 @@ try {
         Assert-Equal "the rule [$(@($row.rule) -join ',')] for a $(if ($row.isRoot) { 'root' } else { "'$($row.prompt)'" }) seat: takes is $($row.takes)" ([bool]$row.takes) (Test-P20OrgTakesPortrait -IsRoot ([bool]$row.isRoot) -Prompt ([string]$row.prompt) -Rule @($row.rule))
     }
     # The seats that take one in the table's tree, as the rows say: what a refusal names.
-    $takingSeats = (@($portraitTable.seats | Where-Object { $_.takes } | ForEach-Object { [string]$_.seat } | Select-Object -Unique) -join ', ')
-    [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($tableTreeText + "`n"))
-    foreach ($row in @($portraitTable.seats)) {
-        # Each row stands alone: the table's tree, as the earlier rows found it.
+    # The seat rows run under the rule as consts.json states it, and again under a narrower one
+    # (the table's narrow rows): -Prefix sets the narrower rule in the shell Staff runs in.
+    $runSeatRows = {
+        param($Rows, [string]$Prefix)
+        $takingSeats = (@($Rows | Where-Object { $_.takes } | ForEach-Object { [string]$_.seat } | Select-Object -Unique) -join ', ')
+        $rowsRun = 0
         [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($tableTreeText + "`n"))
-        if ($row.PSObject.Properties['present']) {
-            # A hand-written portrait the seat holds first: the reader says it once, with how to remove it.
-            $presentText = Get-PortraitTreeWith $row.seat ([string]$row.present)
-            [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($presentText + "`n"))
-            $strayRead = Read-P20OrgText -Text $presentText -PromptsRoot $hubDir -PackageRoot $pkgRoot
-            if (-not $row.takes) {
-                Assert-True "  ($($row.kind)) the reader says the stray one once, naming how to remove it" (
-                    @($strayRead.Warnings).Count -eq 1 -and @($strayRead.Warnings)[0].EndsWith("Staff -Seat $($row.seat) -Tree portraits -Portrait '' removes it.")) (@($strayRead.Warnings) -join ' ')
+        foreach ($row in $Rows) {
+            $rowsRun++
+            # Each row stands alone: the table's tree, as the earlier rows found it.
+            [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($tableTreeText + "`n"))
+            if ($row.PSObject.Properties['present']) {
+                # A hand-written portrait the seat holds first: the reader says it once, with how to remove it.
+                $presentText = Get-PortraitTreeWith $row.seat ([string]$row.present)
+                [System.IO.File]::WriteAllBytes($orgPath, $utf8.GetBytes($presentText + "`n"))
+                $strayRead = Read-P20OrgText -Text $presentText -PromptsRoot $hubDir -PackageRoot $pkgRoot
+                if (-not $row.takes) {
+                    Assert-True "  ($($row.kind)) the reader says the stray one once, naming how to remove it" (
+                        @($strayRead.Warnings).Count -eq 1 -and @($strayRead.Warnings)[0].EndsWith("Staff -Seat $($row.seat) -Tree portraits -Portrait '' removes it.")) (@($strayRead.Warnings) -join ' ')
+                }
             }
-        }
-        $positionObj = @($portraitTable.tree.positions | Where-Object { $_.id -ceq ([string]$row.seat).Split('.')[0] })[0]
-        $isRootRow = -not [string]$positionObj.reportsTo
-        Assert-Equal "the rule ($($row.kind)): takes a portrait is $($row.takes)" ([bool]$row.takes) (Test-P20OrgTakesPortrait -IsRoot $isRootRow -Prompt ([string]$positionObj.prompt))
-        if ($row.outcome -ne 'refused-pool' -and [string]$row.value) {
-            $readRow = Read-P20OrgText -Text (Get-PortraitTreeWith $row.seat $row.value) -PromptsRoot $hubDir -PackageRoot $pkgRoot
-            $served = @($readRow.Chart.tree.positions | ForEach-Object { $pos = $_; @($_.seats) | Where-Object { $_.Contains('portrait') } | ForEach-Object { "$($pos.id).$($_.id)=$($_['portrait'])" } })
-            if ($row.outcome -eq 'written') {
-                Assert-True "  the reader serves it on that seat alone, with no word" (($served -join ',') -ceq "$($row.seat)=$($row.value)" -and @($readRow.Warnings).Count -eq 0) (($served -join ',') + ' ' + (@($readRow.Warnings) -join ' '))
+            $positionObj = @($portraitTable.tree.positions | Where-Object { $_.id -ceq ([string]$row.seat).Split('.')[0] })[0]
+            $isRootRow = -not [string]$positionObj.reportsTo
+            Assert-Equal "the rule ($($row.kind)): takes a portrait is $($row.takes)" ([bool]$row.takes) (Test-P20OrgTakesPortrait -IsRoot $isRootRow -Prompt ([string]$positionObj.prompt))
+            if ($row.outcome -ne 'refused-pool' -and [string]$row.value) {
+                $readRow = Read-P20OrgText -Text (Get-PortraitTreeWith $row.seat $row.value) -PromptsRoot $hubDir -PackageRoot $pkgRoot
+                $served = @($readRow.Chart.tree.positions | ForEach-Object { $pos = $_; @($_.seats) | Where-Object { $_.Contains('portrait') } | ForEach-Object { "$($pos.id).$($_.id)=$($_['portrait'])" } })
+                if ($row.outcome -eq 'written') {
+                    Assert-True "  the reader serves it on that seat alone, with no word" (($served -join ',') -ceq "$($row.seat)=$($row.value)" -and @($readRow.Warnings).Count -eq 0) (($served -join ',') + ' ' + (@($readRow.Warnings) -join ' '))
+                }
+                else {
+                    Assert-True "  the reader serves none, reads the file, and says it once" ($readRow.Status -eq 'ok' -and $served.Count -eq 0 -and @($readRow.Warnings).Count -eq 1) (@($readRow.Warnings) -join ' ')
+                }
             }
-            else {
-                Assert-True "  the reader serves none, reads the file, and says it once" ($readRow.Status -eq 'ok' -and $served.Count -eq 0 -and @($readRow.Warnings).Count -eq 1) (@($readRow.Warnings) -join ' ')
-            }
-        }
-        $before = Get-OrgBytes
-        $ran = Invoke-OrgChart "tkStaff -Seat $($row.seat) -Portrait '$($row.value)' 3>`$null"
-        $seatNow = $null
-        foreach ($position in @((Read-Org).trees[0].positions)) { foreach ($one in @($position.seats)) { if ("$($position.id).$($one.id)" -ceq $row.seat) { $seatNow = $one } } }
-        switch ($row.outcome) {
-            'written' { Assert-True "  Staff writes it ($($row.kind), '$($row.value)')" ($ran.Exit -eq '0' -and $seatNow.portrait -ceq $row.value) $ran.All }
-            'removed' { Assert-True "  Staff takes the key away ($($row.kind), empty): the seat's own default" ($ran.Exit -eq '0' -and -not $seatNow.PSObject.Properties['portrait']) $ran.All }
-            default {
-                $words = @{ 'refused-id' = "-Portrait '$($row.value)' is not a portrait this tool draws."; 'refused-seat' = "-Portrait does not go on '$($row.seat)'"; 'refused-pool' = "is a pool" }[[string]$row.outcome]
-                Assert-True "  Staff refuses it ($($row.kind), '$($row.value)'): exit 2, says why once, writes nothing" (
-                    $ran.Exit -eq '2' -and ([regex]::Matches($ran.All, [regex]::Escape($words))).Count -eq 1 -and (Test-SameBytes $before (Get-OrgBytes))) $ran.All
-                if ($row.outcome -eq 'refused-seat') {
-                    Assert-True '    and names the seats that take one' ($ran.All.Contains("in the tree 'portraits', the seats that take one: $takingSeats.")) $ran.All
+            $before = Get-OrgBytes
+            $ran = Invoke-OrgChart "$Prefix tkStaff -Seat $($row.seat) -Portrait '$($row.value)' 3>`$null"
+            $seatNow = $null
+            foreach ($position in @((Read-Org).trees[0].positions)) { foreach ($one in @($position.seats)) { if ("$($position.id).$($one.id)" -ceq $row.seat) { $seatNow = $one } } }
+            switch ($row.outcome) {
+                'written' { Assert-True "  Staff writes it ($($row.kind), '$($row.value)')" ($ran.Exit -eq '0' -and $seatNow.portrait -ceq $row.value) $ran.All }
+                'removed' { Assert-True "  Staff takes the key away ($($row.kind), empty): the seat's own default" ($ran.Exit -eq '0' -and -not $seatNow.PSObject.Properties['portrait']) $ran.All }
+                default {
+                    $words = @{ 'refused-id' = "-Portrait '$($row.value)' is not a portrait this tool draws."; 'refused-seat' = "-Portrait does not go on '$($row.seat)'"; 'refused-pool' = "is a pool" }[[string]$row.outcome]
+                    Assert-True "  Staff refuses it ($($row.kind), '$($row.value)'): exit 2, says why once, writes nothing" (
+                        $ran.Exit -eq '2' -and ([regex]::Matches($ran.All, [regex]::Escape($words))).Count -eq 1 -and (Test-SameBytes $before (Get-OrgBytes))) $ran.All
+                    if ($row.outcome -eq 'refused-seat') {
+                        Assert-True '    and names the seats that take one' ($ran.All.Contains("in the tree 'portraits', the seats that take one: $takingSeats.")) $ran.All
+                    }
                 }
             }
         }
+        Assert-True "the seat rows ran ($rowsRun)" ($rowsRun -gt 0)
+    }
+    & $runSeatRows @($portraitTable.seats) ''
+    $strayCount = @($portraitTable.narrow.seats | Where-Object { $_.PSObject.Properties['present'] -and -not $_.takes }).Count
+    Assert-True 'the narrow rows hold a stray-portrait case and a refused-seat case' ($strayCount -gt 0 -and @($portraitTable.narrow.seats | Where-Object { $_.outcome -eq 'refused-seat' }).Count -gt 0)
+    # The narrower rule, set where each half reads it: the copy of the package Staff runs from, and this
+    # shell's own Get-P20Consts (which the reader here calls) -- both put back after.
+    $narrowSeats = @($portraitTable.narrow.rule | ForEach-Object { "`"$_`"" }) -join ', '
+    $copiedConsts = Join-Path $pkgDir 'consts.json'
+    $constsBytes = [System.IO.File]::ReadAllBytes($copiedConsts)
+    $narrowedText = [regex]::Replace([System.IO.File]::ReadAllText($copiedConsts), '"portraitSeats":\s*\[[^\]]*\]', "`"portraitSeats`": [$narrowSeats]")
+    Assert-True 'the copy of consts.json states the narrower rule' ($narrowedText -ne [System.IO.File]::ReadAllText($copiedConsts))
+    [System.IO.File]::WriteAllBytes($copiedConsts, $utf8.GetBytes($narrowedText))
+    $narrowList = @($portraitTable.narrow.rule)
+    function Get-P20Consts {
+        param([string]$Path, [switch]$Refresh)
+        $c = Get-Content -LiteralPath (Join-Path $pkgRoot 'consts.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        $c.org.portraitSeats = $narrowList
+        return $c
+    }
+    try { & $runSeatRows @($portraitTable.narrow.seats) '' }
+    finally {
+        [System.IO.File]::WriteAllBytes($copiedConsts, $constsBytes)
+        . (Join-Path $pkgRoot 'Scripts/Get-Consts.ps1')
     }
 
     # Portraits are unique across the tree: what each seat reserves (a chosen portrait, an
@@ -1391,6 +1422,12 @@ try {
             'written' { Assert-True "  Staff writes it ($($row.kind))" ($ran.Exit -eq '0' -and $ownerNow.portrait -ceq ([string]$row.value).Trim()) $ran.All }
             'unchanged' { Assert-True "  Staff takes it, writing nothing ($($row.kind))" ($ran.Exit -eq '0' -and $ran.All.Contains('nothing changed') -and (Test-SameBytes $before (Get-OrgBytes))) $ran.All }
             'removed' { Assert-True "  Staff takes the key away ($($row.kind))" ($ran.Exit -eq '0' -and -not $ownerNow.PSObject.Properties['portrait']) $ran.All }
+            'refused-duplicate' {
+                Assert-True "  Staff refuses it by the after-write check ($($row.kind)): exit 2, naming both seats once, writing nothing" (
+                    $ran.Exit -eq '2' -and ([regex]::Matches($ran.All, [regex]::Escape([string]$row.refusal))).Count -eq 1 -and (Test-SameBytes $before (Get-OrgBytes))) $ran.All
+                $heldRead = Read-P20OrgText -Text $uniqueText -PromptsRoot $hubDir -PackageRoot $pkgRoot
+                Assert-Equal "  and Find-P20OrgPortraitHolder names no seat for the empty value ($($row.kind))" '' ([string](Find-P20OrgPortraitHolder -Chart $heldRead.Chart -Portrait '' -Except $rowSeat -Stored ([string]$row.present)).Address)
+            }
             'refused-id' {
                 Assert-True "  Staff refuses it as no portrait ($($row.kind)): exit 2, writing nothing" (
                     $ran.Exit -eq '2' -and $ran.All.Contains("-Portrait '$(([string]$row.value).Trim())' is not a portrait this tool draws.") -and (Test-SameBytes $before (Get-OrgBytes))) $ran.All

@@ -308,7 +308,7 @@ tree: an id another seat of the same tree reserves -- an executive's default fac
 vp-product.vp-product, the VP of product's seat, reserves it, and a portrait is one seat's own.`), and writes nothing. The
 id the seat already stores is never taken from it: choosing the same again -- even where a hand-edited file has another
 seat reserving it too -- is a re-choice, which writes nothing; choosing it fresh, from any other value, is refused. The
-empty value is never taken. The picker shows a taken id **locked**, its tooltip `In use by <seat>`. A position that names
+empty value is never taken. The picker shows a taken id **locked**, its tooltip `In use by <seat>`; an executive seat's Default tile is locked the same way while another seat has chosen that seat's default face, because clearing the choice would put that face on two seats and Staff's after-write check below refuses it. A position that names
 no role file is not an executive's whatever it is called: it draws its level's face and reserves none until one of its
 seats chooses.
 
