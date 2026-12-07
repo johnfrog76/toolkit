@@ -48,6 +48,12 @@ writes. The suite runs in `cd web && npm test`.
 | archive | any | any | Focus alone, the retrospective cards; **no Daily** in the nav | nothing is in flight, so no board and no timesheet |
 | env not loaded | -- | -- | Focus alone | nothing guessed |
 
+**Moving between Home tabs keeps the address's query, on every Space.** The tab you land on reads the
+keys it has and ignores the rest, and an ignored key is still in the address when you come back: choosing PR
+role "Author" on Focus, opening Board and returning to Focus still shows "Author". A Space switch is the one
+reset, and it does not come through the strip (`web/src/modules/ado/routes.slot.test.tsx`). System's tab strip
+is a different page and carries nothing.
+
 The plan behind it, cell by cell, is `web/src/modules/ado/homeTabs.test.ts` (which card is on which
 tab); the strip's order and addresses are `web/src/shell/registry.test.tsx`.
 

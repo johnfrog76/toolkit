@@ -327,10 +327,11 @@ export function AdoHome() {
                 selectedValue={tabId}
                 onTabSelect={(_e, d) => {
                   const next = tabs.find((t) => t.id === d.value);
-                  // On a GitHub Space the choices are the address's, and the bar is
-                  // the page's: they go with you from tab to tab.
-                  if (next)
-                    navigate(github ? { pathname: next.path, search: location.search } : next.path);
+                  // The address's choices go with you from tab to tab on every Space.
+                  // A tab ignores the keys it does not read, and they are still there
+                  // when you come back. Only a Space switch resets them (above), and
+                  // it does not come through here.
+                  if (next) navigate({ pathname: next.path, search: location.search });
                 }}
               >
                 {tabs.map((t) => (
