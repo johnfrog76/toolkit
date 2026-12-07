@@ -43,6 +43,7 @@ import {
 } from "./api.communication";
 import { PeopleCommunityRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
+import { StatusMessage } from "../../shared/StatusMessage";
 
 type RewriteField = "since" | "forward" | "retro";
 
@@ -172,6 +173,9 @@ export function ManagerDetailPage() {
   const isRetroStage = sessionStage?.key === "prep" || sessionStage?.key === "retro";
   const nextStage = sessionStage ? stageAfter(sessionStage.key) : null;
   const isClosed = data?.folder === FOLDERS.archive;
+  const title = data ? `${data.series || "1:1"} — ${sessionDate}` : "";
+  // What Close came to, said once under the header.
+  const [said, setSaid] = useState<string | null>(null);
 
   return (
     <div className={styles.page}>
@@ -194,7 +198,7 @@ export function ManagerDetailPage() {
         }
         headerLeft={
           <DetailHeader
-            title={data && sessionStage ? `${data.series || "1:1"} — ${sessionDate}` : undefined}
+            title={data && sessionStage ? title : undefined}
             meta={
               data && sessionStage ? (
                 <Badge color={sessionStage.color} appearance="outline" size="small">
@@ -263,6 +267,8 @@ export function ManagerDetailPage() {
                     filename={data.filename}
                     date={data.date}
                     series={data.series}
+                    title={title}
+                    onClosed={setSaid}
                   />
                 )}
               </>
@@ -270,6 +276,11 @@ export function ManagerDetailPage() {
           />
         }
       >
+        {said ? (
+          <StatusMessage status="success" onDismiss={() => setSaid(null)}>
+            {said}
+          </StatusMessage>
+        ) : null}
         {data &&
           (() => {
             const agendaContent = extractSection(data.content, "Agenda");
