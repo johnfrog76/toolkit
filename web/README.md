@@ -1012,7 +1012,10 @@ wordmark's default blob, and by no theme.
   the logo's colour, the card, five accent colours, and `chips`. It imports nothing from Fluent, because
   `useCurrentTheme` reads it and that hook is pulled into vite-node by the deck voice-bake.
   **Adding a theme is adding a record**, and checking three things by eye: white on the primary
-  button (a test holds it to AA), links on a card, and the logo's word over its face. A fourth is
+  button (a test holds it to AA), links on a card, and the logo's word over its face. The button's
+  `brand.hover` is not chosen by eye: it is the midpoint of `brand.background` and `brand.pressed`,
+  so rest, hover and pressed step darker in turn and the white label holds AA under the pointer, and
+  the same test holds all three in all eight themes. A fourth is
   held by number: `brand.foreground2` is a brand tint badge's text, and `themeList.test.ts` holds it
   to AA on the ramp's tint background in every theme. The same file snapshots every named theme --
   its record and the whole Fluent theme made of it -- against `shell/fixtures/themes-364.json`,

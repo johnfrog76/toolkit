@@ -13,6 +13,7 @@ import type { ToolkitTheme } from "./themeList";
 import { brandRamp, fluentThemeFor } from "./theme";
 import { THEME_ROLES, roleToken } from "./themeRoles";
 import { AA_TEXT, contrastRatio } from "../shared/accent";
+import { hexToRgb } from "../shared/oklch";
 
 const EVERY_THEME: ToolkitTheme[] = [...THEMES, ...Object.values(SKIN_THEMES)];
 
@@ -75,6 +76,27 @@ describe("themes", () => {
       const contrast = 1.05 / (luminance(t.brand.background) + 0.05);
       expect({ theme: t.id, ok: contrast >= 4.5 }).toEqual({ theme: t.id, ok: true });
     }
+  });
+
+  // Hover is the step between rest and pressed in every theme: darker than rest, so the white
+  // label keeps its contrast at the moment someone is about to press the button.
+  it("white text on every theme's hovered primary button passes AA, hover the midpoint of rest and pressed", () => {
+    const rows = EVERY_THEME.map((t) => {
+      const { background, hover, pressed } = t.brand;
+      // Each channel is the mean of rest's and pressed's, to the nearest whole value.
+      const [rest, down, mid] = [background, pressed, hover].map(hexToRgb);
+      const midpoint = mid.every((v, i) => Math.abs(v - (rest[i] + down[i]) / 2) <= 0.5);
+      return {
+        theme: t.id,
+        aa: contrastRatio("#ffffff", hover) >= AA_TEXT,
+        // Rest, hover and pressed step darker in turn.
+        steps: luminance(background) > luminance(hover) && luminance(hover) > luminance(pressed),
+        midpoint,
+      };
+    });
+    expect(rows).toEqual(
+      rows.map(({ theme }) => ({ theme, aa: true, steps: true, midpoint: true })),
+    );
   });
 
   // A tint badge (appearance="tint" color="brand") is colorBrandForeground2
