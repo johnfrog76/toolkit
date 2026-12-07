@@ -2,13 +2,19 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-li
 import type { PromptInfo } from "./api.ado";
 import { useLandCard } from "./useLandCard";
 
-// Land asks first, then runs the CLI's Land verb through the bridge with the
-// card's file, and says once that it landed. A refusal keeps the confirm open
-// with the verb's own sentence; Cancel runs nothing.
+// Land, from a card's menu, asks the one question the board's drop on Done asks:
+// "Are you sure? Archive card "<title>"?", Cancel or Archive. On Archive, a card
+// whose pull request merged is landed (the merge recorded, the item closed, the
+// archive); otherwise it is archived. The result line says what happened, in the
+// question's words. Cancel runs nothing.
 
 const land = jest.fn();
+const archive = jest.fn();
+const preview = jest.fn();
 jest.mock("./api.ado", () => ({
   useLandCardMutation: () => [land, { isLoading: false }],
+  useArchivePromptMutation: () => [archive, { isLoading: false }],
+  usePreviewLandMutation: () => [preview, { isLoading: false }],
 }));
 
 const card = {
@@ -17,6 +23,10 @@ const card = {
   name: "A merged card",
   title: "Task 146: A merged card",
   status: "Code Review",
+  linked: true,
+  tracker: "ado",
+  ado_url: "https://dev.azure.com/o/p/_workitems/edit/146",
+  pr_url: "https://example.test/pr/1",
 } as PromptInfo;
 
 function answer(status: string, extra: Record<string, unknown> = {}) {
@@ -41,44 +51,66 @@ function drawn() {
   return { hook, view };
 }
 
-beforeEach(() => land.mockReset());
+beforeEach(() => {
+  land.mockReset();
+  archive.mockReset();
+  preview.mockReset();
+});
 
-it("asks first, naming the card and the three things that follow", () => {
+it('asks Are you sure?, then Archive card "<title>"?, with Cancel and Archive', () => {
   drawn();
-  expect(screen.getByText("A merged card")).toBeTruthy();
-  expect(screen.getByRole("dialog").textContent).toMatch(/issue behind it is closed/);
+  const dialog = screen.getByRole("dialog");
+  expect(dialog.textContent).toMatch(/Are you sure\?/);
+  expect(dialog.textContent).toMatch(/Archive card "A merged card"\?/);
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^(Land|Submit|OK|Yes|Confirm)$/ })).toBeNull();
   expect(land).not.toHaveBeenCalled();
 });
 
-it("Land runs the verb with the card's file, and says it landed", async () => {
+it("merged: Archive lands the card, and the result line says the item closed", async () => {
+  preview.mockReturnValue(answer("success"));
   land.mockReturnValue(answer("success"));
   const { hook } = drawn();
-  fireEvent.click(screen.getByRole("button", { name: "Land" }));
+  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
   await waitFor(() =>
-    expect(hook.result.current.landed).toBe(
-      "Landed A merged card -- recorded, closed and archived.",
-    ),
+    expect(hook.result.current.result).toEqual({
+      tone: "success",
+      text: `Archived "A merged card". Work item #146 closed.`,
+    }),
   );
   expect(land).toHaveBeenCalledWith({ file: card.file });
+  expect(archive).not.toHaveBeenCalled();
   expect(hook.result.current.dialog).toBeNull();
 });
 
-it("a refusal keeps the confirm open with the verb's own sentence", async () => {
-  land.mockReturnValue(
-    answer("error", { error: "Pull request #175 (o/r) is open, not merged. Nothing was written." }),
-  );
+it("not merged: Archive archives the card, and the item is said to stay open", async () => {
+  preview.mockReturnValue(answer("error", { error: "Pull request #1 is open, not merged." }));
+  archive.mockReturnValue(answer("success", { command: "Archive" }));
   const { hook } = drawn();
-  fireEvent.click(screen.getByRole("button", { name: "Land" }));
-  expect(await screen.findByRole("alert")).toHaveProperty(
-    "textContent",
-    expect.stringContaining("is open, not merged"),
+  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+  await waitFor(() =>
+    expect(hook.result.current.result).toEqual({
+      tone: "success",
+      text: `Archived "A merged card". Work item #146 stays open.`,
+    }),
   );
-  expect(hook.result.current.landed).toBeNull();
+  expect(land).not.toHaveBeenCalled();
+});
+
+it("a refusal from Land is the result line, in the verb's own words", async () => {
+  preview.mockReturnValue(answer("success"));
+  land.mockReturnValue(answer("error", { error: "The work item could not be closed." }));
+  const { hook } = drawn();
+  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+  await waitFor(() => expect(hook.result.current.result?.tone).toBe("error"));
+  expect(hook.result.current.result?.text).toMatch(/The work item could not be closed\./);
 });
 
 it("Cancel runs nothing", () => {
   const { hook } = drawn();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(land).not.toHaveBeenCalled();
-  expect(hook.result.current.landed).toBeNull();
+  expect(archive).not.toHaveBeenCalled();
+  expect(hook.result.current.result).toBeNull();
 });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router";
 import { PromptStatus } from "./PromptStatus";
 import type { PromptInfo } from "./api.ado";
@@ -12,7 +12,7 @@ jest.mock("./useRemindAbout", () => ({
   useRemindAbout: () => ({ open: jest.fn(), dialog: null, added: null, clearAdded: jest.fn() }),
 }));
 jest.mock("./useLandCard", () => ({
-  useLandCard: () => ({ open: jest.fn(), dialog: null, landed: null, clearLanded: jest.fn() }),
+  useLandCard: () => ({ open: jest.fn(), dialog: null, result: null, clearResult: jest.fn() }),
 }));
 jest.mock("./PlanCardDialog", () => ({
   usePlanCard: () => ({ open: jest.fn(), dialog: null, done: null, clearDone: jest.fn() }),
@@ -32,6 +32,7 @@ jest.mock("../../shell/api", () => ({
 
 let prompts: PromptInfo[] = [];
 let failed = false;
+const archive = jest.fn();
 jest.mock("./api.ado", () => ({
   useGetStatusQuery: () => ({
     data: failed ? undefined : { count: prompts.length, prompts },
@@ -40,7 +41,7 @@ jest.mock("./api.ado", () => ({
     isError: failed,
     refetch: jest.fn(),
   }),
-  useArchivePromptMutation: () => [jest.fn()],
+  useArchivePromptMutation: () => [archive],
   useMoveCardMutation: () => [jest.fn()],
 }));
 
@@ -85,6 +86,7 @@ const panel = (container: HTMLElement) =>
 beforeEach(() => {
   prompts = [];
   failed = false;
+  archive.mockReset();
 });
 
 describe("Active Cards, as a list panel", () => {
@@ -175,5 +177,54 @@ describe("Active Cards' lane", () => {
     failed = false;
     mount();
     expect(screen.queryByRole("combobox")).toBeNull();
+  });
+});
+
+describe("Archive, from a card's menu", () => {
+  const linked = () =>
+    card(141, {
+      name: "Add example export option",
+      linked: true,
+      tracker: "ado",
+      ado_url: "https://dev.azure.com/o/p/_workitems/edit/141",
+    });
+
+  async function askArchive() {
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Add example export option" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Archive/ }));
+    return screen.findByRole("dialog");
+  }
+
+  it('asks Are you sure?, then Archive card "<title>"?, with Cancel and Archive', async () => {
+    prompts = [linked()];
+    const dialog = await askArchive();
+    expect(dialog.textContent).toMatch(/Are you sure\?/);
+    expect(dialog.textContent).toMatch(/Archive card "Add example export option"\?/);
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^(Submit|OK|Yes|Confirm)$/ })).toBeNull();
+    expect(archive).not.toHaveBeenCalled();
+  });
+
+  it("the result line says what happened, in the question's words", async () => {
+    prompts = [linked()];
+    archive.mockReturnValue({
+      unwrap: () =>
+        Promise.resolve({
+          command: "Archive",
+          status: "success",
+          exit_code: 0,
+          output: null,
+          error: null,
+          duration: 1,
+        }),
+    });
+    await askArchive();
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    await waitFor(() => expect(archive).toHaveBeenCalledWith({ file: "Task141-card.prompt.md" }));
+    expect(
+      await screen.findByText(`Archived "Add example export option". Work item #141 stays open.`),
+    ).toBeTruthy();
   });
 });

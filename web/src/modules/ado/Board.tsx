@@ -19,6 +19,7 @@ import {
   PinRegular,
 } from "@fluentui/react-icons";
 import { DoneConfirm } from "./DoneConfirm";
+import { archivedSentence } from "./confirmWords";
 import type { DoneOutcome } from "./DoneConfirm";
 import { EmptyState } from "../../shared/EmptyState";
 import { StatusMessage } from "../../shared/StatusMessage";
@@ -466,7 +467,7 @@ export function Board() {
             {outcome.result.status === "success"
               ? outcome.result.command === "Move"
                 ? `Moved ${outcome.file}`
-                : `Archived ${outcome.name ? `"${outcome.name}"` : outcome.file}${outcome.item ? `. ${outcome.item}` : ""}`
+                : archivedSentence(outcome.name ?? outcome.file, outcome.item ?? null)
               : commandResultMessage(outcome.result, `${outcome.file} was not moved`)}
           </StatusMessage>
         ) : null}
@@ -488,9 +489,9 @@ export function Board() {
             {remind.added}
           </StatusMessage>
         ) : null}
-        {land.landed ? (
-          <StatusMessage status="success" onDismiss={land.clearLanded}>
-            {land.landed}
+        {land.result ? (
+          <StatusMessage status={land.result.tone} onDismiss={land.clearResult}>
+            {land.result.text}
           </StatusMessage>
         ) : null}
         {plan.done ? (

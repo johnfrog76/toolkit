@@ -5,7 +5,7 @@ import { DocumentTextRegular, FolderRegular } from "@fluentui/react-icons";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { ActionDialog } from "./ActionDialog";
 import { narrowedCount } from "../../shared/filterAxes";
-import { archiveWhat } from "./confirmWords";
+import { archiveResult, archiveWhat, itemOutcome } from "./confirmWords";
 import { cardActionData, useCardActionContext } from "./CardActionMenu";
 import { commandResultMessage } from "./cliBridge";
 import type { ActionDialogTab } from "./ActionDialog";
@@ -26,6 +26,9 @@ import { useRemindAbout } from "./useRemindAbout";
 import { usePlanCard } from "./PlanCardDialog";
 import { STATUS } from "../../shell/consts";
 import type { EmptyMessage } from "../../shared/EmptyState";
+
+/** What a card is called in a sentence: its name, else its title, else its file. */
+const cardName = (p: PromptInfo) => p.name || p.title || p.file;
 
 export function PromptStatus({
   filter = "",
@@ -54,12 +57,14 @@ export function PromptStatus({
   // board draws the same one (cardActions.ts, CardActionMenu.tsx).
   const actionContext = useCardActionContext();
   const [archiving, setArchiving] = useState<string | null>(null);
-  const [pending, setPending] = useState<{ file: string; title: string; label: string } | null>(
-    null,
-  );
+  const [pending, setPending] = useState<PromptInfo | null>(null);
+  // What the last write on a card came to. An Archive carries the card's name and
+  // what became of its item, so the line answers in the question's words.
   const [toast, setToast] = useState<{
     file: string;
     result: CommandResponse;
+    name?: string;
+    item?: string | null;
   } | null>(null);
   const [dialogState, setDialogState] = useState<{
     open: boolean;
@@ -99,20 +104,25 @@ export function PromptStatus({
 
   const confirmArchive = async () => {
     if (!pending) return;
-    const { file } = pending;
+    const p = pending;
     setPending(null);
-    await handleArchive(file);
+    await handleArchive(p);
   };
 
-  const handleArchive = async (file: string) => {
+  // Archive only archives: the card's item, where it has one, stays open, and
+  // the result line says so.
+  const handleArchive = async (p: PromptInfo) => {
+    const file = p.file;
+    const name = cardName(p);
     setArchiving(file);
     setToast(null);
     try {
       const result = await archive({ file }).unwrap();
-      setToast({ file, result });
+      setToast({ file, result, name, item: itemOutcome(p, false) });
     } catch {
       setToast({
         file,
+        name,
         result: {
           command: "Archive",
           status: "error",
@@ -130,13 +140,7 @@ export function PromptStatus({
   // Done is the archive, and asks first; every other lane writes a person's line
   // through the Move verb. No optimistic update -- the refetch moves the card, and
   // a refusal comes back as the verb's own sentence (commandResultMessage).
-  const requestArchive = (p: PromptInfo) => {
-    const title = p.title || p.file;
-    const id = p.ado_url?.match(/\/(\d+)(?:[?#]|$)/)?.[1];
-    const truncated = title.length > 35 ? title.slice(0, 35) + "…" : title;
-    const label = id ? `#${id} ${truncated}` : truncated;
-    setPending({ file: p.file, title, label });
-  };
+  const requestArchive = (p: PromptInfo) => setPending(p);
 
   const handleMove = async (p: PromptInfo, to: Lane) => {
     if (to === STATUS.done) {
@@ -210,22 +214,25 @@ export function PromptStatus({
       }
     : remind.added
       ? { tone: "success", text: remind.added, onDismiss: remind.clearAdded }
-      : land.landed
-        ? { tone: "success", text: land.landed, onDismiss: land.clearLanded }
+      : land.result
+        ? { ...land.result, onDismiss: land.clearResult }
         : plan.done
           ? { tone: "success", text: plan.done, onDismiss: plan.clearDone }
           : toast
             ? {
-                tone: toast.result.status === "success" ? "success" : "error",
-                text:
-                  toast.result.status === "success"
-                    ? `✓ ${toast.result.command === "Move" ? "Moved" : "Archived"} ${toast.file}`
-                    : `✗ ${commandResultMessage(
-                        toast.result,
-                        toast.result.command === "Move"
-                          ? `${toast.file} was not moved`
-                          : `Archive of ${toast.file} did not complete`,
-                      )}`,
+                ...(toast.name !== undefined
+                  ? archiveResult({
+                      name: toast.name,
+                      result: toast.result,
+                      item: toast.item ?? null,
+                    })
+                  : {
+                      tone: toast.result.status === "success" ? "success" : "error",
+                      text:
+                        toast.result.status === "success"
+                          ? `✓ Moved ${toast.file}`
+                          : `✗ ${commandResultMessage(toast.result, `${toast.file} was not moved`)}`,
+                    }),
                 onDismiss: () => setToast(null),
               }
             : undefined;
@@ -309,7 +316,8 @@ export function PromptStatus({
       {plan.dialog}
       <ConfirmDialog
         open={!!pending}
-        what={archiveWhat(pending?.label ?? "")}
+        what={archiveWhat(pending ? cardName(pending) : "")}
+        confirmLabel="Archive"
         onCancel={() => setPending(null)}
         onConfirm={confirmArchive}
       />
