@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Badge, makeStyles, tokens } from "@fluentui/react-components";
 import { DetailHeader } from "../../shared/DetailHeader";
@@ -6,7 +7,9 @@ import { MarkdownViewer } from "../../shared/MarkdownViewer";
 import { useGetGrowthDetailQuery } from "./api.growth";
 import { TargetArrowRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
+import { StatusMessage } from "../../shared/StatusMessage";
 import { GoalActions } from "./GoalActions";
+import { GROWTH_SAID_STATE } from "./growthLabels";
 
 const useStyles = makeStyles({
   page: {
@@ -30,6 +33,9 @@ export function GoalDetailPage() {
   const isPresentation = data?.type === "presentation";
   // A goal's badge used to read "Training": the page asked only whether it was a talk.
   const isGoal = data?.type === "goal";
+  // What Complete came to, said once under the header. Archive leaves the page,
+  // and the list says it.
+  const [said, setSaid] = useState<string | null>(null);
 
   return (
     <div className={styles.page}>
@@ -88,13 +94,24 @@ export function GoalDetailPage() {
                   </Badge>
                   {/* The row's moves, on the page where the progress log is read:
                   Complete while the goal is not complete, Archive either way. */}
-                  <GoalActions item={data} onArchived={() => navigate("/growth")} />
+                  <GoalActions
+                    item={data}
+                    onCompleted={setSaid}
+                    onArchived={(archived) =>
+                      navigate("/growth", { state: { [GROWTH_SAID_STATE]: archived } })
+                    }
+                  />
                 </>
               ) : undefined
             }
           />
         }
       >
+        {said ? (
+          <StatusMessage status="success" onDismiss={() => setSaid(null)}>
+            {said}
+          </StatusMessage>
+        ) : null}
         {data && (
           <MarkdownViewer content={data.content} style={{ marginTop: tokens.spacingVerticalS }} />
         )}

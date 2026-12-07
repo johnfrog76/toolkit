@@ -65,7 +65,7 @@ describe("the new-item door names a parent", () => {
     fireEvent.change(screen.getByPlaceholderText("e.g. Add dark mode toggle"), {
       target: { value: "The read half" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create issue" }));
     await waitFor(() => expect(created).toHaveLength(1));
     expect(created[0]).toMatchObject({ title: "The read half", parent: 140 });
     expect(await screen.findByText(/is a sub-issue of #140/)).toBeTruthy();

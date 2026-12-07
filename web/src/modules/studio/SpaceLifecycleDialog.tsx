@@ -4,12 +4,14 @@
  * the house's one confirm (`shared/ConfirmDialog`). The verbs are the one
  * implementation -- Config writes, nothing here does.
  *
- * Before Submit can be pressed the dialog runs the verb's own `-WhatIf` and shows
+ * It asks the house question -- "Are you sure?", then `Retire Space "<name>"?` or
+ * `Remove Space "<name>"?` and one sentence of what follows -- with Cancel and
+ * the act's own verb. Before that verb can be pressed the dialog runs the verb's own `-WhatIf` and shows
  * its lines: the keys that would go and the folder that STAYS, with its cards
  * counted -- for a Remove, that is the confirmation that names the count of cards
  * in current/, so the confirmed run carries `-Force` (the bridge cannot answer the
  * verb's own question). A refusal -- the preview's or the run's -- stays in the
- * dialog in the verb's words, and Submit stays shut after a refused preview.
+ * dialog in the verb's words, and the verb stays shut after a refused preview.
  */
 import { useEffect, useState } from "react";
 import { Caption1, tokens } from "@fluentui/react-components";
@@ -82,8 +84,8 @@ export function SpaceLifecycleDialog({ target, onClose, onDone }: Props) {
       if (result.status === "success") {
         onDone(
           removing
-            ? `Removed ${name}. Its folder and every card in it stay in the hub.`
-            : `Retired ${name}. It is under Archive, its cards kept.`,
+            ? `Removed Space "${name}". Its cards stay in the hub.`
+            : `Retired Space "${name}". It is under Archive, and its cards stay.`,
         );
         return;
       }
@@ -99,18 +101,9 @@ export function SpaceLifecycleDialog({ target, onClose, onDone }: Props) {
       confirmLabel={removing ? "Remove" : "Retire"}
       what={
         <>
-          {removing ? (
-            <>
-              Remove <strong>{name}</strong>. It is no longer a Space: its entry leaves the
-              hub&apos;s <code>hub.json</code>. Its folder and every card in it stay in the hub, and
-              adding a Space with that folder brings them back.
-            </>
-          ) : (
-            <>
-              Retire <strong>{name}</strong>. It stays a Space, archived: its cards stay where they
-              are and stay readable, and nothing asks its tracker again.
-            </>
-          )}
+          {removing
+            ? `Remove Space "${name}"? Its cards stay in the hub.`
+            : `Retire Space "${name}"? It moves under Archive, and its cards stay.`}
           {lines ? (
             <Caption1
               data-testid="space-lifecycle-preview"

@@ -20,7 +20,7 @@ import { useState } from "react";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useArchivePromptMutation, useLandCardMutation, usePreviewLandMutation } from "./api.ado";
 import type { CommandResponse, PromptInfo } from "./api.ado";
-import { doneWhat, itemOutcome } from "./confirmWords";
+import { archiveWhat, itemOutcome } from "./confirmWords";
 
 export interface DoneOutcome {
   file: string;
@@ -88,7 +88,7 @@ export function DoneConfirm({
   return (
     <ConfirmDialog
       open
-      what={doneWhat(name)}
+      what={archiveWhat(name)}
       confirmLabel="Archive"
       busy={busy}
       onCancel={onCancel}
