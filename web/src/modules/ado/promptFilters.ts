@@ -45,8 +45,9 @@ export const UNTYPED = "Untyped";
  *  a project is no reason to hide it. It stays in view under every
  *  repo; only a card whose ADO link names a DIFFERENT project is filtered out.
  *  (A `Repo:` line to place such a card would be a card-contract change,
- *  docs/hub/cards.md, and is not built.) */
-function matchesRepo(p: PromptInfo, repo: string): boolean {
+ *  docs/hub/cards.md, and is not built.) The Project row's counts are this rule too
+ *  (focusFilterAxes.ts), so a project's count is the cards choosing it shows. */
+export function matchesRepo(p: PromptInfo, repo: string): boolean {
   if (!p.ado_url || p.tracker === "github") return true;
   return p.ado_url.includes(repo) || p.ado_url.includes(encodeURIComponent(repo));
 }
@@ -154,7 +155,7 @@ export function filterPrompts(prompts: PromptInfo[], f: PromptFilter): PromptInf
 }
 
 /** One badge per type on the filter row, COUNTED FROM THE CARDS -- never from
- *  config, which is what the repo row's counts do and why they never move. The
+ *  config, as the Project row's are too (matchesRepo). The
  *  configured types come first in config's order, then any type a card names
  *  that config does not (a team's old vocabulary), then UNTYPED when a card has
  *  no type. A configured type with no card is listed at 0, so the row is the
