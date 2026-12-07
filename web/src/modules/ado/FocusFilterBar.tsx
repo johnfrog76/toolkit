@@ -12,12 +12,10 @@ import { useUrlFilters } from "../../shared/useUrlFilters";
 import { useGetEnvQuery } from "../../shell/api";
 import { cardChoicesOf } from "../../shell/cardFilters";
 import { useGetPrsQuery, useGetStatusQuery, useGetWorkItemsQuery } from "./api.ado";
+import { CARD_SEARCH_HINT } from "./axisOptions";
 import { FOCUS_BAR_URL_AXES } from "./focusChoices";
 import { FOCUS_AXIS, focusFilterAxes } from "./focusFilterAxes";
 import { homeTabPlan } from "./homeTabs";
-
-/** The search box's words on a tab of cards: what it matches. */
-export const FOCUS_SEARCH_HINT = "Card id, title or file";
 
 export interface FocusFilterBarProps {
   /** The shell's filter text, which every Focus panel searches. */
@@ -77,7 +75,7 @@ export function FocusFilterBar(props: FocusFilterBarProps) {
 
   return (
     <FilterBar
-      search={{ value: props.value, onChange: props.onChange, placeholder: FOCUS_SEARCH_HINT }}
+      search={{ value: props.value, onChange: props.onChange, placeholder: CARD_SEARCH_HINT }}
       axes={axes}
       values={v}
       onAxisChange={url.set}

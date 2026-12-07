@@ -717,10 +717,10 @@ Props:
 | `activeCount`  | `number`                                      | The count on Filters, for a page whose filters are its slot.                                                                                                                               |
 | `children`     | `ReactNode`                                   | The panel's one slot, for anything that is not an axis.                                                                                                                                    |
 
-**Used by:** a GitHub Space's page (`modules/ado/PageFilterBar.tsx`): Issues passes its axes, and
-Board, Design and Docs put their rows in the slot; an Azure DevOps Space's Focus tab
-(`modules/ado/FocusFilterBar.tsx`), whose axes are `focusFilterAxes.ts`'s; and its other tabs and a
-local Space's Board (`modules/ado/CardFilterBar.tsx`), whose axes are the card filters among those. **Pattern:** a toolbar, a dismissible
+**Used by:** a GitHub Space's page (`modules/ado/PageFilterBar.tsx`): Issues passes its axes, the
+Board is `CardFilterBar`'s, and Design and Docs put their rows in the slot; an Azure DevOps Space's Focus tab
+(`modules/ado/FocusFilterBar.tsx`), whose axes are `focusFilterAxes.ts`'s; and its other tabs, a
+local Space's Board and a GitHub Space's Board (`modules/ado/CardFilterBar.tsx`), whose axes are the card filters among those. **Pattern:** a toolbar, a dismissible
 `TagGroup` and a region the button controls. **Test:**
 [`FilterBar.test.tsx`](src/shared/FilterBar.test.tsx), and `filterAxes.test.ts` and
 `useUrlFilters.test.tsx` for the rules.

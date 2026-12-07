@@ -11,3 +11,8 @@ export const ALL_STATES = "All states";
 
 /** My Pull Requests' PR role, at all roles. */
 export const ALL_ROLES = "All roles";
+
+/** The search box's words on a tab of cards, on every Space: what it matches. One
+ *  constant, which every bar over the cards reads (FocusFilterBar, CardFilterBar,
+ *  PageFilterBar). */
+export const CARD_SEARCH_HINT = "Card id, title or file";

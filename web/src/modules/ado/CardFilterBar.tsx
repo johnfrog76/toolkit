@@ -1,12 +1,12 @@
 // The search-and-filters bar on every tab of an Azure DevOps Space but Focus -- the
-// Board, Sprint, Actions -- and on a local Space's Board: the shared frame
-// (shared/FilterBar.tsx), above the tab strip, in the place Focus's bar has. What it
-// holds is the tab's sections (drawerSections in homeTabs.ts):
+// Board, Sprint, Actions -- on a local Space's Board, and on a GitHub Space's Board: the
+// shared frame (shared/FilterBar.tsx), above the tab strip, in the place Focus's bar has.
+// What it holds is the tab's sections (drawerSections in homeTabs.ts):
 //
 //   search   the shell's filter text, the words the Board searches.
 //   cards    ToolKit's card filters as AXES -- Type, Tracker link (a mixed Space only)
 //            and Card lane -- counted from the cards, as Focus counts them.
-//   ado      the Space's projects, the Project axis.
+//   ado      the Space's projects, the Project axis (never on a GitHub Space).
 //
 // The choices are the address's (shell/cardFilters.ts), never written at their default,
 // so a view survives a reload; the Board reads the same address through the shell. A
@@ -16,10 +16,10 @@ import { useSearchParams } from "react-router";
 import { FilterBar } from "../../shared/FilterBar";
 import { useUrlFilters } from "../../shared/useUrlFilters";
 import { useGetEnvQuery } from "../../shell/api";
-import { CARD_URL_AXES, cardChoicesOf } from "../../shell/cardFilters";
+import { CARD_URL_AXES, cardChoicesOf, cardFilterProjects } from "../../shell/cardFilters";
 import { useGetStatusQuery } from "./api.ado";
+import { CARD_SEARCH_HINT } from "./axisOptions";
 import { FOCUS_AXIS, focusFilterAxes } from "./focusFilterAxes";
-import { FOCUS_SEARCH_HINT } from "./FocusFilterBar";
 import type { FocusFilterBarProps } from "./FocusFilterBar";
 import type { DrawerSection } from "./homeTabs";
 
@@ -43,7 +43,7 @@ export function CardFilterBar({ sections, value, onChange, stateLabel }: CardFil
     () =>
       cardChoicesOf(url.values, {
         cardTypes: env?.cardTypes,
-        projects: env?.config?.projects,
+        projects: cardFilterProjects(env),
         cards: status?.prompts,
       }),
     [url.values, env, status],
@@ -57,7 +57,7 @@ export function CardFilterBar({ sections, value, onChange, stateLabel }: CardFil
         ? focusFilterAxes({
             cards: status?.prompts ?? [],
             cardTypes: env?.cardTypes ?? [],
-            projects: ado ? (env?.config?.projects ?? []) : [],
+            projects: ado ? cardFilterProjects(env) : [],
             workItems: [],
             prs: [],
             hasWork: false,
@@ -78,7 +78,7 @@ export function CardFilterBar({ sections, value, onChange, stateLabel }: CardFil
       search={{
         value,
         onChange,
-        placeholder: FOCUS_SEARCH_HINT,
+        placeholder: CARD_SEARCH_HINT,
         disabled: !sections.includes("search"),
       }}
       axes={axes}

@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import { MemoryRouter, useLocation } from "react-router";
-import { FOCUS_SEARCH_HINT, FocusFilterBar } from "./FocusFilterBar";
+import { FocusFilterBar } from "./FocusFilterBar";
+import { CARD_SEARCH_HINT } from "./axisOptions";
 import type { PRInfo } from "./api.ado";
 
 // The Focus tab's bar on an Azure DevOps Space: the shared frame over Focus's axes. The
@@ -64,8 +65,8 @@ const checked = (label: string) =>
 describe("the Focus tab's bar", () => {
   it("searches card id, title or file", () => {
     mount();
-    expect(screen.getByRole("searchbox").getAttribute("placeholder")).toBe(FOCUS_SEARCH_HINT);
-    expect(FOCUS_SEARCH_HINT).toBe("Card id, title or file");
+    expect(screen.getByRole("searchbox").getAttribute("placeholder")).toBe(CARD_SEARCH_HINT);
+    expect(CARD_SEARCH_HINT).toBe("Card id, title or file");
   });
 
   it("draws the defaults selected, counts nothing, and writes nothing to the address", () => {
