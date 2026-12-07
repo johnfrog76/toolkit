@@ -111,14 +111,18 @@ describe("a refused Azure DevOps sign-in", () => {
   it("the pill's sentence names the refusal and its code, not an unreachable service", () => {
     const pill = envPill({ tier: 2, spaceStatus: "active", tracker: "ado", checks: refused });
     expect(pill.label).toBe("Local");
-    expect(pill.tooltip).toMatch(/Azure DevOps refused the sign-in \(TF400813\)/);
-    expect(pill.tooltip).toMatch(/sign in again \(az login\)/);
+    expect(pill.tooltip).toBe(
+      "Offline -- this machine has the repo and git, but this Space's Azure DevOps refused the sign-in (TF400813)",
+    );
+    expect(pill.tooltip).not.toMatch(/sign in again|az login|tenant/);
     expect(pill.tooltip).not.toMatch(/could not be reached|unreachable/);
   });
 
   it("the Dashboard's badge says the same", () => {
     const badge = envBadge({ tier: 2, spaceStatus: "active", tracker: "ado", checks: refused });
     expect(badge.label).toBe("Offline");
-    expect(badge.tooltip).toMatch(/refused the sign-in \(TF400813\)/);
+    expect(badge.color).toBe("warning");
+    expect(badge.tooltip).toMatch(/refused the sign-in \(TF400813\)$/);
+    expect(badge.tooltip).not.toMatch(/sign in again|az login|tenant/);
   });
 });

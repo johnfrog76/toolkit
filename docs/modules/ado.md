@@ -159,8 +159,10 @@ spaces.<slug>.tenant, or az devops login with a personal access token` -- rather
 `Setup` points here. The web UI says the same: the agent's tier probe reads what `az devops` was told by the
 same rule -- a `TF400813` or `AADSTS<digits>` code, a 401 said as a status (never a 401 that is only a number
 in the words), or the sign-in page -- and `GET /api/env`'s `checks.adoReachable` carries the row's sentence and
-`refusal: {code, nextStep}`, which the System page's Azure DevOps card, the summary (`Azure DevOps refused the
-sign-in (<code>)`) and the tier pill show. The codes, the patterns and the sentences are `consts.json`
+`refusal: {code, nextStep}`. The web UI shows the state and the code, never the next step: the System page's
+Azure DevOps card reads `Refused the sign-in (<org>, <code>)` with one link under it, `How to sign in again`, to
+this section; the summary `Azure DevOps refused the sign-in (<code>)`; and the tier pill's and the Dashboard
+badge's tooltips end `refused the sign-in (<code>)`. The codes, the patterns and the sentences are `consts.json`
 `signIn`'s, and `Tests/fixtures/ado-refusal/table.json` holds the CLI and the agent to one table.
 
 ### The demo Spaces: one per grain
@@ -486,7 +488,7 @@ add-on's row -- **ADO Add-on** in `tkEnv`; on the panel, the Space's tracker by 
 | `local` | `not configured (expected)`, information | `Not configured`, plain, not counted | **Local**, neutral | **Local**, green |
 | `archive` | `not contacted -- archived`, information | `Not contacted · archived`, plain, not counted | **Archive**, neutral | **Archive**, neutral |
 | `active`, answered | `connected (<org>)`, a passing check | `Connected · <org>` | **Full**, green | **Full**, green |
-| `active`, sign-in refused | `refused the sign-in (<org>, <code>) -- <next step>`, a failing check, in both; `/env`'s row also carries `refusal: {code, nextStep}` | promoted to the top: `Refused the sign-in (<org>, <code>) · <next step>`, the summary `<Tracker> refused the sign-in (<code>)` | **Local**, neutral, its tooltip naming the refusal, its code and the next step | **Offline**, yellow, its tooltip naming the refusal, its code and the next step |
+| `active`, sign-in refused | `refused the sign-in (<org>, <code>) -- <next step>`, a failing check, in both; `/env`'s row also carries `refusal: {code, nextStep}` | promoted to the top: `Refused the sign-in (<org>, <code>)`, the state alone, with one link under it, `How to sign in again`, to [the section on signing in](#signing-in-with-a-personal-microsoft-account); the summary `<Tracker> refused the sign-in (<code>)`; the next step is the CLI's alone | **Local**, neutral, its tooltip `... refused the sign-in (<code>)` | **Offline**, yellow, its tooltip `... refused the sign-in (<code>)` |
 | `active`, no answer | `unreachable (<org>)`, a failing check | promoted to the top: `Did not answer · <org>`, the summary `<Tracker> did not answer` | **Local**, neutral | **Offline**, yellow |
 
 The panel's pill states the tier and never carries a warning or the error colour -- **Minimal** is

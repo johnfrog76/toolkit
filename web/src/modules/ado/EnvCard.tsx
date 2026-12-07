@@ -17,7 +17,7 @@
  * What is a check is the agent's (`info` on a row, envCards.ts), so the count
  * is the data's. The add-ons' rows are ModulesCard's.
  */
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import {
   Badge,
@@ -40,6 +40,7 @@ import type { EnvCheck, EnvStatus } from "../../shell/api";
 import { useOpenSettings } from "../../shell/cards";
 import { uptimeWords } from "../../shared/uptime";
 import { EmptyState } from "../../shared/EmptyState";
+import { DocLink } from "../../shared/DocLink";
 import { checkLabel, envPill } from "./envBadge";
 import {
   BRIDGE_HOST_OPENS,
@@ -52,6 +53,8 @@ import {
   STORE_SYNC_CHECK,
   settingForCheck,
   shownDetail,
+  SIGN_IN_HELP_LABEL,
+  signInHelp,
   spaceInfoLine,
   trackerLine,
 } from "./envCards";
@@ -331,7 +334,11 @@ export function EnvCard({ className }: { className?: string }) {
               const face = promotedFace(card, env, activeSpace);
               // A failing Bridge host has nowhere to go: its line is the fix.
               const goes = card.id !== "bridgeHost";
-              return (
+              // A refused sign-in: one link under the tracker's card, beside the
+              // tile and never inside its button, to the section on signing in.
+              const help =
+                card.id === "tracker" && env.checks.adoReachable?.refusal ? signInHelp() : null;
+              const tile = (
                 <Tile
                   key={card.id}
                   id={`env-failing-${card.id}`}
@@ -345,6 +352,17 @@ export function EnvCard({ className }: { className?: string }) {
                   onOpen={goes ? () => openSettings(face.setting) : undefined}
                   data={{ "data-env-card": card.id, "data-failing": "true" }}
                 />
+              );
+              if (!help) return tile;
+              return (
+                <Fragment key={card.id}>
+                  {tile}
+                  <Caption1 className={styles.info} data-env-sign-in-help>
+                    <DocLink href={help.href} base={help.base}>
+                      {SIGN_IN_HELP_LABEL}
+                    </DocLink>
+                  </Caption1>
+                </Fragment>
               );
             })}
           </div>

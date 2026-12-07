@@ -83,13 +83,13 @@ export function envBadge(
     };
   }
   // An ACTIVE Space that is not at tier 1: it tried, and its tracker refused the
-  // sign-in -- named, with its code and the next step -- or did not answer.
+  // sign-in -- named, with its code; the next step is the CLI's -- or did not answer.
   const refusal = env.checks?.adoReachable?.refusal;
   if (refusal) {
     return {
       label: "Offline",
       color: "warning",
-      tooltip: `Offline -- this machine has the repo and git, but this Space's ${name} refused the sign-in (${refusal.code}): ${refusal.nextStep}`,
+      tooltip: `Offline -- this machine has the repo and git, but this Space's ${name} refused the sign-in (${refusal.code})`,
     };
   }
   return {

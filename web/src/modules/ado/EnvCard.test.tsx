@@ -11,6 +11,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { EnvCheck, EnvStatus } from "../../shell/api";
 import { rulesOf } from "../../shell/kinds/panelShapeAssert";
 import { EnvCard } from "./EnvCard";
+import { REPOSITORY } from "../../shell/consts";
 import { BRIDGE_HOST_OPENS } from "./envCards";
 
 let env: Partial<EnvStatus> & Record<string, unknown>;
@@ -485,26 +486,54 @@ describe("a refused Azure DevOps sign-in", () => {
     expect(refused.length).toBeGreaterThanOrEqual(4);
   });
 
-  it.each(refused.map((r) => [r.case, r]))("%s: the card says the row's sentence", (_c, row) => {
-    const nextStep = row.detail.slice(row.detail.indexOf(" -- ") + 4);
-    env = base({
-      tier: 2,
-      tracker: "ado",
-      checks: checks({
-        adoReachable: {
-          ok: false,
-          detail: row.detail,
-          refusal: { code: row.code!, nextStep },
-        },
-      }),
-    });
+  const doc = `${REPOSITORY.url}/blob/main/docs/modules/ado.md#signing-in-with-a-personal-microsoft-account`;
+
+  it.each(refused.map((r) => [r.case, r]))(
+    "%s: the card says the state alone, and links how to sign in again",
+    (_c, row) => {
+      const nextStep = row.detail.slice(row.detail.indexOf(" -- ") + 4);
+      env = base({
+        tier: 2,
+        tracker: "ado",
+        checks: checks({
+          adoReachable: {
+            ok: false,
+            detail: row.detail,
+            refusal: { code: row.code!, nextStep },
+          },
+        }),
+      });
+      render(<EnvCard />);
+      expect(card("summary")?.textContent).toContain(
+        `Azure DevOps refused the sign-in (${row.code})`,
+      );
+      // The tile's line is exactly the state: no next step, no key, no doc path.
+      const state = row.detail.slice(0, row.detail.indexOf(" -- "));
+      const line = card("tracker")!.querySelector("[title]")!;
+      expect(line.textContent).toBe(state.charAt(0).toUpperCase() + state.slice(1));
+      // Nothing of the next step anywhere in the panel, the checks opened too.
+      fireEvent.click(within(card("summary")!).getAllByRole("button")[0]);
+      expect(document.querySelector("[data-env-checks]")).toBeTruthy();
+      const panel = document.body.textContent ?? "";
+      expect(panel).not.toContain(nextStep);
+      expect(panel).not.toMatch(/sign in again \(az login\)|\.tenant|personal access token/);
+      expect(panel).not.toMatch(/did not answer|unreachable/i);
+      expect(document.body.innerHTML).not.toContain(`spaces.${table.slug}.tenant`);
+      // One link, named, to the section the refusal points at -- beside the tile, not in it.
+      const link = screen.getByRole("link", { name: "How to sign in again" });
+      expect(link.getAttribute("href")).toBe(doc);
+      expect(link.closest("button")).toBeNull();
+      expect(card("tracker")!.contains(link)).toBe(false);
+    },
+  );
+
+  it.each([
+    ["the tracker answered", ok("connected (acme)")],
+    ["the tracker did not answer", { ok: false, detail: "unreachable (acme)" }],
+  ])("no link when nothing was refused: %s", (_c, check) => {
+    env = base({ tier: check.ok ? 1 : 2, tracker: "ado", checks: checks({ adoReachable: check }) });
     render(<EnvCard />);
-    const words = row.detail.replace(/\s+--\s+/g, " · ");
-    expect(card("summary")?.textContent).toContain(
-      `Azure DevOps refused the sign-in (${row.code})`,
-    );
-    expect(card("tracker")?.textContent).toContain(words.charAt(0).toUpperCase() + words.slice(1));
-    expect(card("tracker")?.textContent).toContain(`check spaces.${table.slug}.tenant`);
-    expect(document.body.textContent).not.toMatch(/did not answer|unreachable/i);
+    expect(screen.queryByRole("link", { name: "How to sign in again" })).toBeNull();
+    expect(document.querySelector("[data-env-sign-in-help]")).toBeNull();
   });
 });

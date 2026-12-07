@@ -716,7 +716,8 @@ are never probed, so `adoReachable` -- the **ADO Add-on** row -- cannot FAIL the
 `unreachable (<org>)`; one that answers is `connected (<org>)`. A probe the organization answers with a
 refused sign-in -- a `TF400813` or `AADSTS<digits>` code, a 401 said as a status, or the sign-in page -- is
 not `unreachable`: the row reads `refused the sign-in (<org>, <code>) -- <next step>` and carries
-`refusal: {code, nextStep}`, which the web's tracker card, the summary and the tier pill show
+`refusal: {code, nextStep}`; the web's tracker card, summary and tier pill show the state and the code, with one
+`How to sign in again` link under the card, and leave the next step to the CLI
 ([`docs/modules/ado.md`](../docs/modules/ado.md#signing-in-with-a-personal-microsoft-account)). `tkEnv` prints the
 same words: the rule is one (`agent/core/ado_refusal.py`, the CLI's `Get-P20AdoProbeVerdict`), its patterns and
 sentences in `consts.json` `signIn`, and `Tests/fixtures/ado-refusal/table.json` holds both halves to it. The
