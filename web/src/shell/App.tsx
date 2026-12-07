@@ -17,7 +17,7 @@ import { useState, useMemo, useEffect, useCallback } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch, RootState } from "./store";
 import { filtersActions } from "./filtersSlice";
-import { useCardFilters } from "./cardFilters";
+import { cardFilterProjects, useCardFilters } from "./cardFilters";
 import { Routes, Route, useLocation, useNavigate } from "react-router";
 import { useGetEnvQuery, useGetHealthQuery, useSwitchModeMutation } from "./api";
 import { AgentLostBanner, AgentUnreachable, NotFound, rememberCliPrefix } from "./ShellStates";
@@ -225,7 +225,7 @@ export function App() {
       setStateFilter: storedLane,
       setActiveRepo: storedRepo,
     },
-    { cardTypes: env?.cardTypes, projects: env?.config?.projects, cards: statusData?.prompts },
+    { cardTypes: env?.cardTypes, projects: cardFilterProjects(env), cards: statusData?.prompts },
   );
   const { setTypeFilter, setLinkFilter, setStateFilter, setActiveRepo } = cardSetters;
   const setActiveSkillTag = useCallback(

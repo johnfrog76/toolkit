@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from "react-router";
 import {
   CARD_URL_AXES,
   cardChoicesOf,
+  cardFilterProjects,
   cardFiltersInAddress,
   cardFiltersOf,
   useCardFilters,
@@ -62,6 +63,16 @@ describe("the card filters' home", () => {
     [undefined, false],
   ])("%j: in the address is %s", (env, want) => {
     expect(cardFiltersInAddress(env)).toBe(want);
+  });
+
+  it.each<[string, Parameters<typeof cardFilterProjects>[0], string[]]>([
+    ["ado", { tracker: "ado", config: { projects: [{ name: "web" }] } }, ["web"]],
+    ["local", { tracker: "none", config: { projects: [{ name: "web" }] } }, ["web"]],
+    // Project matches a card's ADO link: no axis, and nothing it can name, on GitHub.
+    ["github", { tracker: "github", config: { projects: [{ name: "web" }] } }, []],
+    ["before /env", undefined, []],
+  ])("the Project axis can name, on %s: %j", (_n, env, want) => {
+    expect(cardFilterProjects(env).map((p) => p.name)).toEqual(want);
   });
 
   it("a bare address is the store's defaults", () => {

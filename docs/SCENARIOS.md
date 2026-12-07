@@ -89,14 +89,18 @@ Space's and a local Space's alike. There is no drawer and no toggle at the top r
 | ado | Sprint, Actions | **the bar**, its Filters button disabled -- the same tooltip -- and its search box disabled | no section reaches a card there -- yet: a section is one name in `drawerSections` |
 
 The **bar is on every tab** of a strip: the same filter control, in the same place
-and at the same height, enabled where the tab has sections and disabled (still a tab stop, with its tooltip)
-where it has none, so nothing on the page moves when a tab is switched. A Space with no strip -- the
+and at the same height, enabled where the tab has something to filter and disabled (still a tab stop, with
+its tooltip) where it has nothing -- a tab with no sections, or a Board with no cards, whose axes are
+counted from its cards -- so nothing on the page moves when a tab is switched. A Space with no strip -- the
 local Demo's Board, an archived Space -- has nothing to keep level, and draws the bar only where it has
 something in it. `web/src/modules/ado/routes.slot.test.tsx` renders the GitHub strip on all five tabs and
 the Azure DevOps strip on Focus, Board, Sprint and Actions.
 
 **The choices are the address's** on every Space but a GitHub one's Design and Docs, which keep their
-own per browser (`docFilters.ts`): the card filters -- a GitHub Board's included -- are `?type=`, `?link=`, `?project=` and `?lane=` (`web/src/shell/cardFilters.ts`), Focus's own
+own per browser (`docFilters.ts`): the card filters are `?type=`, `?link=` and `?lane=` on every Space, a
+GitHub Board's included, and `?project=` on an Azure DevOps or local Space only (`web/src/shell/cardFilters.ts`)
+-- Project matches a card's ADO link, so on a GitHub Space a `?project=` reads as All even where the Space
+declares projects. Focus's own are
 `?workState=` and `?prRole=`, the Issues' theirs. A default is never written, they travel with you from
 tab to tab, and a reload opens on them. The search words are the shell's, not the address's. A value
 the Space cannot name -- `?lane=Bogus`, a type nobody configured or carries, a project the Space does

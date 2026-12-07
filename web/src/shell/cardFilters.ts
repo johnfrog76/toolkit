@@ -42,6 +42,20 @@ export function cardFiltersInAddress(env: { tracker?: string } | undefined): boo
   return !!env;
 }
 
+const NO_PROJECTS: readonly { name: string }[] = [];
+
+/** The projects the card filters' Project axis can name: the Space's declared ones on an
+ *  Azure DevOps or local Space, and none on a GitHub Space -- a project matches a card's
+ *  ADO link, so on GitHub a `?project=` in the address reads as All, as the bar offers no
+ *  Project axis there to show or undo it. A GitHub Space may still declare projects for
+ *  other reasons (its repository list). */
+export function cardFilterProjects(
+  env: { tracker?: string; config?: { projects?: readonly { name: string }[] } } | undefined,
+): readonly { name: string }[] {
+  if (!env || env.tracker === "github") return NO_PROJECTS;
+  return env.config?.projects ?? NO_PROJECTS;
+}
+
 /** What a Space's card filters can name: the lists the bar's axes are drawn from. The
  *  cards are the status read's; the types and projects are /env's. */
 export interface CardFilterSources {

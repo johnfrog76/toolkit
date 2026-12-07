@@ -37,7 +37,11 @@ const queryArgs: unknown[] = [];
 const fetching = { now: false };
 let prompts: PromptInfo[] = [];
 jest.mock("../../shell/api", () => ({
-  useGetEnvQuery: () => ({ data: { tracker: "github", cardTypes: [], config: { projects: [] } } }),
+  // A GitHub Space may declare projects (its repository list); the Board offers no Project
+  // axis for them all the same.
+  useGetEnvQuery: () => ({
+    data: { tracker: "github", cardTypes: [], config: { projects: [{ name: "web" }] } },
+  }),
 }));
 jest.mock("./api.ado", () => ({
   useGetWorkItemsQuery: (arg: unknown) => {
@@ -304,7 +308,7 @@ describe("the Board: the card filters as axes, in the address", () => {
     expect(chipGroup()).toBeNull();
   });
 
-  it("offers Type, Tracker link and Card lane, and no Project, in a mixed Space", () => {
+  it("offers Type, Tracker link and Card lane, and no Project though the Space declares one", () => {
     prompts = [CUSTOM, LINKED];
     mount("/board", ["search", "cards"]);
     open();
@@ -346,6 +350,15 @@ describe("the Board: the card filters as axes, in the address", () => {
     mount("/board?type=Bogus&lane=Bogus", ["search", "cards"]);
     expect(chips()).toEqual([]);
     expect(filtersButton().textContent).toBe("Filters");
+  });
+
+  // Project is an Azure DevOps axis: a declared project in the address is no choice here.
+  it("?project=web, a project the Space declares, reads as the default: no chip, no count", () => {
+    prompts = [CUSTOM, LINKED];
+    mount("/board?project=web", ["search", "cards"]);
+    expect(chips()).toEqual([]);
+    expect(filtersButton().textContent).toBe("Filters");
+    expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
   });
 
   // A lane in force that no card is in stays a choice, so it can be seen and undone.

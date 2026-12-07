@@ -114,7 +114,7 @@ function at(path: string, strip = GH_STRIP) {
 
 describe("the strip's toolbar slot", () => {
   it.each(GH_STRIP.map(([id, label]) => [label, id] as const))(
-    "is drawn on %s, above the strip, and disabled exactly where the tab has no sections",
+    "is drawn on %s, above the strip, and disabled exactly where the tab has nothing to filter",
     (_label, id) => {
       // The Board's filters are axes counted from its cards: with a card there is one.
       mockCards.push({ status: "Active", type: "Bug", linked: false });

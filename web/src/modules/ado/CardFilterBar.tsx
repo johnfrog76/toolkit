@@ -16,7 +16,7 @@ import { useSearchParams } from "react-router";
 import { FilterBar } from "../../shared/FilterBar";
 import { useUrlFilters } from "../../shared/useUrlFilters";
 import { useGetEnvQuery } from "../../shell/api";
-import { CARD_URL_AXES, cardChoicesOf } from "../../shell/cardFilters";
+import { CARD_URL_AXES, cardChoicesOf, cardFilterProjects } from "../../shell/cardFilters";
 import { useGetStatusQuery } from "./api.ado";
 import { CARD_SEARCH_HINT } from "./axisOptions";
 import { FOCUS_AXIS, focusFilterAxes } from "./focusFilterAxes";
@@ -43,7 +43,7 @@ export function CardFilterBar({ sections, value, onChange, stateLabel }: CardFil
     () =>
       cardChoicesOf(url.values, {
         cardTypes: env?.cardTypes,
-        projects: env?.config?.projects,
+        projects: cardFilterProjects(env),
         cards: status?.prompts,
       }),
     [url.values, env, status],
@@ -57,7 +57,7 @@ export function CardFilterBar({ sections, value, onChange, stateLabel }: CardFil
         ? focusFilterAxes({
             cards: status?.prompts ?? [],
             cardTypes: env?.cardTypes ?? [],
-            projects: ado ? (env?.config?.projects ?? []) : [],
+            projects: ado ? cardFilterProjects(env) : [],
             workItems: [],
             prs: [],
             hasWork: false,

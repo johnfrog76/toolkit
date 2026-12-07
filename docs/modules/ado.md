@@ -397,7 +397,7 @@ both halves assert it. `GET /api/env` serves
   while it is narrowed, and every choice is in the address (`?state=closed&kind=bug&q=auth`), so a view
   survives a refresh and travels with a link; the search covers the issue's number, title and labels.
   The Board's card holds the card filters as axes, as an Azure DevOps Space's Board does -- **Type**,
-  **Tracker link** (a mixed Space only) and **Card lane**, with no Project -- each choice off its default a
+  **Tracker link** (a mixed Space only) and **Card lane**, with no Project (a `?project=` there reads as All, even where the Space declares projects) -- each choice off its default a
   chip, every choice in the address (`?type=`, `?link=`, `?lane=`), so it survives a reload, travels with a
   link and goes with you from tab to tab; a Space switch takes it out. Design and Docs put their one row
   in the card as they were; Stats keeps the bar with Filters disabled. The Issues list shows what is set
