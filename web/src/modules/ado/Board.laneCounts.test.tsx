@@ -55,6 +55,9 @@ const CARDS = [
   card("Bug3-c.prompt.md", "Bug", "Active"),
   card("Task4-d.prompt.md", "Task", "In Progress"),
   card("Bug5-e.prompt.md", "Bug", "Code Review"),
+  // A planned card: the Backlog lane's on a GitHub Space, drawn in Active on an Azure
+  // DevOps Space, which has no Backlog lane -- and counted where it is drawn.
+  card("Bug6-f.prompt.md", "Bug", "Backlog"),
 ];
 jest.mock("./api.ado", () => {
   const mutation = () => [jest.fn(), { isLoading: false }];
@@ -127,27 +130,28 @@ afterEach(() => {
   search.text = "";
 });
 
-describe.each<[string, string, string[]]>([
-  ["a GitHub Space", "github", ["Backlog", "Active", "In Progress", "Code Review"]],
-  ["an Azure DevOps Space", "ado", ["Active", "In Progress", "Code Review"]],
-])("the lane counts on %s's Board", (_where, tracker, lanes) => {
+type Counts = Record<string, string>;
+describe.each<[string, string, string[], Counts, Counts]>([
+  [
+    "a GitHub Space",
+    "github",
+    ["Backlog", "Active", "In Progress", "Code Review"],
+    { Backlog: "1", Active: "3", "In Progress": "1", "Code Review": "1" },
+    { Backlog: "0 of 1", Active: "1 of 3", "In Progress": "1 of 1", "Code Review": "0 of 1" },
+  ],
+  [
+    "an Azure DevOps Space",
+    "ado",
+    ["Active", "In Progress", "Code Review"],
+    { Active: "4", "In Progress": "1", "Code Review": "1" },
+    { Active: "1 of 4", "In Progress": "1 of 1", "Code Review": "0 of 1" },
+  ],
+])("the lane counts on %s's Board", (_where, tracker, lanes, plain, narrowed) => {
   beforeEach(() => {
     ENV.tracker = tracker;
     ENV.ado.enabled = tracker === "ado";
   });
   const DONE = "Done, drop a card here to archive it";
-  const plain: Record<string, string> = {
-    Backlog: "0",
-    Active: "3",
-    "In Progress": "1",
-    "Code Review": "1",
-  };
-  const narrowed: Record<string, string> = {
-    Backlog: "0 of 0",
-    Active: "1 of 3",
-    "In Progress": "1 of 1",
-    "Code Review": "0 of 1",
-  };
 
   it("read the number alone with nothing in force", () => {
     mount("/board");

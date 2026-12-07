@@ -397,7 +397,7 @@ both halves assert it. `GET /api/env` serves
   with a link, and a choice made on the Board is in force on Focus (the Board's release, sprint and tag
   are ignored there -- not shown, not counted, not cleared by Focus's Clear all -- and still in the
   address on the way back). A value no card carries reads as All. The Board's Clear all and a Space
-  switch take them out. While a choice or the search narrows the Board, each lane's head count reads
+  switch take them out. While a choice or the search keeps cards back, each lane's head count reads
   "1 of 3" -- the cards shown of that lane's cards -- as Focus's panels do; with nothing in force it is
   the number alone, and Done keeps no count.
   A GitHub Space's page leads with the bar too, above its tab strip on every tab: a search box, a Filters button and, opened by it, a card. On the Issues tab
