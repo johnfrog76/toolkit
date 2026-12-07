@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { ActionDialog } from "./ActionDialog";
 
-// Closing asks first. The owner's sketch: "Are you sure? Close issue
-// #<n>." [Cancel] [Submit]. The resolve tab says what happens and names its
-// button for the act; that button opens the confirm; only Submit runs the
-// verb, and Cancel runs nothing.
+// Closing asks first: "Are you sure?", then "Close issue "#<n>"?", with Cancel
+// and Close. The resolve tab says what happens and names its button for the
+// act; that button opens the confirm; only the confirm's own verb runs it, and
+// Cancel runs nothing. Afterwards the form says what happened, in the
+// question's words.
 let tracker = "github";
 jest.mock("../../shell/api", () => ({
   useGetEnvQuery: () => ({ data: { tracker } }),
@@ -12,6 +13,17 @@ jest.mock("../../shell/api", () => ({
   useGetSpaceVisibilityQuery: () => ({ data: undefined }),
   useRefreshSpaceVisibilityMutation: () => [jest.fn(), { isLoading: false }],
 }));
+
+// The dismiss top right is also named "Close" (an icon, no text); the act's
+// button is the one that says its word.
+const verbButton = (scope: HTMLElement, word: string) =>
+  within(scope)
+    .getAllByRole("button", { name: word })
+    .find((b) => b.textContent === word)!;
+const dismiss = (scope: HTMLElement) =>
+  within(scope)
+    .getAllByRole("button", { name: "Close" })
+    .find((b) => b.textContent === "")!;
 
 const resolveBug = jest.fn(() => ({
   unwrap: () => Promise.resolve({ status: "success", output: "closed" }),
@@ -84,7 +96,9 @@ describe("closing an issue asks first", () => {
     fillComment();
     fireEvent.click(screen.getByRole("button", { name: "Close issue" }));
     const confirm = confirmDialog();
-    expect(within(confirm).getByText("Close issue #73.")).toBeTruthy();
+    expect(confirm.textContent).toMatch(/^Are you sure\?/);
+    expect(within(confirm).getByText(`Close issue "#73"?`)).toBeTruthy();
+    expect(verbButton(confirm, "Close")).toBeTruthy();
     fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText("Are you sure?")).toBeNull();
     expect(resolveBug).not.toHaveBeenCalled();
@@ -95,26 +109,30 @@ describe("closing an issue asks first", () => {
     mount();
     fillComment();
     fireEvent.click(screen.getByRole("button", { name: "Close issue" }));
-    fireEvent.click(within(confirmDialog()).getByRole("button", { name: "Close" }));
+    fireEvent.click(dismiss(confirmDialog()));
     expect(screen.queryByText("Are you sure?")).toBeNull();
     expect(resolveBug).not.toHaveBeenCalled();
   });
 
-  it("Submit on the confirm closes it, once", () => {
+  it("Close on the confirm closes it, once, and the form says what happened", async () => {
     tracker = "github";
     mount();
     fillComment();
     fireEvent.click(screen.getByRole("button", { name: "Close issue" }));
     expect(resolveBug).not.toHaveBeenCalled();
-    fireEvent.click(within(confirmDialog()).getByRole("button", { name: "Submit" }));
+    fireEvent.click(verbButton(confirmDialog(), "Close"));
     expect(resolveBug).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(`Closed issue "#73".`)).toBeTruthy();
   });
 
-  it("on ADO the same step says Resolve work item", () => {
+  it("on ADO the same step says Resolve work item", async () => {
     tracker = "ado";
     mount();
     fillComment();
     fireEvent.click(screen.getByRole("button", { name: "Resolve work item" }));
-    expect(within(confirmDialog()).getByText("Resolve work item #73.")).toBeTruthy();
+    const confirm = confirmDialog();
+    expect(within(confirm).getByText(`Resolve work item "#73"?`)).toBeTruthy();
+    fireEvent.click(verbButton(confirm, "Resolve"));
+    expect(await screen.findByText(`Resolved work item "#73".`)).toBeTruthy();
   });
 });
