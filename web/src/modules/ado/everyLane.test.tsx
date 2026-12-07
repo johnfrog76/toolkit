@@ -224,9 +224,11 @@ describe.each<[string, string, string[], string]>([
     const unfiltered = mount("/board");
     expect(laneRegion("Active").getAttribute("aria-label")).toBe(active);
     unfiltered.unmount();
+    // Chosen, the lane is narrowed, so it counts "<shown> of <total>": the same cards.
+    const n = active.match(/\d+/)![0];
     const { container } = mount("/board?lane=Active");
-    expect(laneRegion("Active").getAttribute("aria-label")).toBe(active);
-    expect(drawnCards(container)).toBe(Number(active.match(/\d+/)![0]));
+    expect(laneRegion("Active").getAttribute("aria-label")).toBe(`Active, ${n} of ${n} cards`);
+    expect(drawnCards(container)).toBe(Number(n));
   });
 });
 
@@ -256,8 +258,8 @@ describe("?lane=Backlog, with a Backlog-state card", () => {
     ENV.ado.enabled = false;
     const { container } = mount("/board?lane=Backlog");
     expect(chipGroup()).not.toBeNull();
-    expect(laneRegion("Backlog").getAttribute("aria-label")).toBe("Backlog, 1 cards");
-    expect(laneRegion("Active").getAttribute("aria-label")).toBe("Active, 0 cards");
+    expect(laneRegion("Backlog").getAttribute("aria-label")).toBe("Backlog, 1 of 1 cards");
+    expect(laneRegion("Active").getAttribute("aria-label")).toBe("Active, 0 of 1 cards");
     expect(drawnCards(container)).toBe(1);
   });
 });
