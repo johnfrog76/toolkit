@@ -11,7 +11,7 @@ import type { PromptInfo, PRInfo, WorkItemInfo } from "./api.ado";
 import { ALL_ROLES, ALL_STATES, ALL_VALUE } from "./axisOptions";
 import { NEEDS_YOU, WORK_DEFAULT_STATE } from "./focusWords";
 import { PR_ROLE, needsYou } from "./needsYou";
-import { linkRowOf, showLinkRow, showTypeRow, typeRowOf } from "./promptFilters";
+import { linkRowOf, matchesRepo, showLinkRow, showTypeRow, typeRowOf } from "./promptFilters";
 import { STATUS } from "../../shell/consts";
 
 /** The axes' keys: the shell's four, then the address's two (FOCUS_URL_AXES). */
@@ -38,7 +38,8 @@ const LANE_ORDER: readonly string[] = [
 export interface FocusAxesInput {
   cards: readonly PromptInfo[];
   cardTypes: readonly string[];
-  /** The Space's projects, as configured (a name may repeat: one per repository). */
+  /** The Space's projects, as configured (a name may repeat: one per repository). Offered
+   *  once each, and counted from the cards. */
   projects: readonly { name: string }[];
   workItems: readonly WorkItemInfo[];
   prs: readonly PRInfo[];
@@ -106,20 +107,22 @@ export function focusFilterAxes(input: FocusAxesInput): FilterAxis[] {
     });
   }
 
-  // The configured projects, once each, counted as configured.
-  const projectCounts = new Map<string, number>();
-  for (const p of input.projects) projectCounts.set(p.name, (projectCounts.get(p.name) ?? 0) + 1);
-  if (projectCounts.size > 0) {
-    const total = input.projects.length;
+  // The configured projects, once each (a name repeats once per repository), COUNTED
+  // FROM THE CARDS as every other row is: All is every card, and a project is the cards
+  // the Board's own project filter keeps for it (matchesRepo) -- its own, and every card
+  // with no Azure DevOps link, which no project's filter hides -- so a count is what
+  // choosing it shows.
+  const projectNames = Array.from(new Set(input.projects.map((p) => p.name)));
+  if (projectNames.length > 0) {
     axes.push({
       key: FOCUS_AXIS.project,
       label: "Project",
       choices: [
         { value: ALL_PROJECTS, label: "All" },
-        ...[...projectCounts.keys()].map((name) => ({ value: name, label: name })),
+        ...projectNames.map((name) => ({ value: name, label: name })),
       ],
       default: ALL_PROJECTS,
-      count: (v) => (v === ALL_PROJECTS ? total : (projectCounts.get(v) ?? 0)),
+      count: (v) => (v === ALL_PROJECTS ? cardCount : countOf(cards, (c) => matchesRepo(c, v))),
     });
   }
 

@@ -122,10 +122,18 @@ describe("the Focus tab's axes", () => {
     expect(a.choices.map((c) => a.count!(c.value))).toEqual([3, 2, 1]);
   });
 
-  it("Project: each configured project once, counted as configured", () => {
-    const a = axis(FOCUS_AXIS.project);
+  it("Project: each configured project once, counted from the cards its filter keeps", () => {
+    const linked = (project: string) =>
+      ({
+        ...card("Active"),
+        tracker: "ado",
+        ado_url: `https://dev.azure.com/org/${project}/_workitems/edit/1`,
+      }) as PromptInfo;
+    const cards = [linked("Alpha"), linked("Alpha"), linked("Beta"), card("Active")];
+    const a = axis(FOCUS_AXIS.project, input({ cards }));
     expect(a.choices.map((c) => c.label)).toEqual(["All", "Alpha", "Beta"]);
-    expect(a.choices.map((c) => a.count!(c.value))).toEqual([3, 2, 1]);
+    // All is every card; a card with no link is kept under every project, as the filter keeps it.
+    expect(a.choices.map((c) => a.count!(c.value))).toEqual([4, 3, 2]);
   });
 
   it("a choice with nothing in it counts zero, which the frame dims", () => {
