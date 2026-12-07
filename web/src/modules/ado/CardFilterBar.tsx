@@ -66,7 +66,7 @@ export function CardFilterBar({ sections, value, onChange, stateLabel }: CardFil
             typeFilter: v[FOCUS_AXIS.type],
             linkFilter: v[FOCUS_AXIS.link],
             laneFilter: v[FOCUS_AXIS.lane],
-            // Until /env answers the board is not known, so only the lanes the cards are in.
+            // The lanes the Board draws for this tracker (the bar is drawn once /env answers).
             lanes: env ? filterLanesFor(env.tracker) : [],
             workState: "",
             laneLabel: stateLabel ?? ((s: string) => s),
