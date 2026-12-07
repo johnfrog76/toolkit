@@ -41,6 +41,7 @@ import {
   setFlags,
   setTwoBarChoices,
   startStack,
+  waitForActive,
 } from "./smokeStack.mjs";
 
 const FIXTURE_HUB = "Tests/fixtures/hub";
@@ -114,7 +115,12 @@ async function setOneFilter(page) {
   const type = page.getByRole("radiogroup", { name: "Type" });
   const group = (await type.count()) > 0 ? type.first() : page.getByRole("radiogroup").first();
   await group.locator('[role="radio"][aria-checked="false"]').first().click();
+  // The choice lands in the address and the button redraws after it: wait for the count,
+  // so a slow runner cannot read the button before it has changed.
+  await waitForActive(page, 1);
   await toggle.click();
+  // The pointer is left off the bar, so the scan reads the page and not a hover tooltip.
+  await page.mouse.move(0, 0);
   const named = await page.getByRole("button", { name: FILTER_ACTIVE_NAME }).count();
   if (named !== 1)
     throw new Error(

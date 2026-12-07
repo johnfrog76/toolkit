@@ -340,8 +340,10 @@ export async function setTwoBarChoices(page) {
   });
 }
 
-/** Wait until the bar's Filters button names `n` choices active; throws with what it reads. */
-async function waitForActive(page, n) {
+/** Wait until the bar's Filters button names `n` choices active; throws with what it reads.
+ *  A choice is written to the address, which the page reads a beat later, so a check that
+ *  counts at once can run before the button has redrawn. */
+export async function waitForActive(page, n) {
   const want = `Filters ${n} active`;
   try {
     await page.waitForFunction(
