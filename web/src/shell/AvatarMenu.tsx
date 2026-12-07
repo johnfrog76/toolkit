@@ -79,6 +79,29 @@ export function switcherChoices(
     .map((o) => ({ slug: o.slug, name: o.name ?? o.slug }));
 }
 
+/** The initials the avatar draws for a display name: the first letter of its
+ *  first word and, where there is more than one, of its last -- or none, when
+ *  there is no name, and the avatar draws the person icon instead. The button
+ *  draws these and names itself with them, so both come from here. */
+export function avatarInitials(displayName: string | undefined): string {
+  const words = (displayName ?? "").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "";
+  const first = (word: string) => String.fromCodePoint(word.codePointAt(0) ?? 0);
+  const ends = words.length > 1 ? [words[0], words[words.length - 1]] : [words[0]];
+  return ends.map(first).join("").toUpperCase();
+}
+
+/** The account button's name. It says what the button shows -- the initials,
+ *  then the name they come from -- so a person who reads it aloud ("click EU")
+ *  reaches it (WCAG 2.5.3, Label in Name). With no name nothing is drawn but
+ *  the icon, and the name is "You and your settings". */
+export function accountButtonLabel(displayName: string | undefined, unsaved: number): string {
+  const name = (displayName ?? "").trim();
+  const initials = avatarInitials(name);
+  const who = initials ? `${initials}: ${name}, you and your settings` : "You and your settings";
+  return unsaved > 0 ? `${who}, ${unsaved} unsaved ${unsaved === 1 ? "change" : "changes"}` : who;
+}
+
 interface Props {
   displayName?: string;
   detail?: string;
@@ -152,14 +175,15 @@ export function AvatarMenu({
         <button
           type="button"
           className={styles.trigger}
-          aria-label={
-            unsaved > 0
-              ? `You and your settings, ${unsaved} unsaved ${unsaved === 1 ? "change" : "changes"}`
-              : "You and your settings"
-          }
+          aria-label={accountButtonLabel(displayName, unsaved)}
           {...restoreFocusTarget}
         >
-          <Avatar name={displayName || undefined} size={32} aria-hidden />
+          <Avatar
+            name={displayName || undefined}
+            initials={avatarInitials(displayName) || undefined}
+            size={32}
+            aria-hidden
+          />
           {unsaved > 0 ? <span className={styles.unsavedDot} aria-hidden /> : null}
         </button>
       </MenuTrigger>

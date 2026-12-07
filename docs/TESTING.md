@@ -1020,7 +1020,15 @@ pass answers the Space *With agents*, which gives it a GitHub address -- the fix
 with two choices in force set the smoke's way (`setTwoBarChoices`), once with the panel closed and once
 open, in both themes at the desktop width and at a tablet's (820 px): each visit checks `/api/env` names
 an Azure DevOps tracker and the page drew the
-bar with the one Filters button, and that Filters reads `Filters 2 active` with the panel as asked, before axe runs. One thing is left out of every analysis, `[data-tabster-dummy]`: the
+bar with the one Filters button, and that Filters reads `Filters 2 active` with the panel as asked, before axe runs.
+Then, on servers of its own over a **copy** of the fixture hub (so nothing is written into the tree), two
+states in both themes: Home with a display name set (`branchUser` = `Example User`, through `PUT /api/config`),
+checked to draw `EU` on the account button before axe runs, so `label-content-name-mismatch` reads two
+initials against the button's name -- the fixture's own Space sets none, and one letter is a case axe
+leaves alone; and the Board just after a card (`Task401-...`) is archived from its **Actions** menu and the
+confirm dialog's Archive -- the card checked gone, then a second's wait, since the dialog's close leaves
+`#root` `aria-hidden` for a moment and a scan at once reads that as `aria-hidden-focus`. Each theme puts the
+card back into the copy's `current/` first. One thing is left out of every analysis, `[data-tabster-dummy]`: the
 `<i tabindex="0" aria-hidden="true">` focus sentinels Fluent's tabster inserts around its focus roots,
 which axe reads as `aria-hidden-focus` on every page and which are Fluent's markup, not ours -- the
 exclusion goes if a Fluent version stops inserting them. It prints every finding grouped by impact (critical, serious, moderate, minor):

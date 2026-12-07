@@ -1161,7 +1161,7 @@ describe("the scenario grid: the avatar menu's Space entry, by count", () => {
         restoreFocusTarget={{}}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "You and your settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /you and your settings/i }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /^Space/ }));
     await screen.findAllByRole(n > SPACE_QUICK_MENU_THRESHOLD ? "combobox" : "menuitemradio");
     const seen = {
@@ -1228,7 +1228,7 @@ describe("the scenario grid: what's new, by version and mark", () => {
         restoreFocusTarget={{}}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "You and your settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /you and your settings/i }));
     const items = (await screen.findAllByRole("menuitem")).map((i) => i.textContent);
     const all = items.findIndex((t) => t?.startsWith("All settings"));
     expect(all).toBeGreaterThanOrEqual(0);

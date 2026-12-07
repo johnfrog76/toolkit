@@ -1395,6 +1395,13 @@ wordmark's default blob, and by no theme.
 The avatar is "me and my settings": a menu (`shell/AvatarMenu.tsx`) rather than one long drawer to
 hunt through -- in the owner's words, *"find a way to get the user there when they want to make a change."*
 
+- **The button says what it shows.** It draws the initials of the display name `/env` sends
+  (`displayName`: `branchUser`, else the local part of the email, else the agent's fallback), and
+  its accessible name starts with them -- `EU: Example User, you and your settings`, with
+  `, 2 unsaved changes` after it while the drawer holds unsaved changes -- so a person who reads it
+  aloud ("click EU") reaches it (WCAG 2.5.3, Label in Name). With no display name it draws the
+  person icon and is named `You and your settings`. One function draws the initials and builds the
+  name (`avatarInitials`, `accountButtonLabel`), and `AvatarMenu.name.test.tsx` holds each state.
 - **What changes often happens in the menu** and never opens the drawer: **Theme** (a submenu that
   stays open, so you can try one after another with the page changing behind it) and
   **Space** (shown when there is more than one). Up to `SPACE_QUICK_MENU_THRESHOLD` (8, in
