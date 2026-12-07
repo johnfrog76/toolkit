@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { Goals } from "./Goals";
@@ -69,8 +70,28 @@ describe("a goal's moves from its row", () => {
     expect(panelStatus()).toContain(`Archived goal "Learn Rust".`);
   });
 
-  it("an item's page that archived it hands the sentence back, and the panel says it", () => {
-    draw({ [GROWTH_SAID_STATE]: `Archived goal "Learn Rust".` });
+  it("an item's page that archived it hands the sentence back, and the panel says it once", () => {
+    // Remount stands for Back or a reload landing on the same history entry.
+    function Remount() {
+      const [n, setN] = useState(0);
+      return (
+        <>
+          <button onClick={() => setN((k) => k + 1)}>remount</button>
+          <Goals key={n} />
+        </>
+      );
+    }
+    render(
+      <MemoryRouter
+        initialEntries={[
+          { pathname: "/growth", state: { [GROWTH_SAID_STATE]: `Archived goal "Learn Rust".` } },
+        ]}
+      >
+        <Remount />
+      </MemoryRouter>,
+    );
     expect(panelStatus()).toContain(`Archived goal "Learn Rust".`);
+    fireEvent.click(screen.getByRole("button", { name: "remount" }));
+    expect(panelStatus()).not.toContain(`Archived goal "Learn Rust".`);
   });
 });

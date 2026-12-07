@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { TargetArrowRegular } from "@fluentui/react-icons";
 import { ROW } from "../../shared/CardActions";
@@ -47,11 +47,14 @@ export function Goals() {
   // What the last move came to, said once on the panel -- here, or on an item's
   // page that archived it and came back.
   const location = useLocation();
-  const [said, setSaid] = useState<string | null>(
-    () =>
-      ((location.state as Record<string, unknown> | null)?.[GROWTH_SAID_STATE] as
-        string | undefined) ?? null,
-  );
+  const handedBack = (location.state as Record<string, unknown> | null)?.[GROWTH_SAID_STATE] as
+    string | undefined;
+  const [said, setSaid] = useState<string | null>(() => handedBack ?? null);
+  // Read once, then taken off the history entry: Back or a reload does not say
+  // it again.
+  useEffect(() => {
+    if (handedBack) navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [handedBack, navigate, location.pathname, location.search]);
 
   const allItems = data?.items ?? [];
   const shown =
