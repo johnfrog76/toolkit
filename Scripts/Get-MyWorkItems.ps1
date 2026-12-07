@@ -123,14 +123,17 @@ if ($answered) {
 }
 # A list is the only answer: read from the text, because ConvertFrom-Json hands
 # an array back enumerated on 7 and whole on 5.1.
-if ($answered -and -not $queryText.StartsWith('[', [System.StringComparison]::Ordinal)) { $answered = $false }
+$notList = ($answered -and -not $queryText.StartsWith('[', [System.StringComparison]::Ordinal))
+if ($notList) { $answered = $false }
 if (-not $answered) {
     # Said as the GitHub path says it, not read as "no work items".
     $p = if (Get-Command Get-CliPrefix -ErrorAction SilentlyContinue) { Get-CliPrefix } else { '' }
     # What az said, where it said anything: its stderr on a non-zero exit, or
     # the first line of an answer that was not JSON ("Please run 'az login'...").
+    # JSON that is not a list says nothing a line can quote -- its first line of a
+    # pretty-printed object is a lone brace -- so it is said as no output is.
     # The terminal may show a tool's own words; the web's panel never does.
-    $said = if ($query.Code -ne 0) { @($query.Lines | Where-Object { "$_".Trim() })[0] } else { @($query.Out | Where-Object { "$_".Trim() })[0] }
+    $said = if ($notList) { $null } elseif ($query.Code -ne 0) { @($query.Lines | Where-Object { "$_".Trim() })[0] } else { @($query.Out | Where-Object { "$_".Trim() })[0] }
     Write-Host "Azure DevOps did not answer the work item query in $org$(if ($said) { ": $said" } else { '.' }) ${p}Env shows the tier." -ForegroundColor Yellow
     return
 }

@@ -117,7 +117,7 @@ def _az_read(cmd: list[str], route: str, verb: str, target: str) -> tuple[list[d
             answer = json.loads(text)
             if isinstance(answer, list):
                 return answer, None
-            logged = f"`az {verb}` answered JSON that is not a list for {target}: {type(answer).__name__}"
+            logged = f"`az {verb}` answered JSON that is not a list for {target}"
             log_writer.write_log("ERR", route, logged)
             return [], AzFailure(missing=False, logged=logged)
         stderr = result.stderr.strip().splitlines()

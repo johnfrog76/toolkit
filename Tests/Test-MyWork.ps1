@@ -135,7 +135,12 @@ try {
         if ($row.stderr) {
             Assert-True "MyWork, $($row.case): what az said is in the line" ($work.Out -match 'TF400813') $work.Out
         }
-        if ($row.stdout) {
+        if ($row.stdout -and $row.stdout.Trim().StartsWith('{')) {
+            # JSON that is not a list has no line worth quoting: said as no output is.
+            Assert-True "MyWork, $($row.case): no brace of az's answer in the line, said as no output is" `
+                ($work.Out -match "work item query in $([regex]::Escape($org))\. ${prefix}Env shows the tier" -and $work.Out -notmatch "did not answer[^\n]*\{") $work.Out
+        }
+        elseif ($row.stdout) {
             Assert-True "MyWork, $($row.case): az's own line is kept in the terminal" ($work.Out -match [regex]::Escape($row.stdout)) $work.Out
         }
         if ($row.raises -eq 'missing') {
