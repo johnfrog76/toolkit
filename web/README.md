@@ -920,7 +920,9 @@ Connect, Standup and Triage pages -- is on `FRAME_EXEMPT` with its reason. Each 
 file that moves comes off its list, and a new one cannot join quietly. On the kinds today: Active
 Cards, My Work / GitHub Issues, the Log, Decks, and the Studio's Spaces, Hub Designs and Prompts. The
 Environment panel wears the status kind's minimum height and is still on the frame; the one thing in
-it that scrolls is its own body, pinned at the height it had while the checks are open in place.
+it that scrolls is its own body, pinned at the height it had while the checks are open in place. The
+body keeps 2px clear on its top and sides, taken back from its margins, so a focused tile's ring, which
+Fluent draws outside the tile, is not clipped while it scrolls.
 
 ## The settings drawer
 
@@ -1029,7 +1031,13 @@ wordmark's default blob, and by no theme.
   the logo's colour, the card, five accent colours, and `chips`. It imports nothing from Fluent, because
   `useCurrentTheme` reads it and that hook is pulled into vite-node by the deck voice-bake.
   **Adding a theme is adding a record**, and checking three things by eye: white on the primary
-  button (a test holds it to AA), links on a card, and the logo's word over its face. A fourth is
+  button (a test holds it to AA), links on a card, and the logo's word over its face. The button's
+  `brand.hover` is not chosen by eye: it is the midpoint of `brand.background` and `brand.pressed`,
+  so rest, hover and pressed step darker in turn and the white label holds AA under the pointer, and
+  the same test holds all three in all eight themes. A dark theme also states `brand.compoundHover`,
+  the hover of a checked switch, checkbox or slider: their glyph is dark, so that hover steps lighter
+  than rest, as Fluent's dark ramp does, and a test holds it; a light theme leaves it out and those
+  controls take `brand.hover`. A fourth is
   held by number: `brand.foreground2` is a brand tint badge's text, and `themeList.test.ts` holds it
   to AA on the ramp's tint background in every theme. The same file snapshots every named theme --
   its record and the whole Fluent theme made of it -- against `shell/fixtures/themes-364.json`,
@@ -1563,6 +1571,11 @@ are prompts, and agile lanes are a better view for how multiple items flow for h
   names one, and read from the card model's `milestone`, the card's release (whole: its own line, else an old card's sprint
   line, never an Azure DevOps card's iteration path), `sprint` and `tags`. A card with no ADO link cannot match the repo filter, so
   the board SAYS how many it hid rather than letting them vanish.
+- **A narrowed board never passes for the whole one.** While a choice or the search keeps cards back,
+  each lane's head count reads **"1 of 3"** -- the cards shown of that lane's cards -- through the same
+  `narrowedCount` Focus's panels and the Issues list use, and the lane's accessible name says the same
+  (`Active, 1 of 3 cards`); with nothing in force it is the number alone. Done keeps no count, on a GitHub
+  and an Azure DevOps Space alike.
 - **A card's release, sprint and tags are set from its row menu** -- Plan release, Plan sprint, Tag
   (`PlanCardDialog.tsx`, titled `Release for <card>`, with **Clear release**): one small form over the CLI's `Plan` and `Tag` verbs through the bridge, one
   line at a time (`Plan -Remove -Only Milestone|Sprint` to clear one, never the bare `-Remove`). Offered on
@@ -1930,7 +1943,9 @@ Space dropdown here: the avatar menu is the one place a Space is switched. **Bot
 shared tile, `shared/Tile.tsx`** (`Tile` and `TileGrid`): the bordered card, standing on the same surface as a list panel's card item (`shared/cardSurface.ts`: the card fill, glass where the theme is glass, the stroke and the small corner, read by both), the body button -- named by
 what it shows, its title, with the words around it (`nameBefore` "Open ", `nameAfter` " settings")
 said but not drawn and no `aria-label`, so the name holds the visible text (WCAG 2.5.3, #731), and
-described by its subtitle from a span beside it rather than in it -- with its
+described by its subtitle from a span beside it rather than in it, and showing keyboard focus with
+Fluent's own ring (`createFocusOutlineStyle`, the ring the switches and buttons beside it draw, given the
+tile's corner and no hand-drawn outline) -- with its
 title row (a boxed icon or a small marker) and its subtitle line with the `›`, a body with no `onOpen` drawn as
 a plain box with no `›`, an optional `corner`
 control beside the button (Modules' switch) and `children` under it (Sync the hub, the Teams rows) --
@@ -2251,7 +2266,8 @@ paragraph:
 | `src/shell/cardFilters.test.tsx` | Where the shell's card filters live, as a table: the address on every Space -- Azure DevOps, GitHub, local or tracker-less -- nothing read before `/env` answers; a GitHub Space reading and writing them there too; the projects the Project axis can name, a table -- a Space's declared ones on Azure DevOps or a local Space, none on GitHub or before `/env` (`cardFilterProjects`); every value read from the address (a reload opens on it), a bare address the defaults rather than the store's values, a value the Space cannot name read as All on each axis (`cardChoicesOf`, a table: a valid, a bogus and an empty value per axis, and any project on a Space that declares none), the setters writing the address with a default never written, and the setters keeping their identity while the address changes |
 | `src/modules/ado/Board.planFilters.test.tsx` | The Board's Release, Sprint and Tag are the shared bar's axes, on the real Home page with the real Board under the shell's own hook: no combobox on the Board, a choice made in the bar goes to the address (`?release=`, `?sprint=`, `?tag=`), one in the address filters the Board, draws a chip and survives a reload, and Clear all and a Space switch take it out; a value no card carries reads as All, a tag matches ignoring case and its chip names the card's spelling, each choice's count is over all the cards, and carried to Focus the choice is ignored there -- not counted, and left in the address by Focus's Clear all -- and kept for the way back |
 | `src/modules/ado/Board.address.test.tsx` | The address reaches the cards: the shell's `useCardFilters` hands the address's choices to the real Board through the shell's provider, and `?type=`, `?lane=`, `?project=` and type and lane together draw only the cards they keep, while values the Space cannot name draw every card -- and on a GitHub Space a project the Space declares is one of those, so `?project=` there hides no card |
-| `src/modules/ado/everyLane.test.tsx` | The Card lane row on a GitHub and an Azure DevOps Space's Board, drawn beside the real Board: every lane the Board draws but Done, in the Board's order, a lane no card is in at 0 (Backlog on GitHub, Code Review on both), and choosing that lane -- by its radio or by `?lane=` -- writes the address and shows the lane empty |
+| `src/modules/ado/Board.laneCounts.test.tsx` | A narrowed Board's lane counts, on a GitHub and an Azure DevOps Space, the Board beside its bar: with nothing in force each lane's head and accessible name carry the number alone; a choice in the address (`?type=`) or the search words make every lane read "`<shown> of <total>`", an empty lane "0 of 0" included; Done draws no count either way |
+| `src/modules/ado/everyLane.test.tsx` | The Card lane row on a GitHub and an Azure DevOps Space's Board, drawn beside the real Board: every lane the Board draws but Done, in the Board's order, a lane no card is in at 0 (Backlog on GitHub, Code Review on both), and choosing that lane -- by its radio or by `?lane=` -- writes the address and shows the lane empty, its count "0 of 0" |
 | `src/modules/ado/projectCounts.test.tsx` | Project's counts on Focus and on the Board, drawn: cards, beside Type's on the same set -- All equal to Type's All, each project once however many repositories, and each project's count the number the Board's own project filter (`filterPrompts`) keeps, a card with no tracker link under every project |
 | `src/modules/ado/FocusFilterBar.test.tsx` | The Focus tab's bar: the search's words, the defaults drawn selected with no count and nothing in the address, a choice off its default written and counted, a choice read back from the address, Card lane and Type in the address as well, counts with a zero dimmed and never disabled, an address's Work state no item carries drawn selected, and Clear all -- with no history entry when the address holds no Focus choice |
 | `src/modules/ado/PageFilterBar.test.tsx` | A GitHub Space's search-and-filters bar: on Issues the panel's groups in the design's order, the chips and the count drawn from the address, a value that is not a choice read as the default (a table, one row per axis), a radio writing its axis and never a default, × and Clear all taking choices out of the address, typing replacing `q` so Back steps over the letters and the box follows, the panel's open state never in the address, a per-browser key ignored, the agent asked with one stable object that only status and assignee change, a zero chip dimmed and still chosen; `activeFilterCount` on the bar being one per chip on every shape, the search never counted; the Board's card filters as axes -- Type, Tracker link in a mixed Space only and Card lane, no Project -- a radio writing its axis and never a default, the chips and the count drawn from the address, Clear all emptying it, a value the Space cannot name read as the default, and a lane in force with no card in it kept; Design's and Docs' rows in the slot with their own search, the search left out of their count, and Stats disabled |

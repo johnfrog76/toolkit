@@ -35,8 +35,9 @@
     Source branch name to look up the PR. Ignored if PullRequestId is provided.
 
 .PARAMETER Repository
-    ADO repository name. Default: from toolkit config. On GitHub: <owner>/<name>, or <name>
-    under the Space's owner.
+    ADO repository name. Default: from toolkit config. With -BranchName and no -Project, the
+    branch is looked for only in projects whose repository has this name. On GitHub:
+    <owner>/<name>, or <name> under the Space's owner.
 
 .PARAMETER Project
     ADO project name. Default: the pull request's own project, else the Space's first
@@ -108,7 +109,8 @@ USAGE:
 PARAMETERS:
     -PullRequestId <int>   PR number (positional). Omit to detect from branch.
     -BranchName <string>   Source branch to look up PR. Ignored if PullRequestId given.
-    -Repository <string>   ADO repo name. Default: from toolkit config.
+    -Repository <string>   ADO repo name. Default: from toolkit config. With -BranchName
+                           and no -Project, only projects with this repository are searched.
                            On GitHub: <owner>/<name>, or <name> under the Space's owner.
     -Project <string>      ADO project name. Default: the PR's own project, else the
                            Space's first project with a repository (never boards-only).
@@ -640,7 +642,18 @@ try {
         else {
             # Search every project that holds a repository for this branch --
             # never a boards-only one (Get-P20RepoProjects, resolved above).
-            $allProjects = @($repoProjects | ForEach-Object { @{ Name = $_.name; Repo = $_.repo } })
+            # A -Repository keeps the search to the projects whose repository
+            # has that name: reading another repository's pull request for the
+            # same branch name would be the wrong record.
+            $searchProjects = @($repoProjects)
+            if ($PSBoundParameters.ContainsKey('Repository') -and $Repository) {
+                $searchProjects = @($repoProjects | Where-Object { $_.repo -eq $Repository })
+                if ($searchProjects.Count -eq 0) {
+                    $spaceName = if ($cfg.ActiveOrgName) { $cfg.ActiveOrgName } else { 'the active Space' }
+                    Stop-P20NoRepoTarget "$spaceName has no project whose repository is '$Repository'"
+                }
+            }
+            $allProjects = @($searchProjects | ForEach-Object { @{ Name = $_.name; Repo = $_.repo } })
             $foundPR = $false
             $lastForbidden = $null
             foreach ($proj in $allProjects) {
@@ -695,8 +708,9 @@ try {
             Write-Host "PR #$($PullRequestId): $prTitle ($Project / $Repository)" -ForegroundColor Green
         }
         catch {
-            if ($_.Exception.Response.StatusCode -eq 404) {
-                Write-Host "Error: PR #$($PullRequestId) not found. Check the PR ID." -ForegroundColor Red
+            if ((Get-P20AdoHttpStatus $_) -eq 404) {
+                Write-CliError -Message "PR #$PullRequestId not found in $org." `
+                    -Hint "Check the PR number, or name where it lives: $(Get-CliPrefix)GetPRComments $PullRequestId -Project <project> -Repository <repository>."
             }
             else {
                 Write-CliError -Message "Failed to look up PR #$($PullRequestId)." -Hint $_.Exception.Message
@@ -735,8 +749,9 @@ try {
         $response = Invoke-P20AdoRest -Uri $threadsUri -Headers $headers -Method Get -Org $org -What "the threads of PR #$PullRequestId"
     }
     catch {
-        if ($_.Exception.Response.StatusCode -eq 404) {
-            Write-Host "Error: PR #$($PullRequestId) not found in project '$Project/$Repository'." -ForegroundColor Red
+        if ((Get-P20AdoHttpStatus $_) -eq 404) {
+            Write-CliError -Message "PR #$PullRequestId not found in $Project/$Repository." `
+                -Hint "Check the PR number, or name where it lives: $(Get-CliPrefix)GetPRComments $PullRequestId -Project <project> -Repository <repository>."
         }
         else {
             Write-CliError -Message "Failed to fetch threads for PR #$($PullRequestId)." -Hint $_.Exception.Message
