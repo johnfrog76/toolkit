@@ -9,6 +9,7 @@ import { issueFilterAxes } from "./issueFilterAxes";
 import { ISSUE_DEFAULTS } from "./issueAxes";
 import type { IssueFilterChoice } from "./issueAxes";
 import { initialFilters } from "../../shell/filterDefaults";
+import { CARD_SEARCH_HINT } from "./axisOptions";
 
 // The GitHub Space's bar: Issues gets the whole design, its choices in the address;
 // Board, Design and Docs keep their drawer rows in the panel's slot.
@@ -301,7 +302,7 @@ describe("Board, Design and Docs: their rows in the slot", () => {
     prompts = [card("Spike-K7M2-a.prompt.md"), card("Task4-b.prompt.md", "Done")];
     mount("/board", ["search", "cards"], "upload");
     const box = screen.getByRole("searchbox") as HTMLInputElement;
-    expect(box.placeholder).toBe("Card id, title or file");
+    expect(box.placeholder).toBe(CARD_SEARCH_HINT);
     expect(box.value).toBe("upload");
     // The search is on the toolbar, showing its own words: it is not counted.
     expect(filtersButton().textContent).toBe("Filters");

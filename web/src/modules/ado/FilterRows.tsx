@@ -9,6 +9,7 @@ import type { DrawerSection } from "./homeTabs";
 import { DesignKindRow, DocsFolderRow } from "./DocFilterRows";
 import { useDesignFilters, useDocsFilters } from "./docFilters";
 import { activeFilterCount } from "./filterCount";
+import { CARD_SEARCH_HINT } from "./axisOptions";
 
 // A GitHub Space's Board, Design and Docs: the rows their filters always had, drawn in
 // the search-and-filters bar's one slot (PageFilterBar.tsx). Every other tab's filters
@@ -79,7 +80,7 @@ export function useTabSearch(
   if (sections.includes("kind")) return { value: design.text, set: design.setText, hint: "Title" };
   if (sections.includes("folder"))
     return { value: docs.text, set: docs.setText, hint: "Title or path" };
-  return { value, set: onChange, hint: "Card id, title or file" };
+  return { value, set: onChange, hint: CARD_SEARCH_HINT };
 }
 
 /** How many of a tab's slot choices are in force -- filterCount.ts's one rule, fed.

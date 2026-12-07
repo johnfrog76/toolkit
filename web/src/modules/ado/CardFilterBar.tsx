@@ -18,8 +18,8 @@ import { useUrlFilters } from "../../shared/useUrlFilters";
 import { useGetEnvQuery } from "../../shell/api";
 import { CARD_URL_AXES, cardChoicesOf } from "../../shell/cardFilters";
 import { useGetStatusQuery } from "./api.ado";
+import { CARD_SEARCH_HINT } from "./axisOptions";
 import { FOCUS_AXIS, focusFilterAxes } from "./focusFilterAxes";
-import { FOCUS_SEARCH_HINT } from "./FocusFilterBar";
 import type { FocusFilterBarProps } from "./FocusFilterBar";
 import type { DrawerSection } from "./homeTabs";
 
@@ -78,7 +78,7 @@ export function CardFilterBar({ sections, value, onChange, stateLabel }: CardFil
       search={{
         value,
         onChange,
-        placeholder: FOCUS_SEARCH_HINT,
+        placeholder: CARD_SEARCH_HINT,
         disabled: !sections.includes("search"),
       }}
       axes={axes}
