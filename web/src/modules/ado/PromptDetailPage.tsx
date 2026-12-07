@@ -9,6 +9,7 @@ import { factRows } from "../../shared/frontMatter";
 import { useGetPromptDetailQuery } from "./api.ado";
 import { DocumentTextRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
+import { StatusMessage } from "../../shared/StatusMessage";
 import { CardPictures, imageLine } from "./CardCover";
 import { AttachActions, AttachZone } from "./AttachCover";
 import { STAMPS } from "../../shell/consts";
@@ -51,6 +52,8 @@ export function PromptDetailPage() {
   // A picture asked for from the header (Replace cover, Add before): the zone
   // for it is drawn under the pictures until it is attached or cancelled (C2).
   const [asking, setAsking] = useState<"cover" | "before" | null>(null);
+  // What the header's Delete the cover came to, said once under the header.
+  const [coverSaid, setCoverSaid] = useState<string | null>(null);
   const hasCover = !!data && !!imageLine(data.content, STAMPS.cover);
   // Lines another module adds about this card (Team Agile's "Shipped in"): none
   // where that module is off, so nothing is drawn and nothing is fetched.
@@ -95,8 +98,12 @@ export function PromptDetailPage() {
                   {/* With a cover: Replace cover, Add before, Delete the cover (C2). */}
                   <AttachActions
                     filename={data.filename}
+                    title={data.name || data.title || data.filename}
                     content={data.content}
-                    onDone={() => void refetch()}
+                    onDone={(said) => {
+                      setCoverSaid(said);
+                      void refetch();
+                    }}
                     onAsk={setAsking}
                   />
                 </>
@@ -105,6 +112,11 @@ export function PromptDetailPage() {
           />
         }
       >
+        {coverSaid ? (
+          <StatusMessage status="success" onDismiss={() => setCoverSaid(null)}>
+            {coverSaid}
+          </StatusMessage>
+        ) : null}
         {/* No cover yet: the drop zone is the cover's place, under the header --
             a short empty box that takes the picture's 16:10 once one is held (C2). */}
         {data && !hasCover && (
@@ -112,7 +124,11 @@ export function PromptDetailPage() {
             filename={data.filename}
             content={data.content}
             kind="cover"
-            onDone={() => void refetch()}
+            onDone={() => {
+              // A new picture: what the last Delete said is no longer true.
+              setCoverSaid(null);
+              void refetch();
+            }}
           />
         )}
         {/* The cover under the header -- or Before and After side by side. */}
@@ -132,6 +148,7 @@ export function PromptDetailPage() {
             kind={asking}
             onDone={() => {
               setAsking(null);
+              setCoverSaid(null);
               void refetch();
             }}
             onClose={() => setAsking(null)}
