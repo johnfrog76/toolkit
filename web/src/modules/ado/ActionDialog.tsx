@@ -87,6 +87,11 @@ const priorityOptions = [
 ];
 
 const useStyles = makeStyles({
+  // The form's button names its act, and a button never wraps: it sizes to its words.
+  submit: {
+    whiteSpace: "nowrap",
+    flexShrink: 0,
+  },
   content: {
     display: "flex",
     flexDirection: "column",
@@ -1092,6 +1097,7 @@ export function ActionDialog({
               <Button
                 ref={submitRef}
                 appearance="primary"
+                className={styles.submit}
                 disabled={!isValid || isSubmitting}
                 onClick={handleSubmit}
               >
