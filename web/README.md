@@ -920,7 +920,9 @@ Connect, Standup and Triage pages -- is on `FRAME_EXEMPT` with its reason. Each 
 file that moves comes off its list, and a new one cannot join quietly. On the kinds today: Active
 Cards, My Work / GitHub Issues, the Log, Decks, and the Studio's Spaces, Hub Designs and Prompts. The
 Environment panel wears the status kind's minimum height and is still on the frame; the one thing in
-it that scrolls is its own body, pinned at the height it had while the checks are open in place.
+it that scrolls is its own body, pinned at the height it had while the checks are open in place. The
+body keeps 2px clear on its top and sides, taken back from its margins, so a focused tile's ring, which
+Fluent draws outside the tile, is not clipped while it scrolls.
 
 ## The settings drawer
 
@@ -1029,7 +1031,13 @@ wordmark's default blob, and by no theme.
   the logo's colour, the card, five accent colours, and `chips`. It imports nothing from Fluent, because
   `useCurrentTheme` reads it and that hook is pulled into vite-node by the deck voice-bake.
   **Adding a theme is adding a record**, and checking three things by eye: white on the primary
-  button (a test holds it to AA), links on a card, and the logo's word over its face. A fourth is
+  button (a test holds it to AA), links on a card, and the logo's word over its face. The button's
+  `brand.hover` is not chosen by eye: it is the midpoint of `brand.background` and `brand.pressed`,
+  so rest, hover and pressed step darker in turn and the white label holds AA under the pointer, and
+  the same test holds all three in all eight themes. A dark theme also states `brand.compoundHover`,
+  the hover of a checked switch, checkbox or slider: their glyph is dark, so that hover steps lighter
+  than rest, as Fluent's dark ramp does, and a test holds it; a light theme leaves it out and those
+  controls take `brand.hover`. A fourth is
   held by number: `brand.foreground2` is a brand tint badge's text, and `themeList.test.ts` holds it
   to AA on the ramp's tint background in every theme. The same file snapshots every named theme --
   its record and the whole Fluent theme made of it -- against `shell/fixtures/themes-364.json`,
@@ -1946,7 +1954,9 @@ Space dropdown here: the avatar menu is the one place a Space is switched. **Bot
 shared tile, `shared/Tile.tsx`** (`Tile` and `TileGrid`): the bordered card, standing on the same surface as a list panel's card item (`shared/cardSurface.ts`: the card fill, glass where the theme is glass, the stroke and the small corner, read by both), the body button -- named by
 what it shows, its title, with the words around it (`nameBefore` "Open ", `nameAfter` " settings")
 said but not drawn and no `aria-label`, so the name holds the visible text (WCAG 2.5.3, #731), and
-described by its subtitle from a span beside it rather than in it -- with its
+described by its subtitle from a span beside it rather than in it, and showing keyboard focus with
+Fluent's own ring (`createFocusOutlineStyle`, the ring the switches and buttons beside it draw, given the
+tile's corner and no hand-drawn outline) -- with its
 title row (a boxed icon or a small marker) and its subtitle line with the `›`, a body with no `onOpen` drawn as
 a plain box with no `›`, an optional `corner`
 control beside the button (Modules' switch) and `children` under it (Sync the hub, the Teams rows) --
