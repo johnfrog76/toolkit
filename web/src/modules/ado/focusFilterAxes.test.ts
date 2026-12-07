@@ -2,6 +2,7 @@ import { activeChips } from "../../shared/filterAxes";
 import type { PromptInfo, PRInfo, WorkItemInfo } from "./api.ado";
 import {
   FOCUS_AXIS,
+  boardPlanAxes,
   focusFilterAxes,
   workStateValues,
   type FocusAxesInput,
@@ -174,5 +175,28 @@ describe("the Focus tab's axes", () => {
     const a = axis(FOCUS_AXIS.prRole, input({ prs: [pr({ role: "Author", reviewers: [] })] }));
     expect(a.count!("NeedsYou")).toBe(0);
     expect(a.count!("Reviewer")).toBe(0);
+  });
+});
+
+// The Board's own rows list their choices in the order a person reads them: a number by
+// its value, not its first digit, and a word whatever its case.
+describe("the Board's release, sprint and tag choices", () => {
+  const planned = (sprint: string, milestone: string, tags: string[]): PromptInfo =>
+    ({ status: "Active", sprint, milestone, tags }) as unknown as PromptInfo;
+  const choicesOf = (label: string) =>
+    boardPlanAxes([
+      planned("Sprint 10", "M10", ["UI"]),
+      planned("Sprint 9", "M2", ["api"]),
+      planned("Sprint 11", "M3", ["Beta"]),
+    ])
+      .find((a) => a.label === label)
+      ?.choices.map((c) => c.value);
+
+  it.each([
+    ["Sprint", ["All", "Sprint 9", "Sprint 10", "Sprint 11"]],
+    ["Release", ["All", "M2", "M3", "M10"]],
+    ["Tag", ["All", "api", "Beta", "UI"]],
+  ])("%s reads in natural order", (label, expected) => {
+    expect(choicesOf(label)).toEqual(expected);
   });
 });

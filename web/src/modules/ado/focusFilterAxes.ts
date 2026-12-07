@@ -211,10 +211,18 @@ export function boardPlanAxes(cards: readonly PromptInfo[]): FilterAxis[] {
     keep: (c: PromptInfo, v: string) => boolean,
   ) => {
     if (values.length === 0) return;
+    // In the order a person reads them: Sprint 9 before Sprint 10, M2 before M10, and
+    // "api" beside "UI" whatever their case.
+    const ordered = [...values].sort((a, b) =>
+      a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }),
+    );
     axes.push({
       key,
       label,
-      choices: [{ value: ALL_VALUE, label: "All" }, ...values.map((v) => ({ value: v, label: v }))],
+      choices: [
+        { value: ALL_VALUE, label: "All" },
+        ...ordered.map((v) => ({ value: v, label: v })),
+      ],
       default: ALL_VALUE,
       count: (v) => (v === ALL_VALUE ? cardCount : countOf(cards, (c) => keep(c, v))),
     });
