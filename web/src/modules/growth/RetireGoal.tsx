@@ -5,7 +5,9 @@
  * data -- Archive is org-scoped and cannot see growth/ -- and the CLI verb is
  * the one implementation; this dialog only asks.
  * The asking is the house's one
- * confirm, `shared/ConfirmDialog`.
+ * confirm, `shared/ConfirmDialog`: "Are you sure?", `Archive goal "<title>"?` --
+ * the item named by its own kind -- Cancel and Archive. The caller says what
+ * happened, with the sentence `onRetired` hands it.
  */
 import { useState } from "react";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
@@ -15,12 +17,15 @@ import { useRunNewGrowthMutation } from "./api.growth";
 interface Props {
   filename: string;
   title: string;
+  /** "goal" | "training" | "presentation": the word the question names it by. */
+  type: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onRetired?: () => void;
+  /** Archived: the result line, in the question's words. */
+  onRetired?: (said: string) => void;
 }
 
-export function RetireGoalDialog({ filename, title, open, onOpenChange, onRetired }: Props) {
+export function RetireGoalDialog({ filename, title, type, open, onOpenChange, onRetired }: Props) {
   const [message, setMessage] = useState<string | null>(null);
   const [run, { isLoading }] = useRunNewGrowthMutation();
 
@@ -30,7 +35,7 @@ export function RetireGoalDialog({ filename, title, open, onOpenChange, onRetire
       const result = await run({ params: buildGrowthCloseParams({ file: filename }) }).unwrap();
       if (result.status === "success") {
         onOpenChange(false);
-        onRetired?.();
+        onRetired?.(`Archived ${type} "${title}".`);
         return;
       }
       // A refusal is the dialog's message, in the verb's own words.
@@ -43,13 +48,8 @@ export function RetireGoalDialog({ filename, title, open, onOpenChange, onRetire
   return (
     <ConfirmDialog
       open={open}
-      what={
-        <>
-          Archive <strong>{title}</strong>. It moves to <code>growth/archive/</code>, stamped with
-          the date it closed -- it stays in the year&apos;s evidence and is not edited from here
-          again.
-        </>
-      }
+      what={`Archive ${type} "${title}"?`}
+      confirmLabel="Archive"
       busy={isLoading}
       message={message}
       onCancel={() => {

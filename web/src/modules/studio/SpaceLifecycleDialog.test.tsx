@@ -3,8 +3,10 @@ import { SpaceLifecycleDialog } from "./SpaceLifecycleDialog";
 import type { SpaceInfo } from "../../shell/api";
 
 // Retire and Remove from a Space's row: the house confirm over
-// RetireSpace / RemoveSpace through the bridge. The verb's -WhatIf is shown
-// before Submit can be pressed; a confirmed Remove carries -Force (the bridge
+// RetireSpace / RemoveSpace through the bridge. It asks "Are you sure?", then
+// "Retire Space "<name>"?" or "Remove Space "<name>"?" and one sentence, with
+// Cancel and the act's own verb. The verb's -WhatIf is shown before that verb
+// can be pressed; a confirmed Remove carries -Force (the bridge
 // cannot answer the verb's own question); a refusal stays in the dialog in the
 // verb's words. The verbs themselves are tkTestToolkit -NewSpace's.
 type Reply = { status: string; output: string | null; error: string | null };
@@ -64,14 +66,15 @@ describe("retiring or removing a Space from its row", () => {
     expect(screen.getByTestId("space-lifecycle-preview").textContent).toContain(
       "3 cards (2 current, 1 archive)",
     );
-    expect(screen.getByText(/Its folder and every card in it stay in the hub/)).toBeTruthy();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toMatch(/^Are you sure\?/);
+    expect(dialog.textContent).toMatch(/Remove Space "Acme"\? Its cards stay in the hub\./);
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
     await act(async () => {
       fireEvent.click(submit("Remove"));
     });
     expect(runs).toEqual([{ verb: "RemoveSpace", params: ["acme", "-Force"] }]);
-    expect(onDone).toHaveBeenCalledWith(
-      "Removed Acme. Its folder and every card in it stay in the hub.",
-    );
+    expect(onDone).toHaveBeenCalledWith(`Removed Space "Acme". Its cards stay in the hub.`);
   });
 
   it("Retire runs the verb with the slug alone", async () => {
@@ -81,15 +84,21 @@ describe("retiring or removing a Space from its row", () => {
       error: null,
     };
     const { onDone } = await mount("RetireSpace");
-    expect(screen.getByText(/It stays a Space, archived/)).toBeTruthy();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toMatch(/^Are you sure\?/);
+    expect(dialog.textContent).toMatch(
+      /Retire Space "Acme"\? It moves under Archive, and its cards stay\./,
+    );
     await act(async () => {
       fireEvent.click(submit("Retire"));
     });
     expect(runs).toEqual([{ verb: "RetireSpace", params: ["acme"] }]);
-    expect(onDone).toHaveBeenCalledWith("Retired Acme. It is under Archive, its cards kept.");
+    expect(onDone).toHaveBeenCalledWith(
+      `Retired Space "Acme". It is under Archive, and its cards stay.`,
+    );
   });
 
-  it("a refused preview is said in the verb's words, and Submit stays shut while Cancel works", async () => {
+  it("a refused preview is said in the verb's words, and Remove stays shut while Cancel works", async () => {
     previewReply = {
       status: "error",
       output: null,

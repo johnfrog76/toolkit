@@ -50,6 +50,27 @@ describe("the single dialog's title says where and what", () => {
   });
 });
 
+// The form's button names each door's act -- never Submit. Each label is
+// required per door, so a new door without one does not compile.
+describe("the form's button names the act", () => {
+  it.each([
+    ["github", "create", "Create card"],
+    ["ado", "create", "Create card"],
+    ["github", "new-item", "Create issue"],
+    ["ado", "new-item", "Create work item"],
+    ["github", "pr", "Create PR"],
+    ["ado", "pr", "Create PR"],
+    ["github", "resolve", "Close issue"],
+    ["ado", "resolve", "Resolve work item"],
+  ] as const)("%s, %s door: %s", (tr, tab, expected) => {
+    tracker = tr;
+    visibility = "private";
+    render(<ActionDialog open onClose={() => {}} tab={tab} initialWorkItemId="73" />);
+    expect(screen.getByRole("button", { name: expected })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^(Submit|OK|Yes|Confirm)$/ })).toBeNull();
+  });
+});
+
 // On stage: a write to a public repository carries one line, and asks
 // nothing. The doors that write to the tracker -- a new issue, a close, a pull
 // request -- carry it; the card's own door does not.

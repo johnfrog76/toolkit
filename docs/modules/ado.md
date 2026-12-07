@@ -334,10 +334,11 @@ both halves assert it. `GET /api/env` serves
   ADO link; a card with no Azure DevOps link stays in view under every repository). The first two are ABSENT on a card with
   no work item, and on every card while ADO is off; *Create PR* is disabled, with the reason, until the
   card records a commit (`web/src/modules/ado/cardActions.ts`, [the web README](../../web/README.md#the-board)).
-  **Land** is on every Code Review card, on this board and on a GitHub one alike, and absent on every
-  other card: it asks first, then runs `Land` through `POST /api/cmd/Land`, and the verb asks the tracker
-  (`az repos pr show` here) whether the pull request merged -- the merge recorded, the work item closed,
-  the card archived. An unmerged pull request is `Land`'s stated refusal, its own sentence in the confirm.
+  No menu item says **Land**, here or on a GitHub board: a card's *Archive (move to Done)*, in the list
+  and on the board, asks the board's Done question (`Archive card "<title>"?`, Cancel or Archive), then
+  asks `Land -WhatIf` whether the pull request merged (`az repos pr show` here): merged, `Land` runs
+  through `POST /api/cmd/Land` -- the merge recorded, the work item closed, the card archived; otherwise
+  the card is archived and its work item stays open, and the result line says which.
 - **Design, on a GitHub Space** (Studio S2, D-S11) -- the fourth Home tab, after Issues,
   Board and Stats: the product repo's `design/` and `spec/` folders, read through the tracker
   (`GET /api/design`, `gh api repos/{owner}/{repo}/contents/...`), the note first and the spec beside
@@ -513,7 +514,7 @@ Known gap: [Azure DevOps verbs are hidden, not gone](../KNOWN-GAPS.md#azure-devo
 | `tkTestToolkit -PullRequest -CloseWorkItem -PRComments` | the PR description parser, the transition rule and ADO's error messages, the actionable-thread filter; `-CloseWorkItem` also holds the token helper on both PowerShells -- `az` failing with error text, or printing nothing, is a refusal and never a token; `-PRComments` holds the sign-in rule over a table of response shapes (JSON with and without threads, 401, a 302 and a 203 with the sign-in page, `TF400813`, `AADSTS50020`, 403, 404, a network failure), both hosts' error shapes, and `GetPRComments` typed against each with the REST call stubbed, plus a Space whose first project is boards-only, where no call may name that project |
 | `tkTestToolkit -Environment` | `Env`'s tracker row when `az devops` is refused with `TF400813` or `AADSTS50020`, and when it fails without a code |
 | `tkTestToolkit -Land` (`Tests/Test-Land.ps1`) | `Land` typed with `gh`, `az` and the REST calls stubbed: a merged Azure DevOps pull request read through `az repos pr show`, the work item closed through `CloseItem`'s PATCH with a comment naming the commit, a re-run that asks first and posts nothing, an abandoned pull request refused; the GitHub path the same way |
-| `web`: `cliBridge.test.ts`, `homeTabs.test.ts`, `cardActions.test.ts`, `useLandCard.test.tsx` | the exact argv each dialog sends; which view of Home an org gets; Land on every Code Review card, and what it runs |
+| `web`: `cliBridge.test.ts`, `homeTabs.test.ts`, `cardActions.test.ts`, `useArchiveCard.test.tsx` | the exact argv each dialog sends; which view of Home an org gets; no Land item on any card, and what a card's Archive runs -- `Land` when its pull request merged, `Archive` otherwise |
 | `VERIFY.md` | the verbs that cannot be automated, because they need a real board -- the manual runbook |
 
 **No suite calls Azure DevOps.** `az` is stubbed or absent in every one, by design: a signed-in machine
