@@ -1023,6 +1023,14 @@ wordmark's default blob, and by no theme.
   `defineTheme` takes slot one from `brand.foreground1`, so the default chip is the theme's
   interactive colour and cannot drift from its links and tab strip. The test holds a fifth thing by
   number: each slot clears 4.5:1 on the theme's page and card, and the four stay well apart.
+- **A theme's `link`** overrides Fluent's link colour (`colorBrandForegroundLink`, its hover and
+  pressed; selected follows rest) where the brand ramp's step misses AA on the theme's own page.
+  `themeList.test.ts` measures every link state on every point of the page -- its colour, each
+  gradient stop painted over it, and an opaque card -- and fails on the worst one under 4.5:1. An
+  override is found, not chosen: the ramp step's hue and saturation, its lightness moved a point at a
+  time away from the page until the worst point passes, hover and pressed keeping their order around
+  rest. A state that passes keeps the ramp's step. Seaglass's is a deep teal because its page ends
+  in lilac; Aurora's and the Zen Temple skin's are light because their pages are dark.
   `theme.ts` writes them onto the Fluent theme as `toolkitChipTabColorOne` and so on, which the
   provider turns into CSS custom properties, so a chip reads its colour from whatever theme it is
   drawn under, a worn skin included.
