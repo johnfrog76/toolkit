@@ -207,9 +207,10 @@ async function checkFilterOpenFocus(browser, base) {
 
 // The account button with a display name set. The fixture sets none, so the button draws
 // one letter (the agent's fallback, or the local part of an email the machine resolves),
-// which axe does not hold to its name; two initials it does (label-content-name-mismatch, serious). The name is set the way a
-// person sets it -- Config -Set branchUser, through PUT /api/config -- on a stack over a
-// COPY of the fixture hub, since the same stack archives a card next.
+// which axe does not hold to its name; two initials it does (label-content-name-mismatch,
+// serious). The name is set the way a person sets it -- Config -Set branchUser, through
+// PUT /api/config -- on a stack over a COPY of the fixture hub, since the same stack
+// archives a card next.
 const DISPLAY_NAME = "Example User";
 const DISPLAY_INITIALS = "EU";
 const ACCOUNT_HOME = [{ group: "shell and Home", route: "/" }];

@@ -1,5 +1,4 @@
 import {
-  Avatar,
   Menu,
   MenuDivider,
   MenuGroup,
@@ -10,9 +9,13 @@ import {
   MenuPopover,
   MenuTrigger,
   makeStyles,
+  renderAvatar_unstable,
   tokens,
+  useAvatarStyles_unstable,
+  useAvatar_unstable,
 } from "@fluentui/react-components";
 import type { MenuProps } from "@fluentui/react-components";
+import { useRef } from "react";
 import { useCurrentTheme } from "../hooks/useCurrentTheme";
 import { useSkinGrant, writeSkinGrant } from "../shared/skinGrant";
 import { THEMES, SKIN_THEMES } from "./themeList";
@@ -79,25 +82,17 @@ export function switcherChoices(
     .map((o) => ({ slug: o.slug, name: o.name ?? o.slug }));
 }
 
-/** The initials the avatar draws for a display name: the first letter of its
- *  first word and, where there is more than one, of its last -- or none, when
- *  there is no name, and the avatar draws the person icon instead. The button
- *  draws these and names itself with them, so both come from here. */
-export function avatarInitials(displayName: string | undefined): string {
-  const words = (displayName ?? "").trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return "";
-  const first = (word: string) => String.fromCodePoint(word.codePointAt(0) ?? 0);
-  const ends = words.length > 1 ? [words[0], words[words.length - 1]] : [words[0]];
-  return ends.map(first).join("").toUpperCase();
-}
-
 /** The account button's name. It says what the button shows -- the initials,
  *  then the name they come from -- so a person who reads it aloud ("click EU")
- *  reaches it (WCAG 2.5.3, Label in Name). With no name nothing is drawn but
- *  the icon, and the name is "You and your settings". */
-export function accountButtonLabel(displayName: string | undefined, unsaved: number): string {
+ *  reaches it (WCAG 2.5.3, Label in Name). Where no initials are drawn (no name,
+ *  or one Fluent draws none for) the button shows the person icon, and the name
+ *  is "You and your settings". */
+export function accountButtonLabel(
+  displayName: string | undefined,
+  initials: string,
+  unsaved: number,
+): string {
   const name = (displayName ?? "").trim();
-  const initials = avatarInitials(name);
   const who = initials ? `${initials}: ${name}, you and your settings` : "You and your settings";
   return unsaved > 0 ? `${who}, ${unsaved} unsaved ${unsaved === 1 ? "change" : "changes"}` : who;
 }
@@ -132,6 +127,17 @@ export function AvatarMenu({
   const styles = useStyles();
   const { active, setThemeId } = useCurrentTheme();
   const skinGrant = useSkinGrant();
+  // The avatar is Fluent's own, composed from its hooks the way <Avatar> is, so
+  // the initials it draws -- by Fluent's rule (getInitials), which leaves out an
+  // aside in brackets and draws the icon for a script it has no initials for --
+  // are read from the same state the name is built from: one string, never two.
+  const avatarRef = useRef<HTMLSpanElement>(null);
+  const avatar = useAvatar_unstable(
+    { name: displayName || undefined, size: 32, "aria-hidden": true },
+    avatarRef,
+  );
+  useAvatarStyles_unstable(avatar);
+  const initials = typeof avatar.initials?.children === "string" ? avatar.initials.children : "";
 
   const onCheckedChange: MenuProps["onCheckedValueChange"] = (_e, { name, checkedItems }) => {
     const value = checkedItems[0];
@@ -175,15 +181,10 @@ export function AvatarMenu({
         <button
           type="button"
           className={styles.trigger}
-          aria-label={accountButtonLabel(displayName, unsaved)}
+          aria-label={accountButtonLabel(displayName, initials, unsaved)}
           {...restoreFocusTarget}
         >
-          <Avatar
-            name={displayName || undefined}
-            initials={avatarInitials(displayName) || undefined}
-            size={32}
-            aria-hidden
-          />
+          {renderAvatar_unstable(avatar)}
           {unsaved > 0 ? <span className={styles.unsavedDot} aria-hidden /> : null}
         </button>
       </MenuTrigger>
