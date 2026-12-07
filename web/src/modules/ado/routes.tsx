@@ -40,12 +40,12 @@ import {
   spaceTipEntries,
 } from "../../shell/settingsWorkflows";
 import { useGetEngagementSummaryQuery, useGetEngagementWorkBreakdownQuery } from "./api.ado";
-import { FilterDrawer } from "./FilterDrawer";
 import { PageFilterBar } from "./PageFilterBar";
-import { drawerSections, filterControl } from "./homeTabs";
+import { drawerSections, filterControl, isFocusTab } from "./homeTabs";
 import { useUrlFilters } from "../../shared/useUrlFilters";
 import { HOME_URL_AXES } from "./focusChoices";
 import { FocusFilterBar } from "./FocusFilterBar";
+import { CardFilterBar } from "./CardFilterBar";
 import { trackerName } from "./TrackerBadge";
 import { GH_EXPLAIN } from "./ghExplain";
 import { TabRows } from "../../shared/TabRows";
@@ -60,7 +60,7 @@ const useStyles = makeStyles({
   // is absent.
   // The explain line, then the button that belongs to it -- "New card button
   // always follows the explain text".
-  // Home's head: the filter drawer and the first-run banner, in one column
+  // Home's head: the search-and-filters bar and the first-run banner, in one column
   // whose gap spaces them. It owns the space under them only when no tab strip
   // follows -- the strip's wrapper (TabRows) owns that space when it is there --
   // so nothing above or below carries a margin for it.
@@ -104,7 +104,7 @@ const useStyles = makeStyles({
 });
 
 /**
- * `/` -- the filter drawer above the shell's page of home cards.
+ * `/` -- the search-and-filters bar above the shell's page of home cards.
  *
  * An archived org's cards all read the same engagement endpoints, so they are
  * pre-fetched here and the grid gates on all of them at once rather than
@@ -235,20 +235,19 @@ export function AdoHome() {
     (env?.tracker === "github" ? GH_EXPLAIN[tabId]?.(trackerName(env.tracker)) : undefined) ??
     EXPLAIN[tabId];
   const showStrip = tabs.length > 1;
-  // Which of the drawer's sections reach a card on THIS tab -- read from the
+  // Which filter sections reach a card on THIS tab -- read from the
   // same plan that decided which cards are on it, so the two cannot disagree
-  // (the Issues tab's filters are one of them). None: the slot's control, disabled.
+  // (the Issues tab's filters are one of them). None: the bar, its Filters disabled.
   const sections = drawerSections(env, tabId);
-  // The strip's toolbar slot is drawn on EVERY tab of a strip so
-  // nothing moves between tabs: with no sections the drawer renders its
-  // control disabled. No strip, no hop, so the slot is drawn only where a
-  // drawer has something in it. Until /env answers there is no control at all
-  // (filterControl), so a GitHub Space never draws the drawer and then jumps to the bar.
+  // The bar is drawn on EVERY tab of a strip so nothing moves between tabs: with no
+  // sections its Filters button is disabled. No strip, no hop, so the bar is drawn only
+  // where it has something in it. Until /env answers there is no control at all
+  // (filterControl), so nothing is drawn and then replaced.
   const control = filterControl(env, tabId);
-  const showDrawer = control !== null && (showStrip || sections.length > 0);
-  const github = control === "bar" && env?.tracker === "github";
-  const focusBar = control === "bar" && !github;
-  const drawerProps = {
+  const showBar = control !== null && (showStrip || sections.length > 0);
+  const github = env?.tracker === "github";
+  const focusBar = isFocusTab(env, tabId);
+  const barProps = {
     value: filters.filterValue,
     onChange: filters.setFilterValue,
     activeRepo: filters.activeRepo,
@@ -264,7 +263,7 @@ export function AdoHome() {
     sections,
   };
 
-  // The Issues' choices and Focus's are the address's, and a Space switch does not navigate: so
+  // The choices Home's address holds, and a Space switch does not navigate: so
   // when the Space changes they are reset in place, and a filter chosen in one Space
   // never narrows the next -- as the shell's own filters are reset (filtersSlice.ts).
   // An address for a tab this Home does not have -- /sprint in an archived org,
@@ -292,21 +291,22 @@ export function AdoHome() {
 
   return (
     <>
-      {showDrawer || (banner.length > 0 && !archiveLoading) ? (
+      {showBar || (banner.length > 0 && !archiveLoading) ? (
         <div
           className={mergeClasses(styles.head, !(showStrip && !archiveLoading) && styles.headAlone)}
           data-home-head=""
         >
-          {showDrawer ? (
-            // A GitHub Space's page leads with the search-and-filters bar on every tab;
-            // an Azure DevOps Space leads Focus with Focus's own bar and keeps the
-            // drawer, toggled from the top right, on its other tabs.
+          {showBar ? (
+            // Every page leads with the search-and-filters bar, on every tab: a GitHub
+            // Space's holds the tab's own filters; an Azure DevOps Space's Focus holds
+            // Focus's axes, and its other tabs -- and a local Space's Board -- the card
+            // filters (CardFilterBar). The axes change; the bar does not.
             github ? (
-              <PageFilterBar {...drawerProps} />
+              <PageFilterBar {...barProps} />
             ) : focusBar ? (
-              <FocusFilterBar {...drawerProps} />
+              <FocusFilterBar {...barProps} />
             ) : (
-              <FilterDrawer {...drawerProps} />
+              <CardFilterBar {...barProps} />
             )
           ) : null}
           {archiveLoading ? null : banner}

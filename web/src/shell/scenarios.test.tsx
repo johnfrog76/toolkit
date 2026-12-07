@@ -541,10 +541,10 @@ describe("the scenario grid: what each configuration shows", () => {
     expect(stats(env({ status: "active", tier: 1, tracker: "ado" }))).not.toContain("milestones");
   });
 
-  // The filter drawer, by tab: ToolKit's card filters wherever cards are
+  // The filters, by tab: ToolKit's card filters wherever cards are
   // drawn, the ADO repo row on an Azure DevOps Space, the GitHub issue filters
-  // on a GitHub Space's Issues tab -- and no drawer where no section reaches a card.
-  it("the filter drawer holds what reaches the tab: cards, ADO's repos, or the Issues", () => {
+  // on a GitHub Space's Issues tab -- and nothing where no section reaches a card.
+  it("the filters hold what reaches the tab: cards, ADO's repos, or the Issues", () => {
     const ado = env({ status: "active", tier: 1, tracker: "ado" });
     const gh = env({ status: "active", tier: 1, tracker: "github" });
     expect(drawerSections(ado, "cards")).toEqual(["search", "cards", "ado"]);
@@ -558,19 +558,20 @@ describe("the scenario grid: what each configuration shows", () => {
     expect(drawerSections(ado, "sprint")).toEqual([]);
   });
 
-  // A GitHub Space's page leads with the search-and-filters bar, above the strip, on
-  // every tab; so does Focus on Azure DevOps. Azure DevOps's other tabs keep the drawer.
-  it("a GitHub Space's page and Azure DevOps's Focus have the search-and-filters bar; Azure DevOps's other tabs keep the drawer", () => {
+  // Every page leads with the search-and-filters bar, above the strip, on every tab: a
+  // GitHub Space's, an Azure DevOps Space's (Focus and the rest), a local Space's Board.
+  // No drawer anywhere.
+  it("every Space's page has the search-and-filters bar on every tab, and no drawer", () => {
     expect(filterControl(env({ status: "active", tier: 1, tracker: "github" }), "backlog")).toBe(
       "bar",
     );
     expect(filterControl(env({ status: "active", tier: 1, tracker: "ado" }), "cards")).toBe("bar");
-    expect(filterControl(env({ status: "active", tier: 1, tracker: "ado" }), "board")).toBe(
-      "drawer",
+    expect(filterControl(env({ status: "active", tier: 1, tracker: "ado" }), "board")).toBe("bar");
+    expect(filterControl(env({ status: "active", tier: 1, tracker: "ado" }), "sprint")).toBe("bar");
+    expect(filterControl(env({ status: "active", tier: 1, tracker: "ado" }), "actions")).toBe(
+      "bar",
     );
-    expect(filterControl(env({ status: "local", tier: 3, tracker: "none" }), "board")).toBe(
-      "drawer",
-    );
+    expect(filterControl(env({ status: "local", tier: 3, tracker: "none" }), "board")).toBe("bar");
   });
 
   // Team Agile's played standup is Team Agile's route, not the deck

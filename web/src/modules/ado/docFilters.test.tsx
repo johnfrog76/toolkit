@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { DesignList } from "./DesignList";
 import { DocsLanding } from "./DocsLanding";
-import { FilterDrawer } from "./FilterDrawer";
+import { PageFilterBar } from "./PageFilterBar";
 import type { DrawerSection } from "./homeTabs";
 import type { Design, DesignDoc, DocEntry } from "./api.ado";
 import {
@@ -19,7 +19,7 @@ import {
 
 // Design filters by text over its titles and by kind; Docs by text over
 // its paths and by folder, over the folded tree only. Pure rules first, then
-// each tab's list, then the drawer's rows. react-markdown is ESM (the registry
+// each tab's list, then the rows in the bar's panel. react-markdown is ESM (the registry
 // tests' rule), so the viewer is a stand-in.
 jest.mock("../../shared/MarkdownViewer", () => ({
   MarkdownViewer: ({ content }: { content: string }) => <pre data-testid="viewer">{content}</pre>,
@@ -279,22 +279,25 @@ describe("the Docs tab", () => {
   });
 });
 
-describe("the drawer's rows", () => {
+describe("the rows in the bar's panel", () => {
   function drawer(sections: DrawerSection[]) {
     render(
-      <FilterDrawer
-        sections={sections}
-        value=""
-        onChange={() => {}}
-        activeRepo={null}
-        onRepoChange={() => {}}
-        stateFilter="All"
-        onStateChange={() => {}}
-        stateOptions={["All"]}
-        typeFilter="All"
-        onTypeChange={() => {}}
-      />,
+      <MemoryRouter>
+        <PageFilterBar
+          sections={sections}
+          value=""
+          onChange={() => {}}
+          activeRepo={null}
+          onRepoChange={() => {}}
+          stateFilter="All"
+          onStateChange={() => {}}
+          stateOptions={["All"]}
+          typeFilter="All"
+          onTypeChange={() => {}}
+        />
+      </MemoryRouter>,
     );
+    fireEvent.click(screen.getByRole("button", { name: /^Filters\b/ }));
   }
 
   it("Design: a search over titles and the kind row, set through the same chips", () => {

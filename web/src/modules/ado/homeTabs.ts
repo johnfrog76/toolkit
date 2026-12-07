@@ -9,7 +9,7 @@
  *
  *   cards    FOCUS ("local cards and prompts") -- the
  *            dual-entry list: what Azure DevOps holds and what is on this
- *            machine. The four cards the filter drawer filters.
+ *            machine. The four cards the search-and-filters bar filters.
  *   board    the swim lanes. Its one "card" is the board itself, which Home
  *            draws in place of a grid. A tab now; a toggle before.
  *   sprint   the reporting read of the sprint. Part of ADO, so it follows ADO:
@@ -121,12 +121,12 @@ export function homeTabPlan(env: HomePlanInput | undefined): Record<HomeTabId, H
 }
 
 /**
- * The drawer's filters only reach a card that reads them as props
+ * The bar's filters only reach a card that reads them as props
  * (`homeTabs()` in index.tsx): the filter text and the repo reach PR Comments,
  * My Pull Requests, Active Prompts and My Work; the type row reaches all of
  * them but My Pull Requests, because a pull request has no type; the state
  * row reaches Active Prompts and My Work. Every other card on the plan takes
- * none, so a tab whose cards are all outside this set is a tab the drawer
+ * none, so a tab whose cards are all outside this set is a tab the bar
  * cannot filter.
  */
 const FILTERABLE_CARD_IDS: ReadonlySet<HomeCardId> = new Set<HomeCardId>([
@@ -138,12 +138,13 @@ const FILTERABLE_CARD_IDS: ReadonlySet<HomeCardId> = new Set<HomeCardId>([
 ]);
 
 /**
- * The drawer's SECTIONS, per tab. The owner's rule: "we support ToolKit filters
- * always in the drawer, or we support ADO linked Space in the drawer ... we
+ * The filters' SECTIONS, per tab -- named for the drawer that held them before the
+ * search-and-filters bar did. The owner's rule, said of the drawer: "we support ToolKit
+ * filters always in the drawer, or we support ADO linked Space in the drawer ... we
  * open to other opportunities making the drawer useful for other things like
- * Stats or Design perhaps in the future." The rule is the drawer's own, one
- * level down: a section appears on a tab only when it reaches a card on that
- * tab -- the same rule that decides whether the drawer shows at all.
+ * Stats or Design perhaps in the future." A section appears on a tab only when it
+ * reaches a card on that tab -- the same rule that decides whether the bar's Filters
+ * button is enabled at all.
  *
  *   search  the text box. On a tab with any filterable card.
  *   cards   ToolKit's own card filters -- type, tracker link, lane. Wherever
@@ -157,8 +158,8 @@ const FILTERABLE_CARD_IDS: ReadonlySet<HomeCardId> = new Set<HomeCardId>([
  *   folder  Docs' folder -- the folders the tree has. The Docs tab.
  *
  * Stats holds nothing a section would narrow -- a reader of Stats wants the
- * whole picture -- so its slot is the strip's disabled control.
- * A tab's sections are what the drawer draws; no tab has a control of its own.
+ * whole picture -- so its bar has the Filters button disabled.
+ * A tab's sections are what the bar holds; no tab has a control of its own.
  */
 export type DrawerSection = "search" | "cards" | "ado" | "issues" | "kind" | "folder";
 
@@ -190,28 +191,25 @@ export function drawerSections(env: HomePlanInput | undefined, tab: HomeTabId): 
   return sections;
 }
 
-/** Whether the given tab, under this plan, holds a card the drawer reaches. */
+/** Whether the given tab, under this plan, holds a card the bar's filters reach. */
 export function tabHasFilterableCard(env: HomePlanInput | undefined, tab: HomeTabId): boolean {
   return drawerSections(env, tab).length > 0;
 }
 
 /**
- * Which filter control a Home tab leads with. A GitHub Space's page has the
- * search-and-filters BAR above its tab strip, on every tab (PageFilterBar.tsx); so does an
- * Azure DevOps Space's Focus tab -- the tab whose cards are Active Cards beside the tracker's
- * lists -- (FocusFilterBar.tsx). Every other tab keeps the DRAWER, toggled from the top
- * right (FilterDrawer.tsx). Until /env answers the tracker is unknown, so there is NONE:
- * drawing the drawer first would jump to the bar a moment later.
+ * Which filter control a Home tab leads with: the search-and-filters BAR, on every tab of
+ * every Space -- a GitHub Space's page (PageFilterBar.tsx), an Azure DevOps Space's Focus
+ * (FocusFilterBar.tsx) and its other tabs, and a local Space's Board (CardFilterBar.tsx).
+ * Until /env answers there is NONE, so nothing is drawn and then replaced.
  */
-export type FilterControl = "bar" | "drawer" | null;
+export type FilterControl = "bar" | null;
 
 export function filterControl(
   env: HomePlanInput | undefined,
-  tab: HomeTabId = "cards",
+  // The tab does not change the answer; it is named so a caller asks about one.
+  _tab: HomeTabId = "cards",
 ): FilterControl {
-  if (!env) return null;
-  if (env.tracker === "github") return "bar";
-  return isFocusTab(env, tab) ? "bar" : "drawer";
+  return env ? "bar" : null;
 }
 
 /** The Focus tab of an Azure DevOps Home: the cards tab while it holds Active Cards. An

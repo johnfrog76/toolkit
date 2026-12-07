@@ -1,6 +1,5 @@
-import { useState, useMemo } from "react";
-import { Badge, SearchBox, Button, Tooltip, makeStyles, tokens } from "@fluentui/react-components";
-import { FilterRegular } from "@fluentui/react-icons";
+import { useMemo } from "react";
+import { Badge, makeStyles, tokens } from "@fluentui/react-components";
 import { FilterBadge } from "../../shared/FilterBadge";
 import { getProjectTag } from "./repoTags";
 import { useGetEnvQuery } from "../../shell/api";
@@ -10,46 +9,11 @@ import type { DrawerSection } from "./homeTabs";
 import { DesignKindRow, DocsFolderRow } from "./DocFilterRows";
 import { useDesignFilters, useDocsFilters } from "./docFilters";
 import { activeFilterCount } from "./filterCount";
-import { FiltersLabel } from "../../shared/FilterBar";
-import { NO_FILTERS } from "../../shared/filterAxes";
 
+// A GitHub Space's Board, Design and Docs: the rows their filters always had, drawn in
+// the search-and-filters bar's one slot (PageFilterBar.tsx). Every other tab's filters
+// are AXES the bar draws itself (FocusFilterBar.tsx, CardFilterBar.tsx).
 const useStyles = makeStyles({
-  // No margin: the space under the drawer is the tab strip's wrapper
-  // (TabRows), which owns the space around Home's tabs.
-  root: {},
-  toggle: {
-    display: "flex",
-    justifyContent: "flex-end",
-  },
-  panel: {
-    display: "grid",
-    transitionProperty: "grid-template-rows, opacity",
-    transitionTimingFunction: tokens.curveEasyEase,
-    transitionDuration: tokens.durationNormal,
-  },
-  panelOpen: {
-    gridTemplateRows: "1fr",
-    opacity: 1,
-    paddingTop: tokens.spacingVerticalM,
-    paddingBottom: tokens.spacingVerticalS,
-  },
-  panelClosed: {
-    gridTemplateRows: "0fr",
-    opacity: 0,
-  },
-  panelInner: {
-    overflow: "hidden",
-  },
-  searchRow: {
-    display: "flex",
-    justifyContent: "center",
-    gap: tokens.spacingHorizontalM,
-    alignItems: "center",
-    marginBottom: tokens.spacingVerticalM,
-  },
-  searchBox: {
-    width: "300px",
-  },
   repoRow: {
     display: "flex",
     gap: tokens.spacingHorizontalS,
@@ -77,9 +41,9 @@ const useStyles = makeStyles({
   },
 });
 
-/** The rows a tab's drawer holds below its search -- the card filters, the repo row,
- *  Design's kind and Docs' folder. The Focus drawer draws them under its search; the
- *  GitHub Space's search-and-filters bar puts them in its panel's one slot, unchanged. */
+/** The rows a tab's filters hold below its search -- the card filters, the repo row,
+ *  Design's kind and Docs' folder. The GitHub Space's search-and-filters bar puts them in
+ *  its panel's one slot. */
 export interface FilterRowsProps {
   activeRepo: string | null;
   onRepoChange: (repo: string | null) => void;
@@ -95,26 +59,17 @@ export interface FilterRowsProps {
    *  the row gets All and no row. */
   linkFilter?: string;
   onLinkChange?: (link: string) => void;
-  /** Which sections this tab's drawer holds (`drawerSections` in
-   *  homeTabs.ts). Absent is the card drawer as it always was. */
+  /** Which sections this tab's filters hold (`drawerSections` in
+   *  homeTabs.ts). Absent is the card rows and the repo row. */
   sections?: DrawerSection[];
 }
 
-interface FilterDrawerProps extends FilterRowsProps {
-  value: string;
-  onChange: (value: string) => void;
-}
+const CARD_SECTIONS: DrawerSection[] = ["search", "cards", "ado"];
 
-const CARD_DRAWER: DrawerSection[] = ["search", "cards", "ado"];
-
-// The words the toggle and its tooltip say are the shared frame's (shared/filterAxes.ts),
-// so this drawer and the search-and-filters bar can never say two different things.
-export { FILTERS_ACTIVE, FILTERS_LABEL, NO_FILTERS } from "../../shared/filterAxes";
-
-/** The search a tab's drawer holds. Design and Docs each keep their own text: it is theirs
- *  alone, so words typed on another tab never hide a design note behind a closed drawer.
+/** The search a tab's bar holds. Design and Docs each keep their own text: it is theirs
+ *  alone, so words typed on another tab never hide a design note behind a closed panel.
  *  Every other tab searches the shell's filter text. */
-export function useDrawerSearch(
+export function useTabSearch(
   sections: DrawerSection[],
   value: string,
   onChange: (value: string) => void,
@@ -127,9 +82,9 @@ export function useDrawerSearch(
   return { value, set: onChange, hint: "Card id, title or file" };
 }
 
-/** How many of a drawer tab's choices are in force -- filterCount.ts's one rule, fed.
+/** How many of a tab's slot choices are in force -- filterCount.ts's one rule, fed.
  *  `searchOnToolbar`: the search is on the bar's toolbar, so it is not counted. */
-export function useDrawerCount(
+export function useSlotCount(
   props: Pick<FilterRowsProps, "activeRepo" | "stateFilter" | "typeFilter" | "linkFilter">,
   sections: DrawerSection[],
   text: string,
@@ -161,7 +116,7 @@ export function FilterRows({
   onTypeChange,
   linkFilter = "All",
   onLinkChange,
-  sections = CARD_DRAWER,
+  sections = CARD_SECTIONS,
 }: FilterRowsProps) {
   const styles = useStyles();
   const has = (s: DrawerSection) => sections.includes(s);
@@ -317,66 +272,5 @@ export function FilterRows({
         </div>
       )}
     </>
-  );
-}
-
-export function FilterDrawer({ value, onChange, ...rows }: FilterDrawerProps) {
-  const styles = useStyles();
-  const [open, setOpen] = useState(false);
-  const sections = rows.sections ?? CARD_DRAWER;
-  // The toolbar slot is drawn on EVERY tab of the strip: a tab with no
-  // sections keeps the same control, in the same place and size, disabled.
-  const none = sections.length === 0;
-  const text = useDrawerSearch(sections, value, onChange);
-  const panelOpen = open && !none;
-  const activeCount = useDrawerCount(rows, sections, text.value);
-
-  return (
-    <div className={styles.root}>
-      <div className={styles.toggle}>
-        {/* disabledFocusable, not disabled: the button stays in the tab order
-            and keeps aria-disabled, so the tooltip is reachable by keyboard
-            and read by a screen reader; the click does nothing. */}
-        <Tooltip content={NO_FILTERS} relationship="description" visible={none ? undefined : false}>
-          <Button
-            appearance="subtle"
-            icon={<FilterRegular />}
-            onClick={() => setOpen((o) => !o)}
-            aria-expanded={none ? undefined : open}
-            aria-controls={none ? undefined : "filter-panel"}
-            disabledFocusable={none}
-            data-filter-count={none ? undefined : activeCount}
-          >
-            {/* The name is built from the content: "Filters 2 active" (FiltersLabel). */}
-            <FiltersLabel count={none ? 0 : activeCount} />
-          </Button>
-        </Tooltip>
-      </div>
-      <div
-        id="filter-panel"
-        role="region"
-        className={`${styles.panel} ${panelOpen ? styles.panelOpen : styles.panelClosed}`}
-        // Closed, the panel is only collapsed to nothing, so its controls would
-        // still take focus and be read aloud. inert takes them out of the tab
-        // order and the accessibility tree and leaves the transition alone.
-        inert={!panelOpen}
-      >
-        <div className={styles.panelInner}>
-          <div className={styles.searchRow}>
-            {/* Dual entry: an exact card id, or words from the title or the
-                file, in any order (promptFilters.ts). It said "Work Item ID",
-                which is Azure DevOps's name for a box that matches four
-                other things. */}
-            <SearchBox
-              className={styles.searchBox}
-              placeholder={text.hint}
-              value={text.value}
-              onChange={(_e, data) => text.set(data.value)}
-            />
-          </div>
-          <FilterRows {...rows} sections={sections} />
-        </div>
-      </div>
-    </div>
   );
 }

@@ -5,7 +5,7 @@ import { ShellProvider } from "../../shell/cards";
 import type { ShellValue } from "../../shell/cards";
 import type { HomeTabId } from "../../shell/registry";
 import { AdoHome } from "./routes";
-import { NO_FILTERS } from "./FilterDrawer";
+import { NO_FILTERS } from "../../shared/filterAxes";
 import { drawerSections } from "./homeTabs";
 import { rulesOf } from "../../shell/kinds/panelShapeAssert";
 import { controlRowsSpace } from "../../shell/layoutTokens";
@@ -40,8 +40,10 @@ jest.mock("../../shell/api", () => ({
   useGetEnvQuery: () => ({ data: mockEnvState.loading ? undefined : ENV, isFetching: false }),
   useGetSurfacesQuery: () => ({ data: undefined, isFetching: false }),
 }));
+// The cards the status read answers with: none, unless a test puts some here.
+const mockCards: { status: string; type: string | null; linked: boolean }[] = [];
 jest.mock("./api.ado", () => ({
-  useGetStatusQuery: () => ({ data: { count: 0, prompts: [] } }),
+  useGetStatusQuery: () => ({ data: { count: mockCards.length, prompts: mockCards } }),
   useGetWorkItemsQuery: () => ({ data: { count: 0, items: [] }, isFetching: false }),
   useGetPrsQuery: () => ({ data: { count: 0, prs: [] }, isFetching: false }),
   useGetDesignQuery: () => ({ data: undefined }),
@@ -96,6 +98,7 @@ const whereNow = () => screen.getByTestId("where").textContent;
 beforeEach(() => {
   visited.length = 0;
   mockEnvState.loading = false;
+  mockCards.length = 0;
 });
 
 function at(path: string, strip = GH_STRIP) {
@@ -145,8 +148,8 @@ describe("the strip's toolbar slot", () => {
   });
 });
 
-describe("Home's head: the drawer and what follows it", () => {
-  it("has no margin under the drawer; the tab strip's wrapper owns the space below", () => {
+describe("Home's head: the bar and what follows it", () => {
+  it("has no margin under the bar; the tab strip's wrapper owns the space below", () => {
     const { container } = at(pathOf("backlog"));
     const head = container.querySelector<HTMLElement>("[data-home-head]")!;
     expect(head).not.toBeNull();
@@ -177,8 +180,8 @@ describe("Home's head: the drawer and what follows it", () => {
 });
 
 // The bar belongs to the PAGE on a GitHub Space: search and Filters above the strip,
-// on every tab, in place of the top-right toggle. On an Azure DevOps Space only Focus
-// leads with it; the other tabs keep the drawer (below).
+// on every tab, in place of the top-right toggle. An Azure DevOps Space's tabs lead with
+// the same bar (below).
 describe("the GitHub Space's search-and-filters bar", () => {
   it.each(GH_STRIP.map(([id, label]) => [label, id] as const))(
     "leads %s with the search, before the Filters button and the strip",
@@ -244,21 +247,25 @@ describe("the GitHub Space's search-and-filters bar", () => {
     }
   });
 
-  it("draws no filter control while /env loads, so nothing jumps from drawer to bar", () => {
+  it("draws no filter control while /env loads, so nothing is drawn and then replaced", () => {
     mockEnvState.loading = true;
     const { container } = at("/backlog?kind=bug");
     expect(screen.queryByRole("button", { name: /^Filters\b/ })).toBeNull();
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(container.querySelector("[data-filter-bar]")).toBeNull();
-    expect(container.querySelector("#filter-panel")).toBeNull();
   });
 });
 
-// On an Azure DevOps Space the control is per tab: Focus leads with the bar, and every
-// other tab keeps the top-right drawer -- never both, never neither.
+// On an Azure DevOps Space every tab leads with the bar: Focus with Focus's axes, the
+// other tabs with the card filters. The top-right drawer is gone.
 const ADO_STRIP: [HomeTabId, string, string][] = [
   ["cards", "Focus", "/"],
   ["board", "Board", "/board"],
+];
+const ADO_STRIP_ALL: [HomeTabId, string, string][] = [
+  ...ADO_STRIP,
+  ["sprint", "Sprint", "/sprint"],
+  ["actions", "Actions", "/actions"],
 ];
 describe("the Azure DevOps Space's filter control", () => {
   const asAdo = (run: () => void) => {
@@ -271,18 +278,105 @@ describe("the Azure DevOps Space's filter control", () => {
     }
   };
 
-  it("Focus leads with the bar, and draws no drawer", () =>
+  it("Focus leads with the bar, its one filter control", () =>
     asAdo(() => {
       const { container } = at("/", ADO_STRIP);
       expect(container.querySelector("[data-filter-bar]")).not.toBeNull();
-      expect(container.querySelector("#filter-panel")).toBeNull();
+      // One filter control on the page: the bar's Filters, never a second toggle.
+      expect(screen.getAllByRole("button", { name: /^Filters\b/ }).length).toBe(1);
     }));
 
-  it("the Board keeps the drawer, and draws no bar", () =>
+  it.each(["/board", "/sprint", "/actions"])(
+    "%s leads with the shared bar, its one filter control",
+    (path) =>
+      asAdo(() => {
+        const { container } = at(path, ADO_STRIP_ALL);
+        expect(container.querySelector("[data-filter-bar]")).not.toBeNull();
+        // One filter control on the page: the bar's Filters, never a second toggle.
+        expect(screen.getAllByRole("button", { name: /^Filters\b/ }).length).toBe(1);
+        expect(screen.getAllByRole("button", { name: /^Filters\b/ }).length).toBe(1);
+      }),
+  );
+
+  it("a local Space's Board leads with the shared bar too", () => {
+    const status = ENV.spaceStatus;
+    const tracker = ENV.tracker;
+    ENV.spaceStatus = "local";
+    ENV.tracker = "none";
+    try {
+      const { container } = at("/board", [["board", "Board", "/board"]]);
+      expect(container.querySelector("[data-filter-bar]")).not.toBeNull();
+      // One filter control on the page: the bar's Filters, never a second toggle.
+      expect(screen.getAllByRole("button", { name: /^Filters\b/ }).length).toBe(1);
+    } finally {
+      ENV.spaceStatus = status;
+      ENV.tracker = tracker;
+    }
+  });
+
+  // A choice lives in the address, so a reload -- a fresh mount on the same address --
+  // opens on it: the chips on the toolbar and the count on Filters.
+  it("a choice on the Board survives a reload through the address", () =>
     asAdo(() => {
-      const { container } = at("/board", ADO_STRIP);
-      expect(container.querySelector("#filter-panel")).not.toBeNull();
-      expect(container.querySelector("[data-filter-bar]")).toBeNull();
+      mockCards.push(
+        { status: "Active", type: "Bug", linked: true },
+        { status: "In Progress", type: "Task", linked: false },
+      );
+      at("/board?type=Bug&lane=Active", ADO_STRIP);
+      expect(screen.getByRole("button", { name: "Filters 2 active" })).toBeTruthy();
+      const chips = screen.getByRole("toolbar", { name: "Filters in force" });
+      expect(chips.textContent).toContain("Bug");
+      expect(chips.textContent).toContain("Active");
+    }));
+
+  it("a choice made on the Board goes to the address, never its default", () =>
+    asAdo(() => {
+      mockCards.push(
+        { status: "Active", type: "Bug", linked: true },
+        { status: "In Progress", type: "Task", linked: false },
+      );
+      at("/board", ADO_STRIP);
+      fireEvent.click(screen.getByRole("button", { name: /^Filters\b/ }));
+      const type = screen.getByRole("radiogroup", { name: "Type" });
+      const bug = within(type)
+        .getAllByRole("radio")
+        .find((r) => r.querySelector("[data-chip-label]")?.textContent === "Bug")!;
+      fireEvent.click(bug);
+      expect(whereNow()).toBe("/board?type=Bug");
+      const all = within(type)
+        .getAllByRole("radio")
+        .find((r) => r.querySelector("[data-chip-label]")?.textContent === "All")!;
+      fireEvent.click(all);
+      expect(whereNow()).toBe("/board");
+    }));
+
+  it("a Space switch takes the Board's choices out of the address in place", () =>
+    asAdo(() => {
+      const r = at("/board?type=Bug&lane=Active&project=web", ADO_STRIP);
+      const was = ENV.config.activeSpace;
+      ENV.config.activeSpace = "y";
+      try {
+        r.rerender(
+          <MemoryRouter initialEntries={["/board?type=Bug&lane=Active&project=web"]}>
+            <ShellProvider value={tabsValue(ADO_STRIP)}>
+              <AdoHome />
+            </ShellProvider>
+            <Where />
+          </MemoryRouter>,
+        );
+        expect(whereNow()).toBe("/board");
+      } finally {
+        ENV.config.activeSpace = was;
+      }
+    }));
+
+  it("keeps the Board's choices through a visit to Focus and back", () =>
+    asAdo(() => {
+      at("/board?type=Bug", ADO_STRIP);
+      fireEvent.click(screen.getByRole("tab", { name: "Focus" }));
+      expect(whereNow()).toBe("/?type=Bug");
+      fireEvent.click(screen.getByRole("tab", { name: "Board" }));
+      expect(whereNow()).toBe("/board?type=Bug");
     }));
 
   // The address's choices travel with you on every Space: a tab ignores the keys it does

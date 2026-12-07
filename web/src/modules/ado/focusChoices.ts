@@ -3,7 +3,7 @@
 // a bare Focus link -- and arriving from the nav -- opens on Active and Needs you,
 // and a changed choice survives a reload and travels with a link. No per-browser
 // key. The keys are Focus's own, so they never meet the Issues' parameters
-// (focusChoices.test.ts holds that), and a Space switch resets both sets in one
+// (focusChoices.test.ts holds that), and a Space switch resets every set in one
 // navigation (HOME_URL_AXES, routes.tsx).
 import { useUrlFilters } from "../../shared/useUrlFilters";
 import type { UrlAxis } from "../../shared/useUrlFilters";
@@ -11,6 +11,7 @@ import { ALL_VALUE } from "./axisOptions";
 import { NEEDS_YOU, WORK_DEFAULT_STATE } from "./focusWords";
 import { PR_ROLE } from "./needsYou";
 import { ISSUE_URL_AXES } from "./useIssueChoices";
+import { CARD_URL_AXES } from "../../shell/cardFilters";
 
 /** My Pull Requests' role choices, in the dropdown's order. */
 export const PR_ROLE_CHOICES = [NEEDS_YOU.value, PR_ROLE.author, PR_ROLE.reviewer, ALL_VALUE];
@@ -21,8 +22,17 @@ export const FOCUS_URL_AXES = [
   { key: "prRole", default: NEEDS_YOU.value, valid: (v) => PR_ROLE_CHOICES.includes(v) },
 ] as const satisfies readonly UrlAxis[];
 
+/** The Focus bar's choices: the card filters (the shell's, in the address on an Azure
+ *  DevOps Space -- shell/cardFilters.ts), then Focus's own two. One list, so Clear all
+ *  is one write. */
+export const FOCUS_BAR_URL_AXES: readonly UrlAxis[] = [...CARD_URL_AXES, ...FOCUS_URL_AXES];
+
 /** Every choice Home's address holds: what a Space switch resets, in one step. */
-export const HOME_URL_AXES: readonly UrlAxis[] = [...ISSUE_URL_AXES, ...FOCUS_URL_AXES];
+export const HOME_URL_AXES: readonly UrlAxis[] = [
+  ...ISSUE_URL_AXES,
+  ...CARD_URL_AXES,
+  ...FOCUS_URL_AXES,
+];
 
 export type FocusAxis = (typeof FOCUS_URL_AXES)[number]["key"];
 

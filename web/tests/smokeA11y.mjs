@@ -32,16 +32,22 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  ADO_BAR_ROUTE,
+  TWO_ACTIVE,
+  adoBarState,
   answerWithAgents,
   launchChromium,
   openRoute,
   setFlags,
+  setTwoBarChoices,
   startStack,
 } from "./smokeStack.mjs";
 
 const FIXTURE_HUB = "Tests/fixtures/hub";
 const SPACE = "test";
 const VIEWPORT = { width: 1400, height: 900 };
+// A tablet's width: the design's narrower one, for the states that name it.
+const TABLET = { width: 820, height: 1180 };
 const SETTLE_MS = 1500;
 const LOADING_GRACE_MS = 60000;
 // The shipped sample Azure Space, unconnected, with the deck module on: Home draws the Prompt Poet's
@@ -93,29 +99,56 @@ const HOW_TO_TOGGLE = /How to triage PR comments/;
 // Home with a filter in force: the Filters button draws its count only then, and
 // no other pass sets one -- so the button's name, built from its content, is
 // checked with the count in it as well. The filter is set the way a person sets
-// it: on Focus a search typed into the drawer, which counts there; on a GitHub
-// Space's search-and-filters bar, where the search is on the toolbar and is not
-// counted, the first choice off its default in the panel's first group. Either
-// way the button must then be named "Filters 1 active".
+// it, on the search-and-filters bar every Home tab leads with: the search is on the
+// toolbar and is not counted, so it is the first choice off its default in the
+// panel's first group. The button must then be named "Filters 1 active".
 const FILTER_ACTIVE = [{ group: "shell and Home", route: "/" }];
 const FILTER_ACTIVE_NAME = /^Filters 1 active$/;
 async function setOneFilter(page) {
+  if ((await page.locator("[data-filter-bar]").count()) === 0)
+    throw new Error("Home drew no search-and-filters bar, so the scan would not cover its count");
   const toggle = page.getByRole("button", { name: /^Filters\b/ });
   await toggle.click();
-  if ((await page.locator("[data-filter-bar]").count()) > 0) {
-    // Type, a browser-side axis: it never refetches, so the step does not depend on fetch
-    // timing. The panel's first group stands in on a tab that has no Type.
-    const type = page.getByRole("radiogroup", { name: "Type" });
-    const group = (await type.count()) > 0 ? type.first() : page.getByRole("radiogroup").first();
-    await group.locator('[role="radio"][aria-checked="false"]').first().click();
-  } else {
-    await page.getByRole("searchbox").first().fill("upload");
-  }
+  // Type, a browser-side axis: it never refetches, so the step does not depend on fetch
+  // timing. The panel's first group stands in on a tab that has no Type.
+  const type = page.getByRole("radiogroup", { name: "Type" });
+  const group = (await type.count()) > 0 ? type.first() : page.getByRole("radiogroup").first();
+  await group.locator('[role="radio"][aria-checked="false"]').first().click();
   await toggle.click();
   const named = await page.getByRole("button", { name: FILTER_ACTIVE_NAME }).count();
   if (named !== 1)
     throw new Error(
       'Home\'s Filters button did not read "Filters 1 active" with one filter set, so the scan would not cover its count',
+    );
+}
+
+// An Azure DevOps tab's bar with two choices in force: closed, the toolbar carries both
+// chips and Clear all; open, the panel's card sits under it as well. The fixture's Space
+// is Azure DevOps, and its Board is the tab. Scanned in both themes at the desktop width
+// and at a tablet's.
+const ADO_BAR = [{ group: "shell and Home", route: ADO_BAR_ROUTE }];
+async function setTwoAdoChoices(page, { open }) {
+  const tracker = await page.evaluate(() =>
+    fetch("/api/env")
+      .then((r) => r.json())
+      .then((e) => e?.tracker ?? "")
+      .catch(() => ""),
+  );
+  if (tracker !== "ado")
+    throw new Error(
+      `${ADO_BAR_ROUTE} was opened on a ${tracker || "trackerless"} Space, so the scan would not cover an Azure DevOps tab's bar`,
+    );
+  const before = await adoBarState(page);
+  if (before.bars !== 1 || before.filterButtons !== 1)
+    throw new Error(
+      `${ADO_BAR_ROUTE} drew ${before.bars} search-and-filters bar(s) and ${before.filterButtons} Filters button(s), so the scan would not cover the bar`,
+    );
+  await setTwoBarChoices(page);
+  if (open) await page.locator("[data-filter-bar] [data-filter-button]").first().click();
+  const after = await adoBarState(page);
+  if (!TWO_ACTIVE.test(after.name) || after.panelOpen !== open)
+    throw new Error(
+      `${ADO_BAR_ROUTE}'s Filters read "${after.name}" with the panel ${after.panelOpen ? "open" : "closed"}, so the scan would not cover two choices with the panel ${open ? "open" : "closed"}`,
     );
 }
 
@@ -232,8 +265,8 @@ const elementText = (html) =>
 const NOT_DRAWN = /\b(Not Found|404)\b|Something went wrong|Unexpected Application Error/i;
 
 /** A browser context whose localStorage holds the theme, and any `storage` keys, before the app runs. */
-async function auditContext(browser, theme, storage = {}) {
-  const ctx = await browser.newContext({ viewport: VIEWPORT });
+async function auditContext(browser, theme, storage = {}, viewport = VIEWPORT) {
+  const ctx = await browser.newContext({ viewport });
   await ctx.addInitScript(
     (entries) => {
       try {
@@ -250,13 +283,13 @@ async function auditContext(browser, theme, storage = {}) {
 async function auditPass(
   browser,
   stack,
-  { mode, theme, storage, prepare },
+  { mode, theme, storage, prepare, viewport },
   findings,
   notes,
   AxeBuilder,
   only,
 ) {
-  const ctx = await auditContext(browser, theme, storage);
+  const ctx = await auditContext(browser, theme, storage, viewport);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).split("\n")[0]));
@@ -396,6 +429,33 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
       for (const theme of THEMES) {
         console.log(`smoke: a11y -- modules ${mode}, ${theme}`);
         visited += await auditPass(browser, stack, { mode, theme }, findings, notes, AxeBuilder);
+      }
+      if (mode === "off") {
+        // An Azure DevOps tab's bar with two choices in force, closed and open, in both themes
+        // at the desktop width and a tablet's. In the off pass, before the on pass answers the
+        // Space With agents -- which gives it a GitHub address, so its Board is then a GitHub
+        // Space's, whose filters are the slot's rows.
+        for (const theme of THEMES) {
+          for (const [width, viewport] of [
+            ["desktop", VIEWPORT],
+            ["tablet", TABLET],
+          ]) {
+            for (const open of [false, true]) {
+              console.log(
+                `smoke: a11y -- the Azure DevOps Board's bar, two choices, ${open ? "open" : "closed"}, ${theme}, ${width}`,
+              );
+              visited += await auditPass(
+                browser,
+                stack,
+                { mode, theme, viewport, prepare: (page) => setTwoAdoChoices(page, { open }) },
+                findings,
+                notes,
+                AxeBuilder,
+                ADO_BAR,
+              );
+            }
+          }
+        }
       }
     }
     // The PR comments page with its how-to closed: the visit remembered, as on every visit after the first.
