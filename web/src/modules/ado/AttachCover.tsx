@@ -138,7 +138,7 @@ export function AttachActions({
       />
       <ConfirmDialog
         open={confirming}
-        what={`Delete the cover of "${title}"?`}
+        what={`Delete the cover of "${title}"? The picture leaves the Space's assets/.`}
         confirmLabel="Delete"
         busy={busy}
         message={error}

@@ -124,7 +124,11 @@ export function PromptDetailPage() {
             filename={data.filename}
             content={data.content}
             kind="cover"
-            onDone={() => void refetch()}
+            onDone={() => {
+              // A new picture: what the last Delete said is no longer true.
+              setCoverSaid(null);
+              void refetch();
+            }}
           />
         )}
         {/* The cover under the header -- or Before and After side by side. */}
@@ -144,6 +148,7 @@ export function PromptDetailPage() {
             kind={asking}
             onDone={() => {
               setAsking(null);
+              setCoverSaid(null);
               void refetch();
             }}
             onClose={() => setAsking(null)}

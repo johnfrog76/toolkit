@@ -299,7 +299,9 @@ describe("the header's actions for a card with a cover", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Delete the cover" }));
     const dialog = screen.getByRole("dialog");
     expect(dialog.textContent).toMatch(/^Are you sure\?/);
-    expect(dialog.textContent).toMatch(/Delete the cover of "a card"\?/);
+    expect(dialog.textContent).toMatch(
+      /Delete the cover of "a card"\? The picture leaves the Space's assets\/\./,
+    );
     expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
     expect(ran).toEqual([]);
     await act(async () => {
