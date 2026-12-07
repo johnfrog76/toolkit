@@ -340,8 +340,10 @@ export async function adoBarState(page) {
     const panel = button ? document.getElementById(button.getAttribute("aria-controls") ?? "") : null;
     return {
       bars: bar.length,
-      // The drawer's collapsible panel had this id; the bar's panel has a generated one.
-      drawer: document.querySelectorAll("#filter-panel").length,
+      // Every button named Filters on the page: the bar's alone, never a second toggle.
+      filterButtons: Array.from(document.querySelectorAll("button")).filter((b) =>
+        /^Filters\b/.test((b.textContent ?? "").trim()),
+      ).length,
       name: (button?.textContent ?? "").replace(/\s+/g, " ").trim(),
       panelOpen: !!panel && !panel.hidden,
       search: location.search,
@@ -362,9 +364,9 @@ export async function adoBarCheck({ page, base, open, check, label = "" }) {
   await open(ADO_BAR_ROUTE);
   const before = await adoBarState(page);
   check(
-    `${label}${ADO_BAR_ROUTE} on an Azure DevOps Space leads with the shared bar and no drawer`,
-    tracker === "ado" && before.bars === 1 && before.drawer === 0,
-    `tracker ${tracker || "(none)"}, bars ${before.bars}, drawer ${before.drawer}`,
+    `${label}${ADO_BAR_ROUTE} on an Azure DevOps Space leads with the shared bar, its one filter control`,
+    tracker === "ado" && before.bars === 1 && before.filterButtons === 1,
+    `tracker ${tracker || "(none)"}, bars ${before.bars}, Filters buttons ${before.filterButtons}`,
   );
   if (before.bars !== 1) return;
   try {

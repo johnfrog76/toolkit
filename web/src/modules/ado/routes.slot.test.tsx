@@ -253,7 +253,6 @@ describe("the GitHub Space's search-and-filters bar", () => {
     expect(screen.queryByRole("button", { name: /^Filters\b/ })).toBeNull();
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(container.querySelector("[data-filter-bar]")).toBeNull();
-    expect(container.querySelector("#filter-panel")).toBeNull();
   });
 });
 
@@ -279,20 +278,22 @@ describe("the Azure DevOps Space's filter control", () => {
     }
   };
 
-  it("Focus leads with the bar, and draws no drawer", () =>
+  it("Focus leads with the bar, its one filter control", () =>
     asAdo(() => {
       const { container } = at("/", ADO_STRIP);
       expect(container.querySelector("[data-filter-bar]")).not.toBeNull();
-      expect(container.querySelector("#filter-panel")).toBeNull();
+      // One filter control on the page: the bar's Filters, never a second toggle.
+      expect(screen.getAllByRole("button", { name: /^Filters\b/ }).length).toBe(1);
     }));
 
   it.each(["/board", "/sprint", "/actions"])(
-    "%s leads with the shared bar, and draws no drawer",
+    "%s leads with the shared bar, its one filter control",
     (path) =>
       asAdo(() => {
         const { container } = at(path, ADO_STRIP_ALL);
         expect(container.querySelector("[data-filter-bar]")).not.toBeNull();
-        expect(container.querySelector("#filter-panel")).toBeNull();
+        // One filter control on the page: the bar's Filters, never a second toggle.
+        expect(screen.getAllByRole("button", { name: /^Filters\b/ }).length).toBe(1);
         expect(screen.getAllByRole("button", { name: /^Filters\b/ }).length).toBe(1);
       }),
   );
@@ -305,7 +306,8 @@ describe("the Azure DevOps Space's filter control", () => {
     try {
       const { container } = at("/board", [["board", "Board", "/board"]]);
       expect(container.querySelector("[data-filter-bar]")).not.toBeNull();
-      expect(container.querySelector("#filter-panel")).toBeNull();
+      // One filter control on the page: the bar's Filters, never a second toggle.
+      expect(screen.getAllByRole("button", { name: /^Filters\b/ }).length).toBe(1);
     } finally {
       ENV.spaceStatus = status;
       ENV.tracker = tracker;

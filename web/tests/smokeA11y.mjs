@@ -129,9 +129,9 @@ async function setOneFilter(page) {
 const ADO_BAR = [{ group: "shell and Home", route: ADO_BAR_ROUTE }];
 async function setTwoAdoChoices(page, { open }) {
   const before = await adoBarState(page);
-  if (before.bars !== 1 || before.drawer !== 0)
+  if (before.bars !== 1 || before.filterButtons !== 1)
     throw new Error(
-      `${ADO_BAR_ROUTE} drew ${before.bars} search-and-filters bar(s) and ${before.drawer} drawer(s), so the scan would not cover the bar`,
+      `${ADO_BAR_ROUTE} drew ${before.bars} search-and-filters bar(s) and ${before.filterButtons} Filters button(s), so the scan would not cover the bar`,
     );
   await setTwoBarChoices(page);
   if (open) await page.locator("[data-filter-bar] [data-filter-button]").first().click();

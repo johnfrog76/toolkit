@@ -848,7 +848,8 @@ first one. On a GitHub or local Space the same check expects five lanes, Backlog
 card. `--matrix` runs it on both.
 
 Both modes also check that an Azure DevOps tab filters through the shared search-and-filters bar
-(`adoBarCheck` in `web/tests/smokeStack.mjs`): the fixture's Board draws the bar and no drawer; two
+(`adoBarCheck` in `web/tests/smokeStack.mjs`): the fixture's Board draws the bar, whose Filters is the
+one button of that name on the page; two
 choices are set in its panel, the first off its default in each of the first two groups, and
 Filters then reads `Filters 2 active` with both in the address; and a reload on that address opens with
 both still in force. It runs at the viewport's width and again at a tablet's (820 px).
@@ -1013,7 +1014,7 @@ refetch -- or in its first group on a tab with no Type; then it checks the butto
 `label-content-name-mismatch` reads the count too), then runs axe. Then the fixture's Azure DevOps Board,
 with two choices in force set the smoke's way (`setTwoBarChoices`), once with the panel closed and once
 open, in both themes at the desktop width and at a tablet's (820 px): each visit checks the page drew the
-bar and no drawer, and that Filters reads `Filters 2 active` with the panel as asked, before axe runs. One thing is left out of every analysis, `[data-tabster-dummy]`: the
+bar with the one Filters button, and that Filters reads `Filters 2 active` with the panel as asked, before axe runs. One thing is left out of every analysis, `[data-tabster-dummy]`: the
 `<i tabindex="0" aria-hidden="true">` focus sentinels Fluent's tabster inserts around its focus roots,
 which axe reads as `aria-hidden-focus` on every page and which are Fluent's markup, not ours -- the
 exclusion goes if a Fluent version stops inserting them. It prints every finding grouped by impact (critical, serious, moderate, minor):
