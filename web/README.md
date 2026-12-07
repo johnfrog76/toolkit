@@ -920,7 +920,9 @@ Connect, Standup and Triage pages -- is on `FRAME_EXEMPT` with its reason. Each 
 file that moves comes off its list, and a new one cannot join quietly. On the kinds today: Active
 Cards, My Work / GitHub Issues, the Log, Decks, and the Studio's Spaces, Hub Designs and Prompts. The
 Environment panel wears the status kind's minimum height and is still on the frame; the one thing in
-it that scrolls is its own body, pinned at the height it had while the checks are open in place.
+it that scrolls is its own body, pinned at the height it had while the checks are open in place. The
+body keeps 2px clear on its top and sides, taken back from its margins, so a focused tile's ring, which
+Fluent draws outside the tile, is not clipped while it scrolls.
 
 ## The settings drawer
 
@@ -1935,7 +1937,9 @@ Space dropdown here: the avatar menu is the one place a Space is switched. **Bot
 shared tile, `shared/Tile.tsx`** (`Tile` and `TileGrid`): the bordered card, standing on the same surface as a list panel's card item (`shared/cardSurface.ts`: the card fill, glass where the theme is glass, the stroke and the small corner, read by both), the body button -- named by
 what it shows, its title, with the words around it (`nameBefore` "Open ", `nameAfter` " settings")
 said but not drawn and no `aria-label`, so the name holds the visible text (WCAG 2.5.3, #731), and
-described by its subtitle from a span beside it rather than in it -- with its
+described by its subtitle from a span beside it rather than in it, and showing keyboard focus with
+Fluent's own ring (`createFocusOutlineStyle`, the ring the switches and buttons beside it draw, given the
+tile's corner and no hand-drawn outline) -- with its
 title row (a boxed icon or a small marker) and its subtitle line with the `›`, a body with no `onOpen` drawn as
 a plain box with no `›`, an optional `corner`
 control beside the button (Modules' switch) and `children` under it (Sync the hub, the Teams rows) --
