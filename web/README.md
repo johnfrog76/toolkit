@@ -1420,6 +1420,17 @@ wordmark's default blob, and by no theme.
 The avatar is "me and my settings": a menu (`shell/AvatarMenu.tsx`) rather than one long drawer to
 hunt through -- in the owner's words, *"find a way to get the user there when they want to make a change."*
 
+- **The button says what it shows.** It draws the initials of the display name `/env` sends
+  (`displayName`: `branchUser`, else the local part of the email, else the agent's fallback), by
+  Fluent's own rule: an aside in brackets and punctuation are left out, a name of four or more
+  words gives one letter, and an all-digit name or one in a script Fluent draws no initials for
+  (Japanese, Korean, Arabic) gives the person icon. Its accessible name starts with what is drawn
+  -- `EU: Example User, you and your settings`, with `, 2 unsaved changes` after it while the
+  drawer holds unsaved changes -- so a person who reads it aloud ("click EU") reaches it (WCAG
+  2.5.3, Label in Name). Where the icon is drawn it is named `You and your settings`. The avatar
+  is composed from Fluent's own hooks (`useAvatar_unstable`), and the name is built from the
+  initials in that same state (`accountButtonLabel`), so the two never differ;
+  `AvatarMenu.name.test.tsx` holds each state.
 - **What changes often happens in the menu** and never opens the drawer: **Theme** (a submenu that
   stays open, so you can try one after another with the page changing behind it) and
   **Space** (shown when there is more than one). Up to `SPACE_QUICK_MENU_THRESHOLD` (8, in
