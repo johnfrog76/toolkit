@@ -903,7 +903,9 @@ Connect, Standup and Triage pages -- is on `FRAME_EXEMPT` with its reason. Each 
 file that moves comes off its list, and a new one cannot join quietly. On the kinds today: Active
 Cards, My Work / GitHub Issues, the Log, Decks, and the Studio's Spaces, Hub Designs and Prompts. The
 Environment panel wears the status kind's minimum height and is still on the frame; the one thing in
-it that scrolls is its own body, pinned at the height it had while the checks are open in place.
+it that scrolls is its own body, pinned at the height it had while the checks are open in place. The
+body keeps 2px clear on its top and sides, taken back from its margins, so a focused tile's ring, which
+Fluent draws outside the tile, is not clipped while it scrolls.
 
 ## The settings drawer
 
