@@ -380,8 +380,8 @@ both halves assert it. `GET /api/env` serves
   drawn; the Project axis (the org's projects, matched on a card's ADO link) on an Azure DevOps Space only.
   **Every tab of an Azure DevOps Space leads with the bar**, above the tab strip, as a GitHub Space's
   does; there is no drawer and no toggle at the top right. **Focus**: the search ("Card id, title or file"), then Filters, whose card holds **Type**,
-  **Tracker link** (a Space that mixes linked and custom cards), **Project**, **Card lane** (Active
-  Cards' lanes), **Work state** (My Work: Active, the other states, All states) and **PR role** (My Pull
+  **Tracker link** (a Space that mixes linked and custom cards), **Project**, **Card lane** (every
+  lane the Space's Board draws but Done, in the Board's order, at 0 where no card is in it), **Work state** (My Work: Active, the other states, All states) and **PR role** (My Pull
   Requests: Needs you, Author, Reviewer, All roles) -- each default drawn selected, each choice counted
   and a zero dimmed, a chip for each choice off its default, and the count on Active Cards, My Work and
   My Pull Requests reads "2 of 9" while it is narrowed (PR Comments keeps its "N open"). **The Board**
@@ -397,7 +397,7 @@ both halves assert it. `GET /api/env` serves
   while it is narrowed, and every choice is in the address (`?state=closed&kind=bug&q=auth`), so a view
   survives a refresh and travels with a link; the search covers the issue's number, title and labels.
   The Board's card holds the card filters as axes, as an Azure DevOps Space's Board does -- **Type**,
-  **Tracker link** (a mixed Space only) and **Card lane**, with no Project (a `?project=` there reads as All, even where the Space declares projects) -- each choice off its default a
+  **Tracker link** (a mixed Space only) and **Card lane** (Backlog first, at 0 while nothing is planned), with no Project (a `?project=` there reads as All, even where the Space declares projects) -- each choice off its default a
   chip, every choice in the address (`?type=`, `?link=`, `?lane=`), so it survives a reload, travels with a
   link and goes with you from tab to tab; a Space switch takes it out. Design and Docs put their one row
   in the card as they were; Stats keeps the bar with Filters disabled. The Issues list shows what is set

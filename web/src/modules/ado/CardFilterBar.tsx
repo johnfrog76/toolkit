@@ -20,6 +20,7 @@ import { CARD_URL_AXES, cardChoicesOf, cardFilterProjects } from "../../shell/ca
 import { useGetStatusQuery } from "./api.ado";
 import { CARD_SEARCH_HINT } from "./axisOptions";
 import { FOCUS_AXIS, focusFilterAxes } from "./focusFilterAxes";
+import { filterLanesFor } from "./legalMoves";
 import type { FocusFilterBarProps } from "./FocusFilterBar";
 import type { DrawerSection } from "./homeTabs";
 
@@ -65,6 +66,8 @@ export function CardFilterBar({ sections, value, onChange, stateLabel }: CardFil
             typeFilter: v[FOCUS_AXIS.type],
             linkFilter: v[FOCUS_AXIS.link],
             laneFilter: v[FOCUS_AXIS.lane],
+            // Until /env answers the board is not known, so only the lanes the cards are in.
+            lanes: env ? filterLanesFor(env.tracker) : [],
             workState: "",
             laneLabel: stateLabel ?? ((s: string) => s),
           })

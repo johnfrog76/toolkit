@@ -15,6 +15,7 @@ import { useGetPrsQuery, useGetStatusQuery, useGetWorkItemsQuery } from "./api.a
 import { CARD_SEARCH_HINT } from "./axisOptions";
 import { FOCUS_BAR_URL_AXES } from "./focusChoices";
 import { FOCUS_AXIS, focusFilterAxes } from "./focusFilterAxes";
+import { filterLanesFor } from "./legalMoves";
 import { homeTabPlan } from "./homeTabs";
 
 export interface FocusFilterBarProps {
@@ -67,6 +68,8 @@ export function FocusFilterBar(props: FocusFilterBarProps) {
         typeFilter: v[FOCUS_AXIS.type],
         linkFilter: v[FOCUS_AXIS.link],
         laneFilter: v[FOCUS_AXIS.lane],
+        // Until /env answers the board is not known, so only the lanes the cards are in.
+        lanes: env ? filterLanesFor(env.tracker) : [],
         workState: v[FOCUS_AXIS.workState],
         laneLabel: stateLabel ?? ((s: string) => s),
       }),
