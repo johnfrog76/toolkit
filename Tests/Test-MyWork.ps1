@@ -14,7 +14,8 @@
     items found.` and `No active PRs found.`; a read that did not happen -- exit
     0 with no output, output that is not JSON, JSON that is not a list, a
     non-zero exit with stderr, no az -- is MyWork's `Azure DevOps did not answer the work item query` warning
-    (what az said in it, where it said anything) and MyPRs' named project plus
+    (what az said in it, where it said anything), exit 0 whatever az exited
+    with, and MyPRs' named project plus
     its stated refusal (exit 2), and never the empty sentence. A list with a
     row that has no id lists the rest and leaves a WARN line in the log for
     the one it skipped. No row ends in a PowerShell exception. The timeout row
@@ -132,6 +133,9 @@ try {
         Assert-True "MyWork, $($row.case): the 'did not answer' line, never 'no work items'" `
             ($work.Out -match $line -and $work.Out -match "${prefix}Env shows the tier" -and $work.Out -notmatch 'No assigned work items found') $work.Out
         Assert-True "MyWork, $($row.case): a warning, with no Error block on top" ($work.Out -notmatch '(?m)^Error:') $work.Out
+        # A failed read is reported, not refused: whatever az exited with, the
+        # verb ends at 0, so a caller reading the code sees what it said.
+        Assert-True "MyWork, $($row.case): reported, not refused, so exit 0" ($work.Code -eq 0) "exit $($work.Code)`n$($work.Out)"
         if ($row.stderr) {
             Assert-True "MyWork, $($row.case): what az said is in the line" ($work.Out -match 'TF400813') $work.Out
         }

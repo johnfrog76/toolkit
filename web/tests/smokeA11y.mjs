@@ -28,7 +28,8 @@
 // It also exits 1 when the run itself broke (the servers would not start, a
 // pass threw). It is not part of the default `npm run smoke` -- ten minutes a
 // run is too long for that -- and stays its own script, `npm run smoke:a11y`.
-import { readFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -38,6 +39,7 @@ import {
   answerWithAgents,
   launchChromium,
   openRoute,
+  setConfig,
   setFlags,
   setTwoBarChoices,
   startStack,
@@ -201,6 +203,101 @@ async function checkFilterOpenFocus(browser, base) {
     throw new Error(
       `Enter on Filters should focus the panel's first chip with its ring; the focus was on ${keyboard.what}, :focus-visible ${keyboard.focusVisible}`,
     );
+}
+
+// The account button with a display name set. The fixture sets none, so the button draws
+// one letter (the agent's fallback, or the local part of an email the machine resolves),
+// which axe does not hold to its name; two initials it does (label-content-name-mismatch,
+// serious). The name is set the way a person sets it -- Config -Set branchUser, through
+// PUT /api/config -- on a stack over a COPY of the fixture hub, since the same stack
+// archives a card next.
+const DISPLAY_NAME = "Example User";
+const DISPLAY_INITIALS = "EU";
+const ACCOUNT_HOME = [{ group: "shell and Home", route: "/" }];
+async function checkAccountButton(page) {
+  const button = page.getByRole("button", { name: /you and your settings/i });
+  await button.waitFor({ timeout: 30000 });
+  const drawn = ((await button.textContent()) ?? "").trim();
+  if (drawn !== DISPLAY_INITIALS)
+    throw new Error(
+      `the account button drew "${drawn}" with the display name "${DISPLAY_NAME}" set, so the scan would not cover its initials`,
+    );
+}
+
+// The Board just after a card is archived from its Actions menu. The confirm dialog's
+// close leaves #root aria-hidden for a moment, which axe reads as aria-hidden-focus when it
+// scans at once; a person's next look is a beat later, and so is the scan's.
+const ARCHIVE_CARD = "Task401-add-retry-to-upload.prompt.md";
+const ARCHIVE_BOARD = [{ group: "the board and cards", route: "/board" }];
+const AFTER_ARCHIVE_MS = 1000;
+async function archiveFromMenu(page) {
+  const card = page.locator('button[aria-label^="Actions for "][aria-label*="retry" i]').first();
+  if ((await card.count()) === 0)
+    throw new Error(
+      `the Board drew no Actions menu for ${ARCHIVE_CARD}, so the scan would not cover an archive`,
+    );
+  await card.click();
+  await page.getByRole("menuitem", { name: /^Archive/ }).click();
+  const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await dialog.getByRole("button", { name: "Archive", exact: true }).click();
+  await dialog.waitFor({ state: "detached", timeout: 30000 });
+  const gone = await card.waitFor({ state: "detached", timeout: 30000 }).then(
+    () => true,
+    () => false,
+  );
+  if (!gone)
+    throw new Error(`${ARCHIVE_CARD} was still on the Board after Archive, so the scan would not cover an archive`);
+  await page.waitForTimeout(AFTER_ARCHIVE_MS);
+  await page.mouse.move(0, 0);
+}
+
+/** The display-name and archive states, on their own stack over a copy of the fixture hub. */
+async function auditAccountStates({ browser, repoRoot, python, AxeBuilder, findings, notes }) {
+  const scratch = mkdtempSync(join(tmpdir(), "p20-a11y-hub-"));
+  const hub = join(scratch, "hub");
+  cpSync(join(repoRoot, FIXTURE_HUB), hub, { recursive: true });
+  let visited = 0;
+  let stack;
+  try {
+    stack = await startStack({ repoRoot, hub, space: SPACE, python });
+    const named = await setConfig(stack.base, { branchUser: DISPLAY_NAME });
+    if (named.status !== "success")
+      throw new Error(`Config -Set branchUser: ${named.error ?? named.status}`);
+    for (const theme of THEMES) {
+      console.log(`smoke: a11y -- the account button with a display name set, ${theme}`);
+      visited += await auditPass(
+        browser,
+        stack,
+        { mode: "off", theme, prepare: checkAccountButton },
+        findings,
+        notes,
+        AxeBuilder,
+        ACCOUNT_HOME,
+      );
+    }
+    for (const theme of THEMES) {
+      // Each theme archives the same card: the copy's original goes back into current/
+      // first, and Archive keeps the earlier round beside it (-r1).
+      copyFileSync(
+        join(repoRoot, FIXTURE_HUB, SPACE, "current", ARCHIVE_CARD),
+        join(hub, SPACE, "current", ARCHIVE_CARD),
+      );
+      console.log(`smoke: a11y -- the Board just after a card is archived, ${theme}`);
+      visited += await auditPass(
+        browser,
+        stack,
+        { mode: "off", theme, prepare: archiveFromMenu },
+        findings,
+        notes,
+        AxeBuilder,
+        ARCHIVE_BOARD,
+      );
+    }
+  } finally {
+    if (stack) await stack.stop();
+    rmSync(scratch, { recursive: true, force: true });
+  }
+  return visited;
 }
 
 // Every page, by group (the fix PRs' groups) and the module that mounts it
@@ -506,6 +603,15 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
     // Where the focus goes when the filters panel opens, and whether it draws a ring.
     console.log("smoke: a11y -- the filters panel's focus on open, mouse and keyboard");
     await checkFilterOpenFocus(browser, stack.base);
+    // The account button with a display name set, and the Board just after an archive.
+    visited += await auditAccountStates({
+      browser,
+      repoRoot,
+      python,
+      AxeBuilder,
+      findings,
+      notes,
+    });
     // The Prompt Poet's offer, on the sample Space it is made on: the banner must be drawn there
     // for the scan to cover it.
     await stack.stop();

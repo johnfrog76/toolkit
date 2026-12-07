@@ -260,7 +260,7 @@ const waitFor = (page, selector) => page.waitForSelector(selector, { timeout: 60
 
 /** The theme the avatar menu says is in force: the Theme row's second text. */
 async function themeNow(page) {
-  await page.locator('button[aria-label^="You and your settings"]').click();
+  await page.locator('button[aria-label*="you and your settings" i]').click();
   const row = page.getByRole("menuitem", { name: /^Theme/ });
   await row.waitFor({ timeout: 10000 });
   const name = ((await row.textContent()) ?? "").replace(/^Theme/, "").trim();
@@ -269,7 +269,7 @@ async function themeNow(page) {
 }
 
 async function chooseTheme(page, name) {
-  await page.locator('button[aria-label^="You and your settings"]').click();
+  await page.locator('button[aria-label*="you and your settings" i]').click();
   await page.getByRole("menuitem", { name: /^Theme/ }).click();
   await page.getByRole("menuitemradio", { name: new RegExp(`\\b${name}\\b`) }).click();
   await page.keyboard.press("Escape");
@@ -309,7 +309,7 @@ const SURFACES = [
   {
     name: "the theme",
     route: "/",
-    ready: (page) => waitFor(page, 'button[aria-label^="You and your settings"]'),
+    ready: (page) => waitFor(page, 'button[aria-label*="you and your settings" i]'),
     read: (page) => themeNow(page),
     dflt: themeNames().dflt,
     choose: (page) => chooseTheme(page, themeNames().other),

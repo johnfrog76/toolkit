@@ -682,7 +682,12 @@ export function ReleaseFieldset({ page }: { page: ReleasePage }) {
           </Body1>
         ) : null}
         {page.milestones.length ? (
-          <ul className={styles.rows} aria-label={`${RELEASE_MILESTONES_LABEL} in ${page.label}`}>
+          // role="list", as ListPanel's: a list drawn without bullets loses its role in Safari.
+          <ul
+            role="list"
+            className={styles.rows}
+            aria-label={`${RELEASE_MILESTONES_LABEL} in ${page.label}`}
+          >
             {page.milestones.map((m) => (
               <ReleaseMilestoneRow key={m.title} milestone={m} />
             ))}

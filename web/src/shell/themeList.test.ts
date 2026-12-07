@@ -13,6 +13,7 @@ import type { ToolkitTheme } from "./themeList";
 import { brandRamp, fluentThemeFor } from "./theme";
 import { THEME_ROLES, roleToken } from "./themeRoles";
 import { AA_TEXT, contrastRatio } from "../shared/accent";
+import { hexToRgb } from "../shared/oklch";
 
 const EVERY_THEME: ToolkitTheme[] = [...THEMES, ...Object.values(SKIN_THEMES)];
 
@@ -77,6 +78,27 @@ describe("themes", () => {
     }
   });
 
+  // Hover is the step between rest and pressed in every theme: darker than rest, so the white
+  // label keeps its contrast at the moment someone is about to press the button.
+  it("white text on every theme's hovered primary button passes AA, hover the midpoint of rest and pressed", () => {
+    const rows = EVERY_THEME.map((t) => {
+      const { background, hover, pressed } = t.brand;
+      // Each channel is the mean of rest's and pressed's, to the nearest whole value.
+      const [rest, down, mid] = [background, pressed, hover].map(hexToRgb);
+      const midpoint = mid.every((v, i) => Math.abs(v - (rest[i] + down[i]) / 2) <= 0.5);
+      return {
+        theme: t.id,
+        aa: contrastRatio("#ffffff", hover) >= AA_TEXT,
+        // Rest, hover and pressed step darker in turn.
+        steps: luminance(background) > luminance(hover) && luminance(hover) > luminance(pressed),
+        midpoint,
+      };
+    });
+    expect(rows).toEqual(
+      rows.map(({ theme }) => ({ theme, aa: true, steps: true, midpoint: true })),
+    );
+  });
+
   // A tint badge (appearance="tint" color="brand") is colorBrandForeground2
   // on colorBrandBackground2, at 10px -- axe's color-contrast wants 4.5:1. It
   // failed in seaglass (3.35) and aurora (4.32) until their foreground2 moved.
@@ -112,10 +134,31 @@ describe("themes", () => {
     expect(fluentThemeFor(themeById("basement")!)).toBe(basement); // built once
   });
 
+  // A checked switch, checkbox or slider draws a dark glyph on the compound token. A dark
+  // theme keeps that hover LIGHTER than rest, as Fluent's dark ramp does, so the glyph is
+  // not lost under the pointer; a light theme gives it the button's darker hover, where a
+  // white thumb only gains.
+  it("a dark theme's checked-control hover steps lighter than rest, a light theme's is the button's", () => {
+    const rows = EVERY_THEME.map((t) => {
+      const fluent = fluentThemeFor(t);
+      const { background, hover, compoundHover } = t.brand;
+      return {
+        theme: t.id,
+        lighter:
+          t.mode === "dark"
+            ? compoundHover !== undefined && luminance(compoundHover) > luminance(background)
+            : compoundHover === undefined,
+        token: fluent.colorCompoundBrandBackgroundHover === (compoundHover ?? hover),
+      };
+    });
+    expect(rows).toEqual(rows.map(({ theme }) => ({ theme, lighter: true, token: true })));
+  });
+
   // Every named theme wears its OWN accent: the product's (shared/accent.ts)
   // is the landing page's and the wordmark's default, never a theme's. So a
   // theme changes only on purpose. fixtures/themes-364.json is the themes as
-  // rendered when the filter chips' colours joined them (#364): every theme's
+  // rendered when the filter chips' colours joined them (#364), with the brand
+  // hovers since stepped darker than rest and a dark theme's compoundHover: every theme's
   // record and the whole Fluent theme fluentThemeFor() made of it, the six
   // named themes and the two skins, written by a throwaway jest test that
   // JSON.stringify'd `{ record: t, fluent: fluentThemeFor(t) }` for each. It

@@ -22,6 +22,7 @@ import type { DoneOutcome } from "./DoneConfirm";
 import { EmptyState } from "../../shared/EmptyState";
 import { StatusMessage } from "../../shared/StatusMessage";
 import { thinScrollbar } from "../../shared/thinScrollbar";
+import { narrowedCount } from "../../shared/filterAxes";
 import { useShellFilters } from "../../shell/cards";
 import { useBoardPlanFilters } from "../../shell/cardFilters";
 import { STATUS } from "../../shell/consts";
@@ -329,6 +330,7 @@ export function Board() {
       filterPrompts(all, {
         activeRepo: filters.activeRepo,
         status: filters.stateFilter,
+        tracker: env?.tracker,
         text: filters.filterValue,
         sprint,
         milestone: release,
@@ -340,6 +342,7 @@ export function Board() {
       all,
       filters.activeRepo,
       filters.stateFilter,
+      env?.tracker,
       filters.filterValue,
       filters.typeFilter,
       filters.linkFilter,
@@ -350,10 +353,17 @@ export function Board() {
   );
 
   // Pinned cards first within a lane, each group in the order it had.
+  const inLane = (list: readonly PromptInfo[], lane: Lane) =>
+    list.filter((p) => laneFor(p.status, env?.tracker) === lane);
   const byLane = (lane: Lane) => {
-    const inLane = shown.filter((p) => laneFor(p.status, env?.tracker) === lane);
-    return [...inLane.filter((p) => p.pinned), ...inLane.filter((p) => !p.pinned)];
+    const cards = inLane(shown, lane);
+    return [...cards.filter((p) => p.pinned), ...cards.filter((p) => !p.pinned)];
   };
+  // A narrowed Board never passes for the whole one: while a choice or the search
+  // keeps cards back, every lane counts "<shown> of <total>", as Focus's panels do.
+  const narrowed = shown.length < all.length;
+  const laneCount = (lane: Lane, cards: readonly PromptInfo[]) =>
+    narrowedCount(cards.length, inLane(all, lane).length, narrowed);
   const open = (p: PromptInfo) => navigate(cardPath(p.file));
 
   // A person's move: Done asks first (archiving is the one move that changes
@@ -477,11 +487,12 @@ export function Board() {
         {lanes.map((lane) => {
           const isDone = lane === STATUS.done;
           const cards = isDone ? [] : byLane(lane);
+          const count = laneCount(lane, cards);
           return (
             <div
               key={lane}
               role="group"
-              aria-label={`${laneLabel(lane)}, ${isDone ? "drop a card here to archive it" : `${cards.length} cards`}`}
+              aria-label={`${laneLabel(lane)}, ${isDone ? "drop a card here to archive it" : `${count} cards`}`}
               className={mergeClasses(
                 styles.lane,
                 isDone && styles.laneTarget,
@@ -509,7 +520,7 @@ export function Board() {
                 />
                 {!isDone ? (
                   <Badge appearance="filled" color="informative" size="small">
-                    {cards.length}
+                    {count}
                   </Badge>
                 ) : null}
                 {/* The WIP line rides the Active column's head: every lane of
@@ -540,7 +551,7 @@ export function Board() {
               ) : cards.length === 0 ? (
                 <EmptyState
                   icon={<DocumentTextRegular />}
-                  tone={all.length > 0 && shown.length < all.length ? "filtered" : "empty"}
+                  tone={narrowed ? "filtered" : "empty"}
                   title={emptyTitle(lane)}
                 />
               ) : (

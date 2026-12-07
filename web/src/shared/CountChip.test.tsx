@@ -91,11 +91,13 @@ describe("the PR comments files", () => {
       expect(src).not.toMatch(/"danger"\s*:/);
     }
   });
-  it("keep the error banner in red", () => {
-    for (const f of ["PRCommentsList.tsx", "PRCommentsDetail.tsx"]) {
-      const src = fs.readFileSync(path.join(dir, f), "utf8");
-      expect(src).toMatch(/colorPaletteRedForeground1/);
-      expect(src).toMatch(/colorPaletteRedBackground1/);
-    }
+  it("keep a failure to load in the error colour", () => {
+    // The comments page draws its own red banner; the panel says it through the
+    // frame's empty state, in its error tone.
+    const detail = fs.readFileSync(path.join(dir, "PRCommentsDetail.tsx"), "utf8");
+    expect(detail).toMatch(/colorPaletteRedForeground1/);
+    expect(detail).toMatch(/colorPaletteRedBackground1/);
+    const list = fs.readFileSync(path.join(dir, "PRCommentsList.tsx"), "utf8");
+    expect(list).toMatch(/tone:\s*"error"/);
   });
 });

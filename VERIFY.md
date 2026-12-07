@@ -1477,6 +1477,13 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   cases (each named PASS line once, no `SKIP  the unreadable-file cases`). A fix whose Windows proof is a suite
   both Windows jobs run needs no row here; the row stays as the record.
 
+- [ ] **A focused tile's ring with the Environment checks open, on Windows.** On the Windows PC, with classic scroll bars
+  (Settings, Accessibility, Visual effects, "Always show scrollbars" on) and `tkWeb -Dev` up, open System. Tab to
+  the Environment panel's summary tile and press Enter to open the checks; focus stays on the tile. You should see
+  the focus ring whole on all four sides, in a light and a dark theme, and no horizontal scroll bar on the panel's
+  body while the tile keeps focus. Closes [#762](https://github.com/johnfrog76/toolkit/issues/762); the macOS host
+  proved it in Chromium, where scroll bars overlay.
+
 ## Recording a run
 
 Date it, name the machine, and note anything that needed a workaround. A gate passed on a
