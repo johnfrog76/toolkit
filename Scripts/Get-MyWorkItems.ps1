@@ -111,15 +111,19 @@ $queryProject = if ($realProjects.Count -gt 0) { $realProjects[0] }
                 else { $null }
 $query = Invoke-P20TrackerRead 'az' @('boards', 'query', '--org', $org, '--project', $queryProject, '--wiql', $wiql, '--output', 'json')
 # An empty answer is `[]`. Exit 0 with nothing on stdout is a read that did not
-# happen, and output that is not JSON is not an answer either: each is said as a
-# non-zero exit is, never read as "no work items". The agent's /work-items reads
-# the same three the same way (Tests/fixtures/ado-read/table.json holds both).
+# happen, and output that is not JSON is not an answer either, nor is JSON that
+# is not a list (an error object): each is said as a non-zero exit is, never read
+# as "no work items". The agent's /work-items reads the same four the same way
+# (Tests/fixtures/ado-read/table.json holds both).
 $queryText = (@($query.Out) -join "`n").Trim()
 $result = $null
 $answered = ($query.Code -eq 0 -and $queryText)
 if ($answered) {
     try { $result = $queryText | ConvertFrom-Json } catch { $answered = $false }
 }
+# A list is the only answer: read from the text, because ConvertFrom-Json hands
+# an array back enumerated on 7 and whole on 5.1.
+if ($answered -and -not $queryText.StartsWith('[', [System.StringComparison]::Ordinal)) { $answered = $false }
 if (-not $answered) {
     # Said as the GitHub path says it, not read as "no work items".
     $p = if (Get-Command Get-CliPrefix -ErrorAction SilentlyContinue) { Get-CliPrefix } else { '' }
@@ -131,8 +135,11 @@ if (-not $answered) {
     return
 }
 
+$noId = 0
 if ($result) {
     $result | ForEach-Object {
+        # A row with no id is skipped, and counted for the log below.
+        if ($null -eq $_ -or $null -eq $_.id) { $noId++; return }
         if (-not $seenIds.ContainsKey($_.id)) {
             $seenIds[$_.id] = $true
             $itemProject = $_.fields.'System.TeamProject'
@@ -141,6 +148,10 @@ if ($result) {
             $allItems += $_
         }
     }
+}
+if ($noId -gt 0 -and (Test-Path Function:\Write-ToolkitLog)) {
+    $src = if (Get-Command Get-CliPrefix -ErrorAction SilentlyContinue) { "$(Get-CliPrefix)MyWork" } else { 'MyWork' }
+    Write-ToolkitLog -Type WARN -Source $src -Detail "az boards query answered $noId row(s) with no id in $org; skipped"
 }
 
 if ($allItems.Count -eq 0) {

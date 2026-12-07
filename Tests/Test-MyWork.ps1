@@ -12,10 +12,12 @@
 
     Holds, per row: an answer with nothing in it (`[]`) is `No assigned work
     items found.` and `No active PRs found.`; a read that did not happen -- exit
-    0 with no output, output that is not JSON, a non-zero exit with stderr, no
-    az -- is MyWork's `Azure DevOps did not answer the work item query` warning
+    0 with no output, output that is not JSON, JSON that is not a list, a
+    non-zero exit with stderr, no az -- is MyWork's `Azure DevOps did not answer the work item query` warning
     (what az said in it, where it said anything) and MyPRs' named project plus
-    its stated refusal (exit 2), and never the empty sentence. The timeout row
+    its stated refusal (exit 2), and never the empty sentence. A list with a
+    row that has no id lists the rest and leaves a WARN line in the log for
+    the one it skipped. No row ends in a PowerShell exception. The timeout row
     is the agent's alone, and the row says why: the CLI's read has no clock.
 #>
 $ErrorActionPreference = 'Stop'
@@ -90,7 +92,7 @@ try {
     New-Item -ItemType Directory -Path $hubDir, $logDir, $noTools -Force | Out-Null
 
     $cases = @($table.rows | ForEach-Object { $_.case })
-    foreach ($must in @('exit 0 with []', 'exit 0 with no output', 'a non-zero exit with stderr', 'a timeout', 'az not installed')) {
+    foreach ($must in @('exit 0 with []', 'exit 0 with no output', 'exit 0 with a JSON object', 'a list whose rows lack an id', 'a non-zero exit with stderr', 'a timeout', 'az not installed')) {
         Assert-True "the shared table holds '$must'" ($cases -contains $must) ($cases -join ' | ')
     }
 
@@ -100,8 +102,24 @@ try {
             continue
         }
 
+        Get-ChildItem -LiteralPath $logDir -Filter 'usage.*.log' -ErrorAction SilentlyContinue | Remove-Item -Force
         $work = Invoke-Verb 'MyWork' $row
         $prs = Invoke-Verb 'MyPRs' $row
+        Assert-True "MyWork, $($row.case): no PowerShell exception" ($work.Out -notmatch '(?i)exception|cannot be null') $work.Out
+        Assert-True "MyPRs, $($row.case): no PowerShell exception" ($prs.Out -notmatch '(?i)exception|cannot be null') $prs.Out
+        if ($row.read -eq 'rows') {
+            $logText = (Get-ChildItem -LiteralPath $logDir -Filter 'usage.*.log' -ErrorAction SilentlyContinue |
+                ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) }) -join "`n"
+            Assert-True "MyWork, $($row.case): the row with an id is listed, the one without is not, exit 0" `
+                ($work.Out -match 'My Assigned Work Items' -and $work.Out -match 'Has an id' -and $work.Out -notmatch 'Has no id' -and $work.Out -notmatch 'did not answer' -and $work.Code -eq 0) "exit $($work.Code)`n$($work.Out)"
+            Assert-True "MyPRs, $($row.case): the row with an id is listed, the one without is not, exit 0" `
+                ($prs.Out -match 'My Active Pull Requests' -and $prs.Out -match 'Has an id' -and $prs.Out -notmatch 'Has no id' -and $prs.Out -notmatch 'did not answer' -and $prs.Code -eq 0) "exit $($prs.Code)`n$($prs.Out)"
+            Assert-True "MyWork, $($row.case): the skipped row has a WARN line in the log" `
+                ($logText -match "(?m)\tWARN\t[^\t]*\t${prefix}MyWork\t.*no id") $logText
+            Assert-True "MyPRs, $($row.case): the skipped row has a WARN line in the log" `
+                ($logText -match "(?m)\tWARN\t[^\t]*\t${prefix}MyPRs\t.*no pullRequestId") $logText
+            continue
+        }
         if ($row.read -eq 'empty') {
             Assert-True "MyWork, $($row.case): no assigned work items, said plainly" `
                 ($work.Out -match 'No assigned work items found\.' -and $work.Out -notmatch 'did not answer' -and $work.Code -eq 0) $work.Out

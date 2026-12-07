@@ -262,8 +262,10 @@ A Tier-1 route on a machine below Tier 1 answers with an empty list and a `reaso
 the reader can close (no identity), and with the honest empty otherwise. At Tier 1 the same field says
 why an empty list is empty when something failed: an org with no `projects` (the reason names the slug
 and `hub.json`), or the first `az` call that failed -- a timeout, a missing `az`, stderr, output that is
-not JSON, or exit 0 with no output at all, which is a read that did not happen and never an empty answer
-(an empty answer is `[]`). A list with rows in it carries no reason. `/dashboard` states that call as one
+not JSON or is JSON but not a list (an error object), or exit 0 with no output at all, which is a read that
+did not happen and never an empty answer (an empty answer is `[]`). A list with rows in it carries no reason;
+a row in it with no id (`id` on a work item, `pullRequestId` on a pull request) is skipped, with a `WARN` line
+in the Log, and the rest are listed. `/dashboard` states that call as one
 sentence naming the command and the project. `/work-items` and `/prs` also say WHETHER the read failed, in
 `ok`: `false` when the list is empty because the tracker did not answer, `true` for every answer that was
 read, an explained empty one such as no `projects` included. The GitHub path of `/work-items` sets `ok` the same way -- false only when a `gh` read failed and left no items -- and the web acts on it for Azure DevOps only. Their reason for a failed `az` read is what to
