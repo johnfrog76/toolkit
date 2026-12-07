@@ -2005,12 +2005,14 @@ function global:Invoke-RestMethod { param(`$Uri, `$Method, `$Headers, `$Body) `$
       "projects": [ { "name": "Planning", "hasRepo": false } ] },
     { "slug": "stringfalse", "name": "String False", "status": "active", "promptsFolder": "stringfalse", "org": "https://dev.azure.com/fabrikam",
       "projects": [ { "name": "Planning", "repo": "planning", "hasRepo": "false" }, { "name": "Web", "repo": "web" } ] },
-    { "slug": "noprojects", "name": "No Projects", "status": "active", "promptsFolder": "noprojects", "org": "https://dev.azure.com/fabrikam" }
+    { "slug": "noprojects", "name": "No Projects", "status": "active", "promptsFolder": "noprojects", "org": "https://dev.azure.com/fabrikam" },
+    { "slug": "tworepos", "name": "Two Repos", "status": "active", "promptsFolder": "tworepos", "org": "https://dev.azure.com/fabrikam",
+      "projects": [ { "name": "Api", "repo": "api" }, { "name": "Web", "repo": "web" } ] }
   ]
 }
 '@
     [System.IO.File]::WriteAllText((Join-Path $ghHub 'hub.json'), $adoHubJson, $utf8NoBom)
-    foreach ($s in @('contoso', 'fabrikam', 'boardsonly', 'stringfalse', 'noprojects')) { New-Item -ItemType Directory -Path (Join-Path $ghHub "$s/current") -Force | Out-Null }
+    foreach ($s in @('contoso', 'fabrikam', 'boardsonly', 'stringfalse', 'noprojects', 'tworepos')) { New-Item -ItemType Directory -Path (Join-Path $ghHub "$s/current") -Force | Out-Null }
     Set-GhSpace 'contoso'
     $adoOut = (Join-Path $ghRoot 'ado-comments.md') -replace "'", "''"
     $restStub = @'
@@ -2124,6 +2126,68 @@ function global:Invoke-RestMethod {
             Assert-True "GetPRComments, boards-only, $($row.Why): one stated block, never read as empty" ((@([regex]::Matches($r.Text, '(?m)^Error: ')).Count) -eq 1 -and $r.Text -notmatch 'exit code' -and $r.Text -notmatch 'actionable thread\(s\) out of') $r.Text
         }
     }
+    # -- Azure DevOps: a pull request that is not there is a stated refusal -------
+    # Both 404s -- the org-wide lookup and the threads read -- refuse through the
+    # one refusal writer: one Error, one Hint naming -Project and -Repository,
+    # exit 2, and the usage log's ERR line carrying the sentence. The stub
+    # answers 404 for the URI the row names and as the URI stub does otherwise.
+    $notFoundStub = $uriStub.Replace('    if ($Uri -match ''/pullrequests/42\?'') {', @'
+    if ($Uri -match '__NOTFOUND__') {
+        $ex = New-Object System.Exception ('Response status code does not indicate success: 404 (Not Found).')
+        $ex | Add-Member -NotePropertyName Response -NotePropertyValue ([pscustomobject]@{ StatusCode = 404 })
+        $rec = New-Object System.Management.Automation.ErrorRecord($ex, 'WebCmdletWebResponseException', 'InvalidOperation', $null)
+        $rec.ErrorDetails = New-Object System.Management.Automation.ErrorDetails('{"message":"TF401180: The requested pull request was not found."}')
+        throw $rec
+    }
+    if ($Uri -match '/pullrequests/42\?') {
+'@)
+    $notFoundRows = @(
+        @{ Why = 'the org-wide lookup answers 404'; Space = 'contoso'; Args = '42';                            NotFound = '/_apis/git/pullrequests/42\?'; Says = 'Error: PR #42 not found in https://dev\.azure\.com/contoso\.' }
+        @{ Why = 'the threads read answers 404';    Space = 'contoso'; Args = '42 -Project Web -Repository web'; NotFound = '/threads\?';                   Says = 'Error: PR #42 not found in Web/web\.' }
+    )
+    $logDir = Join-Path $ghRoot 'log'
+    foreach ($row in $notFoundRows) {
+        Set-GhSpace $row.Space
+        New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+        Get-ChildItem -Path $logDir -Filter 'usage.*.log' | Remove-Item -Force
+        if (Test-Path -LiteralPath ($adoOut -replace "''", "'")) { Remove-Item -LiteralPath ($adoOut -replace "''", "'") -Force }
+        $stub = $notFoundStub.Replace('__CALLS__', ($ghCalls -replace "'", "''")).Replace('__LOOKUP_REPO__', $webRepo).Replace('__NOTFOUND__', ($row.NotFound -replace "'", "''"))
+        $r = Invoke-GhVerb "$stub`n${cfgPrefix}GetPRComments $($row.Args) -OutputFile '$adoOut'"
+        Assert-True "GetPRComments, Azure DevOps, $($row.Why): exit 2 and it says so" ($r.Text -match 'EXIT=2' -and $r.Text -match $row.Says) $r.Text
+        Assert-True "GetPRComments, Azure DevOps, $($row.Why): one Error and one Hint, no generic exit-code block" ((@([regex]::Matches($r.Text, '(?m)^Error: ')).Count) -eq 1 -and (@([regex]::Matches($r.Text, '(?m)^\s*Hint:')).Count) -eq 1 -and $r.Text -notmatch 'exit code') $r.Text
+        Assert-True "GetPRComments, Azure DevOps, $($row.Why): the hint names -Project and -Repository" ($r.Text -match 'Hint:[^\r\n]*-Project <project> -Repository <repository>') $r.Text
+        Assert-True "GetPRComments, Azure DevOps, $($row.Why): nothing is written" (-not (Test-Path -LiteralPath ($adoOut -replace "''", "'"))) ''
+        $logText = ''
+        foreach ($f in @(Get-ChildItem -Path $logDir -Filter 'usage.*.log' -ErrorAction SilentlyContinue)) { $logText += [System.IO.File]::ReadAllText($f.FullName) }
+        $errLines = @($logText -split "`r?`n" | Where-Object { ($_ -split "`t")[1] -eq 'ERR' })
+        Assert-True "GetPRComments, Azure DevOps, $($row.Why): the log's ERR line is the stated reason" ($errLines.Count -eq 1 -and $errLines[0] -match 'PR #42 not found') $logText
+    }
+
+    # -- Azure DevOps: a branch search keeps to the named repository ------------
+    # -Repository with no -Project narrows the search to the projects whose
+    # repository has that name; a name no project has is refused before any
+    # REST call. A URI naming another repository is the bug.
+    $repoRows = @(
+        @{ Why = 'a branch and -Repository, no -Project';            Args = '-BranchName you/42-widget-fix -Repository web';    Exit = 0; Says = 'Found 1 actionable thread\(s\) out of 1 total' }
+        @{ Why = 'a branch and a -Repository no project has';        Args = '-BranchName you/42-widget-fix -Repository mobile'; Exit = 2; Says = 'Error: Could not tell which project and repository to read the pull request from: Two Repos has no project whose repository is ''mobile''\.' }
+    )
+    foreach ($row in $repoRows) {
+        Set-GhSpace 'tworepos'
+        if (Test-Path -LiteralPath ($adoOut -replace "''", "'")) { Remove-Item -LiteralPath ($adoOut -replace "''", "'") -Force }
+        $stub = $uriStub.Replace('__CALLS__', ($ghCalls -replace "'", "''")).Replace('__LOOKUP_REPO__', $webRepo)
+        $r = Invoke-GhVerb "$stub`n${cfgPrefix}GetPRComments $($row.Args) -OutputFile '$adoOut'"
+        $rest = @($r.Calls | Where-Object { $_[0] -eq 'rest' })
+        Assert-True "GetPRComments, -Repository, $($row.Why): exit $($row.Exit) and it says so" ($r.Text -match "EXIT=$($row.Exit)" -and $r.Text -match $row.Says) $r.Text
+        Assert-True "GetPRComments, -Repository, $($row.Why): no REST call names another repository" (@($rest | Where-Object { $_[2] -match '/repositories/(?!web/)' -or $_[2] -match '/Api/' }).Count -eq 0) (Format-Calls $r)
+        if ($row.Exit -eq 0) {
+            Assert-True "GetPRComments, -Repository, $($row.Why): the threads are read from Web/web" (@($rest | Where-Object { $_[2] -match '/Web/_apis/git/repositories/web/pullRequests/42/threads\?' }).Count -eq 1) (Format-Calls $r)
+        }
+        else {
+            Assert-True "GetPRComments, -Repository, $($row.Why): refused before any REST call" ($rest.Count -eq 0) (Format-Calls $r)
+            Assert-True "GetPRComments, -Repository, $($row.Why): one Error, the hint names -Project and -Repository" ((@([regex]::Matches($r.Text, '(?m)^Error: ')).Count) -eq 1 -and $r.Text -match 'Hint:\s+Name them: \S*GetPRComments <PullRequestId> -Project <project> -Repository <repository>\.' -and $r.Text -notmatch 'exit code') $r.Text
+        }
+    }
+
     # The rule itself, as a table: hasRepo false is the only thing that leaves a project out.
     . (Join-Path $pkgRoot 'Scripts/Resolve-Tracker.ps1')
     $ruleIn = @(
