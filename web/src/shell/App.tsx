@@ -225,6 +225,7 @@ export function App() {
       setStateFilter: storedLane,
       setActiveRepo: storedRepo,
     },
+    { cardTypes: env?.cardTypes, projects: env?.config?.projects, cards: statusData?.prompts },
   );
   const { setTypeFilter, setLinkFilter, setStateFilter, setActiveRepo } = cardSetters;
   const setActiveSkillTag = useCallback(

@@ -1,11 +1,28 @@
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter, useLocation } from "react-router";
-import { CARD_URL_AXES, cardFiltersInAddress, cardFiltersOf, useCardFilters } from "./cardFilters";
+import {
+  CARD_URL_AXES,
+  cardChoicesOf,
+  cardFiltersInAddress,
+  cardFiltersOf,
+  useCardFilters,
+} from "./cardFilters";
 import { initialFilters } from "./filterDefaults";
 
 // The shell's card filters are the ADDRESS's on every Space but a GitHub one, so a
 // choice survives a reload; the store's on a GitHub Space.
+
+// What the Space can name: its configured types and projects, and its cards.
+const SOURCES = {
+  cardTypes: ["Bug", "Task"],
+  projects: [{ name: "web" }, { name: "api" }],
+  cards: [
+    { status: "Active", type: "Bug" },
+    { status: "Waiting on design", type: "Spike" },
+    { status: "Active", type: null },
+  ],
+};
 
 const stored = {
   typeFilter: "Task",
@@ -25,7 +42,7 @@ function setup(path: string, env: { tracker?: string } | undefined) {
     <MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>
   );
   const r = renderHook(
-    () => ({ filters: useCardFilters(env, stored, setters), where: useLocation() }),
+    () => ({ filters: useCardFilters(env, stored, setters, SOURCES), where: useLocation() }),
     { wrapper },
   );
   return {
@@ -58,6 +75,35 @@ describe("the card filters' home", () => {
   });
 });
 
+// One row per axis and value: a value the Space can name is kept, anything else reads as
+// All, so an address that names nothing never hides a card.
+describe("cardChoicesOf: what the Space cannot name reads as All", () => {
+  it.each<[string, string, string]>([
+    ["type", "Bug", "Bug"],
+    ["type", "Spike", "Spike"], // a type only a card names
+    ["type", "Untyped", "Untyped"],
+    ["type", "Bogus", "All"],
+    ["type", "", "All"],
+    ["link", "Linked", "Linked"],
+    ["link", "Bogus", "All"],
+    ["link", "", "All"],
+    ["project", "web", "web"],
+    ["project", "Nope", "All"],
+    ["project", "", "All"],
+    ["lane", "Code Review", "Code Review"], // the shared vocabulary, no card in it
+    ["lane", "Waiting on design", "Waiting on design"], // a lane only a card is in
+    ["lane", "Bogus", "All"],
+    ["lane", "", "All"],
+  ])("%s=%j reads as %j", (key, value, want) => {
+    expect(cardChoicesOf({ [key]: value }, SOURCES)[key as "type"]).toBe(want);
+  });
+
+  it("on a Space that declares no projects, any project reads as All", () => {
+    expect(cardChoicesOf({ project: "web" }, { ...SOURCES, projects: [] }).project).toBe("All");
+    expect(cardChoicesOf({ project: "web" }, {}).project).toBe("All");
+  });
+});
+
 describe("useCardFilters", () => {
   it("on Azure DevOps reads every value from the address -- a reload opens on it", () => {
     const { result } = setup("/board?type=Bug&link=Linked&lane=Active&project=web", {
@@ -81,9 +127,32 @@ describe("useCardFilters", () => {
     });
   });
 
-  it("a link that is not a choice reads as All", () => {
-    const { result } = setup("/board?link=Maybe", { tracker: "ado" });
-    expect(result.current.filters.linkFilter).toBe("All");
+  it("a value the Space cannot name reads as All on every axis", () => {
+    const { result } = setup("/board?type=Bogus&link=Maybe&lane=Bogus&project=Nope", {
+      tracker: "ado",
+    });
+    expect(result.current.filters).toMatchObject({
+      typeFilter: "All",
+      linkFilter: "All",
+      stateFilter: "All",
+      activeRepo: null,
+    });
+  });
+
+  // The shell's value is built from these setters, so a setter that changed with every
+  // address change would rebuild it -- and every card -- on each keystroke of a search.
+  it("the setters keep their identity while the address changes", () => {
+    const { result } = setup("/board", { tracker: "ado" });
+    const before = result.current.filters;
+    act(() => before.setTypeFilter("Bug"));
+    act(() => before.setStateFilter("Active"));
+    const after = result.current.filters;
+    expect(after.typeFilter).toBe("Bug");
+    expect(after.stateFilter).toBe("Active");
+    expect(after.setTypeFilter).toBe(before.setTypeFilter);
+    expect(after.setLinkFilter).toBe(before.setLinkFilter);
+    expect(after.setStateFilter).toBe(before.setStateFilter);
+    expect(after.setActiveRepo).toBe(before.setActiveRepo);
   });
 
   it("on Azure DevOps the setters write the address, and a default is never written", () => {

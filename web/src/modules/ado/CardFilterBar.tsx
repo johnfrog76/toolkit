@@ -16,7 +16,7 @@ import { useSearchParams } from "react-router";
 import { FilterBar } from "../../shared/FilterBar";
 import { useUrlFilters } from "../../shared/useUrlFilters";
 import { useGetEnvQuery } from "../../shell/api";
-import { CARD_URL_AXES } from "../../shell/cardFilters";
+import { CARD_URL_AXES, cardChoicesOf } from "../../shell/cardFilters";
 import { useGetStatusQuery } from "./api.ado";
 import { FOCUS_AXIS, focusFilterAxes } from "./focusFilterAxes";
 import { FOCUS_SEARCH_HINT } from "./FocusFilterBar";
@@ -37,7 +37,17 @@ export function CardFilterBar({ sections, value, onChange, stateLabel }: CardFil
   // changes nothing in it pushes no history entry.
   const [params] = useSearchParams();
   const addressHolds = CARD_URL_AXES.some((a) => params.has(a.key));
-  const v = url.values;
+  // A value the Space cannot name reads as All here as it does on the cards
+  // (shell/cardFilters.ts), so the chips are what is in force.
+  const v = useMemo(
+    () =>
+      cardChoicesOf(url.values, {
+        cardTypes: env?.cardTypes,
+        projects: env?.config?.projects,
+        cards: status?.prompts,
+      }),
+    [url.values, env, status],
+  );
   const cards = sections.includes("cards");
   const ado = sections.includes("ado");
 

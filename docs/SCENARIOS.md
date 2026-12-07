@@ -98,7 +98,12 @@ the Azure DevOps strip on Focus, Board, Sprint and Actions.
 **The choices are the address's** on every Space but a GitHub one's Board, Design and Docs: the card
 filters are `?type=`, `?link=`, `?project=` and `?lane=` (`web/src/shell/cardFilters.ts`), Focus's own
 `?workState=` and `?prRole=`, the Issues' theirs. A default is never written, they travel with you from
-tab to tab, and a reload opens on them. The search words are the shell's, not the address's.
+tab to tab, and a reload opens on them. The search words are the shell's, not the address's. A value
+the Space cannot name -- `?lane=Bogus`, a type nobody configured or carries, a project the Space does
+not declare (any project, on a Space that declares none) -- reads as All and hides no card. **Clear
+all clears the tab's own choices**: on the Board, Sprint or Actions it empties the search and the card
+filters and leaves Focus's `?workState=` and `?prRole=` in the address, so Focus opens on them again;
+on Focus it clears the card filters and Focus's two.
 
 `scenarios.test.tsx`, "the filters hold what reaches the tab" and "every Space's page has the
 search-and-filters bar on every tab, and no drawer"; the table itself is

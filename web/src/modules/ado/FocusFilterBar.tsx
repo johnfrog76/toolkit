@@ -10,6 +10,7 @@ import { useSearchParams } from "react-router";
 import { FilterBar } from "../../shared/FilterBar";
 import { useUrlFilters } from "../../shared/useUrlFilters";
 import { useGetEnvQuery } from "../../shell/api";
+import { cardChoicesOf } from "../../shell/cardFilters";
 import { useGetPrsQuery, useGetStatusQuery, useGetWorkItemsQuery } from "./api.ado";
 import { FOCUS_BAR_URL_AXES } from "./focusChoices";
 import { FOCUS_AXIS, focusFilterAxes } from "./focusFilterAxes";
@@ -41,7 +42,19 @@ export function FocusFilterBar(props: FocusFilterBarProps) {
   // all that changes nothing in it pushes no history entry.
   const [params] = useSearchParams();
   const addressHolds = FOCUS_BAR_URL_AXES.some((a) => params.has(a.key));
-  const v = url.values;
+  // The card filters as the cards read them: a value the Space cannot name is All
+  // (shell/cardFilters.ts). Focus's own two are as the address holds them.
+  const v = useMemo<Record<string, string>>(
+    () => ({
+      ...url.values,
+      ...cardChoicesOf(url.values, {
+        cardTypes: env?.cardTypes,
+        projects: env?.config?.projects,
+        cards: status?.prompts,
+      }),
+    }),
+    [url.values, env, status],
+  );
   const stateLabel = props.stateLabel;
   const axes = useMemo(
     () =>
