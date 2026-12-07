@@ -84,10 +84,14 @@ describe("a meeting row", () => {
     draw();
     fireEvent.click(menuOf(/^Actions for 1:1 — .*March 17/));
     fireEvent.click(screen.getByRole("menuitem", { name: /Archive/ }));
-    expect(await screen.findByText(/Close this meeting/)).toBeTruthy();
+    expect(await screen.findByText(/^Close meeting "1:1 — .*March 17"\?$/)).toBeTruthy();
     expect(run).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
+    const close = (await screen.findAllByRole("button", { name: "Close" })).find(
+      (b) => b.textContent === "Close",
+    )!;
+    fireEvent.click(close);
     await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
     expect(JSON.stringify(run.mock.calls[0][0])).toContain("-Close");
+    expect(await screen.findByText(/^Closed meeting "1:1 — .*March 17"\.$/)).toBeTruthy();
   });
 });
