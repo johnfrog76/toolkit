@@ -472,13 +472,16 @@ message.
 **Closing asks first.** Resolve is the one tab a person may regret -- the item
 leaves every list -- so it is not a generic form: the title names the act and the item ("Close
 issue #N", "Resolve work item #N" on ADO), one sentence says what happens and what does not (the
-thread stays, it can be reopened), and the button is named for the act rather than "Submit". That
-button opens `shared/ConfirmDialog` -- the owner's sketch: "Are you sure?", the act named once more
-("Close issue #N."), Cancel (secondary) and Submit (primary), the house dismiss top right -- and
-only Submit runs the verb. `ActionDialog.resolve.test.tsx` holds it: Cancel and the dismiss run
-nothing, Submit runs it once. `ConfirmDialog` is the shared shape for any act worth a second
-thought, and the only one: the list's and the board's archive, a growth item's Archive and a goal's Complete, and a
-meeting's Close all ask through it (see "One grammar for dialogs and row actions").
+thread stays, it can be reopened), and the button is named for the act ("Close issue"). That
+button opens `shared/ConfirmDialog`: "Are you sure?", the act as a question (`Close issue "#N"?`,
+`Resolve work item "#N"?` on ADO), Cancel (secondary) and **Close** or **Resolve** (primary), the
+house dismiss top right -- and only that verb runs it. Afterwards the form's result line says what
+happened in the same words (`Closed issue "#N".`). `ActionDialog.resolve.test.tsx` holds it: Cancel
+and the dismiss run nothing, the verb runs it once. Every other door's button names its act too --
+**Create card**, **Create issue** (**Create work item** on ADO), **Create PR** -- from a `Record`
+over the doors, so a door without its word does not compile (`ActionDialog.titles.test.tsx`).
+`ConfirmDialog` is the shared shape for any act worth a second thought, and the only one (see "One
+grammar for dialogs and row actions").
 
 `cliBridge.test.ts` asserts the exact array for each, so a flag renamed in either `.ps1` fails a
 Jest run rather than an `az` call. It stays the cheapest check with the bridge real: a Jest run costs nothing and does not need ADO, whereas proving the same thing end to end
@@ -541,11 +544,18 @@ flow card actions etc"), converged on this:
   screen reader hears, `Filters 2 active` -- so it holds the visible text (WCAG 2.5.3); with nothing in
   force it is `Filters`.
 - **A form dialog**: the title names the thing (title case), the house dismiss (`DialogDismiss`) top
-  right, **Cancel** (secondary) and one primary: **Submit** to create, **Save** to edit, **Generate**
-  for the review scaffolds. A refusal stays in the dialog in the verb's words.
-- **An act worth a second thought**: `shared/ConfirmDialog` and nothing else -- "Are you sure?", the act
-  named with one sentence of what follows (`archiveWhat` in `modules/ado/confirmWords.tsx` is the
-  archive's, shared by the list and the board), Cancel and Submit. `busy` holds both buttons while the
+  right, **Cancel** (secondary) and one primary named for its act: the item dialog's **Create card**,
+  **Create issue** and **Create PR**, **Save** to edit, **Generate** for the review scaffolds. A
+  refusal stays in the dialog in the verb's words. (The New Growth Item, New 1:1, new reminder and new
+  design forms still say **Submit**.)
+- **An act worth a second thought**: `shared/ConfirmDialog` and nothing else -- **Are you sure?**, the
+  act as a question naming the thing (`Delete review "2026 Q3" for Acme?`), with one sentence after it
+  only when the act reaches outside the thing or cannot be undone and that is not obvious, then
+  **Cancel** and the act's own verb. `confirmLabel` is required, with no default, so no confirm says
+  Submit, OK or Yes. Afterwards the page's existing result line (a panel's status, a
+  `StatusMessage`) says what happened in the same words (`Deleted review "2026 Q3" for Acme.`).
+  `archiveWhat` and `archivedSentence` in `modules/ado/confirmWords.tsx` are a card's archive, shared
+  by Active Cards, a card's Land and the board's drop on Done. `busy` holds both buttons while the
   verb runs; `message` shows a stated refusal in place, and the dialog stays open.
 
 `CardActions.test.tsx`, `ConfirmDialog.test.tsx`, `RetireGoal.test.tsx` and `MyWork.test.tsx` pin it.
@@ -1600,10 +1610,11 @@ are prompts, and agile lanes are a better view for how multiple items flow for h
   and in the exposed button's tooltip) when it applies but not yet. The primary is *Open the card*. The
   menu: *Move to* each lane ahead (from `legalMoves`; the lanes behind are present, disabled, "A card
   travels one way."), *Archive (move to Done)* -- which asks first, in both views -- then *Land* on every Code
-  Review card, either tracker (absent on every other lane), which asks first and runs the CLI's `Land` verb
-  through `POST /api/cmd/Land` (`useLandCard.tsx`) -- the merge recorded, the issue closed, the card
-  archived; the verb asks the tracker whether the pull request merged, and an unmerged one is its refusal,
-  shown in the confirm --
+  Review card, either tracker (absent on every other lane), which asks the board's Done question --
+  `useLandCard.tsx` draws `DoneConfirm`: `Archive card "<title>"?`, Cancel or Archive -- and on Archive
+  asks `Land -WhatIf` whether the pull request merged: merged, `POST /api/cmd/Land` runs (the merge
+  recorded, the issue closed, the card archived); otherwise `Archive` runs. The result line says what
+  became of the item, in the question's words --
   then *Create PR*, the
   billable toggle, *Remind me about this* while organize is on, and last *Open on GitHub* or *Open on
   Azure DevOps*, absent on a card with no work item and whenever ADO is off. **Create PR** is
@@ -2226,7 +2237,7 @@ paragraph:
 | `src/shared/useUrlFilters.test.tsx` | The address as the one source: what is read (a value that is not a choice is the default), what is written (no default, no invalid value, other parameters kept), an axis change pushing and the search replacing, two writes with no render between them both landing, the same values object while the address holds still, and a reset that replaces and, with nothing to reset, does not navigate |
 | `src/modules/ado/Billing.test.tsx` | Daily Activity's week stepper: it opens on this week with *Later week* disabled, one step back asks `week=last`, three back ask that week's Monday to Friday as `since`/`until`; Monday found as the script finds it (a Sunday ends the week before) and a week in another year named with its year; the agent's `error` shown as the week that could not be built |
 | `src/modules/ado/billingNote.test.ts` | The sentence under the week on Daily Activity: what it was built from, and the cards that are NOT on it and why -- singular and plural, silence for a count of zero, and the git clause only for a hub that has git |
-| `src/modules/ado/useLandCard.test.tsx` | Land asks first, naming the card; Land runs `POST /api/cmd/Land` with the card's file and says once that it landed; a refusal keeps the confirm open with the verb's own sentence; Cancel runs nothing |
+| `src/modules/ado/useLandCard.test.tsx` | Land asks the board's Done question -- Are you sure?, `Archive card "<title>"?`, Cancel and Archive, no Land or Submit button; merged, Archive runs `Land` and the result line says the item closed; not merged, it runs `Archive` and says the item stays open; a refusal from `Land` is the result line, in the verb's words; Cancel runs nothing |
 | `src/modules/ado/useBillableToggle.test.ts` | The toggle offers the opposite of what the card says now, and says what the change means for Daily |
 | `src/hooks/useFacePref.test.tsx` | A browser that refuses storage: with `localStorage.getItem` throwing BEFORE the Face store is imported -- its read runs at module scope, in the shell, through the logo -- the store answers the default face and the logo renders; with `setItem` throwing, a chosen face holds for the session and nothing is kept |
 | `src/hooks/useCurrentTheme.test.ts` | A theme choice in a browser that refuses storage: with every storage call throwing, a chosen theme holds for the session, and a fresh load of the store answers the default again; where storage keeps, a fresh load answers the choice |

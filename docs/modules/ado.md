@@ -333,9 +333,10 @@ both halves assert it. `GET /api/env` serves
   no work item, and on every card while ADO is off; *Create PR* is disabled, with the reason, until the
   card records a commit (`web/src/modules/ado/cardActions.ts`, [the web README](../../web/README.md#the-board)).
   **Land** is on every Code Review card, on this board and on a GitHub one alike, and absent on every
-  other card: it asks first, then runs `Land` through `POST /api/cmd/Land`, and the verb asks the tracker
-  (`az repos pr show` here) whether the pull request merged -- the merge recorded, the work item closed,
-  the card archived. An unmerged pull request is `Land`'s stated refusal, its own sentence in the confirm.
+  other card: it asks the board's Done question (`Archive card "<title>"?`, Cancel or Archive), then asks
+  `Land -WhatIf` whether the pull request merged (`az repos pr show` here): merged, `Land` runs through
+  `POST /api/cmd/Land` -- the merge recorded, the work item closed, the card archived; otherwise the card
+  is archived and its work item stays open, and the result line says which.
 - **Design, on a GitHub Space** (Studio S2, D-S11) -- the fourth Home tab, after Issues,
   Board and Stats: the product repo's `design/` and `spec/` folders, read through the tracker
   (`GET /api/design`, `gh api repos/{owner}/{repo}/contents/...`), the note first and the spec beside

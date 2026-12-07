@@ -203,12 +203,12 @@ that tile follows the flag; the agent counts 0 for it with growth off either way
 ### A card's menu, by its pull request (`scenarios.test.tsx`; the dialog is `useLandCard.test.tsx`)
 
 The same one action model, by the card's lane alone. The board's data is the files and asks no
-tracker, so nothing here knows whether the pull request merged: `Land` asks, and an unmerged pull
-request is its stated refusal, shown in the confirm.
+tracker, so nothing here knows whether the pull request merged: it is asked after the confirm's
+**Archive** is pressed, as the board's drop on Done asks it.
 
 | The card | **Land** in its `...` |
 | --- | --- |
-| Code Review -- a GitHub pull request, an Azure DevOps one, or a person's `**Review:**` line | present, first of what you do with the card: it asks, then runs `Land` -- the merge recorded, the issue closed, the card archived -- or shows `Land`'s refusal (not merged yet, no pull request named) in the confirm |
+| Code Review -- a GitHub pull request, an Azure DevOps one, or a person's `**Review:**` line | present, first of what you do with the card: it asks the board's Done question, **Are you sure?** `Archive card "<title>"?`, with **Cancel** and **Archive**; on **Archive** a merged pull request runs `Land` -- the merge recorded, the issue closed, the card archived -- and anything else runs `Archive`. The result line says it: `Archived "<title>". Work item #<n> closed.` (or `... stays open.`), or the verb's refusal |
 | any other lane | absent |
 
 ### The board's lanes, by a card's status (`scenarios.test.tsx`; the rule is `legalMoves.ts`)

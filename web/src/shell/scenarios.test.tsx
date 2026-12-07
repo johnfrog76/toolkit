@@ -1421,8 +1421,9 @@ describe("the scenario grid: the Space summary's tiles, by the growth flag", () 
 
 // A card's menu, by its lane (docs/SCENARIOS.md, "A card's menu, by its pull
 // request"): Land is there on every Code Review card, on GitHub and Azure
-// DevOps alike, and absent on every other lane. Whether the pull request merged
-// is the verb's question -- an unmerged one is Land's stated refusal.
+// DevOps alike, and absent on every other lane. It asks the board's Done
+// question; whether the pull request merged is asked after Archive is pressed --
+// merged, the card is landed; otherwise it is archived.
 describe("the scenario grid: a card's menu, by its pull request", () => {
   const card = (status: string, prUrl: string | null) => ({
     status,
