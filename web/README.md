@@ -515,8 +515,8 @@ flow card actions etc"), converged on this:
   (`filterLanesFor`, `legalMoves.ts`), in the Board's order and at 0 where no card is in it, as Type
   offers every type. A lane counts and keeps the cards the Board draws in it, by the Board's one
   placement rule (`laneFor`), so on an Azure DevOps Space, which draws a Backlog-state card in Active,
-  choosing Active keeps it and Active's count includes it; a `?lane=` its Board does not draw
-  (`Backlog` there) reads as All (`cardChoicesOf`). The choice that filters nothing reads **All states** and **All
+  choosing Active keeps it and Active's count includes it; `?lane=Backlog` there, a lane its Board
+  places no card in, reads as All (`cardChoicesOf`). The choice that filters nothing reads **All states** and **All
   roles**, never a bare "All"; its value stays `All`, which every filter rule reads (`axisOptions.ts`).
   Type, link, project and lane are the shell's card filters, which the Board reads too, and like Work
   state and PR role they are the address's (`shell/cardFilters.ts`). Every card row counts cards, Project's
