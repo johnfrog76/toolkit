@@ -53,7 +53,7 @@ const ISSUE_MOVES = defineRowMoves("issue", {
     differentMove: "It closes the issue on the tracker; nothing in ToolKit is completed or moved.",
   },
   resolve: {
-    word: "Resolve Work Item",
+    word: "Resolve work item",
     icon: CheckmarkCircleRegular,
     differentMove:
       "It resolves the work item on the tracker; nothing in ToolKit is completed or moved.",

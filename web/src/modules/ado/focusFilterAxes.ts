@@ -22,7 +22,6 @@ import {
   tagsOf,
   typeRowOf,
 } from "./promptFilters";
-import { STATUS } from "../../shell/consts";
 
 /** The axes' keys: the shell's four, then the address's two (FOCUS_URL_AXES). */
 export const FOCUS_AXIS = {
@@ -40,14 +39,6 @@ export const BOARD_AXIS = { release: "release", sprint: "sprint", tag: "tag" } a
 
 /** The value the project axis holds for "no project chosen" (the shell's null). */
 export const ALL_PROJECTS = ALL_VALUE;
-
-/** The order lanes are offered in: the cards in play, then the backlog. */
-const LANE_ORDER: readonly string[] = [
-  STATUS.active,
-  STATUS.inProgress,
-  STATUS.codeReview,
-  STATUS.backlog,
-];
 
 export interface FocusAxesInput {
   cards: readonly PromptInfo[];
@@ -67,6 +58,9 @@ export interface FocusAxesInput {
    *  offered, so its radio is drawn selected and its chip and count are right. */
   laneFilter: string;
   workState: string;
+  /** The lanes the Space's board draws, in its order (filterLanesFor, legalMoves.ts): each
+   *  is offered whether or not a card is in it, as every type is. */
+  lanes: readonly string[];
   /** What a lane is called in this Space. */
   laneLabel: (status: string) => string;
 }
@@ -140,11 +134,16 @@ export function focusFilterAxes(input: FocusAxesInput): FilterAxis[] {
     });
   }
 
-  const lanes = Array.from(new Set(cards.map((c) => c.status))).sort(
-    (a, b) =>
-      (LANE_ORDER.indexOf(a) + 1 || 99) - (LANE_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b),
-  );
-  // A lane in force that no card is in stays offered, so it can be seen and undone.
+  // Every lane the board draws, in its order, a zero included; then a lane a card is in
+  // that this board does not draw (a file outlives its template: a backlog/ card on a
+  // Space with no Backlog lane), by name; then a lane in force that no card is in, so it
+  // can be seen and undone. With no cards at all the row hides, as Type's does, unless a
+  // lane is in force.
+  const drawn = [...input.lanes];
+  const extra = Array.from(new Set(cards.map((c) => c.status)))
+    .filter((s) => s && !drawn.includes(s))
+    .sort((a, b) => a.localeCompare(b));
+  const lanes = showTypeRow(cardCount, input.laneFilter) ? [...drawn, ...extra] : [];
   if (input.laneFilter !== ALL_VALUE && !lanes.includes(input.laneFilter)) {
     lanes.push(input.laneFilter);
   }
