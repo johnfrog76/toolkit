@@ -381,7 +381,9 @@ both halves assert it. `GET /api/env` serves
   **Every tab of an Azure DevOps Space leads with the bar**, above the tab strip, as a GitHub Space's
   does; there is no drawer and no toggle at the top right. **Focus**: the search ("Card id, title or file"), then Filters, whose card holds **Type**,
   **Tracker link** (a Space that mixes linked and custom cards), **Project**, **Card lane** (every
-  lane the Space's Board draws but Done, in the Board's order, at 0 where no card is in it), **Work state** (My Work: Active, the other states, All states) and **PR role** (My Pull
+  lane the Space's Board draws but Done, in the Board's order, at 0 where no card is in it; a card is
+  counted and kept in the lane the Board draws it in, so a Backlog-state card, drawn in Active on an
+  Azure DevOps Space, is under Active), **Work state** (My Work: Active, the other states, All states) and **PR role** (My Pull
   Requests: Needs you, Author, Reviewer, All roles) -- each default drawn selected, each choice counted
   and a zero dimmed, a chip for each choice off its default, and the count on Active Cards, My Work and
   My Pull Requests reads "2 of 9" while it is narrowed (PR Comments keeps its "N open"). **The Board**

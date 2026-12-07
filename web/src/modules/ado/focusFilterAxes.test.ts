@@ -146,15 +146,22 @@ describe("the Focus tab's axes", () => {
   });
 
   it("Card lane: a lane a card is in that the board does not draw follows the board's", () => {
-    const a = axis(FOCUS_AXIS.lane, input({ cards: [card("Backlog"), card("Active")] }));
+    const a = axis(FOCUS_AXIS.lane, input({ cards: [card("Blocked"), card("Active")] }));
     expect(a.choices.map((c) => c.value)).toEqual([
       "All",
       "Active",
       "In Progress",
       "Code Review",
-      "Backlog",
+      "Blocked",
     ]);
-    expect(a.count!("Backlog")).toBe(1);
+    expect(a.count!("Blocked")).toBe(1);
+  });
+
+  it("Card lane: an Azure DevOps board counts a Backlog-state card in Active, where it is drawn", () => {
+    const cards = [card("Backlog"), card("Active")];
+    const a = axis(FOCUS_AXIS.lane, input({ cards, tracker: "ado" }));
+    expect(a.choices.map((c) => c.value)).toEqual(["All", "Active", "In Progress", "Code Review"]);
+    expect(a.count!("Active")).toBe(2);
   });
 
   it("Project: each configured project once, counted from the cards its filter keeps", () => {

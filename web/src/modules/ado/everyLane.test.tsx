@@ -51,11 +51,19 @@ const card = (file: string, title: string, status: string): PromptInfo => ({
   status,
 });
 // Cards in play, none planned and none in review.
-const CARDS = [
+const IN_PLAY = [
   card("Bug1-a.prompt.md", "Crash on upload", "Active"),
   card("Bug2-b.prompt.md", "Add retry", "Active"),
   card("Bug3-c.prompt.md", "Slow search", "In Progress"),
 ];
+// One card in play, one planned (a Backlog-state file), one in progress.
+const PLANNED = [
+  card("Bug1-a.prompt.md", "Crash on upload", "Active"),
+  card("Bug4-d.prompt.md", "Old plan", "Backlog"),
+  card("Bug3-c.prompt.md", "Slow search", "In Progress"),
+];
+const CARDS: PromptInfo[] = [...IN_PLAY];
+const useCards = (cards: PromptInfo[]) => CARDS.splice(0, CARDS.length, ...cards);
 jest.mock("./api.ado", () => {
   const mutation = () => [jest.fn(), { isLoading: false }];
   return {
@@ -145,6 +153,7 @@ describe.each<[string, string, string[], string]>([
   beforeEach(() => {
     ENV.tracker = tracker;
     ENV.ado.enabled = tracker === "ado";
+    useCards(IN_PLAY);
   });
 
   it("offers every lane the Board draws but Done, in the Board's order, a zero included", () => {
@@ -175,5 +184,46 @@ describe.each<[string, string, string[], string]>([
     expect(chosen?.querySelector("[data-chip-label]")?.textContent).toBe(empty);
     expect(laneRegion(empty).getAttribute("aria-label")).toBe(`${empty}, 0 cards`);
     expect(drawnCards(container)).toBe(0);
+  });
+});
+
+// Choosing a lane keeps the cards the Board draws in it, by the Board's own placement rule
+// (laneFor). An Azure DevOps Space draws a Backlog-state card in Active, so choosing Active
+// keeps it there and the row counts it under Active; a GitHub Space draws its own Backlog
+// lane, so choosing Active leaves the planned card out, as it always did.
+describe.each<[string, string, string[], string]>([
+  [
+    "a GitHub Space",
+    "github",
+    ["All 3", "Backlog 1", "Active 1", "In Progress 1", "Code Review 0"],
+    "Active, 1 cards",
+  ],
+  [
+    "an Azure DevOps Space",
+    "ado",
+    ["All 3", "Active 2", "In Progress 1", "Code Review 0"],
+    "Active, 2 cards",
+  ],
+])("choosing Active on %s, with a Backlog-state card", (_where, tracker, row, active) => {
+  beforeEach(() => {
+    ENV.tracker = tracker;
+    ENV.ado.enabled = tracker === "ado";
+    useCards(PLANNED);
+  });
+  afterAll(() => useCards(IN_PLAY));
+
+  it("the Card lane row counts each card in the lane the Board draws it in", () => {
+    mount("/board?lane=Active");
+    openPanel();
+    expect(laneRow()).toEqual(row);
+  });
+
+  it("the Active lane draws what it draws with nothing chosen", () => {
+    const unfiltered = mount("/board");
+    expect(laneRegion("Active").getAttribute("aria-label")).toBe(active);
+    unfiltered.unmount();
+    const { container } = mount("/board?lane=Active");
+    expect(laneRegion("Active").getAttribute("aria-label")).toBe(active);
+    expect(drawnCards(container)).toBe(Number(active.match(/\d+/)![0]));
   });
 });

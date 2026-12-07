@@ -1,4 +1,5 @@
 import type { PromptInfo } from "./api.ado";
+import { laneFor } from "./legalMoves";
 
 // Which cards are SHOWN, decided once. The list (PromptStatus) and the board
 // (Board) are two pictures of the same cards under the same filters; if each
@@ -9,8 +10,11 @@ import type { PromptInfo } from "./api.ado";
 export interface PromptFilter {
   /** A repo tag from the filter drawer, or null. Matched against the ADO link; a card with no ADO link is never hidden by it. */
   activeRepo: string | null;
-  /** A state name, or "All". */
+  /** A lane, or "All". Kept is every card the Board DRAWS in that lane (laneFor), so
+   *  on an Azure DevOps Space, which draws no Backlog lane, Active keeps a Backlog-state card. */
   status: string;
+  /** The Space's tracker (`/env`'s), which decides the lane a card is drawn in. */
+  tracker?: string;
   /** Free text: file, title, the ADO link -- or an exact card id. Several
    *  words match in any order. */
   text: string;
@@ -138,7 +142,8 @@ export function hasTag(p: PlannedCard, tag: string): boolean {
 
 export function filterPrompts(prompts: PromptInfo[], f: PromptFilter): PromptInfo[] {
   const byRepo = f.activeRepo ? prompts.filter((p) => matchesRepo(p, f.activeRepo!)) : prompts;
-  const byStatus = f.status === "All" ? byRepo : byRepo.filter((p) => p.status === f.status);
+  const byStatus =
+    f.status === "All" ? byRepo : byRepo.filter((p) => laneFor(p.status, f.tracker) === f.status);
   const bySprint =
     !f.sprint || f.sprint === "All" ? byStatus : byStatus.filter((p) => p.sprint === f.sprint);
   const byMilestone =
