@@ -622,4 +622,14 @@ export const RE = {
 export const SIGN_IN = consts.signIn as {
   azCommand: string;
   envField: string;
+  /** The rest is the CLI's and the agent's rule for a refused sign-in; the web shows
+   *  what /env serves (`checks.adoReachable.refusal`) and reads none of it. */
+  refusalCodeRegex: string;
+  refusalStatusRegex: string;
+  refusalStatusLabel: string;
+  refusalPageRegex: string;
+  refusalPageLabel: string;
+  refusalDoc: string;
+  refusalNextStep: string;
+  refusalDetail: string;
 };

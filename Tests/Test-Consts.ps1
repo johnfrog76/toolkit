@@ -301,6 +301,15 @@ $expected = [ordered]@{
     # The Azure DevOps sign-in: the one command the hints say, and /env's field for the strip.
     'signIn.azCommand'          = 'az login --allow-no-subscriptions'
     'signIn.envField'           = 'azSignIn'
+    # A refused sign-in, as the probe's words say it: Env's tracker row and the agent's /env read one rule.
+    'signIn.refusalCodeRegex'   = '\b(TF400813|AADSTS\d+)\b'
+    'signIn.refusalStatusRegex' = '(?:\bHTTP(?:/[0-9.]+)?:? |\b[Ss]tatus(?: [Cc]ode)?:? ''?|\()401\b|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\))|\b[Ss]tatus code ''?Unauthorized\b'
+    'signIn.refusalStatusLabel' = 'HTTP 401'
+    'signIn.refusalPageRegex'   = '<title>\s*[Ss]ign [Ii]n|<!DOCTYPE html|<!doctype html'
+    'signIn.refusalPageLabel'   = 'the sign-in page'
+    'signIn.refusalDoc'         = 'docs/modules/ado.md, "Signing in with a personal Microsoft account"'
+    'signIn.refusalNextStep'    = 'sign in again (az login), check spaces.{slug}.tenant, or az devops login with a personal access token -- {doc}'
+    'signIn.refusalDetail'      = 'refused the sign-in ({org}, {code}) -- {nextStep}'
     'usage.burnRoute'           = '/api/usage/burn'
     # The statuses a reply may set, per tracker: ReplyPR's GitHub refusal and the PR Comments status box read them.
     'replyStatuses.ado'         = 'fixed,active,pending,byDesign,wontFix,closed'
@@ -607,6 +616,10 @@ $guarded = [ordered]@{
     'usage.envFlag'              = 'claudeUsage'
     # The sign-in command: every hint that says it reads (Get-P20Consts).signIn.azCommand.
     'signIn.azCommand'           = 'az login --allow-no-subscriptions'
+    # A refused sign-in's next step and its doc: Get-AdoToken.ps1 reads (Get-P20Consts).signIn.refusalNextStep and .refusalDoc.
+    'signIn.refusalNextStep'     = 'or az devops login with a personal access token'
+    'signIn.refusalDoc'          = 'Signing in with a personal Microsoft account"'
+    'signIn.refusalCodeRegex'    = 'TF400813|AADSTS'
     # The cost line's unpriced phrase: Write-BurnLog.ps1 reads (Get-P20Consts).usage.unpricedPhrase.
     'usage.unpricedPhrase'       = 'not counting'
     # The org chart's file name: Scripts read (Get-P20Consts).org.file.

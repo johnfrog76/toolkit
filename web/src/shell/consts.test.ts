@@ -540,6 +540,18 @@ describe("consts.json", () => {
     expect(signInKeys).toEqual({
       azCommand: "az login --allow-no-subscriptions",
       envField: "azSignIn",
+      // A refused sign-in: the CLI's Env row and the agent's /env read one rule.
+      refusalCodeRegex: String.raw`\b(TF400813|AADSTS\d+)\b`,
+      refusalStatusRegex:
+        String.raw`(?:\bHTTP(?:/[0-9.]+)?:? |\b[Ss]tatus(?: [Cc]ode)?:? '?|\()401\b` +
+        String.raw`|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\))|\b[Ss]tatus code '?Unauthorized\b`,
+      refusalStatusLabel: "HTTP 401",
+      refusalPageRegex: String.raw`<title>\s*[Ss]ign [Ii]n|<!DOCTYPE html|<!doctype html`,
+      refusalPageLabel: "the sign-in page",
+      refusalDoc: 'docs/modules/ado.md, "Signing in with a personal Microsoft account"',
+      refusalNextStep:
+        "sign in again (az login), check spaces.{slug}.tenant, or az devops login with a personal access token -- {doc}",
+      refusalDetail: "refused the sign-in ({org}, {code}) -- {nextStep}",
     });
 
     // The org chart's hub file (docs/hub/org.md): the name all three halves type from here.

@@ -437,6 +437,20 @@ EXPECTED = {
     # The Azure DevOps sign-in: the one command all three halves name, and /env's field for the strip.
     ("signIn", "azCommand"): "az login --allow-no-subscriptions",
     ("signIn", "envField"): "azSignIn",
+    # A refused sign-in, as the probe's words say it: Env's tracker row and /env's read one rule.
+    ("signIn", "refusalCodeRegex"): r"\b(TF400813|AADSTS\d+)\b",
+    ("signIn", "refusalStatusRegex"): (
+        r"(?:\bHTTP(?:/[0-9.]+)?:? |\b[Ss]tatus(?: [Cc]ode)?:? '?|\()401\b"
+        r"|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\))|\b[Ss]tatus code '?Unauthorized\b"
+    ),
+    ("signIn", "refusalStatusLabel"): "HTTP 401",
+    ("signIn", "refusalPageRegex"): r"<title>\s*[Ss]ign [Ii]n|<!DOCTYPE html|<!doctype html",
+    ("signIn", "refusalPageLabel"): "the sign-in page",
+    ("signIn", "refusalDoc"): 'docs/modules/ado.md, "Signing in with a personal Microsoft account"',
+    ("signIn", "refusalNextStep"): (
+        "sign in again (az login), check spaces.{slug}.tenant, or az devops login with a personal access token -- {doc}"
+    ),
+    ("signIn", "refusalDetail"): "refused the sign-in ({org}, {code}) -- {nextStep}",
     # The statuses a reply may set, per tracker.
     ("replyStatuses", "ado"): ["fixed", "active", "pending", "byDesign", "wontFix", "closed"],
     ("replyStatuses", "github"): ["fixed", "closed", "active"],
@@ -699,6 +713,19 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(list(C.gh_repo_missing_markers()), EXPECTED[("ghReads", "repoMissing")])
         self.assertEqual(C.az_login_command(), EXPECTED[("signIn", "azCommand")])
         self.assertEqual(C.sign_in_env_field(), EXPECTED[("signIn", "envField")])
+        self.assertEqual(C.re_ado_refusal_code().pattern, EXPECTED[("signIn", "refusalCodeRegex")])
+        self.assertEqual(C.re_ado_refusal_status().pattern, EXPECTED[("signIn", "refusalStatusRegex")])
+        self.assertEqual(C.re_ado_refusal_page().pattern, EXPECTED[("signIn", "refusalPageRegex")])
+        self.assertEqual(C.ado_refusal_status_label(), EXPECTED[("signIn", "refusalStatusLabel")])
+        self.assertEqual(C.ado_refusal_page_label(), EXPECTED[("signIn", "refusalPageLabel")])
+        self.assertEqual(
+            C.ado_refusal_next_step("x"),
+            EXPECTED[("signIn", "refusalNextStep")]
+            .replace("{slug}", "x")
+            .replace("{doc}", EXPECTED[("signIn", "refusalDoc")]),
+        )
+        detail = C.ado_refusal_detail("acme", "TF400813", "x")
+        self.assertTrue(detail.startswith("refused the sign-in (acme, TF400813) -- "), detail)
         self.assertEqual(C.usage_env_flag(), EXPECTED[("usage", "envFlag")])
         self.assertEqual(C.usage_burn_route(), EXPECTED[("usage", "burnRoute")])
         self.assertEqual(C.usage_readings_folder(), EXPECTED[("usage", "readingsFolder")])
@@ -844,6 +871,10 @@ class NoPythonSourceRetypesIt(unittest.TestCase):
         ("usage.burnRoute", "/api/usage/burn"),
         # The sign-in command: said through az_login_command(), never typed in a hint.
         ("signIn.azCommand", "az login --allow-no-subscriptions"),
+        # A refused sign-in's words and code: read through the ado_refusal_*() accessors, never typed.
+        ("signIn.refusalNextStep", "or az devops login with a personal access token"),
+        ("signIn.refusalDoc", "Signing in with a personal Microsoft account"),
+        ("signIn.refusalCodeRegex", "TF400813|AADSTS"),
         ("usage.unpricedPhrase", "not counting"),
         # Daily's window sentences: the route reads them through billing_text().
         ("billing.text.halfWindow", "-Since and -Until go together"),

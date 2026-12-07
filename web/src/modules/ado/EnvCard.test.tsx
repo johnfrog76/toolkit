@@ -5,6 +5,8 @@
  * failure; the grouped Store sync and Teams cards; the summary opening the
  * checks in place without changing the panel's height; and the foot.
  */
+import fs from "node:fs";
+import path from "node:path";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { EnvCheck, EnvStatus } from "../../shell/api";
 import { rulesOf } from "../../shell/kinds/panelShapeAssert";
@@ -461,5 +463,48 @@ describe("the tier pill", () => {
     render(<EnvCard />);
     const pill = screen.getByText(word, { selector: ".fui-Badge, .fui-Badge *" });
     expect(rulesOf(pill.closest(".fui-Badge")!)).not.toMatch(/colorPaletteRed|colorStatusDanger/);
+  });
+});
+
+// A refused Azure DevOps sign-in (Tests/fixtures/ado-refusal/table.json, the table
+// the CLI's Env row and the agent's /env are both held to): the tracker card and
+// the summary name the refusal and its code, never "did not answer".
+describe("a refused Azure DevOps sign-in", () => {
+  const table = JSON.parse(
+    fs.readFileSync(
+      path.resolve(__dirname, "../../../../Tests/fixtures/ado-refusal/table.json"),
+      "utf8",
+    ),
+  ) as {
+    slug: string;
+    rows: { case: string; read: string; code: string | null; detail: string }[];
+  };
+  const refused = table.rows.filter((r) => r.read === "refused");
+
+  it("the table has refusals to draw", () => {
+    expect(refused.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it.each(refused.map((r) => [r.case, r]))("%s: the card says the row's sentence", (_c, row) => {
+    const nextStep = row.detail.slice(row.detail.indexOf(" -- ") + 4);
+    env = base({
+      tier: 2,
+      tracker: "ado",
+      checks: checks({
+        adoReachable: {
+          ok: false,
+          detail: row.detail,
+          refusal: { code: row.code!, nextStep },
+        },
+      }),
+    });
+    render(<EnvCard />);
+    const words = row.detail.replace(/\s+--\s+/g, " · ");
+    expect(card("summary")?.textContent).toContain(
+      `Azure DevOps refused the sign-in (${row.code})`,
+    );
+    expect(card("tracker")?.textContent).toContain(words.charAt(0).toUpperCase() + words.slice(1));
+    expect(card("tracker")?.textContent).toContain(`check spaces.${table.slug}.tenant`);
+    expect(document.body.textContent).not.toMatch(/did not answer|unreachable/i);
   });
 });

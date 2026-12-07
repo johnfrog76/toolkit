@@ -12,6 +12,7 @@ import subprocess  # noqa: F401 -- the suites patch tier.subprocess.run; run_rea
 import threading
 import time
 
+from .ado_refusal import REACHABLE, probe_verdict
 from .child import run_read
 from .config import hub_root, tracker, tracker_owner
 
@@ -58,6 +59,12 @@ class _Flight:
 # probe key -> the flight a miss is waiting on; guarded by ``_probe_lock``.
 _probe_flights: dict[str, _Flight] = {}
 
+# Azure DevOps org URL -> the refusal its last probe was told (``TF400813``,
+# ``AADSTS50020``, ``HTTP 401``, ``the sign-in page``), for /env's tracker row.
+# Written by every Azure DevOps probe, so it lives as long as the answer it goes
+# with; guarded by ``_probe_lock`` and forgotten with the cache.
+_refusals: dict[str, str] = {}
+
 
 def probe_cache_clear() -> None:
     """Forget every cached reachability answer.
@@ -69,6 +76,23 @@ def probe_cache_clear() -> None:
     with _probe_lock:
         _probe_cache.clear()
         _probe_flights.clear()
+        _refusals.clear()
+
+
+def ado_refusal(org_url: str) -> str | None:
+    """The refused sign-in the last Azure DevOps probe of ``org_url`` was told, else None.
+
+    Read after ``_resolve_tier``: a cached answer keeps the refusal it was given."""
+    with _probe_lock:
+        return _refusals.get(org_url or "")
+
+
+def _note_refusal(org_url: str, code: str | None) -> None:
+    with _probe_lock:
+        if code:
+            _refusals[org_url or ""] = code
+        else:
+            _refusals.pop(org_url or "", None)
 
 
 def _probe_key(org_url: str) -> str:
@@ -143,15 +167,23 @@ def _probe_tracker(org_url: str) -> bool:
 
 def _probe_ado(org_url: str) -> bool:
     # `az devops project list` returns 0 with data when you have access,
-    # non-zero otherwise. (docs/CLI.md, "Tiers: what works without ADO")
+    # non-zero otherwise. (docs/CLI.md, "Tiers: what works without ADO") What a
+    # failure SAID is kept beside the answer: a refused sign-in is a different
+    # next step from a service that did not answer (core/ado_refusal.py, the
+    # CLI's Env row's rule).
     try:
         result = run_read(
             ["az", "devops", "project", "list", "--org", org_url, "--query", "value[0].name", "-o", "tsv"],
             15,
         )
-        return result.returncode == 0 and bool(result.stdout.strip())
     except Exception:  # noqa: BLE001 -- a probe that raised is a probe that failed: a lower tier, never a raise
+        _note_refusal(org_url, None)
         return False
+    stdout = result.stdout if isinstance(result.stdout, str) else ""
+    stderr = result.stderr if isinstance(result.stderr, str) else ""
+    read, code = probe_verdict(result.returncode, stdout, stderr)
+    _note_refusal(org_url, code)
+    return read == REACHABLE
 
 
 def _probe_github(org_url: str) -> bool:

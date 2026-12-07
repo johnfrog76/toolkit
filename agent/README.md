@@ -713,10 +713,14 @@ The fields a reader of these two routes needs beyond the overview in
 **`GET /env`'s check rows tell "never asked" from "tried and failed".** An `archive` org and a `local` one
 are never probed, so `adoReachable` -- the **ADO Add-on** row -- cannot FAIL there: it reads `not contacted
 -- archived`, or `not configured (expected)` for a local org, `ok: true`. Only an `active` org can be
-`unreachable (<org>)`; one that answers is `connected (<org>)`. `tkEnv` prints the same words, but for
-one case it alone tells apart: a probe `az` answers with a refused sign-in (`TF400813`, `AADSTS<digits>`),
-which it names with the next step ([`docs/modules/ado.md`](../docs/modules/ado.md#signing-in-with-a-personal-microsoft-account)),
-where `/env` still says `unreachable (<org>)`. A row
+`unreachable (<org>)`; one that answers is `connected (<org>)`. A probe the organization answers with a
+refused sign-in -- a `TF400813` or `AADSTS<digits>` code, a 401 said as a status, or the sign-in page -- is
+not `unreachable`: the row reads `refused the sign-in (<org>, <code>) -- <next step>` and carries
+`refusal: {code, nextStep}`, which the web's tracker card, the summary and the tier pill show
+([`docs/modules/ado.md`](../docs/modules/ado.md#signing-in-with-a-personal-microsoft-account)). `tkEnv` prints the
+same words: the rule is one (`agent/core/ado_refusal.py`, the CLI's `Get-P20AdoProbeVerdict`), its patterns and
+sentences in `consts.json` `signIn`, and `Tests/fixtures/ado-refusal/table.json` holds both halves to it. The
+tier probe keeps what it was told beside its answer, for the same TTL. A row
 that cannot run is not a check (#689): on an `archive` or `local` Space `adoReachable` carries `info: true`,
 so the panel counts six checks there, and `tkEnv` prints the row as a note.
 

@@ -292,6 +292,21 @@ describe("the cards' lines", () => {
     expect(trackerLine(bad("unreachable (toolkit)"))).toBe("Did not answer · toolkit");
   });
 
+  it("a refused sign-in: the row's own sentence, never did not answer", () => {
+    const refused: EnvCheck = {
+      ok: false,
+      detail:
+        "refused the sign-in (acme, TF400813) -- sign in again (az login), check spaces.x.tenant",
+      refusal: { code: "TF400813", nextStep: "sign in again (az login), check spaces.x.tenant" },
+    };
+    expect(trackerLine(refused)).toBe(
+      "Refused the sign-in (acme, TF400813) · sign in again (az login), check spaces.x.tenant",
+    );
+    expect(failureHeadline("adoReachable", refused, "ado")).toBe(
+      "Azure DevOps refused the sign-in (TF400813)",
+    );
+  });
+
   it("the identity and where it came from", () => {
     expect(
       identityLine({ identity: { email: "user@example.com", source: "az" }, checks: checks() }),

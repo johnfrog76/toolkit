@@ -87,7 +87,10 @@ export function failureHeadline(
     case "gitHistory":
       return "Hub git history is missing";
     case "adoReachable":
-      return `${trackerWord(tracker)} did not answer`;
+      // A refused sign-in is not a service that did not answer: name it and its code.
+      return check.refusal
+        ? `${trackerWord(tracker)} refused the sign-in (${check.refusal.code})`
+        : `${trackerWord(tracker)} did not answer`;
     case "identity":
       return "Identity did not resolve";
     case "bridgeHost":
@@ -215,10 +218,13 @@ export function hubFolderLine(checks: EnvStatus["checks"]): string {
   return `${path} · readable`;
 }
 
-/** The tracker card's line, from the agent's sentence for the row. */
+/** The tracker card's line, from the agent's sentence for the row. A refused
+ *  sign-in is the row's own sentence -- the CLI's Env row's, word for word -- in the
+ *  panel's display words. */
 export function trackerLine(check: EnvCheck | undefined): string {
   if (!check) return "Not reported";
   const d = check.detail;
+  if (check.refusal) return lineWords(d);
   const named = /^(connected|unreachable) \((.*)\)$/.exec(d);
   if (named) return `${named[1] === "connected" ? "Connected" : "Did not answer"} · ${named[2]}`;
   if (d === "not configured (expected)") return "Not configured";
