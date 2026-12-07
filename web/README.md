@@ -1912,7 +1912,9 @@ Space dropdown here: the avatar menu is the one place a Space is switched. **Bot
 shared tile, `shared/Tile.tsx`** (`Tile` and `TileGrid`): the bordered card, standing on the same surface as a list panel's card item (`shared/cardSurface.ts`: the card fill, glass where the theme is glass, the stroke and the small corner, read by both), the body button -- named by
 what it shows, its title, with the words around it (`nameBefore` "Open ", `nameAfter` " settings")
 said but not drawn and no `aria-label`, so the name holds the visible text (WCAG 2.5.3, #731), and
-described by its subtitle from a span beside it rather than in it -- with its
+described by its subtitle from a span beside it rather than in it, and showing keyboard focus with
+Fluent's own ring (`createFocusOutlineStyle`, the ring the switches and buttons beside it draw, given the
+tile's corner and no hand-drawn outline) -- with its
 title row (a boxed icon or a small marker) and its subtitle line with the `›`, a body with no `onOpen` drawn as
 a plain box with no `›`, an optional `corner`
 control beside the button (Modules' switch) and `children` under it (Sync the hub, the Teams rows) --
