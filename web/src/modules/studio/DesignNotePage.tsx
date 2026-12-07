@@ -5,7 +5,6 @@ import { CommentRegular, LightbulbRegular, ShareRegular } from "@fluentui/react-
 import { CardActions, defineRowMoves } from "../../shared/CardActions";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { StatusMessage } from "../../shared/StatusMessage";
-import { STUDIO } from "../../shell/consts";
 import { DetailHeader } from "../../shared/DetailHeader";
 import { EmptyState } from "../../shared/EmptyState";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
@@ -46,6 +45,15 @@ import { noteLinkBase } from "./noteLinks";
 const NOTE_MOVES = defineRowMoves("design", {
   promote: { word: "Promote", icon: ShareRegular },
 });
+
+/** Promote's result line, said only once the verb succeeded: the note named as
+ *  the question named it, then the issue it opened -- by its number where the
+ *  verb's own line names one (a number after a hash, or an issues URL), else as an issue. */
+export function promotedSaid(title: string, space: string, output: string | null): string {
+  const m = /\/issues\/(\d+)/.exec(output ?? "") ?? /#(\d+)/.exec(output ?? "");
+  const issue = m ? `issue #${m[1]}` : "an issue";
+  return `Promoted note "${title}". It opened ${issue} in ${space}.`;
+}
 
 export function promoteBlocked(
   note: Pick<DesignNote, "space" | "thread">,
@@ -111,13 +119,18 @@ export function DesignNotePage() {
   const [confirming, setConfirming] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [promoted, setPromoted] = useState<string | null>(null);
+  const spaceName = (slug: string) =>
+    env?.config?.spaces.find((s) => s.slug === slug)?.name || slug;
+  // Promote files the thread into the Space you are in: the confirm says so, in
+  // one sentence, because the act reaches outside the note.
+  const here = spaceName(env?.config?.activeSpace ?? "");
   const runPromote = async () => {
     setRefusal(null);
     try {
       const result = await promote({ params: buildPromoteDesignParams({ name: file }) }).unwrap();
       if (result.status === "success") {
         setConfirming(false);
-        setPromoted(commandResultMessage(result, "Promoted."));
+        setPromoted(promotedSaid(data?.title ?? file, here, result.output));
         return;
       }
       setRefusal(commandResultMessage(result, "Promoted."));
@@ -125,8 +138,6 @@ export function DesignNotePage() {
       setRefusal("Could not reach the agent. Nothing was created.");
     }
   };
-  const spaceName = (slug: string) =>
-    env?.config?.spaces.find((s) => s.slug === slug)?.name || slug;
 
   const missing = error && "status" in error && error.status === 404;
   const empty = readable ? undefined : unreadable ? (
@@ -221,20 +232,7 @@ export function DesignNotePage() {
       </PanelFrame>
       <ConfirmDialog
         open={confirming}
-        title="Promote this note?"
-        what={
-          readable ? (
-            <>
-              Open an issue in {spaceName(env?.config?.activeSpace ?? "")}, labelled{" "}
-              {STUDIO.promoteLabel}: its title &ldquo;{data.title}&rdquo;, its body the note where
-              the repository is private &mdash; anywhere else, only the note&apos;s lead paragraph
-              and its short id. The issue&apos;s URL is written back into the note as its thread,
-              and review happens there.
-            </>
-          ) : (
-            ""
-          )
-        }
+        what={readable ? `Promote note "${data.title}"? It opens an issue in ${here}.` : ""}
         confirmLabel="Promote"
         busy={promoting}
         message={refusal}
