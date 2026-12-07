@@ -128,6 +128,16 @@ async function setOneFilter(page) {
 // and at a tablet's.
 const ADO_BAR = [{ group: "shell and Home", route: ADO_BAR_ROUTE }];
 async function setTwoAdoChoices(page, { open }) {
+  const tracker = await page.evaluate(() =>
+    fetch("/api/env")
+      .then((r) => r.json())
+      .then((e) => e?.tracker ?? "")
+      .catch(() => ""),
+  );
+  if (tracker !== "ado")
+    throw new Error(
+      `${ADO_BAR_ROUTE} was opened on a ${tracker || "trackerless"} Space, so the scan would not cover an Azure DevOps tab's bar`,
+    );
   const before = await adoBarState(page);
   if (before.bars !== 1 || before.filterButtons !== 1)
     throw new Error(
@@ -420,6 +430,33 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
         console.log(`smoke: a11y -- modules ${mode}, ${theme}`);
         visited += await auditPass(browser, stack, { mode, theme }, findings, notes, AxeBuilder);
       }
+      if (mode === "off") {
+        // An Azure DevOps tab's bar with two choices in force, closed and open, in both themes
+        // at the desktop width and a tablet's. In the off pass, before the on pass answers the
+        // Space With agents -- which gives it a GitHub address, so its Board is then a GitHub
+        // Space's, whose filters are the slot's rows.
+        for (const theme of THEMES) {
+          for (const [width, viewport] of [
+            ["desktop", VIEWPORT],
+            ["tablet", TABLET],
+          ]) {
+            for (const open of [false, true]) {
+              console.log(
+                `smoke: a11y -- the Azure DevOps Board's bar, two choices, ${open ? "open" : "closed"}, ${theme}, ${width}`,
+              );
+              visited += await auditPass(
+                browser,
+                stack,
+                { mode, theme, viewport, prepare: (page) => setTwoAdoChoices(page, { open }) },
+                findings,
+                notes,
+                AxeBuilder,
+                ADO_BAR,
+              );
+            }
+          }
+        }
+      }
     }
     // The PR comments page with its how-to closed: the visit remembered, as on every visit after the first.
     const storage = { [guideSeenKey]: "1" };
@@ -459,29 +496,6 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
         AxeBuilder,
         FILTER_ACTIVE,
       );
-    }
-    // An Azure DevOps tab's bar with two choices in force, closed and open, in both themes
-    // at the desktop width and a tablet's.
-    for (const theme of THEMES) {
-      for (const [width, viewport] of [
-        ["desktop", VIEWPORT],
-        ["tablet", TABLET],
-      ]) {
-        for (const open of [false, true]) {
-          console.log(
-            `smoke: a11y -- the Azure DevOps Board's bar, two choices, ${open ? "open" : "closed"}, ${theme}, ${width}`,
-          );
-          visited += await auditPass(
-            browser,
-            stack,
-            { mode: "on", theme, viewport, prepare: (page) => setTwoAdoChoices(page, { open }) },
-            findings,
-            notes,
-            AxeBuilder,
-            ADO_BAR,
-          );
-        }
-      }
     }
     // Where the focus goes when the filters panel opens, and whether it draws a ring.
     console.log("smoke: a11y -- the filters panel's focus on open, mouse and keyboard");

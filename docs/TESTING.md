@@ -1011,9 +1011,11 @@ no other pass sets one, and the page's Filters button draws its count only then:
 bar every Home tab leads with, where the search is on the toolbar and is not counted, it chooses the first
 choice off its default in the panel's **Type** group -- a browser-side axis, so the step never waits on a
 refetch -- or in its first group on a tab with no Type; then it checks the button is named `Filters 1 active` (its name is its content, so axe's
-`label-content-name-mismatch` reads the count too), then runs axe. Then the fixture's Azure DevOps Board,
+`label-content-name-mismatch` reads the count too), then runs axe. And in the off pass -- before the on
+pass answers the Space *With agents*, which gives it a GitHub address -- the fixture's Azure DevOps Board,
 with two choices in force set the smoke's way (`setTwoBarChoices`), once with the panel closed and once
-open, in both themes at the desktop width and at a tablet's (820 px): each visit checks the page drew the
+open, in both themes at the desktop width and at a tablet's (820 px): each visit checks `/api/env` names
+an Azure DevOps tracker and the page drew the
 bar with the one Filters button, and that Filters reads `Filters 2 active` with the panel as asked, before axe runs. One thing is left out of every analysis, `[data-tabster-dummy]`: the
 `<i tabindex="0" aria-hidden="true">` focus sentinels Fluent's tabster inserts around its focus roots,
 which axe reads as `aria-hidden-focus` on every page and which are Fluent's markup, not ours -- the
