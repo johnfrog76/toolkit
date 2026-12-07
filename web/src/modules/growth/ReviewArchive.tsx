@@ -56,16 +56,23 @@ export function orgDisplayName(slug: string, orgs: SpaceInfo[]): string {
 }
 
 /**
- * What the Delete confirm names: the range and the Spaces, so the person
- * confirms the review they meant -- the same range can exist for two slug-sets.
+ * What a review is called in Delete's question and its result line: the range,
+ * then the Spaces, so the person confirms the review they meant -- the same
+ * range can exist for two slug-sets.
  */
-export function deleteReviewWhat(period: string, spaceNames: string[]) {
-  return (
-    <>
-      Delete the review of <strong>{period}</strong> for <strong>{spaceNames.join(", ")}</strong>.
-      Its folder and every file in it are removed -- it does not go to the archive.
-    </>
-  );
+function reviewName(period: string, spaceNames: string[]): string {
+  return `review "${period}" for ${spaceNames.join(", ")}`;
+}
+
+/** Delete's question, and the one sentence it needs: the act cannot be undone,
+ *  and that is not obvious beside an Archive that can. */
+export function deleteReviewWhat(period: string, spaceNames: string[]): string {
+  return `Delete ${reviewName(period, spaceNames)}? Its files are removed, not archived.`;
+}
+
+/** Delete's result line, in the question's words. */
+export function deletedReviewSaid(period: string, spaceNames: string[]): string {
+  return `Deleted ${reviewName(period, spaceNames)}.`;
 }
 
 /** A review's summary as plain words: the file's bold marks are not drawn. */
@@ -108,6 +115,8 @@ export function ReviewArchive({ activeTag }: { activeTag?: string | null }) {
   const [deleting, setDeleting] = useState<EngagementReviewItem | null>(null);
   const [deleteMessage, setDeleteMessage] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
+  // What the last Delete came to, said once on the panel.
+  const [said, setSaid] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"review" | "resume" | "resumeInfo" | null>(null);
 
   const reviews = data ?? [];
@@ -161,6 +170,7 @@ export function ReviewArchive({ activeTag }: { activeTag?: string | null }) {
           ROW.archive.action({
             onClick: async () => {
               setRefusal(null);
+              setSaid(null);
               setRefusal(await runMove(item, "archive"));
             },
           }),
@@ -293,7 +303,11 @@ export function ReviewArchive({ activeTag }: { activeTag?: string | null }) {
         }}
         count={isFiltered ? `${collection.length} / ${totalCount}` : totalCount}
         status={
-          refusal ? { tone: "error", text: refusal, onDismiss: () => setRefusal(null) } : undefined
+          refusal
+            ? { tone: "error", text: refusal, onDismiss: () => setRefusal(null) }
+            : said
+              ? { tone: "success", text: said, onDismiss: () => setSaid(null) }
+              : undefined
         }
         create={{ label: "Generate Review", onClick: () => setDialog("review") }}
         footNote={<HubSyncLine />}
@@ -302,6 +316,7 @@ export function ReviewArchive({ activeTag }: { activeTag?: string | null }) {
       <ConfirmDialog
         open={deleting !== null}
         what={deleting ? deleteReviewWhat(deleting.period, deleting.spaces.map(orgLabel)) : null}
+        confirmLabel="Delete"
         busy={isRunning}
         message={deleteMessage}
         onCancel={() => {
@@ -312,7 +327,11 @@ export function ReviewArchive({ activeTag }: { activeTag?: string | null }) {
           if (!deleting) return;
           const refused = await runMove(deleting, "delete");
           if (refused) setDeleteMessage(refused);
-          else setDeleting(null);
+          else {
+            setRefusal(null);
+            setSaid(deletedReviewSaid(deleting.period, deleting.spaces.map(orgLabel)));
+            setDeleting(null);
+          }
         }}
       />
       {dialog === "review" && (

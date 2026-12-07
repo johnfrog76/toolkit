@@ -46,6 +46,11 @@ function formatSessionDate(iso: string): string {
   });
 }
 
+/** What a meeting is called on its row -- and in Close's question about it. */
+function meetingTitle(item: ManagerItem): string {
+  return `${item.series || "1:1"} — ${formatSessionDate(item.date)}`;
+}
+
 // `SessionFilter` is this panel's own vocabulary; `folder` is the agent's, and
 // the two folder names are the contract file's (web/src/shell/consts.ts). They
 // read alike and are not the same thing -- "past" is a current/ session that
@@ -64,6 +69,8 @@ export function OneOnOne() {
   const [creating, setCreating] = useState(false);
   // The session Close is asking about.
   const [closing, setClosing] = useState<ManagerItem | null>(null);
+  // What the last Close came to, said once on the panel.
+  const [said, setSaid] = useState<string | null>(null);
 
   const allItems = data?.items ?? [];
   const shown = allItems.filter((i) => inFilter(i, sessionFilter));
@@ -80,7 +87,7 @@ export function OneOnOne() {
     const stage = stageOf(item.stage);
     const nextStage = stageAfter(item.stage);
     const isClosed = item.folder === FOLDERS.archive;
-    const title = `${item.series || "1:1"} — ${formatSessionDate(item.date)}`;
+    const title = meetingTitle(item);
     return {
       id: item.filename,
       title,
@@ -150,6 +157,7 @@ export function OneOnOne() {
         count={allItems.length}
         countLabel={`${allItems.length} meetings`}
         create={{ label: "New 1:1", onClick: () => setCreating(true) }}
+        status={said ? { tone: "success", text: said, onDismiss: () => setSaid(null) } : undefined}
       />
 
       {creating && <NewMeetingDialog onClose={() => setCreating(false)} />}
@@ -158,7 +166,9 @@ export function OneOnOne() {
           filename={closing.filename}
           date={closing.date}
           series={closing.series}
+          title={meetingTitle(closing)}
           onClose={() => setClosing(null)}
+          onClosed={setSaid}
         />
       )}
     </>
