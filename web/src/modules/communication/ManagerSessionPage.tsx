@@ -28,6 +28,7 @@ import { HairlineDivider } from "../../shared/HairlineDivider";
 import { InfoTip } from "../../shared/InfoTip";
 import { MarkdownBlock } from "../../shared/MarkdownBlock";
 import { PanelFrame } from "../../shared/PanelFrame";
+import { StatusMessage } from "../../shared/StatusMessage";
 import { useGetEnvQuery } from "../../shell/api";
 import { STAMPS } from "../../shell/consts";
 import { extractSection, hasContent, sendButtonState } from "./sendButton";
@@ -242,6 +243,8 @@ export function ManagerSessionPage() {
   // the file, and a stamp over unsaved notes would put the form's text a step
   // behind the file it is editing.
   const [stageMessage, setStageMessage] = useState<string | null>(null);
+  // What Close came to, said once in the stage row.
+  const [closedSaid, setClosedSaid] = useState<string | null>(null);
   const stageAction = isNew ? null : nextStageAction(data?.session_stage, data?.folder);
 
   const handleAdvance = async () => {
@@ -425,6 +428,11 @@ export function ManagerSessionPage() {
                         {stageMessage}
                       </Caption1>
                     )}
+                    {closedSaid && (
+                      <StatusMessage status="success" onDismiss={() => setClosedSaid(null)}>
+                        {closedSaid}
+                      </StatusMessage>
+                    )}
                   </div>
                   {stageAction && data.date && (
                     <Button
@@ -442,6 +450,8 @@ export function ManagerSessionPage() {
                       filename={data.filename}
                       date={data.date}
                       series={data.series}
+                      title={title}
+                      onClosed={setClosedSaid}
                     />
                   )}
                 </div>
