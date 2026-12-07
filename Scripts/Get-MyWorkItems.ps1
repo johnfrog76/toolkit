@@ -128,6 +128,9 @@ if (-not $answered) {
     # The terminal may show a tool's own words; the web's panel never does.
     $said = if ($query.Code -ne 0) { @($query.Lines | Where-Object { "$_".Trim() })[0] } else { @($query.Out | Where-Object { "$_".Trim() })[0] }
     Write-Host "Azure DevOps did not answer the work item query in $org$(if ($said) { ": $said" } else { '.' }) ${p}Env shows the tier." -ForegroundColor Yellow
+    # Reported, not refused: the read left az's own code behind (1, or 127 with
+    # no az), and a caller reading it would see a failure the verb did not state.
+    $global:LASTEXITCODE = 0
     return
 }
 

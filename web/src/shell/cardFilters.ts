@@ -11,6 +11,7 @@ import type { UrlAxis } from "../shared/useUrlFilters";
 import { ALL_VALUE } from "../modules/ado/axisOptions";
 import { UNTYPED, milestonesOf, sprintsOf, tagsOf } from "../modules/ado/promptFilters";
 import type { PlannedCard } from "../modules/ado/promptFilters";
+import { laneFor } from "../modules/ado/legalMoves";
 import { STATUS } from "./consts";
 import { initialFilters } from "./filterDefaults";
 import type { FiltersState } from "./filterDefaults";
@@ -78,12 +79,16 @@ export interface CardFilterSources {
   cardTypes?: readonly string[];
   projects?: readonly { name: string }[];
   cards?: readonly ({ status: string; type: string | null } & PlannedCard)[];
+  /** The Space's tracker (`/env`'s): a lane is one its Board draws a card in (laneFor). */
+  tracker?: string;
 }
 
 /** The card filters' values with every one the Space cannot name read as All, so an
  *  address that names nothing -- `?lane=Bogus`, a project the Space does not declare --
  *  hides no card. A type is a configured one, one a card names, or Untyped; a lane is a
- *  card state from the shared vocabulary or one a card is in; a project is one the Space
+ *  card state from the shared vocabulary or one a card is in, and one the Space's Board
+ *  draws a card in (laneFor) -- so on an Azure DevOps Space, which draws a Backlog-state
+ *  card in Active, `?lane=Backlog` reads as All; a project is one the Space
  *  declares, and on a Space that declares none, any project reads as All. A release, a
  *  sprint or a tag is one a card carries -- they have no vocabulary beyond the cards --
  *  and a tag is matched ignoring case and read as the card's own spelling, the one the
@@ -108,7 +113,7 @@ export function cardChoicesOf(
     type: keep(values.type, (v) => types.has(v)),
     link: keep(values.link, (v) => LINK_CHOICES.includes(v)),
     project: keep(values.project, (v) => projects.has(v)),
-    lane: keep(values.lane, (v) => lanes.has(v)),
+    lane: keep(values.lane, (v) => lanes.has(v) && laneFor(v, sources.tracker) === v),
     release: keep(values.release, (v) => releases.has(v)),
     sprint: keep(values.sprint, (v) => sprints.has(v)),
     tag:
@@ -177,9 +182,10 @@ export function useCardFilters(
     [write],
   );
   const { cardTypes, projects, cards } = sources;
+  const tracker = env?.tracker;
   const choices = useMemo(
-    () => cardChoicesOf(url.values, { cardTypes, projects, cards }),
-    [url.values, cardTypes, projects, cards],
+    () => cardChoicesOf(url.values, { cardTypes, projects, cards, tracker }),
+    [url.values, cardTypes, projects, cards, tracker],
   );
   const values = inAddress ? cardFiltersOf(choices) : stored;
   return { ...values, setTypeFilter, setLinkFilter, setStateFilter, setActiveRepo };

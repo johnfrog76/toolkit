@@ -104,7 +104,8 @@ filter control of its own -- and `?project=` on an Azure DevOps or local Space o
 declares projects. Focus's own are
 `?workState=` and `?prRole=`, the Issues' theirs. A default is never written, they travel with you from
 tab to tab, and a reload opens on them. The search words are the shell's, not the address's. A value
-the Space cannot name -- `?lane=Bogus`, a type nobody configured or carries, a project the Space does
+the Space cannot name -- `?lane=Bogus`, `?lane=Backlog` on Azure DevOps (whose
+Board has no Backlog lane and draws a Backlog-state card in Active), a type nobody configured or carries, a project the Space does
 not declare (any project, on a Space that declares none), a release, sprint or tag no card carries -- reads
 as All and hides no card. Focus ignores the Board's release, sprint and tag, and leaves them in the address. **Clear
 all clears the tab's own choices**: on the Board, Sprint or Actions it empties the search and the card

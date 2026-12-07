@@ -330,6 +330,7 @@ export function Board() {
       filterPrompts(all, {
         activeRepo: filters.activeRepo,
         status: filters.stateFilter,
+        tracker: env?.tracker,
         text: filters.filterValue,
         sprint,
         milestone: release,
@@ -341,6 +342,7 @@ export function Board() {
       all,
       filters.activeRepo,
       filters.stateFilter,
+      env?.tracker,
       filters.filterValue,
       filters.typeFilter,
       filters.linkFilter,
