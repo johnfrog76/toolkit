@@ -5,8 +5,6 @@ import {
   Body1,
   Button,
   Caption1,
-  Dropdown,
-  Option,
   Spinner,
   makeStyles,
   mergeClasses,
@@ -24,6 +22,7 @@ import { EmptyState } from "../../shared/EmptyState";
 import { StatusMessage } from "../../shared/StatusMessage";
 import { thinScrollbar } from "../../shared/thinScrollbar";
 import { useShellFilters } from "../../shell/cards";
+import { useBoardPlanFilters } from "../../shell/cardFilters";
 import { STATUS } from "../../shell/consts";
 import { useGetStatusQuery, useMoveCardMutation } from "./api.ado";
 import { ActionDialog } from "./ActionDialog";
@@ -41,7 +40,7 @@ import { BoardCover } from "./CardCover";
 import { CARD_FACE_BOX, CardName, CardProgress } from "./CardFace";
 import { useGetEnvQuery } from "../../shell/api";
 import type { Lane } from "./legalMoves";
-import { filterPrompts, milestonesOf, sprintsOf, tagsOf } from "./promptFilters";
+import { filterPrompts } from "./promptFilters";
 import { usePlanCard } from "./PlanCardDialog";
 import type { PlanKind } from "./PlanCardDialog";
 import { cardPath } from "./paths";
@@ -302,9 +301,6 @@ export function Board() {
   const remind = useRemindAbout();
   const land = useLandCard();
   const plan = usePlanCard();
-  const [sprint, setSprint] = useState("All");
-  const [milestone, setMilestone] = useState("All");
-  const [tag, setTag] = useState("All");
   // Which lane a dragged card is over, if any -- every lane ahead of the card is
   // a target now, not only Done.
   const [over, setOver] = useState<Lane | null>(null);
@@ -329,9 +325,9 @@ export function Board() {
     () => inPlayLine(countInPlay(all), env?.config?.inPlayLimit),
     [all, env?.config?.inPlayLimit],
   );
-  const sprints = useMemo(() => sprintsOf(all), [all]);
-  const milestones = useMemo(() => milestonesOf(all), [all]);
-  const tags = useMemo(() => tagsOf(all), [all]);
+  // Release, sprint and tag are the shared bar's axes, in the address like the rest
+  // (CardFilterBar.tsx); the Board only reads them.
+  const { release, sprint, tag } = useBoardPlanFilters(env, all);
   const shown = useMemo(
     () =>
       filterPrompts(all, {
@@ -339,7 +335,7 @@ export function Board() {
         status: filters.stateFilter,
         text: filters.filterValue,
         sprint,
-        milestone,
+        milestone: release,
         tag,
         type: filters.typeFilter,
         link: filters.linkFilter,
@@ -352,7 +348,7 @@ export function Board() {
       filters.typeFilter,
       filters.linkFilter,
       sprint,
-      milestone,
+      release,
       tag,
     ],
   );
@@ -427,25 +423,8 @@ export function Board() {
           {cardFrom ? ` ${cardFrom}` : ""}
         </Body1>
         <span className={styles.barSpacer} />
-        {/* The board's filters: one dropdown per thing a card is planned or tagged
-            by, each drawn only when some card names one (promptFilters.ts). */}
-        <BoardFilter
-          label="Release"
-          all="All releases"
-          value={milestone}
-          options={milestones}
-          onChange={setMilestone}
-        />
-        <BoardFilter
-          label="Sprint"
-          all="All sprints"
-          value={sprint}
-          options={sprints}
-          onChange={setSprint}
-        />
-        <BoardFilter label="Tag" all="All tags" value={tag} options={tags} onChange={setTag} />
         {/* Last on the row: "New card button always follows the explain text"
-            -- after the sprint filter, at the row's end. */}
+            -- at the row's end. The Board's filters are the shared bar's, above. */}
         <Button
           size="small"
           appearance="primary"
@@ -617,40 +596,5 @@ export function Board() {
       {land.dialog}
       {plan.dialog}
     </section>
-  );
-}
-
-/** One of the board's filters: "All <things>" and each value some card names.
- *  Drawn only when there is a value to choose; while one is chosen it stays, so
- *  the way back to All is never filtered away. */
-function BoardFilter({
-  label,
-  all,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  all: string;
-  value: string;
-  options: string[];
-  onChange: (v: string) => void;
-}) {
-  if (options.length === 0 && value === "All") return null;
-  return (
-    <Dropdown
-      size="small"
-      aria-label={label}
-      value={value === "All" ? all : value}
-      selectedOptions={[value]}
-      onOptionSelect={(_e, d) => onChange(d.optionValue ?? "All")}
-    >
-      <Option value="All">{all}</Option>
-      {options.map((s) => (
-        <Option key={s} value={s}>
-          {s}
-        </Option>
-      ))}
-    </Dropdown>
   );
 }

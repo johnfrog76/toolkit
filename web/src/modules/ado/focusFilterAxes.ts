@@ -11,7 +11,17 @@ import type { PromptInfo, PRInfo, WorkItemInfo } from "./api.ado";
 import { ALL_ROLES, ALL_STATES, ALL_VALUE } from "./axisOptions";
 import { NEEDS_YOU, WORK_DEFAULT_STATE } from "./focusWords";
 import { PR_ROLE, needsYou } from "./needsYou";
-import { linkRowOf, matchesRepo, showLinkRow, showTypeRow, typeRowOf } from "./promptFilters";
+import {
+  hasTag,
+  linkRowOf,
+  matchesRepo,
+  milestonesOf,
+  showLinkRow,
+  showTypeRow,
+  sprintsOf,
+  tagsOf,
+  typeRowOf,
+} from "./promptFilters";
 
 /** The axes' keys: the shell's four, then the address's two (FOCUS_URL_AXES). */
 export const FOCUS_AXIS = {
@@ -22,6 +32,10 @@ export const FOCUS_AXIS = {
   workState: "workState",
   prRole: "prRole",
 } as const;
+
+/** The Board's own axes' keys (CARD_URL_AXES's last three): a card's milestone is its
+ *  release, the Board's word for it. */
+export const BOARD_AXIS = { release: "release", sprint: "sprint", tag: "tag" } as const;
 
 /** The value the project axis holds for "no project chosen" (the shell's null). */
 export const ALL_PROJECTS = ALL_VALUE;
@@ -178,5 +192,43 @@ export function focusFilterAxes(input: FocusAxesInput): FilterAxis[] {
             : countOf(prs, (p) => p.role === v),
     });
   }
+  return axes;
+}
+
+/** The Board's own three axes, after the card filters' four: Release, Sprint and Tag --
+ *  what a card is planned or tagged by (promptFilters.ts). Each is drawn on every tracker,
+ *  and only when some card carries a value for it, as the dropdowns they replace were; a
+ *  value in force is always one a card carries (shell/cardFilters.ts cardChoicesOf), so
+ *  it is offered and can be undone. Counted from the cards, over all of them, as every
+ *  other row is: a count is what choosing it shows before the other choices narrow it. */
+export function boardPlanAxes(cards: readonly PromptInfo[]): FilterAxis[] {
+  const axes: FilterAxis[] = [];
+  const cardCount = cards.length;
+  const axis = (
+    key: string,
+    label: string,
+    values: string[],
+    keep: (c: PromptInfo, v: string) => boolean,
+  ) => {
+    if (values.length === 0) return;
+    // In the order a person reads them: Sprint 9 before Sprint 10, M2 before M10, and
+    // "api" beside "UI" whatever their case.
+    const ordered = [...values].sort((a, b) =>
+      a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }),
+    );
+    axes.push({
+      key,
+      label,
+      choices: [
+        { value: ALL_VALUE, label: "All" },
+        ...ordered.map((v) => ({ value: v, label: v })),
+      ],
+      default: ALL_VALUE,
+      count: (v) => (v === ALL_VALUE ? cardCount : countOf(cards, (c) => keep(c, v))),
+    });
+  };
+  axis(BOARD_AXIS.release, "Release", milestonesOf(cards), (c, v) => (c.milestone ?? "") === v);
+  axis(BOARD_AXIS.sprint, "Sprint", sprintsOf(cards), (c, v) => c.sprint === v);
+  axis(BOARD_AXIS.tag, "Tag", tagsOf(cards), hasTag);
   return axes;
 }

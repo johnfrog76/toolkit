@@ -14,11 +14,11 @@ export interface PromptFilter {
   /** Free text: file, title, the ADO link -- or an exact card id. Several
    *  words match in any order. */
   text: string;
-  /** A sprint name, or "All". The board's own filter. */
+  /** A sprint name, or "All". The Board's Sprint axis. */
   sprint?: string;
-  /** A milestone, WHOLE (the card model's `milestone`), or "All". The board's own filter. */
+  /** A milestone, WHOLE (the card model's `milestone`), or "All". The Board's Release axis. */
   milestone?: string;
-  /** One tag (the card model's `tags`, compared ignoring case), or "All". The board's own filter. */
+  /** One tag (the card model's `tags`, compared ignoring case), or "All". The Board's Tag axis. */
   tag?: string;
   /** A card type as the heading names it ("Bug", "User Story"), UNTYPED for a
    *  card whose heading names no configured type, or "All". */
@@ -131,6 +131,11 @@ export function filterReviewRowsByType<T extends { file: string }>(
   return rows.filter((r) => typeChipShows(cardTypeOfFile(r.file, prompts), chip));
 }
 
+/** Whether a card carries this tag, compared ignoring case. */
+export function hasTag(p: PlannedCard, tag: string): boolean {
+  return (p.tags ?? []).some((t) => t.toLowerCase() === tag.toLowerCase());
+}
+
 export function filterPrompts(prompts: PromptInfo[], f: PromptFilter): PromptInfo[] {
   const byRepo = f.activeRepo ? prompts.filter((p) => matchesRepo(p, f.activeRepo!)) : prompts;
   const byStatus = f.status === "All" ? byRepo : byRepo.filter((p) => p.status === f.status);
@@ -141,11 +146,7 @@ export function filterPrompts(prompts: PromptInfo[], f: PromptFilter): PromptInf
       ? bySprint
       : bySprint.filter((p) => (p.milestone ?? "") === f.milestone);
   const byTag =
-    !f.tag || f.tag === "All"
-      ? byMilestone
-      : byMilestone.filter((p) =>
-          (p.tags ?? []).some((t) => t.toLowerCase() === f.tag!.toLowerCase()),
-        );
+    !f.tag || f.tag === "All" ? byMilestone : byMilestone.filter((p) => hasTag(p, f.tag!));
   const byType = !f.type || f.type === "All" ? byTag : byTag.filter((p) => matchesType(p, f.type!));
   const byLink =
     !f.link || f.link === "All"
@@ -210,9 +211,14 @@ export function showLinkRow(prompts: PromptInfo[], active: string): boolean {
   return linked > 0 && custom > 0;
 }
 
+/** What a card is planned or tagged by: the three the Board's bar offers as Sprint,
+ *  Release and Tag (focusFilterAxes.ts boardPlanAxes), and what a value in the address
+ *  is checked against (shell/cardFilters.ts). */
+export type PlannedCard = Partial<Pick<PromptInfo, "sprint" | "milestone" | "tags">>;
+
 /** The sprints these cards name, for a filter's options. "--" and "(not linked)"
  *  are what a card with no sprint reads as, and are not sprints. */
-export function sprintsOf(prompts: PromptInfo[]): string[] {
+export function sprintsOf(prompts: readonly PlannedCard[]): string[] {
   const names = new Set<string>();
   for (const p of prompts) {
     if (p.sprint && p.sprint !== "--" && !p.sprint.startsWith("(")) names.add(p.sprint);
@@ -223,7 +229,7 @@ export function sprintsOf(prompts: PromptInfo[]): string[] {
 /** The milestones these cards name, whole, for the board's filter -- the card
  *  model's `milestone`: its own line, else an old card's sprint line (one rule,
  *  agent/core/parsers.py card_milestone). "" is no milestone, and not an option. */
-export function milestonesOf(prompts: PromptInfo[]): string[] {
+export function milestonesOf(prompts: readonly PlannedCard[]): string[] {
   const names = new Set<string>();
   for (const p of prompts) if (p.milestone) names.add(p.milestone);
   return [...names].sort();
@@ -231,7 +237,7 @@ export function milestonesOf(prompts: PromptInfo[]): string[] {
 
 /** The tags these cards carry, for the board's filter: one option per tag, the
  *  first spelling met kept when two cards spell it in different cases. */
-export function tagsOf(prompts: PromptInfo[]): string[] {
+export function tagsOf(prompts: readonly PlannedCard[]): string[] {
   const seen = new Map<string, string>();
   for (const p of prompts)
     for (const t of p.tags ?? []) if (!seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t);

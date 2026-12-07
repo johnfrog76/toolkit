@@ -1,7 +1,7 @@
 import { readUrlChoices, writeUrlChoices } from "../../shared/useUrlFilters";
-import { FOCUS_URL_AXES, HOME_URL_AXES, PR_ROLE_CHOICES } from "./focusChoices";
+import { FOCUS_BAR_URL_AXES, FOCUS_URL_AXES, HOME_URL_AXES, PR_ROLE_CHOICES } from "./focusChoices";
 import { ISSUE_URL_AXES } from "./useIssueChoices";
-import { CARD_URL_AXES } from "../../shell/cardFilters";
+import { BOARD_URL_AXES, CARD_URL_AXES } from "../../shell/cardFilters";
 import { SEARCH_PARAM } from "../../shared/useUrlFilters";
 
 // Focus's two choices live in the address beside the Issues', so their keys must
@@ -56,5 +56,16 @@ describe("Focus's choices in the address", () => {
       "",
     );
     expect(next.toString()).toBe("");
+  });
+
+  // Focus does not read the Board's release, sprint and tag, so its Clear all leaves them;
+  // a Space switch takes them out with everything else.
+  it("Focus's bar holds none of the Board's own keys, and a Space switch resets them", () => {
+    const focus = FOCUS_BAR_URL_AXES.map((a) => a.key);
+    const home = HOME_URL_AXES.map((a) => a.key);
+    for (const a of BOARD_URL_AXES) {
+      expect(focus).not.toContain(a.key);
+      expect(home).toContain(a.key);
+    }
   });
 });
