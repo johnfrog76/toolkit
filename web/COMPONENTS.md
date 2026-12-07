@@ -669,7 +669,9 @@ Anything that is not an axis goes in the panel's one slot, `children`. **Do not*
 count as state: they are derived. Hold the choices in the address with `useUrlFilters`
 (`src/shared/useUrlFilters.ts`): an axis change pushes a history entry, the search replaces one, and
 whether the panel is open is the frame's own state, never the address's. Each write starts from the
-address as the last write left it, so two choices made before the page renders again both land.
+address as the last write left it, so two choices made before the page renders again both land --
+and that address is the router's, shared by every `useUrlFilters` on the page, so a choice through
+the bar and one through a page's own filters land together too.
 
 The pieces, as drawn:
 

@@ -112,6 +112,72 @@ describe("useUrlFilters", () => {
     expect(where).toBe("?other=1&kind=feat");
   });
 
+  // A page holds several instances over one address -- the shell's card filters, the bar's
+  // own, Home's reset -- so a write through one and then another, before the page renders
+  // again, must compose exactly as two writes through one instance do.
+  it("two writes through different instances with no render between them both land", () => {
+    let other: UrlFilters | undefined;
+    const OTHER_AXES: readonly UrlAxis[] = [{ key: "sort", default: "new" }];
+    function Other() {
+      other = useUrlFilters(OTHER_AXES);
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={["/backlog?other=1"]}>
+        <Probe />
+        <Other />
+      </MemoryRouter>,
+    );
+    act(() => {
+      hook.set("state", "closed");
+      other!.set("sort", "old");
+    });
+    expect(where).toBe("?other=1&state=closed&sort=old");
+    act(() => {
+      other!.set("sort", "top");
+      hook.set("kind", "bug");
+      other!.setText("auth");
+    });
+    expect(where).toBe("?other=1&state=closed&sort=top&kind=bug&q=auth");
+    // A step back is an address that changed from outside: every instance starts from it.
+    act(() => navigate(-1));
+    expect(where).toBe("?other=1&state=closed&sort=top");
+    act(() => {
+      other!.reset();
+      hook.set("worker", "opus");
+    });
+    expect(where).toBe("?other=1&state=closed&worker=opus");
+  });
+
+  // Two routers never share a last write: each starts from its own address.
+  it("instances under different routers do not share the address", () => {
+    let a: UrlFilters | undefined;
+    let b: UrlFilters | undefined;
+    const seen: Record<string, string> = {};
+    function One({ name }: { name: string }) {
+      const f = useUrlFilters(AXES);
+      if (name === "a") a = f;
+      else b = f;
+      seen[name] = useLocation().search;
+      return null;
+    }
+    render(
+      <>
+        <MemoryRouter initialEntries={["/x?kind=bug"]}>
+          <One name="a" />
+        </MemoryRouter>
+        <MemoryRouter initialEntries={["/y?state=closed"]}>
+          <One name="b" />
+        </MemoryRouter>
+      </>,
+    );
+    act(() => {
+      a!.set("worker", "opus");
+      b!.set("kind", "feat");
+    });
+    expect(seen).toEqual({ a: "?kind=bug&worker=opus", b: "?state=closed&kind=feat" });
+  });
+
   it("keeps the same values object while the address does not change", () => {
     const r = mount("/backlog?kind=bug");
     const first = hook.values;
