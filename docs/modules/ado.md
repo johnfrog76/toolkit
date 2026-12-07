@@ -398,7 +398,9 @@ both halves assert it. `GET /api/env` serves
   with a link, and a choice made on the Board is in force on Focus (the Board's release, sprint and tag
   are ignored there -- not shown, not counted, not cleared by Focus's Clear all -- and still in the
   address on the way back). A value no card carries reads as All. The Board's Clear all and a Space
-  switch take them out.
+  switch take them out. While a choice or the search keeps cards back, each lane's head count reads
+  "1 of 3" -- the cards shown of that lane's cards -- as Focus's panels do; with nothing in force it is
+  the number alone, and Done keeps no count.
   A GitHub Space's page leads with the bar too, above its tab strip on every tab: a search box, a Filters button and, opened by it, a card. On the Issues tab
   the card holds the issue filters -- Status, Assignee, Model, Type, Severity, Milestone -- each choice off
   its default is a removable chip beside the button with Clear all, the list's count reads "11 of 154"
@@ -407,7 +409,8 @@ both halves assert it. `GET /api/env` serves
   The Board's card holds the card filters as axes, as an Azure DevOps Space's Board does -- **Type**,
   **Tracker link** (a mixed Space only) and **Card lane** (Backlog first, at 0 while nothing is planned), with no Project (a `?project=` there reads as All, even where the Space declares projects), then **Release**, **Sprint** and **Tag** where a card carries one -- each choice off its default a
   chip, every choice in the address (`?type=`, `?link=`, `?lane=`, `?release=`, `?sprint=`, `?tag=`), so it survives a reload, travels with a
-  link and goes with you from tab to tab; a Space switch takes it out. Design and Docs put their one row
+  link and goes with you from tab to tab; a Space switch takes it out. Its lane counts read "1 of 3"
+  while it is narrowed, as on an Azure DevOps Space. Design and Docs put their one row
   in the card as they were; Stats keeps the bar with Filters disabled. The Issues list shows what is set
   in one line.
   On Focus the type row reaches Active Cards, My Work and PR Comments: a work item matches by its own type,
