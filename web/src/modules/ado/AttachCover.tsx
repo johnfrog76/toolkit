@@ -95,20 +95,26 @@ const COVER_MOVES = defineRowMoves("cover", {
 /** The header's actions for a card that has a cover: Replace, Add before, Delete. */
 export function AttachActions({
   filename,
+  title,
   content,
   onDone,
   onAsk,
 }: {
   filename: string;
+  /** What the card is called, for the confirm's question and the result line. */
+  title: string;
   content: string;
-  onDone: () => void;
+  /** The cover was deleted: the page re-reads the card and says the sentence. */
+  onDone: (said: string) => void;
   /** Open the dialog that holds a drop zone for this kind. */
   onAsk: (kind: Kind) => void;
 }) {
   const hasCover = !!imageLine(content, STAMPS.cover);
   const hasBefore = !!imageLine(content, STAMPS.before);
   const [confirming, setConfirming] = useState(false);
-  const { remove, busy, error } = useAttach(filename, onDone);
+  const { remove, busy, error } = useAttach(filename, () =>
+    onDone(`Deleted the cover of "${title}".`),
+  );
   if (!hasCover) return null;
   const secondary: CardAction[] = [
     (hasBefore ? COVER_MOVES.replaceBefore : COVER_MOVES.addBefore).action({
@@ -132,13 +138,7 @@ export function AttachActions({
       />
       <ConfirmDialog
         open={confirming}
-        title="Delete the cover?"
-        what={
-          <>
-            Delete the picture from the Space&apos;s assets/ and the card&apos;s Cover line. The
-            card keeps everything else.
-          </>
-        }
+        what={`Delete the cover of "${title}"?`}
         confirmLabel="Delete"
         busy={busy}
         message={error}

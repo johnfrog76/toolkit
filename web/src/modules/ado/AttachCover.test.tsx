@@ -252,13 +252,29 @@ describe("the zone for a card with no cover", () => {
 
 describe("the header's actions for a card with a cover", () => {
   it("draws nothing for a card without one", () => {
-    render(<AttachActions filename={FILE} content={BARE} onDone={jest.fn()} onAsk={jest.fn()} />);
+    render(
+      <AttachActions
+        filename={FILE}
+        title="a card"
+        content={BARE}
+        onDone={jest.fn()}
+        onAsk={jest.fn()}
+      />,
+    );
     expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("offers Replace cover, Add before and Delete the cover", async () => {
     const ask = jest.fn();
-    render(<AttachActions filename={FILE} content={COVERED} onDone={jest.fn()} onAsk={ask} />);
+    render(
+      <AttachActions
+        filename={FILE}
+        title="a card"
+        content={COVERED}
+        onDone={jest.fn()}
+        onAsk={ask}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Replace cover" }));
     expect(ask).toHaveBeenCalledWith("cover");
     fireEvent.click(screen.getByRole("button", { name: "Actions for the cover" }));
@@ -268,17 +284,28 @@ describe("the header's actions for a card with a cover", () => {
     expect(ask).toHaveBeenCalledWith("before");
   });
 
-  it("Delete asks first, then runs Cover -Remove", async () => {
+  it('Delete asks first -- Are you sure?, Delete the cover of "<title>"? -- then runs Cover -Remove and says it', async () => {
     const done = jest.fn();
-    render(<AttachActions filename={FILE} content={COVERED} onDone={done} onAsk={jest.fn()} />);
+    render(
+      <AttachActions
+        filename={FILE}
+        title="a card"
+        content={COVERED}
+        onDone={done}
+        onAsk={jest.fn()}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Actions for the cover" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Delete the cover" }));
-    expect(screen.getByRole("dialog")).toBeTruthy();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toMatch(/^Are you sure\?/);
+    expect(dialog.textContent).toMatch(/Delete the cover of "a card"\?/);
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
     expect(ran).toEqual([]);
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     });
     expect(ran).toEqual([[FILE, "-Remove"]]);
-    expect(done).toHaveBeenCalled();
+    expect(done).toHaveBeenCalledWith(`Deleted the cover of "a card".`);
   });
 });
