@@ -621,7 +621,7 @@ row that draws them, and listed here. Two kinds, both named:
 | `pr.fetchComments` | Fetch PR comments | `CommentRegular` | one record | My PRs: `GetPRComments` with the row's number, `-Project` and `-Repository` (`buildPrCommentsParams`), so a boards-only first project is never read |
 | `issue.makeCard` | Make a card | `DocumentAddRegular` | one record | the Issues tab, on a row whose item has no card (one that has reads `open` as **Open card**) |
 | `issue.close` | Close issue | `CheckmarkCircleRegular` | different move: it closes the issue on GitHub | the Issues tab |
-| `issue.resolve` | Resolve Work Item | `CheckmarkCircleRegular` | different move: it resolves the work item on Azure DevOps | the Issues tab |
+| `issue.resolve` | Resolve work item | `CheckmarkCircleRegular` | different move: it resolves the work item on Azure DevOps | the Issues tab |
 | `issue.pin` | Pin on *the tracker* | `PinRegular` | one record | the Issues tab |
 | `issue.unpin` | Unpin | `PinOffRegular` | one record | the Issues tab |
 | `reminder.snooze` | Snooze: *when* | `SnoozeRegular` | one record | Reminders |
