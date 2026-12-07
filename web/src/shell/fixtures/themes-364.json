@@ -15,6 +15,7 @@
       "brand": {
         "background": "#0e7490",
         "hover": "#126982",
+        "compoundHover": "#0891b2",
         "pressed": "#155e75",
         "foreground1": "#67e8f9",
         "foreground2": "#22d3ee"
@@ -229,7 +230,7 @@
       "colorBrandBackgroundPressed": "#155e75",
       "colorBrandBackgroundSelected": "hsl(193 73% 26%)",
       "colorCompoundBrandBackground": "#0e7490",
-      "colorCompoundBrandBackgroundHover": "#126982",
+      "colorCompoundBrandBackgroundHover": "#0891b2",
       "colorCompoundBrandBackgroundPressed": "#155e75",
       "colorBrandBackgroundStatic": "hsl(193 80% 37%)",
       "colorBrandBackground2": "hsl(193 57% 9%)",
@@ -508,6 +509,7 @@
       "brand": {
         "background": "#4F46E5",
         "hover": "#493fd8",
+        "compoundHover": "#6366F1",
         "pressed": "#4338CA",
         "foreground1": "#818CF8",
         "foreground2": "#A5B4FC"
@@ -722,7 +724,7 @@
       "colorBrandBackgroundPressed": "#4338CA",
       "colorBrandBackgroundSelected": "hsl(243 67% 26%)",
       "colorCompoundBrandBackground": "#4F46E5",
-      "colorCompoundBrandBackgroundHover": "#493fd8",
+      "colorCompoundBrandBackgroundHover": "#6366F1",
       "colorCompoundBrandBackgroundPressed": "#4338CA",
       "colorBrandBackgroundStatic": "hsl(243 74% 37%)",
       "colorBrandBackground2": "hsl(243 52% 9%)",
@@ -1002,6 +1004,7 @@
       "brand": {
         "background": "#b45309",
         "hover": "#a34a0c",
+        "compoundHover": "#c2600c",
         "pressed": "#92400e",
         "foreground1": "#fbbf24",
         "foreground2": "#f59e0b"
@@ -1216,7 +1219,7 @@
       "colorBrandBackgroundPressed": "#92400e",
       "colorBrandBackgroundSelected": "hsl(26 80% 26%)",
       "colorCompoundBrandBackground": "#b45309",
-      "colorCompoundBrandBackgroundHover": "#a34a0c",
+      "colorCompoundBrandBackgroundHover": "#c2600c",
       "colorCompoundBrandBackgroundPressed": "#92400e",
       "colorBrandBackgroundStatic": "hsl(26 88% 37%)",
       "colorBrandBackground2": "hsl(26 63% 9%)",
@@ -2976,6 +2979,7 @@
       "brand": {
         "background": "#a53030",
         "hover": "#902a2a",
+        "compoundHover": "#b84a3c",
         "pressed": "#7c2424",
         "foreground1": "#e9c87a",
         "foreground2": "#e8d9b0"
@@ -3190,7 +3194,7 @@
       "colorBrandBackgroundPressed": "#7c2424",
       "colorBrandBackgroundSelected": "hsl(0 49% 26%)",
       "colorCompoundBrandBackground": "#a53030",
-      "colorCompoundBrandBackgroundHover": "#902a2a",
+      "colorCompoundBrandBackgroundHover": "#b84a3c",
       "colorCompoundBrandBackgroundPressed": "#7c2424",
       "colorBrandBackgroundStatic": "hsl(0 54% 37%)",
       "colorBrandBackground2": "hsl(0 38% 9%)",
@@ -3470,6 +3474,7 @@
       "brand": {
         "background": "#147d70",
         "hover": "#126e63",
+        "compoundHover": "#189183",
         "pressed": "#0f5f56",
         "foreground1": "#7fd4c0",
         "foreground2": "#8fe8cc"
@@ -3684,7 +3689,7 @@
       "colorBrandBackgroundPressed": "#0f5f56",
       "colorBrandBackgroundSelected": "hsl(173 64% 26%)",
       "colorCompoundBrandBackground": "#147d70",
-      "colorCompoundBrandBackgroundHover": "#126e63",
+      "colorCompoundBrandBackgroundHover": "#189183",
       "colorCompoundBrandBackgroundPressed": "#0f5f56",
       "colorBrandBackgroundStatic": "hsl(173 71% 37%)",
       "colorBrandBackground2": "hsl(173 50% 9%)",

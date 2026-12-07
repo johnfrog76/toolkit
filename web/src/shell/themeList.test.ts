@@ -134,10 +134,31 @@ describe("themes", () => {
     expect(fluentThemeFor(themeById("basement")!)).toBe(basement); // built once
   });
 
+  // A checked switch, checkbox or slider draws a dark glyph on the compound token. A dark
+  // theme keeps that hover LIGHTER than rest, as Fluent's dark ramp does, so the glyph is
+  // not lost under the pointer; a light theme gives it the button's darker hover, where a
+  // white thumb only gains.
+  it("a dark theme's checked-control hover steps lighter than rest, a light theme's is the button's", () => {
+    const rows = EVERY_THEME.map((t) => {
+      const fluent = fluentThemeFor(t);
+      const { background, hover, compoundHover } = t.brand;
+      return {
+        theme: t.id,
+        lighter:
+          t.mode === "dark"
+            ? compoundHover !== undefined && luminance(compoundHover) > luminance(background)
+            : compoundHover === undefined,
+        token: fluent.colorCompoundBrandBackgroundHover === (compoundHover ?? hover),
+      };
+    });
+    expect(rows).toEqual(rows.map(({ theme }) => ({ theme, lighter: true, token: true })));
+  });
+
   // Every named theme wears its OWN accent: the product's (shared/accent.ts)
   // is the landing page's and the wordmark's default, never a theme's. So a
   // theme changes only on purpose. fixtures/themes-364.json is the themes as
-  // rendered when the filter chips' colours joined them (#364): every theme's
+  // rendered when the filter chips' colours joined them (#364), with the brand
+  // hovers since stepped darker than rest and a dark theme's compoundHover: every theme's
   // record and the whole Fluent theme fluentThemeFor() made of it, the six
   // named themes and the two skins, written by a throwaway jest test that
   // JSON.stringify'd `{ record: t, fluent: fluentThemeFor(t) }` for each. It

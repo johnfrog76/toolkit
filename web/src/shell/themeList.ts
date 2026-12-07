@@ -18,7 +18,10 @@
 // `brand.background` (the primary button), `brand.foreground1` on the card
 // (links), and the logo's word over `logo` (the face blob). `brand.hover` is not picked:
 // it is the midpoint of `background` and `pressed`, so hover is darker than rest in
-// every theme and white on it holds AA. And one by number:
+// every theme and white on it holds AA. A dark theme also states `brand.compoundHover`,
+// the hover of a checked switch, checkbox or slider, which keeps Fluent's dark-ramp
+// direction and steps LIGHTER: their glyph is dark, so a darker hover would lose it.
+// A light theme leaves it out, and those controls take `hover`. And one by number:
 // `brand.foreground2` is a tint badge's text, on the ramp's palest step in a
 // light theme and its darkest in a dark one -- 4.5:1 at the badge's 10px, which
 // themeList.test.ts holds for every record. Fluent's own order is the
@@ -89,6 +92,8 @@ export interface ToolkitTheme {
   brand: {
     background: string;
     hover: string;
+    /** A dark theme's checked switch, checkbox and slider on hover. Absent: `hover`. */
+    compoundHover?: string;
     pressed: string;
     foreground1: string;
     foreground2: string;
@@ -113,6 +118,7 @@ export const THEMES: ToolkitTheme[] = [
     brand: {
       background: "#0e7490",
       hover: "#126982",
+      compoundHover: "#0891b2",
       pressed: "#155e75",
       foreground1: "#67e8f9",
       foreground2: "#22d3ee",
@@ -134,6 +140,7 @@ export const THEMES: ToolkitTheme[] = [
     brand: {
       background: "#4F46E5",
       hover: "#493fd8",
+      compoundHover: "#6366F1",
       pressed: "#4338CA",
       foreground1: "#818CF8",
       foreground2: "#A5B4FC",
@@ -153,6 +160,7 @@ export const THEMES: ToolkitTheme[] = [
     brand: {
       background: "#b45309",
       hover: "#a34a0c",
+      compoundHover: "#c2600c",
       pressed: "#92400e",
       foreground1: "#fbbf24",
       foreground2: "#f59e0b",
@@ -248,6 +256,7 @@ export const SKIN_THEMES: Record<"temple" | "tank", ToolkitTheme> = {
     brand: {
       background: "#a53030",
       hover: "#902a2a",
+      compoundHover: "#b84a3c",
       pressed: "#7c2424",
       foreground1: "#e9c87a",
       foreground2: "#e8d9b0",
@@ -272,6 +281,7 @@ export const SKIN_THEMES: Record<"temple" | "tank", ToolkitTheme> = {
     brand: {
       background: "#147d70",
       hover: "#126e63",
+      compoundHover: "#189183",
       pressed: "#0f5f56",
       foreground1: "#7fd4c0",
       foreground2: "#8fe8cc",
