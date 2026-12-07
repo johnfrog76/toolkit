@@ -283,18 +283,7 @@ describe("the rows in the bar's panel", () => {
   function drawer(sections: DrawerSection[]) {
     render(
       <MemoryRouter>
-        <PageFilterBar
-          sections={sections}
-          value=""
-          onChange={() => {}}
-          activeRepo={null}
-          onRepoChange={() => {}}
-          stateFilter="All"
-          onStateChange={() => {}}
-          stateOptions={["All"]}
-          typeFilter="All"
-          onTypeChange={() => {}}
-        />
+        <PageFilterBar sections={sections} value="" onChange={() => {}} />
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Filters\b/ }));

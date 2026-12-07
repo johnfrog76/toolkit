@@ -1,12 +1,9 @@
 // ToolKit's card filters -- type, tracker link, card lane and project -- held in the
-// ADDRESS on a Space that is not GitHub's: `?type=Bug&lane=Active`. Every Azure DevOps
-// tab (and a local Space's Board) filters through the shared search-and-filters bar, and
-// the bar's choices live in the address, so a view survives a reload and travels with a
-// link. A default is never written. Only the search words stay in the store
-// (filtersSlice.ts), as they do on every Space.
-//
-// A GitHub Space still holds these four in the store: its Board's card filters sit in
-// the bar's slot, and moving them is not this rule's business.
+// ADDRESS on every Space: `?type=Bug&lane=Active`. Every tab of cards filters through the
+// shared search-and-filters bar -- an Azure DevOps Space's tabs, a local Space's Board
+// and a GitHub Space's Board alike -- and the bar's choices live in the address, so a
+// view survives a reload and travels with a link. A default is never written. Only the
+// search words stay in the store (filtersSlice.ts), as they do on every Space.
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useUrlFilters } from "../shared/useUrlFilters";
 import type { UrlAxis } from "../shared/useUrlFilters";
@@ -38,10 +35,11 @@ export const CARD_URL_AXES = [
 
 export type CardFilterKey = (typeof CARD_URL_AXES)[number]["key"];
 
-/** Whether this Space's card filters are the address's: every Space but a GitHub one,
- *  once /env has answered. */
+/** Whether this Space's card filters are the address's: on every Space, once /env has
+ *  answered. Until then the store's defaults stand, so nothing is read from an address
+ *  the Space's lists cannot yet check. */
 export function cardFiltersInAddress(env: { tracker?: string } | undefined): boolean {
-  return !!env && env.tracker !== "github";
+  return !!env;
 }
 
 /** What a Space's card filters can name: the lists the bar's axes are drawn from. The
@@ -98,7 +96,7 @@ interface StoredSetters {
   setActiveRepo: (v: string | null) => void;
 }
 
-/** The shell's card filters: the address's on a Space that is not GitHub's, read through
+/** The shell's card filters: the address's once /env has answered, read through
  *  `cardChoicesOf`, else the store's. The setters write wherever the values are read from,
  *  and keep their identity while the address changes, so the shell's value -- and every
  *  card that reads it -- is not rebuilt on each keystroke of a search held in the address. */

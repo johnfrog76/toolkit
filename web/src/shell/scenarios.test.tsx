@@ -40,6 +40,7 @@ import {
 import type { CardContext } from "./registry";
 import type { EnvStatus, HowIWork, SpaceInfo } from "./api";
 import { drawerSections, filterControl } from "../modules/ado/homeTabs";
+import { cardFiltersInAddress } from "./cardFilters";
 import { cardActions } from "../modules/ado/cardActions";
 import { summaryTiles } from "../modules/ado/summaryTiles";
 import {
@@ -556,6 +557,15 @@ describe("the scenario grid: what each configuration shows", () => {
     expect(drawerSections(gh, "docs")).toEqual(["search", "folder"]);
     expect(drawerSections(gh, "sprint")).toEqual([]);
     expect(drawerSections(ado, "sprint")).toEqual([]);
+  });
+
+  // "The choices are the address's": the card filters on every Space, a GitHub Board's
+  // included, once /env has answered.
+  it("the card choices are the address's on every Space", () => {
+    for (const tracker of ["ado", "github", "none"] as const) {
+      expect(cardFiltersInAddress(env({ status: "active", tier: 1, tracker }))).toBe(true);
+    }
+    expect(cardFiltersInAddress(undefined)).toBe(false);
   });
 
   // Every page leads with the search-and-filters bar, above the strip, on every tab: a

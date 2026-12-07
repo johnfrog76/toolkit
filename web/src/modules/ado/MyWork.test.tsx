@@ -129,18 +129,7 @@ function mount(
 ) {
   const drawer =
     tracker === "github" ? (
-      <PageFilterBar
-        value=""
-        onChange={() => {}}
-        activeRepo={null}
-        onRepoChange={() => {}}
-        stateFilter="All"
-        onStateChange={() => {}}
-        stateOptions={["All"]}
-        typeFilter="All"
-        onTypeChange={() => {}}
-        sections={["search", "issues"]}
-      />
+      <PageFilterBar value="" onChange={() => {}} sections={["search", "issues"]} />
     ) : (
       <BarStub />
     );

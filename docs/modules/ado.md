@@ -396,8 +396,12 @@ both halves assert it. `GET /api/env` serves
   its default is a removable chip beside the button with Clear all, the list's count reads "11 of 154"
   while it is narrowed, and every choice is in the address (`?state=closed&kind=bug&q=auth`), so a view
   survives a refresh and travels with a link; the search covers the issue's number, title and labels.
-  The Board, Design and Docs put their rows in the card as they were; Stats keeps the bar with Filters
-  disabled. The Issues list shows what is set in one line.
+  The Board's card holds the card filters as axes, as an Azure DevOps Space's Board does -- **Type**,
+  **Tracker link** (a mixed Space only) and **Card lane**, with no Project -- each choice off its default a
+  chip, every choice in the address (`?type=`, `?link=`, `?lane=`), so it survives a reload, travels with a
+  link and goes with you from tab to tab; a Space switch takes it out. Design and Docs put their one row
+  in the card as they were; Stats keeps the bar with Filters disabled. The Issues list shows what is set
+  in one line.
   On Focus the type row reaches Active Cards, My Work and PR Comments: a work item matches by its own type,
   read through the configured type table (`workItemTypes`), and a PR Comments row by its card's type, from
   the card list Active Cards holds. My Pull Requests is left out on purpose, because a pull request has no

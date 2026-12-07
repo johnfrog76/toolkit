@@ -10,8 +10,8 @@ import {
 } from "./cardFilters";
 import { initialFilters } from "./filterDefaults";
 
-// The shell's card filters are the ADDRESS's on every Space but a GitHub one, so a
-// choice survives a reload; the store's on a GitHub Space.
+// The shell's card filters are the ADDRESS's on every Space, once /env has answered,
+// so a choice survives a reload; the store's defaults until then.
 
 // What the Space can name: its configured types and projects, and its cards.
 const SOURCES = {
@@ -57,7 +57,7 @@ describe("the card filters' home", () => {
     [{ tracker: "ado" }, true],
     [{ tracker: "none" }, true],
     [{}, true],
-    [{ tracker: "github" }, false],
+    [{ tracker: "github" }, true],
     // Until /env answers nothing is read from the address.
     [undefined, false],
   ])("%j: in the address is %s", (env, want) => {
@@ -168,11 +168,15 @@ describe("useCardFilters", () => {
     expect(setters.setActiveRepo).not.toHaveBeenCalled();
   });
 
-  it("on GitHub the store holds them, and the address is not read or written", () => {
-    const { result, setters, where } = setup("/board?type=Bug", { tracker: "github" });
-    expect(result.current.filters).toMatchObject(stored);
-    act(() => result.current.filters.setStateFilter("Active"));
-    expect(setters.setStateFilter).toHaveBeenCalledWith("Active");
-    expect(where()).toBe("/board?type=Bug");
+  it("on GitHub reads them from the address too -- a reload opens on them", () => {
+    const { result, setters, where } = setup("/board?type=Bug&lane=Active", { tracker: "github" });
+    expect(result.current.filters).toMatchObject({
+      typeFilter: "Bug",
+      linkFilter: "All",
+      stateFilter: "Active",
+    });
+    act(() => result.current.filters.setLinkFilter("Custom"));
+    expect(where()).toBe("/board?type=Bug&lane=Active&link=Custom");
+    expect(setters.setLinkFilter).not.toHaveBeenCalled();
   });
 });

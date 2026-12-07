@@ -116,6 +116,8 @@ describe("the strip's toolbar slot", () => {
   it.each(GH_STRIP.map(([id, label]) => [label, id] as const))(
     "is drawn on %s, above the strip, and disabled exactly where the tab has no sections",
     (_label, id) => {
+      // The Board's filters are axes counted from its cards: with a card there is one.
+      mockCards.push({ status: "Active", type: "Bug", linked: false });
       at(pathOf(id));
       const slot = screen.getByRole("button", { name: "Filters" });
       const filterable = drawerSections(ENV as never, id).length > 0;
@@ -242,6 +244,65 @@ describe("the GitHub Space's search-and-filters bar", () => {
       );
       expect(whereNow()).toBe("/");
       expect(visited).toEqual(["/"]);
+    } finally {
+      ENV.config.activeSpace = was;
+    }
+  });
+
+  // The Board's card filters are the bar's axes on a GitHub Space too, held in the
+  // address: a choice survives a reload, draws a chip, and a Space switch takes it out.
+  const pickOnBoard = (group: string, label: string) => {
+    fireEvent.click(screen.getByRole("button", { name: /^Filters\b/ }));
+    const radios = within(screen.getByRole("radiogroup", { name: group })).getAllByRole("radio");
+    fireEvent.click(
+      radios.find((r) => r.querySelector("[data-chip-label]")?.textContent === label)!,
+    );
+  };
+  const boardCards = () =>
+    mockCards.push(
+      { status: "Active", type: "Bug", linked: true },
+      { status: "In Progress", type: "Task", linked: false },
+    );
+
+  it("a choice on the Board goes to the address and survives a reload", () => {
+    boardCards();
+    const r = at("/board");
+    pickOnBoard("Type", "Bug");
+    expect(whereNow()).toBe("/board?type=Bug");
+    r.unmount();
+    at("/board?type=Bug");
+    expect(screen.getByRole("button", { name: "Filters 1 active" })).toBeTruthy();
+  });
+
+  it("a choice on the Board shows as a chip, and its × takes it out of the address", () => {
+    boardCards();
+    at("/board?type=Bug&lane=Active");
+    const chips = screen.getByRole("toolbar", { name: "Filters in force" });
+    expect(chips.textContent).toContain("Bug");
+    expect(chips.textContent).toContain("Active");
+    expect(screen.getByRole("button", { name: "Filters 2 active" })).toBeTruthy();
+    fireEvent.click(within(chips).getByRole("button", { name: /^Bug/ }));
+    expect(whereNow()).toBe("/board?lane=Active");
+  });
+
+  it("a Space switch resets a choice made on the Board", () => {
+    boardCards();
+    const r = at("/board");
+    pickOnBoard("Card lane", "Active");
+    expect(whereNow()).toBe("/board?lane=Active");
+    const was = ENV.config.activeSpace;
+    ENV.config.activeSpace = "y";
+    try {
+      r.rerender(
+        <MemoryRouter initialEntries={["/board"]}>
+          <ShellProvider value={tabsValue()}>
+            <AdoHome />
+          </ShellProvider>
+          <Where />
+        </MemoryRouter>,
+      );
+      expect(whereNow()).toBe("/board");
+      expect(screen.queryByRole("toolbar", { name: "Filters in force" })).toBeNull();
     } finally {
       ENV.config.activeSpace = was;
     }

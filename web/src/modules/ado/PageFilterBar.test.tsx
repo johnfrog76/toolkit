@@ -11,8 +11,9 @@ import type { IssueFilterChoice } from "./issueAxes";
 import { initialFilters } from "../../shell/filterDefaults";
 import { CARD_SEARCH_HINT } from "./axisOptions";
 
-// The GitHub Space's bar: Issues gets the whole design, its choices in the address;
-// Board, Design and Docs keep their drawer rows in the panel's slot.
+// The GitHub Space's bar: Issues gets the whole design, its choices in the address; the
+// Board its card filters as axes, in the address too; Design and Docs keep their one row
+// in the panel's slot.
 
 const ITEM = (id: number, over: Partial<WorkItemInfo> = {}): WorkItemInfo => ({
   id,
@@ -74,20 +75,7 @@ function mount(
 ) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <PageFilterBar
-        value={filter}
-        onChange={onChange}
-        activeRepo={null}
-        onRepoChange={() => {}}
-        stateFilter="All"
-        onStateChange={() => {}}
-        stateOptions={["All"]}
-        typeFilter="All"
-        onTypeChange={() => {}}
-        linkFilter="All"
-        onLinkChange={() => {}}
-        sections={sections}
-      />
+      <PageFilterBar value={filter} onChange={onChange} sections={sections} />
       <Where />
     </MemoryRouter>,
   );
@@ -279,8 +267,8 @@ describe("the Issues count: activeFilterCount on the bar is one per chip", () =>
   });
 });
 
-describe("Board, Design and Docs: their rows in the slot", () => {
-  const card = (file: string, status = "Active"): PromptInfo => ({
+describe("the Board: the card filters as axes, in the address", () => {
+  const card = (file: string, status = "Active", over: Partial<PromptInfo> = {}): PromptInfo => ({
     file,
     id: null,
     type: null,
@@ -296,10 +284,17 @@ describe("Board, Design and Docs: their rows in the slot", () => {
     ado_url: null,
     pr_url: null,
     status,
+    ...over,
   });
+  const LINKED = card("Task4-b.prompt.md", "In Progress", { type: "Task", linked: true });
+  const CUSTOM = card("Spike-K7M2-a.prompt.md", "Active", { type: "Spike" });
+  const groupNames = () =>
+    screen
+      .getAllByRole("radiogroup")
+      .map((g) => document.getElementById(g.getAttribute("aria-labelledby")!)?.textContent);
 
-  it("the Board's search is the shell's, and its rows sit in the panel, with no chips", () => {
-    prompts = [card("Spike-K7M2-a.prompt.md"), card("Task4-b.prompt.md", "Done")];
+  it("the search is the shell's, and with nothing chosen there are no chips", () => {
+    prompts = [CUSTOM, LINKED];
     mount("/board", ["search", "cards"], "upload");
     const box = screen.getByRole("searchbox") as HTMLInputElement;
     expect(box.placeholder).toBe(CARD_SEARCH_HINT);
@@ -307,12 +302,63 @@ describe("Board, Design and Docs: their rows in the slot", () => {
     // The search is on the toolbar, showing its own words: it is not counted.
     expect(filtersButton().textContent).toBe("Filters");
     expect(chipGroup()).toBeNull();
-    expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
-    open();
-    const panel = screen.getByRole("region", { name: "Filters" });
-    expect(within(panel).getAllByRole("radio").length).toBeGreaterThan(0);
   });
 
+  it("offers Type, Tracker link and Card lane, and no Project, in a mixed Space", () => {
+    prompts = [CUSTOM, LINKED];
+    mount("/board", ["search", "cards"]);
+    open();
+    expect(groupNames()).toEqual(["Type", "Tracker link", "Card lane"]);
+  });
+
+  it("grows no Tracker link where every card is custom", () => {
+    prompts = [CUSTOM, card("Task-W3X7-bench.prompt.md")];
+    mount("/board", ["search", "cards"]);
+    open();
+    expect(groupNames()).not.toContain("Tracker link");
+  });
+
+  it("a radio writes its axis to the address, and a default is never written", () => {
+    prompts = [CUSTOM, LINKED];
+    mount("/board", ["search", "cards"]);
+    open();
+    fireEvent.click(radio("Type", "Spike"));
+    expect(whereNow()).toBe("?type=Spike");
+    fireEvent.click(radio("Tracker link", "Custom"));
+    expect(whereNow()).toBe("?type=Spike&link=Custom");
+    fireEvent.click(radio("Type", "All"));
+    expect(whereNow()).toBe("?link=Custom");
+  });
+
+  it("draws its chips and its count from the address, and Clear all empties it", () => {
+    prompts = [CUSTOM, LINKED];
+    mount("/board?type=Task&lane=In%20Progress", ["search", "cards"]);
+    expect(chips()).toEqual(["Task", "In Progress"]);
+    expect(screen.getByRole("button", { name: "Filters 2 active" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(whereNow()).toBe("");
+    expect(chipGroup()).toBeNull();
+  });
+
+  // A value the Space cannot name reads as All: no chip, no count.
+  it("?type=Bogus&lane=Bogus reads as the defaults", () => {
+    prompts = [CUSTOM, LINKED];
+    mount("/board?type=Bogus&lane=Bogus", ["search", "cards"]);
+    expect(chips()).toEqual([]);
+    expect(filtersButton().textContent).toBe("Filters");
+  });
+
+  // A lane in force that no card is in stays a choice, so it can be seen and undone.
+  it("keeps a lane in force once no card is in it", () => {
+    prompts = [CUSTOM];
+    mount("/board?lane=Code%20Review", ["search", "cards"]);
+    expect(chips()).toEqual(["Code Review"]);
+    open();
+    expect(radio("Card lane", "Code Review").getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+describe("Design, Docs and Stats: their own search, and their row in the slot", () => {
   it("Design keeps its own search", () => {
     mount("/design", ["search", "kind"]);
     expect(screen.getByRole("searchbox").getAttribute("placeholder")).toBe("Title");
