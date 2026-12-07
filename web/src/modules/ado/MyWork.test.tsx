@@ -399,7 +399,7 @@ describe("the Issues tab's states say where and what", () => {
     mount();
     fireEvent.click(screen.getByRole("button", { name: `Actions for ${ITEM.title}` }));
     const items = (await screen.findAllByRole("menuitem")).map((m) => m.textContent);
-    expect(items).toEqual(["Make a card", "Resolve Work Item"]);
+    expect(items).toEqual(["Make a card", "Resolve work item"]);
   });
 });
 

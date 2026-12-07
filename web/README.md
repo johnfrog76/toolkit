@@ -516,7 +516,9 @@ flow card actions etc"), converged on this:
 - **Focus's filters are one bar, and no panel has a dropdown.** On an Azure DevOps Space the Focus tab
   draws the shared frame (`FocusFilterBar.tsx`), as its other tabs do (`CardFilterBar.tsx`): the search, then
   Filters with the axes `focusFilterAxes.ts` gives as data -- Type, Tracker link (a mixed Space only),
-  Project, Card lane, Work state, PR role. The choice that filters nothing reads **All states** and **All
+  Project, Card lane, Work state, PR role. Card lane offers every lane the Space's Board draws but Done
+  (`filterLanesFor`, `legalMoves.ts`), in the Board's order and at 0 where no card is in it, as Type
+  offers every type. The choice that filters nothing reads **All states** and **All
   roles**, never a bare "All"; its value stays `All`, which every filter rule reads (`axisOptions.ts`).
   Type, link, project and lane are the shell's card filters, which the Board reads too, and like Work
   state and PR role they are the address's (`shell/cardFilters.ts`). Every card row counts cards, Project's
@@ -639,7 +641,7 @@ row that draws them, and listed here. Two kinds, both named:
 | `pr.fetchComments` | Fetch PR comments | `CommentRegular` | one record | My PRs: `GetPRComments` with the row's number, `-Project` and `-Repository` (`buildPrCommentsParams`), so a boards-only first project is never read |
 | `issue.makeCard` | Make a card | `DocumentAddRegular` | one record | the Issues tab, on a row whose item has no card (one that has reads `open` as **Open card**) |
 | `issue.close` | Close issue | `CheckmarkCircleRegular` | different move: it closes the issue on GitHub | the Issues tab |
-| `issue.resolve` | Resolve Work Item | `CheckmarkCircleRegular` | different move: it resolves the work item on Azure DevOps | the Issues tab |
+| `issue.resolve` | Resolve work item | `CheckmarkCircleRegular` | different move: it resolves the work item on Azure DevOps | the Issues tab |
 | `issue.pin` | Pin on *the tracker* | `PinRegular` | one record | the Issues tab |
 | `issue.unpin` | Unpin | `PinOffRegular` | one record | the Issues tab |
 | `reminder.snooze` | Snooze: *when* | `SnoozeRegular` | one record | Reminders |
@@ -1207,7 +1209,7 @@ wordmark's default blob, and by no theme.
     the list is narrowed in the browser its header count reads **"11 of 154"** (`narrowedCount`), the
     second number what the agent's query returned.
   - **Board** is the bar an Azure DevOps Space's Board has (`CardFilterBar.tsx`): the card filters as
-    axes -- Type, Tracker link (a mixed Space only), Card lane; no Project -- with their chips, Clear all
+    axes -- Type, Tracker link (a mixed Space only), Card lane (Backlog first, at 0 while nothing is planned); no Project -- with their chips, Clear all
     and every choice in the address (`src/shell/cardFilters.ts`). Its search hint is `CARD_SEARCH_HINT`
     (`axisOptions.ts`), the one constant every bar over the cards reads.
   - **Design and Docs** put the row their drawer always had -- Design's kind, Docs' folder
@@ -1239,11 +1241,13 @@ wordmark's default blob, and by no theme.
   tab, so they do not reach the GitHub list: a lane chosen on the Board cannot silently empty the
   Issues. An Azure DevOps Space's tabs lead with the same bar over their own axes: Focus's
   (`FocusFilterBar.tsx`), and the card filters on the Board, Sprint and Actions -- and a local Space's
-  Board -- (`CardFilterBar.tsx`), every choice in the address (`shell/cardFilters.ts`). A value the Space
+  Board -- (`CardFilterBar.tsx`), every choice in the address (`shell/cardFilters.ts`); the Board's bar
+  adds its own Release, Sprint and Tag, which every other tab ignores. A value the Space
   cannot name reads as All (`cardChoicesOf`), and Clear all clears the tab's own choices: on the Board it
-  leaves Focus's `?workState=` and `?prRole=` in the address.
+  leaves Focus's `?workState=` and `?prRole=` in the address, and on Focus the Board's `?release=`,
+  `?sprint=` and `?tag=` (`SHARED_CARD_URL_AXES` against `BOARD_URL_AXES`).
   `PageFilterBar.test.tsx`, `FilterBar.test.tsx`, `useUrlFilters.test.tsx`, `filterAxes.test.ts`,
-  `routes.slot.test.tsx` ("the GitHub Space's search-and-filters bar", "the Azure DevOps Space's filter control"), `cardFilters.test.tsx`, `homeTabs.test.ts`
+  `routes.slot.test.tsx` ("the GitHub Space's search-and-filters bar", "the Azure DevOps Space's filter control"), `Board.planFilters.test.tsx`, `cardFilters.test.tsx`, `homeTabs.test.ts`
   ("drawerSections", "filterControl"), `MyWork.test.tsx` ("the Issues filters, in the bar").
 - **An issue can be pinned -- the tracker's own pin.** The row reads `pinned` from
   `GET /api/work-items` (GitHub's `isPinned`), so a pin set on github.com or on the other machine shows
@@ -1552,7 +1556,10 @@ are prompts, and agile lanes are a better view for how multiple items flow for h
   commit, not by hand"). HTML5 drag and drop, no new dependency. The menu is mandatory: a board that only
   works by dragging is closed to a keyboard and to a touch screen. The outcome is announced (`aria-live`).
 - **One set of predicates** (`promptFilters.ts`), lifted out of `PromptStatus.tsx` and used by the list and
-  the board, plus the board's own Release, Sprint and Tag filters -- each drawn only while some card
+  the board, plus the board's own Release, Sprint and Tag filters -- axes of the shared bar
+  (`boardPlanAxes` in `focusFilterAxes.ts`, drawn by `CardFilterBar.tsx`), held in the address as
+  `?release=`, `?sprint=` and `?tag=` (`shell/cardFilters.ts`, read by the Board through
+  `useBoardPlanFilters`), each drawn only while some card
   names one, and read from the card model's `milestone`, the card's release (whole: its own line, else an old card's sprint
   line, never an Azure DevOps card's iteration path), `sprint` and `tags`. A card with no ADO link cannot match the repo filter, so
   the board SAYS how many it hid rather than letting them vanish.
@@ -1643,7 +1650,7 @@ are prompts, and agile lanes are a better view for how multiple items flow for h
   list's status badge and the filter's chips all print it, and the contract word is still what is
   compared. Demo reads To do / Doing / Waiting / Done; an org that says nothing reads the contract's words.
 - **The tab row spans the centre block, flush both ends.** Home's row above the cards has the tabs at its left edge, level with the cards below. **New card
-  follows the explain text** on both rows: on the board, after the release, sprint and tag filters, at the row's end; the
+  follows the explain text** on both rows: on the board, at the row's end (its filters are the bar's); the
   text wraps inside itself so the buttons keep the row. The System page has a tab strip of its own above its cards, and no pager.
 - **The board owns the height; a lane scrolls inside itself.** The owner: "they all expand to fill the
   space; if I have 20 cards in a single lane each lane has overflow-y." The lanes grid is
@@ -2240,9 +2247,11 @@ paragraph:
 | `src/modules/ado/needsYou.test.ts` | The "Needs you" rule as a table over votes, roles and thread counts: a reviewer with no vote (named, or through a team) needs you and one who voted does not; your own pull request needs you on a waiting-for-author or rejected vote or open fetched threads, and not when every thread is resolved; comments never fetched are not counted, and those rows are the ones the quiet line counts; both roles at once; a draft out for its reviewers and under the author rule for its author; a declined review out, unless the author rule holds; Azure DevOps's five votes by name |
 | `src/modules/ado/focusWords.test.ts` | Focus's default-view words, singular, plural and none: the two empty states' titles and sub-lines, the Show all buttons, and the line naming the pull requests whose threads were not counted |
 | `src/modules/ado/focusChoices.test.ts` | Focus's two choices in the address: no key shared with the Issues' axes, the card filters or the search, a bare address is Active and Needs you, a default is never written, a role that is not a choice reads as the default, and a Space switch's reset clears every set in one step |
-| `src/modules/ado/focusFilterAxes.test.ts` | The Focus tab's axes as data: the order (Type, Project, Card lane, Work state, PR role), an axis only for a panel the tab holds, every default with no chip, a chip only off the default, Work state's Active first and All states last, PR role's four choices, a Work state or a card lane in force that no row carries still offered (no cards at all included), and every choice counted, a zero included |
+| `src/modules/ado/focusFilterAxes.test.ts` | The Focus tab's axes as data: the order (Type, Project, Card lane, Work state, PR role), an axis only for a panel the tab holds, every default with no chip, a chip only off the default, Work state's Active first and All states last, PR role's four choices, a Work state or a card lane in force that no row carries still offered (no cards at all included), Card lane offering every lane the board draws in its order, a GitHub board's Backlog first, then a lane a card is in that the board does not draw, and every choice counted, a zero included |
 | `src/shell/cardFilters.test.tsx` | Where the shell's card filters live, as a table: the address on every Space -- Azure DevOps, GitHub, local or tracker-less -- nothing read before `/env` answers; a GitHub Space reading and writing them there too; the projects the Project axis can name, a table -- a Space's declared ones on Azure DevOps or a local Space, none on GitHub or before `/env` (`cardFilterProjects`); every value read from the address (a reload opens on it), a bare address the defaults rather than the store's values, a value the Space cannot name read as All on each axis (`cardChoicesOf`, a table: a valid, a bogus and an empty value per axis, and any project on a Space that declares none), the setters writing the address with a default never written, and the setters keeping their identity while the address changes |
+| `src/modules/ado/Board.planFilters.test.tsx` | The Board's Release, Sprint and Tag are the shared bar's axes, on the real Home page with the real Board under the shell's own hook: no combobox on the Board, a choice made in the bar goes to the address (`?release=`, `?sprint=`, `?tag=`), one in the address filters the Board, draws a chip and survives a reload, and Clear all and a Space switch take it out; a value no card carries reads as All, a tag matches ignoring case and its chip names the card's spelling, each choice's count is over all the cards, and carried to Focus the choice is ignored there -- not counted, and left in the address by Focus's Clear all -- and kept for the way back |
 | `src/modules/ado/Board.address.test.tsx` | The address reaches the cards: the shell's `useCardFilters` hands the address's choices to the real Board through the shell's provider, and `?type=`, `?lane=`, `?project=` and type and lane together draw only the cards they keep, while values the Space cannot name draw every card -- and on a GitHub Space a project the Space declares is one of those, so `?project=` there hides no card |
+| `src/modules/ado/everyLane.test.tsx` | The Card lane row on a GitHub and an Azure DevOps Space's Board, drawn beside the real Board: every lane the Board draws but Done, in the Board's order, a lane no card is in at 0 (Backlog on GitHub, Code Review on both), and choosing that lane -- by its radio or by `?lane=` -- writes the address and shows the lane empty |
 | `src/modules/ado/projectCounts.test.tsx` | Project's counts on Focus and on the Board, drawn: cards, beside Type's on the same set -- All equal to Type's All, each project once however many repositories, and each project's count the number the Board's own project filter (`filterPrompts`) keeps, a card with no tracker link under every project |
 | `src/modules/ado/FocusFilterBar.test.tsx` | The Focus tab's bar: the search's words, the defaults drawn selected with no count and nothing in the address, a choice off its default written and counted, a choice read back from the address, Card lane and Type in the address as well, counts with a zero dimmed and never disabled, an address's Work state no item carries drawn selected, and Clear all -- with no history entry when the address holds no Focus choice |
 | `src/modules/ado/PageFilterBar.test.tsx` | A GitHub Space's search-and-filters bar: on Issues the panel's groups in the design's order, the chips and the count drawn from the address, a value that is not a choice read as the default (a table, one row per axis), a radio writing its axis and never a default, × and Clear all taking choices out of the address, typing replacing `q` so Back steps over the letters and the box follows, the panel's open state never in the address, a per-browser key ignored, the agent asked with one stable object that only status and assignee change, a zero chip dimmed and still chosen; `activeFilterCount` on the bar being one per chip on every shape, the search never counted; the Board's card filters as axes -- Type, Tracker link in a mixed Space only and Card lane, no Project -- a radio writing its axis and never a default, the chips and the count drawn from the address, Clear all emptying it, a value the Space cannot name read as the default, and a lane in force with no card in it kept; Design's and Docs' rows in the slot with their own search, the search left out of their count, and Stats disabled |

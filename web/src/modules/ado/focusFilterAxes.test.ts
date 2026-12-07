@@ -2,6 +2,7 @@ import { activeChips } from "../../shared/filterAxes";
 import type { PromptInfo, PRInfo, WorkItemInfo } from "./api.ado";
 import {
   FOCUS_AXIS,
+  boardPlanAxes,
   focusFilterAxes,
   workStateValues,
   type FocusAxesInput,
@@ -33,6 +34,8 @@ const input = (over: Partial<FocusAxesInput> = {}): FocusAxesInput => ({
   linkFilter: "All",
   laneFilter: "All",
   workState: "Active",
+  // An Azure DevOps Space's board: no Backlog lane (filterLanesFor).
+  lanes: ["Active", "In Progress", "Code Review"],
   laneLabel: (s) => s,
   ...over,
 });
@@ -111,15 +114,47 @@ describe("the Focus tab's axes", () => {
     expect(a.choices.map((c) => c.value)).toEqual(["All", "Active", "In Progress", "Code Review"]);
     expect(a.count!("Code Review")).toBe(0);
     const none = axis(FOCUS_AXIS.lane, input({ cards: [], laneFilter: "Active" }));
-    expect(none.choices.map((c) => c.value)).toEqual(["All", "Active"]);
+    expect(none.choices.map((c) => c.value)).toEqual([
+      "All",
+      "Active",
+      "In Progress",
+      "Code Review",
+    ]);
+    const gone = axis(FOCUS_AXIS.lane, input({ cards: [], laneFilter: "Bogus" }));
+    expect(gone.choices.map((c) => c.value)).toEqual([
+      "All",
+      "Active",
+      "In Progress",
+      "Code Review",
+      "Bogus",
+    ]);
     expect(keys(input({ cards: [] }))).not.toContain(FOCUS_AXIS.lane);
   });
 
-  it("Card lane: the lanes in play, in board order, named by the Space, counted", () => {
+  it("Card lane: every lane the board draws, in its order, named by the Space, counted", () => {
     const a = axis(FOCUS_AXIS.lane, input({ laneLabel: (s) => `lane ${s}` }));
-    expect(a.choices.map((c) => c.value)).toEqual(["All", "Active", "In Progress"]);
+    expect(a.choices.map((c) => c.value)).toEqual(["All", "Active", "In Progress", "Code Review"]);
     expect(a.choices[1].label).toBe("lane Active");
-    expect(a.choices.map((c) => a.count!(c.value))).toEqual([3, 2, 1]);
+    expect(a.choices.map((c) => a.count!(c.value))).toEqual([3, 2, 1, 0]);
+  });
+
+  it("Card lane: a GitHub board's Backlog comes first, offered at zero", () => {
+    const lanes = ["Backlog", "Active", "In Progress", "Code Review"];
+    const a = axis(FOCUS_AXIS.lane, input({ lanes }));
+    expect(a.choices.map((c) => c.value)).toEqual(["All", ...lanes]);
+    expect(a.count!("Backlog")).toBe(0);
+  });
+
+  it("Card lane: a lane a card is in that the board does not draw follows the board's", () => {
+    const a = axis(FOCUS_AXIS.lane, input({ cards: [card("Backlog"), card("Active")] }));
+    expect(a.choices.map((c) => c.value)).toEqual([
+      "All",
+      "Active",
+      "In Progress",
+      "Code Review",
+      "Backlog",
+    ]);
+    expect(a.count!("Backlog")).toBe(1);
   });
 
   it("Project: each configured project once, counted from the cards its filter keeps", () => {
@@ -140,5 +175,28 @@ describe("the Focus tab's axes", () => {
     const a = axis(FOCUS_AXIS.prRole, input({ prs: [pr({ role: "Author", reviewers: [] })] }));
     expect(a.count!("NeedsYou")).toBe(0);
     expect(a.count!("Reviewer")).toBe(0);
+  });
+});
+
+// The Board's own rows list their choices in the order a person reads them: a number by
+// its value, not its first digit, and a word whatever its case.
+describe("the Board's release, sprint and tag choices", () => {
+  const planned = (sprint: string, milestone: string, tags: string[]): PromptInfo =>
+    ({ status: "Active", sprint, milestone, tags }) as unknown as PromptInfo;
+  const choicesOf = (label: string) =>
+    boardPlanAxes([
+      planned("Sprint 10", "M10", ["UI"]),
+      planned("Sprint 9", "M2", ["api"]),
+      planned("Sprint 11", "M3", ["Beta"]),
+    ])
+      .find((a) => a.label === label)
+      ?.choices.map((c) => c.value);
+
+  it.each([
+    ["Sprint", ["All", "Sprint 9", "Sprint 10", "Sprint 11"]],
+    ["Release", ["All", "M2", "M3", "M10"]],
+    ["Tag", ["All", "api", "Beta", "UI"]],
+  ])("%s reads in natural order", (label, expected) => {
+    expect(choicesOf(label)).toEqual(expected);
   });
 });

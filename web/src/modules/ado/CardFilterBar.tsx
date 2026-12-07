@@ -5,7 +5,8 @@
 //
 //   search   the shell's filter text, the words the Board searches.
 //   cards    ToolKit's card filters as AXES -- Type, Tracker link (a mixed Space only)
-//            and Card lane -- counted from the cards, as Focus counts them.
+//            and Card lane -- counted from the cards, as Focus counts them; and the
+//            Board's own Release, Sprint and Tag, each where a card carries one.
 //   ado      the Space's projects, the Project axis (never on a GitHub Space).
 //
 // The choices are the address's (shell/cardFilters.ts), never written at their default,
@@ -19,7 +20,8 @@ import { useGetEnvQuery } from "../../shell/api";
 import { CARD_URL_AXES, cardChoicesOf, cardFilterProjects } from "../../shell/cardFilters";
 import { useGetStatusQuery } from "./api.ado";
 import { CARD_SEARCH_HINT } from "./axisOptions";
-import { FOCUS_AXIS, focusFilterAxes } from "./focusFilterAxes";
+import { FOCUS_AXIS, boardPlanAxes, focusFilterAxes } from "./focusFilterAxes";
+import { filterLanesFor } from "./legalMoves";
 import type { FocusFilterBarProps } from "./FocusFilterBar";
 import type { DrawerSection } from "./homeTabs";
 
@@ -51,23 +53,30 @@ export function CardFilterBar({ sections, value, onChange, stateLabel }: CardFil
   const cards = sections.includes("cards");
   const ado = sections.includes("ado");
 
+  // The tabs whose sections hold the cards and that come to this bar are the Boards
+  // (Focus has its own bar), so the Board's release, sprint and tag are offered with them.
   const axes = useMemo(
     () =>
       cards
-        ? focusFilterAxes({
-            cards: status?.prompts ?? [],
-            cardTypes: env?.cardTypes ?? [],
-            projects: ado ? cardFilterProjects(env) : [],
-            workItems: [],
-            prs: [],
-            hasWork: false,
-            hasPrs: false,
-            typeFilter: v[FOCUS_AXIS.type],
-            linkFilter: v[FOCUS_AXIS.link],
-            laneFilter: v[FOCUS_AXIS.lane],
-            workState: "",
-            laneLabel: stateLabel ?? ((s: string) => s),
-          })
+        ? [
+            ...focusFilterAxes({
+              cards: status?.prompts ?? [],
+              cardTypes: env?.cardTypes ?? [],
+              projects: ado ? cardFilterProjects(env) : [],
+              workItems: [],
+              prs: [],
+              hasWork: false,
+              hasPrs: false,
+              typeFilter: v[FOCUS_AXIS.type],
+              linkFilter: v[FOCUS_AXIS.link],
+              laneFilter: v[FOCUS_AXIS.lane],
+              // The lanes the Board draws for this tracker (the bar is drawn once /env answers).
+              lanes: env ? filterLanesFor(env.tracker) : [],
+              workState: "",
+              laneLabel: stateLabel ?? ((s: string) => s),
+            }),
+            ...boardPlanAxes(status?.prompts ?? []),
+          ]
         : [],
     [cards, ado, status, env, v, stateLabel],
   );

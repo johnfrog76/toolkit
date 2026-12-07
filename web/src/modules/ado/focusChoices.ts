@@ -11,7 +11,7 @@ import { ALL_VALUE } from "./axisOptions";
 import { NEEDS_YOU, WORK_DEFAULT_STATE } from "./focusWords";
 import { PR_ROLE } from "./needsYou";
 import { ISSUE_URL_AXES } from "./useIssueChoices";
-import { CARD_URL_AXES } from "../../shell/cardFilters";
+import { CARD_URL_AXES, SHARED_CARD_URL_AXES } from "../../shell/cardFilters";
 
 /** My Pull Requests' role choices, in the dropdown's order. */
 export const PR_ROLE_CHOICES = [NEEDS_YOU.value, PR_ROLE.author, PR_ROLE.reviewer, ALL_VALUE];
@@ -22,10 +22,11 @@ export const FOCUS_URL_AXES = [
   { key: "prRole", default: NEEDS_YOU.value, valid: (v) => PR_ROLE_CHOICES.includes(v) },
 ] as const satisfies readonly UrlAxis[];
 
-/** The Focus bar's choices: the card filters (the shell's, in the address on an Azure
- *  DevOps Space -- shell/cardFilters.ts), then Focus's own two. One list, so Clear all
- *  is one write. */
-export const FOCUS_BAR_URL_AXES: readonly UrlAxis[] = [...CARD_URL_AXES, ...FOCUS_URL_AXES];
+/** The Focus bar's choices: the shared card filters (the shell's, in the address --
+ *  shell/cardFilters.ts), then Focus's own two. One list, so Clear all is one write. Not
+ *  the Board's release, sprint and tag: Focus does not read them, so its Clear all leaves
+ *  them for the way back to the Board. */
+export const FOCUS_BAR_URL_AXES: readonly UrlAxis[] = [...SHARED_CARD_URL_AXES, ...FOCUS_URL_AXES];
 
 /** Every choice Home's address holds: what a Space switch resets, in one step. */
 export const HOME_URL_AXES: readonly UrlAxis[] = [
