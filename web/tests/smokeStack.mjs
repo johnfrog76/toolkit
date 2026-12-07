@@ -378,20 +378,23 @@ export async function adoBarState(page) {
 }
 
 /**
- * The browser half of "an Azure DevOps tab filters through the shared bar": the bar and
- * no drawer, two choices set and named on Filters, both in the address, and both still in
- * force after a reload. `label` prefixes each check, so a second width can run it too.
+ * The browser half of "a Board filters through the shared bar": the bar and no drawer, two
+ * choices set and named on Filters, both in the address, and both still in force after a
+ * reload. `label` prefixes each check, so a second width can run it too. `expect` is the
+ * tracker the caller set up -- an Azure DevOps Space by default, a GitHub one from the
+ * matrix -- so a run meant to cover one cannot pass on the other.
  */
-export async function adoBarCheck({ page, base, open, check, label = "" }) {
+export async function adoBarCheck({ page, base, open, check, label = "", expect = "ado" }) {
   const tracker = await fetch(`${base}/api/env`)
     .then((r) => (r.ok ? r.json() : {}))
     .then((e) => e?.tracker ?? "")
     .catch(() => "");
   await open(ADO_BAR_ROUTE);
   const before = await adoBarState(page);
+  const space = expect === "github" ? "a GitHub" : "an Azure DevOps";
   check(
-    `${label}${ADO_BAR_ROUTE} on an Azure DevOps Space leads with the shared bar, its one filter control`,
-    tracker === "ado" && before.bars === 1 && before.filterButtons === 1,
+    `${label}${ADO_BAR_ROUTE} on ${space} Space leads with the shared bar, its one filter control`,
+    tracker === expect && before.bars === 1 && before.filterButtons === 1,
     `tracker ${tracker || "(none)"}, bars ${before.bars}, Filters buttons ${before.filterButtons}`,
   );
   if (before.bars !== 1) return;

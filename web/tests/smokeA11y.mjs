@@ -434,7 +434,7 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
         // An Azure DevOps tab's bar with two choices in force, closed and open, in both themes
         // at the desktop width and a tablet's. In the off pass, before the on pass answers the
         // Space With agents -- which gives it a GitHub address, so its Board is then a GitHub
-        // Space's, whose filters are the slot's rows.
+        // Space's (the same bar, checked in the matrix's GitHub board case).
         for (const theme of THEMES) {
           for (const [width, viewport] of [
             ["desktop", VIEWPORT],
