@@ -519,11 +519,23 @@ describe("a refused Azure DevOps sign-in", () => {
       expect(panel).not.toMatch(/sign in again \(az login\)|\.tenant|personal access token/);
       expect(panel).not.toMatch(/did not answer|unreachable/i);
       expect(document.body.innerHTML).not.toContain(`spaces.${table.slug}.tenant`);
-      // One link, named, to the section the refusal points at -- beside the tile, not in it.
+      // One link, named, to the section the refusal points at: in the tile's slot
+      // under its body, a sibling of the button and never inside it.
       const link = screen.getByRole("link", { name: "How to sign in again" });
       expect(link.getAttribute("href")).toBe(doc);
       expect(link.closest("button")).toBeNull();
-      expect(card("tracker")!.contains(link)).toBe(false);
+      const tileButton = card("tracker")!.querySelector("button")!;
+      expect(tileButton.contains(link)).toBe(false);
+      expect(card("tracker")!.contains(link)).toBe(true);
+      // Next in the tab order after the tile's button.
+      expect(
+        tileButton.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      // Drawn as Fluent draws a link -- the theme's link colours and focus -- not a bare <a>.
+      expect(link.classList.contains("fui-Link")).toBe(true);
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+      expect(link.getAttribute("title")).toBe("Opens docs/modules/ado.md on GitHub, in a new tab");
     },
   );
 

@@ -313,7 +313,8 @@ describe("the cards' lines", () => {
   });
 
   it("the sign-in link's doc and anchor are the contract's refusalDoc", () => {
-    const { href, base } = signInHelp();
+    const { href, base, title } = signInHelp();
+    expect(title).toBe("Opens docs/modules/ado.md on GitHub, in a new tab");
     expect(SIGN_IN.refusalDoc).toBe(
       'docs/modules/ado.md, "Signing in with a personal Microsoft account"',
     );

@@ -240,12 +240,15 @@ export const SIGN_IN_HELP_LABEL = "How to sign in again";
  * `<path>, "<heading>"` -- with the heading's GitHub anchor, so the doc and the
  * anchor are the contract's and never retyped here.
  */
-export function signInHelp(): { href: string; base: DocLinkBase } {
+export function signInHelp(): { href: string; base: DocLinkBase; title: string } {
   const m = /^(\S+), "(.+)"$/.exec(SIGN_IN.refusalDoc);
   const path = m?.[1] ?? SIGN_IN.refusalDoc;
   const anchor = m ? githubSlug(m[2]) : "";
   return {
     href: anchor ? `${path}#${anchor}` : path,
+    // Said on hover: where it opens. Not the resolver's "this room" sentence --
+    // the Environment panel is not a room.
+    title: `Opens ${path} on GitHub, in a new tab`,
     // The toolkit's own document. The Docs room reads the active Space's
     // repository, and a refusal happens only on an Azure DevOps Space, where the
     // room has nothing to read -- so the shared resolver sends it to the
