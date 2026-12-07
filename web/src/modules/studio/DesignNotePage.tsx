@@ -5,7 +5,6 @@ import { CommentRegular, LightbulbRegular, ShareRegular } from "@fluentui/react-
 import { CardActions, defineRowMoves } from "../../shared/CardActions";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { StatusMessage } from "../../shared/StatusMessage";
-import { STUDIO } from "../../shell/consts";
 import { DetailHeader } from "../../shared/DetailHeader";
 import { EmptyState } from "../../shared/EmptyState";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
@@ -111,13 +110,18 @@ export function DesignNotePage() {
   const [confirming, setConfirming] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [promoted, setPromoted] = useState<string | null>(null);
+  const spaceName = (slug: string) =>
+    env?.config?.spaces.find((s) => s.slug === slug)?.name || slug;
+  // Promote files the thread into the Space you are in: the confirm says so, in
+  // one sentence, because the act reaches outside the note.
+  const here = spaceName(env?.config?.activeSpace ?? "");
   const runPromote = async () => {
     setRefusal(null);
     try {
       const result = await promote({ params: buildPromoteDesignParams({ name: file }) }).unwrap();
       if (result.status === "success") {
         setConfirming(false);
-        setPromoted(commandResultMessage(result, "Promoted."));
+        setPromoted(`Promoted note "${data?.title ?? file}". It opened an issue in ${here}.`);
         return;
       }
       setRefusal(commandResultMessage(result, "Promoted."));
@@ -125,8 +129,6 @@ export function DesignNotePage() {
       setRefusal("Could not reach the agent. Nothing was created.");
     }
   };
-  const spaceName = (slug: string) =>
-    env?.config?.spaces.find((s) => s.slug === slug)?.name || slug;
 
   const missing = error && "status" in error && error.status === 404;
   const empty = readable ? undefined : unreadable ? (
@@ -221,20 +223,7 @@ export function DesignNotePage() {
       </PanelFrame>
       <ConfirmDialog
         open={confirming}
-        title="Promote this note?"
-        what={
-          readable ? (
-            <>
-              Open an issue in {spaceName(env?.config?.activeSpace ?? "")}, labelled{" "}
-              {STUDIO.promoteLabel}: its title &ldquo;{data.title}&rdquo;, its body the note where
-              the repository is private &mdash; anywhere else, only the note&apos;s lead paragraph
-              and its short id. The issue&apos;s URL is written back into the note as its thread,
-              and review happens there.
-            </>
-          ) : (
-            ""
-          )
-        }
+        what={readable ? `Promote note "${data.title}"? It opens an issue in ${here}.` : ""}
         confirmLabel="Promote"
         busy={promoting}
         message={refusal}
