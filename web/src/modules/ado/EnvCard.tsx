@@ -71,6 +71,9 @@ const EnvRecipients = lazyPart(
 /** The id of the expanded checks, for the summary's aria-controls. */
 const CHECKS_LIST_ID = "env-checks-list";
 
+/** How far outside a tile Fluent's focus ring reaches, kept clear inside the scrolling body. */
+const FOCUS_RING_ROOM = "2px";
+
 const useStyles = makeStyles({
   // Everything above the foot. It takes the room the panel gives its body;
   // while the checks are open it is pinned at the height it had and scrolls,
@@ -81,7 +84,15 @@ const useStyles = makeStyles({
     rowGap: tokens.spacingVerticalM,
     flexGrow: 1,
     minHeight: 0,
-    marginTop: tokens.spacingVerticalS,
+    // Room for a focused tile's ring, which Fluent draws 2px outside it: pinned, the body
+    // scrolls and would clip the ring's top and sides. The padding is taken back from the
+    // margins, so the tiles sit where they would without it, and the pinned height (a
+    // border-box measure) holds.
+    boxSizing: "border-box",
+    paddingTop: FOCUS_RING_ROOM,
+    paddingInline: FOCUS_RING_ROOM,
+    marginTop: `calc(${tokens.spacingVerticalS} - ${FOCUS_RING_ROOM})`,
+    marginInline: `calc(-1 * ${FOCUS_RING_ROOM})`,
     ...thinScrollbar,
   },
   // The round status mark: a check when all pass, `!` when any fails.
