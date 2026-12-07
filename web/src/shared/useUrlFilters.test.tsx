@@ -1,5 +1,5 @@
 import { act, render } from "@testing-library/react";
-import { MemoryRouter, useLocation, useNavigate } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import type { NavigateFunction } from "react-router";
 import { readUrlChoices, useUrlFilters, writeUrlChoices } from "./useUrlFilters";
 import type { UrlAxis, UrlFilters } from "./useUrlFilters";
@@ -112,6 +112,72 @@ describe("useUrlFilters", () => {
     expect(where).toBe("?other=1&kind=feat");
   });
 
+  // A page holds several instances over one address -- the shell's card filters, the bar's
+  // own, Home's reset -- so a write through one and then another, before the page renders
+  // again, must compose exactly as two writes through one instance do.
+  it("two writes through different instances with no render between them both land", () => {
+    let other: UrlFilters | undefined;
+    const OTHER_AXES: readonly UrlAxis[] = [{ key: "sort", default: "new" }];
+    function Other() {
+      other = useUrlFilters(OTHER_AXES);
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={["/backlog?other=1"]}>
+        <Probe />
+        <Other />
+      </MemoryRouter>,
+    );
+    act(() => {
+      hook.set("state", "closed");
+      other!.set("sort", "old");
+    });
+    expect(where).toBe("?other=1&state=closed&sort=old");
+    act(() => {
+      other!.set("sort", "top");
+      hook.set("kind", "bug");
+      other!.setText("auth");
+    });
+    expect(where).toBe("?other=1&state=closed&sort=top&kind=bug&q=auth");
+    // A step back is an address that changed from outside: every instance starts from it.
+    act(() => navigate(-1));
+    expect(where).toBe("?other=1&state=closed&sort=top");
+    act(() => {
+      other!.reset();
+      hook.set("worker", "opus");
+    });
+    expect(where).toBe("?other=1&state=closed&worker=opus");
+  });
+
+  // Two routers never share a last write: each starts from its own address.
+  it("instances under different routers do not share the address", () => {
+    let a: UrlFilters | undefined;
+    let b: UrlFilters | undefined;
+    const seen: Record<string, string> = {};
+    function One({ name }: { name: string }) {
+      const f = useUrlFilters(AXES);
+      if (name === "a") a = f;
+      else b = f;
+      seen[name] = useLocation().search;
+      return null;
+    }
+    render(
+      <>
+        <MemoryRouter initialEntries={["/x?kind=bug"]}>
+          <One name="a" />
+        </MemoryRouter>
+        <MemoryRouter initialEntries={["/y?state=closed"]}>
+          <One name="b" />
+        </MemoryRouter>
+      </>,
+    );
+    act(() => {
+      a!.set("worker", "opus");
+      b!.set("kind", "feat");
+    });
+    expect(seen).toEqual({ a: "?kind=bug&worker=opus", b: "?state=closed&kind=feat" });
+  });
+
   it("keeps the same values object while the address does not change", () => {
     const r = mount("/backlog?kind=bug");
     const first = hook.values;
@@ -121,6 +187,74 @@ describe("useUrlFilters", () => {
       </MemoryRouter>,
     );
     expect(hook.values).toBe(first);
+  });
+});
+
+// A write the page never rendered -- a choice, then a link away in the same handler -- must not
+// follow the router to the next page, even when that page's address holds the same search the
+// last one rendered (none at all, most often): the next write starts from the page it is on.
+describe("useUrlFilters: a write the page never rendered stays behind", () => {
+  let a: UrlFilters | undefined;
+  let b: UrlFilters | undefined;
+  let where = "";
+  let navigate: NavigateFunction;
+  function A() {
+    a = useUrlFilters(AXES);
+    return null;
+  }
+  function B() {
+    b = useUrlFilters(AXES);
+    return null;
+  }
+  function Where() {
+    const loc = useLocation();
+    navigate = useNavigate();
+    where = loc.pathname + loc.search;
+    return null;
+  }
+  const mount = (path: string) =>
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Where />
+        <Routes>
+          <Route path="/p1" element={<A />} />
+          <Route path="/p2" element={<B />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  it.each<[string, string, string, string]>([
+    ["to an empty search", "/p1", "/p2", "/p2?state=closed"],
+    ["to the same search", "/p1?other=1", "/p2?other=1", "/p2?other=1&state=closed"],
+  ])("a choice, then a link %s: the next page's instance starts clean", (_, from, to, want) => {
+    mount(from);
+    act(() => {
+      a!.set("kind", "bug");
+      navigate(to);
+    });
+    expect(where).toBe(to);
+    act(() => b!.set("state", "closed"));
+    expect(where).toBe(want);
+  });
+
+  it("an instance that stays mounted starts from the page it is on", () => {
+    let kept: UrlFilters | undefined;
+    function Kept() {
+      kept = useUrlFilters(AXES);
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={["/p1"]}>
+        <Where />
+        <Kept />
+      </MemoryRouter>,
+    );
+    act(() => {
+      kept!.set("kind", "bug");
+      navigate("/p2");
+    });
+    act(() => kept!.set("state", "closed"));
+    expect(where).toBe("/p2?state=closed");
   });
 });
 
