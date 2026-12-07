@@ -54,12 +54,6 @@ const useStyles = makeStyles({
     WebkitBoxOrient: "vertical" as const,
     overflow: "hidden",
   },
-  errorBanner: {
-    padding: tokens.spacingVerticalM,
-    color: tokens.colorPaletteRedForeground1,
-    backgroundColor: tokens.colorPaletteRedBackground1,
-    borderRadius: tokens.borderRadiusMedium,
-  },
 });
 
 export function PRCommentsList({
