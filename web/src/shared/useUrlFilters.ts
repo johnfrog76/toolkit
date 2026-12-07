@@ -10,6 +10,10 @@
 // the search box REPLACES the current entry and adds none, so typing never grows the
 // history. Whether the panel is open is not a choice and is never here.
 import { useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
+// UNSAFE_NavigationContext for its navigator: no public hook gives an identity that is stable
+// for the life of one router and differs between two, which the shared last write is keyed on.
+// Checked against react-router 8.5.1: <Router> passes the history object it holds in a ref,
+// and RouterProvider one navigator memoised on its router.
 import {
   UNSAFE_NavigationContext,
   useLocation,
@@ -80,10 +84,16 @@ export interface UrlFilters {
   reset: () => void;
 }
 
-/** The address the next write starts from, and the address the page last rendered. */
+/** The address the next write starts from, and the history entry the page last rendered. */
 interface LastWrite {
   live: string;
   rendered: string;
+}
+
+/** Where the page is: its history entry's key, and its search. */
+interface Rendered {
+  entry: string;
+  search: string;
 }
 
 // One per router, shared by every instance under it, keyed on the router's navigator: the
@@ -91,32 +101,35 @@ interface LastWrite {
 // takes its entry with it.
 const lastWrites = new WeakMap<Navigator, LastWrite>();
 
-/** The router's entry, made at the address it first renders. */
-function lastWriteFor(navigator: Navigator, key: string): LastWrite {
+/** The router's entry, made where the page first renders. */
+function lastWriteFor(navigator: Navigator, at: Rendered): LastWrite {
   let entry = lastWrites.get(navigator);
   if (!entry) {
-    entry = { live: key, rendered: key };
+    entry = { live: at.search, rendered: at.entry };
     lastWrites.set(navigator, entry);
   }
   return entry;
 }
 
-/** The rendered address, taken back as the next write's start whenever it moved from outside. */
-function syncRendered(navigator: Navigator, key: string): void {
-  const entry = lastWriteFor(navigator, key);
-  if (entry.rendered === key) return;
-  entry.rendered = key;
-  entry.live = key;
+/** The rendered search, taken back as the next write's start whenever the page moved to
+ *  another history entry. The ENTRY decides, not the search: a link to a page whose search is
+ *  the one last rendered (none, most often) is still a move, and a write that page never
+ *  rendered must not follow it there. */
+function syncRendered(navigator: Navigator, at: Rendered): void {
+  const entry = lastWriteFor(navigator, at);
+  if (entry.rendered === at.entry) return;
+  entry.rendered = at.entry;
+  entry.live = at.search;
 }
 
 /** Where the next write starts. */
-function liveAddress(navigator: Navigator, key: string): string {
-  return lastWriteFor(navigator, key).live;
+function liveAddress(navigator: Navigator, at: Rendered): string {
+  return lastWriteFor(navigator, at).live;
 }
 
 /** A write, made: the next one starts here. */
-function setLiveAddress(navigator: Navigator, key: string, live: string): void {
-  lastWriteFor(navigator, key).live = live;
+function setLiveAddress(navigator: Navigator, at: Rendered, live: string): void {
+  lastWriteFor(navigator, at).live = live;
 }
 
 /** The axes must be a stable array (a module constant), so the values keep their identity. */
@@ -131,22 +144,25 @@ export function useUrlFilters(axes: readonly UrlAxis[]): UrlFilters {
   // rendered it: the router's own `prev` is the rendered address, so two choices made before
   // the page renders again -- a fast second click -- would each start from the same address
   // and the second would undo the first. `live` is updated the moment a write is made, and
-  // takes the rendered address back whenever that changes from outside (back, a link). It is
+  // takes the rendered address back whenever the page moves to another history entry (a write
+  // rendered, back, a link -- to another path with the same search included). It is
   // the ROUTER's, not this instance's: a page holds several instances over one address (the
   // shell's card filters, the bar's own, Home's reset), and a write through one followed by a
   // write through another must compose as two writes through one do.
   const { navigator } = useContext(UNSAFE_NavigationContext);
-  useLayoutEffect(() => syncRendered(navigator, key), [navigator, key]);
+  const entryKey = useLocation().key;
+  const at = useMemo(() => ({ entry: entryKey, search: key }), [entryKey, key]);
+  useLayoutEffect(() => syncRendered(navigator, at), [navigator, at]);
   const write = useCallback(
     (
       next: (prev: URLSearchParams) => URLSearchParams,
       options?: { replace?: boolean; state?: unknown },
     ) => {
-      const params = next(new URLSearchParams(liveAddress(navigator, key)));
-      setLiveAddress(navigator, key, params.toString());
+      const params = next(new URLSearchParams(liveAddress(navigator, at)));
+      setLiveAddress(navigator, at, params.toString());
       setParams(params, options);
     },
-    [navigator, key, setParams],
+    [navigator, at, setParams],
   );
   const set = useCallback(
     (k: string, v: string) =>
@@ -177,13 +193,13 @@ export function useUrlFilters(axes: readonly UrlAxis[]): UrlFilters {
   // Nothing to reset is no navigation at all, so a page with no choices in its address
   // is left exactly as it was.
   const reset = useCallback(() => {
-    const now = new URLSearchParams(liveAddress(navigator, key));
+    const now = new URLSearchParams(liveAddress(navigator, at));
     if (!axes.some((a) => now.has(a.key)) && !now.has(SEARCH_PARAM)) return;
     write((prev) => writeUrlChoices(prev, axes, {}, ""), {
       replace: true,
       state: { [URL_FILTERS_RESET]: true },
     });
-  }, [navigator, key, write, axes]);
+  }, [navigator, at, write, axes]);
   return { values, text, set, setText, clear, reset };
 }
 

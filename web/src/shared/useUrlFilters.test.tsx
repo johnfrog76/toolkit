@@ -1,5 +1,5 @@
 import { act, render } from "@testing-library/react";
-import { MemoryRouter, useLocation, useNavigate } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import type { NavigateFunction } from "react-router";
 import { readUrlChoices, useUrlFilters, writeUrlChoices } from "./useUrlFilters";
 import type { UrlAxis, UrlFilters } from "./useUrlFilters";
@@ -187,6 +187,74 @@ describe("useUrlFilters", () => {
       </MemoryRouter>,
     );
     expect(hook.values).toBe(first);
+  });
+});
+
+// A write the page never rendered -- a choice, then a link away in the same handler -- must not
+// follow the router to the next page, even when that page's address holds the same search the
+// last one rendered (none at all, most often): the next write starts from the page it is on.
+describe("useUrlFilters: a write the page never rendered stays behind", () => {
+  let a: UrlFilters | undefined;
+  let b: UrlFilters | undefined;
+  let where = "";
+  let navigate: NavigateFunction;
+  function A() {
+    a = useUrlFilters(AXES);
+    return null;
+  }
+  function B() {
+    b = useUrlFilters(AXES);
+    return null;
+  }
+  function Where() {
+    const loc = useLocation();
+    navigate = useNavigate();
+    where = loc.pathname + loc.search;
+    return null;
+  }
+  const mount = (path: string) =>
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Where />
+        <Routes>
+          <Route path="/p1" element={<A />} />
+          <Route path="/p2" element={<B />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  it.each<[string, string, string, string]>([
+    ["to an empty search", "/p1", "/p2", "/p2?state=closed"],
+    ["to the same search", "/p1?other=1", "/p2?other=1", "/p2?other=1&state=closed"],
+  ])("a choice, then a link %s: the next page's instance starts clean", (_, from, to, want) => {
+    mount(from);
+    act(() => {
+      a!.set("kind", "bug");
+      navigate(to);
+    });
+    expect(where).toBe(to);
+    act(() => b!.set("state", "closed"));
+    expect(where).toBe(want);
+  });
+
+  it("an instance that stays mounted starts from the page it is on", () => {
+    let kept: UrlFilters | undefined;
+    function Kept() {
+      kept = useUrlFilters(AXES);
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={["/p1"]}>
+        <Where />
+        <Kept />
+      </MemoryRouter>,
+    );
+    act(() => {
+      kept!.set("kind", "bug");
+      navigate("/p2");
+    });
+    act(() => kept!.set("state", "closed"));
+    expect(where).toBe("/p2?state=closed");
   });
 });
 
