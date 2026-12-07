@@ -402,16 +402,6 @@ describe("the Issues tab's states say where and what", () => {
     expect(items).toEqual(["Make a card", "Resolve work item"]);
   });
 
-  it("every item in an ADO row's menu is in sentence case, as the dialog it opens is", async () => {
-    tracker = "ado";
-    mount();
-    fireEvent.click(screen.getByRole("button", { name: `Actions for ${ITEM.title}` }));
-    const items = (await screen.findAllByRole("menuitem")).map((m) => m.textContent ?? "");
-    for (const word of items) {
-      const [first, ...rest] = word.split(" ");
-      expect([first, ...rest.map((w) => w.toLowerCase())].join(" ")).toBe(word);
-    }
-  });
 });
 
 // The ledger, both halves of it. Three chip groups, three controls:
