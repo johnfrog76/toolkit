@@ -87,6 +87,18 @@ describe("filterPrompts", () => {
     expect(filterPrompts(cards, { ...all, text: "wallet" }).map((c) => c.id)).toEqual(["K7M2"]);
   });
 
+  // A lane keeps the cards the Board draws in it (laneFor): an Azure DevOps Space draws no
+  // Backlog lane, so its Active lane holds a Backlog-state card; elsewhere Backlog is its own.
+  it("filters by lane as the Board draws it, by tracker", () => {
+    const planned = [...cards, { ...cards[0], id: "B4CK", status: "Backlog" }];
+    const ids = (tracker?: string) =>
+      filterPrompts(planned, { ...all, status: "Active", tracker }).map((c) => c.id);
+    const active = filterPrompts(cards, { ...all, status: "Active" }).map((c) => c.id);
+    expect(ids("ado")).toEqual([...active, "B4CK"]);
+    expect(ids("github")).toEqual(active);
+    expect(ids()).toEqual(active);
+  });
+
   it("finds a card by its exact id, in any case", () => {
     expect(filterPrompts(cards, { ...all, text: "k7m2" }).map((c) => c.id)).toEqual(["K7M2"]);
   });

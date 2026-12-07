@@ -89,6 +89,7 @@ export function PromptStatus({
   const searchFiltered = filterPrompts(prompts, {
     activeRepo,
     status: activeStatus,
+    tracker: actionContext.tracker,
     text: filter,
     type: typeFilter,
     link: linkFilter,
