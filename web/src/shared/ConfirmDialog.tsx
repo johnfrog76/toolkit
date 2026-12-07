@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { ReactNode } from "react";
 import {
   Body1,
@@ -29,6 +30,11 @@ export interface ConfirmDialogProps {
    *  "Close". Required, with no default: a confirm without its verb does not
    *  compile, and no confirm says Submit, OK, Yes or Confirm. */
   confirmLabel: string;
+  /** The act button's accessible name, where the verb alone would share a name
+   *  with another control in the dialog -- the dismiss top right is "Close", so a
+   *  close names its thing: "Close meeting", "Close issue". It starts with the
+   *  visible verb, so what is read and what is seen agree. Default: the verb. */
+  confirmName?: string;
   /** The act is running: its button spins and neither button can be pressed. */
   busy?: boolean;
   /** The act's button cannot be pressed yet -- or at all, after a refused
@@ -62,10 +68,14 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
   confirmLabel,
+  confirmName,
   busy = false,
   confirmDisabled = false,
   message,
 }: ConfirmDialogProps) {
+  // The dialog's name is the one question; its description is the act asked
+  // about, so a screen reader announces both.
+  const whatId = useId();
   return (
     <Dialog
       open={open}
@@ -73,11 +83,11 @@ export function ConfirmDialog({
         if (!d.open) onCancel();
       }}
     >
-      <DialogSurface style={{ maxWidth: "400px" }}>
+      <DialogSurface style={{ maxWidth: "400px" }} aria-describedby={whatId}>
         <DialogBody>
           <DialogTitle action={<DialogDismiss />}>{CONFIRM_TITLE}</DialogTitle>
           <DialogContent>
-            <Body1>{what}</Body1>
+            <Body1 id={whatId}>{what}</Body1>
             {message ? (
               <Caption1
                 role="alert"
@@ -96,7 +106,12 @@ export function ConfirmDialog({
             <Button appearance="secondary" onClick={onCancel} disabled={busy}>
               Cancel
             </Button>
-            <Button appearance="primary" onClick={onConfirm} disabled={busy || confirmDisabled}>
+            <Button
+              appearance="primary"
+              aria-label={busy ? undefined : confirmName}
+              onClick={onConfirm}
+              disabled={busy || confirmDisabled}
+            >
               {busy ? <Spinner size="tiny" aria-label="Working..." /> : confirmLabel}
             </Button>
           </DialogActions>

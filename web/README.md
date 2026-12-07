@@ -474,11 +474,13 @@ leaves every list -- so it is not a generic form: the title names the act and th
 issue #N", "Resolve work item #N" on ADO), one sentence says what happens and what does not (the
 thread stays, it can be reopened), and the button is named for the act ("Close issue"). That
 button opens `shared/ConfirmDialog`: "Are you sure?", the act as a question (`Close issue "#N"?`,
-`Resolve work item "#N"?` on ADO), Cancel (secondary) and **Close** or **Resolve** (primary), the
+`Resolve work item "#N"?` on ADO), Cancel (secondary) and **Close** or **Resolve** (primary, read as
+"Close issue" or "Resolve work item" so it never shares a name with the dismiss, which is "Close"), the
 house dismiss top right -- and only that verb runs it. Afterwards the form's result line says what
 happened in the same words (`Closed issue "#N".`). `ActionDialog.resolve.test.tsx` holds it: Cancel
 and the dismiss run nothing, the verb runs it once. Every other door's button names its act too --
-**Create card**, **Create issue** (**Create work item** on ADO), **Create PR** -- from a `Record`
+**Create card**, **Create issue** (**Create work item** on ADO), **Create PR**, and the close door's
+**Close issue** (**Resolve work item** on ADO) -- from a `Record`
 over the doors, so a door without its word does not compile (`ActionDialog.titles.test.tsx`).
 `ConfirmDialog` is the shared shape for any act worth a second thought, and the only one (see "One
 grammar for dialogs and row actions").
@@ -545,7 +547,8 @@ flow card actions etc"), converged on this:
   force it is `Filters`.
 - **A form dialog**: the title names the thing (title case), the house dismiss (`DialogDismiss`) top
   right, **Cancel** (secondary) and one primary named for its act: the item dialog's **Create card**,
-  **Create issue** and **Create PR**, **Save** to edit, **Generate** for the review scaffolds. A
+  **Create issue** (**Create work item** on ADO), **Create PR** and **Close issue** (**Resolve work
+  item** on ADO), **Save** to edit, **Generate** for the review scaffolds. A
   refusal stays in the dialog in the verb's words. (The New Growth Item, New 1:1, new reminder and new
   design forms still say **Submit**.)
 - **An act worth a second thought**: `shared/ConfirmDialog` and nothing else -- **Are you sure?**, the
@@ -554,9 +557,14 @@ flow card actions etc"), converged on this:
   **Cancel** and the act's own verb. `confirmLabel` is required, with no default, so no confirm says
   Submit, OK or Yes. Afterwards the page's existing result line (a panel's status, a
   `StatusMessage`) says what happened in the same words (`Deleted review "2026 Q3" for Acme.`).
+  The dialog is named by the question and described by the act (`aria-describedby`), so a screen
+  reader announces both. Where the verb is also the dismiss's name (**Close**), `confirmName` reads
+  the act button with its thing ("Close meeting"), starting with the visible word.
   `archiveWhat` and `archivedSentence` in `modules/ado/confirmWords.tsx` are a card's archive, shared
-  by Active Cards, a card's Land and the board's drop on Done. `busy` holds both buttons while the
-  verb runs; `message` shows a stated refusal in place, and the dialog stays open.
+  by Active Cards' Archive and the board's drop on Done. `busy` holds both buttons while the verb
+  runs; `message` shows a stated refusal in place, and the dialog stays open. A card's Archive is the
+  exception: whatever its verb said, the dialog closes and the list's or the board's result line says
+  it -- an error-tone line for a refusal.
 
 `CardActions.test.tsx`, `ConfirmDialog.test.tsx`, `RetireGoal.test.tsx` and `MyWork.test.tsx` pin it.
 
@@ -617,7 +625,6 @@ row that draws them, and listed here. Two kinds, both named:
 
 | Move | Word | Icon | Kind | Where |
 | --- | --- | --- | --- | --- |
-| `card.land` | Land | `AirplaneLandingRegular` | one record | a Code Review card, list and board |
 | `card.createPr` | Create PR | `ArrowUploadRegular` | one record | a card, list and board |
 | `card.markNotBillable` | Mark not billable | `MoneyRegular` | one record | a card |
 | `card.makeBillable` | Make billable again | `MoneyRegular` | one record | a card |
@@ -1609,12 +1616,12 @@ are prompts, and agile lanes are a better view for how multiple items flow for h
   card at all, **disabled with a reason** (`CardAction.whyNot`, drawn as the menu item's `secondaryContent`
   and in the exposed button's tooltip) when it applies but not yet. The primary is *Open the card*. The
   menu: *Move to* each lane ahead (from `legalMoves`; the lanes behind are present, disabled, "A card
-  travels one way."), *Archive (move to Done)* -- which asks first, in both views -- then *Land* on every Code
-  Review card, either tracker (absent on every other lane), which asks the board's Done question --
-  `useLandCard.tsx` draws `DoneConfirm`: `Archive card "<title>"?`, Cancel or Archive -- and on Archive
-  asks `Land -WhatIf` whether the pull request merged: merged, `POST /api/cmd/Land` runs (the merge
-  recorded, the issue closed, the card archived); otherwise `Archive` runs. The result line says what
-  became of the item, in the question's words --
+  travels one way."), *Archive (move to Done)* -- the board's drop on Done, in both views: the list's
+  `useArchiveCard.tsx` draws the board's own `DoneConfirm`, `Archive card "<title>"?`, Cancel or
+  Archive, and on Archive a card with a pull request asks `Land -WhatIf` whether it merged: merged,
+  `POST /api/cmd/Land` runs (the merge recorded, the issue closed, the card archived); otherwise, or
+  with no pull request, `Archive` runs. The result line says what became of the item, in the
+  question's words. No item says *Land*: it is the CLI's verb --
   then *Create PR*, the
   billable toggle, *Remind me about this* while organize is on, and last *Open on GitHub* or *Open on
   Azure DevOps*, absent on a card with no work item and whenever ADO is off. **Create PR** is
@@ -2214,7 +2221,7 @@ paragraph:
 | `src/modules/communication/sendButton.test.ts` | The send button's three states -- including that it is **absent** rather than disabled when the workflow has no send, and that what goes out is the Agenda and never the self-assessment |
 | `src/modules/growth/registry.growth.test.tsx` | The registry contract from growth's side: off contributes no route, nav entry or card; on contributes its three routes and its one nav entry, and no home cards of its own |
 | `src/modules/communication/registry.communication.test.tsx` | The same from communication's side: off contributes nothing; on contributes exactly its seven routes, including the three redirects |
-| `src/modules/ado/cardActions.test.ts` | What a card offers in the list and on the board, as a table: an ADO card and a card with no work item at every state, with Azure DevOps on and off -- every action present, which are disabled, and each one's reason. Absent is not disabled: Open on the tracker and Create PR are absent where they can never apply, and Create PR is disabled, naming `ThreadHash`, while no commit is recorded; Land is present on every Code Review card, on either tracker and with ADO on or off, never disabled, first of what you do with the card, and absent on every other lane |
+| `src/modules/ado/cardActions.test.ts` | What a card offers in the list and on the board, as a table: an ADO card and a card with no work item at every state, with Azure DevOps on and off -- every action present, which are disabled, and each one's reason. Absent is not disabled: Open on the tracker and Create PR are absent where they can never apply, and Create PR is disabled, naming `ThreadHash`, while no commit is recorded; no item says Land on any card, on either tracker and with ADO on or off -- a card is finished by Archive (move to Done) |
 | `src/shared/rowVocabulary.test.ts` | One vocabulary for every row's menu: reads every source file and fails on a row action typed by hand, an own move that is a vocabulary move under another word or wears its icon, a word on two records, and a README that disagrees -- and proves it on rows written wrong on purpose ([One vocabulary for row actions](#one-vocabulary-for-row-actions)) |
 | `src/modules/ado/logChart.test.ts` | The Log card's chart puts the oldest day on the left whatever order the agent serves entries in, and its badge says `latest 500` only when the answer was cut at the cap and nothing narrows it |
 | `src/modules/ado/promptFilters.test.ts` | The predicates the list and the board share: state, sprint, text -- an exact id, a substring, the words in any order and never a typo -- type with Untyped inside All, the type row counted from the cards, and the unlinked cards a repo filter hid; and linkedness as a table: All / Linked / Custom over ADO-born, GitHub-born and custom cards, composed with the other filters, counted from the cards, and when the row is drawn -- a mixed Space, never an all-custom or all-linked one unless a filter is active |
@@ -2237,7 +2244,7 @@ paragraph:
 | `src/shared/useUrlFilters.test.tsx` | The address as the one source: what is read (a value that is not a choice is the default), what is written (no default, no invalid value, other parameters kept), an axis change pushing and the search replacing, two writes with no render between them both landing, the same values object while the address holds still, and a reset that replaces and, with nothing to reset, does not navigate |
 | `src/modules/ado/Billing.test.tsx` | Daily Activity's week stepper: it opens on this week with *Later week* disabled, one step back asks `week=last`, three back ask that week's Monday to Friday as `since`/`until`; Monday found as the script finds it (a Sunday ends the week before) and a week in another year named with its year; the agent's `error` shown as the week that could not be built |
 | `src/modules/ado/billingNote.test.ts` | The sentence under the week on Daily Activity: what it was built from, and the cards that are NOT on it and why -- singular and plural, silence for a count of zero, and the git clause only for a hub that has git |
-| `src/modules/ado/useLandCard.test.tsx` | Land asks the board's Done question -- Are you sure?, `Archive card "<title>"?`, Cancel and Archive, no Land or Submit button; merged, Archive runs `Land` and the result line says the item closed; not merged, it runs `Archive` and says the item stays open; a refusal from `Land` is the result line, in the verb's words; Cancel runs nothing |
+| `src/modules/ado/useArchiveCard.test.tsx` | Active Cards' Archive asks the board's Done question -- Are you sure?, `Archive card "<title>"?` (the dialog described by it), Cancel and Archive, no Land or Submit button; merged, Archive asks `Land -WhatIf` then runs `Land` and the result line says the item closed; not merged, or a tracker that does not answer, it runs `Archive` with the card's file and says the item stays open; no pull request, it archives without asking the tracker; a refusal from `Land` is the result line, in the verb's words; Cancel runs nothing |
 | `src/modules/ado/useBillableToggle.test.ts` | The toggle offers the opposite of what the card says now, and says what the change means for Daily |
 | `src/hooks/useFacePref.test.tsx` | A browser that refuses storage: with `localStorage.getItem` throwing BEFORE the Face store is imported -- its read runs at module scope, in the shell, through the logo -- the store answers the default face and the logo renders; with `setItem` throwing, a chosen face holds for the session and nothing is kept |
 | `src/hooks/useCurrentTheme.test.ts` | A theme choice in a browser that refuses storage: with every storage call throwing, a chosen theme holds for the session, and a fresh load of the store answers the default again; where storage keeps, a fresh load answers the choice |

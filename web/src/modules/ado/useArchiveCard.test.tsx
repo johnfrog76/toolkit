@@ -1,12 +1,12 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { PromptInfo } from "./api.ado";
-import { useLandCard } from "./useLandCard";
+import { useArchiveCard } from "./useArchiveCard";
 
-// Land, from a card's menu, asks the one question the board's drop on Done asks:
-// "Are you sure? Archive card "<title>"?", Cancel or Archive. On Archive, a card
-// whose pull request merged is landed (the merge recorded, the item closed, the
-// archive); otherwise it is archived. The result line says what happened, in the
-// question's words. Cancel runs nothing.
+// Archive, from Active Cards' row menu, asks the one question the board's drop on
+// Done asks: "Are you sure? Archive card "<title>"?", Cancel or Archive. On
+// Archive, a card whose pull request merged is landed (the merge recorded, the
+// item closed, the archive); otherwise it is archived. The result line says what
+// happened, in the question's words. Cancel runs nothing.
 
 const land = jest.fn();
 const archive = jest.fn();
@@ -45,7 +45,7 @@ function answer(status: string, extra: Record<string, unknown> = {}) {
 }
 
 function drawn() {
-  const hook = renderHook(() => useLandCard());
+  const hook = renderHook(() => useArchiveCard());
   act(() => hook.result.current.open(card));
   const view = render(<>{hook.result.current.dialog}</>);
   return { hook, view };
@@ -59,13 +59,19 @@ beforeEach(() => {
 
 it('asks Are you sure?, then Archive card "<title>"?, with Cancel and Archive', () => {
   drawn();
-  const dialog = screen.getByRole("dialog");
+  // Named by the question, described by the act: a screen reader hears both.
+  const dialog = screen.getByRole("dialog", {
+    name: "Are you sure?",
+    description: `Archive card "A merged card"?`,
+  });
   expect(dialog.textContent).toMatch(/Are you sure\?/);
   expect(dialog.textContent).toMatch(/Archive card "A merged card"\?/);
   expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^(Land|Submit|OK|Yes|Confirm)$/ })).toBeNull();
   expect(land).not.toHaveBeenCalled();
+  expect(archive).not.toHaveBeenCalled();
+  expect(preview).not.toHaveBeenCalled();
 });
 
 it("merged: Archive lands the card, and the result line says the item closed", async () => {
@@ -79,6 +85,7 @@ it("merged: Archive lands the card, and the result line says the item closed", a
       text: `Archived "A merged card". Work item #146 closed.`,
     }),
   );
+  expect(preview).toHaveBeenCalledWith({ file: card.file });
   expect(land).toHaveBeenCalledWith({ file: card.file });
   expect(archive).not.toHaveBeenCalled();
   expect(hook.result.current.dialog).toBeNull();
@@ -95,6 +102,35 @@ it("not merged: Archive archives the card, and the item is said to stay open", a
       text: `Archived "A merged card". Work item #146 stays open.`,
     }),
   );
+  expect(preview).toHaveBeenCalledWith({ file: card.file });
+  expect(archive).toHaveBeenCalledWith({ file: card.file });
+  expect(land).not.toHaveBeenCalled();
+});
+
+it("a tracker that cannot be asked: Archive archives the card, never Land", async () => {
+  preview.mockReturnValue({ unwrap: () => Promise.reject(new Error("no answer")) });
+  archive.mockReturnValue(answer("success", { command: "Archive" }));
+  const { hook } = drawn();
+  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+  await waitFor(() =>
+    expect(hook.result.current.result).toEqual({
+      tone: "success",
+      text: `Archived "A merged card". Work item #146 stays open.`,
+    }),
+  );
+  expect(preview).toHaveBeenCalledWith({ file: card.file });
+  expect(archive).toHaveBeenCalledWith({ file: card.file });
+  expect(land).not.toHaveBeenCalled();
+});
+
+it("a card with no pull request is only archived, and the tracker is not asked", async () => {
+  archive.mockReturnValue(answer("success", { command: "Archive" }));
+  const hook = renderHook(() => useArchiveCard());
+  act(() => hook.result.current.open({ ...card, pr_url: null }));
+  render(<>{hook.result.current.dialog}</>);
+  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+  await waitFor(() => expect(archive).toHaveBeenCalledWith({ file: card.file }));
+  expect(preview).not.toHaveBeenCalled();
   expect(land).not.toHaveBeenCalled();
 });
 

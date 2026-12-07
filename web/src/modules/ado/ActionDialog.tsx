@@ -1109,6 +1109,7 @@ export function ActionDialog({
         open={confirmResolve}
         what={`${resolveAction} "${resolveRef.trim()}"?`}
         confirmLabel={resolveVerb}
+        confirmName={resolveAction}
         onCancel={() => setConfirmResolve(false)}
         onConfirm={() => {
           setConfirmResolve(false);

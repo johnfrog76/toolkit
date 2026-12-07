@@ -52,6 +52,7 @@ describe("ConfirmDialog", () => {
         open
         what={'Close meeting "2026-12-04"?'}
         confirmLabel="Close"
+        confirmName="Close meeting"
         message="A closed record for that date is already in archive/."
         onConfirm={() => {}}
         onCancel={() => {}}
@@ -60,10 +61,7 @@ describe("ConfirmDialog", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "A closed record for that date is already in archive/.",
     );
-    // The dismiss top right is named Close too, with no text: the act's button says it.
-    expect(
-      screen.getAllByRole("button", { name: "Close" }).some((b) => b.textContent === "Close"),
-    ).toBe(true);
+    expect(screen.getByRole("button", { name: "Close" }).textContent).toBe("");
   });
 
   it("says nothing extra when there is no refusal", () => {
@@ -90,5 +88,42 @@ describe("ConfirmDialog", () => {
     for (const word of ["Submit", "OK", "Yes", "Confirm"]) {
       expect(screen.queryByRole("button", { name: word })).toBeNull();
     }
+  });
+
+  it("a verb that is also the dismiss's name gets its own: Close, read as Close meeting", () => {
+    render(
+      <ConfirmDialog
+        open
+        what={'Close meeting "2026-12-04"?'}
+        confirmLabel="Close"
+        confirmName="Close meeting"
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    const act = screen.getByRole("button", { name: "Close meeting" });
+    const dismiss = screen.getByRole("button", { name: "Close" });
+    expect(act.textContent).toBe("Close");
+    expect(act).not.toBe(dismiss);
+    // The visible word starts the name, so what is seen and what is read agree.
+    expect("Close meeting".startsWith(act.textContent ?? "-")).toBe(true);
+  });
+
+  it("is described by its question, so the act is announced with the title", () => {
+    render(
+      <ConfirmDialog
+        open
+        what={'Archive card "Wallet ticket"?'}
+        confirmLabel="Archive"
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(
+      screen.getByRole("dialog", {
+        name: "Are you sure?",
+        description: /Archive card "Wallet ticket"\?/,
+      }),
+    ).toBeTruthy();
   });
 });

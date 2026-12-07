@@ -71,6 +71,7 @@ export function CloseMeetingDialog({ date, series, title, onClose, onClosed }: D
       open
       what={`Close meeting "${title}"?`}
       confirmLabel="Close"
+      confirmName="Close meeting"
       busy={isLoading}
       message={message}
       onCancel={onClose}

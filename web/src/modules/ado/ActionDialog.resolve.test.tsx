@@ -14,16 +14,14 @@ jest.mock("../../shell/api", () => ({
   useRefreshSpaceVisibilityMutation: () => [jest.fn(), { isLoading: false }],
 }));
 
-// The dismiss top right is also named "Close" (an icon, no text); the act's
-// button is the one that says its word.
-const verbButton = (scope: HTMLElement, word: string) =>
-  within(scope)
-    .getAllByRole("button", { name: word })
-    .find((b) => b.textContent === word)!;
-const dismiss = (scope: HTMLElement) =>
-  within(scope)
-    .getAllByRole("button", { name: "Close" })
-    .find((b) => b.textContent === "")!;
+// The confirm's act shows its verb and is read with its thing ("Close issue"),
+// so it never shares a name with the dismiss top right, which is "Close".
+const verbButton = (scope: HTMLElement, word: string, name: string) => {
+  const b = within(scope).getByRole("button", { name });
+  expect(b.textContent).toBe(word);
+  return b;
+};
+const dismiss = (scope: HTMLElement) => within(scope).getByRole("button", { name: "Close" });
 
 const resolveBug = jest.fn(() => ({
   unwrap: () => Promise.resolve({ status: "success", output: "closed" }),
@@ -98,7 +96,7 @@ describe("closing an issue asks first", () => {
     const confirm = confirmDialog();
     expect(confirm.textContent).toMatch(/^Are you sure\?/);
     expect(within(confirm).getByText(`Close issue "#73"?`)).toBeTruthy();
-    expect(verbButton(confirm, "Close")).toBeTruthy();
+    expect(verbButton(confirm, "Close", "Close issue")).toBeTruthy();
     fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText("Are you sure?")).toBeNull();
     expect(resolveBug).not.toHaveBeenCalled();
@@ -120,7 +118,7 @@ describe("closing an issue asks first", () => {
     fillComment();
     fireEvent.click(screen.getByRole("button", { name: "Close issue" }));
     expect(resolveBug).not.toHaveBeenCalled();
-    fireEvent.click(verbButton(confirmDialog(), "Close"));
+    fireEvent.click(verbButton(confirmDialog(), "Close", "Close issue"));
     expect(resolveBug).toHaveBeenCalledTimes(1);
     expect(await screen.findByText(`Closed issue "#73".`)).toBeTruthy();
   });
@@ -132,7 +130,7 @@ describe("closing an issue asks first", () => {
     fireEvent.click(screen.getByRole("button", { name: "Resolve work item" }));
     const confirm = confirmDialog();
     expect(within(confirm).getByText(`Resolve work item "#73"?`)).toBeTruthy();
-    fireEvent.click(verbButton(confirm, "Resolve"));
+    fireEvent.click(verbButton(confirm, "Resolve", "Resolve work item"));
     expect(await screen.findByText(`Resolved work item "#73".`)).toBeTruthy();
   });
 });

@@ -17,10 +17,9 @@ beforeEach(() => {
   answer = { status: "success" };
 });
 
-// The dialog's dismiss top right is also named "Close" (an icon, no text):
-// the act's button is the one that says it.
-const closeButton = () =>
-  screen.getAllByRole("button", { name: "Close" }).find((b) => b.textContent === "Close")!;
+// The dialog's dismiss top right is named "Close"; the act's button shows
+// "Close" and is read as "Close meeting", so the two never share a name.
+const closeButton = () => screen.getByRole("button", { name: "Close meeting" });
 
 function mount(onClose = jest.fn(), onClosed = jest.fn()) {
   render(
@@ -42,7 +41,8 @@ describe("closing a meeting", () => {
     expect(dialog.textContent).toMatch(/^Are you sure\?/);
     expect(dialog.textContent).toMatch(/Close meeting "1:1 — Friday, December 4"\?/);
     expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
-    expect(closeButton()).toBeTruthy();
+    expect(closeButton().textContent).toBe("Close");
+    expect(screen.getByRole("button", { name: "Close" }).textContent).toBe("");
     expect(run).not.toHaveBeenCalled();
   });
 
