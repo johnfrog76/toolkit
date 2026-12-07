@@ -2,35 +2,47 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 // The one confirm: every act worth a second thought asks the same way --
-// "Are you sure?", the act named, Cancel and Submit -- and a caller whose verb
-// can refuse shows the refusal in place and holds the buttons while it runs.
+// "Are you sure?", the act as a question naming the thing, Cancel and the act's
+// own verb -- and a caller whose verb can refuse shows the refusal in place and
+// holds the buttons while it runs. The verb is the caller's to name: there is
+// no default button word, so a confirm without one does not compile.
 describe("ConfirmDialog", () => {
-  it("asks the house question, names the act, and runs nothing until Submit", () => {
+  it("asks the house question, names the act, and runs nothing until its verb", () => {
     const onConfirm = jest.fn();
     const onCancel = jest.fn();
     render(
       <ConfirmDialog
         open
-        what="Archive card Wallet ticket."
+        what={'Archive card "Wallet ticket"?'}
+        confirmLabel="Archive"
         onConfirm={onConfirm}
         onCancel={onCancel}
       />,
     );
     expect(screen.getByText("Are you sure?")).toBeTruthy();
-    expect(screen.getByText("Archive card Wallet ticket.")).toBeTruthy();
+    expect(screen.getByText('Archive card "Wallet ticket"?')).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onConfirm).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
   it("holds both buttons while the act runs", () => {
     const onConfirm = jest.fn();
-    render(<ConfirmDialog open busy what="Retire it." onConfirm={onConfirm} onCancel={() => {}} />);
+    render(
+      <ConfirmDialog
+        open
+        busy
+        what="Retire it."
+        confirmLabel="Retire"
+        onConfirm={onConfirm}
+        onCancel={() => {}}
+      />,
+    );
     const cancel = screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement;
     expect(cancel.disabled).toBe(true);
-    expect(screen.queryByRole("button", { name: "Submit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retire" })).toBeNull();
     expect(screen.getByLabelText("Working...")).toBeTruthy();
   });
 
@@ -38,7 +50,8 @@ describe("ConfirmDialog", () => {
     render(
       <ConfirmDialog
         open
-        what="Close this meeting."
+        what={'Close meeting "2026-12-04"?'}
+        confirmLabel="Close"
         message="A closed record for that date is already in archive/."
         onConfirm={() => {}}
         onCancel={() => {}}
@@ -47,11 +60,35 @@ describe("ConfirmDialog", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "A closed record for that date is already in archive/.",
     );
-    expect(screen.getByRole("button", { name: "Submit" })).toBeTruthy();
+    // The dismiss top right is named Close too, with no text: the act's button says it.
+    expect(
+      screen.getAllByRole("button", { name: "Close" }).some((b) => b.textContent === "Close"),
+    ).toBe(true);
   });
 
   it("says nothing extra when there is no refusal", () => {
-    render(<ConfirmDialog open what="Retire it." onConfirm={() => {}} onCancel={() => {}} />);
+    render(
+      <ConfirmDialog
+        open
+        what="Retire it."
+        confirmLabel="Retire"
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("has no default button word: a confirm without its verb does not compile", () => {
+    // tsc holds the type half (`npx tsc --noEmit`): the line below is an error
+    // there, because confirmLabel is required. At run time the dialog draws no
+    // Submit, OK, Yes or Confirm in its place.
+    render(
+      // @ts-expect-error -- confirmLabel is required: every caller names its verb.
+      <ConfirmDialog open what="Retire it." onConfirm={() => {}} onCancel={() => {}} />,
+    );
+    for (const word of ["Submit", "OK", "Yes", "Confirm"]) {
+      expect(screen.queryByRole("button", { name: word })).toBeNull();
+    }
   });
 });
