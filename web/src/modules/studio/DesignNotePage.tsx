@@ -46,6 +46,15 @@ const NOTE_MOVES = defineRowMoves("design", {
   promote: { word: "Promote", icon: ShareRegular },
 });
 
+/** Promote's result line, said only once the verb succeeded: the note named as
+ *  the question named it, then the issue it opened -- by its number where the
+ *  verb's own line names one (`#41`, or an `/issues/41` URL), else as an issue. */
+export function promotedSaid(title: string, space: string, output: string | null): string {
+  const m = /\/issues\/(\d+)/.exec(output ?? "") ?? /#(\d+)/.exec(output ?? "");
+  const issue = m ? `issue #${m[1]}` : "an issue";
+  return `Promoted note "${title}". It opened ${issue} in ${space}.`;
+}
+
 export function promoteBlocked(
   note: Pick<DesignNote, "space" | "thread">,
   env: EnvStatus | undefined,
@@ -121,7 +130,7 @@ export function DesignNotePage() {
       const result = await promote({ params: buildPromoteDesignParams({ name: file }) }).unwrap();
       if (result.status === "success") {
         setConfirming(false);
-        setPromoted(`Promoted note "${data?.title ?? file}". It opened an issue in ${here}.`);
+        setPromoted(promotedSaid(data?.title ?? file, here, result.output));
         return;
       }
       setRefusal(commandResultMessage(result, "Promoted."));

@@ -85,7 +85,7 @@ export function SpaceLifecycleDialog({ target, onClose, onDone }: Props) {
         onDone(
           removing
             ? `Removed Space "${name}". Its cards stay in the hub.`
-            : `Retired Space "${name}". It is under Archive, its cards kept.`,
+            : `Retired Space "${name}". It is under Archive, and its cards stay.`,
         );
         return;
       }
@@ -103,7 +103,7 @@ export function SpaceLifecycleDialog({ target, onClose, onDone }: Props) {
         <>
           {removing
             ? `Remove Space "${name}"? Its cards stay in the hub.`
-            : `Retire Space "${name}"? It moves under Archive, its cards kept.`}
+            : `Retire Space "${name}"? It moves under Archive, and its cards stay.`}
           {lines ? (
             <Caption1
               data-testid="space-lifecycle-preview"

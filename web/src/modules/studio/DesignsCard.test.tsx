@@ -1203,7 +1203,7 @@ describe("Promote", () => {
       fireEvent.click(screen.getAllByRole("button", { name: "Promote" }).slice(-1)[0]);
     });
     expect(promotedWith).toEqual([["-FromDesign", "board-ideas.md"]]);
-    expect(screen.getByText(/^Promoted note "Board ideas"\. It opened an issue in /)).toBeTruthy();
+    expect(screen.getByText(/^Promoted note "Board ideas"\. It opened issue #41 in /)).toBeTruthy();
   });
 
   it("a refusal stays in the dialog, in the verb's words", async () => {

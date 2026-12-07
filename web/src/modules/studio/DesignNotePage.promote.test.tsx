@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { DesignNotePage } from "./DesignNotePage";
+import { DesignNotePage, promotedSaid } from "./DesignNotePage";
 import type { DesignNoteDetail } from "./api.studio";
 
 // Promote asks the house question: "Are you sure?", then the act as a question
@@ -94,7 +94,18 @@ describe("promoting a design note", () => {
       fireEvent.click(buttons[0]);
     });
     expect(
-      screen.getByText(`Promoted note "Search bar". It opened an issue in The Board.`),
+      screen.getByText(`Promoted note "Search bar". It opened issue #12 in The Board.`),
     ).toBeTruthy();
+  });
+
+  it.each([
+    ["a URL", "Opened https://github.com/o/r/issues/12", "issue #12"],
+    ["a number", "[+] Created: issue #41 -- Search bar", "issue #41"],
+    ["nothing readable", "done", "an issue"],
+    ["no output", null, "an issue"],
+  ])("names the issue where the verb's line does: %s", (_why, output, said) => {
+    expect(promotedSaid("Search bar", "The Board", output)).toBe(
+      `Promoted note "Search bar". It opened ${said} in The Board.`,
+    );
   });
 });

@@ -87,14 +87,14 @@ describe("retiring or removing a Space from its row", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog.textContent).toMatch(/^Are you sure\?/);
     expect(dialog.textContent).toMatch(
-      /Retire Space "Acme"\? It moves under Archive, its cards kept\./,
+      /Retire Space "Acme"\? It moves under Archive, and its cards stay\./,
     );
     await act(async () => {
       fireEvent.click(submit("Retire"));
     });
     expect(runs).toEqual([{ verb: "RetireSpace", params: ["acme"] }]);
     expect(onDone).toHaveBeenCalledWith(
-      `Retired Space "Acme". It is under Archive, its cards kept.`,
+      `Retired Space "Acme". It is under Archive, and its cards stay.`,
     );
   });
 
