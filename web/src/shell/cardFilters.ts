@@ -22,12 +22,10 @@ const ALL_PROJECTS = ALL_VALUE;
 /** The tracker-link choices besides All (promptFilters.ts's LinkFilter). */
 const LINK_CHOICES = ["Linked", "Custom"];
 
-/** The card filters' query parameters, in the bar's panel order. Their names never meet
- *  the Issues' or Focus's own (focusChoices.test.ts holds that) -- which is why a card's
- *  milestone is `release`, the Board's word for it, and never the Issues' `milestone`.
- *  The last three are the Board's alone (CardFilterBar.tsx): every other tab ignores them,
- *  and they travel with the rest, so Clear all and a Space switch take them out too. */
-export const CARD_URL_AXES = [
+/** The card filters every tab of cards reads -- Focus and the Boards alike -- in the bar's
+ *  panel order. A choice made on one is in force on the other. Their names never meet the
+ *  Issues' or Focus's own (focusChoices.test.ts holds that). */
+export const SHARED_CARD_URL_AXES = [
   { key: "type", default: initialFilters.typeFilter },
   {
     key: "link",
@@ -36,10 +34,20 @@ export const CARD_URL_AXES = [
   },
   { key: "project", default: ALL_PROJECTS },
   { key: "lane", default: initialFilters.stateFilter },
+] as const satisfies readonly UrlAxis[];
+
+/** The Board's own three, after the shared four on its bar (CardFilterBar.tsx). A card's
+ *  milestone is `release`, the Board's word for it, and never the Issues' `milestone`.
+ *  Every other tab ignores them: Focus neither counts nor clears them, so they are still
+ *  in the address when you come back. A Space switch takes them out with the rest. */
+export const BOARD_URL_AXES = [
   { key: "release", default: ALL_VALUE },
   { key: "sprint", default: ALL_VALUE },
   { key: "tag", default: ALL_VALUE },
 ] as const satisfies readonly UrlAxis[];
+
+/** Every card filter the address holds: what a Board's bar reads, writes and clears. */
+export const CARD_URL_AXES = [...SHARED_CARD_URL_AXES, ...BOARD_URL_AXES] as const;
 
 export type CardFilterKey = (typeof CARD_URL_AXES)[number]["key"];
 

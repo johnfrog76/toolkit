@@ -42,6 +42,7 @@ import type { EnvStatus, HowIWork, SpaceInfo } from "./api";
 import { drawerSections, filterControl } from "../modules/ado/homeTabs";
 import { CARD_URL_AXES, cardFiltersInAddress } from "./cardFilters";
 import { boardPlanAxes } from "../modules/ado/focusFilterAxes";
+import { FOCUS_BAR_URL_AXES } from "../modules/ado/focusChoices";
 import { cardActions } from "../modules/ado/cardActions";
 import { summaryTiles } from "../modules/ado/summaryTiles";
 import {
@@ -583,6 +584,11 @@ describe("the scenario grid: what each configuration shows", () => {
       "Tag",
     ]);
     expect(boardPlanAxes([card("--", "", [])])).toEqual([]);
+    // The Board row's Why: type, link, project and lane are Focus's too; release, sprint
+    // and tag are the Board's alone, so Focus's bar neither reads nor clears them.
+    const focus = FOCUS_BAR_URL_AXES.map((a) => a.key);
+    expect(focus).toEqual(expect.arrayContaining(["type", "link", "project", "lane"]));
+    for (const k of ["release", "sprint", "tag"]) expect(focus).not.toContain(k);
   });
 
   // Every page leads with the search-and-filters bar, above the strip, on every tab: a

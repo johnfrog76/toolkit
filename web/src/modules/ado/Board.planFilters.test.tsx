@@ -104,6 +104,8 @@ const STRIP: [HomeTabId, string, string][] = [
 ];
 
 const noop = () => {};
+// The shell's search words, for a test that needs some.
+const mockSearch = { text: "" };
 function Shell() {
   const f = useCardFilters(
     ENV,
@@ -118,7 +120,12 @@ function Shell() {
     slot: () => [],
     openSettings: noop,
     pager: { page: 0, totalPages: 1, onPageChange: noop },
-    filters: { ...f, filterValue: "", setFilterValue: noop, stateOptions: ["All"] },
+    filters: {
+      ...f,
+      filterValue: mockSearch.text,
+      setFilterValue: noop,
+      stateOptions: ["All"],
+    },
   };
   return (
     <ShellProvider value={value}>
@@ -156,6 +163,7 @@ const pick = (group: string, label: string) => {
 
 afterEach(() => {
   ENV.config.activeSpace = "x";
+  mockSearch.text = "";
 });
 
 // [axis label, address, the chip it draws, the cards it keeps]
@@ -226,11 +234,21 @@ describe("the Board's sprint, release and tag are the bar's", () => {
   it("counts each choice over all the cards", () => {
     at("/board?sprint=Sprint+9");
     fireEvent.click(screen.getByRole("button", { name: /^Filters\b/ }));
-    const radios = within(screen.getByRole("radiogroup", { name: "Release" })).getAllByRole(
-      "radio",
-    );
-    const m2 = radios.find((r) => r.querySelector("[data-chip-label]")?.textContent === "M2")!;
-    expect(m2.textContent).toContain("2");
+    // A radio reads its label, then its count: the count is what follows the label.
+    const counts = (group: string) => {
+      const out: Record<string, string> = {};
+      for (const r of within(screen.getByRole("radiogroup", { name: group })).getAllByRole(
+        "radio",
+      )) {
+        const name = r.querySelector("[data-chip-label]")?.textContent ?? "";
+        out[name] = (r.textContent ?? "").slice(name.length);
+      }
+      return out;
+    };
+    // Over all three cards, not the one Sprint 9 leaves.
+    expect(counts("Release")).toEqual({ All: "3", M2: "2" });
+    expect(counts("Sprint")).toEqual({ All: "3", "Sprint 10": "1", "Sprint 9": "1" });
+    expect(counts("Tag")).toEqual({ All: "3", api: "1", UI: "1" });
   });
 
   it("carried to Focus, a Board choice is ignored there and kept for the way back", () => {
@@ -241,5 +259,31 @@ describe("the Board's sprint, release and tag are the bar's", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Board" }));
     expect(whereNow()).toBe("/board?sprint=Sprint+9");
     expect(drawn()).toEqual(["Crash on upload"]);
+  });
+
+  // Focus never shows the Board's three, so its Clear all leaves them in the address and
+  // its count never names them: a tab ignores the keys it does not read.
+  it("Focus's Clear all leaves the Board's sprint for the way back", () => {
+    at("/board");
+    pick("Sprint", "Sprint 9");
+    expect(whereNow()).toBe("/board?sprint=Sprint+9");
+    fireEvent.click(screen.getByRole("tab", { name: "Focus" }));
+    pick("Card lane", "Active");
+    expect(whereNow()).toBe("/?sprint=Sprint+9&lane=Active");
+    expect(screen.getByRole("button", { name: "Filters 1 active" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(whereNow()).toBe("/?sprint=Sprint+9");
+    fireEvent.click(screen.getByRole("tab", { name: "Board" }));
+    expect(whereNow()).toBe("/board?sprint=Sprint+9");
+    expect(drawn()).toEqual(["Crash on upload"]);
+  });
+
+  it("on Focus a Board key is no choice: not counted, and not cleared with the search", () => {
+    mockSearch.text = "retry";
+    at("/?sprint=Sprint+9&release=M2&tag=api");
+    expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy();
+    // Clear all is offered for the search words alone, and writes no address of its own.
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(whereNow()).toBe("/?sprint=Sprint+9&release=M2&tag=api");
   });
 });

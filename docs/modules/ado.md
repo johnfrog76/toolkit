@@ -395,8 +395,9 @@ both halves assert it. `GET /api/env` serves
   Board's own (`web/src/shell/cardFilters.ts`; `release`, never the Issues' `?milestone=`), `?workState=` and
   `?prRole=` for Focus's own -- never written at its default, so a view survives a reload and travels
   with a link, and a choice made on the Board is in force on Focus (the Board's release, sprint and tag
-  are ignored there, and still in the address on the way back). A value no card carries reads as All.
-  Clear all and a Space switch take them out.
+  are ignored there -- not shown, not counted, not cleared by Focus's Clear all -- and still in the
+  address on the way back). A value no card carries reads as All. The Board's Clear all and a Space
+  switch take them out.
   A GitHub Space's page leads with the bar too, above its tab strip on every tab: a search box, a Filters button and, opened by it, a card. On the Issues tab
   the card holds the issue filters -- Status, Assignee, Model, Type, Severity, Milestone -- each choice off
   its default is a removable chip beside the button with Clear all, the list's count reads "11 of 154"
