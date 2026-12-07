@@ -6,7 +6,7 @@ import type { PRInfo } from "./api.ado";
 
 // The Focus tab's bar on an Azure DevOps Space: the shared frame over Focus's axes. The
 // frame's own behaviour is shared/FilterBar.test.tsx's; this is what Focus hands it, and
-// where each choice goes -- the shell's filters, or the address.
+// where each choice goes -- the address, every one of them.
 jest.mock("../../shell/api", () => ({
   useGetEnvQuery: () => ({
     data: { tracker: "ado", cardTypes: ["Bug"], config: { projects: [] } },
@@ -37,22 +37,11 @@ function Where() {
 }
 
 function Shell() {
-  const [lane, setLane] = useState("All");
   const [text, setText] = useState("");
   return (
     <>
-      <FocusFilterBar
-        value={text}
-        onChange={setText}
-        activeRepo={null}
-        onRepoChange={() => {}}
-        stateFilter={lane}
-        onStateChange={setLane}
-        stateOptions={[]}
-        typeFilter="All"
-        onTypeChange={() => {}}
-      />
-      <div data-testid="lane">{lane}</div>
+      <FocusFilterBar value={text} onChange={setText} />
+      <div data-testid="text">{text}</div>
       <Where />
     </>
   );
@@ -107,15 +96,22 @@ describe("the Focus tab's bar", () => {
     expect(screen.getByRole("button", { name: "Filters 1 active" })).toBeTruthy();
   });
 
-  it("Card lane is the shell's lane filter, not the address", () => {
+  it("Card lane is in the address too, where the Board reads it", () => {
     mount();
     openPanel();
     const active = within(group("Card lane"))
       .getAllByRole("radio")
       .find((r) => r.textContent?.startsWith("Active"))!;
     fireEvent.click(active);
-    expect(screen.getByTestId("lane").textContent).toBe("Active");
-    expect(screen.getByTestId("where").textContent).toBe("/");
+    expect(screen.getByTestId("where").textContent).toBe("/?lane=Active");
+  });
+
+  it("reads a card filter back from the address", () => {
+    mount("/?type=Bug&lane=Active");
+    openPanel();
+    expect(checked("Type")).toEqual(["Bug"]);
+    expect(checked("Card lane")).toEqual(["Active"]);
+    expect(screen.getByRole("button", { name: "Filters 2 active" })).toBeTruthy();
   });
 
   it("counts each choice, and a choice with nothing in it is dimmed, not disabled", () => {
@@ -133,7 +129,7 @@ describe("the Focus tab's bar", () => {
   });
 
   it("Clear all puts every axis back, and the address with it", async () => {
-    mount("/?workState=All&prRole=Author");
+    mount("/?workState=All&prRole=Author&type=Bug&lane=Active");
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     });
@@ -143,15 +139,11 @@ describe("the Focus tab's bar", () => {
 
   it("Clear all with nothing in the address pushes no history entry", async () => {
     mount();
-    openPanel();
-    const lane = within(group("Card lane"))
-      .getAllByRole("radio")
-      .find((r) => r.textContent?.startsWith("Active"))!;
-    fireEvent.click(lane);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "auth" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     });
-    expect(screen.getByTestId("lane").textContent).toBe("All");
+    expect(screen.getByTestId("text").textContent).toBe("");
     expect(visited).toEqual(["/"]);
   });
 

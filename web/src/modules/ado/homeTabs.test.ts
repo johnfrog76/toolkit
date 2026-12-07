@@ -266,22 +266,21 @@ describe("drawerSections: which filters the drawer holds on this tab", () => {
   });
 });
 
-describe("filterControl: the bar or the drawer, per tab", () => {
+describe("filterControl: the bar on every tab, once /env has answered", () => {
   const ado = { spaceStatus: "active", tier: 1, tracker: "ado" } as const;
   it.each<[HomePlanInput | undefined, HomeTabId, string | null]>([
     [{ spaceStatus: "active", tier: 1, tracker: "github" }, "backlog", "bar"],
     [{ spaceStatus: "active", tier: 1, tracker: "github" }, "board", "bar"],
     [{ spaceStatus: "local", tracker: "github" }, "board", "bar"],
-    // Azure DevOps: the bar on Focus -- at Tier 1 and at Tier 2, where Active Cards is
-    // still there -- and the drawer on every other tab.
+    // Azure DevOps: the bar on Focus -- at Tier 1 and at Tier 2 -- and on every other tab.
     [ado, "cards", "bar"],
     [{ ...ado, tier: 2 }, "cards", "bar"],
-    [ado, "board", "drawer"],
-    [ado, "sprint", "drawer"],
-    [ado, "actions", "drawer"],
-    [{ spaceStatus: "local" }, "board", "drawer"],
-    // An archived Space's one tab is its retrospective, not Focus.
-    [{ spaceStatus: "archive", tracker: "ado" }, "cards", "drawer"],
+    [ado, "board", "bar"],
+    [ado, "sprint", "bar"],
+    [ado, "actions", "bar"],
+    [{ spaceStatus: "local" }, "board", "bar"],
+    [{ spaceStatus: "archive", tracker: "ado" }, "cards", "bar"],
+    // Until /env answers there is no control at all.
     [undefined, "cards", null],
   ])("%j, %s, leads with %s", (env, tab, want) => {
     expect(filterControl(env, tab)).toBe(want);

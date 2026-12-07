@@ -1,14 +1,18 @@
 import { readUrlChoices, writeUrlChoices } from "../../shared/useUrlFilters";
 import { FOCUS_URL_AXES, HOME_URL_AXES, PR_ROLE_CHOICES } from "./focusChoices";
 import { ISSUE_URL_AXES } from "./useIssueChoices";
+import { CARD_URL_AXES } from "../../shell/cardFilters";
 import { SEARCH_PARAM } from "../../shared/useUrlFilters";
 
 // Focus's two choices live in the address beside the Issues', so their keys must
 // never meet: a My Work state written as `state` would become the Issues' state.
 describe("Focus's choices in the address", () => {
-  it("never share a key with the Issues' axes or the search", () => {
+  it("never share a key with the Issues' axes, the card filters or the search", () => {
     const issues = new Set<string>([...ISSUE_URL_AXES.map((a) => a.key), SEARCH_PARAM]);
     for (const a of FOCUS_URL_AXES) expect(issues.has(a.key)).toBe(false);
+    for (const a of CARD_URL_AXES) expect(issues.has(a.key)).toBe(false);
+    const cards = new Set<string>(CARD_URL_AXES.map((a) => a.key));
+    for (const a of FOCUS_URL_AXES) expect(cards.has(a.key)).toBe(false);
   });
 
   it("a bare address is the defaults: Active and Needs you", () => {
@@ -40,11 +44,13 @@ describe("Focus's choices in the address", () => {
     expect(PR_ROLE_CHOICES).toEqual(["NeedsYou", "Author", "Reviewer", "All"]);
   });
 
-  it("a Space switch resets both sets in one step", () => {
+  it("a Space switch resets every set in one step", () => {
     const keys = HOME_URL_AXES.map((a) => a.key);
-    expect(keys).toEqual(expect.arrayContaining(["workState", "prRole", "state", "kind"]));
+    expect(keys).toEqual(
+      expect.arrayContaining(["workState", "prRole", "state", "kind", "type", "lane", "project"]),
+    );
     const next = writeUrlChoices(
-      new URLSearchParams("workState=All&prRole=Author&kind=bug&q=x"),
+      new URLSearchParams("workState=All&prRole=Author&kind=bug&type=Bug&lane=Active&q=x"),
       HOME_URL_AXES,
       {},
       "",

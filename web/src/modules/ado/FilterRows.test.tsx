@@ -1,11 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { FilterDrawer } from "./FilterDrawer";
+import { FilterRows } from "./FilterRows";
 import type { PromptInfo } from "./api.ado";
 import type { DrawerSection } from "./homeTabs";
 
-// The Focus drawer, an Azure DevOps Space's: a GitHub Space's page has the
-// search-and-filters bar instead (PageFilterBar.test.tsx), so no Issues here.
-// The drawer's linkedness row. The rule (which card is linked, when the
+// The rows a GitHub Space's Board draws in the search-and-filters bar's slot
+// (PageFilterBar.test.tsx has the bar around them). The linkedness row first. The rule (which card is linked, when the
 // row is drawn) is pinned as a table in promptFilters.test.ts; this holds the
 // control: drawn in a mixed Space and absent in an all-custom one, counted from
 // the cards, and each badge a toggle back to All.
@@ -43,17 +42,15 @@ const LINKED_GH = card("Task4-filter.prompt.md", "https://github.com/johnfrog76/
 const LINKED_ADO = card("141-search.prompt.md", "https://dev.azure.com/o/p/_workitems/edit/141");
 const CUSTOM = card("Spike-K7M2-wallet.prompt.md", null);
 
-function drawer(
+function rows(
   linkFilter: string,
   onLinkChange = jest.fn(),
   sections?: DrawerSection[],
   type: { filter: string; onChange: jest.Mock } = { filter: "All", onChange: jest.fn() },
 ) {
   render(
-    <FilterDrawer
+    <FilterRows
       sections={sections}
-      value=""
-      onChange={() => {}}
       activeRepo={null}
       onRepoChange={() => {}}
       stateFilter="All"
@@ -68,10 +65,10 @@ function drawer(
   return onLinkChange;
 }
 
-describe("the filter drawer's linkedness row", () => {
+describe("the linkedness row", () => {
   it("is drawn in a mixed Space, counted from the cards", () => {
     prompts = [LINKED_GH, LINKED_ADO, CUSTOM];
-    drawer("All");
+    rows("All");
     const row = screen.getByRole("radiogroup", { name: "Tracker link" });
     const radios = within(row).getAllByRole("radio");
     expect(radios.map((r) => r.textContent)).toEqual(["All3", "Linked2", "Custom1"]);
@@ -80,7 +77,7 @@ describe("the filter drawer's linkedness row", () => {
 
   it("sets a filter, and the active badge sets it back to All", () => {
     prompts = [LINKED_GH, CUSTOM];
-    const set = drawer("All");
+    const set = rows("All");
     const row = screen.getByRole("radiogroup", { name: "Tracker link" });
     fireEvent.click(within(row).getByRole("radio", { name: /Custom/ }));
     expect(set).toHaveBeenLastCalledWith("Custom");
@@ -88,7 +85,7 @@ describe("the filter drawer's linkedness row", () => {
 
   it("clears an active badge back to All", () => {
     prompts = [LINKED_GH, CUSTOM];
-    const set = drawer("Linked");
+    const set = rows("Linked");
     const row = screen.getByRole("radiogroup", { name: "Tracker link" });
     fireEvent.click(within(row).getByRole("radio", { name: /Linked/ }));
     expect(set).toHaveBeenLastCalledWith("All");
@@ -96,20 +93,20 @@ describe("the filter drawer's linkedness row", () => {
 
   it("grows no control in a Space where every card is custom", () => {
     prompts = [CUSTOM, card("Task-W3X7-bench.prompt.md", null)];
-    drawer("All");
+    rows("All");
     expect(screen.queryByRole("radiogroup", { name: "Tracker link" })).toBeNull();
   });
 
-  it("with no sections named it is the card drawer it always was", () => {
+  it("with no sections named it is the card rows", () => {
     prompts = [LINKED_GH, LINKED_ADO, CUSTOM];
-    drawer("All");
+    rows("All");
     expect(screen.queryByRole("radiogroup", { name: "Issue state" })).toBeNull();
-    expect(screen.getByPlaceholderText("Card id, title or file")).toBeTruthy();
+    expect(screen.getByRole("radiogroup", { name: "Card type" })).toBeTruthy();
   });
 
   it("keeps the row while a filter is active, so the way back stays", () => {
     prompts = [CUSTOM];
-    drawer("Custom");
+    rows("Custom");
     const row = screen.getByRole("radiogroup", { name: "Tracker link" });
     expect(
       within(row)
@@ -119,51 +116,22 @@ describe("the filter drawer's linkedness row", () => {
   });
 });
 
-// A closed drawer is collapsed to nothing, not removed, so it has to be made
-// unreachable: inert takes its controls out of the tab order and the
-// accessibility tree. jsdom does not implement inert (userEvent.tab() would
-// still land on the search box), so this holds the attribute that browsers act
-// on; the tab order itself is walked in a real browser.
-describe("the filter drawer's panel when it is closed", () => {
-  it("is inert while collapsed and not once opened", () => {
-    prompts = [LINKED_GH, CUSTOM];
-    drawer("All");
-    const panel = document.getElementById("filter-panel") as HTMLElement;
-    const search = screen.getByPlaceholderText("Card id, title or file");
-    expect(panel.hasAttribute("inert")).toBe(true);
-    expect(panel.contains(search)).toBe(true);
-
-    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    expect(panel.hasAttribute("inert")).toBe(false);
-
-    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    expect(panel.hasAttribute("inert")).toBe(true);
-  });
-
-  it("stays inert on a tab with no filters, where the control is disabled", () => {
-    prompts = [CUSTOM];
-    drawer("All", jest.fn(), []);
-    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    expect(document.getElementById("filter-panel")?.hasAttribute("inert")).toBe(true);
-  });
-});
-
 // The type row reaches My Work and PR Comments as well as the cards, so a row
 // that vanished under an active chip would leave those panels filtered with no
 // control to clear it. Like the linkedness row, it stays while a type is active.
-describe("the filter drawer's type row", () => {
+describe("the type row", () => {
   const typeRow = () => screen.getByRole("radiogroup", { name: "Card type" });
 
   it("is absent with no cards and no type chosen", () => {
     prompts = [];
-    drawer("All");
+    rows("All");
     expect(screen.queryByRole("radiogroup", { name: "Card type" })).toBeNull();
   });
 
   it("stays, with the active chip at 0, after the last card of that type is gone", () => {
     prompts = [];
     const onChange = jest.fn();
-    drawer("All", jest.fn(), undefined, { filter: "Bug", onChange });
+    rows("All", jest.fn(), undefined, { filter: "Bug", onChange });
     const bug = within(typeRow()).getByRole("radio", { name: /^Bug/ });
     expect(bug.getAttribute("aria-checked")).toBe("true");
     expect(bug.textContent).toBe("Bug0");
@@ -174,42 +142,10 @@ describe("the filter drawer's type row", () => {
   it("keeps an active Untyped chip once no card is untyped", () => {
     prompts = [{ ...CUSTOM, type: "Spike" }];
     const onChange = jest.fn();
-    drawer("All", jest.fn(), undefined, { filter: "Untyped", onChange });
+    rows("All", jest.fn(), undefined, { filter: "Untyped", onChange });
     const untyped = within(typeRow()).getByRole("radio", { name: /^Untyped/ });
     expect(untyped.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(within(typeRow()).getByRole("radio", { name: /^All/ }));
     expect(onChange).toHaveBeenLastCalledWith("All");
-  });
-});
-
-// The page toggle says it is a filter, and how many filters are in force:
-// the word beside the icon, and a count only when one is chosen
-// (activeFilterCount, pinned as a table in filterCount.test.ts).
-describe("the filter drawer's toggle", () => {
-  it("reads Filters, with no count while nothing is chosen", () => {
-    prompts = [CUSTOM];
-    drawer("All");
-    const toggle = screen.getByRole("button", { name: "Filters" });
-    expect(toggle.hasAttribute("aria-label")).toBe(false);
-    expect(toggle.textContent).toBe("Filters");
-    expect(toggle.querySelector("[data-filter-count-badge]")).toBeNull();
-  });
-
-  it("carries the count of the choices off their default", () => {
-    prompts = [LINKED_GH, CUSTOM];
-    drawer("Custom", jest.fn(), undefined, { filter: "Bug", onChange: jest.fn() });
-    // The name is the content: the word, the count, and "active" for a screen
-    // reader only -- so it holds the visible text "Filters 2" (WCAG 2.5.3).
-    const toggle = screen.getByRole("button", { name: "Filters 2 active" });
-    expect(toggle.hasAttribute("aria-label")).toBe(false);
-    expect(toggle.textContent).toBe("Filters 2 active");
-    expect(toggle.querySelector("[data-filter-count-badge]")?.textContent).toBe("2");
-  });
-
-  it("draws no count on a tab with no filters", () => {
-    prompts = [CUSTOM];
-    drawer("Custom", jest.fn(), [], { filter: "Bug", onChange: jest.fn() });
-    const toggle = screen.getByRole("button", { name: "Filters" });
-    expect(toggle.querySelector("[data-filter-count-badge]")).toBeNull();
   });
 });

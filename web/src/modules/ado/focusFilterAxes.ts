@@ -2,8 +2,9 @@
 // them: AXES, as data (shared/filterAxes.ts), in the panel's order -- Type, Tracker link
 // (a mixed Space only), Project, Card lane, Work state, PR role. The frame draws each as a
 // radio group under its label and works out the chips and the count. Type, link, project
-// and lane are the shell's filters, as the drawer's rows were; Work state and PR role are
-// Focus's own, held in the address (focusChoices.ts). The defaults are Focus's rules
+// and lane are the shell's card filters (shell/cardFilters.ts), the axes every other
+// Azure DevOps tab's bar offers too (CardFilterBar.tsx); Work state and PR role are
+// Focus's own (focusChoices.ts). Every one is held in the address. The defaults are Focus's rules
 // (focusWords.ts, needsYou.ts), not the control's.
 import type { FilterAxis } from "../../shared/filterAxes";
 import type { PromptInfo, PRInfo, WorkItemInfo } from "./api.ado";
@@ -105,7 +106,7 @@ export function focusFilterAxes(input: FocusAxesInput): FilterAxis[] {
     });
   }
 
-  // The configured projects, once each, counted as the drawer's row counted them.
+  // The configured projects, once each, counted as configured.
   const projectCounts = new Map<string, number>();
   for (const p of input.projects) projectCounts.set(p.name, (projectCounts.get(p.name) ?? 0) + 1);
   if (projectCounts.size > 0) {

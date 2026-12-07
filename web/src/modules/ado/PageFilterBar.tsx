@@ -4,18 +4,19 @@
 //
 //   Issues           the whole design -- its filters as axes, the active chips with
 //                    Clear all, and every choice in the address (useIssueChoices).
-//   Board, Design,   the rows their drawer always had, unchanged, in the panel's one
+//   Board, Design,   the rows their filters always had, unchanged, in the panel's one
 //   Docs             slot; their search and their count work as they did.
 //   Stats            nothing to filter: the button stays, disabled but focusable.
 //
-// An Azure DevOps Space keeps its own drawer (FilterDrawer).
+// An Azure DevOps Space's tabs have the same bar over their own axes (FocusFilterBar,
+// CardFilterBar).
 import { FilterBar } from "../../shared/FilterBar";
 import { useSearchInput } from "../../shared/useUrlFilters";
 import { initialFilters } from "../../shell/filterDefaults";
 import { useGetWorkItemsQuery } from "./api.ado";
 import { activeFilterCount } from "./filterCount";
-import { FilterRows, useDrawerCount, useDrawerSearch } from "./FilterDrawer";
-import type { FilterRowsProps } from "./FilterDrawer";
+import { FilterRows, useSlotCount, useTabSearch } from "./FilterRows";
+import type { FilterRowsProps } from "./FilterRows";
 import { issueFilterAxes } from "./issueFilterAxes";
 import { effectiveIssueChoice, useIssueChoices } from "./useIssueChoices";
 import type { IssueFilterChoice } from "./issueAxes";
@@ -38,11 +39,11 @@ export function PageFilterBar(props: PageFilterBarProps) {
   );
 }
 
-/** Board, Design, Docs and Stats: the search as it was, and the drawer's rows in the slot. */
+/** Board, Design, Docs and Stats: the search as it was, and the tab's rows in the slot. */
 function DrawerBar({ value, onChange, ...rows }: PageFilterBarProps) {
   const sections = rows.sections ?? [];
-  const text = useDrawerSearch(sections, value, onChange);
-  const count = useDrawerCount(rows, sections, text.value, true);
+  const text = useTabSearch(sections, value, onChange);
+  const count = useSlotCount(rows, sections, text.value, true);
   return (
     <FilterBar
       // A tab whose sections hold no search (Stats) keeps the box, disabled: the shell's

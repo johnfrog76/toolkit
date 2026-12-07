@@ -650,7 +650,7 @@ Props:
 | `children` | `ReactNode`      | Extra content after the label.                                                                                                    |
 | `multi`    | `boolean`        | Checkbox semantics instead of radio.                                                                                              |
 
-**Used by:** the filter frame's panel, the Focus drawer, the doc filters, Create Prompt, the
+**Used by:** the filter frame's panel, a GitHub Board's card rows, the doc filters, Create Prompt, the
 Dashboard and the design groups. **Pattern:** an ARIA radio or checkbox on a div. **Test:**
 [`FilterBadge.test.tsx`](src/shared/FilterBadge.test.tsx), and `themeList.test.ts` for the colours.
 
@@ -692,7 +692,7 @@ The pieces, as drawn:
 - **The count** is the choices off their default, one per chip. The search is never counted: it sits
   on the toolbar and shows its own words, and it is no chip. A page whose panel is its slot passes
   `activeCount`, from the one rule (`activeFilterCount` with `searchOnToolbar`), which leaves the
-  search out the same way; only the Focus drawer, whose search is inside it, counts its search. A
+  search out the same way. A
   list narrowed in the browser says so with `narrowedCount`: "11 of 154".
 
 Props:
@@ -708,8 +708,9 @@ Props:
 | `children`     | `ReactNode`                                   | The panel's one slot, for anything that is not an axis.                                                                                                                                    |
 
 **Used by:** a GitHub Space's page (`modules/ado/PageFilterBar.tsx`): Issues passes its axes, and
-Board, Design and Docs put their drawer rows in the slot; and an Azure DevOps Space's Focus tab
-(`modules/ado/FocusFilterBar.tsx`), whose axes are `focusFilterAxes.ts`'s. **Pattern:** a toolbar, a dismissible
+Board, Design and Docs put their rows in the slot; an Azure DevOps Space's Focus tab
+(`modules/ado/FocusFilterBar.tsx`), whose axes are `focusFilterAxes.ts`'s; and its other tabs and a
+local Space's Board (`modules/ado/CardFilterBar.tsx`), whose axes are the card filters among those. **Pattern:** a toolbar, a dismissible
 `TagGroup` and a region the button controls. **Test:**
 [`FilterBar.test.tsx`](src/shared/FilterBar.test.tsx), and `filterAxes.test.ts` and
 `useUrlFilters.test.tsx` for the rules.
@@ -731,7 +732,7 @@ the focus is never lost to the page. A page with no bar leaves the focus where i
 **What it is for:** the words inside a Filters button: "Filters", then, while n > 0, the round count
 and a word only a screen reader hears, so the button is named "Filters 2 active".
 
-**Use it** inside any Filters button, so the frame and the Focus drawer's toggle read the same.
+**Use it** inside any Filters button, so every one reads the same.
 
 Props:
 
@@ -739,7 +740,7 @@ Props:
 | ------- | -------- | ------------------------------------------------- |
 | `count` | `number` | The choices in force; at 0 the word stands alone. |
 
-**Used by:** `FilterBar` and the Focus drawer. **Pattern:** inline text. **Test:**
+**Used by:** `FilterBar`. **Pattern:** inline text. **Test:**
 [`FilterBar.test.tsx`](src/shared/FilterBar.test.tsx).
 
 ## `StatTiles`

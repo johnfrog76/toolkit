@@ -17,6 +17,7 @@ import { useState, useMemo, useEffect, useCallback } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch, RootState } from "./store";
 import { filtersActions } from "./filtersSlice";
+import { useCardFilters } from "./cardFilters";
 import { Routes, Route, useLocation, useNavigate } from "react-router";
 import { useGetEnvQuery, useGetHealthQuery, useSwitchModeMutation } from "./api";
 import { AgentLostBanner, AgentUnreachable, NotFound, rememberCliPrefix } from "./ShellStates";
@@ -186,31 +187,46 @@ export function App() {
   // /system and its tabs' addresses (registry SYSTEM_TABS).
   const isSystem = location.pathname === "/system" || location.pathname.startsWith("/system/");
 
-  // The drawer's six values live in the store (filtersSlice): a successful
-  // Space switch resets them there, so nothing here has to.
+  // The filters' six values live in the store (filtersSlice): a successful
+  // Space switch resets them there, so nothing here has to. The card filters are the
+  // address's instead on a Space that is not GitHub's (below), and Home resets those.
   const dispatch = useDispatch<AppDispatch>();
-  const { filterValue, activeRepo, stateFilter, typeFilter, linkFilter, activeSkillTag } =
-    useSelector((s: RootState) => s.filters);
+  const stored = useSelector((s: RootState) => s.filters);
+  const { filterValue, activeSkillTag } = stored;
   const setFilterValue = useCallback(
     (v: string) => void dispatch(filtersActions.setFilterValue(v)),
     [dispatch],
   );
-  const setActiveRepo = useCallback(
+  const storedRepo = useCallback(
     (v: string | null) => void dispatch(filtersActions.setActiveRepo(v)),
     [dispatch],
   );
-  const setStateFilter = useCallback(
+  const storedLane = useCallback(
     (v: string) => void dispatch(filtersActions.setStateFilter(v)),
     [dispatch],
   );
-  const setTypeFilter = useCallback(
+  const storedType = useCallback(
     (v: string) => void dispatch(filtersActions.setTypeFilter(v)),
     [dispatch],
   );
-  const setLinkFilter = useCallback(
+  const storedLink = useCallback(
     (v: string) => void dispatch(filtersActions.setLinkFilter(v)),
     [dispatch],
   );
+  // The card filters -- type, tracker link, lane, project -- are the ADDRESS's on every
+  // Space but a GitHub one (cardFilters.ts), so a choice survives a reload; the store
+  // holds them on a GitHub Space.
+  const { activeRepo, stateFilter, typeFilter, linkFilter, ...cardSetters } = useCardFilters(
+    env,
+    stored,
+    {
+      setTypeFilter: storedType,
+      setLinkFilter: storedLink,
+      setStateFilter: storedLane,
+      setActiveRepo: storedRepo,
+    },
+  );
+  const { setTypeFilter, setLinkFilter, setStateFilter, setActiveRepo } = cardSetters;
   const setActiveSkillTag = useCallback(
     // The registry's contract is an updater (a tag click toggles), so read the store's current value.
     (update: (prev: string | null) => string | null) =>

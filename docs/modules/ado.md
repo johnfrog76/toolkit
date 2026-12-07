@@ -376,17 +376,22 @@ both halves assert it. `GET /api/env` serves
   GitHub, Tier 1, an address that names a repo; no flag. The page's search and Filters panel narrow the folded `docs/`
   tree -- and only that, never the README -- by text over titles and paths and by folder, the folders
   the tree actually has.
-- **The filter drawer and the search-and-filters bar** -- ToolKit's card filters wherever cards are
-  drawn; the repo row (the org's projects, matched on a card's ADO link) on an Azure DevOps Space only.
-  An Azure DevOps Space keeps the drawer on every tab but Focus, toggled from the top right; a collapsed
-  drawer is inert: Tab skips it and a screen reader does not read it. **Focus on an Azure DevOps Space
-  leads with the bar**: the search ("Card id, title or file"), then Filters, whose card holds **Type**,
+- **The search-and-filters bar** -- ToolKit's card filters wherever cards are
+  drawn; the Project axis (the org's projects, matched on a card's ADO link) on an Azure DevOps Space only.
+  **Every tab of an Azure DevOps Space leads with the bar**, above the tab strip, as a GitHub Space's
+  does; there is no drawer and no toggle at the top right. **Focus**: the search ("Card id, title or file"), then Filters, whose card holds **Type**,
   **Tracker link** (a Space that mixes linked and custom cards), **Project**, **Card lane** (Active
   Cards' lanes), **Work state** (My Work: Active, the other states, All states) and **PR role** (My Pull
   Requests: Needs you, Author, Reviewer, All roles) -- each default drawn selected, each choice counted
   and a zero dimmed, a chip for each choice off its default, and the count on Active Cards, My Work and
-  My Pull Requests reads "2 of 9" while it is narrowed (PR Comments keeps its "N open"). Work state and PR role are in the address, never written at their default.
-  A GitHub Space's page leads with the bar instead, above its tab strip on every tab: a search box, a Filters button and, opened by it, a card. On the Issues tab
+  My Pull Requests reads "2 of 9" while it is narrowed (PR Comments keeps its "N open"). **The Board**
+  (and a local Space's Board): the same search, and Filters with **Type**, **Tracker link** (a mixed
+  Space only), **Project** and **Card lane**, the axes its drawer's rows were. **Sprint** and **Actions**
+  keep the bar with Filters and the search disabled. Every choice is in the address -- `?type=`,
+  `?link=`, `?project=`, `?lane=` for the card filters (`web/src/shell/cardFilters.ts`), `?workState=` and
+  `?prRole=` for Focus's own -- never written at its default, so a view survives a reload and travels
+  with a link, and a choice made on the Board is in force on Focus. A Space switch takes them out.
+  A GitHub Space's page leads with the bar too, above its tab strip on every tab: a search box, a Filters button and, opened by it, a card. On the Issues tab
   the card holds the issue filters -- Status, Assignee, Model, Type, Severity, Milestone -- each choice off
   its default is a removable chip beside the button with Clear all, the list's count reads "11 of 154"
   while it is narrowed, and every choice is in the address (`?state=closed&kind=bug&q=auth`), so a view
@@ -399,9 +404,9 @@ both halves assert it. `GET /api/env` serves
   type; it keeps its search and project filters. A chip that empties a panel leaves it in its "filtered"
   empty state (`No work items match the filters`, `No PR comments match the filters`). While a type is
   chosen the row stays drawn, even once no card has that type, so the filter can always be cleared.
-  A card with no ADO repository -- no link, or a GitHub issue link -- belongs to none of those projects and is never hidden by the repo row; only a card whose ADO link names a different project is filtered out.
+  A card with no ADO repository -- no link, or a GitHub issue link -- belongs to none of those projects and is never hidden by the Project filter; only a card whose ADO link names a different project is filtered out.
   `drawerSections` in `homeTabs.ts` decides, per tab; [SCENARIOS](../SCENARIOS.md) has the grid. The
-  control is drawn on every tab of a strip: on a tab with no sections (Stats) it is disabled, with
+  bar is drawn on every tab of a strip: on a tab with no sections (Stats, Sprint, Actions) its Filters button is disabled, with
   the tooltip `No filters on this tab`, so the strip never changes height between tabs. Design's kind and
   Docs' folder are the same chip rows (`DocFilterRows.tsx`), declared as the `kind` and `folder` sections.
 - **Stats, on a GitHub Space** -- the Issue Report, then **GitHub milestones**, then Deploys. The
