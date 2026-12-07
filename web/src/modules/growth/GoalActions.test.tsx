@@ -46,17 +46,23 @@ describe("a goal's moves", () => {
     expect(canComplete({ type: "presentation", status: "new" })).toBe(false);
   });
 
-  it("Complete asks, then runs NewGrowth -Complete with the file", async () => {
-    render(<GoalActions item={goal()} />);
+  it('Complete asks -- Are you sure?, Complete goal "<title>"? -- then runs NewGrowth -Complete and says it', async () => {
+    const onCompleted = jest.fn();
+    render(<GoalActions item={goal()} onCompleted={onCompleted} />);
     fireEvent.click(screen.getByRole("button", { name: "Actions for Learn Rust" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Complete" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toMatch(/^Are you sure\?/);
+    expect(dialog.textContent).toMatch(/Complete goal "Learn Rust"\?/);
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
     expect(run).not.toHaveBeenCalled();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+      fireEvent.click(screen.getByRole("button", { name: "Complete" }));
     });
     expect(run).toHaveBeenCalledWith({
       params: ["-Complete", "goal-2026-learn-rust.prompt.md"],
     });
+    expect(onCompleted).toHaveBeenCalledWith(`Completed goal "Learn Rust".`);
   });
 
   it("Archive asks, then runs NewGrowth -Close with the file", async () => {
@@ -65,9 +71,9 @@ describe("a goal's moves", () => {
     fireEvent.click(screen.getByRole("button", { name: "Actions for Learn Rust" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+      fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     });
     expect(run).toHaveBeenCalledWith({ params: ["-Close", "goal-2026-learn-rust.prompt.md"] });
-    expect(onArchived).toHaveBeenCalled();
+    expect(onArchived).toHaveBeenCalledWith(`Archived goal "Learn Rust".`);
   });
 });
