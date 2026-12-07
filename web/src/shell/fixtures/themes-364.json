@@ -14,7 +14,8 @@
       "logo": "rgba(34, 211, 238, 0.38)",
       "brand": {
         "background": "#0e7490",
-        "hover": "#0891b2",
+        "hover": "#126982",
+        "compoundHover": "#0891b2",
         "pressed": "#155e75",
         "foreground1": "#67e8f9",
         "foreground2": "#22d3ee"
@@ -225,7 +226,7 @@
       "colorBackgroundOverlay": "rgba(0, 0, 0, 0.5)",
       "colorScrollbarOverlay": "rgba(255, 255, 255, 0.6)",
       "colorBrandBackground": "#0e7490",
-      "colorBrandBackgroundHover": "#0891b2",
+      "colorBrandBackgroundHover": "#126982",
       "colorBrandBackgroundPressed": "#155e75",
       "colorBrandBackgroundSelected": "hsl(193 73% 26%)",
       "colorCompoundBrandBackground": "#0e7490",
@@ -507,7 +508,8 @@
       "logo": "rgba(129, 140, 248, 0.45)",
       "brand": {
         "background": "#4F46E5",
-        "hover": "#6366F1",
+        "hover": "#493fd8",
+        "compoundHover": "#6366F1",
         "pressed": "#4338CA",
         "foreground1": "#818CF8",
         "foreground2": "#A5B4FC"
@@ -718,7 +720,7 @@
       "colorBackgroundOverlay": "rgba(0, 0, 0, 0.5)",
       "colorScrollbarOverlay": "rgba(255, 255, 255, 0.6)",
       "colorBrandBackground": "#4F46E5",
-      "colorBrandBackgroundHover": "#6366F1",
+      "colorBrandBackgroundHover": "#493fd8",
       "colorBrandBackgroundPressed": "#4338CA",
       "colorBrandBackgroundSelected": "hsl(243 67% 26%)",
       "colorCompoundBrandBackground": "#4F46E5",
@@ -1001,7 +1003,8 @@
       "card": "#232326",
       "brand": {
         "background": "#b45309",
-        "hover": "#c2600c",
+        "hover": "#a34a0c",
+        "compoundHover": "#c2600c",
         "pressed": "#92400e",
         "foreground1": "#fbbf24",
         "foreground2": "#f59e0b"
@@ -1212,7 +1215,7 @@
       "colorBackgroundOverlay": "rgba(0, 0, 0, 0.5)",
       "colorScrollbarOverlay": "rgba(255, 255, 255, 0.6)",
       "colorBrandBackground": "#b45309",
-      "colorBrandBackgroundHover": "#c2600c",
+      "colorBrandBackgroundHover": "#a34a0c",
       "colorBrandBackgroundPressed": "#92400e",
       "colorBrandBackgroundSelected": "hsl(26 80% 26%)",
       "colorCompoundBrandBackground": "#b45309",
@@ -1494,7 +1497,7 @@
       "logo": "#c4768a",
       "brand": {
         "background": "#0F766E",
-        "hover": "#0D9488",
+        "hover": "#106a64",
         "pressed": "#115E59",
         "foreground1": "#0F766E",
         "foreground2": "#115E59"
@@ -1705,11 +1708,11 @@
       "colorBackgroundOverlay": "rgba(0, 0, 0, 0.4)",
       "colorScrollbarOverlay": "rgba(0, 0, 0, 0.5)",
       "colorBrandBackground": "#0F766E",
-      "colorBrandBackgroundHover": "#0D9488",
+      "colorBrandBackgroundHover": "#106a64",
       "colorBrandBackgroundPressed": "#115E59",
       "colorBrandBackgroundSelected": "hsl(175 68% 26%)",
       "colorCompoundBrandBackground": "#0F766E",
-      "colorCompoundBrandBackgroundHover": "#0D9488",
+      "colorCompoundBrandBackgroundHover": "#106a64",
       "colorCompoundBrandBackgroundPressed": "#115E59",
       "colorBrandBackgroundStatic": "hsl(175 76% 37%)",
       "colorBrandBackground2": "hsl(175 50% 93%)",
@@ -1987,7 +1990,7 @@
       "logo": "#f4a533",
       "brand": {
         "background": "#be123c",
-        "hover": "#e11d48",
+        "hover": "#ae123a",
         "pressed": "#9f1239",
         "foreground1": "#be123c",
         "foreground2": "#9f1239"
@@ -2198,11 +2201,11 @@
       "colorBackgroundOverlay": "rgba(0, 0, 0, 0.4)",
       "colorScrollbarOverlay": "rgba(0, 0, 0, 0.5)",
       "colorBrandBackground": "#be123c",
-      "colorBrandBackgroundHover": "#e11d48",
+      "colorBrandBackgroundHover": "#ae123a",
       "colorBrandBackgroundPressed": "#9f1239",
       "colorBrandBackgroundSelected": "hsl(345 73% 26%)",
       "colorCompoundBrandBackground": "#be123c",
-      "colorCompoundBrandBackgroundHover": "#e11d48",
+      "colorCompoundBrandBackgroundHover": "#ae123a",
       "colorCompoundBrandBackgroundPressed": "#9f1239",
       "colorBrandBackgroundStatic": "hsl(345 81% 37%)",
       "colorBrandBackground2": "hsl(345 54% 93%)",
@@ -2481,7 +2484,7 @@
       "card": "#ffffff",
       "brand": {
         "background": "#0F766E",
-        "hover": "#0D9488",
+        "hover": "#106a64",
         "pressed": "#115E59",
         "foreground1": "#0F766E",
         "foreground2": "#115E59"
@@ -2692,11 +2695,11 @@
       "colorBackgroundOverlay": "rgba(0, 0, 0, 0.4)",
       "colorScrollbarOverlay": "rgba(0, 0, 0, 0.5)",
       "colorBrandBackground": "#0F766E",
-      "colorBrandBackgroundHover": "#0D9488",
+      "colorBrandBackgroundHover": "#106a64",
       "colorBrandBackgroundPressed": "#115E59",
       "colorBrandBackgroundSelected": "hsl(175 68% 26%)",
       "colorCompoundBrandBackground": "#0F766E",
-      "colorCompoundBrandBackgroundHover": "#0D9488",
+      "colorCompoundBrandBackgroundHover": "#106a64",
       "colorCompoundBrandBackgroundPressed": "#115E59",
       "colorBrandBackgroundStatic": "hsl(175 76% 37%)",
       "colorBrandBackground2": "hsl(175 50% 93%)",
@@ -2975,7 +2978,8 @@
       "card": "rgba(38, 25, 13, 0.72)",
       "brand": {
         "background": "#a53030",
-        "hover": "#b84a3c",
+        "hover": "#902a2a",
+        "compoundHover": "#b84a3c",
         "pressed": "#7c2424",
         "foreground1": "#e9c87a",
         "foreground2": "#e8d9b0"
@@ -3186,7 +3190,7 @@
       "colorBackgroundOverlay": "rgba(0, 0, 0, 0.5)",
       "colorScrollbarOverlay": "rgba(255, 255, 255, 0.6)",
       "colorBrandBackground": "#a53030",
-      "colorBrandBackgroundHover": "#b84a3c",
+      "colorBrandBackgroundHover": "#902a2a",
       "colorBrandBackgroundPressed": "#7c2424",
       "colorBrandBackgroundSelected": "hsl(0 49% 26%)",
       "colorCompoundBrandBackground": "#a53030",
@@ -3469,7 +3473,8 @@
       "card": "rgba(46, 33, 21, 0.72)",
       "brand": {
         "background": "#147d70",
-        "hover": "#189183",
+        "hover": "#126e63",
+        "compoundHover": "#189183",
         "pressed": "#0f5f56",
         "foreground1": "#7fd4c0",
         "foreground2": "#8fe8cc"
@@ -3680,7 +3685,7 @@
       "colorBackgroundOverlay": "rgba(0, 0, 0, 0.5)",
       "colorScrollbarOverlay": "rgba(255, 255, 255, 0.6)",
       "colorBrandBackground": "#147d70",
-      "colorBrandBackgroundHover": "#189183",
+      "colorBrandBackgroundHover": "#126e63",
       "colorBrandBackgroundPressed": "#0f5f56",
       "colorBrandBackgroundSelected": "hsl(173 64% 26%)",
       "colorCompoundBrandBackground": "#147d70",
