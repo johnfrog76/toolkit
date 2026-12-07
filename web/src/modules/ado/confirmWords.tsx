@@ -1,27 +1,36 @@
-import type { ReactNode } from "react";
 import { RE } from "../../shell/consts";
 import type { PromptInfo } from "./api.ado";
+import { commandResultMessage } from "./cliBridge";
+import type { DoneOutcome } from "./DoneConfirm";
 
-// What the archive confirm says, once. The list's row and the board's card
-// both archive a card, and each wrote its own question -- "Archive Prompt /
-// Are you sure? Archive card X" on one, "Archive this card? X moves to the
-// archive..." on the other. One act, one sentence: the act named, then
-// what follows it.
+// What the archive confirm says, once. Active Cards' Archive, a card's Land and
+// the board's drop on Done all archive a card, and all ask the one question --
+// "Are you sure?", then `Archive card "<title>"?`, Cancel and Archive -- and the
+// result line answers in the same words: `Archived "<title>".`, then what became
+// of the card's item.
 
-/** `what` for the shared ConfirmDialog when a card is archived. */
-export function archiveWhat(name: string): ReactNode {
-  return (
-    <>
-      Archive card <strong>{name}</strong>. It moves to the archive, stamped closed today -- a card
-      travels one way.
-    </>
-  );
+/** `what` for the shared ConfirmDialog when a card is archived -- the list's
+ *  Archive, a card's Land, the board's drop on Done. Whether a pull request
+ *  merged is asked after Archive is pressed, not before. */
+export function archiveWhat(name: string): string {
+  return `Archive card "${name}"?`;
 }
 
-/** `what` for the board's drop on Done: the one question, whatever the card. Whether the
- *  pull request merged is asked after Archive is pressed, not before. */
-export function doneWhat(name: string): string {
-  return `Archive card "${name}"?`;
+/** The result line once a card is archived, in the question's words, then what
+ *  became of its item (itemOutcome) where it has one. */
+export function archivedSentence(name: string, item: string | null): string {
+  return `Archived "${name}".${item ? ` ${item}` : ""}`;
+}
+
+/** What a card's Archive came to, as a result line: the sentence above, or the
+ *  verb's own refusal. */
+export function archiveResult(done: Pick<DoneOutcome, "name" | "result" | "item">): {
+  tone: "success" | "error";
+  text: string;
+} {
+  return done.result.status === "success"
+    ? { tone: "success", text: archivedSentence(done.name, done.item) }
+    : { tone: "error", text: commandResultMessage(done.result, `"${done.name}" was not archived`) };
 }
 
 type LinkedCard = Pick<PromptInfo, "linked" | "id" | "ado_url"> & { tracker?: string };

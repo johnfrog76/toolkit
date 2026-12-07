@@ -87,6 +87,11 @@ const priorityOptions = [
 ];
 
 const useStyles = makeStyles({
+  // The form's button names its act, and a button never wraps: it sizes to its words.
+  submit: {
+    whiteSpace: "nowrap",
+    flexShrink: 0,
+  },
   content: {
     display: "flex",
     flexDirection: "column",
@@ -224,14 +229,18 @@ export function ActionDialog({
   const resolveValid = /^\d+$/.test(resolveBugId) && resolveComment.trim().length > 0;
   // Closing is the one act here a person may regret -- it takes the item off
   // every list. The tab says what happens and what does not, its
-  // button is named for the act, and the act still asks first: "Are you sure?
-  // Close issue #<n>." [Cancel] [Submit], the owner's sketch, in shared/ConfirmDialog.
+  // button is named for the act, and the act still asks first, in
+  // shared/ConfirmDialog: "Are you sure?", `Close issue "#<n>"?`, Cancel and
+  // Close. Afterwards the form says what happened, in the same words.
   const resolveNoun = isGithub ? "issue" : "work item";
   const resolveRef = /^\d+$/.test(resolveBugId) ? ` #${resolveBugId}` : "";
   const resolveVerb = isGithub ? "Close" : "Resolve";
   const resolveTitle = `${resolveVerb} ${resolveNoun}${resolveRef}`;
   const [confirmResolve, setConfirmResolve] = useState(false);
   const resolveAction = `${resolveVerb} ${resolveNoun}`;
+  // The item the last close ran on: the form clears its id on success, and the
+  // result line still names it.
+  const [resolvedSaid, setResolvedSaid] = useState<string | null>(null);
   // Reason only applies to Bugs (-> Resolved). Story/Task/Feature close as Completed.
   const isBug = initialWorkItemType === "" || initialWorkItemType === "Bug";
 
@@ -404,6 +413,8 @@ export function ActionDialog({
     if (!resolveValid) return;
     setResolving(true);
     setResolveResult(null);
+    setResolvedSaid(null);
+    const said = `${isGithub ? "Closed" : "Resolved"} ${resolveNoun} "#${resolveBugId}".`;
     try {
       const data = await resolveBug({
         workItemId: Number(resolveBugId),
@@ -415,6 +426,7 @@ export function ActionDialog({
       }).unwrap();
       setResolveResult(data);
       if (data.status === "success") {
+        setResolvedSaid(said);
         setResolveBugId("");
         setResolveComment("");
       }
@@ -515,6 +527,15 @@ export function ActionDialog({
         : tab === "pr"
           ? prValid
           : niValid;
+
+  // The form's button names each door's act, never "Submit". A Record over every
+  // door, so a new door without its word does not compile.
+  const submitLabel: Record<ActionDialogTab, string> = {
+    create: "Create card",
+    resolve: resolveAction,
+    pr: "Create PR",
+    "new-item": isGithub ? "Create issue" : "Create work item",
+  };
 
   const handleSubmit = () => {
     if (tab === "create") handleCreate();
@@ -1062,7 +1083,9 @@ export function ActionDialog({
                     status={currentResult.status === "success" ? "success" : "error"}
                     onDismiss={clearResult}
                   >
-                    {commandResultMessage(currentResult, "✓ Done")}
+                    {tab === "resolve" && resolvedSaid && currentResult.status === "success"
+                      ? resolvedSaid
+                      : commandResultMessage(currentResult, "✓ Done")}
                   </StatusMessage>
                 )}
               </div>
@@ -1074,15 +1097,14 @@ export function ActionDialog({
               <Button
                 ref={submitRef}
                 appearance="primary"
+                className={styles.submit}
                 disabled={!isValid || isSubmitting}
                 onClick={handleSubmit}
               >
                 {isSubmitting ? (
                   <Spinner size="tiny" aria-label="Submitting..." />
-                ) : tab === "resolve" ? (
-                  resolveAction
                 ) : (
-                  "Submit"
+                  submitLabel[tab]
                 )}
               </Button>
             </DialogActions>
@@ -1091,7 +1113,9 @@ export function ActionDialog({
       </Dialog>
       <ConfirmDialog
         open={confirmResolve}
-        what={`${resolveAction}${resolveRef}.`}
+        what={`${resolveAction} "${resolveRef.trim()}"?`}
+        confirmLabel={resolveVerb}
+        confirmName={resolveAction}
         onCancel={() => setConfirmResolve(false)}
         onConfirm={() => {
           setConfirmResolve(false);
