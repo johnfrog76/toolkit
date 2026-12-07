@@ -17,6 +17,7 @@ import {
   PinRegular,
 } from "@fluentui/react-icons";
 import { DoneConfirm } from "./DoneConfirm";
+import { archivedSentence } from "./confirmWords";
 import type { DoneOutcome } from "./DoneConfirm";
 import { EmptyState } from "../../shared/EmptyState";
 import { StatusMessage } from "../../shared/StatusMessage";
@@ -45,7 +46,6 @@ import { usePlanCard } from "./PlanCardDialog";
 import type { PlanKind } from "./PlanCardDialog";
 import { cardPath } from "./paths";
 import { countInPlay, inPlayLine } from "./inPlay";
-import { useLandCard } from "./useLandCard";
 import { useRemindAbout } from "./useRemindAbout";
 
 // The board: the same cards as the list, arranged by where they ARE.
@@ -180,7 +180,6 @@ interface BoardCardProps {
   onToggleBillable: () => void;
   onCreatePR: () => void;
   onRemind: () => void;
-  onLand: () => void;
   onPlan: (kind: PlanKind) => void;
   context: CardActionContext;
 }
@@ -193,7 +192,6 @@ function BoardCard({
   onToggleBillable,
   onCreatePR,
   onRemind,
-  onLand,
   onPlan,
   context,
 }: BoardCardProps) {
@@ -229,7 +227,6 @@ function BoardCard({
           onToggleBillable={onToggleBillable}
           onCreatePR={onCreatePR}
           onRemind={onRemind}
-          onLand={onLand}
           onPlan={onPlan}
         />
       </div>
@@ -299,7 +296,6 @@ export function Board() {
   const actionContext = useCardActionContext();
   const billing = useBillableToggle();
   const remind = useRemindAbout();
-  const land = useLandCard();
   const plan = usePlanCard();
   // Which lane a dragged card is over, if any -- every lane ahead of the card is
   // a target now, not only Done.
@@ -447,7 +443,7 @@ export function Board() {
             {outcome.result.status === "success"
               ? outcome.result.command === "Move"
                 ? `Moved ${outcome.file}`
-                : `Archived ${outcome.name ? `"${outcome.name}"` : outcome.file}${outcome.item ? `. ${outcome.item}` : ""}`
+                : archivedSentence(outcome.name ?? outcome.file, outcome.item ?? null)
               : commandResultMessage(outcome.result, `${outcome.file} was not moved`)}
           </StatusMessage>
         ) : null}
@@ -467,11 +463,6 @@ export function Board() {
         {remind.added ? (
           <StatusMessage status="success" onDismiss={remind.clearAdded}>
             {remind.added}
-          </StatusMessage>
-        ) : null}
-        {land.landed ? (
-          <StatusMessage status="success" onDismiss={land.clearLanded}>
-            {land.landed}
           </StatusMessage>
         ) : null}
         {plan.done ? (
@@ -566,7 +557,6 @@ export function Board() {
                       onToggleBillable={() => billing.toggle(p)}
                       onCreatePR={() => setDialogTab("pr")}
                       onRemind={() => remind.open(p)}
-                      onLand={() => land.open(p)}
                       onPlan={(kind) => plan.open(p, kind)}
                       context={actionContext}
                     />
@@ -595,7 +585,6 @@ export function Board() {
         tab={dialogTab ?? "create"}
       />
       {remind.dialog}
-      {land.dialog}
       {plan.dialog}
     </section>
   );

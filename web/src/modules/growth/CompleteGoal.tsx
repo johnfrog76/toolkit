@@ -3,7 +3,9 @@
  * bridge, behind the house's one confirm, `shared/ConfirmDialog`. The verb
  * writes the goal's Outcome Status line as `Achieved` and nothing else, so the
  * derived status reads complete exactly as it does when a person writes the
- * line by hand. The CLI verb is the one writer; this dialog only asks.
+ * line by hand. The CLI verb is the one writer; this dialog only asks:
+ * "Are you sure?", `Complete goal "<title>"?`, Cancel and Complete. The caller
+ * says what happened, with the sentence `onCompleted` hands it.
  */
 import { useState } from "react";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
@@ -15,7 +17,8 @@ interface Props {
   title: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCompleted?: () => void;
+  /** Completed: the result line, in the question's words. */
+  onCompleted?: (said: string) => void;
 }
 
 export function CompleteGoalDialog({ filename, title, open, onOpenChange, onCompleted }: Props) {
@@ -28,7 +31,7 @@ export function CompleteGoalDialog({ filename, title, open, onOpenChange, onComp
       const result = await run({ params: buildGrowthCompleteParams({ file: filename }) }).unwrap();
       if (result.status === "success") {
         onOpenChange(false);
-        onCompleted?.();
+        onCompleted?.(`Completed goal "${title}".`);
         return;
       }
       // A refusal is the dialog's message, in the verb's own words.
@@ -41,13 +44,8 @@ export function CompleteGoalDialog({ filename, title, open, onOpenChange, onComp
   return (
     <ConfirmDialog
       open={open}
-      what={
-        <>
-          Complete <strong>{title}</strong>. Its Outcome Status line is written as{" "}
-          <code>Achieved</code> and nothing else in the file changes. It stays in{" "}
-          <code>growth/current/</code> until you archive it.
-        </>
-      }
+      what={`Complete goal "${title}"?`}
+      confirmLabel="Complete"
       busy={isLoading}
       message={message}
       onCancel={() => {
