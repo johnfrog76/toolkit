@@ -174,7 +174,11 @@ title, a bad date, a training with no due date, or an unconfigured hub. Script:
 a `Goals` row, and in the header of the item's own page (the row vocabulary's word for the
 move to the archive; it said *Retire*), runs the same verb through the bridge (`POST /api/cmd/NewGrowth`,
 argv `buildGrowthCloseParams`) behind the house's one confirm
-(`shared/ConfirmDialog`). The item moves to `growth/archive/` and is stamped
+(`shared/ConfirmDialog`): **Are you sure?**, `Archive goal "<title>"?` (or `training`, `presentation`,
+the item's own kind), **Cancel** and **Archive**; afterwards the Goals panel says `Archived goal
+"<title>".` -- from the item's page too, which hands the sentence back as it returns. *Complete* asks
+`Complete goal "<title>"?` with **Cancel** and **Complete**, and the panel or the page says `Completed
+goal "<title>".` The item moves to `growth/archive/` and is stamped
 `**Closed:**` by the shared writer -- the module closes its own data, since
 `Archive` is org-scoped and a hub-root sibling is invisible to it. Archive is offered
 whether or not the item is complete; from the page, it returns to the Growth page.
@@ -447,7 +451,9 @@ summary that is the review's first line of prose, never its frontmatter (it used
 `WorkReview` through the bridge (`POST /api/cmd/WorkReview`, argv `buildWorkReviewParams`, the
 review's name from the row's `review` field). Archive runs at once, as the vocabulary's archive does
 on a row that only moves a file; Delete asks first, through the house's one confirm
-(`shared/ConfirmDialog`), which names the review's range and its Spaces. A refused Archive is said
+(`shared/ConfirmDialog`): **Are you sure?**, `Delete review "<range>" for <Spaces>? Its files are
+removed, not archived.`, **Cancel** and **Delete** -- the range and the Spaces, because the same range can
+exist for two slug-sets. Afterwards the panel says `Deleted review "<range>" for <Spaces>.` A refused Archive is said
 once, on the panel over the list, in the verb's own words; a refused Delete stays in the confirm. A legacy review with no slug-set folder has no name the verb takes, so its entry has
 no menu. **Archived reviews are their own chip**: the default list (`GET
 /api/engagement/{slug}/reviews`) never reads `reviews/archive/`, and the *Archived* chip

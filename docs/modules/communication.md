@@ -367,7 +367,9 @@ the read view's header has a **Close** button. So the last step of the flow
 needs no terminal either. Both open `CloseMeetingDialog` in `CloseMeeting.tsx` (the button is
 `CloseMeetingButton`, beside it), and it is the one action on
 these pages behind a confirm, because it moves a file -- the house's one confirm, `shared/ConfirmDialog`
-("Are you sure?", the act named, Cancel and Submit; a refusal stays in it). The confirm runs `POST /api/cmd/MeetingAgenda`
+(**Are you sure?**, `Close meeting "<title>"?` -- the title the row or the page shows, `1:1 — Friday,
+December 4` -- then **Cancel** and **Close**; a refusal stays in it). Afterwards the panel, or the page,
+says `Closed meeting "<title>".` The confirm runs `POST /api/cmd/MeetingAgenda`
 with `-Date <date> [-Type <series>] -Close` — the argv is `buildMeetingAgendaParams` in
 `web/src/modules/ado/cliBridge.ts`, pinned by `cliBridge.test.ts` — through
 `useRunMeetingAgendaMutation`, which invalidates the `Manager` tag so the list and the page re-read

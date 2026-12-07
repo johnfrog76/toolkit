@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router";
 import { TargetArrowRegular } from "@fluentui/react-icons";
 import { ROW } from "../../shared/CardActions";
 import { ListPanel } from "../../shell/kinds/ListPanel";
@@ -11,7 +11,7 @@ import { canComplete } from "./GoalActions";
 import { CompleteGoalDialog } from "./CompleteGoal";
 import { RetireGoalDialog } from "./RetireGoal";
 import { NewGrowthDialog } from "./NewGrowthDialog";
-import { TYPE_COLOUR, TYPE_LABEL, goalPath } from "./growthLabels";
+import { GROWTH_SAID_STATE, TYPE_COLOUR, TYPE_LABEL, goalPath } from "./growthLabels";
 
 type StatusFilter = "all" | GrowthStatus;
 
@@ -44,6 +44,17 @@ export function Goals() {
   // The item a move's dialog is open on.
   const [completing, setCompleting] = useState<GrowthItem | null>(null);
   const [archiving, setArchiving] = useState<GrowthItem | null>(null);
+  // What the last move came to, said once on the panel -- here, or on an item's
+  // page that archived it and came back.
+  const location = useLocation();
+  const handedBack = (location.state as Record<string, unknown> | null)?.[GROWTH_SAID_STATE] as
+    string | undefined;
+  const [said, setSaid] = useState<string | null>(() => handedBack ?? null);
+  // Read once, then taken off the history entry: Back or a reload does not say
+  // it again.
+  useEffect(() => {
+    if (handedBack) navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [handedBack, navigate, location.pathname, location.search]);
 
   const allItems = data?.items ?? [];
   const shown =
@@ -150,6 +161,7 @@ export function Goals() {
         count={allItems.length}
         countLabel={`${allItems.length} growth items`}
         create={{ label: "New Growth Item", onClick: () => setCreating(true) }}
+        status={said ? { tone: "success", text: said, onDismiss: () => setSaid(null) } : undefined}
       />
 
       {creating && (
@@ -166,16 +178,19 @@ export function Goals() {
           onOpenChange={(open) => {
             if (!open) setCompleting(null);
           }}
+          onCompleted={setSaid}
         />
       )}
       {archiving && (
         <RetireGoalDialog
           filename={archiving.filename}
           title={archiving.title}
+          type={archiving.type}
           open
           onOpenChange={(open) => {
             if (!open) setArchiving(null);
           }}
+          onRetired={setSaid}
         />
       )}
     </>

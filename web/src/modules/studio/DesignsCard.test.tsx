@@ -1198,12 +1198,12 @@ describe("Promote", () => {
     };
     mount("/studio/design/board-ideas.md");
     fireEvent.click(screen.getByRole("button", { name: "Promote" }));
-    expect(screen.getByText(/labelled design/)).toBeTruthy();
+    expect(screen.getByText(/^Promote note "Board ideas"\? It opens an issue in /)).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getAllByRole("button", { name: "Promote" }).slice(-1)[0]);
     });
     expect(promotedWith).toEqual([["-FromDesign", "board-ideas.md"]]);
-    expect(screen.getByText("[+] Created: issue #41 -- Board ideas")).toBeTruthy();
+    expect(screen.getByText(/^Promoted note "Board ideas"\. It opened issue #41 in /)).toBeTruthy();
   });
 
   it("a refusal stays in the dialog, in the verb's words", async () => {
