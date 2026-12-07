@@ -247,19 +247,12 @@ export function AdoHome() {
   const showBar = control !== null && (showStrip || sections.length > 0);
   const github = env?.tracker === "github";
   const focusBar = isFocusTab(env, tabId);
+  // Every bar reads its card choices from the address itself (shell/cardFilters.ts); it
+  // is handed only the search, the Space's lane names and the tab's sections.
   const barProps = {
     value: filters.filterValue,
     onChange: filters.setFilterValue,
-    activeRepo: filters.activeRepo,
-    onRepoChange: filters.setActiveRepo,
-    stateFilter: filters.stateFilter,
-    onStateChange: filters.setStateFilter,
-    stateOptions: filters.stateOptions,
     stateLabel: laneLabel,
-    typeFilter: filters.typeFilter,
-    onTypeChange: filters.setTypeFilter,
-    linkFilter: filters.linkFilter,
-    onLinkChange: filters.setLinkFilter,
     sections,
   };
 
@@ -298,9 +291,10 @@ export function AdoHome() {
         >
           {showBar ? (
             // Every page leads with the search-and-filters bar, on every tab: a GitHub
-            // Space's holds the tab's own filters; an Azure DevOps Space's Focus holds
-            // Focus's axes, and its other tabs -- and a local Space's Board -- the card
-            // filters (CardFilterBar). The axes change; the bar does not.
+            // Space's holds the tab's own filters, its Board the card filters; an Azure
+            // DevOps Space's Focus holds Focus's axes, and its other tabs -- and a local
+            // Space's Board -- the card filters (CardFilterBar). The axes change; the bar
+            // does not.
             github ? (
               <PageFilterBar {...barProps} />
             ) : focusBar ? (

@@ -81,7 +81,7 @@ Space's and a local Space's alike. There is no drawer and no toggle at the top r
 | ado | **Focus** | **the bar**: search ("Card id, title or file"); the panel's groups **Type, Tracker link** (a mixed Space only), **Project, Card lane, Work state, PR role**, each default drawn selected -- Work state opens on **Active**, PR role on **Needs you** -- a chip per choice off its default, with Clear all; the count on Active Cards, My Work and My Pull Requests reads "2 of 9" while narrowed (PR Comments keeps its "N open"); every choice in the address (`?type=`, `?link=`, `?project=`, `?lane=`, `?workState=`, `?prRole=`), never written at its default; no dropdown in any panel | one control for every Focus panel: Type reaches Active Cards, My Work (the work item's own type, through `workItemTypes`) and PR Comments, not My Pull Requests, which has no type; Project reaches all four (a card with no ADO repository stays in view under it); Card lane reaches Active Cards; Work state My Work; PR role My Pull Requests |
 | ado | Board | **the bar**: search ("Card id, title or file"); the panel's groups **Type, Tracker link** (a mixed Space only), **Project, Card lane** -- the axes the drawer's rows were -- each default drawn selected, a chip per choice off its default with Clear all, every choice in the address, so it survives a reload | the same frame and the same axes as Focus's card filters: a choice made on the Board is in force on Focus, and the other way round |
 | github | **Issues** | **the bar**: search ("Issue number, title or label"); the panel's groups **Status, Assignee, Model, Type, Severity, Milestone**; a removable chip on the toolbar per choice off its default, with Clear all; the list's count reads "11 of 154" while narrowed; every choice in the address | the choices live in ONE place -- the address -- and a chip says a filter is on even with the panel closed; the list still says what they are set to in one line under its header |
-| github | Board | **the bar**: search; ToolKit's card rows in the panel's slot -- **no repo row** | the repo row matches a card's ADO link, so it is ADO furniture on gh soil |
+| github | Board | **the bar**: search ("Card id, title or file"); the panel's groups **Type, Tracker link** (a mixed Space only), **Card lane** -- the Azure DevOps Board's axes -- each default drawn selected, a chip per choice off its default with Clear all, every choice in the address, so it survives a reload -- **no Project** | the same frame and the same axes as every other Board; the Project axis matches a card's ADO link, so it is ADO furniture on gh soil |
 | local | Board | **the bar**: search; **Type, Tracker link** (a mixed Space only), **Card lane**, and **Project** where the Space declares projects; every choice in the address | the files, and the board of them |
 | github | **Design** | **the bar**: search over the title, description, id and the note's and spec's file names; **kind** (design note, spec) (L2); with words in the box, **Search inside** on the tab's header runs them over the documents' text -- on disk in the Space's checkout where this machine names one, else through the tracker's code search -- on the button only (L2b) -- and the Archived group's **outcome** chips, shipped / dropped / nothing said | the list grows with every design; the kind is what a design HAS -- a spec, or a note alone -- and a search opens the collapsed Complete and Archived groups that have a match; search inside says its reason in a row when it cannot run, and which source it searched: the clone and its branch, or GitHub's default branch only |
 | github | **Docs** | **the bar**: search over titles and paths; **folder** -- the folders the tree actually has (`docs/`, `docs/hub/`, ...) | narrows the FOLDED `docs/` tree only; the README and its Documentation table are untouched, so the landing page's index is unchanged |
@@ -89,14 +89,18 @@ Space's and a local Space's alike. There is no drawer and no toggle at the top r
 | ado | Sprint, Actions | **the bar**, its Filters button disabled -- the same tooltip -- and its search box disabled | no section reaches a card there -- yet: a section is one name in `drawerSections` |
 
 The **bar is on every tab** of a strip: the same filter control, in the same place
-and at the same height, enabled where the tab has sections and disabled (still a tab stop, with its tooltip)
-where it has none, so nothing on the page moves when a tab is switched. A Space with no strip -- the
+and at the same height, enabled where the tab has something to filter and disabled (still a tab stop, with
+its tooltip) where it has nothing -- a tab with no sections, or a Board with no cards, whose axes are
+counted from its cards -- so nothing on the page moves when a tab is switched. A Space with no strip -- the
 local Demo's Board, an archived Space -- has nothing to keep level, and draws the bar only where it has
 something in it. `web/src/modules/ado/routes.slot.test.tsx` renders the GitHub strip on all five tabs and
 the Azure DevOps strip on Focus, Board, Sprint and Actions.
 
-**The choices are the address's** on every Space but a GitHub one's Board, Design and Docs: the card
-filters are `?type=`, `?link=`, `?project=` and `?lane=` (`web/src/shell/cardFilters.ts`), Focus's own
+**The choices are the address's** on every Space but a GitHub one's Design and Docs, which keep their
+own per browser (`docFilters.ts`): the card filters are `?type=`, `?link=` and `?lane=` on every Space, a
+GitHub Board's included, and `?project=` on an Azure DevOps or local Space only (`web/src/shell/cardFilters.ts`)
+-- Project matches a card's ADO link, so on a GitHub Space a `?project=` reads as All even where the Space
+declares projects. Focus's own are
 `?workState=` and `?prRole=`, the Issues' theirs. A default is never written, they travel with you from
 tab to tab, and a reload opens on them. The search words are the shell's, not the address's. A value
 the Space cannot name -- `?lane=Bogus`, a type nobody configured or carries, a project the Space does

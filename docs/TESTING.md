@@ -853,7 +853,9 @@ one button of that name on the page; two
 choices are set in its panel, the first off its default in each of the first two groups, each click
 waiting until Filters names one more active before the next, and
 Filters then reads `Filters 2 active` with both in the address; and a reload on that address opens with
-both still in force. It runs at the viewport's width and again at a tablet's (820 px).
+both still in force. It runs at the viewport's width and again at a tablet's (820 px). `--matrix` runs it
+once more on its GitHub board case: a GitHub Space's Board has the same bar, its card filters in the
+address.
 
 `-Fixture` restarts this checkout's agent as a **test run** and hands it a **copy** of the fixture hub,
 made in the temp folder at the start and removed by `tkWeb -Stop`, so nothing the run saves --
@@ -958,8 +960,9 @@ the same writer (`answerWithAgents` in `smokeStack.mjs`); the Space stays `local
 tracker, and the passes after it run on that Space. **The board, by tracker** rides that change of
 address: before the first pass, on the Azure DevOps address the fixture ships, the board must draw four
 lanes with the planned card in Active; after the Team Agile pass, on the GitHub one, five lanes with
-Backlog first and the card in it. Each asserts `/api/env`'s `tracker` too, so neither can pass on the
-other's shape. **The flip** is `flipCase` again, on the Lounge -- a web-only module, so it
+Backlog first and the card in it -- and then the Board's bar takes two choices into the address that a
+reload keeps, the same `adoBarCheck` the plain modes run, told to expect a GitHub tracker. Each asserts
+`/api/env`'s `tracker` too, so neither can pass on the other's shape. **The flip** is `flipCase` again, on the Lounge -- a web-only module, so it
 proves the browser half reads the flag per request with no agent route involved. **Storage**: with
 Organize, the Lounge and Team Agile on, each surface that keeps a choice in the browser -- the Spaces filter
 (`studio.spaces.filter`), the Reminders filter (`organize.reminders.bucket`), the theme

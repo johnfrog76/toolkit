@@ -14,7 +14,8 @@
 //      the plain modes): before the first pass the fixture's Space has an
 //      Azure DevOps address, so the board draws four lanes and the planned
 //      card in Active; after the Team Agile pass the Space has a GitHub one,
-//      so it draws five, Backlog first, holding that card.
+//      so it draws five, Backlog first, holding that card -- and its bar takes
+//      two choices into the address that a reload keeps (adoBarCheck).
 //   2. THE FLIP with no restart -- flipCase, shared with --studio.
 //   3. FRESH AND HOSTILE STORAGE. Each surface that keeps a choice in the
 //      browser -- the Spaces card's filter, the Reminders card's filter, the
@@ -31,6 +32,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   answerWithAgents,
+  adoBarCheck,
   boardLanesCheck,
   dismissWhatsNew,
   flipCase,
@@ -193,7 +195,9 @@ async function matrixPass(browser, stack, check, mod) {
 
 // -- the board, by tracker ------------------------------------------------------
 
-/** The board's lanes on the Space as it stands: `expect` is the tracker the run has set up. */
+/** The board's lanes on the Space as it stands: `expect` is the tracker the run has set up.
+ *  On a GitHub Space the Board's bar is checked as well: two choices set, held in the
+ *  address and in force after a reload, as on an Azure DevOps Space (smoke.mjs). */
 async function boardCase(browser, stack, check, expect) {
   const { ctx, page, errors } = await newRecordedPage(browser);
   try {
@@ -206,6 +210,16 @@ async function boardCase(browser, stack, check, expect) {
       expect,
       required: true,
     });
+    if (expect === "github") {
+      await adoBarCheck({
+        page,
+        base: stack.base,
+        open: (route) => openRoute(page, stack.base, route),
+        check,
+        label: `board[${expect}]: `,
+        expect,
+      });
+    }
     check(`board[${expect}]: no page errors`, errors.length === 0, errors.join(" | "));
   } finally {
     await ctx.close();

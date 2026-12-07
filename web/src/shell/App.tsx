@@ -17,7 +17,7 @@ import { useState, useMemo, useEffect, useCallback } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch, RootState } from "./store";
 import { filtersActions } from "./filtersSlice";
-import { useCardFilters } from "./cardFilters";
+import { cardFilterProjects, useCardFilters } from "./cardFilters";
 import { Routes, Route, useLocation, useNavigate } from "react-router";
 import { useGetEnvQuery, useGetHealthQuery, useSwitchModeMutation } from "./api";
 import { AgentLostBanner, AgentUnreachable, NotFound, rememberCliPrefix } from "./ShellStates";
@@ -189,7 +189,7 @@ export function App() {
 
   // The filters' six values live in the store (filtersSlice): a successful
   // Space switch resets them there, so nothing here has to. The card filters are the
-  // address's instead on a Space that is not GitHub's (below), and Home resets those.
+  // address's instead once /env has answered (below), and Home resets those.
   const dispatch = useDispatch<AppDispatch>();
   const stored = useSelector((s: RootState) => s.filters);
   const { filterValue, activeSkillTag } = stored;
@@ -214,8 +214,8 @@ export function App() {
     [dispatch],
   );
   // The card filters -- type, tracker link, lane, project -- are the ADDRESS's on every
-  // Space but a GitHub one (cardFilters.ts), so a choice survives a reload; the store
-  // holds them on a GitHub Space.
+  // Space (cardFilters.ts), so a choice survives a reload; the store holds only their
+  // defaults until /env answers.
   const { activeRepo, stateFilter, typeFilter, linkFilter, ...cardSetters } = useCardFilters(
     env,
     stored,
@@ -225,7 +225,7 @@ export function App() {
       setStateFilter: storedLane,
       setActiveRepo: storedRepo,
     },
-    { cardTypes: env?.cardTypes, projects: env?.config?.projects, cards: statusData?.prompts },
+    { cardTypes: env?.cardTypes, projects: cardFilterProjects(env), cards: statusData?.prompts },
   );
   const { setTypeFilter, setLinkFilter, setStateFilter, setActiveRepo } = cardSetters;
   const setActiveSkillTag = useCallback(

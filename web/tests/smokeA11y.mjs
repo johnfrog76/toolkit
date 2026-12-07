@@ -41,6 +41,7 @@ import {
   setFlags,
   setTwoBarChoices,
   startStack,
+  waitForActive,
 } from "./smokeStack.mjs";
 
 const FIXTURE_HUB = "Tests/fixtures/hub";
@@ -114,7 +115,12 @@ async function setOneFilter(page) {
   const type = page.getByRole("radiogroup", { name: "Type" });
   const group = (await type.count()) > 0 ? type.first() : page.getByRole("radiogroup").first();
   await group.locator('[role="radio"][aria-checked="false"]').first().click();
+  // The choice lands in the address and the button redraws after it: wait for the count,
+  // so a slow runner cannot read the button before it has changed.
+  await waitForActive(page, 1);
   await toggle.click();
+  // The pointer is left off the bar, so the scan reads the page and not a hover tooltip.
+  await page.mouse.move(0, 0);
   const named = await page.getByRole("button", { name: FILTER_ACTIVE_NAME }).count();
   if (named !== 1)
     throw new Error(
@@ -434,7 +440,7 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
         // An Azure DevOps tab's bar with two choices in force, closed and open, in both themes
         // at the desktop width and a tablet's. In the off pass, before the on pass answers the
         // Space With agents -- which gives it a GitHub address, so its Board is then a GitHub
-        // Space's, whose filters are the slot's rows.
+        // Space's (the same bar, checked in the matrix's GitHub board case).
         for (const theme of THEMES) {
           for (const [width, viewport] of [
             ["desktop", VIEWPORT],
