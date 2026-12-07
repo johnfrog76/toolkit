@@ -19,9 +19,9 @@ const SOURCES = {
   cardTypes: ["Bug", "Task"],
   projects: [{ name: "web" }, { name: "api" }],
   cards: [
-    { status: "Active", type: "Bug" },
-    { status: "Waiting on design", type: "Spike" },
-    { status: "Active", type: null },
+    { status: "Active", type: "Bug", sprint: "Sprint 9", milestone: "M2", tags: ["UI"] },
+    { status: "Waiting on design", type: "Spike", sprint: "--", tags: ["all"] },
+    { status: "Active", type: null, sprint: "(not linked)" },
   ],
 };
 
@@ -105,6 +105,20 @@ describe("cardChoicesOf: what the Space cannot name reads as All", () => {
     ["lane", "Waiting on design", "Waiting on design"], // a lane only a card is in
     ["lane", "Bogus", "All"],
     ["lane", "", "All"],
+    // The Board's own three: a value a card carries, and nothing else.
+    ["release", "M2", "M2"],
+    ["release", "M9", "All"],
+    ["release", "", "All"],
+    ["sprint", "Sprint 9", "Sprint 9"],
+    ["sprint", "--", "All"], // what a card with no sprint reads as
+    ["sprint", "(not linked)", "All"],
+    ["sprint", "Sprint 10", "All"],
+    ["tag", "UI", "UI"],
+    ["tag", "ui", "UI"], // ignoring case, read as the card's spelling
+    ["tag", "all", "all"], // a tag spelled like All is still a tag
+    ["tag", "All", "All"],
+    ["tag", "nope", "All"],
+    ["tag", "", "All"],
   ])("%s=%j reads as %j", (key, value, want) => {
     expect(cardChoicesOf({ [key]: value }, SOURCES)[key as "type"]).toBe(want);
   });

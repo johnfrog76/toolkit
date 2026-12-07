@@ -40,7 +40,8 @@ import {
 import type { CardContext } from "./registry";
 import type { EnvStatus, HowIWork, SpaceInfo } from "./api";
 import { drawerSections, filterControl } from "../modules/ado/homeTabs";
-import { cardFiltersInAddress } from "./cardFilters";
+import { CARD_URL_AXES, cardFiltersInAddress } from "./cardFilters";
+import { boardPlanAxes } from "../modules/ado/focusFilterAxes";
 import { cardActions } from "../modules/ado/cardActions";
 import { summaryTiles } from "../modules/ado/summaryTiles";
 import {
@@ -566,6 +567,22 @@ describe("the scenario grid: what each configuration shows", () => {
       expect(cardFiltersInAddress(env({ status: "active", tier: 1, tracker }))).toBe(true);
     }
     expect(cardFiltersInAddress(undefined)).toBe(false);
+  });
+
+  // The Board's cells: its Release, Sprint and Tag are the bar's axes on every Space, in
+  // the address beside the other card choices, each drawn only where a card carries one.
+  it("the Board's release, sprint and tag are the bar's axes, in the address", () => {
+    expect(CARD_URL_AXES.map((a) => a.key)).toEqual(
+      expect.arrayContaining(["release", "sprint", "tag"]),
+    );
+    const card = (sprint: string, milestone: string, tags: string[]) =>
+      ({ file: "Task1-a.prompt.md", status: STATUS.active, sprint, milestone, tags }) as never;
+    expect(boardPlanAxes([card("Sprint 9", "M2", ["docs"])]).map((a) => a.label)).toEqual([
+      "Release",
+      "Sprint",
+      "Tag",
+    ]);
+    expect(boardPlanAxes([card("--", "", [])])).toEqual([]);
   });
 
   // Every page leads with the search-and-filters bar, above the strip, on every tab: a

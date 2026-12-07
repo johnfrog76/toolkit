@@ -1,14 +1,16 @@
-// ToolKit's card filters -- type, tracker link, card lane and project -- held in the
-// ADDRESS on every Space: `?type=Bug&lane=Active`. Every tab of cards filters through the
-// shared search-and-filters bar -- an Azure DevOps Space's tabs, a local Space's Board
-// and a GitHub Space's Board alike -- and the bar's choices live in the address, so a
-// view survives a reload and travels with a link. A default is never written. Only the
-// search words stay in the store (filtersSlice.ts), as they do on every Space.
+// ToolKit's card filters -- type, tracker link, card lane and project, and the Board's
+// release, sprint and tag -- held in the ADDRESS on every Space: `?type=Bug&lane=Active`.
+// Every tab of cards filters through the shared search-and-filters bar -- an Azure DevOps
+// Space's tabs, a local Space's Board and a GitHub Space's Board alike -- and the bar's
+// choices live in the address, so a view survives a reload and travels with a link. A
+// default is never written. Only the search words stay in the store (filtersSlice.ts), as
+// they do on every Space.
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useUrlFilters } from "../shared/useUrlFilters";
 import type { UrlAxis } from "../shared/useUrlFilters";
 import { ALL_VALUE } from "../modules/ado/axisOptions";
-import { UNTYPED } from "../modules/ado/promptFilters";
+import { UNTYPED, milestonesOf, sprintsOf, tagsOf } from "../modules/ado/promptFilters";
+import type { PlannedCard } from "../modules/ado/promptFilters";
 import { STATUS } from "./consts";
 import { initialFilters } from "./filterDefaults";
 import type { FiltersState } from "./filterDefaults";
@@ -21,7 +23,10 @@ const ALL_PROJECTS = ALL_VALUE;
 const LINK_CHOICES = ["Linked", "Custom"];
 
 /** The card filters' query parameters, in the bar's panel order. Their names never meet
- *  the Issues' or Focus's own (focusChoices.test.ts holds that). */
+ *  the Issues' or Focus's own (focusChoices.test.ts holds that) -- which is why a card's
+ *  milestone is `release`, the Board's word for it, and never the Issues' `milestone`.
+ *  The last three are the Board's alone (CardFilterBar.tsx): every other tab ignores them,
+ *  and they travel with the rest, so Clear all and a Space switch take them out too. */
 export const CARD_URL_AXES = [
   { key: "type", default: initialFilters.typeFilter },
   {
@@ -31,6 +36,9 @@ export const CARD_URL_AXES = [
   },
   { key: "project", default: ALL_PROJECTS },
   { key: "lane", default: initialFilters.stateFilter },
+  { key: "release", default: ALL_VALUE },
+  { key: "sprint", default: ALL_VALUE },
+  { key: "tag", default: ALL_VALUE },
 ] as const satisfies readonly UrlAxis[];
 
 export type CardFilterKey = (typeof CARD_URL_AXES)[number]["key"];
@@ -61,15 +69,18 @@ export function cardFilterProjects(
 export interface CardFilterSources {
   cardTypes?: readonly string[];
   projects?: readonly { name: string }[];
-  cards?: readonly { status: string; type: string | null }[];
+  cards?: readonly ({ status: string; type: string | null } & PlannedCard)[];
 }
 
 /** The card filters' values with every one the Space cannot name read as All, so an
  *  address that names nothing -- `?lane=Bogus`, a project the Space does not declare --
  *  hides no card. A type is a configured one, one a card names, or Untyped; a lane is a
  *  card state from the shared vocabulary or one a card is in; a project is one the Space
- *  declares, and on a Space that declares none, any project reads as All. The link's own
- *  rule is CARD_URL_AXES's. The address itself is not rewritten. */
+ *  declares, and on a Space that declares none, any project reads as All. A release, a
+ *  sprint or a tag is one a card carries -- they have no vocabulary beyond the cards --
+ *  and a tag is matched ignoring case and read as the card's own spelling, the one the
+ *  bar offers. The link's own rule is CARD_URL_AXES's. The address itself is not
+ *  rewritten. */
 export function cardChoicesOf(
   values: Readonly<Record<string, string>>,
   sources: CardFilterSources,
@@ -80,6 +91,9 @@ export function cardChoicesOf(
   const lanes = new Set<string>(Object.values(STATUS));
   for (const c of cards) lanes.add(c.status);
   const projects = new Set((sources.projects ?? []).map((p) => p.name));
+  const releases = new Set(milestonesOf(cards));
+  const sprints = new Set(sprintsOf(cards));
+  const tags = new Map(tagsOf(cards).map((t) => [t.toLowerCase(), t]));
   const keep = (v: string | undefined, ok: (v: string) => boolean) =>
     v !== undefined && v !== ALL_VALUE && ok(v) ? v : ALL_VALUE;
   return {
@@ -87,6 +101,12 @@ export function cardChoicesOf(
     link: keep(values.link, (v) => LINK_CHOICES.includes(v)),
     project: keep(values.project, (v) => projects.has(v)),
     lane: keep(values.lane, (v) => lanes.has(v)),
+    release: keep(values.release, (v) => releases.has(v)),
+    sprint: keep(values.sprint, (v) => sprints.has(v)),
+    tag:
+      keep(values.tag, (v) => tags.has(v.toLowerCase())) === ALL_VALUE
+        ? ALL_VALUE
+        : tags.get(values.tag!.toLowerCase())!,
   };
 }
 
@@ -155,4 +175,30 @@ export function useCardFilters(
   );
   const values = inAddress ? cardFiltersOf(choices) : stored;
   return { ...values, setTypeFilter, setLinkFilter, setStateFilter, setActiveRepo };
+}
+
+/** The Board's release, sprint and tag, as the Board filters by them. */
+export interface BoardPlanFilters {
+  release: string;
+  sprint: string;
+  tag: string;
+}
+
+const NO_PLAN: BoardPlanFilters = { release: ALL_VALUE, sprint: ALL_VALUE, tag: ALL_VALUE };
+
+/** The Board's three axes of its own: the address's, read through `cardChoicesOf` against
+ *  the cards, once /env has answered -- the rule the shell's four follow -- and All until
+ *  then. Only the Board reads them, so they are not in the shell's filter tuple; the bar
+ *  writes them (CardFilterBar.tsx). */
+export function useBoardPlanFilters(
+  env: { tracker?: string } | undefined,
+  cards: CardFilterSources["cards"],
+): BoardPlanFilters {
+  const url = useUrlFilters(CARD_URL_AXES);
+  const inAddress = cardFiltersInAddress(env);
+  return useMemo(() => {
+    if (!inAddress) return NO_PLAN;
+    const c = cardChoicesOf(url.values, { cards });
+    return { release: c.release, sprint: c.sprint, tag: c.tag };
+  }, [inAddress, url.values, cards]);
 }

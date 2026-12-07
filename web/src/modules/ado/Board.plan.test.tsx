@@ -6,8 +6,8 @@ import type { PromptInfo } from "./api.ado";
 // Plan release, Plan sprint and Tag on a board card's menu: each opens one form,
 // and the form runs the CLI's verb through the bridge (POST /api/cmd/Plan,
 // /api/cmd/Tag) -- the argv is cliBridge.ts's, and nothing here writes a card.
-// The board's filter row gains a Release and a Tag dropdown beside Sprint. A card's
-// release is its release line, and the switch keeps its older name, so the argv still says -Milestone.
+// A card's release is its release line, and the switch keeps its older name, so the argv
+// still says -Milestone.
 
 const card: PromptInfo = {
   file: "Task401-add-retry.prompt.md",
@@ -163,11 +163,10 @@ describe("planning a card from its row menu", () => {
 });
 
 describe("the board's filters", () => {
-  it("draws a Release and a Tag dropdown beside Sprint when a card names one", () => {
+  // Release, Sprint and Tag are the shared bar's axes now (Board.planFilters.test.tsx):
+  // the Board draws no filter control of its own.
+  it("draws no Release, Sprint or Tag dropdown of its own", () => {
     draw();
-    expect(screen.getByRole("combobox", { name: "Release" })).toBeTruthy();
-    expect(screen.queryByRole("combobox", { name: "Milestone" })).toBeNull();
-    expect(screen.getByRole("combobox", { name: "Sprint" })).toBeTruthy();
-    expect(screen.getByRole("combobox", { name: "Tag" })).toBeTruthy();
+    expect(screen.queryAllByRole("combobox")).toEqual([]);
   });
 });

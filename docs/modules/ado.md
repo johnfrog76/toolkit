@@ -386,19 +386,25 @@ both halves assert it. `GET /api/env` serves
   and a zero dimmed, a chip for each choice off its default, and the count on Active Cards, My Work and
   My Pull Requests reads "2 of 9" while it is narrowed (PR Comments keeps its "N open"). **The Board**
   (and a local Space's Board): the same search, and Filters with **Type**, **Tracker link** (a mixed
-  Space only), **Project** and **Card lane**, the axes its drawer's rows were. **Sprint** and **Actions**
+  Space only), **Project** and **Card lane**, the axes its drawer's rows were, then the Board's own
+  **Release**, **Sprint** and **Tag** -- each drawn only while some card carries one, counted over all
+  the cards, a tag matched ignoring case. They were dropdowns on the Board's own row; no filter on the
+  Board lives outside the bar now. **Sprint** and **Actions**
   keep the bar with Filters and the search disabled. Every choice is in the address -- `?type=`,
-  `?link=`, `?project=`, `?lane=` for the card filters (`web/src/shell/cardFilters.ts`), `?workState=` and
+  `?link=`, `?project=`, `?lane=` for the card filters and `?release=`, `?sprint=`, `?tag=` for the
+  Board's own (`web/src/shell/cardFilters.ts`; `release`, never the Issues' `?milestone=`), `?workState=` and
   `?prRole=` for Focus's own -- never written at its default, so a view survives a reload and travels
-  with a link, and a choice made on the Board is in force on Focus. A Space switch takes them out.
+  with a link, and a choice made on the Board is in force on Focus (the Board's release, sprint and tag
+  are ignored there, and still in the address on the way back). A value no card carries reads as All.
+  Clear all and a Space switch take them out.
   A GitHub Space's page leads with the bar too, above its tab strip on every tab: a search box, a Filters button and, opened by it, a card. On the Issues tab
   the card holds the issue filters -- Status, Assignee, Model, Type, Severity, Milestone -- each choice off
   its default is a removable chip beside the button with Clear all, the list's count reads "11 of 154"
   while it is narrowed, and every choice is in the address (`?state=closed&kind=bug&q=auth`), so a view
   survives a refresh and travels with a link; the search covers the issue's number, title and labels.
   The Board's card holds the card filters as axes, as an Azure DevOps Space's Board does -- **Type**,
-  **Tracker link** (a mixed Space only) and **Card lane**, with no Project (a `?project=` there reads as All, even where the Space declares projects) -- each choice off its default a
-  chip, every choice in the address (`?type=`, `?link=`, `?lane=`), so it survives a reload, travels with a
+  **Tracker link** (a mixed Space only) and **Card lane**, with no Project (a `?project=` there reads as All, even where the Space declares projects), then **Release**, **Sprint** and **Tag** where a card carries one -- each choice off its default a
+  chip, every choice in the address (`?type=`, `?link=`, `?lane=`, `?release=`, `?sprint=`, `?tag=`), so it survives a reload, travels with a
   link and goes with you from tab to tab; a Space switch takes it out. Design and Docs put their one row
   in the card as they were; Stats keeps the bar with Filters disabled. The Issues list shows what is set
   in one line.
