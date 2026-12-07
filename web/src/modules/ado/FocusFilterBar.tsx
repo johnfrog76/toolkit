@@ -50,6 +50,7 @@ export function FocusFilterBar(props: FocusFilterBarProps) {
         cardTypes: env?.cardTypes,
         projects: env?.config?.projects,
         cards: status?.prompts,
+        tracker: env?.tracker,
       }),
     }),
     [url.values, env, status],

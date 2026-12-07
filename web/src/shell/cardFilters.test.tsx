@@ -123,6 +123,17 @@ describe("cardChoicesOf: what the Space cannot name reads as All", () => {
     expect(cardChoicesOf({ [key]: value }, SOURCES)[key as "type"]).toBe(want);
   });
 
+  // A lane is one the Space's Board draws a card in (laneFor): an Azure DevOps Board draws a
+  // Backlog-state card in Active, so `?lane=Backlog` names nothing there.
+  it.each<[string | undefined, string, string]>([
+    ["github", "Backlog", "Backlog"],
+    [undefined, "Backlog", "Backlog"],
+    ["ado", "Backlog", "All"],
+    ["ado", "Active", "Active"],
+  ])("on tracker %j, lane=%j reads as %j", (tracker, value, want) => {
+    expect(cardChoicesOf({ lane: value }, { ...SOURCES, tracker }).lane).toBe(want);
+  });
+
   it("on a Space that declares no projects, any project reads as All", () => {
     expect(cardChoicesOf({ project: "web" }, { ...SOURCES, projects: [] }).project).toBe("All");
     expect(cardChoicesOf({ project: "web" }, {}).project).toBe("All");

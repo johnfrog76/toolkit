@@ -47,6 +47,7 @@ export function CardFilterBar({ sections, value, onChange, stateLabel }: CardFil
         cardTypes: env?.cardTypes,
         projects: cardFilterProjects(env),
         cards: status?.prompts,
+        tracker: env?.tracker,
       }),
     [url.values, env, status],
   );

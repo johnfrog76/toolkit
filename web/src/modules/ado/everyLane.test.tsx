@@ -227,3 +227,35 @@ describe.each<[string, string, string[], string]>([
     expect(drawnCards(container)).toBe(Number(active.match(/\d+/)![0]));
   });
 });
+
+// `?lane=` names a lane the Board draws, or nothing. An Azure DevOps Space draws no Backlog
+// lane, so an old link's `?lane=Backlog` reads as All there: no chip, no count on Filters, and
+// the Active lane draws the Backlog-state card as it does with nothing chosen. A GitHub Space
+// draws Backlog, so the same address chooses it.
+describe("?lane=Backlog, with a Backlog-state card", () => {
+  const chipGroup = () => screen.queryByRole("toolbar", { name: "Filters in force" });
+  beforeEach(() => useCards(PLANNED));
+  afterAll(() => useCards(IN_PLAY));
+
+  it("reads as All on an Azure DevOps Space, which draws no Backlog lane", () => {
+    ENV.tracker = "ado";
+    ENV.ado.enabled = true;
+    const { container } = mount("/board?lane=Backlog");
+    expect(chipGroup()).toBeNull();
+    expect(screen.getByRole("button", { name: /^Filters\b/ }).textContent).toBe("Filters");
+    expect(laneRegion("Active").getAttribute("aria-label")).toBe("Active, 2 cards");
+    expect(drawnCards(container)).toBe(3);
+    openPanel();
+    expect(laneRow()).toEqual(["All 3", "Active 2", "In Progress 1", "Code Review 0"]);
+  });
+
+  it("chooses Backlog on a GitHub Space, which draws it", () => {
+    ENV.tracker = "github";
+    ENV.ado.enabled = false;
+    const { container } = mount("/board?lane=Backlog");
+    expect(chipGroup()).not.toBeNull();
+    expect(laneRegion("Backlog").getAttribute("aria-label")).toBe("Backlog, 1 cards");
+    expect(laneRegion("Active").getAttribute("aria-label")).toBe("Active, 0 cards");
+    expect(drawnCards(container)).toBe(1);
+  });
+});
