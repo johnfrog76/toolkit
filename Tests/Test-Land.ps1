@@ -103,6 +103,7 @@ function global:gh {
     `$global:LASTEXITCODE = 0
     if (`$args[0] -eq 'pr' -and `$args[1] -eq 'view') {
         `$s = if (`$env:P20_TEST_PR_STATE) { `$env:P20_TEST_PR_STATE } else { 'MERGED' }
+        if (`$s -eq 'UNREAD') { `$global:LASTEXITCODE = 1; return 'GraphQL: Could not resolve to a PullRequest with the number of 176.' }
         if (`$s -eq 'MERGED') { return '{"state":"MERGED","mergeCommit":{"oid":"c84c6e3f00dbeef1234567890abcdef12345678"},"mergedAt":"2026-10-30T12:00:00Z","baseRefName":"main"}' }
         return ('{"state":"' + `$s + '","mergeCommit":null,"mergedAt":null,"baseRefName":"main"}')
     }
@@ -230,6 +231,18 @@ try {
     $r = Invoke-Land 'tkLand 147' -PrState 'CLOSED'
     Assert-True 'a pull request closed unmerged is refused (exit 2) and says so' ($r.Text -match 'is closed without merging, not merged' -and $r.Text -match 'EXIT=2') $r.Text
     Assert-True 'the card is not written, and no issue is touched' ((Get-Bytes64 $p147) -eq $b147 -and -not (@($r.Calls) -match '^gh issue')) ($r.Calls -join ' | ')
+
+    # -- -WhatIf asks the same question ------------------------------------------
+    # The board's drop on Done asks Land -WhatIf before it lands a card, and lands
+    # only on a clean answer: any refusal there means the card is archived instead.
+    $r = Invoke-Land 'tkLand 147 -WhatIf' -PrState 'OPEN'
+    Assert-True '-WhatIf on an open pull request is the same stated refusal (exit 2)' ($r.Text -match 'is open, not merged' -and $r.Text -match 'EXIT=2') $r.Text
+    Assert-True 'and writes nothing' ((Get-Bytes64 $p147) -eq $b147 -and -not (@($r.Calls) -match '^gh issue')) ($r.Calls -join ' | ')
+
+    # -- A pull request the tracker cannot answer for ----------------------------
+    $r = Invoke-Land 'tkLand 147 -WhatIf' -PrState 'UNREAD'
+    Assert-True 'a pull request gh cannot read is a stated refusal under -WhatIf too (exit 2), naming it' ($r.Text -match 'Could not read pull request #176' -and $r.Text -match 'EXIT=2') $r.Text
+    Assert-True 'and writes nothing' ((Get-Bytes64 $p147) -eq $b147) ($r.Calls -join ' | ')
 
     # -- No PR URL and no -Pr ---------------------------------------------------
     New-Card -Space 'widgets' -FileName 'Task149-no-pull-request-yet.prompt.md' -Heading 'Task 149: No pull request yet' | Out-Null

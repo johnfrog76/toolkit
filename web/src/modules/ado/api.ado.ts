@@ -1195,6 +1195,17 @@ export const adoEndpoints = adoApi.injectEndpoints({
       invalidatesTags: ["Status", "Billing"],
     }),
 
+    // POST /api/cmd/Land with -WhatIf -- the same question to the tracker, and
+    // nothing written: the Done dialog asks it on open, so it offers the close
+    // only where Land would make it. Invalidates nothing.
+    previewLand: builder.mutation<CommandResponse, { file: string }>({
+      query: ({ file }) => ({
+        url: "cmd/Land",
+        method: "POST",
+        body: { params: ["-Card", file, "-WhatIf"] },
+      }),
+    }),
+
     // POST /api/cmd/Move -- a person's move to a lane, written as a line by the
     // CLI. Dropping a card on the board runs this; the board keeps no copy of
     // the answer, the refetch is what moves the card.
@@ -1462,6 +1473,7 @@ export const {
   useSuggestReplyMutation,
   useRunCommandMutation,
   useLandCardMutation,
+  usePreviewLandMutation,
   useArchivePromptMutation,
   useSetBillableMutation,
   usePlanCardMutation,

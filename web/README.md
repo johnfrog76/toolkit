@@ -1520,7 +1520,11 @@ are prompts, and agile lanes are a better view for how multiple items flow for h
   **No optimistic update and no local copy of a card**: state is derived from the file, so a card moves
   when the file says it has, and a refusal leaves it exactly where it was, with the CLI's own sentence.
 - **One move a person makes**: drop a card on Done, or **Move to Done** from the card's menu -- confirm, then
-  `Archive` through the bridge. `legalMoves(state)` is one pure function that drives BOTH the drop target
+  `Archive` through the bridge. `DoneConfirm` asks every card the same thing (`Archive card "<title>"?`,
+  Cancel or Archive) and chooses the verb only after Archive: a card with a pull request asks `Land -WhatIf`,
+  and a merged answer runs `Land`; anything else -- not merged, no answer, no pull request -- runs `Archive`.
+  The result line says what became of the item (`itemOutcome`: closed, or stays open). Each path is an
+  existing verb through the bridge. `legalMoves(state)` is one pure function that drives BOTH the drop target
   and the menu, so they cannot disagree; the other lanes are not targets and say why ("Entered by a
   commit, not by hand"). HTML5 drag and drop, no new dependency. The menu is mandatory: a board that only
   works by dragging is closed to a keyboard and to a touch screen. The outcome is announced (`aria-live`).
