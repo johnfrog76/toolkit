@@ -47,7 +47,7 @@ from .config import (
 from .hosts import host_env_block
 from .identity import identity_block, identity_cache_clear
 from .signin import sign_in_block, signin_cache_clear
-from .tier import _resolve_tier, ado_refusal, probe_cache_clear
+from .tier import _resolve_tier, ado_refusal, probe_cache_clear, tier_was_probed
 
 api = APIRouter()
 
@@ -224,8 +224,11 @@ async def _probe(cfg: dict, refresh: int) -> _Probe:
     # Every other tier-resolving route already did this; /env was the one that
     # did not.
     tier, ado_reachable = await asyncio.to_thread(_resolve_tier, org_url, cfg.get("status", ""), bool(refresh))
-    # What the probe was told when it failed: a refused sign-in is named, not "unreachable".
-    refused = None if ado_reachable else ado_refusal(org_url)
+    # What the probe was told when it failed: a refused sign-in is named, not
+    # "unreachable". Only when a probe made this answer: with no hub or no git none
+    # runs, and an earlier refusal must not stand in for it.
+    probed = tier_was_probed(tier, cfg.get("status", ""))
+    refused = ado_refusal(org_url) if probed and not ado_reachable else None
 
     # Check 7: which PowerShell the bridge will start. Reported because the
     # web half's entire write path is that child process, and a machine with

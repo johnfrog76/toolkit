@@ -485,7 +485,7 @@ add-on's row -- **ADO Add-on** in `tkEnv`; on the panel, the Space's tracker by 
 | `local` | `not configured (expected)`, information | `Not configured`, plain, not counted | **Local**, neutral | **Local**, green |
 | `archive` | `not contacted -- archived`, information | `Not contacted · archived`, plain, not counted | **Archive**, neutral | **Archive**, neutral |
 | `active`, answered | `connected (<org>)`, a passing check | `Connected · <org>` | **Full**, green | **Full**, green |
-| `active`, sign-in refused | `tkEnv` only: `refused the sign-in (<org>, <code>) -- <next step>`, a failing check; `/env` still says `unreachable (<org>)` | as no answer | as no answer | as no answer |
+| `active`, sign-in refused | `refused the sign-in (<org>, <code>) -- <next step>`, a failing check, in both; `/env`'s row also carries `refusal: {code, nextStep}` | promoted to the top: `Refused the sign-in (<org>, <code>) · <next step>`, the summary `<Tracker> refused the sign-in (<code>)` | **Local**, neutral, its tooltip naming the refusal, its code and the next step | **Offline**, yellow, its tooltip naming the refusal, its code and the next step |
 | `active`, no answer | `unreachable (<org>)`, a failing check | promoted to the top: `Did not answer · <org>`, the summary `<Tracker> did not answer` | **Local**, neutral | **Offline**, yellow |
 
 The panel's pill states the tier and never carries a warning or the error colour -- **Minimal** is

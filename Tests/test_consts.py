@@ -440,8 +440,8 @@ EXPECTED = {
     # A refused sign-in, as the probe's words say it: Env's tracker row and /env's read one rule.
     ("signIn", "refusalCodeRegex"): r"\b(TF400813|AADSTS\d+)\b",
     ("signIn", "refusalStatusRegex"): (
-        r"(?:\bHTTP(?:/[0-9.]+)?:? |\b[Ss]tatus(?: [Cc]ode)?:? '?|\()401\b"
-        r"|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\))|\b[Ss]tatus code '?Unauthorized\b"
+        r"(?:\bHTTP(?:/[0-9.]+)?:? |\bHTTP Error |\b[Ss]tatus(?: [Cc]ode)?:? '?|\()401\b"
+        r"|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\)|Client Error)|\b[Ss]tatus code '?Unauthorized\b"
     ),
     ("signIn", "refusalStatusLabel"): "HTTP 401",
     ("signIn", "refusalPageRegex"): r"<title>\s*[Ss]ign [Ii]n|<!DOCTYPE html|<!doctype html",

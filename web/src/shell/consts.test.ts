@@ -543,8 +543,9 @@ describe("consts.json", () => {
       // A refused sign-in: the CLI's Env row and the agent's /env read one rule.
       refusalCodeRegex: String.raw`\b(TF400813|AADSTS\d+)\b`,
       refusalStatusRegex:
-        String.raw`(?:\bHTTP(?:/[0-9.]+)?:? |\b[Ss]tatus(?: [Cc]ode)?:? '?|\()401\b` +
-        String.raw`|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\))|\b[Ss]tatus code '?Unauthorized\b`,
+        String.raw`(?:\bHTTP(?:/[0-9.]+)?:? |\bHTTP Error |\b[Ss]tatus(?: [Cc]ode)?:? '?|\()401\b` +
+        String.raw`|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\)|Client Error)` +
+        String.raw`|\b[Ss]tatus code '?Unauthorized\b`,
       refusalStatusLabel: "HTTP 401",
       refusalPageRegex: String.raw`<title>\s*[Ss]ign [Ii]n|<!DOCTYPE html|<!doctype html`,
       refusalPageLabel: "the sign-in page",

@@ -720,7 +720,8 @@ not `unreachable`: the row reads `refused the sign-in (<org>, <code>) -- <next s
 ([`docs/modules/ado.md`](../docs/modules/ado.md#signing-in-with-a-personal-microsoft-account)). `tkEnv` prints the
 same words: the rule is one (`agent/core/ado_refusal.py`, the CLI's `Get-P20AdoProbeVerdict`), its patterns and
 sentences in `consts.json` `signIn`, and `Tests/fixtures/ado-refusal/table.json` holds both halves to it. The
-tier probe keeps what it was told beside its answer, for the same TTL. A row
+tier probe keeps what it was told beside its answer, and `/env` reads it only for an answer a probe made: where
+no probe runs (no hub folder, no git, a `local` or `archive` Space) an earlier refusal is never shown. A row
 that cannot run is not a check (#689): on an `archive` or `local` Space `adoReachable` carries `info: true`,
 so the panel counts six checks there, and `tkEnv` prints the row as a note.
 

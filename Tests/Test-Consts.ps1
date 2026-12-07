@@ -303,7 +303,7 @@ $expected = [ordered]@{
     'signIn.envField'           = 'azSignIn'
     # A refused sign-in, as the probe's words say it: Env's tracker row and the agent's /env read one rule.
     'signIn.refusalCodeRegex'   = '\b(TF400813|AADSTS\d+)\b'
-    'signIn.refusalStatusRegex' = '(?:\bHTTP(?:/[0-9.]+)?:? |\b[Ss]tatus(?: [Cc]ode)?:? ''?|\()401\b|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\))|\b[Ss]tatus code ''?Unauthorized\b'
+    'signIn.refusalStatusRegex' = '(?:\bHTTP(?:/[0-9.]+)?:? |\bHTTP Error |\b[Ss]tatus(?: [Cc]ode)?:? ''?|\()401\b|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\)|Client Error)|\b[Ss]tatus code ''?Unauthorized\b'
     'signIn.refusalStatusLabel' = 'HTTP 401'
     'signIn.refusalPageRegex'   = '<title>\s*[Ss]ign [Ii]n|<!DOCTYPE html|<!doctype html'
     'signIn.refusalPageLabel'   = 'the sign-in page'

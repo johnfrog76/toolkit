@@ -214,6 +214,20 @@ def _tier_from(repo_ok: bool, git_ok: bool, az_ok: bool, ado_reachable: bool, st
     return 1 if ado_reachable else 2
 
 
+def _probe_runs(repo_ok: bool, git_ok: bool, status: str) -> bool:
+    """Whether ``_resolve_tier`` asks the tracker at all: the hub is there, git is
+    installed and the Space is not declared local or archived."""
+    return repo_ok and git_ok and status not in ("local", "archive")
+
+
+def tier_was_probed(tier: int, status: str) -> bool:
+    """Whether the answer ``_resolve_tier`` gave came from a probe. Tier 3 is exactly
+    a missing hub or no git (``_tier_from``), where no probe runs; a local or
+    archived Space is never probed. A refusal is read only for a probed answer, so
+    an old one never stands in for a probe that did not happen."""
+    return tier != 3 and status not in ("local", "archive")
+
+
 def _resolve_tier(org_url: str, status: str = "", refresh: bool = False) -> tuple[int, bool]:
     # Gather environment inputs, then defer the decision to _tier_from. Tier is
     # based on capability (filesystem + real ADO access), not whether ADO happens
@@ -236,7 +250,7 @@ def _resolve_tier(org_url: str, status: str = "", refresh: bool = False) -> tupl
     repo_ok = hub_root().exists()
     git_ok = shutil.which("git") is not None
     ado_reachable = False
-    if repo_ok and git_ok and status not in ("local", "archive"):
+    if _probe_runs(repo_ok, git_ok, status):
         ado_reachable = _probe_tracker_cached(org_url, refresh=refresh)
     tier = _tier_from(repo_ok, git_ok, True, ado_reachable, status)
     return tier, ado_reachable

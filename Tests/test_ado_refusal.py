@@ -192,6 +192,41 @@ class TheEnvRoute(unittest.TestCase):
                 else:
                     self.assertNotIn("refusal", check)
 
+    @unreachable("az")
+    def test_an_earlier_refusal_is_not_shown_when_no_probe_ran(self):
+        """With no hub folder (or no git) _resolve_tier asks nothing: the row is the
+        tier's unreachable, never the refusal a probe made earlier."""
+        row = next(r for r in ROWS if r["code"] == "TF400813")
+        with mock.patch.object(tier, "run_read", _run_read_for(row)):
+            tier._probe_tracker_cached(ORG, refresh=True)
+        self.assertEqual(tier.ado_refusal(ORG), "TF400813", "nothing was kept to go stale")
+        asked = _run_read_for(row)
+        with (
+            mock.patch.object(env_route, "load_config", _cfg),
+            mock.patch.object(tier, "hub_root", lambda: PKG_ROOT / "no-such-hub"),
+            mock.patch.object(tier, "shutil", mock.Mock(which=lambda _n: "/usr/bin/git")),
+            mock.patch.object(tier, "run_read", asked),
+        ):
+            body = client.get("/api/env?refresh=1").json()
+        self.assertEqual(asked.calls, [], "the probe ran; this proves nothing")
+        check = body["checks"]["adoReachable"]
+        self.assertEqual(check, {"ok": False, "detail": "unreachable (acme)"})
+
+    @unreachable("az")
+    def test_no_git_is_the_same(self):
+        row = next(r for r in ROWS if r["code"] == "AADSTS50020")
+        with mock.patch.object(tier, "run_read", _run_read_for(row)):
+            tier._probe_tracker_cached(ORG, refresh=True)
+        with (
+            mock.patch.object(env_route, "load_config", _cfg),
+            mock.patch.object(tier, "hub_root", lambda: PKG_ROOT),
+            mock.patch.object(tier, "shutil", mock.Mock(which=lambda _n: None)),
+            mock.patch.object(tier, "run_read", _run_read_for(row)),
+        ):
+            body = client.get("/api/env?refresh=1").json()
+        self.assertNotIn("refusal", body["checks"]["adoReachable"])
+        self.assertEqual(body["checks"]["adoReachable"]["detail"], "unreachable (acme)")
+
 
 if __name__ == "__main__":
     unittest.main()
