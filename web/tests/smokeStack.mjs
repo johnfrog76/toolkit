@@ -326,10 +326,36 @@ export async function setTwoBarChoices(page) {
   const groups = bar.getByRole("radiogroup");
   const n = await groups.count();
   if (n < 2) throw new Error(`the Board's bar offers ${n} filter group(s), so two choices cannot be set`);
+  // Each choice waits for its own evidence -- Filters naming one more active -- before the
+  // next click and before the panel closes, so a slow runner cannot race the page.
   for (const i of [0, 1]) {
     await groups.nth(i).locator('[role="radio"][aria-checked="false"]').first().click();
+    await waitForActive(page, i + 1);
   }
   await toggle.click();
+  await page.waitForFunction(() => {
+    const button = document.querySelector("[data-filter-bar] [data-filter-button]");
+    const panel = button ? document.getElementById(button.getAttribute("aria-controls") ?? "") : null;
+    return !!panel && panel.hidden;
+  });
+}
+
+/** Wait until the bar's Filters button names `n` choices active; throws with what it reads. */
+async function waitForActive(page, n) {
+  const want = `Filters ${n} active`;
+  try {
+    await page.waitForFunction(
+      (w) =>
+        (document.querySelector("[data-filter-bar] [data-filter-button]")?.textContent ?? "")
+          .replace(/\s+/g, " ")
+          .trim() === w,
+      want,
+      { timeout: 10_000 },
+    );
+  } catch {
+    const { name, search } = await adoBarState(page);
+    throw new Error(`Filters read "${name}" (address ${search || "(bare)"}), not "${want}", after a choice`);
+  }
 }
 
 /** What an Azure DevOps tab's filter control is drawn as, read from the page. */

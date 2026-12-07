@@ -668,7 +668,8 @@ group named by its label, works out the chips and the count from the values, and
 Anything that is not an axis goes in the panel's one slot, `children`. **Do not** keep the chips or the
 count as state: they are derived. Hold the choices in the address with `useUrlFilters`
 (`src/shared/useUrlFilters.ts`): an axis change pushes a history entry, the search replaces one, and
-whether the panel is open is the frame's own state, never the address's.
+whether the panel is open is the frame's own state, never the address's. Each write starts from the
+address as the last write left it, so two choices made before the page renders again both land.
 
 The pieces, as drawn:
 

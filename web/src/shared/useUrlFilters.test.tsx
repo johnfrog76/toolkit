@@ -90,6 +90,28 @@ describe("useUrlFilters", () => {
     expect(where).toBe("");
   });
 
+  // Two choices made before the page renders again -- a fast second click, or two writes in
+  // one handler -- must both reach the address: each write starts from the address as the
+  // last write left it, not from the one the page last rendered.
+  it("two writes with no render between them both land", () => {
+    mount("/backlog?other=1");
+    act(() => {
+      hook.set("state", "closed");
+      hook.set("kind", "bug");
+    });
+    expect(where).toBe("?other=1&state=closed&kind=bug");
+    act(() => {
+      hook.set("worker", "opus");
+      hook.setText("auth");
+    });
+    expect(where).toBe("?other=1&state=closed&kind=bug&worker=opus&q=auth");
+    act(() => {
+      hook.clear();
+      hook.set("kind", "feat");
+    });
+    expect(where).toBe("?other=1&kind=feat");
+  });
+
   it("keeps the same values object while the address does not change", () => {
     const r = mount("/backlog?kind=bug");
     const first = hook.values;

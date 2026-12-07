@@ -9,7 +9,7 @@
 // History: a change of axis PUSHES, so back and forward step through real filter changes;
 // the search box REPLACES the current entry and adds none, so typing never grows the
 // history. Whether the panel is open is not a choice and is never here.
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigationType, useSearchParams } from "react-router";
 
 /** The search's query parameter. */
@@ -82,9 +82,32 @@ export function useUrlFilters(axes: readonly UrlAxis[]): UrlFilters {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const values = useMemo(() => readUrlChoices(params, axes), [key, axes]);
   const text = params.get(SEARCH_PARAM) ?? "";
+  // Every write starts from the address as the LAST WRITE left it, not as the page last
+  // rendered it: the router's own `prev` is the rendered address, so two choices made before
+  // the page renders again -- a fast second click -- would each start from the same address
+  // and the second would undo the first. `live` is updated the moment a write is made, and
+  // takes the rendered address back whenever that changes from outside (back, a link).
+  const live = useRef(key);
+  const rendered = useRef(key);
+  useLayoutEffect(() => {
+    if (rendered.current === key) return;
+    rendered.current = key;
+    live.current = key;
+  }, [key]);
+  const write = useCallback(
+    (
+      next: (prev: URLSearchParams) => URLSearchParams,
+      options?: { replace?: boolean; state?: unknown },
+    ) => {
+      const params = next(new URLSearchParams(live.current));
+      live.current = params.toString();
+      setParams(params, options);
+    },
+    [setParams],
+  );
   const set = useCallback(
     (k: string, v: string) =>
-      setParams((prev) =>
+      write((prev) =>
         writeUrlChoices(
           prev,
           axes,
@@ -92,32 +115,32 @@ export function useUrlFilters(axes: readonly UrlAxis[]): UrlFilters {
           prev.get(SEARCH_PARAM) ?? "",
         ),
       ),
-    [setParams, axes],
+    [write, axes],
   );
   const setText = useCallback(
     (t: string) =>
-      setParams((prev) => writeUrlChoices(prev, axes, readUrlChoices(prev, axes), t), {
+      write((prev) => writeUrlChoices(prev, axes, readUrlChoices(prev, axes), t), {
         replace: true,
       }),
-    [setParams, axes],
+    [write, axes],
   );
   const clear = useCallback(
     () =>
-      setParams((prev) => writeUrlChoices(prev, axes, {}, ""), {
+      write((prev) => writeUrlChoices(prev, axes, {}, ""), {
         state: { [URL_FILTERS_RESET]: true },
       }),
-    [setParams, axes],
+    [write, axes],
   );
   // Nothing to reset is no navigation at all, so a page with no choices in its address
   // is left exactly as it was.
-  const holds = axes.some((a) => params.has(a.key)) || params.has(SEARCH_PARAM);
   const reset = useCallback(() => {
-    if (!holds) return;
-    setParams((prev) => writeUrlChoices(prev, axes, {}, ""), {
+    const now = new URLSearchParams(live.current);
+    if (!axes.some((a) => now.has(a.key)) && !now.has(SEARCH_PARAM)) return;
+    write((prev) => writeUrlChoices(prev, axes, {}, ""), {
       replace: true,
       state: { [URL_FILTERS_RESET]: true },
     });
-  }, [setParams, axes, holds]);
+  }, [write, axes]);
   return { values, text, set, setText, clear, reset };
 }
 

@@ -850,7 +850,8 @@ card. `--matrix` runs it on both.
 Both modes also check that an Azure DevOps tab filters through the shared search-and-filters bar
 (`adoBarCheck` in `web/tests/smokeStack.mjs`): the fixture's Board draws the bar, whose Filters is the
 one button of that name on the page; two
-choices are set in its panel, the first off its default in each of the first two groups, and
+choices are set in its panel, the first off its default in each of the first two groups, each click
+waiting until Filters names one more active before the next, and
 Filters then reads `Filters 2 active` with both in the address; and a reload on that address opens with
 both still in force. It runs at the viewport's width and again at a tablet's (820 px).
 
