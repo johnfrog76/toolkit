@@ -133,8 +133,10 @@ const laneRow = () =>
       return count ? `${name} ${count}` : name;
     });
 const drawnCards = (container: HTMLElement) => container.querySelectorAll("[draggable]").length;
-// A lane's region names its card count: "<lane>, N cards".
-const laneRegion = (lane: string) => screen.getByLabelText(new RegExp(`^${lane}, \\d+ cards$`));
+// A lane's region names its card count: "<lane>, N cards", or "<lane>, N of M cards" while
+// the Board is narrowed.
+const laneRegion = (lane: string) =>
+  screen.getByLabelText(new RegExp(`^${lane}, \\d+( of \\d+)? cards$`));
 
 describe.each<[string, string, string[], string]>([
   [
@@ -170,7 +172,7 @@ describe.each<[string, string, string[], string]>([
       .find((r) => r.querySelector("[data-chip-label]")?.textContent === empty)!;
     fireEvent.click(radio);
     expect(new URLSearchParams(where()).get("lane")).toBe(empty);
-    expect(laneRegion(empty).getAttribute("aria-label")).toBe(`${empty}, 0 cards`);
+    expect(laneRegion(empty).getAttribute("aria-label")).toBe(`${empty}, 0 of 0 cards`);
     expect(drawnCards(container)).toBe(0);
   });
 
@@ -182,7 +184,7 @@ describe.each<[string, string, string[], string]>([
       .getAllByRole("radio")
       .find((r) => r.getAttribute("aria-checked") === "true");
     expect(chosen?.querySelector("[data-chip-label]")?.textContent).toBe(empty);
-    expect(laneRegion(empty).getAttribute("aria-label")).toBe(`${empty}, 0 cards`);
+    expect(laneRegion(empty).getAttribute("aria-label")).toBe(`${empty}, 0 of 0 cards`);
     expect(drawnCards(container)).toBe(0);
   });
 });
