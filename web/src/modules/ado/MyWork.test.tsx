@@ -401,7 +401,6 @@ describe("the Issues tab's states say where and what", () => {
     const items = (await screen.findAllByRole("menuitem")).map((m) => m.textContent);
     expect(items).toEqual(["Make a card", "Resolve work item"]);
   });
-
 });
 
 // The ledger, both halves of it. Three chip groups, three controls:
