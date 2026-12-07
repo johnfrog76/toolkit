@@ -48,7 +48,7 @@ const NOTE_MOVES = defineRowMoves("design", {
 
 /** Promote's result line, said only once the verb succeeded: the note named as
  *  the question named it, then the issue it opened -- by its number where the
- *  verb's own line names one (`#41`, or an `/issues/41` URL), else as an issue. */
+ *  verb's own line names one (a number after a hash, or an issues URL), else as an issue. */
 export function promotedSaid(title: string, space: string, output: string | null): string {
   const m = /\/issues\/(\d+)/.exec(output ?? "") ?? /#(\d+)/.exec(output ?? "");
   const issue = m ? `issue #${m[1]}` : "an issue";
