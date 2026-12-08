@@ -1,11 +1,11 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { Dashboard } from "./Dashboard";
 import type { DashboardResponse, ProjectPipelines } from "./api.ado";
 
 // The Build panel reads /dashboard/pipelines/{project} as My Work reads
-// /work-items: `ok` false is a read that failed, drawn as the panel's error
-// state with the agent's one sentence; an answer with nothing in it is the
-// plain empty state.
+// /work-items: `ok` false is a read that failed, drawn as its own state with
+// the agent's one sentence -- plainly, not in the error tone, which is kept for
+// a serious failure; an answer with nothing in it is the plain empty state.
 jest.mock("../../hooks/chartPalette", () => ({ useChartColors: () => ({}) }));
 jest.mock("../../hooks/useWornTheme", () => ({ useWornTheme: () => ({ theme: "light" }) }));
 jest.mock("recharts", () => ({
@@ -44,15 +44,16 @@ jest.mock("./api.ado", () => ({
 const SIGN_IN = "The tracker did not answer: a stand-in sentence, then `some-tool --flag`.";
 
 describe("Build: a failed pipelines read is a failure, an empty answer is empty", () => {
-  it("ok false: the error state, the agent's sentence, no tool output", () => {
+  it("ok false: the failed state, plainly, the agent's sentence, no tool output", () => {
     pipelines = { project: "Demo", repo: "WebApp", runs: [], reason: SIGN_IN, ok: false };
     render(<Dashboard />);
-    const alert = screen.getByRole("alert");
-    expect(within(alert).getByText("Could not load the builds")).toBeTruthy();
+    expect(screen.getByText("Could not load the builds")).toBeTruthy();
+    // A degraded panel, not a serious failure: no alert, no error tone.
+    expect(screen.queryByRole("alert")).toBeNull();
     // The backtick span is inline code: the words are there, the backticks are not.
-    expect(alert.querySelector("code")?.textContent).toBe("some-tool --flag");
-    expect(alert.textContent).toContain("a stand-in sentence, then some-tool --flag.");
-    expect(alert.textContent).not.toContain("`");
+    expect(document.body.querySelector("code")?.textContent).toBe("some-tool --flag");
+    expect(document.body.textContent).toContain("a stand-in sentence, then some-tool --flag.");
+    expect(document.body.textContent).not.toContain("`");
     // Nothing was read, so no chart claims "0 runs".
     expect(screen.queryByText(/runs$/)).toBeNull();
     expect(document.body.textContent).not.toMatch(/pipelines runs list|exit code/);
@@ -61,10 +62,11 @@ describe("Build: a failed pipelines read is a failure, an empty answer is empty"
   it("ok false with no sentence still draws the failure", () => {
     pipelines = { project: "Demo", repo: "WebApp", runs: [], ok: false };
     render(<Dashboard />);
-    expect(within(screen.getByRole("alert")).getByText("Could not load the builds")).toBeTruthy();
+    expect(screen.getByText("Could not load the builds")).toBeTruthy();
+    expect(screen.getByText("Azure DevOps did not answer. Nothing was read.")).toBeTruthy();
   });
 
-  it("an empty answer is the plain empty state, not an error", () => {
+  it("an empty answer is the plain empty state, not the failed one", () => {
     pipelines = { project: "Demo", repo: "WebApp", runs: [], ok: true };
     render(<Dashboard />);
     expect(screen.queryByRole("alert")).toBeNull();

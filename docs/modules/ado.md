@@ -280,8 +280,9 @@ do next -- "Azure DevOps didn't answer. Check you're signed in (`az login --allo
 refresh.", or the install sentence when there is no `az` -- and the command, its project and its exit code
 go to the Log. The shared table `Tests/fixtures/ado-read/table.json` holds each answer and its verdict, and
 both halves assert it; `Tests/test_ado_read.py` runs all four routes over it. The Build panel draws a failed
-pipelines read as My Work draws its own -- the error state, *Could not load the builds*, with the agent's
-sentence -- and an answer with no runs as *No builds yet*. `GET /api/env` serves
+pipelines read as *Could not load the builds* with the agent's sentence, plainly rather than in the error
+tone, since a read that answered nothing degrades the panel and loses nothing; an answer with no runs is
+*No builds yet*. `GET /api/env` serves
 `ado: { enabled, explicit }`, the tier, the org's status and the identity. It gates no route.
 
 ## The web UI

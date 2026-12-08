@@ -20,7 +20,7 @@ import { useGetDashboardQuery, useGetDashboardPipelinesQuery } from "./api.ado";
 import { useGetEnvQuery } from "../../shell/api";
 import { envBadge } from "./envBadge";
 import type { PipelineRun } from "./api.ado";
-import { DataTrendingRegular } from "@fluentui/react-icons";
+import { CloudOffRegular, DataTrendingRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 import { CodeSpans } from "../../shared/CodeSpans";
 import { dueLabel } from "../../utility/dates";
@@ -401,13 +401,14 @@ export function Dashboard() {
               </Subtitle2>
 
               {/* The agent answered, and what it says is that Azure DevOps did
-                  not: a failed read, drawn as My Work draws one, never as a
-                  chart of "0 runs". The sentence is the agent's -- what to do
-                  next, with no tool output in it. */}
+                  not: a failed read, never a chart of "0 runs". It is drawn
+                  plainly, not in the error tone: the panel is degraded, nothing
+                  is lost, and the sentence is the shared sign-in or install
+                  one -- what to do next, with no tool output in it. Its own
+                  icon keeps it apart from the empty state below. */}
               {activeProj.ok === false ? (
                 <EmptyState
-                  icon={<DataTrendingRegular />}
-                  tone="error"
+                  icon={<CloudOffRegular />}
                   title="Could not load the builds"
                   detail={
                     activeProj.reason ? (
