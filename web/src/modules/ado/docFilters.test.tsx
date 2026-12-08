@@ -289,10 +289,22 @@ describe("the rows in the bar's panel", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Filters\b/ }));
   }
 
-  it("Design: a search over titles and the kind row, set through the same chips", () => {
+  /** The panel's row named `label`: the shared bar's grid draws a label, then the radio
+   *  group it names, side by side in one grid -- the same row every other tab's axis is. */
+  function axisRow(label: string) {
+    const row = screen.getByRole("radiogroup", { name: label });
+    const labelEl = document.getElementById(row.getAttribute("aria-labelledby") ?? "");
+    expect(labelEl?.textContent).toBe(label);
+    expect(labelEl?.nextElementSibling).toBe(row);
+    expect(labelEl?.parentElement).toBe(row.parentElement);
+    expect(row.parentElement?.closest("[role=region]")).toBeTruthy();
+    return row;
+  }
+
+  it("Design: a search over titles and the Kind axis, a labelled row of the bar's grid", () => {
     drawer(["search", "kind"]);
     expect(screen.getByPlaceholderText("Title")).toBeTruthy();
-    const row = screen.getByRole("radiogroup", { name: "Design kind" });
+    const row = axisRow("Kind");
     expect(
       within(row)
         .getAllByRole("radio")
@@ -300,16 +312,21 @@ describe("the rows in the bar's panel", () => {
     ).toEqual(["any kind3", "design note2", "spec1"]);
     fireEvent.click(within(row).getByRole("radio", { name: /^spec\s*\d*$/ }));
     expect(window.localStorage.getItem(DESIGN_KIND_KEY)).toBe("spec");
+    // Counted on Filters, and no chip on the toolbar: the axis is in the panel alone.
+    expect(
+      screen.getByRole("button", { name: /^Filters\b/ }).getAttribute("data-filter-count"),
+    ).toBe("1");
+    expect(document.querySelector("[data-filter-active]")).toBeNull();
     fireEvent.click(within(row).getByRole("radio", { name: /^spec\s*\d*$/ }));
     expect(window.localStorage.getItem(DESIGN_KIND_KEY)).toBe("all");
     fireEvent.change(screen.getByPlaceholderText("Title"), { target: { value: "lounge" } });
     expect(window.localStorage.getItem(DESIGN_TEXT_KEY)).toBe("lounge");
   });
 
-  it("Docs: a search over titles and paths and a row of the folders the tree has", () => {
+  it("Docs: a search over titles and paths and the Folder axis, the folders the tree has", () => {
     drawer(["search", "folder"]);
     expect(screen.getByPlaceholderText("Title or path")).toBeTruthy();
-    const row = screen.getByRole("radiogroup", { name: "Docs folder" });
+    const row = axisRow("Folder");
     expect(
       within(row)
         .getAllByRole("radio")

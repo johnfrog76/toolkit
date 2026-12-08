@@ -434,7 +434,8 @@ both halves assert it. `GET /api/env` serves
   `drawerSections` in `homeTabs.ts` decides, per tab; [SCENARIOS](../SCENARIOS.md) has the grid. The
   bar is drawn on every tab of a strip: on a tab with no sections (Stats, Sprint, Actions) its Filters button is disabled, with
   the tooltip `No filters on this tab`, so the strip never changes height between tabs. Design's kind and
-  Docs' folder are the same chip rows (`DocFilterRows.tsx`), declared as the `kind` and `folder` sections.
+  Docs' folder are axes of the same bar (`docFilterAxes.ts`), labelled **Kind** and **Folder** in the
+  panel's grid like every other row, and declared as the `kind` and `folder` sections.
 - **Stats, on a GitHub Space** -- the Issue Report, then **GitHub milestones**, then Deploys. The
   milestones card is the **GitHub milestones panel** (`MilestonesPanel.tsx`), the one panel Team Agile's
   Releases tab draws too ([solitaire-agile](solitaire-agile.md#milestones-the-tab-and-the-award)), so a
