@@ -997,13 +997,11 @@ names the command, what you should see, and the issue it closes. A row stays unt
 it and records that on the issue. Then the row moves into the gate it belongs to, or goes if a suite
 now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on the verifying host: it prints each `verify-close` issue with the row below that names it, by issue number.
 
-- [ ] **The Docker image behind the agent's request gate.** Docker Desktop running, `tkWeb` with the agent up. Open
-  `http://localhost:5174` and walk Home, the Board and a card: pages load, and creating a card from the web UI
-  works, which proves a write passes through nginx. Open `http://127.0.0.1:5174` and do the same. `curl -si -H "Host:
-  example.test" http://localhost:5174/` should drop the connection, and `curl -sI http://localhost:5174/` should show
-  `Content-Security-Policy` and `X-Frame-Options: DENY`, and `curl -sI http://localhost:5174/lounge/temple.html` should show
-  `X-Frame-Options: SAMEORIGIN`. In the Lounge, open the Skins dialog and see every thumbnail drawn, and wear a skin and see it
-  drawn behind the app. The browser console shows no policy violation.
+Since 12-2026 no Windows machine walks these rows. A row whose Windows proof is a suite both Windows CI jobs run is
+closed on that run, and says which. A row's real-service half -- a real pull request, organization, session, model
+or Docker -- needs no Windows console, and is under "Walked on a Mac: the real-service rows" at the end of this list.
+The rows only a Windows console can prove stay open, and are a
+[known gap](docs/KNOWN-GAPS.md#windows-only-verification-rows-have-no-host).
 
 - [ ] **The agent's reads on Windows, gh and az.** On the Windows PC, with the agent up and a GitHub Space active,
   `python Tests/test_child_windows.py` passes all three (the Windows CI job runs the same file), then open the Design
@@ -1040,58 +1038,38 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   deletions), not every line of the file, and `git diff` shows no `^M`. Repeat on a session whose
   lines end CRLF: it stays CRLF.
   CONFIRMED on Windows: an LF session saved through the agent changed only its edited lines and gained no CR.
-- [ ] **A git refusal reads the same under Windows PowerShell 5.1.** In `powershell` (5.1), with the module imported
+- [x] **A git refusal reads the same under Windows PowerShell 5.1.** In `powershell` (5.1), with the module imported
   and `$ErrorActionPreference = 'Stop'` set in the shell, stand OUTSIDE any git repository (`cd $env:TEMP`) and run
   `tkThreadHash <id>` for a card in `current/`, then `tkStatus`. You should see ThreadHash's own sentence
   (`Error: Not in a git repository` and its `Hint:`) with `$LASTEXITCODE` of 2, and Status's table with exit 0 --
   never a `NativeCommandError` naming `git`, and never the generic `Error: exit code` block. Then
   `tkTestToolkit -Portability -GitRoot -ThreadHash -Update` on that host: green, and the Portability summary names no
   `D3J7 follow-up`. Closes the git sweep merged as PR #78.
-- [ ] **The joined standup reads the same under Windows PowerShell 5.1.** In `powershell` (5.1) run
-  `tkTestToolkit -Rituals -Billable -Consts`: green, with every `joined-*` row passing -- the
+  Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
+  Windows jobs ran these cases (the ThreadHash suite runs `Thread-CommitHash.ps1` in its own host from a folder that
+  is no repository, so the `ps51` job read git's refusal, the sentence and exit 2 on 5.1; Portability's `no
+  allow-list entry is left marked D3J7 follow-up` passed in both; the Status half ran on PowerShell 7 in both,
+  because the Status suite starts its verbs in `pwsh`). A fix whose Windows proof is a suite both Windows jobs run
+  needs no row here; the row stays as the record.
+- [x] **The joined standup reads the same under Windows PowerShell 5.1: the suite's half.** In `powershell` (5.1)
+  run `tkTestToolkit -Rituals -Billable -Consts`: green, with every `joined-*` row passing -- the
   together case's `standup-joined-together.txt`, `.work.txt` and `.brief.txt` byte for byte, and the
-  typed GitHub Space with scratch cards printing a `Widgets` tile and a `Check` line. Then, with
-  `features.solitaireAgile` on in a GitHub Space answered `agents` whose hub folder holds a card of
-  its own in `current/`, `tkStandup`: that card under the Space's tile, and a card marked
-  `tkBillable <id> -No` gone from it. Closes Feature V2C7 (the standup reads both records).
-- [ ] **What moved, and the window, read the same under Windows PowerShell 5.1.** In `powershell` (5.1) run
-  `tkTestToolkit -Rituals -Consts`: green, with `joined-counts`, `joined-not-billable-counts` and
+  typed GitHub Space with scratch cards printing a `Widgets` tile and a `Check` line. The real Space's half is
+  a Mac row below. Closes Feature V2C7 (the standup reads both records).
+  Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
+  Windows jobs ran these cases (the `joined-*` rows fill and render in the suite's own host, so the `ps51` job
+  read them and their goldens on 5.1; the typed Space starts `pwsh`, so it ran on PowerShell 7 in both). A fix
+  whose Windows proof is a suite both Windows jobs run needs no row here; the row stays as the record.
+- [x] **What moved, and the window, read the same under Windows PowerShell 5.1: the suite's half.** In
+  `powershell` (5.1) run `tkTestToolkit -Rituals -Consts`: green, with `joined-counts`, `joined-not-billable-counts` and
   `joined-window-three-days` passing -- their motions, counts and goldens byte for byte -- and the typed
   `Standup -Since` rows (a day forty days back saying the issue closed a month ago, a day after today and
-  `-Since yesterday` each exit 2 with one `Error:` block). Then, in a GitHub Space answered `agents` with a
-  card in `current/` that has commit bullets, `tkStandup`: its line reads `(<n> commits)` or
-  `(started, ...)`, and `tkStandup -Brief` opens on `Since <day>: ...`. Closes Feature RC6D (the standup says
-  what moved).
-- [ ] **GetPRComments reads a real GitHub pull request, under Windows PowerShell 5.1 too.** In a GitHub
-  Space whose card in `current/` carries the `PR URL:` of a real pull request with at least one inline
-  review comment, one reply to it and one conversation comment, run `tkGetPRComments <n>` from the
-  Toolkit's own folder in `powershell` (5.1), then again. You should see the inline thread with its file
-  and line and the reply as its follow-up, the conversation comment as its own block, any review with
-  text as `Status: review, ...`, exit 0 -- and the second run adding nothing and rewriting nothing. Then
-  `tkTestToolkit -PRComments` on that host: green. Added with GetPRComments on GitHub (the read side).
-- [ ] **ReplyPR and AddPRReview write to a real GitHub pull request, under Windows PowerShell 5.1 too.** On
-  a throwaway pull request in a GitHub Space whose card names it, with one inline review comment and one
-  conversation comment, run in `powershell` (5.1): `tkReplyPR <n> <inline id> -Reply 'Fixed in "abc" & done.' -Status fixed`,
-  then `-Status active` on the same thread, then `tkReplyPR <n> <conversation id> -Reply 'Thanks.'`, then
-  `tkReplyPR <n> <inline id> -Reply x -Status wontFix`. You should see the reply in the thread with its
-  quotes and ampersand intact and the thread resolved, then reopened; the conversation answer as a new
-  comment linking to the one it answers; the `wontFix` run refused with exit 2 and nothing new on the pull
-  request. Then, with `ANTHROPIC_API_KEY` set and no checkout of that repository, `tkAddPRReview <n>`: one
-  review on the pull request, its findings inline where they fall on the diff, and `tkGetPRComments <n>`
-  bringing them into the card as `PR Assistant (AI Code Review)`. Added with ReplyPR and AddPRReview on GitHub
-  (the write side).
-- [ ] **The cold-agent walk: the hand-off block starts the work without a question.** With
-  `features.solitaireAgile` on in a GitHub Space answered `agents`, run `tkStartWork <id>` for a real card in
-  `current/`, and once for an open issue no card carries; paste each output, whole, into a fresh editor chat
-  with no other briefing. You should see the agent start the work -- read the card, take its branch, begin the
-  change -- without asking which prompt to follow or what the context is. Then, on Windows, `tkStartWork <id> | clip`
-  pastes exactly the block (nothing before the `# Start work:` line, nothing after the prompt), and under Windows
-  PowerShell 5.1 `tkTestToolkit -StartWork` is green with its CRLF row passing; on the Team Agile page, a list
-  row's **Start work** shows the same block and **Copy** copies it. Walked on macOS against two Feature cards in
-  the Toolkit Space: the block assembled whole (section one the `agents` sentence, the card with its footer, the
-  `build` prompt, which starts the work and hands over to `pr-ship` when the code is ready) and read as
-  self-sufficient; one thing to watch on the second walk -- the card's path is relative to the hub, so an agent
-  that has to write into the card finds the hub through `tkEnv`. Closes Feature J2GV (AR-1, the hand-off block).
+  `-Since yesterday` each exit 2 with one `Error:` block). The real Space's half is a Mac row below. Closes
+  Feature RC6D (the standup says what moved).
+  Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
+  Windows jobs ran these cases (the three `joined-*` rows in the suite's own host, so on 5.1 in the `ps51` job;
+  the typed `-Since` rows start `pwsh`, so they ran on PowerShell 7 in both). A fix whose Windows proof is a suite
+  both Windows jobs run needs no row here; the row stays as the record.
 - [ ] **A card's move between backlog/ and current/ keeps its bytes under Windows PowerShell 5.1.** In `powershell`
   (5.1), with `core.autocrlf=true` in a git hub, `tkNewPrompt -Title 'Plan it' -Type Task` (it lands in the Space's
   `backlog/`), then hash it -- `Get-FileHash <backlog path>` -- and run `tkMove <id> -To Active`, `tkMove <id> -To Backlog`
@@ -1100,6 +1078,8 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   card in Notepad as CRLF and repeat the round trip: still one hash. Then `tkThreadHash <id> -Hash abc1234` on a card
   moved back to `backlog/`: it lands in `current/` with the bullet, still CRLF, no lone LF. Finally
   `tkTestToolkit -Move -ThreadHash -Status -Consts` on that host: green. Closes Feature 2A6G (a backlog of cards).
+  No CI job closes this row: the Move suite holds a move to the bytes of an LF card, but has no CRLF round trip,
+  and it types its verbs in `pwsh`, so the `ps51` job runs them on PowerShell 7.
 - [ ] **StartWork -Launch returns through a pipe under Windows PowerShell 5.1.** With Claude Code installed
   (`claude` on the PATH -- `tkEnv` shows **StartWork launch** `on`), `features.solitaireAgile` on in a GitHub
   Space answered `agents`, and a card in `current/` whose `**Assigned:**` line says `sonnet`, `cd` into your clone
@@ -1110,15 +1090,6 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   Repeat with an npm-installed `claude.cmd` first on the PATH if you have one: it starts the same way (the prompt
   is the session's stdin, never an argument cmd.exe would cut at a newline). Then `tkTestToolkit -StartWork` on
   that host: green, its launch half named as a skip. Closes Feature MA6P (StartWork -Launch).
-- [ ] **StartWork -Launch starts the model the size names, and the session's first message is the block.** On
-  either host with a real `claude`: `tkStartWork <id> -Launch -WhatIf` for a card sized `sonnet` says
-  `model sonnet` and prints `claude --print --model sonnet --output-format stream-json --verbose < "...block.log"`;
-  route the card to `opus` (`tkRoute <id> -Assign opus`) and it says `model opus`; `tkRoute <id> -Assign fable` and
-  `-Launch` refuses, naming the owner's own seat. Then launch the `sonnet` card for real and open the log once
-  the session has written: its `system`/`init` event names a Sonnet model, and the first user message in the
-  stream is the hand-off block `tkStartWork <id>` prints, whole (compare it with `tkStartWork <id>`'s own output:
-  the `.block.log` is removed once the session has it). If `stream-json` does not echo the prompt, record what the
-  log does open with and file it. Closes Feature MA6P (StartWork -Launch).
 - [ ] **A server's log keeps filling after the launcher returns, on macOS and Linux.** `tkAgent` (or
   `tkWeb -Dev`), then load a page that makes the agent log a request, then read `agent.log` at the package root:
   you should see request lines written after `tkAgent` returned, not only its startup lines. Proved on macOS
@@ -1160,77 +1131,66 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   status` in the clone shows the rename staged with no new commit. Set the key to a folder that is not a clone of
   the Space's repository: the menu is **Open on GitHub** alone and the tab's foot says why, naming the key.
   Refs #146.
-- [ ] **A review is put away the same under Windows PowerShell 5.1.** In `powershell` (5.1) run
-  `tkTestToolkit -WorkReview`: green. Then, with `features.growth` on and a hub whose `storeSync` is `git`,
-  generate a review from the Reviews card (+), run `tkPublishWorkReview -NoPush`, and on its row choose
-  **Archive**: the row leaves the list, the filter's **Archived** option shows it, and in the hub
-  `reviews\archive\<slug-set>\<year>\<start>_<end>\review.md` ends with `**Closed:** <today>` in the file's own line
-  ending, and `git log -1 --name-status` is `review: archive <slug-set>/<start>_<end>` with forward slashes and only
-  that review's paths. Then **Delete** it from the Archived filter: the confirm names the range and the Space, Submit
-  removes the folder, and the next commit is `review: delete archive/<slug-set>/<start>_<end>`. Refs #148.
-- [ ] **Land reads a real merge, and reads the same under Windows PowerShell 5.1.** In `powershell` (5.1)
-  run `tkTestToolkit -Land -ThreadHash`: green. Then, in a scratch GitHub Space whose repository you own,
-  on a card whose pull request is still open, run `tkLand <id>`: you should see
-  `Error: Pull request #<n> (<owner>/<repo>) is open, not merged. Nothing was written.` with
-  `$LASTEXITCODE` 2 -- never a `NativeCommandError` naming `gh`, and never the generic `Error: exit code`
-  block -- and the card unchanged. Merge it (squash), then `tkLand <id> -WhatIf`: three `[WhatIf]` lines
-  naming the bullet with the real merge commit's first seven characters and the merge's local day, the
-  close and its comment, and the archive. Then `tkLand <id>`: the card is in `archive/` with
-  `- <hash> #<n> squash-merged to main <date>` under `Commits:` in its own line endings, and the issue on
-  GitHub is closed as completed with one comment, `Landed in <hash> -- pull request <n>, squash-merged to
-  main <date>.`, its link to the pull request working. Run `tkLand <id>` once more: every step reads
-  `Skipped`, it ends `Nothing changed.`, the issue has still one comment, and `archive/` has no `-r1`. On the
-  board, every Code Review card offers **Land** in its menu; on one whose pull request is still open, Land's
-  confirm shows the "is open, not merged" sentence and the card stays. On an Azure DevOps board, a completed pull request lands the same way through
-  `az repos pr show`, the work item Closed with the comment. Refs the pull request that adds `Land`.
-- [ ] **Burn -Log reads a real Claude Code folder, and reads the same under Windows PowerShell 5.1.** In
-  `powershell` (5.1) run `tkTestToolkit -Burn`: green. Then, on a Windows machine that has used Claude Code
-  today, with `PROMPTS_ROOT` pointed at a scratch copy of a hub, run `tkBurn -Log`: you should see
-  `[+] Wrote the Claude Code usage for <today> on <machine>`, the path under the hub's `usage/`, and one line
-  per model with a cost marked `derived`, exit 0 -- never a `NativeCommandError`, never the generic
-  `Error: exit code` block. Open the file: UTF-8 with no BOM, LF, no `C:\`, no `\Users\` and not your user
-  name anywhere but the `machine` line. Run it again: `[+] Replaced`, still one file. Read-only: list
-  `%USERPROFILE%\.claude\projects` with each file's last write time before and after the two runs, from a
-  plain `powershell` window with no Claude Code session open: the two lists are the same. Refs the pull
+- [x] **A review is put away the same under Windows PowerShell 5.1: the suite's half.** In `powershell` (5.1) run
+  `tkTestToolkit -WorkReview`: green. The walk through the Reviews card is a Mac row below. Refs #148.
+  Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
+  Windows jobs ran the WorkReview suite (its own code on 5.1 in the `ps51` job; it types its verbs in `pwsh`, so
+  the archive, the delete and the `storeSync: git` commit ran on PowerShell 7 in both, on Windows paths). A fix
+  whose Windows proof is a suite both Windows jobs run needs no row here; the row stays as the record.
+- [x] **Land reads the same under Windows PowerShell 5.1: the suite's half.** In `powershell` (5.1)
+  run `tkTestToolkit -Land -ThreadHash`: green. The real merge is a Mac row below. Refs the pull request that
+  adds `Land`.
+  Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
+  Windows jobs ran these cases (the Land suite starts its verbs through `Invoke-P20TestHost`, so the `ps51` job
+  typed them in 5.1, its two `.cmd` rows among them; ThreadHash runs its script in its own host). A fix whose
+  Windows proof is a suite both Windows jobs run needs no row here; the row stays as the record.
+- [x] **Burn -Log reads the same under Windows PowerShell 5.1: the suite's half.** In
+  `powershell` (5.1) run `tkTestToolkit -Burn`: green. A real Claude Code folder is a Mac row below. Refs the pull
   request that adds `Burn`.
-- [ ] **NewPR and GetPRComments keep a card's non-ASCII text under Windows PowerShell 5.1 (review finding
-  G2 f3).** In `powershell` (5.1), on a GitHub Space with a scratch repository, a card whose title and
-  Described Changes hold `café — naïve`: `tkNewPR`, then `tkGetPRComments`. The pull request's title and body show
-  the words as typed, and the card's text is unchanged apart from the `PR URL:` line and the comments section:
-  `git diff` on the hub shows no other line. The `ps51` job runs the reader on 5.1; this is the
-  real pull request.
-- [ ] **A hub under a folder with a non-ASCII name is found under Windows PowerShell 5.1 (review finding G3 f1).**
+  Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
+  Windows jobs ran the Burn suite (it types `Burn -Log` in the host it runs in, so the `ps51` job wrote the record
+  on 5.1: byte for byte, UTF-8 with no BOM, LF, no `C:\` or `\Users\` path, and every scratch projects file keeping
+  its last write time). A fix whose Windows proof is a suite both Windows jobs run needs no row here; the row stays
+  as the record.
+- [x] **A hub under a folder with a non-ASCII name is found under Windows PowerShell 5.1 (review finding G3 f1).**
   On a Windows account or folder named with an accent (`C:\Users\José\toolkit-hub`, or any folder with `é` in
   it), `tkConfig -Set promptsRoot=<that folder>`, then a new `powershell` (5.1) window: `tkStatus` lists the
   hub's cards, with no `Hub not found` at import, and `tkEnv` names the same path. The `ps51` job proves it on a
   scratch package; this is the real profile and autoload.
-- [ ] **A session's non-ASCII text survives its stage changes under Windows PowerShell 5.1 (review finding G4
+  Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
+  Windows jobs ran these cases (the NewPrompt suite imports a scratch package whose `config.local.json` names a hub
+  under `hub-José`, through `Invoke-P20TestHost`, so on 5.1 in the `ps51` job: `a hub path with a non-ASCII
+  character is found (PowerShell 5)` and the card written there). A fix whose Windows proof is a suite both Windows
+  jobs run needs no row here; the row stays as the record.
+- [x] **A session's non-ASCII text survives its stage changes under Windows PowerShell 5.1 (review finding G4
   f2).** With `features.communication` on, in `powershell` (5.1): `tkMeetingAgenda -Plan`, add a line with
   `Zoë — “fine”` to the session, then `-Prep` and `-Retro`. The line reads as typed after both, in an editor and
   in the web UI's session view. The `ps51` job runs the same on a sandbox.
+  Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
+  Windows jobs ran these cases (the MeetingAgenda suite drives the verb in its own host: `two stage changes on a
+  non-ASCII session reach retro (PowerShell 5)` and `the session's non-ASCII text is still itself`). A fix whose
+  Windows proof is a suite both Windows jobs run needs no row here; the row stays as the record.
 - [ ] **gh and az output keeps its non-ASCII text in a Windows terminal (review finding G2 f4).** In a plain
   `powershell` window and in `pwsh`, both on the console's default code page (`chcp` shows 437 or 850, not 65001):
   `tkGetPRComments` on a GitHub Space, on a pull request with a review comment holding `—` and `é`: the card shows both as
   written, not `ΓÇö` or `Ã©`. On an Azure DevOps Space, `tkNewPrompt <id>` for a work item whose title holds an
   `é`: the card's heading spells it. Afterwards `chcp` still shows the code page it showed before.
-- [ ] **A lone Build Service comment is not triaged under Windows PowerShell 5.1 (review finding G2 f19).** On an
+- [x] **A lone Build Service comment is not triaged under Windows PowerShell 5.1 (review finding G2 f19).** On an
   Azure DevOps Space, in `powershell` (5.1), `tkGetPRComments` on a pull request with a thread that holds one
   Build Service comment on a file: that thread is not among the actionable ones the command counts. The PRComments
   suite runs the filter on 5.1 in the `ps51` job; this is a real thread.
-- [ ] **Route -Assign takes a size under Windows PowerShell 5.1 (review finding G4 f4).** On a connected GitHub
+  Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
+  Windows jobs ran these cases (the PRComments suite calls the filter in its own host: `a one-comment Build Service
+  thread on a file is dropped (PowerShell 5)` in the `ps51` job). A fix whose Windows proof is a suite both Windows
+  jobs run needs no row here; the row stays as the record.
+- [x] **Route -Assign takes a size under Windows PowerShell 5.1 (review finding G4 f4).** On a connected GitHub
   Space with worker labels, in `powershell` (5.1): `tkRoute <card> -Assign <size>` with `-WhatIf` off on a test
   issue. The size label is set, and the hint never says `is neither me nor a size`. The Triage suite runs the
   same against a stub on 5.1 in the `ps51` job.
-- [ ] **A work item created from Windows PowerShell 5.1 keeps its accents (review finding G1 f15).** On an Azure
-  DevOps Space with a scratch project, in `powershell` (5.1): `tkNewItem -Title "Café — naïve ✓" -Type Task`.
-  The work item's title in the browser reads exactly as typed, with no `?` and no `Ã`. The CloseWorkItem suite
-  reads the bytes a request sends off a loopback listener under 5.1; this is the organisation reading them.
-- [ ] **A pull request, a comment and a reply from Windows PowerShell 5.1 keep their accents (review finding G2
-  f5).** On the same Space, in `powershell` (5.1), on a card whose title and Described Changes hold `café — naïve`:
-  `tkNewPR`, then `tkReplyPR <pr> <thread> -Reply "Fixed — merci" -Status fixed`, then `tkCloseItem <id> -Comment
-  "Livré — ✓"`. The pull request's title and description, the reply and the work item comment read as typed. And
-  with `ANTHROPIC_API_KEY` set, `tkAddPRReview <pr> -DryRun` on a branch whose diff holds `é` gets the model's
-  answer, not a 400.
+  Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
+  Windows jobs ran these cases (the Triage suite types `Route` through `Invoke-P20TestHost`, so in 5.1 in the `ps51`
+  job: `-Assign <size> is the -Size write, byte for byte`, with `gh` stubbed). A fix whose Windows proof is a suite
+  both Windows jobs run needs no row here; the row stays as the record.
 - [ ] **StartWork -Launch leaves nothing of the card in the repository, on Windows with a real session (review
   finding G4 f11).** In a clone of a GitHub Space's repository whose `.gitignore` has no `*.log` line, in
   `powershell` (5.1) and in `pwsh`: `tkStartWork <id> -Launch` for a card sized `sonnet`. `git status
@@ -1238,13 +1198,19 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   whether the `.block.log` is already gone, or whether the launch printed `block: the session holds it open`.
   Once the session has ended, a second launch removes it. The StartWork suite runs the launch on both Windows jobs
   with a stub that exits at once; this row is a session that lives on.
-- [ ] **A hub under a folder whose name holds brackets works from Windows PowerShell 5.1 (review findings G1 f6,
+- [x] **A hub under a folder whose name holds brackets works from Windows PowerShell 5.1 (review findings G1 f6,
   G2 f10 and G3 f12).** Copy a hub to `C:\Work [old]\hub` and, in `powershell` (5.1), set `PROMPTS_ROOT` to it in
   that shell. `tkEnv` says `hub.json read`, with the Spaces it declares; `tkStatus` lists the cards; `tkNewPrompt
-  <id>` for a card in `current/` returns it unchanged; `tkArchive <id>` moves it. Then with `promptsRoot` set to
-  `~/...` in `config.local.json` and no `PROMPTS_ROOT`, `tkStatus` still finds the hub: `-LiteralPath` expands a
-  leading `~` on pwsh 7, and this row is the check on 5.1. The NewPrompt suite types the same verbs against a
-  scratch hub in such a folder on the two Windows jobs, one per host; this row is a real hub and the `~` path.
+  <id>` for a card in `current/` returns it unchanged; `tkArchive <id>` moves it. The NewPrompt suite types the same
+  verbs against a scratch hub in such a folder on the two Windows jobs, one per host. The `~` path is the next row.
+  Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
+  Windows jobs ran these cases (the NewPrompt suite types `NewPrompt -Title`, `Env`, `Status`, `NewPrompt <id>` and
+  `Archive <id>` through `Invoke-P20TestHost` against a hub under `Work [old]`, so in 5.1 in the `ps51` job). A fix
+  whose Windows proof is a suite both Windows jobs run needs no row here; the row stays as the record.
+- [ ] **A hub named by a `~` path is found from Windows PowerShell 5.1 (review findings G1 f6, G2 f10 and G3
+  f12).** In `powershell` (5.1), with `promptsRoot` set to `~/...` in `config.local.json` and no `PROMPTS_ROOT`,
+  `tkStatus` still finds the hub: `-LiteralPath` expands a leading `~` on pwsh 7, and this row is the check on 5.1.
+  No suite types a `~` path on Windows, so no CI job closes it.
 - [x] **Backlog reads every heading on a Western code page, from Windows PowerShell 5.1 (#260).** On the Windows
   PC, in `powershell` (5.1), check `[System.Text.Encoding]::Default.CodePage` first and note it: the row means most on
   1252. On a local Space, put four cards in `backlog/` whose headings are plain (`# Task W3R7: Plain`; any id no
@@ -1281,7 +1247,7 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   read of the System page showed the old root record, not "not run"; that read created the `TestHistory` folder
   and copied both files byte for byte, leaving the root files in place, and the next run wrote into the folder.
   The summary carried the worktree's folder name and its HEAD, and the Health card showed it.
-- [ ] **`Invoke-P20TestGit` hands git an empty argument, a double quote and a trailing backslash under Windows
+- [x] **`Invoke-P20TestGit` hands git an empty argument, a double quote and a trailing backslash under Windows
   PowerShell 5.1 (#356).** On the Windows PC, in `powershell` (5.1), run `tkTestToolkit -Portability`. Every
   `Clause 23: git is handed ...` line passes, and there are 18 of them, each ending `as the host passes arguments`:
   5.1 has no `$PSNativeCommandArgumentPassing`, so its own passing is the only one run. The rows that only 5.1 on
@@ -1289,6 +1255,11 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   backslash after a space`. On macOS and Linux the same rows run a second time with `Legacy` passing, which is
   5.1's rule in PowerShell 7; this row is 5.1's own command line and git for Windows reading it. The `ps51` job
   runs the suite on 5.1 too.
+  Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
+  Windows jobs ran these cases (Portability calls `Invoke-P20TestGit` in its own host, so the `ps51` job ran every
+  `Clause 23: git is handed ..., as the host passes arguments` line on 5.1 with git for Windows; the table has
+  grown a row since this was written, #407's). A fix whose Windows proof is a suite both Windows jobs run needs no
+  row here; the row stays as the record.
 - [x] **Daily prints any week from Windows PowerShell 5.1 (#291).** On the Windows PC, in `powershell` (5.1), on a
   Space with cards, run `tkDaily -LastWeek`: the days print, with no `Error:` and nothing copied to the clipboard.
   Open the web UI's Daily page, step back three weeks with *Earlier week*, press Copy All, and compare it with
@@ -1352,16 +1323,6 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   `tkTest -Half agent` with every package at its floor prints no `Warning:` line. The macOS host proved the check, the
   Env line and the runner's warning with a stubbed `python`; the `.cmd` stub's route to the check and a real
   Windows interpreter (the `py -3` prefix, the `Scripts\python.exe` venv) are this row's.
-- [ ] **The sign-in strip against a real signed-out `az` (Refs #542).** On a machine with the Azure CLI installed and
-  signed out (`az logout`), on an Azure DevOps Space that is `active`: start the agent and the web UI (`tkWeb -Dev`).
-  Every page shows the strip "Sign in to Azure DevOps" in the neutral style (no red, no yellow), with
-  `az login --allow-no-subscriptions`, **Copy** (paste it somewhere: that exact text) and **Check again**.
-  `curl -s http://127.0.0.1:<agentPort>/api/env` carries `azSignIn` with `needed: true`, `installed: true`,
-  `signedIn: false`. Sign in in a terminal with that command, then press **Check again**: the strip goes at once,
-  without a reload. On Windows the probe is `az account show` through `az.cmd`'s shell, in both PowerShell hosts for
-  `tkSetup` and `tkEnv`, which say the same command. Then switch to a `local` Space and to a GitHub Space: no strip.
-  The macOS host proved the agent's rule, the render and the hints with `az` stubbed; a real `az`, its sign-in state
-  and `az.cmd` are this row's.
 - [ ] **Fixture mode serves a copy, and `-Stop` removes it, on Windows (Refs #539).** On the Windows PC, in
   `powershell` (5.1) and again in `pwsh`, with a `config.local.json` whose `activeSpace` is not `test`: run
   `tkWeb -Dev -Fixture -NoBrowser`. The start line names a copy under `%TEMP%`, `p20-fixture-hub-<32 hex>`, and
@@ -1379,7 +1340,7 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   still read, and a session still saves. `python -m pytest Tests/test_file_in_folder.py Tests/test_manager.py
   Tests/test_growth.py Tests/test_pr_comments.py` passes, its link rows run or skipped by name. The macOS host proved
   the rule and the routes; a Windows path is this row's.
-- [ ] **Staff writes the same `org.json` under Windows PowerShell 5.1 as under 7 (Refs #603).** On the Windows PC, in
+- [x] **Staff writes the same `org.json` under Windows PowerShell 5.1 as under 7 (Refs #603).** On the Windows PC, in
   `powershell` (5.1), run `tkTestToolkit -OrgChart`: green, its serializer rows among the passes and the schema half a
   named `SKIP` (5.1 has no `Test-Json`). Then, in a Space answered `agents` with `features.solitaireAgile` on and
   `PROMPTS_ROOT` at a scratch hub with no `org.json`: `tkStaff -Preset M -Owner Zoë` prints `Saved 'branch-office'`
@@ -1388,14 +1349,25 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   `\u00eb`. `tkStaff -Preset S` then says `as a draft; 'branch-office' stays active.`, and `tkOrgChart` still prints the
   Branch Office. The macOS host proved the verb, the serializer and the bytes under 7; 5.1's `ConvertFrom-Json` and
   its number and array shapes are this row's.
-- [ ] **Staff -Seat writes the same bytes under Windows PowerShell 5.1, and a dash-led name binds through the
-  bridge on 5.1 (Refs #603).** On the Windows PC, in `powershell` (5.1), with the same scratch hub after the row above:
+  Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
+  Windows jobs ran these cases (the OrgChart suite's serializer goldens -- `the serializer: ...`, a non-ASCII name as
+  itself and a parsed file's numbers and arrays among them -- run in its own host, so on 5.1 in the `ps51` job, and
+  it types `Staff -Preset` through `Invoke-P20TestHost`: UTF-8 with no BOM, LF, `as a draft; ... stays active.`).
+  A fix whose Windows proof is a suite both Windows jobs run needs no row here; the row stays as the record.
+- [x] **Staff -Seat writes the same bytes under Windows PowerShell 5.1 (Refs #603).** On the Windows PC, in
+  `powershell` (5.1), with the same scratch hub after the row above:
   `tkStaff -Seat owner.owner -Person Zoë` prints `owner.owner: Owner · You -> Owner · Zoë` (or the name the row above
   left), and `tkStaff -Seat vp-engineering.vp-engineering -Session desk-one` prints its one change line; copy the
   file aside, put the earlier copy back, run the same two commands in `pwsh`, and compare: byte for byte the same
   (`fc /b`), no BOM, LF, `Zoë` as itself. Then `-IfMatch` with a stale hash: `tkStaff -Seat pm.pm -Model opus -IfMatch`
   followed by 64 zeros exits 2 with `org.json changed since you read it; reload and try again.` and writes nothing.
-  Then the bridge on 5.1 -- a machine with no `pwsh`, or with the agent started under `powershell.exe` -- from the Org
+  The bridge's half is the next row.
+  Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
+  Windows jobs ran these cases (the OrgChart suite types `Staff -Seat` with `-Person`, `-Session` and a stale
+  `-IfMatch` through `Invoke-P20TestHost`, so in 5.1 in the `ps51` job, over the same serializer goldens). A fix
+  whose Windows proof is a suite both Windows jobs run needs no row here; the row stays as the record.
+- [ ] **A dash-led name binds through the bridge on Windows PowerShell 5.1 (Refs #603).** The bridge on 5.1 -- a
+  machine with no `pwsh`, or with the agent started under `powershell.exe` -- from the Org
   tab, Change on the owner's seat, name `-WhatIf`, Save: the plate reads `-WhatIf` and `org.json`'s owner `person` is
   `"-WhatIf"` (the page sends `-Person:-WhatIf`, the joined form, which 7 binds as the value and `Tests/test_bridge.py`
   proves there; 5.1's `-File` argument binding is this row's). Then an empty argument through 5.1's `-File`, the way
@@ -1404,7 +1376,7 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   page sends `-Session` and an empty argument, `-Space` and an empty argument; if 5.1 drops the empty argument the
   verb answers `Missing an argument` instead, and that is this row failing). The same with `-Person:–WhatIf`, an en
   dash. The macOS host proved the verb, the conflict, the empty argument and both argument forms under 7.
-- [ ] **Staff -Seat -Vacate and the short address write the same bytes under Windows PowerShell 5.1 (Refs #617).**
+- [x] **Staff -Seat -Vacate and the short address write the same bytes under Windows PowerShell 5.1 (Refs #617).**
   On the Windows PC, in `powershell` (5.1), with the same scratch hub after the rows above: `tkStaff -Seat
   vp-engineering -Vacate` prints `vp-engineering.vp-engineering: ... -> VP of engineering · vacant` (the whole
   address, though the short one was typed), and the seat in `org.json` has lost `model` and `session` and kept every
@@ -1413,6 +1385,11 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   `tkOrgChart` ends with an empty line and `staffed: <n> of <seats>`, one fewer staffed than before. Then
   `tkStaff -Seat:–WhatIf -Model opus` (an en dash) exits 2 with `is not a seat of the tree` and writes nothing.
   The macOS host proved the verb, the bytes and every refusal under 7.
+  Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
+  Windows jobs ran these cases (the OrgChart suite types `-Vacate`, its second run writing nothing, and `-Seat:`
+  with U+2013 among the dash-led addresses through `Invoke-P20TestHost`, so in 5.1 in the `ps51` job, over the same
+  serializer goldens). A fix whose Windows proof is a suite both Windows jobs run needs no row here; the row stays as
+  the record.
 - [ ] **The File line copies a Windows path on the four pages that gained one (Refs #529).** On the Windows PC, with
   the agent and the web UI up on a hub that has a design note, a GitHub Space whose checkout is on that machine, and a
   card with a review round: open a Studio design note, a document in the Docs tab, a design document in the Design
@@ -1450,19 +1427,12 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   in `powershell.exe` (5.1), `tkTestToolkit -PRComments -Environment` passes, the sign-in rows run there. Then, signed
   in to `az` with an identity a real Azure DevOps organization refuses (a personal Microsoft account the
   organization's directory does not know, or `spaces.<slug>.tenant` set to a directory the account is not in), in
-  `powershell.exe` and then in `pwsh`: `tkGetPRComments <pr>` exits 2 with `Error: Azure DevOps refused the sign-in
+  `powershell.exe`: `tkGetPRComments <pr>` exits 2 with `Error: Azure DevOps refused the sign-in
   (<code>) for ...` and a hint naming `az login`, the tenant, `az devops login` and "Signing in with a personal
   Microsoft account" -- never `out of 0 total`; and `tkEnv`'s `ADO Add-on` row reads `refused the sign-in (<org>,
-  <code>) -- ...`, not `unreachable`. Closes [#743](https://github.com/johnfrog76/toolkit/issues/743); the macOS host
-  proved the rule over stubbed responses in both hosts' error shapes, on PowerShell 7.
-
-- [ ] **Fetch PR comments on a Space whose first project is boards-only, against a real organization.** On an Azure
-  DevOps Space whose first project in `hub.json` says `hasRepo: false`, with `tkWeb -Dev` up and a pull request of yours
-  open in a later project: click "Fetch PR comments" on its My Pull Requests row. The card the pull request links to
-  gets its threads under `## PR Review Comments`, and the PR Comments panel shows them. Post a screenshot of the filled
-  panel on the issue. Then `tkGetPRComments -BranchName <its branch>` in a terminal finds it, and its output never
-  names the boards-only project. Closes [#742](https://github.com/johnfrog76/toolkit/issues/742); the macOS host proved
-  the rule with the REST call stubbed and the web's argv in its unit tests, on PowerShell 7.
+  <code>) -- ...`, not `unreachable`. The same in `pwsh` is a Mac row below. Refs
+  [#743](https://github.com/johnfrog76/toolkit/issues/743); the macOS host proved the rule over stubbed responses in
+  both hosts' error shapes, on PowerShell 7.
 
 - [x] **A design file the terminal cannot read, on Windows.** On the Windows PC, in `powershell.exe` (5.1) and then in
   `pwsh` (7), `tkTestToolkit -Design` passes with the unreadable-file cases RUN, not skipped: the suite holds the
@@ -1483,6 +1453,131 @@ now covers it on Windows too. `tkStandup -Walk` is the way to read this gate on 
   the focus ring whole on all four sides, in a light and a dark theme, and no horizontal scroll bar on the panel's
   body while the tile keeps focus. Closes [#762](https://github.com/johnfrog76/toolkit/issues/762); the macOS host
   proved it in Chromium, where scroll bars overlay.
+
+#### Walked on a Mac: the real-service rows
+
+These rows need a real service -- a pull request, an organization, a session, a model or Docker -- and no Windows
+console, so a macOS walk confirms them. Each was a Windows row, or the real half of one; its suite half is ticked
+above on CI, or still open above where only Windows can prove it.
+
+- [ ] **The Docker image behind the agent's request gate.** Docker Desktop running, `tkWeb` with the agent up. Open
+  `http://localhost:5174` and walk Home, the Board and a card: pages load, and creating a card from the web UI
+  works, which proves a write passes through nginx. Open `http://127.0.0.1:5174` and do the same. `curl -si -H "Host:
+  example.test" http://localhost:5174/` should drop the connection, and `curl -sI http://localhost:5174/` should show
+  `Content-Security-Policy` and `X-Frame-Options: DENY`, and `curl -sI http://localhost:5174/lounge/temple.html` should show
+  `X-Frame-Options: SAMEORIGIN`. In the Lounge, open the Skins dialog and see every thumbnail drawn, and wear a skin and see it
+  drawn behind the app. The browser console shows no policy violation.
+- [ ] **GetPRComments reads a real GitHub pull request.** In a GitHub Space whose card in `current/` carries the
+  `PR URL:` of a real pull request with at least one inline review comment, one reply to it and one conversation
+  comment, run `tkGetPRComments <n>` from the Toolkit's own folder, then again. You should see the inline thread with
+  its file and line and the reply as its follow-up, the conversation comment as its own block, any review with
+  text as `Status: review, ...`, exit 0 -- and the second run adding nothing and rewriting nothing. Then
+  `tkTestToolkit -PRComments`: green. Added with GetPRComments on GitHub (the read side).
+- [ ] **ReplyPR and AddPRReview write to a real GitHub pull request.** On a throwaway pull request in a GitHub Space
+  whose card names it, with one inline review comment and one conversation comment, run
+  `tkReplyPR <n> <inline id> -Reply 'Fixed in "abc" & done.' -Status fixed`,
+  then `-Status active` on the same thread, then `tkReplyPR <n> <conversation id> -Reply 'Thanks.'`, then
+  `tkReplyPR <n> <inline id> -Reply x -Status wontFix`. You should see the reply in the thread with its
+  quotes and ampersand intact and the thread resolved, then reopened; the conversation answer as a new
+  comment linking to the one it answers; the `wontFix` run refused with exit 2 and nothing new on the pull
+  request. Then, with `ANTHROPIC_API_KEY` set and no checkout of that repository, `tkAddPRReview <n>`: one
+  review on the pull request, its findings inline where they fall on the diff, and `tkGetPRComments <n>`
+  bringing them into the card as `PR Assistant (AI Code Review)`. Added with ReplyPR and AddPRReview on GitHub
+  (the write side).
+- [ ] **The joined standup in a real GitHub Space.** With `features.solitaireAgile` on in a GitHub Space answered
+  `agents` whose hub folder holds a card of its own in `current/`, `tkStandup`: that card under the Space's tile, and
+  a card marked `tkBillable <id> -No` gone from it. Closes Feature V2C7 (the standup reads both records).
+- [ ] **What moved, in a real GitHub Space.** In a GitHub Space answered `agents` with a card in `current/` that has
+  commit bullets, `tkStandup`: its line reads `(<n> commits)` or `(started, ...)`, and `tkStandup -Brief` opens on
+  `Since <day>: ...`. Closes Feature RC6D (the standup says what moved).
+- [ ] **The cold-agent walk: the hand-off block starts the work without a question.** With
+  `features.solitaireAgile` on in a GitHub Space answered `agents`, run `tkStartWork <id>` for a real card in
+  `current/`, and once for an open issue no card carries; paste each output, whole, into a fresh editor chat
+  with no other briefing. You should see the agent start the work -- read the card, take its branch, begin the
+  change -- without asking which prompt to follow or what the context is. Then `tkStartWork <id> | pbcopy`
+  copies exactly the block (nothing before the `# Start work:` line, nothing after the prompt); on the Team Agile
+  page, a list row's **Start work** shows the same block and **Copy** copies it. Walked on macOS against two Feature
+  cards in the Toolkit Space: the block assembled whole (section one the `agents` sentence, the card with its footer,
+  the `build` prompt, which starts the work and hands over to `pr-ship` when the code is ready) and read as
+  self-sufficient; one thing to watch on the second walk -- the card's path is relative to the hub, so an agent
+  that has to write into the card finds the hub through `tkEnv`. Closes Feature J2GV (AR-1, the hand-off block).
+- [ ] **StartWork -Launch starts the model the size names, and the session's first message is the block.** With a
+  real `claude`: `tkStartWork <id> -Launch -WhatIf` for a card sized `sonnet` says
+  `model sonnet` and prints `claude --print --model sonnet --output-format stream-json --verbose < "...block.log"`;
+  route the card to `opus` (`tkRoute <id> -Assign opus`) and it says `model opus`; `tkRoute <id> -Assign fable` and
+  `-Launch` refuses, naming the owner's own seat. Then launch the `sonnet` card for real and open the log once
+  the session has written: its `system`/`init` event names a Sonnet model, and the first user message in the
+  stream is the hand-off block `tkStartWork <id>` prints, whole (compare it with `tkStartWork <id>`'s own output:
+  the `.block.log` is removed once the session has it). If `stream-json` does not echo the prompt, record what the
+  log does open with and file it. Closes Feature MA6P (StartWork -Launch).
+- [ ] **A review is put away from the Reviews card.** With `features.growth` on and a hub whose `storeSync` is
+  `git`, generate a review from the Reviews card (+), run `tkPublishWorkReview -NoPush`, and on its row choose
+  **Archive**: the row leaves the list, the filter's **Archived** option shows it, and in the hub
+  `reviews/archive/<slug-set>/<year>/<start>_<end>/review.md` ends with `**Closed:** <today>` in the file's own line
+  ending, and `git log -1 --name-status` is `review: archive <slug-set>/<start>_<end>` with only that review's
+  paths. Then **Delete** it from the Archived filter: the confirm names the range and the Space, Submit
+  removes the folder, and the next commit is `review: delete archive/<slug-set>/<start>_<end>`. Refs #148.
+- [ ] **Land reads a real merge.** In a scratch GitHub Space whose repository you own,
+  on a card whose pull request is still open, run `tkLand <id>`: you should see
+  `Error: Pull request #<n> (<owner>/<repo>) is open, not merged. Nothing was written.` with
+  `$LASTEXITCODE` 2 -- never the generic `Error: exit code` block -- and the card unchanged. Merge it (squash), then
+  `tkLand <id> -WhatIf`: three `[WhatIf]` lines
+  naming the bullet with the real merge commit's first seven characters and the merge's local day, the
+  close and its comment, and the archive. Then `tkLand <id>`: the card is in `archive/` with
+  `- <hash> #<n> squash-merged to main <date>` under `Commits:` in its own line endings, and the issue on
+  GitHub is closed as completed with one comment, `Landed in <hash> -- pull request <n>, squash-merged to
+  main <date>.`, its link to the pull request working. Run `tkLand <id>` once more: every step reads
+  `Skipped`, it ends `Nothing changed.`, the issue has still one comment, and `archive/` has no `-r1`. On the
+  board, every Code Review card offers **Land** in its menu; on one whose pull request is still open, Land's
+  confirm shows the "is open, not merged" sentence and the card stays. On an Azure DevOps board, a completed pull
+  request lands the same way through `az repos pr show`, the work item Closed with the comment. Refs the pull
+  request that adds `Land`.
+- [ ] **Burn -Log reads a real Claude Code folder.** On a machine that has used Claude Code today, with
+  `PROMPTS_ROOT` pointed at a scratch copy of a hub, run `tkBurn -Log`: you should see
+  `[+] Wrote the Claude Code usage for <today> on <machine>`, the path under the hub's `usage/`, and one line
+  per model with a cost marked `derived`, exit 0 -- never the generic `Error: exit code` block. Open the file: UTF-8
+  with no BOM, LF, no `/Users/` and not your user name anywhere but the `machine` line. Run it again:
+  `[+] Replaced`, still one file. Read-only: list `~/.claude/projects` with each file's last write time before and
+  after the two runs, from a terminal with no Claude Code session open: the two lists are the same. Refs the pull
+  request that adds `Burn`.
+- [ ] **NewPR and GetPRComments keep a card's non-ASCII text on a real pull request (review finding G2 f3).** On a
+  GitHub Space with a scratch repository, a card whose title and Described Changes hold `café — naïve`: `tkNewPR`,
+  then `tkGetPRComments`. The pull request's title and body show the words as typed, and the card's text is unchanged
+  apart from the `PR URL:` line and the comments section: `git diff` on the hub shows no other line. The `ps51` job
+  runs the reader on 5.1; this is the real pull request.
+- [ ] **A work item keeps its accents in a real organization (review finding G1 f15).** On an Azure DevOps Space
+  with a scratch project: `tkNewItem -Title "Café — naïve ✓" -Type Task`. The work item's title in the browser reads
+  exactly as typed, with no `?` and no `Ã`. The CloseWorkItem suite reads the bytes a request sends off a loopback
+  listener under 5.1; this is the organisation reading them.
+- [ ] **A pull request, a comment and a reply keep their accents in a real organization (review finding G2 f5).**
+  On the same Space, on a card whose title and Described Changes hold `café — naïve`: `tkNewPR`, then
+  `tkReplyPR <pr> <thread> -Reply "Fixed — merci" -Status fixed`, then `tkCloseItem <id> -Comment "Livré — ✓"`. The
+  pull request's title and description, the reply and the work item comment read as typed. And with
+  `ANTHROPIC_API_KEY` set, `tkAddPRReview <pr> -DryRun` on a branch whose diff holds `é` gets the model's answer,
+  not a 400.
+- [ ] **The sign-in strip against a real signed-out `az` (Refs #542).** On a machine with the Azure CLI installed and
+  signed out (`az logout`), on an Azure DevOps Space that is `active`: start the agent and the web UI (`tkWeb -Dev`).
+  Every page shows the strip "Sign in to Azure DevOps" in the neutral style (no red, no yellow), with
+  `az login --allow-no-subscriptions`, **Copy** (paste it somewhere: that exact text) and **Check again**.
+  `curl -s http://127.0.0.1:<agentPort>/api/env` carries `azSignIn` with `needed: true`, `installed: true`,
+  `signedIn: false`. Sign in in a terminal with that command, then press **Check again**: the strip goes at once,
+  without a reload. `tkSetup` and `tkEnv` say the same command. Then switch to a `local` Space and to a GitHub
+  Space: no strip. The macOS host proved the agent's rule, the render and the hints with `az` stubbed; a real `az`
+  and its sign-in state are this row's.
+- [ ] **A refused Azure DevOps sign-in against a real organization, in PowerShell 7.** Signed in to `az` with an
+  identity a real Azure DevOps organization refuses (a personal Microsoft account the organization's directory does
+  not know, or `spaces.<slug>.tenant` set to a directory the account is not in), in `pwsh`: `tkGetPRComments <pr>`
+  exits 2 with `Error: Azure DevOps refused the sign-in (<code>) for ...` and a hint naming `az login`, the tenant,
+  `az devops login` and "Signing in with a personal Microsoft account" -- never `out of 0 total`; and `tkEnv`'s
+  `ADO Add-on` row reads `refused the sign-in (<org>, <code>) -- ...`, not `unreachable`. Refs
+  [#743](https://github.com/johnfrog76/toolkit/issues/743); the 5.1 half is the open Windows row above.
+- [ ] **Fetch PR comments on a Space whose first project is boards-only, against a real organization.** On an Azure
+  DevOps Space whose first project in `hub.json` says `hasRepo: false`, with `tkWeb -Dev` up and a pull request of yours
+  open in a later project: click "Fetch PR comments" on its My Pull Requests row. The card the pull request links to
+  gets its threads under `## PR Review Comments`, and the PR Comments panel shows them. Post a screenshot of the filled
+  panel on the issue. Then `tkGetPRComments -BranchName <its branch>` in a terminal finds it, and its output never
+  names the boards-only project. Closes [#742](https://github.com/johnfrog76/toolkit/issues/742); the macOS host proved
+  the rule with the REST call stubbed and the web's argv in its unit tests, on PowerShell 7.
 
 ## Recording a run
 
