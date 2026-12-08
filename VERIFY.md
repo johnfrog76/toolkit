@@ -1038,38 +1038,50 @@ The rows only a Windows console can prove stay open, and are a
   deletions), not every line of the file, and `git diff` shows no `^M`. Repeat on a session whose
   lines end CRLF: it stays CRLF.
   CONFIRMED on Windows: an LF session saved through the agent changed only its edited lines and gained no CR.
-- [x] **A git refusal reads the same under Windows PowerShell 5.1.** In `powershell` (5.1), with the module imported
-  and `$ErrorActionPreference = 'Stop'` set in the shell, stand OUTSIDE any git repository (`cd $env:TEMP`) and run
-  `tkThreadHash <id>` for a card in `current/`, then `tkStatus`. You should see ThreadHash's own sentence
-  (`Error: Not in a git repository` and its `Hint:`) with `$LASTEXITCODE` of 2, and Status's table with exit 0 --
-  never a `NativeCommandError` naming `git`, and never the generic `Error: exit code` block. Then
-  `tkTestToolkit -Portability -GitRoot -ThreadHash -Update` on that host: green, and the Portability summary names no
-  `D3J7 follow-up`. Closes the git sweep merged as PR #78.
+- [x] **A git refusal reads the same under Windows PowerShell 5.1: ThreadHash's script and Portability.** In
+  `powershell` (5.1), with the module imported and `$ErrorActionPreference = 'Stop'` set in the shell, stand OUTSIDE
+  any git repository (`cd $env:TEMP`) and run `tkThreadHash <id>` for a card in `current/`. You should see
+  ThreadHash's own sentence (`Error: Not in a git repository` and its `Hint:`) with `$LASTEXITCODE` of 2 -- never a
+  `NativeCommandError` naming `git`, and never the generic `Error: exit code` block. The Portability summary names
+  no `D3J7 follow-up`. Status and the typed cases are the next row. Closes the git sweep merged as PR #78.
   Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
   Windows jobs ran these cases (the ThreadHash suite runs `Thread-CommitHash.ps1` in its own host from a folder that
   is no repository, so the `ps51` job read git's refusal, the sentence and exit 2 on 5.1; Portability's `no
-  allow-list entry is left marked D3J7 follow-up` passed in both; the Status half ran on PowerShell 7 in both,
-  because the Status suite starts its verbs in `pwsh`). A fix whose Windows proof is a suite both Windows jobs run
-  needs no row here; the row stays as the record.
-- [x] **The joined standup reads the same under Windows PowerShell 5.1: the suite's half.** In `powershell` (5.1)
-  run `tkTestToolkit -Rituals -Billable -Consts`: green, with every `joined-*` row passing -- the
-  together case's `standup-joined-together.txt`, `.work.txt` and `.brief.txt` byte for byte, and the
-  typed GitHub Space with scratch cards printing a `Widgets` tile and a `Check` line. The real Space's half is
-  a Mac row below. Closes Feature V2C7 (the standup reads both records).
+  allow-list entry is left marked D3J7 follow-up` passed in both). A fix whose Windows proof is a suite both Windows
+  jobs run needs no row here; the row stays as the record.
+- [ ] **A git refusal reads the same under Windows PowerShell 5.1: Status and the typed verbs.** In `powershell`
+  (5.1), with the module imported and `$ErrorActionPreference = 'Stop'` set in the shell, stand OUTSIDE any git
+  repository (`cd $env:TEMP`) and run `tkStatus`: Status's table with exit 0, never a `NativeCommandError` naming
+  `git`. Then `tkTestToolkit -GitRoot -ThreadHash -Update -Status` on that host: green. The Status, GitRoot and Update
+  suites and ThreadHash's "typed as a verb" section start their verbs in `pwsh`, so the `ps51` job runs those verbs
+  on PowerShell 7. This row closes on CI once those suites leave the list in Portability's Clause 22: they then type
+  through `Invoke-P20TestHost`, so their verbs run on 5.1 under the `ps51` job. Refs the git sweep merged as PR #78.
+- [x] **The joined standup reads the same under Windows PowerShell 5.1: the joined fill.** In `powershell` (5.1)
+  run `tkTestToolkit -Rituals -Consts`: green, with every `joined-*` row passing -- the together case's
+  `standup-joined-together.txt`, `.work.txt` and `.brief.txt` byte for byte. The typed Space is the next row, and
+  the real Space a Mac row below. Closes Feature V2C7 (the standup reads both records).
   Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
-  Windows jobs ran these cases (the `joined-*` rows fill and render in the suite's own host, so the `ps51` job
-  read them and their goldens on 5.1; the typed Space starts `pwsh`, so it ran on PowerShell 7 in both). A fix
-  whose Windows proof is a suite both Windows jobs run needs no row here; the row stays as the record.
-- [x] **What moved, and the window, read the same under Windows PowerShell 5.1: the suite's half.** In
-  `powershell` (5.1) run `tkTestToolkit -Rituals -Consts`: green, with `joined-counts`, `joined-not-billable-counts` and
-  `joined-window-three-days` passing -- their motions, counts and goldens byte for byte -- and the typed
-  `Standup -Since` rows (a day forty days back saying the issue closed a month ago, a day after today and
-  `-Since yesterday` each exit 2 with one `Error:` block). The real Space's half is a Mac row below. Closes
-  Feature RC6D (the standup says what moved).
+  Windows jobs ran these cases (the `joined-*` rows fill and render in the Rituals suite's own host, so the `ps51`
+  job read them and their goldens on 5.1). A fix whose Windows proof is a suite both Windows jobs run needs no row
+  here; the row stays as the record.
+- [ ] **The joined standup reads the same under Windows PowerShell 5.1: the typed Space.** In `powershell` (5.1)
+  run `tkTestToolkit -Rituals -Billable`: green, the typed GitHub Space with scratch cards printing a `Widgets` tile
+  and a `Check` line. The Rituals and Billable suites start their verbs in `pwsh`, so the `ps51` job runs them on
+  PowerShell 7. This row closes on CI once those two suites leave the list in Portability's Clause 22: they then
+  type through `Invoke-P20TestHost`, so their verbs run on 5.1 under the `ps51` job. Refs Feature V2C7.
+- [x] **What moved, and the window, read the same under Windows PowerShell 5.1: the joined fill.** In
+  `powershell` (5.1) run `tkTestToolkit -Rituals -Consts`: green, with `joined-counts`, `joined-not-billable-counts`
+  and `joined-window-three-days` passing -- their motions, counts and goldens byte for byte. The typed `-Since` rows
+  are the next row, and the real Space a Mac row below. Closes Feature RC6D (the standup says what moved).
   Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
-  Windows jobs ran these cases (the three `joined-*` rows in the suite's own host, so on 5.1 in the `ps51` job;
-  the typed `-Since` rows start `pwsh`, so they ran on PowerShell 7 in both). A fix whose Windows proof is a suite
-  both Windows jobs run needs no row here; the row stays as the record.
+  Windows jobs ran these cases (the three `joined-*` rows in the Rituals suite's own host, so on 5.1 in the `ps51`
+  job). A fix whose Windows proof is a suite both Windows jobs run needs no row here; the row stays as the record.
+- [ ] **What moved, and the window, read the same under Windows PowerShell 5.1: the typed `-Since` rows.** In
+  `powershell` (5.1) run `tkTestToolkit -Rituals`: green, with the typed `Standup -Since` rows (a day forty days back
+  saying the issue closed a month ago, a day after today and `-Since yesterday` each exit 2 with one `Error:`
+  block). The Rituals suite starts its verbs in `pwsh`, so the `ps51` job runs them on PowerShell 7. This row closes
+  on CI once the Rituals suite leaves the list in Portability's Clause 22: it then types through
+  `Invoke-P20TestHost`, so its verbs run on 5.1 under the `ps51` job. Refs Feature RC6D.
 - [ ] **A card's move between backlog/ and current/ keeps its bytes under Windows PowerShell 5.1.** In `powershell`
   (5.1), with `core.autocrlf=true` in a git hub, `tkNewPrompt -Title 'Plan it' -Type Task` (it lands in the Space's
   `backlog/`), then hash it -- `Get-FileHash <backlog path>` -- and run `tkMove <id> -To Active`, `tkMove <id> -To Backlog`
@@ -1131,19 +1143,20 @@ The rows only a Windows console can prove stay open, and are a
   status` in the clone shows the rename staged with no new commit. Set the key to a folder that is not a clone of
   the Space's repository: the menu is **Open on GitHub** alone and the tab's foot says why, naming the key.
   Refs #146.
-- [x] **A review is put away the same under Windows PowerShell 5.1: the suite's half.** In `powershell` (5.1) run
+- [ ] **A review is put away the same under Windows PowerShell 5.1: the suite's half.** In `powershell` (5.1) run
   `tkTestToolkit -WorkReview`: green. The walk through the Reviews card is a Mac row below. Refs #148.
-  Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
-  Windows jobs ran the WorkReview suite (its own code on 5.1 in the `ps51` job; it types its verbs in `pwsh`, so
-  the archive, the delete and the `storeSync: git` commit ran on PowerShell 7 in both, on Windows paths). A fix
-  whose Windows proof is a suite both Windows jobs run needs no row here; the row stays as the record.
+  No CI job closes this row yet: the WorkReview suite types every verb in `pwsh`, so the `ps51` job runs the
+  archive, the delete and the `storeSync: git` commit on PowerShell 7 (both Windows jobs run them on Windows paths).
+  It closes on CI once the WorkReview suite leaves the list in Portability's Clause 22: it then types through
+  `Invoke-P20TestHost`, so its verbs run on 5.1 under the `ps51` job.
 - [x] **Land reads the same under Windows PowerShell 5.1: the suite's half.** In `powershell` (5.1)
   run `tkTestToolkit -Land -ThreadHash`: green. The real merge is a Mac row below. Refs the pull request that
   adds `Land`.
   Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
   Windows jobs ran these cases (the Land suite starts its verbs through `Invoke-P20TestHost`, so the `ps51` job
-  typed them in 5.1, its two `.cmd` rows among them; ThreadHash runs its script in its own host). A fix whose
-  Windows proof is a suite both Windows jobs run needs no row here; the row stays as the record.
+  typed them in 5.1, its two `.cmd` rows among them; ThreadHash runs its script in its own host, and its "typed as a
+  verb" section, which starts `pwsh`, is the open git-refusal row's above). A fix whose Windows proof is a suite both
+  Windows jobs run needs no row here; the row stays as the record.
 - [x] **Burn -Log reads the same under Windows PowerShell 5.1: the suite's half.** In
   `powershell` (5.1) run `tkTestToolkit -Burn`: green. A real Claude Code folder is a Mac row below. Refs the pull
   request that adds `Burn`.
@@ -1156,7 +1169,7 @@ The rows only a Windows console can prove stay open, and are a
   On a Windows account or folder named with an accent (`C:\Users\José\toolkit-hub`, or any folder with `é` in
   it), `tkConfig -Set promptsRoot=<that folder>`, then a new `powershell` (5.1) window: `tkStatus` lists the
   hub's cards, with no `Hub not found` at import, and `tkEnv` names the same path. The `ps51` job proves it on a
-  scratch package; this is the real profile and autoload.
+  scratch package; the real profile and autoload are a Mac row below.
   Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
   Windows jobs ran these cases (the NewPrompt suite imports a scratch package whose `config.local.json` names a hub
   under `hub-José`, through `Invoke-P20TestHost`, so on 5.1 in the `ps51` job: `a hub path with a non-ASCII
@@ -1178,7 +1191,7 @@ The rows only a Windows console can prove stay open, and are a
 - [x] **A lone Build Service comment is not triaged under Windows PowerShell 5.1 (review finding G2 f19).** On an
   Azure DevOps Space, in `powershell` (5.1), `tkGetPRComments` on a pull request with a thread that holds one
   Build Service comment on a file: that thread is not among the actionable ones the command counts. The PRComments
-  suite runs the filter on 5.1 in the `ps51` job; this is a real thread.
+  suite runs the filter on 5.1 in the `ps51` job; a real thread is a Mac row below.
   Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
   Windows jobs ran these cases (the PRComments suite calls the filter in its own host: `a one-comment Build Service
   thread on a file is dropped (PowerShell 5)` in the `ps51` job). A fix whose Windows proof is a suite both Windows
@@ -1186,7 +1199,7 @@ The rows only a Windows console can prove stay open, and are a
 - [x] **Route -Assign takes a size under Windows PowerShell 5.1 (review finding G4 f4).** On a connected GitHub
   Space with worker labels, in `powershell` (5.1): `tkRoute <card> -Assign <size>` with `-WhatIf` off on a test
   issue. The size label is set, and the hint never says `is neither me nor a size`. The Triage suite runs the
-  same against a stub on 5.1 in the `ps51` job.
+  same against a stub on 5.1 in the `ps51` job; a real issue is a Mac row below.
   Proved by CI rather than by hand: Verify run 47962227317, on a tree identical to main at dcbc47d8, where both
   Windows jobs ran these cases (the Triage suite types `Route` through `Invoke-P20TestHost`, so in 5.1 in the `ps51`
   job: `-Assign <size> is the -Size write, byte for byte`, with `gh` stubbed). A fix whose Windows proof is a suite
@@ -1432,7 +1445,7 @@ The rows only a Windows console can prove stay open, and are a
   Microsoft account" -- never `out of 0 total`; and `tkEnv`'s `ADO Add-on` row reads `refused the sign-in (<org>,
   <code>) -- ...`, not `unreachable`. The same in `pwsh` is a Mac row below. Refs
   [#743](https://github.com/johnfrog76/toolkit/issues/743); the macOS host proved the rule over stubbed responses in
-  both hosts' error shapes, on PowerShell 7.
+  both hosts' error shapes, on PowerShell 7. The last of #743's rows to be walked closes it.
 
 - [x] **A design file the terminal cannot read, on Windows.** On the Windows PC, in `powershell.exe` (5.1) and then in
   `pwsh` (7), `tkTestToolkit -Design` passes with the unreadable-file cases RUN, not skipped: the suite holds the
@@ -1571,6 +1584,19 @@ above on CI, or still open above where only Windows can prove it.
   `az devops login` and "Signing in with a personal Microsoft account" -- never `out of 0 total`; and `tkEnv`'s
   `ADO Add-on` row reads `refused the sign-in (<org>, <code>) -- ...`, not `unreachable`. Refs
   [#743](https://github.com/johnfrog76/toolkit/issues/743); the 5.1 half is the open Windows row above.
+- [ ] **A hub under a folder with a non-ASCII name is found from a real profile (review finding G3 f1).** On an
+  account or under a folder named with an accent (any folder with `é` in it), `tkConfig -Set promptsRoot=<that
+  folder>`, then `tkInstallAutoload` and a new terminal: `tkStatus` lists the hub's cards, with no `Hub not found`
+  at import, and `tkEnv` names the same path. The NewPrompt suite proves it on a scratch package; this is the real
+  profile and autoload.
+- [ ] **A lone Build Service comment on a real thread is not triaged (review finding G2 f19).** On an Azure DevOps
+  Space, `tkGetPRComments` on a pull request with a thread that holds one Build Service comment on a file: that
+  thread is not among the actionable ones the command counts. The PRComments suite runs the filter on 5.1 and 7;
+  this is a real thread.
+- [ ] **Route -Assign takes a size on a real issue (review finding G4 f4).** On a connected GitHub Space with worker
+  labels: `tkRoute <card> -Assign <size>` with `-WhatIf` off on a test issue. The size label is set, and the hint
+  never says `is neither me nor a size`. The Triage suite runs the same against a stub on 5.1 and 7; this is a real
+  issue.
 - [ ] **Fetch PR comments on a Space whose first project is boards-only, against a real organization.** On an Azure
   DevOps Space whose first project in `hub.json` says `hasRepo: false`, with `tkWeb -Dev` up and a pull request of yours
   open in a later project: click "Fetch PR comments" on its My Pull Requests row. The card the pull request links to
