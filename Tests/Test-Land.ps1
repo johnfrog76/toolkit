@@ -19,12 +19,23 @@
     the state, with the card and the tracker untouched; a merged Azure DevOps
     pull request lands through az and the work item REST calls CloseItem
     makes; a -Title card (with -Pr) and a Space with no tracker record and
-    archive with the issue step skipped and said; -WhatIf prints the three
+    archive with the issue step skipped and said; every run that lands ends
+    with the line consts.json regex.landClose reads -- close=closed, or
+    close=skipped with the reason the step printed; -WhatIf prints the three
     writes and makes none; a card a person archived by hand is landed where it
     is; an id is never a partial name.
 #>
 $ErrorActionPreference = 'Stop'
 $pkgRoot = Split-Path $PSScriptRoot -Parent
+. (Join-Path (Join-Path $pkgRoot 'Scripts') 'Get-Consts.ps1')
+$landClose = [string](Get-P20Consts).regex.landClose
+# Land's last line, as the web UI reads it: 'closed', or 'skipped|<reason>'; '' with none.
+function Get-LandClose([string]$Text) {
+    $m = [regex]::Match($Text, $landClose)
+    if (-not $m.Success) { return '' }
+    if ($m.Groups[1].Value -eq 'closed') { return 'closed' }
+    return "skipped|$($m.Groups[2].Value)"
+}
 $script:passed = 0
 $script:failed = 0
 
@@ -200,6 +211,7 @@ try {
     Assert-True 'the merged check comes before the close' ($iPr -ge 0 -and $iClose -gt $iPr) ($r.Calls -join ' | ')
     Assert-True 'the output walks the three steps in order' ($r.Text -match '(?s)\[1/3\] Recorded.*\[2/3\] Closing issue #146.*\[3/3\] Archiving') $r.Text
     Assert-True 'and says it landed' ($r.Text -match 'Landed Task146') $r.Text
+    Assert-True 'and its last line says the issue closed (regex.landClose)' ((Get-LandClose $r.Text) -eq 'closed') $r.Text
 
     # -- A re-run changes nothing --------------------------------------------
     $before = Get-Bytes64 $archived146
@@ -211,6 +223,7 @@ try {
     Assert-True 're-run: no close and no second comment' (-not (@($r.Calls) -match '^gh issue (close|comment)')) ($r.Calls -join ' | ')
     Assert-True 're-run: each step says it was skipped' ($r.Text -match '\[1/3\] Skipped: .*already carries c84c6e3' -and $r.Text -match '\[2/3\] Skipped: issue #146 is already closed' -and $r.Text -match '\[3/3\] Skipped: .*already in archive/') $r.Text
     Assert-True 're-run: and says nothing changed' ($r.Text -match 'already landed' -and $r.Text -match 'Nothing changed') $r.Text
+    Assert-True 're-run: its last line says the close was skipped, in the step''s words' ((Get-LandClose $r.Text) -eq 'skipped|issue #146 is already closed') $r.Text
 
     # -- An id is not a substring ---------------------------------------------
     # (The import itself asks who is signed in -- gh auth status, gh api user --
@@ -288,6 +301,7 @@ try {
     $r = Invoke-Land 'tkLand H7KP'
     Assert-True 'no tracker on the Space: exit 0, the PR read from the card''s own URL' ($r.Text -match 'EXIT=0' -and (@($r.Calls) -contains 'gh pr view 178 --repo acme/widgets --json state,mergeCommit,mergedAt,baseRefName')) $r.Text
     Assert-True 'the issue step is skipped, and said' ($r.Text -match '\[2/3\] Skipped: this Space has no tracker') $r.Text
+    Assert-True 'and its last line says the close was skipped, and why' ((Get-LandClose $r.Text) -eq 'skipped|this Space has no tracker, so there is no issue to close') $r.Text
     Assert-True 'and the card is recorded and archived' ((Test-Path (Join-Path $hubDir "solo/archive/$nameS")) -and ([System.IO.File]::ReadAllText((Join-Path $hubDir "solo/archive/$nameS")) -match '- c84c6e3 #178 squash-merged to main 2026-10-30')) $r.Text
 
     # -- The card's line names the pull request, never where to go -------------

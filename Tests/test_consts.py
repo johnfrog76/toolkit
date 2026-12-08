@@ -133,6 +133,8 @@ EXPECTED = {
     ("regex", "adoOrgVisualStudio"): r"^https?://(?:[^/@\s]+@)?([^/.@\s]+)\.visualstudio\.com(?:[/:]|$)",
     # A commit's Co-Authored-By trailer, the key in any case: group 1 the name (commit_co_authors).
     ("regex", "coAuthorTrailer"): r"(?mi)^[ \t]*Co-Authored-By:[ \t]*([^<\r\n]*?)[ \t]*<[^>\r\n]*>",
+    # Land's last line: what became of its issue step (the CLI writes it, the web UI reads it).
+    ("regex", "landClose"): r"(?m)^\[RESULT\] close=(closed|skipped)(?: reason=([^\r\n]*))?\r?$",
     ("reminders", "buckets"): ["overdue", "today", "upcoming"],
     ("reminders", "snooze"): ["1h", "tomorrow", "nextweek"],
     # A Teams recipient's type: the engine posts the first list and skips the second.

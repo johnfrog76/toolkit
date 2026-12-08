@@ -345,7 +345,10 @@ both halves assert it. `GET /api/env` serves
   and on the board, asks the board's Done question (`Archive card "<title>"?`, Cancel or Archive), then
   asks `Land -WhatIf` whether the pull request merged (`az repos pr show` here): merged, `Land` runs
   through `POST /api/cmd/Land` -- the merge recorded, the work item closed, the card archived; otherwise
-  the card is archived and its work item stays open, and the result line says which.
+  the card is archived and its work item stays open, and the result line says which. It says the
+  work item closed only when `Land`'s last line says it closed it (`[RESULT] close=closed`); where `Land`
+  skipped the close -- the work item already closed, or a Space with no tracker -- it says why, in `Land`'s
+  own words (`Archived "<title>". Work item 141 is already Closed.`).
 - **Design, on a GitHub Space** (Studio S2, D-S11) -- the fourth Home tab, after Issues,
   Board and Stats: the product repo's `design/` and `spec/` folders, read through the tracker
   (`GET /api/design`, `gh api repos/{owner}/{repo}/contents/...`), the note first and the spec beside

@@ -76,7 +76,7 @@ it('asks Are you sure?, then Archive card "<title>"?, with Cancel and Archive', 
 
 it("merged: Archive lands the card, and the result line says the item closed", async () => {
   preview.mockReturnValue(answer("success"));
-  land.mockReturnValue(answer("success"));
+  land.mockReturnValue(answer("success", { output: "[RESULT] close=closed\n" }));
   const { hook } = drawn();
   fireEvent.click(screen.getByRole("button", { name: "Archive" }));
   await waitFor(() =>

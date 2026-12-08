@@ -175,6 +175,8 @@ $expected = [ordered]@{
     'regex.adoOrgVisualStudio'     = '^https?://(?:[^/@\s]+@)?([^/.@\s]+)\.visualstudio\.com(?:[/:]|$)'
     # A commit's Co-Authored-By trailer, the key in any case: group 1 the name (Get-P20CommitCoAuthors).
     'regex.coAuthorTrailer'        = '(?mi)^[ \t]*Co-Authored-By:[ \t]*([^<\r\n]*?)[ \t]*<[^>\r\n]*>'
+    # Land's last line: what became of its issue step, read by the web UI's result line.
+    'regex.landClose'              = '(?m)^\[RESULT\] close=(closed|skipped)(?: reason=([^\r\n]*))?\r?$'
     'reminders.buckets'       = 'overdue,today,upcoming'
     'reminders.snooze'        = '1h,tomorrow,nextweek'
     # A Teams recipient's type: gate 2 checks the first list; the schema offers both.

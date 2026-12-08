@@ -11,7 +11,9 @@
  * archived, and keeps its `PR URL:` line, so `Land` can run later.
  *
  * Nothing about the close is silent: the board's result line says what became of
- * the item ("Work item #<n> closed." or "... stays open.").
+ * the item ("Work item #<n> closed." or "... stays open."). A landing says closed
+ * only when Land closed it; where Land skipped the close (no tracker, the item
+ * already closed) the line says why, in Land's own words.
  *
  * The mutations live here, drawn only while a drop waits for its answer, so a
  * board that is never dropped on never touches them.
@@ -20,7 +22,7 @@ import { useState } from "react";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useArchivePromptMutation, useLandCardMutation, usePreviewLandMutation } from "./api.ado";
 import type { CommandResponse, PromptInfo } from "./api.ado";
-import { archiveWhat, itemOutcome } from "./confirmWords";
+import { archiveWhat, itemOutcome, landedOutcome } from "./confirmWords";
 
 export interface DoneOutcome {
   file: string;
@@ -78,7 +80,12 @@ export function DoneConfirm({
         file: card.file,
         name,
         result,
-        item: result.status === "success" ? itemOutcome(card, landing) : null,
+        item:
+          result.status !== "success"
+            ? null
+            : landing
+              ? landedOutcome(card, result.output)
+              : itemOutcome(card, false),
       });
     } catch {
       onDone({ file: card.file, name, result: UNREACHABLE, item: null });

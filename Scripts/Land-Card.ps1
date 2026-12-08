@@ -447,4 +447,9 @@ else {
 if (Get-Command Write-ToolkitLog -ErrorAction SilentlyContinue) {
     Write-ToolkitLog -Type CMD -Source "${p}Land" -Detail "$leaf $shortHash #$prNumber ($changed step(s) written)"
 }
+# What became of the issue step, for a caller that is not a person: the web
+# UI's result line says "closed" only on close=closed, and otherwise says the
+# reason in these words. The shape is consts.json regex.landClose.
+if ($issueSkip) { Write-Output "[RESULT] close=skipped reason=$issueSkip" }
+else { Write-Output "[RESULT] close=closed" }
 exit 0

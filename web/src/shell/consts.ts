@@ -612,6 +612,9 @@ export const RE = {
   /** One Co-Authored-By trailer line of a commit message, the key in any case:
    *  group 1 the name before the `<email>`, untrimmed. */
   coAuthorTrailer: toRegExp(consts.regex.coAuthorTrailer),
+  /** Land's last line: group 1 `closed` or `skipped`, group 2 the reason it
+   *  skipped the close, in Land's own words. */
+  landClose: toRegExp(consts.regex.landClose),
 };
 
 /**

@@ -140,7 +140,7 @@ describe("the question a drop on Done asks", () => {
 describe("Archive on a card with a pull request", () => {
   it("merged: asks Land -WhatIf, then Land runs, never Archive, and the item is said closed", async () => {
     preview.mockReturnValue(answer("success", { command: "Land" }));
-    land.mockReturnValue(answer("success", { command: "Land" }));
+    land.mockReturnValue(answer("success", { command: "Land", output: "[RESULT] close=closed\n" }));
     dropOnDone(inReview);
     await pressArchive();
     await waitFor(() => expect(land).toHaveBeenCalledWith({ file: inReview.file }));
@@ -190,9 +190,59 @@ describe("Archive on a card with a pull request", () => {
     expect(archive).not.toHaveBeenCalled();
   });
 
+  // Land can run and still skip the close. The result line then says so, in
+  // Land's own words from its [RESULT] line, and never that the item closed.
+  const landed = (closeLine: string, skipped: string) =>
+    answer("success", {
+      command: "Land",
+      output: [
+        "[1/3] Recorded in Task141-the-work.prompt.md: - abc1234 #1 squash-merged to main 2026-12-08",
+        skipped,
+        "[3/3] Archiving Task141-the-work.prompt.md through tkArchive...",
+        "",
+        "[+] Landed Task141-the-work.prompt.md -- abc1234, pull request 1.",
+        closeLine,
+        "",
+      ].join("\n"),
+    });
+
+  it("a Space with no tracker: the item is not said closed, Land says why", async () => {
+    preview.mockReturnValue(answer("success", { command: "Land" }));
+    land.mockReturnValue(
+      landed(
+        "[RESULT] close=skipped reason=this Space has no tracker, so there is no issue to close",
+        "[2/3] Skipped: this Space has no tracker, so there is no issue to close.",
+      ),
+    );
+    dropOnDone(inReview);
+    await pressArchive();
+    expect(
+      await screen.findByText(
+        `Archived "The work". This Space has no tracker, so there is no issue to close.`,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/closed\.$/)).toBeNull();
+  });
+
+  it("an item already closed: the item is not said closed again, Land says it already was", async () => {
+    preview.mockReturnValue(answer("success", { command: "Land" }));
+    land.mockReturnValue(
+      landed(
+        "[RESULT] close=skipped reason=work item 141 is already Closed",
+        "[2/3] Skipped: work item 141 is already Closed.",
+      ),
+    );
+    dropOnDone(inReview);
+    await pressArchive();
+    expect(
+      await screen.findByText(`Archived "The work". Work item 141 is already Closed.`),
+    ).toBeTruthy();
+    expect(screen.queryByText(`Archived "The work". Work item #141 closed.`)).toBeNull();
+  });
+
   it("says issue, in GitHub's own word", async () => {
     preview.mockReturnValue(answer("success", { command: "Land" }));
-    land.mockReturnValue(answer("success", { command: "Land" }));
+    land.mockReturnValue(answer("success", { command: "Land", output: "[RESULT] close=closed\n" }));
     const gh = make({
       status: "Code Review",
       pr_url: "https://example.test/pr/1",
