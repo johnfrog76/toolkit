@@ -161,6 +161,21 @@ describe("CardItem", () => {
     expect(screen.getByText("Space").getAttribute("title")).toBe("what it is");
   });
 
+  it("a bar is named by the item's title and what it counts, a checklist's words when left out", () => {
+    render(
+      <>
+        <CardItem data={data({ title: "Add retry", progress: { done: 2, total: 3 } })} />
+        <CardItem
+          data={data({ title: "v1.2", progress: { done: 5, total: 8, label: "5 of 8 closed" } })}
+        />
+      </>,
+    );
+    expect(
+      screen.getByRole("progressbar", { name: "Add retry: 2 of 3 checklist items completed" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "v1.2: 5 of 8 closed" })).toBeTruthy();
+  });
+
   it("a progress with nothing to count draws no bar", () => {
     render(<CardItem data={data({ progress: { done: 0, total: 0 } })} />);
     expect(screen.queryByRole("progressbar")).toBeNull();
