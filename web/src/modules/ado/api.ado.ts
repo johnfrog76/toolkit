@@ -755,6 +755,10 @@ export interface ProjectPipelines {
   project: string;
   repo: string;
   runs: PipelineRun[];
+  /** See PRsResponse.reason. */
+  reason?: string | null;
+  /** See PRsResponse.ok: false when Azure DevOps did not answer for the runs. */
+  ok?: boolean;
 }
 
 export interface ProjectInfo {
@@ -778,6 +782,8 @@ export interface DashboardResponse {
   prompt_count: number;
   /** See PRsResponse.reason. */
   reason?: string | null;
+  /** See PRsResponse.ok: false when both counts are zero because Azure DevOps did not answer. */
+  ok?: boolean;
 }
 
 export interface SuiteResult {
