@@ -5,6 +5,8 @@
  * here types a total the data did not give it.
  */
 import type { EnvCheck, EnvStatus } from "../../shell/api";
+import { REPOSITORY, SIGN_IN } from "../../shell/consts";
+import { outsideTitle, resolveLink } from "../../shared/docLinks";
 import {
   BRIDGE_HOST_OPENS,
   TEAMS_MESSAGES_OPENS,
@@ -22,6 +24,8 @@ import {
   shownDetail,
   spaceInfoLine,
   trackerLine,
+  refusalState,
+  signInHelp,
 } from "./envCards";
 
 const ok = (detail = "fine"): EnvCheck => ({ ok: true, detail });
@@ -290,6 +294,36 @@ describe("the cards' lines", () => {
     expect(trackerLine(ok("not configured (expected)"))).toBe("Not configured");
     expect(trackerLine(ok("not contacted -- archived"))).toBe("Not contacted · archived");
     expect(trackerLine(bad("unreachable (toolkit)"))).toBe("Did not answer · toolkit");
+  });
+
+  it("a refused sign-in: the state alone, never did not answer, never the next step", () => {
+    const refused: EnvCheck = {
+      ok: false,
+      detail:
+        "refused the sign-in (acme, TF400813) -- sign in again (az login), check spaces.x.tenant",
+      refusal: { code: "TF400813", nextStep: "sign in again (az login), check spaces.x.tenant" },
+    };
+    expect(trackerLine(refused)).toBe("Refused the sign-in (acme, TF400813)");
+    expect(refusalState(refused)).toBe("refused the sign-in (acme, TF400813)");
+    expect(shownDetail("adoReachable", refused)).toBe("refused the sign-in (acme, TF400813)");
+    expect(refusalState(bad("unreachable (acme)"))).toBeNull();
+    expect(failureHeadline("adoReachable", refused, "ado")).toBe(
+      "Azure DevOps refused the sign-in (TF400813)",
+    );
+  });
+
+  it("the sign-in link's doc and anchor are the contract's refusalDoc", () => {
+    const { href, base, title } = signInHelp();
+    expect(title).toBe("Opens docs/modules/ado.md on GitHub, in a new tab");
+    expect(SIGN_IN.refusalDoc).toBe(
+      'docs/modules/ado.md, "Signing in with a personal Microsoft account"',
+    );
+    expect(href).toBe("docs/modules/ado.md#signing-in-with-a-personal-microsoft-account");
+    expect(resolveLink(href, base)).toEqual({
+      kind: "out",
+      href: `${REPOSITORY.url}/blob/main/docs/modules/ado.md#signing-in-with-a-personal-microsoft-account`,
+      title: outsideTitle("docs/modules/ado.md"),
+    });
   });
 
   it("the identity and where it came from", () => {

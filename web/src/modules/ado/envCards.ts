@@ -13,6 +13,9 @@
  * own gets one, in the same place, in the order the agent lists its checks.
  */
 import type { EnvCheck, EnvStatus } from "../../shell/api";
+import { REPOSITORY, SIGN_IN } from "../../shell/consts";
+import type { DocLinkBase } from "../../shared/docLinks";
+import { githubSlug } from "../../shared/prepareMarkdown";
 import { howDoIAnchor } from "../../shell/settingsWorkflows";
 import { checkLabel } from "./envBadge";
 import { trackerName } from "./TrackerBadge";
@@ -87,7 +90,10 @@ export function failureHeadline(
     case "gitHistory":
       return "Hub git history is missing";
     case "adoReachable":
-      return `${trackerWord(tracker)} did not answer`;
+      // A refused sign-in is not a service that did not answer: name it and its code.
+      return check.refusal
+        ? `${trackerWord(tracker)} refused the sign-in (${check.refusal.code})`
+        : `${trackerWord(tracker)} did not answer`;
     case "identity":
       return "Identity did not resolve";
     case "bridgeHost":
@@ -195,7 +201,7 @@ export function lineWords(detail: string): string {
  *  " -- "), and the hub written from the agent's `path` (home as `~`), never the
  *  machine's own path. */
 export function shownDetail(key: string, check: EnvCheck): string {
-  let words = check.detail;
+  let words = refusalState(check) ?? check.detail;
   if (key === "promptsVolume" && check.path) {
     const rest = words.lastIndexOf(" -- ");
     words = rest >= 0 ? `${check.path}${words.slice(rest)}` : check.path;
@@ -215,10 +221,55 @@ export function hubFolderLine(checks: EnvStatus["checks"]): string {
   return `${path} · readable`;
 }
 
-/** The tracker card's line, from the agent's sentence for the row. */
+/**
+ * A refused sign-in as the panel says it: the state alone, "refused the sign-in
+ * (<org>, <code>)" -- the row's sentence without its next step, which is the
+ * CLI's hint (Env) and never helper text here. Null when nothing was refused.
+ */
+export function refusalState(check: EnvCheck | undefined): string | null {
+  if (!check?.refusal) return null;
+  const tail = ` -- ${check.refusal.nextStep}`;
+  return check.detail.endsWith(tail) ? check.detail.slice(0, -tail.length) : check.detail;
+}
+
+/** The one link a refused sign-in offers, under the tracker's card. */
+export const SIGN_IN_HELP_LABEL = "How to sign in again";
+
+/**
+ * Where that link goes: the section `consts.json` `signIn.refusalDoc` names --
+ * `<path>, "<heading>"` -- with the heading's GitHub anchor, so the doc and the
+ * anchor are the contract's and never retyped here.
+ */
+export function signInHelp(): { href: string; base: DocLinkBase; title: string } {
+  const m = /^(\S+), "(.+)"$/.exec(SIGN_IN.refusalDoc);
+  const path = m?.[1] ?? SIGN_IN.refusalDoc;
+  const anchor = m ? githubSlug(m[2]) : "";
+  return {
+    href: anchor ? `${path}#${anchor}` : path,
+    // Said on hover: where it opens. Not the resolver's "this room" sentence --
+    // the Environment panel is not a room.
+    title: `Opens ${path} on GitHub, in a new tab`,
+    // The toolkit's own document. The Docs room reads the active Space's
+    // repository, and a refusal happens only on an Azure DevOps Space, where the
+    // room has nothing to read -- so the shared resolver sends it to the
+    // toolkit's repository on GitHub (consts.json `repository`), in a new tab.
+    // The link is placed from no document, so it resolves from the repository's root.
+    base: {
+      path: "",
+      roomFor: () => null,
+      assetFor: (p) => p,
+      outside: (p) => `${REPOSITORY.url}/blob/main/${p}`,
+    },
+  };
+}
+
+/** The tracker card's line, from the agent's sentence for the row. A refused
+ *  sign-in is its state alone (refusalState). */
 export function trackerLine(check: EnvCheck | undefined): string {
   if (!check) return "Not reported";
   const d = check.detail;
+  const refused = refusalState(check);
+  if (refused !== null) return lineWords(refused);
   const named = /^(connected|unreachable) \((.*)\)$/.exec(d);
   if (named) return `${named[1] === "connected" ? "Connected" : "Did not answer"} · ${named[2]}`;
   if (d === "not configured (expected)") return "Not configured";
