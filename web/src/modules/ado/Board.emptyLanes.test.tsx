@@ -1,28 +1,55 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { Board } from "./Board";
+import { ShellProvider } from "../../shell/cards";
+import type { ShellValue } from "../../shell/cards";
+import type { PromptInfo } from "./api.ado";
 
-// An empty lane's title reads as a sentence. Built-in lanes have a written
-// phrase; a lane the Space renamed falls back to "No cards in <name>", as typed.
+// An empty lane's title names the lane as the Board draws it. A lane that is
+// really empty reads "No cards in <lane>", in every lane; while a search or a
+// filter keeps cards back, an empty lane reads "No matches in <lane>", with no
+// detail line and no way out of its own -- the bar above holds that.
 
-let laneNames: Record<string, string> = {};
+const ENV: {
+  tier: number;
+  tracker: string;
+  ado: { enabled: boolean; explicit: boolean };
+  config: { laneNames: Record<string, string> };
+} = {
+  tier: 1,
+  tracker: "github",
+  ado: { enabled: false, explicit: false },
+  config: { laneNames: {} },
+};
 jest.mock("../../shell/api", () => ({
   useGetSpaceVisibilityQuery: () => ({ data: undefined }),
   useRefreshSpaceVisibilityMutation: () => [jest.fn(), { isLoading: false }],
-  useGetEnvQuery: () => ({
-    data: {
-      tier: 1,
-      tracker: "github",
-      ado: { enabled: true, explicit: false },
-      config: { laneNames },
-    },
-  }),
+  useGetEnvQuery: () => ({ data: ENV }),
 }));
+
+const card = (file: string, type: string, status: string): PromptInfo => ({
+  file,
+  id: null,
+  type,
+  name: file,
+  linked: false,
+  billable: true,
+  title: file,
+  sprint: "--",
+  progress: "--",
+  checked: 0,
+  total: 0,
+  modified: "",
+  ado_url: null,
+  pr_url: null,
+  status,
+});
+let CARDS: PromptInfo[] = [];
 jest.mock("./api.ado", () => {
   const mutation = () => [jest.fn(), { isLoading: false }];
   return {
     useGetStatusQuery: () => ({
-      data: { count: 0, prompts: [] },
+      data: { count: CARDS.length, prompts: CARDS },
       isLoading: false,
       isFetching: false,
       isError: false,
@@ -40,31 +67,94 @@ jest.mock("./api.ado", () => {
   };
 });
 
-function draw(names: Record<string, string>) {
-  laneNames = names;
+const noop = () => {};
+type Narrowing = { search?: string; type?: string };
+function draw(narrowing: Narrowing = {}) {
+  const value: ShellValue = {
+    cards: { home: [], system: [] },
+    homeTabs: [],
+    systemTabs: [],
+    slot: () => [],
+    openSettings: noop,
+    pager: { page: 0, totalPages: 1, onPageChange: noop },
+    filters: {
+      filterValue: narrowing.search ?? "",
+      setFilterValue: noop,
+      activeRepo: null,
+      setActiveRepo: noop,
+      stateFilter: "All",
+      setStateFilter: noop,
+      stateOptions: ["All"],
+      typeFilter: narrowing.type ?? "All",
+      setTypeFilter: noop,
+      linkFilter: "All",
+      setLinkFilter: noop,
+    },
+  };
   render(
     <MemoryRouter>
-      <Board />
+      <ShellProvider value={value}>
+        <Board />
+      </ShellProvider>
     </MemoryRouter>,
   );
 }
 
-describe("an empty Board lane's title", () => {
-  it.each([
-    ["Backlog", "Nothing in the backlog"],
-    ["Active", "Nothing active"],
-    ["In Progress", "Nothing in progress"],
-    ["Code Review", "Nothing in review"],
-  ])("%s reads %s", (_lane, title) => {
-    draw({});
-    expect(screen.getAllByText(title)).toHaveLength(1);
+// Each empty lane's title, by the lane's label as the Board draws it. Done is a
+// drop target and never draws an empty lane.
+const titles = (labels: string[]) => {
+  const board = screen.getByRole("region", { name: "Board" });
+  return labels.map((label) => {
+    const lane = within(board).getByRole("group", { name: new RegExp(`^${label},`) });
+    return within(lane).getByText(/^No (cards|matches) in /).textContent;
+  });
+};
+
+const DEMO_NAMES = {
+  Active: "To do",
+  "In Progress": "Doing",
+  "Code Review": "Waiting",
+};
+
+describe.each<[string, string, Record<string, string>, string[]]>([
+  ["a GitHub Space", "github", {}, ["Backlog", "Active", "In Progress", "Code Review"]],
+  ["an Azure DevOps Space", "ado", {}, ["Active", "In Progress", "Code Review"]],
+  [
+    "a Space that renamed its lanes",
+    "github",
+    DEMO_NAMES,
+    ["Backlog", "To do", "Doing", "Waiting"],
+  ],
+])("an empty lane's title on %s's Board", (_where, tracker, names, labels) => {
+  beforeEach(() => {
+    ENV.tracker = tracker;
+    ENV.ado.enabled = tracker === "ado";
+    ENV.config.laneNames = names;
   });
 
-  it("a renamed lane reads No cards in <name>, as written, and the others keep their phrase", () => {
-    draw({ "Code Review": "Waiting On Others", Active: "To do" });
-    expect(screen.getByText("No cards in Waiting On Others")).toBeTruthy();
-    expect(screen.getByText("No cards in To do")).toBeTruthy();
-    expect(screen.getByText("Nothing in progress")).toBeTruthy();
-    expect(screen.queryByText("Nothing in review")).toBeNull();
+  it("reads No cards in <lane> in every lane that is really empty", () => {
+    CARDS = [];
+    draw();
+    expect(titles(labels)).toEqual(labels.map((l) => `No cards in ${l}`));
+  });
+
+  it("reads No matches in <lane> in every lane a search empties", () => {
+    CARDS = [card("Task1-a.prompt.md", "Task", "Active")];
+    draw({ search: "nothing matches this" });
+    expect(titles(labels)).toEqual(labels.map((l) => `No matches in ${l}`));
+  });
+
+  it("reads No matches in <lane> in every lane a card filter empties", () => {
+    CARDS = [card("Task1-a.prompt.md", "Task", "Active")];
+    draw({ type: "Bug" });
+    expect(titles(labels)).toEqual(labels.map((l) => `No matches in ${l}`));
+  });
+
+  it("offers no clear action of its own in a filtered empty lane", () => {
+    CARDS = [card("Task1-a.prompt.md", "Task", "Active")];
+    draw({ search: "nothing matches this" });
+    const board = screen.getByRole("region", { name: "Board" });
+    const lane = within(board).getByRole("group", { name: new RegExp(`^${labels[0]},`) });
+    expect(within(lane).queryByRole("button", { name: /clear/i })).toBeNull();
   });
 });
