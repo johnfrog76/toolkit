@@ -380,6 +380,8 @@ describe("the summary opens the checks in place", () => {
       expect(summary.getAttribute("aria-expanded")).toBe("true");
       const list = document.querySelector("[data-env-checks]")!;
       expect(list.querySelectorAll("[data-check]")).toHaveLength(TOTAL);
+      // Stated, not implied: a list drawn without bullets loses its role in Safari.
+      expect(list.getAttribute("role")).toBe("list");
       expect(list.querySelector('[data-check="identity"]')?.getAttribute("data-ok")).toBe("false");
       // Information rows are not in the list of checks.
       expect(list.querySelector('[data-check="activePrompts"]')).toBeNull();

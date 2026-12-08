@@ -1051,7 +1051,16 @@ wordmark's default blob, and by no theme.
   the same test holds all three in all eight themes. A dark theme also states `brand.compoundHover`,
   the hover of a checked switch, checkbox or slider: their glyph is dark, so that hover steps lighter
   than rest, as Fluent's dark ramp does, and a test holds it; a light theme leaves it out and those
-  controls take `brand.hover`. A fourth is
+  controls take `brand.hover`. Where a dark theme's `brand.background` is too dark for a checked
+  switch or checkbox, `brand.compound` is its colour at rest instead: `themeList.test.ts` holds the
+  dark thumb or mark on the track, and the track on the card at every point of the page and on a
+  dialog's surface, to 3:1 at rest and on hover, and fails an override where none is needed. Each
+  value is found, not chosen -- `background`'s hue and saturation, its lightness raised a point at a
+  time until both pairs pass. Where rest moves, `brand.compoundHover` moves with it and keeps the step
+  it stood above rest before (its own hue and saturation, the new rest's lightness plus the old
+  offset), which the test holds per theme -- and only Fluent's `colorCompoundBrandBackground` takes it: the
+  primary button and the compound stroke (an input's underline, a selected tab, a radio) keep
+  `background`. A fourth is
   held by number: `brand.foreground2` is a brand tint badge's text, and `themeList.test.ts` holds it
   to AA on the ramp's tint background in every theme. The same file snapshots every named theme --
   its record and the whole Fluent theme made of it -- against `shell/fixtures/themes-364.json`,
@@ -2310,7 +2319,7 @@ paragraph:
 | `src/shared/FilterBar.test.tsx` | The shared frame with axes as data: the toolbar's order, the panel the button controls and its chevron, the count as "Filters n active" with the search never in it, a page's own count, the active chips after the button, shown open or closed, absent at the default, × resetting one axis, Delete and Backspace removing a chip with focus moving to the next and back to Filters after the last, Clear all, Clear all offered for words alone, each axis a radio group named by its label, Close and Escape returning focus to Filters, the slot, a tab with nothing to filter, and the room below the bar, added at the panels' breakpoint and nowhere else |
 | `src/shared/filterAxes.test.ts` | The frame's rules as tables: the active chips from the axes and their values -- the Filters count is one per chip -- defaults never a chip; and "x of y" |
 | `src/shared/useUrlFilters.test.tsx` | The address as the one source: what is read (a value that is not a choice is the default), what is written (no default, no invalid value, other parameters kept), an axis change pushing and the search replacing, two writes with no render between them both landing, through one instance or through two under the same router (and never across two routers), a write the page never rendered left behind by a link away (to an empty search or the same one), the same values object while the address holds still, and a reset that replaces and, with nothing to reset, does not navigate |
-| `src/modules/ado/Billing.test.tsx` | Daily Activity's week stepper: it opens on this week with *Later week* disabled, one step back asks `week=last`, three back ask that week's Monday to Friday as `since`/`until`; Monday found as the script finds it (a Sunday ends the week before) and a week in another year named with its year; the agent's `error` shown as the week that could not be built |
+| `src/modules/ado/Billing.test.tsx` | Daily Activity's week stepper: it opens on this week with *Later week* disabled, one step back asks `week=last`, three back ask that week's Monday to Friday as `since`/`until`; Monday found as the script finds it (a Sunday ends the week before) and a week in another year named with its year; the agent's `error` shown as the week that could not be built; a day's items, drawn without bullets, keep `role="list"` |
 | `src/modules/ado/billingNote.test.ts` | The sentence under the week on Daily Activity: what it was built from, and the cards that are NOT on it and why -- singular and plural, silence for a count of zero, and the git clause only for a hub that has git |
 | `src/modules/ado/useArchiveCard.test.tsx` | Active Cards' Archive asks the board's Done question -- Are you sure?, `Archive card "<title>"?` (the dialog described by it), Cancel and Archive, no Land or Submit button; merged, Archive asks `Land -WhatIf` then runs `Land` and the result line says the item closed; not merged, or a tracker that does not answer, it runs `Archive` with the card's file and says the item stays open; no pull request, it archives without asking the tracker; a refusal from `Land` is the result line, in the verb's words; Cancel runs nothing |
 | `src/modules/ado/useBillableToggle.test.ts` | The toggle offers the opposite of what the card says now, and says what the change means for Daily |

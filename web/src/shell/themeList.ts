@@ -40,6 +40,21 @@
 // further -- except that hover and pressed keep their order around rest (on light, rest lighter
 // than hover lighter than pressed; on dark, hover lighter than rest lighter than pressed), each a
 // point past its neighbour where the smallest pass would meet it. A state that passes is left alone.
+//
+// A CHECKED SWITCH or checkbox in a dark theme is Fluent's colorCompoundBrandBackground (on hover,
+// `brand.compoundHover`) with a dark thumb or mark on it, colorNeutralForegroundInverted (#242424).
+// WCAG asks 3:1 of a control's parts, twice over: the thumb on the track, and the track on what
+// it sits on -- a card at every point of the page (the card painted over the page colour and over
+// each gradient stop), and Fluent's opaque surface, colorNeutralBackground1 (#292929), which a
+// dialog is drawn on. themeList.test.ts measures both, at rest and on hover, in every dark theme;
+// where `brand.background` fails, `brand.compound` overrides the rest. Found the way a link is:
+// `background`'s own hue and saturation, its HSL lightness raised one point at a time until both
+// pairs clear 3:1, and no further -- lighter helps both, because the thumb is dark and so is the
+// card. Where rest moves, hover keeps the step it had above rest: its own hue and saturation, at
+// the new rest's HSL lightness plus the points the old hover stood above the old rest (themeList.test.ts
+// holds those offsets as they were) -- so a hover never collapses onto rest or turns darker. Only these two tokens move: colorBrandBackground (the primary button) and
+// colorCompoundBrandStroke (an input's underline, a selected tab, a radio) keep `background`.
+// Pressed keeps `pressed`, a moment under the pointer.
 
 export type ThemeMode = "dark" | "light";
 
@@ -104,6 +119,10 @@ export interface ToolkitTheme {
   brand: {
     background: string;
     hover: string;
+    /** A dark theme's checked switch and checkbox at rest, where `background` misses 3:1 (Fluent's
+     *  colorCompoundBrandBackground). Absent: `background`, which already passes. See "A CHECKED
+     *  SWITCH" above. */
+    compound?: string;
     /** A dark theme's checked switch, checkbox and slider on hover. Absent: `hover`. */
     compoundHover?: string;
     pressed: string;
@@ -134,7 +153,11 @@ export const THEMES: ToolkitTheme[] = [
     brand: {
       background: "#0e7490",
       hover: "#126982",
-      compoundHover: "#0891b2",
+      // Rest, thumb on track 3.36, track on the dialog surface 3.15 (#0e7490 was 2.90 and 2.72).
+      // Hover L39.4, rest's L33.9 plus the 5.5 it stood above rest before (#0891b2's hue and
+      // saturation): thumb on track 4.88, track on the dialog surface 4.57.
+      compound: "#0f7f9e",
+      compoundHover: "#099dc0",
       pressed: "#155e75",
       foreground1: "#67e8f9",
       foreground2: "#22d3ee",
@@ -157,7 +180,11 @@ export const THEMES: ToolkitTheme[] = [
     brand: {
       background: "#4F46E5",
       hover: "#493fd8",
-      compoundHover: "#6366F1",
+      // Rest, thumb on track 3.32, track on the card over the #0f548c8a stop 3.10 (#4F46E5 was 2.47
+      // and 2.31). Hover L72.7, rest's L64.7 plus the 8.0 it stood above rest before (#6366F1's
+      // hue and saturation): thumb on track 4.73, track on the card over that stop 4.43.
+      compound: "#6961e9",
+      compoundHover: "#7f82f4",
       pressed: "#4338CA",
       foreground1: "#818CF8",
       foreground2: "#A5B4FC",
@@ -178,7 +205,11 @@ export const THEMES: ToolkitTheme[] = [
     brand: {
       background: "#b45309",
       hover: "#a34a0c",
-      compoundHover: "#c2600c",
+      // Rest, thumb on track 3.23, track on the dialog surface 3.02 (#b45309 was 3.09 and 2.90).
+      // Hover L41.4, rest's L38.0 plus the 3.3 it stood above rest before (#c2600c's hue and
+      // saturation): thumb on track 3.83, track on the dialog surface 3.59.
+      compound: "#b95509",
+      compoundHover: "#c7620c",
       pressed: "#92400e",
       foreground1: "#fbbf24",
       foreground2: "#f59e0b",
@@ -277,7 +308,12 @@ export const SKIN_THEMES: Record<"temple" | "tank", ToolkitTheme> = {
     brand: {
       background: "#a53030",
       hover: "#902a2a",
-      compoundHover: "#b84a3c",
+      // Rest, thumb on track 3.25, track on the dialog surface 3.04 (#a53030 was 2.27 and 2.12).
+      // Hover L58.8, rest's L52.7 plus the 6.1 it stood above rest before (#b84a3c's hue and
+      // saturation): thumb on track 4.36, track on the dialog surface 4.09 (#b84a3c was 3.02 and
+      // 2.83).
+      compound: "#c94444",
+      compoundHover: "#cb6d61",
       pressed: "#7c2424",
       foreground1: "#e9c87a",
       foreground2: "#e8d9b0",
@@ -303,7 +339,11 @@ export const SKIN_THEMES: Record<"temple" | "tank", ToolkitTheme> = {
     brand: {
       background: "#147d70",
       hover: "#126e63",
-      compoundHover: "#189183",
+      // Rest, thumb on track 3.27, track on the dialog surface 3.06 (#147d70 was 3.10 and 2.91).
+      // Hover L34.1, rest's L29.4 plus the 4.7 it stood above rest before (#189183's hue and
+      // saturation): thumb on track 4.21, track on the dialog surface 3.94.
+      compound: "#158174",
+      compoundHover: "#199587",
       pressed: "#0f5f56",
       foreground1: "#7fd4c0",
       foreground2: "#8fe8cc",

@@ -171,7 +171,8 @@ const useStyles = makeStyles({
 function CheckList({ env, rows }: { env: EnvStatus; rows: [string, EnvCheck][] }) {
   const styles = useStyles();
   return (
-    <ul id={CHECKS_LIST_ID} className={styles.checks} data-env-checks>
+    // role="list", as ListPanel's: a list drawn without bullets loses its role in Safari.
+    <ul role="list" id={CHECKS_LIST_ID} className={styles.checks} data-env-checks>
       {rows.map(([key, c]) => (
         <li key={key} className={styles.check} data-check={key} data-ok={String(c.ok)}>
           <Caption1>
