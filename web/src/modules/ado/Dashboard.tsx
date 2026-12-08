@@ -324,7 +324,12 @@ export function Dashboard() {
   // Waits for /env too: without the org's status a local org would flash "Offline".
   const badge =
     data && env
-      ? envBadge({ tier: data.tier, spaceStatus: env.spaceStatus, tracker: env.tracker })
+      ? envBadge({
+          tier: data.tier,
+          spaceStatus: env.spaceStatus,
+          tracker: env.tracker,
+          checks: env.checks,
+        })
       : null;
 
   return (

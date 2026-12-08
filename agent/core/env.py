@@ -18,6 +18,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from . import consts, hub_sync, log_writer, model
+from .ado_refusal import REACHABLE, REFUSED, UNREACHABLE, access_detail, next_step
 from .config import (
     LOCAL_CONFIG_PATH,
     REPO_ROOT,
@@ -46,7 +47,7 @@ from .config import (
 from .hosts import host_env_block
 from .identity import identity_block, identity_cache_clear
 from .signin import sign_in_block, signin_cache_clear
-from .tier import _resolve_tier, probe_cache_clear
+from .tier import _resolve_tier, ado_refusal, probe_cache_clear, tier_was_probed
 
 api = APIRouter()
 
@@ -139,12 +140,19 @@ def _identity_check(identity: dict, ado_on: bool) -> dict:
     }
 
 
-def _ado_access_check(space_status: str, org_url: str, reachable: bool) -> dict:
+def _ado_access_check(
+    space_status: str, org_url: str, reachable: bool, refusal: str | None = None, slug: str = ""
+) -> dict:
     """The "ADO Add-on" row. Only an ACTIVE org can fail it.
 
     Azure DevOps is an add-on (docs/modules/ado.md), so a local org
     without it is the expected shape, not a gap. Scripts/Get-Environment.ps1 prints
     the same words.
+
+    A probe the organization answered with a refused sign-in (``refusal``: its
+    code, core/ado_refusal.py) is not "unreachable": the row says the refusal and
+    the next step, as ``tkEnv`` does, and carries both as ``refusal`` --
+    ``{code, nextStep}`` -- for the web's tracker card and pill.
 
     A check that cannot run is not a check (#689): an archived or a local Space
     never asks its tracker, so its row is information -- ``info: true``, never
@@ -154,10 +162,17 @@ def _ado_access_check(space_status: str, org_url: str, reachable: bool) -> dict:
         return {"ok": True, INFO: True, "detail": "not contacted -- archived"}
     if space_status == "local":
         return {"ok": True, INFO: True, "detail": "not configured (expected)"}
-    name = org_url.rstrip("/").split("/")[-1] if org_url else ""
+    if not org_url and not reachable:
+        return {"ok": False, "detail": "no org URL configured"}
     if reachable:
-        return {"ok": True, "detail": f"connected ({name})"}
-    return {"ok": False, "detail": f"unreachable ({name})" if org_url else "no org URL configured"}
+        return {"ok": True, "detail": access_detail(org_url, REACHABLE, None, slug)}
+    if refusal:
+        return {
+            "ok": False,
+            "detail": access_detail(org_url, REFUSED, refusal, slug),
+            "refusal": {"code": refusal, "nextStep": next_step(slug)},
+        }
+    return {"ok": False, "detail": access_detail(org_url, UNREACHABLE, None, slug)}
 
 
 @dataclass(frozen=True)
@@ -175,6 +190,8 @@ class _Probe:
     bridge_host: dict
     identity: dict
     sign_in: dict
+    # The refused sign-in the Azure DevOps probe was told, else None (core/ado_refusal.py).
+    ado_refusal: str | None = None
 
 
 async def _probe(cfg: dict, refresh: int) -> _Probe:
@@ -207,6 +224,11 @@ async def _probe(cfg: dict, refresh: int) -> _Probe:
     # Every other tier-resolving route already did this; /env was the one that
     # did not.
     tier, ado_reachable = await asyncio.to_thread(_resolve_tier, org_url, cfg.get("status", ""), bool(refresh))
+    # What the probe was told when it failed: a refused sign-in is named, not
+    # "unreachable". Only when a probe made this answer: with no hub or no git none
+    # runs, and an earlier refusal must not stand in for it.
+    probed = tier_was_probed(tier, cfg.get("status", ""))
+    refused = ado_refusal(org_url) if probed and not ado_reachable else None
 
     # Check 7: which PowerShell the bridge will start. Reported because the
     # web half's entire write path is that child process, and a machine with
@@ -235,6 +257,7 @@ async def _probe(cfg: dict, refresh: int) -> _Probe:
         active_count=active_count,
         tier=tier,
         ado_reachable=ado_reachable,
+        ado_refusal=refused,
         bridge_host=bridge_host,
         identity=identity,
         sign_in=sign_in,
@@ -350,7 +373,9 @@ def _checks(cfg: dict, probe: _Probe, ado_on: bool) -> dict:
         # "no org URL configured" told a person something was wrong with a
         # machine doing exactly what it was configured to do. The owner's rule:
         # "archive doesn't request at all, and local tried and failed."
-        "adoReachable": _ado_access_check(space_status, org_url, probe.ado_reachable),
+        "adoReachable": _ado_access_check(
+            space_status, org_url, probe.ado_reachable, probe.ado_refusal, str(cfg.get("activeSpace") or "")
+        ),
         "orgState": {
             "ok": True,
             INFO: True,

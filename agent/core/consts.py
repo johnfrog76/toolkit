@@ -785,6 +785,51 @@ def sign_in_env_field() -> str:
     return consts()["signIn"]["envField"]
 
 
+@functools.lru_cache(maxsize=1)
+def re_ado_refusal_code() -> re.Pattern:
+    """A refused Azure DevOps sign-in's code: group 1 is ``TF400813`` or ``AADSTS<digits>``.
+    The CLI's Env row reads the same pattern (Get-P20AdoRefusalCode)."""
+    return re.compile(consts()["signIn"]["refusalCodeRegex"])
+
+
+@functools.lru_cache(maxsize=1)
+def re_ado_refusal_status() -> re.Pattern:
+    """A 401 said AS A STATUS in a tracker CLI's words -- never any 401 in prose."""
+    return re.compile(consts()["signIn"]["refusalStatusRegex"])
+
+
+@functools.lru_cache(maxsize=1)
+def re_ado_refusal_page() -> re.Pattern:
+    """Azure DevOps' sign-in page, where JSON was asked for."""
+    return re.compile(consts()["signIn"]["refusalPageRegex"])
+
+
+def ado_refusal_status_label() -> str:
+    """``HTTP 401`` -- what a refusal said as a status is called."""
+    return consts()["signIn"]["refusalStatusLabel"]
+
+
+def ado_refusal_page_label() -> str:
+    """``the sign-in page`` -- what a refusal answered with that page is called."""
+    return consts()["signIn"]["refusalPageLabel"]
+
+
+def ado_refusal_next_step(slug: str) -> str:
+    """The next step after a refused sign-in, naming the Space ``slug`` and the doc."""
+    sign_in = consts()["signIn"]
+    return sign_in["refusalNextStep"].replace("{slug}", slug).replace("{doc}", sign_in["refusalDoc"])
+
+
+def ado_refusal_detail(org: str, code: str, slug: str) -> str:
+    """The tracker row's sentence for a refused sign-in -- the CLI's Env row's, word for word."""
+    return (
+        consts()["signIn"]["refusalDetail"]
+        .replace("{org}", org)
+        .replace("{code}", code)
+        .replace("{nextStep}", ado_refusal_next_step(slug))
+    )
+
+
 def usage_env_flag() -> str:
     """``claudeUsage`` -- the name of the top-level boolean ``GET /api/env`` carries for
     Claude Code usage on this machine, and the inventory row's key; the System page's

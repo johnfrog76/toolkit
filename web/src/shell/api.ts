@@ -21,6 +21,10 @@ export interface EnvCheck {
   count?: number;
   /** `promptsVolume`: the hub folder, the home folder written `~`; "" when none is set. */
   path?: string;
+  /** `adoReachable`: the sign-in Azure DevOps refused -- its code (`TF400813`,
+   *  `AADSTS<digits>`, `HTTP 401`, `the sign-in page`) and the next step, in the
+   *  CLI's words. Absent when nothing was refused. */
+  refusal?: { code: string; nextStep: string };
 }
 
 /**
