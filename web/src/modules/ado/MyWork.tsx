@@ -39,6 +39,8 @@ import { TaskListSquareLtrRegular } from "@fluentui/react-icons";
 import type { EmptyMessage } from "../../shared/EmptyState";
 import { CodeSpans } from "../../shared/CodeSpans";
 import { filterWorkItemsByType } from "./promptFilters";
+import { filteredEmptyMessage, inForce } from "./filteredEmpty";
+import { FOCUS_AXIS_LABEL } from "./focusFilterAxes";
 import { cardForItem, cardsById } from "./cardForItem";
 import { cardPath } from "./paths";
 
@@ -218,6 +220,26 @@ export function MyWork({
   const configuredTypes = env?.cardTypes ?? [];
   const typeActive = !isGithub && typeFilter !== "All";
   const repoFiltered = activeRepo ? allItems.filter((i) => i.project === activeRepo) : allItems;
+  const matchesWorkSearch = (i: WorkItemInfo) =>
+    i.id.toString().includes(filter) || i.title.toLowerCase().includes(filter.toLowerCase());
+  // The bar's filters this list honours, in its order, as the empty state names them.
+  const workFilters = inForce<WorkItemInfo>(
+    typeActive && {
+      label: FOCUS_AXIS_LABEL.type,
+      value: typeFilter,
+      keeps: (i) => filterWorkItemsByType([i], typeFilter, configuredTypes).length > 0,
+    },
+    activeRepo && {
+      label: FOCUS_AXIS_LABEL.project,
+      value: activeRepo,
+      keeps: (i) => i.project === activeRepo,
+    },
+    activeState !== ALL_VALUE && {
+      label: FOCUS_AXIS_LABEL.workState,
+      value: activeState,
+      keeps: (i) => i.state === activeState,
+    },
+  );
   const searched = isGithub
     ? filterIssues(allItems, issueChoice).filter((i) => issueMatches(i, issueText))
     : (() => {
@@ -228,13 +250,7 @@ export function MyWork({
         const filtered = typeActive
           ? filterWorkItemsByType(stateFiltered, typeFilter, configuredTypes)
           : stateFiltered;
-        return filter
-          ? filtered.filter(
-              (i) =>
-                i.id.toString().includes(filter) ||
-                i.title.toLowerCase().includes(filter.toLowerCase()),
-            )
-          : filtered;
+        return filter ? filtered.filter(matchesWorkSearch) : filtered;
       })();
   // Narrowed in the browser: a list-side axis off its default, or words searched.
   const issuesNarrowed =
@@ -326,12 +342,16 @@ export function MyWork({
         ? {
             icon: workIcon,
             tone: "filtered",
-            title: listFilter
-              ? `No ${words.short} matching "${listFilter}"`
-              : // One sentence for any filter -- state, project or type -- as PR
-                // Comments says it; the line under it says how many were hidden.
-                `No ${isGithub ? "GitHub issues" : words.short} match the filters`,
-            detail: `${allItems.length} hidden by the filter.`,
+            // The search, then each filter that hides a row (filteredEmpty.ts), as every
+            // Focus panel says it.
+            ...filteredEmptyMessage<WorkItemInfo>({
+              // A GitHub Space's Issues tab names its search alone.
+              noun: isGithub && !listFilter ? "GitHub issues" : words.short,
+              search: listFilter,
+              rows: allItems,
+              matchesSearch: isGithub ? () => true : matchesWorkSearch,
+              filters: isGithub ? [] : workFilters,
+            }),
           }
         : undefined;
 

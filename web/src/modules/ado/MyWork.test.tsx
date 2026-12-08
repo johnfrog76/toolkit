@@ -947,10 +947,34 @@ describe("on ADO, My Work opens on Active", () => {
     tracker = "ado";
     workAnswer = { data: { count: 2, items: [wi(1, "Active"), wi(2, "New")] } };
     mount({ activeRepo: "elsewhere" }, "/");
-    expect(screen.getByText("No work items match the filters")).toBeTruthy();
+    expect(
+      screen.getByText('No work items with Project "elsewhere" and Work state "Active"'),
+    ).toBeTruthy();
     expect(screen.getByText("2 hidden by the filter.")).toBeTruthy();
     expect(screen.queryByText("Nothing active right now")).toBeNull();
     expect(screen.queryByRole("button", { name: "Show all states" })).toBeNull();
+  });
+
+  // The empty state names every filter that hides a row the search would show
+  // (filteredEmpty.ts): with a search alone it reads as it always did.
+  it("a search and a state that both hide rows are both named", () => {
+    tracker = "ado";
+    workAnswer = {
+      data: { count: 2, items: [wi(1, "Active"), { ...wi(2, "New"), title: "login fails" }] },
+    };
+    mount({ filter: "login" }, "/?workState=Resolved");
+    expect(
+      screen.getByText('No work items matching "login" with Work state "Resolved"'),
+    ).toBeTruthy();
+    expect(screen.getByText("2 hidden by the filter.")).toBeTruthy();
+  });
+
+  it("a search that matches nothing is named alone, in the words it always had", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 2, items: [wi(1, "Active"), wi(2, "New")] } };
+    mount({ filter: "login" }, "/?workState=Resolved");
+    expect(screen.getByText('No work items matching "login"')).toBeTruthy();
+    expect(screen.getByText("2 hidden by the filter.")).toBeTruthy();
   });
 
   it("a process with no Active state still opens on Active (a known gap)", () => {

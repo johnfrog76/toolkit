@@ -274,7 +274,10 @@ describe("My Pull Requests: a project filter that empties Needs you", () => {
   it("is the filter's state, with what it hid", () => {
     prsAnswer = answer([pr(1, { role: "Reviewer", my_vote: 0 }), pr(2, { my_vote: 10 })]);
     renderPrs("/", { activeRepo: "Elsewhere" });
-    expect(screen.getByText("No matching pull requests")).toBeTruthy();
+    // Both hide a row: the project hides both, Needs you the one waiting on nobody.
+    expect(
+      screen.getByText('No pull requests with Project "Elsewhere" and PR role "Needs you"'),
+    ).toBeTruthy();
     expect(screen.getByText("2 hidden by the filter.")).toBeTruthy();
     expect(screen.queryByText("Nothing needs you right now")).toBeNull();
     expect(screen.queryByRole("button", { name: "Show all roles" })).toBeNull();

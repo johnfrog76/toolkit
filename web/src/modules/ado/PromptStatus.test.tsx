@@ -155,7 +155,7 @@ describe("Active Cards, as a list panel", () => {
     expect(first.container.querySelector("[data-panel-count]")?.textContent).toBe("1 of 2");
     first.unmount();
     mount({ globalState: "Code Review" });
-    expect(screen.getByText("No cards are Code Review")).toBeTruthy();
+    expect(screen.getByText('No cards with Card lane "Code Review"')).toBeTruthy();
     expect(screen.getByText("2 hidden by the filter.")).toBeTruthy();
   });
 
