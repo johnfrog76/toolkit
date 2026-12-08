@@ -28,6 +28,17 @@
 // safe one: foreground2 a step DARKER than foreground1 in a light theme, a
 // step LIGHTER in a dark one. And `chips`, the filter chips' four named colours, which
 // the same test holds to 4.5:1 on the page and the card, and well apart from each other.
+//
+// A LINK is Fluent's colorBrandForegroundLink, drawn straight on the page, and the ramp's
+// step for it is a lightness, not a contrast: on a gradient it can sit far under AA where the
+// page is darkest (or, in a dark theme, lightest). themeList.test.ts measures every link state on
+// every point of the page -- its colour, each gradient stop painted over it, an opaque card --
+// and where a state fails, `link` overrides it. The value is found, not chosen: the ramp step's
+// own hue and saturation, its HSL lightness moved one point at a time away from the page
+// (darker on a light theme, lighter on a dark one) until the worst point clears 4.5:1, and no
+// further -- except that hover and pressed keep their order around rest (on light, rest lighter
+// than hover lighter than pressed; on dark, hover lighter than rest lighter than pressed), each a
+// point past its neighbour where the smallest pass would meet it. A state that passes is left alone.
 
 export type ThemeMode = "dark" | "light";
 
@@ -98,6 +109,10 @@ export interface ToolkitTheme {
     foreground1: string;
     foreground2: string;
   };
+  /** A link's colour where the brand ramp's own step misses AA on this theme's page (Fluent's
+   *  colorBrandForegroundLink and its hover and pressed; selected follows rest). Absent, or a
+   *  state left out: the ramp's step, which already passes. See "A LINK" above. */
+  link?: { rest?: string; hover?: string; pressed?: string };
   /** What each chip slot is, in this theme: the selected chip's border. Built by `defineTheme`. */
   chips: ChipColours;
 }
@@ -123,6 +138,7 @@ export const THEMES: ToolkitTheme[] = [
       foreground1: "#67e8f9",
       foreground2: "#22d3ee",
     },
+    link: { pressed: "#18aed8" },
     tabColors: ["#f0abfc", "#86efac", "#fcd34d"],
   }),
   defineTheme({
@@ -145,6 +161,7 @@ export const THEMES: ToolkitTheme[] = [
       foreground1: "#818CF8",
       foreground2: "#A5B4FC",
     },
+    link: { rest: "#a4a0ee", hover: "#a9a6ed", pressed: "#9d99f0" },
     tabColors: ["#34d399", "#f472b6", "#38bdf8"],
   }),
   defineTheme({
@@ -165,6 +182,7 @@ export const THEMES: ToolkitTheme[] = [
       foreground1: "#fbbf24",
       foreground2: "#f59e0b",
     },
+    link: { pressed: "#dd680e" },
     tabColors: ["#fb7185", "#86efac", "#7dd3fc"],
   }),
   defineTheme({
@@ -186,6 +204,7 @@ export const THEMES: ToolkitTheme[] = [
       foreground1: "#0F766E",
       foreground2: "#115E59",
     },
+    link: { rest: "#0b423d", hover: "#0b3c38", pressed: "#0d3532" },
     tabColors: ["#6d28d9", "#be185d", "#a16207"],
   }),
   defineTheme({
@@ -226,6 +245,7 @@ export const THEMES: ToolkitTheme[] = [
       foreground1: "#0F766E",
       foreground2: "#115E59",
     },
+    link: { rest: "#147b72" },
     tabColors: ["#1d4ed8", "#6d28d9", "#b43c0b"],
   }),
 ];
@@ -261,6 +281,7 @@ export const SKIN_THEMES: Record<"temple" | "tank", ToolkitTheme> = {
       foreground1: "#e9c87a",
       foreground2: "#e8d9b0",
     },
+    link: { rest: "#d06d6d", hover: "#cf7272", pressed: "#d16666" },
     tabColors: ["#e8786a", "#6fcf97", "#8fb4e8"],
   }),
   tank: defineTheme({

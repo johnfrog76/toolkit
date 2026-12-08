@@ -89,8 +89,14 @@ export function fluentThemeFor(t: ToolkitTheme): ToolkitFluentTheme {
   const hit = built.get(t.id);
   if (hit) return hit;
   const ramp = brandRamp(t.brand.background);
+  const base = t.mode === "dark" ? createDarkTheme(ramp) : createLightTheme(ramp);
+  // A link state the theme overrides (themeList.ts, "A LINK"); selected is rest, as in Fluent.
   const fluent: Theme = {
-    ...(t.mode === "dark" ? createDarkTheme(ramp) : createLightTheme(ramp)),
+    ...base,
+    colorBrandForegroundLink: t.link?.rest ?? base.colorBrandForegroundLink,
+    colorBrandForegroundLinkHover: t.link?.hover ?? base.colorBrandForegroundLinkHover,
+    colorBrandForegroundLinkPressed: t.link?.pressed ?? base.colorBrandForegroundLinkPressed,
+    colorBrandForegroundLinkSelected: t.link?.rest ?? base.colorBrandForegroundLinkSelected,
     colorBrandBackground: t.brand.background,
     colorBrandBackgroundHover: t.brand.hover,
     colorBrandBackgroundPressed: t.brand.pressed,

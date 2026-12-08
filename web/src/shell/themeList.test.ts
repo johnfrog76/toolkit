@@ -216,6 +216,94 @@ describe("brand foreground on a card", () => {
   );
 });
 
+/** A colour as `#rrggbb`: a hex as it is, a ramp step (`hsl(h s% l%)`, theme.ts) converted. */
+function asHex(colour: string): string {
+  const hsl = /hsl\((\d+) (\d+)% (\d+)%\)/.exec(colour);
+  if (!hsl) return colour.slice(0, 7);
+  const [h, s, l] = hsl.slice(1).map(Number);
+  const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
+  const f = (n: number) => {
+    const k = (n + h / 30) % 12;
+    return l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+  };
+  return (
+    "#" +
+    [f(0), f(8), f(4)]
+      .map((v) =>
+        Math.round(v * 255)
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("")
+  );
+}
+
+/** Every colour a theme's page shows under text: its colour, each stop of its gradient as
+ *  painted over that colour (App.tsx puts the image on the page colour), and the card where
+ *  it is an opaque hex. The lowest ratio over these is the worst a link can sit on. */
+function pageBackdrops(t: ToolkitTheme): { at: string; hex: string }[] {
+  const base = parseInt(t.page.color.slice(1, 7), 16);
+  const baseRgb = [(base >> 16) & 255, (base >> 8) & 255, base & 255];
+  const stops = [...t.page.image.matchAll(/#[0-9a-f]{6}(?:[0-9a-f]{2})?/gi)].map(([stop]) => {
+    const n = parseInt(stop.slice(1, 7), 16);
+    const alpha = stop.length === 9 ? parseInt(stop.slice(7, 9), 16) / 255 : 1;
+    const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v, i) =>
+      Math.round(v * alpha + baseRgb[i] * (1 - alpha)),
+    );
+    return {
+      at: `stop ${stop}`,
+      hex: "#" + rgb.map((v) => v.toString(16).padStart(2, "0")).join(""),
+    };
+  });
+  return [
+    { at: `page ${t.page.color}`, hex: t.page.color },
+    ...stops,
+    ...(t.card && /^#[0-9a-f]{6}$/i.test(t.card) ? [{ at: `card ${t.card}`, hex: t.card }] : []),
+  ];
+}
+
+describe("a link on the page", () => {
+  // Fluent's Link paints colorBrandForegroundLink, and its hover and pressed steps, straight
+  // on the page -- the Home foot's Tips line and "What is ToolKit?" among others. The ramp's own
+  // link steps sat under AA there in most themes: Seaglass's teal on its lilac corner, Aurora's
+  // indigo on its dark blue. axe cannot see it, because it skips text over a gradient.
+  const LINK_STATES = [
+    "colorBrandForegroundLink",
+    "colorBrandForegroundLinkHover",
+    "colorBrandForegroundLinkPressed",
+    "colorBrandForegroundLinkSelected",
+  ] as const;
+
+  it.each(EVERY_THEME.map((t) => [t.id, t] as const))(
+    "%s: every link state clears AA on the worst point of its page",
+    (_id, t) => {
+      const f = fluentThemeFor(t);
+      for (const state of LINK_STATES) {
+        const worst = pageBackdrops(t)
+          .map((bg) => ({ at: bg.at, ratio: contrastRatio(asHex(f[state]), bg.hex) }))
+          .sort((x, y) => x.ratio - y.ratio)[0];
+        expect({ state, link: f[state], ...worst, ok: worst.ratio >= AA_TEXT }).toEqual({
+          state,
+          link: f[state],
+          ...worst,
+          ok: true,
+        });
+      }
+    },
+  );
+
+  // A link still answers the pointer: hover and pressed are not the resting colour.
+  it.each(EVERY_THEME.map((t) => [t.id, t] as const))(
+    "%s: a link's hover and pressed differ from its rest",
+    (_id, t) => {
+      const f = fluentThemeFor(t);
+      const rest = asHex(f.colorBrandForegroundLink);
+      expect(asHex(f.colorBrandForegroundLinkHover)).not.toBe(rest);
+      expect(asHex(f.colorBrandForegroundLinkPressed)).not.toBe(rest);
+    },
+  );
+});
+
 // The filter chips' named appearances (shared/FilterBadge.tsx): a call site names a slot,
 // and each theme says what the slot is. Eight themes: the six pickable and the two skins.
 const HEX = /^#[0-9a-f]{6}$/i;
