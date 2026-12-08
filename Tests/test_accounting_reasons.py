@@ -199,6 +199,37 @@ class PrsReasons(unittest.TestCase):
         self.assertIsNone(body["reason"])
         self.assertTrue(body["ok"], "rows beside another project's failure: the list was read")
 
+    def test_rows_beside_a_failed_project_name_the_project_that_did_not_answer(self):
+        """The rows are real, and a shorter list says which project it is short of."""
+        pr = {
+            "pullRequestId": 7,
+            "title": "x",
+            "sourceRefName": "refs/heads/a",
+            "targetRefName": "refs/heads/main",
+            "creationDate": "2026-09-22T00:00:00Z",
+        }
+
+        def run(cmd, **kw):
+            if "One" in cmd:
+                return mock.Mock(returncode=0, stdout=json.dumps([pr]), stderr="")
+            return mock.Mock(returncode=1, stdout="", stderr="boom")
+
+        cfg = _cfg(projects=[{"name": "One", "repo": "R1"}, {"name": "Two", "repo": "R2"}])
+        with _Tier1(cfg, run):
+            body = client.get("/api/prs").json()
+        self.assertEqual(body["count"], 1)
+        self.assertTrue(body["ok"])
+        self.assertIsNone(body["reason"])
+        # Both of Two's reads failed (creator and reviewer): named once.
+        self.assertEqual(body["unanswered"], ["Two"])
+
+    def test_every_project_answering_names_none(self):
+        az = _az_that(stdout="[]")
+        cfg = _cfg(projects=[{"name": "One", "repo": "R1"}, {"name": "Two", "repo": "R2"}])
+        with _Tier1(cfg, az):
+            body = client.get("/api/prs").json()
+        self.assertEqual(body["unanswered"], [])
+
     def test_creator_empty_and_reviewer_failed_is_a_failed_read(self):
         """No rows, and one of the two queries did not answer: the read failed."""
 
@@ -252,6 +283,45 @@ class WorkItemsReasons(unittest.TestCase):
         with _Tier1(_cfg(), az):
             body = client.get("/api/work-items").json()
         self.assertIsNone(body["reason"])
+
+
+class WorkItemsUnanswered(unittest.TestCase):
+    """A project that did not answer beside one that did: the rows stand, and
+    the response names the one that did not."""
+
+    ROW = {
+        "id": 41,
+        "fields": {
+            "System.Title": "x",
+            "System.State": "Active",
+            "System.WorkItemType": "Task",
+            "System.TeamProject": "One",
+            "System.IterationPath": "One\\Sprint 1",
+            "System.ChangedDate": "2026-09-22T00:00:00Z",
+        },
+    }
+
+    def test_rows_and_the_project_that_did_not_answer(self):
+        def run(cmd, **kw):
+            if "One" in cmd:
+                return mock.Mock(returncode=0, stdout=json.dumps([self.ROW]), stderr="")
+            return mock.Mock(returncode=1, stdout="", stderr="TF400813: boom")
+
+        cfg = _cfg(projects=[{"name": "One", "repo": "R1"}, {"name": "Two", "repo": "R2"}])
+        with _Tier1(cfg, run):
+            body = client.get("/api/work-items").json()
+        self.assertEqual(body["count"], 1)
+        self.assertTrue(body["ok"])
+        self.assertIsNone(body["reason"])
+        self.assertEqual(body["unanswered"], ["Two"])
+
+    def test_every_project_answering_names_none(self):
+        az = _az_that(stdout=json.dumps([self.ROW]))
+        cfg = _cfg(projects=[{"name": "One", "repo": "R1"}, {"name": "Two", "repo": "R2"}])
+        with _Tier1(cfg, az):
+            body = client.get("/api/work-items").json()
+        self.assertEqual(body["count"], 1)
+        self.assertEqual(body["unanswered"], [])
 
 
 class DashboardReasons(unittest.TestCase):

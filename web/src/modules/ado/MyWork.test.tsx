@@ -47,7 +47,13 @@ const ITEM: WorkItemInfo = {
   labels: [],
 };
 let workAnswer: {
-  data?: { count: number; items: WorkItemInfo[]; reason?: string | null; ok?: boolean };
+  data?: {
+    count: number;
+    items: WorkItemInfo[];
+    reason?: string | null;
+    ok?: boolean;
+    unanswered?: string[];
+  };
   error?: unknown;
 } = {
   data: { count: 1, items: [ITEM] },
@@ -760,6 +766,54 @@ describe("on ADO, a read that failed is a failure, and an empty answer is empty"
     mount();
     expect(screen.getByText("No open GitHub issues")).toBeTruthy();
     expect(screen.getByText(why)).toBeTruthy();
+  });
+});
+
+// My Work reads every project a Space names. When one answers with rows and
+// another does not, the rows are real and the list is shorter than it would be:
+// one quiet line under it names the project that did not answer, in the neutral
+// tone. Every project answering draws no line, and a read where none answered is
+// still the failed-read state above.
+describe("on ADO, rows beside a project that did not answer", () => {
+  const ADO_ITEM: WorkItemInfo = { ...ITEM, state: "Active", project: "One" };
+
+  it("the rows, and one quiet line naming the project that did not answer", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 1, items: [ADO_ITEM], ok: true, unanswered: ["Two"] } };
+    mount();
+    expect(screen.getByText(ADO_ITEM.title)).toBeTruthy();
+    const line = screen.getByText("Two didn't answer; its items aren't shown.");
+    expect(line.closest("[role=alert]")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    // The rows that loaded are counted as they always were.
+    expect(document.querySelector("[data-panel-count]")?.textContent).toBe("1");
+  });
+
+  it("every project answering: no line", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 1, items: [ADO_ITEM], ok: true, unanswered: [] } };
+    mount();
+    expect(screen.getByText(ADO_ITEM.title)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/didn't answer/);
+  });
+
+  it("an older agent that says nothing about it: no line", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 1, items: [ADO_ITEM], ok: true } };
+    mount();
+    expect(document.body.textContent).not.toMatch(/didn't answer/);
+  });
+
+  it("no project answered: the failed-read state, unchanged, and no line", () => {
+    tracker = "ado";
+    workAnswer = {
+      data: { count: 0, items: [], reason: "Stand-in.", ok: false, unanswered: ["One", "Two"] },
+    };
+    mount();
+    expect(
+      within(screen.getByRole("alert")).getByText("Could not load the ADO work items"),
+    ).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/didn't answer;/);
   });
 });
 

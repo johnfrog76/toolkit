@@ -29,6 +29,7 @@ import { BranchRequestRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 import type { EmptyMessage } from "../../shared/EmptyState";
 import { CodeSpans } from "../../shared/CodeSpans";
+import { UnansweredLine } from "./UnansweredLine";
 
 /** A pull request's own move. Its page is the tracker's, so the row's one
  *  exposed action is the vocabulary's external link. */
@@ -254,6 +255,13 @@ export function MyPRs({
         </>
       }
       empty={emptyMessage ? <EmptyState {...emptyMessage} /> : undefined}
+      // Rows beside a project that did not answer: the list is real and short
+      // of that project's, said in one quiet line under it.
+      footNote={
+        !failed && allPrs.length > 0 && data?.unanswered?.length ? (
+          <UnansweredLine projects={data.unanswered} noun="pull requests" />
+        ) : undefined
+      }
     >
       {filteredPrs.map((pr) => (
         <Card key={pr.pull_request_id} className={styles.prCard} size="small" appearance="outline">
