@@ -1004,6 +1004,17 @@ Fluent's `Link` draws at 14px whatever the sentence around it does, so a `Captio
 two sizes on one row. **The size comes from the typography component, never from a number** -- `Body1`, not
 `fontSize: "14px"` -- and the padding from the spacing tokens, which are exactly those values.
 
+**A link inside a line of text is underlined at rest, in every theme; a link that stands on its own is
+not.** A theme's link colour clears AA on its page (`link`, under Themes), which puts it close to the
+text colour, so colour alone cannot tell a link in a sentence from the words around it (WCAG 1.4.1).
+Running text -- a sentence, the tips row and the "What is ToolKit?" line at Home's foot, a help or
+hint line, a `#<n>` in the standup -- draws `TextLink` (`shared/TextLink.tsx`), which is Fluent's
+`Link` with `inline`. Every link in rendered markdown is a `DocLink`, which underlines every kind. A
+control that is a link -- navigation, a title, a chip, a row, a button drawn `as="a"` -- keeps a plain
+`Link`, underlined on hover only, as Fluent draws it; the design chip passes that hover underline
+through its flex box to its words. `TextLink.test.tsx` holds both, and names every file that draws a
+plain Fluent `Link` with what its links are, so a new one has to say which it is.
+
 `Caption1` (12px) keeps the jobs it is good at: a label under a heading, a card's metadata, a pager's
 words, a lane's one-line hint (indented `spacingHorizontalL` under its lane title, so it reads as a
 sentence about the lane rather than a second heading).

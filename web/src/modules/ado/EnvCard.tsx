@@ -22,7 +22,6 @@ import type { CSSProperties, ReactNode } from "react";
 import {
   Badge,
   Caption1,
-  Link,
   Subtitle2,
   Tooltip,
   makeStyles,
@@ -63,6 +62,7 @@ import {
 import type { EnvCardId, PromotedCard } from "./envCards";
 import { HubSyncRow } from "./HubSyncRow";
 import { lazyPart } from "../../shell/lazy";
+import { TextLink } from "../../shared/TextLink";
 import type { EnvWithCommunication } from "../communication/api.communication";
 
 // The communication module's card is a chunk fetched when first drawn, and only
@@ -203,9 +203,9 @@ function SignInHelpLink() {
     );
   }
   return (
-    <Link href={r.href} target="_blank" rel="noopener noreferrer" title={help.title}>
+    <TextLink href={r.href} target="_blank" rel="noopener noreferrer" title={help.title}>
       {SIGN_IN_HELP_LABEL}
-    </Link>
+    </TextLink>
   );
 }
 
