@@ -472,24 +472,33 @@ Props:
 
 **What it is for:** "Are you sure?" -- the one step before an act worth a second thought.
 
-**Use it** for archive, close, delete and retire: the question, the act named in `what`, Cancel and
-Submit. **Do not use it** as a form dialog; the act itself stays with the caller, this only asks.
+**Use it** for archive, close, delete and retire. Every confirm reads the same way: the title **Are
+you sure?** (fixed, not a prop), the act as a question naming the thing in `what` --
+`Archive card "<title>"?` -- then **Cancel** and the act's own verb, which repeats the question's
+(**Archive**, **Delete**, **Close**; never Submit, OK, Yes or Confirm). One sentence follows the
+question only when the act reaches outside the thing named, or cannot be undone and that is not
+obvious: `Promote note "Search bar"? It opens an issue in Toolkit.` The dialog is named by the
+question and described by `what` (`aria-describedby`), so a screen reader announces the act. Afterwards the caller's result
+line says what happened, in the same words: `Archived "<title>".` **Do not use it** as a form
+dialog; the act itself stays with the caller, this only asks.
 
 Props:
 
-| Prop              | Type         | Notes                                                              |
-| ----------------- | ------------ | ------------------------------------------------------------------ |
-| `open`            | `boolean`    | Whether the dialog is showing.                                     |
-| `what`            | `ReactNode`  | The act, named, with one sentence of what follows.                 |
-| `onConfirm`       | `() => void` | Runs on Submit only.                                               |
-| `onCancel`        | `() => void` | Cancel, the dismiss, Escape and the scrim.                         |
-| `title`           | `string`     | Default `Are you sure?`.                                           |
-| `confirmLabel`    | `string`     | Default `Submit`.                                                  |
-| `busy`            | `boolean`    | The act is running: Submit spins, both buttons are held.           |
-| `confirmDisabled` | `boolean`    | Submit cannot be pressed; nothing spins.                           |
-| `message`         | `ReactNode`  | A stated refusal, shown under the act while the dialog stays open. |
+| Prop              | Type         | Notes                                                                            |
+| ----------------- | ------------ | -------------------------------------------------------------------------------- |
+| `open`            | `boolean`    | Whether the dialog is showing.                                                   |
+| `what`            | `ReactNode`  | The act as a question naming the thing, with at most one sentence after it.      |
+| `onConfirm`       | `() => void` | Runs on the act's button only.                                                   |
+| `onCancel`        | `() => void` | Cancel, the dismiss, Escape and the scrim.                                       |
+| `confirmLabel`    | `string`     | Required, no default: the act's verb. A confirm without one does not compile.    |
+| `confirmName`     | `string`     | The act button's accessible name where the verb is also the dismiss's ("Close"). |
+| `busy`            | `boolean`    | The act is running: its button spins, both buttons are held.                     |
+| `confirmDisabled` | `boolean`    | The act's button cannot be pressed; nothing spins.                               |
+| `message`         | `ReactNode`  | A stated refusal, shown under the question while the dialog stays open.          |
 
-**Used by:** archive, close and retire flows: Prompts, the board and the Land card hook. **Pattern:** a controlled dialog; the caller owns `open`. **Test:**
+**Used by:** archive, close, delete and retire flows: a card's Archive in Active Cards and the
+board's drop on Done, a card's cover, a design note's Promote, a Space's Retire and Remove, a goal's Complete
+and Archive, a review's Delete, a meeting's Close, and the item dialog's close. **Pattern:** a controlled dialog; the caller owns `open`. **Test:**
 [`ConfirmDialog.test.tsx`](src/shared/ConfirmDialog.test.tsx).
 
 ## `lazyPart`

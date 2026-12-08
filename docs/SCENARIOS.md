@@ -104,7 +104,8 @@ filter control of its own -- and `?project=` on an Azure DevOps or local Space o
 declares projects. Focus's own are
 `?workState=` and `?prRole=`, the Issues' theirs. A default is never written, they travel with you from
 tab to tab, and a reload opens on them. The search words are the shell's, not the address's. A value
-the Space cannot name -- `?lane=Bogus`, a type nobody configured or carries, a project the Space does
+the Space cannot name -- `?lane=Bogus`, `?lane=Backlog` on Azure DevOps (whose
+Board has no Backlog lane and draws a Backlog-state card in Active), a type nobody configured or carries, a project the Space does
 not declare (any project, on a Space that declares none), a release, sprint or tag no card carries -- reads
 as All and hides no card. Focus ignores the Board's release, sprint and tag, and leaves them in the address. **Clear
 all clears the tab's own choices**: on the Board, Sprint or Actions it empties the search and the card
@@ -208,16 +209,17 @@ that tile follows the flag; the agent counts 0 for it with growth off either way
 | off, or not configured | **Items closed**, then **PRs reviewed** and **Repos** where each is above 0; no Reviews tile |
 | on | **Items closed**, **Reviews** (0 included), then **PRs reviewed** and **Repos** where each is above 0 |
 
-### A card's menu, by its pull request (`scenarios.test.tsx`; the dialog is `useLandCard.test.tsx`)
+### A card's menu, by its pull request (`scenarios.test.tsx`; the dialog is `useArchiveCard.test.tsx`)
 
-The same one action model, by the card's lane alone. The board's data is the files and asks no
-tracker, so nothing here knows whether the pull request merged: `Land` asks, and an unmerged pull
-request is its stated refusal, shown in the confirm.
+The same one action model, by the card's lane alone. No item says **Land** on any lane: `Land` is the
+CLI's verb, and a card is finished by **Archive (move to Done)**, in the list and on the board alike.
+The board's data is the files and asks no tracker, so nothing here knows whether the pull request
+merged: it is asked after the confirm's **Archive** is pressed, as the board's drop on Done asks it.
 
-| The card | **Land** in its `...` |
+| The card | **Archive (move to Done)** in its `...` |
 | --- | --- |
-| Code Review -- a GitHub pull request, an Azure DevOps one, or a person's `**Review:**` line | present, first of what you do with the card: it asks, then runs `Land` -- the merge recorded, the issue closed, the card archived -- or shows `Land`'s refusal (not merged yet, no pull request named) in the confirm |
-| any other lane | absent |
+| Code Review -- a GitHub pull request, an Azure DevOps one, or a person's `**Review:**` line | present: **Are you sure?** `Archive card "<title>"?`, with **Cancel** and **Archive**; on **Archive** a merged pull request runs `Land` -- the merge recorded, the issue closed, the card archived -- and anything else runs `Archive`. The result line says it: `Archived "<title>". Work item #<n> closed.` (or `... stays open.`), or the verb's refusal |
+| any other lane but Done | present, the same question; with no pull request it runs `Archive` |
 
 ### The board's lanes, by a card's status (`scenarios.test.tsx`; the rule is `legalMoves.ts`)
 

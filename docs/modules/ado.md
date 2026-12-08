@@ -332,10 +332,11 @@ both halves assert it. `GET /api/env` serves
   ADO link; a card with no Azure DevOps link stays in view under every repository). The first two are ABSENT on a card with
   no work item, and on every card while ADO is off; *Create PR* is disabled, with the reason, until the
   card records a commit (`web/src/modules/ado/cardActions.ts`, [the web README](../../web/README.md#the-board)).
-  **Land** is on every Code Review card, on this board and on a GitHub one alike, and absent on every
-  other card: it asks first, then runs `Land` through `POST /api/cmd/Land`, and the verb asks the tracker
-  (`az repos pr show` here) whether the pull request merged -- the merge recorded, the work item closed,
-  the card archived. An unmerged pull request is `Land`'s stated refusal, its own sentence in the confirm.
+  No menu item says **Land**, here or on a GitHub board: a card's *Archive (move to Done)*, in the list
+  and on the board, asks the board's Done question (`Archive card "<title>"?`, Cancel or Archive), then
+  asks `Land -WhatIf` whether the pull request merged (`az repos pr show` here): merged, `Land` runs
+  through `POST /api/cmd/Land` -- the merge recorded, the work item closed, the card archived; otherwise
+  the card is archived and its work item stays open, and the result line says which.
 - **Design, on a GitHub Space** (Studio S2, D-S11) -- the fourth Home tab, after Issues,
   Board and Stats: the product repo's `design/` and `spec/` folders, read through the tracker
   (`GET /api/design`, `gh api repos/{owner}/{repo}/contents/...`), the note first and the spec beside
@@ -381,7 +382,9 @@ both halves assert it. `GET /api/env` serves
   **Every tab of an Azure DevOps Space leads with the bar**, above the tab strip, as a GitHub Space's
   does; there is no drawer and no toggle at the top right. **Focus**: the search ("Card id, title or file"), then Filters, whose card holds **Type**,
   **Tracker link** (a Space that mixes linked and custom cards), **Project**, **Card lane** (every
-  lane the Space's Board draws but Done, in the Board's order, at 0 where no card is in it), **Work state** (My Work: Active, the other states, All states) and **PR role** (My Pull
+  lane the Space's Board draws but Done, in the Board's order, at 0 where no card is in it; a card is
+  counted and kept in the lane the Board draws it in, so a Backlog-state card, drawn in Active on an
+  Azure DevOps Space, is under Active -- and an old link's `?lane=Backlog` reads as All there), **Work state** (My Work: Active, the other states, All states) and **PR role** (My Pull
   Requests: Needs you, Author, Reviewer, All roles) -- each default drawn selected, each choice counted
   and a zero dimmed, a chip for each choice off its default, and the count on Active Cards, My Work and
   My Pull Requests reads "2 of 9" while it is narrowed (PR Comments keeps its "N open"). **The Board**
@@ -397,7 +400,9 @@ both halves assert it. `GET /api/env` serves
   with a link, and a choice made on the Board is in force on Focus (the Board's release, sprint and tag
   are ignored there -- not shown, not counted, not cleared by Focus's Clear all -- and still in the
   address on the way back). A value no card carries reads as All. The Board's Clear all and a Space
-  switch take them out.
+  switch take them out. While a choice or the search keeps cards back, each lane's head count reads
+  "1 of 3" -- the cards shown of that lane's cards -- as Focus's panels do; with nothing in force it is
+  the number alone, and Done keeps no count.
   A GitHub Space's page leads with the bar too, above its tab strip on every tab: a search box, a Filters button and, opened by it, a card. On the Issues tab
   the card holds the issue filters -- Status, Assignee, Model, Type, Severity, Milestone -- each choice off
   its default is a removable chip beside the button with Clear all, the list's count reads "11 of 154"
@@ -406,7 +411,8 @@ both halves assert it. `GET /api/env` serves
   The Board's card holds the card filters as axes, as an Azure DevOps Space's Board does -- **Type**,
   **Tracker link** (a mixed Space only) and **Card lane** (Backlog first, at 0 while nothing is planned), with no Project (a `?project=` there reads as All, even where the Space declares projects), then **Release**, **Sprint** and **Tag** where a card carries one -- each choice off its default a
   chip, every choice in the address (`?type=`, `?link=`, `?lane=`, `?release=`, `?sprint=`, `?tag=`), so it survives a reload, travels with a
-  link and goes with you from tab to tab; a Space switch takes it out. Design and Docs put their one row
+  link and goes with you from tab to tab; a Space switch takes it out. Its lane counts read "1 of 3"
+  while it is narrowed, as on an Azure DevOps Space. Design and Docs put their one row
   in the card as they were; Stats keeps the bar with Filters disabled. The Issues list shows what is set
   in one line.
   On Focus the type row reaches Active Cards, My Work and PR Comments: a work item matches by its own type,
@@ -511,7 +517,7 @@ Known gap: [Azure DevOps verbs are hidden, not gone](../KNOWN-GAPS.md#azure-devo
 | `tkTestToolkit -PullRequest -CloseWorkItem -PRComments` | the PR description parser, the transition rule and ADO's error messages, the actionable-thread filter; `-CloseWorkItem` also holds the token helper on both PowerShells -- `az` failing with error text, or printing nothing, is a refusal and never a token; `-PRComments` holds the sign-in rule over a table of response shapes (JSON with and without threads, 401, a 302 and a 203 with the sign-in page, `TF400813`, `AADSTS50020`, 403, 404, a network failure), both hosts' error shapes, and `GetPRComments` typed against each with the REST call stubbed, plus a Space whose first project is boards-only, where no call may name that project |
 | `tkTestToolkit -Environment` | `Env`'s tracker row when `az devops` is refused with `TF400813` or `AADSTS50020`, and when it fails without a code |
 | `tkTestToolkit -Land` (`Tests/Test-Land.ps1`) | `Land` typed with `gh`, `az` and the REST calls stubbed: a merged Azure DevOps pull request read through `az repos pr show`, the work item closed through `CloseItem`'s PATCH with a comment naming the commit, a re-run that asks first and posts nothing, an abandoned pull request refused; the GitHub path the same way |
-| `web`: `cliBridge.test.ts`, `homeTabs.test.ts`, `cardActions.test.ts`, `useLandCard.test.tsx` | the exact argv each dialog sends; which view of Home an org gets; Land on every Code Review card, and what it runs |
+| `web`: `cliBridge.test.ts`, `homeTabs.test.ts`, `cardActions.test.ts`, `useArchiveCard.test.tsx` | the exact argv each dialog sends; which view of Home an org gets; no Land item on any card, and what a card's Archive runs -- `Land` when its pull request merged, `Archive` otherwise |
 | `VERIFY.md` | the verbs that cannot be automated, because they need a real board -- the manual runbook |
 
 **No suite calls Azure DevOps.** `az` is stubbed or absent in every one, by design: a signed-in machine

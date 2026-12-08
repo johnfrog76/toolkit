@@ -223,7 +223,7 @@ describe("Archive on a card with no pull request", () => {
     const card = make({ id: "K7M2", linked: false, tracker: "none", ado_url: null });
     dropOnDone(card);
     await pressArchive();
-    expect(await screen.findByText(`Archived "The work"`)).toBeTruthy();
+    expect(await screen.findByText(`Archived "The work".`)).toBeTruthy();
   });
 
   it("a linked short-id card names the item by its link's number, never its id", async () => {

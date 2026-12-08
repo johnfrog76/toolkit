@@ -1161,7 +1161,7 @@ describe("the scenario grid: the avatar menu's Space entry, by count", () => {
         restoreFocusTarget={{}}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "You and your settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /you and your settings/i }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /^Space/ }));
     await screen.findAllByRole(n > SPACE_QUICK_MENU_THRESHOLD ? "combobox" : "menuitemradio");
     const seen = {
@@ -1228,7 +1228,7 @@ describe("the scenario grid: what's new, by version and mark", () => {
         restoreFocusTarget={{}}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "You and your settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /you and your settings/i }));
     const items = (await screen.findAllByRole("menuitem")).map((i) => i.textContent);
     const all = items.findIndex((t) => t?.startsWith("All settings"));
     expect(all).toBeGreaterThanOrEqual(0);
@@ -1453,9 +1453,10 @@ describe("the scenario grid: the Space summary's tiles, by the growth flag", () 
 });
 
 // A card's menu, by its lane (docs/SCENARIOS.md, "A card's menu, by its pull
-// request"): Land is there on every Code Review card, on GitHub and Azure
-// DevOps alike, and absent on every other lane. Whether the pull request merged
-// is the verb's question -- an unmerged one is Land's stated refusal.
+// request"): no item says Land, on any lane or tracker -- Land is the CLI's
+// verb. Archive (move to Done) is there on every card not yet Done, and asks
+// the board's Done question; whether the pull request merged is asked after
+// Archive is pressed -- merged, the card is landed; otherwise it is archived.
 describe("the scenario grid: a card's menu, by its pull request", () => {
   const card = (status: string, prUrl: string | null) => ({
     status,
@@ -1474,11 +1475,14 @@ describe("the scenario grid: a card's menu, by its pull request", () => {
     ["In Progress", card("In Progress", null), "github", false],
     ["Active", card("Active", null), "ado", false],
     ["Backlog", card("Backlog", null), "github", false],
-  ])("%s", (_why, c, tracker, offered) => {
+  ])("%s", (_why, c, tracker, landsIfMerged) => {
     const menu = cardActions(c, { adoEnabled: true, tracker, cliPrefix: "tk" }).secondary.map(
       (a) => a.label,
     );
-    expect(menu.filter((l) => l === "Land")).toHaveLength(offered ? 1 : 0);
+    expect(menu.filter((l) => l === "Land")).toHaveLength(0);
+    expect(menu.filter((l) => l.startsWith("Archive (move to"))).toHaveLength(1);
+    // A Code Review card is the one whose Archive may land it; the menu is the same.
+    expect(c.status === "Code Review").toBe(landsIfMerged);
   });
 });
 

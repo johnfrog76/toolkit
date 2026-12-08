@@ -2,17 +2,15 @@ import { useState } from "react";
 import { useUserRefetch } from "../../hooks/useUserRefetch";
 import { useNavigate } from "react-router";
 import { DocumentTextRegular, FolderRegular } from "@fluentui/react-icons";
-import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { ActionDialog } from "./ActionDialog";
 import { narrowedCount } from "../../shared/filterAxes";
-import { archiveWhat } from "./confirmWords";
 import { cardActionData, useCardActionContext } from "./CardActionMenu";
 import { commandResultMessage } from "./cliBridge";
 import type { ActionDialogTab } from "./ActionDialog";
 import { ListPanel } from "../../shell/kinds/ListPanel";
 import type { PanelStatus } from "../../shell/kinds/ListPanel";
 import type { CardItemData, MetaItem } from "../../shell/CardItem";
-import { useGetStatusQuery, useArchivePromptMutation, useMoveCardMutation } from "./api.ado";
+import { useGetStatusQuery, useMoveCardMutation } from "./api.ado";
 import { filterPrompts } from "./promptFilters";
 import { billableOutcomeMessage, useBillableToggle } from "./useBillableToggle";
 import { laneBadgeColor, laneBadgeGlyph, useLaneLabel } from "./laneNames";
@@ -21,7 +19,7 @@ import type { CommandResponse, PromptInfo } from "./api.ado";
 import { getProjectTag } from "./repoTags";
 import { trackerBadgeSpec } from "./TrackerBadge";
 import { cardPath } from "./paths";
-import { useLandCard } from "./useLandCard";
+import { useArchiveCard } from "./useArchiveCard";
 import { useRemindAbout } from "./useRemindAbout";
 import { usePlanCard } from "./PlanCardDialog";
 import { STATUS } from "../../shell/consts";
@@ -43,20 +41,19 @@ export function PromptStatus({
 }) {
   const navigate = useNavigate();
   const { data, isLoading, isError, isFetching, refetch } = useGetStatusQuery();
-  const [archive] = useArchivePromptMutation();
   const [moveCard] = useMoveCardMutation();
   const billing = useBillableToggle();
   const remind = useRemindAbout();
-  const land = useLandCard();
+  // Archive (move to Done) is the board's drop on Done: one question, and Land
+  // behind it when the pull request merged (useArchiveCard, DoneConfirm).
+  const archive = useArchiveCard();
   const plan = usePlanCard();
   const laneLabel = useLaneLabel();
   // What this row may do is the action model's answer, not this file's: the
   // board draws the same one (cardActions.ts, CardActionMenu.tsx).
   const actionContext = useCardActionContext();
   const [archiving, setArchiving] = useState<string | null>(null);
-  const [pending, setPending] = useState<{ file: string; title: string; label: string } | null>(
-    null,
-  );
+  // What the last Move came to. An Archive's line is the hook's.
   const [toast, setToast] = useState<{
     file: string;
     result: CommandResponse;
@@ -92,57 +89,23 @@ export function PromptStatus({
   const searchFiltered = filterPrompts(prompts, {
     activeRepo,
     status: activeStatus,
+    tracker: actionContext.tracker,
     text: filter,
     type: typeFilter,
     link: linkFilter,
   });
 
-  const confirmArchive = async () => {
-    if (!pending) return;
-    const { file } = pending;
-    setPending(null);
-    await handleArchive(file);
-  };
-
-  const handleArchive = async (file: string) => {
-    setArchiving(file);
-    setToast(null);
-    try {
-      const result = await archive({ file }).unwrap();
-      setToast({ file, result });
-    } catch {
-      setToast({
-        file,
-        result: {
-          command: "Archive",
-          status: "error",
-          exit_code: -1,
-          output: null,
-          error: "Network error",
-          duration: 0,
-        },
-      });
-    } finally {
-      setArchiving(null);
-    }
-  };
-
   // Done is the archive, and asks first; every other lane writes a person's line
   // through the Move verb. No optimistic update -- the refetch moves the card, and
-  // a refusal comes back as the verb's own sentence (commandResultMessage).
-  const requestArchive = (p: PromptInfo) => {
-    const title = p.title || p.file;
-    const id = p.ado_url?.match(/\/(\d+)(?:[?#]|$)/)?.[1];
-    const truncated = title.length > 35 ? title.slice(0, 35) + "…" : title;
-    const label = id ? `#${id} ${truncated}` : truncated;
-    setPending({ file: p.file, title, label });
-  };
-
+  // a refusal comes back as the verb's own sentence (commandResultMessage). The
+  // latest act's line replaces the last one's.
   const handleMove = async (p: PromptInfo, to: Lane) => {
     if (to === STATUS.done) {
-      requestArchive(p);
+      setToast(null);
+      archive.open(p);
       return;
     }
+    archive.clearResult();
     setArchiving(p.file);
     setToast(null);
     try {
@@ -210,8 +173,8 @@ export function PromptStatus({
       }
     : remind.added
       ? { tone: "success", text: remind.added, onDismiss: remind.clearAdded }
-      : land.landed
-        ? { tone: "success", text: land.landed, onDismiss: land.clearLanded }
+      : archive.result
+        ? { ...archive.result, onDismiss: archive.clearResult }
         : plan.done
           ? { tone: "success", text: plan.done, onDismiss: plan.clearDone }
           : toast
@@ -219,13 +182,8 @@ export function PromptStatus({
                 tone: toast.result.status === "success" ? "success" : "error",
                 text:
                   toast.result.status === "success"
-                    ? `✓ ${toast.result.command === "Move" ? "Moved" : "Archived"} ${toast.file}`
-                    : `✗ ${commandResultMessage(
-                        toast.result,
-                        toast.result.command === "Move"
-                          ? `${toast.file} was not moved`
-                          : `Archive of ${toast.file} did not complete`,
-                      )}`,
+                    ? `✓ Moved ${toast.file}`
+                    : `✗ ${commandResultMessage(toast.result, `${toast.file} was not moved`)}`,
                 onDismiss: () => setToast(null),
               }
             : undefined;
@@ -276,7 +234,6 @@ export function PromptStatus({
         onToggleBillable: () => billing.toggle(p),
         onCreatePR: () => openDialog("pr"),
         onRemind: () => remind.open(p),
-        onLand: () => land.open(p),
         onPlan: (kind) => plan.open(p, kind),
       }),
     };
@@ -305,14 +262,8 @@ export function PromptStatus({
       />
       <ActionDialog open={dialogState.open} onClose={closeDialog} tab={dialogState.tab} />
       {remind.dialog}
-      {land.dialog}
+      {archive.dialog}
       {plan.dialog}
-      <ConfirmDialog
-        open={!!pending}
-        what={archiveWhat(pending?.label ?? "")}
-        onCancel={() => setPending(null)}
-        onConfirm={confirmArchive}
-      />
     </>
   );
 }

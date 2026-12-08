@@ -472,13 +472,18 @@ message.
 **Closing asks first.** Resolve is the one tab a person may regret -- the item
 leaves every list -- so it is not a generic form: the title names the act and the item ("Close
 issue #N", "Resolve work item #N" on ADO), one sentence says what happens and what does not (the
-thread stays, it can be reopened), and the button is named for the act rather than "Submit". That
-button opens `shared/ConfirmDialog` -- the owner's sketch: "Are you sure?", the act named once more
-("Close issue #N."), Cancel (secondary) and Submit (primary), the house dismiss top right -- and
-only Submit runs the verb. `ActionDialog.resolve.test.tsx` holds it: Cancel and the dismiss run
-nothing, Submit runs it once. `ConfirmDialog` is the shared shape for any act worth a second
-thought, and the only one: the list's and the board's archive, a growth item's Archive and a goal's Complete, and a
-meeting's Close all ask through it (see "One grammar for dialogs and row actions").
+thread stays, it can be reopened), and the button is named for the act ("Close issue"). That
+button opens `shared/ConfirmDialog`: "Are you sure?", the act as a question (`Close issue "#N"?`,
+`Resolve work item "#N"?` on ADO), Cancel (secondary) and **Close** or **Resolve** (primary, read as
+"Close issue" or "Resolve work item" so it never shares a name with the dismiss, which is "Close"), the
+house dismiss top right -- and only that verb runs it. Afterwards the form's result line says what
+happened in the same words (`Closed issue "#N".`). `ActionDialog.resolve.test.tsx` holds it: Cancel
+and the dismiss run nothing, the verb runs it once. Every other door's button names its act too --
+**Create card**, **Create issue** (**Create work item** on ADO), **Create PR**, and the close door's
+**Close issue** (**Resolve work item** on ADO) -- from a `Record`
+over the doors, so a door without its word does not compile (`ActionDialog.titles.test.tsx`).
+`ConfirmDialog` is the shared shape for any act worth a second thought, and the only one (see "One
+grammar for dialogs and row actions").
 
 `cliBridge.test.ts` asserts the exact array for each, so a flag renamed in either `.ps1` fails a
 Jest run rather than an `az` call. It stays the cheapest check with the bridge real: a Jest run costs nothing and does not need ADO, whereas proving the same thing end to end
@@ -513,7 +518,10 @@ flow card actions etc"), converged on this:
   Filters with the axes `focusFilterAxes.ts` gives as data -- Type, Tracker link (a mixed Space only),
   Project, Card lane, Work state, PR role. Card lane offers every lane the Space's Board draws but Done
   (`filterLanesFor`, `legalMoves.ts`), in the Board's order and at 0 where no card is in it, as Type
-  offers every type. The choice that filters nothing reads **All states** and **All
+  offers every type. A lane counts and keeps the cards the Board draws in it, by the Board's one
+  placement rule (`laneFor`), so on an Azure DevOps Space, which draws a Backlog-state card in Active,
+  choosing Active keeps it and Active's count includes it; `?lane=Backlog` there, a lane its Board
+  places no card in, reads as All (`cardChoicesOf`). The choice that filters nothing reads **All states** and **All
   roles**, never a bare "All"; its value stays `All`, which every filter rule reads (`axisOptions.ts`).
   Type, link, project and lane are the shell's card filters, which the Board reads too, and like Work
   state and PR role they are the address's (`shell/cardFilters.ts`). Every card row counts cards, Project's
@@ -544,12 +552,25 @@ flow card actions etc"), converged on this:
   screen reader hears, `Filters 2 active` -- so it holds the visible text (WCAG 2.5.3); with nothing in
   force it is `Filters`.
 - **A form dialog**: the title names the thing (title case), the house dismiss (`DialogDismiss`) top
-  right, **Cancel** (secondary) and one primary: **Submit** to create, **Save** to edit, **Generate**
-  for the review scaffolds. A refusal stays in the dialog in the verb's words.
-- **An act worth a second thought**: `shared/ConfirmDialog` and nothing else -- "Are you sure?", the act
-  named with one sentence of what follows (`archiveWhat` in `modules/ado/confirmWords.tsx` is the
-  archive's, shared by the list and the board), Cancel and Submit. `busy` holds both buttons while the
-  verb runs; `message` shows a stated refusal in place, and the dialog stays open.
+  right, **Cancel** (secondary) and one primary named for its act: the item dialog's **Create card**,
+  **Create issue** (**Create work item** on ADO), **Create PR** and **Close issue** (**Resolve work
+  item** on ADO), **Save** to edit, **Generate** for the review scaffolds. A
+  refusal stays in the dialog in the verb's words. (The New Growth Item, New 1:1, new reminder and new
+  design forms still say **Submit**.)
+- **An act worth a second thought**: `shared/ConfirmDialog` and nothing else -- **Are you sure?**, the
+  act as a question naming the thing (`Delete review "2026 Q3" for Acme?`), with one sentence after it
+  only when the act reaches outside the thing or cannot be undone and that is not obvious, then
+  **Cancel** and the act's own verb. `confirmLabel` is required, with no default, so no confirm says
+  Submit, OK or Yes. Afterwards the page's existing result line (a panel's status, a
+  `StatusMessage`) says what happened in the same words (`Deleted review "2026 Q3" for Acme.`).
+  The dialog is named by the question and described by the act (`aria-describedby`), so a screen
+  reader announces both. Where the verb is also the dismiss's name (**Close**), `confirmName` reads
+  the act button with its thing ("Close meeting"), starting with the visible word.
+  `archiveWhat` and `archivedSentence` in `modules/ado/confirmWords.tsx` are a card's archive, shared
+  by Active Cards' Archive and the board's drop on Done. `busy` holds both buttons while the verb
+  runs; `message` shows a stated refusal in place, and the dialog stays open. A card's Archive is the
+  exception: whatever its verb said, the dialog closes and the list's or the board's result line says
+  it -- an error-tone line for a refusal.
 
 `CardActions.test.tsx`, `ConfirmDialog.test.tsx`, `RetireGoal.test.tsx` and `MyWork.test.tsx` pin it.
 
@@ -610,7 +631,6 @@ row that draws them, and listed here. Two kinds, both named:
 
 | Move | Word | Icon | Kind | Where |
 | --- | --- | --- | --- | --- |
-| `card.land` | Land | `AirplaneLandingRegular` | one record | a Code Review card, list and board |
 | `card.createPr` | Create PR | `ArrowUploadRegular` | one record | a card, list and board |
 | `card.markNotBillable` | Mark not billable | `MoneyRegular` | one record | a card |
 | `card.makeBillable` | Make billable again | `MoneyRegular` | one record | a card |
@@ -903,7 +923,9 @@ Connect, Standup and Triage pages -- is on `FRAME_EXEMPT` with its reason. Each 
 file that moves comes off its list, and a new one cannot join quietly. On the kinds today: Active
 Cards, My Work / GitHub Issues, the Log, Decks, and the Studio's Spaces, Hub Designs and Prompts. The
 Environment panel wears the status kind's minimum height and is still on the frame; the one thing in
-it that scrolls is its own body, pinned at the height it had while the checks are open in place.
+it that scrolls is its own body, pinned at the height it had while the checks are open in place. The
+body keeps 2px clear on its top and sides, taken back from its margins, so a focused tile's ring, which
+Fluent draws outside the tile, is not clipped while it scrolls.
 
 ## The settings drawer
 
@@ -1012,7 +1034,13 @@ wordmark's default blob, and by no theme.
   the logo's colour, the card, five accent colours, and `chips`. It imports nothing from Fluent, because
   `useCurrentTheme` reads it and that hook is pulled into vite-node by the deck voice-bake.
   **Adding a theme is adding a record**, and checking three things by eye: white on the primary
-  button (a test holds it to AA), links on a card, and the logo's word over its face. A fourth is
+  button (a test holds it to AA), links on a card, and the logo's word over its face. The button's
+  `brand.hover` is not chosen by eye: it is the midpoint of `brand.background` and `brand.pressed`,
+  so rest, hover and pressed step darker in turn and the white label holds AA under the pointer, and
+  the same test holds all three in all eight themes. A dark theme also states `brand.compoundHover`,
+  the hover of a checked switch, checkbox or slider: their glyph is dark, so that hover steps lighter
+  than rest, as Fluent's dark ramp does, and a test holds it; a light theme leaves it out and those
+  controls take `brand.hover`. A fourth is
   held by number: `brand.foreground2` is a brand tint badge's text, and `themeList.test.ts` holds it
   to AA on the ramp's tint background in every theme. The same file snapshots every named theme --
   its record and the whole Fluent theme made of it -- against `shell/fixtures/themes-364.json`,
@@ -1403,6 +1431,17 @@ wordmark's default blob, and by no theme.
 The avatar is "me and my settings": a menu (`shell/AvatarMenu.tsx`) rather than one long drawer to
 hunt through -- in the owner's words, *"find a way to get the user there when they want to make a change."*
 
+- **The button says what it shows.** It draws the initials of the display name `/env` sends
+  (`displayName`: `branchUser`, else the local part of the email, else the agent's fallback), by
+  Fluent's own rule: an aside in brackets and punctuation are left out, a name of four or more
+  words gives one letter, and an all-digit name or one in a script Fluent draws no initials for
+  (Japanese, Korean, Arabic) gives the person icon. Its accessible name starts with what is drawn
+  -- `EU: Example User, you and your settings`, with `, 2 unsaved changes` after it while the
+  drawer holds unsaved changes -- so a person who reads it aloud ("click EU") reaches it (WCAG
+  2.5.3, Label in Name). Where the icon is drawn it is named `You and your settings`. The avatar
+  is composed from Fluent's own hooks (`useAvatar_unstable`), and the name is built from the
+  initials in that same state (`accountButtonLabel`), so the two never differ;
+  `AvatarMenu.name.test.tsx` holds each state.
 - **What changes often happens in the menu** and never opens the drawer: **Theme** (a submenu that
   stays open, so you can try one after another with the page changing behind it) and
   **Space** (shown when there is more than one). Up to `SPACE_QUICK_MENU_THRESHOLD` (8, in
@@ -1554,6 +1593,11 @@ are prompts, and agile lanes are a better view for how multiple items flow for h
   names one, and read from the card model's `milestone`, the card's release (whole: its own line, else an old card's sprint
   line, never an Azure DevOps card's iteration path), `sprint` and `tags`. A card with no ADO link cannot match the repo filter, so
   the board SAYS how many it hid rather than letting them vanish.
+- **A narrowed board never passes for the whole one.** While a choice or the search keeps cards back,
+  each lane's head count reads **"1 of 3"** -- the cards shown of that lane's cards -- through the same
+  `narrowedCount` Focus's panels and the Issues list use, and the lane's accessible name says the same
+  (`Active, 1 of 3 cards`); with nothing in force it is the number alone. Done keeps no count, on a GitHub
+  and an Azure DevOps Space alike.
 - **A card's release, sprint and tags are set from its row menu** -- Plan release, Plan sprint, Tag
   (`PlanCardDialog.tsx`, titled `Release for <card>`, with **Clear release**): one small form over the CLI's `Plan` and `Tag` verbs through the bridge, one
   line at a time (`Plan -Remove -Only Milestone|Sprint` to clear one, never the bare `-Remove`). Offered on
@@ -1621,11 +1665,12 @@ are prompts, and agile lanes are a better view for how multiple items flow for h
   card at all, **disabled with a reason** (`CardAction.whyNot`, drawn as the menu item's `secondaryContent`
   and in the exposed button's tooltip) when it applies but not yet. The primary is *Open the card*. The
   menu: *Move to* each lane ahead (from `legalMoves`; the lanes behind are present, disabled, "A card
-  travels one way."), *Archive (move to Done)* -- which asks first, in both views -- then *Land* on every Code
-  Review card, either tracker (absent on every other lane), which asks first and runs the CLI's `Land` verb
-  through `POST /api/cmd/Land` (`useLandCard.tsx`) -- the merge recorded, the issue closed, the card
-  archived; the verb asks the tracker whether the pull request merged, and an unmerged one is its refusal,
-  shown in the confirm --
+  travels one way."), *Archive (move to Done)* -- the board's drop on Done, in both views: the list's
+  `useArchiveCard.tsx` draws the board's own `DoneConfirm`, `Archive card "<title>"?`, Cancel or
+  Archive, and on Archive a card with a pull request asks `Land -WhatIf` whether it merged: merged,
+  `POST /api/cmd/Land` runs (the merge recorded, the issue closed, the card archived); otherwise, or
+  with no pull request, `Archive` runs. The result line says what became of the item, in the
+  question's words. No item says *Land*: it is the CLI's verb --
   then *Create PR*, the
   billable toggle, *Remind me about this* while organize is on, and last *Open on GitHub* or *Open on
   Azure DevOps*, absent on a card with no work item and whenever ADO is off. **Create PR** is
@@ -1920,7 +1965,9 @@ Space dropdown here: the avatar menu is the one place a Space is switched. **Bot
 shared tile, `shared/Tile.tsx`** (`Tile` and `TileGrid`): the bordered card, standing on the same surface as a list panel's card item (`shared/cardSurface.ts`: the card fill, glass where the theme is glass, the stroke and the small corner, read by both), the body button -- named by
 what it shows, its title, with the words around it (`nameBefore` "Open ", `nameAfter` " settings")
 said but not drawn and no `aria-label`, so the name holds the visible text (WCAG 2.5.3, #731), and
-described by its subtitle from a span beside it rather than in it -- with its
+described by its subtitle from a span beside it rather than in it, and showing keyboard focus with
+Fluent's own ring (`createFocusOutlineStyle`, the ring the switches and buttons beside it draw, given the
+tile's corner and no hand-drawn outline) -- with its
 title row (a boxed icon or a small marker) and its subtitle line with the `›`, a body with no `onOpen` drawn as
 a plain box with no `›`, an optional `corner`
 control beside the button (Modules' switch) and `children` under it (Sync the hub, the Teams rows) --
@@ -2225,10 +2272,10 @@ paragraph:
 | `src/modules/communication/sendButton.test.ts` | The send button's three states -- including that it is **absent** rather than disabled when the workflow has no send, and that what goes out is the Agenda and never the self-assessment |
 | `src/modules/growth/registry.growth.test.tsx` | The registry contract from growth's side: off contributes no route, nav entry or card; on contributes its three routes and its one nav entry, and no home cards of its own |
 | `src/modules/communication/registry.communication.test.tsx` | The same from communication's side: off contributes nothing; on contributes exactly its seven routes, including the three redirects |
-| `src/modules/ado/cardActions.test.ts` | What a card offers in the list and on the board, as a table: an ADO card and a card with no work item at every state, with Azure DevOps on and off -- every action present, which are disabled, and each one's reason. Absent is not disabled: Open on the tracker and Create PR are absent where they can never apply, and Create PR is disabled, naming `ThreadHash`, while no commit is recorded; Land is present on every Code Review card, on either tracker and with ADO on or off, never disabled, first of what you do with the card, and absent on every other lane |
+| `src/modules/ado/cardActions.test.ts` | What a card offers in the list and on the board, as a table: an ADO card and a card with no work item at every state, with Azure DevOps on and off -- every action present, which are disabled, and each one's reason. Absent is not disabled: Open on the tracker and Create PR are absent where they can never apply, and Create PR is disabled, naming `ThreadHash`, while no commit is recorded; no item says Land on any card, on either tracker and with ADO on or off -- a card is finished by Archive (move to Done) |
 | `src/shared/rowVocabulary.test.ts` | One vocabulary for every row's menu: reads every source file and fails on a row action typed by hand, an own move that is a vocabulary move under another word or wears its icon, a word on two records, and a README that disagrees -- and proves it on rows written wrong on purpose ([One vocabulary for row actions](#one-vocabulary-for-row-actions)) |
 | `src/modules/ado/logChart.test.ts` | The Log card's chart puts the oldest day on the left whatever order the agent serves entries in, and its badge says `latest 500` only when the answer was cut at the cap and nothing narrows it |
-| `src/modules/ado/promptFilters.test.ts` | The predicates the list and the board share: state, sprint, text -- an exact id, a substring, the words in any order and never a typo -- type with Untyped inside All, the type row counted from the cards, and the unlinked cards a repo filter hid; and linkedness as a table: All / Linked / Custom over ADO-born, GitHub-born and custom cards, composed with the other filters, counted from the cards, and when the row is drawn -- a mixed Space, never an all-custom or all-linked one unless a filter is active |
+| `src/modules/ado/promptFilters.test.ts` | The predicates the list and the board share: state -- a lane keeping the cards the Board draws in it, by tracker -- sprint, text -- an exact id, a substring, the words in any order and never a typo -- type with Untyped inside All, the type row counted from the cards, and the unlinked cards a repo filter hid; and linkedness as a table: All / Linked / Custom over ADO-born, GitHub-born and custom cards, composed with the other filters, counted from the cards, and when the row is drawn -- a mixed Space, never an all-custom or all-linked one unless a filter is active |
 | `src/modules/ado/typeRowPanels.test.tsx` | The drawer's type row, by panel, as one shared table (`fixtures/type-row-panels.json`): every chip -- each configured type, including the ones no fixture work item has (Feature, Spike, Meeting), and Untyped -- by Active Cards, My Work, PR Comments and My Pull Requests, through the predicates each panel filters with; and through the ado module's Focus tab, which hands the chip to every panel but My Pull Requests |
 | `src/modules/ado/typeRowPanels.render.test.tsx` | The same table drawn in My Work, PR Comments and My Pull Requests, each panel built by the ado module's Focus tab under the chip: the rows each chip keeps, the filtered empty state where a chip keeps none (`No work items match the filters`, `No PR comments match the filters`), every pull request under every chip, and a review row whose card is not in the card list showing under All only |
 | `src/modules/ado/TrackerBadge.test.tsx` | The card's tracker chip as a table: `github` wears **gh**, `ado` wears **ado**, and `none`, an absent field (an older agent) or an unknown word wear nothing |
@@ -2237,11 +2284,12 @@ paragraph:
 | `src/modules/ado/needsYou.test.ts` | The "Needs you" rule as a table over votes, roles and thread counts: a reviewer with no vote (named, or through a team) needs you and one who voted does not; your own pull request needs you on a waiting-for-author or rejected vote or open fetched threads, and not when every thread is resolved; comments never fetched are not counted, and those rows are the ones the quiet line counts; both roles at once; a draft out for its reviewers and under the author rule for its author; a declined review out, unless the author rule holds; Azure DevOps's five votes by name |
 | `src/modules/ado/focusWords.test.ts` | Focus's default-view words, singular, plural and none: the two empty states' titles and sub-lines, the Show all buttons, and the line naming the pull requests whose threads were not counted |
 | `src/modules/ado/focusChoices.test.ts` | Focus's two choices in the address: no key shared with the Issues' axes, the card filters or the search, a bare address is Active and Needs you, a default is never written, a role that is not a choice reads as the default, and a Space switch's reset clears every set in one step |
-| `src/modules/ado/focusFilterAxes.test.ts` | The Focus tab's axes as data: the order (Type, Project, Card lane, Work state, PR role), an axis only for a panel the tab holds, every default with no chip, a chip only off the default, Work state's Active first and All states last, PR role's four choices, a Work state or a card lane in force that no row carries still offered (no cards at all included), Card lane offering every lane the board draws in its order, a GitHub board's Backlog first, then a lane a card is in that the board does not draw, and every choice counted, a zero included |
-| `src/shell/cardFilters.test.tsx` | Where the shell's card filters live, as a table: the address on every Space -- Azure DevOps, GitHub, local or tracker-less -- nothing read before `/env` answers; a GitHub Space reading and writing them there too; the projects the Project axis can name, a table -- a Space's declared ones on Azure DevOps or a local Space, none on GitHub or before `/env` (`cardFilterProjects`); every value read from the address (a reload opens on it), a bare address the defaults rather than the store's values, a value the Space cannot name read as All on each axis (`cardChoicesOf`, a table: a valid, a bogus and an empty value per axis, and any project on a Space that declares none), the setters writing the address with a default never written, and the setters keeping their identity while the address changes |
+| `src/modules/ado/focusFilterAxes.test.ts` | The Focus tab's axes as data: the order (Type, Project, Card lane, Work state, PR role), an axis only for a panel the tab holds, every default with no chip, a chip only off the default, Work state's Active first and All states last, PR role's four choices, a Work state or a card lane in force that no row carries still offered (no cards at all included), Card lane offering every lane the board draws in its order, a GitHub board's Backlog first, then a lane a card is in that the board does not draw, an Azure DevOps board counting a Backlog-state card under Active, and every choice counted, a zero included |
+| `src/shell/cardFilters.test.tsx` | Where the shell's card filters live, as a table: the address on every Space -- Azure DevOps, GitHub, local or tracker-less -- nothing read before `/env` answers; a GitHub Space reading and writing them there too; the projects the Project axis can name, a table -- a Space's declared ones on Azure DevOps or a local Space, none on GitHub or before `/env` (`cardFilterProjects`); every value read from the address (a reload opens on it), a bare address the defaults rather than the store's values, a value the Space cannot name read as All on each axis (`cardChoicesOf`, a table: a valid, a bogus and an empty value per axis, any project on a Space that declares none, and `Backlog` as All on an Azure DevOps Space, whose Board draws no Backlog lane), the setters writing the address with a default never written, and the setters keeping their identity while the address changes |
 | `src/modules/ado/Board.planFilters.test.tsx` | The Board's Release, Sprint and Tag are the shared bar's axes, on the real Home page with the real Board under the shell's own hook: no combobox on the Board, a choice made in the bar goes to the address (`?release=`, `?sprint=`, `?tag=`), one in the address filters the Board, draws a chip and survives a reload, and Clear all and a Space switch take it out; a value no card carries reads as All, a tag matches ignoring case and its chip names the card's spelling, each choice's count is over all the cards, and carried to Focus the choice is ignored there -- not counted, and left in the address by Focus's Clear all -- and kept for the way back |
 | `src/modules/ado/Board.address.test.tsx` | The address reaches the cards: the shell's `useCardFilters` hands the address's choices to the real Board through the shell's provider, and `?type=`, `?lane=`, `?project=` and type and lane together draw only the cards they keep, while values the Space cannot name draw every card -- and on a GitHub Space a project the Space declares is one of those, so `?project=` there hides no card |
-| `src/modules/ado/everyLane.test.tsx` | The Card lane row on a GitHub and an Azure DevOps Space's Board, drawn beside the real Board: every lane the Board draws but Done, in the Board's order, a lane no card is in at 0 (Backlog on GitHub, Code Review on both), and choosing that lane -- by its radio or by `?lane=` -- writes the address and shows the lane empty |
+| `src/modules/ado/Board.laneCounts.test.tsx` | A narrowed Board's lane counts, on a GitHub and an Azure DevOps Space, the Board beside its bar: with nothing in force each lane's head and accessible name carry the number alone; a choice in the address (`?type=`) or the search words make every lane read "`<shown> of <total>`", an empty lane "0 of 0" included; Done draws no count either way |
+| `src/modules/ado/everyLane.test.tsx` | The Card lane row on a GitHub and an Azure DevOps Space's Board, drawn beside the real Board: every lane the Board draws but Done, in the Board's order, a lane no card is in at 0 (Backlog on GitHub, Code Review on both), and choosing that lane -- by its radio or by `?lane=` -- writes the address and shows the lane empty, its count "0 of 0"; and with a Backlog-state card, `?lane=Active` leaving the Active lane as it is with nothing chosen and the row counting the card where the Board draws it (under Active on Azure DevOps, its own Backlog on GitHub); and `?lane=Backlog` reading as All on Azure DevOps -- no chip, no count on Filters, every card drawn -- while it still chooses Backlog on GitHub |
 | `src/modules/ado/projectCounts.test.tsx` | Project's counts on Focus and on the Board, drawn: cards, beside Type's on the same set -- All equal to Type's All, each project once however many repositories, and each project's count the number the Board's own project filter (`filterPrompts`) keeps, a card with no tracker link under every project |
 | `src/modules/ado/FocusFilterBar.test.tsx` | The Focus tab's bar: the search's words, the defaults drawn selected with no count and nothing in the address, a choice off its default written and counted, a choice read back from the address, Card lane and Type in the address as well, counts with a zero dimmed and never disabled, an address's Work state no item carries drawn selected, and Clear all -- with no history entry when the address holds no Focus choice |
 | `src/modules/ado/PageFilterBar.test.tsx` | A GitHub Space's search-and-filters bar: on Issues the panel's groups in the design's order, the chips and the count drawn from the address, a value that is not a choice read as the default (a table, one row per axis), a radio writing its axis and never a default, × and Clear all taking choices out of the address, typing replacing `q` so Back steps over the letters and the box follows, the panel's open state never in the address, a per-browser key ignored, the agent asked with one stable object that only status and assignee change, a zero chip dimmed and still chosen; `activeFilterCount` on the bar being one per chip on every shape, the search never counted; the Board's card filters as axes -- Type, Tracker link in a mixed Space only and Card lane, no Project -- a radio writing its axis and never a default, the chips and the count drawn from the address, Clear all emptying it, a value the Space cannot name read as the default, and a lane in force with no card in it kept; Design's and Docs' rows in the slot with their own search, the search left out of their count, and Stats disabled |
@@ -2250,7 +2298,7 @@ paragraph:
 | `src/shared/useUrlFilters.test.tsx` | The address as the one source: what is read (a value that is not a choice is the default), what is written (no default, no invalid value, other parameters kept), an axis change pushing and the search replacing, two writes with no render between them both landing, through one instance or through two under the same router (and never across two routers), a write the page never rendered left behind by a link away (to an empty search or the same one), the same values object while the address holds still, and a reset that replaces and, with nothing to reset, does not navigate |
 | `src/modules/ado/Billing.test.tsx` | Daily Activity's week stepper: it opens on this week with *Later week* disabled, one step back asks `week=last`, three back ask that week's Monday to Friday as `since`/`until`; Monday found as the script finds it (a Sunday ends the week before) and a week in another year named with its year; the agent's `error` shown as the week that could not be built |
 | `src/modules/ado/billingNote.test.ts` | The sentence under the week on Daily Activity: what it was built from, and the cards that are NOT on it and why -- singular and plural, silence for a count of zero, and the git clause only for a hub that has git |
-| `src/modules/ado/useLandCard.test.tsx` | Land asks first, naming the card; Land runs `POST /api/cmd/Land` with the card's file and says once that it landed; a refusal keeps the confirm open with the verb's own sentence; Cancel runs nothing |
+| `src/modules/ado/useArchiveCard.test.tsx` | Active Cards' Archive asks the board's Done question -- Are you sure?, `Archive card "<title>"?` (the dialog described by it), Cancel and Archive, no Land or Submit button; merged, Archive asks `Land -WhatIf` then runs `Land` and the result line says the item closed; not merged, or a tracker that does not answer, it runs `Archive` with the card's file and says the item stays open; no pull request, it archives without asking the tracker; a refusal from `Land` is the result line, in the verb's words; Cancel runs nothing |
 | `src/modules/ado/useBillableToggle.test.ts` | The toggle offers the opposite of what the card says now, and says what the change means for Daily |
 | `src/hooks/useFacePref.test.tsx` | A browser that refuses storage: with `localStorage.getItem` throwing BEFORE the Face store is imported -- its read runs at module scope, in the shell, through the logo -- the store answers the default face and the logo renders; with `setItem` throwing, a chosen face holds for the session and nothing is kept |
 | `src/hooks/useCurrentTheme.test.ts` | A theme choice in a browser that refuses storage: with every storage call throwing, a chosen theme holds for the session, and a fresh load of the store answers the default again; where storage keeps, a fresh load answers the choice |

@@ -26,7 +26,13 @@
  * tallest, so the tiles in a grid are one height.
  */
 import type { ReactNode } from "react";
-import { Caption1, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import {
+  Caption1,
+  createFocusOutlineStyle,
+  makeStyles,
+  mergeClasses,
+  tokens,
+} from "@fluentui/react-components";
 import { ChevronRightRegular } from "@fluentui/react-icons";
 import { cardBorder, cardSurface } from "./cardSurface";
 
@@ -73,8 +79,11 @@ const useStyles = makeStyles({
     },
   },
   // The tile's body: one real button over the tile's top, as tall as the row
-  // leaves it when nothing sits under it.
+  // leaves it when nothing sits under it. Keyboard focus is Fluent's own ring
+  // (createFocusOutlineStyle, drawn on ::after from this box, so the box is
+  // relative), given the tile's corner and nothing else of ours.
   open: {
+    position: "relative",
     display: "flex",
     flexDirection: "column",
     alignItems: "stretch",
@@ -94,7 +103,7 @@ const useStyles = makeStyles({
     borderRightStyle: "none",
     borderBottomStyle: "none",
     borderLeftStyle: "none",
-    ":focus-visible": { outline: `2px solid ${tokens.colorBrandStroke1}`, outlineOffset: "-2px" },
+    ...createFocusOutlineStyle({ style: { outlineRadius: cardSurface.borderRadius } }),
     "&:hover [data-tile-chevron]": {
       color: tokens.colorNeutralForeground2,
       transform: "translateX(2px)",

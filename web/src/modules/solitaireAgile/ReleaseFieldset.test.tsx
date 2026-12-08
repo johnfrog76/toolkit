@@ -103,6 +103,9 @@ describe("a release, as a fieldset", () => {
     render(<ReleaseFieldset page={page} />);
     const list = screen.getByRole("list", { name: `${RELEASE_MILESTONES_LABEL} in v1.9.0` });
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    // Said on the element, not left to the tag: Safari drops the role of a list drawn
+    // without markers, and jsdom would find an unmarked <ul> by its role either way.
+    expect(list.getAttribute("role")).toBe("list");
     expect(screen.queryByText(NO_RELEASE_MILESTONE)).toBeNull();
     expect(screen.queryByText(NO_SHIPPED_RELEASE_MILESTONE)).toBeNull();
   });

@@ -203,7 +203,11 @@ export async function startStack({ repoRoot, hub, space, seedFile, agentPort, we
  * Answers the verb's CommandResponse.
  */
 export async function setFlags(base, flags) {
-  const set = Object.fromEntries(Object.entries(flags).map(([k, v]) => [`features.${k}`, v]));
+  return setConfig(base, Object.fromEntries(Object.entries(flags).map(([k, v]) => [`features.${k}`, v])));
+}
+
+/** Set machine keys through PUT /api/config, the one writer, into the scratch package's local patch. */
+export async function setConfig(base, set) {
   const r = await fetch(`${base}/api/config`, {
     method: "PUT",
     headers: { "content-type": "application/json" },

@@ -103,7 +103,7 @@ export function fluentThemeFor(t: ToolkitTheme): ToolkitFluentTheme {
     colorBrandForeground1: t.brand.foreground1,
     colorBrandForeground2: t.brand.foreground2,
     colorCompoundBrandBackground: t.brand.background,
-    colorCompoundBrandBackgroundHover: t.brand.hover,
+    colorCompoundBrandBackgroundHover: t.brand.compoundHover ?? t.brand.hover,
     colorCompoundBrandBackgroundPressed: t.brand.pressed,
     colorCompoundBrandStroke: t.brand.background,
     colorCompoundBrandForeground1: t.brand.foreground1,

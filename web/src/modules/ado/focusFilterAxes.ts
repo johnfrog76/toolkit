@@ -10,6 +10,7 @@ import type { FilterAxis } from "../../shared/filterAxes";
 import type { PromptInfo, PRInfo, WorkItemInfo } from "./api.ado";
 import { ALL_ROLES, ALL_STATES, ALL_VALUE } from "./axisOptions";
 import { NEEDS_YOU, WORK_DEFAULT_STATE } from "./focusWords";
+import { laneFor } from "./legalMoves";
 import { PR_ROLE, needsYou } from "./needsYou";
 import {
   hasTag,
@@ -63,6 +64,9 @@ export interface FocusAxesInput {
   lanes: readonly string[];
   /** What a lane is called in this Space. */
   laneLabel: (status: string) => string;
+  /** The Space's tracker (`/env`'s): a card is counted in the lane the Board draws it in
+   *  (laneFor), as the lane filter keeps it. */
+  tracker?: string;
 }
 
 const countOf = <T>(rows: readonly T[], keep: (r: T) => boolean) => rows.filter(keep).length;
@@ -135,12 +139,14 @@ export function focusFilterAxes(input: FocusAxesInput): FilterAxis[] {
   }
 
   // Every lane the board draws, in its order, a zero included; then a lane a card is in
-  // that this board does not draw (a file outlives its template: a backlog/ card on a
-  // Space with no Backlog lane), by name; then a lane in force that no card is in, so it
-  // can be seen and undone. With no cards at all the row hides, as Type's does, unless a
-  // lane is in force.
+  // that this board does not draw, by name; then a lane in force that no card is in, so it
+  // can be seen and undone. A card is in the lane the Board draws it in (laneFor): a
+  // backlog/ card on a Space with no Backlog lane is counted under Active, where it is drawn
+  // and where the lane filter keeps it. With no cards at all the row hides, as Type's does,
+  // unless a lane is in force.
+  const laneOf = (c: PromptInfo) => laneFor(c.status, input.tracker);
   const drawn = [...input.lanes];
-  const extra = Array.from(new Set(cards.map((c) => c.status)))
+  const extra = Array.from(new Set(cards.map(laneOf)))
     .filter((s) => s && !drawn.includes(s))
     .sort((a, b) => a.localeCompare(b));
   const lanes = showTypeRow(cardCount, input.laneFilter) ? [...drawn, ...extra] : [];
@@ -156,7 +162,7 @@ export function focusFilterAxes(input: FocusAxesInput): FilterAxis[] {
         ...lanes.map((s) => ({ value: s, label: input.laneLabel(s) })),
       ],
       default: ALL_VALUE,
-      count: (v) => (v === ALL_VALUE ? cardCount : countOf(cards, (c) => c.status === v)),
+      count: (v) => (v === ALL_VALUE ? cardCount : countOf(cards, (c) => laneOf(c) === v)),
     });
   }
 
