@@ -821,7 +821,7 @@ tkEnv *>&1 | Out-String -Width 4096
         $flatEnv = $refusedEnv.Out -replace '\s+', ' '
         if ($row.Code) {
             Assert-True "Env, Azure DevOps refusing the sign-in ($($row.Why)): the tracker row names the code and the next step" `
-                ($flatEnv -match ('\[X\]\s+ADO Add-on\s+refused the sign-in \(acme, ' + $row.Code + '\) -- sign in again \(az login\), check spaces\.liveado\.tenant, or az devops login with a personal access token -- docs/modules/ado\.md, "Signing in with a personal Microsoft account"')) $refusedEnv.Out
+                ($flatEnv -match ('\[X\]\s+ADO Add-on\s+refused the sign-in \(acme, ' + $row.Code + '\) -- sign in again \(az login --allow-no-subscriptions\), check spaces\.liveado\.tenant, or az devops login with a personal access token -- docs/modules/ado\.md, "Signing in with a personal Microsoft account"')) $refusedEnv.Out
             Assert-True "Env, Azure DevOps refusing the sign-in ($($row.Why)): never 'unreachable', and the tier line says why" `
                 ($flatEnv -notmatch 'ADO Add-on\s+unreachable' -and $flatEnv -match ("Tier: [^\[]*Azure DevOps refused the sign-in \(" + $row.Code + "\)")) $refusedEnv.Out
         }

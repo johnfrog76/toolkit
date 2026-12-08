@@ -247,7 +247,7 @@ function Get-P20AdoRefusalNextStep {
         $Slug = '<slug>'
         if ($global:P20Config -and $global:P20Config.ActiveSpace) { $Slug = [string]$global:P20Config.ActiveSpace }
     }
-    return ([string](Get-P20Consts).signIn.refusalNextStep).Replace('{slug}', $Slug).Replace('{doc}', (Get-P20AdoSignInDoc))
+    return ([string](Get-P20Consts).signIn.refusalNextStep).Replace('{azCommand}', [string](Get-P20Consts).signIn.azCommand).Replace('{slug}', $Slug).Replace('{doc}', (Get-P20AdoSignInDoc))
 }
 
 # Whether a body is a page of HTML rather than an API's answer.

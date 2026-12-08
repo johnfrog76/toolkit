@@ -308,7 +308,7 @@ $expected = [ordered]@{
     'signIn.refusalPageRegex'   = '<title>\s*[Ss]ign [Ii]n|<!DOCTYPE html|<!doctype html'
     'signIn.refusalPageLabel'   = 'the sign-in page'
     'signIn.refusalDoc'         = 'docs/modules/ado.md, "Signing in with a personal Microsoft account"'
-    'signIn.refusalNextStep'    = 'sign in again (az login), check spaces.{slug}.tenant, or az devops login with a personal access token -- {doc}'
+    'signIn.refusalNextStep'    = 'sign in again ({azCommand}), check spaces.{slug}.tenant, or az devops login with a personal access token -- {doc}'
     'signIn.refusalDetail'      = 'refused the sign-in ({org}, {code}) -- {nextStep}'
     'usage.burnRoute'           = '/api/usage/burn'
     # The statuses a reply may set, per tracker: ReplyPR's GitHub refusal and the PR Comments status box read them.
@@ -388,6 +388,14 @@ foreach ($entry in $expected.GetEnumerator()) {
     }
     Assert-Equal $entry.Key $entry.Value $actual
 }
+
+# The refused sign-in's next step names the command through {azCommand}: the
+# command is typed once, in signIn.azCommand, and never retyped in a sentence.
+Assert-True "signIn.refusalNextStep names the sign-in command through {azCommand}" ([string]$c.signIn.refusalNextStep).Contains('{azCommand}')
+Assert-True "signIn.refusalNextStep does not retype az login" (-not ([string]$c.signIn.refusalNextStep).Contains('az login'))
+. (Join-Path $pkgRoot 'Scripts/Get-AdoToken.ps1')
+$filled = Get-P20AdoRefusalNextStep -Slug 'x'
+Assert-True "the CLI's next step fills {azCommand} with signIn.azCommand" ($filled.StartsWith("sign in again ($($c.signIn.azCommand)), check spaces.x.tenant") -and -not $filled.Contains('{')) $filled
 
 # The org-scoped flags: the module's state and the standalone reader's default
 # both come from the file, not from a copy.

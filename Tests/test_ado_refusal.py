@@ -46,7 +46,7 @@ ORG = TABLE["org"]
 SLUG = TABLE["slug"]
 ROWS = TABLE["rows"]
 NEXT_STEP = (
-    f"sign in again (az login), check spaces.{SLUG}.tenant, or az devops login with a personal access token"
+    f"sign in again (az login --allow-no-subscriptions), check spaces.{SLUG}.tenant, or az devops login with a personal access token"
     ' -- docs/modules/ado.md, "Signing in with a personal Microsoft account"'
 )
 
