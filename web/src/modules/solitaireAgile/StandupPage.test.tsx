@@ -810,6 +810,9 @@ describe("the Agenda", () => {
       );
     expect(rows("moved")).toEqual(["#107", "Q3R9"]);
     expect(rows("waiting")).toEqual(["#101", "K7M2", "#104", "139"]);
+    // Stated, not implied: a list drawn without bullets loses its role in Safari.
+    for (const key of ["moved", "waiting"])
+      expect(group(key).querySelector("ul")!.getAttribute("role")).toBe("list");
     expect(within(group("moved")).queryByRole("button", { name: ACTION })).toBeNull();
     expect(screen.getByRole("button", { name: "Work it now: #101" })).toBeTruthy();
     first.unmount();

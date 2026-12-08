@@ -21,11 +21,20 @@ import { Escape } from "@fluentui/keyboard-keys";
 import { FilterBadge } from "./FilterBadge";
 import { cardBorder, cardSurface } from "./cardSurface";
 import { chipToken } from "../shell/themeList";
+import { PANEL_GRID_MIN_WIDTH_PX } from "../shell/panelHeight";
 import { FILTERS_ACTIVE, FILTERS_LABEL, NO_FILTERS, activeChips, axisValue } from "./filterAxes";
 import type { FilterAxis } from "./filterAxes";
 
 const useStyles = makeStyles({
-  root: { display: "flex", flexDirection: "column" },
+  // On a wide page the bar has more room below it than inside it, so the search row and
+  // its drawer read as their own group, set off from the tabs. Nothing inside moves.
+  root: {
+    display: "flex",
+    flexDirection: "column",
+    [`@media (min-width: ${PANEL_GRID_MIN_WIDTH_PX}px)`]: {
+      paddingBottom: tokens.spacingVerticalL,
+    },
+  },
   // One row: the search, the button, then the active chips. The chips are one flex item
   // that never shrinks, so when the width runs out the whole group wraps to a row of its
   // own -- the search and the button never move or resize.

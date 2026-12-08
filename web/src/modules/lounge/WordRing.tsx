@@ -244,7 +244,7 @@ export function WordRing() {
             {guess}
           </div>
         </div>
-        <ul className={styles.found} aria-label="words kept">
+        <ul role="list" className={styles.found} aria-label="words kept">
           {state.found.map((w) => (
             <li key={w}>{w}</li>
           ))}

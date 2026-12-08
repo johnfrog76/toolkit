@@ -196,10 +196,9 @@ const useStyles = makeStyles({
     fontSize: tokens.fontSizeBase200,
     lineHeight: "1.6",
   },
+  // Underlined at rest by DocLink, as a link in running text is.
   a: {
     color: tokens.colorBrandForeground1,
-    textDecoration: "none",
-    "&:hover": { textDecoration: "underline" },
   },
   tableWrapper: {
     overflowX: "auto",
@@ -388,7 +387,8 @@ export function MarkdownViewer({
   }, [anchor, prepared.body, jumpTo]);
 
   const contentsList = (
-    <ul className={styles.contents}>
+    // role="list", as ListPanel's: a list drawn without bullets loses its role in Safari.
+    <ul role="list" className={styles.contents}>
       {headings.map((h) => (
         <li key={h.id}>
           <button
