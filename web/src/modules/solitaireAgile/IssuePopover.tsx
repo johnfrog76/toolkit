@@ -9,6 +9,7 @@ import {
   makeStyles,
   tokens,
 } from "@fluentui/react-components";
+import { TextLink } from "../../shared/TextLink";
 
 // An issue number in the standup opens a small surface instead of a
 // bare link: what the issue is, without leaving the page. The trigger keeps the
@@ -57,13 +58,18 @@ export interface IssueFacts {
 /** The engine has no open delay; this is how long the surface stays after the pointer leaves, long enough to cross the arrow's gap to it. */
 export const HOVER_CLOSE_DELAY_MS = 250;
 
-export function IssuePopover({ facts }: { facts: IssueFacts }) {
+/**
+ * `inText`: the number sits in a sentence (the standup's text), so its trigger is
+ * underlined at rest; a ref that heads a tile or a row stands on its own and is not.
+ */
+export function IssuePopover({ facts, inText = false }: { facts: IssueFacts; inText?: boolean }) {
   const styles = useStyles();
   const { url } = facts;
+  const Trigger = inText ? TextLink : Link;
   // The trigger is a real link for an issue (the text and the href stay); a click
   // opens the surface rather than leaving, and "Open on GitHub" is the way out.
   const trigger: ReactNode = url ? (
-    <Link
+    <Trigger
       className={styles.link}
       href={url}
       target="_blank"
@@ -71,9 +77,9 @@ export function IssuePopover({ facts }: { facts: IssueFacts }) {
       onClick={(e) => e.preventDefault()}
     >
       {facts.label}
-    </Link>
+    </Trigger>
   ) : (
-    <Link className={styles.link}>{facts.label}</Link>
+    <Trigger className={styles.link}>{facts.label}</Trigger>
   );
   return (
     <Popover openOnHover mouseLeaveDelay={HOVER_CLOSE_DELAY_MS} positioning="below-start" withArrow>
