@@ -568,7 +568,7 @@ export function DesignsCard() {
                 <Button appearance="secondary">Cancel</Button>
               </DialogTrigger>
               <Button appearance="primary" onClick={create} disabled={!title.trim() || creating}>
-                {creating ? "Creating…" : "Create note"}
+                {creating ? "Creating…" : "Create design note"}
               </Button>
             </DialogActions>
           </DialogBody>
