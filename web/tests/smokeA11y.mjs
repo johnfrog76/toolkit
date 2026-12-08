@@ -160,6 +160,98 @@ async function setTwoAdoChoices(page, { open }) {
     );
 }
 
+// The Focus tab with tracker data: Home's list at Tier 1 on an active Azure DevOps Space, every
+// panel drawn with rows -- the fixture's own Space reaches no tracker, so its panels draw their
+// empty states and axe never reads a row's controls. The tracker's answers are mocked in the
+// browser, example data only: /api/env names Tier 1, and the pull requests and work items come
+// back with rows; the cards and their checklists are the fixture hub's own. Before axe runs it
+// checks every panel drew its rows and Active Cards drew a checklist bar, or the scan would not
+// cover them.
+const FOCUS_DATA = [{ group: "shell and Home", route: "/" }];
+const FOCUS_PR = "Example pull request for the upload retry";
+const FOCUS_WORK = "Example work item for large files";
+const FOCUS_ROUTES = [
+  [
+    /\/api\/prs(\?|$)/,
+    () => ({
+      count: 1,
+      ok: true,
+      reason: null,
+      prs: [
+        {
+          pull_request_id: 9001,
+          title: FOCUS_PR,
+          role: "author",
+          project: "ExampleProject",
+          repo: "ExampleProject",
+          created: "2026-12-01T09:00:00Z",
+          source_branch: "refs/heads/user/401-add-retry-to-upload",
+          target_branch: "refs/heads/main",
+          url: "https://dev.azure.com/example-org/ExampleProject/_git/ExampleProject/pullrequest/9001",
+          reviewers: [
+            { name: "Example User", unique_name: "user@example.com", vote: 0, has_declined: false },
+          ],
+          my_vote: 0,
+          my_declined: false,
+          is_draft: false,
+          open_threads: null,
+        },
+      ],
+    }),
+  ],
+  [
+    /\/api\/work-items(\?|$)/,
+    () => ({
+      count: 2,
+      ok: true,
+      reason: null,
+      items: [
+        { id: 402, title: FOCUS_WORK, type: "Bug", state: "Active" },
+        { id: 401, title: "Example task for the upload retry", type: "Task", state: "New" },
+      ].map((w) => ({
+        ...w,
+        project: "ExampleProject",
+        sprint: "Sprint 1",
+        updated: "2026-12-01",
+        url: `https://dev.azure.com/example-org/ExampleProject/_workitems/edit/${w.id}`,
+      })),
+    }),
+  ],
+];
+async function mockFocusData(ctx) {
+  await ctx.route(/\/api\/env(\?|$)/, async (route) => {
+    const response = await route.fetch();
+    const env = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...env, tier: 1, tracker: "ado", spaceStatus: "active" },
+    });
+  });
+  for (const [url, body] of FOCUS_ROUTES)
+    await ctx.route(url, (route) => route.fulfill({ json: body() }));
+}
+async function checkFocusData(page) {
+  for (const text of [FOCUS_PR, FOCUS_WORK]) {
+    const drawn = await page
+      .getByText(text)
+      .first()
+      .waitFor({ timeout: 30000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    if (!drawn)
+      throw new Error(
+        `the Focus tab did not draw "${text}", so the scan would not cover its panel with rows`,
+      );
+  }
+  const bars = await page.getByRole("progressbar").count();
+  if (bars === 0)
+    throw new Error(
+      "the Focus tab drew no checklist bar on Active Cards, so the scan would not cover one",
+    );
+}
+
 // Opening the filters panel moves the focus to its first chip, on every open; the ring is
 // :focus-visible's, so a mouse open draws none and a keyboard open does. jsdom does not track
 // how the focus came, so this is checked here, in a browser: once, on Home, in one theme.
@@ -368,8 +460,10 @@ const elementText = (html) =>
 const NOT_DRAWN = /\b(Not Found|404)\b|Something went wrong|Unexpected Application Error/i;
 
 /** A browser context whose localStorage holds the theme, and any `storage` keys, before the app runs. */
-async function auditContext(browser, theme, storage = {}, viewport = VIEWPORT) {
+async function auditContext(browser, theme, storage = {}, viewport = VIEWPORT, mock) {
   const ctx = await browser.newContext({ viewport });
+  // A state whose data the fixture cannot give answers it in the browser (mockFocusData).
+  if (mock) await mock(ctx);
   await ctx.addInitScript(
     (entries) => {
       try {
@@ -386,13 +480,13 @@ async function auditContext(browser, theme, storage = {}, viewport = VIEWPORT) {
 async function auditPass(
   browser,
   stack,
-  { mode, theme, storage, prepare, viewport },
+  { mode, theme, storage, prepare, viewport, mock },
   findings,
   notes,
   AxeBuilder,
   only,
 ) {
-  const ctx = await auditContext(browser, theme, storage, viewport);
+  const ctx = await auditContext(browser, theme, storage, viewport, mock);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).split("\n")[0]));
@@ -558,6 +652,20 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
               );
             }
           }
+        }
+        // The Focus tab with tracker data, in both themes -- here too, while the Space is still
+        // an Azure DevOps one.
+        for (const theme of THEMES) {
+          console.log(`smoke: a11y -- the Focus tab with tracker data, ${theme}`);
+          visited += await auditPass(
+            browser,
+            stack,
+            { mode, theme, mock: mockFocusData, prepare: checkFocusData },
+            findings,
+            notes,
+            AxeBuilder,
+            FOCUS_DATA,
+          );
         }
       }
     }
