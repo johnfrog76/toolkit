@@ -302,10 +302,17 @@ panel beside it is not the content's and has never been keyed. `engine/SlideRend
 both ways, by node identity.
 
 **The deck room is dark on purpose, whatever the app wears** (reversing a change that had it follow the app's theme, at the owner's word).
-`DeckRoom` provides the shell's dark theme and `DeckPlayer` (and the notes window) the engine's default
-`webDarkTheme`, so a played deck looks the way Connected Deck's default does under Seaglass, Aurora or any
-other theme. Nothing in the room reads `useWornTheme`; `DeckRoom.test.tsx` holds that the providers' tokens
-do not move when the worn theme does.
+`DeckRoom` provides the shell's dark theme and `DeckPlayer` (and the notes window) the player's default,
+`DECK_PLAYER_THEME` (`shell/theme.ts`, where the app's colours live), so a played deck looks the way
+Connected Deck's default does under Seaglass, Aurora or any other theme. Nothing in the room reads
+`useWornTheme`; `DeckRoom.test.tsx` holds that the providers' tokens do not move when the worn theme does.
+
+**The player's theme is `webDarkTheme` with one link state moved.** A link the deck draws -- an issue
+number on the standup, its popover's **Open on GitHub** -- sits on the theme's `colorNeutralBackground1`
+(`#292929`). Fluent's rest and hover links pass there; its pressed link (`#2886de`) is 3.85:1, so the player
+sets `colorBrandForegroundLinkPressed` to `#4395e2` (4.60:1): the same hue and saturation, lighter, and
+still darker than rest, so hover, rest and pressed keep their order. `engine/DeckPlayer.theme.test.ts`
+measures all three states on that surface at 4.5:1, the order, and that everything else is `webDarkTheme`.
 
 ## Known gaps
 
