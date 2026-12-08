@@ -131,13 +131,35 @@ function Get-P20AdoHttpStatus {
 # generic message; $false for any other status, having printed nothing.
 function Show-P20AdoForbiddenHint {
     param($ErrorRecord, [string]$Org)
-    $status = Get-P20AdoHttpStatus $ErrorRecord
-    if ($status -ne 401 -and $status -ne 403) { return $false }
-    Write-Host "  Access denied (HTTP $status) by Azure DevOps -- the az sign-in may have expired, or your identity is not provisioned in this org yet." -ForegroundColor Yellow
-    Write-Host "  Fix: run 'az login'. If that is not enough, open the org in a browser and sign in once, then retry:" -ForegroundColor Yellow
-    Write-Host "    $Org" -ForegroundColor Yellow
-    Write-Host "  Or run: az devops login --organization $Org" -ForegroundColor Yellow
+    $lines = Get-P20AdoForbiddenHintLines $ErrorRecord -Org $Org
+    if (-not $lines) { return $false }
+    Write-Host "  $($lines[0])" -ForegroundColor Yellow
+    Write-Host "  $($lines[1])" -ForegroundColor Yellow
+    Write-Host "    $($lines[2])" -ForegroundColor Yellow
+    Write-Host "  $($lines[3])" -ForegroundColor Yellow
     return $true
+}
+
+# The same advice as words, for a refusal that carries it as its -Hint: the four
+# lines Show-P20AdoForbiddenHint prints, or $null for any status but a 401 or 403.
+function Get-P20AdoForbiddenHintLines {
+    param($ErrorRecord, [string]$Org)
+    $status = Get-P20AdoHttpStatus $ErrorRecord
+    if ($status -ne 401 -and $status -ne 403) { return $null }
+    return @(
+        "Access denied (HTTP $status) by Azure DevOps -- the az sign-in may have expired, or your identity is not provisioned in this org yet."
+        "Fix: run 'az login'. If that is not enough, open the org in a browser and sign in once, then retry:"
+        "$Org"
+        "Or run: az devops login --organization $Org"
+    )
+}
+
+# The advice as one -Hint line: a refusal states its next step once, as its hint.
+function Get-P20AdoForbiddenHintText {
+    param($ErrorRecord, [string]$Org)
+    $lines = Get-P20AdoForbiddenHintLines $ErrorRecord -Org $Org
+    if (-not $lines) { return $null }
+    return ($lines -join ' ')
 }
 
 # -- The sign-in refusal ---------------------------------------------------------
