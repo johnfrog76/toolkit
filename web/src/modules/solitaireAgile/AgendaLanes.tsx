@@ -161,7 +161,12 @@ export function AgendaCard({ item, moved, facts, onWork }: TileProps) {
       <div className={styles.meta}>
         <Ref item={item} facts={facts} />
       </div>
-      <CardProgress checked={item.checked} total={item.total} progress={item.progress} />
+      <CardProgress
+        checked={item.checked}
+        total={item.total}
+        progress={item.progress}
+        title={item.title}
+      />
       <Caption1 className={styles.quiet} data-agenda-fact="">
         {agendaFact(item, moved)}
       </Caption1>
