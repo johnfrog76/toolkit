@@ -295,7 +295,8 @@ export interface PRsResponse {
    * The Space's projects whose read failed, each once, in the Space's order --
    * empty, or absent from an older agent, when every project answered. Beside
    * rows the panel names them in one quiet line (UnansweredLine.tsx); with no
-   * rows `ok` is false and the failed-read state speaks instead.
+   * rows `ok` is false and the failed-read state speaks instead. /prs only:
+   * /work-items asks once, org-wide, so it has no project to name.
    */
   unanswered?: string[];
 }
@@ -612,8 +613,6 @@ export interface WorkItemsResponse {
   reason?: string | null;
   /** See PRsResponse.ok. */
   ok?: boolean;
-  /** See PRsResponse.unanswered. Azure DevOps only. */
-  unanswered?: string[];
 }
 
 export interface PRCommentSummary {

@@ -278,9 +278,12 @@ in the Log, and the rest are listed; a pipeline run with no `id` is skipped the 
 `true` for every answer that was read, an explained empty one such as no `projects` included. The GitHub path of `/work-items` sets `ok` the same way -- false only when a `gh` read failed and left no items -- and the web acts on it for Azure DevOps only. The four routes' reason for a failed `az` read is what to
 do next -- "Azure DevOps didn't answer. Check you're signed in (`az login --allow-no-subscriptions`), then
 refresh.", or the install sentence when there is no `az` -- and the command, its project and its exit code
-go to the Log. `/work-items` and `/prs` also say WHICH projects did not answer, in `unanswered`: each
-project whose read failed, once, in the Space's order, empty when every project answered -- so a list
-with rows, which carries no reason, can still say what it is short of. The shared table `Tests/fixtures/ado-read/table.json` holds each answer and its verdict, and
+go to the Log. `/prs` also says WHICH projects did not answer, in `unanswered`: each project whose
+repository read failed, once, in the Space's order, empty when every project answered -- so a list with
+rows, which carries no reason, can still say what it is short of. `/work-items` has no such field: it
+makes ONE org-wide query, as `MyWork` does -- the WIQL names no project, so every project would answer
+the same set, and a row's project is the row's own -- asked of the first project with a repository (else
+the first named). One failed project could not be told apart, so its read either answered or failed. The shared table `Tests/fixtures/ado-read/table.json` holds each answer and its verdict, and
 both halves assert it; `Tests/test_ado_read.py` runs all four routes over it. The Build panel draws a failed
 pipelines read as *Could not load the builds* with the agent's sentence, plainly rather than in the error
 tone, since a read that answered nothing degrades the panel and loses nothing; an answer with no runs is
@@ -296,11 +299,12 @@ tone, since a read that answered nothing degrades the panel and loses nothing; a
   requests`) in the error tone, the reason as its one sentence and no tool output (a backtick span in it
   drawn as inline code, the backticks gone); and **unreachable** -- the agent itself did not answer, the
   same title with `Azure DevOps did not answer. Nothing was read.` Failed or unreachable, nothing was
-  read: the header's count pill is left out rather than reading 0. And **short** -- rows from the projects
-  that answered, and `unanswered` naming the ones that did not: the rows, and one quiet line under the
-  list, in the neutral tone, naming each, `YourProject didn't answer; its items aren't shown.` (on My
-  Pull Requests, `its pull requests`); it stays when a filter hides every row, and a list where every
-  project answered has none.
+  read: the header's count pill is left out rather than reading 0. My Pull Requests has a fourth,
+  **short** -- rows from the repositories that answered, and `unanswered` naming the projects whose
+  repository did not: the rows, and one quiet line under the list, in the neutral tone, naming each,
+  `YourProject didn't answer; its pull requests aren't shown.` It stays when a filter hides every row,
+  and a list where every project answered has none. My Work has no such line: its one org-wide read
+  either answered or failed.
   **Focus opens on what is live.** My Work opens on **Active**, the state name the Agile and CMMI
   processes give work being worked on, and My Pull Requests on **Needs you**, the first of its four choices (Needs you, Author, Reviewer, All
   roles), across every repository the Space lists. Both are axes of the tab's search-and-filters bar (below),

@@ -2150,13 +2150,13 @@ degrades the panel and loses nothing, and the error tone is kept for a serious f
 *Could not load the dashboard*, when the agent did not answer, keeps it). The command and its exit code are
 the agent's log, never the card's. An answer with nothing in it is the plain empty state -- on the Build
 panel, *No builds yet* -- and never a chart of "0 runs". `Dashboard.test.tsx` holds the Build panel's three.
-**A short list says what it is short of.** When some of the Space's projects answered with rows and others
-did not, `/work-items` and `/prs` name the others in `unanswered`, and `MyWork` and `MyPRs` draw the rows
-with one quiet line under the list -- the panel's `footNote`, `UnansweredLine.tsx`, neutral foreground,
-never the error tone, because the rows that loaded are real: *YourProject didn't answer; its items aren't
-shown.* The words are `unansweredLine` in `focusWords.ts`, the noun the panel's own (`items`, `pull
-requests`). No line where every project answered, and none beside the failed-read state.
-`MyWork.test.tsx` and `MyPRs.test.tsx` hold it ("rows beside a project that did not answer"). Because the badge reads the status as well as
+**A short list says what it is short of.** When some of the Space's repositories answered with rows and
+others did not, `/prs` names those projects in `unanswered`, and `MyPRs` draws the rows with one quiet line
+under the list -- the panel's `footNote`, `UnansweredLine.tsx`, neutral foreground, never the error tone,
+because the rows that loaded are real: *YourProject didn't answer; its pull requests aren't shown.* The
+words are `unansweredLine` in `focusWords.ts`. No line where every project answered, and none beside the
+failed-read state. `MyWork` has no such line: `/work-items` asks once, org-wide, as the CLI does, so its
+read answered or failed whole. `MyPRs.test.tsx` holds it ("rows beside a project that did not answer"). Because the badge reads the status as well as
 the tier, an archived org never wears a warning for doing exactly what it is configured to do. `EnvCard`'s **Identity** row is the
 standing version of the same fact: the address the ADO routes filter by, and whether it came from
 `config`, `branchUser` or `az`. Rendering a config gap as "you have no pull requests" is the bug

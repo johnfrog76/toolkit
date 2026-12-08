@@ -41,7 +41,6 @@ import { CodeSpans } from "../../shared/CodeSpans";
 import { filterWorkItemsByType } from "./promptFilters";
 import { cardForItem, cardsById } from "./cardForItem";
 import { cardPath } from "./paths";
-import { UnansweredLine } from "./UnansweredLine";
 
 /** A tracker item's own moves, on no other record. Close and Resolve read like
  *  Complete and are not it: they close the item on the tracker, and nothing in
@@ -488,13 +487,6 @@ export function MyWork({
             : undefined
         }
         footLeft={isGithub ? issueFilterSummary(issueChoice, issueText) : undefined}
-        // Rows beside a project that did not answer: the list is real and short
-        // of that project's, said in one quiet line. Azure DevOps reads per project.
-        footNote={
-          !isGithub && !error && !readFailed && allItems.length > 0 && data?.unanswered?.length ? (
-            <UnansweredLine projects={data.unanswered} noun="items" />
-          ) : undefined
-        }
         create={{
           label: words.create,
           onClick: () => openDialog("new-item"),

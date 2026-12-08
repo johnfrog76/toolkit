@@ -15,7 +15,7 @@ const named = (names: readonly string[]) =>
     ? (names[0] ?? "")
     : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
-/** The one quiet line under My Work or My Pull Requests when the list has rows
+/** The one quiet line under My Pull Requests when the list has rows
  *  and some of the Space's projects did not answer: which ones, and that what
  *  they hold is not in the list. None when every project answered. */
 export function unansweredLine(projects: readonly string[], noun: string): string | undefined {
