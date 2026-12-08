@@ -1064,7 +1064,17 @@ wordmark's default blob, and by no theme.
   lightness offset it stood from rest, raised a point at a time until both pairs pass, and no
   further, which the test holds too. Only Fluent's `colorCompoundBrandBackground` and its hover and
   pressed take these: the primary button and the compound stroke (an input's underline, a selected
-  tab, a radio) keep `background` and `pressed`. A fourth is
+  tab, a radio) keep `background` and `pressed`. A mixed checkbox (some of a group checked) has no
+  fill: its border and mark sit straight on the card or dialog, in that shared stroke and in
+  `brand.foreground1`. The stroke misses 3:1 in every dark theme, and moving it would move every
+  input that shares it, so `shell/mixedCheckbox.ts` restyles the mixed checkbox alone, through the
+  `customStyleHooks_unstable` every shell `FluentProvider` passes: its border at rest is the checked
+  box's colour (`colorCompoundBrandBackground`, which is exactly the least lift of `background` that
+  passes on those backdrops), and on hover its border and mark are the theme's `toolkitMixedHover`
+  token -- `brand.mixedHover` where the ramp's hover step misses 3:1 (Aurora and Seaglass), found from
+  that step the way a link is, else the step itself. Pressed, disabled and the focus ring stay
+  Fluent's. `themeList.test.ts` holds all three parts to 3:1 in every theme and the shared tokens to
+  their colours. A fourth is
   held by number: `brand.foreground2` is a brand tint badge's text, and `themeList.test.ts` holds it
   to AA on the ramp's tint background in every theme. The same file snapshots every named theme --
   its record and the whole Fluent theme made of it -- against `shell/fixtures/themes-364.json`,

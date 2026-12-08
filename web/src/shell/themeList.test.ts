@@ -10,7 +10,7 @@ import {
   themeById,
 } from "./themeList";
 import type { ToolkitTheme } from "./themeList";
-import { brandRamp, fluentThemeFor } from "./theme";
+import { MIXED_HOVER_TOKEN, brandRamp, fluentThemeFor } from "./theme";
 import { THEME_ROLES, roleToken } from "./themeRoles";
 import { AA_TEXT, contrastRatio } from "../shared/accent";
 import { hexToRgb } from "../shared/oklch";
@@ -364,6 +364,45 @@ function controlBackdrops(t: ToolkitTheme): { at: string; hex: string }[] {
 /** A control's parts against each other and what is behind them (WCAG 1.4.11). */
 const NON_TEXT = 3;
 
+/** A colour's HSL lightness, 0 to 100. */
+function hslLightness(colour: string): number {
+  const [rgb] = channels(colour);
+  return ((Math.max(...rgb) + Math.min(...rgb)) / 2 / 255) * 100;
+}
+
+/** A colour's HSL hue (degrees) and saturation (0 to 100). */
+function hueAndSaturation(colour: string): [number, number] {
+  const [r, g, b] = channels(colour)[0].map((v) => v / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  if (d === 0) return [0, 0];
+  const l = (max + min) / 2;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h =
+    max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s * 100];
+}
+
+/** HSL (hue in degrees, saturation and lightness 0 to 100) as `#rrggbb`. */
+function fromHsl(h: number, s: number, l: number): string {
+  const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
+  const f = (n: number) => {
+    const k = (n + h / 30) % 12;
+    return l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+  };
+  return (
+    "#" +
+    [f(0), f(8), f(4)]
+      .map((v) =>
+        Math.round(v * 255)
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("")
+  );
+}
+
 describe("a checked switch or checkbox in a dark theme", () => {
   // Fluent draws a checked switch's track and a checked checkbox's box in
   // colorCompoundBrandBackground (Hover on hover, Pressed while pressed), and the thumb or the
@@ -422,12 +461,6 @@ describe("a checked switch or checkbox in a dark theme", () => {
     "skin-tank": "#189183",
   };
 
-  /** A colour's HSL lightness, 0 to 100. */
-  function hslLightness(colour: string): number {
-    const [rgb] = channels(colour);
-    return ((Math.max(...rgb) + Math.min(...rgb)) / 2 / 255) * 100;
-  }
-
   it("every dark theme has the hover it stood on before rest was raised", () => {
     expect(Object.keys(HOVER_BEFORE).sort()).toEqual(DARK.map((t) => t.id).sort());
   });
@@ -460,39 +493,6 @@ describe("a checked switch or checkbox in a dark theme", () => {
     "skin-temple": { pressed: "#7c2424", rest: "#c94444" },
     "skin-tank": { pressed: "#0f5f56", rest: "#158174" },
   };
-
-  /** A colour's HSL hue (degrees) and saturation (0 to 100). */
-  function hueAndSaturation(colour: string): [number, number] {
-    const [r, g, b] = channels(colour)[0].map((v) => v / 255);
-    const max = Math.max(r, g, b);
-    const min = Math.min(r, g, b);
-    const d = max - min;
-    if (d === 0) return [0, 0];
-    const l = (max + min) / 2;
-    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    const h =
-      max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-    return [h * 60, s * 100];
-  }
-
-  /** HSL (hue in degrees, saturation and lightness 0 to 100) as `#rrggbb`. */
-  function fromHsl(h: number, s: number, l: number): string {
-    const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
-    const f = (n: number) => {
-      const k = (n + h / 30) % 12;
-      return l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-    };
-    return (
-      "#" +
-      [f(0), f(8), f(4)]
-        .map((v) =>
-          Math.round(v * 255)
-            .toString(16)
-            .padStart(2, "0"),
-        )
-        .join("")
-    );
-  }
 
   it("every dark theme has the pressed it stood on before it was raised", () => {
     expect(Object.keys(PRESSED_BEFORE).sort()).toEqual(DARK.map((t) => t.id).sort());
@@ -537,6 +537,118 @@ describe("a checked switch or checkbox in a dark theme", () => {
       expect({ theme: t.id, overridden: t.brand.compound !== undefined }).toEqual({
         theme: t.id,
         overridden: short,
+      });
+    },
+  );
+});
+
+describe("a mixed checkbox", () => {
+  // A checkbox with some of its group checked has no fill: its border and its square mark sit
+  // straight on the card or dialog, so each needs 3:1 against the same backdrops a checked
+  // control is measured on. mixedCheckbox.ts draws the border at rest in
+  // colorCompoundBrandBackground (the checked box's colour) and the border and mark on hover in
+  // the theme's mixed-hover token; the mark at rest stays Fluent's colorCompoundBrandForeground1.
+  const PARTS = [
+    { part: "border at rest", token: "colorCompoundBrandBackground" },
+    { part: "mark at rest", token: "colorCompoundBrandForeground1" },
+    { part: "border and mark on hover", token: MIXED_HOVER_TOKEN },
+  ] as const;
+
+  /** The worst backdrop for one colour in one theme. */
+  function worst(t: ToolkitTheme, colour: string): { at: string; ratio: number } {
+    return controlBackdrops(t)
+      .map((bg) => ({ at: bg.at, ratio: contrastRatio(asHex(colour), bg.hex) }))
+      .sort((x, y) => x.ratio - y.ratio)[0];
+  }
+
+  /** One HSL point back toward the page: darker on a dark theme, lighter on a light one. */
+  const back = (t: ToolkitTheme) => (t.mode === "dark" ? -1 : 1);
+
+  it.each(EVERY_THEME.map((t) => [t.id, t] as const))(
+    "%s: the border and the mark clear 3:1 on the card and the dialog, at rest and on hover",
+    (_id, t) => {
+      const f = fluentThemeFor(t) as unknown as Record<string, string>;
+      for (const { part, token } of PARTS) {
+        const at = worst(t, f[token]);
+        expect({ part, colour: f[token], ...at, ok: at.ratio >= NON_TEXT }).toEqual({
+          part,
+          colour: f[token],
+          ...at,
+          ok: true,
+        });
+      }
+    },
+  );
+
+  // Found, not chosen: the checked box's colour is the button's own where that passes, and where
+  // it does not, the button's hue and saturation lifted as far as 3:1 on these backdrops needs.
+  it.each(EVERY_THEME.map((t) => [t.id, t] as const))(
+    "%s: the border at rest is the least lift of the button's colour that clears 3:1",
+    (_id, t) => {
+      const rest = fluentThemeFor(t).colorCompoundBrandBackground;
+      const [h, s] = hueAndSaturation(t.brand.background);
+      const [hNow, sNow] = hueAndSaturation(rest);
+      const lessLifted = fromHsl(h, s, hslLightness(rest) + back(t));
+      expect({
+        theme: t.id,
+        hue: Math.abs(hNow - h) <= 1,
+        saturation: Math.abs(sNow - s) <= 1,
+        noFurther: rest === t.brand.background || worst(t, lessLifted).ratio < NON_TEXT,
+      }).toEqual({ theme: t.id, hue: true, saturation: true, noFurther: true });
+    },
+  );
+
+  // The hover overrides Fluent's step only where the step falls short, keeps the step's hue and
+  // saturation, and moves no further than 3:1 needs.
+  it.each(EVERY_THEME.map((t) => [t.id, t] as const))(
+    "%s: the hover overrides Fluent's step only where it falls short, and no further",
+    (_id, t) => {
+      const f = fluentThemeFor(t) as unknown as Record<string, string>;
+      const step = f.colorCompoundBrandStrokeHover;
+      const short = worst(t, step).ratio < NON_TEXT;
+      const hover = t.brand.mixedHover;
+      const [h, s] = hueAndSaturation(asHex(step));
+      const lessMoved = hover && fromHsl(h, s, hslLightness(hover) + back(t));
+      expect({
+        theme: t.id,
+        overridden: hover !== undefined,
+        token: f[MIXED_HOVER_TOKEN] === (hover ?? step),
+        hue: !hover || Math.abs(hueAndSaturation(hover)[0] - h) <= 1,
+        saturation: !hover || Math.abs(hueAndSaturation(hover)[1] - s) <= 1,
+        noFurther: !lessMoved || worst(t, lessMoved).ratio < NON_TEXT,
+      }).toEqual({
+        theme: t.id,
+        overridden: short,
+        token: true,
+        hue: true,
+        saturation: true,
+        noFurther: true,
+      });
+    },
+  );
+
+  // Only the mixed checkbox moves: the tokens an input's underline, a selected tab, a radio and
+  // the rest read keep the colours they had -- the button's colour and the ramp's own steps.
+  it.each(EVERY_THEME.map((t) => [t.id, t] as const))(
+    "%s: the inputs that share the stroke keep their colours",
+    (_id, t) => {
+      const f = fluentThemeFor(t);
+      const ramp = brandRamp(t.brand.background);
+      const [hover, pressed] = t.mode === "dark" ? [ramp[110], ramp[90]] : [ramp[70], ramp[60]];
+      expect({
+        stroke: f.colorCompoundBrandStroke,
+        strokeHover: f.colorCompoundBrandStrokeHover,
+        strokePressed: f.colorCompoundBrandStrokePressed,
+        foreground: f.colorCompoundBrandForeground1,
+        foregroundHover: f.colorCompoundBrandForeground1Hover,
+        foregroundPressed: f.colorCompoundBrandForeground1Pressed,
+      }).toEqual({
+        stroke: t.brand.background,
+        strokeHover: hover,
+        strokePressed: pressed,
+        foreground: t.brand.foreground1,
+        foregroundHover: hover,
+        foregroundPressed: pressed,
       });
     },
   );

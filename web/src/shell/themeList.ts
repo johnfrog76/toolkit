@@ -61,6 +61,21 @@
 // a pressed that clears it lands near rest's own lightness. Only these three tokens move:
 // colorBrandBackground and colorBrandBackgroundPressed (the primary button) and
 // colorCompoundBrandStroke (an input's underline, a selected tab, a radio) keep their colours.
+//
+// A MIXED CHECKBOX (some of a group checked) has no fill: Fluent draws its border in
+// colorCompoundBrandStroke and its square mark in colorCompoundBrandForeground1, each straight on
+// the card or dialog behind it, and on hover both in the ramp's hover step. WCAG's 3:1 is the
+// border and the mark against those backdrops, the same ones a checked control is measured on.
+// The stroke is `background`, which misses 3:1 in every dark theme; it is shared by an input's
+// underline, a selected tab and a radio, so it is not moved. Instead the mixed checkbox alone is
+// restyled (mixedCheckbox.ts): its border at rest reads colorCompoundBrandBackground -- the checked
+// box's colour, which is exactly the least lift of `background` that clears 3:1 on those
+// backdrops, because the checked track was found on them -- and on hover its border and mark read
+// `brand.mixedHover`, where the ramp's hover step misses 3:1. Found the way a link is: the step's
+// own hue and saturation, its HSL lightness moved one point at a time away from the page (lighter
+// on dark, darker on light) until the worst backdrop clears 3:1, and no further. The mark at rest
+// is `foreground1`, which already passes everywhere. themeList.test.ts measures all three in every
+// theme; pressed keeps Fluent's step.
 
 export type ThemeMode = "dark" | "light";
 
@@ -134,6 +149,10 @@ export interface ToolkitTheme {
     /** A dark theme's checked switch, checkbox and slider while pressed (Fluent's
      *  colorCompoundBrandBackgroundPressed). Absent: `pressed`. See "A CHECKED SWITCH" above. */
     compoundPressed?: string;
+    /** A mixed checkbox's border and mark on hover, where the ramp's hover step misses 3:1 on the
+     *  card or dialog behind it. Absent: Fluent's step, colorCompoundBrandStrokeHover, which already
+     *  passes. See "A MIXED CHECKBOX" above. */
+    mixedHover?: string;
     pressed: string;
     foreground1: string;
     foreground2: string;
@@ -202,6 +221,9 @@ export const THEMES: ToolkitTheme[] = [
       // hue and saturation): thumb on track 3.29, track on the card over the #0f548c8a stop 3.07
       // (#4338CA was 1.96 and 1.84).
       compoundPressed: "#6d64d6",
+      // Mixed checkbox hover L63, the ramp's hover step hsl(243 67% 55%) raised 8 points: border
+      // and mark on the card over the #0f548c8a stop 3.03 (the step was 2.06).
+      mixedHover: "#6861e0",
       pressed: "#4338CA",
       foreground1: "#818CF8",
       foreground2: "#A5B4FC",
@@ -253,6 +275,9 @@ export const THEMES: ToolkitTheme[] = [
     brand: {
       background: "#0F766E",
       hover: "#106a64",
+      // Mixed checkbox hover L30, the ramp's hover step hsl(175 72% 31%) lowered 1 point: border
+      // and mark on the card over the #5a25c175 stop 3.02 (the step was 2.87).
+      mixedHover: "#15847a",
       pressed: "#115E59",
       foreground1: "#0F766E",
       foreground2: "#115E59",

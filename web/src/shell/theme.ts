@@ -83,6 +83,11 @@ function resolveRoles(t: ToolkitTheme, fluent: Theme, tones: TonalRamp): Record<
   ) as Record<RoleToken, string>;
 }
 
+/** A mixed checkbox's border and mark on hover, as a token of the theme (themeList.ts, "A MIXED
+ *  CHECKBOX"): `brand.mixedHover` where the theme has one, else Fluent's own hover step.
+ *  Fluent's provider writes it out as a CSS custom property, which mixedCheckbox.ts reads. */
+export const MIXED_HOVER_TOKEN = "toolkitMixedHover";
+
 const built = new Map<string, ToolkitFluentTheme>();
 
 export function fluentThemeFor(t: ToolkitTheme): ToolkitFluentTheme {
@@ -109,6 +114,9 @@ export function fluentThemeFor(t: ToolkitTheme): ToolkitFluentTheme {
     colorCompoundBrandBackgroundPressed: t.brand.compoundPressed ?? t.brand.pressed,
     colorCompoundBrandStroke: t.brand.background,
     colorCompoundBrandForeground1: t.brand.foreground1,
+    // A mixed checkbox's hover (themeList.ts, "A MIXED CHECKBOX"): only that checkbox reads it, so
+    // the stroke and foreground hover steps above stay Fluent's for every other input.
+    ...{ [MIXED_HOVER_TOKEN]: t.brand.mixedHover ?? base.colorCompoundBrandStrokeHover },
     // The filter chips' named appearances, as tokens of the same theme (see chipToken).
     ...Object.fromEntries(CHIP_APPEARANCES.map((a) => [chipToken(a), t.chips[a]])),
     ...(t.card

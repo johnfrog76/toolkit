@@ -6,6 +6,7 @@ import {
   useRestoreFocusTarget,
 } from "@fluentui/react-components";
 import { fluentThemeFor, noiseSvgUrl } from "./theme";
+import { CUSTOM_STYLE_HOOKS } from "./mixedCheckbox";
 import { BootSpinner } from "./BootSpinner";
 import { ThemePicker } from "./ThemePicker";
 import { AvatarMenu, switcherChoices } from "./AvatarMenu";
@@ -403,6 +404,7 @@ export function App() {
     return (
       <FluentProvider
         theme={fluentTheme}
+        customStyleHooks_unstable={CUSTOM_STYLE_HOOKS}
         style={{
           colorScheme: isDark ? "dark" : "light",
           backgroundImage: activeTheme.page.image,
@@ -419,7 +421,7 @@ export function App() {
   // only the chrome around them is left off.
   if (isChromeless(active, location.pathname)) {
     return (
-      <FluentProvider theme={fluentTheme}>
+      <FluentProvider theme={fluentTheme} customStyleHooks_unstable={CUSTOM_STYLE_HOOKS}>
         <ShellProvider value={shellValue}>
           <Routes>
             {routes.map((route) => (
@@ -434,6 +436,7 @@ export function App() {
   return (
     <FluentProvider
       theme={fluentTheme}
+      customStyleHooks_unstable={CUSTOM_STYLE_HOOKS}
       style={{
         colorScheme: isDark ? "dark" : "light",
         backgroundImage: activeTheme.page.image,
