@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { CardItem, CompactItem, LineItem } from "./CardItem";
+import { CardItem, checklistProgressWords, CompactItem, LineItem } from "./CardItem";
 import type { CardItemData } from "./CardItem";
 import { ROW } from "../shared/CardActions";
 import { escapeRegExp } from "../shared/escapeRegExp";
@@ -174,6 +174,12 @@ describe("CardItem", () => {
       screen.getByRole("progressbar", { name: "Add retry: 2 of 3 checklist items completed" }),
     ).toBeTruthy();
     expect(screen.getByRole("progressbar", { name: "v1.2: 5 of 8 closed" })).toBeTruthy();
+  });
+
+  it("a checklist of one item says item, not items", () => {
+    expect(checklistProgressWords(0, 1)).toBe("0 of 1 checklist item completed");
+    expect(checklistProgressWords(1, 1)).toBe("1 of 1 checklist item completed");
+    expect(checklistProgressWords(1, 2)).toBe("1 of 2 checklist items completed");
   });
 
   it("a progress with nothing to count draws no bar", () => {

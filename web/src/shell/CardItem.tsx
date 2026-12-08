@@ -271,7 +271,7 @@ export type MenuAction = CardAction;
 /** A card's checklist bar, in words: its native title, and its accessible name -- after
  *  the card's title in a list, where every row has one. */
 export const checklistProgressWords = (done: number, total: number): string =>
-  `${done} of ${total} checklist items completed`;
+  `${done} of ${total} checklist ${total === 1 ? "item" : "items"} completed`;
 
 /** A bar in the meta band: how much of something is done. */
 export interface ProgressSpec {
