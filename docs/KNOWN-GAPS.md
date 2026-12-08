@@ -192,6 +192,21 @@ suite in 5.1, so it proves every suite's own code there and the verbs of those 1
 
 **Issue:** [#271](https://github.com/johnfrog76/toolkit/issues/271)
 
+### Windows-only verification rows have no host
+
+**What you see:** Since 12-2026 no Windows machine walks the verification rows only a Windows console can prove,
+so they stay unticked: the ten-minute walk to your own board, gh and az output on a console's default code page,
+StartWork `-Launch` returning through a pipe and leaving nothing in the repository, the File line's Windows path,
+a product design moved from a Windows checkout, `EditItem` through `az.cmd`, and every other open row there that
+names the Windows PC; and Gate 12's own rows, Docker on Windows among them. A row whose Windows proof is a suite both Windows CI jobs run is ticked on that
+run instead, and a row's real-service half is walked on a Mac.
+
+**Where you meet it:** [Verifying an install](../VERIFY.md#rows-added-by-a-fix), "Rows added by a fix"
+
+**Issue:** each row's own, where it has one: [#146](https://github.com/johnfrog76/toolkit/issues/146),
+[#529](https://github.com/johnfrog76/toolkit/issues/529); the CI steps that would close more of them are
+[#891](https://github.com/johnfrog76/toolkit/issues/891)
+
 ### The web UI is on TypeScript 6
 
 **What you see:** The web UI pins TypeScript 6.0, and `npm outdated` in `web/` lists `typescript` against

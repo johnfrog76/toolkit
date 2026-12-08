@@ -38,11 +38,19 @@ function Invoke-AdoPrList {
     # Through a variable, then @(): Windows PowerShell 5.1 writes a JSON array as ONE
     # object, so @($json | ConvertFrom-Json) is a one-item list holding every PR.
     # An empty answer is `[]`; exit 0 with nothing on stdout is a read that did not
-    # happen, said as a failure and never read as "No active PRs found."
+    # happen, said as a failure and never read as "No active PRs found." So is
+    # JSON that is not a list (an error object), told from the text because
+    # ConvertFrom-Json hands an array back whole on 5.1 and enumerated on 7.
     $items = @()
     if ($code -eq 0 -and -not $json.Trim()) { $code = 1; $errText = 'az answered with no output' }
     if ($code -eq 0) { try { $list = $json | ConvertFrom-Json; $items = @($list) } catch { $code = 1; $errText = 'az returned output that is not JSON' } }
-    return @{ Ok = ($code -eq 0); Items = $items; Error = $errText }
+    if ($code -eq 0 -and -not $json.Trim().StartsWith('[', [System.StringComparison]::Ordinal)) { $code = 1; $items = @(); $errText = 'az answered JSON that is not a list' }
+    # A row with no pullRequestId is skipped, with a line in the log.
+    $kept = @($items | Where-Object { $null -ne $_ -and $null -ne $_.pullRequestId })
+    if ($kept.Count -lt $items.Count -and (Test-Path Function:\Write-ToolkitLog)) {
+        Write-ToolkitLog -Type WARN -Source "${p}MyPRs" -Detail "az repos pr list answered $($items.Count - $kept.Count) row(s) with no pullRequestId in $org; skipped"
+    }
+    return @{ Ok = ($code -eq 0); Items = $kept; Error = $errText }
 }
 
 # -- The dispatch: the board's address names the tracker that answers --------

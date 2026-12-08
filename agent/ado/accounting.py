@@ -103,8 +103,10 @@ def _az_read(cmd: list[str], route: str, verb: str, target: str) -> tuple[list[d
     ``(rows, None)`` on success; ``([], failure)`` on any failure, its whole
     sentence written to the log. Exit 0 with nothing on stdout is a failure,
     not an empty list: an empty answer is ``[]``, and no output at all is the
-    shape of a read that did not happen. ``WARNING`` lines az prints on stdout
-    are dropped before parsing.
+    shape of a read that did not happen. So is JSON that is not a list -- an
+    error object, or a shape this reader does not know -- which is never
+    iterated as rows. ``WARNING`` lines az prints on stdout are dropped before
+    parsing.
     """
     missing = False
     try:
@@ -112,7 +114,12 @@ def _az_read(cmd: list[str], route: str, verb: str, target: str) -> tuple[list[d
         lines = [ln for ln in result.stdout.splitlines() if not ln.startswith("WARNING")]
         text = "\n".join(lines).strip()
         if result.returncode == 0 and text:
-            return json.loads(text), None
+            answer = json.loads(text)
+            if isinstance(answer, list):
+                return answer, None
+            logged = f"`az {verb}` answered JSON that is not a list for {target}"
+            log_writer.write_log("ERR", route, logged)
+            return [], AzFailure(missing=False, logged=logged)
         stderr = result.stderr.strip().splitlines()
         detail = stderr[0][:200] if stderr else f"exit code {result.returncode}, no output"
         logged = f"`az {verb}` failed for {target}: {detail}"
@@ -131,6 +138,18 @@ def _az_read(cmd: list[str], route: str, verb: str, target: str) -> tuple[list[d
         logged = f"`az {verb}` failed for {target}: {e}"
         log_writer.write_log("ERR", route, logged)
     return [], AzFailure(missing=missing, logged=logged)
+
+
+def _rows_with_id(rows: list, key: str, route: str, verb: str, target: str) -> list[dict]:
+    """The rows of an ``az`` list that carry ``key``, their id. A row without
+    one is skipped rather than listed as id 0 or read into a crash, and the log
+    says how many were skipped and from which command."""
+    kept = [r for r in rows if isinstance(r, dict) and r.get(key) is not None]
+    if len(kept) < len(rows):
+        skipped = len(rows) - len(kept)
+        logged = f"`az {verb}` answered {skipped} row(s) with no {key} for {target}; skipped"
+        log_writer.write_log("WARN", route, logged)
+    return kept
 
 
 def _az_json(cmd: list[str], route: str, verb: str, target: str) -> tuple[list[dict], str | None]:
@@ -212,7 +231,9 @@ def _az_pr_list(org: str, project: str, repo: str, role_flag: str, email: str) -
         "--output",
         "json",
     ]
-    return _az_read(cmd, "agent/prs", "repos pr list", f"{project}/{repo}")
+    target = f"{project}/{repo}"
+    rows, failure = _az_read(cmd, "agent/prs", "repos pr list", target)
+    return _rows_with_id(rows, "pullRequestId", "agent/prs", "repos pr list", target), failure
 
 
 def _pr_info(pr: dict, role: str, org: str, project: str, repo: str, email: str, threads: dict[int, int]) -> PRInfo:
@@ -363,7 +384,8 @@ class WorkItemsResponse(BaseModel):
 def _az_wiql(org: str, project: str, wiql: str) -> tuple[list[dict], AzFailure | None]:
     """``az boards query --wiql`` -- ``(rows, None)``, or ``([], failure)``."""
     cmd = ["az", "boards", "query", "--org", org, "--project", project, "--wiql", wiql, "--output", "json"]
-    return _az_read(cmd, "agent/work-items", "boards query", project)
+    rows, failure = _az_read(cmd, "agent/work-items", "boards query", project)
+    return _rows_with_id(rows, "id", "agent/work-items", "boards query", project), failure
 
 
 # The GitHub half of /work-items -- the BACKLOG VIEW. One route,
