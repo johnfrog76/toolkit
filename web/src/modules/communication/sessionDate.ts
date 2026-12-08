@@ -17,7 +17,9 @@ export function formatSessionDate(iso: string): string {
   });
 }
 
-/** What a meeting is called: its series (the 1:1 when there is none), then its date. */
+/** What a meeting is called: its series (the 1:1 when there is none), then its
+ *  date. With no date it is the series alone, with no separator. */
 export function meetingTitle(series: string | null | undefined, iso: string): string {
-  return `${series || "1:1"} — ${iso ? formatSessionDate(iso) : ""}`;
+  const name = series || "1:1";
+  return iso ? `${name} — ${formatSessionDate(iso)}` : name;
 }

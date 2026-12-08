@@ -400,7 +400,7 @@ export function ManagerSessionPage() {
                         ? "Closed"
                         : stageAction
                           ? `Next up: ${stageAction}`
-                          : "Complete — archive it to close it"}
+                          : "Complete — ready to archive"}
                     </Body1>
                     <Caption1 style={{ color: tokens.colorNeutralForeground3 }}>
                       {isClosed

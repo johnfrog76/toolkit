@@ -209,7 +209,7 @@ export function ManagerDetailPage() {
                       ? "Closed"
                       : nextStage
                         ? `Next up: ${nextStage.label}`
-                        : "Complete — archive it to close it"}
+                        : "Complete — archive it when you're done with it"}
                   </Caption1>
                   {/* The Carried-from check, said once and never rewritten
                       (docs/hub/manager.md, "Which session a record carries from"):
