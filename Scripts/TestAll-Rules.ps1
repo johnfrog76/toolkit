@@ -646,30 +646,51 @@ function Get-P20CiPathClass {
     return @{ Class = 'unclassified'; Halves = $all }
 }
 
+function Test-P20CiSmokePath {
+    <#
+      Whether a changed path reaches the browser smoke that only the windows job
+      runs (smoke:matrix and smoke:a11y): a smoke script under web/tests/ -- the
+      scripts import one another and nothing else of the tree -- or
+      web/package.json and web/package-lock.json, which name the smoke's scripts
+      and pin the dev server and the browser it drives. Case counts, as in
+      Get-P20CiPathClass.
+    #>
+    param([string]$Path)
+    if ($Path -cmatch '^web/tests/smoke[^/]*\.mjs$') { return $true }
+    return (@('web/package.json', 'web/package-lock.json') -ccontains $Path)
+}
+
 function Get-P20CiScope {
     <#
-      Which of verify.yml's Ubuntu jobs a run needs. Every event but a pull
-      request runs the three halves. A pull request runs the half each changed
-      path can affect (Get-P20CiPathClass), the union over its paths; a pull
-      request that lists no path runs everything. A changelog or prose path
-      reaches the contract job alone. The contract job runs on a pull request
-      where a half is left out: the cross-half suites of the halves that did
-      not run, and the markdown lint when the web job did not.
-      Returns cli, agent, web and contract as booleans, and Paths: each path
-      with its class, in the order given.
+      Which of verify.yml's Ubuntu jobs a run needs, and whether a pull request
+      needs the windows job. Every event but a pull request runs the three
+      halves. A pull request runs the half each changed path can affect
+      (Get-P20CiPathClass), the union over its paths; a pull request that lists
+      no path runs everything. A changelog or prose path reaches the contract
+      job alone. The contract job runs on a pull request where a half is left
+      out: the cross-half suites of the halves that did not run, and the
+      markdown lint when the web job did not.
+      smoke is true on a pull request with a path that reaches the browser smoke
+      (Test-P20CiSmokePath), or that lists no path, so the windows job runs on
+      it without the `ci` label. Every other event answers false: the windows
+      job's own triggers decide those runs.
+      Returns cli, agent, web, contract and smoke as booleans, and Paths: each
+      path with its class, in the order given.
     #>
     param([string]$Event, [string[]]$Paths = @())
-    $out = [ordered]@{ cli = $false; agent = $false; web = $false; contract = $false; Paths = @() }
+    $out = [ordered]@{ cli = $false; agent = $false; web = $false; contract = $false; smoke = $false; Paths = @() }
     $all = @(Get-P20TestHalves)
     $clean = @($Paths | ForEach-Object { ([string]$_).Trim() -replace '\\', '/' } | Where-Object { $_ })
     if ($Event -ne 'pull_request' -or $clean.Count -eq 0) {
         foreach ($h in $all) { $out[$h] = $true }
+        $out.smoke = ($Event -eq 'pull_request')
         return $out
     }
     $rows = @()
     foreach ($p in $clean) {
         $c = Get-P20CiPathClass -Path $p
         foreach ($h in $c.Halves) { $out[$h] = $true }
+        if (Test-P20CiSmokePath -Path $p) { $out.smoke = $true }
         $rows += , @($p, $c.Class)
     }
     $out.Paths = $rows

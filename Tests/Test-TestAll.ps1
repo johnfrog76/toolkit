@@ -262,8 +262,8 @@ foreach ($j in @('cli', 'agent', 'web', 'contract')) {
 # to the rule, with no action of its own beyond the checkout.
 Assert-True 'the changes job is not on the schedule, and checks out the whole history' `
     (($jChanges -match "(?m)^\s+if: \`$\{\{ github\.event_name != 'schedule' \}\}\s*$") -and ($jChanges -match '(?m)^\s+fetch-depth: 0\s*$'))
-Assert-True 'the changes job sets cli, agent, web and contract from one step' `
-    (@('cli', 'agent', 'web', 'contract' | Where-Object { $jChanges -notmatch ("(?m)^\s+" + $_ + ": \`$\{\{ steps\.scope\.outputs\." + $_ + " \}\}\s*$") }).Count -eq 0)
+Assert-True 'the changes job sets cli, agent, web, contract and smoke from one step' `
+    (@('cli', 'agent', 'web', 'contract', 'smoke' | Where-Object { $jChanges -notmatch ("(?m)^\s+" + $_ + ": \`$\{\{ steps\.scope\.outputs\." + $_ + " \}\}\s*$") }).Count -eq 0)
 $scopeSteps = @([regex]::Matches($jChanges, '(?m)^\s+- name: '))
 Assert-True 'the scope step diffs against the base sha and runs Get-CiScope.ps1 over the list' `
     (($scopeSteps.Count -eq 2) -and ($jChanges -match 'github\.event\.pull_request\.base\.sha') -and ($jChanges -match 'git diff --name-only --no-renames "\$BASE\.\.\.HEAD" > "\$RUNNER_TEMP/changed\.txt"') -and ($jChanges -match 'Scripts/Get-CiScope\.ps1 -Event "\$EVENT" -PathsFile "\$RUNNER_TEMP/changed\.txt"\s*\r?\n')) "$($scopeSteps.Count) named step(s)"
@@ -326,7 +326,15 @@ Assert-True 'verify.yml runs on pull requests (opened, synchronize, reopened and
 $windowsJob = Get-WfJob 'windows'
 Assert-True 'the Windows job runs on the schedule, the button and the ci label, and not on a push to main' `
     (($windowsJob -match "(?m)^\s+if: .*github\.event_name == 'schedule'") -and ($windowsJob -match "(?m)^\s+if: .*github\.event_name == 'workflow_dispatch'") -and ($windowsJob -match "(?m)^\s+if: .*labels\.\*\.name, 'ci'") -and ($windowsJob -notmatch "(?m)^\s+if: .*'push'"))
-Assert-True 'the Windows job waits on no other job, so the filter cannot skip it' (($windowsJob -ne '') -and ($windowsJob -notmatch '(?m)^\s+needs:'))
+# It also runs, label or not, on a pull request the filter says reaches the browser
+# smoke. It needs the filter for that, which does not run on the schedule, so it asks
+# !cancelled() as ps51 does: a skipped or failed filter cannot skip the schedule, the
+# button or the label.
+$windowsRule = [regex]::Match($windowsJob, "(?m)^\s+if: \`$\{\{ !cancelled\(\) && \((.+)\) \}\}\s*$").Groups[1].Value
+Assert-True 'the Windows job needs only the filter, and asks !cancelled() rather than its success' `
+    (($windowsJob -match '(?m)^\s+needs: changes\s*$') -and ($windowsRule -ne '')) $windowsRule
+Assert-True 'the Windows job runs on a pull request the filter says reaches the browser smoke, beside the label' `
+    ($windowsRule -match "github\.event_name == 'pull_request' && \(contains\(github\.event\.pull_request\.labels\.\*\.name, 'ci'\) \|\| needs\.changes\.outputs\.smoke == 'true'\)") $windowsRule
 # ps51: the Windows triggers, and on a pull request the CLI scope too. It needs the
 # filter, which does not run on the schedule, so it asks !cancelled() and not the
 # filter's success. Verify's WANT_PS51 is the same expression, so the job and the
@@ -381,10 +389,11 @@ $scopeFixture = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'fixtures/ci
 Assert-True 'the scope table has rows' (@($scopeFixture.rows).Count -gt 0)
 foreach ($row in @($scopeFixture.rows)) {
     $sc = Get-P20CiScope -Event $row.event -Paths @($row.paths)
-    $want = "cli=$($row.cli) agent=$($row.agent) web=$($row.web) contract=$($row.contract)"
-    $got = "cli=$($sc.cli) agent=$($sc.agent) web=$($sc.web) contract=$($sc.contract)"
+    $want = "cli=$($row.cli) agent=$($row.agent) web=$($row.web) contract=$($row.contract) smoke=$($row.smoke)"
+    $got = "cli=$($sc.cli) agent=$($sc.agent) web=$($sc.web) contract=$($sc.contract) smoke=$($sc.smoke)"
     Assert-True "scope: $($row.why)" ($want -eq $got) "want $want, got $got"
 }
+Assert-True 'scope: every row of the table states smoke' (@($scopeFixture.rows | Where-Object { $null -eq $_.PSObject.Properties['smoke'] }).Count -eq 0)
 Assert-True 'scope: each path is reported with its class' `
     (((@((Get-P20CiScope -Event 'pull_request' -Paths @('web/a.ts', 'CHANGELOG.md', 'consts.json', 'x.txt')).Paths) | ForEach-Object { $_[1] }) -join ',') -eq 'web,changelog,shared,unclassified')
 Assert-True 'scope: a module document, the scenario grid and the known gaps are prose, a changelog fragment is changelog' `
@@ -404,8 +413,8 @@ try {
     $said = (Invoke-P20TestHost -File $scopeScript -Arguments @('-Event', 'pull_request', '-PathsFile', $listFile) | ForEach-Object { [string]$_ }) -join "`n"
     $code = $LASTEXITCODE
     $written = [System.IO.File]::ReadAllText($outFile) -replace "`r", ''
-    Assert-True 'Get-CiScope.ps1, run as the changes job runs it: exit 0 and the four outputs for a web-only list' `
-        (($code -eq 0) -and ($written -eq "cli=false`nagent=false`nweb=true`ncontract=true`n")) "exit $code, wrote '$written' -- $said"
+    Assert-True 'Get-CiScope.ps1, run as the changes job runs it: exit 0 and the five outputs for a web-only list' `
+        (($code -eq 0) -and ($written -eq "cli=false`nagent=false`nweb=true`ncontract=true`nsmoke=false`n") -and ($said -match 'windows: only with the ci label')) "exit $code, wrote '$written' -- $said"
     # A documentation change beside a web change: docs/TESTING.md is shared, so
     # every half runs. No document line is a class of its own any more.
     [System.IO.File]::WriteAllText($listFile, "web/src/App.tsx`ndocs/TESTING.md`n")
@@ -414,7 +423,15 @@ try {
     $code = $LASTEXITCODE
     $written = [System.IO.File]::ReadAllText($outFile) -replace "`r", ''
     Assert-True 'Get-CiScope.ps1: docs/TESTING.md beside a web change runs every half, and no contract job' `
-        (($code -eq 0) -and ($written -eq "cli=true`nagent=true`nweb=true`ncontract=false`n") -and ($said -match 'shared: docs/TESTING\.md')) "exit $code, wrote '$written' -- $said"
+        (($code -eq 0) -and ($written -eq "cli=true`nagent=true`nweb=true`ncontract=false`nsmoke=false`n") -and ($said -match 'shared: docs/TESTING\.md')) "exit $code, wrote '$written' -- $said"
+    # A smoke script: the windows job runs on the pull request without the label.
+    [System.IO.File]::WriteAllText($listFile, "web/tests/smokeA11y.mjs`n")
+    [System.IO.File]::WriteAllText($outFile, '')
+    $said = (Invoke-P20TestHost -File $scopeScript -Arguments @('-Event', 'pull_request', '-PathsFile', $listFile) | ForEach-Object { [string]$_ }) -join "`n"
+    $code = $LASTEXITCODE
+    $written = [System.IO.File]::ReadAllText($outFile) -replace "`r", ''
+    Assert-True 'Get-CiScope.ps1: a smoke script writes smoke=true and says the windows job runs' `
+        (($code -eq 0) -and ($written -eq "cli=false`nagent=false`nweb=true`ncontract=true`nsmoke=true`n") -and ($said -match 'windows: run, the change reaches the browser smoke')) "exit $code, wrote '$written' -- $said"
     $env:GITHUB_ACTIONS = ''; $env:GITHUB_OUTPUT = ''
     $null = Invoke-P20TestHost -File $scopeScript -Arguments @('-Event', 'pull_request', '-PathsFile', (Join-Path $scopeScratch 'absent.txt'))
     Assert-True 'Get-CiScope.ps1 with no list at the path it was given exits 2' ($LASTEXITCODE -eq 2) "exit $LASTEXITCODE"
