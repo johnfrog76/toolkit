@@ -277,14 +277,17 @@ and `hub.json`), or the first `az` call that failed -- a timeout, a missing `az`
 not JSON or is JSON but not a list (an error object), or exit 0 with no output at all, which is a read that
 did not happen and never an empty answer (an empty answer is `[]`). A list with rows in it carries no reason;
 a row in it with no id (`id` on a work item, `pullRequestId` on a pull request) is skipped, with a `WARN` line
-in the Log, and the rest are listed. `/dashboard` states that call as one
-sentence naming the command and the project. `/work-items` and `/prs` also say WHETHER the read failed, in
-`ok`: `false` when the list is empty because the tracker did not answer, `true` for every answer that was
-read, an explained empty one such as no `projects` included. The GitHub path of `/work-items` sets `ok` the same way -- false only when a `gh` read failed and left no items -- and the web acts on it for Azure DevOps only. Their reason for a failed `az` read is what to
+in the Log, and the rest are listed; a pipeline run with no `id` is skipped the same way. `/work-items`, `/prs`,
+`/dashboard` and `/dashboard/pipelines/{project}` also say WHETHER the read failed, in
+`ok`: `false` when the list -- on `/dashboard`, both its counts -- is empty because the tracker did not answer,
+`true` for every answer that was read, an explained empty one such as no `projects` included. The GitHub path of `/work-items` sets `ok` the same way -- false only when a `gh` read failed and left no items -- and the web acts on it for Azure DevOps only. The four routes' reason for a failed `az` read is what to
 do next -- "Azure DevOps didn't answer. Check you're signed in (`az login --allow-no-subscriptions`), then
 refresh.", or the install sentence when there is no `az` -- and the command, its project and its exit code
 go to the Log. The shared table `Tests/fixtures/ado-read/table.json` holds each answer and its verdict, and
-both halves assert it. `GET /api/env` serves
+both halves assert it; `Tests/test_ado_read.py` runs all four routes over it. The Build panel draws a failed
+pipelines read as *Could not load the builds* with the agent's sentence, plainly rather than in the error
+tone, since a read that answered nothing degrades the panel and loses nothing; an answer with no runs is
+*No builds yet*. `GET /api/env` serves
 `ado: { enabled, explicit }`, the tier, the org's status and the identity. It gates no route.
 
 ## The web UI
@@ -394,7 +397,9 @@ both halves assert it. `GET /api/env` serves
 - **The search-and-filters bar** -- ToolKit's card filters wherever cards are
   drawn; the Project axis (the org's projects, matched on a card's ADO link) on an Azure DevOps Space only.
   **Every tab of an Azure DevOps Space leads with the bar**, above the tab strip, as a GitHub Space's
-  does; there is no drawer and no toggle at the top right. **Focus**: the search ("Card id, title or file"), then Filters, whose card holds **Type**,
+  does; there is no drawer and no toggle at the top right. On a page 900px or wider (`PANEL_GRID_MIN_WIDTH_PX`,
+  where the panels go to two columns) the bar has 16px more room below it than inside it, so the search row and
+  its open drawer read as their own group above the tabs; nothing inside the bar moves. **Focus**: the search ("Card id, title or file"), then Filters, whose card holds **Type**,
   **Tracker link** (a Space that mixes linked and custom cards), **Project**, **Card lane** (every
   lane the Space's Board draws but Done, in the Board's order, at 0 where no card is in it; a card is
   counted and kept in the lane the Board draws it in, so a Backlog-state card, drawn in Active on an

@@ -69,7 +69,8 @@ export function DocsTree({ items }: { items: DocEntry[] }) {
       {filtered && shown.length === 0 ? (
         <Caption1 role="status">No documents match the filters.</Caption1>
       ) : null}
-      <ul className={styles.list}>
+      {/* role="list", as ListPanel's: a list drawn without bullets loses its role in Safari. */}
+      <ul role="list" className={styles.list}>
         {shown.map((d) => (
           <li key={d.path} style={{ paddingLeft: `${(d.path.split("/").length - 2) * 16}px` }}>
             <Link className={styles.link} to={docsRoomPath(d.path)}>
