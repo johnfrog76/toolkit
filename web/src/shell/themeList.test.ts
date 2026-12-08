@@ -141,14 +141,17 @@ describe("themes", () => {
   it("a dark theme's checked-control hover steps lighter than rest, a light theme's is the button's", () => {
     const rows = EVERY_THEME.map((t) => {
       const fluent = fluentThemeFor(t);
-      const { background, hover, compoundHover } = t.brand;
+      const { background, compound, hover, compoundHover } = t.brand;
+      const rest = compound ?? background;
       return {
         theme: t.id,
         lighter:
           t.mode === "dark"
-            ? compoundHover !== undefined && luminance(compoundHover) > luminance(background)
-            : compoundHover === undefined,
-        token: fluent.colorCompoundBrandBackgroundHover === (compoundHover ?? hover),
+            ? compoundHover !== undefined && luminance(compoundHover) > luminance(rest)
+            : compoundHover === undefined && compound === undefined,
+        token:
+          fluent.colorCompoundBrandBackgroundHover === (compoundHover ?? hover) &&
+          fluent.colorCompoundBrandBackground === rest,
       };
     });
     expect(rows).toEqual(rows.map(({ theme }) => ({ theme, lighter: true, token: true })));
@@ -300,6 +303,142 @@ describe("a link on the page", () => {
       const rest = asHex(f.colorBrandForegroundLink);
       expect(asHex(f.colorBrandForegroundLinkHover)).not.toBe(rest);
       expect(asHex(f.colorBrandForegroundLinkPressed)).not.toBe(rest);
+    },
+  );
+});
+
+/** A colour as its RGB channels and alpha: `#rrggbb`, `#rrggbbaa` or `rgba(r, g, b, a)`. */
+function channels(colour: string): [number[], number] {
+  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(colour);
+  if (m) return [[+m[1], +m[2], +m[3]], m[4] === undefined ? 1 : +m[4]];
+  const n = parseInt(colour.slice(1, 7), 16);
+  const alpha = colour.length === 9 ? parseInt(colour.slice(7, 9), 16) / 255 : 1;
+  return [[(n >> 16) & 255, (n >> 8) & 255, n & 255], alpha];
+}
+
+/** `top` painted over the opaque `under`, as `#rrggbb`. */
+function paintedOver(top: string, under: string): string {
+  const [rgb, alpha] = channels(top);
+  const [base] = channels(under);
+  return (
+    "#" +
+    rgb
+      .map((v, i) =>
+        Math.round(v * alpha + base[i] * (1 - alpha))
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("")
+  );
+}
+
+/** Every surface a checked control sits on in a theme: the card (Fluent's translucent alpha, or
+ *  the theme's own) painted over each point of the page -- its colour and each gradient stop as
+ *  painted over it -- and Fluent's opaque surface, colorNeutralBackground1, which a dialog is. */
+function controlBackdrops(t: ToolkitTheme): { at: string; hex: string }[] {
+  const f = fluentThemeFor(t);
+  return [
+    ...pageBackdrops({ ...t, card: undefined }).map((bg) => ({
+      at: `card over ${bg.at}`,
+      hex: paintedOver(f.colorNeutralBackgroundAlpha, bg.hex),
+    })),
+    { at: "surface colorNeutralBackground1", hex: f.colorNeutralBackground1 },
+  ];
+}
+
+/** A control's parts against each other and what is behind them (WCAG 1.4.11). */
+const NON_TEXT = 3;
+
+describe("a checked switch or checkbox in a dark theme", () => {
+  // Fluent draws a checked switch's track and a checked checkbox's box in
+  // colorCompoundBrandBackground (Hover on hover), and the thumb or the mark on it in
+  // colorNeutralForegroundInverted -- dark, in a dark theme. Both pairs need 3:1: the thumb on the
+  // track, and the track on the card or dialog it sits on. Light themes draw a white thumb on a
+  // darker track, and are not measured here.
+  const DARK = EVERY_THEME.filter((t) => t.mode === "dark");
+  const STATES = ["colorCompoundBrandBackground", "colorCompoundBrandBackgroundHover"] as const;
+
+  /** The worst of the two pairs for one track colour in one theme. */
+  function measure(t: ToolkitTheme, track: string) {
+    const f = fluentThemeFor(t);
+    const worst = controlBackdrops(t)
+      .map((bg) => ({ at: bg.at, ratio: contrastRatio(track, bg.hex) }))
+      .sort((x, y) => x.ratio - y.ratio)[0];
+    return { thumb: contrastRatio(f.colorNeutralForegroundInverted, track), track: worst };
+  }
+
+  it.each(DARK.map((t) => [t.id, t] as const))(
+    "%s: the thumb on the track and the track on its card clear 3:1, at rest and on hover",
+    (_id, t) => {
+      const f = fluentThemeFor(t);
+      for (const state of STATES) {
+        const { thumb, track } = measure(t, f[state]);
+        expect({
+          state,
+          colour: f[state],
+          thumb: thumb >= NON_TEXT,
+          ...track,
+          ok: track.ratio >= NON_TEXT,
+        }).toEqual({
+          state,
+          colour: f[state],
+          thumb: true,
+          ...track,
+          ok: true,
+        });
+      }
+    },
+  );
+
+  // Hover keeps the step it had above rest. Fluent's dark ramp makes a checked control's hover
+  // LIGHTER than rest, and each dark theme's hover stood some HSL points above its rest before rest
+  // was raised for contrast; raising rest alone collapsed that step in Aurora (2 points) and turned
+  // the Zen Temple's hover darker than its rest. So the hover a theme had then is kept here, and
+  // the step from `brand.background` to it is the least a hover may stand above today's rest.
+  const HOVER_BEFORE: Record<string, string> = {
+    atlantis: "#0891b2",
+    aurora: "#6366F1",
+    basement: "#c2600c",
+    "skin-temple": "#b84a3c",
+    "skin-tank": "#189183",
+  };
+
+  /** A colour's HSL lightness, 0 to 100. */
+  function hslLightness(colour: string): number {
+    const [rgb] = channels(colour);
+    return ((Math.max(...rgb) + Math.min(...rgb)) / 2 / 255) * 100;
+  }
+
+  it("every dark theme has the hover it stood on before rest was raised", () => {
+    expect(Object.keys(HOVER_BEFORE).sort()).toEqual(DARK.map((t) => t.id).sort());
+  });
+
+  it.each(DARK.map((t) => [t.id, t] as const))(
+    "%s: the checked hover stands at least as far above rest as it did before",
+    (_id, t) => {
+      const f = fluentThemeFor(t);
+      const before = hslLightness(HOVER_BEFORE[t.id]) - hslLightness(t.brand.background);
+      const now =
+        hslLightness(f.colorCompoundBrandBackgroundHover) -
+        hslLightness(f.colorCompoundBrandBackground);
+      expect({ theme: t.id, before: before.toFixed(2), holds: now >= before - 1e-9 }).toEqual({
+        theme: t.id,
+        before: before.toFixed(2),
+        holds: true,
+      });
+    },
+  );
+
+  // Found, not chosen: an override is there only where `brand.background` itself falls short.
+  it.each(DARK.map((t) => [t.id, t] as const))(
+    "%s: the checked rest overrides the button's colour only where that colour falls short",
+    (_id, t) => {
+      const { thumb, track } = measure(t, t.brand.background);
+      const short = thumb < NON_TEXT || track.ratio < NON_TEXT;
+      expect({ theme: t.id, overridden: t.brand.compound !== undefined }).toEqual({
+        theme: t.id,
+        overridden: short,
+      });
     },
   );
 });
