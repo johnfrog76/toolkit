@@ -603,6 +603,10 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
     // Where the focus goes when the filters panel opens, and whether it draws a ring.
     console.log("smoke: a11y -- the filters panel's focus on open, mouse and keyboard");
     await checkFilterOpenFocus(browser, stack.base);
+    // The stack is stopped before the account states start their own: a Vite dev server
+    // refuses to start while another one serves the same project (Vite's command lock), so
+    // no two stacks of this run are ever up at once.
+    await stack.stop();
     // The account button with a display name set, and the Board just after an archive.
     visited += await auditAccountStates({
       browser,
@@ -614,7 +618,6 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
     });
     // The Prompt Poet's offer, on the sample Space it is made on: the banner must be drawn there
     // for the scan to cover it.
-    await stack.stop();
     stack = await startStack({
       repoRoot,
       hub: join(repoRoot, FIXTURE_HUB),
