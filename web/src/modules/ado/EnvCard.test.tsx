@@ -5,10 +5,13 @@
  * failure; the grouped Store sync and Teams cards; the summary opening the
  * checks in place without changing the panel's height; and the foot.
  */
+import fs from "node:fs";
+import path from "node:path";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { EnvCheck, EnvStatus } from "../../shell/api";
 import { rulesOf } from "../../shell/kinds/panelShapeAssert";
 import { EnvCard } from "./EnvCard";
+import { REPOSITORY } from "../../shell/consts";
 import { BRIDGE_HOST_OPENS } from "./envCards";
 
 let env: Partial<EnvStatus> & Record<string, unknown>;
@@ -461,5 +464,88 @@ describe("the tier pill", () => {
     render(<EnvCard />);
     const pill = screen.getByText(word, { selector: ".fui-Badge, .fui-Badge *" });
     expect(rulesOf(pill.closest(".fui-Badge")!)).not.toMatch(/colorPaletteRed|colorStatusDanger/);
+  });
+});
+
+// A refused Azure DevOps sign-in (Tests/fixtures/ado-refusal/table.json, the table
+// the CLI's Env row and the agent's /env are both held to): the tracker card and
+// the summary name the refusal and its code, never "did not answer".
+describe("a refused Azure DevOps sign-in", () => {
+  const table = JSON.parse(
+    fs.readFileSync(
+      path.resolve(__dirname, "../../../../Tests/fixtures/ado-refusal/table.json"),
+      "utf8",
+    ),
+  ) as {
+    slug: string;
+    rows: { case: string; read: string; code: string | null; detail: string }[];
+  };
+  const refused = table.rows.filter((r) => r.read === "refused");
+
+  it("the table has refusals to draw", () => {
+    expect(refused.length).toBeGreaterThanOrEqual(4);
+  });
+
+  const doc = `${REPOSITORY.url}/blob/main/docs/modules/ado.md#signing-in-with-a-personal-microsoft-account`;
+
+  it.each(refused.map((r) => [r.case, r]))(
+    "%s: the card says the state alone, and links how to sign in again",
+    (_c, row) => {
+      const nextStep = row.detail.slice(row.detail.indexOf(" -- ") + 4);
+      env = base({
+        tier: 2,
+        tracker: "ado",
+        checks: checks({
+          adoReachable: {
+            ok: false,
+            detail: row.detail,
+            refusal: { code: row.code!, nextStep },
+          },
+        }),
+      });
+      render(<EnvCard />);
+      expect(card("summary")?.textContent).toContain(
+        `Azure DevOps refused the sign-in (${row.code})`,
+      );
+      // The tile's line is exactly the state: no next step, no key, no doc path.
+      const state = row.detail.slice(0, row.detail.indexOf(" -- "));
+      const line = card("tracker")!.querySelector("[title]")!;
+      expect(line.textContent).toBe(state.charAt(0).toUpperCase() + state.slice(1));
+      // Nothing of the next step anywhere in the panel, the checks opened too.
+      fireEvent.click(within(card("summary")!).getAllByRole("button")[0]);
+      expect(document.querySelector("[data-env-checks]")).toBeTruthy();
+      const panel = document.body.textContent ?? "";
+      expect(panel).not.toContain(nextStep);
+      expect(panel).not.toMatch(/sign in again \(az login\)|\.tenant|personal access token/);
+      expect(panel).not.toMatch(/did not answer|unreachable/i);
+      expect(document.body.innerHTML).not.toContain(`spaces.${table.slug}.tenant`);
+      // One link, named, to the section the refusal points at: in the tile's slot
+      // under its body, a sibling of the button and never inside it.
+      const link = screen.getByRole("link", { name: "How to sign in again" });
+      expect(link.getAttribute("href")).toBe(doc);
+      expect(link.closest("button")).toBeNull();
+      const tileButton = card("tracker")!.querySelector("button")!;
+      expect(tileButton.contains(link)).toBe(false);
+      expect(card("tracker")!.contains(link)).toBe(true);
+      // Next in the tab order after the tile's button.
+      expect(
+        tileButton.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      // Drawn as Fluent draws a link -- the theme's link colours and focus -- not a bare <a>.
+      expect(link.classList.contains("fui-Link")).toBe(true);
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+      expect(link.getAttribute("title")).toBe("Opens docs/modules/ado.md on GitHub, in a new tab");
+    },
+  );
+
+  it.each([
+    ["the tracker answered", ok("connected (acme)")],
+    ["the tracker did not answer", { ok: false, detail: "unreachable (acme)" }],
+  ])("no link when nothing was refused: %s", (_c, check) => {
+    env = base({ tier: check.ok ? 1 : 2, tracker: "ado", checks: checks({ adoReachable: check }) });
+    render(<EnvCard />);
+    expect(screen.queryByRole("link", { name: "How to sign in again" })).toBeNull();
+    expect(document.querySelector("[data-env-sign-in-help]")).toBeNull();
   });
 });

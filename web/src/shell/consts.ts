@@ -619,7 +619,21 @@ export const RE = {
  * person types, and the name of the object /env carries for the sign-in strip.
  * Said and checked, never run -- this app only shows the command.
  */
+/** The package's own repository, as an address (consts.json `repository`): where
+ *  the toolkit's own documents are read when the app has no room for them. */
+export const REPOSITORY = consts.repository as { url: string };
+
 export const SIGN_IN = consts.signIn as {
   azCommand: string;
   envField: string;
+  /** The rest is the CLI's and the agent's rule for a refused sign-in; the web shows
+   *  what /env serves (`checks.adoReachable.refusal`) and reads none of it. */
+  refusalCodeRegex: string;
+  refusalStatusRegex: string;
+  refusalStatusLabel: string;
+  refusalPageRegex: string;
+  refusalPageLabel: string;
+  refusalDoc: string;
+  refusalNextStep: string;
+  refusalDetail: string;
 };

@@ -12,6 +12,7 @@ import subprocess  # noqa: F401 -- the suites patch tier.subprocess.run; run_rea
 import threading
 import time
 
+from .ado_refusal import REACHABLE, probe_verdict
 from .child import run_read
 from .config import hub_root, tracker, tracker_owner
 
@@ -58,6 +59,12 @@ class _Flight:
 # probe key -> the flight a miss is waiting on; guarded by ``_probe_lock``.
 _probe_flights: dict[str, _Flight] = {}
 
+# Azure DevOps org URL -> the refusal its last probe was told (``TF400813``,
+# ``AADSTS50020``, ``HTTP 401``, ``the sign-in page``), for /env's tracker row.
+# Written by every Azure DevOps probe, so it lives as long as the answer it goes
+# with; guarded by ``_probe_lock`` and forgotten with the cache.
+_refusals: dict[str, str] = {}
+
 
 def probe_cache_clear() -> None:
     """Forget every cached reachability answer.
@@ -69,6 +76,23 @@ def probe_cache_clear() -> None:
     with _probe_lock:
         _probe_cache.clear()
         _probe_flights.clear()
+        _refusals.clear()
+
+
+def ado_refusal(org_url: str) -> str | None:
+    """The refused sign-in the last Azure DevOps probe of ``org_url`` was told, else None.
+
+    Read after ``_resolve_tier``: a cached answer keeps the refusal it was given."""
+    with _probe_lock:
+        return _refusals.get(org_url or "")
+
+
+def _note_refusal(org_url: str, code: str | None) -> None:
+    with _probe_lock:
+        if code:
+            _refusals[org_url or ""] = code
+        else:
+            _refusals.pop(org_url or "", None)
 
 
 def _probe_key(org_url: str) -> str:
@@ -143,15 +167,23 @@ def _probe_tracker(org_url: str) -> bool:
 
 def _probe_ado(org_url: str) -> bool:
     # `az devops project list` returns 0 with data when you have access,
-    # non-zero otherwise. (docs/CLI.md, "Tiers: what works without ADO")
+    # non-zero otherwise. (docs/CLI.md, "Tiers: what works without ADO") What a
+    # failure SAID is kept beside the answer: a refused sign-in is a different
+    # next step from a service that did not answer (core/ado_refusal.py, the
+    # CLI's Env row's rule).
     try:
         result = run_read(
             ["az", "devops", "project", "list", "--org", org_url, "--query", "value[0].name", "-o", "tsv"],
             15,
         )
-        return result.returncode == 0 and bool(result.stdout.strip())
     except Exception:  # noqa: BLE001 -- a probe that raised is a probe that failed: a lower tier, never a raise
+        _note_refusal(org_url, None)
         return False
+    stdout = result.stdout if isinstance(result.stdout, str) else ""
+    stderr = result.stderr if isinstance(result.stderr, str) else ""
+    read, code = probe_verdict(result.returncode, stdout, stderr)
+    _note_refusal(org_url, code)
+    return read == REACHABLE
 
 
 def _probe_github(org_url: str) -> bool:
@@ -182,6 +214,20 @@ def _tier_from(repo_ok: bool, git_ok: bool, az_ok: bool, ado_reachable: bool, st
     return 1 if ado_reachable else 2
 
 
+def _probe_runs(repo_ok: bool, git_ok: bool, status: str) -> bool:
+    """Whether ``_resolve_tier`` asks the tracker at all: the hub is there, git is
+    installed and the Space is not declared local or archived."""
+    return repo_ok and git_ok and status not in ("local", "archive")
+
+
+def tier_was_probed(tier: int, status: str) -> bool:
+    """Whether the answer ``_resolve_tier`` gave came from a probe. Tier 3 is exactly
+    a missing hub or no git (``_tier_from``), where no probe runs; a local or
+    archived Space is never probed. A refusal is read only for a probed answer, so
+    an old one never stands in for a probe that did not happen."""
+    return tier != 3 and status not in ("local", "archive")
+
+
 def _resolve_tier(org_url: str, status: str = "", refresh: bool = False) -> tuple[int, bool]:
     # Gather environment inputs, then defer the decision to _tier_from. Tier is
     # based on capability (filesystem + real ADO access), not whether ADO happens
@@ -204,7 +250,7 @@ def _resolve_tier(org_url: str, status: str = "", refresh: bool = False) -> tupl
     repo_ok = hub_root().exists()
     git_ok = shutil.which("git") is not None
     ado_reachable = False
-    if repo_ok and git_ok and status not in ("local", "archive"):
+    if _probe_runs(repo_ok, git_ok, status):
         ado_reachable = _probe_tracker_cached(org_url, refresh=refresh)
     tier = _tier_from(repo_ok, git_ok, True, ado_reachable, status)
     return tier, ado_reachable
