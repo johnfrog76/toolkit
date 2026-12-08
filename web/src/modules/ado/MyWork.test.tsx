@@ -963,9 +963,11 @@ describe("on ADO, My Work opens on Active", () => {
       data: { count: 2, items: [wi(1, "Active"), { ...wi(2, "New"), title: "login fails" }] },
     };
     mount({ filter: "login" }, "/?workState=Resolved");
-    expect(
-      screen.getByText('No work items matching "login" with Work state "Resolved"'),
-    ).toBeTruthy();
+    // The query reads any whitespace as one space; the drawn text holds the pair together.
+    const title = screen.getByText('No work items matching "login" with Work state "Resolved"');
+    expect(title.textContent).toBe(
+      'No work items matching "login" with Work\u00A0state\u00A0"Resolved"',
+    );
     expect(screen.getByText("2 hidden by the filter.")).toBeTruthy();
   });
 

@@ -45,16 +45,22 @@ const joinAnd = (parts: string[]) =>
     ? (parts[0] ?? "")
     : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 
+/** A space that never breaks a line. */
+export const NBSP = "\u00A0";
+
+/** One filter as the title names it, `Label "value"`, its words held together: a line
+ *  breaks between filters, never inside one. */
+export const namedPair = (f: NamedFilter) => `${f.label} "${f.value}"`.replace(/ /g, NBSP);
+
 /** The title: `No <noun> matching "<search>"`, then `with <Label> "<value>"` for each
- *  filter named. With neither, the one sentence for any filter. */
+ *  filter named. With neither, the one sentence for any filter. The search is the reader's
+ *  own text and keeps its spaces as typed; only each named pair is held together. */
 export function filteredEmptyTitle(
   noun: string,
   search: string,
   named: readonly NamedFilter[],
 ): string {
-  const withFilters = named.length
-    ? `with ${joinAnd(named.map((f) => `${f.label} "${f.value}"`))}`
-    : "";
+  const withFilters = named.length ? `with ${joinAnd(named.map(namedPair))}` : "";
   if (search) return [`No ${noun} matching "${search}"`, withFilters].filter(Boolean).join(" ");
   return withFilters ? `No ${noun} ${withFilters}` : `No ${noun} match the filters`;
 }

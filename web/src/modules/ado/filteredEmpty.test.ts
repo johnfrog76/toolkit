@@ -4,6 +4,7 @@ import {
   filteredEmptyTitle,
   filtersHiding,
   inForce,
+  NBSP,
 } from "./filteredEmpty";
 import type { FilterInForce, NamedFilter } from "./filteredEmpty";
 import { FOCUS_AXIS_LABEL } from "./focusFilterAxes";
@@ -15,6 +16,8 @@ import { FOCUS_AXIS_LABEL } from "./focusFilterAxes";
 const TYPE: NamedFilter = { label: FOCUS_AXIS_LABEL.type, value: "Bug" };
 const PROJECT: NamedFilter = { label: FOCUS_AXIS_LABEL.project, value: "Web" };
 const STATE: NamedFilter = { label: FOCUS_AXIS_LABEL.workState, value: "Resolved" };
+// A named pair as the title holds it: its spaces never break a line.
+const held = (pair: string) => pair.replace(/ /g, NBSP);
 const ONE = "5 hidden by the filter.";
 const MANY = "5 hidden by the filters.";
 
@@ -23,47 +26,78 @@ const TABLE: { search: string; named: NamedFilter[]; title: string; detail: stri
   {
     search: "login",
     named: [STATE],
-    title: 'No work items matching "login" with Work state "Resolved"',
+    title: `No work items matching "login" with ${held('Work state "Resolved"')}`,
     detail: ONE,
   },
   {
     search: "login",
     named: [TYPE, STATE],
-    title: 'No work items matching "login" with Type "Bug" and Work state "Resolved"',
+    title: `No work items matching "login" with ${held('Type "Bug"')} and ${held('Work state "Resolved"')}`,
     detail: MANY,
   },
   {
     search: "login",
     named: [TYPE, PROJECT, STATE],
-    title:
-      'No work items matching "login" with Type "Bug", Project "Web" and Work state "Resolved"',
+    title: `No work items matching "login" with ${held('Type "Bug"')}, ${held('Project "Web"')} and ${held('Work state "Resolved"')}`,
     detail: MANY,
   },
   {
     search: "",
     named: [STATE],
-    title: 'No work items with Work state "Resolved"',
+    title: `No work items with ${held('Work state "Resolved"')}`,
     detail: ONE,
   },
   {
     search: "",
     named: [TYPE, STATE],
-    title: 'No work items with Type "Bug" and Work state "Resolved"',
+    title: `No work items with ${held('Type "Bug"')} and ${held('Work state "Resolved"')}`,
     detail: MANY,
   },
   {
     search: "",
     named: [TYPE, PROJECT, STATE],
-    title: 'No work items with Type "Bug", Project "Web" and Work state "Resolved"',
+    title: `No work items with ${held('Type "Bug"')}, ${held('Project "Web"')} and ${held('Work state "Resolved"')}`,
     detail: MANY,
   },
   { search: "", named: [], title: "No work items match the filters", detail: ONE },
+  // The search is the reader's own text: its spaces stay as typed.
+  {
+    search: "log in",
+    named: [STATE],
+    title: `No work items matching "log in" with ${held('Work state "Resolved"')}`,
+    detail: ONE,
+  },
 ];
 
 describe("the filtered empty state, by the filters in force", () => {
   it.each(TABLE)("$title / $detail", ({ search, named, title, detail }) => {
     expect(filteredEmptyTitle("work items", search, named)).toBe(title);
     expect(filteredEmptyDetail(5, named.length)).toBe(detail);
+  });
+
+  it.each(TABLE.filter((r) => r.named.length > 0))(
+    "each named pair holds no plain space: $title",
+    ({ search, named }) => {
+      const title = filteredEmptyTitle("work items", search, named);
+      for (const f of named) {
+        const pair = `${f.label}${NBSP}"${f.value}"`.replace(/ /g, NBSP);
+        expect(title).toContain(pair);
+        expect(pair).not.toContain(" ");
+      }
+    },
+  );
+
+  it("a pair of several words, label and value, is held whole", () => {
+    const title = filteredEmptyTitle("cards", "", [
+      { label: FOCUS_AXIS_LABEL.link, value: "Linked" },
+      { label: FOCUS_AXIS_LABEL.lane, value: "Code Review" },
+    ]);
+    expect(title).toBe(
+      `No cards with Tracker${NBSP}link${NBSP}"Linked" and Card${NBSP}lane${NBSP}"Code${NBSP}Review"`,
+    );
+    const pairs = title.slice("No cards with ".length).split(" and ");
+    expect(pairs).toHaveLength(2);
+    for (const pair of pairs) expect(pair).not.toMatch(/ /);
   });
 
   it("with no count of filters given, the line is the singular it always was", () => {
@@ -144,7 +178,7 @@ describe("a panel's filtered empty message", () => {
         filters: inForce<Row>(typeIs("Bug"), false, null, stateIs("Resolved")),
       }),
     ).toEqual({
-      title: 'No work items matching "login" with Type "Bug" and Work state "Resolved"',
+      title: `No work items matching "login" with ${held('Type "Bug"')} and ${held('Work state "Resolved"')}`,
       detail: "3 hidden by the filters.",
     });
   });
@@ -158,6 +192,6 @@ describe("a panel's filtered empty message", () => {
         matchesSearch: () => false,
         filters: [stateIs("Done")],
       }).title,
-    ).toBe('No cards with Work state "Done"');
+    ).toBe(`No cards with ${held('Work state "Done"')}`);
   });
 });
