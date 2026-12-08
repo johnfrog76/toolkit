@@ -350,7 +350,7 @@ export const BUBBLE_SURFACE = "#ffffff";
  * would sit on the white at under 3:1. So the bubble takes those tokens from
  * Fluent's light theme -- the palette that draws links on white -- and sets them
  * as the CSS variables Fluent's Link reads, for its own subtree only. Everything
- * else (the underline, the focus ring) stays as Fluent draws it.
+ * else (the underline, the focus indicator) stays as Fluent draws it.
  */
 export const BUBBLE_LINK_TOKENS = [
   "colorBrandForegroundLink",
@@ -361,12 +361,21 @@ export const BUBBLE_LINK_TOKENS = [
   "colorBrandForeground2",
 ] as const;
 
-/** BUBBLE_LINK_TOKENS as the CSS variables a bubble sets, valued from webLightTheme. */
-export const bubbleLinkVariables: Record<`--${(typeof BUBBLE_LINK_TOKENS)[number]}`, string> =
-  Object.fromEntries(BUBBLE_LINK_TOKENS.map((t) => [`--${t}`, webLightTheme[t]])) as Record<
-    `--${(typeof BUBBLE_LINK_TOKENS)[number]}`,
-    string
-  >;
+/**
+ * The focus colours a bubble's contents wear. Fluent draws a focused link's
+ * indicator as an underline in colorStrokeFocus2, which the deck's dark theme
+ * makes white -- invisible on the bubble's white. The bubble takes both focus
+ * strokes from the light theme, the palette that draws focus on a light
+ * surface; Fluent's focus style itself is untouched.
+ */
+export const BUBBLE_FOCUS_TOKENS = ["colorStrokeFocus1", "colorStrokeFocus2"] as const;
+
+type BubbleToken = (typeof BUBBLE_LINK_TOKENS)[number] | (typeof BUBBLE_FOCUS_TOKENS)[number];
+
+/** BUBBLE_LINK_TOKENS and BUBBLE_FOCUS_TOKENS as the CSS variables a bubble sets, valued from webLightTheme. */
+export const bubbleLinkVariables: Record<`--${BubbleToken}`, string> = Object.fromEntries(
+  [...BUBBLE_LINK_TOKENS, ...BUBBLE_FOCUS_TOKENS].map((t) => [`--${t}`, webLightTheme[t]]),
+) as Record<`--${BubbleToken}`, string>;
 
 const bubbleSurface = {
   ...bubbleLinkVariables,

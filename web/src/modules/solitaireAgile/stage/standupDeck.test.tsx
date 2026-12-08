@@ -7,9 +7,10 @@ import type { RitualItem, StandupResponse, StandupWorker, WorkWorker } from "../
 import { STANDUP_DECK_ID } from "../paths";
 import { fluentThemeFor } from "../../../shell/theme";
 import { themeById } from "../../../shell/themeList";
-import { webLightTheme } from "@fluentui/react-components";
+import { webDarkTheme, webLightTheme } from "@fluentui/react-components";
 import { AA_TEXT, contrastRatio } from "../../../shared/accent";
 import {
+  BUBBLE_FOCUS_TOKENS,
   BUBBLE_LINK_TOKENS,
   BUBBLE_SURFACE,
   BUBBLE_Z_INDEX,
@@ -730,6 +731,25 @@ describe("the stage's bubbles", () => {
     expect(measured).toEqual(
       BUBBLE_LINK_TOKENS.map((t) => ({ token: t, fromLightTheme: true, aa: true })),
     );
+  });
+
+  it("a focused link in the thought bubble draws Fluent's focus in the light theme's focus colours", () => {
+    const { tile } = drawStage(FABLE);
+    fireEvent.click(within(tile("dev-hero")).getByTestId("stage-thought-trigger"));
+    const thought = screen.getByTestId("stage-thought");
+    // Fluent's focused link is underlined in colorStrokeFocus2; under the deck's
+    // dark theme that is white, on white. The surface sets both focus strokes
+    // from the light theme, so the underline is the light theme's dark stroke.
+    expect(BUBBLE_FOCUS_TOKENS).toEqual(["colorStrokeFocus1", "colorStrokeFocus2"]);
+    const set = BUBBLE_FOCUS_TOKENS.map((t) => ({
+      token: t,
+      value: thought.style.getPropertyValue(`--${t}`),
+    }));
+    expect(set).toEqual(BUBBLE_FOCUS_TOKENS.map((t) => ({ token: t, value: webLightTheme[t] })));
+    expect(webDarkTheme.colorStrokeFocus2).not.toBe(webLightTheme.colorStrokeFocus2);
+    expect(
+      contrastRatio(thought.style.getPropertyValue("--colorStrokeFocus2"), BUBBLE_SURFACE),
+    ).toBeGreaterThanOrEqual(3);
   });
 
   it("Escape closes it", () => {
