@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
-import { Popover, PopoverSurface, PopoverTrigger } from "@fluentui/react-components";
+import { Popover, PopoverSurface, PopoverTrigger, webLightTheme } from "@fluentui/react-components";
 import { RefinedBust } from "../../../shared/refinedFaces";
 import type { FaceId } from "../../../shared/refinedFaces";
 import type { BubbleSide } from "./geometry";
@@ -341,11 +341,39 @@ export const speechTextClamp = {
  */
 export const THOUGHT_MAX_HEIGHT = "320px";
 
+/** The bubbles' paper: white, on a stage that runs under a dark theme. */
+export const BUBBLE_SURFACE = "#ffffff";
+
+/**
+ * The link colours a bubble's contents wear. The bubble is a light surface
+ * inside the deck's dark theme, whose link and brand foregrounds are light and
+ * would sit on the white at under 3:1. So the bubble takes those tokens from
+ * Fluent's light theme -- the palette that draws links on white -- and sets them
+ * as the CSS variables Fluent's Link reads, for its own subtree only. Everything
+ * else (the underline, the focus ring) stays as Fluent draws it.
+ */
+export const BUBBLE_LINK_TOKENS = [
+  "colorBrandForegroundLink",
+  "colorBrandForegroundLinkHover",
+  "colorBrandForegroundLinkPressed",
+  "colorBrandForegroundLinkSelected",
+  "colorBrandForeground1",
+  "colorBrandForeground2",
+] as const;
+
+/** BUBBLE_LINK_TOKENS as the CSS variables a bubble sets, valued from webLightTheme. */
+export const bubbleLinkVariables: Record<`--${(typeof BUBBLE_LINK_TOKENS)[number]}`, string> =
+  Object.fromEntries(BUBBLE_LINK_TOKENS.map((t) => [`--${t}`, webLightTheme[t]])) as Record<
+    `--${(typeof BUBBLE_LINK_TOKENS)[number]}`,
+    string
+  >;
+
 const bubbleSurface = {
+  ...bubbleLinkVariables,
   overflowY: "auto",
   boxSizing: "border-box",
   zIndex: BUBBLE_Z_INDEX,
-  background: "#ffffff",
+  background: BUBBLE_SURFACE,
   opacity: 1,
   color: "#1c2434",
   padding: "10px 16px",
