@@ -202,15 +202,27 @@ describe("themes", () => {
   });
 });
 
-describe("brand foreground on a card", () => {
-  // The issue popover's trigger is a Link painted with these two (the ramp's own
-  // link step fails AA on a card in Seaglass and Aurora).
-  it.each(THEMES.map((t) => [t.id, t] as const))(
-    "%s: foreground1 and foreground2 clear AA on the card face",
+describe("a link on a card face", () => {
+  // A link drawn on a card face (colorNeutralBackground1) -- an agenda tile's issue ref, a
+  // popover's "Open on GitHub" -- wears the same link tokens as one on the page. The face is
+  // opaque, and in a dark theme it is lighter than the page, so it is measured on its own.
+  it.each(EVERY_THEME.map((t) => [t.id, t] as const))(
+    "%s: rest, hover and pressed clear AA on the card face",
     (_id, t) => {
       const f = fluentThemeFor(t);
-      for (const ink of [f.colorBrandForeground1, f.colorBrandForeground2]) {
-        expect(contrastRatio(ink, f.colorNeutralBackground1)).toBeGreaterThanOrEqual(AA_TEXT);
+      const face = f.colorNeutralBackground1;
+      for (const state of [
+        "colorBrandForegroundLink",
+        "colorBrandForegroundLinkHover",
+        "colorBrandForegroundLinkPressed",
+      ] as const) {
+        const ratio = contrastRatio(asHex(f[state]), face);
+        expect({ state, link: f[state], face, ok: ratio >= AA_TEXT }).toEqual({
+          state,
+          link: f[state],
+          face,
+          ok: true,
+        });
       }
     },
   );
