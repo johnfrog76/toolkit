@@ -135,7 +135,7 @@ function global:az {
         return ('{"pullRequestId":901,"status":"' + `$s + '","lastMergeCommit":{"commitId":"0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"},"closedDate":"2026-10-29T12:00:00Z","targetRefName":"refs/heads/main"}')
     }
     if (`$args[0] -eq 'boards' -and `$args[1] -eq 'work-item' -and `$args[2] -eq 'show') {
-        `$st = if (Test-Path (Join-Path '$state' 'wi-closed')) { 'Closed' } else { 'Active' }
+        `$st = if (Test-Path (Join-Path '$state' 'wi-closed')) { `$w = (Get-Content -Raw -Encoding UTF8 (Join-Path '$state' 'wi-closed')); if (`$w) { `$w.Trim() } else { 'Closed' } } else { 'Active' }
         return ('{"id":4242,"fields":{"System.State":"' + `$st + '","System.Title":"A scratch item"}}')
     }
 }
@@ -146,7 +146,7 @@ function global:Invoke-RestMethod {
     if (`$Body) { `$line += " " + (`$text -replace '\s+', ' ') }
     Add-Content -Path '$calls' -Value `$line
     if ("`$Method" -eq 'Get') {
-        `$st = if (Test-Path (Join-Path '$state' 'wi-closed')) { 'Closed' } else { 'Active' }
+        `$st = if (Test-Path (Join-Path '$state' 'wi-closed')) { `$w = (Get-Content -Raw -Encoding UTF8 (Join-Path '$state' 'wi-closed')); if (`$w) { `$w.Trim() } else { 'Closed' } } else { 'Active' }
         return [pscustomobject]@{ fields = [pscustomobject]@{ 'System.State' = `$st; 'System.Title' = 'A scratch item'; 'System.WorkItemType' = 'Task'; 'System.TeamProject' = 'Acme Project' } }
     }
     if ("`$Method" -eq 'Patch') { New-Item -ItemType File -Force -Path (Join-Path '$state' 'wi-closed') | Out-Null }
@@ -405,7 +405,12 @@ try {
 
     $r = Invoke-Land 'tkLand 4242'
     Assert-True 'ADO re-run: exit 0, no PATCH, no comment' ($r.Text -match 'EXIT=0' -and -not (@($r.Calls) -match '^REST (Patch|Post)')) ($r.Text + ' || ' + ($r.Calls -join ' | '))
-    Assert-True 'ADO re-run: the work item reads closed and is skipped' ($r.Text -match '\[2/3\] Skipped: work item 4242 is already Closed') $r.Text
+    Assert-True 'ADO re-run: the work item reads closed and is skipped' ($r.Text -match '\[2/3\] Skipped: work item #4242 is already closed\.') $r.Text
+    Assert-True 'ADO re-run: its last line says the close was skipped, the state lowercased' ((Get-LandClose $r.Text) -eq 'skipped|work item #4242 is already closed') $r.Text
+    # A done state that is not Closed is named, lowercased: Resolved reads resolved.
+    [System.IO.File]::WriteAllText((Join-Path $stateDir 'wi-closed'), 'Resolved', $utf8)
+    $r = Invoke-Land 'tkLand 4242'
+    Assert-True 'ADO re-run on a Resolved item: skipped, the state named and lowercased, nothing posted' ($r.Text -match 'EXIT=0' -and $r.Text -match '\[2/3\] Skipped: work item #4242 is already resolved\.' -and (Get-LandClose $r.Text) -eq 'skipped|work item #4242 is already resolved' -and -not (@($r.Calls) -match '^REST (Patch|Post)')) ($r.Text + ' || ' + ($r.Calls -join ' | '))
 
     $nameB = '4243-abandoned.prompt.md'
     $pB = New-Card -Space 'board' -FileName $nameB -Heading 'Bug 4243: Abandoned' -PrUrl 'https://dev.azure.com/acme-org/Acme%20Project/_git/widgets/pullrequest/902'

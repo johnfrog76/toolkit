@@ -361,7 +361,9 @@ else {
     }
     else {
         $record = Get-P20WorkItemRecord -Id "$issueId" -Org ([string]$cfg.Org)
-        if ($record.Ok -and (Test-P20BoardStateClosed $record.State)) { $issueSkip = "$issueWord is already $($record.State)" }
+        # The board's state, lowercased: "already closed", "already resolved" --
+        # the same words the GitHub path and the web's result line use.
+        if ($record.Ok -and (Test-P20BoardStateClosed $record.State)) { $issueSkip = "work item #$issueId is already $($record.State.Trim().ToLowerInvariant())" }
     }
 }
 # Markdown: GitHub renders it, and CloseItem turns the link into HTML on Azure

@@ -228,14 +228,14 @@ describe("Archive on a card with a pull request", () => {
     preview.mockReturnValue(answer("success", { command: "Land" }));
     land.mockReturnValue(
       landed(
-        "[RESULT] close=skipped reason=work item 141 is already Closed",
-        "[2/3] Skipped: work item 141 is already Closed.",
+        "[RESULT] close=skipped reason=work item #141 is already closed",
+        "[2/3] Skipped: work item #141 is already closed.",
       ),
     );
     dropOnDone(inReview);
     await pressArchive();
     expect(
-      await screen.findByText(`Archived "The work". Work item 141 is already Closed.`),
+      await screen.findByText(`Archived "The work". Work item #141 is already closed.`),
     ).toBeTruthy();
     expect(screen.queryByText(`Archived "The work". Work item #141 closed.`)).toBeNull();
   });

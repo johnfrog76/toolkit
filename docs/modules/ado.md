@@ -348,7 +348,8 @@ both halves assert it. `GET /api/env` serves
   the card is archived and its work item stays open, and the result line says which. It says the
   work item closed only when `Land`'s last line says it closed it (`[RESULT] close=closed`); where `Land`
   skipped the close -- the work item already closed, or a Space with no tracker -- it says why, in `Land`'s
-  own words (`Archived "<title>". Work item 141 is already Closed.`).
+  own words (`Archived "<title>". Work item #141 is already closed.`; a work item in another done state
+  is named by it, lowercased: `... is already resolved.`).
 - **Design, on a GitHub Space** (Studio S2, D-S11) -- the fourth Home tab, after Issues,
   Board and Stats: the product repo's `design/` and `spec/` folders, read through the tracker
   (`GET /api/design`, `gh api repos/{owner}/{repo}/contents/...`), the note first and the spec beside
