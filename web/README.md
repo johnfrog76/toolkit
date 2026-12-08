@@ -2152,7 +2152,8 @@ the agent's log, never the card's. An answer with nothing in it is the plain emp
 panel, *No builds yet* -- and never a chart of "0 runs". `Dashboard.test.tsx` holds the Build panel's three.
 **A short list says what it is short of.** When some of the Space's repositories answered with rows and
 others did not, `/prs` names those projects in `unanswered`, and `MyPRs` draws the rows with one quiet line
-under the list -- the panel's `footNote`, `UnansweredLine.tsx`, neutral foreground, never the error tone,
+under the list -- `UnansweredLine.tsx`, first in the notes under the rows and above the open-threads note
+(the panel's `footNote` when a filter hides every row), neutral foreground, never the error tone,
 because the rows that loaded are real: *YourProject didn't answer; its pull requests aren't shown.* The
 words are `unansweredLine` in `focusWords.ts`. No line where every project answered, and none beside the
 failed-read state. `MyWork` has no such line: `/work-items` asks once, org-wide, as the CLI does, so its

@@ -302,8 +302,9 @@ tone, since a read that answered nothing degrades the panel and loses nothing; a
   read: the header's count pill is left out rather than reading 0. My Pull Requests has a fourth,
   **short** -- rows from the repositories that answered, and `unanswered` naming the projects whose
   repository did not: the rows, and one quiet line under the list, in the neutral tone, naming each,
-  `YourProject didn't answer; its pull requests aren't shown.` It stays when a filter hides every row,
-  and a list where every project answered has none. My Work has no such line: its one org-wide read
+  `YourProject didn't answer; its pull requests aren't shown.` It heads the notes under the rows, above
+  the open-threads note, and stays under the empty state when a filter hides every row; a list where
+  every project answered has none. My Work has no such line: its one org-wide read
   either answered or failed.
   **Focus opens on what is live.** My Work opens on **Active**, the state name the Agile and CMMI
   processes give work being worked on, and My Pull Requests on **Needs you**, the first of its four choices (Needs you, Author, Reviewer, All

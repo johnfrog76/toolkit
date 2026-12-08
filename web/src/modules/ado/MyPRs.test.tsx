@@ -311,6 +311,26 @@ describe("My Pull Requests: rows beside a project that did not answer", () => {
     expect(screen.getByText("Two didn't answer; its pull requests aren't shown.")).toBeTruthy();
   });
 
+  it("heads the notes under the list: what is missing, then what was not counted", () => {
+    prsAnswer = {
+      data: {
+        ...answer([
+          pr(1, { role: "Reviewer", my_vote: 0, project: "One" }),
+          pr(5, { role: "Author", my_vote: null, open_threads: null, project: "One" }),
+        ]).data,
+        unanswered: ["Two"],
+      },
+    };
+    renderPrs();
+    const missing = screen.getByText("Two didn't answer; its pull requests aren't shown.");
+    const uncounted = screen.getByText(/Open threads aren't counted/);
+    // Drawn once, and before the open-threads note in reading order.
+    expect(screen.getAllByText(/didn't answer;/)).toHaveLength(1);
+    expect(
+      missing.compareDocumentPosition(uncounted) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("every project answering: no line", () => {
     prsAnswer = { data: { ...answer(ROWS).data, unanswered: [] } };
     renderPrs();

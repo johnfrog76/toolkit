@@ -11,7 +11,6 @@ import { unansweredLine } from "./focusWords";
 const useStyles = makeStyles({
   line: {
     display: "block",
-    paddingTop: tokens.spacingVerticalXS,
     color: tokens.colorNeutralForeground3,
   },
 });
