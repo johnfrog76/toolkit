@@ -1021,7 +1021,9 @@ with two choices in force set the smoke's way (`setTwoBarChoices`), once with th
 open, in both themes at the desktop width and at a tablet's (820 px): each visit checks `/api/env` names
 an Azure DevOps tracker and the page drew the
 bar with the one Filters button, and that Filters reads `Filters 2 active` with the panel as asked, before axe runs.
-Then, on servers of its own over a **copy** of the fixture hub (so nothing is written into the tree), two
+Then, on servers of its own over a **copy** of the fixture hub (so nothing is written into the tree), started
+only after the first pair has stopped, since Vite refuses a second dev server for the same project while
+one is up, two
 states in both themes: Home with a display name set (`branchUser` = `Example User`, through `PUT /api/config`),
 checked to draw `EU` on the account button before axe runs, so `label-content-name-mismatch` reads two
 initials against the button's name -- the fixture's own Space sets none, and one letter is a case axe
