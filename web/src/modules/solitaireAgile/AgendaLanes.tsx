@@ -240,7 +240,8 @@ export function AgendaLanes({
               ))}
             </div>
           ) : (
-            <ul className={styles.list}>
+            // role="list", as ListPanel's: a list drawn without bullets loses its role in Safari.
+            <ul role="list" className={styles.list}>
               {g.items.map((i) => (
                 <AgendaRow
                   key={i.ref}
