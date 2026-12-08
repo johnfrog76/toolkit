@@ -307,9 +307,9 @@ both ways, by node identity.
 Connected Deck's default does under Seaglass, Aurora or any other theme. Nothing in the room reads
 `useWornTheme`; `DeckRoom.test.tsx` holds that the providers' tokens do not move when the worn theme does.
 
-**The player's theme is `webDarkTheme` with one link state moved.** A link the deck draws -- an issue
-number on the standup, its popover's **Open on GitHub** -- sits on the theme's `colorNeutralBackground1`
-(`#292929`). Fluent's rest and hover links pass there; its pressed link (`#2886de`) is 3.85:1, so the player
+**The player's theme is `webDarkTheme` with one link state moved.** A link the deck draws outside the
+bubbles -- an issue popover's **Open on GitHub** -- sits on the theme's `colorNeutralBackground1`
+(`#292929`); an issue number inside a bubble takes the bubble's own light-theme tokens instead. Fluent's rest and hover links pass there; its pressed link (`#2886de`) is 3.85:1, so the player
 sets `colorBrandForegroundLinkPressed` to `#4395e2` (4.60:1): the same hue and saturation, lighter, and
 still darker than rest, so hover, rest and pressed keep their order. `engine/DeckPlayer.theme.test.ts`
 measures all three states on that surface at 4.5:1, the order, and that everything else is `webDarkTheme`.

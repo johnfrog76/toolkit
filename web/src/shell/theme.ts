@@ -130,8 +130,9 @@ export const darkTheme: ToolkitFluentTheme = fluentThemeFor(themeById("aurora")!
 
 // The deck PLAYER's theme (modules/deck/engine: DeckPlayer's default, and the notes popout's):
 // Fluent's plain webDarkTheme, because the player is the one application shared between hosts and
-// no host's brand follows a deck in -- with one link state moved. A link in the player (an issue
-// number on the stage, its popover's "Open on GitHub") sits on colorNeutralBackground1, #292929.
+// no host's brand follows a deck in -- with one link state moved. A link the player draws outside
+// the bubbles (an issue popover's "Open on GitHub") sits on colorNeutralBackground1, #292929; an
+// issue number inside a bubble takes the bubble's light-theme tokens instead (stage/cast.tsx).
 // Rest (#479ef5, 5.18:1) and hover (#62abf5, 6.00:1) pass there as Fluent ships them; pressed
 // (#2886de) is 3.85:1. The value is found as a theme's `link` is (themeList.ts, "A LINK"): its
 // hue and saturation, HSL lightness raised until it clears 4.5:1, still darker than rest, so the
