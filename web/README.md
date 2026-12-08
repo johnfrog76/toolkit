@@ -2120,7 +2120,13 @@ the honest answer and the card's badge already explains it. That badge is `envBa
 the org's status, word, colour and sentence together: an `archive` org reads **Archive** (neutral) and a
 `local` one **Local**, in green -- working from cards is a choice, and it is shown as one;
 only an `active` org that tried and failed is yellow, and it is **Offline**, so one word means one thing.
-The Dashboard's **Build** header wears the same badge. Because the badge reads the status as well as
+The Dashboard's **Build** header wears the same badge.
+**A failed read is drawn as one.** When `ok` is `false` -- Azure DevOps did not answer -- `MyWork`, `MyPRs`
+and the **Build** panel's pipelines (`ProjectPipelines.ok`, per repo tab) draw the error state with the
+agent's one sentence as its detail, a backticked command as inline code: *Could not load the ADO work
+items*, *Could not load your pull requests*, *Could not load the builds*. The command and its exit code are
+the agent's log, never the card's. An answer with nothing in it is the plain empty state -- on the Build
+panel, *No builds yet* -- and never a chart of "0 runs". `Dashboard.test.tsx` holds the Build panel's three. Because the badge reads the status as well as
 the tier, an archived org never wears a warning for doing exactly what it is configured to do. `EnvCard`'s **Identity** row is the
 standing version of the same fact: the address the ADO routes filter by, and whether it came from
 `config`, `branchUser` or `az`. Rendering a config gap as "you have no pull requests" is the bug

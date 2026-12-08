@@ -272,14 +272,16 @@ and `hub.json`), or the first `az` call that failed -- a timeout, a missing `az`
 not JSON or is JSON but not a list (an error object), or exit 0 with no output at all, which is a read that
 did not happen and never an empty answer (an empty answer is `[]`). A list with rows in it carries no reason;
 a row in it with no id (`id` on a work item, `pullRequestId` on a pull request) is skipped, with a `WARN` line
-in the Log, and the rest are listed. `/dashboard` states that call as one
-sentence naming the command and the project. `/work-items` and `/prs` also say WHETHER the read failed, in
-`ok`: `false` when the list is empty because the tracker did not answer, `true` for every answer that was
-read, an explained empty one such as no `projects` included. The GitHub path of `/work-items` sets `ok` the same way -- false only when a `gh` read failed and left no items -- and the web acts on it for Azure DevOps only. Their reason for a failed `az` read is what to
+in the Log, and the rest are listed; a pipeline run with no `id` is skipped the same way. `/work-items`, `/prs`,
+`/dashboard` and `/dashboard/pipelines/{project}` also say WHETHER the read failed, in
+`ok`: `false` when the list -- on `/dashboard`, both its counts -- is empty because the tracker did not answer,
+`true` for every answer that was read, an explained empty one such as no `projects` included. The GitHub path of `/work-items` sets `ok` the same way -- false only when a `gh` read failed and left no items -- and the web acts on it for Azure DevOps only. The four routes' reason for a failed `az` read is what to
 do next -- "Azure DevOps didn't answer. Check you're signed in (`az login --allow-no-subscriptions`), then
 refresh.", or the install sentence when there is no `az` -- and the command, its project and its exit code
 go to the Log. The shared table `Tests/fixtures/ado-read/table.json` holds each answer and its verdict, and
-both halves assert it. `GET /api/env` serves
+both halves assert it; `Tests/test_ado_read.py` runs all four routes over it. The Build panel draws a failed
+pipelines read as My Work draws its own -- the error state, *Could not load the builds*, with the agent's
+sentence -- and an answer with no runs as *No builds yet*. `GET /api/env` serves
 `ado: { enabled, explicit }`, the tier, the org's status and the identity. It gates no route.
 
 ## The web UI

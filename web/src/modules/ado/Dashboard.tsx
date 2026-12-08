@@ -22,6 +22,7 @@ import { envBadge } from "./envBadge";
 import type { PipelineRun } from "./api.ado";
 import { DataTrendingRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
+import { CodeSpans } from "../../shared/CodeSpans";
 import { dueLabel } from "../../utility/dates";
 
 const useStyles = makeStyles({
@@ -399,45 +400,72 @@ export function Dashboard() {
                 {activeProj.project} &mdash; {activeProj.repo}
               </Subtitle2>
 
-              <PipelineChart runs={activeProj.runs} />
+              {/* The agent answered, and what it says is that Azure DevOps did
+                  not: a failed read, drawn as My Work draws one, never as a
+                  chart of "0 runs". The sentence is the agent's -- what to do
+                  next, with no tool output in it. */}
+              {activeProj.ok === false ? (
+                <EmptyState
+                  icon={<DataTrendingRegular />}
+                  tone="error"
+                  title="Could not load the builds"
+                  detail={
+                    activeProj.reason ? (
+                      <CodeSpans text={activeProj.reason} />
+                    ) : (
+                      "Azure DevOps did not answer. Nothing was read."
+                    )
+                  }
+                />
+              ) : activeProj.runs.length === 0 ? (
+                <EmptyState icon={<DataTrendingRegular />} title="No builds yet" />
+              ) : (
+                <>
+                  <PipelineChart runs={activeProj.runs} />
 
-              <HairlineDivider />
+                  <HairlineDivider />
 
-              <div className={styles.scrollArea}>
-                {(expanded ? activeProj.runs : activeProj.runs.slice(0, VISIBLE_ROWS)).map((r) => (
-                  <div key={r.build_id} className={styles.runRow}>
-                    <span className={styles.runIcon}>{resultIcon(r.result)}</span>
-                    <Badge
-                      color={resultBadgeColor(r.result)}
-                      appearance="tint"
-                      size="small"
-                      style={{ whiteSpace: "nowrap" }}
-                    >
-                      {resultLabel(r.result)}
-                    </Badge>
-                    <Caption1 className={styles.runName}>{r.pipeline_name}</Caption1>
-                    <Caption1 className={styles.runBranch}>{r.branch.trim()}</Caption1>
-                    <Caption1 className={styles.runTime}>{formatFinished(r.finished)}</Caption1>
-                    <a href={r.url} target="_blank" rel="noopener noreferrer">
-                      <Button
-                        icon={<OpenRegular />}
-                        size="small"
-                        appearance="subtle"
-                        title="Open build"
-                      />
-                    </a>
+                  <div className={styles.scrollArea}>
+                    {(expanded ? activeProj.runs : activeProj.runs.slice(0, VISIBLE_ROWS)).map(
+                      (r) => (
+                        <div key={r.build_id} className={styles.runRow}>
+                          <span className={styles.runIcon}>{resultIcon(r.result)}</span>
+                          <Badge
+                            color={resultBadgeColor(r.result)}
+                            appearance="tint"
+                            size="small"
+                            style={{ whiteSpace: "nowrap" }}
+                          >
+                            {resultLabel(r.result)}
+                          </Badge>
+                          <Caption1 className={styles.runName}>{r.pipeline_name}</Caption1>
+                          <Caption1 className={styles.runBranch}>{r.branch.trim()}</Caption1>
+                          <Caption1 className={styles.runTime}>
+                            {formatFinished(r.finished)}
+                          </Caption1>
+                          <a href={r.url} target="_blank" rel="noopener noreferrer">
+                            <Button
+                              icon={<OpenRegular />}
+                              size="small"
+                              appearance="subtle"
+                              title="Open build"
+                            />
+                          </a>
+                        </div>
+                      ),
+                    )}
+                    {activeProj.runs.length > VISIBLE_ROWS && (
+                      <button
+                        className={styles.toggleBtn}
+                        title={expanded ? "show less" : "show more"}
+                        onClick={() => setExpanded((prev) => !prev)}
+                      >
+                        {expanded ? "−" : "+"}
+                      </button>
+                    )}
                   </div>
-                ))}
-                {activeProj.runs.length > VISIBLE_ROWS && (
-                  <button
-                    className={styles.toggleBtn}
-                    title={expanded ? "show less" : "show more"}
-                    onClick={() => setExpanded((prev) => !prev)}
-                  >
-                    {expanded ? "−" : "+"}
-                  </button>
-                )}
-              </div>
+                </>
+              )}
             </>
           ) : null}
 
