@@ -282,7 +282,10 @@ go to the Log. The shared table `Tests/fixtures/ado-read/table.json` holds each 
 both halves assert it; `Tests/test_ado_read.py` runs all four routes over it. The Build panel draws a failed
 pipelines read as *Could not load the builds* with the agent's sentence, plainly rather than in the error
 tone, since a read that answered nothing degrades the panel and loses nothing; an answer with no runs is
-*No builds yet*. `GET /api/env` serves
+*No builds yet*. Where the tier dropped because Azure DevOps refused the sign-in, all four routes also carry
+`refusal: {code, nextStep}` -- the shape of `/env`'s `checks.adoReachable.refusal`, through one path,
+`resolve_tier_refusal` (`agent/core/tier.py`) -- and `null` otherwise; `Tests/test_ado_refusal.py` runs
+each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api/env` serves
 `ado: { enabled, explicit }`, the tier, the org's status and the identity. It gates no route.
 
 ## The web UI
@@ -503,6 +506,11 @@ add-on's row -- **ADO Add-on** in `tkEnv`; on the panel, the Space's tracker by 
 | `active`, sign-in refused | `refused the sign-in (<org>, <code>) -- <next step>`, a failing check, in both; `/env`'s row also carries `refusal: {code, nextStep}` | promoted to the top: `Refused the sign-in (<org>, <code>)`, the state alone, with one link under it, `How to sign in again`, to [the section on signing in](#signing-in-with-a-personal-microsoft-account); the summary `<Tracker> refused the sign-in (<code>)`; the next step is the CLI's alone | **Local**, neutral, its tooltip `... refused the sign-in (<code>)` | **Offline**, yellow, its tooltip `... refused the sign-in (<code>)` |
 | `active`, no answer | `unreachable (<org>)`, a failing check | promoted to the top: `Did not answer · <org>`, the summary `<Tracker> did not answer` | **Local**, neutral | **Offline**, yellow |
 
+With the sign-in refused, the tier says why in the same words in both halves: `tkEnv`'s Tier line and
+`/env`'s `tierLabel` read `Working from your cards (Tier 2) -- '<slug>' is active but Azure DevOps refused
+the sign-in (<code>)`, from `consts.json` `signIn.tierTwoLabel` and `signIn.refusalTierWhy`, and the shared
+table holds each refused row's label.
+
 The panel's pill states the tier and never carries a warning or the error colour -- **Minimal** is
 neutral too; a failure's colour is its own card's (`web/README.md`, the System panels). The Dashboard's
 badge keeps its words and colours: there, only an `active` org that tried and failed is a warning. **The invariant:** losing the
@@ -529,7 +537,7 @@ Known gap: [Azure DevOps verbs are hidden, not gone](../KNOWN-GAPS.md#azure-devo
 | `Tests/test_signin.py`, `web/src/shell/SignInStrip.test.tsx` | the sign-in strip: `azSignIn` per Space and `az` state -- a row each -- and the strip's render, its neutral style and the one thing it never does; the grid row is in `web/src/shell/scenarios.test.tsx` |
 | `Tests/test_identity.py`, `test_env_probe.py` | who "me" is, with `az` stubbed; `/env` neither blocks on the probe nor repeats it |
 | `tkTestToolkit -PullRequest -CloseWorkItem -PRComments` | the PR description parser, the transition rule and ADO's error messages, the actionable-thread filter; `-CloseWorkItem` also holds the token helper on both PowerShells -- `az` failing with error text, or printing nothing, is a refusal and never a token; `-PRComments` holds the sign-in rule over a table of response shapes (JSON with and without threads, 401, a 302 and a 203 with the sign-in page, `TF400813`, `AADSTS50020`, 403, 404, a network failure), both hosts' error shapes, and `GetPRComments` typed against each with the REST call stubbed, plus a Space whose first project is boards-only, where no call may name that project |
-| `tkTestToolkit -Environment` | `Env`'s tracker row when `az devops` is refused with `TF400813` or `AADSTS50020`, and when it fails without a code; and the probe's rule over `Tests/fixtures/ado-refusal/table.json`, which `Tests/test_ado_refusal.py` runs the agent's `/env` over too |
+| `tkTestToolkit -Environment` | `Env`'s tracker row and Tier line when `az devops` is refused with `TF400813` or `AADSTS50020`, and when it fails without a code; and the probe's rule and each refused row's tier label over `Tests/fixtures/ado-refusal/table.json`, which `Tests/test_ado_refusal.py` runs the agent's `/env` (its tracker row and `tierLabel`) and the four tier-resolving routes' `refusal` over too |
 | `tkTestToolkit -Land` (`Tests/Test-Land.ps1`) | `Land` typed with `gh`, `az` and the REST calls stubbed: a merged Azure DevOps pull request read through `az repos pr show`, the work item closed through `CloseItem`'s PATCH with a comment naming the commit, a re-run that asks first and posts nothing, an abandoned pull request refused; the GitHub path the same way |
 | `web`: `cliBridge.test.ts`, `homeTabs.test.ts`, `cardActions.test.ts`, `useArchiveCard.test.tsx` | the exact argv each dialog sends; which view of Home an org gets; no Land item on any card, and what a card's Archive runs -- `Land` when its pull request merged, `Archive` otherwise |
 | `VERIFY.md` | the verbs that cannot be automated, because they need a real board -- the manual runbook |
