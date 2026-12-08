@@ -204,7 +204,8 @@ run instead, and a row's real-service half is walked on a Mac.
 **Where you meet it:** [Verifying an install](../VERIFY.md#rows-added-by-a-fix), "Rows added by a fix"
 
 **Issue:** each row's own, where it has one: [#146](https://github.com/johnfrog76/toolkit/issues/146),
-[#529](https://github.com/johnfrog76/toolkit/issues/529)
+[#529](https://github.com/johnfrog76/toolkit/issues/529); the CI steps that would close more of them are
+[#891](https://github.com/johnfrog76/toolkit/issues/891)
 
 ### The web UI is on TypeScript 6
 
