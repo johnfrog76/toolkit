@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-    Which of CI's Ubuntu jobs a run needs, from the files it changed. Not a verb.
+    Which of CI's Ubuntu jobs a run needs, and whether a pull request needs the
+    windows job, from the files it changed. Not a verb.
 
 .DESCRIPTION
     .github/workflows/verify.yml's `changes` job lists the files a pull request
@@ -16,9 +17,13 @@
     the contract job; a shared path or one the rule does not know all three --
     and the contract job wherever a half is left out.
 
+    It also answers `smoke`: whether a pull request reaches the browser smoke --
+    web/tests/smoke*.mjs, web/package.json or web/package-lock.json -- so the
+    windows job runs on it without the `ci` label (Test-P20CiSmokePath).
+
     It prints one line per job and one per path with its class. Under GitHub
-    Actions it writes `cli`, `agent`, `web` and `contract` (true or false) to
-    GITHUB_OUTPUT, and the same lines to the job's step summary.
+    Actions it writes `cli`, `agent`, `web`, `contract` and `smoke` (true or
+    false) to GITHUB_OUTPUT, and the same lines to the job's step summary.
 
     Exit 0 with the answer; 2, after an Error: line, when -PathsFile names no
     file.
@@ -54,6 +59,9 @@ foreach ($j in $jobs) {
     if ($scope[$j]) { $word = 'run' }
     $report += "$j`: $word"
 }
+if ($Event -ne 'pull_request') { $report += 'windows: the schedule and the button run it; nothing else does' }
+elseif ($scope.smoke) { $report += 'windows: run, the change reaches the browser smoke' }
+else { $report += 'windows: only with the ci label' }
 $pathRows = @($scope.Paths)
 if ($Event -ne 'pull_request') { $report += "a $Event runs every half" }
 elseif ($pathRows.Count -eq 0) { $report += 'no changed file was listed, so every half runs' }
@@ -74,7 +82,7 @@ if ($env:GITHUB_ACTIONS -eq 'true') {
     $utf8 = New-Object System.Text.UTF8Encoding($false)
     if ($env:GITHUB_OUTPUT) {
         $lines = @()
-        foreach ($j in $jobs) { $lines += "$j=$(([string]$scope[$j]).ToLowerInvariant())" }
+        foreach ($j in ($jobs + 'smoke')) { $lines += "$j=$(([string]$scope[$j]).ToLowerInvariant())" }
         [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, (($lines -join "`n") + "`n"), $utf8)
     }
     if ($env:GITHUB_STEP_SUMMARY) {

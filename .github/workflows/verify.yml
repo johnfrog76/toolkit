@@ -20,8 +20,11 @@
 #   ps51      every CLI suite in Windows PowerShell 5.1, the floor.
 #             The two Windows jobs run side by side, on a schedule, the button, and
 #             a pull request that carries the `ci` label -- ps51 on such a pull
-#             request only when `changes` says the CLI half is in scope. A push to
-#             main does not run them, nor does an ordinary pull request. Verify
+#             request only when `changes` says the CLI half is in scope. The
+#             windows job also runs, label or not, on a pull request that
+#             `changes` says reaches the browser smoke: a smoke script,
+#             web/package.json or web/package-lock.json. A push to
+#             main does not run them, nor does any other pull request. Verify
 #             waits for ps51 on the runs that start it; the windows job is not
 #             behind Verify.
 #
@@ -105,6 +108,7 @@ jobs:
       agent: ${{ steps.scope.outputs.agent }}
       web: ${{ steps.scope.outputs.web }}
       contract: ${{ steps.scope.outputs.contract }}
+      smoke: ${{ steps.scope.outputs.smoke }}
     steps:
       # The whole history, so the pull request's base is here to diff against.
       - uses: actions/checkout@v7
@@ -468,10 +472,16 @@ jobs:
 
   windows:
     name: The browser smoke and the CLI in PowerShell 7 on Windows
-    # The schedule, the button, or a pull request that carries the `ci` label --
-    # from the moment the label is added, which starts a run of its own. A push
-    # to main and an ordinary pull request skip it.
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci')) }}
+    # The schedule, the button, a pull request that carries the `ci` label --
+    # from the moment the label is added, which starts a run of its own -- or a
+    # pull request the filter says reaches the browser smoke (a smoke script,
+    # web/package.json or web/package-lock.json), label or not. A push to main
+    # and any other pull request skip it. The filter does not run on the
+    # schedule, so the job asks !cancelled() rather than its success, as ps51
+    # does: a skipped or failed filter does not skip the schedule, the button or
+    # the label.
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'ci') || needs.changes.outputs.smoke == 'true'))) }}
     runs-on: windows-latest
     # The smokes take about a quarter of an hour and the CLI half the rest; the
     # limit is the 5.1 job's. docs/TESTING.md, "In CI", says how long each part takes.
