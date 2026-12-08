@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { DocumentRegular } from "@fluentui/react-icons";
+import { ArrowRight } from "@fluentui/keyboard-keys";
+import { pressKey, tabStops } from "../../shared/keyboardPath.testHelper";
 import { ListPanel } from "./ListPanel";
 import type { FilterRow } from "./ListPanel";
 import type { CardItemData, CompactItemData } from "../CardItem";
@@ -464,6 +466,23 @@ describe("ListPanel's paging", () => {
       total: 12,
       chips: true,
     });
+  });
+
+  // A chip row is one radio group to the keyboard: one tab stop, on the chosen chip, and the
+  // arrow keys move along the row, choosing as they go (shared/FilterBadge.tsx).
+  it("a chip row is one tab stop, and the arrow keys choose along it", () => {
+    render(<Filtered />);
+    const row = screen.getByRole("group", { name: "Filter notes" });
+    const stops = () => tabStops(row);
+    expect(stops().map((el) => el.textContent)).toEqual(["A7"]);
+    act(() => stops()[0].focus());
+    pressKey(ArrowRight);
+    expect(document.activeElement?.textContent).toBe("B12");
+    expect(within(row).getByRole("radio", { name: "B 12" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(screen.getByLabelText("12 notes")).toBeTruthy();
+    expect(stops().map((el) => el.textContent)).toEqual(["B12"]);
   });
 
   it("a filter that hides everything says so under the chips, which stay", () => {

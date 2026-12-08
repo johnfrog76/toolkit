@@ -3,6 +3,10 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { FilterBar, focusFilterButton } from "./FilterBar";
 import type { FilterAxis } from "./filterAxes";
 import { NO_FILTERS } from "./filterAxes";
+import { ArrowRight } from "@fluentui/keyboard-keys";
+import { pressKey, pressTab, tabStops } from "./keyboardPath.testHelper";
+
+const focused = () => document.activeElement?.textContent;
 
 // The frame, driven with axes as data: a page hands it data, and the radio groups,
 // the chips, the count and Clear all are the frame's.
@@ -240,24 +244,28 @@ describe("the panel", () => {
 
   // Enter or Space on a native button fires its click, so a click on the focused toggle
   // is what the keyboard does (jsdom has no key-to-click, and no user-event here).
-  it("opened from the toggle with the focus on it, moves the focus to the first chip", () => {
+  // The first group's one tab stop is its selected chip (Status opens on "open"), so that is
+  // where the focus lands -- where Tab into the group would put it.
+  it("opened from the toggle with the focus on it, moves the focus to the first group's selected chip", () => {
     render(<Page />);
     act(() => filtersButton().focus());
     fireEvent.click(filtersButton());
-    const first = within(screen.getByRole("radiogroup", { name: "Status" })).getAllByRole(
-      "radio",
-    )[0];
-    expect(document.activeElement).toBe(first);
+    const selected = within(screen.getByRole("radiogroup", { name: "Status" })).getByRole("radio", {
+      checked: true,
+    });
+    expect(selected.textContent).toContain("open");
+    expect(document.activeElement).toBe(selected);
   });
 
-  it("opened again after closing, moves the focus to the first chip again", () => {
+  it("opened again after closing, moves the focus to the first group's selected chip again", () => {
     render(<Page />);
     fireEvent.click(filtersButton());
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(document.activeElement).toBe(filtersButton());
     fireEvent.click(filtersButton());
     expect(document.activeElement?.getAttribute("role")).toBe("radio");
-    expect(document.activeElement?.textContent).toContain("all issues");
+    expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement?.textContent).toBe("open");
   });
 
   it("closed from the toggle itself, keeps the focus on the toggle", () => {
@@ -278,6 +286,35 @@ describe("the panel", () => {
     );
     fireEvent.click(filtersButton());
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Slot control" }));
+  });
+
+  // Each axis is one radio group and one tab stop: Tab walks the panel group by group, never
+  // chip by chip, and the arrow keys move within a group, choosing as they go.
+  it("Tab stops once per axis, on its selected chip; the arrow keys move and choose within it", () => {
+    const onAxis = jest.fn();
+    render(<Page initial={{ kind: "bug" }} onAxis={onAxis} />);
+    fireEvent.click(filtersButton());
+    const panel = screen.getByRole("region", { name: "Filters" });
+    const stops = tabStops(panel).filter((el) => el.getAttribute("role") === "radio");
+    expect(stops.map((el) => el.textContent)).toEqual(["open", "bug2", "any sev"]);
+    expect(within(panel).getAllByRole("radio")).toHaveLength(8);
+    expect(focused()).toBe("open");
+    expect(pressTab().textContent).toBe("bug2");
+    expect(pressTab().textContent).toBe("any sev");
+    expect(pressTab(true).textContent).toBe("bug2");
+    pressKey(ArrowRight);
+    expect(focused()).toBe("feat0");
+    expect(onAxis).toHaveBeenLastCalledWith("kind", "feat");
+    pressKey(ArrowRight);
+    expect(focused()).toBe("any kind5");
+    expect(onAxis).toHaveBeenLastCalledWith("kind", "all");
+    // The choice landed, and the group's one stop moved with it.
+    expect(screen.getByTestId("values").textContent).toBe(JSON.stringify({ kind: "all" }));
+    expect(
+      tabStops(panel)
+        .filter((el) => el.getAttribute("role") === "radio")
+        .map((el) => el.textContent),
+    ).toEqual(["open", "any kind5", "any sev"]);
   });
 
   it("Close and Escape both close it and return focus to Filters", () => {

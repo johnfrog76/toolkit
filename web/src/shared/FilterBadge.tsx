@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { CounterBadge, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
-import { Enter, Space } from "@fluentui/keyboard-keys";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Enter, Space } from "@fluentui/keyboard-keys";
 import { chipToken } from "../shell/themeList";
 
 /** The one colour "selected" has on every chip row: the theme's `toolkitChipTabColorOne`, read
@@ -79,6 +80,10 @@ export interface FilterBadgeProps {
   multi?: boolean;
 }
 
+/** Inside a FilterBadgeGroup the group owns every chip's tab index (one tab stop per
+ *  group), so a chip there renders none of its own. */
+const InChipGroup = createContext(false);
+
 export function FilterBadge({
   label,
   count,
@@ -88,6 +93,7 @@ export function FilterBadge({
   multi = false,
 }: FilterBadgeProps) {
   const styles = useStyles();
+  const inGroup = useContext(InChipGroup);
 
   return (
     <div
@@ -98,7 +104,7 @@ export function FilterBadge({
       onClick={onClick}
       role={multi ? "checkbox" : "radio"}
       aria-checked={active}
-      tabIndex={0}
+      tabIndex={inGroup ? undefined : 0}
       data-zero={count === 0 ? "" : undefined}
       // Space is the canonical key for a checkbox/radio (Enter kept as a
       // courtesy); preventDefault stops Space from also scrolling the page.
@@ -118,4 +124,71 @@ export function FilterBadge({
       )}
     </div>
   );
+}
+
+const RADIO = '[role="radio"]';
+const NEXT = new Set<string>([ArrowRight, ArrowDown]);
+const PREVIOUS = new Set<string>([ArrowLeft, ArrowUp]);
+
+export interface FilterBadgeGroupProps {
+  children: ReactNode;
+  className?: string;
+  /** `radiogroup` by default; a list panel's rows keep the `group` they have always been named by. */
+  role?: "radiogroup" | "group";
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+}
+
+/**
+ * A row of single-select chips as one radio group (the WAI-ARIA radio group pattern): one tab
+ * stop, on the selected chip or the first when none is; the arrow keys move within the row,
+ * wrapping at either end, and select the chip they land on; Space and Enter select the one
+ * focused. Every row of FilterBadge radios is drawn through this, so the behaviour is here
+ * once.
+ *
+ * Not Fluent's `useArrowNavigationGroup`: a tabster mover moves the focus without selecting
+ * and leaves every chip a tab stop to the browser, and the radio pattern needs both. The
+ * focus is moved with a plain `focus()`, so the ring is still `:focus-visible`'s.
+ */
+export function FilterBadgeGroup({
+  children,
+  role = "radiogroup",
+  ...rest
+}: FilterBadgeGroupProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  // After every render, before paint: the selected chip (else the first) is the group's one
+  // tab stop. The chips render no tab index of their own in a group, so React never writes
+  // over this.
+  useLayoutEffect(() => {
+    const chips = radios(ref.current);
+    const stop = chips.find((c) => c.getAttribute("aria-checked") === "true") ?? chips[0];
+    for (const c of chips) c.tabIndex = c === stop ? 0 : -1;
+  });
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const step = NEXT.has(e.key) ? 1 : PREVIOUS.has(e.key) ? -1 : 0;
+    if (step === 0) return;
+    const chips = radios(ref.current);
+    const at = chips.indexOf(e.target as HTMLElement);
+    if (at < 0) return;
+    e.preventDefault();
+    const next = chips[(at + step + chips.length) % chips.length];
+    next.focus();
+    // Selection follows the focus, as a native radio's does. A chip already selected is left
+    // alone: its click may be a toggle back to All.
+    if (next.getAttribute("aria-checked") !== "true") next.click();
+  };
+
+  return (
+    <InChipGroup.Provider value={true}>
+      <div ref={ref} role={role} onKeyDown={onKeyDown} {...rest}>
+        {children}
+      </div>
+    </InChipGroup.Provider>
+  );
+}
+
+function radios(root: HTMLElement | null): HTMLElement[] {
+  return root ? Array.from(root.querySelectorAll<HTMLElement>(RADIO)) : [];
 }

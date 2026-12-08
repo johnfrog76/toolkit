@@ -1,7 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Enter, Space } from "@fluentui/keyboard-keys";
 import { CHIP_APPEARANCES, THEMES, chipToken, themeById } from "../shell/themeList";
 import { fluentThemeFor } from "../shell/theme";
-import { FilterBadge } from "./FilterBadge";
+import { FilterBadge, FilterBadgeGroup } from "./FilterBadge";
+import { pressKey, pressTab, tabStops } from "./keyboardPath.testHelper";
 
 function chip(active = true, count: number | null = 3) {
   const { unmount } = render(
@@ -100,5 +103,114 @@ describe("FilterBadge", () => {
     expect(screen.getByRole("radio").textContent).toBe("a0");
     rerender(<FilterBadge label="a" count={null} active={false} onClick={() => {}} />);
     expect(screen.getByRole("radio").textContent).toBe("a");
+  });
+});
+
+/** A row of chips held the way a page holds one: one choice, and a click picks it. */
+function Row({
+  initial,
+  onPick,
+  toggle = false,
+}: {
+  initial: string;
+  onPick?: (v: string) => void;
+  toggle?: boolean;
+}) {
+  const [value, setValue] = useState(initial);
+  return (
+    <>
+      <button type="button">before</button>
+      <FilterBadgeGroup aria-label="Status">
+        {["all", "open", "closed"].map((v) => (
+          <FilterBadge
+            key={v}
+            label={v}
+            count={null}
+            active={value === v}
+            onClick={() => {
+              const next = toggle && value === v ? "" : v;
+              onPick?.(next);
+              setValue(next);
+            }}
+          />
+        ))}
+      </FilterBadgeGroup>
+      <button type="button">after</button>
+    </>
+  );
+}
+
+const radio = (name: string) => screen.getByRole("radio", { name });
+const focused = () => document.activeElement?.textContent;
+
+// The WAI-ARIA radio group pattern: one tab stop per group, on the selected chip (the first
+// when none is); the arrow keys move within the group, wrapping, and select as they move;
+// Space and Enter select the focused chip.
+describe("FilterBadgeGroup", () => {
+  it("is one tab stop, on the selected chip: Tab walks past the rest of the group", () => {
+    render(<Row initial="open" />);
+    expect(
+      within(screen.getByRole("radiogroup", { name: "Status" })).getAllByRole("radio"),
+    ).toHaveLength(3);
+    act(() => screen.getByRole("button", { name: "before" }).focus());
+    expect(pressTab()).toBe(radio("open"));
+    expect(pressTab()).toBe(screen.getByRole("button", { name: "after" }));
+    expect(pressTab(true)).toBe(radio("open"));
+    expect(radio("all").tabIndex).toBe(-1);
+    expect(radio("closed").tabIndex).toBe(-1);
+  });
+
+  it("with nothing selected, the first chip is the tab stop", () => {
+    render(<Row initial="" />);
+    act(() => screen.getByRole("button", { name: "before" }).focus());
+    expect(pressTab()).toBe(radio("all"));
+    expect(tabStops().filter((el) => el.getAttribute("role") === "radio")).toEqual([radio("all")]);
+  });
+
+  it("the arrow keys move within the group and select what they land on, wrapping at the ends", () => {
+    const onPick = jest.fn();
+    render(<Row initial="open" onPick={onPick} />);
+    act(() => radio("open").focus());
+    pressKey(ArrowRight);
+    expect(focused()).toBe("closed");
+    expect(radio("closed").getAttribute("aria-checked")).toBe("true");
+    pressKey(ArrowDown);
+    expect(focused()).toBe("all");
+    expect(radio("all").getAttribute("aria-checked")).toBe("true");
+    pressKey(ArrowLeft);
+    expect(focused()).toBe("closed");
+    pressKey(ArrowUp);
+    expect(focused()).toBe("open");
+    expect(onPick.mock.calls.map(([v]) => v)).toEqual(["closed", "all", "closed", "open"]);
+    // The tab stop moved with the choice: still one, on the chip now selected.
+    expect(tabStops().filter((el) => el.getAttribute("role") === "radio")).toEqual([radio("open")]);
+  });
+
+  it("Space and Enter select the focused chip; an arrow onto a chip already selected does not toggle it", () => {
+    const onPick = jest.fn();
+    render(<Row initial="" onPick={onPick} toggle />);
+    act(() => radio("all").focus());
+    pressKey(Space);
+    expect(onPick).toHaveBeenLastCalledWith("all");
+    pressKey(ArrowRight);
+    expect(onPick).toHaveBeenLastCalledWith("open");
+    pressKey(Enter);
+    // Enter on the selected chip is its click: this row's click toggles back to none.
+    expect(onPick).toHaveBeenLastCalledWith("");
+    expect(onPick).toHaveBeenCalledTimes(3);
+  });
+
+  it("a modified arrow is not the group's: the browser keeps it", () => {
+    const onPick = jest.fn();
+    render(<Row initial="open" onPick={onPick} />);
+    act(() => radio("open").focus());
+    fireEvent.keyDown(radio("open"), { key: ArrowRight, altKey: true });
+    expect(focused()).toBe("open");
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it("a chip outside a group keeps its own tab stop", () => {
+    render(<FilterBadge label="x" count={null} active={false} onClick={() => {}} />);
+    expect(screen.getByRole("radio").tabIndex).toBe(0);
   });
 });

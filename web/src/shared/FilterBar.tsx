@@ -18,7 +18,7 @@ import {
   FilterRegular,
 } from "@fluentui/react-icons";
 import { Escape } from "@fluentui/keyboard-keys";
-import { FilterBadge } from "./FilterBadge";
+import { FilterBadge, FilterBadgeGroup } from "./FilterBadge";
 import { cardBorder, cardSurface } from "./cardSurface";
 import { chipToken } from "../shell/themeList";
 import { FILTERS_ACTIVE, FILTERS_LABEL, NO_FILTERS, activeChips, axisValue } from "./filterAxes";
@@ -381,7 +381,7 @@ export function FilterBar({
               const id = `${panelId}-${axis.key}`;
               return (
                 <AxisRow key={axis.key} id={id} label={axis.label}>
-                  <div className={styles.chips} role="radiogroup" aria-labelledby={id}>
+                  <FilterBadgeGroup className={styles.chips} aria-labelledby={id}>
                     {axis.choices.map((c) => (
                       <FilterBadge
                         key={c.value}
@@ -391,7 +391,7 @@ export function FilterBar({
                         onClick={() => onAxisChange?.(axis.key, c.value)}
                       />
                     ))}
-                  </div>
+                  </FilterBadgeGroup>
                 </AxisRow>
               );
             })}
