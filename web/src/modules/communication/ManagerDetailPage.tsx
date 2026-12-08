@@ -34,6 +34,7 @@ import { Timer } from "./Timer";
 import { sessionPath } from "./paths";
 import { extractSection, hasContent } from "./sendButton";
 import { CloseMeetingButton } from "./CloseMeeting";
+import { formatSessionDate, meetingTitle } from "./sessionDate";
 import { stageAfter, stageOf } from "./stages";
 import { FOLDERS } from "../../shell/consts";
 import {
@@ -50,16 +51,6 @@ type RewriteField = "since" | "forward" | "retro";
 function parseSessionStage(content: string) {
   const m = content.match(/^## Stage\s*\n(\w+)/m);
   return stageOf(m?.[1]?.toLowerCase());
-}
-
-function formatSessionDate(filename: string): string {
-  const iso = filename.replace(/\.md$/, "");
-  const [year, month, day] = iso.split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
 }
 
 const useStyles = makeStyles({
@@ -173,8 +164,8 @@ export function ManagerDetailPage() {
   const isRetroStage = sessionStage?.key === "prep" || sessionStage?.key === "retro";
   const nextStage = sessionStage ? stageAfter(sessionStage.key) : null;
   const isClosed = data?.folder === FOLDERS.archive;
-  const title = data ? `${data.series || "1:1"} — ${sessionDate}` : "";
-  // What Close came to, said once under the header.
+  const title = data ? meetingTitle(data.series, data.date ?? "") : "";
+  // What Archive came to, said once under the header.
   const [said, setSaid] = useState<string | null>(null);
 
   return (
@@ -210,15 +201,15 @@ export function ManagerDetailPage() {
               data && sessionStage ? (
                 <>
                   <Caption1 style={{ color: tokens.colorNeutralForeground3 }}>
-                    {/* Closing is MeetingAgenda -Close -- the verb that moves the file
-                        to manager/archive/ AND writes the closed stamp -- and now
-                        the Close button in the header runs it through the
-                        bridge. This line used to name the CLI command instead. */}
+                    {/* Archiving is MeetingAgenda -Close -- the verb that moves the file
+                        to manager/archive/ AND writes the closed stamp -- and the
+                        Archive button in the header runs it through the bridge,
+                        the row vocabulary's word for the move to the archive. */}
                     {isClosed
                       ? "Closed"
                       : nextStage
                         ? `Next up: ${nextStage.label}`
-                        : "Complete — close it to move it to the archive"}
+                        : "Complete — archive it to close it"}
                   </Caption1>
                   {/* The Carried-from check, said once and never rewritten
                       (docs/hub/manager.md, "Which session a record carries from"):

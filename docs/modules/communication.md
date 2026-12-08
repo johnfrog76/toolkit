@@ -253,7 +253,7 @@ dynamic expressions"*), and the loader reads with nothing else on purpose. The w
 | `PUT /manager/{f}` | rewrites one session | **The only write in the API that does not go through the CLI** |
 | `POST /comms/send` | outbound webhook | A thin wrapper over the engine |
 | `POST /rewrite` | a model | Tidies a raw notes textarea. Declines with a reason when there is no key |
-| `POST /cmd/MeetingAgenda` | the bridge | Not this module's route -- the CLI bridge, with this module's verb in the argv. The web's **Close** and its stage buttons are `-Date <d> [-Type <series>] -<Plan\|Prep\|Retro\|Close>`, built by `buildMeetingAgendaParams` in `web/src/modules/ado/cliBridge.ts` and pinned by `cliBridge.test.ts`; a stated refusal (exit 2) comes back as `status: error` and is the page's message |
+| `POST /cmd/MeetingAgenda` | the bridge | Not this module's route -- the CLI bridge, with this module's verb in the argv. The web's **Archive** and its stage buttons are `-Date <d> [-Type <series>] -<Plan\|Prep\|Retro\|Close>`, built by `buildMeetingAgendaParams` in `web/src/modules/ado/cliBridge.ts` and pinned by `cliBridge.test.ts`; a stated refusal (exit 2) comes back as `status: error` and is the page's message |
 
 The whole router carries a dependency that raises 404 when the flag is off — a dependency rather
 than a conditional mount, so the answer is re-read per request and a flag flipped in another
@@ -328,9 +328,9 @@ Export: **`communicationModule`** from `web/src/modules/communication/index.tsx`
 | Route | Renders |
 | --- | --- |
 | `/communication` | `OneOnOne` — the one-panel landing page the `Meetings` nav points at: a list panel (`ListPanel`, [`web/COMPONENTS.md`](../../web/COMPONENTS.md)) whose chips split the sessions into All, Current, Past and Archive. Each entry's one exposed action is **Open the meeting** (the read view); its `...` menu holds **Edit or send** (the session page) and, on a complete session, **Archive**, which closes it behind the confirm. **With `features.organize` on it redirects to `/organize`**, where the same card sits beside Reminders |
-| `/communication/1on1/:filename` | `ManagerDetailPage` — read view, with an `Edit / send` button to the session page, and **Close** on a complete session; under the title, the agent's `carried_from_note` as a quiet line when `carried_from_verdict` is `stale`, `missing` or `absent`, and nothing when it is `ok` or an older agent sends none |
+| `/communication/1on1/:filename` | `ManagerDetailPage` — read view, with an `Edit / send` button to the session page, and **Archive** on a complete session; under the title, the agent's `carried_from_note` as a quiet line when `carried_from_verdict` is `stale`, `missing` or `absent`, and nothing when it is `ok` or an older agent sends none |
 | `/communication/sessions/new` | `ManagerSessionPage` — scaffold and edit |
-| `/communication/sessions/:filename` | `ManagerSessionPage` — under the title, the File line: the session file's absolute path to copy; edit, the stage ahead (Plan / Prep / Retro through the bridge), Close on a complete session, and the send. Reached from **Edit or send** in a meeting entry's menu and from `Edit / send` on the read view |
+| `/communication/sessions/:filename` | `ManagerSessionPage` — under the title, the File line: the session file's absolute path to copy; edit, the stage ahead (Plan / Prep / Retro through the bridge), **Archive** on a complete session, and the send. Reached from **Edit or send** in a meeting entry's menu and from `Edit / send` on the read view |
 | `/growth/1on1/:filename` | redirect, filename forwarded |
 | `/growth/sessions/new` | redirect |
 | `/growth/sessions/:filename` | redirect, filename forwarded |
@@ -359,17 +359,19 @@ files, and without the one place a move of the prefix means finding every `navig
 tag type with `enhanceEndpoints`. `/env`'s communication block is typed here, not on the shell's
 `EnvStatus`, for the same reason: it is this module's vocabulary.
 
-### Close, from the browser
+### Archive, from the browser
 
 A session at Retro reads "Complete. Archive it to close it and move it to the archive." on its entry
 in the Meetings panel, whose `...` menu then holds **Archive**, the row vocabulary's word for this move;
-the read view's header has a **Close** button. So the last step of the flow
-needs no terminal either. Both open `CloseMeetingDialog` in `CloseMeeting.tsx` (the button is
-`CloseMeetingButton`, beside it), and it is the one action on
-these pages behind a confirm, because it moves a file -- the house's one confirm, `shared/ConfirmDialog`
-(**Are you sure?**, `Close meeting "<title>"?` -- the title the row or the page shows, `1:1 — Friday,
-December 4` -- then **Cancel** and **Close**; a refusal stays in it). Afterwards the panel, or the page,
-says `Closed meeting "<title>".` The confirm runs `POST /api/cmd/MeetingAgenda`
+the read view's header and the session page have an **Archive** button. So the last step of the flow
+needs no terminal either. The menu, the button and the confirm name the act with the one word,
+Archive, as a goal's Archive does over `NewGrowth -Close`: the verb behind it keeps its name. Both open
+`CloseMeetingDialog` in `CloseMeeting.tsx` (the button is `CloseMeetingButton`, beside it), and it is
+the one action on these pages behind a confirm, because it moves a file -- the house's one confirm,
+`shared/ConfirmDialog` (**Are you sure?**, `Archive meeting "<title>"?` -- the title the row or the
+page shows, `1:1 — Friday, December 4`, from `meetingTitle` in `sessionDate.ts`, the one place a
+session's date is formatted -- then **Cancel** and **Archive**; a refusal stays in it). Afterwards the
+panel, or the page, says `Archived meeting "<title>".` The confirm runs `POST /api/cmd/MeetingAgenda`
 with `-Date <date> [-Type <series>] -Close` — the argv is `buildMeetingAgendaParams` in
 `web/src/modules/ado/cliBridge.ts`, pinned by `cliBridge.test.ts` — through
 `useRunMeetingAgendaMutation`, which invalidates the `Manager` tag so the list and the page re-read
@@ -389,7 +391,7 @@ sessions and never presses it: a press moves a file in the committed fixture hub
 ### Advancing a stage, from the browser
 
 The session page offers **one** button for the stage ahead — `Prep` at draft, `Retro` at prep,
-nothing after Retro but Close, and `Plan` for a file whose `## Stage` is blank or unknown (the stamp
+nothing after Retro but Archive, and `Plan` for a file whose `## Stage` is blank or unknown (the stamp
 is what is missing; `-Plan` on an existing file only stamps it). The rule is `nextStageAction` in
 `stages.ts`, read from the script: `-Plan` creates a missing file and stamps `draft`, `-Prep` and
 `-Retro` need the file and stamp their word, and a closed session gets no button because `archive/`

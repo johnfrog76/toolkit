@@ -50,17 +50,15 @@ describe("ConfirmDialog", () => {
     render(
       <ConfirmDialog
         open
-        what={'Close meeting "2026-12-04"?'}
+        what={'Close issue "#12"?'}
         confirmLabel="Close"
-        confirmName="Close meeting"
-        message="A closed record for that date is already in archive/."
+        confirmName="Close issue"
+        message="The issue is already closed."
         onConfirm={() => {}}
         onCancel={() => {}}
       />,
     );
-    expect(screen.getByRole("alert").textContent).toBe(
-      "A closed record for that date is already in archive/.",
-    );
+    expect(screen.getByRole("alert").textContent).toBe("The issue is already closed.");
     expect(screen.getByRole("button", { name: "Close" }).textContent).toBe("");
   });
 
@@ -90,23 +88,23 @@ describe("ConfirmDialog", () => {
     }
   });
 
-  it("a verb that is also the dismiss's name gets its own: Close, read as Close meeting", () => {
+  it("a verb that is also the dismiss's name gets its own: Close, read as Close issue", () => {
     render(
       <ConfirmDialog
         open
-        what={'Close meeting "2026-12-04"?'}
+        what={'Close issue "#12"?'}
         confirmLabel="Close"
-        confirmName="Close meeting"
+        confirmName="Close issue"
         onConfirm={() => {}}
         onCancel={() => {}}
       />,
     );
-    const act = screen.getByRole("button", { name: "Close meeting" });
+    const act = screen.getByRole("button", { name: "Close issue" });
     const dismiss = screen.getByRole("button", { name: "Close" });
     expect(act.textContent).toBe("Close");
     expect(act).not.toBe(dismiss);
     // The visible word starts the name, so what is seen and what is read agree.
-    expect("Close meeting".startsWith(act.textContent ?? "-")).toBe(true);
+    expect("Close issue".startsWith(act.textContent ?? "-")).toBe(true);
   });
 
   it("is described by its question, so the act is announced with the title", () => {

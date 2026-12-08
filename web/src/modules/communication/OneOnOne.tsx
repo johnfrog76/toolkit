@@ -19,6 +19,7 @@ import { useGetManagerQuery } from "./api.communication";
 import type { ManagerItem } from "./api.communication";
 import { CloseMeetingDialog } from "./CloseMeeting";
 import { NewMeetingDialog } from "./NewMeetingDialog";
+import { meetingTitle } from "./sessionDate";
 import { oneOnOnePath, sessionPath } from "./paths";
 import { stageAfter, stageOf } from "./stages";
 
@@ -37,20 +38,6 @@ const MEETING_MOVES = defineRowMoves("meeting", {
   edit: { word: "Edit or send", icon: EditRegular },
 });
 
-function formatSessionDate(iso: string): string {
-  const [year, month, day] = iso.split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
-}
-
-/** What a meeting is called on its row -- and in Close's question about it. */
-function meetingTitle(item: ManagerItem): string {
-  return `${item.series || "1:1"} — ${formatSessionDate(item.date)}`;
-}
-
 // `SessionFilter` is this panel's own vocabulary; `folder` is the agent's, and
 // the two folder names are the contract file's (web/src/shell/consts.ts). They
 // read alike and are not the same thing -- "past" is a current/ session that
@@ -67,9 +54,9 @@ export function OneOnOne() {
   const { data, isLoading, isFetching, isError, refetch } = useGetManagerQuery();
   const [sessionFilter, setSessionFilter] = useState<SessionFilter>("all");
   const [creating, setCreating] = useState(false);
-  // The session Close is asking about.
+  // The session Archive is asking about.
   const [closing, setClosing] = useState<ManagerItem | null>(null);
-  // What the last Close came to, said once on the panel.
+  // What the last Archive came to, said once on the panel.
   const [said, setSaid] = useState<string | null>(null);
 
   const allItems = data?.items ?? [];
@@ -87,7 +74,8 @@ export function OneOnOne() {
     const stage = stageOf(item.stage);
     const nextStage = stageAfter(item.stage);
     const isClosed = item.folder === FOLDERS.archive;
-    const title = meetingTitle(item);
+    // What the row is called -- and what Archive's question names.
+    const title = meetingTitle(item.series, item.date);
     return {
       id: item.filename,
       title,
@@ -166,7 +154,7 @@ export function OneOnOne() {
           filename={closing.filename}
           date={closing.date}
           series={closing.series}
-          title={meetingTitle(closing)}
+          title={meetingTitle(closing.series, closing.date)}
           onClose={() => setClosing(null)}
           onClosed={setSaid}
         />

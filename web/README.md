@@ -139,6 +139,7 @@ web/
     │   ├── paths.ts        every route path of this module, in one place
     │   ├── api.communication.ts   tag type Manager, and /env's communication block typed here
     │   ├── sendButton.ts   the send button's rule, as a pure function
+    │   ├── sessionDate.ts  a session's date and title, formatted in one place
     │   └── OneOnOne, NewMeetingDialog, ManagerDetailPage, ManagerSessionPage, Timer
     ├── modules/organize/   opt-in, features.organize -- the Organize tab
     │   ├── index.tsx       export organizeModule: its routes, one nav entry, the header bell, no cards elsewhere
@@ -466,8 +467,8 @@ Three things the builders do on purpose:
 The communication module's one bridge call is built here too: `buildMeetingAgendaParams` is
 `-Date <date> [-Type <series>] -<Plan|Prep|Retro|Close>` for `Scripts/Get-MeetingAgenda.ps1`, with
 `-Type` sent only for a series that is not the 1:1 (the script's default). `CloseMeeting.tsx` runs
-the `Close` form behind a confirm, because it moves a file; a stated refusal is the dialog's
-message.
+the `Close` form behind a confirm, because it moves a file, and names the act with the row
+vocabulary's **Archive**; a stated refusal is the dialog's message.
 
 **Closing asks first.** Resolve is the one tab a person may regret -- the item
 leaves every list -- so it is not a generic form: the title names the act and the item ("Close
@@ -565,7 +566,7 @@ flow card actions etc"), converged on this:
   `StatusMessage`) says what happened in the same words (`Deleted review "2026 Q3" for Acme.`).
   The dialog is named by the question and described by the act (`aria-describedby`), so a screen
   reader announces both. Where the verb is also the dismiss's name (**Close**), `confirmName` reads
-  the act button with its thing ("Close meeting"), starting with the visible word.
+  the act button with its thing ("Close issue"), starting with the visible word.
   `archiveWhat` and `archivedSentence` in `modules/ado/confirmWords.tsx` are a card's archive, shared
   by Active Cards' Archive and the board's drop on Done. `busy` holds both buttons while the verb
   runs; `message` shows a stated refusal in place, and the dialog stays open. A card's Archive is the
@@ -2167,9 +2168,9 @@ Routes and nav, all of them spelled once in `paths.ts`:
 | Path | Renders |
 | --- | --- |
 | `/communication` | `OneOnOne` -- the one-panel landing page the `Meetings` nav points at, a `ListPanel`: chips for All, Current, Past and Archive; each entry opens the read view, and its menu holds **Edit or send** and, on a complete session, **Archive**, behind a confirm, through `POST /cmd/MeetingAgenda` |
-| `/communication/1on1/:filename` | `ManagerDetailPage` -- read view, with an `Edit / send` button to the session page and **Close** on a complete session |
+| `/communication/1on1/:filename` | `ManagerDetailPage` -- read view, with an `Edit / send` button to the session page and **Archive** on a complete session |
 | `/communication/sessions/new` | `ManagerSessionPage` -- scaffold and edit |
-| `/communication/sessions/:filename` | `ManagerSessionPage` -- edit, the stage ahead (`Prep` / `Retro` / `Plan` through `POST /cmd/MeetingAgenda`, saving the notes first), Close on a complete session, and the send. Reached from **Edit or send** in a meeting entry's menu and from `Edit / send` on the read view |
+| `/communication/sessions/:filename` | `ManagerSessionPage` -- edit, the stage ahead (`Prep` / `Retro` / `Plan` through `POST /cmd/MeetingAgenda`, saving the notes first), **Archive** on a complete session, and the send. Reached from **Edit or send** in a meeting entry's menu and from `Edit / send` on the read view |
 | `/growth/1on1/:filename` | **redirect**, filename forwarded |
 | `/growth/sessions/new` | **redirect** |
 | `/growth/sessions/:filename` | **redirect**, filename forwarded |
