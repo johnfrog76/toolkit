@@ -71,6 +71,8 @@ export function OneOnOne() {
   const [closing, setClosing] = useState<ManagerItem | null>(null);
   // What the last Close came to, said once on the panel.
   const [said, setSaid] = useState<string | null>(null);
+  // Already said by the one live region (shared/cardActionOutcome): shown, not read again.
+  const [silent, setSilent] = useState(false);
 
   const allItems = data?.items ?? [];
   const shown = allItems.filter((i) => inFilter(i, sessionFilter));
@@ -157,7 +159,9 @@ export function OneOnOne() {
         count={allItems.length}
         countLabel={`${allItems.length} meetings`}
         create={{ label: "New 1:1", onClick: () => setCreating(true) }}
-        status={said ? { tone: "success", text: said, onDismiss: () => setSaid(null) } : undefined}
+        status={
+          said ? { tone: "success", text: said, silent, onDismiss: () => setSaid(null) } : undefined
+        }
       />
 
       {creating && <NewMeetingDialog onClose={() => setCreating(false)} />}
@@ -168,7 +172,10 @@ export function OneOnOne() {
           series={closing.series}
           title={meetingTitle(closing)}
           onClose={() => setClosing(null)}
-          onClosed={setSaid}
+          onClosed={(closed, quiet) => {
+            setSaid(closed);
+            setSilent(!!quiet);
+          }}
         />
       )}
     </>

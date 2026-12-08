@@ -22,6 +22,7 @@ import {
   workflowLabel,
 } from "./prompts";
 import type { PromptSets } from "./prompts";
+import { settleCardAction } from "../../shared/cardActionOutcome";
 
 // The Prompts card: the agentic prompts ToolKit ships, the ones your hub adds,
 // and the active Space's own -- beside Hub Designs because the first two are
@@ -71,7 +72,21 @@ export function promptReference(row: PromptListRow): string {
   return `@${row.group === "yours" ? row.file_path : row.path}`;
 }
 
-type Copied = { name: string; what: "reference" | "prompt" | "failed" };
+type Copied = {
+  name: string;
+  what: "reference" | "prompt" | "failed";
+  /** Already said by the one live region (shared/cardActionOutcome): shown, not read again. */
+  silent?: boolean;
+};
+
+/** What a copy came to, as the panel says it. */
+function copiedText(copied: Copied): string {
+  return copied.what === "reference"
+    ? `Copied the reference to ${copied.name}. Paste it into your assistant's chat.`
+    : copied.what === "failed"
+      ? `Could not read ${copied.name}, so nothing was copied. Try again.`
+      : `Copied ${copied.name}. Paste it into a chat that cannot read your files.`;
+}
 
 /** What the card does, for its info tip: read from the same sets the list is. */
 function CardTip({
@@ -200,15 +215,17 @@ export function PromptsCard() {
     : copied
       ? {
           tone: copied.what === "failed" ? "error" : "success",
-          text:
-            copied.what === "reference"
-              ? `Copied the reference to ${copied.name}. Paste it into your assistant's chat.`
-              : copied.what === "failed"
-                ? `Could not read ${copied.name}, so nothing was copied. Try again.`
-                : `Copied ${copied.name}. Paste it into a chat that cannot read your files.`,
+          text: copiedText(copied),
+          silent: copied.silent,
           onDismiss: () => setCopied(null),
         }
       : undefined;
+
+  // A copy from a row's menu is said once (shared/cardActionOutcome); the line is then silent.
+  const said = (c: Copied) => {
+    const ok = c.what !== "failed";
+    setCopied({ ...c, silent: settleCardAction(ok, ok ? null : copiedText(c)) });
+  };
 
   const toItem = (row: PromptListRow): CardItemData => {
     const menu: CardAction[] = [
@@ -216,7 +233,7 @@ export function PromptsCard() {
         detail: "reference",
         onClick: () => {
           void copyText(promptReference(row)).then(() =>
-            setCopied({ name: row.name, what: "reference" }),
+            said({ name: row.name, what: "reference" }),
           );
         },
       }),
@@ -229,8 +246,8 @@ export function PromptsCard() {
           readPrompt(row.ref, true)
             .unwrap()
             .then((one) => copyText(one.body))
-            .then(() => setCopied({ name: row.name, what: "prompt" }))
-            .catch(() => setCopied({ name: row.name, what: "failed" }))
+            .then(() => said({ name: row.name, what: "prompt" }))
+            .catch(() => said({ name: row.name, what: "failed" }))
             .finally(() => setReading(null));
         },
       }),

@@ -24,6 +24,8 @@ import { DoneConfirm } from "./DoneConfirm";
 export interface ArchiveResult {
   tone: "success" | "error";
   text: string;
+  /** Already said by the one live region: shown, not read again. */
+  silent?: boolean;
 }
 
 export function useArchiveCard(): {

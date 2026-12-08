@@ -23,6 +23,7 @@ import {
 } from "./api.growth";
 import type { EngagementReviewItem } from "./api.growth";
 import { GenerateResumeDialog, GenerateReviewDialog, ResumeInfoDialog } from "./ReviewDialogs";
+import { settleCardAction } from "../../shared/cardActionOutcome";
 
 /** The resume's own moves, on no other record. */
 const RESUME_MOVES = defineRowMoves("resume", {
@@ -117,6 +118,9 @@ export function ReviewArchive({ activeTag }: { activeTag?: string | null }) {
   const [refusal, setRefusal] = useState<string | null>(null);
   // What the last Delete came to, said once on the panel.
   const [said, setSaid] = useState<string | null>(null);
+  // The menu's act was already said by the one live region (shared/cardActionOutcome):
+  // the panel's line is shown, not read again.
+  const [silent, setSilent] = useState(false);
   const [dialog, setDialog] = useState<"review" | "resume" | "resumeInfo" | null>(null);
 
   const reviews = data ?? [];
@@ -171,7 +175,9 @@ export function ReviewArchive({ activeTag }: { activeTag?: string | null }) {
             onClick: async () => {
               setRefusal(null);
               setSaid(null);
-              setRefusal(await runMove(item, "archive"));
+              const refused = await runMove(item, "archive");
+              setSilent(settleCardAction(!refused, refused));
+              setRefusal(refused);
             },
           }),
         );
@@ -304,9 +310,9 @@ export function ReviewArchive({ activeTag }: { activeTag?: string | null }) {
         count={isFiltered ? `${collection.length} / ${totalCount}` : totalCount}
         status={
           refusal
-            ? { tone: "error", text: refusal, onDismiss: () => setRefusal(null) }
+            ? { tone: "error", text: refusal, silent, onDismiss: () => setRefusal(null) }
             : said
-              ? { tone: "success", text: said, onDismiss: () => setSaid(null) }
+              ? { tone: "success", text: said, silent, onDismiss: () => setSaid(null) }
               : undefined
         }
         create={{ label: "Generate Review", onClick: () => setDialog("review") }}
@@ -329,6 +335,7 @@ export function ReviewArchive({ activeTag }: { activeTag?: string | null }) {
           if (refused) setDeleteMessage(refused);
           else {
             setRefusal(null);
+            setSilent(settleCardAction(true));
             setSaid(deletedReviewSaid(deleting.period, deleting.spaces.map(orgLabel)));
             setDeleting(null);
           }

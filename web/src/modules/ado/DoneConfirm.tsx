@@ -20,7 +20,8 @@ import { useState } from "react";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { useArchivePromptMutation, useLandCardMutation, usePreviewLandMutation } from "./api.ado";
 import type { CommandResponse, PromptInfo } from "./api.ado";
-import { archiveWhat, itemOutcome } from "./confirmWords";
+import { archiveResult, archiveWhat, itemOutcome } from "./confirmWords";
+import { settleCardAction } from "../../shared/cardActionOutcome";
 
 export interface DoneOutcome {
   file: string;
@@ -29,6 +30,9 @@ export interface DoneOutcome {
   result: CommandResponse;
   /** What became of the card's item, said after the result; null for a card with none. */
   item: string | null;
+  /** The act came from a card's menu and was already said (shared/cardActionOutcome):
+   *  the result line is shown silent. */
+  silent?: boolean;
 }
 
 const UNREACHABLE: CommandResponse = {
@@ -67,6 +71,12 @@ export function DoneConfirm({
 
   const name = card.name || card.title || card.file;
 
+  /** Say the act once, if it came from a card's menu; the result line is then silent. */
+  const said = (done: Pick<DoneOutcome, "name" | "result" | "item">): boolean => {
+    const ok = done.result.status === "success";
+    return settleCardAction(ok, ok ? null : archiveResult(done).text);
+  };
+
   const confirm = async () => {
     setBusy(true);
     try {
@@ -74,14 +84,11 @@ export function DoneConfirm({
       const result = landing
         ? await land({ file: card.file }).unwrap()
         : await archive({ file: card.file }).unwrap();
-      onDone({
-        file: card.file,
-        name,
-        result,
-        item: result.status === "success" ? itemOutcome(card, landing) : null,
-      });
+      const item = result.status === "success" ? itemOutcome(card, landing) : null;
+      onDone({ file: card.file, name, result, item, silent: said({ name, result, item }) });
     } catch {
-      onDone({ file: card.file, name, result: UNREACHABLE, item: null });
+      const failed = { name, result: UNREACHABLE, item: null };
+      onDone({ file: card.file, ...failed, silent: said(failed) });
     }
   };
 

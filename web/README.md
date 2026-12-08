@@ -671,6 +671,44 @@ View...) without `differentMove`; on an own move wearing a vocabulary icon; on o
 tables (it belongs in the vocabulary); and on either table here disagreeing with the source. It also
 runs itself over rows written wrong on purpose, so the check cannot quietly stop checking.
 
+### After a card's action: one sentence, and focus kept
+
+A card's menu opens in a portal, and the act it starts often ends with the card gone -- archived,
+deleted, moved to another lane -- so the element that had focus can vanish under a keyboard.
+`shared/cardActionOutcome.ts` follows every act whose move has a `done` word in `ROW`:
+
+| Move | Said when it is done | Said when it fails |
+| --- | --- | --- |
+| `archive` | Archived | Not archived. *the reason* |
+| `move` | Moved to *the lane* | Not moved to *the lane*. *the reason* |
+| `complete` | Completed | Not completed. *the reason* |
+| `delete` | Deleted | Not deleted. *the reason* |
+| `copy` | Copied | Not copied. *the reason* |
+
+`CardActions` notes where the act began (`beginCardAction`) as a menu item or the flat button is
+pressed; the view that runs the act calls `settleCardAction(ok, reason)` when its answer comes back.
+**One polite live region** for the whole app says the words -- not one per card -- and the view's own
+result line is drawn `silent` (`StatusMessage`, `PanelStatus`), still shown, so the act is read once.
+The reason is the sentence that line shows. An act that stays in its dialog to show a refusal (a
+confirm's `message`) says nothing more: the dialog's alert is the one announcement, and the act is
+still waiting.
+
+Focus is then kept, by three rules in order: **the card's own `...` trigger** while the card is on
+screen -- in another lane too, found by its name; else **the next card** in the same list, or the
+previous one if it was the last; else **the list's heading** (a lane's `<h2>`, a `ListPanel`'s title),
+reachable by script and not a new Tab stop. The next Tab goes on from there. Focus is moved with a
+plain `.focus()` and only when it fell to the page body: never while a modal dialog is open (Fluent
+restores focus itself as it closes), never off an element a person is on, and for a few seconds only,
+because the card leaves when the list re-reads, after the act's answer. A failure moves nothing; if
+focus was lost while the trigger spun, it goes back to that trigger.
+
+Not followed: **Open** and **Open on** *the system* leave the page or the list, and a module's own
+moves (Snooze, Plan, Remind) have no `done` word; each of these drops anything pending, as a cancelled
+confirm does (`ConfirmDialog`'s Cancel, its dismiss, Escape). A board drop is not a menu's act: its
+line is read as before. A product design's move on the Design tab says what it staged in its own
+dialog, and that is its announcement. **Tests:** `shared/cardActionOutcome.test.tsx` (each word, each
+focus rule, the card that leaves its lane, a failure, a cancel) and `modules/ado/Board.announce.test.tsx`.
+
 ### Every sentence says where you are and what you are looking at
 
 A string pass over the whole UI, in the owner's words "where are they and what are they looking at".

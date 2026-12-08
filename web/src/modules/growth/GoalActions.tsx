@@ -33,10 +33,10 @@ interface Props {
   item: GoalActionsItem;
   /** The row's flat button (Open); the page has none. */
   primaryAction?: CardAction;
-  /** Archived: the result line, in the question's words. */
-  onArchived?: (said: string) => void;
-  /** Completed: the result line, in the question's words. */
-  onCompleted?: (said: string) => void;
+  /** Archived: the result line, in the question's words; `silent` when already said. */
+  onArchived?: (said: string, silent?: boolean) => void;
+  /** Completed: the result line, in the question's words; `silent` when already said. */
+  onCompleted?: (said: string, silent?: boolean) => void;
 }
 
 export function GoalActions({ item, primaryAction, onArchived, onCompleted }: Props) {

@@ -14,6 +14,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { DialogDismiss } from "./DialogDismiss";
+import { dropCardAction } from "./cardActionOutcome";
 
 /** The one question every confirm asks. */
 const CONFIRM_TITLE = "Are you sure?";
@@ -76,11 +77,17 @@ export function ConfirmDialog({
   // The dialog's name is the one question; its description is the act asked
   // about, so a screen reader announces both.
   const whatId = useId();
+  // A cancel leaves everything as it was: an act a card's menu began is not
+  // waiting any more, so nothing later is said in its name.
+  const cancel = () => {
+    dropCardAction();
+    onCancel();
+  };
   return (
     <Dialog
       open={open}
       onOpenChange={(_e, d) => {
-        if (!d.open) onCancel();
+        if (!d.open) cancel();
       }}
     >
       <DialogSurface style={{ maxWidth: "400px" }} aria-describedby={whatId}>
@@ -103,7 +110,7 @@ export function ConfirmDialog({
             ) : null}
           </DialogContent>
           <DialogActions>
-            <Button appearance="secondary" onClick={onCancel} disabled={busy}>
+            <Button appearance="secondary" onClick={cancel} disabled={busy}>
               Cancel
             </Button>
             <Button

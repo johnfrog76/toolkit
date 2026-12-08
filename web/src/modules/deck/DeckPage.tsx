@@ -60,7 +60,7 @@ export function DeckPage() {
     const slides = deck.slides();
     return { slideCount: slides.length, duration: estimateDeckDuration(slides) };
   }, [deck]);
-  const { isArchived, setArchived, busy, refusal, clearRefusal } = useDeckArchive();
+  const { isArchived, setArchived, busy, refusal, silent, clearRefusal } = useDeckArchive();
   const away = deck ? isArchived(deck.id) : false;
 
   const empty = deck ? undefined : (
@@ -120,7 +120,7 @@ export function DeckPage() {
         {deck && facts && (
           <div className={styles.body}>
             {refusal ? (
-              <StatusMessage status="error" onDismiss={clearRefusal}>
+              <StatusMessage status="error" onDismiss={clearRefusal} silent={silent}>
                 {refusal}
               </StatusMessage>
             ) : null}

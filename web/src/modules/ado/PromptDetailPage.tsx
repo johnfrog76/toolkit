@@ -55,6 +55,8 @@ export function PromptDetailPage() {
   const [asking, setAsking] = useState<"cover" | "before" | null>(null);
   // What the header's Delete the cover came to, said once under the header.
   const [coverSaid, setCoverSaid] = useState<string | null>(null);
+  // The menu's Delete was already said (shared/cardActionOutcome): the line is shown, not read.
+  const [coverSilent, setCoverSilent] = useState(false);
   const hasCover = !!data && !!imageLine(data.content, STAMPS.cover);
   // Lines another module adds about this card (Team Agile's "Shipped in"): none
   // where that module is off, so nothing is drawn and nothing is fetched.
@@ -101,8 +103,9 @@ export function PromptDetailPage() {
                     filename={data.filename}
                     title={data.name || data.title || data.filename}
                     content={data.content}
-                    onDone={(said) => {
+                    onDone={(said, silent) => {
                       setCoverSaid(said);
+                      setCoverSilent(!!silent);
                       void refetch();
                     }}
                     onAsk={setAsking}
@@ -114,7 +117,7 @@ export function PromptDetailPage() {
         }
       >
         {coverSaid ? (
-          <StatusMessage status="success" onDismiss={() => setCoverSaid(null)}>
+          <StatusMessage status="success" onDismiss={() => setCoverSaid(null)} silent={coverSilent}>
             {coverSaid}
           </StatusMessage>
         ) : null}

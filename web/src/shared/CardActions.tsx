@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, useEffect, useRef } from "react";
 import type { ReactElement } from "react";
 import {
   Button,
@@ -23,6 +23,12 @@ import {
   OpenRegular,
 } from "@fluentui/react-icons";
 import type { FluentIcon } from "@fluentui/react-icons";
+import {
+  TRIGGER_ATTR,
+  beginCardAction,
+  dropCardAction,
+  ensureAnnouncer,
+} from "./cardActionOutcome";
 
 export interface CardAction {
   /**
@@ -50,6 +56,12 @@ export interface CardAction {
   whyNot?: string;
   /** Draw a divider above this item in the menu. Ignored for a flat button. */
   dividerBefore?: boolean;
+  /**
+   * What is said once the act is done -- "Archived", "Moved to In Progress" --
+   * from the move's `done` word (shared/cardActionOutcome). An action without
+   * one is not followed: Open, Open on <tracker>, a module's own move.
+   */
+  done?: string;
   /**
    * What the action acts on, when the row holds several of the same action: added to its
    * accessible name after the label -- "Open on GitHub: M2" -- while the visible words stay
@@ -89,6 +101,13 @@ export interface RowMoveDef {
   /** The tooltip. `{detail}` is the detail, "it" when there is none. Defaults to the label. */
   tooltip?: string;
   /**
+   * What is said once the act is done, by the one live region
+   * (shared/cardActionOutcome): "Archived", "Moved to {detail}". A failure says
+   * "Not " and these words. Left out, the act is not followed -- it opens
+   * something, or it is a module's own move.
+   */
+  done?: string;
+  /**
    * An own move whose word or icon is close to a vocabulary move's but which is a
    * different thing, and why. The static test refuses a synonym or a shared icon
    * without it.
@@ -118,6 +137,8 @@ export interface RowMove {
   /** The label, word then detail. */
   label(detail?: string): string;
   tooltip(detail?: string): string;
+  /** What is said once the act is done; undefined for a move that is not followed. */
+  done(detail?: string): string | undefined;
   action(options?: RowActionOptions): CardAction;
 }
 
@@ -125,6 +146,8 @@ function rowMove(key: string, def: RowMoveDef, external = false): RowMove {
   const label = (detail?: string) => (detail ? `${def.word} ${detail}` : def.word);
   const tooltip = (detail?: string) =>
     def.tooltip ? def.tooltip.replace("{detail}", detail || "it") : label(detail);
+  const done = (detail?: string) =>
+    def.done ? def.done.replace("{detail}", detail ?? "").trim() : undefined;
   return {
     key,
     word: def.word,
@@ -132,11 +155,13 @@ function rowMove(key: string, def: RowMoveDef, external = false): RowMove {
     differentMove: def.differentMove,
     label,
     tooltip,
+    done,
     action: ({ detail, busy, ...rest } = {}) => ({
       move: key,
       icon: busy ? <Spinner size="tiny" aria-label={busy} /> : createElement(def.icon),
       label: label(detail),
       tooltip: tooltip(detail),
+      ...(def.done ? { done: done(detail) } : {}),
       ...(external ? { external: true } : {}),
       ...rest,
     }),
@@ -156,29 +181,34 @@ export const ROW = {
     word: "Archive",
     icon: ArchiveRegular,
     tooltip: "Move it to the archive, stamped closed",
+    done: "Archived",
   }),
   complete: rowMove("complete", {
     word: "Complete",
     icon: CheckmarkRegular,
     tooltip: "Mark it complete",
+    done: "Completed",
   }),
   /** Detail: what ("the cover"). */
   delete: rowMove("delete", {
     word: "Delete",
     icon: DeleteRegular,
     tooltip: "Delete {detail} for good",
+    done: "Deleted",
   }),
   /** Detail: where to ("In Progress"). */
   move: rowMove("move", {
     word: "Move to",
     icon: ArrowRightRegular,
     tooltip: "Move it to {detail}",
+    done: "Moved to {detail}",
   }),
   /** Detail: what ("reference"). */
   copy: rowMove("copy", {
     word: "Copy",
     icon: CopyRegular,
     tooltip: "Copy the {detail} to the clipboard",
+    done: "Copied",
   }),
   /** The external link. Detail: the tracker's or system's NAME ("GitHub", "Azure DevOps"). Always last. */
   external: rowMove(
@@ -233,7 +263,20 @@ export interface CardActionsProps {
   busy?: boolean;
 }
 
-function FlatButton({ action }: { action: CardAction }) {
+/** Note where an act began, so its end can be said and focus kept (shared/cardActionOutcome). */
+function follow(action: CardAction, from: HTMLElement | null | undefined) {
+  if (action.done && from) beginCardAction(from, action.done);
+  else dropCardAction();
+}
+
+function FlatButton({
+  action,
+  menuTrigger,
+}: {
+  action: CardAction;
+  /** The card's `...`, where it has one: focus goes back there, not to this button. */
+  menuTrigger: { current: HTMLButtonElement | null };
+}) {
   const tip = action.tooltip ?? action.label;
   const name = actionName(action);
   // disabledFocusable, not disabled, when there is a reason: a disabled button
@@ -261,8 +304,12 @@ function FlatButton({ action }: { action: CardAction }) {
       size="small"
       appearance="subtle"
       aria-label={name}
+      {...{ [TRIGGER_ATTR]: "" }}
       {...disabledProps}
-      onClick={action.onClick}
+      onClick={(e) => {
+        follow(action, menuTrigger.current ?? e.currentTarget);
+        action.onClick?.();
+      }}
     />
   );
   return (
@@ -289,6 +336,11 @@ export function CardActions({
   busy = false,
 }: CardActionsProps) {
   const useOverflow = forceOverflow || secondaryActions.length > 0;
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  // The one live region is in the page before anything is said into it.
+  useEffect(() => {
+    ensureAnnouncer();
+  }, []);
   // The external link last, always, behind its divider.
   const inside = secondaryActions.filter((a) => !a.external);
   const outside = secondaryActions.filter((a) => a.external);
@@ -306,11 +358,13 @@ export function CardActions({
         flexShrink: 0,
       }}
     >
-      {primaryAction && <FlatButton action={primaryAction} />}
+      {primaryAction && <FlatButton action={primaryAction} menuTrigger={trigger} />}
       {useOverflow && (
         <Menu>
           <MenuTrigger disableButtonEnhancement>
             <Button
+              ref={trigger}
+              {...{ [TRIGGER_ATTR]: "menu" }}
               icon={
                 busy ? (
                   <Spinner size="extra-tiny" aria-label="Working..." />
@@ -337,7 +391,15 @@ export function CardActions({
                   disabled={a.disabled}
                   secondaryContent={a.disabled ? a.whyNot : undefined}
                   onClick={
-                    a.href ? () => window.open(a.href!, "_blank", "noopener,noreferrer") : a.onClick
+                    a.href
+                      ? () => {
+                          dropCardAction();
+                          window.open(a.href!, "_blank", "noopener,noreferrer");
+                        }
+                      : () => {
+                          follow(a, trigger.current);
+                          a.onClick?.();
+                        }
                   }
                 >
                   {a.label}

@@ -11,7 +11,13 @@ import { canComplete } from "./GoalActions";
 import { CompleteGoalDialog } from "./CompleteGoal";
 import { RetireGoalDialog } from "./RetireGoal";
 import { NewGrowthDialog } from "./NewGrowthDialog";
-import { GROWTH_SAID_STATE, TYPE_COLOUR, TYPE_LABEL, goalPath } from "./growthLabels";
+import {
+  GROWTH_SAID_SILENT_STATE,
+  GROWTH_SAID_STATE,
+  TYPE_COLOUR,
+  TYPE_LABEL,
+  goalPath,
+} from "./growthLabels";
 
 type StatusFilter = "all" | GrowthStatus;
 
@@ -50,6 +56,14 @@ export function Goals() {
   const handedBack = (location.state as Record<string, unknown> | null)?.[GROWTH_SAID_STATE] as
     string | undefined;
   const [said, setSaid] = useState<string | null>(() => handedBack ?? null);
+  // Already said by the one live region (shared/cardActionOutcome): shown, not read again.
+  const [silent, setSilent] = useState<boolean>(
+    () => !!(location.state as Record<string, unknown> | null)?.[GROWTH_SAID_SILENT_STATE],
+  );
+  const saidBy = (text: string, quiet?: boolean) => {
+    setSaid(text);
+    setSilent(!!quiet);
+  };
   // Read once, then taken off the history entry: Back or a reload does not say
   // it again.
   useEffect(() => {
@@ -161,7 +175,9 @@ export function Goals() {
         count={allItems.length}
         countLabel={`${allItems.length} growth items`}
         create={{ label: "New Growth Item", onClick: () => setCreating(true) }}
-        status={said ? { tone: "success", text: said, onDismiss: () => setSaid(null) } : undefined}
+        status={
+          said ? { tone: "success", text: said, silent, onDismiss: () => setSaid(null) } : undefined
+        }
       />
 
       {creating && (
@@ -178,7 +194,7 @@ export function Goals() {
           onOpenChange={(open) => {
             if (!open) setCompleting(null);
           }}
-          onCompleted={setSaid}
+          onCompleted={saidBy}
         />
       )}
       {archiving && (
@@ -190,7 +206,7 @@ export function Goals() {
           onOpenChange={(open) => {
             if (!open) setArchiving(null);
           }}
-          onRetired={setSaid}
+          onRetired={saidBy}
         />
       )}
     </>

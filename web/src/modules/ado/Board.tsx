@@ -21,6 +21,7 @@ import { archivedSentence } from "./confirmWords";
 import type { DoneOutcome } from "./DoneConfirm";
 import { EmptyState } from "../../shared/EmptyState";
 import { StatusMessage } from "../../shared/StatusMessage";
+import { ITEM_ATTR, dropCardAction, settleCardAction } from "../../shared/cardActionOutcome";
 import { thinScrollbar } from "../../shared/thinScrollbar";
 import { narrowedCount } from "../../shared/filterAxes";
 import { useShellFilters } from "../../shell/cards";
@@ -204,6 +205,7 @@ function BoardCard({
       className={mergeClasses(styles.card, busy && styles.cardBusy)}
       draggable={!busy && moves.length > 0}
       aria-busy={busy}
+      {...{ [ITEM_ATTR]: "" }}
       onDragStart={(e) => {
         e.dataTransfer.setData(DRAG_TYPE, card.file);
         e.dataTransfer.effectAllowed = "move";
@@ -313,6 +315,8 @@ export function Board() {
     result: CommandResponse;
     name?: DoneOutcome["name"];
     item?: DoneOutcome["item"];
+    /** Already said by the one live region (shared/cardActionOutcome). */
+    silent?: boolean;
   } | null>(null);
 
   const all = useMemo(() => data?.prompts ?? [], [data]);
@@ -376,20 +380,25 @@ export function Board() {
     }
     setMoving(card.file);
     setOutcome(null);
+    // From a card's menu, the act is said once and focus kept; a drop says it here.
+    const settle = (result: CommandResponse) => {
+      const ok = result.status === "success";
+      const silent = settleCardAction(
+        ok,
+        ok ? null : commandResultMessage(result, `${card.file} was not moved`),
+      );
+      setOutcome({ file: card.file, result, silent });
+    };
     try {
-      const result = await moveCard({ file: card.file, to }).unwrap();
-      setOutcome({ file: card.file, result });
+      settle(await moveCard({ file: card.file, to }).unwrap());
     } catch {
-      setOutcome({
-        file: card.file,
-        result: {
-          command: "Move",
-          status: "error",
-          exit_code: -1,
-          output: null,
-          error: "Could not reach the agent. The card was not moved.",
-          duration: 0,
-        },
+      settle({
+        command: "Move",
+        status: "error",
+        exit_code: -1,
+        output: null,
+        error: "Could not reach the agent. The card was not moved.",
+        duration: 0,
       });
     } finally {
       setMoving(null);
@@ -399,6 +408,8 @@ export function Board() {
   const onDropOn = (lane: Lane) => (e: React.DragEvent) => {
     e.preventDefault();
     setOver(null);
+    // A drop is not a menu's act: nothing a menu began is answered by it.
+    dropCardAction();
     const file = e.dataTransfer.getData(DRAG_TYPE);
     const card = all.find((p) => p.file === file);
     if (card && legalMoves(card.status, env?.tracker).includes(lane)) void runMove(card, lane);
@@ -441,12 +452,14 @@ export function Board() {
         </Button>
       </div>
 
-      {/* The result of the one write, said once, and announced. */}
-      <div aria-live="polite">
+      {/* The result of the one write, said once: each line is its own live region
+          (StatusMessage), silent when a card's menu already said it. */}
+      <div>
         {outcome ? (
           <StatusMessage
             status={outcome.result.status === "success" ? "success" : "error"}
             onDismiss={() => setOutcome(null)}
+            silent={outcome.silent}
           >
             {outcome.result.status === "success"
               ? outcome.result.command === "Move"

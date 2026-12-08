@@ -16,6 +16,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { DialogDismiss } from "../../shared/DialogDismiss";
+import { dropCardAction, settleCardAction } from "../../shared/cardActionOutcome";
 import {
   buildCheckoutMoveDesignParams,
   buildMoveDesignParams,
@@ -91,8 +92,9 @@ export function MoveDesignDialog({
   road: MoveRoad;
   open: boolean;
   onClose: () => void;
-  /** The verb's own line, for the card to say. */
-  onMoved: (line: string) => void;
+  /** The verb's own line, for the card to say -- silent when a card's menu already
+   *  said the act (shared/cardActionOutcome). */
+  onMoved: (line: string, silent?: boolean) => void;
   /** A product's design: move it in this clone instead of the hub. */
   checkout?: ProductCheckout;
 }) {
@@ -134,13 +136,15 @@ export function MoveDesignDialog({
       const result = await runMove({ params }).unwrap();
       if (result.status === "success" && checkout) {
         // Staged in the clone, not committed: say so here, and let the tab re-read.
+        // The staged result is its own status line, so nothing more is said.
         const line = commandResultMessage(result, "Moved.");
+        dropCardAction();
         setStaged(line);
         onMoved(line);
         return;
       }
       if (result.status === "success") {
-        onMoved(commandResultMessage(result, "Moved."));
+        onMoved(commandResultMessage(result, "Moved."), settleCardAction(true));
         reset();
         onClose();
         return;
@@ -156,6 +160,7 @@ export function MoveDesignDialog({
       open={open}
       onOpenChange={(_e, d) => {
         if (!d.open) {
+          dropCardAction();
           reset();
           onClose();
         }

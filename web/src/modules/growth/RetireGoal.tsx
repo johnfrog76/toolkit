@@ -13,6 +13,7 @@ import { useState } from "react";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { buildGrowthCloseParams, commandResultMessage } from "../ado/cliBridge";
 import { useRunNewGrowthMutation } from "./api.growth";
+import { settleCardAction } from "../../shared/cardActionOutcome";
 
 interface Props {
   filename: string;
@@ -22,7 +23,8 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Archived: the result line, in the question's words. */
-  onRetired?: (said: string) => void;
+  /** `silent`: the menu's act was already said (shared/cardActionOutcome). */
+  onRetired?: (said: string, silent?: boolean) => void;
 }
 
 export function RetireGoalDialog({ filename, title, type, open, onOpenChange, onRetired }: Props) {
@@ -35,7 +37,7 @@ export function RetireGoalDialog({ filename, title, type, open, onOpenChange, on
       const result = await run({ params: buildGrowthCloseParams({ file: filename }) }).unwrap();
       if (result.status === "success") {
         onOpenChange(false);
-        onRetired?.(`Archived ${type} "${title}".`);
+        onRetired?.(`Archived ${type} "${title}".`, settleCardAction(true));
         return;
       }
       // A refusal is the dialog's message, in the verb's own words.

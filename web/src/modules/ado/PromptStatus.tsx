@@ -23,6 +23,7 @@ import { useArchiveCard } from "./useArchiveCard";
 import { useRemindAbout } from "./useRemindAbout";
 import { usePlanCard } from "./PlanCardDialog";
 import { STATUS } from "../../shell/consts";
+import { settleCardAction } from "../../shared/cardActionOutcome";
 import type { EmptyMessage } from "../../shared/EmptyState";
 
 export function PromptStatus({
@@ -57,6 +58,8 @@ export function PromptStatus({
   const [toast, setToast] = useState<{
     file: string;
     result: CommandResponse;
+    /** The menu's act was already said (shared/cardActionOutcome). */
+    silent?: boolean;
   } | null>(null);
   const [dialogState, setDialogState] = useState<{
     open: boolean;
@@ -108,20 +111,24 @@ export function PromptStatus({
     archive.clearResult();
     setArchiving(p.file);
     setToast(null);
+    const settle = (result: CommandResponse) => {
+      const ok = result.status === "success";
+      const silent = settleCardAction(
+        ok,
+        ok ? null : commandResultMessage(result, `${p.file} was not moved`),
+      );
+      setToast({ file: p.file, result, silent });
+    };
     try {
-      const result = await moveCard({ file: p.file, to }).unwrap();
-      setToast({ file: p.file, result });
+      settle(await moveCard({ file: p.file, to }).unwrap());
     } catch {
-      setToast({
-        file: p.file,
-        result: {
-          command: "Move",
-          status: "error",
-          exit_code: -1,
-          output: null,
-          error: "Could not reach the agent. The card was not moved.",
-          duration: 0,
-        },
+      settle({
+        command: "Move",
+        status: "error",
+        exit_code: -1,
+        output: null,
+        error: "Could not reach the agent. The card was not moved.",
+        duration: 0,
       });
     } finally {
       setArchiving(null);
@@ -185,6 +192,7 @@ export function PromptStatus({
                     ? `✓ Moved ${toast.file}`
                     : `✗ ${commandResultMessage(toast.result, `${toast.file} was not moved`)}`,
                 onDismiss: () => setToast(null),
+                silent: toast.silent,
               }
             : undefined;
 

@@ -91,7 +91,8 @@ export function DesignsCard() {
   const [description, setDescription] = useState("");
   const [space, setSpace] = useState(NO_SPACE);
   const [message, setMessage] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<string | null>(null);
+  // What the last write came to; silent when a card's menu already said it.
+  const [outcome, setOutcome] = useState<{ text: string; silent?: boolean } | null>(null);
   // One move at a time: the row's road and its design, until the dialog closes.
   const [move, setMove] = useState<{ design: Design; road: MoveRoad } | null>(null);
   // The box over the drawer (L2b): the same rule as the Design tab's -- title,
@@ -174,7 +175,7 @@ export function DesignsCard() {
       if (result.status === "success") {
         setOpen(false);
         reset();
-        setOutcome(commandResultMessage(result, "Created."));
+        setOutcome({ text: commandResultMessage(result, "Created.") });
         return;
       }
       // A refusal is the dialog's message, in the verb's own words.
@@ -485,7 +486,12 @@ export function DesignsCard() {
         count={shown.length}
         status={
           outcome
-            ? { tone: "success", text: outcome, onDismiss: () => setOutcome(null) }
+            ? {
+                tone: "success",
+                text: outcome.text,
+                silent: outcome.silent,
+                onDismiss: () => setOutcome(null),
+              }
             : undefined
         }
         create={{ label: "New Design Note", onClick: () => setOpen(true) }}
@@ -504,7 +510,7 @@ export function DesignsCard() {
           road={move.road}
           open
           onClose={() => setMove(null)}
-          onMoved={(line) => setOutcome(line)}
+          onMoved={(line, silent) => setOutcome({ text: line, silent })}
         />
       ) : null}
 

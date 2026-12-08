@@ -8,6 +8,12 @@ export interface StatusMessageProps {
   children: React.ReactNode;
   onDismiss?: () => void;
   autoHideMs?: number;
+  /**
+   * Shown, not read out: the act was already said by the one live region
+   * (shared/cardActionOutcome), so the line carries no live role -- one
+   * announcement, not two.
+   */
+  silent?: boolean;
 }
 
 const DEFAULT_AUTO_HIDE_MS = 30000;
@@ -48,7 +54,13 @@ const useStyles = makeStyles({
   },
 });
 
-export function StatusMessage({ status, children, onDismiss, autoHideMs }: StatusMessageProps) {
+export function StatusMessage({
+  status,
+  children,
+  onDismiss,
+  autoHideMs,
+  silent = false,
+}: StatusMessageProps) {
   const styles = useStyles();
   const [visible, setVisible] = useState(true);
   // A live region is only announced when its text changes after it is in the
@@ -78,7 +90,7 @@ export function StatusMessage({ status, children, onDismiss, autoHideMs }: Statu
 
   return (
     <div
-      role={status === "error" ? "alert" : "status"}
+      role={silent ? undefined : status === "error" ? "alert" : "status"}
       className={styles.container}
       style={{
         backgroundColor:

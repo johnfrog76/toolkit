@@ -51,7 +51,8 @@ describe("retiring a growth item", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     });
-    expect(onRetired).toHaveBeenCalledWith(`Archived goal "Learn Rust".`);
+    // Opened from no card's menu: the line is read where it is shown.
+    expect(onRetired).toHaveBeenCalledWith(`Archived goal "Learn Rust".`, false);
   });
 
   it("Cancel runs nothing", () => {

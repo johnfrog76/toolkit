@@ -17,6 +17,9 @@ export const TYPE_COLOUR: Record<GrowthType, "success" | "brand" | "informative"
 /** The router-state key an item's page hands the Goals list when it archives
  *  the item and goes back: the result line, said once on the list. */
 export const GROWTH_SAID_STATE = "growthSaid";
+/** Beside it: the act was already said by the one live region
+ *  (shared/cardActionOutcome), so the list shows the line without reading it. */
+export const GROWTH_SAID_SILENT_STATE = "growthSaidSilent";
 
 /** One growth item's page. */
 export function goalPath(filename: string): string {

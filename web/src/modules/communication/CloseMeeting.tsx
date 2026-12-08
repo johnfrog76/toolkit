@@ -19,6 +19,7 @@ import { ArchiveRegular } from "@fluentui/react-icons";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { buildMeetingAgendaParams, commandResultMessage } from "../ado/cliBridge";
 import { useRunMeetingAgendaMutation } from "./api.communication";
+import { settleCardAction } from "../../shared/cardActionOutcome";
 
 interface Props {
   filename: string;
@@ -40,7 +41,9 @@ interface DialogProps {
   title: string;
   /** Cancel, the dismiss, or a successful close. */
   onClose: () => void;
-  onClosed?: (said: string) => void;
+  /** `silent`: a list's menu began it and the one live region already said it
+   *  (shared/cardActionOutcome). */
+  onClosed?: (said: string, silent?: boolean) => void;
 }
 
 /** The confirm itself, mounted while it is asking: a list's menu opens it. */
@@ -56,7 +59,7 @@ export function CloseMeetingDialog({ date, series, title, onClose, onClosed }: D
       }).unwrap();
       if (result.status === "success") {
         onClose();
-        onClosed?.(`Closed meeting "${title}".`);
+        onClosed?.(`Closed meeting "${title}".`, settleCardAction(true));
         return;
       }
       // A refusal is the dialog's message, in the verb's own words.

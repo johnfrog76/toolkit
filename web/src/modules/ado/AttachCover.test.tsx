@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { announced } from "../../shared/cardActionOutcome";
 import { STAMPS } from "../../shell/consts";
 import { AttachActions, AttachZone, EMPTY_COVER_ZONE_HEIGHT } from "./AttachCover";
 
@@ -308,6 +309,8 @@ describe("the header's actions for a card with a cover", () => {
       fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     });
     expect(ran).toEqual([[FILE, "-Remove"]]);
-    expect(done).toHaveBeenCalledWith(`Deleted the cover of "a card".`);
+    // From the menu: the one live region said it, so the line is handed back silent.
+    expect(done).toHaveBeenCalledWith(`Deleted the cover of "a card".`, true);
+    await waitFor(() => expect(announced()).toBe("Deleted"));
   });
 });

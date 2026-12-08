@@ -40,6 +40,7 @@ import type { Reminder, ReminderBucket } from "./api.organize";
 import { REMINDERS_BUCKET_STATE } from "./paths";
 import { EditReminderDialog } from "./EditReminderDialog";
 import { NewReminderDialog } from "./NewReminderDialog";
+import { settleCardAction } from "../../shared/cardActionOutcome";
 
 type BucketFilter = "all" | ReminderBucket;
 
@@ -72,6 +73,8 @@ const REMINDER_MOVES = defineRowMoves("reminder", {
 interface Outcome {
   ok: boolean;
   text: string;
+  /** Already said by the one live region: shown, not read again. */
+  silent?: boolean;
 }
 
 function outcomeOf(result: CommandResponse, done: string): Outcome {
@@ -113,11 +116,14 @@ export function RemindersCard() {
 
   const act = async (params: string[], done: string) => {
     setOutcome(null);
+    // An act from a row is said once by the one live region (shared/cardActionOutcome)
+    // when it was a vocabulary move; the panel's line is then silent.
+    const settle = (o: Outcome) =>
+      setOutcome({ ...o, silent: settleCardAction(o.ok, o.ok ? null : o.text) });
     try {
-      const result = await runReminders({ params }).unwrap();
-      setOutcome(outcomeOf(result, done));
+      settle(outcomeOf(await runReminders({ params }).unwrap(), done));
     } catch {
-      setOutcome({ ok: false, text: "Could not reach the agent. Nothing was changed." });
+      settle({ ok: false, text: "Could not reach the agent. Nothing was changed." });
     }
   };
 
@@ -233,6 +239,7 @@ export function RemindersCard() {
             ? {
                 tone: outcome.ok ? "success" : "error",
                 text: outcome.text,
+                silent: outcome.silent,
                 onDismiss: () => setOutcome(null),
               }
             : undefined

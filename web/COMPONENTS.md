@@ -379,8 +379,13 @@ Props:
 
 **Used by:** the row menus of My Work, My PRs, the board and the card attachments.
 
+An action whose move has a `done` word is followed: the view that runs it calls `settleCardAction`, the
+one live region says it, and focus is kept
+([After a card's action](README.md#after-a-cards-action-one-sentence-and-focus-kept)).
+
 **Pattern:** a flat button plus an overflow menu, always in the same places. **Test:**
-[`CardActions.test.tsx`](src/shared/CardActions.test.tsx), and
+[`CardActions.test.tsx`](src/shared/CardActions.test.tsx),
+[`cardActionOutcome.test.tsx`](src/shared/cardActionOutcome.test.tsx), and
 [`rowVocabulary.test.ts`](src/shared/rowVocabulary.test.ts), which reads every row menu in the source.
 
 ## `CardAction`
@@ -405,6 +410,7 @@ Props:
 | `whyNot`        | `string`       | Why a disabled action cannot be taken yet.                                        |
 | `dividerBefore` | `boolean`      | A divider above this item in the menu.                                            |
 | `subject`       | `string`       | What it acts on, after the label in its accessible name: `Open on GitHub: M2`.    |
+| `done`          | `string`       | Said once the act is done (`Archived`); set by the move, never typed.             |
 
 **Used by:** every file that builds a row menu (see `ROW`). **Pattern:** a record built by a
 vocabulary function. **Test:** [`CardActions.test.tsx`](src/shared/CardActions.test.tsx).
@@ -841,6 +847,7 @@ Props:
 | `children`   | `ReactNode`            | The message.                                            |
 | `onDismiss`  | `() => void`           | Called when the person dismisses it or it hides itself. |
 | `autoHideMs` | `number`               | Overrides the 30 s success default; `0` never hides.    |
+| `silent`     | `boolean`              | Shown, not read: the one live region already said it.   |
 
 **Used by:** Prompts, Configuration, the plan dialog and Create Prompt. **Pattern:** a dismissible live region. **Test:**
 [`StatusMessage.test.tsx`](src/shared/StatusMessage.test.tsx).

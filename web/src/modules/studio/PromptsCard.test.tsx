@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { announced } from "../../shared/cardActionOutcome";
 import { fileLineValue } from "../../shared/fileLineValue.testHelper";
 import { expectBareHeader, tableRows } from "../../shared/markdownPage.testHelper";
 import { expectListPanelShape, pageSizeOf } from "../../shell/kinds/panelShapeAssert";
@@ -804,7 +805,15 @@ describe("the Prompts card's rows", () => {
     });
     lazyFails = false;
     expect(copiedText).toEqual([]);
-    expect(screen.getByRole("alert").textContent).toContain("Could not read pr-ship");
+    // Said once, by the one live region; the panel's line is shown, not read again.
+    expect(screen.queryByRole("alert")).toBeNull();
+    const line = document.querySelector("[data-panel-status]") as HTMLElement;
+    expect(line.textContent).toContain("Could not read pr-ship");
+    await waitFor(() =>
+      expect(announced()).toBe(
+        "Not copied. Could not read pr-ship, so nothing was copied. Try again.",
+      ),
+    );
     expect(screen.queryByText(/Copied pr-ship/)).toBeNull();
   });
 

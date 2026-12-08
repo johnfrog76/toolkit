@@ -9,7 +9,7 @@ import { TargetArrowRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 import { StatusMessage } from "../../shared/StatusMessage";
 import { GoalActions } from "./GoalActions";
-import { GROWTH_SAID_STATE } from "./growthLabels";
+import { GROWTH_SAID_SILENT_STATE, GROWTH_SAID_STATE } from "./growthLabels";
 
 const useStyles = makeStyles({
   page: {
@@ -36,6 +36,7 @@ export function GoalDetailPage() {
   // What Complete came to, said once under the header. Archive leaves the page,
   // and the list says it.
   const [said, setSaid] = useState<string | null>(null);
+  const [silent, setSilent] = useState(false);
 
   return (
     <div className={styles.page}>
@@ -96,9 +97,14 @@ export function GoalDetailPage() {
                   Complete while the goal is not complete, Archive either way. */}
                   <GoalActions
                     item={data}
-                    onCompleted={setSaid}
-                    onArchived={(archived) =>
-                      navigate("/growth", { state: { [GROWTH_SAID_STATE]: archived } })
+                    onCompleted={(completed, quiet) => {
+                      setSaid(completed);
+                      setSilent(!!quiet);
+                    }}
+                    onArchived={(archived, quiet) =>
+                      navigate("/growth", {
+                        state: { [GROWTH_SAID_STATE]: archived, [GROWTH_SAID_SILENT_STATE]: quiet },
+                      })
                     }
                   />
                 </>
@@ -108,7 +114,7 @@ export function GoalDetailPage() {
         }
       >
         {said ? (
-          <StatusMessage status="success" onDismiss={() => setSaid(null)}>
+          <StatusMessage status="success" onDismiss={() => setSaid(null)} silent={silent}>
             {said}
           </StatusMessage>
         ) : null}

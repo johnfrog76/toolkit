@@ -11,6 +11,7 @@ import { useState } from "react";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { buildGrowthCompleteParams, commandResultMessage } from "../ado/cliBridge";
 import { useRunNewGrowthMutation } from "./api.growth";
+import { settleCardAction } from "../../shared/cardActionOutcome";
 
 interface Props {
   filename: string;
@@ -18,7 +19,8 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Completed: the result line, in the question's words. */
-  onCompleted?: (said: string) => void;
+  /** `silent`: the menu's act was already said (shared/cardActionOutcome). */
+  onCompleted?: (said: string, silent?: boolean) => void;
 }
 
 export function CompleteGoalDialog({ filename, title, open, onOpenChange, onCompleted }: Props) {
@@ -31,7 +33,7 @@ export function CompleteGoalDialog({ filename, title, open, onOpenChange, onComp
       const result = await run({ params: buildGrowthCompleteParams({ file: filename }) }).unwrap();
       if (result.status === "success") {
         onOpenChange(false);
-        onCompleted?.(`Completed goal "${title}".`);
+        onCompleted?.(`Completed goal "${title}".`, settleCardAction(true));
         return;
       }
       // A refusal is the dialog's message, in the verb's own words.

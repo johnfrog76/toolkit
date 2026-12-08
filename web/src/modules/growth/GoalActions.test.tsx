@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { announced } from "../../shared/cardActionOutcome";
 import { GoalActions, canComplete } from "./GoalActions";
 import type { GoalActionsItem } from "./GoalActions";
 
@@ -62,7 +63,9 @@ describe("a goal's moves", () => {
     expect(run).toHaveBeenCalledWith({
       params: ["-Complete", "goal-2026-learn-rust.prompt.md"],
     });
-    expect(onCompleted).toHaveBeenCalledWith(`Completed goal "Learn Rust".`);
+    // From the menu: the one live region said it, so the line is handed back silent.
+    expect(onCompleted).toHaveBeenCalledWith(`Completed goal "Learn Rust".`, true);
+    await waitFor(() => expect(announced()).toBe("Completed"));
   });
 
   it("Archive asks, then runs NewGrowth -Close with the file", async () => {
@@ -74,6 +77,7 @@ describe("a goal's moves", () => {
       fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     });
     expect(run).toHaveBeenCalledWith({ params: ["-Close", "goal-2026-learn-rust.prompt.md"] });
-    expect(onArchived).toHaveBeenCalledWith(`Archived goal "Learn Rust".`);
+    expect(onArchived).toHaveBeenCalledWith(`Archived goal "Learn Rust".`, true);
+    await waitFor(() => expect(announced()).toBe("Archived"));
   });
 });

@@ -52,7 +52,8 @@ describe("closing a meeting", () => {
       fireEvent.click(closeButton());
     });
     expect(run).toHaveBeenCalledTimes(1);
-    expect(onClosed).toHaveBeenCalledWith(`Closed meeting "1:1 — Friday, December 4".`);
+    // Opened from no card's menu: the line is read where it is shown.
+    expect(onClosed).toHaveBeenCalledWith(`Closed meeting "1:1 — Friday, December 4".`, false);
   });
 
   it("a refusal stays in the dialog, in the verb's words", async () => {

@@ -19,6 +19,7 @@ import { PanelFrame } from "../../shared/PanelFrame";
 import { useGetPromptQuery } from "./api.studio";
 import { promptReference } from "./PromptsCard";
 import { groupLabel, senderLabel, workflowLabel } from "./prompts";
+import { settleCardAction } from "../../shared/cardActionOutcome";
 
 // The reading room for ONE agentic prompt -- the house's reading page,
 // the frame a hub design is read in (DesignNotePage): PanelFrame, the back arrow
@@ -56,6 +57,8 @@ export function PromptPage() {
     if (!data) return;
     await copyText(data.body);
     setCopied("prompt");
+    // The line beside the menu is seen, not read: the one live region says it.
+    settleCardAction(true);
   };
 
   // The file's front matter feeds the header; the body is its prose alone.
@@ -107,7 +110,10 @@ export function PromptPage() {
                       ROW.copy.action({
                         detail: "reference",
                         onClick: () => {
-                          void copyText(promptReference(data)).then(() => setCopied("reference"));
+                          void copyText(promptReference(data)).then(() => {
+                            setCopied("reference");
+                            settleCardAction(true);
+                          });
                         },
                       }),
                     ]}

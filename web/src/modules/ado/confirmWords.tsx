@@ -24,13 +24,19 @@ export function archivedSentence(name: string, item: string | null): string {
 
 /** What a card's Archive came to, as a result line: the sentence above, or the
  *  verb's own refusal. */
-export function archiveResult(done: Pick<DoneOutcome, "name" | "result" | "item">): {
+export function archiveResult(done: Pick<DoneOutcome, "name" | "result" | "item" | "silent">): {
   tone: "success" | "error";
   text: string;
+  silent?: boolean;
 } {
+  const silent = done.silent ? { silent: true } : {};
   return done.result.status === "success"
-    ? { tone: "success", text: archivedSentence(done.name, done.item) }
-    : { tone: "error", text: commandResultMessage(done.result, `"${done.name}" was not archived`) };
+    ? { tone: "success", text: archivedSentence(done.name, done.item), ...silent }
+    : {
+        tone: "error",
+        text: commandResultMessage(done.result, `"${done.name}" was not archived`),
+        ...silent,
+      };
 }
 
 type LinkedCard = Pick<PromptInfo, "linked" | "id" | "ado_url"> & { tracker?: string };

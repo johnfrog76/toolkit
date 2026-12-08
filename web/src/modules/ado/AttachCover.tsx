@@ -10,6 +10,7 @@ import { STAMPS } from "../../shell/consts";
 import { useAttachCoverMutation, useUploadAssetMutation } from "./api.ado";
 import { imageLine } from "./CardCover";
 import { buildCoverParams, commandResultMessage } from "./cliBridge";
+import { settleCardAction } from "../../shared/cardActionOutcome";
 
 // Attach a card's picture from the browser (docs/hub/cards.md, "A card's pictures").
 // One writer still: the bytes go to the upload route,
@@ -104,8 +105,9 @@ export function AttachActions({
   /** What the card is called, for the confirm's question and the result line. */
   title: string;
   content: string;
-  /** The cover was deleted: the page re-reads the card and says the sentence. */
-  onDone: (said: string) => void;
+  /** The cover was deleted: the page re-reads the card and shows the sentence --
+   *  silent when the menu's act was already said (shared/cardActionOutcome). */
+  onDone: (said: string, silent?: boolean) => void;
   /** Open the dialog that holds a drop zone for this kind. */
   onAsk: (kind: Kind) => void;
 }) {
@@ -113,7 +115,7 @@ export function AttachActions({
   const hasBefore = !!imageLine(content, STAMPS.before);
   const [confirming, setConfirming] = useState(false);
   const { remove, busy, error } = useAttach(filename, () =>
-    onDone(`Deleted the cover of "${title}".`),
+    onDone(`Deleted the cover of "${title}".`, settleCardAction(true)),
   );
   if (!hasCover) return null;
   const secondary: CardAction[] = [

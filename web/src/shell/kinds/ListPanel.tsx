@@ -25,6 +25,7 @@ import { RefreshButton } from "../../shared/RefreshButton";
 import { StatChip, StatChips } from "../../shared/StatChip";
 import { StatTile, StatTiles } from "../../shared/StatTile";
 import { StatusMessage } from "../../shared/StatusMessage";
+import { HEADING_ATTR } from "../../shared/cardActionOutcome";
 import { CardItem, CompactItem, LineItem } from "../CardItem";
 import type { CardItemData, CompactItemData, LineItemData } from "../CardItem";
 import { listPageSize, pageSizeForRoom } from "../pageSize";
@@ -283,7 +284,13 @@ function LeadStat({ spec }: { spec: StatSpec }) {
 
 /** What a write on the panel came to, or what it is doing now. */
 export type PanelStatus =
-  | { tone: "success" | "error"; text: string; onDismiss: () => void }
+  | {
+      tone: "success" | "error";
+      text: string;
+      onDismiss: () => void;
+      /** Already said by the one live region (shared/cardActionOutcome): shown, not read again. */
+      silent?: boolean;
+    }
   | { tone: "busy"; text: string };
 
 interface ListPanelBase<T> {
@@ -528,7 +535,7 @@ export function ListPanel<T>(props: ListPanelProps<T>) {
         headerLeft={
           <>
             {icon}
-            <Subtitle2>{title}</Subtitle2>
+            <Subtitle2 {...{ [HEADING_ATTR]: "" }}>{title}</Subtitle2>
             {info != null ? (
               <InfoTip label={props.infoLabel ?? `About ${title}`} content={info} />
             ) : null}
@@ -586,7 +593,11 @@ export function ListPanel<T>(props: ListPanelProps<T>) {
                 {status.tone === "busy" ? (
                   <Caption1 role="status">{status.text}</Caption1>
                 ) : (
-                  <StatusMessage status={status.tone} onDismiss={status.onDismiss}>
+                  <StatusMessage
+                    status={status.tone}
+                    onDismiss={status.onDismiss}
+                    silent={status.silent}
+                  >
                     {status.text}
                   </StatusMessage>
                 )}
