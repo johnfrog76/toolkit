@@ -1040,7 +1040,14 @@ wordmark's default blob, and by no theme.
   the same test holds all three in all eight themes. A dark theme also states `brand.compoundHover`,
   the hover of a checked switch, checkbox or slider: their glyph is dark, so that hover steps lighter
   than rest, as Fluent's dark ramp does, and a test holds it; a light theme leaves it out and those
-  controls take `brand.hover`. A fourth is
+  controls take `brand.hover`. Where a dark theme's `brand.background` is too dark for a checked
+  switch or checkbox, `brand.compound` is its colour at rest instead: `themeList.test.ts` holds the
+  dark thumb or mark on the track, and the track on the card at every point of the page and on a
+  dialog's surface, to 3:1 at rest and on hover, and fails an override where none is needed. Each
+  value is found, not chosen -- `background`'s hue and saturation, its lightness raised a point at a
+  time until both pairs pass -- and only Fluent's `colorCompoundBrandBackground` takes it: the
+  primary button and the compound stroke (an input's underline, a selected tab, a radio) keep
+  `background`. A fourth is
   held by number: `brand.foreground2` is a brand tint badge's text, and `themeList.test.ts` holds it
   to AA on the ramp's tint background in every theme. The same file snapshots every named theme --
   its record and the whole Fluent theme made of it -- against `shell/fixtures/themes-364.json`,

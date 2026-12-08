@@ -39,6 +39,20 @@
 // further -- except that hover and pressed keep their order around rest (on light, rest lighter
 // than hover lighter than pressed; on dark, hover lighter than rest lighter than pressed), each a
 // point past its neighbour where the smallest pass would meet it. A state that passes is left alone.
+//
+// A CHECKED SWITCH or checkbox in a dark theme is Fluent's colorCompoundBrandBackground (on hover,
+// `brand.compoundHover`) with a dark thumb or mark on it, colorNeutralForegroundInverted (#242424).
+// WCAG asks 3:1 of a control's parts, twice over: the thumb on the track, and the track on what
+// it sits on -- a card at every point of the page (the card painted over the page colour and over
+// each gradient stop), and Fluent's opaque surface, colorNeutralBackground1 (#292929), which a
+// dialog is drawn on. themeList.test.ts measures both, at rest and on hover, in every dark theme;
+// where `brand.background` fails, `brand.compound` overrides the rest. Found the way a link is:
+// `background`'s own hue and saturation, its HSL lightness raised one point at a time until both
+// pairs clear 3:1, and no further -- lighter helps both, because the thumb is dark and so is the
+// card. A hover that fails is raised the same way from its own colour, and stays lighter than
+// rest. Only these two tokens move: colorBrandBackground (the primary button) and
+// colorCompoundBrandStroke (an input's underline, a selected tab, a radio) keep `background`.
+// Pressed keeps `pressed`, a moment under the pointer.
 
 export type ThemeMode = "dark" | "light";
 
@@ -103,6 +117,10 @@ export interface ToolkitTheme {
   brand: {
     background: string;
     hover: string;
+    /** A dark theme's checked switch and checkbox at rest, where `background` misses 3:1 (Fluent's
+     *  colorCompoundBrandBackground). Absent: `background`, which already passes. See "A CHECKED
+     *  SWITCH" above. */
+    compound?: string;
     /** A dark theme's checked switch, checkbox and slider on hover. Absent: `hover`. */
     compoundHover?: string;
     pressed: string;
@@ -133,6 +151,9 @@ export const THEMES: ToolkitTheme[] = [
     brand: {
       background: "#0e7490",
       hover: "#126982",
+      // Rest, thumb on track 3.36, track on the dialog surface 3.15 (#0e7490 was 2.90 and 2.72).
+      // Hover #0891b2 already passes: 4.22 and 3.95.
+      compound: "#0f7f9e",
       compoundHover: "#0891b2",
       pressed: "#155e75",
       foreground1: "#67e8f9",
@@ -156,6 +177,9 @@ export const THEMES: ToolkitTheme[] = [
     brand: {
       background: "#4F46E5",
       hover: "#493fd8",
+      // Rest, thumb on track 3.32, track on the card over the #0f548c8a stop 3.10 (#4F46E5 was 2.47
+      // and 2.31). Hover #6366F1 already passes: 3.48 and 3.25.
+      compound: "#6961e9",
       compoundHover: "#6366F1",
       pressed: "#4338CA",
       foreground1: "#818CF8",
@@ -177,6 +201,9 @@ export const THEMES: ToolkitTheme[] = [
     brand: {
       background: "#b45309",
       hover: "#a34a0c",
+      // Rest, thumb on track 3.23, track on the dialog surface 3.02 (#b45309 was 3.09 and 2.90).
+      // Hover #c2600c already passes: 3.68 and 3.44.
+      compound: "#b95509",
       compoundHover: "#c2600c",
       pressed: "#92400e",
       foreground1: "#fbbf24",
@@ -276,7 +303,10 @@ export const SKIN_THEMES: Record<"temple" | "tank", ToolkitTheme> = {
     brand: {
       background: "#a53030",
       hover: "#902a2a",
-      compoundHover: "#b84a3c",
+      // Rest, thumb on track 3.25, track on the dialog surface 3.04 (#a53030 was 2.27 and 2.12).
+      // Hover, thumb on track 3.32, track on the dialog surface 3.11 (#b84a3c was 3.02 and 2.83).
+      compound: "#c94444",
+      compoundHover: "#c15042",
       pressed: "#7c2424",
       foreground1: "#e9c87a",
       foreground2: "#e8d9b0",
@@ -302,6 +332,9 @@ export const SKIN_THEMES: Record<"temple" | "tank", ToolkitTheme> = {
     brand: {
       background: "#147d70",
       hover: "#126e63",
+      // Rest, thumb on track 3.27, track on the dialog surface 3.06 (#147d70 was 3.10 and 2.91).
+      // Hover #189183 already passes: 4.00 and 3.75.
+      compound: "#158174",
       compoundHover: "#189183",
       pressed: "#0f5f56",
       foreground1: "#7fd4c0",
