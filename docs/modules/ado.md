@@ -389,7 +389,9 @@ both halves assert it. `GET /api/env` serves
 - **The search-and-filters bar** -- ToolKit's card filters wherever cards are
   drawn; the Project axis (the org's projects, matched on a card's ADO link) on an Azure DevOps Space only.
   **Every tab of an Azure DevOps Space leads with the bar**, above the tab strip, as a GitHub Space's
-  does; there is no drawer and no toggle at the top right. **Focus**: the search ("Card id, title or file"), then Filters, whose card holds **Type**,
+  does; there is no drawer and no toggle at the top right. On a page 900px or wider (`PANEL_GRID_MIN_WIDTH_PX`,
+  where the panels go to two columns) the bar has 16px more room below it than inside it, so the search row and
+  its open drawer read as their own group above the tabs; nothing inside the bar moves. **Focus**: the search ("Card id, title or file"), then Filters, whose card holds **Type**,
   **Tracker link** (a Space that mixes linked and custom cards), **Project**, **Card lane** (every
   lane the Space's Board draws but Done, in the Board's order, at 0 where no card is in it; a card is
   counted and kept in the lane the Board draws it in, so a Backlog-state card, drawn in Active on an
