@@ -14,10 +14,11 @@ A
 populated list carries no reason: a warning beside rows reads as a failure that
 did not happen.
 
-/prs and /work-items also say WHETHER the read failed, in ``ok``: false when the
-list is empty because the tracker did not answer, so a card draws a failure
-rather than an empty state. Their reason for a failed ``az`` read is what to
-do next; the command, its target and its exit code are the log's.
+/prs, /work-items, /dashboard and /dashboard/pipelines also say WHETHER the read
+failed, in ``ok``: false when the list (or the dashboard's counts) is empty
+because the tracker did not answer, so a card draws a failure rather than an
+empty state. Their reason for a failed ``az`` read is what to do next; the
+command, its target and its exit code are the log's.
 """
 
 import asyncio
@@ -150,13 +151,6 @@ def _rows_with_id(rows: list, key: str, route: str, verb: str, target: str) -> l
         logged = f"`az {verb}` answered {skipped} row(s) with no {key} for {target}; skipped"
         log_writer.write_log("WARN", route, logged)
     return kept
-
-
-def _az_json(cmd: list[str], route: str, verb: str, target: str) -> tuple[list[dict], str | None]:
-    """:func:`_az_read`, its failure as the logged sentence -- the shape the
-    dashboard's counts and pipelines state their reason in."""
-    rows, failure = _az_read(cmd, route, verb, target)
-    return rows, (failure.logged if failure else None)
 
 
 class PRReviewer(BaseModel):
@@ -1342,7 +1336,12 @@ class ProjectPipelines(BaseModel):
     project: str
     repo: str
     runs: list[PipelineRun]
+    # The failed read's one sentence (AzFailure.said) -- what to do next; the
+    # command, the project and the exit code are the log's.
     reason: str | None = None
+    # False when the runs are empty because Azure DevOps did not answer; see
+    # PRsResponse.ok.
+    ok: bool = True
 
 
 class ProjectInfo(BaseModel):
@@ -1365,12 +1364,17 @@ class DashboardResponse(BaseModel):
     work_item_count: int
     prompt_count: int
     reason: str | None = None
+    # False when both counts are zero because Azure DevOps did not answer; see
+    # PRsResponse.ok.
+    ok: bool = True
 
 
-def _az_pipeline_runs(org: str, project: str, top: int = 5) -> tuple[list[dict], str | None]:
-    """``az pipelines runs list`` -- ``(rows, None)``, or ``([], why)``."""
+def _az_pipeline_runs(org: str, project: str, top: int = 5) -> tuple[list[dict], AzFailure | None]:
+    """``az pipelines runs list`` -- ``(rows, None)``, or ``([], failure)``."""
     cmd = ["az", "pipelines", "runs", "list", "--org", org, "--project", project, "--top", str(top), "--output", "json"]
-    return _az_json(cmd, "agent/dashboard", "pipelines runs list", project)
+    route, verb = "agent/dashboard", "pipelines runs list"
+    rows, failure = _az_read(cmd, route, verb, project)
+    return _rows_with_id(rows, "id", route, verb, project), failure
 
 
 def _get_repo_health() -> RepoHealth:
@@ -1456,7 +1460,8 @@ async def get_dashboard():
     pr_count = 0
     work_item_count = 0
     reason = None
-    failures: list[str] = []
+    ok = True
+    failures: list[AzFailure] = []
 
     email = ""
 
@@ -1495,7 +1500,7 @@ async def get_dashboard():
             results = await asyncio.gather(
                 *[_az_call(_az_pr_list, org, pn, rn, "--creator", email) for pn, rn in targets]
             )
-            failures.extend(why.logged for _rows, why in results if why)
+            failures.extend(why for _rows, why in results if why)
             return sum(len(rows) for rows, _why in results)
 
         async def count_work_items():
@@ -1506,7 +1511,7 @@ async def get_dashboard():
             )
             names = [p.get("name", "") for p in projects if p.get("name", "")]
             results = await asyncio.gather(*[_az_call(_az_wiql, org, pn, wiql) for pn in names])
-            failures.extend(why.logged for _rows, why in results if why)
+            failures.extend(why for _rows, why in results if why)
             seen_ids: set[int] = set()
             for rows, _why in results:
                 for row in rows:
@@ -1515,9 +1520,13 @@ async def get_dashboard():
 
         pr_count, work_item_count = await asyncio.gather(count_prs(), count_work_items())
         # Identity first; else the first call that failed, when the counts
-        # have nothing to show for it.
-        if reason is None and failures and pr_count == 0 and work_item_count == 0:
-            reason = failures[0]
+        # have nothing to show for it -- said as what to do, as /work-items and
+        # /prs say it; what az said is in the log. Nothing read is a failed
+        # read, ``ok`` false, whichever sentence leads.
+        if failures and pr_count == 0 and work_item_count == 0:
+            ok = False
+            if reason is None:
+                reason = failures[0].said
 
     log_writer.write_log(
         "CMD", "agent/dashboard", f"tier={tier} projects={len(project_list)} prs={pr_count} items={work_item_count}"
@@ -1530,6 +1539,7 @@ async def get_dashboard():
         work_item_count=work_item_count,
         prompt_count=prompt_count,
         reason=reason,
+        ok=ok,
     )
 
 
@@ -1582,6 +1592,11 @@ async def get_dashboard_pipelines(project: str, repo: str = ""):
     runs = filtered_runs if filtered_runs else all_runs
 
     log_writer.write_log("CMD", "agent/dashboard-pipelines", f"project={project} repo={repo_name} runs={len(runs)}")
+    # A failed read has no runs (_az_read answers [] with its failure).
     return ProjectPipelines(
-        project=project, repo=repo_name, runs=runs, reason=failed if (failed and not runs) else None
+        project=project,
+        repo=repo_name,
+        runs=runs,
+        reason=failed.said if failed else None,
+        ok=failed is None,
     )

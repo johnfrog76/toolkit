@@ -760,7 +760,11 @@ describe("the Agenda", () => {
     render(<StandupPage />);
     const k7 = cards("waiting")[1];
     expect(k7.querySelector("[data-card-cover]")).not.toBeNull();
-    expect(within(k7).getByRole("progressbar", { name: "1 of 2 done" })).toBeTruthy();
+    expect(
+      within(k7).getByRole("progressbar", {
+        name: "Wire the board: 1 of 2 checklist items completed",
+      }),
+    ).toBeTruthy();
     const issue = cards("waiting")[0];
     expect(issue.querySelector("[data-card-cover]")).toBeNull();
     expect(within(issue).queryByRole("progressbar")).toBeNull();
