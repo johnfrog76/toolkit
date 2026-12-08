@@ -889,9 +889,8 @@ $hintProbe
 Write-Output "MODULE=`$(@(Get-Module utilities, Prompt20Toolkit).Count)"
 "@
     try {
-        $ErrorActionPreference = 'Continue'
-        $fallbackOut = (& pwsh -NoProfile -File $fallbackTmp 2>&1 | ForEach-Object { "$_" }) -join "`n"
-        $ErrorActionPreference = 'Stop'
+        # In the host this suite runs in, so under 5.1 the fallback renders on 5.1.
+        $fallbackOut = (Invoke-P20TestHost -File $fallbackTmp | ForEach-Object { "$_" }) -join "`n"
     }
     finally { Remove-Item $fallbackTmp -Force -ErrorAction SilentlyContinue }
 
