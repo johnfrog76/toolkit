@@ -67,7 +67,8 @@ Team Agile's `switch` as set -- `features` already carries the gate), `identity`
 information rather than a check -- `hubManifest`, `orgState` and `activePrompts` -- carries
 `info: true`, is always ok and is never counted, so the panel's count of checks is the data's;
 `activePrompts` carries its `count` and `promptsVolume` the hub's `path` with the home folder written
-`~`), and the active Space's config
+`~`; `adoReachable`, where Azure DevOps refused the sign-in, carries `refusal` -- `{code, nextStep}`, by the
+rule `Env`'s row reads too, in `consts.json` `signIn`), and the active Space's config
 including the full `spaces` list -- each Space with its `tracker` and its own `laneNames`. `agent/README.md`'s Tier and identity sections have each field's
 fallback chain and why the tier probe runs off the event loop, cached 45 seconds, keyed by the owner for a GitHub address, with concurrent misses merged into one probe.
 

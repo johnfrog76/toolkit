@@ -22,6 +22,7 @@ import type { CSSProperties, ReactNode } from "react";
 import {
   Badge,
   Caption1,
+  Link,
   Subtitle2,
   Tooltip,
   makeStyles,
@@ -40,6 +41,8 @@ import type { EnvCheck, EnvStatus } from "../../shell/api";
 import { useOpenSettings } from "../../shell/cards";
 import { uptimeWords } from "../../shared/uptime";
 import { EmptyState } from "../../shared/EmptyState";
+import { DocLink } from "../../shared/DocLink";
+import { resolveLink } from "../../shared/docLinks";
 import { checkLabel, envPill } from "./envBadge";
 import {
   BRIDGE_HOST_OPENS,
@@ -52,6 +55,8 @@ import {
   STORE_SYNC_CHECK,
   settingForCheck,
   shownDetail,
+  SIGN_IN_HELP_LABEL,
+  signInHelp,
   spaceInfoLine,
   trackerLine,
 } from "./envCards";
@@ -121,6 +126,14 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground3,
     marginTop: `calc(0px - ${tokens.spacingVerticalXS})`,
   },
+  // The sign-in link's ink: the theme's own brand foreground, as the issue
+  // popover's trigger wears it -- the ramp's generated link step
+  // (colorBrandForegroundLink) misses AA on a card in Seaglass and Aurora.
+  helpLink: {
+    color: tokens.colorBrandForeground1,
+    ":hover": { color: tokens.colorBrandForeground2 },
+    ":active": { color: tokens.colorBrandForeground2 },
+  },
   promoted: {
     display: "flex",
     flexDirection: "column",
@@ -178,6 +191,36 @@ function CheckList({ env, rows }: { env: EnvStatus; rows: [string, EnvCheck][] }
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * The one link a refused sign-in offers. The shared resolver decides where it
+ * goes; an outside link is drawn as Fluent draws a link (the Home foot's "What is
+ * ToolKit?"), so it wears the theme's link colours and Fluent's focus -- DocLink
+ * draws a bare anchor for its callers to style. Any other kind stays DocLink's.
+ */
+function SignInHelpLink() {
+  const styles = useStyles();
+  const help = signInHelp();
+  const r = resolveLink(help.href, help.base);
+  if (r.kind !== "out") {
+    return (
+      <DocLink href={help.href} base={help.base}>
+        {SIGN_IN_HELP_LABEL}
+      </DocLink>
+    );
+  }
+  return (
+    <Link
+      href={r.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={help.title}
+      className={styles.helpLink}
+    >
+      {SIGN_IN_HELP_LABEL}
+    </Link>
   );
 }
 
@@ -342,6 +385,10 @@ export function EnvCard({ className }: { className?: string }) {
               const face = promotedFace(card, env, activeSpace);
               // A failing Bridge host has nowhere to go: its line is the fix.
               const goes = card.id !== "bridgeHost";
+              // A refused sign-in: one link under the tracker's card, in the
+              // tile's own slot under its body -- a sibling of the button, never
+              // inside it, at the tile's text inset -- to the section on signing in.
+              const help = card.id === "tracker" && !!env.checks.adoReachable?.refusal;
               return (
                 <Tile
                   key={card.id}
@@ -355,7 +402,13 @@ export function EnvCard({ className }: { className?: string }) {
                   marker={<span className={styles.dot} />}
                   onOpen={goes ? () => openSettings(face.setting) : undefined}
                   data={{ "data-env-card": card.id, "data-failing": "true" }}
-                />
+                >
+                  {help ? (
+                    <Caption1 data-env-sign-in-help>
+                      <SignInHelpLink />
+                    </Caption1>
+                  ) : null}
+                </Tile>
               );
             })}
           </div>
