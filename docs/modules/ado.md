@@ -495,11 +495,17 @@ add-on's row -- **ADO Add-on** in `tkEnv`; on the panel, the Space's tracker by 
 | `local` | `not configured (expected)`, information | `Not configured`, plain, not counted | **Local**, neutral | **Local**, green |
 | `archive` | `not contacted -- archived`, information | `Not contacted · archived`, plain, not counted | **Archive**, neutral | **Archive**, neutral |
 | `active`, answered | `connected (<org>)`, a passing check | `Connected · <org>` | **Full**, green | **Full**, green |
-| `active`, sign-in refused | `refused the sign-in (<org>, <code>) -- <next step>`, a failing check, in both; `/env`'s row also carries `refusal: {code, nextStep}` | promoted to the top: `Refused the sign-in (<org>, <code>)`, the state alone, with one link under it, `How to sign in again`, to [the section on signing in](#signing-in-with-a-personal-microsoft-account); the summary `<Tracker> refused the sign-in (<code>)`; the next step is the CLI's alone | **Local**, neutral, its tooltip `... refused the sign-in (<code>)` | **Offline**, yellow, its tooltip `... refused the sign-in (<code>)` |
-| `active`, no answer | `unreachable (<org>)`, a failing check | promoted to the top: `Did not answer · <org>`, the summary `<Tracker> did not answer` | **Local**, neutral | **Offline**, yellow |
+| `active`, sign-in refused | `refused the sign-in (<org>, <code>) -- <next step>`, a failing check, in both; `/env`'s row also carries `refusal: {code, nextStep}` | promoted to the top with a warning dot, its line plain: `Refused the sign-in (<org>, <code>)`, the state alone, with one link under it, `How to sign in again`, to [the section on signing in](#signing-in-with-a-personal-microsoft-account); the summary `<Tracker> refused the sign-in (<code>)` beside a warning mark; the next step is the CLI's alone | **Local**, neutral, its tooltip `... refused the sign-in (<code>)` | **Offline**, yellow, its tooltip `... refused the sign-in (<code>)` |
+| `active`, no answer | `unreachable (<org>)`, a failing check | promoted to the top with a warning dot, its line plain: `Did not answer · <org>`, the summary `<Tracker> did not answer` beside a warning mark | **Local**, neutral | **Offline**, yellow |
 
 The panel's pill states the tier and never carries a warning or the error colour -- **Minimal** is
-neutral too; a failure's colour is its own card's (`web/README.md`, the System panels). The Dashboard's
+neutral too; a failure's colour is its own card's (`web/README.md`, the System panels). A tracker that
+did not answer or refused the sign-in is a **warning**, not an error: someone else's service is away, and
+nothing on this machine is broken. Its card's dot and the summary's `!` mark are the warning colour
+(Fluent's `colorStatusWarningForeground1`, held to 3:1 against the tile at its worst point in every theme), and
+its line and the summary's title are drawn in their usual text colours. The error colour is kept for losing the
+agent -- `Could not read this machine's environment` -- and for a failure on this machine, such as a hub folder
+that is not there. The Dashboard's
 badge keeps its words and colours: there, only an `active` org that tried and failed is a warning. **The invariant:** losing the
 tracker degrades the workflow; it must never break the record.
 

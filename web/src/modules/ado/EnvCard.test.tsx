@@ -15,8 +15,14 @@ import { REPOSITORY } from "../../shell/consts";
 import { BRIDGE_HOST_OPENS } from "./envCards";
 
 let env: Partial<EnvStatus> & Record<string, unknown>;
+let agentLost = false;
 jest.mock("../../shell/api", () => ({
-  useGetEnvQuery: () => ({ data: env, isLoading: false, isError: false, isFetching: false }),
+  useGetEnvQuery: () => ({
+    data: agentLost ? undefined : env,
+    isLoading: false,
+    isError: agentLost,
+    isFetching: false,
+  }),
   useRefreshEnvMutation: () => [jest.fn(), { isLoading: false }],
   useCheckHubSyncMutation: () => [jest.fn(), { isLoading: false }],
 }));
@@ -83,7 +89,10 @@ function allRules(): string {
     .join("\n");
 }
 
-beforeEach(() => openSettings.mockClear());
+beforeEach(() => {
+  openSettings.mockClear();
+  agentLost = false;
+});
 
 describe("all checks pass", () => {
   it("says so in one line, promotes nothing, and uses no error colour anywhere", () => {
@@ -547,5 +556,80 @@ describe("a refused Azure DevOps sign-in", () => {
     render(<EnvCard />);
     expect(screen.queryByRole("link", { name: "How to sign in again" })).toBeNull();
     expect(document.querySelector("[data-env-sign-in-help]")).toBeNull();
+  });
+});
+
+// The error colour is kept for losing the agent or a serious failure. A tracker that did not
+// answer, or refused the sign-in, is a warning: the tracker card's dot and the summary's mark
+// are the warning colour, and neither line nor title is coloured.
+describe("the tone of a tracker that failed", () => {
+  const refused: EnvCheck = {
+    ok: false,
+    detail: "refused the sign-in (acme, TF400813) -- sign in again (az login)",
+    refusal: { code: "TF400813", nextStep: "sign in again (az login)" },
+  };
+  it.each([
+    ["did not answer", { ok: false, detail: "unreachable (acme)" } as EnvCheck],
+    ["refused the sign-in", refused],
+  ])("%s: a warning dot and mark, the line and the title plain", (_c, check) => {
+    env = base({ tier: 2, tracker: "ado", checks: checks({ adoReachable: check }) });
+    render(<EnvCard />);
+    const tracker = card("tracker")!;
+    expect(tracker.getAttribute("data-failing")).toBe("true");
+    expect(tracker.getAttribute("data-tone")).toBe("warning");
+    const dot = tracker.querySelector("[data-tone]")!;
+    expect(dot.getAttribute("data-tone")).toBe("warning");
+    expect(rulesOf(dot)).toMatch(/colorStatusWarningForeground1/);
+    // The state line in the tile's secondary text colour, like every other state line.
+    const line = tracker.querySelector("[title]")!;
+    expect(rulesOf(line)).toMatch(/colorNeutralForeground3/);
+    expect(rulesOf(line)).not.toMatch(/colorPaletteRed|colorStatusDanger|colorStatusWarning/);
+    // The summary: a warning mark, its title in the normal text colour.
+    const summary = card("summary")!;
+    expect(summary.getAttribute("data-tone")).toBe("warning");
+    const mark = summary.querySelector("[data-tone]")!;
+    expect(mark.textContent).toBe("!");
+    expect(rulesOf(mark)).toMatch(/colorStatusWarningForeground1/);
+    expect(rulesOf(mark)).toMatch(/colorNeutralForegroundInverted/);
+    // No red anywhere in the panel.
+    expect(allRules()).not.toMatch(/colorPaletteRed|colorStatusDanger/);
+  });
+
+  it("a tracker that is not configured is neutral: no dot, no mark of failure", () => {
+    env = base({
+      tracker: "ado",
+      checks: checks({ adoReachable: ok("not configured (expected)") }),
+    });
+    render(<EnvCard />);
+    expect(card("tracker")?.getAttribute("data-failing")).toBeNull();
+    expect(card("tracker")?.textContent).toContain("Not configured");
+    expect(card("summary")?.getAttribute("data-tone")).toBe("pass");
+    expect(allRules()).not.toMatch(/colorPaletteRed|colorStatusDanger|colorStatusWarning/);
+  });
+
+  it("another card failing beside it keeps the error colour, and the summary takes it", () => {
+    env = base({
+      tier: 2,
+      tracker: "ado",
+      checks: checks({
+        adoReachable: { ok: false, detail: "unreachable (acme)" },
+        identity: { ok: false, detail: "no identity" },
+      }),
+    });
+    render(<EnvCard />);
+    expect(card("tracker")?.getAttribute("data-tone")).toBe("warning");
+    expect(card("identity")?.getAttribute("data-tone")).toBe("danger");
+    expect(rulesOf(card("identity")!.querySelector("[data-tone]")!)).toMatch(
+      /colorStatusDangerBackground3/,
+    );
+    expect(card("summary")?.getAttribute("data-tone")).toBe("danger");
+  });
+
+  it("an agent that did not answer is the error, the one red that stays", () => {
+    agentLost = true;
+    render(<EnvCard />);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("The agent did not answer.");
+    expect(rulesOf(alert)).toMatch(/colorPaletteRedForeground1/);
   });
 });

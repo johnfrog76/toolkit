@@ -304,6 +304,104 @@ describe("a link on the page", () => {
   );
 });
 
+/** Every colour a TILE shows under its status mark: the tile's own fill (Fluent's
+ *  colorNeutralBackgroundAlpha, translucent on a glass theme, the opaque card on a flat
+ *  one) painted over each point of the page -- its colour and each gradient stop as
+ *  painted over that colour. The lowest ratio over these is the tile's worst point. */
+function tileBackdrops(t: ToolkitTheme): { at: string; hex: string }[] {
+  const fill = fluentThemeFor(t).colorNeutralBackgroundAlpha;
+  const rgba = /rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/.exec(fill);
+  const [top, alpha] = rgba
+    ? [[+rgba[1], +rgba[2], +rgba[3]], +rgba[4]]
+    : [hexToRgb(fill.slice(0, 7)), 1];
+  return pageBackdrops(t)
+    .filter((bg) => !bg.at.startsWith("card"))
+    .map((bg) => {
+      const under = hexToRgb(bg.hex);
+      const hex =
+        "#" +
+        top
+          .map((v, i) =>
+            Math.round(v * alpha + under[i] * (1 - alpha))
+              .toString(16)
+              .padStart(2, "0"),
+          )
+          .join("");
+      return { at: bg.at, hex };
+    });
+}
+
+/** A status mark's worst point on a theme's tiles: where it shows least against the tile. */
+function worstOnTile(t: ToolkitTheme, mark: string): { at: string; bg: string; ratio: number } {
+  return tileBackdrops(t)
+    .map((bg) => ({ at: bg.at, bg: bg.hex, ratio: contrastRatio(asHex(mark), bg.hex) }))
+    .sort((x, y) => x.ratio - y.ratio)[0];
+}
+
+/** The non-text minimum (WCAG 1.4.11): a status dot or icon against what is around it. */
+const NON_TEXT = 3;
+
+describe("a warning mark on a tile", () => {
+  // The Environment panel's tracker that did not answer, or refused the sign-in, is a warning:
+  // its card's dot and the summary's mark are colorStatusWarningForeground1 (modules/ado/
+  // EnvCard.tsx). Each is held to 3:1 against the tile at its worst point -- the tile's fill
+  // over the page's least favourable stop (themeList.ts, "A WARNING").
+  it.each(EVERY_THEME.map((t) => [t.id, t] as const))(
+    "%s: the warning colour clears 3:1 on the worst point of a tile",
+    (_id, t) => {
+      const warning = fluentThemeFor(t).colorStatusWarningForeground1;
+      const worst = worstOnTile(t, warning);
+      expect({ warning, ...worst, ok: worst.ratio >= NON_TEXT }).toEqual({
+        warning,
+        ...worst,
+        ok: true,
+      });
+    },
+  );
+
+  // The ratios themeList.ts records, as measured: a change to the token or a theme's page
+  // moves one of these and says so here.
+  it.each([
+    ["seaglass", "stop #5a25c175", "#d9cdf1", 3.36],
+    ["office", "page #f3f2f1", "#ffffff", 5.06],
+    ["basement", "page #19191b", "#232326", 7.69],
+    ["aurora", "stop #0f548c8a", "#182b3a", 7.13],
+    ["skin-temple", "page #251c10", "#261a0e", 8.33],
+  ])("%s: worst at %s, tile %s, %f:1", (id, at, bg, ratio) => {
+    const t = EVERY_THEME.find((x) => x.id === id)!;
+    const worst = worstOnTile(t, fluentThemeFor(t).colorStatusWarningForeground1);
+    expect({ at: worst.at, bg: worst.bg, ratio: Number(worst.ratio.toFixed(2)) }).toEqual({
+      at,
+      bg,
+      ratio,
+    });
+  });
+
+  // The measure has teeth: Fluent's brighter warning fill (colorStatusWarningBackground3) is
+  // under 3:1 on Seaglass's lilac corner, and the same check names it.
+  it("a warning colour that falls short is caught", () => {
+    const seaglass = themeById("seaglass")!;
+    const short = fluentThemeFor(seaglass).colorStatusWarningBackground3;
+    const worst = worstOnTile(seaglass, short);
+    expect(worst.at).toBe("stop #5a25c175");
+    expect(worst.ratio).toBeLessThan(NON_TEXT);
+  });
+
+  // The summary's `!` is drawn in colorNeutralForegroundInverted on the warning fill: white on
+  // a light theme's deep orange, near-black on a dark theme's pale one.
+  it.each(EVERY_THEME.map((t) => [t.id, t] as const))(
+    "%s: the summary's ! clears 3:1 on the warning mark",
+    (_id, t) => {
+      const f = fluentThemeFor(t);
+      const ratio = contrastRatio(
+        asHex(f.colorNeutralForegroundInverted),
+        asHex(f.colorStatusWarningForeground1),
+      );
+      expect({ ratio, ok: ratio >= NON_TEXT }).toEqual({ ratio, ok: true });
+    },
+  );
+});
+
 // The filter chips' named appearances (shared/FilterBadge.tsx): a call site names a slot,
 // and each theme says what the slot is. Eight themes: the six pickable and the two skins.
 const HEX = /^#[0-9a-f]{6}$/i;
