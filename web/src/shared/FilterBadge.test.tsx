@@ -200,6 +200,44 @@ describe("FilterBadgeGroup", () => {
     expect(onPick).toHaveBeenCalledTimes(3);
   });
 
+  // A run of arrows is one first choice and its continuations; a press, or the focus leaving
+  // the group, ends the run. An address-backed row pushes the first and replaces with the rest.
+  it("says how each chip was chosen: a run of arrows continues until a press or the focus leaves", () => {
+    const how = jest.fn();
+    render(
+      <>
+        <button type="button">before</button>
+        <FilterBadgeGroup aria-label="Status">
+          {["all", "open", "closed"].map((v) => (
+            <FilterBadge key={v} label={v} count={null} active={false} onClick={how} />
+          ))}
+        </FilterBadgeGroup>
+      </>,
+    );
+    const arrow = (continues: boolean) => ({ via: "arrow", continues });
+    act(() => radio("all").focus());
+    pressKey(ArrowRight);
+    pressKey(ArrowRight);
+    pressKey(ArrowRight);
+    pressKey(Space);
+    pressKey(ArrowLeft);
+    pressKey(ArrowLeft);
+    act(() => screen.getByRole("button", { name: "before" }).focus());
+    act(() => radio("open").focus());
+    pressKey(ArrowRight);
+    fireEvent.click(radio("all"));
+    expect(how.mock.calls.map(([c]) => c)).toEqual([
+      arrow(false),
+      arrow(true),
+      arrow(true),
+      { via: "press", continues: false },
+      arrow(false),
+      arrow(true),
+      arrow(false),
+      { via: "press", continues: false },
+    ]);
+  });
+
   it("a modified arrow is not the group's: the browser keeps it", () => {
     const onPick = jest.fn();
     render(<Row initial="open" onPick={onPick} />);

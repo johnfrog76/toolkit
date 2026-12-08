@@ -121,7 +121,7 @@ function IssuesBar({ sections }: { sections: DrawerSection[] }) {
       values={choice}
       // The address is the one source: a state or assignee change while the list is
       // fetching only changes the query's argument, and the agent's newest answer wins.
-      onAxisChange={(key, v) => c.set(key as keyof IssueFilterChoice, v)}
+      onAxisChange={(key, v, o) => c.set(key as keyof IssueFilterChoice, v, o)}
       onClearAll={c.clear}
       // The one count rule (filterCount.ts). The search is on the toolbar, showing its own
       // words, so it is not counted: n is the choices off their default.

@@ -650,14 +650,14 @@ can still be undone. A row of radios is drawn in a `FilterBadgeGroup`, which own
 
 Props:
 
-| Prop       | Type             | Notes                                                                                                                             |
-| ---------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `label`    | `string`         | The chip's text.                                                                                                                  |
-| `count`    | `number \| null` | Required: the count beside the label, zero drawn too. `null` says no count on purpose, for a chip that is a tab and not a filter. |
-| `active`   | `boolean`        | Selected.                                                                                                                         |
-| `onClick`  | `() => void`     | Toggle; Space and Enter work too.                                                                                                 |
-| `children` | `ReactNode`      | Extra content after the label.                                                                                                    |
-| `multi`    | `boolean`        | Checkbox semantics instead of radio.                                                                                              |
+| Prop       | Type                           | Notes                                                                                                                             |
+| ---------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `label`    | `string`                       | The chip's text.                                                                                                                  |
+| `count`    | `number \| null`               | Required: the count beside the label, zero drawn too. `null` says no count on purpose, for a chip that is a tab and not a filter. |
+| `active`   | `boolean`                      | Selected.                                                                                                                         |
+| `onClick`  | `(choice: ChipChoice) => void` | Toggle; Space and Enter work too. In a `FilterBadgeGroup` an arrow key chooses too, and `choice` says which (`FilterBadgeGroup`). |
+| `children` | `ReactNode`                    | Extra content after the label.                                                                                                    |
+| `multi`    | `boolean`                      | Checkbox semantics instead of radio.                                                                                              |
 
 **Used by:** the filter frame's panel, a GitHub Board's card rows, the doc filters, Create Prompt, the
 Dashboard and the design groups. **Pattern:** an ARIA radio or checkbox on a div. **Test:**
@@ -679,6 +679,11 @@ which keep a tab stop each.
   not clicked again, so a chip whose click toggles back to All never fires from an arrow. An arrow
   with Alt, Ctrl or Meta is left to the browser.
 - **Space and Enter** select the chip focused (`FilterBadge`'s own keys).
+- **Each chip says how it was chosen** (`ChipChoice`, the argument of `onClick`): `via` is `"press"`
+  (a click, Space or Enter) or `"arrow"`, and an arrow `continues` when the arrow before it chose too,
+  in the same group, with no press between and the focus never leaving the group. A row backed by the
+  address writes a continuing arrow in place of the current history entry (`FilterBar`); a row held in
+  state (a list panel's `filters`, the Archived outcome row) ignores it and just selects.
 - The focus moves with a plain `focus()`, so the ring is `:focus-visible`'s as Fluent draws it. Not
   Fluent's `useArrowNavigationGroup`: a tabster mover moves the focus without selecting and leaves
   every chip a tab stop to the browser, and the radio pattern needs both.
@@ -711,11 +716,13 @@ all**, and, opened by the button, a card holding each axis as a labelled radio g
 **Use it** above a page's tab strip, left-aligned to the content's edge. A page passes its filters as
 **axes**, data rather than markup: each a `key`, a `label`, its `choices`, a `default` and a `count`
 function or none (`FilterAxis` in `src/shared/filterAxes.ts`). The frame draws each axis as a radio
-group named by its label (a `FilterBadgeGroup`: one tab stop, the arrow keys within, each arrow
-step a choice and so a history entry), works out the chips and the count from the values, and leaves defaults out.
+group named by its label (a `FilterBadgeGroup`: one tab stop, the arrow keys within), works out the chips and the count from the values, and leaves defaults out.
 Anything that is not an axis goes in the panel's one slot, `children`. **Do not** keep the chips or the
 count as state: they are derived. Hold the choices in the address with `useUrlFilters`
 (`src/shared/useUrlFilters.ts`): an axis change pushes a history entry, the search replaces one, and
+**a run of arrow keys in one group is one entry** -- its first choice pushes, each arrow after it
+passes `{ replace: true }` to `set` and takes that entry's place -- so Back from a run returns to where
+it started, while Space, Enter and a click push as any choice does; and
 whether the panel is open is the frame's own state, never the address's. Each write starts from the
 address as the last write left it, so two choices made before the page renders again both land --
 and that address is the router's, shared by every `useUrlFilters` on the page, so a choice through

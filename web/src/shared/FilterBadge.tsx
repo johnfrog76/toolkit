@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useRef } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { CounterBadge, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Enter, Space } from "@fluentui/keyboard-keys";
@@ -72,7 +72,9 @@ export interface FilterBadgeProps {
    *  `null` says "no count" on purpose, for a chip that is a tab and not a filter. */
   count: number | null;
   active: boolean;
-  onClick: () => void;
+  /** The chip chosen, and how (`ChipChoice`): a row backed by the address writes an arrow's
+   *  choice that `continues` a run in place of the current history entry. */
+  onClick: (choice: ChipChoice) => void;
   children?: ReactNode;
   // Single-select chip rows are radios (one active at a time); multi-select
   // rows (several tags AND'd together) are checkboxes. Defaults to radio to
@@ -80,9 +82,22 @@ export interface FilterBadgeProps {
   multi?: boolean;
 }
 
-/** Inside a FilterBadgeGroup the group owns every chip's tab index (one tab stop per
- *  group), so a chip there renders none of its own. */
-const InChipGroup = createContext(false);
+/** How a chip was chosen. A click, Space or Enter is a `"press"`; a group's arrow key is an
+ *  `"arrow"`, and `continues` when the arrow before it, in the same group with the focus never
+ *  leaving it and no press between, chose too. So a run of arrows is one first choice and its
+ *  continuations: an address-backed row pushes the first and replaces with the rest, and the
+ *  whole run is one Back step. */
+export interface ChipChoice {
+  via: "press" | "arrow";
+  continues: boolean;
+}
+
+/** What a FilterBadgeGroup tells a chip that was just chosen: how. Null outside a group.
+ *  Inside one the group also owns every chip's tab index (one tab stop per group), so a chip
+ *  there renders none of its own. */
+const InChipGroup = createContext<(() => ChipChoice) | null>(null);
+
+const PRESS: ChipChoice = { via: "press", continues: false };
 
 export function FilterBadge({
   label,
@@ -93,7 +108,9 @@ export function FilterBadge({
   multi = false,
 }: FilterBadgeProps) {
   const styles = useStyles();
-  const inGroup = useContext(InChipGroup);
+  const chosen = useContext(InChipGroup);
+  const inGroup = chosen !== null;
+  const choose = () => onClick(chosen ? chosen() : PRESS);
 
   return (
     <div
@@ -101,7 +118,7 @@ export function FilterBadge({
         styles.root,
         active ? styles.selected : count === 0 ? styles.zero : undefined,
       )}
-      onClick={onClick}
+      onClick={choose}
       role={multi ? "checkbox" : "radio"}
       aria-checked={active}
       tabIndex={inGroup ? undefined : 0}
@@ -111,7 +128,7 @@ export function FilterBadge({
       onKeyDown={(e) => {
         if (e.key === Enter || e.key === Space) {
           e.preventDefault();
-          onClick();
+          choose();
         }
       }}
     >
@@ -156,6 +173,15 @@ export function FilterBadgeGroup({
   ...rest
 }: FilterBadgeGroupProps) {
   const ref = useRef<HTMLDivElement>(null);
+  // `arrow` is set only while an arrow's click is dispatched (synchronously), so the chip
+  // reports it; `run` lasts until a press, or the focus leaving the group.
+  const state = useRef<{ arrow: ChipChoice | null; run: boolean }>({ arrow: null, run: false });
+  // A chip asks how it was chosen. A press ends a run: the next arrow's choice is a first one.
+  const chosen = useCallback((): ChipChoice => {
+    const arrow = state.current.arrow;
+    if (!arrow) state.current.run = false;
+    return arrow ?? PRESS;
+  }, []);
   // After every render, before paint: the selected chip (else the first) is the group's one
   // tab stop. The chips render no tab index of their own in a group, so React never writes
   // over this.
@@ -177,12 +203,27 @@ export function FilterBadgeGroup({
     next.focus();
     // Selection follows the focus, as a native radio's does. A chip already selected is left
     // alone: its click may be a toggle back to All.
-    if (next.getAttribute("aria-checked") !== "true") next.click();
+    if (next.getAttribute("aria-checked") === "true") return;
+    state.current.arrow = { via: "arrow", continues: state.current.run };
+    try {
+      next.click();
+    } finally {
+      state.current.arrow = null;
+      state.current.run = true;
+    }
   };
 
   return (
-    <InChipGroup.Provider value={true}>
-      <div ref={ref} role={role} onKeyDown={onKeyDown} {...rest}>
+    <InChipGroup.Provider value={chosen}>
+      <div
+        ref={ref}
+        role={role}
+        onKeyDown={onKeyDown}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) state.current.run = false;
+        }}
+        {...rest}
+      >
         {children}
       </div>
     </InChipGroup.Provider>

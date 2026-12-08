@@ -194,8 +194,10 @@ export interface FilterBarProps {
   axes?: readonly FilterAxis[];
   /** Each axis's value by key; an axis with none is at its default. */
   values?: Readonly<Record<string, string>>;
-  /** One axis to a value: a radio in the panel, or a chip's ×, which passes the default. */
-  onAxisChange?: (key: string, value: string) => void;
+  /** One axis to a value: a radio in the panel, or a chip's ×, which passes the default. An
+   *  arrow key's choice that continues a run of arrows in a group passes `{ replace: true }`:
+   *  it takes the place of the entry the run's first choice pushed, so a run is one Back step. */
+  onAxisChange?: (key: string, value: string, options?: { replace?: boolean }) => void;
   /** Every axis to its default and the search emptied. Without it there is no Clear all. */
   onClearAll?: () => void;
   /** The count on Filters, for a page whose filters are its slot rather than axes. Left out,
@@ -388,7 +390,13 @@ export function FilterBar({
                         label={c.label}
                         count={axis.count ? axis.count(c.value) : null}
                         active={value === c.value}
-                        onClick={() => onAxisChange?.(axis.key, c.value)}
+                        onClick={(how) =>
+                          onAxisChange?.(
+                            axis.key,
+                            c.value,
+                            how.continues ? { replace: true } : undefined,
+                          )
+                        }
                       />
                     ))}
                   </FilterBadgeGroup>

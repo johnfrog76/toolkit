@@ -46,8 +46,8 @@ export interface IssueQueryArg {
 export interface IssueChoices {
   /** What the address holds -- before the list has been read. */
   stored: IssueFilterChoice;
-  /** One axis to a value (a history entry). */
-  set: (axis: keyof IssueFilterChoice, value: string) => void;
+  /** One axis to a value: a history entry, or with `replace` in place of the current one. */
+  set: (axis: keyof IssueFilterChoice, value: string, options?: { replace?: boolean }) => void;
   /** The search, as the address holds it. */
   text: string;
   /** The search (replaces the history entry). */

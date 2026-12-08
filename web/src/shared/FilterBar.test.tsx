@@ -1,9 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import {
+  MemoryRouter,
+  NavigationType,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+} from "react-router";
+import type { NavigateFunction } from "react-router";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { FilterBar, focusFilterButton } from "./FilterBar";
 import type { FilterAxis } from "./filterAxes";
 import { NO_FILTERS } from "./filterAxes";
-import { ArrowRight } from "@fluentui/keyboard-keys";
+import { ArrowRight, Space } from "@fluentui/keyboard-keys";
+import { useUrlFilters } from "./useUrlFilters";
+import type { UrlAxis } from "./useUrlFilters";
 import { pressKey, pressTab, tabStops } from "./keyboardPath.testHelper";
 
 const focused = () => document.activeElement?.textContent;
@@ -72,6 +82,33 @@ function Page({
       />
       <div data-testid="values">{JSON.stringify(values)}</div>
     </>
+  );
+}
+
+/** The frame over the address, as a page holds it (useUrlFilters), with the history it writes
+ *  counted: a PUSH is a new entry, a REPLACE is not. */
+const URL_AXES: readonly UrlAxis[] = AXES.map((a) => ({ key: a.key, default: a.default }));
+const history = { pushes: 0, where: "", navigate: (() => {}) as NavigateFunction };
+function UrlPage() {
+  const url = useUrlFilters(URL_AXES);
+  const loc = useLocation();
+  const type = useNavigationType();
+  const navigate = useNavigate();
+  useEffect(() => {
+    history.navigate = navigate;
+    history.where = loc.search;
+  });
+  // Once per history entry rendered: a new key under PUSH is a new entry.
+  useEffect(() => {
+    if (type === NavigationType.Push) history.pushes += 1;
+  }, [loc.key, type]);
+  return (
+    <FilterBar
+      search={{ value: url.text, onChange: url.setText, placeholder: "Title" }}
+      axes={AXES}
+      values={url.values}
+      onAxisChange={url.set}
+    />
   );
 }
 
@@ -315,6 +352,40 @@ describe("the panel", () => {
         .filter((el) => el.getAttribute("role") === "radio")
         .map((el) => el.textContent),
     ).toEqual(["open", "any kind5", "any sev"]);
+  });
+
+  // An address-backed bar: a run of arrows is one Back step -- the first arrow pushes, the rest
+  // take its place -- while a press (Space, Enter, a click) pushes as it always has.
+  it("a run of arrows is one history entry; a press then pushes one more", () => {
+    render(
+      <MemoryRouter initialEntries={["/start"]}>
+        <UrlPage />
+      </MemoryRouter>,
+    );
+    fireEvent.click(filtersButton());
+    pressTab(); // Status -> Type
+    expect(focused()).toBe("any kind5");
+    const start = history.pushes;
+    for (let i = 0; i < 5; i++) pressKey(ArrowRight);
+    // any kind -> bug -> feat -> any kind -> bug -> feat
+    expect(focused()).toBe("feat0");
+    expect(history.where).toBe("?kind=feat");
+    expect(history.pushes - start).toBe(1);
+    // Five arrows, one entry: history grew by at most one. Space on a chip is a press, and
+    // pushes one more; so does a click.
+    act(() => screen.getByRole("radio", { name: "bug 2" }).focus());
+    pressKey(Space);
+    expect(history.where).toBe("?kind=bug");
+    expect(history.pushes - start).toBe(2);
+    fireEvent.click(screen.getByRole("radio", { name: "sev2" }));
+    expect(history.pushes - start).toBe(3);
+    // Back: past the click, past the Space, and past the whole run, to where it started.
+    act(() => history.navigate(-1));
+    expect(history.where).toBe("?kind=bug");
+    act(() => history.navigate(-1));
+    expect(history.where).toBe("?kind=feat");
+    act(() => history.navigate(-1));
+    expect(history.where).toBe("");
   });
 
   it("Close and Escape both close it and return focus to Filters", () => {

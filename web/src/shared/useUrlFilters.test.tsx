@@ -90,6 +90,16 @@ describe("useUrlFilters", () => {
     expect(where).toBe("");
   });
 
+  it("an axis change with replace takes the place of the entry it is on", () => {
+    mount();
+    act(() => hook.set("kind", "bug"));
+    act(() => hook.set("kind", "feat", { replace: true }));
+    act(() => hook.set("state", "closed", { replace: true }));
+    expect(where).toBe("?kind=feat&state=closed");
+    act(() => navigate(-1));
+    expect(where).toBe("");
+  });
+
   // Two choices made before the page renders again -- a fast second click, or two writes in
   // one handler -- must both reach the address: each write starts from the address as the
   // last write left it, not from the one the page last rendered.
