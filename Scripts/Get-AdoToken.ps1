@@ -164,9 +164,13 @@ function Show-P20AdoForbiddenHint {
 # page arrives as a 2xx HTML string; the header Get-P20AdoHeaders sends asks the
 # service for a 401 instead, and either way reads as a refusal.
 
+# The rule's words come from consts.json's signIn block, which the agent's tier
+# probe reads too (agent/core/ado_refusal.py), so the terminal and the web UI tell
+# a refusal apart by one rule and say it in one sentence.
+
 # Where a person reads about signing in with a personal Microsoft account.
 function Get-P20AdoSignInDoc {
-    return 'docs/modules/ado.md, "Signing in with a personal Microsoft account"'
+    return [string](Get-P20Consts).signIn.refusalDoc
 }
 
 # The refusal code a body or a message carries: TF400813 (the identity is not
@@ -175,20 +179,51 @@ function Get-P20AdoSignInDoc {
 function Get-P20AdoRefusalCode {
     param([AllowNull()][AllowEmptyString()][string]$Text)
     if ([string]::IsNullOrEmpty($Text)) { return $null }
-    $m = [regex]::Match($Text, '\b(TF400813|AADSTS\d+)\b')
+    $m = [regex]::Match($Text, [string](Get-P20Consts).signIn.refusalCodeRegex)
     if ($m.Success) { return $m.Groups[1].Value }
     return $null
 }
 
 # What a tracker CLI's words say about a refused sign-in, for a probe that reads
 # az's output rather than a response (Env's tracker row): the code when one is
-# quoted, else 'HTTP 401' when the words say 401 or Unauthorized, else $null.
+# quoted, else 'HTTP 401' when the words say 401 AS A STATUS (never any 401 in
+# prose), else 'the sign-in page' when the words are that page, else $null.
 function Get-P20AdoProbeRefusal {
     param([AllowNull()][AllowEmptyString()][string]$Text)
     $code = Get-P20AdoRefusalCode -Text $Text
     if ($code) { return $code }
-    if (-not [string]::IsNullOrEmpty($Text) -and $Text -match '\b401\b|\bUnauthorized\b') { return 'HTTP 401' }
+    if ([string]::IsNullOrEmpty($Text)) { return $null }
+    $signIn = (Get-P20Consts).signIn
+    if ($Text -cmatch [string]$signIn.refusalStatusRegex) { return [string]$signIn.refusalStatusLabel }
+    if ($Text -cmatch [string]$signIn.refusalPageRegex) { return [string]$signIn.refusalPageLabel }
     return $null
+}
+
+# The probe's verdict from what az answered: 'reachable' (exit 0 with a project
+# name -- never scanned, so a project named after a code is still an answer),
+# 'refused' with its Code, or 'unreachable'. -Out is az's stdout lines, -Lines
+# every line it printed (Invoke-P20TrackerRead's Out and Lines).
+function Get-P20AdoProbeVerdict {
+    param([int]$ExitCode, [AllowNull()][AllowEmptyCollection()][string[]]$Out, [AllowNull()][AllowEmptyCollection()][string[]]$Lines)
+    if ($ExitCode -eq 0 -and [bool]((@($Out) -join '').Trim())) {
+        return [PSCustomObject]@{ Read = 'reachable'; Code = $null }
+    }
+    $code = Get-P20AdoProbeRefusal -Text ((@($Lines) -join ' '))
+    if ($code) { return [PSCustomObject]@{ Read = 'refused'; Code = $code } }
+    return [PSCustomObject]@{ Read = 'unreachable'; Code = $null }
+}
+
+# The tracker row's sentence for a verdict: connected (<org>), the refusal with
+# its code and the next step, or unreachable (<org>). -Slug names the Space in the
+# next step; the active Space when it is not given.
+function Format-P20AdoProbeDetail {
+    param([string]$OrgUrl, $Verdict, [string]$Slug)
+    $name = ([string]$OrgUrl).TrimEnd('/').Split('/')[-1]
+    if ($Verdict.Read -eq 'reachable') { return "connected ($name)" }
+    if ($Verdict.Read -eq 'refused') {
+        return ([string](Get-P20Consts).signIn.refusalDetail).Replace('{org}', $name).Replace('{code}', [string]$Verdict.Code).Replace('{nextStep}', (Get-P20AdoRefusalNextStep -Slug $Slug))
+    }
+    return "unreachable ($name)"
 }
 
 # The next step, in one sentence each, for a hint.
@@ -204,11 +239,15 @@ function Get-P20AdoRefusalHint {
     return "Sign in again with '$azCommand'. If the Space names a tenant, check spaces.$slug.tenant (AADSTS50020 means the account is not in that directory). A personal Microsoft account in a directory-backed organization needs a personal access token: run 'az devops login --organization $orgArg'. See $(Get-P20AdoSignInDoc)."
 }
 
-# The same next step, short enough for a report row.
+# The same next step, short enough for a report row. -Slug names the Space; the
+# active one when it is not given.
 function Get-P20AdoRefusalNextStep {
-    $slug = '<slug>'
-    if ($global:P20Config -and $global:P20Config.ActiveSpace) { $slug = [string]$global:P20Config.ActiveSpace }
-    return "sign in again (az login), check spaces.$slug.tenant, or az devops login with a personal access token -- $(Get-P20AdoSignInDoc)"
+    param([string]$Slug)
+    if (-not $Slug) {
+        $Slug = '<slug>'
+        if ($global:P20Config -and $global:P20Config.ActiveSpace) { $Slug = [string]$global:P20Config.ActiveSpace }
+    }
+    return ([string](Get-P20Consts).signIn.refusalNextStep).Replace('{slug}', $Slug).Replace('{doc}', (Get-P20AdoSignInDoc))
 }
 
 # Whether a body is a page of HTML rather than an API's answer.

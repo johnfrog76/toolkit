@@ -146,8 +146,10 @@ if ($azCliInstalled) {
             # so reachability reflects actual access, not mere org reachability.
             # (A raw connectionData/token probe can 302 even when the CLI works.)
             $projRead = Invoke-P20TrackerRead 'az' @('devops', 'project', 'list', '--org', $cfg.Org, '--query', 'value[0].name', '-o', 'tsv')
-            $adoReachable = ($projRead.Code -eq 0 -and [bool](($projRead.Out -join '').Trim()))
-            if (-not $adoReachable) { $adoRefusal = Get-P20AdoProbeRefusal -Text ((@($projRead.Lines) -join ' ')) }
+            # The one rule the agent's probe reads too (Tests/fixtures/ado-refusal/table.json).
+            $adoVerdict = Get-P20AdoProbeVerdict -ExitCode $projRead.Code -Out @($projRead.Out) -Lines @($projRead.Lines)
+            $adoReachable = ($adoVerdict.Read -eq 'reachable')
+            $adoRefusal = $adoVerdict.Code
         }
     }
 }
@@ -342,10 +344,9 @@ if ($azCliInstalled) {
         Write-Check $false 'ADO Add-on' 'no org URL configured'
     }
     else {
-        $adoName = ([string]$cfg.Org).TrimEnd('/').Split('/')[-1]
-        $adoDetail = "unreachable ($adoName)"
-        if ($adoReachable) { $adoDetail = "connected ($adoName)" }
-        elseif ($adoRefusal) { $adoDetail = "refused the sign-in ($adoName, $adoRefusal) -- $(Get-P20AdoRefusalNextStep)" }
+        $adoRead = 'unreachable'
+        if ($adoReachable) { $adoRead = 'reachable' } elseif ($adoRefusal) { $adoRead = 'refused' }
+        $adoDetail = Format-P20AdoProbeDetail -OrgUrl ([string]$cfg.Org) -Verdict ([PSCustomObject]@{ Read = $adoRead; Code = $adoRefusal })
         Write-Check $adoReachable 'ADO Add-on' $adoDetail
     }
 }
