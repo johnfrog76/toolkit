@@ -1077,7 +1077,10 @@ wordmark's default blob, and by no theme.
   colour, each gradient stop painted over it, and an opaque card -- and on the card face
   (`colorNeutralBackground1`, which an agenda tile and a popover are drawn on, and in a dark theme
   lighter than the page), and fails on the worst one under 4.5:1. The issue popover's trigger
-  wears these as any Fluent `Link` does, with no colour of its own. An override is found, not
+  wears these as any Fluent `Link` does, with no colour of its own. A card's id, which has no
+  address, is not drawn as a link: its trigger takes the font and colour of the words around it,
+  dotted-underlined at rest and solid on hover, with Fluent's own focus underline
+  (`IssuePopover.tsx`, the `card` style). An override is found, not
   chosen: the ramp step's hue and saturation, its lightness moved a point at a time away from the
   page until the worst point passes, hover and pressed keeping their order around
   rest. A state that passes keeps the ramp's step. Seaglass's is a deep teal because its page ends

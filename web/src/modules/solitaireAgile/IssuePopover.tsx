@@ -21,6 +21,11 @@ import { TextLink } from "../../shared/TextLink";
 // trigger) toggles it, which is what touch and the keyboard use; Escape closes.
 // The surface adds no animation of its own, so reduced motion has nothing to turn off.
 // A card (no url) shows its id, title and path, and no external link.
+//
+// A card's id goes nowhere, so its trigger is not drawn as a link: it takes the
+// size and colour of the words around it, with a dotted underline at rest that
+// says "more here", and a solid one on hover. Keyboard focus is Fluent's own:
+// the rest and hover rules stand aside while the trigger is focus-visible.
 
 const useStyles = makeStyles({
   surface: {
@@ -30,6 +35,26 @@ const useStyles = makeStyles({
     maxWidth: "320px",
   },
   fact: { color: tokens.colorNeutralForeground3 },
+  // The trigger of a card, which has no address. Fluent draws a Link with no
+  // href as a button, at its own size and in link colours; this undoes both.
+  card: {
+    fontFamily: "inherit",
+    fontSize: "inherit",
+    fontWeight: "inherit",
+    lineHeight: "inherit",
+    color: "inherit",
+    textDecorationLine: "underline",
+    textDecorationThickness: "1px",
+    ":hover": { color: "inherit" },
+    ":active": { color: "inherit" },
+    // Fluent marks keyboard focus with this attribute and draws its own underline.
+    ":not([data-fui-focus-visible])": {
+      textDecorationStyle: "dotted",
+      textDecorationColor: "currentColor",
+      textUnderlineOffset: "2px",
+    },
+    ":hover:not([data-fui-focus-visible])": { textDecorationStyle: "solid" },
+  },
 });
 
 /** What the surface shows for one number or card; every field but the title is optional. */
@@ -62,6 +87,7 @@ export function IssuePopover({ facts, inText = false }: { facts: IssueFacts; inT
   // The trigger is a real link for an issue (the text and the href stay); a click
   // opens the surface rather than leaving, and "Open on GitHub" is the way out.
   // It wears Fluent's link colours, as every link does: no colour of its own.
+  // A card's id has no address, so it is no link: see the `card` style.
   const trigger: ReactNode = url ? (
     <Trigger
       href={url}
@@ -72,7 +98,7 @@ export function IssuePopover({ facts, inText = false }: { facts: IssueFacts; inT
       {facts.label}
     </Trigger>
   ) : (
-    <Trigger>{facts.label}</Trigger>
+    <Link className={styles.card}>{facts.label}</Link>
   );
   return (
     <Popover openOnHover mouseLeaveDelay={HOVER_CLOSE_DELAY_MS} positioning="below-start" withArrow>
