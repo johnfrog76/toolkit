@@ -48,6 +48,9 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     if ($searchRead.Code -ne 0) {
         $p = if (Get-Command Get-CliPrefix -ErrorAction SilentlyContinue) { Get-CliPrefix } else { '' }
         Write-Host "GitHub did not answer for $owner -- ${p}Env shows the tier." -ForegroundColor Yellow
+        # Reported, not refused, as the Azure DevOps path ends: the read left
+        # gh's own code behind (1, or 127 with no gh), which the verb did not state.
+        $global:LASTEXITCODE = 0
         return
     }
     if (-not $issues -or @($issues).Count -eq 0) {
