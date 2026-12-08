@@ -2187,8 +2187,13 @@ function global:Invoke-RestMethod {
     $why = 'the branch search answers 403'
     Assert-True "GetPRComments, Azure DevOps, ${why}: exit 2 and it says so" ($r.Text -match 'EXIT=2' -and $r.Text -match 'Error: Could not query PRs - access denied for branch ''you/42-widget-fix''\.') $r.Text
     Assert-True "GetPRComments, Azure DevOps, ${why}: one Error and one Hint, no generic exit-code block" ((@([regex]::Matches($r.Text, '(?m)^Error: ')).Count) -eq 1 -and (@([regex]::Matches($r.Text, '(?m)^\s*Hint:')).Count) -eq 1 -and $r.Text -notmatch 'exit code') $r.Text
-    Assert-True "GetPRComments, Azure DevOps, ${why}: the hint carries the next step -- az login, the org, az devops login" ($r.Text -match 'Hint:[^\r\n]*Access denied \(HTTP 403\)[^\r\n]*az login[^\r\n]*https://dev\.azure\.com/contoso[^\r\n]*az devops login --organization https://dev\.azure\.com/contoso') $r.Text
-    Assert-True "GetPRComments, Azure DevOps, ${why}: nothing is printed as plain lines after the hint" ($r.Text -notmatch '(?m)^\s+Fix: run' -and $r.Text -notmatch '(?m)^\s+Or run: az devops login') $r.Text
+    Assert-True "GetPRComments, Azure DevOps, ${why}: the hint carries the next step, a line each -- the reason, az login, the org, az devops login" ($r.Text -match '(?m)^Hint:  Access denied \(HTTP 403\) by Azure DevOps -- [^\r\n]*\r?\n {7}Fix: run ''az login''[^\r\n]*retry:\r?\n {9}https://dev\.azure\.com/contoso\r?\n {7}Or run: az devops login --organization https://dev\.azure\.com/contoso\r?$') $r.Text
+    # The lines between the Hint: label and the verb's exit: each is the hint's
+    # own continuation, indented under it, and nothing else is printed there.
+    $afterHint = @(($r.Text -split "`r?`n") -join "`n" -replace '(?s)^.*?\nHint:[^\n]*\n', '' -replace '(?s)\nEXIT=.*$', '' -split "`n" | Where-Object { $_ -ne '' })
+    $loose = @($afterHint | Where-Object { $_ -notmatch '^ {7}' })
+    $continuation = @($afterHint | Where-Object { $_ -match '^ {7}' })
+    Assert-True "GetPRComments, Azure DevOps, ${why}: nothing at column 0 is printed after the hint block" ($afterHint.Count -gt 0 -and $loose.Count -eq 0 -and $continuation.Count -eq 3) $r.Text
     Assert-True "GetPRComments, Azure DevOps, ${why}: never read as no PR" ($r.Text -notmatch 'No PR found for branch') $r.Text
     Assert-True "GetPRComments, Azure DevOps, ${why}: nothing is written" (-not (Test-Path -LiteralPath ($adoOut -replace "''", "'"))) ''
     $logText = ''

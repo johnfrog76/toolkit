@@ -154,12 +154,14 @@ function Get-P20AdoForbiddenHintLines {
     )
 }
 
-# The advice as one -Hint line: a refusal states its next step once, as its hint.
+# The advice as a -Hint: a refusal states its next step once, as its hint, and
+# Write-CliError indents each line after the first under the Hint: label. The
+# org's address keeps its two extra spaces, as Show-P20AdoForbiddenHint prints it.
 function Get-P20AdoForbiddenHintText {
     param($ErrorRecord, [string]$Org)
     $lines = Get-P20AdoForbiddenHintLines $ErrorRecord -Org $Org
     if (-not $lines) { return $null }
-    return ($lines -join ' ')
+    return ($lines[0], $lines[1], "  $($lines[2])", $lines[3]) -join "`n"
 }
 
 # -- The sign-in refusal ---------------------------------------------------------

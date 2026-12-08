@@ -37,7 +37,13 @@ if (-not (Test-Path Function:\Write-CliError)) {
         $global:P20StatedError = $Message
         Write-Host "Error: $Message" -ForegroundColor Red
         if ($Hint) {
-            Write-Host "Hint:  $Hint" -ForegroundColor Yellow
+            # A hint may run to several lines: the first follows the label, each
+            # further one is indented under it, so the block reads as one hint.
+            $hintLines = $Hint -split "\r?\n"
+            Write-Host "Hint:  $($hintLines[0])" -ForegroundColor Yellow
+            foreach ($more in @($hintLines | Select-Object -Skip 1)) {
+                Write-Host "       $more" -ForegroundColor Yellow
+            }
         }
     }
 }

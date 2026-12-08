@@ -856,6 +856,62 @@ catch {
 }
 finally { Remove-Item $standaloneTmp -Force -ErrorAction SilentlyContinue }
 
+# -- A hint may run to several lines, indented under Hint: --------------------
+# Write-CliError prints a one-line hint exactly as it always has; a hint with
+# newlines prints ONE Hint: label and each further line indented seven spaces,
+# under the hint's text. The module's copy and the fallback a script takes with
+# no module loaded print the same bytes for both shapes.
+
+Write-Host "-- A hint may run to several lines --" -ForegroundColor Cyan
+
+$fallbackPath = (Join-Path (Join-Path $pkgRoot 'Scripts') 'Initialize-CliFallbacks.ps1') -replace "'", "''"
+$hintProbe = @'
+function Show-HintProbe([string]$Tag, [string]$Hint) {
+    $rec = @(Write-CliError -Message 'the probe refused.' -Hint $Hint 6>&1 | ForEach-Object { "$_" })
+    foreach ($l in $rec) { Write-Output "$Tag|$l" }
+}
+Show-HintProbe 'ONE' 'zzArchive -List shows the candidates.'
+Show-HintProbe 'MANY' ("First line of the hint:`n  https://example.test/org`nLast line.")
+Show-HintProbe 'CRLF' ("First line.`r`nSecond line.")
+'@
+$hintExpected = @{
+    ONE  = @('Error: the probe refused.', 'Hint:  zzArchive -List shows the candidates.')
+    MANY = @('Error: the probe refused.', 'Hint:  First line of the hint:', '         https://example.test/org', '       Last line.')
+    CRLF = @('Error: the probe refused.', 'Hint:  First line.', '       Second line.')
+}
+try {
+    $moduleRun = Invoke-ChildRun "$hintProbe`nWrite-Output ""FROM=`$((Get-Command Write-CliError).Module.Name)"""
+    $fallbackTmp = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), "exitcode-hint-$([guid]::NewGuid()).ps1")
+    Set-Content -Path $fallbackTmp -Encoding UTF8 -Value @"
+$(Get-IsolationLine)
+. '$fallbackPath'
+$hintProbe
+Write-Output "MODULE=`$(@(Get-Module utilities, Prompt20Toolkit).Count)"
+"@
+    try {
+        $ErrorActionPreference = 'Continue'
+        $fallbackOut = (& pwsh -NoProfile -File $fallbackTmp 2>&1 | ForEach-Object { "$_" }) -join "`n"
+        $ErrorActionPreference = 'Stop'
+    }
+    finally { Remove-Item $fallbackTmp -Force -ErrorAction SilentlyContinue }
+
+    Assert-True 'the module copy answered (Write-CliError came from the module)' ($moduleRun.Output -match '(?m)^FROM=utilities\s*$') $moduleRun.Output
+    Assert-True 'the fallback copy answered (no module was loaded)' ($fallbackOut -match '(?m)^MODULE=0\s*$') $fallbackOut
+    foreach ($copy in @(@{ Name = 'module'; Out = $moduleRun.Output }, @{ Name = 'fallback'; Out = $fallbackOut })) {
+        foreach ($tag in @('ONE', 'MANY', 'CRLF')) {
+            $got = @($copy.Out -split "`r?`n" | Where-Object { $_.StartsWith("$tag|") } | ForEach-Object { $_.Substring($tag.Length + 1) })
+            $want = $hintExpected[$tag]
+            Assert-True "[$($copy.Name)] Write-CliError, $tag hint: prints exactly the expected lines" (($got -join "`n") -ceq ($want -join "`n")) ("got:`n" + ($got -join "`n"))
+        }
+        Assert-True "[$($copy.Name)] a multi-line hint carries one Hint: label" (@($copy.Out -split "`r?`n" | Where-Object { $_ -like 'MANY|Hint:*' }).Count -eq 1) $copy.Out
+    }
+    $pick = { param($text) @($text -split "`r?`n" | Where-Object { $_ -match '^(ONE|MANY|CRLF)\|' }) -join "`n" }
+    Assert-True 'the module copy and the fallback copy print the same bytes for every hint' ((& $pick $moduleRun.Output) -ceq (& $pick $fallbackOut)) ''
+}
+catch {
+    Assert-True "the multi-line hint cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+
 # -- Scripts that refuse are reached through the guard ------------------------
 # ThreadHash and SwitchSpace used to run their script bare: the refusal printed,
 # nothing was logged, a terminal run could still read exit 2 but the bridge
