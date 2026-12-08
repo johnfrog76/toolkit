@@ -856,28 +856,37 @@ catch {
 }
 finally { Remove-Item $standaloneTmp -Force -ErrorAction SilentlyContinue }
 
-# -- A hint may run to several lines, indented under Hint: --------------------
-# Write-CliError prints a one-line hint exactly as it always has; a hint with
-# newlines prints ONE Hint: label and each further line indented seven spaces,
-# under the hint's text. The module's copy and the fallback a script takes with
-# no module loaded print the same bytes for both shapes.
+# -- A message or a hint may run to several lines, indented under its label ---
+# Write-CliError prints a one-line message and a one-line hint exactly as it
+# always has; one with newlines prints ONE label and each further line indented
+# seven spaces, under the text. The stated reason ($global:P20StatedError, the
+# log's ERR line, the sentence a non-interactive caller is handed) is the
+# message's FIRST line: the sentence, not the cause under it. The module's copy
+# and the fallback a script takes with no module loaded print the same bytes
+# for every shape.
 
-Write-Host "-- A hint may run to several lines --" -ForegroundColor Cyan
+Write-Host "-- A message or a hint may run to several lines --" -ForegroundColor Cyan
 
 $fallbackPath = (Join-Path (Join-Path $pkgRoot 'Scripts') 'Initialize-CliFallbacks.ps1') -replace "'", "''"
 $hintProbe = @'
-function Show-HintProbe([string]$Tag, [string]$Hint) {
-    $rec = @(Write-CliError -Message 'the probe refused.' -Hint $Hint 6>&1 | ForEach-Object { "$_" })
+function Show-HintProbe([string]$Tag, [string]$Hint, [string]$Message = 'the probe refused.') {
+    $global:P20StatedError = $null
+    $rec = @(Write-CliError -Message $Message -Hint $Hint 6>&1 | ForEach-Object { "$_" })
     foreach ($l in $rec) { Write-Output "$Tag|$l" }
+    Write-Output "$Tag|STATED=$global:P20StatedError"
 }
 Show-HintProbe 'ONE' 'zzArchive -List shows the candidates.'
 Show-HintProbe 'MANY' ("First line of the hint:`n  https://example.test/org`nLast line.")
 Show-HintProbe 'CRLF' ("First line.`r`nSecond line.")
+Show-HintProbe 'MSG' 'Run the fix.' ("The probe refused.`nBecause of the cause.")
+Show-HintProbe 'MSGCRLF' '' ("The probe refused.`r`nBecause of the cause.`r`n  And its detail.")
 '@
 $hintExpected = @{
-    ONE  = @('Error: the probe refused.', 'Hint:  zzArchive -List shows the candidates.')
-    MANY = @('Error: the probe refused.', 'Hint:  First line of the hint:', '         https://example.test/org', '       Last line.')
-    CRLF = @('Error: the probe refused.', 'Hint:  First line.', '       Second line.')
+    ONE     = @('Error: the probe refused.', 'Hint:  zzArchive -List shows the candidates.', 'STATED=the probe refused.')
+    MANY    = @('Error: the probe refused.', 'Hint:  First line of the hint:', '         https://example.test/org', '       Last line.', 'STATED=the probe refused.')
+    CRLF    = @('Error: the probe refused.', 'Hint:  First line.', '       Second line.', 'STATED=the probe refused.')
+    MSG     = @('Error: The probe refused.', '       Because of the cause.', 'Hint:  Run the fix.', 'STATED=The probe refused.')
+    MSGCRLF = @('Error: The probe refused.', '       Because of the cause.', '         And its detail.', 'STATED=The probe refused.')
 }
 try {
     $moduleRun = Invoke-ChildRun "$hintProbe`nWrite-Output ""FROM=`$((Get-Command Write-CliError).Module.Name)"""
@@ -897,15 +906,37 @@ Write-Output "MODULE=`$(@(Get-Module utilities, Prompt20Toolkit).Count)"
     Assert-True 'the module copy answered (Write-CliError came from the module)' ($moduleRun.Output -match '(?m)^FROM=utilities\s*$') $moduleRun.Output
     Assert-True 'the fallback copy answered (no module was loaded)' ($fallbackOut -match '(?m)^MODULE=0\s*$') $fallbackOut
     foreach ($copy in @(@{ Name = 'module'; Out = $moduleRun.Output }, @{ Name = 'fallback'; Out = $fallbackOut })) {
-        foreach ($tag in @('ONE', 'MANY', 'CRLF')) {
+        foreach ($tag in @('ONE', 'MANY', 'CRLF', 'MSG', 'MSGCRLF')) {
             $got = @($copy.Out -split "`r?`n" | Where-Object { $_.StartsWith("$tag|") } | ForEach-Object { $_.Substring($tag.Length + 1) })
             $want = $hintExpected[$tag]
-            Assert-True "[$($copy.Name)] Write-CliError, $tag hint: prints exactly the expected lines" (($got -join "`n") -ceq ($want -join "`n")) ("got:`n" + ($got -join "`n"))
+            Assert-True "[$($copy.Name)] Write-CliError, $($tag): prints exactly the expected lines, and the stated reason is the message's first line" (($got -join "`n") -ceq ($want -join "`n")) ("got:`n" + ($got -join "`n"))
         }
         Assert-True "[$($copy.Name)] a multi-line hint carries one Hint: label" (@($copy.Out -split "`r?`n" | Where-Object { $_ -like 'MANY|Hint:*' }).Count -eq 1) $copy.Out
+        Assert-True "[$($copy.Name)] a multi-line message carries one Error: label" (@($copy.Out -split "`r?`n" | Where-Object { $_ -like 'MSG|Error:*' }).Count -eq 1) $copy.Out
     }
-    $pick = { param($text) @($text -split "`r?`n" | Where-Object { $_ -match '^(ONE|MANY|CRLF)\|' }) -join "`n" }
-    Assert-True 'the module copy and the fallback copy print the same bytes for every hint' ((& $pick $moduleRun.Output) -ceq (& $pick $fallbackOut)) ''
+    $pick = { param($text) @($text -split "`r?`n" | Where-Object { $_ -match '^(ONE|MANY|CRLF|MSG|MSGCRLF)\|' }) -join "`n" }
+    Assert-True 'the module copy and the fallback copy print the same bytes for every message and hint' ((& $pick $moduleRun.Output) -ceq (& $pick $fallbackOut)) ''
+
+    # Through the guard: the log's ERR line and the re-raise a non-interactive
+    # caller reads carry the first line, never the cause under it.
+    $multiProbe = Join-Path $script:probeDir 'stated-multi.ps1'
+    Set-Content -Path $multiProbe -Encoding UTF8 -Value @'
+Write-CliError -Message "the card is not in current/.`nThe cause, on a line of its own." -Hint 'zzArchive -List shows the candidates.'
+exit 2
+'@
+    $multiLog = Join-Path ([System.IO.Path]::GetTempPath()) "guard-log-$([guid]::NewGuid())"
+    New-Item -ItemType Directory -Path $multiLog -Force | Out-Null
+    try {
+        $multi = Invoke-Guard $multiProbe -Environment @{ P20_USAGE_LOG_DIR = $multiLog }
+        $logText = ''
+        foreach ($f in @(Get-ChildItem -Path $multiLog -Filter 'usage.*.log' -ErrorAction SilentlyContinue)) { $logText += [System.IO.File]::ReadAllText($f.FullName) }
+        $errLines = @($logText -split "`n" | Where-Object { $_ -match "`tERR`t" })
+        Assert-True 'a multi-line stated refusal exits 2 with one Error: and the cause indented under it' ($multi.ExitCode -eq 2 -and (@([regex]::Matches($multi.Output, '(?m)^Error: ')).Count) -eq 1 -and $multi.Output -match '(?m)^Error: the card is not in current/\.\r?\n {7}The cause, on a line of its own\.') $multi.Output
+        Assert-True "a multi-line stated refusal's ERR line carries the first line, and not the cause" ($errLines.Count -eq 1 -and $errLines[0] -match "`tthe card is not in current/\.\s*$" -and $logText -notmatch 'The cause') $logText
+    }
+    finally { Remove-Item $multiLog -Recurse -Force -ErrorAction SilentlyContinue }
+    $multiBridged = Invoke-Guard $multiProbe -Environment @{ TOOLKIT_QUIET_STARTUP = '1' }
+    Assert-True 'a multi-line stated refusal is re-raised for a non-interactive caller with its first line' ($multiBridged.ExitCode -ne 0 -and $multiBridged.Output -match 'the card is not in current/') $multiBridged.Output
 }
 catch {
     Assert-True "the multi-line hint cases ran to the end without a terminating error -- $($_.Exception.Message)" $false

@@ -131,37 +131,42 @@ function Get-P20AdoHttpStatus {
 # generic message; $false for any other status, having printed nothing.
 function Show-P20AdoForbiddenHint {
     param($ErrorRecord, [string]$Org)
-    $lines = Get-P20AdoForbiddenHintLines $ErrorRecord -Org $Org
-    if (-not $lines) { return $false }
-    Write-Host "  $($lines[0])" -ForegroundColor Yellow
-    Write-Host "  $($lines[1])" -ForegroundColor Yellow
-    Write-Host "    $($lines[2])" -ForegroundColor Yellow
-    Write-Host "  $($lines[3])" -ForegroundColor Yellow
+    $f = Get-P20AdoForbiddenFacts $ErrorRecord -Org $Org
+    if (-not $f) { return $false }
+    Write-Host "  $($f.Cause)" -ForegroundColor Yellow
+    Write-Host "  Fix: run $($f.Fix)" -ForegroundColor Yellow
+    Write-Host "    $($f.Org)" -ForegroundColor Yellow
+    Write-Host "  $($f.Alternative)" -ForegroundColor Yellow
     return $true
 }
 
-# The same advice as words, for a refusal that carries it as its -Hint: the four
-# lines Show-P20AdoForbiddenHint prints, or $null for any status but a 401 or 403.
-function Get-P20AdoForbiddenHintLines {
+# The same advice as its parts, or $null for any status but a 401 or 403: the
+# cause, the fix (after its verb: Show-P20AdoForbiddenHint says "Fix: run", a
+# hint says "Run"), the org's address and the alternative.
+function Get-P20AdoForbiddenFacts {
     param($ErrorRecord, [string]$Org)
     $status = Get-P20AdoHttpStatus $ErrorRecord
     if ($status -ne 401 -and $status -ne 403) { return $null }
-    return @(
-        "Access denied (HTTP $status) by Azure DevOps -- the az sign-in may have expired, or your identity is not provisioned in this org yet."
-        "Fix: run 'az login'. If that is not enough, open the org in a browser and sign in once, then retry:"
-        "$Org"
-        "Or run: az devops login --organization $Org"
-    )
+    return [pscustomobject]@{
+        Cause       = "Access denied (HTTP $status) by Azure DevOps -- the az sign-in may have expired, or your identity is not provisioned in this org yet."
+        Fix         = "'az login'. If that is not enough, open the org in a browser and sign in once, then retry:"
+        Org         = "$Org"
+        Alternative = "Or run: az devops login --organization $Org"
+    }
 }
 
-# The advice as a -Hint: a refusal states its next step once, as its hint, and
-# Write-CliError indents each line after the first under the Hint: label. The
-# org's address keeps its two extra spaces, as Show-P20AdoForbiddenHint prints it.
-function Get-P20AdoForbiddenHintText {
+# The advice as a refusal: the cause, for the -Message's second line, and the
+# next step, for the -Hint. Write-CliError indents each line after the first
+# under its label; the org's address keeps its two extra spaces, as
+# Show-P20AdoForbiddenHint prints it.
+function Get-P20AdoForbiddenRefusal {
     param($ErrorRecord, [string]$Org)
-    $lines = Get-P20AdoForbiddenHintLines $ErrorRecord -Org $Org
-    if (-not $lines) { return $null }
-    return ($lines[0], $lines[1], "  $($lines[2])", $lines[3]) -join "`n"
+    $f = Get-P20AdoForbiddenFacts $ErrorRecord -Org $Org
+    if (-not $f) { return $null }
+    return [pscustomobject]@{
+        Cause = $f.Cause
+        Hint  = ("Run $($f.Fix)", "  $($f.Org)", $f.Alternative) -join "`n"
+    }
 }
 
 # -- The sign-in refusal ---------------------------------------------------------

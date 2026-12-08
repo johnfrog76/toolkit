@@ -2187,19 +2187,27 @@ function global:Invoke-RestMethod {
     $why = 'the branch search answers 403'
     Assert-True "GetPRComments, Azure DevOps, ${why}: exit 2 and it says so" ($r.Text -match 'EXIT=2' -and $r.Text -match 'Error: Could not query PRs - access denied for branch ''you/42-widget-fix''\.') $r.Text
     Assert-True "GetPRComments, Azure DevOps, ${why}: one Error and one Hint, no generic exit-code block" ((@([regex]::Matches($r.Text, '(?m)^Error: ')).Count) -eq 1 -and (@([regex]::Matches($r.Text, '(?m)^\s*Hint:')).Count) -eq 1 -and $r.Text -notmatch 'exit code') $r.Text
-    Assert-True "GetPRComments, Azure DevOps, ${why}: the hint carries the next step, a line each -- the reason, az login, the org, az devops login" ($r.Text -match '(?m)^Hint:  Access denied \(HTTP 403\) by Azure DevOps -- [^\r\n]*\r?\n {7}Fix: run ''az login''[^\r\n]*retry:\r?\n {9}https://dev\.azure\.com/contoso\r?\n {7}Or run: az devops login --organization https://dev\.azure\.com/contoso\r?$') $r.Text
-    # The lines between the Hint: label and the verb's exit: each is the hint's
-    # own continuation, indented under it, and nothing else is printed there.
-    $afterHint = @(($r.Text -split "`r?`n") -join "`n" -replace '(?s)^.*?\nHint:[^\n]*\n', '' -replace '(?s)\nEXIT=.*$', '' -split "`n" | Where-Object { $_ -ne '' })
-    $loose = @($afterHint | Where-Object { $_ -notmatch '^ {7}' })
-    $continuation = @($afterHint | Where-Object { $_ -match '^ {7}' })
-    Assert-True "GetPRComments, Azure DevOps, ${why}: nothing at column 0 is printed after the hint block" ($afterHint.Count -gt 0 -and $loose.Count -eq 0 -and $continuation.Count -eq 3) $r.Text
+    $deniedBlock = @(
+        "Error: Could not query PRs - access denied for branch 'you/42-widget-fix'."
+        '       Access denied (HTTP 403) by Azure DevOps -- the az sign-in may have expired, or your identity is not provisioned in this org yet.'
+        "Hint:  Run 'az login'. If that is not enough, open the org in a browser and sign in once, then retry:"
+        '         https://dev.azure.com/contoso'
+        '       Or run: az devops login --organization https://dev.azure.com/contoso'
+    ) -join "`n"
+    $textLf = ($r.Text -split "`r?`n") -join "`n"
+    Assert-True "GetPRComments, Azure DevOps, ${why}: the block is exactly the sentence, its cause under it, and the next step as the hint, a line each" ($textLf.Contains("`n$deniedBlock`nEXIT=2")) $r.Text
+    # The lines from the Error: label to the verb's exit: the two labels, and
+    # each other line indented under one of them -- nothing at column 0.
+    $block = @($textLf -replace '(?s)^.*?\n(?=Error: )', '' -replace '(?s)\nEXIT=.*$', '' -split "`n" | Where-Object { $_ -ne '' })
+    $loose = @($block | Where-Object { $_ -notmatch '^(Error: |Hint:  | {7})' })
+    $continuation = @($block | Where-Object { $_ -match '^ {7}' })
+    Assert-True "GetPRComments, Azure DevOps, ${why}: nothing at column 0 is printed in or after the refusal block" ($block.Count -eq 5 -and $loose.Count -eq 0 -and $continuation.Count -eq 3) $r.Text
     Assert-True "GetPRComments, Azure DevOps, ${why}: never read as no PR" ($r.Text -notmatch 'No PR found for branch') $r.Text
     Assert-True "GetPRComments, Azure DevOps, ${why}: nothing is written" (-not (Test-Path -LiteralPath ($adoOut -replace "''", "'"))) ''
     $logText = ''
     foreach ($f in @(Get-ChildItem -Path $logDir -Filter 'usage.*.log' -ErrorAction SilentlyContinue)) { $logText += [System.IO.File]::ReadAllText($f.FullName) }
     $errLines = @($logText -split "`r?`n" | Where-Object { ($_ -split "`t")[1] -eq 'ERR' })
-    Assert-True "GetPRComments, Azure DevOps, ${why}: the log's ERR line is the stated reason" ($errLines.Count -eq 1 -and $errLines[0] -match 'access denied for branch') $logText
+    Assert-True "GetPRComments, Azure DevOps, ${why}: the log's ERR line is the stated reason, the sentence without its cause" ($errLines.Count -eq 1 -and $errLines[0] -match "access denied for branch 'you/42-widget-fix'\.\s*$" -and $logText -notmatch 'HTTP 403') $logText
 
     # -- Azure DevOps: a branch search keeps to the named repository ------------
     # -Repository with no -Project narrows the search to the projects whose

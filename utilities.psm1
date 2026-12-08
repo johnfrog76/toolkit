@@ -1315,10 +1315,17 @@ function global:Write-CliError {
     # Every stated refusal passes through here, so here is where the reason is
     # recorded. The wrapper logs THAT rather than "exit code 2", and a
     # non-interactive caller is handed it instead of a stack trace.
-    $global:P20StatedError = $Message
-    Write-Host "Error: $Message" -ForegroundColor Red
+    # A message may run to several lines, as a hint may: the first is the
+    # sentence -- the stated reason the log and a caller read -- and each further
+    # line, the cause, is indented under it.
+    $messageLines = $Message -split "\r?\n"
+    $global:P20StatedError = $messageLines[0]
+    Write-Host "Error: $($messageLines[0])" -ForegroundColor Red
+    foreach ($more in @($messageLines | Select-Object -Skip 1)) {
+        Write-Host "       $more" -ForegroundColor Red
+    }
     if ($Hint) {
-        # A hint may run to several lines: the first follows the label, each
+        # The hint takes the same rule: the first line follows the label, each
         # further one is indented under it, so the block reads as one hint.
         $hintLines = $Hint -split "\r?\n"
         Write-Host "Hint:  $($hintLines[0])" -ForegroundColor Yellow
