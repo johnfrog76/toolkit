@@ -263,6 +263,17 @@ class DashboardReasons(unittest.TestCase):
         self.assertEqual((body["pr_count"], body["work_item_count"]), (0, 0))
         self.assertIn("az CLI not found", body["reason"])
 
+    def test_json_that_is_not_a_list_is_the_reason_in_words(self):
+        # A pretty-printed error object, as az can answer one: the reason says
+        # what happened, in words, with no Python type name in it.
+        az = _az_that(stdout='{\n  "message": "no"\n}')
+        with _Tier1(_cfg(), az):
+            body = client.get("/api/dashboard").json()
+        self.assertEqual((body["pr_count"], body["work_item_count"]), (0, 0))
+        self.assertIn("answered JSON that is not a list", body["reason"])
+        for word in ("dict", "NoneType", ": "):
+            self.assertNotIn(word, body["reason"])
+
     def test_no_projects_is_the_reason(self):
         az = _az_that(stdout="[]")
         with _Tier1(_cfg(projects=[]), az):

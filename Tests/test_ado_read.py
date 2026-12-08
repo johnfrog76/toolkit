@@ -2,7 +2,9 @@
 
 ``/work-items`` (My Work) and ``/prs`` (My Pull Requests) read Azure DevOps
 through ``az``. An answer with nothing in it is ``[]``; exit 0 with no output at
-all is the shape of a read that did not happen. The panel used to draw both as
+all is the shape of a read that did not happen, and so is an answer that is
+JSON but not a list (an error object). A row with no id is skipped, with a
+line in the log, and the rows beside it still show. The panel used to draw both as
 "No ADO work items assigned to you", with the command and its exit code under
 it. Now the response says which, in ``ok``, and a failed read's ``reason`` is
 what to do next -- the command, its target and its exit code are the log's.
@@ -43,6 +45,8 @@ TABLE = json.loads((PKG_ROOT / "Tests" / "fixtures" / "ado-read" / "table.json")
 ROWS = TABLE["rows"]
 SAID = {"signIn": accounting.ADO_NO_ANSWER_REASON, "missing": accounting.AZ_MISSING_REASON}
 ROUTES = (("/api/work-items", "items", "boards query"), ("/api/prs", "prs", "repos pr list"))
+# The field a row's id is read from, per route -- the table's listing row carries both.
+ID_FIELD = {"/api/work-items": "id", "/api/prs": "pullRequestId"}
 
 
 def _az_for(row):
@@ -59,14 +63,17 @@ class TheTable(unittest.TestCase):
         for must in (
             "exit 0 with []",
             "exit 0 with no output",
+            "exit 0 with a JSON object",
+            "a list whose rows lack an id",
             "a non-zero exit with stderr",
             "a timeout",
             "az not installed",
         ):
             self.assertIn(must, cases)
         for r in ROWS:
-            self.assertIn(r["read"], ("empty", "failed"), r)
+            self.assertIn(r["read"], ("empty", "rows", "failed"), r)
             self.assertEqual(bool(r["said"]), r["read"] == "failed", r)
+            self.assertEqual("shown" in r, r["read"] == "rows", r)
 
     def test_every_row_reads_as_the_table_says_on_both_routes(self):
         for route, key, verb in ROUTES:
@@ -77,6 +84,17 @@ class TheTable(unittest.TestCase):
                         mock.patch.object(accounting.log_writer, "write_log") as log,
                     ):
                         body = client.get(route).json()
+                    if row["read"] == "rows":
+                        self.assertTrue(body["ok"], body)
+                        self.assertIsNone(body["reason"], "a list with rows in it carries no reason")
+                        self.assertEqual(body["count"], row["shown"], body)
+                        self.assertEqual([r["title"] for r in body[key]], ["Has an id"], body)
+                        skipped = [str(c.args[2]) for c in log.call_args_list if c.args[0] == "WARN"]
+                        self.assertTrue(
+                            any(f"`az {verb}`" in s and f"no {ID_FIELD[route]}" in s for s in skipped),
+                            f"the skipped row has its line in the log: {skipped}",
+                        )
+                        continue
                     self.assertEqual(body["count"], 0)
                     self.assertEqual(body[key], [])
                     if row["read"] == "empty":
