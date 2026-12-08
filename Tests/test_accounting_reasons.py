@@ -261,18 +261,23 @@ class DashboardReasons(unittest.TestCase):
             body = client.get("/api/dashboard").json()
         self.assertEqual(body["tier"], 1)
         self.assertEqual((body["pr_count"], body["work_item_count"]), (0, 0))
-        self.assertIn("az CLI not found", body["reason"])
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["reason"], accounting.AZ_MISSING_REASON)
 
-    def test_json_that_is_not_a_list_is_the_reason_in_words(self):
+    def test_json_that_is_not_a_list_is_a_failed_read_said_in_words(self):
         # A pretty-printed error object, as az can answer one: the reason says
-        # what happened, in words, with no Python type name in it.
+        # what to do; the log says what happened, with no Python type name in it.
         az = _az_that(stdout='{\n  "message": "no"\n}')
-        with _Tier1(_cfg(), az):
+        with _Tier1(_cfg(), az), mock.patch.object(accounting.log_writer, "write_log") as log:
             body = client.get("/api/dashboard").json()
         self.assertEqual((body["pr_count"], body["work_item_count"]), (0, 0))
-        self.assertIn("answered JSON that is not a list", body["reason"])
-        for word in ("dict", "NoneType", ": "):
-            self.assertNotIn(word, body["reason"])
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["reason"], accounting.ADO_NO_ANSWER_REASON)
+        logged = [str(c.args[2]) for c in log.call_args_list if c.args[0] == "ERR"]
+        self.assertTrue(any("answered JSON that is not a list" in w for w in logged), logged)
+        for w in logged:
+            for word in ("dict", "NoneType"):
+                self.assertNotIn(word, w)
 
     def test_no_projects_is_the_reason(self):
         az = _az_that(stdout="[]")
@@ -284,11 +289,14 @@ class DashboardReasons(unittest.TestCase):
 
     def test_pipelines_for_a_project_carry_the_failure(self):
         az = _az_that(returncode=1, stderr="TF400813: not authorized")
-        with _Tier1(_cfg(), az):
+        with _Tier1(_cfg(), az), mock.patch.object(accounting.log_writer, "write_log") as log:
             body = client.get("/api/dashboard/pipelines/Demo?repo=WebApp").json()
         self.assertEqual(body["runs"], [])
-        self.assertIn("TF400813", body["reason"])
-        self.assertIn("pipelines runs list", body["reason"])
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["reason"], accounting.ADO_NO_ANSWER_REASON)
+        logged = " ".join(str(c.args[2]) for c in log.call_args_list if c.args[0] == "WARN")
+        self.assertIn("TF400813", logged)
+        self.assertIn("pipelines runs list", logged)
 
     def test_pipelines_that_ran_carry_no_reason(self):
         run = {
@@ -303,6 +311,7 @@ class DashboardReasons(unittest.TestCase):
         with _Tier1(_cfg(), az):
             body = client.get("/api/dashboard/pipelines/Demo?repo=WebApp").json()
         self.assertEqual(len(body["runs"]), 1)
+        self.assertTrue(body["ok"])
         self.assertIsNone(body["reason"])
 
 

@@ -102,7 +102,9 @@ export function fluentThemeFor(t: ToolkitTheme): ToolkitFluentTheme {
     colorBrandBackgroundPressed: t.brand.pressed,
     colorBrandForeground1: t.brand.foreground1,
     colorBrandForeground2: t.brand.foreground2,
-    colorCompoundBrandBackground: t.brand.background,
+    // A dark theme's checked switch and checkbox where `background` misses 3:1 (themeList.ts, "A
+    // CHECKED SWITCH"); the stroke below, which inputs, tabs and radios read, keeps `background`.
+    colorCompoundBrandBackground: t.brand.compound ?? t.brand.background,
     colorCompoundBrandBackgroundHover: t.brand.compoundHover ?? t.brand.hover,
     colorCompoundBrandBackgroundPressed: t.brand.pressed,
     colorCompoundBrandStroke: t.brand.background,
