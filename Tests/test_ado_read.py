@@ -143,7 +143,7 @@ class TheDashboardReadsTheSameTable(unittest.TestCase):
             self.assertIn(f"`az {verb}`", logged)
             self.assertIn("Demo", logged)
         if row["stderr"]:
-            self.assertIn("TF400813", logged)
+            self.assertIn(row["stderr"].splitlines()[0][:200], logged)
         if row["raises"] == "" and not row["stdout"] and row["exit"] == 0:
             self.assertIn("exit code 0, no output", logged)
 
