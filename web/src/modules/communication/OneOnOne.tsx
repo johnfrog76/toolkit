@@ -87,7 +87,7 @@ export function OneOnOne() {
         ? "Closed"
         : nextStage
           ? `Next up: ${nextStage.label}`
-          : "Complete. Archive it to close it and move it to the archive.",
+          : "Complete — ready to archive",
       meta: [{ text: item.filename, title: item.filename, shrink: true }],
       // Two destinations, and both are named: the read view, exposed, and the
       // session page where the notes are edited and the retro is sent.

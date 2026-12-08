@@ -361,7 +361,7 @@ tag type with `enhanceEndpoints`. `/env`'s communication block is typed here, no
 
 ### Archive, from the browser
 
-A session at Retro reads "Complete. Archive it to close it and move it to the archive." on its entry
+A session at Retro reads "Complete — ready to archive" on its entry
 in the Meetings panel, whose `...` menu then holds **Archive**, the row vocabulary's word for this move;
 the read view's header and the session page have an **Archive** button. So the last step of the flow
 needs no terminal either. The menu, the button and the confirm name the act with the one word,
