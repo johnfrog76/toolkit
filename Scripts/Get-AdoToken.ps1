@@ -213,6 +213,38 @@ function Get-P20AdoProbeVerdict {
     return [PSCustomObject]@{ Read = 'unreachable'; Code = $null }
 }
 
+# A verb's FAILED az read (MyWork, MyPRs, EditItem, Land, NewPrompt <id>), read
+# by the probe's rule above -- Get-P20AdoProbeRefusal, not a second copy. When
+# what az printed quotes a refused sign-in, the refusal is returned as a REST
+# call states one: Code, Message ("Azure DevOps refused the sign-in (<code>) for
+# <What>. az said: ...") and Hint (Get-P20AdoRefusalHint, the same next step),
+# for the caller to Write-CliError and exit 2. Anything else is $null, and the
+# caller says its failure as it did before. Only a failed read is asked: an
+# answer is never scanned, as the probe never scans one. -Lines is every line az
+# printed (Invoke-P20TrackerRead's Lines); WARNING: lines and the sign-in page
+# are read, never quoted.
+function Get-P20AzReadRefusal {
+    param(
+        [AllowNull()][AllowEmptyCollection()][string[]]$Lines,
+        [Parameter(Mandatory = $true)][string]$What,
+        [string]$Org
+    )
+    $all = @(@($Lines) | Where-Object { -not [string]::IsNullOrWhiteSpace("$_") })
+    $label = Get-P20AdoProbeRefusal -Text ($all -join ' ')
+    if (-not $label) { return $null }
+    $message = "Azure DevOps refused the sign-in ($label) for $What."
+    # The sign-in page is a page of HTML, not words worth quoting.
+    $page = [string](Get-P20Consts).signIn.refusalPageRegex
+    $said = ((@($all | Where-Object { "$_" -notmatch '^WARNING:' -and "$_" -cnotmatch $page }) -join ' ') -replace '\s+', ' ').Trim()
+    if ($said.Length -gt 240) { $said = $said.Substring(0, 240) + '...' }
+    if ($said) { $message = "$message az said: $said" }
+    return [PSCustomObject]@{
+        Code    = $label
+        Message = $message
+        Hint    = (Get-P20AdoRefusalHint -Org $Org)
+    }
+}
+
 # The tracker row's sentence for a verdict: connected (<org>), the refusal with
 # its code and the next step, or unreachable (<org>). -Slug names the Space in the
 # next step; the active Space when it is not given.
