@@ -153,7 +153,12 @@ service answers a refused identity in words rather than with a redirect to its s
 401, a redirect, a page of HTML where JSON was asked for, or a `TF400813` / `AADSTS<digits>` code in an
 error body as a refusal -- never as an empty answer. The verb exits 2 with `Azure DevOps refused the sign-in
 (<code>) for <what was asked>.` and a hint naming the three ways through above ("Sign-in refused" under
-[the CLI reference's errors](../CLI.md#errors)). `Env`'s **ADO Add-on** row does the same with what its
+[the CLI reference's errors](../CLI.md#errors)). The verbs that reach Azure DevOps through `az` rather than
+the REST API -- `MyWork`, `MyPRs`, `EditItem`, `Land` and the work-item read in `NewPrompt <id>` -- say a
+refusal the same way when what `az` printed quotes one: `Azure DevOps refused the sign-in (<code>) for <what
+was read>. az said: <its words>`, the same hint, exit 2. They read `az`'s words by `Env`'s rule, below
+(`Get-P20AzReadRefusal` asks `Get-P20AdoProbeRefusal`); a failure that quotes no refusal reads as it always
+did. `Env`'s **ADO Add-on** row does the same with what its
 `az devops` probe was told -- `refused the sign-in (<org>, TF400813) -- sign in again (az login), check
 spaces.<slug>.tenant, or az devops login with a personal access token` -- rather than `unreachable`, and
 `Setup` points here. The web UI says the same: the agent's tier probe reads what `az devops` was told by the
@@ -538,6 +543,7 @@ Known gap: [Azure DevOps verbs are hidden, not gone](../KNOWN-GAPS.md#azure-devo
 | `Tests/test_identity.py`, `test_env_probe.py` | who "me" is, with `az` stubbed; `/env` neither blocks on the probe nor repeats it |
 | `tkTestToolkit -PullRequest -CloseWorkItem -PRComments` | the PR description parser, the transition rule and ADO's error messages, the actionable-thread filter; `-CloseWorkItem` also holds the token helper on both PowerShells -- `az` failing with error text, or printing nothing, is a refusal and never a token; `-PRComments` holds the sign-in rule over a table of response shapes (JSON with and without threads, 401, a 302 and a 203 with the sign-in page, `TF400813`, `AADSTS50020`, 403, 404, a network failure), both hosts' error shapes, and `GetPRComments` typed against each with the REST call stubbed, plus a Space whose first project is boards-only, where no call may name that project |
 | `tkTestToolkit -Environment` | `Env`'s tracker row and Tier line when `az devops` is refused with `TF400813` or `AADSTS50020`, and when it fails without a code; and the probe's rule and each refused row's tier label over `Tests/fixtures/ado-refusal/table.json`, which `Tests/test_ado_refusal.py` runs the agent's `/env` (its tracker row and `tierLabel`) and the four tier-resolving routes' `refusal` over too |
+| `tkTestToolkit -MyWork` (`Tests/Test-MyWork.ps1`) | a refused sign-in named by every verb that reads through `az`: the rule over every failed-read row of `Tests/fixtures/ado-refusal/table.json`, then `MyWork`, `MyPRs`, `EditItem` (its read and its edit), `Land` and `NewPrompt <id>` typed with `az` answering `TF400813`, `AADSTS50020`, a network failure and words that merely contain 401 -- a refusal exits 2 with its code, a failure with none reads as it did |
 | `tkTestToolkit -Land` (`Tests/Test-Land.ps1`) | `Land` typed with `gh`, `az` and the REST calls stubbed: a merged Azure DevOps pull request read through `az repos pr show`, the work item closed through `CloseItem`'s PATCH with a comment naming the commit, a re-run that asks first and posts nothing, an abandoned pull request refused; the GitHub path the same way |
 | `web`: `cliBridge.test.ts`, `homeTabs.test.ts`, `cardActions.test.ts`, `useArchiveCard.test.tsx` | the exact argv each dialog sends; which view of Home an org gets; no Land item on any card, and what a card's Archive runs -- `Land` when its pull request merged, `Archive` otherwise |
 | `VERIFY.md` | the verbs that cannot be automated, because they need a real board -- the manual runbook |
