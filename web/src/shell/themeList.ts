@@ -29,11 +29,12 @@
 // step LIGHTER in a dark one. And `chips`, the filter chips' four named colours, which
 // the same test holds to 4.5:1 on the page and the card, and well apart from each other.
 //
-// A LINK is Fluent's colorBrandForegroundLink, drawn straight on the page, and the ramp's
-// step for it is a lightness, not a contrast: on a gradient it can sit far under AA where the
-// page is darkest (or, in a dark theme, lightest). themeList.test.ts measures every link state on
-// every point of the page -- its colour, each gradient stop painted over it, an opaque card --
-// and where a state fails, `link` overrides it. The value is found, not chosen: the ramp step's
+// A LINK is Fluent's colorBrandForegroundLink, drawn straight on the page and on a card face
+// (colorNeutralBackground1: an agenda tile, a popover), and the ramp's step for it is a
+// lightness, not a contrast: on a gradient it can sit far under AA where the page is darkest
+// (or, in a dark theme, lightest). themeList.test.ts measures every link state on every point of
+// the page -- its colour, each gradient stop painted over it, an opaque card -- and on the card
+// face, and where a state fails, `link` overrides it. The value is found, not chosen: the ramp step's
 // own hue and saturation, its HSL lightness moved one point at a time away from the page
 // (darker on a light theme, lighter on a dark one) until the worst point clears 4.5:1, and no
 // further -- except that hover and pressed keep their order around rest (on light, rest lighter
@@ -213,7 +214,7 @@ export const THEMES: ToolkitTheme[] = [
       foreground1: "#fbbf24",
       foreground2: "#f59e0b",
     },
-    link: { pressed: "#dd680e" },
+    link: { pressed: "#e76d0f" },
     tabColors: ["#fb7185", "#86efac", "#7dd3fc"],
   }),
   defineTheme({
@@ -317,7 +318,7 @@ export const SKIN_THEMES: Record<"temple" | "tank", ToolkitTheme> = {
       foreground1: "#e9c87a",
       foreground2: "#e8d9b0",
     },
-    link: { rest: "#d06d6d", hover: "#cf7272", pressed: "#d16666" },
+    link: { rest: "#d37777", hover: "#d37d7d", pressed: "#d57474" },
     tabColors: ["#e8786a", "#6fcf97", "#8fb4e8"],
   }),
   tank: defineTheme({
