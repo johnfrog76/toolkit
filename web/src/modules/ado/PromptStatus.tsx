@@ -14,6 +14,7 @@ import { useGetStatusQuery, useMoveCardMutation } from "./api.ado";
 import { filterPrompts } from "./promptFilters";
 import { billableOutcomeMessage, useBillableToggle } from "./useBillableToggle";
 import { laneBadgeColor, laneBadgeGlyph, useLaneLabel } from "./laneNames";
+import { laneFor } from "./legalMoves";
 import type { Lane } from "./legalMoves";
 import type { CommandResponse, PromptInfo } from "./api.ado";
 import { getProjectTag } from "./repoTags";
@@ -199,11 +200,14 @@ export function PromptStatus({
     const tracker = trackerBadgeSpec(p.tracker);
     if (tracker) meta.push({ badge: tracker });
     meta.push({ text: `Sprint: ${p.sprint}` }, { text: `Modified: ${p.modified}` });
+    // The lane the Board draws the card in, by the Board's own rule: on an Azure DevOps
+    // Space, which draws no Backlog lane, a planned card is drawn -- and named -- Active.
+    const lane = laneFor(p.status, actionContext.tracker);
     meta.push({
       badge: {
-        label: laneLabel(p.status),
-        color: laneBadgeColor(p.status),
-        glyph: laneBadgeGlyph(p.status),
+        label: laneLabel(lane),
+        color: laneBadgeColor(lane),
+        glyph: laneBadgeGlyph(lane),
       },
     });
     // Said only when it is the exception.
