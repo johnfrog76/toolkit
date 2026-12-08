@@ -1021,6 +1021,12 @@ with two choices in force set the smoke's way (`setTwoBarChoices`), once with th
 open, in both themes at the desktop width and at a tablet's (820 px): each visit checks `/api/env` names
 an Azure DevOps tracker and the page drew the
 bar with the one Filters button, and that Filters reads `Filters 2 active` with the panel as asked, before axe runs.
+In the same off pass, one visit per theme opens the Focus tab with tracker data: the fixture's Space reaches no
+tracker, so its panels otherwise draw only their empty states, and the visit answers in the browser what a
+Tier 1 Azure DevOps Space would -- `/api/env` read from the agent with `tier` 1, `tracker` `ado` and `spaceStatus`
+`active` laid over it, and `/api/prs` and `/api/work-items` with example rows (`mockFocusData`) -- beside the
+fixture hub's own cards and their checklists. It checks both mocked rows were drawn and Active Cards drew a
+checklist bar before axe runs, so `select-name` and `aria-progressbar-name` read a panel with rows.
 Then, on servers of its own over a **copy** of the fixture hub (so nothing is written into the tree), started
 only after the first pair has stopped, since Vite refuses a second dev server for the same project while
 one is up, two
