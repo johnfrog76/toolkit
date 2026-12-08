@@ -106,7 +106,7 @@ export function fluentThemeFor(t: ToolkitTheme): ToolkitFluentTheme {
     // CHECKED SWITCH"); the stroke below, which inputs, tabs and radios read, keeps `background`.
     colorCompoundBrandBackground: t.brand.compound ?? t.brand.background,
     colorCompoundBrandBackgroundHover: t.brand.compoundHover ?? t.brand.hover,
-    colorCompoundBrandBackgroundPressed: t.brand.pressed,
+    colorCompoundBrandBackgroundPressed: t.brand.compoundPressed ?? t.brand.pressed,
     colorCompoundBrandStroke: t.brand.background,
     colorCompoundBrandForeground1: t.brand.foreground1,
     // The filter chips' named appearances, as tokens of the same theme (see chipToken).
