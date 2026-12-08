@@ -6,6 +6,7 @@ import { DetailHeader } from "../../shared/DetailHeader";
 import { PanelFrame } from "../../shared/PanelFrame";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
 import { factRows } from "../../shared/frontMatter";
+import { checklistProgressWords } from "../../shell/CardItem";
 import { useGetPromptDetailQuery } from "./api.ado";
 import { DocumentTextRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
@@ -167,13 +168,13 @@ export function PromptDetailPage() {
                   <div className={styles.progressRow}>
                     <ProgressBar
                       className={styles.progressBar}
-                      aria-label={`${data.checked} of ${data.total} checklist items completed`}
+                      aria-label={checklistProgressWords(data.checked, data.total)}
                       value={data.checked / data.total}
                       thickness="large"
                       color={data.checked === data.total ? "success" : "brand"}
                     />
                     <Tooltip
-                      content={`${data.checked} of ${data.total} checklist items completed`}
+                      content={checklistProgressWords(data.checked, data.total)}
                       relationship="description"
                     >
                       <Caption1 style={{ cursor: "default" }}>{data.progress}</Caption1>
