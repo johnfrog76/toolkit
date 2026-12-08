@@ -1021,7 +1021,7 @@
         "foreground2": "#f59e0b"
       },
       "link": {
-        "pressed": "#dd680e"
+        "pressed": "#e76d0f"
       },
       "chips": {
         "tabColorOne": "#fbbf24",
@@ -1139,7 +1139,7 @@
       "colorNeutralForegroundInvertedDisabled": "rgba(255, 255, 255, 0.4)",
       "colorBrandForegroundLink": "hsl(26 84% 49%)",
       "colorBrandForegroundLinkHover": "hsl(26 80% 55%)",
-      "colorBrandForegroundLinkPressed": "#dd680e",
+      "colorBrandForegroundLinkPressed": "#e76d0f",
       "colorBrandForegroundLinkSelected": "hsl(26 84% 49%)",
       "colorNeutralForeground2Link": "#d6d6d6",
       "colorNeutralForeground2LinkHover": "#ffffff",
@@ -3008,9 +3008,9 @@
         "foreground2": "#e8d9b0"
       },
       "link": {
-        "rest": "#d06d6d",
-        "hover": "#cf7272",
-        "pressed": "#d16666"
+        "rest": "#d37777",
+        "hover": "#d37d7d",
+        "pressed": "#d57474"
       },
       "chips": {
         "tabColorOne": "#e9c87a",
@@ -3126,10 +3126,10 @@
       "colorNeutralForeground5Selected": "#ffffff",
       "colorNeutralForegroundDisabled": "#5c5c5c",
       "colorNeutralForegroundInvertedDisabled": "rgba(255, 255, 255, 0.4)",
-      "colorBrandForegroundLink": "#d06d6d",
-      "colorBrandForegroundLinkHover": "#cf7272",
-      "colorBrandForegroundLinkPressed": "#d16666",
-      "colorBrandForegroundLinkSelected": "#d06d6d",
+      "colorBrandForegroundLink": "#d37777",
+      "colorBrandForegroundLinkHover": "#d37d7d",
+      "colorBrandForegroundLinkPressed": "#d57474",
+      "colorBrandForegroundLinkSelected": "#d37777",
       "colorNeutralForeground2Link": "#d6d6d6",
       "colorNeutralForeground2LinkHover": "#ffffff",
       "colorNeutralForeground2LinkPressed": "#ffffff",
