@@ -278,7 +278,7 @@ describe("My Pull Requests: a project filter that empties Needs you", () => {
     expect(
       screen.getByText('No pull requests with Project "Elsewhere" and PR role "Needs you"'),
     ).toBeTruthy();
-    expect(screen.getByText("2 hidden by the filter.")).toBeTruthy();
+    expect(screen.getByText("2 hidden by the filters.")).toBeTruthy();
     expect(screen.queryByText("Nothing needs you right now")).toBeNull();
     expect(screen.queryByRole("button", { name: "Show all roles" })).toBeNull();
   });

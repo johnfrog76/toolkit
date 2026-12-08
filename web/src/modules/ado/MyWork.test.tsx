@@ -950,7 +950,7 @@ describe("on ADO, My Work opens on Active", () => {
     expect(
       screen.getByText('No work items with Project "elsewhere" and Work state "Active"'),
     ).toBeTruthy();
-    expect(screen.getByText("2 hidden by the filter.")).toBeTruthy();
+    expect(screen.getByText("2 hidden by the filters.")).toBeTruthy();
     expect(screen.queryByText("Nothing active right now")).toBeNull();
     expect(screen.queryByRole("button", { name: "Show all states" })).toBeNull();
   });

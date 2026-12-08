@@ -59,8 +59,10 @@ export function filteredEmptyTitle(
   return withFilters ? `No ${noun} ${withFilters}` : `No ${noun} match the filters`;
 }
 
-/** The line under it: how many rows the filters hid. */
-export const filteredEmptyDetail = (hidden: number) => `${hidden} hidden by the filter.`;
+/** The line under it: how many rows the filters hid. Plural once the title names more
+ *  than one filter; a search alone, or one filter, keeps the singular it always had. */
+export const filteredEmptyDetail = (hidden: number, named = 0) =>
+  `${hidden} hidden by the ${named > 1 ? "filters" : "filter"}.`;
 
 /** A panel's filtered empty state, title and detail, from its rows, its search and the
  *  filters it applies. */
@@ -82,6 +84,6 @@ export function filteredEmptyMessage<T>({
   const named = filtersHiding(rows, search ? matchesSearch : () => true, filters);
   return {
     title: filteredEmptyTitle(noun, search, named),
-    detail: filteredEmptyDetail(rows.length),
+    detail: filteredEmptyDetail(rows.length, named.length),
   };
 }
