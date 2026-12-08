@@ -7,7 +7,7 @@
  * cannot drift apart.
  */
 
-/** `2026-12-04` as `Friday, December 4`: read as a local date, never as UTC. */
+/** An ISO date (yyyy-mm-dd) as the weekday, month and day: read as a local date, never as UTC. */
 export function formatSessionDate(iso: string): string {
   const [year, month, day] = iso.split("-").map(Number);
   return new Date(year, month - 1, day).toLocaleDateString("en-US", {
