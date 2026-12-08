@@ -196,10 +196,9 @@ const useStyles = makeStyles({
     fontSize: tokens.fontSizeBase200,
     lineHeight: "1.6",
   },
+  // Underlined at rest by DocLink, as a link in running text is.
   a: {
     color: tokens.colorBrandForeground1,
-    textDecoration: "none",
-    "&:hover": { textDecoration: "underline" },
   },
   tableWrapper: {
     overflowX: "auto",
