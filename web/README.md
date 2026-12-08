@@ -1045,7 +1045,9 @@ wordmark's default blob, and by no theme.
   dark thumb or mark on the track, and the track on the card at every point of the page and on a
   dialog's surface, to 3:1 at rest and on hover, and fails an override where none is needed. Each
   value is found, not chosen -- `background`'s hue and saturation, its lightness raised a point at a
-  time until both pairs pass -- and only Fluent's `colorCompoundBrandBackground` takes it: the
+  time until both pairs pass. Where rest moves, `brand.compoundHover` moves with it and keeps the step
+  it stood above rest before (its own hue and saturation, the new rest's lightness plus the old
+  offset), which the test holds per theme -- and only Fluent's `colorCompoundBrandBackground` takes it: the
   primary button and the compound stroke (an input's underline, a selected tab, a radio) keep
   `background`. A fourth is
   held by number: `brand.foreground2` is a brand tint badge's text, and `themeList.test.ts` holds it

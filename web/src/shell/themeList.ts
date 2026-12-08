@@ -49,8 +49,9 @@
 // where `brand.background` fails, `brand.compound` overrides the rest. Found the way a link is:
 // `background`'s own hue and saturation, its HSL lightness raised one point at a time until both
 // pairs clear 3:1, and no further -- lighter helps both, because the thumb is dark and so is the
-// card. A hover that fails is raised the same way from its own colour, and stays lighter than
-// rest. Only these two tokens move: colorBrandBackground (the primary button) and
+// card. Where rest moves, hover keeps the step it had above rest: its own hue and saturation, at
+// the new rest's HSL lightness plus the points the old hover stood above the old rest (themeList.test.ts
+// holds those offsets as they were) -- so a hover never collapses onto rest or turns darker. Only these two tokens move: colorBrandBackground (the primary button) and
 // colorCompoundBrandStroke (an input's underline, a selected tab, a radio) keep `background`.
 // Pressed keeps `pressed`, a moment under the pointer.
 
@@ -152,9 +153,10 @@ export const THEMES: ToolkitTheme[] = [
       background: "#0e7490",
       hover: "#126982",
       // Rest, thumb on track 3.36, track on the dialog surface 3.15 (#0e7490 was 2.90 and 2.72).
-      // Hover #0891b2 already passes: 4.22 and 3.95.
+      // Hover L39.4, rest's L33.9 plus the 5.5 it stood above rest before (#0891b2's hue and
+      // saturation): thumb on track 4.88, track on the dialog surface 4.57.
       compound: "#0f7f9e",
-      compoundHover: "#0891b2",
+      compoundHover: "#099dc0",
       pressed: "#155e75",
       foreground1: "#67e8f9",
       foreground2: "#22d3ee",
@@ -178,9 +180,10 @@ export const THEMES: ToolkitTheme[] = [
       background: "#4F46E5",
       hover: "#493fd8",
       // Rest, thumb on track 3.32, track on the card over the #0f548c8a stop 3.10 (#4F46E5 was 2.47
-      // and 2.31). Hover #6366F1 already passes: 3.48 and 3.25.
+      // and 2.31). Hover L72.7, rest's L64.7 plus the 8.0 it stood above rest before (#6366F1's
+      // hue and saturation): thumb on track 4.73, track on the card over that stop 4.43.
       compound: "#6961e9",
-      compoundHover: "#6366F1",
+      compoundHover: "#7f82f4",
       pressed: "#4338CA",
       foreground1: "#818CF8",
       foreground2: "#A5B4FC",
@@ -202,9 +205,10 @@ export const THEMES: ToolkitTheme[] = [
       background: "#b45309",
       hover: "#a34a0c",
       // Rest, thumb on track 3.23, track on the dialog surface 3.02 (#b45309 was 3.09 and 2.90).
-      // Hover #c2600c already passes: 3.68 and 3.44.
+      // Hover L41.4, rest's L38.0 plus the 3.3 it stood above rest before (#c2600c's hue and
+      // saturation): thumb on track 3.83, track on the dialog surface 3.59.
       compound: "#b95509",
-      compoundHover: "#c2600c",
+      compoundHover: "#c7620c",
       pressed: "#92400e",
       foreground1: "#fbbf24",
       foreground2: "#f59e0b",
@@ -304,9 +308,11 @@ export const SKIN_THEMES: Record<"temple" | "tank", ToolkitTheme> = {
       background: "#a53030",
       hover: "#902a2a",
       // Rest, thumb on track 3.25, track on the dialog surface 3.04 (#a53030 was 2.27 and 2.12).
-      // Hover, thumb on track 3.32, track on the dialog surface 3.11 (#b84a3c was 3.02 and 2.83).
+      // Hover L58.8, rest's L52.7 plus the 6.1 it stood above rest before (#b84a3c's hue and
+      // saturation): thumb on track 4.36, track on the dialog surface 4.09 (#b84a3c was 3.02 and
+      // 2.83).
       compound: "#c94444",
-      compoundHover: "#c15042",
+      compoundHover: "#cb6d61",
       pressed: "#7c2424",
       foreground1: "#e9c87a",
       foreground2: "#e8d9b0",
@@ -333,9 +339,10 @@ export const SKIN_THEMES: Record<"temple" | "tank", ToolkitTheme> = {
       background: "#147d70",
       hover: "#126e63",
       // Rest, thumb on track 3.27, track on the dialog surface 3.06 (#147d70 was 3.10 and 2.91).
-      // Hover #189183 already passes: 4.00 and 3.75.
+      // Hover L34.1, rest's L29.4 plus the 4.7 it stood above rest before (#189183's hue and
+      // saturation): thumb on track 4.21, track on the dialog surface 3.94.
       compound: "#158174",
-      compoundHover: "#189183",
+      compoundHover: "#199587",
       pressed: "#0f5f56",
       foreground1: "#7fd4c0",
       foreground2: "#8fe8cc",

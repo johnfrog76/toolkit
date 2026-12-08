@@ -390,6 +390,45 @@ describe("a checked switch or checkbox in a dark theme", () => {
     },
   );
 
+  // Hover keeps the step it had above rest. Fluent's dark ramp makes a checked control's hover
+  // LIGHTER than rest, and each dark theme's hover stood some HSL points above its rest before rest
+  // was raised for contrast; raising rest alone collapsed that step in Aurora (2 points) and turned
+  // the Zen Temple's hover darker than its rest. So the hover a theme had then is kept here, and
+  // the step from `brand.background` to it is the least a hover may stand above today's rest.
+  const HOVER_BEFORE: Record<string, string> = {
+    atlantis: "#0891b2",
+    aurora: "#6366F1",
+    basement: "#c2600c",
+    "skin-temple": "#b84a3c",
+    "skin-tank": "#189183",
+  };
+
+  /** A colour's HSL lightness, 0 to 100. */
+  function hslLightness(colour: string): number {
+    const [rgb] = channels(colour);
+    return ((Math.max(...rgb) + Math.min(...rgb)) / 2 / 255) * 100;
+  }
+
+  it("every dark theme has the hover it stood on before rest was raised", () => {
+    expect(Object.keys(HOVER_BEFORE).sort()).toEqual(DARK.map((t) => t.id).sort());
+  });
+
+  it.each(DARK.map((t) => [t.id, t] as const))(
+    "%s: the checked hover stands at least as far above rest as it did before",
+    (_id, t) => {
+      const f = fluentThemeFor(t);
+      const before = hslLightness(HOVER_BEFORE[t.id]) - hslLightness(t.brand.background);
+      const now =
+        hslLightness(f.colorCompoundBrandBackgroundHover) -
+        hslLightness(f.colorCompoundBrandBackground);
+      expect({ theme: t.id, before: before.toFixed(2), holds: now >= before - 1e-9 }).toEqual({
+        theme: t.id,
+        before: before.toFixed(2),
+        holds: true,
+      });
+    },
+  );
+
   // Found, not chosen: an override is there only where `brand.background` itself falls short.
   it.each(DARK.map((t) => [t.id, t] as const))(
     "%s: the checked rest overrides the button's colour only where that colour falls short",
