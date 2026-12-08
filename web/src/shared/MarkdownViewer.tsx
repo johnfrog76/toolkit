@@ -387,7 +387,8 @@ export function MarkdownViewer({
   }, [anchor, prepared.body, jumpTo]);
 
   const contentsList = (
-    <ul className={styles.contents}>
+    // role="list", as ListPanel's: a list drawn without bullets loses its role in Safari.
+    <ul role="list" className={styles.contents}>
       {headings.map((h) => (
         <li key={h.id}>
           <button
