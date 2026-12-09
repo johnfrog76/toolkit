@@ -554,9 +554,10 @@ flow card actions etc"), converged on this:
 - **A form dialog**: the title names the thing (title case), the house dismiss (`DialogDismiss`) top
   right, **Cancel** (secondary) and one primary named for its act: the item dialog's **Create card**,
   **Create issue** (**Create work item** on ADO), **Create PR** and **Close issue** (**Resolve work
-  item** on ADO), **Save** to edit, **Generate** for the review scaffolds. A
-  refusal stays in the dialog in the verb's words. (The New Growth Item, New 1:1, new reminder and new
-  design forms still say **Submit**.)
+  item** on ADO), **Save** to edit, **Generate** for the review scaffolds, **Create training** (or the
+  goal or presentation chosen) for a new growth item, **Create 1:1** (**Create meeting** for another series)
+  for a new meeting, **Add reminder** and **Create design note**. No form ends on **Submit**. A
+  refusal stays in the dialog in the verb's words.
 - **An act worth a second thought**: `shared/ConfirmDialog` and nothing else -- **Are you sure?**, the
   act as a question naming the thing (`Delete review "2026 Q3" for Acme?`), with one sentence after it
   only when the act reaches outside the thing or cannot be undone and that is not obvious, then

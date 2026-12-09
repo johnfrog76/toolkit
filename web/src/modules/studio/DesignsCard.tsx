@@ -85,7 +85,7 @@ export function DesignsCard() {
   const navigate = useNavigate();
   const { data, isLoading, isFetching, error, refetch } = useGetDesignNotesQuery();
   const { data: env } = useGetEnvQuery();
-  const [runNewDesign, { isLoading: adding }] = useRunNewDesignMutation();
+  const [runNewDesign, { isLoading: creating }] = useRunNewDesignMutation();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -567,8 +567,8 @@ export function DesignsCard() {
               <DialogTrigger disableButtonEnhancement>
                 <Button appearance="secondary">Cancel</Button>
               </DialogTrigger>
-              <Button appearance="primary" onClick={create} disabled={!title.trim() || adding}>
-                {adding ? "Writing…" : "Submit"}
+              <Button appearance="primary" onClick={create} disabled={!title.trim() || creating}>
+                {creating ? "Creating…" : "Create design note"}
               </Button>
             </DialogActions>
           </DialogBody>
