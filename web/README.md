@@ -1062,9 +1062,16 @@ wordmark's default blob, and by no theme.
   offset), which the test holds per theme. A dark theme's `brand.compoundPressed` is the same
   control while pressed, found from `brand.pressed` the same way: its hue and saturation, the
   lightness offset it stood from rest, raised a point at a time until both pairs pass, and no
-  further, which the test holds too. Only Fluent's `colorCompoundBrandBackground` and its hover and
-  pressed take these: the primary button and the compound stroke (an input's underline, a selected
-  tab, a radio) keep `background` and `pressed`. A fourth is
+  further, which the test holds too. Fluent's `colorCompoundBrandBackground` and its hover and
+  pressed take these, and so does the compound stroke (a selected tab's indicator, a checked radio's
+  ring, a mixed checkbox's border, a focused input's underline), so "on" is one accent; the primary
+  button keeps `background` and `pressed`. The stroke stands on the page itself too, under a tab
+  strip, and where compound misses 3:1 on a gradient stop there a dark theme states `brand.stroke`
+  and `brand.strokePressed`, found the same way from compound and its pressed (Atlantis and Aurora,
+  on their `#0f548c8a` stop); hover stays `brand.compoundHover`, still the lightest. The test holds
+  every stroke state to 3:1 on the card, the dialog and every point of the page, a stated stroke
+  in order under its hover, and a theme with no `compound` -- every light one -- on Fluent's own
+  stroke. A fourth is
   held by number: `brand.foreground2` is a brand tint badge's text, and `themeList.test.ts` holds it
   to AA on the ramp's tint background in every theme. The same file snapshots every named theme --
   its record and the whole Fluent theme made of it -- against `shell/fixtures/themes-364.json`,

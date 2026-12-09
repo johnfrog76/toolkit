@@ -103,11 +103,16 @@ export function fluentThemeFor(t: ToolkitTheme): ToolkitFluentTheme {
     colorBrandForeground1: t.brand.foreground1,
     colorBrandForeground2: t.brand.foreground2,
     // A dark theme's checked switch and checkbox where `background` misses 3:1 (themeList.ts, "A
-    // CHECKED SWITCH"); the stroke below, which inputs, tabs and radios read, keeps `background`.
+    // CHECKED SWITCH"), and its brand stroke (themeList.ts, "THE BRAND STROKE"): the same colours,
+    // unless the theme states a stroke of its own; a theme with neither (every light one) keeps
+    // its own.
     colorCompoundBrandBackground: t.brand.compound ?? t.brand.background,
     colorCompoundBrandBackgroundHover: t.brand.compoundHover ?? t.brand.hover,
     colorCompoundBrandBackgroundPressed: t.brand.compoundPressed ?? t.brand.pressed,
-    colorCompoundBrandStroke: t.brand.background,
+    colorCompoundBrandStroke: t.brand.stroke ?? t.brand.compound ?? t.brand.background,
+    colorCompoundBrandStrokeHover: t.brand.compoundHover ?? base.colorCompoundBrandStrokeHover,
+    colorCompoundBrandStrokePressed:
+      t.brand.strokePressed ?? t.brand.compoundPressed ?? base.colorCompoundBrandStrokePressed,
     colorCompoundBrandForeground1: t.brand.foreground1,
     // The filter chips' named appearances, as tokens of the same theme (see chipToken).
     ...Object.fromEntries(CHIP_APPEARANCES.map((a) => [chipToken(a), t.chips[a]])),

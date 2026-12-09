@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { createDarkTheme, createLightTheme } from "@fluentui/react-components";
 import path from "node:path";
 import {
   CHIP_APPEARANCES,
@@ -164,8 +165,8 @@ describe("themes", () => {
   // is the landing page's and the wordmark's default, never a theme's. So a
   // theme changes only on purpose. fixtures/themes-364.json is the themes as
   // rendered when the filter chips' colours joined them (#364), with the brand
-  // hovers since stepped darker than rest and a dark theme's compoundHover: every theme's
-  // record and the whole Fluent theme fluentThemeFor() made of it, the six
+  // hovers since stepped darker than rest, a dark theme's compoundHover and its brand
+  // stroke: every theme's record and the whole Fluent theme fluentThemeFor() made of it, the six
   // named themes and the two skins, written by a throwaway jest test that
   // JSON.stringify'd `{ record: t, fluent: fluentThemeFor(t) }` for each. It
   // replaced themes-93d9d88.json (the 1.4.0 themes, before the one-accent
@@ -637,4 +638,108 @@ describe("filter chip appearances", () => {
     const light = themeById("seaglass")!;
     for (const a of CHIP_APPEARANCES) expect(dark.chips[a]).not.toBe(light.chips[a]);
   });
+});
+
+describe("the brand stroke in a dark theme", () => {
+  // Fluent draws a selected tab's indicator, a checked radio's ring, a mixed checkbox's border and
+  // a focused input's underline in colorCompoundBrandStroke (Hover on hover, Pressed while
+  // pressed). A dark theme's stroke reads `brand.compound` and its steps, the colours its checked
+  // switch already wears, so each needs 3:1 on everything it is drawn on: the card or dialog a
+  // radio sits on, and the page itself, every point of it, under a tab strip.
+  const DARK = EVERY_THEME.filter((t) => t.mode === "dark");
+  const STROKES = [
+    "colorCompoundBrandStroke",
+    "colorCompoundBrandStrokeHover",
+    "colorCompoundBrandStrokePressed",
+  ] as const;
+
+  it.each(DARK.map((t) => [t.id, t] as const))(
+    "%s: every stroke state clears 3:1 on its card, its dialog and every point of its page",
+    (_id, t) => {
+      const f = fluentThemeFor(t);
+      const backdrops = [
+        ...controlBackdrops(t),
+        ...pageBackdrops({ ...t, card: undefined }).map((bg) => ({
+          at: `page ${bg.at}`,
+          hex: bg.hex,
+        })),
+      ];
+      for (const state of STROKES) {
+        const worst = backdrops
+          .map((bg) => ({ at: bg.at, ratio: contrastRatio(f[state], bg.hex) }))
+          .sort((x, y) => x.ratio - y.ratio)[0];
+        expect({ state, colour: f[state], ...worst, ok: worst.ratio >= NON_TEXT }).toEqual({
+          state,
+          colour: f[state],
+          ...worst,
+          ok: true,
+        });
+      }
+    },
+  );
+
+  it.each(DARK.map((t) => [t.id, t] as const))(
+    "%s: the stroke is the checked switch's colour, unless the theme states a stroke of its own",
+    (_id, t) => {
+      const f = fluentThemeFor(t);
+      expect([
+        f.colorCompoundBrandStroke,
+        f.colorCompoundBrandStrokeHover,
+        f.colorCompoundBrandStrokePressed,
+      ]).toEqual([
+        t.brand.stroke ?? f.colorCompoundBrandBackground,
+        f.colorCompoundBrandBackgroundHover,
+        t.brand.strokePressed ?? f.colorCompoundBrandBackgroundPressed,
+      ]);
+    },
+  );
+
+  it("only the themes whose compound misses on their page state a stroke of their own", () => {
+    // Atlantis and Aurora share a #0f548c8a gradient stop that compound misses 3:1 on; every other
+    // dark theme's stroke is its compound colour, and no light theme has either.
+    expect(
+      EVERY_THEME.filter((t) => t.brand.stroke || t.brand.strokePressed).map((t) => [
+        t.id,
+        t.brand.stroke,
+        t.brand.strokePressed,
+      ]),
+    ).toEqual([
+      ["atlantis", "#118fb2", "#1f8aac"],
+      ["aurora", "#8079ec", "#8078db"],
+    ]);
+  });
+
+  // A stated stroke is picked inside its hover: rest no lighter than hover, pressed no lighter than
+  // rest. Elsewhere the stroke is the switch's colours, whose order "A CHECKED SWITCH" sets.
+  it.each(DARK.filter((t) => t.brand.stroke).map((t) => [t.id, t] as const))(
+    "%s: a stated stroke keeps its order, hover lightest and pressed darkest",
+    (_id, t) => {
+      const f = fluentThemeFor(t);
+      const light = (hex: string) => contrastRatio(hex, "#000000");
+      expect(light(f.colorCompoundBrandStrokeHover)).toBeGreaterThan(
+        light(f.colorCompoundBrandStroke),
+      );
+      expect(light(f.colorCompoundBrandStroke)).toBeGreaterThan(
+        light(f.colorCompoundBrandStrokePressed),
+      );
+    },
+  );
+
+  it.each(EVERY_THEME.filter((t) => !t.brand.compound).map((t) => [t.id, t] as const))(
+    "%s: a theme with no compound colour keeps the stroke it had",
+    (_id, t) => {
+      const ramp = brandRamp(t.brand.background);
+      const base = t.mode === "dark" ? createDarkTheme(ramp) : createLightTheme(ramp);
+      const f = fluentThemeFor(t);
+      expect([
+        f.colorCompoundBrandStroke,
+        f.colorCompoundBrandStrokeHover,
+        f.colorCompoundBrandStrokePressed,
+      ]).toEqual([
+        t.brand.background,
+        base.colorCompoundBrandStrokeHover,
+        base.colorCompoundBrandStrokePressed,
+      ]);
+    },
+  );
 });
