@@ -1062,9 +1062,16 @@ wordmark's default blob, and by no theme.
   offset), which the test holds per theme. A dark theme's `brand.compoundPressed` is the same
   control while pressed, found from `brand.pressed` the same way: its hue and saturation, the
   lightness offset it stood from rest, raised a point at a time until both pairs pass, and no
-  further, which the test holds too. Only Fluent's `colorCompoundBrandBackground` and its hover and
-  pressed take these: the primary button and the compound stroke (an input's underline, a selected
-  tab, a radio) keep `background` and `pressed`. A fourth is
+  further, which the test holds too. Fluent's `colorCompoundBrandBackground` and its hover and
+  pressed take these, and so does the compound stroke (a selected tab's indicator, a checked radio's
+  ring, a mixed checkbox's border, a focused input's underline), so "on" is one accent; the primary
+  button keeps `background` and `pressed`. The stroke stands on the page itself too, under a tab
+  strip, and where compound misses 3:1 on a gradient stop there a dark theme states `brand.stroke`
+  and `brand.strokePressed`, found the same way from compound and its pressed (Atlantis and Aurora,
+  on their `#0f548c8a` stop); hover stays `brand.compoundHover`, still the lightest. The test holds
+  every stroke state to 3:1 on the card, the dialog and every point of the page, a stated stroke
+  in order under its hover, and a theme with no `compound` -- every light one -- on Fluent's own
+  stroke. A fourth is
   held by number: `brand.foreground2` is a brand tint badge's text, and `themeList.test.ts` holds it
   to AA on the ramp's tint background in every theme. The same file snapshots every named theme --
   its record and the whole Fluent theme made of it -- against `shell/fixtures/themes-364.json`,
@@ -2158,7 +2165,15 @@ plainly -- no alert, no error tone, a cloud-off icon of its own -- because a rea
 degrades the panel and loses nothing, and the error tone is kept for a serious failure (the panel's own
 *Could not load the dashboard*, when the agent did not answer, keeps it). The command and its exit code are
 the agent's log, never the card's. An answer with nothing in it is the plain empty state -- on the Build
-panel, *No builds yet* -- and never a chart of "0 runs". `Dashboard.test.tsx` holds the Build panel's three. Because the badge reads the status as well as
+panel, *No builds yet* -- and never a chart of "0 runs". `Dashboard.test.tsx` holds the Build panel's three.
+**A short list says what it is short of.** When some of the Space's repositories answered with rows and
+others did not, `/prs` names those projects in `unanswered`, and `MyPRs` draws the rows with one quiet line
+under the list -- `UnansweredLine.tsx`, first in the notes under the rows and above the open-threads note
+(the panel's `footNote` when a filter hides every row), neutral foreground, never the error tone,
+because the rows that loaded are real: *YourProject didn't answer; its pull requests aren't shown.* The
+words are `unansweredLine` in `focusWords.ts`. No line where every project answered, and none beside the
+failed-read state. `MyWork` has no such line: `/work-items` asks once, org-wide, as the CLI does, so its
+read answered or failed whole. `MyPRs.test.tsx` holds it ("rows beside a project that did not answer"). Because the badge reads the status as well as
 the tier, an archived org never wears a warning for doing exactly what it is configured to do. `EnvCard`'s **Identity** row is the
 standing version of the same fact: the address the ADO routes filter by, and whether it came from
 `config`, `branchUser` or `az`. Rendering a config gap as "you have no pull requests" is the bug
