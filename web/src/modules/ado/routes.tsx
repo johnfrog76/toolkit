@@ -3,7 +3,6 @@ import {
   Body1,
   Button,
   Caption1,
-  Link,
   Spinner,
   Tab,
   TabList,
@@ -49,6 +48,7 @@ import { CardFilterBar } from "./CardFilterBar";
 import { trackerName } from "./TrackerBadge";
 import { GH_EXPLAIN } from "./ghExplain";
 import { TabRows } from "../../shared/TabRows";
+import { TextLink } from "../../shared/TextLink";
 import { controlRowsSpace } from "../../shell/layoutTokens";
 
 const useStyles = makeStyles({
@@ -376,9 +376,9 @@ export function AdoHome() {
               README's Documentation table links too, so the two never drift
               apart. Always there -- it is not a tip and is never retired. */}
           <Caption1 className={styles.homeFoot}>
-            <Link href={DOCS.landingUrl} target="_blank" rel="noopener noreferrer">
+            <TextLink href={DOCS.landingUrl} target="_blank" rel="noopener noreferrer">
               What is ToolKit?
-            </Link>
+            </TextLink>
           </Caption1>
           {/* The plain plus: create lives at the module's
               bottom right on every tab and both views, opening the SAME
