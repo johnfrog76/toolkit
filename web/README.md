@@ -702,7 +702,7 @@ defect, not a style question. What the pass settled, beside the intro lines and 
   in", not "the active org"; the Space's address is the **Tracker address**, its status hint names both trackers, and sprint awareness speaks of a
   team with no sprints, not "a board with no iterations"; the add/archive row says **Archive Space** and
   its boxes say what goes in them; the restart note names **Agent port** and **Allowed page addresses**,
-  not their keys. Test Health is **Test Health**, its foot says "in the X Space", and its empty lines say what is missing. The first-run banner's close button is
+  not their keys. Test Health is **Test Health**, its last run names the machine and the time and no Space, and its empty lines say what is missing. The first-run banner's close button is
   named for what it hides. Read and passed as they stand: the avatar menu (Theme, Space, Settings and
   its links), the drawer's title, the Log card -- named for the `Log` verb it shows -- and the banner's
   **Get Started** (the owner's copy; the slide it sits on names the deck).
