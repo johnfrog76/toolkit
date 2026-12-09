@@ -34,6 +34,7 @@ import {
   answerWithAgents,
   adoBarCheck,
   boardLanesCheck,
+  laneHintsCheck,
   dismissWhatsNew,
   flipCase,
   launchChromium,
@@ -210,6 +211,7 @@ async function boardCase(browser, stack, check, expect) {
       expect,
       required: true,
     });
+    await laneHintsCheck({ page, check, label: `board[${expect}]: ` });
     if (expect === "github") {
       await adoBarCheck({
         page,

@@ -22,7 +22,7 @@
  * that is present and false is `off` and a key nobody has written is `not
  * configured`.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Subtitle2, Switch, makeStyles, tokens } from "@fluentui/react-components";
 import {
@@ -87,6 +87,9 @@ function onLine(m: ToolkitModule, name: string, env: EnvStatus | undefined): str
 /** Team Agile switched on, held off by how the Space works: the line, and the whole sentence. */
 const WAITS_SHORT = "Waits on how you work";
 const WAITS_FULL = "Waits on how you work in this Space";
+
+/** What the card says while a switch's write runs and /env reads it back. */
+export const RELOADING_LABEL = "Reloading the settings...";
 
 /** What a switch is waiting on: the position it was sent to, once the write has answered. */
 interface Inflight {
@@ -155,6 +158,7 @@ function ModuleTile({
       described={described}
       icon={ICONS[m.id] ?? <PuzzlePieceRegular />}
       iconOn={on}
+      tone={refusal ? "danger" : "default"}
       onOpen={() => openSettings(`features.${feature}`)}
       data={{ "data-module-tile": m.id, "data-state": state }}
       corner={
@@ -179,6 +183,21 @@ export function ModulesCard({ className }: { className?: string }) {
   const [inflight, setInflight] = useState<Inflight | null>(null);
   const [refused, setRefused] = useState<{ id: string; text: string } | null>(null);
   const opt = modules.filter((m) => m.feature);
+  // While a write runs and until /env has read it back, the grid gives way to the
+  // panel's loading body at the height the grid had, so the card keeps its box.
+  // The grid unmounts, so focus goes back to the switch that was flipped.
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [heldHeight, setHeldHeight] = useState<number | undefined>(undefined);
+  const [refocus, setRefocus] = useState<string | null>(null);
+  const reloading = inflight !== null;
+  useEffect(() => {
+    if (reloading || isLoading || refocus === null) return;
+    const sw = document.querySelector<HTMLInputElement>(
+      `[data-module-tile="${refocus}"] input[role="switch"]`,
+    );
+    sw?.focus();
+    setRefocus(null);
+  }, [reloading, isLoading, refocus]);
 
   // A saved write holds the switch at its new position until /env says so too
   // (the refetch is slow); then it lets go. Adjusted in render, not in an effect.
@@ -186,6 +205,12 @@ export function ModulesCard({ className }: { className?: string }) {
   if (inflight?.saved && (!held || switchValue(held, env) === inflight.value)) setInflight(null);
 
   async function change(m: ToolkitModule, next: boolean) {
+    const grid = gridRef.current;
+    if (grid) {
+      const margin = parseFloat(getComputedStyle(grid).marginTop) || 0;
+      setHeldHeight(grid.getBoundingClientRect().height + margin);
+    }
+    setRefocus(m.id);
     setRefused(null);
     setInflight({ id: m.id, value: next, saved: false });
     try {
@@ -211,8 +236,10 @@ export function ModulesCard({ className }: { className?: string }) {
   return (
     <PanelFrame
       className={className}
-      loading={isLoading}
-      loadingLabel="Reading the add-ons..."
+      loading={isLoading || reloading}
+      loadingLabel={reloading ? RELOADING_LABEL : "Reading the add-ons..."}
+      loadingHeight={reloading ? heldHeight : undefined}
+      loadingAnnounced={reloading}
       headerLeft={
         <>
           <Subtitle2>Modules</Subtitle2>
@@ -230,7 +257,7 @@ export function ModulesCard({ className }: { className?: string }) {
         />
       }
       body={
-        <TileGrid className={styles.grid}>
+        <TileGrid className={styles.grid} ref={gridRef}>
           {opt.map((m) => (
             <ModuleTile
               key={m.id}

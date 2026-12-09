@@ -80,6 +80,8 @@ export function laneMinWidth(laneCount: number): string {
   return laneCount >= 5 ? LANE_MIN_WIDTH_FIVE : LANE_MIN_WIDTH;
 }
 const DRAG_TYPE = "application/x-toolkit-card";
+/** The lines a lane's sentence may take, and the room every lane keeps for it. */
+export const LANE_HINT_LINES = 3;
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM, minWidth: 0 },
@@ -145,7 +147,20 @@ const useStyles = makeStyles({
   laneHead: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },
   // Indented under its lane's title, not flush with it.
   // The title is the lane; this is a sentence about it.
-  laneHint: { paddingLeft: tokens.spacingHorizontalL },
+  // Every lane's sentence takes the room of LANE_HINT_LINES of its own lines and
+  // no more, so what follows it -- the cards, or an empty lane's icon and title --
+  // starts at the same height in every lane. Done has no sentence and keeps the
+  // same room empty. The board smoke holds that no shipped sentence is clamped at
+  // the narrowest lane, and the sentence's title carries it whole if one ever is.
+  laneHint: {
+    paddingLeft: tokens.spacingHorizontalL,
+    minHeight: `calc(${LANE_HINT_LINES} * ${tokens.lineHeightBase200})`,
+    display: "-webkit-box",
+    WebkitBoxOrient: "vertical",
+    WebkitLineClamp: LANE_HINT_LINES,
+    overflow: "hidden",
+    flexShrink: 0,
+  },
   // The part of a lane that scrolls: the cards, and only the cards. minHeight: 0
   // is what lets a flex child shrink below its content and scroll instead.
   laneCards: {
@@ -542,11 +557,17 @@ export function Board() {
                   </Badge>
                 ) : null}
               </div>
-              {!isDone ? (
-                <Caption1 className={mergeClasses(styles.quiet, styles.laneHint)}>
+              {isDone ? (
+                <div className={styles.laneHint} aria-hidden="true" data-lane-hint="" />
+              ) : (
+                <Caption1
+                  className={mergeClasses(styles.quiet, styles.laneHint)}
+                  title={laneHint(lane, env?.tracker)}
+                  data-lane-hint=""
+                >
                   {laneHint(lane, env?.tracker)}
                 </Caption1>
-              ) : null}
+              )}
               {isDone ? (
                 <EmptyState
                   icon={<CheckmarkCircleRegular />}
