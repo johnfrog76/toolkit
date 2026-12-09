@@ -310,6 +310,9 @@ $expected = [ordered]@{
     'signIn.refusalDoc'         = 'docs/modules/ado.md, "Signing in with a personal Microsoft account"'
     'signIn.refusalNextStep'    = 'sign in again (az login), check spaces.{slug}.tenant, or az devops login with a personal access token -- {doc}'
     'signIn.refusalDetail'      = 'refused the sign-in ({org}, {code}) -- {nextStep}'
+    # The Tier line, and its reason for a refused sign-in: Env's Tier line and the agent's /env tierLabel say one sentence.
+    'signIn.refusalTierWhy'     = '{space} is active but Azure DevOps refused the sign-in ({code})'
+    'signIn.tierTwoLabel'       = 'Working from your cards (Tier 2) -- {why}'
     'usage.burnRoute'           = '/api/usage/burn'
     # The statuses a reply may set, per tracker: ReplyPR's GitHub refusal and the PR Comments status box read them.
     'replyStatuses.ado'         = 'fixed,active,pending,byDesign,wontFix,closed'
@@ -620,6 +623,9 @@ $guarded = [ordered]@{
     'signIn.refusalNextStep'     = 'or az devops login with a personal access token'
     'signIn.refusalDoc'          = 'Signing in with a personal Microsoft account"'
     'signIn.refusalCodeRegex'    = 'TF400813|AADSTS'
+    # The Tier line and a refused sign-in's reason: Get-AdoToken.ps1 reads (Get-P20Consts).signIn.tierTwoLabel and .refusalTierWhy.
+    'signIn.tierTwoLabel'        = 'Working from your cards (Tier 2) --'
+    'signIn.refusalTierWhy'      = 'is active but Azure DevOps refused'
     # The cost line's unpriced phrase: Write-BurnLog.ps1 reads (Get-P20Consts).usage.unpricedPhrase.
     'usage.unpricedPhrase'       = 'not counting'
     # The org chart's file name: Scripts read (Get-P20Consts).org.file.

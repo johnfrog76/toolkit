@@ -19,7 +19,9 @@
                       is ever dropped. A release's notes: the dash lines
                       under its CHANGELOG.md section (wrapped lines and
                       headings not counted, either line ending, no section
-                      none), changelog.d/'s entries (README.md not one), and
+                      none), changelog.d/'s entries (README.md not one, and
+                      which file names count by the shared table
+                      fixtures/changelog/file-names.json, the fold's own), and
                       the GitHub Release and compare addresses.
     2. Typed          a scratch package and hub, and a scratch clone built
                       through Invoke-P20TestGit with a lightweight tag, an
@@ -199,6 +201,38 @@ $notes = @(ConvertTo-P20ReleaseNotes -EntryLines $noteLines -Changelog $noteLog)
 $noteRows = @($notes | ForEach-Object { "$($_.kind)/$($_.heading): " + (@($_.entries) -join ' | ') })
 Assert-True 'notes: the fold''s order (Added, Changed, Removed, Fixed), a heading by hand next, the unheaded last; by hand first in a kind; a wrapped entry joined; README.md and a .txt left out' (($noteRows -join ' # ') -ceq 'added/Added: by hand, first | one thing wrapped onto a second line | another: with a colon # removed/Removed: gone # fixed/Fixed: a fix # security/Security: by hand, its own heading # other/Other: no heading | a kind the fold has no heading for') ($noteRows -join ' # ')
 Assert-True 'notes: none waiting is none' (@(ConvertTo-P20ReleaseNotes -EntryLines @() -Changelog "## [Unreleased]`n`n## [1.0.0]`n- x`n").Count -eq 0)
+
+# Which changelog.d/ file names count: the shared table, the one Test-Changelog.ps1
+# asserts from the fold's -Check. A file that folds under a heading is listed under
+# it and counted toward its kind; one the fold skips is not read at all.
+$nameTable = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'fixtures/changelog/file-names.json')) | ConvertFrom-Json
+Assert-True 'file names: the shared table has rows' (@($nameTable.rows).Count -gt 0)
+foreach ($row in @($nameTable.rows)) {
+    $name = [string]$row.name
+    $lines = @("refs/heads/main:changelog.d/${name}:- an entry")
+    $rowNotes = @(ConvertTo-P20ReleaseNotes -EntryLines $lines -Changelog '')
+    $gotNotes = (@($rowNotes | ForEach-Object { "$($_.heading)=$(@($_.entries) -join '|')" }) -join ' # ')
+    $wantNotes = ''
+    if ($null -ne $row.notes) { $wantNotes = "$($row.notes)=an entry" }
+    Assert-True "file names: $name is listed under $(if ($null -ne $row.notes) { $row.notes } else { 'nothing' }) in the notes so far" ($gotNotes -ceq $wantNotes) $gotNotes
+    $kc = Get-P20EntryKindCounts -EntryLines $lines
+    $gotKinds = (@($kc.Keys | Where-Object { $kc[$_] -gt 0 } | ForEach-Object { "$_=$($kc[$_])" }) -join ',')
+    $wantKinds = ''
+    if ($null -ne $row.counts) { $wantKinds = "$($row.counts)=1" }
+    Assert-True "file names: $name counts toward $(if ($null -ne $row.counts) { $row.counts } else { 'no kind' }) for the suggested version" ($gotKinds -ceq $wantKinds) $gotKinds
+    $wantWaiting = 0
+    if ($null -ne $row.notes) { $wantWaiting = 1 }
+    $gotWaiting = Get-P20EntryDirCount -Lines @("refs/heads/main:changelog.d/${name}:1")
+    Assert-True "file names: $name is $(if ($wantWaiting) { 'one entry' } else { 'no entry' }) waiting" ($gotWaiting -eq $wantWaiting) "$gotWaiting"
+    # The table itself agrees with the fold's column: a heading is the same heading
+    # and its kind, a skip is not read, a refusal counts toward nothing.
+    $agrees = switch ([string]$row.fold) {
+        'skip' { ($null -eq $row.notes) -and ($null -eq $row.counts) }
+        'refuse' { $null -eq $row.counts }
+        default { ([string]$row.notes -ceq [string]$row.fold) -and ([string]$row.counts -ceq ([string]$row.fold).ToLowerInvariant()) }
+    }
+    Assert-True "file names: what the read says of $name is what the fold says of it ($($row.fold))" $agrees "$($row.notes)/$($row.counts) vs $($row.fold)"
+}
 
 # A plan that wraps GitHub milestones: the shared table
 # (Tests/fixtures/rituals/plan-milestones.json), every row through the CLI's own rule.

@@ -553,6 +553,9 @@ describe("consts.json", () => {
       refusalNextStep:
         "sign in again (az login), check spaces.{slug}.tenant, or az devops login with a personal access token -- {doc}",
       refusalDetail: "refused the sign-in ({org}, {code}) -- {nextStep}",
+      // The Tier line and a refused sign-in's reason: /env serves the tierLabel built from them.
+      refusalTierWhy: "{space} is active but Azure DevOps refused the sign-in ({code})",
+      tierTwoLabel: "Working from your cards (Tier 2) -- {why}",
     });
 
     // The org chart's hub file (docs/hub/org.md): the name all three halves type from here.

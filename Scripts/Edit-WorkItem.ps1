@@ -197,6 +197,13 @@ if ($needShow) {
     . (Join-Path $PSScriptRoot 'Get-WorkItemRecord.ps1')
     $record = Get-P20WorkItemRecord -Id $Id -Org $org
     if (-not $record.Ok) {
+        # A refused sign-in is stated as one, with the code and the next step.
+        . (Join-Path $PSScriptRoot 'Get-AdoToken.ps1')
+        $refusal = Get-P20AzReadRefusal -Lines @($record.Lines) -What "work item $Id" -Org $org
+        if ($refusal) {
+            Write-CliError -Message "$($refusal.Message) Work item $Id was not changed." -Hint $refusal.Hint
+            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
         Write-CliError -Message "Could not fetch work item $Id." -Hint "az said: $($record.Error)"
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
@@ -239,6 +246,12 @@ Write-Host "[*] Editing work item $Id..." -ForegroundColor Cyan
 $updateRead = Invoke-P20TrackerRead 'az' $updateArgs
 $out = $updateRead.Lines
 if ($updateRead.Code -ne 0) {
+    . (Join-Path $PSScriptRoot 'Get-AdoToken.ps1')
+    $refusal = Get-P20AzReadRefusal -Lines @($out) -What "the edit of work item $Id" -Org $org
+    if ($refusal) {
+        Write-CliError -Message "$($refusal.Message) Work item $Id was not changed." -Hint $refusal.Hint
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
     Write-CliError -Message "Failed to edit work item ${Id}." -Hint "az said: $(@($out) -join ' ' | Select-Object -First 1)"
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }

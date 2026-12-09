@@ -9,6 +9,7 @@ import {
   makeStyles,
   tokens,
 } from "@fluentui/react-components";
+import { TextLink } from "../../shared/TextLink";
 
 // An issue number in the standup opens a small surface instead of a
 // bare link: what the issue is, without leaving the page. The trigger keeps the
@@ -27,13 +28,6 @@ const useStyles = makeStyles({
     flexDirection: "column",
     rowGap: tokens.spacingVerticalXS,
     maxWidth: "320px",
-  },
-  // The theme's own brand foreground, not the ramp's generated link step, which
-  // misses AA on a card in Seaglass and Aurora.
-  link: {
-    color: tokens.colorBrandForeground1,
-    ":hover": { color: tokens.colorBrandForeground2 },
-    ":active": { color: tokens.colorBrandForeground2 },
   },
   fact: { color: tokens.colorNeutralForeground3 },
 });
@@ -57,23 +51,28 @@ export interface IssueFacts {
 /** The engine has no open delay; this is how long the surface stays after the pointer leaves, long enough to cross the arrow's gap to it. */
 export const HOVER_CLOSE_DELAY_MS = 250;
 
-export function IssuePopover({ facts }: { facts: IssueFacts }) {
+/**
+ * `inText`: the number sits in a sentence (the standup's text), so its trigger is
+ * underlined at rest; a ref that heads a tile or a row stands on its own and is not.
+ */
+export function IssuePopover({ facts, inText = false }: { facts: IssueFacts; inText?: boolean }) {
   const styles = useStyles();
   const { url } = facts;
+  const Trigger = inText ? TextLink : Link;
   // The trigger is a real link for an issue (the text and the href stay); a click
   // opens the surface rather than leaving, and "Open on GitHub" is the way out.
+  // It wears Fluent's link colours, as every link does: no colour of its own.
   const trigger: ReactNode = url ? (
-    <Link
-      className={styles.link}
+    <Trigger
       href={url}
       target="_blank"
       rel="noopener noreferrer"
       onClick={(e) => e.preventDefault()}
     >
       {facts.label}
-    </Link>
+    </Trigger>
   ) : (
-    <Link className={styles.link}>{facts.label}</Link>
+    <Trigger>{facts.label}</Trigger>
   );
   return (
     <Popover openOnHover mouseLeaveDelay={HOVER_CLOSE_DELAY_MS} positioning="below-start" withArrow>
