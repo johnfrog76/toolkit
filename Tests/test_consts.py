@@ -448,7 +448,8 @@ EXPECTED = {
     ("signIn", "refusalPageLabel"): "the sign-in page",
     ("signIn", "refusalDoc"): 'docs/modules/ado.md, "Signing in with a personal Microsoft account"',
     ("signIn", "refusalNextStep"): (
-        "sign in again ({azCommand}), check spaces.{slug}.tenant, or az devops login with a personal access token -- {doc}"
+        "sign in again ({azCommand}), check spaces.{slug}.tenant,"
+        " or az devops login with a personal access token -- {doc}"
     ),
     ("signIn", "refusalDetail"): "refused the sign-in ({org}, {code}) -- {nextStep}",
     # The statuses a reply may set, per tracker.
