@@ -19,6 +19,11 @@ failed, in ``ok``: false when the list (or the dashboard's counts) is empty
 because the tracker did not answer, so a card draws a failure rather than an
 empty state. Their reason for a failed ``az`` read is what to do next; the
 command, its target and its exit code are the log's.
+
+/prs also says WHICH projects did not answer, in ``unanswered``: each project
+a read failed for, once, in the Space's order. A list with rows carries no
+reason, so this is how a shorter list says what it is short of. /work-items has
+no such field: its one query is org-wide, so there is no project to name.
 """
 
 import asyncio
@@ -66,6 +71,11 @@ from .pr_comments import open_threads_by_pr
 api = APIRouter()
 
 AZ_TIMEOUT_SECONDS = 30
+
+
+def _named_once(names: list[str]) -> list[str]:
+    """Each name once, in the order first seen: the projects that did not answer."""
+    return list(dict.fromkeys(names))
 
 
 def no_projects_reason(slug: str) -> str:
@@ -202,6 +212,9 @@ class PRsResponse(BaseModel):
     # failed read, which a card draws as a failure. True for every answer that
     # was read, an explained empty one ("no projects configured") included.
     ok: bool = True
+    # The projects whose read failed, each once, in the Space's order -- empty
+    # when every project answered. Beside rows, the panel names them.
+    unanswered: list[str] = []
     refusal: dict | None = None  # a refused sign-in that dropped the tier: /env's {code, nextStep}
 
 
@@ -301,6 +314,7 @@ async def get_prs(creator_only: bool = False):
     all_prs: list[PRInfo] = []
     author_ids: set[int] = set()
     failures: list[AzFailure] = []
+    unanswered: list[str] = []
     # Open threads per pull request, from the cards that fetched them: a file
     # read, once for the request.
     threads = await asyncio.to_thread(open_threads_by_pr)
@@ -310,6 +324,7 @@ async def get_prs(creator_only: bool = False):
         created, failed = await asyncio.to_thread(_az_pr_list, org, proj_name, repo_name, "--creator", email)
         if failed:
             failures.append(failed)
+            unanswered.append(proj_name)
         for pr in created:
             author_ids.add(pr.get("pullRequestId", 0))
             all_prs.append(_pr_info(pr, "Author", org, proj_name, repo_name, email, threads))
@@ -319,6 +334,7 @@ async def get_prs(creator_only: bool = False):
             reviewing, failed = await asyncio.to_thread(_az_pr_list, org, proj_name, repo_name, "--reviewer", email)
             if failed:
                 failures.append(failed)
+                unanswered.append(proj_name)
             for pr in reviewing:
                 if pr.get("pullRequestId", 0) in author_ids:
                     continue  # already listed as author
@@ -330,9 +346,10 @@ async def get_prs(creator_only: bool = False):
     log_writer.write_log("CMD", "agent/prs", f"{len(all_prs)} PRs")
     # The first failure, and only beside an empty list -- see the module docstring.
     # Said as what to do; what az said is in the log.
+    unanswered = _named_once(unanswered)
     if failures and not all_prs:
-        return PRsResponse(count=0, prs=[], reason=failures[0].said, ok=False)
-    return PRsResponse(count=len(all_prs), prs=all_prs)
+        return PRsResponse(count=0, prs=[], reason=failures[0].said, ok=False, unanswered=unanswered)
+    return PRsResponse(count=len(all_prs), prs=all_prs, unanswered=unanswered)
 
 
 # GET /api/work-items — work items assigned to me (mirrors Get-MyWorkItems.ps1)
@@ -1271,38 +1288,41 @@ async def get_work_items(all: int = 0, state: str = "open"):
         log_writer.write_log("WARN", "agent/work-items", reason)
         return WorkItemsResponse(count=0, items=[], reason=reason)
 
+    # ONE query, org-wide, as Get-MyWorkItems.ps1 asks it: the WIQL names no
+    # [System.TeamProject], so every project's query answered the same set, and
+    # a row's project comes from the row itself. A query per project could not
+    # say which project's items a failure lost -- another's answer already held
+    # them -- so this read has no per-project line to give, and a failed query
+    # is the whole read failing. az needs *a* project for the call: the first
+    # that has a repository, else the first named (Get-P20RepoProjects).
+    with_repo = [p.get("name", "") for p in projects if p.get("name", "") and p.get("hasRepo", True) is not False]
+    query_project = with_repo[0] if with_repo else names[0]
+    rows, failed = await asyncio.to_thread(_az_wiql, org, query_project, wiql)
+    failures: list[AzFailure] = [failed] if failed else []
+
     all_items: list[WorkItemInfo] = []
-    seen_ids: set[int] = set()
-    failures: list[AzFailure] = []
-    for proj_name in names:
-        rows, failed = await asyncio.to_thread(_az_wiql, org, proj_name, wiql)
-        if failed:
-            failures.append(failed)
-        for row in rows:
-            f = row.get("fields", {})
-            wi_id = row.get("id", 0)
-            if wi_id in seen_ids:
-                continue
-            seen_ids.add(wi_id)
-            sprint_path = f.get("System.IterationPath", "")
-            sprint_segs = re.split(r"[/\\]", sprint_path)
-            sprint = sprint_segs[-1].strip() if sprint_segs else sprint_path
-            changed = f.get("System.ChangedDate", "")[:10]
-            actual_proj = f.get("System.TeamProject", proj_name)
-            proj_encoded = actual_proj.replace(" ", "%20")
-            url = f"{org}/{proj_encoded}/_workitems/edit/{wi_id}"
-            all_items.append(
-                WorkItemInfo(
-                    id=wi_id,
-                    title=f.get("System.Title", ""),
-                    type=f.get("System.WorkItemType", ""),
-                    state=f.get("System.State", ""),
-                    project=actual_proj,
-                    sprint=sprint,
-                    updated=changed,
-                    url=url,
-                )
+    for row in rows:
+        f = row.get("fields", {})
+        wi_id = row.get("id", 0)
+        sprint_path = f.get("System.IterationPath", "")
+        sprint_segs = re.split(r"[/\\]", sprint_path)
+        sprint = sprint_segs[-1].strip() if sprint_segs else sprint_path
+        changed = f.get("System.ChangedDate", "")[:10]
+        actual_proj = f.get("System.TeamProject", query_project)
+        proj_encoded = actual_proj.replace(" ", "%20")
+        url = f"{org}/{proj_encoded}/_workitems/edit/{wi_id}"
+        all_items.append(
+            WorkItemInfo(
+                id=wi_id,
+                title=f.get("System.Title", ""),
+                type=f.get("System.WorkItemType", ""),
+                state=f.get("System.State", ""),
+                project=actual_proj,
+                sprint=sprint,
+                updated=changed,
+                url=url,
             )
+        )
 
     all_items.sort(key=lambda x: x.updated, reverse=True)
     log_writer.write_log("CMD", "agent/work-items", f"{len(all_items)} items")
