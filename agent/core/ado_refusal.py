@@ -48,6 +48,19 @@ def next_step(slug: str) -> str:
     return consts.ado_refusal_next_step(slug)
 
 
+def refusal_block(code: str | None, slug: str) -> dict | None:
+    """What a response carries for a refused sign-in: ``{code, nextStep}``, else None.
+    One shape for /env's tracker row and every route that resolves the tier."""
+    return {"code": code, "nextStep": next_step(slug)} if code else None
+
+
+def refused_tier_label(code: str, slug: str) -> str:
+    """The tier label for a refused sign-in -- the CLI's Env Tier line, word for word.
+    The Space is named the way the CLI names it: quoted, else "the active Space"."""
+    space = f"'{slug}'" if slug else "the active Space"
+    return consts.tier_two_label(consts.ado_refusal_tier_why(space, code))
+
+
 def access_detail(org_url: str, read: str, code: str | None, slug: str) -> str:
     """The tracker row's sentence: connected, refused with its code and next step, or unreachable."""
     name = org_url.rstrip("/").split("/")[-1]
