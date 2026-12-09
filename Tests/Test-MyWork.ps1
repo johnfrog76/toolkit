@@ -20,6 +20,19 @@
     row that has no id lists the rest and leaves a WARN line in the log for
     the one it skipped. No row ends in a PowerShell exception. The timeout row
     is the agent's alone, and the row says why: the CLI's read has no clock.
+
+    And MyWork on a GitHub Space, with gh exiting non-zero or missing from the
+    PATH, is its `GitHub did not answer` warning and exit 0, the same rule.
+
+    And a refused sign-in, named by every verb that reads Azure DevOps through
+    az -- MyWork, MyPRs, EditItem (its read and its edit), Land and NewPrompt
+    <id>. The rule is the probe's, Env's tracker row's, over its own table
+    Tests/fixtures/ado-refusal/table.json: Get-P20AzReadRefusal names the code
+    the probe names for every failed-read row and none for the rest. Each verb
+    is then typed with az answering a TF400813, an AADSTS50020, a network
+    failure and words that merely contain 401: a refusal is one Error naming
+    the code and the read, az's words, the REST commands' next step and the
+    guide, exit 2; a failure that quotes no refusal reads as it did.
 #>
 $ErrorActionPreference = 'Stop'
 $pkgRoot = Split-Path $PSScriptRoot -Parent
@@ -137,7 +150,8 @@ try {
         # verb ends at 0, so a caller reading the code sees what it said.
         Assert-True "MyWork, $($row.case): reported, not refused, so exit 0" ($work.Code -eq 0) "exit $($work.Code)`n$($work.Out)"
         if ($row.stderr) {
-            Assert-True "MyWork, $($row.case): what az said is in the line" ($work.Out -match 'TF400813') $work.Out
+            Assert-True "MyWork, $($row.case): what az said is in the line" ($work.Out -match [regex]::Escape($row.stderr)) $work.Out
+            Assert-True "MyWork, $($row.case): no refusal is named where az quoted none" ($work.Out -notmatch 'refused the sign-in') $work.Out
         }
         if ($row.stdout -and $row.stdout.Trim().StartsWith('{')) {
             # JSON that is not a list has no line worth quoting: said as no output is.
@@ -195,6 +209,101 @@ try {
         else {
             Assert-True "MyPRs, $($m.Case): the rows print beside the warning, exit 0" `
                 ($r.Out -match 'My Active Pull Requests' -and $r.Out -match 'Fix the thing' -and $r.Out -notmatch '(?m)^Error:' -and $r.Code -eq 0) "exit $($r.Code)`n$($r.Out)"
+        }
+    }
+
+    # -- MyWork on a GitHub Space: a failed gh read is reported, exit 0 -------
+    # The same rule as the Azure DevOps rows above: the warning, then 0 whatever
+    # gh exited with, so a caller reading the code sees what the verb said.
+    $ghSpace = "`$global:P20Config.Org = 'https://github.com/acme/widgets'"
+    $ghRows = @(
+        @{ Case = 'gh exits non-zero'
+           Stub = "function global:gh { Write-Error 'HTTP 401: Bad credentials'; `$global:LASTEXITCODE = 1 }" }
+        @{ Case = 'gh not installed'
+           Stub = "`$env:PATH = '$($noTools -replace "'", "''")'" }
+    )
+    foreach ($g in $ghRows) {
+        $r = Invoke-Verb 'MyWork' $null $g.Stub $ghSpace
+        Assert-True "MyWork on GitHub, $($g.Case): the 'did not answer' warning, never 'no assigned issues'" `
+            ($r.Out -match 'GitHub did not answer for acme' -and $r.Out -match "${prefix}Env shows the tier" -and $r.Out -notmatch 'No assigned issues found') $r.Out
+        Assert-True "MyWork on GitHub, $($g.Case): a warning, with no Error block on top" ($r.Out -notmatch '(?m)^Error:') $r.Out
+        Assert-True "MyWork on GitHub, $($g.Case): reported, not refused, so exit 0" ($r.Code -eq 0) "exit $($r.Code)`n$($r.Out)"
+    }
+
+    # -- A refused sign-in, named by every verb that reads through az -------
+    # The rule is the probe's (Get-P20AdoProbeRefusal, which Env's tracker row
+    # reads by), over the probe's own table: Get-P20AzReadRefusal is how a
+    # verb's FAILED read asks it, so every failed-read row must name the code
+    # the probe names, and no other row may name one.
+    Write-Host ""
+    Write-Host "  A refused sign-in, named by every az read" -ForegroundColor Cyan
+    . (Join-Path $pkgRoot 'Scripts/Get-AdoToken.ps1')
+    $refusalTable = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'fixtures/ado-refusal/table.json')) | ConvertFrom-Json
+    $ruleRan = 0
+    foreach ($row in @($refusalTable.rows)) {
+        if ($row.PSObject.Properties['cli'] -and $row.cli) { Write-Host "  SKIP  the rule, $($row.case): $($row.cli)" -ForegroundColor DarkGray; continue }
+        # An answer is never scanned: a verb asks only after a read failed.
+        if ([int]$row.exit -eq 0 -and ([string]$row.stdout).Trim()) { continue }
+        $ruleRan++
+        $lines = @(@(([string]$row.stdout) -split "`r?`n") + @(([string]$row.stderr) -split "`r?`n") | Where-Object { $_ -ne '' })
+        $got = Get-P20AzReadRefusal -Lines $lines -What 'the read' -Org ([string]$refusalTable.org)
+        $want = if ($null -eq $row.code) { '' } else { [string]$row.code }
+        Assert-True "the rule, $($row.case): $(if ($want) { "refused ($want)" } else { 'no refusal' })" ("$(if ($got) { $got.Code })" -ceq $want) "got [$(if ($got) { $got.Code })]"
+        if ($got) {
+            Assert-True "the rule, $($row.case): the sentence names the code and the read" ($got.Message.StartsWith("Azure DevOps refused the sign-in ($want) for the read.", [System.StringComparison]::Ordinal)) $got.Message
+            Assert-True "the rule, $($row.case): the hint is the REST commands' next step" ($got.Hint -ceq (Get-P20AdoRefusalHint -Org ([string]$refusalTable.org))) $got.Hint
+            Assert-True "the rule, $($row.case): a page of HTML is never quoted" ($got.Message -notmatch '<') $got.Message
+            if (([string]$row.stderr).Trim()) {
+                Assert-True "the rule, $($row.case): what az said is quoted" ($got.Message -match "az said: $([regex]::Escape(([string]$row.stderr).Trim()))$") $got.Message
+            }
+            else {
+                Assert-True "the rule, $($row.case): with nothing but the page, nothing is quoted" ($got.Message -notmatch 'az said') $got.Message
+            }
+        }
+    }
+    Assert-True 'the rule ran over every failed-read row of the probe''s table' ($ruleRan -ge 15) "ran $ruleRan"
+    Assert-True 'the rule names nothing for no lines at all' ($null -eq (Get-P20AzReadRefusal -Lines @() -What 'x'))
+    Assert-True 'a WARNING line is read but never quoted' ((Get-P20AzReadRefusal -Lines @('WARNING: a notice', 'ERROR: TF400813: no.') -What 'x').Message -cmatch 'az said: ERROR: TF400813: no\.$')
+
+    # Each verb typed in a fresh shell, az answering one row of the probe's
+    # table and nothing else (bar `account show`, which says who is signed in).
+    $cardDir = Join-Path $hubDir 'azure-demo/current'
+    New-Item -ItemType Directory -Path $cardDir -Force | Out-Null
+    $prUrl = "$org/YourProject/_git/your-repo/pullrequest/7"
+    [System.IO.File]::WriteAllText((Join-Path $cardDir 'Task42-a-thing.prompt.md'), "# Task 42: A thing`n`n## Git`n`n### Commits`n`nPR URL: $prUrl`n`n---`n`n**Created:** 2026-10-01`n", $utf8)
+    $verbs = @(
+        @{ Verb = 'MyWork';                Read = 'the work item query in';  Was = 'Azure DevOps did not answer the work item query'; WasExit = 0; Tail = '' }
+        @{ Verb = 'MyPRs';                 Read = 'the pull requests of project ''YourProject'' in'; Was = 'Error: No configured project answered'; WasExit = 2; Tail = '' }
+        @{ Verb = 'EditItem 42 -AddTag x'; Read = 'work item 42.';             Was = 'Error: Could not fetch work item 42\.';  WasExit = 2; Tail = 'Work item 42 was not changed.' }
+        @{ Verb = 'EditItem 42 -Title x';  Read = 'the edit of work item 42.'; Was = 'Error: Failed to edit work item 42\.'; WasExit = 2; Tail = 'Work item 42 was not changed.' }
+        @{ Verb = 'Land 42';               Read = 'pull request #7.';          Was = 'Error: Could not read pull request #7 from Azure DevOps'; WasExit = 2; Tail = 'Nothing was written.' }
+        @{ Verb = 'NewPrompt 43';          Read = 'work item 43.';             Was = 'Error: Could not fetch work item 43\.'; WasExit = 2; Tail = 'No card was written.' }
+    )
+    $byCase = @{}
+    foreach ($row in @($refusalTable.rows)) { $byCase[[string]$row.case] = $row }
+    $typedRows = @('TF400813: the identity is not authorised', 'AADSTS50020: the account is not in the tenant', 'a network failure', 'words that merely contain 401')
+    foreach ($case in $typedRows) {
+        Assert-True "the probe's table holds '$case'" ($byCase.ContainsKey($case))
+        $row = $byCase[$case]
+        $said = ([string]$row.stderr) -replace "'", "''"
+        $stub = "function global:az { if (`$args[0] -eq 'account') { `$global:LASTEXITCODE = 0; return '{`"user`":{`"name`":`"someone@example.com`"}}' }; Write-Error '$said'; `$global:LASTEXITCODE = $([int]$row.exit) }"
+        foreach ($v in $verbs) {
+            $r = Invoke-Verb $v.Verb $null $stub
+            $label = "$($v.Verb), $case"
+            Assert-True "${label}: no PowerShell exception" ($r.Out -notmatch '(?i)exception|cannot be null') $r.Out
+            if ($row.read -eq 'refused') {
+                $sentence = "Error: Azure DevOps refused the sign-in ($($row.code)) for $($v.Read)"
+                Assert-True "${label}: the refusal is stated with its code and the read" ($r.Out.Contains($sentence)) $r.Out
+                Assert-True "${label}: az's own words are quoted after it" ($r.Out -match "refused the sign-in[^\n]*az said: $([regex]::Escape([string]$row.stderr))") $r.Out
+                if ($v.Tail) { Assert-True "${label}: and says nothing changed" ($r.Out -match "az said: [^\n]*$([regex]::Escape($v.Tail))") $r.Out }
+                Assert-True "${label}: the hint is the next step, the Space and the guide" ($r.Out -match "(?m)^Hint:\s+Sign in again with 'az login" -and $r.Out -match 'spaces\.azure-demo\.tenant' -and $r.Out.Contains([string]$consts.signIn.refusalDoc)) $r.Out
+                Assert-True "${label}: said once, exit 2" (@([regex]::Matches($r.Out, '(?m)^Error: ')).Count -eq 1 -and $r.Out -notmatch 'exit code 2' -and $r.Code -eq 2) "exit $($r.Code)`n$($r.Out)"
+                Assert-True "${label}: never the old failure sentence" ($r.Out -notmatch $v.Was) $r.Out
+            }
+            else {
+                Assert-True "${label}: no refusal is named where az quoted none" ($r.Out -notmatch 'refused the sign-in') $r.Out
+                Assert-True "${label}: reads as it did, exit $($v.WasExit)" ($r.Out -match $v.Was -and $r.Code -eq $v.WasExit) "exit $($r.Code)`n$($r.Out)"
+            }
         }
     }
 }

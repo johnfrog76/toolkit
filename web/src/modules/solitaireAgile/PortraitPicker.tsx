@@ -22,11 +22,16 @@ const useStyles = makeStyles({
   group: { display: "flex", flexDirection: "column", rowGap: tokens.spacingVerticalXS },
   // One gap, between rows and between columns alike.
   // 0.5rem of room on the left, so the 2px outline 2px off a tile (4px in all) is
-  // not clipped at the form's left edge; top and bottom keep the form's lines.
+  // not clipped at the form's left edge. The dialog's content scrolls and clips
+  // what overflows it, so the first row and the last get more than those 4px
+  // above and below as well, room for the outline and for a lock badge 4px above
+  // a tile.
   grid: {
     display: "grid",
     gridTemplateColumns: `repeat(auto-fill, ${TILE})`,
     gap: tokens.spacingHorizontalS,
+    paddingTop: tokens.spacingVerticalS,
+    paddingBottom: tokens.spacingVerticalS,
     paddingLeft: "0.5rem",
     // A reserved 4px on the right (Fluent's spacingHorizontalXS) that draws
     // nothing: it stops a row of tiles from filling the last pixels, so the right
