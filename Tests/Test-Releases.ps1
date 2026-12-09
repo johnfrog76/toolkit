@@ -919,7 +919,7 @@ try {
     $j = ConvertFrom-RunJson $r
     Assert-True '-Card <file> -AsJson: cards is that card alone, No commit' ($j -and @($j.cards).Count -eq 1 -and $j.cards[0].line -ceq 'No commit' -and @($j.tags).Count -eq 2) $r.All
     $r = Invoke-Verb 'tkReleases -Card 10'
-    Assert-True '-Card 10: an id is never a partial name -- exit 2, one Error' ($r.Exit -eq '2' -and @([regex]::Matches($r.All, '(?m)^Error: ')).Count -eq 1 -and $r.All -match 'No card 10 in Widgets' -and $r.All -notmatch 'exit code') $r.All
+    Assert-True '-Card 10: an id is never a partial name -- exit 2, one Error' ($r.Exit -eq '2' -and @([regex]::Matches($r.All, '(?m)^Error: ')).Count -eq 1 -and $r.All -match 'No card 10 in Widgets''s current/, backlog/ or archive/\.' -and $r.All -notmatch 'exit code') $r.All
 
     # -- Missing parts are sentences, exit 0 --------------------------------------------
     $r = Invoke-Verb 'tkReleases -Space gadgets'
@@ -980,6 +980,12 @@ try {
     $r = Invoke-Verb 'tkReleases -Space planned'
     Assert-True 'a plan after the next, the text: first, the furthest out, its tag and Planned, its progress and its cards, then the next release' ($r.Inner -match '(?s)never fetched\.\n\nv1\.3\.0  Planned\n  0 of 1 cards done\n    310  Backlog  A later plan\n  Checkpoint v1\.3\.0-rc\.1  \d{4}-\d{2}-\d{2}  no cards\nv1\.2\.0  ') $r.Inner
     Assert-True 'a plan, the text: the tag, the theme, the progress, then each card with its state, the carried marked' ($r.Inner -match '(?s)\nv1\.2\.0  1 commit since v1\.1\.0  no changelog\.d/ on main\n  Theme: the plan comes first\n  2 of 8 cards done\n    312  Active  A plan passed over  -- Carried from v0\.9\.0\n    306  Done  Merged after the tag  -- Carried from v1\.0\.0\n    309  In Progress  Shipped a release late  -- Shipped in v1\.1\.0  -- Carried from v1\.0\.0\n    305  Active  Still open  -- Carried from v1\.1\.0\n    302  In Progress  Started\n    301  Backlog  Planned, waiting\n    304  Code Review  In review\n    303  Done  Done already\n  From v1\.1\.0 to the tip of main\.') $r.Inner
+    # A card only in backlog/ is asked as the tab lists it: its line, never a refusal.
+    $r = Invoke-Verb 'tkReleases -Space planned -Card 301'
+    Assert-True '-Card of a card only in backlog/: exit 0 and its line, No commit' ($r.Exit -eq '0' -and $r.Inner -match '(?m)^301  Planned, waiting -- No commit$' -and $r.All -notmatch '(?m)^Error:') $r.All
+    $r = Invoke-Verb 'tkReleases -Space planned -Card 301 -AsJson'
+    $jb = ConvertFrom-RunJson $r
+    Assert-True '-Card of a backlog card -AsJson: cards is that card alone, folder backlog, noCommit' ($jb -and @($jb.cards).Count -eq 1 -and "$($jb.cards[0].folder)=$($jb.cards[0].state)=$($jb.cards[0].file)" -ceq 'backlog=noCommit=Task301-planned.prompt.md') $r.All
     $later = if ($j) { @($j.later) } else { @() }
     $laterRows = @($later | ForEach-Object { "$($_.tag)|$($_.theme)|$($_.planFile)|$($_.planLine)|$($_.progressLine)|" + (@($_.cards | ForEach-Object { "$($_.id)=$($_.status)/$($_.carriedFrom)" }) -join '+') })
     Assert-True 'a plan after the next release: a later plan by its tag, its cards and its progress, nothing carried, and the next release unchanged' ($n.tag -ceq 'v1.2.0' -and ($laterRows -join ' ') -ceq 'v1.3.0||releases/v1-3-0.md||0 of 1 cards done|310=Backlog/' -and @($later)[0].total -eq 1) ($laterRows -join ' ')
