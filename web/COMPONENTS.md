@@ -661,8 +661,8 @@ Props:
 | `children` | `ReactNode`                    | Extra content after the label.                                                                                                    |
 | `multi`    | `boolean`                      | Checkbox semantics instead of radio.                                                                                              |
 
-**Used by:** the filter frame's panel, a GitHub Board's card rows, the doc filters, Create Prompt, the
-Dashboard and the design groups. **Pattern:** an ARIA radio or checkbox on a div. **Test:**
+**Used by:** the filter frame's panel and axes (the Design and Docs tabs' among them), a GitHub
+Board's card rows, Create Prompt, the Dashboard and the design groups. **Pattern:** an ARIA radio or checkbox on a div. **Test:**
 [`FilterBadge.test.tsx`](src/shared/FilterBadge.test.tsx), and `themeList.test.ts` for the colours.
 
 ## `FilterBadgeGroup`
@@ -700,10 +700,9 @@ Props:
 | `aria-label`      | `string`                  | The group's name, where no label is drawn.                                       |
 | `aria-labelledby` | `string`                  | The group's name, from a drawn label.                                            |
 
-**Used by:** the filter frame's axes, a list panel's `filters` rows, and the design groups' Archived
-outcome row. Create Prompt's and the Dashboard's chip rows are tab bars, not radio groups, and keep a
-tab stop per chip. The Design and Docs tabs' kind and folder rows (`DocFilterRows.tsx`) are drawn on
-their own and keep a tab stop per chip until they move onto the frame's axes. **Pattern:** WAI-ARIA radio group, roving tab index. **Test:**
+**Used by:** the filter frame's axes (the Design tab's Kind and the Docs tab's Folder among them), a
+list panel's `filters` rows, and the design groups' Archived outcome row. Create Prompt's and the
+Dashboard's chip rows are tab bars, not radio groups, and keep a tab stop per chip. **Pattern:** WAI-ARIA radio group, roving tab index. **Test:**
 [`FilterBadge.test.tsx`](src/shared/FilterBadge.test.tsx), through the keyboard helper
 `keyboardPath.testHelper.ts`; `FilterBar.test.tsx`, `ListPanel.test.tsx` and `DesignList.test.tsx`
 for the rows that use it.
