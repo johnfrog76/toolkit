@@ -9,7 +9,9 @@
  *     never counted and never coloured;
  *   - a failing check's card at the top: the setting card that owns it, moved
  *     out of the grid, or a card of the check's own -- the one place the error
- *     colour is used;
+ *     colour is used, except the tracker's: a tracker that did not answer or
+ *     refused the sign-in is a warning, its dot the warning colour and its line
+ *     plain (cardTone, envCards.ts);
  *   - the setting cards in the shared grid, each body a button into Settings;
  *   - Store sync and Teams messages as two grouped cards;
  *   - the runtime line as the foot.
@@ -47,6 +49,7 @@ import {
   BRIDGE_HOST_OPENS,
   SETTING_CARDS,
   bridgeHostLine,
+  cardTone,
   envHealth,
   hubFolderLine,
   identityLine,
@@ -114,6 +117,13 @@ const useStyles = makeStyles({
   },
   markPass: { backgroundColor: tokens.colorStatusSuccessBackground3 },
   markFail: { backgroundColor: tokens.colorStatusDangerBackground3 },
+  // A warning (the tracker did not answer, or refused the sign-in): the warning colour,
+  // held to 3:1 on the tile's worst point in every theme (themeList.ts, "A WARNING"),
+  // its `!` in the inverted text colour, which holds 3:1 on it in both modes.
+  markWarning: {
+    backgroundColor: tokens.colorStatusWarningForeground1,
+    color: tokens.colorNeutralForegroundInverted,
+  },
   // A failing card's dot, beside its title.
   dot: {
     display: "inline-block",
@@ -122,6 +132,7 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusCircular,
     backgroundColor: tokens.colorStatusDangerBackground3,
   },
+  dotWarning: { backgroundColor: tokens.colorStatusWarningForeground1 },
   info: {
     color: tokens.colorNeutralForeground3,
     marginTop: `calc(0px - ${tokens.spacingVerticalXS})`,
@@ -339,7 +350,13 @@ export function EnvCard({ className }: { className?: string }) {
           nameAfter={`. ${open ? "Hide" : "Show"} the checks`}
           marker={
             <span
-              className={mergeClasses(styles.mark, failing ? styles.markFail : styles.markPass)}
+              className={mergeClasses(
+                styles.mark,
+                health.tone === "pass" && styles.markPass,
+                health.tone === "warning" && styles.markWarning,
+                health.tone === "danger" && styles.markFail,
+              )}
+              data-tone={health.tone}
             >
               {failing ? "!" : <CheckmarkRegular />}
             </span>
@@ -347,7 +364,11 @@ export function EnvCard({ className }: { className?: string }) {
           expanded={open}
           controls={open ? CHECKS_LIST_ID : undefined}
           onOpen={toggleChecks}
-          data={{ "data-env-card": "summary", "data-health": failing ? "failing" : "pass" }}
+          data={{
+            "data-env-card": "summary",
+            "data-health": failing ? "failing" : "pass",
+            "data-tone": health.tone,
+          }}
         >
           {open ? <CheckList env={env} rows={health.rows} /> : null}
         </Tile>
@@ -375,6 +396,8 @@ export function EnvCard({ className }: { className?: string }) {
               // tile's own slot under its body -- a sibling of the button, never
               // inside it, at the tile's text inset -- to the section on signing in.
               const help = card.id === "tracker" && !!env.checks.adoReachable?.refusal;
+              // A warning's line is drawn plainly; only a danger card's is coloured.
+              const tone = cardTone(card);
               return (
                 <Tile
                   key={card.id}
@@ -384,10 +407,15 @@ export function EnvCard({ className }: { className?: string }) {
                   described={face.full}
                   nameBefore="Fix "
                   nameAfter=" in Settings"
-                  tone="danger"
-                  marker={<span className={styles.dot} />}
+                  tone={tone === "danger" ? "danger" : "default"}
+                  marker={
+                    <span
+                      className={mergeClasses(styles.dot, tone === "warning" && styles.dotWarning)}
+                      data-tone={tone}
+                    />
+                  }
                   onOpen={goes ? () => openSettings(face.setting) : undefined}
-                  data={{ "data-env-card": card.id, "data-failing": "true" }}
+                  data={{ "data-env-card": card.id, "data-failing": "true", "data-tone": tone }}
                 >
                   {help ? (
                     <Caption1 data-env-sign-in-help>

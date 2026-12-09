@@ -121,6 +121,9 @@ export interface EnvHealth {
   promoted: PromotedCard[];
   /** Whether the summary draws the failing mark. */
   failing: boolean;
+  /** The summary mark's tone: `pass`, or the loudest of the failing cards' tones
+   *  (cardTone) -- `warning` only while every failing card is a warning. */
+  tone: "pass" | FailTone;
   /** The summary's first line: all pass, the one failure named, or how many fail. */
   title: string;
   /** The summary's second line while something fails; absent when all pass. */
@@ -147,16 +150,36 @@ export function envHealth(
   if (promoted.length === 0) {
     // Minimal with every check passing: git is missing, and the summary carries it.
     if ((env.tier ?? 1) >= 3) {
-      return { ...base, failing: true, title: NO_GIT_HEADLINE, subtitle: counts };
+      return {
+        ...base,
+        failing: true,
+        tone: "danger",
+        title: NO_GIT_HEADLINE,
+        subtitle: counts,
+      };
     }
-    return { ...base, failing: false, title: `All ${total} ${word} pass` };
+    return { ...base, failing: false, tone: "pass", title: `All ${total} ${word} pass` };
   }
+  const tone: FailTone = promoted.every((c) => cardTone(c) === "warning") ? "warning" : "danger";
   const first = promoted[0].keys[0];
   const title =
     promoted.length === 1
       ? failureHeadline(first, env.checks[first] ?? failures[0][1], env.tracker)
       : `${promoted.length} checks failing`;
-  return { ...base, failing: true, title, subtitle: counts };
+  return { ...base, failing: true, tone, title, subtitle: counts };
+}
+
+/**
+ * How a failing card is drawn. The error colour is kept for a serious failure;
+ * a tracker that did not answer, or refused the sign-in, is a WARNING -- the
+ * service is someone else's, nothing on this machine is broken, and the panel
+ * goes on working without it. Its dot and the summary's mark are the warning
+ * colour, and its line is drawn plainly, as every other card's line is.
+ */
+export type FailTone = "warning" | "danger";
+
+export function cardTone(card: Pick<PromotedCard, "id">): FailTone {
+  return card.id === "tracker" ? "warning" : "danger";
 }
 
 /** A failing card at the top: the card that owns the check, or one of the check's own. */

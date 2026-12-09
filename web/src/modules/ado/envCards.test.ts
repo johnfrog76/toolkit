@@ -12,6 +12,7 @@ import {
   TEAMS_MESSAGES_OPENS,
   NO_GIT_HEADLINE,
   STORE_SYNC_CHECK,
+  cardTone,
   checkRows,
   envHealth,
   failureHeadline,
@@ -118,6 +119,42 @@ describe("the summary names the failure", () => {
     ["brandNew", bad("x"), "brandNew is failing"],
   ])("%s failing reads as %#", (key, check, words) => {
     expect(failureHeadline(key, check as EnvCheck, "github")).toBe(words);
+  });
+});
+
+// The error colour is kept for a serious failure. A tracker that did not answer, or refused
+// the sign-in, is a warning; with nothing failing the mark passes; a tracker that is off or
+// not configured is not a check that fails at all.
+describe("the tone a failure is drawn in", () => {
+  const refused: EnvCheck = {
+    ok: false,
+    detail: "refused the sign-in (acme, TF400813) -- sign in again (az login)",
+    refusal: { code: "TF400813", nextStep: "sign in again (az login)" },
+  };
+  it.each([
+    ["every check passes", {}, 1, "pass"],
+    ["the tracker is not configured", { adoReachable: ok("not configured (expected)") }, 1, "pass"],
+    ["the tracker did not answer", { adoReachable: bad("unreachable (acme)") }, 2, "warning"],
+    ["the tracker refused the sign-in", { adoReachable: refused }, 2, "warning"],
+    ["the hub is read-only", { promptsWritable: bad("read-only") }, 1, "danger"],
+    ["identity did not resolve", { identity: bad("no identity") }, 1, "danger"],
+    [
+      "the tracker and the hub both fail: the louder wins",
+      { adoReachable: bad("unreachable (acme)"), promptsWritable: bad("read-only") },
+      2,
+      "danger",
+    ],
+    ["Minimal with every check passing (no git)", {}, 3, "danger"],
+  ] as const)("%s: %s", (_c, over, tier, tone) => {
+    const h = envHealth({ checks: checks(over), tracker: "ado", tier });
+    expect(h.tone).toBe(tone);
+  });
+
+  it("a card's own tone: the tracker's is a warning, every other a danger", () => {
+    expect(cardTone({ id: "tracker" })).toBe("warning");
+    for (const id of ["hubFolder", "identity", "bridgeHost", "storeSync", "configLoaded"]) {
+      expect({ id, tone: cardTone({ id }) }).toEqual({ id, tone: "danger" });
+    }
   });
 });
 
