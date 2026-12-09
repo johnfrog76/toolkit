@@ -1268,9 +1268,10 @@ wordmark's default blob, and by no theme.
     axes -- Type, Tracker link (a mixed Space only), Card lane (Backlog first, at 0 while nothing is planned); no Project -- with their chips, Clear all
     and every choice in the address (`src/shell/cardFilters.ts`). Its search hint is `CARD_SEARCH_HINT`
     (`axisOptions.ts`), the one constant every bar over the cards reads.
-  - **Design and Docs** put the row their drawer always had -- Design's kind, Docs' folder
-    (`DocFilterRows.tsx`) -- unchanged into the panel's one slot, each with its own search and its count
-    less the search. They have no chips or "x of y" yet; each gets those on a card of its own.
+  - **Design and Docs** each have one axis of the bar (`docFilterAxes.ts`) -- Design's **Kind**, Docs'
+    **Folder** -- a labelled row of the panel's grid like every other tab's, each with its own search and
+    its count less the search. They have no chips or "x of y" yet (`chips={false}` keeps the toolbar
+    clear); each gets those on a card of its own.
   - **Stats** keeps the bar, with Filters disabled but focusable and the "No filters on this tab"
     tooltip, and the search box disabled with the same words as its placeholder: Stats has nothing to
     search, so the box takes no words.
