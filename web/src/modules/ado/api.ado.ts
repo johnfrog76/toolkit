@@ -291,6 +291,14 @@ export interface PRsResponse {
    * explained empty one such as "no projects configured" included.
    */
   ok?: boolean;
+  /**
+   * The Space's projects whose read failed, each once, in the Space's order --
+   * empty, or absent from an older agent, when every project answered. Beside
+   * rows the panel names them in one quiet line (UnansweredLine.tsx); with no
+   * rows `ok` is false and the failed-read state speaks instead. /prs only:
+   * /work-items asks once, org-wide, so it has no project to name.
+   */
+  unanswered?: string[];
 }
 
 /** The pane's reports -- GitHub's own vocabulary, nothing else. */
@@ -755,6 +763,10 @@ export interface ProjectPipelines {
   project: string;
   repo: string;
   runs: PipelineRun[];
+  /** See PRsResponse.reason. */
+  reason?: string | null;
+  /** See PRsResponse.ok: false when Azure DevOps did not answer for the runs. */
+  ok?: boolean;
 }
 
 export interface ProjectInfo {
@@ -778,6 +790,8 @@ export interface DashboardResponse {
   prompt_count: number;
   /** See PRsResponse.reason. */
   reason?: string | null;
+  /** See PRsResponse.ok: false when both counts are zero because Azure DevOps did not answer. */
+  ok?: boolean;
 }
 
 export interface SuiteResult {

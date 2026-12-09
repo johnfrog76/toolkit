@@ -199,6 +199,37 @@ class PrsReasons(unittest.TestCase):
         self.assertIsNone(body["reason"])
         self.assertTrue(body["ok"], "rows beside another project's failure: the list was read")
 
+    def test_rows_beside_a_failed_project_name_the_project_that_did_not_answer(self):
+        """The rows are real, and a shorter list says which project it is short of."""
+        pr = {
+            "pullRequestId": 7,
+            "title": "x",
+            "sourceRefName": "refs/heads/a",
+            "targetRefName": "refs/heads/main",
+            "creationDate": "2026-09-22T00:00:00Z",
+        }
+
+        def run(cmd, **kw):
+            if "One" in cmd:
+                return mock.Mock(returncode=0, stdout=json.dumps([pr]), stderr="")
+            return mock.Mock(returncode=1, stdout="", stderr="boom")
+
+        cfg = _cfg(projects=[{"name": "One", "repo": "R1"}, {"name": "Two", "repo": "R2"}])
+        with _Tier1(cfg, run):
+            body = client.get("/api/prs").json()
+        self.assertEqual(body["count"], 1)
+        self.assertTrue(body["ok"])
+        self.assertIsNone(body["reason"])
+        # Both of Two's reads failed (creator and reviewer): named once.
+        self.assertEqual(body["unanswered"], ["Two"])
+
+    def test_every_project_answering_names_none(self):
+        az = _az_that(stdout="[]")
+        cfg = _cfg(projects=[{"name": "One", "repo": "R1"}, {"name": "Two", "repo": "R2"}])
+        with _Tier1(cfg, az):
+            body = client.get("/api/prs").json()
+        self.assertEqual(body["unanswered"], [])
+
     def test_creator_empty_and_reviewer_failed_is_a_failed_read(self):
         """No rows, and one of the two queries did not answer: the read failed."""
 
@@ -254,6 +285,55 @@ class WorkItemsReasons(unittest.TestCase):
         self.assertIsNone(body["reason"])
 
 
+class WorkItemsOneQuery(unittest.TestCase):
+    """/work-items asks ONCE, org-wide, as the CLI's MyWork does: the WIQL names
+    no project, so a query per project answered the same set, and a failure in
+    one could not say which items it lost. One query, one verdict, and no field
+    naming a project that did not answer."""
+
+    ROW = {
+        "id": 41,
+        "fields": {
+            "System.Title": "x",
+            "System.State": "Active",
+            "System.WorkItemType": "Task",
+            "System.TeamProject": "Two",
+            "System.IterationPath": "Two\\Sprint 1",
+            "System.ChangedDate": "2026-09-22T00:00:00Z",
+        },
+    }
+    PROJECTS = [{"name": "Boards", "hasRepo": False}, {"name": "One", "repo": "R1"}, {"name": "Two", "repo": "R2"}]
+
+    def test_one_query_asked_of_the_first_project_with_a_repository(self):
+        az = _az_that(stdout=json.dumps([self.ROW]))
+        with _Tier1(_cfg(projects=self.PROJECTS), az):
+            body = client.get("/api/work-items").json()
+        self.assertEqual(len(az.calls), 1, az.calls)
+        cmd = az.calls[0]
+        self.assertEqual(cmd[cmd.index("--project") + 1], "One")
+        self.assertNotIn("TeamProject] =", cmd[cmd.index("--wiql") + 1])
+        # The row's project is the row's own, not the project the call named.
+        self.assertEqual([i["project"] for i in body["items"]], ["Two"])
+        self.assertTrue(body["ok"])
+        self.assertNotIn("unanswered", body)
+
+    def test_no_project_with_a_repository_asks_the_first_named(self):
+        az = _az_that(stdout="[]")
+        with _Tier1(_cfg(projects=[{"name": "Boards", "hasRepo": False}]), az):
+            client.get("/api/work-items").json()
+        self.assertEqual(len(az.calls), 1)
+        self.assertEqual(az.calls[0][az.calls[0].index("--project") + 1], "Boards")
+
+    def test_the_one_query_failing_is_the_read_failing(self):
+        az = _az_that(returncode=1, stderr="TF400813: boom")
+        with _Tier1(_cfg(projects=self.PROJECTS), az):
+            body = client.get("/api/work-items").json()
+        self.assertEqual(len(az.calls), 1)
+        self.assertEqual(body["count"], 0)
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["reason"], accounting.ADO_NO_ANSWER_REASON)
+
+
 class DashboardReasons(unittest.TestCase):
     def test_a_failure_behind_zero_counts_is_the_reason(self):
         az = _az_that(raises=FileNotFoundError("az"))
@@ -261,18 +341,23 @@ class DashboardReasons(unittest.TestCase):
             body = client.get("/api/dashboard").json()
         self.assertEqual(body["tier"], 1)
         self.assertEqual((body["pr_count"], body["work_item_count"]), (0, 0))
-        self.assertIn("az CLI not found", body["reason"])
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["reason"], accounting.AZ_MISSING_REASON)
 
-    def test_json_that_is_not_a_list_is_the_reason_in_words(self):
+    def test_json_that_is_not_a_list_is_a_failed_read_said_in_words(self):
         # A pretty-printed error object, as az can answer one: the reason says
-        # what happened, in words, with no Python type name in it.
+        # what to do; the log says what happened, with no Python type name in it.
         az = _az_that(stdout='{\n  "message": "no"\n}')
-        with _Tier1(_cfg(), az):
+        with _Tier1(_cfg(), az), mock.patch.object(accounting.log_writer, "write_log") as log:
             body = client.get("/api/dashboard").json()
         self.assertEqual((body["pr_count"], body["work_item_count"]), (0, 0))
-        self.assertIn("answered JSON that is not a list", body["reason"])
-        for word in ("dict", "NoneType", ": "):
-            self.assertNotIn(word, body["reason"])
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["reason"], accounting.ADO_NO_ANSWER_REASON)
+        logged = [str(c.args[2]) for c in log.call_args_list if c.args[0] == "ERR"]
+        self.assertTrue(any("answered JSON that is not a list" in w for w in logged), logged)
+        for w in logged:
+            for word in ("dict", "NoneType"):
+                self.assertNotIn(word, w)
 
     def test_no_projects_is_the_reason(self):
         az = _az_that(stdout="[]")
@@ -284,11 +369,14 @@ class DashboardReasons(unittest.TestCase):
 
     def test_pipelines_for_a_project_carry_the_failure(self):
         az = _az_that(returncode=1, stderr="TF400813: not authorized")
-        with _Tier1(_cfg(), az):
+        with _Tier1(_cfg(), az), mock.patch.object(accounting.log_writer, "write_log") as log:
             body = client.get("/api/dashboard/pipelines/Demo?repo=WebApp").json()
         self.assertEqual(body["runs"], [])
-        self.assertIn("TF400813", body["reason"])
-        self.assertIn("pipelines runs list", body["reason"])
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["reason"], accounting.ADO_NO_ANSWER_REASON)
+        logged = " ".join(str(c.args[2]) for c in log.call_args_list if c.args[0] == "WARN")
+        self.assertIn("TF400813", logged)
+        self.assertIn("pipelines runs list", logged)
 
     def test_pipelines_that_ran_carry_no_reason(self):
         run = {
@@ -303,6 +391,7 @@ class DashboardReasons(unittest.TestCase):
         with _Tier1(_cfg(), az):
             body = client.get("/api/dashboard/pipelines/Demo?repo=WebApp").json()
         self.assertEqual(len(body["runs"]), 1)
+        self.assertTrue(body["ok"])
         self.assertIsNone(body["reason"])
 
 

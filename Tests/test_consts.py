@@ -452,6 +452,9 @@ EXPECTED = {
         " or az devops login with a personal access token -- {doc}"
     ),
     ("signIn", "refusalDetail"): "refused the sign-in ({org}, {code}) -- {nextStep}",
+    # The Tier line, and its reason for a refused sign-in: Env's Tier line and /env's tierLabel.
+    ("signIn", "refusalTierWhy"): "{space} is active but Azure DevOps refused the sign-in ({code})",
+    ("signIn", "tierTwoLabel"): "Working from your cards (Tier 2) -- {why}",
     # The statuses a reply may set, per tracker.
     ("replyStatuses", "ado"): ["fixed", "active", "pending", "byDesign", "wontFix", "closed"],
     ("replyStatuses", "github"): ["fixed", "closed", "active"],
@@ -739,6 +742,12 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertNotIn("{", C.ado_refusal_next_step("x"))
         detail = C.ado_refusal_detail("acme", "TF400813", "x")
         self.assertTrue(detail.startswith("refused the sign-in (acme, TF400813) -- "), detail)
+        self.assertEqual(
+            C.tier_two_label(C.ado_refusal_tier_why("'x'", "TF400813")),
+            EXPECTED[("signIn", "tierTwoLabel")].replace(
+                "{why}", EXPECTED[("signIn", "refusalTierWhy")].replace("{space}", "'x'").replace("{code}", "TF400813")
+            ),
+        )
         self.assertEqual(C.usage_env_flag(), EXPECTED[("usage", "envFlag")])
         self.assertEqual(C.usage_burn_route(), EXPECTED[("usage", "burnRoute")])
         self.assertEqual(C.usage_readings_folder(), EXPECTED[("usage", "readingsFolder")])
@@ -888,6 +897,9 @@ class NoPythonSourceRetypesIt(unittest.TestCase):
         ("signIn.refusalNextStep", "or az devops login with a personal access token"),
         ("signIn.refusalDoc", "Signing in with a personal Microsoft account"),
         ("signIn.refusalCodeRegex", "TF400813|AADSTS"),
+        # The Tier line and a refused sign-in's reason: read through tier_two_label() and ado_refusal_tier_why().
+        ("signIn.tierTwoLabel", "Working from your cards (Tier 2) --"),
+        ("signIn.refusalTierWhy", "is active but Azure DevOps refused"),
         ("usage.unpricedPhrase", "not counting"),
         # Daily's window sentences: the route reads them through billing_text().
         ("billing.text.halfWindow", "-Since and -Until go together"),
