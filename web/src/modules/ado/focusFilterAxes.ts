@@ -78,6 +78,11 @@ export interface FocusAxesInput {
   /** The Space's tracker (`/env`'s): a card is counted in the lane the Board draws it in
    *  (laneFor), as the lane filter keeps it. */
   tracker?: string;
+  /** Whether the Type row's chips carry a count. The Board's do: its type filter narrows
+   *  the cards alone. Focus's do not: there a type narrows Active Cards, My Work and PR
+   *  Comments, which count different things, so no one number says what choosing it shows,
+   *  and each panel's header reads "N of M" while it is narrowed. */
+  countTypes: boolean;
 }
 
 const countOf = <T>(rows: readonly T[], keep: (r: T) => boolean) => rows.filter(keep).length;
@@ -111,7 +116,9 @@ export function focusFilterAxes(input: FocusAxesInput): FilterAxis[] {
         ...row.map((t) => ({ value: t.label, label: t.label })),
       ],
       default: ALL_VALUE,
-      count: (v) => (v === ALL_VALUE ? cardCount : (row.find((t) => t.label === v)?.count ?? 0)),
+      count: input.countTypes
+        ? (v) => (v === ALL_VALUE ? cardCount : (row.find((t) => t.label === v)?.count ?? 0))
+        : undefined,
     });
   }
 

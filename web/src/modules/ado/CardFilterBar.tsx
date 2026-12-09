@@ -76,6 +76,7 @@ export function CardFilterBar({ sections, value, onChange, stateLabel }: CardFil
               workState: "",
               laneLabel: stateLabel ?? ((s: string) => s),
               tracker: env?.tracker,
+              countTypes: true,
             }),
             ...boardPlanAxes(status?.prompts ?? []),
           ]

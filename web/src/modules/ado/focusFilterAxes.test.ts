@@ -37,6 +37,7 @@ const input = (over: Partial<FocusAxesInput> = {}): FocusAxesInput => ({
   // An Azure DevOps Space's board: no Backlog lane (filterLanesFor).
   lanes: ["Active", "In Progress", "Code Review"],
   laneLabel: (s) => s,
+  countTypes: false,
   ...over,
 });
 
@@ -176,6 +177,15 @@ describe("the Focus tab's axes", () => {
     expect(a.choices.map((c) => c.label)).toEqual(["All", "Alpha", "Beta"]);
     // All is every card; a card with no link is kept under every project, as the filter keeps it.
     expect(a.choices.map((c) => a.count!(c.value))).toEqual([4, 3, 2]);
+  });
+
+  it("Type: no chip carries a count on Focus, All included; the Board's are counted", () => {
+    expect(axis(FOCUS_AXIS.type).count).toBeUndefined();
+    const board = axis(FOCUS_AXIS.type, input({ countTypes: true }));
+    expect(board.choices.map((c) => board.count!(c.value))).toEqual([3, 2, 1]);
+    // Only the Type row: the others keep their counts on Focus.
+    for (const k of [FOCUS_AXIS.project, FOCUS_AXIS.lane, FOCUS_AXIS.workState, FOCUS_AXIS.prRole])
+      expect(axis(k).count).toBeDefined();
   });
 
   it("Project: a project whose name another starts with counts only its own cards", () => {

@@ -7,9 +7,11 @@ import type { PromptInfo } from "./api.ado";
 import { filterPrompts } from "./promptFilters";
 
 // Project's counts, on Focus and on the Board, are CARDS -- the rows a choice would show,
-// as every other row's are -- never the configured repositories. Type's All and Project's
-// All are the same total, and a project's count is what choosing it shows: the Board's
-// own filter (filterPrompts), so the number and the view cannot disagree.
+// as every other row's are -- never the configured repositories. Project's All is every
+// card, and a project's count is what choosing it shows: the Board's own filter
+// (filterPrompts), so the number and the view cannot disagree. Type's chips are counted
+// on the Board alone: on Focus a type narrows three panels that count different things,
+// so no chip on its Type row carries a number, All included.
 
 const PROJECTS = [{ name: "Alpha" }, { name: "Alpha" }, { name: "Beta" }, { name: "Gamma" }];
 const card = (n: number, over: Partial<PromptInfo>): PromptInfo =>
@@ -61,25 +63,25 @@ const counts = (label: string) => {
   return out;
 };
 
-const BARS: Array<[string, () => ReactElement]> = [
-  ["Focus", () => <FocusFilterBar value="" onChange={() => {}} />],
+const BARS: Array<[string, () => ReactElement, Record<string, string>]> = [
+  ["Focus", () => <FocusFilterBar value="" onChange={() => {}} />, { All: "", Bug: "", Task: "" }],
   [
     "the Board",
     () => <CardFilterBar value="" onChange={() => {}} sections={["search", "cards", "ado"]} />,
+    { All: "6", Bug: "3", Task: "3" },
   ],
 ];
 
-describe.each(BARS)("Project's counts on %s", (_where, bar) => {
+describe.each(BARS)("Project's counts on %s", (_where, bar, typeCounts) => {
   const mount = () => render(<MemoryRouter>{bar()}</MemoryRouter>);
 
-  it("count cards beside Type's, on the same set of cards", () => {
+  it("count cards, and Type's chips carry a count on the Board only", () => {
     mount();
     openPanel();
-    const type = counts("Type");
     const project = counts("Project");
-    expect(type).toEqual({ All: "6", Bug: "3", Task: "3" });
-    // All is every card, as Type's All is; each project once, however many repositories.
-    expect(project.All).toBe(type.All);
+    expect(counts("Type")).toEqual(typeCounts);
+    // All is every card; each project once, however many repositories.
+    expect(project.All).toBe(String(CARDS.length));
     expect(Object.keys(project)).toEqual(["All", "Alpha", "Beta", "Gamma"]);
     // A project counts what choosing it shows: its own cards, and the cards no project's
     // filter hides (no tracker link).

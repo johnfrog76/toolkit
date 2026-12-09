@@ -74,6 +74,7 @@ export function FocusFilterBar(props: FocusFilterBarProps) {
         workState: v[FOCUS_AXIS.workState],
         laneLabel: stateLabel ?? ((s: string) => s),
         tracker: env?.tracker,
+        countTypes: false,
       }),
     [status, env, work, prs, hasWork, hasPrs, v, stateLabel],
   );
