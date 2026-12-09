@@ -188,6 +188,21 @@ describe("the Focus tab's axes", () => {
       expect(axis(k).count).toBeDefined();
   });
 
+  it("Project: a project whose name another starts with counts only its own cards", () => {
+    const linked = (project: string) =>
+      ({
+        ...card("Active"),
+        tracker: "ado",
+        ado_url: `https://dev.azure.com/org/${project}/_workitems/edit/1`,
+      }) as PromptInfo;
+    const cards = [linked("App"), linked("AppX"), linked("AppX"), linked("Acme%20Project")];
+    const a = axis(
+      FOCUS_AXIS.project,
+      input({ cards, projects: [{ name: "App" }, { name: "AppX" }, { name: "Acme Project" }] }),
+    );
+    expect(a.choices.map((c) => a.count!(c.value))).toEqual([4, 1, 2, 1]);
+  });
+
   it("a choice with nothing in it counts zero, which the frame dims", () => {
     const a = axis(FOCUS_AXIS.prRole, input({ prs: [pr({ role: "Author", reviewers: [] })] }));
     expect(a.count!("NeedsYou")).toBe(0);

@@ -308,8 +308,11 @@ $expected = [ordered]@{
     'signIn.refusalPageRegex'   = '<title>\s*[Ss]ign [Ii]n|<!DOCTYPE html|<!doctype html'
     'signIn.refusalPageLabel'   = 'the sign-in page'
     'signIn.refusalDoc'         = 'docs/modules/ado.md, "Signing in with a personal Microsoft account"'
-    'signIn.refusalNextStep'    = 'sign in again (az login), check spaces.{slug}.tenant, or az devops login with a personal access token -- {doc}'
+    'signIn.refusalNextStep'    = 'sign in again ({azCommand}), check spaces.{slug}.tenant, or az devops login with a personal access token -- {doc}'
     'signIn.refusalDetail'      = 'refused the sign-in ({org}, {code}) -- {nextStep}'
+    # The Tier line, and its reason for a refused sign-in: Env's Tier line and the agent's /env tierLabel say one sentence.
+    'signIn.refusalTierWhy'     = '{space} is active but Azure DevOps refused the sign-in ({code})'
+    'signIn.tierTwoLabel'       = 'Working from your cards (Tier 2) -- {why}'
     'usage.burnRoute'           = '/api/usage/burn'
     # The statuses a reply may set, per tracker: ReplyPR's GitHub refusal and the PR Comments status box read them.
     'replyStatuses.ado'         = 'fixed,active,pending,byDesign,wontFix,closed'
@@ -388,6 +391,14 @@ foreach ($entry in $expected.GetEnumerator()) {
     }
     Assert-Equal $entry.Key $entry.Value $actual
 }
+
+# The refused sign-in's next step names the command through {azCommand}: the
+# command is typed once, in signIn.azCommand, and never retyped in a sentence.
+Assert-True "signIn.refusalNextStep names the sign-in command through {azCommand}" ([string]$c.signIn.refusalNextStep).Contains('{azCommand}')
+Assert-True "signIn.refusalNextStep does not retype az login" (-not ([string]$c.signIn.refusalNextStep).Contains('az login'))
+. (Join-Path $pkgRoot 'Scripts/Get-AdoToken.ps1')
+$filled = Get-P20AdoRefusalNextStep -Slug 'x'
+Assert-True "the CLI's next step fills {azCommand} with signIn.azCommand" ($filled.StartsWith("sign in again ($($c.signIn.azCommand)), check spaces.x.tenant") -and -not $filled.Contains('{')) $filled
 
 # The org-scoped flags: the module's state and the standalone reader's default
 # both come from the file, not from a copy.
@@ -620,6 +631,9 @@ $guarded = [ordered]@{
     'signIn.refusalNextStep'     = 'or az devops login with a personal access token'
     'signIn.refusalDoc'          = 'Signing in with a personal Microsoft account"'
     'signIn.refusalCodeRegex'    = 'TF400813|AADSTS'
+    # The Tier line and a refused sign-in's reason: Get-AdoToken.ps1 reads (Get-P20Consts).signIn.tierTwoLabel and .refusalTierWhy.
+    'signIn.tierTwoLabel'        = 'Working from your cards (Tier 2) --'
+    'signIn.refusalTierWhy'      = 'is active but Azure DevOps refused'
     # The cost line's unpriced phrase: Write-BurnLog.ps1 reads (Get-P20Consts).usage.unpricedPhrase.
     'usage.unpricedPhrase'       = 'not counting'
     # The org chart's file name: Scripts read (Get-P20Consts).org.file.
