@@ -578,7 +578,7 @@ export function Board() {
                 <EmptyState
                   icon={<DocumentTextRegular />}
                   tone={narrowed ? "filtered" : "empty"}
-                  title={emptyTitle(lane)}
+                  title={emptyTitle(lane, narrowed)}
                 />
               ) : (
                 <div className={styles.laneCards}>

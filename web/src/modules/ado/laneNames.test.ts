@@ -60,15 +60,17 @@ describe("a state's badge", () => {
 
 describe("emptyLaneTitle", () => {
   it.each([
-    ["Backlog", undefined, "Nothing in the backlog"],
-    ["Active", undefined, "Nothing active"],
-    ["In Progress", undefined, "Nothing in progress"],
-    ["Code Review", undefined, "Nothing in review"],
-    ["Done", undefined, "Nothing done"],
-    ["Code Review", { "Code Review": "Waiting" }, "No cards in Waiting"],
-    ["Active", { Active: "To Do Soon" }, "No cards in To Do Soon"],
-    ["Done", { Active: "To do" }, "Nothing done"],
-  ])("%s with names %j reads %s", (status, names, title) => {
-    expect(emptyLaneTitle(names, status)).toBe(title);
+    ["Backlog", undefined, false, "No cards in Backlog"],
+    ["Active", undefined, false, "No cards in Active"],
+    ["In Progress", undefined, false, "No cards in In Progress"],
+    ["Code Review", undefined, false, "No cards in Code Review"],
+    ["Done", undefined, false, "No cards in Done"],
+    ["Code Review", { "Code Review": "Waiting" }, false, "No cards in Waiting"],
+    ["Active", { Active: "To Do Soon" }, false, "No cards in To Do Soon"],
+    ["Backlog", undefined, true, "No matches in Backlog"],
+    ["Active", { Active: "To do" }, true, "No matches in To do"],
+    ["Done", { Active: "To do" }, true, "No matches in Done"],
+  ])("%s with names %j, narrowed %s, reads %s", (status, names, narrowed, title) => {
+    expect(emptyLaneTitle(names, status, narrowed)).toBe(title);
   });
 });

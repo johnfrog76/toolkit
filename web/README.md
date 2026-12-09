@@ -1741,7 +1741,11 @@ are prompts, and agile lanes are a better view for how multiple items flow for h
   `flex: 1 1 auto; min-height: 0; overflow-y: auto`) scrolls. Measured with 20 cards in Active: the page is
   exactly the viewport tall on a laptop, the lanes 610px, the list scrolling; on a phone the lanes are 554px.
   One busy lane does not make the page as tall as its longest column, and there is no pagination.
-- Empty lanes use `EmptyState`; under ~1000px the lanes scroll sideways INSIDE the board and the page
+- Empty lanes use `EmptyState`, titled with the lane's name as the Board draws it: "No cards in `<lane>`" in
+  every lane that is really empty, Backlog included, and "No matches in `<lane>`" in the funnel's tone while
+  a search or a card filter keeps cards back (the same `narrowed` rule the lane counts read), with no detail
+  line and no clear action in the lane -- the bar above holds the way out. `Board.emptyLanes.test.tsx` pins
+  both titles in every lane, on a GitHub, an Azure DevOps and a renamed-lanes Board; under ~1000px the lanes scroll sideways INSIDE the board and the page
   never overflows; tokens only, checked in Seaglass and Basement.
 - **A lane's scrollbar is the app's scrollbar.** Both scrolls -- a lane's cards and the lanes sideways --
   spread `shared/thinScrollbar.ts`, the same fragment `PanelFrame`, `StatusMessage` and `TestHealth` use.

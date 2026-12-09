@@ -37,26 +37,18 @@ export function laneLabel(names: Record<string, string> | undefined, status: str
 }
 
 /**
- * The sentence an empty lane's title says, one per built-in lane. Done is a
- * drop target and never draws one, but it has a phrase so the table is whole.
+ * An empty lane's title: "No cards in <lane>", the lane named as the Board
+ * draws it, in every lane. While a search or a filter keeps cards back
+ * (`narrowed`), an empty lane may only be hiding its cards, so it reads
+ * "No matches in <lane>" instead -- the bar above holds the way out.
  */
-export const EMPTY_LANE_TITLE: Record<string, string> = {
-  [STATUS.backlog]: "Nothing in the backlog",
-  [STATUS.active]: "Nothing active",
-  [STATUS.inProgress]: "Nothing in progress",
-  [STATUS.codeReview]: "Nothing in review",
-  [STATUS.done]: "Nothing done",
-};
-
-/**
- * An empty lane's title. A lane the Space renamed (its label differs from the
- * contract word) cannot borrow a phrase written for the old name, so it reads
- * "No cards in <name>", the name as written.
- */
-export function emptyLaneTitle(names: Record<string, string> | undefined, status: string): string {
+export function emptyLaneTitle(
+  names: Record<string, string> | undefined,
+  status: string,
+  narrowed = false,
+): string {
   const label = laneLabel(names, status);
-  const phrase = EMPTY_LANE_TITLE[status];
-  return label === status && phrase ? phrase : `No cards in ${label}`;
+  return narrowed ? `No matches in ${label}` : `No cards in ${label}`;
 }
 
 /** A state's badge colour, the board's: In Progress and Code Review stand out, the
@@ -75,11 +67,11 @@ export function laneBadgeGlyph(status: string): ReactElement | undefined {
     : undefined;
 }
 
-/** `(status) => empty title` for the active org, from `/env`. */
-export function useEmptyLaneTitle(): (status: string) => string {
+/** `(status, narrowed) => empty title` for the active org, from `/env`. */
+export function useEmptyLaneTitle(): (status: string, narrowed?: boolean) => string {
   const { data: env } = useGetEnvQuery();
   const names = env?.config?.laneNames;
-  return (status: string) => emptyLaneTitle(names, status);
+  return (status: string, narrowed = false) => emptyLaneTitle(names, status, narrowed);
 }
 
 /** `(status) => label` for the active org, from `/env`. */
