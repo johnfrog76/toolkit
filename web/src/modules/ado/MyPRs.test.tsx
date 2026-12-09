@@ -280,3 +280,71 @@ describe("My Pull Requests: a project filter that empties Needs you", () => {
     expect(screen.queryByRole("button", { name: "Show all roles" })).toBeNull();
   });
 });
+
+// One project answered with rows and another did not: the rows are real, and one
+// quiet line under the list names the project that did not answer -- neutral, not
+// the error tone. Every project answering draws no line; none answering is still
+// the failed-read state.
+describe("My Pull Requests: rows beside a project that did not answer", () => {
+  const ROWS = [pr(1, { role: "Reviewer", my_vote: 0, project: "One" })];
+
+  it("the rows, and one quiet line naming the project", () => {
+    prsAnswer = { data: { ...answer(ROWS).data, unanswered: ["Two"] } };
+    renderPrs();
+    expect(titles()).toEqual(["PR 1"]);
+    expect(screen.getByText("Two didn't answer; its pull requests aren't shown.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("names each project once, the last joined by and", () => {
+    prsAnswer = { data: { ...answer(ROWS).data, unanswered: ["Two", "Three", "Four"] } };
+    renderPrs();
+    expect(
+      screen.getByText("Two, Three and Four didn't answer; their pull requests aren't shown."),
+    ).toBeTruthy();
+  });
+
+  it("stays when a filter hides every row that loaded", () => {
+    prsAnswer = { data: { ...answer(ROWS).data, unanswered: ["Two"] } };
+    renderPrs("/", { activeRepo: "Elsewhere" });
+    expect(screen.getByText("No matching pull requests")).toBeTruthy();
+    expect(screen.getByText("Two didn't answer; its pull requests aren't shown.")).toBeTruthy();
+  });
+
+  it("heads the notes under the list: what is missing, then what was not counted", () => {
+    prsAnswer = {
+      data: {
+        ...answer([
+          pr(1, { role: "Reviewer", my_vote: 0, project: "One" }),
+          pr(5, { role: "Author", my_vote: null, open_threads: null, project: "One" }),
+        ]).data,
+        unanswered: ["Two"],
+      },
+    };
+    renderPrs();
+    const missing = screen.getByText("Two didn't answer; its pull requests aren't shown.");
+    const uncounted = screen.getByText(/Open threads aren't counted/);
+    // Drawn once, and before the open-threads note in reading order.
+    expect(screen.getAllByText(/didn't answer;/)).toHaveLength(1);
+    expect(
+      missing.compareDocumentPosition(uncounted) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("every project answering: no line", () => {
+    prsAnswer = { data: { ...answer(ROWS).data, unanswered: [] } };
+    renderPrs();
+    expect(document.body.textContent).not.toMatch(/didn't answer/);
+  });
+
+  it("no project answered: the failed-read state, unchanged, and no line", () => {
+    prsAnswer = {
+      data: { count: 0, prs: [], reason: SIGN_IN, ok: false, unanswered: ["One", "Two"] },
+    };
+    renderPrs();
+    expect(
+      within(screen.getByRole("alert")).getByText("Could not load your pull requests"),
+    ).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/didn't answer;/);
+  });
+});

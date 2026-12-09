@@ -273,6 +273,13 @@ else {
     $show = Invoke-P20TrackerRead 'az' @('repos', 'pr', 'show', '--id', "$prNumber", '--org', $adoOrg, '--output', 'json')
     $out = @($show.Out | Where-Object { "$_" -notmatch '^WARNING:' })
     if ($show.Code -ne 0 -or -not ($out -join '').Trim()) {
+        # A refused sign-in is stated as one, with the code and the next step.
+        . (Join-Path $PSScriptRoot 'Get-AdoToken.ps1')
+        $refusal = Get-P20AzReadRefusal -Lines @($show.Lines) -What "pull request $prLabel" -Org $adoOrg
+        if ($refusal) {
+            Write-CliError -Message "$($refusal.Message) Nothing was written." -Hint $refusal.Hint
+            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
         $said = @(@($show.Err) + @($out) | Where-Object { "$_".Trim() })[0]
         Write-CliError -Message "Could not read pull request $prLabel from Azure DevOps$(if ($said) { ": $said" } else { '.' })" `
             -Hint 'Check the number, and that az is signed in (az login). Nothing was written.'

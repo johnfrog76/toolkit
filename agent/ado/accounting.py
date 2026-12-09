@@ -14,10 +14,16 @@ A
 populated list carries no reason: a warning beside rows reads as a failure that
 did not happen.
 
-/prs and /work-items also say WHETHER the read failed, in ``ok``: false when the
-list is empty because the tracker did not answer, so a card draws a failure
-rather than an empty state. Their reason for a failed ``az`` read is what to
-do next; the command, its target and its exit code are the log's.
+/prs, /work-items, /dashboard and /dashboard/pipelines also say WHETHER the read
+failed, in ``ok``: false when the list (or the dashboard's counts) is empty
+because the tracker did not answer, so a card draws a failure rather than an
+empty state. Their reason for a failed ``az`` read is what to do next; the
+command, its target and its exit code are the log's.
+
+/prs also says WHICH projects did not answer, in ``unanswered``: each project
+a read failed for, once, in the Space's order. A list with rows carries no
+reason, so this is how a shorter list says what it is short of. /work-items has
+no such field: its one query is org-wide, so there is no project to name.
 """
 
 import asyncio
@@ -58,13 +64,18 @@ from ..core.consts import (
     visibility_unknown,
 )
 from ..core.identity import IDENTITY_MISSING_REASON, resolve_identity, warn_no_identity
-from ..core.tier import _resolve_tier
+from ..core.tier import _resolve_tier, resolve_tier_refusal
 from .design import LIST_TTL_SECONDS
 from .pr_comments import open_threads_by_pr
 
 api = APIRouter()
 
 AZ_TIMEOUT_SECONDS = 30
+
+
+def _named_once(names: list[str]) -> list[str]:
+    """Each name once, in the order first seen: the projects that did not answer."""
+    return list(dict.fromkeys(names))
 
 
 def no_projects_reason(slug: str) -> str:
@@ -152,13 +163,6 @@ def _rows_with_id(rows: list, key: str, route: str, verb: str, target: str) -> l
     return kept
 
 
-def _az_json(cmd: list[str], route: str, verb: str, target: str) -> tuple[list[dict], str | None]:
-    """:func:`_az_read`, its failure as the logged sentence -- the shape the
-    dashboard's counts and pipelines state their reason in."""
-    rows, failure = _az_read(cmd, route, verb, target)
-    return rows, (failure.logged if failure else None)
-
-
 class PRReviewer(BaseModel):
     """One reviewer of a pull request and their vote, as ``az repos pr list``
     already answers it -- no second call. The vote is Azure DevOps's own number,
@@ -208,6 +212,10 @@ class PRsResponse(BaseModel):
     # failed read, which a card draws as a failure. True for every answer that
     # was read, an explained empty one ("no projects configured") included.
     ok: bool = True
+    # The projects whose read failed, each once, in the Space's order -- empty
+    # when every project answered. Beside rows, the panel names them.
+    unanswered: list[str] = []
+    refusal: dict | None = None  # a refused sign-in that dropped the tier: /env's {code, nextStep}
 
 
 # ---------------------------------------------------------------------------
@@ -279,9 +287,9 @@ async def get_prs(creator_only: bool = False):
     projects = cfg.get("projects", [])
 
     # Tier gate: PRs are ADO-derived — Tier 1 only (docs/CLI.md, "Tiers: what works without ADO")
-    tier, _ = await asyncio.to_thread(_resolve_tier, org, cfg.get("status", ""))
+    tier, refusal = await asyncio.to_thread(resolve_tier_refusal, org, cfg.get("status", ""), cfg.get("activeSpace"))
     if tier != 1 or not org:
-        return PRsResponse(count=0, prs=[])
+        return PRsResponse(count=0, prs=[], refusal=refusal)
 
     targets = [(p.get("name", ""), p.get("repo", "")) for p in projects if p.get("hasRepo", True)]
     targets = [(pn, rn) for pn, rn in targets if pn and rn]
@@ -306,6 +314,7 @@ async def get_prs(creator_only: bool = False):
     all_prs: list[PRInfo] = []
     author_ids: set[int] = set()
     failures: list[AzFailure] = []
+    unanswered: list[str] = []
     # Open threads per pull request, from the cards that fetched them: a file
     # read, once for the request.
     threads = await asyncio.to_thread(open_threads_by_pr)
@@ -315,6 +324,7 @@ async def get_prs(creator_only: bool = False):
         created, failed = await asyncio.to_thread(_az_pr_list, org, proj_name, repo_name, "--creator", email)
         if failed:
             failures.append(failed)
+            unanswered.append(proj_name)
         for pr in created:
             author_ids.add(pr.get("pullRequestId", 0))
             all_prs.append(_pr_info(pr, "Author", org, proj_name, repo_name, email, threads))
@@ -324,6 +334,7 @@ async def get_prs(creator_only: bool = False):
             reviewing, failed = await asyncio.to_thread(_az_pr_list, org, proj_name, repo_name, "--reviewer", email)
             if failed:
                 failures.append(failed)
+                unanswered.append(proj_name)
             for pr in reviewing:
                 if pr.get("pullRequestId", 0) in author_ids:
                     continue  # already listed as author
@@ -335,9 +346,10 @@ async def get_prs(creator_only: bool = False):
     log_writer.write_log("CMD", "agent/prs", f"{len(all_prs)} PRs")
     # The first failure, and only beside an empty list -- see the module docstring.
     # Said as what to do; what az said is in the log.
+    unanswered = _named_once(unanswered)
     if failures and not all_prs:
-        return PRsResponse(count=0, prs=[], reason=failures[0].said, ok=False)
-    return PRsResponse(count=len(all_prs), prs=all_prs)
+        return PRsResponse(count=0, prs=[], reason=failures[0].said, ok=False, unanswered=unanswered)
+    return PRsResponse(count=len(all_prs), prs=all_prs, unanswered=unanswered)
 
 
 # GET /api/work-items — work items assigned to me (mirrors Get-MyWorkItems.ps1)
@@ -379,6 +391,7 @@ class WorkItemsResponse(BaseModel):
     # False when the list is empty because the tracker did not answer; see
     # PRsResponse.ok.
     ok: bool = True
+    refusal: dict | None = None  # see PRsResponse.refusal
 
 
 def _az_wiql(org: str, project: str, wiql: str) -> tuple[list[dict], AzFailure | None]:
@@ -1243,9 +1256,9 @@ async def get_work_items(all: int = 0, state: str = "open"):
 
     # Tier gate: work items are tracker-derived — Tier 1 only (docs/CLI.md, "Tiers: what
     # works without ADO"). The probe underneath already speaks the board's own tool.
-    tier, _ = await asyncio.to_thread(_resolve_tier, org, cfg.get("status", ""))
+    tier, refusal = await asyncio.to_thread(resolve_tier_refusal, org, cfg.get("status", ""), cfg.get("activeSpace"))
     if tier != 1 or not org:
-        return WorkItemsResponse(count=0, items=[])
+        return WorkItemsResponse(count=0, items=[], refusal=refusal)
 
     # WHICH tracker answers follows the address (D-G2).
     if tracker(org) == "github":
@@ -1275,38 +1288,41 @@ async def get_work_items(all: int = 0, state: str = "open"):
         log_writer.write_log("WARN", "agent/work-items", reason)
         return WorkItemsResponse(count=0, items=[], reason=reason)
 
+    # ONE query, org-wide, as Get-MyWorkItems.ps1 asks it: the WIQL names no
+    # [System.TeamProject], so every project's query answered the same set, and
+    # a row's project comes from the row itself. A query per project could not
+    # say which project's items a failure lost -- another's answer already held
+    # them -- so this read has no per-project line to give, and a failed query
+    # is the whole read failing. az needs *a* project for the call: the first
+    # that has a repository, else the first named (Get-P20RepoProjects).
+    with_repo = [p.get("name", "") for p in projects if p.get("name", "") and p.get("hasRepo", True) is not False]
+    query_project = with_repo[0] if with_repo else names[0]
+    rows, failed = await asyncio.to_thread(_az_wiql, org, query_project, wiql)
+    failures: list[AzFailure] = [failed] if failed else []
+
     all_items: list[WorkItemInfo] = []
-    seen_ids: set[int] = set()
-    failures: list[AzFailure] = []
-    for proj_name in names:
-        rows, failed = await asyncio.to_thread(_az_wiql, org, proj_name, wiql)
-        if failed:
-            failures.append(failed)
-        for row in rows:
-            f = row.get("fields", {})
-            wi_id = row.get("id", 0)
-            if wi_id in seen_ids:
-                continue
-            seen_ids.add(wi_id)
-            sprint_path = f.get("System.IterationPath", "")
-            sprint_segs = re.split(r"[/\\]", sprint_path)
-            sprint = sprint_segs[-1].strip() if sprint_segs else sprint_path
-            changed = f.get("System.ChangedDate", "")[:10]
-            actual_proj = f.get("System.TeamProject", proj_name)
-            proj_encoded = actual_proj.replace(" ", "%20")
-            url = f"{org}/{proj_encoded}/_workitems/edit/{wi_id}"
-            all_items.append(
-                WorkItemInfo(
-                    id=wi_id,
-                    title=f.get("System.Title", ""),
-                    type=f.get("System.WorkItemType", ""),
-                    state=f.get("System.State", ""),
-                    project=actual_proj,
-                    sprint=sprint,
-                    updated=changed,
-                    url=url,
-                )
+    for row in rows:
+        f = row.get("fields", {})
+        wi_id = row.get("id", 0)
+        sprint_path = f.get("System.IterationPath", "")
+        sprint_segs = re.split(r"[/\\]", sprint_path)
+        sprint = sprint_segs[-1].strip() if sprint_segs else sprint_path
+        changed = f.get("System.ChangedDate", "")[:10]
+        actual_proj = f.get("System.TeamProject", query_project)
+        proj_encoded = actual_proj.replace(" ", "%20")
+        url = f"{org}/{proj_encoded}/_workitems/edit/{wi_id}"
+        all_items.append(
+            WorkItemInfo(
+                id=wi_id,
+                title=f.get("System.Title", ""),
+                type=f.get("System.WorkItemType", ""),
+                state=f.get("System.State", ""),
+                project=actual_proj,
+                sprint=sprint,
+                updated=changed,
+                url=url,
             )
+        )
 
     all_items.sort(key=lambda x: x.updated, reverse=True)
     log_writer.write_log("CMD", "agent/work-items", f"{len(all_items)} items")
@@ -1342,7 +1358,13 @@ class ProjectPipelines(BaseModel):
     project: str
     repo: str
     runs: list[PipelineRun]
+    # The failed read's one sentence (AzFailure.said) -- what to do next; the
+    # command, the project and the exit code are the log's.
     reason: str | None = None
+    # False when the runs are empty because Azure DevOps did not answer; see
+    # PRsResponse.ok.
+    ok: bool = True
+    refusal: dict | None = None  # see PRsResponse.refusal
 
 
 class ProjectInfo(BaseModel):
@@ -1365,12 +1387,18 @@ class DashboardResponse(BaseModel):
     work_item_count: int
     prompt_count: int
     reason: str | None = None
+    # False when both counts are zero because Azure DevOps did not answer; see
+    # PRsResponse.ok.
+    ok: bool = True
+    refusal: dict | None = None  # see PRsResponse.refusal
 
 
-def _az_pipeline_runs(org: str, project: str, top: int = 5) -> tuple[list[dict], str | None]:
-    """``az pipelines runs list`` -- ``(rows, None)``, or ``([], why)``."""
+def _az_pipeline_runs(org: str, project: str, top: int = 5) -> tuple[list[dict], AzFailure | None]:
+    """``az pipelines runs list`` -- ``(rows, None)``, or ``([], failure)``."""
     cmd = ["az", "pipelines", "runs", "list", "--org", org, "--project", project, "--top", str(top), "--output", "json"]
-    return _az_json(cmd, "agent/dashboard", "pipelines runs list", project)
+    route, verb = "agent/dashboard", "pipelines runs list"
+    rows, failure = _az_read(cmd, route, verb, project)
+    return _rows_with_id(rows, "id", route, verb, project), failure
 
 
 def _get_repo_health() -> RepoHealth:
@@ -1433,7 +1461,7 @@ async def get_dashboard():
 
     # Resolve tier from environment capability (shared with /api/env). This is
     # the authoritative gate: ADO-derived data is only fetched at Tier 1.
-    tier, _ = await asyncio.to_thread(_resolve_tier, org, cfg.get("status", ""))
+    tier, refusal = await asyncio.to_thread(resolve_tier_refusal, org, cfg.get("status", ""), cfg.get("activeSpace"))
 
     current_dir, _ = resolve_dirs()
     prompt_count = len(hub_files(current_dir, hub_root(), "*.prompt.md"))
@@ -1456,7 +1484,8 @@ async def get_dashboard():
     pr_count = 0
     work_item_count = 0
     reason = None
-    failures: list[str] = []
+    ok = True
+    failures: list[AzFailure] = []
 
     email = ""
 
@@ -1495,7 +1524,7 @@ async def get_dashboard():
             results = await asyncio.gather(
                 *[_az_call(_az_pr_list, org, pn, rn, "--creator", email) for pn, rn in targets]
             )
-            failures.extend(why.logged for _rows, why in results if why)
+            failures.extend(why for _rows, why in results if why)
             return sum(len(rows) for rows, _why in results)
 
         async def count_work_items():
@@ -1506,7 +1535,7 @@ async def get_dashboard():
             )
             names = [p.get("name", "") for p in projects if p.get("name", "")]
             results = await asyncio.gather(*[_az_call(_az_wiql, org, pn, wiql) for pn in names])
-            failures.extend(why.logged for _rows, why in results if why)
+            failures.extend(why for _rows, why in results if why)
             seen_ids: set[int] = set()
             for rows, _why in results:
                 for row in rows:
@@ -1515,9 +1544,13 @@ async def get_dashboard():
 
         pr_count, work_item_count = await asyncio.gather(count_prs(), count_work_items())
         # Identity first; else the first call that failed, when the counts
-        # have nothing to show for it.
-        if reason is None and failures and pr_count == 0 and work_item_count == 0:
-            reason = failures[0]
+        # have nothing to show for it -- said as what to do, as /work-items and
+        # /prs say it; what az said is in the log. Nothing read is a failed
+        # read, ``ok`` false, whichever sentence leads.
+        if failures and pr_count == 0 and work_item_count == 0:
+            ok = False
+            if reason is None:
+                reason = failures[0].said
 
     log_writer.write_log(
         "CMD", "agent/dashboard", f"tier={tier} projects={len(project_list)} prs={pr_count} items={work_item_count}"
@@ -1530,6 +1563,8 @@ async def get_dashboard():
         work_item_count=work_item_count,
         prompt_count=prompt_count,
         reason=reason,
+        ok=ok,
+        refusal=refusal,
     )
 
 
@@ -1543,7 +1578,7 @@ async def get_dashboard_pipelines(project: str, repo: str = ""):
     org = cfg.get("org", "")
     projects = cfg.get("projects", [])
 
-    tier, _ = await asyncio.to_thread(_resolve_tier, org, cfg.get("status", ""))
+    tier, refusal = await asyncio.to_thread(resolve_tier_refusal, org, cfg.get("status", ""), cfg.get("activeSpace"))
     proj_cfg = next(
         (p for p in projects if p.get("name") == project and (not repo or p.get("repo", "") == repo)),
         None,
@@ -1551,7 +1586,7 @@ async def get_dashboard_pipelines(project: str, repo: str = ""):
     repo_name = proj_cfg.get("repo", "") if proj_cfg else ""
 
     if tier != 1 or not org or not proj_cfg:
-        return ProjectPipelines(project=project, repo=repo_name, runs=[])
+        return ProjectPipelines(project=project, repo=repo_name, runs=[], refusal=refusal)
 
     # top=8: UI shows 3 rows (VISIBLE_ROWS) with an expand toggle; 8 leaves headroom
     # for the repo filter below to find matches without overfetching history.
@@ -1582,6 +1617,11 @@ async def get_dashboard_pipelines(project: str, repo: str = ""):
     runs = filtered_runs if filtered_runs else all_runs
 
     log_writer.write_log("CMD", "agent/dashboard-pipelines", f"project={project} repo={repo_name} runs={len(runs)}")
+    # A failed read has no runs (_az_read answers [] with its failure).
     return ProjectPipelines(
-        project=project, repo=repo_name, runs=runs, reason=failed if (failed and not runs) else None
+        project=project,
+        repo=repo_name,
+        runs=runs,
+        reason=failed.said if failed else None,
+        ok=failed is None,
     )

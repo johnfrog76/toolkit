@@ -12,7 +12,7 @@ Name the file `<id>.<kind>.md`:
   starting with a letter or a digit. A change with two entries of the same kind can put both in one
   file, or use two ids (`214-docs`).
 - `<kind>` is the Keep a Changelog heading the entry goes under: `added`, `changed`, `removed` or
-  `fixed`. A change that adds one thing and fixes another writes two files, `214.added.md` and
+  `fixed`, read in any case (`214.Added.md` is an `added` entry, in the fold and in the Releases read alike). A change that adds one thing and fixes another writes two files, `214.added.md` and
   `214.fixed.md`.
 
 The file holds the entry exactly as it will read in the changelog: a line that starts with a dash and a space, written
