@@ -193,12 +193,12 @@ class TheReads(unittest.TestCase):
         self.assertIsNone(why)
         self.assertEqual(rows[0]["title"], TITLE)
 
-    def test_az_json(self):
+    def test_az_read(self):
         with (
             mock.patch.object(subprocess, "run", side_effect=_cp1252_console(self._issues())),
             mock.patch.object(accounting.log_writer, "write_log"),
         ):
-            rows, why = accounting._az_json(["az", "boards", "query"], "agent/test", "boards query", "P")
+            rows, why = accounting._az_read(["az", "boards", "query"], "agent/test", "boards query", "P")
         self.assertIsNone(why)
         self.assertEqual(rows[0]["title"], TITLE)
 
@@ -218,9 +218,9 @@ class TheReads(unittest.TestCase):
                 accounting._gh_json(["gh", "api", "x"]), (None, "gh's output could not be read (exit code 0)")
             )
             self.assertEqual(design._gh(["x"]), (None, "gh's output could not be read (exit code 0)"))
-            rows, why = accounting._az_json(["az", "x"], "agent/test", "x", "P")
+            rows, why = accounting._az_read(["az", "x"], "agent/test", "x", "P")
             self.assertEqual(rows, [])
-            self.assertIn("could not be read", why)
+            self.assertIn("could not be read", why.logged)
 
 
 class NoOtherCallDecodesWithTheLocale(unittest.TestCase):

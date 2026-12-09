@@ -830,6 +830,17 @@ def ado_refusal_detail(org: str, code: str, slug: str) -> str:
     )
 
 
+def tier_two_label(why: str) -> str:
+    """The Tier 2 line with its reason -- the CLI's Env Tier line, word for word."""
+    return consts()["signIn"]["tierTwoLabel"].replace("{why}", why)
+
+
+def ado_refusal_tier_why(space: str, code: str) -> str:
+    """Why the tier dropped, when Azure DevOps refused the sign-in: ``space`` is the
+    active Space as the CLI names it (quoted), ``code`` the refusal's label."""
+    return consts()["signIn"]["refusalTierWhy"].replace("{space}", space).replace("{code}", code)
+
+
 def usage_env_flag() -> str:
     """``claudeUsage`` -- the name of the top-level boolean ``GET /api/env`` carries for
     Claude Code usage on this machine, and the inventory row's key; the System page's
