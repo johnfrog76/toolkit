@@ -42,19 +42,34 @@
 // point past its neighbour where the smallest pass would meet it. A state that passes is left alone.
 //
 // A CHECKED SWITCH or checkbox in a dark theme is Fluent's colorCompoundBrandBackground (on hover,
-// `brand.compoundHover`) with a dark thumb or mark on it, colorNeutralForegroundInverted (#242424).
-// WCAG asks 3:1 of a control's parts, twice over: the thumb on the track, and the track on what
-// it sits on -- a card at every point of the page (the card painted over the page colour and over
-// each gradient stop), and Fluent's opaque surface, colorNeutralBackground1 (#292929), which a
-// dialog is drawn on. themeList.test.ts measures both, at rest and on hover, in every dark theme;
-// where `brand.background` fails, `brand.compound` overrides the rest. Found the way a link is:
-// `background`'s own hue and saturation, its HSL lightness raised one point at a time until both
-// pairs clear 3:1, and no further -- lighter helps both, because the thumb is dark and so is the
-// card. Where rest moves, hover keeps the step it had above rest: its own hue and saturation, at
-// the new rest's HSL lightness plus the points the old hover stood above the old rest (themeList.test.ts
-// holds those offsets as they were) -- so a hover never collapses onto rest or turns darker. Only these two tokens move: colorBrandBackground (the primary button) and
-// colorCompoundBrandStroke (an input's underline, a selected tab, a radio) keep `background`.
-// Pressed keeps `pressed`, a moment under the pointer.
+// `brand.compoundHover`; pressed, `brand.compoundPressed`) with a dark thumb or mark on it,
+// colorNeutralForegroundInverted (#242424). WCAG asks 3:1 of a control's parts, twice over: the
+// thumb on the track, and the track on what it sits on -- a card at every point of the page (the
+// card painted over the page colour and over each gradient stop), and Fluent's opaque surface,
+// colorNeutralBackground1 (#292929), which a dialog is drawn on. themeList.test.ts measures both,
+// at rest, on hover and pressed, in every dark theme; where `brand.background` fails,
+// `brand.compound` overrides the rest. Found the way a link is: `background`'s own hue and
+// saturation, its HSL lightness raised one point at a time until both pairs clear 3:1, and no
+// further -- lighter helps both, because the thumb is dark and so is the card. Where rest moves,
+// hover keeps the step it had above rest: its own hue and saturation, at the new rest's HSL
+// lightness plus the points the old hover stood above the old rest (themeList.test.ts holds those
+// offsets as they were) -- so a hover never collapses onto rest or turns darker. Pressed is a
+// moment under the pointer, but a control that disappears there is still hard to see, so
+// `brand.compoundPressed` is found from `pressed` the same way: its own hue and saturation, at the
+// HSL lightness offset it stood from rest (themeList.test.ts holds those offsets as they were),
+// raised one point at a time until both pairs clear 3:1, and no further. Rest sits close to 3:1, so
+// a pressed that clears it lands near rest's own lightness. colorBrandBackground and
+// colorBrandBackgroundPressed (the primary button) keep their colours.
+//
+// THE BRAND STROKE in a dark theme -- a selected tab's indicator, a checked radio's ring, a mixed
+// checkbox's border, a focused input's underline (Fluent's colorCompoundBrandStroke and its hover
+// and pressed) -- takes the compound colours, so "on" is the same accent everywhere. It stands on
+// the same backdrops as the track, and on the page itself: a tab strip is drawn on the page
+// colour with each gradient stop over it, with no card between. Where compound misses 3:1 there,
+// `brand.stroke` and `brand.strokePressed` override it, found the same way -- the compound
+// colour's own hue and saturation, its HSL lightness raised until the darkest stop clears 3:1,
+// and no further. Hover is left on compoundHover where that already passes, so hover stays
+// lightest and pressed darkest. themeList.test.ts measures every state on every backdrop.
 
 export type ThemeMode = "dark" | "light";
 
@@ -125,6 +140,14 @@ export interface ToolkitTheme {
     compound?: string;
     /** A dark theme's checked switch, checkbox and slider on hover. Absent: `hover`. */
     compoundHover?: string;
+    /** A dark theme's checked switch, checkbox and slider while pressed (Fluent's
+     *  colorCompoundBrandBackgroundPressed). Absent: `pressed`. See "A CHECKED SWITCH" above. */
+    compoundPressed?: string;
+    /** A dark theme's brand stroke at rest where `compound` misses 3:1 on the page (Fluent's
+     *  colorCompoundBrandStroke). Absent: `compound`. See "THE BRAND STROKE" above. */
+    stroke?: string;
+    /** The same, pressed (colorCompoundBrandStrokePressed). Absent: `compoundPressed`. */
+    strokePressed?: string;
     pressed: string;
     foreground1: string;
     foreground2: string;
@@ -158,6 +181,15 @@ export const THEMES: ToolkitTheme[] = [
       // saturation): thumb on track 4.88, track on the dialog surface 4.57.
       compound: "#0f7f9e",
       compoundHover: "#099dc0",
+      // Pressed L36.1, rest's L33.9 less the 6.9 it stood below rest, raised 9 points (#155e75's
+      // hue and saturation): thumb on track 3.30, track on the dialog surface 3.09 (#155e75 was
+      // 2.14 and 2.00).
+      compoundPressed: "#1c7d9c",
+      // Stroke, #0f7f9e's hue and saturation at L38.1 (was L33.9): on the page over the
+      // #0f548c8a stop 3.23, card 3.97, dialog 3.87 (#0f7f9e was 2.62 there). Pressed, #1c7d9c's
+      // at L39.9 (was L36.1): 3.05, 3.76, 3.66 (#1c7d9c was 2.57). Hover stays compoundHover, 3.80.
+      stroke: "#118fb2",
+      strokePressed: "#1f8aac",
       pressed: "#155e75",
       foreground1: "#67e8f9",
       foreground2: "#22d3ee",
@@ -185,6 +217,15 @@ export const THEMES: ToolkitTheme[] = [
       // hue and saturation): thumb on track 4.73, track on the card over that stop 4.43.
       compound: "#6961e9",
       compoundHover: "#7f82f4",
+      // Pressed L61.6, rest's L64.7 less the 14.1 it stood below rest, raised 11 points (#4338CA's
+      // hue and saturation): thumb on track 3.29, track on the card over the #0f548c8a stop 3.07
+      // (#4338CA was 1.96 and 1.84).
+      compoundPressed: "#6d64d6",
+      // Stroke, #6961e9's hue and saturation at L70.1 (was L64.7): on the page over the
+      // #0f548c8a stop 3.21, card 4.05, dialog 4.06 (#6961e9 was 2.45 there). Pressed, #6d64d6's
+      // at L66.6 (was L61.6): 3.08, 3.89, 3.90 (#6d64d6 was 2.43). Hover stays compoundHover, 3.50.
+      stroke: "#8079ec",
+      strokePressed: "#8078db",
       pressed: "#4338CA",
       foreground1: "#818CF8",
       foreground2: "#A5B4FC",
@@ -210,6 +251,10 @@ export const THEMES: ToolkitTheme[] = [
       // saturation): thumb on track 3.83, track on the dialog surface 3.59.
       compound: "#b95509",
       compoundHover: "#c7620c",
+      // Pressed L40.4, rest's L38.0 less the 6.7 it stood below rest, raised 9 points (#92400e's
+      // hue and saturation): thumb on track 3.22, track on the dialog surface 3.02 (#92400e was
+      // 2.19 and 2.05).
+      compoundPressed: "#bc5212",
       pressed: "#92400e",
       foreground1: "#fbbf24",
       foreground2: "#f59e0b",
@@ -314,6 +359,10 @@ export const SKIN_THEMES: Record<"temple" | "tank", ToolkitTheme> = {
       // 2.83).
       compound: "#c94444",
       compoundHover: "#cb6d61",
+      // Pressed L52.4, rest's L52.7 less the 21.4 it stood below rest, raised 21 points (#7c2424's
+      // hue and saturation): thumb on track 3.21, track on the dialog surface 3.01 (#7c2424 was
+      // 1.58 and 1.48).
+      compoundPressed: "#c84343",
       pressed: "#7c2424",
       foreground1: "#e9c87a",
       foreground2: "#e8d9b0",
@@ -344,6 +393,10 @@ export const SKIN_THEMES: Record<"temple" | "tank", ToolkitTheme> = {
       // saturation): thumb on track 4.21, track on the dialog surface 3.94.
       compound: "#158174",
       compoundHover: "#199587",
+      // Pressed L29.6, rest's L29.4 less the 7.8 it stood below rest, raised 8 points (#0f5f56's
+      // hue and saturation): thumb on track 3.32, track on the dialog surface 3.11 (#0f5f56 was
+      // 2.06 and 1.93).
+      compoundPressed: "#158276",
       pressed: "#0f5f56",
       foreground1: "#7fd4c0",
       foreground2: "#8fe8cc",

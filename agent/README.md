@@ -240,6 +240,17 @@ ones).
 matter -- a missing hub, no git, or an org declared `local`/`archive` -- and the probe itself is
 `az devops project list`, not an HTTP request.
 
+A tier dropped because Azure DevOps **refused the sign-in** says so wherever the tier is reported.
+The probe keeps what it was told (`core/ado_refusal.py`), and `resolve_tier_refusal` in `core/tier.py`
+is the one path that hands it on: the tier, and `refusal` as `{code, nextStep}` -- the shape of
+`/env`'s `checks.adoReachable.refusal` -- or `None` when nothing was refused or no probe ran. `/prs`,
+`/work-items`, `/dashboard` and `/dashboard/pipelines/{project}` resolve the tier through it and carry
+`refusal`; the GitHub-only routes resolve it through `_resolve_tier`, since only an Azure DevOps probe
+is refused. `/env`'s `tierLabel` names the refusal in `tkEnv`'s Tier line's words, `Working from your
+cards (Tier 2) -- '<slug>' is active but Azure DevOps refused the sign-in (<code>)`, built from
+`consts.json` `signIn.tierTwoLabel` and `signIn.refusalTierWhy`, which `Env` reads too; every other
+answer keeps its label (`Local (Tier 2)` for any other Tier 2).
+
 ### The probe blocks, so it runs off the loop and only every 45 seconds
 
 `_resolve_tier` **shells out**. It costs a cold `az` start -- 3–4s on the PC, and up to the 15s
@@ -311,7 +322,11 @@ is no `az` -- and say that the read failed in `ok`, false only then, so a card d
 not an empty state. On `/dashboard` the read failed when a call failed and both counts are zero; on the
 pipelines route, when its one call failed. The GitHub path of `/work-items` sets `ok` too, false only when a `gh` read failed
 and left no items; the web acts on it for Azure DevOps only. The rule about populated lists holds throughout: rows from one project carry no
-reason for another's failure, and leave `ok` true. A row of a list with no id -- `id` on a work item,
+reason for another's failure, and leave `ok` true; `/prs` names the project that failed in
+`unanswered` instead -- each project whose read failed, once, in the Space's order, empty when every one
+answered -- so the panel can say what a shorter list is short of. `/work-items` makes one org-wide
+query, as `Get-MyWorkItems.ps1` does (the WIQL names no project, so a query per project answered the
+same set), asked of the first project with a repository, so it has no project to name. A row of a list with no id -- `id` on a work item,
 `pullRequestId` on a pull request, `id` on a pipeline run -- is skipped by `_rows_with_id`, with one `WARN` line in the log
 naming the command and how many it skipped, and the rest are listed. `Tests/test_accounting_reasons.py` stubs
 `subprocess.run` inside the module for every shape of failure, and `Tests/test_ado_read.py` runs all four
@@ -1041,7 +1056,7 @@ tests at all**.
 | `Tests/test_identity.py` | Identity resolves the way the CLI's `Resolve-P20Identity` does, with `az` **stubbed** throughout (the fallback is the thing under test, so a signed-in machine must not be able to pass a failing assertion): config wins and az is never started, az is the fallback, `branchUser` counts only when it is an address, nothing resolves to `("", "")`, a missing az is not an exception, one az start per TTL window with `refresh` and expiry going past it, all three routes filter by the resolved address, an unresolved one produces the stated `reason` and exactly one `WARN`, `/work-items` still reaches `@Me`, and `/env` reports `{email, source}` and the `identity` check without holding the event loop |
 | `Tests/test_config.py` | The hub comes from config and not from layout -- including that it is *not* the parent of the package, that a relative value resolves against the repo root, that `PROMPTS_ROOT` is an override, and that a missing root neither raises nor lies. Plus the merge semantics and the CORS defaults |
 | `Tests/test_prs_votes.py` | `/prs` keeps each reviewer and their vote from the same `az repos pr list` row -- one creator read and one reviewer read, nothing more -- names the identity's own vote ignoring case and none when it is not among the reviewers by name, and carries a declined review and a draft from the same row; `open_threads` is the fetched card's open count and null when no card has the comments; and the card read itself, over a temporary `current/`: an open thread counts, a resolved card is 0, a card with no review section is not a key, and a card that vanished or cannot be read is skipped, its pull request read as never fetched |
-| `Tests/test_accounting_reasons.py` | An empty ledger says why: with `az` stubbed inside `accounting.py` to exit non-zero, time out, be missing, or print something that is not JSON, `/prs`, `/work-items`, `/dashboard` and `/dashboard/pipelines/{project}` carry the first failure in `reason` as what to do next, `ok` false, with the command and the target in the log; an org with no `projects` is its own reason and asks `az` nothing; identity still comes first; rows from one project carry no reason for another's failure; a clean empty answer has none |
+| `Tests/test_accounting_reasons.py` | An empty ledger says why: with `az` stubbed inside `accounting.py` to exit non-zero, time out, be missing, or print something that is not JSON, `/prs`, `/work-items`, `/dashboard` and `/dashboard/pipelines/{project}` carry the first failure in `reason` as what to do next, `ok` false, with the command and the target in the log; an org with no `projects` is its own reason and asks `az` nothing; identity still comes first; rows from one project carry no reason for another's failure, and `/prs` names that project once in `unanswered` (empty when every project answered); `/work-items` asks once, org-wide, of the first project with a repository, and its one failure is the read failing; a clean empty answer has none |
 | `Tests/test_child_reads.py` | Every `gh`, `az` and `git` child is read as UTF-8 through `core/child.py` `run_read`: under a stand-in for a cp1252 Windows console a title with an em dash, curly quotes and `Ï` comes back whole from `_gh_issues`, `_gh_json`, `design._gh` and `_az_read`; a reader that died (exit 0, no stdout) is a stated reason in each, never an empty list; and an AST scan finds no other `text=True` call in `agent/` without an `encoding` |
 | `Tests/test_card_writer.py` | The agent's one writer for an existing hub file: an edit of a CRLF card comes out all CRLF, of an LF card all LF, a mixed card consistent, never a BOM, UTF-8 intact, and no module in `agent/ado/` writes a file with a bare `write_text` |
 | `Tests/test_pr_comments.py` | `GET /pr-comments` is a file read at every tier: on an ACTIVE org with the probe stubbed to fail, the open threads in a copy of the fixture hub are listed, the probe is never called, the source names no tier gate, the detail route reads the same card, a card with nothing open is not listed, and no `current/` is an empty answer rather than an error. `suggest`: no key is a 412 naming `ANTHROPIC_API_KEY` with the model never called, the prompt is the file in `agentic/` with the thread's fields in place and the prose above the fence left out. `save` is retired: the route answers 404, the module imports no card writer, and the page posts replies as `ReplyPR` |

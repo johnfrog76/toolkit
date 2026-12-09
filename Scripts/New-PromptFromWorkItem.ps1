@@ -1211,6 +1211,13 @@ try {
     $record = Get-P20WorkItemRecord -Id $WorkItemId -Org $org
 
     if (-not $record.Ok) {
+        # A refused sign-in is stated as one, with the code and the next step.
+        . (Join-Path $PSScriptRoot 'Get-AdoToken.ps1')
+        $refusal = Get-P20AzReadRefusal -Lines @($record.Lines) -What "work item $WorkItemId" -Org $org
+        if ($refusal) {
+            Write-CliError -Message "$($refusal.Message) No card was written." -Hint $refusal.Hint
+            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
         Write-CliError -Message "Could not fetch work item $WorkItemId." `
             -Hint 'Check the id and that az is signed in to this org.'
         if ($record.Raw) { Write-Host $record.Raw -ForegroundColor DarkGray }

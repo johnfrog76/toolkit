@@ -731,7 +731,8 @@ engine are one lazy chunk fetched when Play is pressed.
   two focus strokes from the same theme (`BUBBLE_FOCUS_TOKENS`), so a link reached by the keyboard is
   underlined in the light theme's dark focus colour rather than the dark theme's white; Fluent's focus
   style itself is unchanged. The
-  popover an issue number opens is not inside the bubble and keeps the deck's dark theme. The speech
+  popover an issue number opens is not inside the bubble and keeps the deck player's theme, whose links
+  read at 4.5:1 on the popover in every state ([the deck module](deck.md)). The speech
   bubble's place keeps off its own window's button.
   The voice reads the slide's notes, never either bubble, so narration and duration are unchanged.
 - **The room stays mounted for the round.** Every slide carries one `contentKey` (the deck engine's opt-in,
@@ -2053,7 +2054,8 @@ not read the releases` and `The agent did not answer. Nothing was read.` Below t
 ([Milestones: the tab and the award](#milestones-the-tab-and-the-award)). Off, none of it is there and
 nothing is fetched. Every colour is a token: Fluent's for the borders and text, and a #701 role, by name,
 for the trophy and the bar. The words the browser adds are in `releases.ts`; every count and sentence is the
-verb's. `Tests/fixtures/rituals/releases.json` is the table: `Tests/test_ritual_releases.py` holds the route
+verb's. `Tests/fixtures/rituals/releases.json` is the table, each count in it the entries its notes list as the
+verb's are (`tkTestToolkit -Releases` holds every read to that): `Tests/test_ritual_releases.py` holds the route
 to serve each read in it unchanged, and `ReleasesPager.test.tsx` and `ReleaseFieldset.test.tsx` draw them --
 the suggested version's line among them, drawn where the read has one and nowhere on a shipped release.
 

@@ -551,9 +551,16 @@ describe("consts.json", () => {
       refusalPageLabel: "the sign-in page",
       refusalDoc: 'docs/modules/ado.md, "Signing in with a personal Microsoft account"',
       refusalNextStep:
-        "sign in again (az login), check spaces.{slug}.tenant, or az devops login with a personal access token -- {doc}",
+        "sign in again ({azCommand}), check spaces.{slug}.tenant, or az devops login with a personal access token -- {doc}",
       refusalDetail: "refused the sign-in ({org}, {code}) -- {nextStep}",
+      // The Tier line and a refused sign-in's reason: /env serves the tierLabel built from them.
+      refusalTierWhy: "{space} is active but Azure DevOps refused the sign-in ({code})",
+      tierTwoLabel: "Working from your cards (Tier 2) -- {why}",
     });
+    // The next step names the sign-in command through {azCommand}: the command is
+    // typed once, in signIn.azCommand, and never retyped in a sentence.
+    expect(SIGN_IN.refusalNextStep).toContain("{azCommand}");
+    expect(SIGN_IN.refusalNextStep).not.toContain("az login");
 
     // The org chart's hub file (docs/hub/org.md): the name all three halves type from here.
     const { _: orgDoc, ...orgKeys } = ORG as typeof ORG & { _: string };
