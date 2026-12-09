@@ -115,7 +115,7 @@ describe("Test Health's chips, tag and rows", () => {
     response = build(false);
     render(<TestHealth />);
     const tag = document.querySelector("[data-panel-tag]")!;
-    expect(tag.textContent).toMatch(/^Last run · PC \| .*, in the toolkit Space$/);
+    expect(tag.textContent).toMatch(/^Last run · PC \| [^,]*$/);
     expect(document.querySelector("[data-panel-footer]")?.textContent ?? "").not.toMatch(
       /Last run/,
     );

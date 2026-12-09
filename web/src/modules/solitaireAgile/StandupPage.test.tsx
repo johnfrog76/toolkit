@@ -760,7 +760,11 @@ describe("the Agenda", () => {
     render(<StandupPage />);
     const k7 = cards("waiting")[1];
     expect(k7.querySelector("[data-card-cover]")).not.toBeNull();
-    expect(within(k7).getByRole("progressbar", { name: "1 of 2 done" })).toBeTruthy();
+    expect(
+      within(k7).getByRole("progressbar", {
+        name: "Wire the board: 1 of 2 checklist items completed",
+      }),
+    ).toBeTruthy();
     const issue = cards("waiting")[0];
     expect(issue.querySelector("[data-card-cover]")).toBeNull();
     expect(within(issue).queryByRole("progressbar")).toBeNull();
@@ -810,6 +814,9 @@ describe("the Agenda", () => {
       );
     expect(rows("moved")).toEqual(["#107", "Q3R9"]);
     expect(rows("waiting")).toEqual(["#101", "K7M2", "#104", "139"]);
+    // Stated, not implied: a list drawn without bullets loses its role in Safari.
+    for (const key of ["moved", "waiting"])
+      expect(group(key).querySelector("ul")!.getAttribute("role")).toBe("list");
     expect(within(group("moved")).queryByRole("button", { name: ACTION })).toBeNull();
     expect(screen.getByRole("button", { name: "Work it now: #101" })).toBeTruthy();
     first.unmount();

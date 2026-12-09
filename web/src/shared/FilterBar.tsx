@@ -21,11 +21,20 @@ import { Escape } from "@fluentui/keyboard-keys";
 import { FilterBadge } from "./FilterBadge";
 import { cardBorder, cardSurface } from "./cardSurface";
 import { chipToken } from "../shell/themeList";
+import { PANEL_GRID_MIN_WIDTH_PX } from "../shell/panelHeight";
 import { FILTERS_ACTIVE, FILTERS_LABEL, NO_FILTERS, activeChips, axisValue } from "./filterAxes";
 import type { FilterAxis } from "./filterAxes";
 
 const useStyles = makeStyles({
-  root: { display: "flex", flexDirection: "column" },
+  // On a wide page the bar has more room below it than inside it, so the search row and
+  // its drawer read as their own group, set off from the tabs. Nothing inside moves.
+  root: {
+    display: "flex",
+    flexDirection: "column",
+    [`@media (min-width: ${PANEL_GRID_MIN_WIDTH_PX}px)`]: {
+      paddingBottom: tokens.spacingVerticalL,
+    },
+  },
   // One row: the search, the button, then the active chips. The chips are one flex item
   // that never shrinks, so when the width runs out the whole group wraps to a row of its
   // own -- the search and the button never move or resize.
@@ -198,6 +207,9 @@ export interface FilterBarProps {
   onAxisChange?: (key: string, value: string) => void;
   /** Every axis to its default and the search emptied. Without it there is no Clear all. */
   onClearAll?: () => void;
+  /** Whether a choice off its default is drawn as a chip on the toolbar. Left out, it is: a
+   *  page whose axes have no chips yet passes false, and the axes stay in the panel alone. */
+  chips?: boolean;
   /** The count on Filters, for a page whose filters are its slot rather than axes. Left out,
    *  the count is the axes off their default -- one per chip. The search is not counted. */
   activeCount?: number;
@@ -218,6 +230,7 @@ export function FilterBar({
   values = {},
   onAxisChange,
   onClearAll,
+  chips: drawChips = true,
   activeCount,
   children,
 }: FilterBarProps) {
@@ -228,10 +241,10 @@ export function FilterBar({
   const labelId = useId();
   const none = axes.length === 0 && !children;
   const panelOpen = open && !none;
-  const chips = activeChips(axes, values);
+  const chips = drawChips ? activeChips(axes, values) : [];
   // The search is on the toolbar showing its own words, so it is never counted: n is the
   // choices off their default, one per chip.
-  const count = activeCount ?? chips.length;
+  const count = activeCount ?? activeChips(axes, values).length;
   // The chips row is the axes' alone; Clear all is offered while anything is in force,
   // the search included, because it empties the search too.
   const showActive =

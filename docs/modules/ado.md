@@ -96,7 +96,8 @@ Signing in is **yours**: it is said and checked, never run. The one command is
 subscription, and a plain `az login` fails for an account that has none. It lives in one place,
 `consts.json` `signIn.azCommand`, and every shipped hint reads it: `Setup`'s and `Env`'s `az login`
 rows, `Connect`'s step 2 (and the web's connect page, which shows what the verb says), `Status -Board`'s
-refusal, and the agent's identity sentence. A 403 from Azure DevOps ("Access denied") and a token `az`
+refusal, the agent's identity sentence, and a refused sign-in's next step, whose `{azCommand}` each half
+fills from it. A 403 from Azure DevOps ("Access denied") and a token `az`
 could not give (`Run 'az login' first.`) say `az login` as they always did; a sign-in Azure DevOps
 refuses is the next section's.
 
@@ -153,9 +154,14 @@ service answers a refused identity in words rather than with a redirect to its s
 401, a redirect, a page of HTML where JSON was asked for, or a `TF400813` / `AADSTS<digits>` code in an
 error body as a refusal -- never as an empty answer. The verb exits 2 with `Azure DevOps refused the sign-in
 (<code>) for <what was asked>.` and a hint naming the three ways through above ("Sign-in refused" under
-[the CLI reference's errors](../CLI.md#errors)). `Env`'s **ADO Add-on** row does the same with what its
-`az devops` probe was told -- `refused the sign-in (<org>, TF400813) -- sign in again (az login), check
-spaces.<slug>.tenant, or az devops login with a personal access token` -- rather than `unreachable`, and
+[the CLI reference's errors](../CLI.md#errors)). The verbs that reach Azure DevOps through `az` rather than
+the REST API -- `MyWork`, `MyPRs`, `EditItem`, `Land` and the work-item read in `NewPrompt <id>` -- say a
+refusal the same way when what `az` printed quotes one: `Azure DevOps refused the sign-in (<code>) for <what
+was read>. az said: <its words>`, the same hint, exit 2. They read `az`'s words by `Env`'s rule, below
+(`Get-P20AzReadRefusal` asks `Get-P20AdoProbeRefusal`); a failure that quotes no refusal reads as it always
+did. `Env`'s **ADO Add-on** row does the same with what its
+`az devops` probe was told -- `refused the sign-in (<org>, TF400813) -- sign in again (az login
+--allow-no-subscriptions), check spaces.<slug>.tenant, or az devops login with a personal access token` -- rather than `unreachable`, and
 `Setup` points here. The web UI says the same: the agent's tier probe reads what `az devops` was told by the
 same rule -- a `TF400813` or `AADSTS<digits>` code, a 401 said as a status (never a 401 that is only a number
 in the words), or the sign-in page -- and `GET /api/env`'s `checks.adoReachable` carries the row's sentence and
@@ -272,14 +278,25 @@ and `hub.json`), or the first `az` call that failed -- a timeout, a missing `az`
 not JSON or is JSON but not a list (an error object), or exit 0 with no output at all, which is a read that
 did not happen and never an empty answer (an empty answer is `[]`). A list with rows in it carries no reason;
 a row in it with no id (`id` on a work item, `pullRequestId` on a pull request) is skipped, with a `WARN` line
-in the Log, and the rest are listed. `/dashboard` states that call as one
-sentence naming the command and the project. `/work-items` and `/prs` also say WHETHER the read failed, in
-`ok`: `false` when the list is empty because the tracker did not answer, `true` for every answer that was
-read, an explained empty one such as no `projects` included. The GitHub path of `/work-items` sets `ok` the same way -- false only when a `gh` read failed and left no items -- and the web acts on it for Azure DevOps only. Their reason for a failed `az` read is what to
+in the Log, and the rest are listed; a pipeline run with no `id` is skipped the same way. `/work-items`, `/prs`,
+`/dashboard` and `/dashboard/pipelines/{project}` also say WHETHER the read failed, in
+`ok`: `false` when the list -- on `/dashboard`, both its counts -- is empty because the tracker did not answer,
+`true` for every answer that was read, an explained empty one such as no `projects` included. The GitHub path of `/work-items` sets `ok` the same way -- false only when a `gh` read failed and left no items -- and the web acts on it for Azure DevOps only. The four routes' reason for a failed `az` read is what to
 do next -- "Azure DevOps didn't answer. Check you're signed in (`az login --allow-no-subscriptions`), then
 refresh.", or the install sentence when there is no `az` -- and the command, its project and its exit code
-go to the Log. The shared table `Tests/fixtures/ado-read/table.json` holds each answer and its verdict, and
-both halves assert it. `GET /api/env` serves
+go to the Log. `/prs` also says WHICH projects did not answer, in `unanswered`: each project whose
+repository read failed, once, in the Space's order, empty when every project answered -- so a list with
+rows, which carries no reason, can still say what it is short of. `/work-items` has no such field: it
+makes ONE org-wide query, as `MyWork` does -- the WIQL names no project, so every project would answer
+the same set, and a row's project is the row's own -- asked of the first project with a repository (else
+the first named). One failed project could not be told apart, so its read either answered or failed. The shared table `Tests/fixtures/ado-read/table.json` holds each answer and its verdict, and
+both halves assert it; `Tests/test_ado_read.py` runs all four routes over it. The Build panel draws a failed
+pipelines read as *Could not load the builds* with the agent's sentence, plainly rather than in the error
+tone, since a read that answered nothing degrades the panel and loses nothing; an answer with no runs is
+*No builds yet*. Where the tier dropped because Azure DevOps refused the sign-in, all four routes also carry
+`refusal: {code, nextStep}` -- the shape of `/env`'s `checks.adoReachable.refusal`, through one path,
+`resolve_tier_refusal` (`agent/core/tier.py`) -- and `null` otherwise; `Tests/test_ado_refusal.py` runs
+each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api/env` serves
 `ado: { enabled, explicit }`, the tier, the org's status and the identity. It gates no route.
 
 ## The web UI
@@ -291,7 +308,13 @@ both halves assert it. `GET /api/env` serves
   requests`) in the error tone, the reason as its one sentence and no tool output (a backtick span in it
   drawn as inline code, the backticks gone); and **unreachable** -- the agent itself did not answer, the
   same title with `Azure DevOps did not answer. Nothing was read.` Failed or unreachable, nothing was
-  read: the header's count pill is left out rather than reading 0.
+  read: the header's count pill is left out rather than reading 0. My Pull Requests has a fourth,
+  **short** -- rows from the repositories that answered, and `unanswered` naming the projects whose
+  repository did not: the rows, and one quiet line under the list, in the neutral tone, naming each,
+  `YourProject didn't answer; its pull requests aren't shown.` It heads the notes under the rows, above
+  the open-threads note, and stays under the empty state when a filter hides every row; a list where
+  every project answered has none. My Work has no such line: its one org-wide read
+  either answered or failed.
   **Focus opens on what is live.** My Work opens on **Active**, the state name the Agile and CMMI
   processes give work being worked on, and My Pull Requests on **Needs you**, the first of its four choices (Needs you, Author, Reviewer, All
   roles), across every repository the Space lists. Both are axes of the tab's search-and-filters bar (below),
@@ -337,8 +360,8 @@ both halves assert it. `GET /api/env` serves
 - **The New card dialog** -- a *From a work item* tab beside *New card*, and the default where ADO is
   reachable. Where ADO is not in use there are no tabs at all.
 - **On a card** -- an **ado** badge first in its meta line (a GitHub-born card wears **gh**, a custom card
-  nothing: the card model's `tracker`, from the card's own link), *Open on Azure DevOps* (last in the menu), *Create PR*, the project tag, and the repo filter (which matches on the
-  ADO link; a card with no Azure DevOps link stays in view under every repository). The first two are ABSENT on a card with
+  nothing: the card model's `tracker`, from the card's own link), *Open on Azure DevOps* (last in the menu), *Create PR*, the project tag, and the repo filter (which matches the
+  project the ADO link names -- the path segment before `_workitems` -- never the name appearing elsewhere in it; a card with no Azure DevOps link stays in view under every repository). The first two are ABSENT on a card with
   no work item, and on every card while ADO is off; *Create PR* is disabled, with the reason, until the
   card records a commit (`web/src/modules/ado/cardActions.ts`, [the web README](../../web/README.md#the-board)).
   No menu item says **Land**, here or on a GitHub board: a card's *Archive (move to Done)*, in the list
@@ -389,7 +412,9 @@ both halves assert it. `GET /api/env` serves
 - **The search-and-filters bar** -- ToolKit's card filters wherever cards are
   drawn; the Project axis (the org's projects, matched on a card's ADO link) on an Azure DevOps Space only.
   **Every tab of an Azure DevOps Space leads with the bar**, above the tab strip, as a GitHub Space's
-  does; there is no drawer and no toggle at the top right. **Focus**: the search ("Card id, title or file"), then Filters, whose card holds **Type**,
+  does; there is no drawer and no toggle at the top right. On a page 900px or wider (`PANEL_GRID_MIN_WIDTH_PX`,
+  where the panels go to two columns) the bar has 16px more room below it than inside it, so the search row and
+  its open drawer read as their own group above the tabs; nothing inside the bar moves. **Focus**: the search ("Card id, title or file"), then Filters, whose card holds **Type**,
   **Tracker link** (a Space that mixes linked and custom cards), **Project**, **Card lane** (every
   lane the Space's Board draws but Done, in the Board's order, at 0 where no card is in it; a card is
   counted and kept in the lane the Board draws it in, so a Backlog-state card, drawn in Active on an
@@ -430,11 +455,12 @@ both halves assert it. `GET /api/env` serves
   type; it keeps its search and project filters. A chip that empties a panel leaves it in its "filtered"
   empty state (`No work items match the filters`, `No PR comments match the filters`). While a type is
   chosen the row stays drawn, even once no card has that type, so the filter can always be cleared.
-  A card with no ADO repository -- no link, or a GitHub issue link -- belongs to none of those projects and is never hidden by the Project filter; only a card whose ADO link names a different project is filtered out. Project's counts are cards, by that same rule: All is every card, as the Type row's All is, and a project counts what choosing it shows -- its own cards and every card with no ADO repository.
+  A card with no ADO repository -- no link, or a GitHub issue link -- belongs to none of those projects and is never hidden by the Project filter; only a card whose ADO link names a different project is filtered out. A link names a project in its project part -- `https://dev.azure.com/<org>/<project>/_workitems/edit/<id>`, or `https://<org>.visualstudio.com/<project>/_workitems/...`, a collection before it or not -- read percent-decoded (`Acme%20Project` is `Acme Project`) and compared ignoring case, as Azure DevOps names projects; so a card linked to `AppX` is not `App`'s, and a link with no `_workitems` part names no project and stays in view. Project's counts are cards, by that same rule: All is every card, as the Type row's All is, and a project counts what choosing it shows -- its own cards and every card with no ADO repository.
   `drawerSections` in `homeTabs.ts` decides, per tab; [SCENARIOS](../SCENARIOS.md) has the grid. The
   bar is drawn on every tab of a strip: on a tab with no sections (Stats, Sprint, Actions) its Filters button is disabled, with
   the tooltip `No filters on this tab`, so the strip never changes height between tabs. Design's kind and
-  Docs' folder are the same chip rows (`DocFilterRows.tsx`), declared as the `kind` and `folder` sections.
+  Docs' folder are axes of the same bar (`docFilterAxes.ts`), labelled **Kind** and **Folder** in the
+  panel's grid like every other row, and declared as the `kind` and `folder` sections.
 - **Stats, on a GitHub Space** -- the Issue Report, then **GitHub milestones**, then Deploys. The
   milestones card is the **GitHub milestones panel** (`MilestonesPanel.tsx`), the one panel Team Agile's
   Releases tab draws too ([solitaire-agile](solitaire-agile.md#milestones-the-tab-and-the-award)), so a
@@ -498,6 +524,11 @@ add-on's row -- **ADO Add-on** in `tkEnv`; on the panel, the Space's tracker by 
 | `active`, sign-in refused | `refused the sign-in (<org>, <code>) -- <next step>`, a failing check, in both; `/env`'s row also carries `refusal: {code, nextStep}` | promoted to the top: `Refused the sign-in (<org>, <code>)`, the state alone, with one link under it, `How to sign in again`, to [the section on signing in](#signing-in-with-a-personal-microsoft-account); the summary `<Tracker> refused the sign-in (<code>)`; the next step is the CLI's alone | **Local**, neutral, its tooltip `... refused the sign-in (<code>)` | **Offline**, yellow, its tooltip `... refused the sign-in (<code>)` |
 | `active`, no answer | `unreachable (<org>)`, a failing check | promoted to the top: `Did not answer · <org>`, the summary `<Tracker> did not answer` | **Local**, neutral | **Offline**, yellow |
 
+With the sign-in refused, the tier says why in the same words in both halves: `tkEnv`'s Tier line and
+`/env`'s `tierLabel` read `Working from your cards (Tier 2) -- '<slug>' is active but Azure DevOps refused
+the sign-in (<code>)`, from `consts.json` `signIn.tierTwoLabel` and `signIn.refusalTierWhy`, and the shared
+table holds each refused row's label.
+
 The panel's pill states the tier and never carries a warning or the error colour -- **Minimal** is
 neutral too; a failure's colour is its own card's (`web/README.md`, the System panels). The Dashboard's
 badge keeps its words and colours: there, only an `active` org that tried and failed is a warning. **The invariant:** losing the
@@ -524,7 +555,8 @@ Known gap: [Azure DevOps verbs are hidden, not gone](../KNOWN-GAPS.md#azure-devo
 | `Tests/test_signin.py`, `web/src/shell/SignInStrip.test.tsx` | the sign-in strip: `azSignIn` per Space and `az` state -- a row each -- and the strip's render, its neutral style and the one thing it never does; the grid row is in `web/src/shell/scenarios.test.tsx` |
 | `Tests/test_identity.py`, `test_env_probe.py` | who "me" is, with `az` stubbed; `/env` neither blocks on the probe nor repeats it |
 | `tkTestToolkit -PullRequest -CloseWorkItem -PRComments` | the PR description parser, the transition rule and ADO's error messages, the actionable-thread filter; `-CloseWorkItem` also holds the token helper on both PowerShells -- `az` failing with error text, or printing nothing, is a refusal and never a token; `-PRComments` holds the sign-in rule over a table of response shapes (JSON with and without threads, 401, a 302 and a 203 with the sign-in page, `TF400813`, `AADSTS50020`, 403, 404, a network failure), both hosts' error shapes, and `GetPRComments` typed against each with the REST call stubbed, plus a Space whose first project is boards-only, where no call may name that project |
-| `tkTestToolkit -Environment` | `Env`'s tracker row when `az devops` is refused with `TF400813` or `AADSTS50020`, and when it fails without a code; and the probe's rule over `Tests/fixtures/ado-refusal/table.json`, which `Tests/test_ado_refusal.py` runs the agent's `/env` over too |
+| `tkTestToolkit -Environment` | `Env`'s tracker row and Tier line when `az devops` is refused with `TF400813` or `AADSTS50020`, and when it fails without a code; and the probe's rule and each refused row's tier label over `Tests/fixtures/ado-refusal/table.json`, which `Tests/test_ado_refusal.py` runs the agent's `/env` (its tracker row and `tierLabel`) and the four tier-resolving routes' `refusal` over too |
+| `tkTestToolkit -MyWork` (`Tests/Test-MyWork.ps1`) | a refused sign-in named by every verb that reads through `az`: the rule over every failed-read row of `Tests/fixtures/ado-refusal/table.json`, then `MyWork`, `MyPRs`, `EditItem` (its read and its edit), `Land` and `NewPrompt <id>` typed with `az` answering `TF400813`, `AADSTS50020`, a network failure and words that merely contain 401 -- a refusal exits 2 with its code, a failure with none reads as it did |
 | `tkTestToolkit -Land` (`Tests/Test-Land.ps1`) | `Land` typed with `gh`, `az` and the REST calls stubbed: a merged Azure DevOps pull request read through `az repos pr show`, the work item closed through `CloseItem`'s PATCH with a comment naming the commit, a re-run that asks first and posts nothing, an abandoned pull request refused; the GitHub path the same way |
 | `web`: `cliBridge.test.ts`, `homeTabs.test.ts`, `cardActions.test.ts`, `useArchiveCard.test.tsx` | the exact argv each dialog sends; which view of Home an org gets; no Land item on any card, and what a card's Archive runs -- `Land` when its pull request merged, `Archive` otherwise |
 | `VERIFY.md` | the verbs that cannot be automated, because they need a real board -- the manual runbook |

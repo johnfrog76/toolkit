@@ -1,4 +1,4 @@
-import { FOCUS_WORDS, NEEDS_YOU, WORK_DEFAULT_STATE } from "./focusWords";
+import { FOCUS_WORDS, NEEDS_YOU, WORK_DEFAULT_STATE, unansweredLine } from "./focusWords";
 
 // Focus's default views say what they filter, singular, plural and none.
 describe("Focus's default-view words", () => {
@@ -31,5 +31,21 @@ describe("Focus's default-view words", () => {
     expect(FOCUS_WORDS.work.emptyDetail(1)).toBe("1 work item in all states.");
     expect(FOCUS_WORDS.work.emptyDetail(0)).toBeUndefined();
     expect(FOCUS_WORDS.work.showAll).toBe("Show all states");
+  });
+});
+
+// The quiet line under a list with rows when some projects did not answer.
+describe("the projects that did not answer", () => {
+  it("none, one, two, three", () => {
+    expect(unansweredLine([], "items")).toBeUndefined();
+    expect(unansweredLine(["YourProject"], "items")).toBe(
+      "YourProject didn't answer; its items aren't shown.",
+    );
+    expect(unansweredLine(["A", "B"], "pull requests")).toBe(
+      "A and B didn't answer; their pull requests aren't shown.",
+    );
+    expect(unansweredLine(["A", "B", "C"], "items")).toBe(
+      "A, B and C didn't answer; their items aren't shown.",
+    );
   });
 });

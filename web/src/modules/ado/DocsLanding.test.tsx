@@ -129,6 +129,12 @@ describe("the Docs tab lands on the README", () => {
     expect(screen.getByTestId("where").textContent).toBe("/docs/docs/modules/ado.md");
   });
 
+  it("keeps the docs/ tree's list role, though it draws it without bullets", () => {
+    mount("/docs");
+    const list = screen.getByText("docs/modules/ado.md").closest("ul")!;
+    expect(list.getAttribute("role")).toBe("list");
+  });
+
   it("puts Open on GitHub last among the header's controls", () => {
     mount("/docs");
     const open = screen.getByTitle("Open on GitHub");

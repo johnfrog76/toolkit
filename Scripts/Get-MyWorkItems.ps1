@@ -48,6 +48,9 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     if ($searchRead.Code -ne 0) {
         $p = if (Get-Command Get-CliPrefix -ErrorAction SilentlyContinue) { Get-CliPrefix } else { '' }
         Write-Host "GitHub did not answer for $owner -- ${p}Env shows the tier." -ForegroundColor Yellow
+        # Reported, not refused, as the Azure DevOps path ends: the read left
+        # gh's own code behind (1, or 127 with no gh), which the verb did not state.
+        $global:LASTEXITCODE = 0
         return
     }
     if (-not $issues -or @($issues).Count -eq 0) {
@@ -128,6 +131,14 @@ if ($notList) { $answered = $false }
 if (-not $answered) {
     # Said as the GitHub path says it, not read as "no work items".
     $p = if (Get-Command Get-CliPrefix -ErrorAction SilentlyContinue) { Get-CliPrefix } else { '' }
+    # A refused sign-in is not a read that did not happen: it is stated, with
+    # the code and the next step, by the rule Env's tracker row reads by.
+    . (Join-Path $PSScriptRoot 'Get-AdoToken.ps1')
+    $refusal = Get-P20AzReadRefusal -Lines @($query.Lines) -What "the work item query in $org" -Org $org
+    if ($refusal) {
+        Write-CliError -Message $refusal.Message -Hint $refusal.Hint
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
     # What az said, where it said anything: its stderr on a non-zero exit, or
     # the first line of an answer that was not JSON ("Please run 'az login'...").
     # JSON that is not a list says nothing a line can quote -- its first line of a
