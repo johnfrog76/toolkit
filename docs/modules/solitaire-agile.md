@@ -728,7 +728,8 @@ engine are one lazy chunk fetched when Play is pressed.
   two focus strokes from the same theme (`BUBBLE_FOCUS_TOKENS`), so a link reached by the keyboard is
   underlined in the light theme's dark focus colour rather than the dark theme's white; Fluent's focus
   style itself is unchanged. The
-  popover an issue number opens is not inside the bubble and keeps the deck's dark theme. The speech
+  popover an issue number opens is not inside the bubble and keeps the deck player's theme, whose links
+  read at 4.5:1 on the popover in every state ([the deck module](deck.md)). The speech
   bubble's place keeps off its own window's button.
   The voice reads the slide's notes, never either bubble, so narration and duration are unchanged.
 - **The room stays mounted for the round.** Every slide carries one `contentKey` (the deck engine's opt-in,
