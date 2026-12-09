@@ -518,7 +518,7 @@ describe("a refused Azure DevOps sign-in", () => {
       expect(document.querySelector("[data-env-checks]")).toBeTruthy();
       const panel = document.body.textContent ?? "";
       expect(panel).not.toContain(nextStep);
-      expect(panel).not.toMatch(/sign in again \(az login\)|\.tenant|personal access token/);
+      expect(panel).not.toMatch(/sign in again \(az login|\.tenant|personal access token/);
       expect(panel).not.toMatch(/did not answer|unreachable/i);
       expect(document.body.innerHTML).not.toContain(`spaces.${table.slug}.tenant`);
       // One link, named, to the section the refusal points at: in the tile's slot

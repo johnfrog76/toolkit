@@ -96,7 +96,8 @@ Signing in is **yours**: it is said and checked, never run. The one command is
 subscription, and a plain `az login` fails for an account that has none. It lives in one place,
 `consts.json` `signIn.azCommand`, and every shipped hint reads it: `Setup`'s and `Env`'s `az login`
 rows, `Connect`'s step 2 (and the web's connect page, which shows what the verb says), `Status -Board`'s
-refusal, and the agent's identity sentence. A 403 from Azure DevOps ("Access denied") and a token `az`
+refusal, the agent's identity sentence, and a refused sign-in's next step, whose `{azCommand}` each half
+fills from it. A 403 from Azure DevOps ("Access denied") and a token `az`
 could not give (`Run 'az login' first.`) say `az login` as they always did; a sign-in Azure DevOps
 refuses is the next section's.
 
@@ -159,8 +160,8 @@ refusal the same way when what `az` printed quotes one: `Azure DevOps refused th
 was read>. az said: <its words>`, the same hint, exit 2. They read `az`'s words by `Env`'s rule, below
 (`Get-P20AzReadRefusal` asks `Get-P20AdoProbeRefusal`); a failure that quotes no refusal reads as it always
 did. `Env`'s **ADO Add-on** row does the same with what its
-`az devops` probe was told -- `refused the sign-in (<org>, TF400813) -- sign in again (az login), check
-spaces.<slug>.tenant, or az devops login with a personal access token` -- rather than `unreachable`, and
+`az devops` probe was told -- `refused the sign-in (<org>, TF400813) -- sign in again (az login
+--allow-no-subscriptions), check spaces.<slug>.tenant, or az devops login with a personal access token` -- rather than `unreachable`, and
 `Setup` points here. The web UI says the same: the agent's tier probe reads what `az devops` was told by the
 same rule -- a `TF400813` or `AADSTS<digits>` code, a 401 said as a status (never a 401 that is only a number
 in the words), or the sign-in page -- and `GET /api/env`'s `checks.adoReachable` carries the row's sentence and
