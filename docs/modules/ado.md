@@ -359,8 +359,8 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
 - **The New card dialog** -- a *From a work item* tab beside *New card*, and the default where ADO is
   reachable. Where ADO is not in use there are no tabs at all.
 - **On a card** -- an **ado** badge first in its meta line (a GitHub-born card wears **gh**, a custom card
-  nothing: the card model's `tracker`, from the card's own link), *Open on Azure DevOps* (last in the menu), *Create PR*, the project tag, and the repo filter (which matches on the
-  ADO link; a card with no Azure DevOps link stays in view under every repository). The first two are ABSENT on a card with
+  nothing: the card model's `tracker`, from the card's own link), *Open on Azure DevOps* (last in the menu), *Create PR*, the project tag, and the repo filter (which matches the
+  project the ADO link names -- the path segment before `_workitems` -- never the name appearing elsewhere in it; a card with no Azure DevOps link stays in view under every repository). The first two are ABSENT on a card with
   no work item, and on every card while ADO is off; *Create PR* is disabled, with the reason, until the
   card records a commit (`web/src/modules/ado/cardActions.ts`, [the web README](../../web/README.md#the-board)).
   No menu item says **Land**, here or on a GitHub board: a card's *Archive (move to Done)*, in the list
@@ -454,7 +454,7 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   type; it keeps its search and project filters. A chip that empties a panel leaves it in its "filtered"
   empty state (`No work items match the filters`, `No PR comments match the filters`). While a type is
   chosen the row stays drawn, even once no card has that type, so the filter can always be cleared.
-  A card with no ADO repository -- no link, or a GitHub issue link -- belongs to none of those projects and is never hidden by the Project filter; only a card whose ADO link names a different project is filtered out. Project's counts are cards, by that same rule: All is every card, as the Type row's All is, and a project counts what choosing it shows -- its own cards and every card with no ADO repository.
+  A card with no ADO repository -- no link, or a GitHub issue link -- belongs to none of those projects and is never hidden by the Project filter; only a card whose ADO link names a different project is filtered out. A link names a project in its project part -- `https://dev.azure.com/<org>/<project>/_workitems/edit/<id>`, or `https://<org>.visualstudio.com/<project>/_workitems/...`, a collection before it or not -- read percent-decoded (`Acme%20Project` is `Acme Project`) and compared ignoring case, as Azure DevOps names projects; so a card linked to `AppX` is not `App`'s, and a link with no `_workitems` part names no project and stays in view. Project's counts are cards, by that same rule: All is every card, as the Type row's All is, and a project counts what choosing it shows -- its own cards and every card with no ADO repository.
   `drawerSections` in `homeTabs.ts` decides, per tab; [SCENARIOS](../SCENARIOS.md) has the grid. The
   bar is drawn on every tab of a strip: on a tab with no sections (Stats, Sprint, Actions) its Filters button is disabled, with
   the tooltip `No filters on this tab`, so the strip never changes height between tabs. Design's kind and
