@@ -18,7 +18,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from . import consts, hub_sync, log_writer, model
-from .ado_refusal import REACHABLE, REFUSED, UNREACHABLE, access_detail, next_step
+from .ado_refusal import REACHABLE, REFUSED, UNREACHABLE, access_detail, refusal_block, refused_tier_label
 from .config import (
     LOCAL_CONFIG_PATH,
     REPO_ROOT,
@@ -47,7 +47,7 @@ from .config import (
 from .hosts import host_env_block
 from .identity import identity_block, identity_cache_clear
 from .signin import sign_in_block, signin_cache_clear
-from .tier import _resolve_tier, ado_refusal, probe_cache_clear, tier_was_probed
+from .tier import _resolve_tier, probe_cache_clear, probed_refusal
 
 api = APIRouter()
 
@@ -170,7 +170,7 @@ def _ado_access_check(
         return {
             "ok": False,
             "detail": access_detail(org_url, REFUSED, refusal, slug),
-            "refusal": {"code": refusal, "nextStep": next_step(slug)},
+            "refusal": refusal_block(refusal, slug),
         }
     return {"ok": False, "detail": access_detail(org_url, UNREACHABLE, None, slug)}
 
@@ -227,8 +227,7 @@ async def _probe(cfg: dict, refresh: int) -> _Probe:
     # What the probe was told when it failed: a refused sign-in is named, not
     # "unreachable". Only when a probe made this answer: with no hub or no git none
     # runs, and an earlier refusal must not stand in for it.
-    probed = tier_was_probed(tier, cfg.get("status", ""))
-    refused = ado_refusal(org_url) if probed and not ado_reachable else None
+    refused = probed_refusal(org_url, cfg.get("status", ""), tier, ado_reachable)
 
     # Check 7: which PowerShell the bridge will start. Reported because the
     # web half's entire write path is that child process, and a machine with
@@ -478,6 +477,11 @@ async def get_env(refresh: int = 0):
     ado_on = ado_enabled(cfg.get("status", "local"), (cfg.get("features") or {}).get("ado"), tracker(org_url))
 
     tier_labels = {1: "Full (Tier 1)", 2: "Local (Tier 2)", 3: "Minimal (Tier 3)"}
+    # A refused sign-in is named in the label as the CLI's Tier line names it; the
+    # refusal itself is carried by checks.adoReachable, in the shape every
+    # tier-resolving route carries it (core/tier.py, resolve_tier_refusal).
+    slug = str(cfg.get("activeSpace") or "")
+    tier_label = refused_tier_label(probe.ado_refusal, slug) if probe.ado_refusal else tier_labels[tier]
 
     return {
         # Which build this is -- consts.json's version, the same string Env prints.
@@ -487,7 +491,7 @@ async def get_env(refresh: int = 0):
         "pythonVersion": platform.python_version(),
         "container": False,
         "tier": tier,
-        "tierLabel": tier_labels[tier],
+        "tierLabel": tier_label,
         "spaceStatus": cfg.get("status", "local"),
         # What the hub itself declared -- read/not read, and how many orgs.
         "hub": cfg.get("hub", {"manifest": False, "path": "", "spaces": 0}),

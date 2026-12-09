@@ -29,8 +29,11 @@ $p = if (Get-Command Get-CliPrefix -ErrorAction SilentlyContinue) { Get-CliPrefi
 
 # One PR query, and whether the tracker answered it. stderr is kept so a
 # rejection can be NAMED rather than swallowed; `2>$null` is what hid it.
+# A refused sign-in is the org's, not one project's: the first read that quotes
+# one is stated, with the code and the next step, and the verb exits 2 there --
+# by the rule Env's tracker row reads by (Get-P20AzReadRefusal).
 function Invoke-AdoPrList {
-    param([string[]]$Arguments)
+    param([string[]]$Arguments, [string]$Project)
     $read = Invoke-P20TrackerRead 'az' (@('repos', 'pr', 'list') + @($Arguments) + @('--output', 'json'))
     $code = $read.Code
     $errText = (@($read.Err) -join ' ').Trim()
@@ -45,6 +48,14 @@ function Invoke-AdoPrList {
     if ($code -eq 0 -and -not $json.Trim()) { $code = 1; $errText = 'az answered with no output' }
     if ($code -eq 0) { try { $list = $json | ConvertFrom-Json; $items = @($list) } catch { $code = 1; $errText = 'az returned output that is not JSON' } }
     if ($code -eq 0 -and -not $json.Trim().StartsWith('[', [System.StringComparison]::Ordinal)) { $code = 1; $items = @(); $errText = 'az answered JSON that is not a list' }
+    if ($code -ne 0) {
+        . (Join-Path $PSScriptRoot 'Get-AdoToken.ps1')
+        $refusal = Get-P20AzReadRefusal -Lines @($read.Lines) -What "the pull requests of project '$Project' in $org" -Org $org
+        if ($refusal) {
+            Write-CliError -Message $refusal.Message -Hint $refusal.Hint
+            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
+    }
     # A row with no pullRequestId is skipped, with a line in the log.
     $kept = @($items | Where-Object { $null -ne $_ -and $null -ne $_.pullRequestId })
     if ($kept.Count -lt $items.Count -and (Test-Path Function:\Write-ToolkitLog)) {
@@ -111,7 +122,7 @@ $failed = @()
 
 foreach ($proj in $projects) {
     # PRs I created
-    $q = Invoke-AdoPrList @('--org', $org, '--project', $proj.Name, '--repository', $proj.Repo, '--status', 'active', '--creator', $email)
+    $q = Invoke-AdoPrList @('--org', $org, '--project', $proj.Name, '--repository', $proj.Repo, '--status', 'active', '--creator', $email) -Project $proj.Name
     if (-not $q.Ok) {
         # Named, and the loop carries on: one wrong project name (the Example
         # org's placeholder YourProject is the common one) must not hide the
@@ -135,7 +146,7 @@ foreach ($proj in $projects) {
     if (-not $CreatorOnly) {
         # PRs where I'm a reviewer -- a failed read here is a failed read too:
         # named the same way, and the project counted once.
-        $r = Invoke-AdoPrList @('--org', $org, '--project', $proj.Name, '--repository', $proj.Repo, '--status', 'active', '--reviewer', $email)
+        $r = Invoke-AdoPrList @('--org', $org, '--project', $proj.Name, '--repository', $proj.Repo, '--status', 'active', '--reviewer', $email) -Project $proj.Name
         if (-not $r.Ok) {
             $why = if ($r.Error) { " -- az: $($r.Error)" } else { '' }
             Write-Host "  Project '$($proj.Name)' (repo '$($proj.Repo)') did not answer in $org$why" -ForegroundColor Yellow

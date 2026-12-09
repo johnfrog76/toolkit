@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Caption1, ProgressBar, makeStyles, tokens } from "@fluentui/react-components";
+import { checklistProgressWords } from "../../shell/CardItem";
 
 // The pieces of the board's card face that another surface may borrow
 // (docs/modules/solitaire-agile.md, "The page": the Agenda's tiles LOOK like the
@@ -71,15 +72,19 @@ export function CardName({
   );
 }
 
-/** The card's checklist progress: the bar and its `n/m`. Nothing with no checklist. */
+/** The card's checklist progress: the bar and its `n/m`. Nothing with no checklist.
+ *  The bar is named after the card's `title`, in the checklist words a list row uses,
+ *  so a run of tiles says which card each bar counts; the visible `n/m` stays terse. */
 export function CardProgress({
   checked,
   total,
   progress,
+  title,
 }: {
   checked: number;
   total: number;
   progress: string;
+  title: string;
 }) {
   const styles = useStyles();
   if (!(total > 0)) return null;
@@ -89,7 +94,7 @@ export function CardProgress({
         value={checked / total}
         thickness="medium"
         color={checked === total ? "success" : "brand"}
-        aria-label={`${checked} of ${total} done`}
+        aria-label={`${title}: ${checklistProgressWords(checked, total)}`}
         style={{ flex: "1 1 auto" }}
       />
       <Caption1 className={styles.quiet}>{progress}</Caption1>

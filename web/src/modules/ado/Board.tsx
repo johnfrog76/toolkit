@@ -257,7 +257,12 @@ function BoardCard({
           </Badge>
         ) : null}
       </div>
-      <CardProgress checked={card.checked} total={card.total} progress={card.progress} />
+      <CardProgress
+        checked={card.checked}
+        total={card.total}
+        progress={card.progress}
+        title={label}
+      />
     </div>
   );
 }

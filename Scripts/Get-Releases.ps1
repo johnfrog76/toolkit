@@ -46,14 +46,15 @@
     in this clone", never "No commit".
 
     The refusals, exit 2: a -Space nobody declared, and a -Card that names no
-    card of the Space.
+    card of the Space in its current/, backlog/ or archive/.
 
     Writes nothing: not the hub, not the clone, not the tracker.
 
 .PARAMETER Space
     A declared Space's slug, to read instead of the one you are in.
 .PARAMETER Card
-    One card, by its id or its file name: print only its line.
+    One card, by its id or its file name: print only its line. Read from the
+    Space's current/, backlog/ and archive/; a card in backlog/ has its line too.
 .PARAMETER AsJson
     Print what GET /api/ritual/releases serves -- text included -- as JSON.
 
@@ -172,18 +173,22 @@ if ($null -ne $fetched) {
 }
 else { $read.stale = Format-P20ReleasesWord 'neverFetched' }
 
-# -- The Space's cards: current/ and archive/, by the hub's rules ------------------
+# -- The Space's cards: current/, backlog/ and archive/, by the hub's rules --------
 $hubRoot = ''
 if ($cfg) { $hubRoot = [string]$cfg.PromptsRoot }
 $folderName = [string]$resolvedSpace.promptsFolder
 if (-not $folderName) { $folderName = $slug }
 $folders = (Get-P20Consts).folders
 $currentDir = ''
+$backlogDir = ''
 $archiveDir = ''
 if ($hubRoot) {
     $currentDir = Join-Path (Join-Path $hubRoot $folderName) ([string]$folders.current)
+    $backlogDir = Join-Path (Join-Path $hubRoot $folderName) ([string]$folders.backlog)
     $archiveDir = Join-Path (Join-Path $hubRoot $folderName) ([string]$folders.archive)
 }
+# The folders a card is read from, in the order its lines are said.
+$cardFolders = @(@([string]$folders.current, $currentDir), @([string]$folders.backlog, $backlogDir), @([string]$folders.archive, $archiveDir))
 $linkRoot = Get-P20HubLinkRoot
 $types = Get-P20WorkItemTypes -Config $cfg
 $pattern = Get-P20CardIdPattern -WorkItemTypes $types
@@ -193,17 +198,18 @@ if ($Card) {
     # An id, or a file's exact name; never a partial name. An id may match more
     # than one file -- an archived card keeps every round (-r1, -r2), and a
     # fresh card in current/ may share an archived one's name -- and each is
-    # said. A card is its folder and its file, so each folder is asked alone.
+    # said. A card is its folder and its file, so each folder is asked alone --
+    # backlog/ too, where a planned card waits, as the plan lists it.
     $only = @()
     $fuzzy = $false
-    foreach ($pair in @(@([string]$folders.current, $currentDir), @([string]$folders.archive, $archiveDir))) {
+    foreach ($pair in $cardFolders) {
         if (-not $pair[1]) { continue }
         $found = Resolve-P20CardArgument -Argument $Card -Folder @($pair[1]) -WorkItemTypes $types -PromptsRoot $linkRoot
         if ($found.Fuzzy) { $fuzzy = $true }
         foreach ($m in @($found.Match)) { if ($m) { $only += ($pair[0] + '/' + [string]$m.Name) } }
     }
     if ($only.Count -eq 0 -or $fuzzy) {
-        Write-CliError -Message (Format-P20ReleasesWord 'unknownCard' @{ card = $Card; space = $spaceLabel }) -Hint (Format-P20ReleasesWord 'unknownHint')
+        Write-CliError -Message (Format-P20ReleasesWord 'unknownCard' @{ card = $Card; space = $spaceLabel; folders = ('{0}/, {1}/ or {2}/' -f $folders.current, $folders.backlog, $folders.archive) }) -Hint (Format-P20ReleasesWord 'unknownHint')
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
 }
@@ -213,9 +219,7 @@ $cards = @()
 # Every card the plan reads -- backlog/ too, where a planned card waits with no
 # commit -- with its release line, its Created day and the one state rule's word.
 $planCards = @()
-$backlogDir = ''
-if ($hubRoot) { $backlogDir = Join-Path (Join-Path $hubRoot $folderName) ([string]$folders.backlog) }
-foreach ($pair in @(@([string]$folders.current, $currentDir), @([string]$folders.backlog, $backlogDir), @([string]$folders.archive, $archiveDir))) {
+foreach ($pair in $cardFolders) {
     if (-not $pair[1] -or -not (Test-Path -LiteralPath $pair[1])) { continue }
     foreach ($f in @((Get-P20HubFiles -Folder $pair[1] -Root $linkRoot).Files | Where-Object { $_.Name -notlike '.*' })) {
         $id = Get-P20CardId -Name $f.Name -Pattern $pattern
@@ -235,8 +239,9 @@ foreach ($pair in @(@([string]$folders.current, $currentDir), @([string]$folders
             state     = 'noCommit'
             shippedIn = ''
         }
-        # What shipped reads current/ and archive/: a card in backlog/ has no commit.
-        if ($pair[0] -eq [string]$folders.backlog) { continue }
+        # What shipped reads current/ and archive/: a card in backlog/ has no commit,
+        # and is read for it only when -Card names it, so its line can be said.
+        if ($pair[0] -eq [string]$folders.backlog -and -not ($only -and $only -contains ($pair[0] + '/' + $f.Name))) { continue }
         $cards += , @{
             id      = $id
             file    = $f.Name

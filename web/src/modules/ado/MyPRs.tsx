@@ -9,7 +9,6 @@ import {
   Button,
   Tooltip,
   makeStyles,
-  mergeClasses,
   tokens,
 } from "@fluentui/react-components";
 import { RefreshButton } from "../../shared/RefreshButton";
@@ -31,6 +30,7 @@ import { BranchRequestRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 import type { EmptyMessage } from "../../shared/EmptyState";
 import { CodeSpans } from "../../shared/CodeSpans";
+import { UnansweredLine } from "./UnansweredLine";
 
 /** A pull request's own move. Its page is the tracker's, so the row's one
  *  exposed action is the vocabulary's external link. */
@@ -81,7 +81,12 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground3,
     fontSize: tokens.fontSizeBase200,
   },
-  uncountedFoot: {
+  // The notes under the rows, as one block: what is missing from the list
+  // first, then what qualifies the rows shown, at the gap the rows end on.
+  foot: {
+    display: "flex",
+    flexDirection: "column",
+    rowGap: tokens.spacingVerticalS,
     marginTop: tokens.spacingVerticalS,
   },
 });
@@ -175,6 +180,10 @@ export function MyPRs({
   // The agent answered that Azure DevOps did not: nothing was read.
   const readFailed = data?.ok === false;
   const failed = !!error || readFailed;
+  const unansweredNote =
+    !failed && allPrs.length > 0 && data?.unanswered?.length ? (
+      <UnansweredLine projects={data.unanswered} noun="pull requests" />
+    ) : null;
   const emptyMessage: EmptyMessage | undefined = error
     ? "status" in error && error.status === 503
       ? {
@@ -268,6 +277,11 @@ export function MyPRs({
         </>
       }
       empty={emptyMessage ? <EmptyState {...emptyMessage} /> : undefined}
+      // Rows beside a project that did not answer: the list is real and short
+      // of that project's, said in one quiet line under it. With rows shown it
+      // heads the notes under the list; with every row filtered away it sits
+      // under the empty state instead.
+      footNote={filteredPrs.length === 0 ? (unansweredNote ?? undefined) : undefined}
     >
       {filteredPrs.map((pr) => (
         <Card key={pr.pull_request_id} className={styles.prCard} size="small" appearance="outline">
@@ -315,10 +329,11 @@ export function MyPRs({
           </div>
         </Card>
       ))}
-      {filteredPrs.length > 0 && uncountedLine ? (
-        <Caption1 className={mergeClasses(styles.uncounted, styles.uncountedFoot)}>
-          {uncountedLine}
-        </Caption1>
+      {filteredPrs.length > 0 && (unansweredNote || uncountedLine) ? (
+        <div className={styles.foot}>
+          {unansweredNote}
+          {uncountedLine ? <Caption1 className={styles.uncounted}>{uncountedLine}</Caption1> : null}
+        </div>
       ) : null}
     </PanelFrame>
   );
