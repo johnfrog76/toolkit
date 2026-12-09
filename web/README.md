@@ -520,7 +520,8 @@ flow card actions etc"), converged on this:
   (`filterLanesFor`, `legalMoves.ts`), in the Board's order and at 0 where no card is in it, as Type
   offers every type. A lane counts and keeps the cards the Board draws in it, by the Board's one
   placement rule (`laneFor`), so on an Azure DevOps Space, which draws a Backlog-state card in Active,
-  choosing Active keeps it and Active's count includes it; `?lane=Backlog` there, a lane its Board
+  choosing Active keeps it and Active's count includes it, and Active Cards' lane badge names it Active
+  (by the Space's name for that lane); `?lane=Backlog` there, a lane its Board
   places no card in, reads as All (`cardChoicesOf`). The choice that filters nothing reads **All states** and **All
   roles**, never a bare "All"; its value stays `All`, which every filter rule reads (`axisOptions.ts`).
   Type, link, project and lane are the shell's card filters, which the Board reads too, and like Work
@@ -2373,6 +2374,7 @@ paragraph:
 | `src/shell/kinds/ListPanel.test.tsx` | The measured page size -- the formula at several rooms down to one item, the component following a handed-in room, watching the panel and what sits above the list, and keeping the page's first item in view when a resize changes the page; the page size as a sum over the panel's chrome, a full page always fitting and one more item never, four full items under one chip row at the one panel height, and more chrome never a bigger page; the pager at five and not at four, its `Page 2 of 5` and arrow keys; a chip, the search and a picker each returning to page 1, the page clamped when the list shrinks; `empty` against `filteredEmpty`; the header, foot, status and lead slots; the compact density (five a page, no description band), a smaller page under more chrome, and the panel's height the same at every density; and nine things a panel cannot say, as compile errors |
 | `src/shell/CardItem.test.tsx` | One item shape whatever the text: the same classes with a long title, a long description and none; the title's one line, the description's two and the line item's one line each read from the rules of that element's own classes, so another component's clamp cannot stand in for it, and the text whole in the DOM; a plain element, not a Fluent `Card`; a plain-text title with no tooltip; one exposed action and the menu; the meta band's thumb, progress, badges and text; the meta band one gap under the description -- a track of the item's grid, the band on the row after it, no margin on a band, the same under one line, two or none; the compact item, the title line and the meta band at one shorter height; the one-band line item |
 | `src/modules/ado/PromptStatus.test.tsx` | Active Cards as a list panel: four card items a page, the checklist's progress and the facts in the meta band, Open the way in, the state picker, and the two empty sentences |
+| `src/modules/ado/PromptStatus.lane.test.tsx` | An item's lane badge names the lane the Board draws the card in (`laneFor`): a Backlog-state card reads Active on an Azure DevOps Space -- by the Space's own name for that lane where it renamed it -- and Backlog on a GitHub Space |
 | `src/hooks/usePagination.test.ts` | Clamping a page that is out of range, paging independently of the filtered set's size, and controlled mode where the caller's `onPageChange` is the only writer |
 
 The per-module registry tests mock **every** module, not only their own -- see
