@@ -177,12 +177,12 @@ if ($tier -eq 2) {
     elseif ($cfg.OrgStatus -eq 'local') { $tierWhy = "$orgWord works from its cards; Azure DevOps is not contacted" }
     elseif (-not $toolInstalled) { $tierWhy = "$orgWord is active but $toolWord is not installed" }
     elseif (-not $toolAuthenticated) { $tierWhy = "$orgWord is active but $toolWord is not signed in" }
-    elseif ($trackerKind -ne 'github' -and $adoRefusal) { $tierWhy = "$orgWord is active but Azure DevOps refused the sign-in ($adoRefusal)" }
+    elseif ($trackerKind -ne 'github' -and $adoRefusal) { $tierWhy = Format-P20AdoRefusedTierWhy -Slug ([string]$cfg.ActiveSpace) -Code ([string]$adoRefusal) }
     else { $tierWhy = "$orgWord is active but $trackerName did not answer" }
 }
 $tierLabel = switch ($tier) {
     1 { 'Full (Tier 1)' }
-    2 { "Working from your cards (Tier 2) -- $tierWhy" }
+    2 { Format-P20TierTwoLabel -Why $tierWhy }
     3 { 'Minimal (Tier 3)' }
 }
 

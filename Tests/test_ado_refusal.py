@@ -32,6 +32,7 @@ from _tracker_cli import unreachable  # noqa: E402
 try:
     from fastapi.testclient import TestClient
 
+    from agent.ado import accounting
     from agent.app import app
     from agent.core import ado_refusal, tier
     from agent.core import env as env_route
@@ -64,14 +65,26 @@ def _run_read_for(row):
     return run_read
 
 
-def _cfg():
+def _cfg(status="active"):
     return {
         "org": ORG,
-        "status": "active",
+        "status": status,
         "activeSpace": SLUG,
         "features": {},
-        "spaces": [{"slug": SLUG, "name": "Live ADO", "status": "active", "org": ORG}],
+        "projects": [{"name": "Demo", "repo": "WebApp", "hasRepo": True}],
+        "spaces": [{"slug": SLUG, "name": "Live ADO", "status": status, "org": ORG}],
     }
+
+
+# Every route that resolves the tier through ``tier.resolve_tier_refusal`` and so
+# carries the refusal that dropped it. ``TheTierRoutes`` holds this list to the
+# source: a route that starts resolving the tier this way joins the table.
+TIER_ROUTES = {
+    "get_prs": "/api/prs",
+    "get_work_items": "/api/work-items",
+    "get_dashboard": "/api/dashboard",
+    "get_dashboard_pipelines": "/api/dashboard/pipelines/Demo",
+}
 
 
 class TheTable(unittest.TestCase):
@@ -226,6 +239,124 @@ class TheEnvRoute(unittest.TestCase):
             body = client.get("/api/env?refresh=1").json()
         self.assertNotIn("refusal", body["checks"]["adoReachable"])
         self.assertEqual(body["checks"]["adoReachable"]["detail"], "unreachable (acme)")
+
+
+class TheTierLabel(unittest.TestCase):
+    """/env's tierLabel names a refused sign-in in the CLI's Tier line's words: the
+    shared table's ``tierLabel``, which ``tkTestToolkit -Environment`` holds Env to."""
+
+    def setUp(self):
+        tier.probe_cache_clear()
+
+    def tearDown(self):
+        tier.probe_cache_clear()
+
+    @unreachable("az")
+    def test_every_row_through_env(self):
+        for row in ROWS:
+            with self.subTest(case=row["case"]):
+                tier.probe_cache_clear()
+                with (
+                    mock.patch.object(env_route, "load_config", _cfg),
+                    mock.patch.object(tier, "hub_root", lambda: PKG_ROOT),
+                    mock.patch.object(tier, "shutil", mock.Mock(which=lambda _n: "/usr/bin/git")),
+                    mock.patch.object(tier, "run_read", _run_read_for(row)),
+                ):
+                    body = client.get("/api/env?refresh=1").json()
+                if row["read"] == "refused":
+                    self.assertEqual(body["tierLabel"], row["tierLabel"])
+                elif row["read"] == "reachable":
+                    self.assertEqual(body["tierLabel"], "Full (Tier 1)")
+                else:
+                    self.assertEqual(body["tierLabel"], "Local (Tier 2)")
+
+    def test_every_refused_row_has_its_label(self):
+        for row in ROWS:
+            with self.subTest(case=row["case"]):
+                self.assertEqual("tierLabel" in row, row["read"] == "refused")
+                if row["read"] == "refused":
+                    self.assertEqual(ado_refusal.refused_tier_label(row["code"], SLUG), row["tierLabel"])
+
+    def test_no_space_is_named_as_the_cli_names_it(self):
+        self.assertIn("-- the active Space is active but", ado_refusal.refused_tier_label("TF400813", ""))
+
+
+class TheTierRoutes(unittest.TestCase):
+    """Every route that resolves the tier carries the refusal that dropped it, in
+    /env's ``checks.adoReachable.refusal`` shape; none when nothing was refused."""
+
+    def setUp(self):
+        tier.probe_cache_clear()
+
+    def tearDown(self):
+        tier.probe_cache_clear()
+
+    def _get(self, path, row, status="active"):
+        tier.probe_cache_clear()
+        with (
+            mock.patch.object(accounting, "load_config", lambda: _cfg(status)),
+            mock.patch.object(env_route, "load_config", lambda: _cfg(status)),
+            mock.patch.object(tier, "hub_root", lambda: PKG_ROOT),
+            mock.patch.object(tier, "shutil", mock.Mock(which=lambda _n: "/usr/bin/git")),
+            mock.patch.object(tier, "run_read", _run_read_for(row)),
+        ):
+            res = client.get(path)
+        self.assertEqual(res.status_code, 200, res.text)
+        return res.json()
+
+    def test_the_table_is_every_route_that_resolves_the_tier_this_way(self):
+        source = Path(accounting.__file__).read_text(encoding="utf-8")
+        callers = set()
+        for chunk in source.split("\n@api.get(")[1:]:
+            name = chunk.split("async def ", 1)[1].split("(", 1)[0]
+            body = chunk.split("\n@api.", 1)[0]
+            if "resolve_tier_refusal" in body:
+                callers.add(name)
+        self.assertEqual(callers, set(TIER_ROUTES))
+
+    @unreachable("az")
+    def test_a_refusal_rides_every_route(self):
+        for row in (r for r in ROWS if r["read"] == "refused"):
+            for name, path in TIER_ROUTES.items():
+                with self.subTest(case=row["case"], route=name):
+                    body = self._get(path, row)
+                    self.assertEqual(body["refusal"], {"code": row["code"], "nextStep": NEXT_STEP})
+                    if "tier" in body:
+                        self.assertEqual(body["tier"], 2)
+
+    @unreachable("az")
+    def test_the_same_refusal_env_carries(self):
+        row = next(r for r in ROWS if r["code"] == "AADSTS50020")
+        env_refusal = self._get("/api/env?refresh=1", row)["checks"]["adoReachable"]["refusal"]
+        for name, path in TIER_ROUTES.items():
+            with self.subTest(route=name):
+                self.assertEqual(self._get(path, row)["refusal"], env_refusal)
+
+    @unreachable("az")
+    def test_no_refusal_when_nothing_was_refused(self):
+        for row in (r for r in ROWS if r["read"] == "unreachable"):
+            for name, path in TIER_ROUTES.items():
+                with self.subTest(case=row["case"], route=name):
+                    self.assertIsNone(self._get(path, row)["refusal"])
+
+    @unreachable("az")
+    def test_a_space_never_asked_carries_no_refusal(self):
+        """A local or archived Space is never probed, so a refusal an earlier probe
+        kept does not stand in for one."""
+        row = next(r for r in ROWS if r["code"] == "TF400813")
+        for status in ("local", "archive"):
+            for name, path in TIER_ROUTES.items():
+                with self.subTest(status=status, route=name):
+                    with mock.patch.object(tier, "run_read", _run_read_for(row)):
+                        tier._probe_tracker_cached(ORG, refresh=True)
+                    self.assertEqual(tier.ado_refusal(ORG), "TF400813", "nothing was kept to go stale")
+                    with (
+                        mock.patch.object(accounting, "load_config", lambda s=status: _cfg(s)),
+                        mock.patch.object(tier, "hub_root", lambda: PKG_ROOT),
+                        mock.patch.object(tier, "shutil", mock.Mock(which=lambda _n: "/usr/bin/git")),
+                    ):
+                        body = client.get(path).json()
+                    self.assertIsNone(body["refusal"])
 
 
 if __name__ == "__main__":

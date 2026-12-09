@@ -258,6 +258,21 @@ function Format-P20AdoProbeDetail {
     return "unreachable ($name)"
 }
 
+# The Tier line: 'Working from your cards (Tier 2) -- <why>', for any reason. The
+# agent's /env tierLabel says a refused sign-in in the same words (consts.json signIn).
+function Format-P20TierTwoLabel {
+    param([string]$Why)
+    return ([string](Get-P20Consts).signIn.tierTwoLabel).Replace('{why}', $Why)
+}
+
+# Why the tier dropped when Azure DevOps refused the sign-in. -Slug names the Space,
+# quoted; with none it is 'the active Space'. -Code is the refusal's label.
+function Format-P20AdoRefusedTierWhy {
+    param([string]$Slug, [string]$Code)
+    $space = if ($Slug) { "'$Slug'" } else { 'the active Space' }
+    return ([string](Get-P20Consts).signIn.refusalTierWhy).Replace('{space}', $space).Replace('{code}', $Code)
+}
+
 # The next step, in one sentence each, for a hint.
 function Get-P20AdoRefusalHint {
     param([string]$Org)
