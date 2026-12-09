@@ -236,7 +236,7 @@ export function NewGrowthDialog({ existing, onClose }: Props) {
                 creating || !newTitle.trim() || !newDate || (newType === "training" && !newDueDate)
               }
             >
-              {creating ? "Creating…" : "Submit"}
+              {creating ? "Creating…" : `Create ${TYPE_LABEL[newType].toLowerCase()}`}
             </Button>
           </DialogActions>
         </DialogBody>

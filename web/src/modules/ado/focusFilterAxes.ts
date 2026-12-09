@@ -34,6 +34,17 @@ export const FOCUS_AXIS = {
   prRole: "prRole",
 } as const;
 
+/** Each axis's label as the bar draws it. One table, read by the bar and by the panels'
+ *  filtered empty states (filteredEmpty.ts), so a filter is named the same in both. */
+export const FOCUS_AXIS_LABEL = {
+  type: "Type",
+  link: "Tracker link",
+  project: "Project",
+  lane: "Card lane",
+  workState: "Work state",
+  prRole: "PR role",
+} as const;
+
 /** The Board's own axes' keys (CARD_URL_AXES's last three): a card's milestone is its
  *  release, the Board's word for it. */
 export const BOARD_AXIS = { release: "release", sprint: "sprint", tag: "tag" } as const;
@@ -94,7 +105,7 @@ export function focusFilterAxes(input: FocusAxesInput): FilterAxis[] {
     const row = typeRowOf([...cards], [...input.cardTypes], input.typeFilter);
     axes.push({
       key: FOCUS_AXIS.type,
-      label: "Type",
+      label: FOCUS_AXIS_LABEL.type,
       choices: [
         { value: ALL_VALUE, label: "All" },
         ...row.map((t) => ({ value: t.label, label: t.label })),
@@ -108,7 +119,7 @@ export function focusFilterAxes(input: FocusAxesInput): FilterAxis[] {
     const link = linkRowOf([...cards]);
     axes.push({
       key: FOCUS_AXIS.link,
-      label: "Tracker link",
+      label: FOCUS_AXIS_LABEL.link,
       choices: [
         { value: ALL_VALUE, label: "All" },
         { value: "Linked", label: "Linked" },
@@ -128,7 +139,7 @@ export function focusFilterAxes(input: FocusAxesInput): FilterAxis[] {
   if (projectNames.length > 0) {
     axes.push({
       key: FOCUS_AXIS.project,
-      label: "Project",
+      label: FOCUS_AXIS_LABEL.project,
       choices: [
         { value: ALL_PROJECTS, label: "All" },
         ...projectNames.map((name) => ({ value: name, label: name })),
@@ -156,7 +167,7 @@ export function focusFilterAxes(input: FocusAxesInput): FilterAxis[] {
   if (lanes.length > 0) {
     axes.push({
       key: FOCUS_AXIS.lane,
-      label: "Card lane",
+      label: FOCUS_AXIS_LABEL.lane,
       choices: [
         { value: ALL_VALUE, label: "All" },
         ...lanes.map((s) => ({ value: s, label: input.laneLabel(s) })),
@@ -169,7 +180,7 @@ export function focusFilterAxes(input: FocusAxesInput): FilterAxis[] {
   if (input.hasWork) {
     axes.push({
       key: FOCUS_AXIS.workState,
-      label: "Work state",
+      label: FOCUS_AXIS_LABEL.workState,
       choices: workStateValues(workItems, input.workState).map((s) => ({
         value: s,
         label: s === ALL_VALUE ? ALL_STATES : s,
@@ -182,7 +193,7 @@ export function focusFilterAxes(input: FocusAxesInput): FilterAxis[] {
   if (input.hasPrs) {
     axes.push({
       key: FOCUS_AXIS.prRole,
-      label: "PR role",
+      label: FOCUS_AXIS_LABEL.prRole,
       choices: [
         { value: NEEDS_YOU.value, label: NEEDS_YOU.label },
         { value: PR_ROLE.author, label: PR_ROLE.author },

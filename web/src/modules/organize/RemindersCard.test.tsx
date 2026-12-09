@@ -190,7 +190,7 @@ describe("the Ref field", () => {
     fireEvent.change(within(dialog).getByRole("textbox", { name: /Ref/ }), {
       target: { value: "K7M2" },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Submit" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add reminder" }));
     await waitFor(() =>
       expect(runNewReminder).toHaveBeenCalledWith({
         params: ["-Title", "Chase the review", "-Ref", "K7M2"],

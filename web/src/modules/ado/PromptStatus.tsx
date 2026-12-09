@@ -11,9 +11,12 @@ import { ListPanel } from "../../shell/kinds/ListPanel";
 import type { PanelStatus } from "../../shell/kinds/ListPanel";
 import type { CardItemData, MetaItem } from "../../shell/CardItem";
 import { useGetStatusQuery, useMoveCardMutation } from "./api.ado";
-import { filterPrompts } from "./promptFilters";
+import { filterPrompts, type PromptFilter } from "./promptFilters";
+import { filteredEmptyMessage, inForce } from "./filteredEmpty";
+import { FOCUS_AXIS_LABEL } from "./focusFilterAxes";
 import { billableOutcomeMessage, useBillableToggle } from "./useBillableToggle";
 import { laneBadgeColor, laneBadgeGlyph, useLaneLabel } from "./laneNames";
+import { laneFor } from "./legalMoves";
 import type { Lane } from "./legalMoves";
 import type { CommandResponse, PromptInfo } from "./api.ado";
 import { getProjectTag } from "./repoTags";
@@ -142,19 +145,51 @@ export function PromptStatus({
         detail:
           "A card you start lands here, and leaves when you archive it. The + below starts one.",
       };
+  // Whether one choice alone keeps a card, by the same rule the list uses.
+  const keptBy = (p: PromptInfo, choice: Partial<PromptFilter>) =>
+    filterPrompts([p], {
+      activeRepo: null,
+      status: "All",
+      text: "",
+      tracker: actionContext.tracker,
+      ...choice,
+    }).length > 0;
   const filteredEmpty: EmptyMessage | undefined =
     !isError && prompts.length > 0
       ? {
           icon: cardIcon,
           tone: "filtered",
-          // A state is named only when one is set: the type or the linkedness
-          // row can hide everything too.
-          title: filter
-            ? `No cards matching "${filter}"`
-            : activeStatus !== "All"
-              ? `No cards are ${activeStatus}`
-              : "No cards match the filters",
-          detail: `${prompts.length} hidden by the filter.`,
+          // The search, then each filter that hides a card -- type, link, project, lane --
+          // by the bar's words, as every Focus panel says it. Each asks the one rule
+          // (filterPrompts) with only its own choice set.
+          ...filteredEmptyMessage({
+            noun: "cards",
+            search: filter,
+            rows: prompts,
+            matchesSearch: (p) => keptBy(p, { text: filter }),
+            filters: inForce<PromptInfo>(
+              typeFilter !== "All" && {
+                label: FOCUS_AXIS_LABEL.type,
+                value: typeFilter,
+                keeps: (p) => keptBy(p, { type: typeFilter }),
+              },
+              linkFilter !== "All" && {
+                label: FOCUS_AXIS_LABEL.link,
+                value: linkFilter,
+                keeps: (p) => keptBy(p, { link: linkFilter }),
+              },
+              activeRepo && {
+                label: FOCUS_AXIS_LABEL.project,
+                value: activeRepo,
+                keeps: (p) => keptBy(p, { activeRepo }),
+              },
+              activeStatus !== "All" && {
+                label: FOCUS_AXIS_LABEL.lane,
+                value: laneLabel(activeStatus),
+                keeps: (p) => keptBy(p, { status: activeStatus }),
+              },
+            ),
+          }),
         }
       : undefined;
 
@@ -199,11 +234,14 @@ export function PromptStatus({
     const tracker = trackerBadgeSpec(p.tracker);
     if (tracker) meta.push({ badge: tracker });
     meta.push({ text: `Sprint: ${p.sprint}` }, { text: `Modified: ${p.modified}` });
+    // The lane the Board draws the card in, by the Board's own rule: on an Azure DevOps
+    // Space, which draws no Backlog lane, a planned card is drawn -- and named -- Active.
+    const lane = laneFor(p.status, actionContext.tracker);
     meta.push({
       badge: {
-        label: laneLabel(p.status),
-        color: laneBadgeColor(p.status),
-        glyph: laneBadgeGlyph(p.status),
+        label: laneLabel(lane),
+        color: laneBadgeColor(lane),
+        glyph: laneBadgeGlyph(lane),
       },
     });
     // Said only when it is the exception.

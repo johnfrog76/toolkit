@@ -41,6 +41,22 @@
 // than hover lighter than pressed; on dark, hover lighter than rest lighter than pressed), each a
 // point past its neighbour where the smallest pass would meet it. A state that passes is left alone.
 //
+// A WARNING mark -- the System page's Environment panel draws a tracker that did not answer, or
+// refused the sign-in, as a warning, not an error: its card's dot and the summary's round mark
+// are Fluent's colorStatusWarningForeground1 -- is a non-text mark, so its bar is 3:1 against the
+// TILE at its worst point: the tile's own fill (colorNeutralBackgroundAlpha, translucent on glass)
+// painted over the page colour and each gradient stop at its alpha. themeList.test.ts holds every
+// theme to it. Measured, with Fluent's token in every theme and no override needed:
+//   Seaglass   #bc4b09  3.36:1, worst on the 50% white tile over the lilac stop (#d9cdf1)
+//   Office     #bc4b09  5.06:1 on the white card (#ffffff)
+//   Basement   #faa06b  7.69:1 on the card (#232326)
+//   Aurora     #faa06b  7.13:1 on the tile over the blue stop (#182b3a)
+//   Zen Temple #faa06b  8.33:1 on the lacquer card over the page (#261a0e)
+// The summary's `!` is colorNeutralForegroundInverted on that fill: white, 5.06:1, on light; #242424,
+// 7.62:1, on dark. Were a theme to fall short, the fix is the LINK's: the token's hue and saturation,
+// its HSL lightness walked away from the tile until the worst point clears 3:1, set as a per-theme
+// field that feeds colorStatusWarningForeground1 in theme.ts -- and not before a theme needs it.
+//
 // A CHECKED SWITCH or checkbox in a dark theme is Fluent's colorCompoundBrandBackground (on hover,
 // `brand.compoundHover`; pressed, `brand.compoundPressed`) with a dark thumb or mark on it,
 // colorNeutralForegroundInverted (#242424). WCAG asks 3:1 of a control's parts, twice over: the

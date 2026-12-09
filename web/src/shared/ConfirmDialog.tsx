@@ -32,7 +32,7 @@ export interface ConfirmDialogProps {
   confirmLabel: string;
   /** The act button's accessible name, where the verb alone would share a name
    *  with another control in the dialog -- the dismiss top right is "Close", so a
-   *  close names its thing: "Close meeting", "Close issue". It starts with the
+   *  close names its thing: "Close issue". It starts with the
    *  visible verb, so what is read and what is seen agree. Default: the verb. */
   confirmName?: string;
   /** The act is running: its button spins and neither button can be pressed. */
