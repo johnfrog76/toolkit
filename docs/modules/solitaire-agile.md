@@ -721,7 +721,10 @@ engine are one lazy chunk fetched when Play is pressed.
   tile's `...` button (a real button, so click, Enter and Space), closed by Escape and by the deck
   advancing (a thought is keyed by its slide, though its window is not). It lists the detail behind the sentence -- each
   slot with its items, each `#n` an issue popover -- on a member with work and on the chair with a
-  queue; an idle member and an empty desk have none. Both bubbles are white paper on a stage drawn
+  queue; an idle member and an empty desk have none. A card's id there opens the same surface but goes
+  nowhere, so it is not drawn as a link: it is the size and colour of the words beside it, underlined
+  dotted at rest and solid on hover, and keyboard focus draws Fluent's own underline -- the same on an
+  Agenda tile or row (`IssuePopover.tsx`). Both bubbles are white paper on a stage drawn
   under a dark theme, so a bubble sets the link and brand foreground tokens for its own contents from
   Fluent's light theme (`BUBBLE_LINK_TOKENS`, `stage/cast.tsx`): an issue number in a thought is the
   light theme's dark blue at rest, on hover and pressed, each at 4.5:1 or more on the white. It sets the
