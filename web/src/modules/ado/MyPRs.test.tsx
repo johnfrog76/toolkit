@@ -310,7 +310,8 @@ describe("My Pull Requests: rows beside a project that did not answer", () => {
   it("stays when a filter hides every row that loaded", () => {
     prsAnswer = { data: { ...answer(ROWS).data, unanswered: ["Two"] } };
     renderPrs("/", { activeRepo: "Elsewhere" });
-    expect(screen.getByText("No matching pull requests")).toBeTruthy();
+    // Only the project hides the row: it waits on you, so Needs you keeps it.
+    expect(screen.getByText('No pull requests with Project "Elsewhere"')).toBeTruthy();
     expect(screen.getByText("Two didn't answer; its pull requests aren't shown.")).toBeTruthy();
   });
 
