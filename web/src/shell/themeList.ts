@@ -58,9 +58,18 @@
 // `brand.compoundPressed` is found from `pressed` the same way: its own hue and saturation, at the
 // HSL lightness offset it stood from rest (themeList.test.ts holds those offsets as they were),
 // raised one point at a time until both pairs clear 3:1, and no further. Rest sits close to 3:1, so
-// a pressed that clears it lands near rest's own lightness. Only these three tokens move:
-// colorBrandBackground and colorBrandBackgroundPressed (the primary button) and
-// colorCompoundBrandStroke (an input's underline, a selected tab, a radio) keep their colours.
+// a pressed that clears it lands near rest's own lightness. colorBrandBackground and
+// colorBrandBackgroundPressed (the primary button) keep their colours.
+//
+// THE BRAND STROKE in a dark theme -- a selected tab's indicator, a checked radio's ring, a mixed
+// checkbox's border, a focused input's underline (Fluent's colorCompoundBrandStroke and its hover
+// and pressed) -- takes the compound colours, so "on" is the same accent everywhere. It stands on
+// the same backdrops as the track, and on the page itself: a tab strip is drawn on the page
+// colour with each gradient stop over it, with no card between. Where compound misses 3:1 there,
+// `brand.stroke` and `brand.strokePressed` override it, found the same way -- the compound
+// colour's own hue and saturation, its HSL lightness raised until the darkest stop clears 3:1,
+// and no further. Hover is left on compoundHover where that already passes, so hover stays
+// lightest and pressed darkest. themeList.test.ts measures every state on every backdrop.
 
 export type ThemeMode = "dark" | "light";
 
@@ -134,6 +143,11 @@ export interface ToolkitTheme {
     /** A dark theme's checked switch, checkbox and slider while pressed (Fluent's
      *  colorCompoundBrandBackgroundPressed). Absent: `pressed`. See "A CHECKED SWITCH" above. */
     compoundPressed?: string;
+    /** A dark theme's brand stroke at rest where `compound` misses 3:1 on the page (Fluent's
+     *  colorCompoundBrandStroke). Absent: `compound`. See "THE BRAND STROKE" above. */
+    stroke?: string;
+    /** The same, pressed (colorCompoundBrandStrokePressed). Absent: `compoundPressed`. */
+    strokePressed?: string;
     pressed: string;
     foreground1: string;
     foreground2: string;
@@ -171,6 +185,11 @@ export const THEMES: ToolkitTheme[] = [
       // hue and saturation): thumb on track 3.30, track on the dialog surface 3.09 (#155e75 was
       // 2.14 and 2.00).
       compoundPressed: "#1c7d9c",
+      // Stroke, #0f7f9e's hue and saturation at L38.1 (was L33.9): on the page over the
+      // #0f548c8a stop 3.23, card 3.97, dialog 3.87 (#0f7f9e was 2.62 there). Pressed, #1c7d9c's
+      // at L39.9 (was L36.1): 3.05, 3.76, 3.66 (#1c7d9c was 2.57). Hover stays compoundHover, 3.80.
+      stroke: "#118fb2",
+      strokePressed: "#1f8aac",
       pressed: "#155e75",
       foreground1: "#67e8f9",
       foreground2: "#22d3ee",
@@ -202,6 +221,11 @@ export const THEMES: ToolkitTheme[] = [
       // hue and saturation): thumb on track 3.29, track on the card over the #0f548c8a stop 3.07
       // (#4338CA was 1.96 and 1.84).
       compoundPressed: "#6d64d6",
+      // Stroke, #6961e9's hue and saturation at L70.1 (was L64.7): on the page over the
+      // #0f548c8a stop 3.21, card 4.05, dialog 4.06 (#6961e9 was 2.45 there). Pressed, #6d64d6's
+      // at L66.6 (was L61.6): 3.08, 3.89, 3.90 (#6d64d6 was 2.43). Hover stays compoundHover, 3.50.
+      stroke: "#8079ec",
+      strokePressed: "#8078db",
       pressed: "#4338CA",
       foreground1: "#818CF8",
       foreground2: "#A5B4FC",
