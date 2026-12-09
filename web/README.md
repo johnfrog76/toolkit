@@ -1680,7 +1680,9 @@ are prompts, and agile lanes are a better view for how multiple items flow for h
   card; dropping on In Progress or Code Review runs the `Move` verb through the bridge (`moveCard`,
   `buildMoveParams`), which writes `**Started:**` or `**Review:**` into the file, and the refetch moves the
   card; dropping on Done still asks first and archives. Lanes behind a card are not targets ("a card
-  travels one way"), and `laneHint(lane)` under each heading says who puts a card there. No optimistic
+  travels one way"), and `laneHint(lane)` under each heading says who puts a card there. Every lane keeps the room of
+  `LANE_HINT_LINES` lines for that sentence, clamped there with the whole sentence as its title, and Done keeps
+  the same room empty, so an empty lane's icon and title, or the first card, start level across the board. No optimistic
   update: the file is the record, and the board is one more thing that writes a line.
 - **One action model for a card, in both views.** What a card offers is ONE pure
   function, `cardActions(card, { adoEnabled, cliPrefix, laneLabel })` in `modules/ado/cardActions.ts`, which
