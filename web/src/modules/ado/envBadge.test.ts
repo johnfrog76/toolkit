@@ -1,3 +1,4 @@
+import { SIGN_IN } from "../../shell/consts";
 import { checkLabel, envBadge, envPill } from "./envBadge";
 
 // The string pass: the Environment card names the place and the thing, and
@@ -103,8 +104,8 @@ describe("a refused Azure DevOps sign-in", () => {
   const refused = {
     adoReachable: {
       ok: false,
-      detail: "refused the sign-in (acme, TF400813) -- sign in again (az login)",
-      refusal: { code: "TF400813", nextStep: "sign in again (az login)" },
+      detail: `refused the sign-in (acme, TF400813) -- sign in again (${SIGN_IN.azCommand})`,
+      refusal: { code: "TF400813", nextStep: `sign in again (${SIGN_IN.azCommand})` },
     },
   };
 

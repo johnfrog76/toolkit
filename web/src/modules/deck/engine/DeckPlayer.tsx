@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FluentProvider, Button, webDarkTheme } from "@fluentui/react-components";
+import { FluentProvider, Button } from "@fluentui/react-components";
 import type { Theme } from "@fluentui/react-components";
 import { useNavigate } from "react-router";
 import type { Deck, Slide } from "../decks/types";
@@ -7,6 +7,7 @@ import { DeckContext } from "./deckContext";
 import { useDeckController } from "./DeckController";
 import { SlideRenderer, DECK_BG } from "./SlideRenderer";
 import { DeckChrome } from "./DeckChrome";
+import { DECK_PLAYER_THEME } from "../../../shell/theme";
 import { useCompactLayout } from "./useCompactLayout";
 import { useSlideNarration } from "./useSlideNarration";
 import type { SlideNarration } from "./useSlideNarration";
@@ -63,7 +64,7 @@ export function DeckPlayer({
   offeredModes = ALL_DECK_MODES,
   onAfterSlideNavCallback,
   initialSlideIndex = 0,
-  theme = webDarkTheme,
+  theme = DECK_PLAYER_THEME,
 }: {
   deckId: string | undefined;
   /**
@@ -153,7 +154,8 @@ export function DeckPlayer({
    *  resume point. Clamped to the deck, so a stale number is safe. */
   initialSlideIndex?: number;
   /**
-   * Theme override; defaults to Fluent's plain webDarkTheme. The player is the
+   * Theme override; defaults to DECK_PLAYER_THEME (shell/theme.ts), Fluent's
+   * plain webDarkTheme with its pressed link made readable. The player is the
    * ONE shared application between hosts, so its chrome is deliberately
    * unbranded — neither prompts-indigo nor wasteland-teal follows a deck in.
    */
