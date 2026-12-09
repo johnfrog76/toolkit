@@ -1,17 +1,11 @@
-import {
-  Button,
-  Caption1,
-  Link,
-  makeStyles,
-  mergeClasses,
-  tokens,
-} from "@fluentui/react-components";
+import { Button, Caption1, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { useNavigate } from "react-router";
 import { RITUALS } from "../../shell/consts";
 import type { Corner } from "./api.solitaireAgile";
 import { WORK_IT_NOW } from "./agenda";
 import { cornerArg, hasChevron, isReached } from "./corner";
 import { ROUTES } from "./paths";
+import { TextLink } from "../../shared/TextLink";
 
 // The PM Corner (AR-4; docs/modules/solitaire-agile.md, "The PM Corner: the line, the
 // chevron, the confetti"): one line at the head of the Team Agile page -- the agent's
@@ -59,7 +53,7 @@ export function PmCorner({ corner, onStart }: { corner: Corner; onStart: (arg: s
         {reached && (
           <>
             {": "}
-            <Link
+            <TextLink
               href={ROUTES.releases}
               onClick={(e) => {
                 e.preventDefault();
@@ -67,7 +61,7 @@ export function PmCorner({ corner, onStart }: { corner: Corner; onStart: (arg: s
               }}
             >
               {SEE_RELEASES}
-            </Link>
+            </TextLink>
           </>
         )}
       </Caption1>

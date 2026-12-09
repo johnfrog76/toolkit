@@ -20,7 +20,9 @@
     name not <id>.<kind>.md, an empty file, a heading, a first line that is not
     an entry -- refuses the whole fold with exit 2 naming the file, writing and
     deleting nothing, and a child pwsh sees the same exit code; -WhatIf and
-    -Check write nothing; a changelog with no ## [Unreleased] is refused.
+    -Check write nothing; a changelog with no ## [Unreleased] is refused. Which
+    file names count, over the shared table fixtures/changelog/file-names.json,
+    the one Test-Releases.ps1 asserts from the Releases read's side.
 
     Then the two ends it has to keep working with: release.yml's own awk reader,
     lifted out of the workflow and run over the folded result after the release
@@ -246,6 +248,25 @@ try {
     $r = New-FoldScratch -Fragments @('A1.added.md') -Extra @{ 'E5.security.md' = "- x`n" }
     $run = Invoke-Fold -Root $r -With @{ Check = $true }
     Assert-True '-Check on a bad fragment: exit 2 naming it' (($run.Exit -eq 2) -and ($run.Output -match 'would not fold') -and ($run.Output -match 'E5\.security\.md')) $run.Output
+
+    # -- Which file names count: the shared table ------------------------------------
+    # Tests/fixtures/changelog/file-names.json, the table the Releases suite asserts
+    # from the read's side: one file per scratch, since a host whose file system
+    # ignores case cannot hold readme.md beside README.md.
+    Write-Host ""
+    Write-Host "-- Which file names count (file-names.json) -----------" -ForegroundColor Cyan
+    $nameTable = (Get-Text (Join-Path $fixtureDir 'file-names.json')) | ConvertFrom-Json
+    Assert-True 'file-names.json has rows' (@($nameTable.rows).Count -gt 0)
+    foreach ($row in @($nameTable.rows)) {
+        $r = New-FoldScratch -Extra @{ ([string]$row.name) = "- an entry`n" }
+        $run = Invoke-Fold -Root $r -With @{ Check = $true }
+        $shown = [regex]::Escape("changelog.d/$($row.name)")
+        switch ([string]$row.fold) {
+            'skip' { Assert-True "file names: $($row.name) is never an entry -- nothing to fold, exit 0" (($run.Exit -eq 0) -and ($run.Output -match 'Nothing to fold')) $run.Output }
+            'refuse' { Assert-True "file names: $($row.name) is refused, exit 2 naming it" (($run.Exit -eq 2) -and ($run.Output -match $shown)) $run.Output }
+            default { Assert-True "file names: $($row.name) folds under $($row.fold)" (($run.Exit -eq 0) -and ($run.Output -match ('1 file\(s\) ready to fold: ' + [regex]::Escape([string]$row.fold) + ' 1\.'))) $run.Output }
+        }
+    }
 
     # -- release.yml still finds the section ----------------------------------------
     Write-Host ""

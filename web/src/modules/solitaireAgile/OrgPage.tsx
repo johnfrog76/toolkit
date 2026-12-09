@@ -897,26 +897,28 @@ export function OrgPage() {
   // Focus goes back to the seat's button when its dialog closes: Cancel, Escape
   // or Save. After a Save the button is drawn again -- Assign becomes Change --
   // once the chart is read again, so it waits for a chart read since the save
-  // (a new etag) before it looks.
-  const [returnTo, setReturnTo] = useState<{ seat: string; afterEtag?: string } | null>(null);
+  // (a new etag) before it looks. The request is a ref, not state: nothing draws
+  // it, and the effect looks after every render until the button is there.
+  const returnTo = useRef<{ seat: string; afterEtag?: string } | null>(null);
   const closeSeat = (saved: boolean) => {
     if (seatOpen) {
-      setReturnTo({
+      returnTo.current = {
         seat: `${seatOpen.position}.${seatOpen.seat}`,
         afterEtag: saved ? (chart?.etag ?? "") : undefined,
-      });
+      };
     }
     setSeatOpen(null);
   };
   useEffect(() => {
-    if (!returnTo || seatOpen) return;
-    if (returnTo.afterEtag !== undefined && chart?.etag === returnTo.afterEtag) return;
+    const target = returnTo.current;
+    if (!target || seatOpen) return;
+    if (target.afterEtag !== undefined && chart?.etag === target.afterEtag) return;
     const button = Array.from(
       document.querySelectorAll<HTMLElement>('[data-testid="org-seat-action"]'),
-    ).find((b) => b.dataset.seat === returnTo.seat);
+    ).find((b) => b.dataset.seat === target.seat);
     if (button) {
       button.focus();
-      setReturnTo(null);
+      returnTo.current = null;
     }
   });
   const reread = async () => {

@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { webDarkTheme } from "@fluentui/react-components";
 import { DeckPlayer, type DeckMode } from "./DeckPlayer";
-import { darkTheme } from "../../../shell/theme";
+import { DECK_PLAYER_THEME, darkTheme } from "../../../shell/theme";
 import { SLIDE_DWELL_SECONDS } from "./deckDuration";
 import { NARRATION_VOICES, NO_NARRATION_TITLE, VOICE_PICKER_TITLE } from "./narrationConstants";
 import type { Slide } from "../decks/types";
@@ -31,7 +31,7 @@ import {
 //
 // These tests are what keeps the two from bleeding into each other. The theme
 // test pins a third shared fact: the player's chrome defaults to plain
-// webDarkTheme — no host's brand follows a deck in.
+// webDarkTheme (DECK_PLAYER_THEME, shell/theme.ts) — no host's brand follows a deck in.
 //
 // Carried with Connected Deck 0.2.0's engine (docs/modules/deck.md); the
 // differences from that suite are this product's: stepNext/stepPrev, no
@@ -1218,6 +1218,8 @@ describe("DeckPlayer — the shared player's chrome is host-neutral", () => {
     const css = injectedCss();
     // The neutral default is actually applied...
     expect(css).toContain(webDarkTheme.colorBrandBackground);
+    // ...with the one link state the player moves (DECK_PLAYER_THEME)...
+    expect(css).toContain(DECK_PLAYER_THEME.colorBrandForegroundLinkPressed);
     // ...and web's indigo brand did not follow the deck in.
     expect(css).not.toContain(darkTheme.colorBrandBackground);
   });
