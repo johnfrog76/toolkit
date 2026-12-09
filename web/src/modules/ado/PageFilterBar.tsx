@@ -7,8 +7,8 @@
 //   Board            the card filters as axes -- Type, Tracker link (a mixed Space only)
 //                    and Card lane -- in the address, the bar an Azure DevOps Space's
 //                    Board has (CardFilterBar).
-//   Design, Docs     each its own search and its one row -- Design's kind, Docs' folder
-//                    -- in the panel's one slot (DocFilterRows.tsx).
+//   Design, Docs     each its own search and its one axis -- Design's Kind, Docs'
+//                    Folder -- a labelled row of the panel's grid (docFilterAxes.ts).
 //   Stats            nothing to filter: the button stays, disabled but focusable.
 //
 // An Azure DevOps Space's tabs have the same bar over their own axes (FocusFilterBar,
@@ -19,7 +19,7 @@ import { initialFilters } from "../../shell/filterDefaults";
 import { useGetWorkItemsQuery } from "./api.ado";
 import { CARD_SEARCH_HINT } from "./axisOptions";
 import { CardFilterBar } from "./CardFilterBar";
-import { DesignKindRow, DocsFolderRow } from "./DocFilterRows";
+import { useDesignKindAxis, useDocsFolderAxis } from "./docFilterAxes";
 import { useDesignFilters, useDocsFilters } from "./docFilters";
 import { activeFilterCount } from "./filterCount";
 import type { FocusFilterBarProps } from "./FocusFilterBar";
@@ -52,7 +52,7 @@ const NO_CARD_CHOICE = {
   activeRepo: initialFilters.activeRepo,
 };
 
-/** Design, Docs and Stats: the tab's own search, and its one row in the slot. Design and
+/** Design, Docs and Stats: the tab's own search, and its one axis in the panel's grid. Design and
  *  Docs each keep their own text: it is theirs alone, so words typed on another tab never
  *  hide a design note behind a closed panel. Stats has nothing to search, so its box is
  *  disabled and shows none of the shell's words. */
@@ -77,11 +77,14 @@ function SlotBar({
     docsFolder: docs.folder,
     searchOnToolbar: true,
   });
-  const row = sections.includes("kind") ? (
-    <DesignKindRow />
-  ) : sections.includes("folder") ? (
-    <DocsFolderRow />
-  ) : null;
+  // Each hook fetches only on the tab that draws its axis.
+  const kindAxis = useDesignKindAxis(sections.includes("kind"));
+  const folderAxis = useDocsFolderAxis(sections.includes("folder"));
+  const one = sections.includes("kind")
+    ? kindAxis
+    : sections.includes("folder")
+      ? folderAxis
+      : null;
   return (
     <FilterBar
       search={{
@@ -90,10 +93,13 @@ function SlotBar({
         placeholder: text.hint,
         disabled: !sections.includes("search"),
       }}
+      axes={one ? [one.axis] : []}
+      values={one ? { [one.axis.key]: one.value } : {}}
+      onAxisChange={(_key, v) => one?.choose(v)}
+      // No chips on the toolbar for these yet: the axis is in the panel alone.
+      chips={false}
       activeCount={count}
-    >
-      {row}
-    </FilterBar>
+    />
   );
 }
 
