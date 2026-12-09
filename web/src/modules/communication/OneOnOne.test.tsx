@@ -79,16 +79,32 @@ describe("a meeting row", () => {
     expect(screen.queryByRole("menuitem", { name: /Archive/ })).toBeNull();
   });
 
-  it("asks first, then closes through the bridge", async () => {
+  it("asks first, then archives through the bridge", async () => {
     run.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
     draw();
     fireEvent.click(menuOf(/^Actions for 1:1 — .*March 17/));
     fireEvent.click(screen.getByRole("menuitem", { name: /Archive/ }));
-    expect(await screen.findByText(/^Close meeting "1:1 — .*March 17"\?$/)).toBeTruthy();
+    expect(await screen.findByText(/^Archive meeting "1:1 — Tuesday, March 17"\?$/)).toBeTruthy();
     expect(run).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole("button", { name: "Close meeting" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
     await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
     expect(JSON.stringify(run.mock.calls[0][0])).toContain("-Close");
-    expect(await screen.findByText(/^Closed meeting "1:1 — .*March 17"\.$/)).toBeTruthy();
+    expect(await screen.findByText(/^Archived meeting "1:1 — Tuesday, March 17"\.$/)).toBeTruthy();
+  });
+
+  it("names the act with one verb, in the menu and in the confirm it opens", async () => {
+    draw();
+    fireEvent.click(menuOf(/^Actions for 1:1 — .*March 17/));
+    const item = screen.getByRole("menuitem", { name: /Archive/ });
+    const verb = (item.textContent ?? "").trim().split(/\s+/)[0];
+    expect(verb).toBe("Archive");
+    fireEvent.click(item);
+    const dialog = await screen.findByRole("dialog");
+    // The question opens with the menu's verb, and the act's button is that verb.
+    expect(within(dialog).getByText(/meeting "1:1 — Tuesday, March 17"\?$/).textContent).toBe(
+      `${verb} meeting "1:1 — Tuesday, March 17"?`,
+    );
+    const act = within(dialog).getByRole("button", { name: verb });
+    expect(act.textContent).toBe(verb);
   });
 });

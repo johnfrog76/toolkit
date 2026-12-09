@@ -312,6 +312,45 @@ export async function boardLanesCheck({ page, base, open, check, label = "", exp
 }
 
 /**
+ * The Board's lane sentences, at the narrowest a lane is drawn: no sentence is clamped
+ * (each fits the room every lane keeps for it), and what follows each lane's sentence --
+ * its cards, its empty state, Done's drop target -- starts at the same height in every
+ * lane (Board.tsx, `laneHint`). The window is narrowed until the lanes scroll sideways,
+ * so each sits at its minimum width, then put back.
+ */
+export async function laneHintsCheck({ page, check, label = "" }) {
+  const was = page.viewportSize();
+  await page.setViewportSize({ width: 900, height: was?.height ?? 900 });
+  await page.waitForTimeout(300);
+  const read = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('section[aria-label="Board"] [role="group"]')).map((g) => {
+      const hint = g.querySelector("[data-lane-hint]");
+      const next = hint?.nextElementSibling;
+      return {
+        lane: g.getAttribute("aria-label") ?? "",
+        width: Math.round(g.getBoundingClientRect().width),
+        text: hint?.textContent ?? null,
+        clamped: hint ? hint.scrollHeight > hint.clientHeight + 1 : null,
+        below: next ? Math.round(next.getBoundingClientRect().top) : null,
+      };
+    }),
+  );
+  if (was) await page.setViewportSize(was);
+  const shown = JSON.stringify(read);
+  check(
+    `${label}every lane keeps a sentence's room, and no sentence is clamped at the narrowest lane`,
+    read.length > 0 && read.every((r) => r.text !== null && r.clamped === false),
+    shown,
+  );
+  const tops = new Set(read.map((r) => r.below));
+  check(
+    `${label}what follows each lane's sentence starts at the same height in every lane`,
+    read.length > 0 && tops.size === 1 && !tops.has(null),
+    shown,
+  );
+}
+
+/**
  * An Azure DevOps tab's search-and-filters bar, with two choices in force. Every tab of an
  * Azure DevOps Space leads with the shared bar (CardFilterBar.tsx on the Board): no drawer,
  * no top-right toggle. Two choices are set the way a person sets them -- Filters, then the

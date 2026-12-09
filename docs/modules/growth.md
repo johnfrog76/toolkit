@@ -582,7 +582,7 @@ with the same bullets word for word.
 | `npm test -- ReviewArchive.rows` | a review's entry offers Archive and Delete through `WorkReview`, a refused Archive said on the panel, Delete only after the confirm naming the range and Spaces, and archived reviews only under the Archived chip |
 | `npm test -- filters.names` | Goals' status chips and Reviews' chips are named groups, and Reviews' Space select has a name |
 | `npm test -- GoalActions` | a goal's row and page offer Complete and Archive while it is not complete and Archive alone once it is; a training or a talk keeps Archive alone; Complete asks, then runs `NewGrowth -Complete <file>`, and Archive `NewGrowth -Close <file>` |
-| `npm test -- Goals.create` | the New Growth Item dialog runs `NewGrowth` through the bridge with the dialog's fields as argv, opens the file the verb names, and keeps a refusal or an "Already there" in the dialog |
+| `npm test -- Goals.create` | the New Growth Item dialog runs `NewGrowth` through the bridge with the dialog's fields as argv, opens the file the verb names, and keeps a refusal or an "Already there" in the dialog; its primary button names the kind chosen -- **Create training**, **Create goal**, **Create presentation** |
 | `npm test -- registry.growth` | the module contributes routes and nav only when the flag is true, and no home cards of its own |
 | `pytest Tests/test_growth_status.py` | the status rules in "The file shape", one row per input the rule distinguishes |
 | `npm run smoke` | with everything off, no Growth nav, no growth page, no growth data fetched, no page errors |

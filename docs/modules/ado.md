@@ -418,7 +418,7 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   **Tracker link** (a Space that mixes linked and custom cards), **Project**, **Card lane** (every
   lane the Space's Board draws but Done, in the Board's order, at 0 where no card is in it; a card is
   counted and kept in the lane the Board draws it in, so a Backlog-state card, drawn in Active on an
-  Azure DevOps Space, is under Active -- and an old link's `?lane=Backlog` reads as All there), **Work state** (My Work: Active, the other states, All states) and **PR role** (My Pull
+  Azure DevOps Space, is under Active, and its lane badge in Active Cards reads Active -- and an old link's `?lane=Backlog` reads as All there), **Work state** (My Work: Active, the other states, All states) and **PR role** (My Pull
   Requests: Needs you, Author, Reviewer, All roles) -- each default drawn selected, each choice counted
   and a zero dimmed, a chip for each choice off its default, and the count on Active Cards, My Work and
   My Pull Requests reads "2 of 9" while it is narrowed (PR Comments keeps its "N open"). **The Board**
@@ -461,7 +461,8 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   `drawerSections` in `homeTabs.ts` decides, per tab; [SCENARIOS](../SCENARIOS.md) has the grid. The
   bar is drawn on every tab of a strip: on a tab with no sections (Stats, Sprint, Actions) its Filters button is disabled, with
   the tooltip `No filters on this tab`, so the strip never changes height between tabs. Design's kind and
-  Docs' folder are the same chip rows (`DocFilterRows.tsx`), declared as the `kind` and `folder` sections.
+  Docs' folder are axes of the same bar (`docFilterAxes.ts`), labelled **Kind** and **Folder** in the
+  panel's grid like every other row, and declared as the `kind` and `folder` sections.
 - **Stats, on a GitHub Space** -- the Issue Report, then **GitHub milestones**, then Deploys. The
   milestones card is the **GitHub milestones panel** (`MilestonesPanel.tsx`), the one panel Team Agile's
   Releases tab draws too ([solitaire-agile](solitaire-agile.md#milestones-the-tab-and-the-award)), so a

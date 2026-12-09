@@ -25,7 +25,7 @@
  * `TILE_MIN_WIDTH_PX`, one when it would not -- and every row as tall as the
  * tallest, so the tiles in a grid are one height.
  */
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import {
   Caption1,
   createFocusOutlineStyle,
@@ -348,6 +348,7 @@ export function Tile({
             <Caption1
               className={mergeClasses(styles.sub, tone === "danger" && styles.subDanger)}
               title={full}
+              data-tone={tone}
               aria-hidden
             >
               {subtitle}
@@ -373,15 +374,19 @@ export function TileGrid({
   children,
   className,
   label,
+  ref,
 }: {
   children: ReactNode;
   className?: string;
   /** Names the group for assistive tech, where the panel holds more than one grid. */
   label?: string;
+  /** The grid's element: a card that swaps it out measures it first. */
+  ref?: Ref<HTMLDivElement>;
 }) {
   const styles = useStyles();
   return (
     <div
+      ref={ref}
       className={mergeClasses(styles.grid, className)}
       data-tile-grid
       role={label ? "group" : undefined}
