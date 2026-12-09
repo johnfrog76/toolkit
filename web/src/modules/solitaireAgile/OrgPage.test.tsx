@@ -1217,6 +1217,23 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     expect(runStaff).not.toHaveBeenCalled();
   });
 
+  it("closed and opened again, the role title's field takes the focus again", async () => {
+    draw();
+    const dialog = open("pm", `Change PM, ${modelNameOf("opus")}`);
+    const link = within(dialog).getByRole("button", { name: "Use a different title" });
+    fireEvent.click(link);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(dialog).getByTestId("org-seat-role-title")),
+    );
+    fireEvent.click(link);
+    expect(link.getAttribute("aria-expanded")).toBe("false");
+    act(() => link.focus());
+    fireEvent.click(link);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(dialog).getByTestId("org-seat-role-title")),
+    );
+  });
+
   it("only what changed is sent: a new model and a role title", async () => {
     draw();
     const dialog = open("vp-product", `Change VP of product, ${modelNameOf("fable")}`);
@@ -1970,6 +1987,47 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     fireEvent.keyDown(within(dialog).getByTestId("org-seat-session"), { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("org-seat-dialog")).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(seatButton("pm", "pm")));
+  });
+
+  it("after a save, focus waits for the chart read under a new etag before it lands", async () => {
+    // The write lands, but the read still serves the old chart: the seat's
+    // button is the old one, and the focus does not go to it yet.
+    const page = () => (
+      <MemoryRouter initialEntries={["/solitaire-agile/org"]}>
+        <Routes>
+          <Route path="/solitaire-agile/org" element={<OrgPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    const { rerender } = render(page());
+    const dialog = open("team-lead", "Assign Team lead");
+    fireEvent.change(within(dialog).getByTestId("org-seat-session"), {
+      target: { value: "lead-gamma" },
+    });
+    fireEvent.click(within(dialog).getByTestId("org-seat-save"));
+    await waitFor(() => expect(screen.queryByTestId("org-seat-dialog")).toBeNull());
+    rerender(page());
+    expect(seatButton("team-lead", "gamma").textContent).toBe("Assign");
+    expect(document.activeElement).not.toBe(seatButton("team-lead", "gamma"));
+    // The next read serves the seat staffed, under a new etag: now the focus lands.
+    const staffed = orgResponse("valid");
+    const gamma = staffed.tree.positions
+      .find((p) => p.id === "team-lead")!
+      .seats.find((x) => x.id === "gamma")!;
+    Object.assign(gamma, {
+      model: "opus",
+      modelName: modelNameOf("opus"),
+      modelFamily: "opus",
+      session: "lead-gamma",
+      state: "staffed",
+    });
+    response = { isLoading: false, data: { ...staffed, etag: "b".repeat(64) } };
+    rerender(page());
+    await waitFor(() => {
+      const button = seatButton("team-lead", "gamma");
+      expect(button.textContent).toBe("Change");
+      expect(document.activeElement).toBe(button);
+    });
   });
 
   it("after an Assign is saved, focus lands on the seat's new Change button", async () => {

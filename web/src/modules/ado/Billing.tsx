@@ -24,6 +24,7 @@ import { CardSpinner } from "../../shared/CardSpinner";
 import { HairlineDivider } from "../../shared/HairlineDivider";
 import { useGetBillingQuery } from "./api.ado";
 import ReactMarkdown from "react-markdown";
+import type { Components } from "react-markdown";
 import { markdownPlugins } from "../../shared/markdownPlugins";
 import { CalendarLtrRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
@@ -124,6 +125,14 @@ const useStyles = makeStyles({
     whiteSpace: "pre-wrap" as const,
   },
 });
+
+// role="list", as ListPanel's: the panel draws its lists without bullets, and a list
+// drawn without bullets loses its role in Safari.
+const dayComponents: Components = {
+  ul({ node: _n, ...props }) {
+    return <ul role="list" {...props} />;
+  },
+};
 
 function dayToMarkdown(raw: string): string {
   // raw format: "5/5 Tuesday\n\t- Bug 123: title (status)\n\t- ..."
@@ -295,7 +304,9 @@ export function Billing() {
                       {format === "compact" ? (
                         dayToMarkdown(dayText)
                       ) : (
-                        <ReactMarkdown {...markdownPlugins}>{dayToMarkdown(dayText)}</ReactMarkdown>
+                        <ReactMarkdown {...markdownPlugins} components={dayComponents}>
+                          {dayToMarkdown(dayText)}
+                        </ReactMarkdown>
                       )}
                     </div>
                   </AccordionPanel>
