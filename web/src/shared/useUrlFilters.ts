@@ -74,8 +74,9 @@ export interface UrlFilters {
   values: Record<string, string>;
   /** The search text, as the address holds it. */
   text: string;
-  /** One axis to a value; pushes a history entry. */
-  set: (key: string, value: string) => void;
+  /** One axis to a value; pushes a history entry, or with `replace` (an arrow key continuing a run
+   *  in a chip group) writes in place of the current one. */
+  set: (key: string, value: string, options?: { replace?: boolean }) => void;
   /** The search text; replaces the current entry. */
   setText: (text: string) => void;
   /** Every axis to its default and the search emptied; pushes a history entry. */
@@ -165,14 +166,16 @@ export function useUrlFilters(axes: readonly UrlAxis[]): UrlFilters {
     [navigator, at, setParams],
   );
   const set = useCallback(
-    (k: string, v: string) =>
-      write((prev) =>
-        writeUrlChoices(
-          prev,
-          axes,
-          { ...readUrlChoices(prev, axes), [k]: v },
-          prev.get(SEARCH_PARAM) ?? "",
-        ),
+    (k: string, v: string, options?: { replace?: boolean }) =>
+      write(
+        (prev) =>
+          writeUrlChoices(
+            prev,
+            axes,
+            { ...readUrlChoices(prev, axes), [k]: v },
+            prev.get(SEARCH_PARAM) ?? "",
+          ),
+        options?.replace ? { replace: true } : undefined,
       ),
     [write, axes],
   );

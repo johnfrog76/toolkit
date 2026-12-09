@@ -65,6 +65,7 @@ const SOURCES: Record<string, { type: string } | "none"> = {
   DetailHeader: { type: "DetailHeaderProps" },
   CreateButton: { type: "CreateButtonProps" },
   FilterBadge: { type: "FilterBadgeProps" },
+  FilterBadgeGroup: { type: "FilterBadgeGroupProps" },
   FilterBar: { type: "FilterBarProps" },
   FiltersLabel: { type: "FiltersLabelProps" },
   focusFilterButton: "none",

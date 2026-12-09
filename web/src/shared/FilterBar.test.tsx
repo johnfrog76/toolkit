@@ -1,10 +1,24 @@
 import fs from "node:fs";
 import path from "node:path";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import {
+  MemoryRouter,
+  NavigationType,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+} from "react-router";
+import type { NavigateFunction } from "react-router";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { FilterBar, focusFilterButton } from "./FilterBar";
 import type { FilterAxis } from "./filterAxes";
 import { NO_FILTERS } from "./filterAxes";
+import { ArrowRight, Space } from "@fluentui/keyboard-keys";
+import { useUrlFilters } from "./useUrlFilters";
+import type { UrlAxis } from "./useUrlFilters";
+import { pressKey, pressTab, tabStops } from "./keyboardPath.testHelper";
+
+const focused = () => document.activeElement?.textContent;
 
 // The frame, driven with axes as data: a page hands it data, and the radio groups,
 // the chips, the count and Clear all are the frame's.
@@ -70,6 +84,33 @@ function Page({
       />
       <div data-testid="values">{JSON.stringify(values)}</div>
     </>
+  );
+}
+
+/** The frame over the address, as a page holds it (useUrlFilters), with the history it writes
+ *  counted: a PUSH is a new entry, a REPLACE is not. */
+const URL_AXES: readonly UrlAxis[] = AXES.map((a) => ({ key: a.key, default: a.default }));
+const history = { pushes: 0, where: "", navigate: (() => {}) as NavigateFunction };
+function UrlPage() {
+  const url = useUrlFilters(URL_AXES);
+  const loc = useLocation();
+  const type = useNavigationType();
+  const navigate = useNavigate();
+  useEffect(() => {
+    history.navigate = navigate;
+    history.where = loc.search;
+  });
+  // Once per history entry rendered: a new key under PUSH is a new entry.
+  useEffect(() => {
+    if (type === NavigationType.Push) history.pushes += 1;
+  }, [loc.key, type]);
+  return (
+    <FilterBar
+      search={{ value: url.text, onChange: url.setText, placeholder: "Title" }}
+      axes={AXES}
+      values={url.values}
+      onAxisChange={url.set}
+    />
   );
 }
 
@@ -242,24 +283,28 @@ describe("the panel", () => {
 
   // Enter or Space on a native button fires its click, so a click on the focused toggle
   // is what the keyboard does (jsdom has no key-to-click, and no user-event here).
-  it("opened from the toggle with the focus on it, moves the focus to the first chip", () => {
+  // The first group's one tab stop is its selected chip (Status opens on "open"), so that is
+  // where the focus lands -- where Tab into the group would put it.
+  it("opened from the toggle with the focus on it, moves the focus to the first group's selected chip", () => {
     render(<Page />);
     act(() => filtersButton().focus());
     fireEvent.click(filtersButton());
-    const first = within(screen.getByRole("radiogroup", { name: "Status" })).getAllByRole(
-      "radio",
-    )[0];
-    expect(document.activeElement).toBe(first);
+    const selected = within(screen.getByRole("radiogroup", { name: "Status" })).getByRole("radio", {
+      checked: true,
+    });
+    expect(selected.textContent).toContain("open");
+    expect(document.activeElement).toBe(selected);
   });
 
-  it("opened again after closing, moves the focus to the first chip again", () => {
+  it("opened again after closing, moves the focus to the first group's selected chip again", () => {
     render(<Page />);
     fireEvent.click(filtersButton());
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(document.activeElement).toBe(filtersButton());
     fireEvent.click(filtersButton());
     expect(document.activeElement?.getAttribute("role")).toBe("radio");
-    expect(document.activeElement?.textContent).toContain("all issues");
+    expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement?.textContent).toBe("open");
   });
 
   it("closed from the toggle itself, keeps the focus on the toggle", () => {
@@ -280,6 +325,69 @@ describe("the panel", () => {
     );
     fireEvent.click(filtersButton());
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Slot control" }));
+  });
+
+  // Each axis is one radio group and one tab stop: Tab walks the panel group by group, never
+  // chip by chip, and the arrow keys move within a group, choosing as they go.
+  it("Tab stops once per axis, on its selected chip; the arrow keys move and choose within it", () => {
+    const onAxis = jest.fn();
+    render(<Page initial={{ kind: "bug" }} onAxis={onAxis} />);
+    fireEvent.click(filtersButton());
+    const panel = screen.getByRole("region", { name: "Filters" });
+    const stops = tabStops(panel).filter((el) => el.getAttribute("role") === "radio");
+    expect(stops.map((el) => el.textContent)).toEqual(["open", "bug2", "any sev"]);
+    expect(within(panel).getAllByRole("radio")).toHaveLength(8);
+    expect(focused()).toBe("open");
+    expect(pressTab().textContent).toBe("bug2");
+    expect(pressTab().textContent).toBe("any sev");
+    expect(pressTab(true).textContent).toBe("bug2");
+    pressKey(ArrowRight);
+    expect(focused()).toBe("feat0");
+    expect(onAxis).toHaveBeenLastCalledWith("kind", "feat");
+    pressKey(ArrowRight);
+    expect(focused()).toBe("any kind5");
+    expect(onAxis).toHaveBeenLastCalledWith("kind", "all");
+    // The choice landed, and the group's one stop moved with it.
+    expect(screen.getByTestId("values").textContent).toBe(JSON.stringify({ kind: "all" }));
+    expect(
+      tabStops(panel)
+        .filter((el) => el.getAttribute("role") === "radio")
+        .map((el) => el.textContent),
+    ).toEqual(["open", "any kind5", "any sev"]);
+  });
+
+  // An address-backed bar: a run of arrows is one Back step -- the first arrow pushes, the rest
+  // take its place -- while a press (Space, Enter, a click) pushes as it always has.
+  it("a run of arrows is one history entry; a press then pushes one more", () => {
+    render(
+      <MemoryRouter initialEntries={["/start"]}>
+        <UrlPage />
+      </MemoryRouter>,
+    );
+    fireEvent.click(filtersButton());
+    pressTab(); // Status -> Type
+    expect(focused()).toBe("any kind5");
+    const start = history.pushes;
+    for (let i = 0; i < 5; i++) pressKey(ArrowRight);
+    // any kind -> bug -> feat -> any kind -> bug -> feat
+    expect(focused()).toBe("feat0");
+    expect(history.where).toBe("?kind=feat");
+    expect(history.pushes - start).toBe(1);
+    // Five arrows, one entry: history grew by at most one. Space on a chip is a press, and
+    // pushes one more; so does a click.
+    act(() => screen.getByRole("radio", { name: "bug 2" }).focus());
+    pressKey(Space);
+    expect(history.where).toBe("?kind=bug");
+    expect(history.pushes - start).toBe(2);
+    fireEvent.click(screen.getByRole("radio", { name: "sev2" }));
+    expect(history.pushes - start).toBe(3);
+    // Back: past the click, past the Space, and past the whole run, to where it started.
+    act(() => history.navigate(-1));
+    expect(history.where).toBe("?kind=bug");
+    act(() => history.navigate(-1));
+    expect(history.where).toBe("?kind=feat");
+    act(() => history.navigate(-1));
+    expect(history.where).toBe("");
   });
 
   it("Close and Escape both close it and return focus to Filters", () => {

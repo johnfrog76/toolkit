@@ -18,7 +18,7 @@ import {
   FilterRegular,
 } from "@fluentui/react-icons";
 import { Escape } from "@fluentui/keyboard-keys";
-import { FilterBadge } from "./FilterBadge";
+import { FilterBadge, FilterBadgeGroup } from "./FilterBadge";
 import { cardBorder, cardSurface } from "./cardSurface";
 import { chipToken } from "../shell/themeList";
 import { PANEL_GRID_MIN_WIDTH_PX } from "../shell/panelHeight";
@@ -203,8 +203,10 @@ export interface FilterBarProps {
   axes?: readonly FilterAxis[];
   /** Each axis's value by key; an axis with none is at its default. */
   values?: Readonly<Record<string, string>>;
-  /** One axis to a value: a radio in the panel, or a chip's ×, which passes the default. */
-  onAxisChange?: (key: string, value: string) => void;
+  /** One axis to a value: a radio in the panel, or a chip's ×, which passes the default. An
+   *  arrow key's choice that continues a run of arrows in a group passes `{ replace: true }`:
+   *  it takes the place of the entry the run's first choice pushed, so a run is one Back step. */
+  onAxisChange?: (key: string, value: string, options?: { replace?: boolean }) => void;
   /** Every axis to its default and the search emptied. Without it there is no Clear all. */
   onClearAll?: () => void;
   /** Whether a choice off its default is drawn as a chip on the toolbar. Left out, it is: a
@@ -394,17 +396,23 @@ export function FilterBar({
               const id = `${panelId}-${axis.key}`;
               return (
                 <AxisRow key={axis.key} id={id} label={axis.label}>
-                  <div className={styles.chips} role="radiogroup" aria-labelledby={id}>
+                  <FilterBadgeGroup className={styles.chips} aria-labelledby={id}>
                     {axis.choices.map((c) => (
                       <FilterBadge
                         key={c.value}
                         label={c.label}
                         count={axis.count ? axis.count(c.value) : null}
                         active={value === c.value}
-                        onClick={() => onAxisChange?.(axis.key, c.value)}
+                        onClick={(how) =>
+                          onAxisChange?.(
+                            axis.key,
+                            c.value,
+                            how.continues ? { replace: true } : undefined,
+                          )
+                        }
                       />
                     ))}
-                  </div>
+                  </FilterBadgeGroup>
                 </AxisRow>
               );
             })}

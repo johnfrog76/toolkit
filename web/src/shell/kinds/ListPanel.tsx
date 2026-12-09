@@ -16,7 +16,7 @@ import { CountChip } from "../../shared/CountChip";
 import { CreateButton } from "../../shared/CreateButton";
 import { EmptyState } from "../../shared/EmptyState";
 import type { EmptyMessage } from "../../shared/EmptyState";
-import { FilterBadge } from "../../shared/FilterBadge";
+import { FilterBadge, FilterBadgeGroup } from "../../shared/FilterBadge";
 import { HairlineDivider } from "../../shared/HairlineDivider";
 import { InfoTip } from "../../shared/InfoTip";
 import { thinScrollbar } from "../../shared/thinScrollbar";
@@ -604,7 +604,7 @@ export function ListPanel<T>(props: ListPanelProps<T>) {
                 {filters?.length ? (
                   <div className={styles.filters} data-panel-filters>
                     {filters.map((row) => (
-                      <div
+                      <FilterBadgeGroup
                         key={row.label}
                         className={styles.chips}
                         role="group"
@@ -619,7 +619,7 @@ export function ListPanel<T>(props: ListPanelProps<T>) {
                             onClick={chip.onSelect}
                           />
                         ))}
-                      </div>
+                      </FilterBadgeGroup>
                     ))}
                   </div>
                 ) : null}

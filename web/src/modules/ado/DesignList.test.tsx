@@ -1,10 +1,12 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { ArrowLeft } from "@fluentui/keyboard-keys";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { DesignList } from "./DesignList";
 import { DesignDocPage, designDocument } from "./DesignDocPage";
 import { groupByState, notShownLine } from "./DesignGroups";
 import type { Design, DesignDoc, DesignDocDetail, IssueDetail } from "./api.ado";
 import { tableRows } from "../../shared/markdownPage.testHelper";
+import { pressKey, tabStops } from "../../shared/keyboardPath.testHelper";
 
 // The Design tab (Studio S2, D-S11; the design lifecycle's reader, L2).
 // The agent's reads and the state rule are pinned in Tests/test_design.py; here
@@ -565,6 +567,21 @@ describe("the outcome filter", () => {
     // The same chip again is off.
     fireEvent.click(chips.getByRole("radio", { name: /^nothing said\s*\d*$/ }));
     expect(archived().getAllByRole("button", { name: "Open the document" })).toHaveLength(3);
+  });
+
+  it("is one tab stop, on the chosen outcome, and the arrow keys choose along it", () => {
+    mountList();
+    fireEvent.click(screen.getByRole("button", { name: "Show Archived" }));
+    const row = screen.getByRole("radiogroup", { name: "Archived outcome" });
+    expect(tabStops(row).map((r) => r.textContent)).toEqual(["any outcome3"]);
+    act(() => tabStops(row)[0].focus());
+    pressKey(ArrowLeft);
+    expect(document.activeElement?.textContent).toBe("nothing said1");
+    expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
+    expect(tabStops(row).map((r) => r.textContent)).toEqual(["nothing said1"]);
+    const archived = within(screen.getByRole("region", { name: "Archived designs" }));
+    expect(archived.getByText("An old note")).toBeTruthy();
+    expect(archived.queryByText("A shipped deck")).toBeNull();
   });
 
   it("the Design group is not filtered by it", () => {
