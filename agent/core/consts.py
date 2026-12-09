@@ -815,9 +815,14 @@ def ado_refusal_page_label() -> str:
 
 
 def ado_refusal_next_step(slug: str) -> str:
-    """The next step after a refused sign-in, naming the Space ``slug`` and the doc."""
+    """The next step after a refused sign-in, naming the sign-in command, the Space ``slug`` and the doc."""
     sign_in = consts()["signIn"]
-    return sign_in["refusalNextStep"].replace("{slug}", slug).replace("{doc}", sign_in["refusalDoc"])
+    return (
+        sign_in["refusalNextStep"]
+        .replace("{azCommand}", sign_in["azCommand"])
+        .replace("{slug}", slug)
+        .replace("{doc}", sign_in["refusalDoc"])
+    )
 
 
 def ado_refusal_detail(org: str, code: str, slug: str) -> str:
