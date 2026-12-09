@@ -448,9 +448,13 @@ EXPECTED = {
     ("signIn", "refusalPageLabel"): "the sign-in page",
     ("signIn", "refusalDoc"): 'docs/modules/ado.md, "Signing in with a personal Microsoft account"',
     ("signIn", "refusalNextStep"): (
-        "sign in again (az login), check spaces.{slug}.tenant, or az devops login with a personal access token -- {doc}"
+        "sign in again ({azCommand}), check spaces.{slug}.tenant,"
+        " or az devops login with a personal access token -- {doc}"
     ),
     ("signIn", "refusalDetail"): "refused the sign-in ({org}, {code}) -- {nextStep}",
+    # The Tier line, and its reason for a refused sign-in: Env's Tier line and /env's tierLabel.
+    ("signIn", "refusalTierWhy"): "{space} is active but Azure DevOps refused the sign-in ({code})",
+    ("signIn", "tierTwoLabel"): "Working from your cards (Tier 2) -- {why}",
     # The statuses a reply may set, per tracker.
     ("replyStatuses", "ado"): ["fixed", "active", "pending", "byDesign", "wontFix", "closed"],
     ("replyStatuses", "github"): ["fixed", "closed", "active"],
@@ -721,11 +725,29 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(
             C.ado_refusal_next_step("x"),
             EXPECTED[("signIn", "refusalNextStep")]
+            .replace("{azCommand}", EXPECTED[("signIn", "azCommand")])
             .replace("{slug}", "x")
             .replace("{doc}", EXPECTED[("signIn", "refusalDoc")]),
         )
+        # The next step names the sign-in command through {azCommand}: the command is
+        # typed once, in signIn.azCommand, and never retyped in a sentence.
+        self.assertIn("{azCommand}", EXPECTED[("signIn", "refusalNextStep")])
+        self.assertNotIn("az login", EXPECTED[("signIn", "refusalNextStep")])
+        self.assertIn("{azCommand}", C.consts()["signIn"]["refusalNextStep"])
+        self.assertNotIn("az login", C.consts()["signIn"]["refusalNextStep"])
+        self.assertTrue(
+            C.ado_refusal_next_step("x").startswith(f"sign in again ({C.az_login_command()}), check"),
+            C.ado_refusal_next_step("x"),
+        )
+        self.assertNotIn("{", C.ado_refusal_next_step("x"))
         detail = C.ado_refusal_detail("acme", "TF400813", "x")
         self.assertTrue(detail.startswith("refused the sign-in (acme, TF400813) -- "), detail)
+        self.assertEqual(
+            C.tier_two_label(C.ado_refusal_tier_why("'x'", "TF400813")),
+            EXPECTED[("signIn", "tierTwoLabel")].replace(
+                "{why}", EXPECTED[("signIn", "refusalTierWhy")].replace("{space}", "'x'").replace("{code}", "TF400813")
+            ),
+        )
         self.assertEqual(C.usage_env_flag(), EXPECTED[("usage", "envFlag")])
         self.assertEqual(C.usage_burn_route(), EXPECTED[("usage", "burnRoute")])
         self.assertEqual(C.usage_readings_folder(), EXPECTED[("usage", "readingsFolder")])
@@ -875,6 +897,9 @@ class NoPythonSourceRetypesIt(unittest.TestCase):
         ("signIn.refusalNextStep", "or az devops login with a personal access token"),
         ("signIn.refusalDoc", "Signing in with a personal Microsoft account"),
         ("signIn.refusalCodeRegex", "TF400813|AADSTS"),
+        # The Tier line and a refused sign-in's reason: read through tier_two_label() and ado_refusal_tier_why().
+        ("signIn.tierTwoLabel", "Working from your cards (Tier 2) --"),
+        ("signIn.refusalTierWhy", "is active but Azure DevOps refused"),
         ("usage.unpricedPhrase", "not counting"),
         # Daily's window sentences: the route reads them through billing_text().
         ("billing.text.halfWindow", "-Since and -Until go together"),

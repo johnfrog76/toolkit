@@ -636,4 +636,6 @@ export const SIGN_IN = consts.signIn as {
   refusalDoc: string;
   refusalNextStep: string;
   refusalDetail: string;
+  refusalTierWhy: string;
+  tierTwoLabel: string;
 };

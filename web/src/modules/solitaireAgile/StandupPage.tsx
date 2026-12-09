@@ -5,7 +5,6 @@ import {
   Body1,
   Button,
   Caption1,
-  Link,
   Subtitle2,
   Tab,
   TabList,
@@ -49,6 +48,7 @@ import { dealRoom, memberPlate } from "./stage/seats";
 import { SURFACE_CHAIR, dismissRef, dismissedRefs } from "./suggestDismiss";
 import { chairSuggestion, suggestionArg } from "./suggestion";
 import { briefSansCorner, cornerOf } from "./corner";
+import { TextLink } from "../../shared/TextLink";
 
 // The hand-off block's copy box (AR-1): a chunk fetched the first time a row's
 // Start work is pressed, so the page's first draw carries none of it.
@@ -331,11 +331,11 @@ export function linkIssues(
     const f = facts?.get(Number(m[1]));
     out.push(
       f ? (
-        <IssuePopover key={`${m.index}-${m[1]}`} facts={{ ...f, label: m[0] }} />
+        <IssuePopover key={`${m.index}-${m[1]}`} facts={{ ...f, label: m[0] }} inText />
       ) : (
-        <Link key={`${m.index}-${m[1]}`} href={url} target="_blank" rel="noopener noreferrer">
+        <TextLink key={`${m.index}-${m[1]}`} href={url} target="_blank" rel="noopener noreferrer">
           {m[0]}
-        </Link>
+        </TextLink>
       ),
     );
     last = m.index + m[0].length;

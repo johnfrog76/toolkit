@@ -83,7 +83,7 @@ if (-not (Test-Path Function:\Get-P20CardSquashHashes)) { . (Join-Path $PSScript
 # The order files and the one state rule's helpers: the plan reads releases/ by them.
 if (-not (Test-Path Function:\Get-P20MilestoneOrder)) { . (Join-Path $PSScriptRoot 'Get-MilestoneOrder.ps1') }
 # The changelog kinds and their headings, the fold's own table: the notes so far group by it.
-if (-not (Test-Path Function:\Get-P20ChangelogKinds)) { . (Join-Path $PSScriptRoot 'Get-ChangelogKinds.ps1') }
+if (-not (Test-Path Function:\Get-P20ChangelogFileName)) { . (Join-Path $PSScriptRoot 'Get-ChangelogKinds.ps1') }
 
 function Get-P20ReleasesWords {
     <#
@@ -109,7 +109,7 @@ function Get-P20ReleasesWords {
         tagCards     = '{n} cards'
         tagOneCard   = '1 card'
         tagNoCards   = 'no cards'
-        unknownCard  = 'No card {card} in {space}''s current/ or archive/.'
+        unknownCard  = 'No card {card} in {space}''s {folders}.'
         unknownHint  = 'Name a card by its id (an id is never a partial name), or leave -Card out for every card.'
         # A release's notes: the dash lines under its section of CHANGELOG.md at
         # its tag, or the entries waiting in changelog.d/ on main for the release
@@ -1200,12 +1200,25 @@ function Get-P20ChangelogEntryCount {
     return $n
 }
 
+function Test-P20WaitingEntryFile {
+    <#
+      PURE. Whether a file in changelog.d/ holds entries waiting to fold: a *.md
+      name the fold does not skip (Get-P20ChangelogFileName -- README.md in any
+      case, or a name starting with '.'). One the fold would refuse for its name
+      is still waiting, and its notes go under Other; a file that is not .md
+      (notes.txt) is not read.
+    #>
+    param([string]$Name)
+    if ("$Name" -notmatch '\.md$') { return $false }
+    return (-not (Get-P20ChangelogFileName -Name $Name).Skip)
+}
+
 function Get-P20EntryDirCount {
     <#
       PURE. The entries waiting in changelog.d/, counted the way a shipped
-      release's are: the lines that start with a dash and a space, in its *.md
-      files, the folder's own README.md not among them (changelog.d/README.md
-      says so) -- the fold puts every such line under a heading. -Lines is
+      release's are: the lines that start with a dash and a space, in its
+      entry files (Test-P20WaitingEntryFile) -- the fold puts every such line
+      under a heading. -Lines is
       `git grep -c` output, `<rev>:changelog.d/<file>:<count>`, one per file
       with a match.
     #>
@@ -1214,8 +1227,7 @@ function Get-P20EntryDirCount {
     foreach ($line in @($Lines)) {
         $m = [regex]::Match("$line".Trim(), 'changelog\.d/([^/:]+):(\d+)$')
         if (-not $m.Success) { continue }
-        $name = $m.Groups[1].Value
-        if ($name -notmatch '\.md$' -or $name -eq 'README.md') { continue }
+        if (-not (Test-P20WaitingEntryFile -Name $m.Groups[1].Value)) { continue }
         $n += [int]$m.Groups[2].Value
     }
     return $n
@@ -1235,8 +1247,9 @@ function ConvertTo-P20ReleaseNotes {
       the same rule with no -EntryLines (Read-P20ReleaseNotes).
 
       -EntryLines is `git grep -e ^ <rev> -- changelog.d/` output,
-      `<rev>:changelog.d/<file>:<line>`: a *.md file other than README.md is an
-      entry file, its kind the `<id>.<kind>.md` name's (any other name 'other').
+      `<rev>:changelog.d/<file>:<line>`: an entry file (Test-P20WaitingEntryFile)
+      goes under the heading the fold puts it under, by the fold's own file-name
+      rule (Get-P20ChangelogFileName: the kind in any case), any other 'other'.
       An entry is a line that starts with a dash and a space -- the lines the count
       counts -- and the indented lines under it, joined with a space; the dash is
       not kept.
@@ -1298,7 +1311,7 @@ function ConvertTo-P20ReleaseNotes {
         $m = [regex]::Match("$raw", '^[^:]*:changelog\.d/([^/:]+):(.*)$')
         if (-not $m.Success) { continue }
         $name = $m.Groups[1].Value
-        if ($name -notmatch '\.md$' -or $name -eq 'README.md') { continue }
+        if (-not (Test-P20WaitingEntryFile -Name $name)) { continue }
         if (-not $files.Contains($name)) { $files[$name] = @() }
         $files[$name] += , $m.Groups[2].Value
     }
@@ -1306,8 +1319,9 @@ function ConvertTo-P20ReleaseNotes {
     foreach ($name in @($files.Keys)) {
         $k = 'other'
         $h = 'Other'
-        $km = [regex]::Match($name, '\.([a-z]+)\.md$')
-        if ($km.Success -and $kinds.Contains($km.Groups[1].Value)) { $k = $km.Groups[1].Value; $h = [string]$kinds[$k] }
+        # The heading the fold puts it under (Get-P20ChangelogFileName), else Other.
+        $named = Get-P20ChangelogFileName -Name $name
+        if ($named.Known) { $k = $named.Kind; $h = $named.Heading }
         foreach ($line in @($files[$name])) { $dirRows += , @{ line = [string]$line; kind = $k; heading = $h } }
         # A file ends an entry: the next file's first line never continues it.
         $dirRows += , @{ line = ''; kind = $k; heading = $h }
@@ -1332,10 +1346,10 @@ function Get-P20EntryKindCounts {
       of each kind Get-P20ChangelogKinds names (added, changed, removed, fixed,
       in the fold's order) to how many entry lines its files hold. -EntryLines
       is `git grep -e ^ <rev> -- changelog.d/` output, the lines
-      ConvertTo-P20ReleaseNotes reads: a *.md file other than README.md is an
-      entry file, its kind the `<id>.<kind>.md` name's, and an entry is a line
-      that starts with a dash and a space. A file whose name names no such kind
-      counts toward none.
+      ConvertTo-P20ReleaseNotes reads: an entry file (Test-P20WaitingEntryFile)
+      counts toward the kind the fold folds it under (Get-P20ChangelogFileName,
+      the kind in any case), and an entry is a line that starts with a dash and
+      a space. A file the fold would refuse counts toward none.
     #>
     param([string[]]$EntryLines = @())
     $kinds = Get-P20ChangelogKinds
@@ -1345,10 +1359,10 @@ function Get-P20EntryKindCounts {
         $m = [regex]::Match("$raw", '^[^:]*:changelog\.d/([^/:]+):(.*)$')
         if (-not $m.Success) { continue }
         $name = $m.Groups[1].Value
-        if ($name -notmatch '\.md$' -or $name -eq 'README.md') { continue }
-        $km = [regex]::Match($name, '\.([a-z]+)\.md$')
-        if (-not $km.Success -or -not $kinds.Contains($km.Groups[1].Value)) { continue }
-        if ($m.Groups[2].Value.StartsWith('- ')) { $counts[$km.Groups[1].Value]++ }
+        if (-not (Test-P20WaitingEntryFile -Name $name)) { continue }
+        $named = Get-P20ChangelogFileName -Name $name
+        if (-not $named.Known) { continue }
+        if ($m.Groups[2].Value.StartsWith('- ')) { $counts[$named.Kind]++ }
     }
     return $counts
 }

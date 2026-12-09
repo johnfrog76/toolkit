@@ -260,20 +260,19 @@ export function SeatDialog({
   const [space, setSpace] = useState(seat.space ?? NO_SPACE);
   const [roleTitle, setRoleTitle] = useState(position.title);
   // The role title waits behind a link, open from the start where the position's
-  // title already differs from its role's; opened, its field takes the focus.
+  // title already differs from its role's; opened, its field takes the focus
+  // once it is drawn (a ref, as the vacate row's focus below: nothing draws it).
   const [titleOpen, setTitleOpen] = useState(hasOwnTitle(position));
   const titleField = useRef<HTMLInputElement>(null);
   const titleId = useId("org-seat-title");
-  const [focusTitle, setFocusTitle] = useState(false);
+  const focusTitle = useRef(false);
   useEffect(() => {
-    if (focusTitle && titleOpen) {
-      titleField.current?.focus();
-      setFocusTitle(false);
-    }
-  }, [focusTitle, titleOpen]);
+    if (focusTitle.current && titleOpen) titleField.current?.focus();
+    focusTitle.current = false;
+  }, [titleOpen]);
   const toggleTitle = () => {
     if (titleOpen) setRoleTitle(position.title);
-    else setFocusTitle(true);
+    else focusTitle.current = true;
     setTitleOpen(!titleOpen);
   };
   // Which of the dialog's writes is in flight, so only its own button says so.
