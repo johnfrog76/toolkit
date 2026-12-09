@@ -1031,16 +1031,19 @@ what the operating system says. (A browser that has never chosen follows the sys
 | Dark | | Light | |
 | --- | --- | --- | --- |
 | **Atlantis** | glass -- blue into teal | **Seaglass** | glass -- teal into lilac (the original light) |
-| **Aurora** | glass -- violet and green (the original dark) | **Sunny** | glass -- warm cream |
-| **Basement** | flat -- charcoal, one amber lamp | **Office** | flat -- paper, one teal accent |
+| **Aurora** | glass -- violet and green (the original dark) | **Sunny** | glass -- warm cream, a plum accent |
+| **Basement** | flat -- charcoal, one amber lamp, a mauve accent | **Office** | flat -- paper, one teal accent |
 
 Two **kinds**, because both are wanted. *Glass* is translucent cards over a gradient and paper grain.
 *Flat* is opaque cards on a plain page: functional, classic, right for a projector. Every card in the
 app is `colorNeutralBackgroundAlpha` (`shared/PanelFrame.tsx`), so that one token is the whole
 difference -- no component knows which kind it is in.
 
-**Every theme keeps its own accent.** Atlantis's cyan, Basement's amber lamp, Office's teal: the
+**Every theme keeps its own accent.** Atlantis's cyan, Sunny's plum, Basement's mauve, Office's teal: the
 accent is part of the mood, and a theme is its page, its grain, its cards and its accent together.
+No accent is a status colour -- not red, orange, amber, yellow or green -- because it fills every
+primary button, checked switch and selected chip; Sunny's sun and Basement's lamp stay amber in the
+logo alone.
 The product's own accent (rose, below) is worn in exactly two places, the landing page and the
 wordmark's default blob, and by no theme.
 
