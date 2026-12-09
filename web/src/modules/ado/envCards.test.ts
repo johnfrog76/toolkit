@@ -299,9 +299,11 @@ describe("the cards' lines", () => {
   it("a refused sign-in: the state alone, never did not answer, never the next step", () => {
     const refused: EnvCheck = {
       ok: false,
-      detail:
-        "refused the sign-in (acme, TF400813) -- sign in again (az login), check spaces.x.tenant",
-      refusal: { code: "TF400813", nextStep: "sign in again (az login), check spaces.x.tenant" },
+      detail: `refused the sign-in (acme, TF400813) -- sign in again (${SIGN_IN.azCommand}), check spaces.x.tenant`,
+      refusal: {
+        code: "TF400813",
+        nextStep: `sign in again (${SIGN_IN.azCommand}), check spaces.x.tenant`,
+      },
     };
     expect(trackerLine(refused)).toBe("Refused the sign-in (acme, TF400813)");
     expect(refusalState(refused)).toBe("refused the sign-in (acme, TF400813)");

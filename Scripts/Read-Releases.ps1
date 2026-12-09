@@ -109,7 +109,7 @@ function Get-P20ReleasesWords {
         tagCards     = '{n} cards'
         tagOneCard   = '1 card'
         tagNoCards   = 'no cards'
-        unknownCard  = 'No card {card} in {space}''s current/ or archive/.'
+        unknownCard  = 'No card {card} in {space}''s {folders}.'
         unknownHint  = 'Name a card by its id (an id is never a partial name), or leave -Card out for every card.'
         # A release's notes: the dash lines under its section of CHANGELOG.md at
         # its tag, or the entries waiting in changelog.d/ on main for the release
