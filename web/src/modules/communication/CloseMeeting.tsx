@@ -1,12 +1,14 @@
 /**
- * Close a meeting from the browser: `MeetingAgenda -Close`, through the bridge.
+ * Archive a meeting from the browser: `MeetingAgenda -Close`, through the bridge.
  *
  * It moves a file -- the record leaves `manager/current/` for `manager/archive/`
  * and gains its `**Closed:**` stamp -- so it is the one action on these pages
- * that sits behind a confirm. Everything else here is a save. The confirm is
- * the house's one, `shared/ConfirmDialog`: "Are you sure?", `Close meeting
- * "<title>"?`, Cancel and Close. The caller says what happened, with the
- * sentence `onClosed` hands it.
+ * that sits behind a confirm. Everything else here is a save. The act is the
+ * row vocabulary's Archive, the move to the archive, stamped closed: the row's
+ * menu, the page's button and the confirm all say Archive, as a goal's do over
+ * `NewGrowth -Close`. The confirm is the house's one, `shared/ConfirmDialog`:
+ * "Are you sure?", `Archive meeting "<title>"?`, Cancel and Archive. The caller
+ * says what happened, with the sentence `onClosed` hands it.
  *
  * Nothing in this component decides how a session closes. The verb does, in a
  * child pwsh; this asks, and shows what it said. A stated refusal (exit 2 --
@@ -28,7 +30,7 @@ interface Props {
   series?: string;
   /** What the meeting is called where it is shown: the question names it so. */
   title: string;
-  /** After a successful close -- the list is already invalidated -- with the
+  /** After a successful archive -- the list is already invalidated -- with the
    *  result line, in the question's words. */
   onClosed?: (said: string) => void;
 }
@@ -56,11 +58,11 @@ export function CloseMeetingDialog({ date, series, title, onClose, onClosed }: D
       }).unwrap();
       if (result.status === "success") {
         onClose();
-        onClosed?.(`Closed meeting "${title}".`);
+        onClosed?.(`Archived meeting "${title}".`);
         return;
       }
       // A refusal is the dialog's message, in the verb's own words.
-      setMessage(commandResultMessage(result, "Closed."));
+      setMessage(commandResultMessage(result, "Archived."));
     } catch {
       setMessage("Could not reach the agent. Nothing was moved.");
     }
@@ -69,9 +71,8 @@ export function CloseMeetingDialog({ date, series, title, onClose, onClosed }: D
   return (
     <ConfirmDialog
       open
-      what={`Close meeting "${title}"?`}
-      confirmLabel="Close"
-      confirmName="Close meeting"
+      what={`Archive meeting "${title}"?`}
+      confirmLabel="Archive"
       busy={isLoading}
       message={message}
       onCancel={onClose}
@@ -89,10 +90,10 @@ export function CloseMeetingButton({ filename, date, series, title, onClosed }: 
         icon={<ArchiveRegular />}
         size="small"
         appearance="secondary"
-        title="Close this meeting"
+        title="Archive this meeting"
         onClick={() => setOpen(true)}
       >
-        Close
+        Archive
       </Button>
       {open && (
         <CloseMeetingDialog

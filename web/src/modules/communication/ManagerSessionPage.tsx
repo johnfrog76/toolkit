@@ -34,6 +34,7 @@ import { STAMPS } from "../../shell/consts";
 import { extractSection, hasContent, sendButtonState } from "./sendButton";
 import { sessionPath } from "./paths";
 import { CloseMeetingButton } from "./CloseMeeting";
+import { meetingTitle } from "./sessionDate";
 import { nextStageAction, stageOf } from "./stages";
 import { FOLDERS } from "../../shell/consts";
 import { buildMeetingAgendaParams, commandResultMessage } from "../ado/cliBridge";
@@ -51,15 +52,6 @@ import { localToday, nextWeekday } from "../../utility/dates";
 
 function nextThursday(): string {
   return nextWeekday(4);
-}
-
-function formatSessionDate(iso: string): string {
-  const [year, month, day] = iso.split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
 }
 
 const useStyles = makeStyles({
@@ -243,7 +235,7 @@ export function ManagerSessionPage() {
   // the file, and a stamp over unsaved notes would put the form's text a step
   // behind the file it is editing.
   const [stageMessage, setStageMessage] = useState<string | null>(null);
-  // What Close came to, said once in the stage row.
+  // What Archive came to, said once in the stage row.
   const [closedSaid, setClosedSaid] = useState<string | null>(null);
   const stageAction = isNew ? null : nextStageAction(data?.session_stage, data?.folder);
 
@@ -280,7 +272,7 @@ export function ManagerSessionPage() {
   // The date comes from the record, not from its filename: a series' file carries
   // its name in front of the date.
   const dateIso = isNew ? sessionDate : (data?.date ?? "");
-  const title = `${data?.series || "1:1"} — ${dateIso ? formatSessionDate(dateIso) : ""}`;
+  const title = meetingTitle(data?.series, dateIso);
 
   const agendaContent = data ? extractSection(data.content, "Agenda") : "";
   const prepContent = data ? extractSection(data.content, "Prep") : "";
@@ -408,7 +400,7 @@ export function ManagerSessionPage() {
                         ? "Closed"
                         : stageAction
                           ? `Next up: ${stageAction}`
-                          : "Complete — close it to move it to the archive"}
+                          : "Complete — ready to archive"}
                     </Body1>
                     <Caption1 style={{ color: tokens.colorNeutralForeground3 }}>
                       {isClosed
