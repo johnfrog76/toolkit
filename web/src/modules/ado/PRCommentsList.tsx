@@ -16,6 +16,8 @@ import { CommentRegular, ArrowRightRegular, FolderRegular } from "@fluentui/reac
 import { useGetEnvQuery } from "../../shell/api";
 import { useGetPrCommentsQuery, useGetPrsQuery, useGetStatusQuery } from "./api.ado";
 import { filterReviewRowsByType } from "./promptFilters";
+import { filteredEmptyMessage, inForce } from "./filteredEmpty";
+import { FOCUS_AXIS_LABEL } from "./focusFilterAxes";
 import { EmptyState } from "../../shared/EmptyState";
 import type { EmptyMessage } from "../../shared/EmptyState";
 
@@ -89,21 +91,18 @@ export function PRCommentsList({
     : null;
 
   const allItems = data?.items ?? [];
-  const repoFiltered = activeRepo
-    ? allItems.filter((i) => {
-        const pr = (prsData?.prs ?? []).find((p) => p.pull_request_id === i.pr_id);
-        return pr ? pr.project === activeRepo : true;
-      })
-    : allItems;
+  type Row = (typeof allItems)[number];
+  const inRepo = (i: Row) => {
+    const pr = (prsData?.prs ?? []).find((p) => p.pull_request_id === i.pr_id);
+    return pr ? pr.project === activeRepo : true;
+  };
+  const repoFiltered = activeRepo ? allItems.filter(inRepo) : allItems;
   const typeFiltered = filterReviewRowsByType(repoFiltered, typeFilter, statusData?.prompts ?? []);
-  const filteredItems = filter
-    ? typeFiltered.filter(
-        (i) =>
-          i.file.toLowerCase().includes(filter.toLowerCase()) ||
-          i.title.toLowerCase().includes(filter.toLowerCase()) ||
-          i.pr_id.toString().includes(filter),
-      )
-    : typeFiltered;
+  const matchesCommentSearch = (i: Row) =>
+    i.file.toLowerCase().includes(filter.toLowerCase()) ||
+    i.title.toLowerCase().includes(filter.toLowerCase()) ||
+    i.pr_id.toString().includes(filter);
+  const filteredItems = filter ? typeFiltered.filter(matchesCommentSearch) : typeFiltered;
   const totalOpen = filteredItems.reduce((sum, i) => sum + i.open_count, 0);
 
   // Said through the frame's `empty` slot, so every card says it one way.
@@ -118,12 +117,25 @@ export function PRCommentsList({
       ? undefined
       : allItems.length > 0
         ? // The filters hid every row -- the search, the project row or the
-          // type row -- and the panel says so, as My Work and My Pull Requests do.
+          // type row -- and the panel names each that hides one, as every Focus panel does.
           {
             icon: <CommentRegular />,
             tone: "filtered",
-            title: filter ? `No comments matching "${filter}"` : "No PR comments match the filters",
-            detail: `${allItems.length} hidden by the filter.`,
+            ...filteredEmptyMessage({
+              noun: filter ? "comments" : "PR comments",
+              search: filter,
+              rows: allItems,
+              matchesSearch: matchesCommentSearch,
+              filters: inForce<Row>(
+                typeFilter !== "All" && {
+                  label: FOCUS_AXIS_LABEL.type,
+                  value: typeFilter,
+                  keeps: (i) =>
+                    filterReviewRowsByType([i], typeFilter, statusData?.prompts ?? []).length > 0,
+                },
+                activeRepo && { label: FOCUS_AXIS_LABEL.project, value: activeRepo, keeps: inRepo },
+              ),
+            }),
           }
         : {
             icon: <CommentRegular />,

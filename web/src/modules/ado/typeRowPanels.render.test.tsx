@@ -122,7 +122,7 @@ describe("the type row, drawn in the Focus panels", () => {
     let view = draw("work", row.chip);
     expect(titles("Work item ")).toEqual(row.work.map((id) => `Work item ${id}`).sort());
     if (row.work.length === 0) {
-      expect(screen.getByText("No work items match the filters")).toBeTruthy();
+      expect(screen.getByText(`No work items with Type "${row.chip}"`)).toBeTruthy();
       expect(screen.getByText(`${table.workItems.length} hidden by the filter.`)).toBeTruthy();
     }
     view.unmount();
@@ -130,7 +130,7 @@ describe("the type row, drawn in the Focus panels", () => {
     view = draw("comments", row.chip);
     expect(titles("Review on ")).toEqual(row.comments.map((f) => `Review on ${f}`).sort());
     if (row.comments.length === 0) {
-      expect(screen.getByText("No PR comments match the filters")).toBeTruthy();
+      expect(screen.getByText(`No PR comments with Type "${row.chip}"`)).toBeTruthy();
       expect(screen.getByText(`${table.reviewRows.length} hidden by the filter.`)).toBeTruthy();
     }
     view.unmount();
@@ -143,7 +143,7 @@ describe("the type row, drawn in the Focus panels", () => {
 
   it("Meeting, which no fixture work item is, leaves My Work in its filtered state", () => {
     draw("work", "Meeting");
-    expect(screen.getByText("No work items match the filters")).toBeTruthy();
+    expect(screen.getByText('No work items with Type "Meeting"')).toBeTruthy();
     expect(screen.queryByText("No ADO work items assigned to you")).toBeNull();
   });
 
