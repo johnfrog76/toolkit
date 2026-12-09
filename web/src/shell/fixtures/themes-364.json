@@ -17,6 +17,7 @@
         "hover": "#126982",
         "compound": "#0f7f9e",
         "compoundHover": "#099dc0",
+        "compoundPressed": "#1c7d9c",
         "pressed": "#155e75",
         "foreground1": "#67e8f9",
         "foreground2": "#22d3ee"
@@ -235,7 +236,7 @@
       "colorBrandBackgroundSelected": "hsl(193 73% 26%)",
       "colorCompoundBrandBackground": "#0f7f9e",
       "colorCompoundBrandBackgroundHover": "#099dc0",
-      "colorCompoundBrandBackgroundPressed": "#155e75",
+      "colorCompoundBrandBackgroundPressed": "#1c7d9c",
       "colorBrandBackgroundStatic": "hsl(193 80% 37%)",
       "colorBrandBackground2": "hsl(193 57% 9%)",
       "colorBrandBackground2Hover": "hsl(193 65% 17%)",
@@ -515,6 +516,7 @@
         "hover": "#493fd8",
         "compound": "#6961e9",
         "compoundHover": "#7f82f4",
+        "compoundPressed": "#6d64d6",
         "pressed": "#4338CA",
         "foreground1": "#818CF8",
         "foreground2": "#A5B4FC"
@@ -735,7 +737,7 @@
       "colorBrandBackgroundSelected": "hsl(243 67% 26%)",
       "colorCompoundBrandBackground": "#6961e9",
       "colorCompoundBrandBackgroundHover": "#7f82f4",
-      "colorCompoundBrandBackgroundPressed": "#4338CA",
+      "colorCompoundBrandBackgroundPressed": "#6d64d6",
       "colorBrandBackgroundStatic": "hsl(243 74% 37%)",
       "colorBrandBackground2": "hsl(243 52% 9%)",
       "colorBrandBackground2Hover": "hsl(243 60% 17%)",
@@ -1016,12 +1018,13 @@
         "hover": "#a34a0c",
         "compound": "#b95509",
         "compoundHover": "#c7620c",
+        "compoundPressed": "#bc5212",
         "pressed": "#92400e",
         "foreground1": "#fbbf24",
         "foreground2": "#f59e0b"
       },
       "link": {
-        "pressed": "#dd680e"
+        "pressed": "#e76d0f"
       },
       "chips": {
         "tabColorOne": "#fbbf24",
@@ -1139,7 +1142,7 @@
       "colorNeutralForegroundInvertedDisabled": "rgba(255, 255, 255, 0.4)",
       "colorBrandForegroundLink": "hsl(26 84% 49%)",
       "colorBrandForegroundLinkHover": "hsl(26 80% 55%)",
-      "colorBrandForegroundLinkPressed": "#dd680e",
+      "colorBrandForegroundLinkPressed": "#e76d0f",
       "colorBrandForegroundLinkSelected": "hsl(26 84% 49%)",
       "colorNeutralForeground2Link": "#d6d6d6",
       "colorNeutralForeground2LinkHover": "#ffffff",
@@ -1234,7 +1237,7 @@
       "colorBrandBackgroundSelected": "hsl(26 80% 26%)",
       "colorCompoundBrandBackground": "#b95509",
       "colorCompoundBrandBackgroundHover": "#c7620c",
-      "colorCompoundBrandBackgroundPressed": "#92400e",
+      "colorCompoundBrandBackgroundPressed": "#bc5212",
       "colorBrandBackgroundStatic": "hsl(26 88% 37%)",
       "colorBrandBackground2": "hsl(26 63% 9%)",
       "colorBrandBackground2Hover": "hsl(26 71% 17%)",
@@ -3003,14 +3006,15 @@
         "hover": "#902a2a",
         "compound": "#c94444",
         "compoundHover": "#cb6d61",
+        "compoundPressed": "#c84343",
         "pressed": "#7c2424",
         "foreground1": "#e9c87a",
         "foreground2": "#e8d9b0"
       },
       "link": {
-        "rest": "#d06d6d",
-        "hover": "#cf7272",
-        "pressed": "#d16666"
+        "rest": "#d37777",
+        "hover": "#d37d7d",
+        "pressed": "#d57474"
       },
       "chips": {
         "tabColorOne": "#e9c87a",
@@ -3126,10 +3130,10 @@
       "colorNeutralForeground5Selected": "#ffffff",
       "colorNeutralForegroundDisabled": "#5c5c5c",
       "colorNeutralForegroundInvertedDisabled": "rgba(255, 255, 255, 0.4)",
-      "colorBrandForegroundLink": "#d06d6d",
-      "colorBrandForegroundLinkHover": "#cf7272",
-      "colorBrandForegroundLinkPressed": "#d16666",
-      "colorBrandForegroundLinkSelected": "#d06d6d",
+      "colorBrandForegroundLink": "#d37777",
+      "colorBrandForegroundLinkHover": "#d37d7d",
+      "colorBrandForegroundLinkPressed": "#d57474",
+      "colorBrandForegroundLinkSelected": "#d37777",
       "colorNeutralForeground2Link": "#d6d6d6",
       "colorNeutralForeground2LinkHover": "#ffffff",
       "colorNeutralForeground2LinkPressed": "#ffffff",
@@ -3223,7 +3227,7 @@
       "colorBrandBackgroundSelected": "hsl(0 49% 26%)",
       "colorCompoundBrandBackground": "#c94444",
       "colorCompoundBrandBackgroundHover": "#cb6d61",
-      "colorCompoundBrandBackgroundPressed": "#7c2424",
+      "colorCompoundBrandBackgroundPressed": "#c84343",
       "colorBrandBackgroundStatic": "hsl(0 54% 37%)",
       "colorBrandBackground2": "hsl(0 38% 9%)",
       "colorBrandBackground2Hover": "hsl(0 43% 17%)",
@@ -3504,6 +3508,7 @@
         "hover": "#126e63",
         "compound": "#158174",
         "compoundHover": "#199587",
+        "compoundPressed": "#158276",
         "pressed": "#0f5f56",
         "foreground1": "#7fd4c0",
         "foreground2": "#8fe8cc"
@@ -3719,7 +3724,7 @@
       "colorBrandBackgroundSelected": "hsl(173 64% 26%)",
       "colorCompoundBrandBackground": "#158174",
       "colorCompoundBrandBackgroundHover": "#199587",
-      "colorCompoundBrandBackgroundPressed": "#0f5f56",
+      "colorCompoundBrandBackgroundPressed": "#158276",
       "colorBrandBackgroundStatic": "hsl(173 71% 37%)",
       "colorBrandBackground2": "hsl(173 50% 9%)",
       "colorBrandBackground2Hover": "hsl(173 57% 17%)",

@@ -1054,13 +1054,17 @@ wordmark's default blob, and by no theme.
   controls take `brand.hover`. Where a dark theme's `brand.background` is too dark for a checked
   switch or checkbox, `brand.compound` is its colour at rest instead: `themeList.test.ts` holds the
   dark thumb or mark on the track, and the track on the card at every point of the page and on a
-  dialog's surface, to 3:1 at rest and on hover, and fails an override where none is needed. Each
+  dialog's surface, to 3:1 at rest, on hover and pressed, and fails an override where none is
+  needed. Each
   value is found, not chosen -- `background`'s hue and saturation, its lightness raised a point at a
   time until both pairs pass. Where rest moves, `brand.compoundHover` moves with it and keeps the step
   it stood above rest before (its own hue and saturation, the new rest's lightness plus the old
-  offset), which the test holds per theme -- and only Fluent's `colorCompoundBrandBackground` takes it: the
-  primary button and the compound stroke (an input's underline, a selected tab, a radio) keep
-  `background`. A fourth is
+  offset), which the test holds per theme. A dark theme's `brand.compoundPressed` is the same
+  control while pressed, found from `brand.pressed` the same way: its hue and saturation, the
+  lightness offset it stood from rest, raised a point at a time until both pairs pass, and no
+  further, which the test holds too. Only Fluent's `colorCompoundBrandBackground` and its hover and
+  pressed take these: the primary button and the compound stroke (an input's underline, a selected
+  tab, a radio) keep `background` and `pressed`. A fourth is
   held by number: `brand.foreground2` is a brand tint badge's text, and `themeList.test.ts` holds it
   to AA on the ramp's tint background in every theme. The same file snapshots every named theme --
   its record and the whole Fluent theme made of it -- against `shell/fixtures/themes-364.json`,
@@ -1072,11 +1076,14 @@ wordmark's default blob, and by no theme.
   interactive colour and cannot drift from its links and tab strip. The test holds a fifth thing by
   number: each slot clears 4.5:1 on the theme's page and card, and the four stay well apart.
 - **A theme's `link`** overrides Fluent's link colour (`colorBrandForegroundLink`, its hover and
-  pressed; selected follows rest) where the brand ramp's step misses AA on the theme's own page.
-  `themeList.test.ts` measures every link state on every point of the page -- its colour, each
-  gradient stop painted over it, and an opaque card -- and fails on the worst one under 4.5:1. An
-  override is found, not chosen: the ramp step's hue and saturation, its lightness moved a point at a
-  time away from the page until the worst point passes, hover and pressed keeping their order around
+  pressed; selected follows rest) where the brand ramp's step misses AA on the theme's own page or
+  on its card face. `themeList.test.ts` measures every link state on every point of the page -- its
+  colour, each gradient stop painted over it, and an opaque card -- and on the card face
+  (`colorNeutralBackground1`, which an agenda tile and a popover are drawn on, and in a dark theme
+  lighter than the page), and fails on the worst one under 4.5:1. The issue popover's trigger
+  wears these as any Fluent `Link` does, with no colour of its own. An override is found, not
+  chosen: the ramp step's hue and saturation, its lightness moved a point at a time away from the
+  page until the worst point passes, hover and pressed keeping their order around
   rest. A state that passes keeps the ramp's step. Seaglass's is a deep teal because its page ends
   in lilac; Aurora's and the Zen Temple skin's are light because their pages are dark.
   `theme.ts` writes them onto the Fluent theme as `toolkitChipTabColorOne` and so on, which the

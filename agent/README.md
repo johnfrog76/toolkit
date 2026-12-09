@@ -240,6 +240,17 @@ ones).
 matter -- a missing hub, no git, or an org declared `local`/`archive` -- and the probe itself is
 `az devops project list`, not an HTTP request.
 
+A tier dropped because Azure DevOps **refused the sign-in** says so wherever the tier is reported.
+The probe keeps what it was told (`core/ado_refusal.py`), and `resolve_tier_refusal` in `core/tier.py`
+is the one path that hands it on: the tier, and `refusal` as `{code, nextStep}` -- the shape of
+`/env`'s `checks.adoReachable.refusal` -- or `None` when nothing was refused or no probe ran. `/prs`,
+`/work-items`, `/dashboard` and `/dashboard/pipelines/{project}` resolve the tier through it and carry
+`refusal`; the GitHub-only routes resolve it through `_resolve_tier`, since only an Azure DevOps probe
+is refused. `/env`'s `tierLabel` names the refusal in `tkEnv`'s Tier line's words, `Working from your
+cards (Tier 2) -- '<slug>' is active but Azure DevOps refused the sign-in (<code>)`, built from
+`consts.json` `signIn.tierTwoLabel` and `signIn.refusalTierWhy`, which `Env` reads too; every other
+answer keeps its label (`Local (Tier 2)` for any other Tier 2).
+
 ### The probe blocks, so it runs off the loop and only every 45 seconds
 
 `_resolve_tier` **shells out**. It costs a cold `az` start -- 3–4s on the PC, and up to the 15s

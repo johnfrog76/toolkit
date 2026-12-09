@@ -29,13 +29,6 @@ const useStyles = makeStyles({
     rowGap: tokens.spacingVerticalXS,
     maxWidth: "320px",
   },
-  // The theme's own brand foreground, not the ramp's generated link step, which
-  // misses AA on a card in Seaglass and Aurora.
-  link: {
-    color: tokens.colorBrandForeground1,
-    ":hover": { color: tokens.colorBrandForeground2 },
-    ":active": { color: tokens.colorBrandForeground2 },
-  },
   fact: { color: tokens.colorNeutralForeground3 },
 });
 
@@ -68,9 +61,9 @@ export function IssuePopover({ facts, inText = false }: { facts: IssueFacts; inT
   const Trigger = inText ? TextLink : Link;
   // The trigger is a real link for an issue (the text and the href stay); a click
   // opens the surface rather than leaving, and "Open on GitHub" is the way out.
+  // It wears Fluent's link colours, as every link does: no colour of its own.
   const trigger: ReactNode = url ? (
     <Trigger
-      className={styles.link}
       href={url}
       target="_blank"
       rel="noopener noreferrer"
@@ -79,7 +72,7 @@ export function IssuePopover({ facts, inText = false }: { facts: IssueFacts; inT
       {facts.label}
     </Trigger>
   ) : (
-    <Trigger className={styles.link}>{facts.label}</Trigger>
+    <Trigger>{facts.label}</Trigger>
   );
   return (
     <Popover openOnHover mouseLeaveDelay={HOVER_CLOSE_DELAY_MS} positioning="below-start" withArrow>

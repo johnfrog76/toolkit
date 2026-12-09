@@ -64,7 +64,7 @@ from ..core.consts import (
     visibility_unknown,
 )
 from ..core.identity import IDENTITY_MISSING_REASON, resolve_identity, warn_no_identity
-from ..core.tier import _resolve_tier
+from ..core.tier import _resolve_tier, resolve_tier_refusal
 from .design import LIST_TTL_SECONDS
 from .pr_comments import open_threads_by_pr
 
@@ -215,6 +215,7 @@ class PRsResponse(BaseModel):
     # The projects whose read failed, each once, in the Space's order -- empty
     # when every project answered. Beside rows, the panel names them.
     unanswered: list[str] = []
+    refusal: dict | None = None  # a refused sign-in that dropped the tier: /env's {code, nextStep}
 
 
 # ---------------------------------------------------------------------------
@@ -286,9 +287,9 @@ async def get_prs(creator_only: bool = False):
     projects = cfg.get("projects", [])
 
     # Tier gate: PRs are ADO-derived — Tier 1 only (docs/CLI.md, "Tiers: what works without ADO")
-    tier, _ = await asyncio.to_thread(_resolve_tier, org, cfg.get("status", ""))
+    tier, refusal = await asyncio.to_thread(resolve_tier_refusal, org, cfg.get("status", ""), cfg.get("activeSpace"))
     if tier != 1 or not org:
-        return PRsResponse(count=0, prs=[])
+        return PRsResponse(count=0, prs=[], refusal=refusal)
 
     targets = [(p.get("name", ""), p.get("repo", "")) for p in projects if p.get("hasRepo", True)]
     targets = [(pn, rn) for pn, rn in targets if pn and rn]
@@ -390,6 +391,7 @@ class WorkItemsResponse(BaseModel):
     # False when the list is empty because the tracker did not answer; see
     # PRsResponse.ok.
     ok: bool = True
+    refusal: dict | None = None  # see PRsResponse.refusal
 
 
 def _az_wiql(org: str, project: str, wiql: str) -> tuple[list[dict], AzFailure | None]:
@@ -1254,9 +1256,9 @@ async def get_work_items(all: int = 0, state: str = "open"):
 
     # Tier gate: work items are tracker-derived — Tier 1 only (docs/CLI.md, "Tiers: what
     # works without ADO"). The probe underneath already speaks the board's own tool.
-    tier, _ = await asyncio.to_thread(_resolve_tier, org, cfg.get("status", ""))
+    tier, refusal = await asyncio.to_thread(resolve_tier_refusal, org, cfg.get("status", ""), cfg.get("activeSpace"))
     if tier != 1 or not org:
-        return WorkItemsResponse(count=0, items=[])
+        return WorkItemsResponse(count=0, items=[], refusal=refusal)
 
     # WHICH tracker answers follows the address (D-G2).
     if tracker(org) == "github":
@@ -1362,6 +1364,7 @@ class ProjectPipelines(BaseModel):
     # False when the runs are empty because Azure DevOps did not answer; see
     # PRsResponse.ok.
     ok: bool = True
+    refusal: dict | None = None  # see PRsResponse.refusal
 
 
 class ProjectInfo(BaseModel):
@@ -1387,6 +1390,7 @@ class DashboardResponse(BaseModel):
     # False when both counts are zero because Azure DevOps did not answer; see
     # PRsResponse.ok.
     ok: bool = True
+    refusal: dict | None = None  # see PRsResponse.refusal
 
 
 def _az_pipeline_runs(org: str, project: str, top: int = 5) -> tuple[list[dict], AzFailure | None]:
@@ -1457,7 +1461,7 @@ async def get_dashboard():
 
     # Resolve tier from environment capability (shared with /api/env). This is
     # the authoritative gate: ADO-derived data is only fetched at Tier 1.
-    tier, _ = await asyncio.to_thread(_resolve_tier, org, cfg.get("status", ""))
+    tier, refusal = await asyncio.to_thread(resolve_tier_refusal, org, cfg.get("status", ""), cfg.get("activeSpace"))
 
     current_dir, _ = resolve_dirs()
     prompt_count = len(hub_files(current_dir, hub_root(), "*.prompt.md"))
@@ -1560,6 +1564,7 @@ async def get_dashboard():
         prompt_count=prompt_count,
         reason=reason,
         ok=ok,
+        refusal=refusal,
     )
 
 
@@ -1573,7 +1578,7 @@ async def get_dashboard_pipelines(project: str, repo: str = ""):
     org = cfg.get("org", "")
     projects = cfg.get("projects", [])
 
-    tier, _ = await asyncio.to_thread(_resolve_tier, org, cfg.get("status", ""))
+    tier, refusal = await asyncio.to_thread(resolve_tier_refusal, org, cfg.get("status", ""), cfg.get("activeSpace"))
     proj_cfg = next(
         (p for p in projects if p.get("name") == project and (not repo or p.get("repo", "") == repo)),
         None,
@@ -1581,7 +1586,7 @@ async def get_dashboard_pipelines(project: str, repo: str = ""):
     repo_name = proj_cfg.get("repo", "") if proj_cfg else ""
 
     if tier != 1 or not org or not proj_cfg:
-        return ProjectPipelines(project=project, repo=repo_name, runs=[])
+        return ProjectPipelines(project=project, repo=repo_name, runs=[], refusal=refusal)
 
     # top=8: UI shows 3 rows (VISIBLE_ROWS) with an expand toggle; 8 leaves headroom
     # for the repo filter below to find matches without overfetching history.
