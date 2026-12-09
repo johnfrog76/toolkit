@@ -316,6 +316,49 @@ Assert-True 'later plans: the tracker is asked once for every drawn plan''s GitH
 $got = & $asJson @(Invoke-P20LaterPlans -Cards @($lc.cards) -Files $lcFiles -Tags $lcTags -Prefix 'tk' -Tracker $lc.tracker -Repo ([string]$tl.repo))
 Assert-True 'later plans: every plan above the next, in version order, each its cards in its order file''s order and its wrapped milestone, nothing carried in; a plan passed over and a release that is no plan not among them' ($got -ceq (& $asJson @($lc.expect.later))) $got
 
+# -- The shared Releases table's counts agree with its notes ----------------------------
+# Tests/fixtures/rituals/releases.json is what the verb prints, so every row in it that
+# carries a changelog count and notes -- the release in progress and each tag, in every
+# read -- must be one the verb could print: the count is the entries its notes list
+# (Read-P20NextRelease and Read-P20ReleaseNotes count the same dash lines they group),
+# and a null count, a part that could not be read, lists none.
+$countDrift = {
+    param($Reads)
+    $out = New-Object System.Collections.Generic.List[string]
+    $rows = 0
+    $walk = $null
+    $walk = {
+        param($Node, [string]$Where)
+        if ($null -eq $Node) { return }
+        if ($Node -is [System.Array]) { $i = 0; foreach ($n in $Node) { & $walk $n "$Where[$i]"; $i++ }; return }
+        if ($Node -isnot [System.Management.Automation.PSCustomObject]) { return }
+        $names = @($Node.PSObject.Properties | ForEach-Object { $_.Name })
+        if ($names -contains 'entries' -and $names -contains 'notes' -and -not ($Node.entries -is [System.Array])) {
+            $script:countRows++
+            $listed = 0
+            foreach ($g in @($Node.notes)) { $listed += @($g.entries).Count }
+            if ($null -eq $Node.entries) { if ($listed -ne 0) { $out.Add("$Where`: no count, but its notes list $listed") } }
+            elseif ([int]$Node.entries -ne $listed) { $out.Add("$Where`: entries $($Node.entries), but its notes list $listed") }
+        }
+        foreach ($p in @($Node.PSObject.Properties)) { if ($p.Name -ne 'notes') { & $walk $p.Value "$Where.$($p.Name)" } }
+    }
+    $script:countRows = 0
+    foreach ($p in @($Reads.PSObject.Properties)) { & $walk $p.Value $p.Name }
+    return [pscustomobject]@{ drift = @($out); rows = $script:countRows }
+}
+$sharedReads = (Get-Content -LiteralPath (Join-Path $pkgRoot 'Tests/fixtures/rituals/releases.json') -Raw -Encoding UTF8 | ConvertFrom-Json).reads
+$counted = & $countDrift $sharedReads
+Assert-True "the shared Releases table: every count is the entries its notes list ($($counted.rows) rows, the release in progress and each tag of every read)" ($counted.rows -gt 0 -and @($counted.drift).Count -eq 0) (@($counted.drift) -join '; ')
+$skewed = (Get-Content -LiteralPath (Join-Path $pkgRoot 'Tests/fixtures/rituals/releases.json') -Raw -Encoding UTF8 | ConvertFrom-Json).reads
+$plannedListed = 0
+foreach ($g in @($skewed.planned.next.notes)) { $plannedListed += @($g.entries).Count }
+$tagListed = 0
+foreach ($g in @(@($skewed.shipped.tags)[0].notes)) { $tagListed += @($g.entries).Count }
+$skewed.planned.next.entries = $plannedListed + 1
+@($skewed.shipped.tags)[0].entries = $null
+$skewDrift = @((& $countDrift $skewed).drift)
+Assert-True 'the shared Releases table''s check has teeth: a count one past its notes, and a null count beside notes, each named' ($skewDrift.Count -eq 2 -and $tagListed -gt 0 -and @($skewDrift | Where-Object { $_ -ceq "planned.next: entries $($plannedListed + 1), but its notes list $plannedListed" }).Count -eq 1 -and @($skewDrift | Where-Object { $_ -ceq "shipped.tags[0]: no count, but its notes list $tagListed" }).Count -eq 1) ($skewDrift -join '; ')
+
 # The tracker read behind it: gh stood in for by a table of answers, keyed by what
 # is read (the milestones, or one milestone's issues); every call is recorded.
 function Invoke-WrapRead {
@@ -876,7 +919,7 @@ try {
     $j = ConvertFrom-RunJson $r
     Assert-True '-Card <file> -AsJson: cards is that card alone, No commit' ($j -and @($j.cards).Count -eq 1 -and $j.cards[0].line -ceq 'No commit' -and @($j.tags).Count -eq 2) $r.All
     $r = Invoke-Verb 'tkReleases -Card 10'
-    Assert-True '-Card 10: an id is never a partial name -- exit 2, one Error' ($r.Exit -eq '2' -and @([regex]::Matches($r.All, '(?m)^Error: ')).Count -eq 1 -and $r.All -match 'No card 10 in Widgets' -and $r.All -notmatch 'exit code') $r.All
+    Assert-True '-Card 10: an id is never a partial name -- exit 2, one Error' ($r.Exit -eq '2' -and @([regex]::Matches($r.All, '(?m)^Error: ')).Count -eq 1 -and $r.All -match 'No card 10 in Widgets''s current/, backlog/ or archive/\.' -and $r.All -notmatch 'exit code') $r.All
 
     # -- Missing parts are sentences, exit 0 --------------------------------------------
     $r = Invoke-Verb 'tkReleases -Space gadgets'
@@ -937,6 +980,12 @@ try {
     $r = Invoke-Verb 'tkReleases -Space planned'
     Assert-True 'a plan after the next, the text: first, the furthest out, its tag and Planned, its progress and its cards, then the next release' ($r.Inner -match '(?s)never fetched\.\n\nv1\.3\.0  Planned\n  0 of 1 cards done\n    310  Backlog  A later plan\n  Checkpoint v1\.3\.0-rc\.1  \d{4}-\d{2}-\d{2}  no cards\nv1\.2\.0  ') $r.Inner
     Assert-True 'a plan, the text: the tag, the theme, the progress, then each card with its state, the carried marked' ($r.Inner -match '(?s)\nv1\.2\.0  1 commit since v1\.1\.0  no changelog\.d/ on main\n  Theme: the plan comes first\n  2 of 8 cards done\n    312  Active  A plan passed over  -- Carried from v0\.9\.0\n    306  Done  Merged after the tag  -- Carried from v1\.0\.0\n    309  In Progress  Shipped a release late  -- Shipped in v1\.1\.0  -- Carried from v1\.0\.0\n    305  Active  Still open  -- Carried from v1\.1\.0\n    302  In Progress  Started\n    301  Backlog  Planned, waiting\n    304  Code Review  In review\n    303  Done  Done already\n  From v1\.1\.0 to the tip of main\.') $r.Inner
+    # A card only in backlog/ is asked as the tab lists it: its line, never a refusal.
+    $r = Invoke-Verb 'tkReleases -Space planned -Card 301'
+    Assert-True '-Card of a card only in backlog/: exit 0 and its line, No commit' ($r.Exit -eq '0' -and $r.Inner -match '(?m)^301  Planned, waiting -- No commit$' -and $r.All -notmatch '(?m)^Error:') $r.All
+    $r = Invoke-Verb 'tkReleases -Space planned -Card 301 -AsJson'
+    $jb = ConvertFrom-RunJson $r
+    Assert-True '-Card of a backlog card -AsJson: cards is that card alone, folder backlog, noCommit' ($jb -and @($jb.cards).Count -eq 1 -and "$($jb.cards[0].folder)=$($jb.cards[0].state)=$($jb.cards[0].file)" -ceq 'backlog=noCommit=Task301-planned.prompt.md') $r.All
     $later = if ($j) { @($j.later) } else { @() }
     $laterRows = @($later | ForEach-Object { "$($_.tag)|$($_.theme)|$($_.planFile)|$($_.planLine)|$($_.progressLine)|" + (@($_.cards | ForEach-Object { "$($_.id)=$($_.status)/$($_.carriedFrom)" }) -join '+') })
     Assert-True 'a plan after the next release: a later plan by its tag, its cards and its progress, nothing carried, and the next release unchanged' ($n.tag -ceq 'v1.2.0' -and ($laterRows -join ' ') -ceq 'v1.3.0||releases/v1-3-0.md||0 of 1 cards done|310=Backlog/' -and @($later)[0].total -eq 1) ($laterRows -join ' ')

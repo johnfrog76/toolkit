@@ -21,6 +21,9 @@
     the one it skipped. No row ends in a PowerShell exception. The timeout row
     is the agent's alone, and the row says why: the CLI's read has no clock.
 
+    And MyWork on a GitHub Space, with gh exiting non-zero or missing from the
+    PATH, is its `GitHub did not answer` warning and exit 0, the same rule.
+
     And a refused sign-in, named by every verb that reads Azure DevOps through
     az -- MyWork, MyPRs, EditItem (its read and its edit), Land and NewPrompt
     <id>. The rule is the probe's, Env's tracker row's, over its own table
@@ -207,6 +210,24 @@ try {
             Assert-True "MyPRs, $($m.Case): the rows print beside the warning, exit 0" `
                 ($r.Out -match 'My Active Pull Requests' -and $r.Out -match 'Fix the thing' -and $r.Out -notmatch '(?m)^Error:' -and $r.Code -eq 0) "exit $($r.Code)`n$($r.Out)"
         }
+    }
+
+    # -- MyWork on a GitHub Space: a failed gh read is reported, exit 0 -------
+    # The same rule as the Azure DevOps rows above: the warning, then 0 whatever
+    # gh exited with, so a caller reading the code sees what the verb said.
+    $ghSpace = "`$global:P20Config.Org = 'https://github.com/acme/widgets'"
+    $ghRows = @(
+        @{ Case = 'gh exits non-zero'
+           Stub = "function global:gh { Write-Error 'HTTP 401: Bad credentials'; `$global:LASTEXITCODE = 1 }" }
+        @{ Case = 'gh not installed'
+           Stub = "`$env:PATH = '$($noTools -replace "'", "''")'" }
+    )
+    foreach ($g in $ghRows) {
+        $r = Invoke-Verb 'MyWork' $null $g.Stub $ghSpace
+        Assert-True "MyWork on GitHub, $($g.Case): the 'did not answer' warning, never 'no assigned issues'" `
+            ($r.Out -match 'GitHub did not answer for acme' -and $r.Out -match "${prefix}Env shows the tier" -and $r.Out -notmatch 'No assigned issues found') $r.Out
+        Assert-True "MyWork on GitHub, $($g.Case): a warning, with no Error block on top" ($r.Out -notmatch '(?m)^Error:') $r.Out
+        Assert-True "MyWork on GitHub, $($g.Case): reported, not refused, so exit 0" ($r.Code -eq 0) "exit $($r.Code)`n$($r.Out)"
     }
 
     # -- A refused sign-in, named by every verb that reads through az -------
