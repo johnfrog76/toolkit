@@ -12,7 +12,7 @@ import subprocess  # noqa: F401 -- the suites patch tier.subprocess.run; run_rea
 import threading
 import time
 
-from .ado_refusal import REACHABLE, probe_verdict
+from .ado_refusal import REACHABLE, probe_verdict, refusal_block
 from .child import run_read
 from .config import hub_root, tracker, tracker_owner
 
@@ -254,3 +254,22 @@ def _resolve_tier(org_url: str, status: str = "", refresh: bool = False) -> tupl
         ado_reachable = _probe_tracker_cached(org_url, refresh=refresh)
     tier = _tier_from(repo_ok, git_ok, True, ado_reachable, status)
     return tier, ado_reachable
+
+
+def probed_refusal(org_url: str, status: str, tier: int, reachable: bool) -> str | None:
+    """The refused sign-in that dropped this tier, else None: read only when a probe
+    made the answer and the tracker did not answer, so an earlier refusal never stands
+    in for a probe that did not happen (``tier_was_probed``)."""
+    if reachable or not tier_was_probed(tier, status):
+        return None
+    return ado_refusal(org_url)
+
+
+def resolve_tier_refusal(
+    org_url: str, status: str = "", slug: str | None = "", refresh: bool = False
+) -> tuple[int, dict | None]:
+    """``_resolve_tier``'s tier, and the refusal that dropped it as ``{code, nextStep}``
+    (``refusal_block``), else None -- the one path a route that resolves the tier takes,
+    so the refusal travels with the tier in /env's shape. Blocks, as ``_resolve_tier`` does."""
+    tier, reachable = _resolve_tier(org_url, status, refresh)
+    return tier, refusal_block(probed_refusal(org_url, status, tier, reachable), str(slug or ""))

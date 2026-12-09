@@ -2,6 +2,7 @@ import {
   UNTYPED,
   filterPrompts,
   linkRowOf,
+  matchesRepo,
   milestonesOf,
   showLinkRow,
   sprintsOf,
@@ -152,6 +153,54 @@ describe("filterPrompts", () => {
     expect(ids).toContain("9");
     expect(ids).not.toContain("7");
     expect(ids).toContain("141");
+  });
+});
+
+// Which project a card shows under is read from the PROJECT PART of its work item
+// link -- the path segment before `_workitems` -- never from the name appearing
+// anywhere in it. One row per shape the rule tells apart.
+describe("a project matches the cards its work item link names", () => {
+  const link = (url: string | null, tracker?: PromptInfo["tracker"]) =>
+    card({ ado_url: url, linked: url !== null, tracker });
+  const projects = ["App", "AppX", "Acme Project", "Wallet"];
+  const rows: Array<[string, PromptInfo, string[]]> = [
+    ["an exact project", link("https://dev.azure.com/o/App/_workitems/edit/1", "ado"), ["App"]],
+    [
+      "a project whose name another starts with",
+      link("https://dev.azure.com/o/AppX/_workitems/edit/2", "ado"),
+      ["AppX"],
+    ],
+    [
+      "an encoded name with a space",
+      link("https://dev.azure.com/o/Acme%20Project/_workitems/edit/3", "ado"),
+      ["Acme Project"],
+    ],
+    [
+      "the project's name in another case",
+      link("https://dev.azure.com/o/wallet/_workitems/edit/4", "ado"),
+      ["Wallet"],
+    ],
+    [
+      "the older visualstudio.com address",
+      link("https://acme.visualstudio.com/AppX/_workitems/edit/5", "ado"),
+      ["AppX"],
+    ],
+    [
+      "a collection in the path",
+      link("https://acme.visualstudio.com/DefaultCollection/App/_workitems/edit/6", "ado"),
+      ["App"],
+    ],
+    [
+      "a project's name elsewhere in the link",
+      link("https://dev.azure.com/App/Wallet/_workitems/edit/7", "ado"),
+      ["Wallet"],
+    ],
+    ["a card with no link", link(null), projects],
+    ["a link that is not a work item address", link("https://dev.azure.com/o", "ado"), projects],
+    ["a GitHub link", link("https://github.com/o/App/issues/8", "github"), projects],
+  ];
+  it.each(rows)("%s", (_shape, c, shownUnder) => {
+    expect(projects.filter((name) => matchesRepo(c, name))).toEqual(shownUnder);
   });
 });
 

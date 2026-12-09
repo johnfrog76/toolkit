@@ -44,16 +44,44 @@ export type LinkFilter = "All" | "Linked" | "Custom";
  *  shows and hides, and only an active badge ever hides a card. */
 export const UNTYPED = "Untyped";
 
-/** A card that names no Azure DevOps repository -- no link at all, or a link to
- *  another tracker -- belongs to none of the repo row's projects, and choosing
- *  a project is no reason to hide it. It stays in view under every
- *  repo; only a card whose ADO link names a DIFFERENT project is filtered out.
- *  (A `Repo:` line to place such a card would be a card-contract change,
+/** The Azure DevOps project a work item link names: the path segment before
+ *  `_workitems` -- `https://dev.azure.com/<org>/<project>/_workitems/edit/<id>`, the
+ *  older `https://<org>.visualstudio.com/<project>/_workitems/...`, and either with a
+ *  collection before the project. Percent-decoded, so `Acme%20Project` is
+ *  `Acme Project`. `null` for a link that is not a work item address. */
+export function adoLinkProject(url: string): string | null {
+  let path: string;
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return null;
+  }
+  const parts = path.split("/").filter(Boolean);
+  const at = parts.indexOf("_workitems");
+  if (at < 1) return null;
+  try {
+    return decodeURIComponent(parts[at - 1]);
+  } catch {
+    return parts[at - 1];
+  }
+}
+
+/** Whether choosing project `repo` keeps this card. A card matches a project when its
+ *  work item link names THAT project as the project part of the address
+ *  (adoLinkProject) -- never when the name merely appears somewhere in the link, so a
+ *  card linked to AppX is not App's. Compared ignoring case, because Azure DevOps
+ *  project names are: `AppX` and `appx` cannot both exist in one organisation.
+ *  A card that names no Azure DevOps project -- no link at all, a link to another
+ *  tracker, or a link that is not a work item address -- belongs to none of the
+ *  row's projects, and choosing a project is no reason to hide it. It stays in view
+ *  under every project; only a card whose link names a DIFFERENT project is filtered
+ *  out. (A `Repo:` line to place such a card would be a card-contract change,
  *  docs/hub/cards.md, and is not built.) The Project row's counts are this rule too
  *  (focusFilterAxes.ts), so a project's count is the cards choosing it shows. */
 export function matchesRepo(p: PromptInfo, repo: string): boolean {
   if (!p.ado_url || p.tracker === "github") return true;
-  return p.ado_url.includes(repo) || p.ado_url.includes(encodeURIComponent(repo));
+  const project = adoLinkProject(p.ado_url);
+  return project === null || project.toLowerCase() === repo.toLowerCase();
 }
 
 // The one box is dual entry (the owner: "the card id filter is absolutely needed

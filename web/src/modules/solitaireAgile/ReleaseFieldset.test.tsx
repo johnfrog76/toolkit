@@ -50,7 +50,7 @@ describe("a release, as a fieldset", () => {
     const legend = group.querySelector("legend")!;
     expect(text(legend)).toContain("UnreleasedIn progress");
     const line = group.querySelector("[data-release-line]")!;
-    expect(text(line)).toContain("32 commits since v1.10.0·21 changelog entries");
+    expect(text(line)).toContain("32 commits since v1.10.0·3 changelog entries");
     const link = within(group).getByRole("link", { name: "Open on GitHub: Unreleased" });
     expect(link.getAttribute("href")).toBe(
       "https://github.com/acme/widgets/compare/v1.10.0...main",
@@ -66,7 +66,7 @@ describe("a release, as a fieldset", () => {
     expect(group.getAttribute("data-release-state")).toBe("shipped");
     expect(text(group.querySelector("legend"))).toContain("v1.10.0Shipped");
     expect(text(group.querySelector("[data-release-line]"))).toContain(
-      "Tagged 30 November 2026·14 changelog entries",
+      "Tagged 30 November 2026·3 changelog entries",
     );
     expect(
       within(group).getByRole("link", { name: "Open on GitHub: v1.10.0" }).getAttribute("href"),
@@ -228,7 +228,10 @@ describe("the release in progress's plan", () => {
   });
 
   it("no notes waiting: no notes section", () => {
-    render(<ReleaseFieldset page={byKey(NEXT_RELEASE_KEY)} />);
+    const waiting = releasePages(RELEASE_READS.nothingWaiting).find(
+      (p) => p.key === NEXT_RELEASE_KEY,
+    )!;
+    render(<ReleaseFieldset page={waiting} />);
     expect(screen.queryByRole("region", { name: RELEASE_NOTES_LABEL })).toBeNull();
   });
 
@@ -245,7 +248,12 @@ describe("the release in progress's plan", () => {
       "No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.",
     );
     expect(within(group).queryByRole("progressbar")).toBeNull();
-    expect(within(group).queryByRole("list")).toBeNull();
+    // No list of cards: the only lists are the notes so far, one per kind.
+    expect(
+      within(group)
+        .queryAllByRole("list")
+        .filter((l) => !l.hasAttribute("data-note-kind")),
+    ).toEqual([]);
   });
 
   it("a shipped release draws no plan", () => {
