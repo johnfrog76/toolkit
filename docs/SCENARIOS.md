@@ -242,7 +242,9 @@ a card with a pull request asks `Land -WhatIf` whether it merged: merged, `Land`
 issue or work item closed with a comment, the card archived); not merged, a tracker that does not answer, or
 no pull request at all, `Archive` runs and the card keeps its `PR URL:` line, so `Land` can run later. The
 result line says what became of the item: `Work item #<n> closed.` or `... stays open.`, in the tracker's own
-word; an unlinked card says only that it was archived. The table is the five-lane board; on an Azure DevOps Space drop its Backlog row and
+word -- closed only when `Land` closed it; where `Land` skipped the close (the item already closed, a Space
+with no tracker) the line gives `Land`'s own reason, `This Space has no tracker, so there is no issue to
+close.`; an unlinked card says only that it was archived. The table is the five-lane board; on an Azure DevOps Space drop its Backlog row and
 column entries:
 
 | A card's status | Its lane | It may be moved to | Refused, and why |

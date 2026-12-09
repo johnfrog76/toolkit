@@ -10,7 +10,8 @@
  * the web UI says Land: it is the CLI's verb.
  *
  * The result line says what happened, in the question's words:
- * `Archived "<title>". Work item #<n> closed.` -- or the verb's own refusal.
+ * `Archived "<title>". Work item #<n> closed.` -- or, where Land skipped the
+ * close, its reason -- or the verb's own refusal.
  *
  * The mutations live in the dialog, which is drawn only once a person chose
  * Archive, so a view that never archives never touches them.

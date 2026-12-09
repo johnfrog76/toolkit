@@ -1,5 +1,5 @@
 import { RE } from "../../shell/consts";
-import type { PromptInfo } from "./api.ado";
+import type { CommandResponse, PromptInfo } from "./api.ado";
 import { commandResultMessage } from "./cliBridge";
 import type { DoneOutcome } from "./DoneConfirm";
 
@@ -62,4 +62,18 @@ export function itemOutcome(card: LinkedCard, closed: boolean): string | null {
   const n = itemNumber(card);
   const item = n ? `${word.charAt(0).toUpperCase()}${word.slice(1)} #${n}` : `The ${word}`;
   return `${item} ${closed ? "closed" : "stays open"}.`;
+}
+
+/** What became of a card's item once Land ran, read from Land's last line
+ *  (consts.json regex.landClose): closed only when Land says close=closed; when
+ *  it skipped the close -- no tracker, the item already closed -- the reason, in
+ *  Land's own words. A card with no item, or an answer without the line, says
+ *  nothing (null) rather than guess. */
+export function landedOutcome(card: LinkedCard, output: CommandResponse["output"]): string | null {
+  if (!card.linked) return null;
+  const m = RE.landClose.exec(output ?? "");
+  if (!m) return null;
+  if (m[1] === "closed") return itemOutcome(card, true);
+  const reason = (m[2] ?? "").trim();
+  return reason ? `${reason.charAt(0).toUpperCase()}${reason.slice(1)}.` : null;
 }

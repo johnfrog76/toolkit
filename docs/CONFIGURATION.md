@@ -782,6 +782,9 @@ and **how a card's agent is worked out** (`models.file`, the model map `Config/m
 worker label is a source a caller may ask for by passing an order that names it, and the shipped order does not read it;
 and `regex.coAuthorTrailer`, a commit's `Co-Authored-By` trailer with the key in any case -- `Resolve-P20CardAgent`
 and `resolve_card_agent` read all three, see [the card](hub/cards.md), "How a card's agent is worked out"),
+and **what `Land` did with the issue** (`regex.landClose`: the last line a landing prints, `[RESULT] close=closed`
+or `[RESULT] close=skipped reason=<sentence>`, which the web's result line reads so it says an item closed only
+when `Land` closed it -- see [the CLI](CLI.md), `Land`),
 and **the ids that are not a model** (`models.notModels`, `["<synthetic>"]`: the id Claude Code writes on a line no
 model produced, which the usage reader does not count and the model object -- `Get-P20ModelObject`, `model_object` --
 answers no object for),
