@@ -68,3 +68,27 @@ describe("an empty Board lane's title", () => {
     expect(screen.queryByText("Nothing in review")).toBeNull();
   });
 });
+
+describe("the room above an empty lane's title", () => {
+  it("every lane keeps its sentence's room, Done's empty and hidden, so their empty states start level", () => {
+    draw({});
+    const lanes = Array.from(document.querySelectorAll('[role="group"]'));
+    expect(lanes).toHaveLength(5);
+    for (const lane of lanes) {
+      const hints = lane.querySelectorAll("[data-lane-hint]");
+      expect(hints).toHaveLength(1);
+      const hint = hints[0] as HTMLElement;
+      const isDone = (lane.getAttribute("aria-label") ?? "").startsWith("Done");
+      if (isDone) {
+        expect(hint.textContent).toBe("");
+        expect(hint.getAttribute("aria-hidden")).toBe("true");
+      } else {
+        // Clamped or not, the whole sentence is the element's title.
+        expect(hint.textContent).not.toBe("");
+        expect(hint.getAttribute("title")).toBe(hint.textContent);
+      }
+      // The sentence's room comes before the lane's empty state or its cards.
+      expect(hint.nextElementSibling).not.toBeNull();
+    }
+  });
+});

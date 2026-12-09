@@ -228,7 +228,9 @@ no Backlog lane** (`/env`'s `tracker` is `ado`; the team's backlog lives in Azur
 writes `current/` there and an Active card has no Backlog to be parked in). A card is drawn in the lane
 its served `status` names, with one exception: on an Azure DevOps Space a card that already sits in `backlog/`
 (written before `NewPrompt` started cards in play there) is drawn in **Active**, its file left where it is --
-files outlive their templates (`laneFor`). There the Active lane's hint reads `A new card starts here, in play
+files outlive their templates (`laneFor`). Focus's Active Cards names each card's lane on its badge by the
+same rule, so there that card's badge reads Active (or the Space's own name for the lane), and on a GitHub
+or local Space Backlog. There the Active lane's hint reads `A new card starts here, in play
 -- its first commit moves it on.`; elsewhere it still names dropping a planned card. Where Backlog exists it is first: a new card is planned there (`NewPrompt`
 writes `backlog/` unless told `-Now`), and `/api/status` reads `backlog/` beside `current/`. The board's
 footer sentence names the first lane the Space really has (`a new card is Backlog` / `a new card is Active`).

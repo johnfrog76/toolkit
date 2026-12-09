@@ -207,6 +207,9 @@ export interface FilterBarProps {
   onAxisChange?: (key: string, value: string) => void;
   /** Every axis to its default and the search emptied. Without it there is no Clear all. */
   onClearAll?: () => void;
+  /** Whether a choice off its default is drawn as a chip on the toolbar. Left out, it is: a
+   *  page whose axes have no chips yet passes false, and the axes stay in the panel alone. */
+  chips?: boolean;
   /** The count on Filters, for a page whose filters are its slot rather than axes. Left out,
    *  the count is the axes off their default -- one per chip. The search is not counted. */
   activeCount?: number;
@@ -227,6 +230,7 @@ export function FilterBar({
   values = {},
   onAxisChange,
   onClearAll,
+  chips: drawChips = true,
   activeCount,
   children,
 }: FilterBarProps) {
@@ -237,10 +241,10 @@ export function FilterBar({
   const labelId = useId();
   const none = axes.length === 0 && !children;
   const panelOpen = open && !none;
-  const chips = activeChips(axes, values);
+  const chips = drawChips ? activeChips(axes, values) : [];
   // The search is on the toolbar showing its own words, so it is never counted: n is the
   // choices off their default, one per chip.
-  const count = activeCount ?? chips.length;
+  const count = activeCount ?? activeChips(axes, values).length;
   // The chips row is the axes' alone; Clear all is offered while anything is in force,
   // the search included, because it empties the search too.
   const showActive =

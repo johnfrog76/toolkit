@@ -718,11 +718,12 @@ Props:
 | `values`       | `Readonly<Record<string, string>>`            | Each axis's value by key; a missing one is at its default.                                                                                                                                 |
 | `onAxisChange` | `(key: string, value: string) => void`        | A radio in the panel, or a chip's ×, which passes the default.                                                                                                                             |
 | `onClearAll`   | `() => void`                                  | Every axis to its default and the search emptied. Without it, no Clear all.                                                                                                                |
+| `chips`        | `boolean`                                     | Whether a choice off its default is a chip on the toolbar; default true. `false` keeps the axes in the panel alone, for a page whose chips are not built yet.                              |
 | `activeCount`  | `number`                                      | The count on Filters, for a page whose filters are its slot.                                                                                                                               |
 | `children`     | `ReactNode`                                   | The panel's one slot, for anything that is not an axis.                                                                                                                                    |
 
 **Used by:** a GitHub Space's page (`modules/ado/PageFilterBar.tsx`): Issues passes its axes, the
-Board is `CardFilterBar`'s, and Design and Docs put their rows in the slot; an Azure DevOps Space's Focus tab
+Board is `CardFilterBar`'s, and Design and Docs each pass one axis, Kind and Folder (`docFilterAxes.ts`), with `chips={false}`; an Azure DevOps Space's Focus tab
 (`modules/ado/FocusFilterBar.tsx`), whose axes are `focusFilterAxes.ts`'s; and its other tabs, a
 local Space's Board and a GitHub Space's Board (`modules/ado/CardFilterBar.tsx`), whose axes are the card filters among those. **Pattern:** a toolbar, a dismissible
 `TagGroup` and a region the button controls. **Test:**

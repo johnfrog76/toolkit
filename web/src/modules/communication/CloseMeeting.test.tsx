@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { CloseMeetingDialog } from "./CloseMeeting";
 
-// Closing a meeting asks the house question -- "Are you sure?", then "Close
-// meeting "<title>"?", Cancel and Close -- runs `MeetingAgenda -Close` through
+// Archiving a meeting asks the house question -- "Are you sure?", then "Archive
+// meeting "<title>"?", Cancel and Archive -- runs `MeetingAgenda -Close` through
 // the bridge, and says what happened in the question's words.
 let answer: { status: string; error?: string | null; output?: string | null } = {
   status: "success",
@@ -17,9 +17,9 @@ beforeEach(() => {
   answer = { status: "success" };
 });
 
-// The dialog's dismiss top right is named "Close"; the act's button shows
-// "Close" and is read as "Close meeting", so the two never share a name.
-const closeButton = () => screen.getByRole("button", { name: "Close meeting" });
+// The dialog's dismiss top right is named "Close"; the act's button is
+// Archive, so the two never share a name.
+const archiveButton = () => screen.getByRole("button", { name: "Archive" });
 
 function mount(onClose = jest.fn(), onClosed = jest.fn()) {
   render(
@@ -34,32 +34,33 @@ function mount(onClose = jest.fn(), onClosed = jest.fn()) {
   return { onClose, onClosed };
 }
 
-describe("closing a meeting", () => {
-  it('asks Are you sure?, then Close meeting "<title>"?, with Cancel and Close', () => {
+describe("archiving a meeting", () => {
+  it('asks Are you sure?, then Archive meeting "<title>"?, with Cancel and Archive', () => {
     mount();
     const dialog = screen.getByRole("dialog");
     expect(dialog.textContent).toMatch(/^Are you sure\?/);
-    expect(dialog.textContent).toMatch(/Close meeting "1:1 — Friday, December 4"\?/);
+    expect(dialog.textContent).toMatch(/Archive meeting "1:1 — Friday, December 4"\?/);
     expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
-    expect(closeButton().textContent).toBe("Close");
+    expect(archiveButton().textContent).toBe("Archive");
     expect(screen.getByRole("button", { name: "Close" }).textContent).toBe("");
     expect(run).not.toHaveBeenCalled();
   });
 
-  it("Close runs the verb, and says what happened in the question's words", async () => {
+  it("Archive runs MeetingAgenda -Close, and says what happened in the question's words", async () => {
     const { onClosed } = mount();
     await act(async () => {
-      fireEvent.click(closeButton());
+      fireEvent.click(archiveButton());
     });
     expect(run).toHaveBeenCalledTimes(1);
-    expect(onClosed).toHaveBeenCalledWith(`Closed meeting "1:1 — Friday, December 4".`);
+    expect(JSON.stringify(run.mock.calls[0][0])).toContain("-Close");
+    expect(onClosed).toHaveBeenCalledWith(`Archived meeting "1:1 — Friday, December 4".`);
   });
 
   it("a refusal stays in the dialog, in the verb's words", async () => {
     answer = { status: "error", error: "Already in archive/.", output: null };
     const { onClosed } = mount();
     await act(async () => {
-      fireEvent.click(closeButton());
+      fireEvent.click(archiveButton());
     });
     expect(screen.getByRole("alert").textContent).toContain("Already in archive/.");
     expect(onClosed).not.toHaveBeenCalled();

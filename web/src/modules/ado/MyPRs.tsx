@@ -23,6 +23,8 @@ import { FOCUS_WORDS, NEEDS_YOU } from "./focusWords";
 import { useFocusChoice } from "./focusChoices";
 import { focusFilterButton } from "../../shared/FilterBar";
 import { narrowedCount } from "../../shared/filterAxes";
+import { filteredEmptyMessage, inForce } from "./filteredEmpty";
+import { FOCUS_AXIS_LABEL } from "./focusFilterAxes";
 import { needsYou, threadsUncounted } from "./needsYou";
 import { BranchRequestRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
@@ -156,13 +158,23 @@ export function MyPRs({
     setRoleFilter(ALL_VALUE);
     focusFilterButton();
   };
-  const filteredPrs = filter
-    ? roleFiltered.filter(
-        (pr) =>
-          pr.title.toLowerCase().includes(filter.toLowerCase()) ||
-          pr.source_branch.toLowerCase().includes(filter.toLowerCase()),
-      )
-    : roleFiltered;
+  const matchesPrSearch = (pr: PRInfo) =>
+    pr.title.toLowerCase().includes(filter.toLowerCase()) ||
+    pr.source_branch.toLowerCase().includes(filter.toLowerCase());
+  const filteredPrs = filter ? roleFiltered.filter(matchesPrSearch) : roleFiltered;
+  // The bar's filters this list honours, in its order, as the empty state names them.
+  const prFilters = inForce<PRInfo>(
+    activeRepo && {
+      label: FOCUS_AXIS_LABEL.project,
+      value: activeRepo,
+      keeps: (pr) => pr.project === activeRepo,
+    },
+    roleFilter !== ALL_VALUE && {
+      label: FOCUS_AXIS_LABEL.prRole,
+      value: needsYouView ? NEEDS_YOU.label : roleFilter,
+      keeps: (pr) => (needsYouView ? needsYou(pr) : pr.role === roleFilter),
+    },
+  );
 
   const prIcon = <BranchRequestRegular />;
   // The agent answered that Azure DevOps did not: nothing was read.
@@ -231,12 +243,14 @@ export function MyPRs({
             : {
                 icon: prIcon,
                 tone: "filtered",
-                title: filter
-                  ? `No pull requests matching "${filter}"`
-                  : roleFilter !== ALL_VALUE && !needsYouView
-                    ? `No ${roleFilter.toLowerCase()} pull requests`
-                    : "No matching pull requests",
-                detail: `${allPrs.length} hidden by the filter.`,
+                // The search, then each filter that hides a row, as every Focus panel says it.
+                ...filteredEmptyMessage({
+                  noun: "pull requests",
+                  search: filter,
+                  rows: allPrs,
+                  matchesSearch: matchesPrSearch,
+                  filters: prFilters,
+                }),
               };
 
   return (

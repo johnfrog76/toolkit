@@ -418,7 +418,7 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   **Tracker link** (a Space that mixes linked and custom cards), **Project**, **Card lane** (every
   lane the Space's Board draws but Done, in the Board's order, at 0 where no card is in it; a card is
   counted and kept in the lane the Board draws it in, so a Backlog-state card, drawn in Active on an
-  Azure DevOps Space, is under Active -- and an old link's `?lane=Backlog` reads as All there), **Work state** (My Work: Active, the other states, All states) and **PR role** (My Pull
+  Azure DevOps Space, is under Active, and its lane badge in Active Cards reads Active -- and an old link's `?lane=Backlog` reads as All there), **Work state** (My Work: Active, the other states, All states) and **PR role** (My Pull
   Requests: Needs you, Author, Reviewer, All roles) -- each default drawn selected, each choice counted
   and a zero dimmed, a chip for each choice off its default, and the count on Active Cards, My Work and
   My Pull Requests reads "2 of 9" while it is narrowed (PR Comments keeps its "N open"). **The Board**
@@ -453,7 +453,9 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   read through the configured type table (`workItemTypes`), and a PR Comments row by its card's type, from
   the card list Active Cards holds. My Pull Requests is left out on purpose, because a pull request has no
   type; it keeps its search and project filters. A chip that empties a panel leaves it in its "filtered"
-  empty state (`No work items match the filters`, `No PR comments match the filters`). While a type is
+  empty state. That state names the search and every filter that hides a row, by the bar's label and
+  value: `No work items with Type "Meeting"`, or `No work items matching "login" with Work state
+  "Resolved"`; a search alone reads `No work items matching "login"`, as it always did. While a type is
   chosen the row stays drawn, even once no card has that type, so the filter can always be cleared.
   Because a type narrows three panels that count different things, Focus's Type chips carry no number,
   All included; each panel's header reads "N of M" while it is narrowed. The Board's Type chips, which
@@ -462,7 +464,8 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   `drawerSections` in `homeTabs.ts` decides, per tab; [SCENARIOS](../SCENARIOS.md) has the grid. The
   bar is drawn on every tab of a strip: on a tab with no sections (Stats, Sprint, Actions) its Filters button is disabled, with
   the tooltip `No filters on this tab`, so the strip never changes height between tabs. Design's kind and
-  Docs' folder are the same chip rows (`DocFilterRows.tsx`), declared as the `kind` and `folder` sections.
+  Docs' folder are axes of the same bar (`docFilterAxes.ts`), labelled **Kind** and **Folder** in the
+  panel's grid like every other row, and declared as the `kind` and `folder` sections.
 - **Stats, on a GitHub Space** -- the Issue Report, then **GitHub milestones**, then Deploys. The
   milestones card is the **GitHub milestones panel** (`MilestonesPanel.tsx`), the one panel Team Agile's
   Releases tab draws too ([solitaire-agile](solitaire-agile.md#milestones-the-tab-and-the-award)), so a
@@ -523,8 +526,8 @@ add-on's row -- **ADO Add-on** in `tkEnv`; on the panel, the Space's tracker by 
 | `local` | `not configured (expected)`, information | `Not configured`, plain, not counted | **Local**, neutral | **Local**, green |
 | `archive` | `not contacted -- archived`, information | `Not contacted · archived`, plain, not counted | **Archive**, neutral | **Archive**, neutral |
 | `active`, answered | `connected (<org>)`, a passing check | `Connected · <org>` | **Full**, green | **Full**, green |
-| `active`, sign-in refused | `refused the sign-in (<org>, <code>) -- <next step>`, a failing check, in both; `/env`'s row also carries `refusal: {code, nextStep}` | promoted to the top: `Refused the sign-in (<org>, <code>)`, the state alone, with one link under it, `How to sign in again`, to [the section on signing in](#signing-in-with-a-personal-microsoft-account); the summary `<Tracker> refused the sign-in (<code>)`; the next step is the CLI's alone | **Local**, neutral, its tooltip `... refused the sign-in (<code>)` | **Offline**, yellow, its tooltip `... refused the sign-in (<code>)` |
-| `active`, no answer | `unreachable (<org>)`, a failing check | promoted to the top: `Did not answer · <org>`, the summary `<Tracker> did not answer` | **Local**, neutral | **Offline**, yellow |
+| `active`, sign-in refused | `refused the sign-in (<org>, <code>) -- <next step>`, a failing check, in both; `/env`'s row also carries `refusal: {code, nextStep}` | promoted to the top with a warning dot, its line plain: `Refused the sign-in (<org>, <code>)`, the state alone, with one link under it, `How to sign in again`, to [the section on signing in](#signing-in-with-a-personal-microsoft-account); the summary `<Tracker> refused the sign-in (<code>)` beside a warning mark; the next step is the CLI's alone | **Local**, neutral, its tooltip `... refused the sign-in (<code>)` | **Offline**, yellow, its tooltip `... refused the sign-in (<code>)` |
+| `active`, no answer | `unreachable (<org>)`, a failing check | promoted to the top with a warning dot, its line plain: `Did not answer · <org>`, the summary `<Tracker> did not answer` beside a warning mark | **Local**, neutral | **Offline**, yellow |
 
 With the sign-in refused, the tier says why in the same words in both halves: `tkEnv`'s Tier line and
 `/env`'s `tierLabel` read `Working from your cards (Tier 2) -- '<slug>' is active but Azure DevOps refused
@@ -532,7 +535,13 @@ the sign-in (<code>)`, from `consts.json` `signIn.tierTwoLabel` and `signIn.refu
 table holds each refused row's label.
 
 The panel's pill states the tier and never carries a warning or the error colour -- **Minimal** is
-neutral too; a failure's colour is its own card's (`web/README.md`, the System panels). The Dashboard's
+neutral too; a failure's colour is its own card's (`web/README.md`, the System panels). A tracker that
+did not answer or refused the sign-in is a **warning**, not an error: someone else's service is away, and
+nothing on this machine is broken. Its card's dot and the summary's `!` mark are the warning colour
+(Fluent's `colorStatusWarningForeground1`, held to 3:1 against the tile at its worst point in every theme), and
+its line and the summary's title are drawn in their usual text colours. The error colour is kept for losing the
+agent -- `Could not read this machine's environment` -- and for a failure on this machine, such as a hub folder
+that is not there. The Dashboard's
 badge keeps its words and colours: there, only an `active` org that tried and failed is a warning. **The invariant:** losing the
 tracker degrades the workflow; it must never break the record.
 

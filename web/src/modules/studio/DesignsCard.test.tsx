@@ -319,7 +319,7 @@ describe("the Designs card", () => {
       target: { value: "  A new idea " },
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+      fireEvent.click(screen.getByRole("button", { name: "Create design note" }));
     });
     expect(sent).toEqual([["-Title", "A new idea"]]);
     expect(screen.getByText("Created design note: design/x.md")).toBeTruthy();
@@ -337,7 +337,7 @@ describe("the Designs card", () => {
       target: { value: "Board ideas" },
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+      fireEvent.click(screen.getByRole("button", { name: "Create design note" }));
     });
     expect(screen.getByRole("alert").textContent).toContain("already exists. Not overwriting it.");
   });

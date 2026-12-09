@@ -125,10 +125,10 @@ export function TestHealth() {
     },
   ];
 
+  // The machine and the time, and no Space: the suites test the package, so a run is
+  // the same run whichever Space is active, and the run log records none for it.
   const tag = hasData
-    ? `Last run · ${data.machine ?? "—"} | ${formatLastRun(data.last_run ?? null)}${
-        data.active_space ? `, in the ${data.active_space} Space` : ""
-      }`
+    ? `Last run · ${data.machine ?? "—"} | ${formatLastRun(data.last_run ?? null)}`
     : undefined;
 
   // Failing suites first, then the rest in the order the run gave them.

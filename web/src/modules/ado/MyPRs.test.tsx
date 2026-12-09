@@ -274,8 +274,11 @@ describe("My Pull Requests: a project filter that empties Needs you", () => {
   it("is the filter's state, with what it hid", () => {
     prsAnswer = answer([pr(1, { role: "Reviewer", my_vote: 0 }), pr(2, { my_vote: 10 })]);
     renderPrs("/", { activeRepo: "Elsewhere" });
-    expect(screen.getByText("No matching pull requests")).toBeTruthy();
-    expect(screen.getByText("2 hidden by the filter.")).toBeTruthy();
+    // Both hide a row: the project hides both, Needs you the one waiting on nobody.
+    expect(
+      screen.getByText('No pull requests with Project "Elsewhere" and PR role "Needs you"'),
+    ).toBeTruthy();
+    expect(screen.getByText("2 hidden by the filters.")).toBeTruthy();
     expect(screen.queryByText("Nothing needs you right now")).toBeNull();
     expect(screen.queryByRole("button", { name: "Show all roles" })).toBeNull();
   });
@@ -307,7 +310,8 @@ describe("My Pull Requests: rows beside a project that did not answer", () => {
   it("stays when a filter hides every row that loaded", () => {
     prsAnswer = { data: { ...answer(ROWS).data, unanswered: ["Two"] } };
     renderPrs("/", { activeRepo: "Elsewhere" });
-    expect(screen.getByText("No matching pull requests")).toBeTruthy();
+    // Only the project hides the row: it waits on you, so Needs you keeps it.
+    expect(screen.getByText('No pull requests with Project "Elsewhere"')).toBeTruthy();
     expect(screen.getByText("Two didn't answer; its pull requests aren't shown.")).toBeTruthy();
   });
 
