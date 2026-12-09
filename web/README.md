@@ -1005,6 +1005,17 @@ Fluent's `Link` draws at 14px whatever the sentence around it does, so a `Captio
 two sizes on one row. **The size comes from the typography component, never from a number** -- `Body1`, not
 `fontSize: "14px"` -- and the padding from the spacing tokens, which are exactly those values.
 
+**A link inside a line of text is underlined at rest, in every theme; a link that stands on its own is
+not.** A theme's link colour clears AA on its page (`link`, under Themes), which puts it close to the
+text colour, so colour alone cannot tell a link in a sentence from the words around it (WCAG 1.4.1).
+Running text -- a sentence, the tips row and the "What is ToolKit?" line at Home's foot, a help or
+hint line, a `#<n>` in the standup -- draws `TextLink` (`shared/TextLink.tsx`), which is Fluent's
+`Link` with `inline`. Every link in rendered markdown is a `DocLink`, which underlines every kind. A
+control that is a link -- navigation, a title, a chip, a row, a button drawn `as="a"` -- keeps a plain
+`Link`, underlined on hover only, as Fluent draws it; the design chip passes that hover underline
+through its flex box to its words. `TextLink.test.tsx` holds both, and names every file that draws a
+plain Fluent `Link` with what its links are, so a new one has to say which it is.
+
 `Caption1` (12px) keeps the jobs it is good at: a label under a heading, a card's metadata, a pager's
 words, a lane's one-line hint (indented `spacingHorizontalL` under its lane title, so it reads as a
 sentence about the lane rather than a second heading).
@@ -1041,7 +1052,27 @@ wordmark's default blob, and by no theme.
   the same test holds all three in all eight themes. A dark theme also states `brand.compoundHover`,
   the hover of a checked switch, checkbox or slider: their glyph is dark, so that hover steps lighter
   than rest, as Fluent's dark ramp does, and a test holds it; a light theme leaves it out and those
-  controls take `brand.hover`. A fourth is
+  controls take `brand.hover`. Where a dark theme's `brand.background` is too dark for a checked
+  switch or checkbox, `brand.compound` is its colour at rest instead: `themeList.test.ts` holds the
+  dark thumb or mark on the track, and the track on the card at every point of the page and on a
+  dialog's surface, to 3:1 at rest, on hover and pressed, and fails an override where none is
+  needed. Each
+  value is found, not chosen -- `background`'s hue and saturation, its lightness raised a point at a
+  time until both pairs pass. Where rest moves, `brand.compoundHover` moves with it and keeps the step
+  it stood above rest before (its own hue and saturation, the new rest's lightness plus the old
+  offset), which the test holds per theme. A dark theme's `brand.compoundPressed` is the same
+  control while pressed, found from `brand.pressed` the same way: its hue and saturation, the
+  lightness offset it stood from rest, raised a point at a time until both pairs pass, and no
+  further, which the test holds too. Fluent's `colorCompoundBrandBackground` and its hover and
+  pressed take these, and so does the compound stroke (a selected tab's indicator, a checked radio's
+  ring, a mixed checkbox's border, a focused input's underline), so "on" is one accent; the primary
+  button keeps `background` and `pressed`. The stroke stands on the page itself too, under a tab
+  strip, and where compound misses 3:1 on a gradient stop there a dark theme states `brand.stroke`
+  and `brand.strokePressed`, found the same way from compound and its pressed (Atlantis and Aurora,
+  on their `#0f548c8a` stop); hover stays `brand.compoundHover`, still the lightest. The test holds
+  every stroke state to 3:1 on the card, the dialog and every point of the page, a stated stroke
+  in order under its hover, and a theme with no `compound` -- every light one -- on Fluent's own
+  stroke. A fourth is
   held by number: `brand.foreground2` is a brand tint badge's text, and `themeList.test.ts` holds it
   to AA on the ramp's tint background in every theme. The same file snapshots every named theme --
   its record and the whole Fluent theme made of it -- against `shell/fixtures/themes-364.json`,
@@ -1053,11 +1084,17 @@ wordmark's default blob, and by no theme.
   interactive colour and cannot drift from its links and tab strip. The test holds a fifth thing by
   number: each slot clears 4.5:1 on the theme's page and card, and the four stay well apart.
 - **A theme's `link`** overrides Fluent's link colour (`colorBrandForegroundLink`, its hover and
-  pressed; selected follows rest) where the brand ramp's step misses AA on the theme's own page.
-  `themeList.test.ts` measures every link state on every point of the page -- its colour, each
-  gradient stop painted over it, and an opaque card -- and fails on the worst one under 4.5:1. An
-  override is found, not chosen: the ramp step's hue and saturation, its lightness moved a point at a
-  time away from the page until the worst point passes, hover and pressed keeping their order around
+  pressed; selected follows rest) where the brand ramp's step misses AA on the theme's own page or
+  on its card face. `themeList.test.ts` measures every link state on every point of the page -- its
+  colour, each gradient stop painted over it, and an opaque card -- and on the card face
+  (`colorNeutralBackground1`, which an agenda tile and a popover are drawn on, and in a dark theme
+  lighter than the page), and fails on the worst one under 4.5:1. The issue popover's trigger
+  wears these as any Fluent `Link` does, with no colour of its own. A card's id, which has no
+  address, is not drawn as a link: its trigger takes the font and colour of the words around it,
+  dotted-underlined at rest and solid on hover, with Fluent's own focus underline
+  (`IssuePopover.tsx`, the `card` style). An override is found, not
+  chosen: the ramp step's hue and saturation, its lightness moved a point at a time away from the
+  page until the worst point passes, hover and pressed keeping their order around
   rest. A state that passes keeps the ramp's step. Seaglass's is a deep teal because its page ends
   in lilac; Aurora's and the Zen Temple skin's are light because their pages are dark.
   `theme.ts` writes them onto the Fluent theme as `toolkitChipTabColorOne` and so on, which the
@@ -1633,7 +1670,9 @@ are prompts, and agile lanes are a better view for how multiple items flow for h
   **the repo row's rule is stated**: it appears only when the org
   declares projects -- an Azure DevOps org.
   Its counts are cards, as every other row's are: All is every card, the Type row's All, and a project
-  counts the cards choosing it shows -- the filter's own rule (`matchesRepo` in `promptFilters.ts`), so a
+  counts the cards choosing it shows -- the filter's own rule (`matchesRepo` in `promptFilters.ts`): a card is a project's when its work
+  item link names that project as the segment before `_workitems`, percent-decoded and compared ignoring
+  case -- never when the name only appears in the link, so `AppX`'s cards are not `App`'s -- and a
   card with no Azure DevOps link is counted under every project, because no project hides it. Each
   project is offered once however many of its repositories are configured. Left alone on purpose: the
   state row mixes two vocabularies.
@@ -2121,7 +2160,24 @@ the honest answer and the card's badge already explains it. That badge is `envBa
 the org's status, word, colour and sentence together: an `archive` org reads **Archive** (neutral) and a
 `local` one **Local**, in green -- working from cards is a choice, and it is shown as one;
 only an `active` org that tried and failed is yellow, and it is **Offline**, so one word means one thing.
-The Dashboard's **Build** header wears the same badge. Because the badge reads the status as well as
+The Dashboard's **Build** header wears the same badge.
+**A failed read is drawn as one.** When `ok` is `false` -- Azure DevOps did not answer -- `MyWork` and
+`MyPRs` draw the error state with the agent's one sentence as its detail, a backticked command as inline
+code: *Could not load the ADO work items*, *Could not load your pull requests*. The **Build** panel's
+pipelines (`ProjectPipelines.ok`, per repo tab) draw *Could not load the builds* with the same sentence, but
+plainly -- no alert, no error tone, a cloud-off icon of its own -- because a read that answered nothing
+degrades the panel and loses nothing, and the error tone is kept for a serious failure (the panel's own
+*Could not load the dashboard*, when the agent did not answer, keeps it). The command and its exit code are
+the agent's log, never the card's. An answer with nothing in it is the plain empty state -- on the Build
+panel, *No builds yet* -- and never a chart of "0 runs". `Dashboard.test.tsx` holds the Build panel's three.
+**A short list says what it is short of.** When some of the Space's repositories answered with rows and
+others did not, `/prs` names those projects in `unanswered`, and `MyPRs` draws the rows with one quiet line
+under the list -- `UnansweredLine.tsx`, first in the notes under the rows and above the open-threads note
+(the panel's `footNote` when a filter hides every row), neutral foreground, never the error tone,
+because the rows that loaded are real: *YourProject didn't answer; its pull requests aren't shown.* The
+words are `unansweredLine` in `focusWords.ts`. No line where every project answered, and none beside the
+failed-read state. `MyWork` has no such line: `/work-items` asks once, org-wide, as the CLI does, so its
+read answered or failed whole. `MyPRs.test.tsx` holds it ("rows beside a project that did not answer"). Because the badge reads the status as well as
 the tier, an archived org never wears a warning for doing exactly what it is configured to do. `EnvCard`'s **Identity** row is the
 standing version of the same fact: the address the ADO routes filter by, and whether it came from
 `config`, `branchUser` or `az`. Rendering a config gap as "you have no pull requests" is the bug
@@ -2276,16 +2332,17 @@ paragraph:
 | `src/modules/ado/cardActions.test.ts` | What a card offers in the list and on the board, as a table: an ADO card and a card with no work item at every state, with Azure DevOps on and off -- every action present, which are disabled, and each one's reason. Absent is not disabled: Open on the tracker and Create PR are absent where they can never apply, and Create PR is disabled, naming `ThreadHash`, while no commit is recorded; no item says Land on any card, on either tracker and with ADO on or off -- a card is finished by Archive (move to Done) |
 | `src/shared/rowVocabulary.test.ts` | One vocabulary for every row's menu: reads every source file and fails on a row action typed by hand, an own move that is a vocabulary move under another word or wears its icon, a word on two records, and a README that disagrees -- and proves it on rows written wrong on purpose ([One vocabulary for row actions](#one-vocabulary-for-row-actions)) |
 | `src/modules/ado/logChart.test.ts` | The Log card's chart puts the oldest day on the left whatever order the agent serves entries in, and its badge says `latest 500` only when the answer was cut at the cap and nothing narrows it |
-| `src/modules/ado/promptFilters.test.ts` | The predicates the list and the board share: state -- a lane keeping the cards the Board draws in it, by tracker -- sprint, text -- an exact id, a substring, the words in any order and never a typo -- type with Untyped inside All, the type row counted from the cards, and the unlinked cards a repo filter hid; and linkedness as a table: All / Linked / Custom over ADO-born, GitHub-born and custom cards, composed with the other filters, counted from the cards, and when the row is drawn -- a mixed Space, never an all-custom or all-linked one unless a filter is active |
+| `src/modules/ado/promptFilters.test.ts` | The predicates the list and the board share: state -- a lane keeping the cards the Board draws in it, by tracker -- sprint, text -- an exact id, a substring, the words in any order and never a typo -- type with Untyped inside All, the type row counted from the cards, and the unlinked cards a repo filter hid; which project a card shows under, as a table -- an exact project, one whose name another starts with, an encoded name with a space, another case, the visualstudio.com address, a collection in the path, a project's name elsewhere in the link, no link, a GitHub link, a link with no `_workitems` part; and linkedness as a table: All / Linked / Custom over ADO-born, GitHub-born and custom cards, composed with the other filters, counted from the cards, and when the row is drawn -- a mixed Space, never an all-custom or all-linked one unless a filter is active |
 | `src/modules/ado/typeRowPanels.test.tsx` | The drawer's type row, by panel, as one shared table (`fixtures/type-row-panels.json`): every chip -- each configured type, including the ones no fixture work item has (Feature, Spike, Meeting), and Untyped -- by Active Cards, My Work, PR Comments and My Pull Requests, through the predicates each panel filters with; and through the ado module's Focus tab, which hands the chip to every panel but My Pull Requests |
 | `src/modules/ado/typeRowPanels.render.test.tsx` | The same table drawn in My Work, PR Comments and My Pull Requests, each panel built by the ado module's Focus tab under the chip: the rows each chip keeps, the filtered empty state where a chip keeps none (`No work items match the filters`, `No PR comments match the filters`), every pull request under every chip, and a review row whose card is not in the card list showing under All only |
 | `src/modules/ado/TrackerBadge.test.tsx` | The card's tracker chip as a table: `github` wears **gh**, `ado` wears **ado**, and `none`, an absent field (an older agent) or an unknown word wear nothing |
 | `src/modules/ado/Board.badge.test.tsx` | The board's card face in a mixed Space: a GitHub-born, an ADO-born and a custom card each wear their own chip, the custom one none |
+| `src/modules/ado/Board.progress.test.tsx` | The board's checklist bar named after its card in the list rows' words -- `<title>: 2 of 3 checklist items completed`, `1 checklist item` for one, no bar with no checklist -- while the tile's visible count stays its terse `n/m` |
 | `src/modules/ado/filterCount.test.ts` | The Filters count as a table, for a tab whose filters are a slot's rows: a choice counts only when it is off its default and only on a row the tab's panel draws -- the five card choices, the repo row alone, the Issues tab's six axes, Design's kind and Docs' folder; the search counts inside a panel, and on the bar's toolbar (`searchOnToolbar`) it does not |
 | `src/modules/ado/needsYou.test.ts` | The "Needs you" rule as a table over votes, roles and thread counts: a reviewer with no vote (named, or through a team) needs you and one who voted does not; your own pull request needs you on a waiting-for-author or rejected vote or open fetched threads, and not when every thread is resolved; comments never fetched are not counted, and those rows are the ones the quiet line counts; both roles at once; a draft out for its reviewers and under the author rule for its author; a declined review out, unless the author rule holds; Azure DevOps's five votes by name |
 | `src/modules/ado/focusWords.test.ts` | Focus's default-view words, singular, plural and none: the two empty states' titles and sub-lines, the Show all buttons, and the line naming the pull requests whose threads were not counted |
 | `src/modules/ado/focusChoices.test.ts` | Focus's two choices in the address: no key shared with the Issues' axes, the card filters or the search, a bare address is Active and Needs you, a default is never written, a role that is not a choice reads as the default, and a Space switch's reset clears every set in one step |
-| `src/modules/ado/focusFilterAxes.test.ts` | The Focus tab's axes as data: the order (Type, Project, Card lane, Work state, PR role), an axis only for a panel the tab holds, every default with no chip, a chip only off the default, Work state's Active first and All states last, PR role's four choices, a Work state or a card lane in force that no row carries still offered (no cards at all included), Card lane offering every lane the board draws in its order, a GitHub board's Backlog first, then a lane a card is in that the board does not draw, an Azure DevOps board counting a Backlog-state card under Active, and every choice counted, a zero included |
+| `src/modules/ado/focusFilterAxes.test.ts` | The Focus tab's axes as data: the order (Type, Project, Card lane, Work state, PR role), an axis only for a panel the tab holds, every default with no chip, a chip only off the default, Work state's Active first and All states last, PR role's four choices, a Work state or a card lane in force that no row carries still offered (no cards at all included), Card lane offering every lane the board draws in its order, a GitHub board's Backlog first, then a lane a card is in that the board does not draw, an Azure DevOps board counting a Backlog-state card under Active, a project counting only its own cards when another's name starts with it, and every choice counted, a zero included |
 | `src/shell/cardFilters.test.tsx` | Where the shell's card filters live, as a table: the address on every Space -- Azure DevOps, GitHub, local or tracker-less -- nothing read before `/env` answers; a GitHub Space reading and writing them there too; the projects the Project axis can name, a table -- a Space's declared ones on Azure DevOps or a local Space, none on GitHub or before `/env` (`cardFilterProjects`); every value read from the address (a reload opens on it), a bare address the defaults rather than the store's values, a value the Space cannot name read as All on each axis (`cardChoicesOf`, a table: a valid, a bogus and an empty value per axis, any project on a Space that declares none, and `Backlog` as All on an Azure DevOps Space, whose Board draws no Backlog lane), the setters writing the address with a default never written, and the setters keeping their identity while the address changes |
 | `src/modules/ado/Board.planFilters.test.tsx` | The Board's Release, Sprint and Tag are the shared bar's axes, on the real Home page with the real Board under the shell's own hook: no combobox on the Board, a choice made in the bar goes to the address (`?release=`, `?sprint=`, `?tag=`), one in the address filters the Board, draws a chip and survives a reload, and Clear all and a Space switch take it out; a value no card carries reads as All, a tag matches ignoring case and its chip names the card's spelling, each choice's count is over all the cards, and carried to Focus the choice is ignored there -- not counted, and left in the address by Focus's Clear all -- and kept for the way back |
 | `src/modules/ado/Board.address.test.tsx` | The address reaches the cards: the shell's `useCardFilters` hands the address's choices to the real Board through the shell's provider, and `?type=`, `?lane=`, `?project=` and type and lane together draw only the cards they keep, while values the Space cannot name draw every card -- and on a GitHub Space a project the Space declares is one of those, so `?project=` there hides no card |
@@ -2294,10 +2351,10 @@ paragraph:
 | `src/modules/ado/projectCounts.test.tsx` | Project's counts on Focus and on the Board, drawn: cards, beside Type's on the same set -- All equal to Type's All, each project once however many repositories, and each project's count the number the Board's own project filter (`filterPrompts`) keeps, a card with no tracker link under every project |
 | `src/modules/ado/FocusFilterBar.test.tsx` | The Focus tab's bar: the search's words, the defaults drawn selected with no count and nothing in the address, a choice off its default written and counted, a choice read back from the address, Card lane and Type in the address as well, counts with a zero dimmed and never disabled, an address's Work state no item carries drawn selected, and Clear all -- with no history entry when the address holds no Focus choice |
 | `src/modules/ado/PageFilterBar.test.tsx` | A GitHub Space's search-and-filters bar: on Issues the panel's groups in the design's order, the chips and the count drawn from the address, a value that is not a choice read as the default (a table, one row per axis), a radio writing its axis and never a default, × and Clear all taking choices out of the address, typing replacing `q` so Back steps over the letters and the box follows, the panel's open state never in the address, a per-browser key ignored, the agent asked with one stable object that only status and assignee change, a zero chip dimmed and still chosen; `activeFilterCount` on the bar being one per chip on every shape, the search never counted; the Board's card filters as axes -- Type, Tracker link in a mixed Space only and Card lane, no Project -- a radio writing its axis and never a default, the chips and the count drawn from the address, Clear all emptying it, a value the Space cannot name read as the default, and a lane in force with no card in it kept; Design's and Docs' rows in the slot with their own search, the search left out of their count, and Stats disabled |
-| `src/shared/FilterBar.test.tsx` | The shared frame with axes as data: the toolbar's order, the panel the button controls and its chevron, the count as "Filters n active" with the search never in it, a page's own count, the active chips after the button, shown open or closed, absent at the default, × resetting one axis, Delete and Backspace removing a chip with focus moving to the next and back to Filters after the last, Clear all, Clear all offered for words alone, each axis a radio group named by its label, Close and Escape returning focus to Filters, the slot, and a tab with nothing to filter |
+| `src/shared/FilterBar.test.tsx` | The shared frame with axes as data: the toolbar's order, the panel the button controls and its chevron, the count as "Filters n active" with the search never in it, a page's own count, the active chips after the button, shown open or closed, absent at the default, × resetting one axis, Delete and Backspace removing a chip with focus moving to the next and back to Filters after the last, Clear all, Clear all offered for words alone, each axis a radio group named by its label, Close and Escape returning focus to Filters, the slot, a tab with nothing to filter, and the room below the bar, added at the panels' breakpoint and nowhere else |
 | `src/shared/filterAxes.test.ts` | The frame's rules as tables: the active chips from the axes and their values -- the Filters count is one per chip -- defaults never a chip; and "x of y" |
 | `src/shared/useUrlFilters.test.tsx` | The address as the one source: what is read (a value that is not a choice is the default), what is written (no default, no invalid value, other parameters kept), an axis change pushing and the search replacing, two writes with no render between them both landing, through one instance or through two under the same router (and never across two routers), a write the page never rendered left behind by a link away (to an empty search or the same one), the same values object while the address holds still, and a reset that replaces and, with nothing to reset, does not navigate |
-| `src/modules/ado/Billing.test.tsx` | Daily Activity's week stepper: it opens on this week with *Later week* disabled, one step back asks `week=last`, three back ask that week's Monday to Friday as `since`/`until`; Monday found as the script finds it (a Sunday ends the week before) and a week in another year named with its year; the agent's `error` shown as the week that could not be built |
+| `src/modules/ado/Billing.test.tsx` | Daily Activity's week stepper: it opens on this week with *Later week* disabled, one step back asks `week=last`, three back ask that week's Monday to Friday as `since`/`until`; Monday found as the script finds it (a Sunday ends the week before) and a week in another year named with its year; the agent's `error` shown as the week that could not be built; a day's items, drawn without bullets, keep `role="list"` |
 | `src/modules/ado/billingNote.test.ts` | The sentence under the week on Daily Activity: what it was built from, and the cards that are NOT on it and why -- singular and plural, silence for a count of zero, and the git clause only for a hub that has git |
 | `src/modules/ado/useArchiveCard.test.tsx` | Active Cards' Archive asks the board's Done question -- Are you sure?, `Archive card "<title>"?` (the dialog described by it), Cancel and Archive, no Land or Submit button; merged, Archive asks `Land -WhatIf` then runs `Land` and the result line says the item closed; not merged, or a tracker that does not answer, it runs `Archive` with the card's file and says the item stays open; no pull request, it archives without asking the tracker; a refusal from `Land` is the result line, in the verb's words; Cancel runs nothing |
 | `src/modules/ado/useBillableToggle.test.ts` | The toggle offers the opposite of what the card says now, and says what the change means for Daily |

@@ -268,6 +268,11 @@ export type PrimaryAction = CardAction;
 /** Any other action, in the `...` menu, from the row vocabulary. */
 export type MenuAction = CardAction;
 
+/** A card's checklist bar, in words: its native title, and its accessible name -- after
+ *  the card's title in a list, where every row has one. */
+export const checklistProgressWords = (done: number, total: number): string =>
+  `${done} of ${total} checklist ${total === 1 ? "item" : "items"} completed`;
+
 /** A bar in the meta band: how much of something is done. */
 export interface ProgressSpec {
   done: number;
@@ -442,9 +447,7 @@ function Bands({ data, description }: { data: CompactItemData; description?: str
           <span
             className={styles.progress}
             data-row-progress
-            title={
-              progress.label ?? `${progress.done} of ${progress.total} checklist items completed`
-            }
+            title={progress.label ?? checklistProgressWords(progress.done, progress.total)}
           >
             <ProgressBar
               className={mergeClasses(
@@ -455,7 +458,7 @@ function Bands({ data, description }: { data: CompactItemData; description?: str
               value={progress.done / progress.total}
               thickness="large"
               color={progress.done === progress.total ? "success" : "brand"}
-              aria-label={progress.label ? `${title}: ${progress.label}` : undefined}
+              aria-label={`${title}: ${progress.label ?? checklistProgressWords(progress.done, progress.total)}`}
             />
             <Caption1>
               {progress.tone === "release"
