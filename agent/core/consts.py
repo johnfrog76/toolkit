@@ -815,9 +815,14 @@ def ado_refusal_page_label() -> str:
 
 
 def ado_refusal_next_step(slug: str) -> str:
-    """The next step after a refused sign-in, naming the Space ``slug`` and the doc."""
+    """The next step after a refused sign-in, naming the sign-in command, the Space ``slug`` and the doc."""
     sign_in = consts()["signIn"]
-    return sign_in["refusalNextStep"].replace("{slug}", slug).replace("{doc}", sign_in["refusalDoc"])
+    return (
+        sign_in["refusalNextStep"]
+        .replace("{azCommand}", sign_in["azCommand"])
+        .replace("{slug}", slug)
+        .replace("{doc}", sign_in["refusalDoc"])
+    )
 
 
 def ado_refusal_detail(org: str, code: str, slug: str) -> str:
@@ -828,6 +833,17 @@ def ado_refusal_detail(org: str, code: str, slug: str) -> str:
         .replace("{code}", code)
         .replace("{nextStep}", ado_refusal_next_step(slug))
     )
+
+
+def tier_two_label(why: str) -> str:
+    """The Tier 2 line with its reason -- the CLI's Env Tier line, word for word."""
+    return consts()["signIn"]["tierTwoLabel"].replace("{why}", why)
+
+
+def ado_refusal_tier_why(space: str, code: str) -> str:
+    """Why the tier dropped, when Azure DevOps refused the sign-in: ``space`` is the
+    active Space as the CLI names it (quoted), ``code`` the refusal's label."""
+    return consts()["signIn"]["refusalTierWhy"].replace("{space}", space).replace("{code}", code)
 
 
 def usage_env_flag() -> str:

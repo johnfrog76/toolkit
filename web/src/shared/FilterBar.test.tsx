@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { useEffect, useState } from "react";
 import {
   MemoryRouter,
@@ -467,5 +469,17 @@ describe("focusFilterButton", () => {
       await new Promise((r) => requestAnimationFrame(() => r(null)));
     });
     expect(document.activeElement).toBe(here);
+  });
+});
+
+describe("the bar's room below it", () => {
+  it("is added on a wide page only, at the panels' breakpoint, and nowhere else", () => {
+    const text = fs.readFileSync(path.join(__dirname, "FilterBar.tsx"), "utf8");
+    const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    expect(code).toMatch(
+      /root: \{[^}]*\[`@media \(min-width: \$\{PANEL_GRID_MIN_WIDTH_PX\}px\)`\]: \{\s*paddingBottom: tokens\.spacingVerticalL,?\s*\}/,
+    );
+    expect(code.match(/@media/g)).toHaveLength(1);
+    expect(code.match(/paddingBottom/g)).toHaveLength(1);
   });
 });

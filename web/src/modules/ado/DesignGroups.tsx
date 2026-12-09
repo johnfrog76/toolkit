@@ -12,6 +12,7 @@ import {
 import { ChevronDownRegular, ChevronRightRegular } from "@fluentui/react-icons";
 import { DESIGN } from "../../shell/consts";
 import { FilterBadge, FilterBadgeGroup } from "../../shared/FilterBadge";
+import { TextLink } from "../../shared/TextLink";
 import type { Design, DesignNotShown } from "./api.ado";
 
 // The Design tab's ONE list, grouped by state (docs/hub/design.md,
@@ -163,9 +164,9 @@ export function NotShownLine({
   return (
     <Caption1 role="status" className={styles.notShown}>
       {line}{" "}
-      <Link href={DESIGN_LEARN_MORE} target="_blank" rel="noopener noreferrer">
+      <TextLink href={DESIGN_LEARN_MORE} target="_blank" rel="noopener noreferrer">
         Learn more
-      </Link>
+      </TextLink>
     </Caption1>
   );
 }

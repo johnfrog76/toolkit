@@ -6,6 +6,7 @@ import { cardPath } from "./paths";
 import type { BoundCard, CardDesign } from "./api.ado";
 import { stateColor } from "./DesignGroups";
 import { designRoomPath, roomFor } from "./docRooms";
+import { TextLink } from "../../shared/TextLink";
 
 // The card and its design, bound both ways (docs/hub/design.md). A card names the design it was worked against with one line
 // under its Template line; the agent parses it into the card's `design` and, on
@@ -20,14 +21,23 @@ import { designRoomPath, roomFor } from "./docRooms";
 //     whose line carries the design's id, read by the agent on every request.
 
 const useStyles = makeStyles({
+  // A flex box stops its link's underline from reaching the words inside it, so
+  // the chip and its words take the link's decoration over: the words underline
+  // on hover, as every standalone link does, and none at rest.
   chip: {
     display: "inline-flex",
     alignItems: "center",
     gap: tokens.spacingHorizontalXS,
     maxWidth: "100%",
     minWidth: 0,
+    textDecoration: "inherit",
   },
-  chipText: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  chipText: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    textDecoration: "inherit",
+  },
   cards: {
     display: "flex",
     flexWrap: "wrap" as const,
@@ -167,7 +177,7 @@ export function DesignDocsLine({ docs, linked }: { docs: string; linked: boolean
   const room = linked ? roomFor(docs) : null;
   return room ? (
     <Caption1 title="Where its durable part landed">
-      Docs: <Link onClick={() => navigate(room)}>{docs}</Link>
+      Docs: <TextLink onClick={() => navigate(room)}>{docs}</TextLink>
     </Caption1>
   ) : (
     <Caption1 title="Where its durable part landed">Docs: {docs}</Caption1>
