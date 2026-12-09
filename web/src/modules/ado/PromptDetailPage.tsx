@@ -69,7 +69,7 @@ export function PromptDetailPage() {
           isError ? (
             <EmptyState
               icon={<DocumentTextRegular />}
-              tone="error"
+              tone="unread"
               title="Could not open this card"
               detail={
                 <>

@@ -177,7 +177,7 @@ export function ManagerDetailPage() {
           isError ? (
             <EmptyState
               icon={<PeopleCommunityRegular />}
-              tone="error"
+              tone="unread"
               title="Could not open this meeting"
               detail={
                 <>

@@ -224,7 +224,7 @@ export function Billing() {
         // request are different facts, and a timesheet is filled in from this.
         <EmptyState
           icon={<CalendarLtrRegular />}
-          tone="error"
+          tone="unread"
           title="Could not load this week"
           detail="The agent did not answer. Nothing was read."
           action={
@@ -238,7 +238,7 @@ export function Billing() {
         // built. Its sentence is the detail: it names what is missing.
         <EmptyState
           icon={<CalendarLtrRegular />}
-          tone="error"
+          tone="unread"
           title="This week could not be built"
           detail={data.error}
           action={

@@ -1,5 +1,11 @@
 import { render, screen } from "@testing-library/react";
-import { DocumentTextRegular } from "@fluentui/react-icons";
+import { rulesOf } from "../shell/kinds/panelShapeAssert";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  DocumentTextRegular,
+  ErrorCircleRegular,
+  FilterDismissRegular,
+} from "@fluentui/react-icons";
 import { EmptyState } from "./EmptyState";
 
 describe("EmptyState", () => {
@@ -15,5 +21,53 @@ describe("EmptyState", () => {
   it("centres its detail too", () => {
     render(<EmptyState icon={<DocumentTextRegular />} title="Empty" detail="A longer reason" />);
     expect(getComputedStyle(screen.getByText("A longer reason")).textAlign).toBe("center");
+  });
+
+  // The tone is the one place the colour is chosen. A read that failed is not an
+  // emergency -- nothing was lost, and the next read will most likely work -- so
+  // only a failed write, a refused act or lost data is red. Both are announced.
+  const RED = /colorPaletteRedForeground1/;
+  // An icon is known by its drawing: the svg's paths, whatever classes it carries.
+  const paths = (html: string) => Array.from(html.matchAll(/ d="([^"]+)"/g), (m) => m[1]).join();
+  const ICONS = {
+    own: paths(renderToStaticMarkup(<DocumentTextRegular />)),
+    filter: paths(renderToStaticMarkup(<FilterDismissRegular />)),
+    error: paths(renderToStaticMarkup(<ErrorCircleRegular />)),
+  };
+  const iconOf = (root: HTMLElement) => {
+    const drawn = paths(root.querySelector("span[aria-hidden]")?.innerHTML ?? "");
+    return (Object.keys(ICONS) as (keyof typeof ICONS)[]).find((k) => ICONS[k] === drawn);
+  };
+  const TONES: {
+    tone: "empty" | "filtered" | "unread" | "error";
+    icon: "own" | "filter" | "error";
+    red: boolean;
+    alert: boolean;
+  }[] = [
+    { tone: "empty", icon: "own", red: false, alert: false },
+    { tone: "filtered", icon: "filter", red: false, alert: false },
+    { tone: "unread", icon: "error", red: false, alert: true },
+    { tone: "error", icon: "error", red: true, alert: true },
+  ];
+
+  it.each(TONES)("$tone: the $icon icon, red $red, announced $alert", (row) => {
+    const { container } = render(
+      <EmptyState
+        icon={<DocumentTextRegular />}
+        tone={row.tone}
+        title="Could not load your reminders"
+        detail="The agent did not answer. Nothing was read."
+      />,
+    );
+    const root = container.firstElementChild as HTMLElement;
+    expect({
+      tone: row.tone,
+      icon: iconOf(root),
+      red: RED.test(rulesOf(root)),
+      alert: root.getAttribute("role") === "alert",
+    }).toEqual(row);
+    // The words are the same in every tone; only the colour and the role differ.
+    expect(screen.getByText("Could not load your reminders")).toBeTruthy();
+    expect(screen.getByText("The agent did not answer. Nothing was read.")).toBeTruthy();
   });
 });

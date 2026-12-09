@@ -454,7 +454,7 @@ export function StandupPage() {
   const empty = readable ? undefined : (
     <EmptyState
       icon={<PeopleTeamRegular />}
-      tone="error"
+      tone="unread"
       title="Could not read today's standup"
       detail="The agent did not answer. Nothing was read."
     />

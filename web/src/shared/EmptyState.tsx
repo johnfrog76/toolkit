@@ -7,11 +7,18 @@ import { ErrorCircleRegular, FilterDismissRegular } from "@fluentui/react-icons"
 // beside it on Home had a bare sentence in body text -- so an empty page looked
 // half finished rather than empty.
 //
-// Three different facts, and they must not look alike:
+// Four different facts, and they must not look alike:
 //   empty    -- there is nothing, and that is fine. The card's own icon.
 //   filtered -- there IS something, and a filter is hiding it.
-//   error    -- nothing was read. Never dressed as "empty": see Daily, which
-//               said "No billing activity found" for a week it had not read.
+//   unread   -- nothing was read: the agent or the tracker did not answer.
+//               Never dressed as "empty" (see Daily, which said "No billing
+//               activity found" for a week it had not read), but not red
+//               either: nothing was lost, the files are still on disk, and the
+//               next read will most likely work. The error icon, the neutral
+//               colour, and still announced, so a screen reader hears as much
+//               as it did when this was drawn red.
+//   error    -- a write failed, an act was refused, or work was lost. The one
+//               red tone, kept rare so it still means something.
 
 const useStyles = makeStyles({
   root: {
@@ -49,7 +56,8 @@ export interface EmptyMessage {
   title: ReactNode;
   /** A reason, or what to do next. */
   detail?: ReactNode;
-  tone?: "empty" | "filtered" | "error";
+  /** `unread` for a read that failed, `error` for a write that failed or data lost. */
+  tone?: "empty" | "filtered" | "unread" | "error";
   action?: ReactNode;
   /** A quiet fact under the action, as its own paragraph: never a warning. */
   note?: ReactNode;
@@ -58,7 +66,7 @@ export interface EmptyMessage {
 export function EmptyState({ icon, title, detail, tone = "empty", action, note }: EmptyMessage) {
   const styles = useStyles();
   const shown =
-    tone === "error" ? (
+    tone === "error" || tone === "unread" ? (
       <ErrorCircleRegular />
     ) : tone === "filtered" ? (
       <FilterDismissRegular />
@@ -66,10 +74,11 @@ export function EmptyState({ icon, title, detail, tone = "empty", action, note }
       icon
     );
   return (
-    // An error is announced; an empty list is just read when reached.
+    // A failed read or write is announced; an empty list is just read when
+    // reached. Only a failed write is red.
     <div
       className={mergeClasses(styles.root, tone === "error" && styles.error)}
-      role={tone === "error" ? "alert" : undefined}
+      role={tone === "error" || tone === "unread" ? "alert" : undefined}
     >
       <span className={styles.icon} aria-hidden>
         {shown}

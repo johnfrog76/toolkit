@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router";
 import { RemindersCard } from "./RemindersCard";
 import type { Reminder } from "./api.organize";
+import { rulesOf } from "../../shell/kinds/panelShapeAssert";
 
 // A reminder's ref, as the panel draws it: a ref the agent resolved to a card in
 // current/ is named on the item and opens from its menu; one resolved to an
@@ -19,6 +20,7 @@ jest.mock("react-router", () => ({
 const runReminders = jest.fn();
 const runNewReminder = jest.fn();
 let items: Reminder[] = [];
+let readFails = false;
 
 // The card's hub-sync foot line reads /env from the shell's cache; these cases
 // are about reminders, so the env says nothing about sync and the line is absent.
@@ -35,7 +37,7 @@ jest.mock("./api.organize", () => ({
       asOf: "2026-09-23T10:00",
     },
     isLoading: false,
-    isError: false,
+    isError: readFails,
     isFetching: false,
     refetch: jest.fn(),
   }),
@@ -82,6 +84,44 @@ beforeEach(() => {
   runReminders.mockReset().mockImplementation(() => ok("Reminders"));
   runNewReminder.mockReset().mockImplementation(() => ok("NewReminder"));
   items = [];
+  readFails = false;
+});
+
+// A failed read and a failed write are different facts: the reminders not
+// loading loses nothing and is said in the neutral tone; an Archive refused is
+// an act that did not happen, and keeps the red.
+describe("a failure's tone", () => {
+  const RED_TEXT = /colorPaletteRedForeground1/;
+  const RED_BACK = /colorPaletteRedBackground1/;
+
+  it("could not load: announced, the words as before, no red", () => {
+    readFails = true;
+    draw();
+    const alert = screen.getByRole("alert");
+    expect(within(alert).getByText("Could not load your reminders")).toBeTruthy();
+    expect(within(alert).getByText("The agent did not answer. Nothing was read.")).toBeTruthy();
+    expect(rulesOf(alert)).not.toMatch(RED_TEXT);
+    expect(alert.getAttribute("style") ?? "").not.toMatch(RED_BACK);
+  });
+
+  it("an Archive refused: the error tone, red", async () => {
+    items = [reminder("Q4TN")];
+    runReminders.mockImplementation(() => ({
+      unwrap: () =>
+        Promise.resolve({
+          command: "Reminders",
+          status: "error",
+          exit_code: 2,
+          output: "",
+          error: "No reminder Q4TN.",
+          duration: 0,
+        }),
+    }));
+    draw();
+    fireEvent.click(screen.getByRole("button", { name: /Archive/ }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.getAttribute("style") ?? "").toMatch(RED_BACK);
+  });
 });
 
 describe("a reminder's ref", () => {

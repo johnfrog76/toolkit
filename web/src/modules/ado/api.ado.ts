@@ -285,7 +285,7 @@ export interface PRsResponse {
   reason?: string | null;
   /**
    * False when the list is empty because Azure DevOps did not answer -- a
-   * failed read, drawn as the panel's error state with `reason` as its one
+   * failed read, drawn as the panel's failed-read state with `reason` as its one
    * sentence (what to do; the command and its exit code are the agent's log).
    * True, or absent from an older agent, for every answer that was read, an
    * explained empty one such as "no projects configured" included.

@@ -150,7 +150,7 @@ export function DesignNotePage() {
   ) : (
     <EmptyState
       icon={<LightbulbRegular />}
-      tone="error"
+      tone="unread"
       title={missing ? `No note ${name}` : "Could not open this note"}
       detail={
         missing

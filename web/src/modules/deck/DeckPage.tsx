@@ -66,7 +66,7 @@ export function DeckPage() {
   const empty = deck ? undefined : (
     <EmptyState
       icon={<SlideTextRegular />}
-      tone="error"
+      tone="unread"
       title={`No deck ${deckId}`}
       detail="No deck by that id is registered in this build. The Decks card lists the ones that are."
     />

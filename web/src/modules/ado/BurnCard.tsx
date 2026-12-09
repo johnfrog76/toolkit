@@ -176,7 +176,7 @@ export function BurnCard() {
         isError && !data ? (
           <EmptyState
             icon={<DataUsageRegular />}
-            tone="error"
+            tone="unread"
             title="Could not read the burn"
             detail="The agent did not answer, or Burn did not run. Nothing was read."
             action={

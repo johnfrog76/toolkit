@@ -626,7 +626,7 @@ hidden, as Standup, Triage and Org each draw theirs.
 | paged to an end | the end button reads `Previous` or `Next`, disabled and still focusable: the keyboard stays on it |
 | a missing part (`ok` false: no clone here, a Space not on GitHub) | the verb's sentence and its hint, plain -- no release, no pager |
 | the agent answers that the read failed (502, 503) | `Could not read the releases` with the agent's detail, else `The agent answered <status>, and nothing was read.` -- plain, not an error |
-| nothing (the agent is away) | `Could not read the releases`, `The agent did not answer. Nothing was read.` -- an error |
+| nothing (the agent is away) | `Could not read the releases`, `The agent did not answer. Nothing was read.` -- a failed read: the error icon and announced, in the neutral colour, not red |
 
 | `GET /api/ritual/milestones` answers | The page shows |
 | --- | --- |

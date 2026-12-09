@@ -45,13 +45,14 @@ export function ReleasesPager() {
 
   if (isLoading) return <Spinner size="tiny" label={RELEASES_LOADING} />;
   if (error || !data) {
-    // The error tone is for losing the agent; an agent that answered that the read
-    // failed (502, 503) is said plainly, in its own words where it gave some.
+    // Losing the agent is a failed read, drawn and announced as one; an agent that
+    // answered that the read failed (502, 503) is said plainly, in its own words
+    // where it gave some.
     const failure = releasesFailure(error);
     return (
       <EmptyState
         icon={<TagRegular />}
-        tone={failure.answered ? "empty" : "error"}
+        tone={failure.answered ? "empty" : "unread"}
         title={RELEASES_UNREAD}
         detail={failure.detail}
       />

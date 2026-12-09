@@ -476,7 +476,7 @@ export function ConfigSettings() {
       ) : hasReadError ? (
         <EmptyState
           icon={<SettingsRegular />}
-          tone="error"
+          tone="unread"
           title="Could not read the settings files"
           detail={config?.error ?? "The agent did not answer. Nothing was read."}
         />

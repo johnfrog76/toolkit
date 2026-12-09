@@ -239,7 +239,7 @@ export function ReviewArchive({ activeTag }: { activeTag?: string | null }) {
   const empty: EmptyMessage = isError
     ? {
         icon,
-        tone: "error",
+        tone: "unread",
         title: "Could not load your reviews",
         detail: "The agent did not answer. Nothing was read.",
       }
