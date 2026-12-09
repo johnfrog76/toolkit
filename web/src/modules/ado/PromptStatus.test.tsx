@@ -248,7 +248,9 @@ describe("Archive, from a card's menu", () => {
   it("a Code Review card offers no Land; its Archive lands it when the pull request merged", async () => {
     prompts = [{ ...linked(), status: "Code Review", pr_url: "https://example.test/pr/1" }];
     preview.mockReturnValue(ok("Land"));
-    land.mockReturnValue(ok("Land"));
+    land.mockReturnValue({
+      unwrap: async () => ({ ...(await ok("Land").unwrap()), output: "[RESULT] close=closed\n" }),
+    });
     mount();
     fireEvent.click(screen.getByRole("button", { name: "Actions for Add example export option" }));
     const items = (await screen.findAllByRole("menuitem")).map((m) => m.textContent ?? "");

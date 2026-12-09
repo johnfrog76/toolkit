@@ -1199,7 +1199,8 @@ export const adoEndpoints = adoApi.injectEndpoints({
     // POST /api/cmd/Land -- the merge recorded, the issue closed, the card
     // archived, by the CLI's Land verb, which asks the tracker whether the pull
     // request merged. A refusal (not merged yet) comes back as the verb's own
-    // sentence.
+    // sentence; its last line says whether it closed the issue or skipped the
+    // close, and why (consts.json regex.landClose).
     landCard: builder.mutation<CommandResponse, { file: string }>({
       query: ({ file }) => ({
         url: "cmd/Land",
@@ -1210,8 +1211,9 @@ export const adoEndpoints = adoApi.injectEndpoints({
     }),
 
     // POST /api/cmd/Land with -WhatIf -- the same question to the tracker, and
-    // nothing written: the Done dialog asks it on open, so it offers the close
-    // only where Land would make it. Invalidates nothing.
+    // nothing written: the Done dialog asks it after Archive is pressed, and
+    // lands the card only where it merged; otherwise the card is only archived.
+    // Invalidates nothing.
     previewLand: builder.mutation<CommandResponse, { file: string }>({
       query: ({ file }) => ({
         url: "cmd/Land",

@@ -166,6 +166,10 @@ describe("consts.json", () => {
     expect(consts.regex.coAuthorTrailer).toBe(
       String.raw`(?mi)^[ \t]*Co-Authored-By:[ \t]*([^<\r\n]*?)[ \t]*<[^>\r\n]*>`,
     );
+    // Land's last line: what became of its issue step, closed or skipped with Land's reason.
+    expect(consts.regex.landClose).toBe(
+      String.raw`(?m)^\[RESULT\] close=(closed|skipped)(?: reason=([^\r\n]*))?\r?$`,
+    );
     expect(REMINDERS.buckets).toEqual(["overdue", "today", "upcoming"]);
     expect(REMINDERS.snooze).toEqual(["1h", "tomorrow", "nextweek"]);
     // A Teams recipient's type: channel and chat post through their webhook, person never posts.
@@ -756,6 +760,17 @@ describe("toRegExp", () => {
       ),
     ].map((m) => m[1].trim());
     expect(names).toEqual(["Claude Opus 5.5", "A Person"]);
+    // Land's last line, on either line ending: closed, or skipped with its reason.
+    expect(RE.landClose.exec("[+] Landed x.\n[RESULT] close=closed\n")?.slice(1, 3)).toEqual([
+      "closed",
+      undefined,
+    ]);
+    expect(
+      RE.landClose
+        .exec("[+] Landed x.\r\n[RESULT] close=skipped reason=issue #8 is already closed\r\n")
+        ?.slice(1, 3),
+    ).toEqual(["skipped", "issue #8 is already closed"]);
+    expect(RE.landClose.test("[RESULT] workItemType=Issue targetState=closed")).toBe(false);
   });
 
   // The shape of a card's id crosses all three halves: a work item number, or the
