@@ -551,12 +551,16 @@ describe("consts.json", () => {
         String.raw`|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\)|Client Error)` +
         String.raw`|\b[Ss]tatus code '?Unauthorized\b`,
       refusalStatusLabel: "HTTP 401",
-      refusalPageRegex: String.raw`<title>\s*[Ss]ign [Ii]n|<!DOCTYPE html|<!doctype html`,
+      // The one sign-in page rule, the probe's and the REST path's; the CLI and the agent read it ignoring case.
+      refusalPageRegex: String.raw`<title>\s*sign in|<!doctype\s+html|^\s*<html`,
       refusalPageLabel: "the sign-in page",
       refusalDoc: 'docs/modules/ado.md, "Signing in with a personal Microsoft account"',
       refusalNextStep:
         "sign in again ({azCommand}), check spaces.{slug}.tenant, or az devops login with a personal access token -- {doc}",
       refusalDetail: "refused the sign-in ({org}, {code}) -- {nextStep}",
+      // The tracker row when the org answered and when it did not: the tracker card reads its line from them.
+      connectedDetail: "connected ({org})",
+      unreachableDetail: "unreachable ({org})",
       // The Tier line and a refused sign-in's reason: /env serves the tierLabel built from them.
       refusalTierWhy: "{space} is active but Azure DevOps refused the sign-in ({code})",
       tierTwoLabel: "Working from your cards (Tier 2) -- {why}",
@@ -915,6 +919,32 @@ describe("no half retypes a contract literal", () => {
         });
     }
     expect(found).toEqual([`shell/api.ts:${value}?: boolean;`]);
+  });
+
+  // The tracker row's sentences (signIn.connectedDetail, .unreachableDetail): the tracker
+  // card reads its line through them. The suites state rows in those words as data,
+  // so only the app's own source is scanned.
+  it.each([
+    ["signIn.connectedDetail", SIGN_IN.connectedDetail],
+    ["signIn.unreachableDetail", SIGN_IN.unreachableDetail],
+  ])("%s is read, not retyped, by the app's own source", (key, template) => {
+    const words = template.split("{org}")[0];
+    expect(words).toMatch(/^(connected|unreachable) \($/);
+    const offenders: string[] = [];
+    for (const file of walk(SRC_DIR)) {
+      const rel = path.relative(SRC_DIR, file).split(path.sep).join("/");
+      if (ALLOWED.has(rel) || /\.test\.tsx?$/.test(rel)) continue;
+      fs.readFileSync(file, "utf8")
+        .split("\n")
+        .forEach((line, i) => {
+          const code = line.trim();
+          if (code.startsWith("//") || code.startsWith("*") || code.startsWith("/*")) return;
+          if (line.includes(words) || line.includes("(connected|unreachable)"))
+            offenders.push(`${rel}:${i + 1}`);
+        });
+    }
+    expect(offenders).toEqual([]);
+    expect(key).toBeTruthy();
   });
 
   it.each(GUARDED)("%s is read, not retyped", (key, value) => {

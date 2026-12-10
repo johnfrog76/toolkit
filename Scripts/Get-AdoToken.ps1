@@ -224,8 +224,17 @@ function Get-P20AdoProbeRefusal {
     if ([string]::IsNullOrEmpty($Text)) { return $null }
     $signIn = (Get-P20Consts).signIn
     if ($Text -cmatch [string]$signIn.refusalStatusRegex) { return [string]$signIn.refusalStatusLabel }
-    if ($Text -cmatch [string]$signIn.refusalPageRegex) { return [string]$signIn.refusalPageLabel }
+    if (Test-P20AdoSignInPage -Text $Text) { return [string]$signIn.refusalPageLabel }
     return $null
+}
+
+# Whether text is Azure DevOps' sign-in page: signIn.refusalPageRegex, applied
+# ignoring case. The one rule for the page -- the probe's reading of az's words
+# above and the REST path's reading of a body (Test-P20AdoHtmlBody) both ask it.
+function Test-P20AdoSignInPage {
+    param([AllowNull()][AllowEmptyString()][string]$Text)
+    if ([string]::IsNullOrEmpty($Text)) { return $false }
+    return [regex]::IsMatch($Text, [string](Get-P20Consts).signIn.refusalPageRegex, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
 }
 
 # The probe's verdict from what az answered: 'reachable' (exit 0 with a project
@@ -263,8 +272,7 @@ function Get-P20AzReadRefusal {
     if (-not $label) { return $null }
     $message = "Azure DevOps refused the sign-in ($label) for $What."
     # The sign-in page is a page of HTML, not words worth quoting.
-    $page = [string](Get-P20Consts).signIn.refusalPageRegex
-    $said = ((@($all | Where-Object { "$_" -notmatch '^WARNING:' -and "$_" -cnotmatch $page }) -join ' ') -replace '\s+', ' ').Trim()
+    $said = ((@($all | Where-Object { "$_" -notmatch '^WARNING:' -and -not (Test-P20AdoSignInPage -Text "$_") }) -join ' ') -replace '\s+', ' ').Trim()
     if ($said.Length -gt 240) { $said = $said.Substring(0, 240) + '...' }
     if ($said) { $message = "$message az said: $said" }
     return [PSCustomObject]@{
@@ -280,11 +288,12 @@ function Get-P20AzReadRefusal {
 function Format-P20AdoProbeDetail {
     param([string]$OrgUrl, $Verdict, [string]$Slug)
     $name = ([string]$OrgUrl).TrimEnd('/').Split('/')[-1]
-    if ($Verdict.Read -eq 'reachable') { return "connected ($name)" }
+    $signIn = (Get-P20Consts).signIn
+    if ($Verdict.Read -eq 'reachable') { return ([string]$signIn.connectedDetail).Replace('{org}', $name) }
     if ($Verdict.Read -eq 'refused') {
-        return ([string](Get-P20Consts).signIn.refusalDetail).Replace('{org}', $name).Replace('{code}', [string]$Verdict.Code).Replace('{nextStep}', (Get-P20AdoRefusalNextStep -Slug $Slug))
+        return ([string]$signIn.refusalDetail).Replace('{org}', $name).Replace('{code}', [string]$Verdict.Code).Replace('{nextStep}', (Get-P20AdoRefusalNextStep -Slug $Slug))
     }
-    return "unreachable ($name)"
+    return ([string]$signIn.unreachableDetail).Replace('{org}', $name)
 }
 
 # The Tier line: 'Working from your cards (Tier 2) -- <why>', for any reason. The
@@ -326,11 +335,12 @@ function Get-P20AdoRefusalNextStep {
     return ([string](Get-P20Consts).signIn.refusalNextStep).Replace('{azCommand}', [string](Get-P20Consts).signIn.azCommand).Replace('{slug}', $Slug).Replace('{doc}', (Get-P20AdoSignInDoc))
 }
 
-# Whether a body is a page of HTML rather than an API's answer.
+# Whether a body is the sign-in page rather than an API's answer: a string,
+# read by the probe's own rule (Test-P20AdoSignInPage). A parsed answer is not.
 function Test-P20AdoHtmlBody {
     param($Body)
     if ($Body -isnot [string]) { return $false }
-    return ($Body -match '^\s*(<!DOCTYPE\s+html|<html)' -or $Body -match '(?i)<title>\s*Sign in')
+    return (Test-P20AdoSignInPage -Text $Body)
 }
 
 # The status and the body of a failed Invoke-RestMethod, from either host's

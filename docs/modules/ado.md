@@ -152,7 +152,10 @@ it. Making one per machine, named for it, means a lost machine's token can be re
 (`Invoke-P20AdoRest`, `Scripts/Get-AdoToken.ps1`): it sends `X-TFS-FedAuthRedirect: Suppress`, so the
 service answers a refused identity in words rather than with a redirect to its sign-in page, and it reads a
 401, a redirect, a page of HTML where JSON was asked for, or a `TF400813` / `AADSTS<digits>` code in an
-error body as a refusal -- never as an empty answer. The verb exits 2 with `Azure DevOps refused the sign-in
+error body as a refusal -- never as an empty answer. The sign-in page is one rule wherever it is read, a
+response body here and `az`'s words below alike (`consts.json` `signIn.refusalPageRegex`, read ignoring
+case): a `<title>` that starts `Sign in`, a `<!doctype html>` anywhere, or a body that starts with `<html`.
+The verb exits 2 with `Azure DevOps refused the sign-in
 (<code>) for <what was asked>.` and a hint naming the three ways through above ("Sign-in refused" under
 [the CLI reference's errors](../CLI.md#errors)). The verbs that reach Azure DevOps through `az` rather than
 the REST API -- `MyWork`, `MyPRs`, `EditItem`, `Land` and the work-item read in `NewPrompt <id>` -- say a

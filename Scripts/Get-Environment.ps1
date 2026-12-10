@@ -309,7 +309,9 @@ if ($trackerKind -eq 'github') {
             Write-Check $false 'GitHub Add-on' 'the address names no owner'
         }
         else {
-            Write-Check $ghReachable 'GitHub Add-on' $(if ($ghReachable) { "connected ($trackerOwner)" } else { "unreachable ($trackerOwner)" })
+            # The tracker row's sentence is the Azure DevOps row's (consts.json signIn), the owner in {org}.
+            $ghDetail = if ($ghReachable) { [string](Get-P20Consts).signIn.connectedDetail } else { [string](Get-P20Consts).signIn.unreachableDetail }
+            Write-Check $ghReachable 'GitHub Add-on' $ghDetail.Replace('{org}', $trackerOwner)
         }
     }
 }

@@ -65,7 +65,7 @@ def access_detail(org_url: str, read: str, code: str | None, slug: str) -> str:
     """The tracker row's sentence: connected, refused with its code and next step, or unreachable."""
     name = org_url.rstrip("/").split("/")[-1]
     if read == REACHABLE:
-        return f"connected ({name})"
+        return consts.ado_connected_detail(name)
     if read == REFUSED and code:
         return consts.ado_refusal_detail(name, code, slug)
-    return f"unreachable ({name})"
+    return consts.ado_unreachable_detail(name)
