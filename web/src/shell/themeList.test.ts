@@ -125,12 +125,12 @@ describe("themes", () => {
   });
 
   it("the whole accent follows the theme, not five tokens of it", () => {
-    const ramp = brandRamp("#b45309");
+    const ramp = brandRamp("#94336a");
     expect(Object.keys(ramp)).toHaveLength(16);
     const basement = fluentThemeFor(themeById("basement")!);
     // Fluent's own blue is hue 206-212. A tinted badge must not be.
     expect(basement.colorBrandBackground2).not.toMatch(/^#0[0-9a-f]{5}$/i);
-    expect(basement.colorBrandBackground2).toMatch(/^hsl\(2\d /); // amber, hue in the twenties
+    expect(basement.colorBrandBackground2).toMatch(/^hsl\(32\d /); // mauve, hue in the 320s
     expect(basement.colorNeutralBackgroundAlpha).toBe("#232326");
     expect(fluentThemeFor(themeById("basement")!)).toBe(basement); // built once
   });
@@ -514,7 +514,8 @@ describe("a checked switch or checkbox in a dark theme", () => {
   const HOVER_BEFORE: Record<string, string> = {
     atlantis: "#0891b2",
     aurora: "#6366F1",
-    basement: "#c2600c",
+    // Mauve at the step amber's hover (#c2600c) stood above its rest (#b45309): 3.3 points.
+    basement: "#a13773",
     "skin-temple": "#b84a3c",
     "skin-tank": "#189183",
   };
@@ -553,7 +554,7 @@ describe("a checked switch or checkbox in a dark theme", () => {
   const PRESSED_BEFORE: Record<string, { pressed: string; rest: string }> = {
     atlantis: { pressed: "#155e75", rest: "#0f7f9e" },
     aurora: { pressed: "#4338CA", rest: "#6961e9" },
-    basement: { pressed: "#92400e", rest: "#b95509" },
+    basement: { pressed: "#7a2957", rest: "#be4389" },
     "skin-temple": { pressed: "#7c2424", rest: "#c94444" },
     "skin-tank": { pressed: "#0f5f56", rest: "#158174" },
   };

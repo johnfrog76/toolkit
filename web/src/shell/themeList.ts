@@ -260,22 +260,22 @@ export const THEMES: ToolkitTheme[] = [
     logo: "rgba(245, 158, 11, 0.50)",
     card: "#232326",
     brand: {
-      background: "#b45309",
-      hover: "#a34a0c",
-      // Rest, thumb on track 3.23, track on the dialog surface 3.02 (#b45309 was 3.09 and 2.90).
-      // Hover L41.4, rest's L38.0 plus the 3.3 it stood above rest before (#c2600c's hue and
-      // saturation): thumb on track 3.83, track on the dialog surface 3.59.
-      compound: "#b95509",
-      compoundHover: "#c7620c",
-      // Pressed L40.4, rest's L38.0 less the 6.7 it stood below rest, raised 9 points (#92400e's
-      // hue and saturation): thumb on track 3.22, track on the dialog surface 3.02 (#92400e was
-      // 2.19 and 2.05).
-      compoundPressed: "#bc5212",
-      pressed: "#92400e",
-      foreground1: "#fbbf24",
-      foreground2: "#f59e0b",
+      // Mauve: a brand that is no status colour; the lamp stays amber in the logo alone.
+      background: "#94336a",
+      hover: "#872e60",
+      // The checked control's colours, walked up from the background in HSL lightness with its
+      // hue and saturation until 3:1 holds. Rest L50.4: thumb on track 3.22, track on the dialog
+      // surface 3.02. Hover L54.3, 3.9 above rest: 3.65 and 3.42.
+      compound: "#be4389",
+      compoundHover: "#c35292",
+      // Pressed L50.2, the pressed colour's (#7a2957's) hue and saturation raised only as far as
+      // 3:1 needs: thumb on track 3.20, track on the dialog surface 3.00.
+      compoundPressed: "#bf4189",
+      pressed: "#7a2957",
+      foreground1: "#f2b3d3",
+      foreground2: "#e68bb8",
     },
-    link: { pressed: "#e76d0f" },
+    link: { rest: "#f2b3d3", hover: "#f6cae0", pressed: "#e68bb8" },
     tabColors: ["#fb7185", "#86efac", "#7dd3fc"],
   }),
   defineTheme({
@@ -313,11 +313,12 @@ export const THEMES: ToolkitTheme[] = [
     grain: 1,
     logo: "#f4a533",
     brand: {
-      background: "#be123c",
-      hover: "#ae123a",
-      pressed: "#9f1239",
-      foreground1: "#be123c",
-      foreground2: "#9f1239",
+      // Plum: a dusk brand that is no status colour; the sun stays amber in the logo alone.
+      background: "#86198f",
+      hover: "#7b1a82",
+      pressed: "#701a75",
+      foreground1: "#86198f",
+      foreground2: "#701a75",
     },
     tabColors: ["#b45309", "#0f766e", "#4338ca"],
   }),
