@@ -1435,6 +1435,25 @@ $tfRow = Get-P20AdoRefusal -Status 401 -Body '{"message":"TF400813: The user ''x
 Assert-True 'sign-in rule: the service''s own words are quoted from its message' ($tfRow.Message -match "It said: TF400813: The user 'x' is not authorized") $tfRow.Message
 $htmlRow = Get-P20AdoRefusal -Status 302 -Body $signInPage -What 'x'
 Assert-True 'sign-in rule: a page of HTML is never quoted' ($htmlRow.Message -notmatch '<html|It said') $htmlRow.Message
+# The sign-in page is one rule on both paths: the REST path reads every page the
+# probe's shared table names (Tests/fixtures/ado-refusal/table.json) as the page,
+# returned as a 2xx answer, and none of its unreachable rows' words as a refusal.
+$probeTable = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'fixtures/ado-refusal/table.json')) | ConvertFrom-Json
+$pageRows = 0
+foreach ($row in @($probeTable.rows)) {
+    if ($row.PSObject.Properties['raises'] -and $row.raises) { continue }
+    if ([string]$row.code -eq 'the sign-in page') {
+        $pageRows++
+        $got = Get-P20AdoRefusal -Status 200 -Body ([string]$row.stdout) -What 'x'
+        Assert-True "sign-in rule, the probe's table, $($row.case): the REST path reads the page too" ($got -and $got.Code -eq 'the sign-in page') "got [$(if ($got) { $got.Code })]"
+    }
+    elseif ($row.read -eq 'unreachable') {
+        $text = (@([string]$row.stdout, [string]$row.stderr) | Where-Object { $_ }) -join ' '
+        $got = Get-P20AdoRefusal -Status 200 -Body $text -What 'x'
+        Assert-True "sign-in rule, the probe's table, $($row.case): the REST path reads no refusal either" ($null -eq $got) "got [$(if ($got) { $got.Code })]"
+    }
+}
+Assert-True "sign-in rule: the probe's table names the page in more than one shape" ($pageRows -ge 5) "ran $pageRows"
 foreach ($probeRow in @(
         @{ Text = 'ERROR: TF400813: The user is not authorized to access this resource.'; Code = 'TF400813' },
         @{ Text = 'ERROR: AADSTS50020: User account from identity provider does not exist in tenant'; Code = 'AADSTS50020' },

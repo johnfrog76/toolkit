@@ -800,8 +800,9 @@ def re_ado_refusal_status() -> re.Pattern:
 
 @functools.lru_cache(maxsize=1)
 def re_ado_refusal_page() -> re.Pattern:
-    """Azure DevOps' sign-in page, where JSON was asked for."""
-    return re.compile(consts()["signIn"]["refusalPageRegex"])
+    """Azure DevOps' sign-in page, where JSON was asked for: the one rule the CLI's
+    probe and REST path read too, applied ignoring case by every reader."""
+    return re.compile(consts()["signIn"]["refusalPageRegex"], re.IGNORECASE)
 
 
 def ado_refusal_status_label() -> str:
@@ -812,6 +813,16 @@ def ado_refusal_status_label() -> str:
 def ado_refusal_page_label() -> str:
     """``the sign-in page`` -- what a refusal answered with that page is called."""
     return consts()["signIn"]["refusalPageLabel"]
+
+
+def ado_connected_detail(org: str) -> str:
+    """The tracker row's sentence when the organization answered -- the CLI's Env row's, word for word."""
+    return consts()["signIn"]["connectedDetail"].replace("{org}", org)
+
+
+def ado_unreachable_detail(org: str) -> str:
+    """The tracker row's sentence when the organization did not answer -- the CLI's Env row's, word for word."""
+    return consts()["signIn"]["unreachableDetail"].replace("{org}", org)
 
 
 def ado_refusal_next_step(slug: str) -> str:

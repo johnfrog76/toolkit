@@ -446,8 +446,10 @@ EXPECTED = {
         r"|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\)|Client Error)|\b[Ss]tatus code '?Unauthorized\b"
     ),
     ("signIn", "refusalStatusLabel"): "HTTP 401",
-    ("signIn", "refusalPageRegex"): r"<title>\s*[Ss]ign [Ii]n|<!DOCTYPE html|<!doctype html",
+    ("signIn", "refusalPageRegex"): r"<title>\s*sign in|<!doctype\s+html|^\s*<html",
     ("signIn", "refusalPageLabel"): "the sign-in page",
+    ("signIn", "connectedDetail"): "connected ({org})",
+    ("signIn", "unreachableDetail"): "unreachable ({org})",
     ("signIn", "refusalDoc"): 'docs/modules/ado.md, "Signing in with a personal Microsoft account"',
     ("signIn", "refusalNextStep"): (
         "sign in again ({azCommand}), check spaces.{slug}.tenant,"
@@ -722,6 +724,14 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.re_ado_refusal_code().pattern, EXPECTED[("signIn", "refusalCodeRegex")])
         self.assertEqual(C.re_ado_refusal_status().pattern, EXPECTED[("signIn", "refusalStatusRegex")])
         self.assertEqual(C.re_ado_refusal_page().pattern, EXPECTED[("signIn", "refusalPageRegex")])
+        # The one sign-in page rule is read ignoring case, as the CLI's Test-P20AdoSignInPage reads it.
+        self.assertTrue(C.re_ado_refusal_page().flags & re.IGNORECASE)
+        self.assertEqual(
+            C.ado_connected_detail("acme"), EXPECTED[("signIn", "connectedDetail")].replace("{org}", "acme")
+        )
+        self.assertEqual(
+            C.ado_unreachable_detail("acme"), EXPECTED[("signIn", "unreachableDetail")].replace("{org}", "acme")
+        )
         self.assertEqual(C.ado_refusal_status_label(), EXPECTED[("signIn", "refusalStatusLabel")])
         self.assertEqual(C.ado_refusal_page_label(), EXPECTED[("signIn", "refusalPageLabel")])
         self.assertEqual(
@@ -902,6 +912,10 @@ class NoPythonSourceRetypesIt(unittest.TestCase):
         # The Tier line and a refused sign-in's reason: read through tier_two_label() and ado_refusal_tier_why().
         ("signIn.tierTwoLabel", "Working from your cards (Tier 2) --"),
         ("signIn.refusalTierWhy", "is active but Azure DevOps refused"),
+        # The tracker row's answered and unanswered sentences: read through ado_connected_detail()
+        # and ado_unreachable_detail(), never typed.
+        ("signIn.connectedDetail", "connected ("),
+        ("signIn.unreachableDetail", "unreachable ("),
         ("usage.unpricedPhrase", "not counting"),
         # Daily's window sentences: the route reads them through billing_text().
         ("billing.text.halfWindow", "-Since and -Until go together"),

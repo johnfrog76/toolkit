@@ -729,7 +729,8 @@ The fields a reader of these two routes needs beyond the overview in
 **`GET /env`'s check rows tell "never asked" from "tried and failed".** An `archive` org and a `local` one
 are never probed, so `adoReachable` -- the **ADO Add-on** row -- cannot FAIL there: it reads `not contacted
 -- archived`, or `not configured (expected)` for a local org, `ok: true`. Only an `active` org can be
-`unreachable (<org>)`; one that answers is `connected (<org>)`. A probe the organization answers with a
+`unreachable (<org>)`; one that answers is `connected (<org>)` (`consts.json` `signIn.unreachableDetail` and
+`connectedDetail`, which the CLI's row reads too). A probe the organization answers with a
 refused sign-in -- a `TF400813` or `AADSTS<digits>` code, a 401 said as a status, or the sign-in page -- is
 not `unreachable`: the row reads `refused the sign-in (<org>, <code>) -- <next step>` and carries
 `refusal: {code, nextStep}`; the web's tracker card, summary and tier pill show the state and the code, with one

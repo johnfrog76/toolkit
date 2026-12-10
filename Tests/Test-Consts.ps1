@@ -307,11 +307,15 @@ $expected = [ordered]@{
     'signIn.refusalCodeRegex'   = '\b(TF400813|AADSTS\d+)\b'
     'signIn.refusalStatusRegex' = '(?:\bHTTP(?:/[0-9.]+)?:? |\bHTTP Error |\b[Ss]tatus(?: [Cc]ode)?:? ''?|\()401\b|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\)|Client Error)|\b[Ss]tatus code ''?Unauthorized\b'
     'signIn.refusalStatusLabel' = 'HTTP 401'
-    'signIn.refusalPageRegex'   = '<title>\s*[Ss]ign [Ii]n|<!DOCTYPE html|<!doctype html'
+    # The one sign-in page rule, the probe's and the REST path's, applied ignoring case.
+    'signIn.refusalPageRegex'   = '<title>\s*sign in|<!doctype\s+html|^\s*<html'
     'signIn.refusalPageLabel'   = 'the sign-in page'
     'signIn.refusalDoc'         = 'docs/modules/ado.md, "Signing in with a personal Microsoft account"'
     'signIn.refusalNextStep'    = 'sign in again ({azCommand}), check spaces.{slug}.tenant, or az devops login with a personal access token -- {doc}'
     'signIn.refusalDetail'      = 'refused the sign-in ({org}, {code}) -- {nextStep}'
+    # The tracker row when the org answered and when it did not: Env's ADO and GitHub rows and the agent's /env.
+    'signIn.connectedDetail'    = 'connected ({org})'
+    'signIn.unreachableDetail'  = 'unreachable ({org})'
     # The Tier line, and its reason for a refused sign-in: Env's Tier line and the agent's /env tierLabel say one sentence.
     'signIn.refusalTierWhy'     = '{space} is active but Azure DevOps refused the sign-in ({code})'
     'signIn.tierTwoLabel'       = 'Working from your cards (Tier 2) -- {why}'
@@ -636,6 +640,10 @@ $guarded = [ordered]@{
     # The Tier line and a refused sign-in's reason: Get-AdoToken.ps1 reads (Get-P20Consts).signIn.tierTwoLabel and .refusalTierWhy.
     'signIn.tierTwoLabel'        = 'Working from your cards (Tier 2) --'
     'signIn.refusalTierWhy'      = 'is active but Azure DevOps refused'
+    # The tracker row's answered and unanswered sentences: Get-AdoToken.ps1 and Get-Environment.ps1 read
+    # (Get-P20Consts).signIn.connectedDetail and .unreachableDetail.
+    'signIn.connectedDetail'     = 'connected ('
+    'signIn.unreachableDetail'   = 'unreachable ('
     # The cost line's unpriced phrase: Write-BurnLog.ps1 reads (Get-P20Consts).usage.unpricedPhrase.
     'usage.unpricedPhrase'       = 'not counting'
     # The org chart's file name: Scripts read (Get-P20Consts).org.file.

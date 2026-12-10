@@ -286,6 +286,15 @@ export function signInHelp(): { href: string; base: DocLinkBase; title: string }
   };
 }
 
+/** The org a tracker row's sentence names, read by its consts.json template
+ *  (`{org}` the org), or null when the sentence is not that one. */
+function namedIn(template: string, detail: string): string | null {
+  const [head, tail = ""] = template.split("{org}");
+  if (detail.length < head.length + tail.length) return null;
+  if (!detail.startsWith(head) || !detail.endsWith(tail)) return null;
+  return detail.slice(head.length, detail.length - tail.length);
+}
+
 /** The tracker card's line, from the agent's sentence for the row. A refused
  *  sign-in is its state alone (refusalState). */
 export function trackerLine(check: EnvCheck | undefined): string {
@@ -293,8 +302,10 @@ export function trackerLine(check: EnvCheck | undefined): string {
   const d = check.detail;
   const refused = refusalState(check);
   if (refused !== null) return lineWords(refused);
-  const named = /^(connected|unreachable) \((.*)\)$/.exec(d);
-  if (named) return `${named[1] === "connected" ? "Connected" : "Did not answer"} · ${named[2]}`;
+  const connected = namedIn(SIGN_IN.connectedDetail, d);
+  if (connected !== null) return `Connected · ${connected}`;
+  const unreachable = namedIn(SIGN_IN.unreachableDetail, d);
+  if (unreachable !== null) return `Did not answer · ${unreachable}`;
   if (d === "not configured (expected)") return "Not configured";
   return lineWords(d);
 }

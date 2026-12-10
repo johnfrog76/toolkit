@@ -639,6 +639,10 @@ export const SIGN_IN = consts.signIn as {
   refusalDoc: string;
   refusalNextStep: string;
   refusalDetail: string;
+  /** The tracker row's sentence when the org answered and when it did not; the
+   *  tracker card's line is read from them (`{org}` the org, or a GitHub owner). */
+  connectedDetail: string;
+  unreachableDetail: string;
   refusalTierWhy: string;
   tierTwoLabel: string;
 };
