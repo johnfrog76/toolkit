@@ -451,8 +451,8 @@ export const UNKNOWN_TREE_DETAIL =
 /** The no-chart states: no file (404), a file that fails its checks (409), a
  *  tree the file does not have (422, said in the page's words: the agent's
  *  sentence is the terminal's). Each of those is something to know, said
- *  plainly. The error tone is kept for what is left: the agent did not answer,
- *  or answered with a failure of its own. */
+ *  plainly. The failed-read tone is kept for what is left: the agent did not
+ *  answer, or answered with a failure of its own. */
 function noChart(error: unknown, icon: EmptyMessage["icon"]): EmptyMessage {
   const r = orgRefusal(error);
   if (r.status === 404 && (r.kind === "missing" || r.kind === "no-hub")) {
@@ -470,7 +470,7 @@ function noChart(error: unknown, icon: EmptyMessage["icon"]): EmptyMessage {
   }
   return {
     icon,
-    tone: "error",
+    tone: "unread",
     title: "Could not read the org chart",
     detail: r.message ?? "The agent did not answer. Nothing was read.",
   };

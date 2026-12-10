@@ -136,7 +136,7 @@ export function Goals() {
           isError
             ? {
                 icon,
-                tone: "error",
+                tone: "unread",
                 title: "Could not load your goals",
                 detail: "The agent did not answer. Nothing was read.",
               }

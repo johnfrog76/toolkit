@@ -204,7 +204,7 @@ export function RemindersCard() {
           isError
             ? {
                 icon,
-                tone: "error",
+                tone: "unread",
                 title: "Could not load your reminders",
                 detail: "The agent did not answer. Nothing was read.",
               }

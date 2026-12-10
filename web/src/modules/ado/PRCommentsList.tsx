@@ -109,7 +109,7 @@ export function PRCommentsList({
   const emptyMessage: EmptyMessage | undefined = errorMsg
     ? {
         icon: <CommentRegular />,
-        tone: "error",
+        tone: "unread",
         title: "Could not load PR comments",
         detail: errorMsg,
       }

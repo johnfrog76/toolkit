@@ -46,7 +46,7 @@ export function GoalDetailPage() {
           isError ? (
             <EmptyState
               icon={<TargetArrowRegular />}
-              tone="error"
+              tone="unread"
               title="Could not open this goal"
               detail={
                 <>

@@ -360,7 +360,7 @@ export function Dashboard() {
         !data ? (
           <EmptyState
             icon={<DataTrendingRegular />}
-            tone="error"
+            tone="unread"
             title="Could not load the dashboard"
             detail="Azure DevOps did not answer. Nothing was read."
           />

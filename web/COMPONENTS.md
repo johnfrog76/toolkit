@@ -539,22 +539,34 @@ that reads `Loading...`, the word the smoke test waits to clear.
 **What it is for:** how a panel says it has nothing to show. Its props are the exported
 `EmptyMessage` type.
 
-**Use it** as `PanelFrame`'s `empty` slot or `ListPanel`'s `empty` and `filteredEmpty`, or on its own where there is no panel. Three tones that
+**Use it** as `PanelFrame`'s `empty` slot or `ListPanel`'s `empty` and `filteredEmpty`, or on its own where there is no panel. Four tones that
 must not look alike: `empty` (nothing, and that is fine), `filtered` (something is hidden by a
-filter), `error` (nothing was read -- never dressed as empty). **Do not use it** for plain text.
+filter), `unread` (nothing was read -- never dressed as empty) and `error` (a write failed, an act was
+refused, or work was lost). **Do not use it** for plain text.
+
+**A failed read is not red.** When the agent or the tracker did not answer -- "Could not load ...",
+"... did not answer. Nothing was read." -- nothing was lost: the files are still on disk and the next
+read will most likely work. So `unread` draws the error icon with the title and detail in the root's
+neutral colour (`colorNeutralForeground3`, as `empty` does), and only `error` is
+`colorPaletteRedForeground1`. The danger colour stays rare enough to mean something: a save, an archive
+or a run that failed, or data lost. Both are `role="alert"`: a read that failed is still worth
+announcing, and a screen reader is told no less than when it was drawn red. Choosing: a fetch that
+failed, or an answer that says nothing could be read (a 404 page, no repository to read, a Space with
+no address), is `unread`; an act through the bridge that failed is `error`. A status line under a panel
+(`ListPanel`'s `status`, `StatusMessage`) is a different component and reports acts.
 
 Props:
 
-| Prop     | Type                               | Notes                                                                                                  |
-| -------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `icon`   | `ReactElement`                     | The card's own icon, for the plain empty case.                                                         |
-| `title`  | `ReactNode`                        | What is true.                                                                                          |
-| `detail` | `ReactNode`                        | A reason, or what to do next.                                                                          |
-| `tone`   | `"empty" \| "filtered" \| "error"` | Default `empty`; `error` is announced.                                                                 |
-| `action` | `ReactNode`                        | A button or link under the text.                                                                       |
-| `note`   | `ReactNode`                        | A quiet fact under the action, its own paragraph: L above it, base200, Foreground3 -- never a warning. |
+| Prop     | Type                                           | Notes                                                                                                  |
+| -------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `icon`   | `ReactElement`                                 | The card's own icon, for the plain empty case.                                                         |
+| `title`  | `ReactNode`                                    | What is true.                                                                                          |
+| `detail` | `ReactNode`                                    | A reason, or what to do next.                                                                          |
+| `tone`   | `"empty" \| "filtered" \| "unread" \| "error"` | Default `empty`; `unread` and `error` are announced, and only `error` is red.                          |
+| `action` | `ReactNode`                                    | A button or link under the text.                                                                       |
+| `note`   | `ReactNode`                                    | A quiet fact under the action, its own paragraph: L above it, base200, Foreground3 -- never a warning. |
 
-**Used by:** nearly every panel, among them Prompts, the Dashboard and Configuration. **Pattern:** one component, three tones. **Test:** none of its own yet.
+**Used by:** nearly every panel, among them Prompts, the Dashboard and Configuration. **Pattern:** one component, four tones. **Test:** [`EmptyState.test.tsx`](src/shared/EmptyState.test.tsx) (a table: each tone's icon, colour and role), and `RemindersCard.test.tsx`, "a failure's tone" (a load that failed is not red, an Archive refused is).
 
 ## `CodeSpans`
 

@@ -135,7 +135,7 @@ export function PromptStatus({
   const empty: EmptyMessage = isError
     ? {
         icon: cardIcon,
-        tone: "error",
+        tone: "unread",
         title: "Could not load your cards",
         detail: "The agent did not answer. Nothing was read.",
       }

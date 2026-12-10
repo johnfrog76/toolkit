@@ -272,20 +272,20 @@ export function MyWork({
     ? "status" in error && error.status === 503
       ? {
           icon: workIcon,
-          tone: "error",
+          tone: "unread",
           title: `${words.tracker} is not set up`,
           detail: `This Space has no ${words.address} to ask. Give it one in Settings.`,
         }
       : {
           icon: workIcon,
-          tone: "error",
+          tone: "unread",
           title: `Could not load the ${words.items}`,
           detail: `${words.tracker} did not answer. Nothing was read.`,
         }
     : readFailed
       ? {
           icon: workIcon,
-          tone: "error",
+          tone: "unread",
           title: `Could not load the ${words.items}`,
           // A command in the sentence is drawn as code, not as backticks.
           detail: data?.reason ? (

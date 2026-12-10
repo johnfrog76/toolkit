@@ -107,11 +107,11 @@ export function DocsLanding() {
       : null;
   const loading = list.isLoading || doc.isLoading;
   const listEmpty = loading ? undefined : refused ? (
-    <EmptyState icon={icon} tone="error" title="No repository to read" detail={refused} />
+    <EmptyState icon={icon} tone="unread" title="No repository to read" detail={refused} />
   ) : list.error ? (
     <EmptyState
       icon={icon}
-      tone="error"
+      tone="unread"
       title="Could not read the docs"
       detail="GitHub did not answer. Nothing was read."
     />
@@ -124,7 +124,7 @@ export function DocsLanding() {
   ) : list.data?.reason ? (
     <EmptyState
       icon={icon}
-      tone="error"
+      tone="unread"
       title="Could not read the docs"
       detail={list.data.reason}
     />

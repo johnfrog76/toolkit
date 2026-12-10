@@ -82,7 +82,7 @@ export function TestHealth() {
   const empty: EmptyMessage = isError
     ? {
         icon: <BeakerRegular />,
-        tone: "error",
+        tone: "unread",
         title: "Could not load the test history",
         detail: "The agent did not answer. Nothing was read.",
       }

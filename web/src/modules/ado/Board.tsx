@@ -429,7 +429,7 @@ export function Board() {
     return (
       <EmptyState
         icon={<DocumentTextRegular />}
-        tone="error"
+        tone="unread"
         title="Could not load your cards"
         detail="The agent did not answer. Nothing was read."
         action={<Button onClick={() => refetch()}>Try again</Button>}

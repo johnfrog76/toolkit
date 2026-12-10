@@ -222,7 +222,7 @@ export function TriagePage() {
     empty = (
       <EmptyState
         icon={<TaskListLtrRegular />}
-        tone="error"
+        tone="unread"
         title="Could not read the open issues"
         detail="The agent did not answer. Nothing was read."
       />

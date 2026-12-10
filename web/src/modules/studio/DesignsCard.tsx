@@ -190,7 +190,7 @@ export function DesignsCard() {
   const empty: EmptyMessage = error
     ? {
         icon,
-        tone: "error",
+        tone: "unread",
         title: "Could not read the notes",
         detail: "The agent did not answer. Nothing was read.",
       }
@@ -223,7 +223,7 @@ export function DesignsCard() {
   const matchesEmpty: EmptyMessage = inside.error
     ? {
         icon,
-        tone: "error",
+        tone: "unread",
         title: "Could not search inside",
         detail: "The agent did not answer. Nothing was read.",
       }
@@ -235,7 +235,7 @@ export function DesignsCard() {
             "Search inside reads a GitHub repo's design/ and spec/; this Space has none to read.",
         }
       : inside.data && !inside.data.available
-        ? { icon, tone: "error", title: "Could not search inside", detail: inside.data.reason }
+        ? { icon, tone: "unread", title: "Could not search inside", detail: inside.data.reason }
         : {
             icon,
             tone: "filtered",

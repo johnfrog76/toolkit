@@ -115,7 +115,7 @@ export function IssueDetailPage() {
   const empty = readable ? undefined : (
     <EmptyState
       icon={<DocumentTextRegular />}
-      tone={data && !data.supported ? undefined : "error"}
+      tone={data && !data.supported ? undefined : "unread"}
       title={data && !data.supported ? "No issues in this space" : "Could not open this issue"}
       detail={
         data?.reason ??
