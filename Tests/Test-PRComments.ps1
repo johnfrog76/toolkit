@@ -2163,6 +2163,52 @@ function global:Invoke-RestMethod {
         Assert-True "GetPRComments, Azure DevOps, $($row.Why): the log's ERR line is the stated reason" ($errLines.Count -eq 1 -and $errLines[0] -match 'PR #42 not found') $logText
     }
 
+    # -- Azure DevOps: a branch search the service refuses is a stated refusal --
+    # A 403 on every project's search is "no access", not "no PR": one Error,
+    # one Hint carrying the next step (az login, the org, az devops login),
+    # nothing printed after it, exit 2, and the usage log's ERR line carrying
+    # the sentence.
+    $forbiddenStub = $uriStub.Replace('    if ($Uri -match ''pullRequests\?searchCriteria'') {', @'
+    if ($Uri -match 'pullRequests\?searchCriteria') {
+        $ex = New-Object System.Exception ('Response status code does not indicate success: 403 (Forbidden).')
+        $ex | Add-Member -NotePropertyName Response -NotePropertyValue ([pscustomobject]@{ StatusCode = 403 })
+        $rec = New-Object System.Management.Automation.ErrorRecord($ex, 'WebCmdletWebResponseException', 'InvalidOperation', $null)
+        $rec.ErrorDetails = New-Object System.Management.Automation.ErrorDetails('{"message":"denied"}')
+        throw $rec
+    }
+    if ($false) {
+'@)
+    Set-GhSpace 'contoso'
+    New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+    Get-ChildItem -Path $logDir -Filter 'usage.*.log' | Remove-Item -Force
+    if (Test-Path -LiteralPath ($adoOut -replace "''", "'")) { Remove-Item -LiteralPath ($adoOut -replace "''", "'") -Force }
+    $stub = $forbiddenStub.Replace('__CALLS__', ($ghCalls -replace "'", "''")).Replace('__LOOKUP_REPO__', $webRepo)
+    $r = Invoke-GhVerb "$stub`n${cfgPrefix}GetPRComments -BranchName you/42-widget-fix -OutputFile '$adoOut'"
+    $why = 'the branch search answers 403'
+    Assert-True "GetPRComments, Azure DevOps, ${why}: exit 2 and it says so" ($r.Text -match 'EXIT=2' -and $r.Text -match 'Error: Could not query PRs - access denied for branch ''you/42-widget-fix''\.') $r.Text
+    Assert-True "GetPRComments, Azure DevOps, ${why}: one Error and one Hint, no generic exit-code block" ((@([regex]::Matches($r.Text, '(?m)^Error: ')).Count) -eq 1 -and (@([regex]::Matches($r.Text, '(?m)^\s*Hint:')).Count) -eq 1 -and $r.Text -notmatch 'exit code') $r.Text
+    $deniedBlock = @(
+        "Error: Could not query PRs - access denied for branch 'you/42-widget-fix'."
+        '       Access denied (HTTP 403) by Azure DevOps -- the az sign-in may have expired, or your identity is not provisioned in this org yet.'
+        "Hint:  Run 'az login'. If that is not enough, open the org in a browser and sign in once, then retry:"
+        '         https://dev.azure.com/contoso'
+        '       Or run: az devops login --organization https://dev.azure.com/contoso'
+    ) -join "`n"
+    $textLf = ($r.Text -split "`r?`n") -join "`n"
+    Assert-True "GetPRComments, Azure DevOps, ${why}: the block is exactly the sentence, its cause under it, and the next step as the hint, a line each" ($textLf.Contains("`n$deniedBlock`nEXIT=2")) $r.Text
+    # The lines from the Error: label to the verb's exit: the two labels, and
+    # each other line indented under one of them -- nothing at column 0.
+    $block = @($textLf -replace '(?s)^.*?\n(?=Error: )', '' -replace '(?s)\nEXIT=.*$', '' -split "`n" | Where-Object { $_ -ne '' })
+    $loose = @($block | Where-Object { $_ -notmatch '^(Error: |Hint:  | {7})' })
+    $continuation = @($block | Where-Object { $_ -match '^ {7}' })
+    Assert-True "GetPRComments, Azure DevOps, ${why}: nothing at column 0 is printed in or after the refusal block" ($block.Count -eq 5 -and $loose.Count -eq 0 -and $continuation.Count -eq 3) $r.Text
+    Assert-True "GetPRComments, Azure DevOps, ${why}: never read as no PR" ($r.Text -notmatch 'No PR found for branch') $r.Text
+    Assert-True "GetPRComments, Azure DevOps, ${why}: nothing is written" (-not (Test-Path -LiteralPath ($adoOut -replace "''", "'"))) ''
+    $logText = ''
+    foreach ($f in @(Get-ChildItem -Path $logDir -Filter 'usage.*.log' -ErrorAction SilentlyContinue)) { $logText += [System.IO.File]::ReadAllText($f.FullName) }
+    $errLines = @($logText -split "`r?`n" | Where-Object { ($_ -split "`t")[1] -eq 'ERR' })
+    Assert-True "GetPRComments, Azure DevOps, ${why}: the log's ERR line is the stated reason, the sentence without its cause" ($errLines.Count -eq 1 -and $errLines[0] -match "access denied for branch 'you/42-widget-fix'\.\s*$" -and $logText -notmatch 'HTTP 403') $logText
+
     # -- Azure DevOps: a branch search keeps to the named repository ------------
     # -Repository with no -Project narrows the search to the projects whose
     # repository has that name; a name no project has is refused before any

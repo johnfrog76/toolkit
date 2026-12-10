@@ -680,8 +680,8 @@ try {
             }
             if (-not $foundPR) {
                 if ($lastForbidden) {
-                    Write-CliError -Message "Could not query PRs - access denied for branch '$BranchName'."
-                    [void](Show-P20AdoForbiddenHint $lastForbidden -Org $org)
+                    $denied = Get-P20AdoForbiddenRefusal $lastForbidden -Org $org
+                    Write-CliError -Message "Could not query PRs - access denied for branch '$BranchName'.`n$($denied.Cause)" -Hint $denied.Hint
                     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
                 }
                 $projNames = ($allProjects | ForEach-Object { $_.Name }) -join ', '
