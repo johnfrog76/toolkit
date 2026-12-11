@@ -21,6 +21,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    # The opentelemetry-api ceiling in agent/requirements.txt stays until it is lifted on
+    # purpose (docs/CONTRIBUTING.md, "Dependencies and the audit"); no pull request moves it.
+    ignore:
+      - dependency-name: "opentelemetry-api"
+        versions: [">=1.46"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

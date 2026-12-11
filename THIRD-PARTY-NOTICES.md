@@ -124,7 +124,7 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `@griffel/core` | 1.21.4 |
 | `@griffel/react` | 1.7.8 |
 | `@griffel/style-types` | 1.4.3 |
-| `@reduxjs/toolkit` | 2.15.0 |
+| `@reduxjs/toolkit` | 2.16.0 |
 | `@remix-run/route-pattern` | 0.22.1 |
 | `@standard-schema/spec` | 1.1.0 |
 | `@standard-schema/utils` | 0.3.0 |
@@ -180,7 +180,7 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `hastscript` | 9.0.1 |
 | `html-url-attributes` | 3.0.1 |
 | `html-void-elements` | 3.0.0 |
-| `immer` | 11.2.10 |
+| `immer` | 11.2.14 |
 | `inline-style-parser` | 0.2.7 |
 | `is-alphabetical` | 2.0.1 |
 | `is-alphanumerical` | 2.0.1 |
@@ -246,7 +246,7 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `react-markdown` | 10.1.0 |
 | `react-redux` | 9.3.1 |
 | `react-router` | 8.5.3 |
-| `recharts` | 3.11.2 |
+| `recharts` | 3.11.3 |
 | `redux` | 5.0.1 |
 | `redux-thunk` | 3.1.0 |
 | `rehype-raw` | 7.0.0 |
@@ -353,7 +353,7 @@ same change, from an environment with the requirements installed.
 
 <!-- notices:pip begin -->
 
-From `agent/requirements.txt`, with the packages they pull in: 27 packages, as resolved from the installed packages on Python 3.15.0 (macOS) on 2026-12-04. The requirements are lower bounds, so a later install may resolve newer versions, and a package behind a platform marker is listed as it resolved on that platform.
+From `agent/requirements.txt`, with the packages they pull in: 27 packages, as resolved from the installed packages on Python 3.15.0 (macOS) on 2026-12-11. The requirements are lower bounds, so a later install may resolve newer versions, and a package behind a platform marker is listed as it resolved on that platform.
 
 | License | Package | Version |
 | --- | --- | --- |
@@ -361,7 +361,7 @@ From `agent/requirements.txt`, with the packages they pull in: 27 packages, as r
 | MIT | `annotated-types` | 0.8.0 |
 | MIT | `anyio` | 4.16.0 |
 | MIT | `docstring_parser` | 0.18.0 |
-| MIT | `fastapi` | 0.165.1 |
+| MIT | `fastapi` | 0.167.0 |
 | MIT | `h11` | 0.16.0 |
 | MIT | `httptools` | 0.9.0 |
 | MIT | `jiter` | 0.19.0 |
@@ -372,17 +372,17 @@ From `agent/requirements.txt`, with the packages they pull in: 27 packages, as r
 | MIT | `typing-inspection` | 0.4.5 |
 | MIT | `watchfiles` | 1.3.0 |
 | BSD-3-Clause | `click` | 8.5.1 |
-| BSD-3-Clause | `httpcore2` | 2.18.0 |
-| BSD-3-Clause | `httpx2` | 2.18.0 |
-| BSD-3-Clause | `idna` | 3.21 |
+| BSD-3-Clause | `httpcore2` | 2.18.1 |
+| BSD-3-Clause | `httpx2` | 2.18.1 |
+| BSD-3-Clause | `idna` | 3.22 |
 | BSD-3-Clause | `python-dotenv` | 1.2.4 |
 | BSD-3-Clause | `starlette` | 1.10.0 |
-| BSD-3-Clause | `uvicorn` | 0.55.0 |
+| BSD-3-Clause | `uvicorn` | 0.56.0 |
 | BSD-3-Clause | `websockets` | 17.4 |
-| Apache-2.0 | `anthropic` | 2.17.0 |
+| Apache-2.0 | `anthropic` | 2.20.0 |
 | Apache-2.0 | `opentelemetry-api` | 1.45.3 |
 | MIT OR Apache-2.0 | `sniffio` | 1.3.1 |
-| MIT OR Apache-2.0 | `uvloop` | 0.23.0 |
+| MIT OR Apache-2.0 | `uvloop` | 0.24.0 |
 | PSF-2.0 | `typing_extensions` | 4.16.0 |
 
 <!-- notices:pip end -->
