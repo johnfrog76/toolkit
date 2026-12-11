@@ -380,7 +380,7 @@ From `agent/requirements.txt`, with the packages they pull in: 27 packages, as r
 | BSD-3-Clause | `uvicorn` | 0.56.0 |
 | BSD-3-Clause | `websockets` | 17.4 |
 | Apache-2.0 | `anthropic` | 2.20.0 |
-| Apache-2.0 | `opentelemetry-api` | 1.46.1 |
+| Apache-2.0 | `opentelemetry-api` | 1.45.3 |
 | MIT OR Apache-2.0 | `sniffio` | 1.3.1 |
 | MIT OR Apache-2.0 | `uvloop` | 0.24.0 |
 | PSF-2.0 | `typing_extensions` | 4.16.0 |

@@ -6,7 +6,7 @@ fastapi>=0.165.2
 # arguments 1.46.0 no longer takes, so every request answers 500. Lift it once a FastAPI
 # or OpenTelemetry release makes them agree again (docs/CONTRIBUTING.md, "Dependencies
 # and the audit", names the issue that tracks it).
-opentelemetry-api<1.47
+opentelemetry-api<1.46
 uvicorn[standard]>=0.55.0
 pydantic>=2.14.4
 # The model-assisted routes (suggest, rewrite) call the model through the
