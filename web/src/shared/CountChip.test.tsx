@@ -91,12 +91,12 @@ describe("the PR comments files", () => {
       expect(src).not.toMatch(/"danger"\s*:/);
     }
   });
-  it("say a failure to load: the page in its banner, the panel in the failed-read tone", () => {
-    // The comments page draws its own red banner; the panel says it through the
-    // frame's empty state, in its failed-read tone (the error icon, not red).
+  it("say a failure to load: the page and the panel alike, in the failed-read tone", () => {
+    // Neither draws a red banner: the page's failed load is an EmptyState in the
+    // failed-read tone, and the panel says it through the frame's empty state.
     const detail = fs.readFileSync(path.join(dir, "PRCommentsDetail.tsx"), "utf8");
-    expect(detail).toMatch(/colorPaletteRedForeground1/);
-    expect(detail).toMatch(/colorPaletteRedBackground1/);
+    expect(detail).toMatch(/tone="unread"/);
+    expect(detail).not.toMatch(/colorPaletteRedBackground1/);
     const list = fs.readFileSync(path.join(dir, "PRCommentsList.tsx"), "utf8");
     expect(list).toMatch(/tone:\s*"unread"/);
   });
