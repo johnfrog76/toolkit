@@ -23,6 +23,7 @@ import { HairlineDivider } from "../../shared/HairlineDivider";
 import { OpenCountBadge } from "../../shared/CountChip";
 import { timeAgo, formatDate } from "../../utility/dates";
 import { DetailHeader } from "../../shared/DetailHeader";
+import { EmptyState } from "../../shared/EmptyState";
 import {
   CheckmarkCircleRegular,
   CircleRegular,
@@ -33,6 +34,7 @@ import {
   SendRegular,
   ChevronDownRegular,
   ChevronRightRegular,
+  CommentRegular,
 } from "@fluentui/react-icons";
 import { usePersistedFlag } from "../../shared/usePersistedState";
 
@@ -202,12 +204,6 @@ const useStyles = makeStyles({
     display: "flex",
     alignItems: "center",
     gap: "4px",
-  },
-  pageErrorBanner: {
-    padding: tokens.spacingVerticalM,
-    color: tokens.colorPaletteRedForeground1,
-    backgroundColor: tokens.colorPaletteRedBackground1,
-    borderRadius: tokens.borderRadiusMedium,
   },
 });
 
@@ -504,11 +500,16 @@ export function PRCommentsDetail({
     }
   }
 
-  const pageError = isError
-    ? queryError && "status" in queryError
-      ? `API error ${(queryError as { status: number }).status}`
-      : "Failed to load"
-    : null;
+  // A failed read loses nothing, so it is drawn in the unread tone, not as danger.
+  // The agent's own reason is the detail when it gave one.
+  const pageErrorReason =
+    queryError && "data" in queryError
+      ? (queryError as { data?: { detail?: unknown } }).data?.detail
+      : undefined;
+  const pageErrorDetail =
+    typeof pageErrorReason === "string" && pageErrorReason
+      ? pageErrorReason
+      : "The agent did not answer. Nothing was read.";
 
   async function resolveComment(comment: PRCommentItem) {
     if (!detail) return;
@@ -553,13 +554,17 @@ export function PRCommentsDetail({
     return <Spinner size="tiny" label="Loading comments..." />;
   }
 
-  if (pageError) {
+  if (isError) {
     return (
       <div>
         <DetailHeader />
-        <div className={styles.pageErrorBanner} style={{ marginTop: "1rem" }}>
-          <Body1>{pageError}</Body1>
-        </div>
+        <EmptyState
+          icon={<CommentRegular />}
+          tone="unread"
+          title="Could not load the review comments"
+          detail={pageErrorDetail}
+          action={<Button onClick={() => refetch()}>Try again</Button>}
+        />
       </div>
     );
   }
