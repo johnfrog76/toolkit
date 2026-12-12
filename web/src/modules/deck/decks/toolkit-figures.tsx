@@ -115,7 +115,7 @@ export const THEMES = [
     page: "#19191b",
     image: "none",
     card: "#232326",
-    brand: "#b45309",
+    brand: "#94336a",
     logo: "rgba(245, 158, 11, 0.50)",
   },
   {
@@ -135,7 +135,7 @@ export const THEMES = [
     page: "#fffaf0",
     image: "linear-gradient(200deg, #fde68a70 0%, #fdba7452 50%, #fda4af5c 100%)",
     card: "rgba(255,255,255,0.55)",
-    brand: "#be123c",
+    brand: "#86198f",
     logo: "#f4a533",
   },
   {

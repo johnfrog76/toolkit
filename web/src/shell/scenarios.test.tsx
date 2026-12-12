@@ -61,6 +61,8 @@ import { AZURE_DEMO_SPACE } from "./consts";
 import { CARD_LINE_SLOT, HOME_BANNER_SLOT } from "./slots";
 import type { StatusResponse } from "../modules/ado/api.ado";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { PageGrid } from "./cards";
+import { isShortPanel } from "./panelHeight";
 import { AvatarMenu } from "./AvatarMenu";
 import { menuReleases, onLoadReleases } from "./releaseNotes";
 import { signInCommand } from "./SignInStrip";
@@ -165,6 +167,14 @@ function see(e: EnvStatus | undefined) {
     system: moduleCards(active, ctx, "system").map((c) => String(c.key)),
   };
 }
+
+function TallStub({ id }: { id: string }) {
+  return <b data-stub={id} />;
+}
+function ShortStub({ id }: { id: string }) {
+  return <i data-short-stub={id} />;
+}
+ShortStub.shortPanel = true;
 
 const ALL_ON = {
   growth: true,
@@ -501,6 +511,57 @@ describe("the scenario grid: what each configuration shows", () => {
       "Agents:burn",
     ]);
     expect(seeSystemTabs(withUsage(ado1, false))).toEqual(["Overview:env+modules+log+test-health"]);
+  });
+
+  // The real cards' own declarations, laid out by the real grid: each card the
+  // module returns is stood in for by a stub that keeps only whether the card
+  // declares itself short, so the rows are the page's without a store.
+  it("System's layout at 900px and up: Modules last, beside Test Health or alone; the burn on its own tab", () => {
+    const win = window as unknown as { matchMedia: unknown };
+    const before = win.matchMedia;
+    win.matchMedia = (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    });
+    try {
+      const rowsOf = (e: EnvStatus, tab: string) => {
+        const cards = moduleSystemTabs(activeModules(modules, e), ctxFor(e)).find(
+          (t) => t.label === tab,
+        )!.cards;
+        const { container } = render(
+          <PageGrid>
+            {cards.map((c) =>
+              isShortPanel(c) ? (
+                <ShortStub key={String(c.key)} id={String(c.key)} />
+              ) : (
+                <TallStub key={String(c.key)} id={String(c.key)} />
+              ),
+            )}
+          </PageGrid>,
+        );
+        return Array.from(container.querySelectorAll("[data-panel-row]")).map((row) =>
+          Array.from(row.children).map(
+            (el) =>
+              el.getAttribute("data-stub") ??
+              el.getAttribute("data-short-stub") ??
+              Array.from(el.children).map((c) => c.getAttribute("data-short-stub")),
+          ),
+        );
+      };
+      const withUsage = (e: EnvStatus) => ({ ...e, [USAGE.envFlag]: true }) as EnvStatus;
+      const tier2 = withUsage(env({ status: "active", tier: 2, tracker: "ado" }));
+      const tier3 = withUsage(env({ status: "local", tier: 3, tracker: "none" }));
+      expect(rowsOf(tier2, "Overview")).toEqual([
+        ["env", "log"],
+        ["test-health", ["modules"]],
+      ]);
+      expect(rowsOf(tier3, "Overview")).toEqual([["env", "log"], [["modules"]]]);
+      expect(rowsOf(tier2, "Agents")).toEqual([[["burn"]]]);
+    } finally {
+      win.matchMedia = before;
+    }
   });
 
   it("System's Claude Code burn tile is there where the usage flag is on, and absent where not", () => {

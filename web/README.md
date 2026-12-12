@@ -160,7 +160,7 @@ web/
     │   ├── StandupPage     Agenda first, then the agent's text verbatim on Detail | Work | Brief: line one the header, the rest monospace, #<n> linked; Copy and Play in the header
     │   ├── AgendaLanes     the Agenda: Since <day> and Waiting on you, tiles from the board's face pieces (or rows), one button a waiting tile
     │   ├── agenda.ts       the Agenda's words: the long day, the lane heading, each tile's one fact
-    │   ├── TriagePage      one open issue at a time, unplaced first: milestone, severity, size; each answer one Route
+    │   ├── TriagePage      one open issue at a time, unplaced first, as an index card (TriageCard): severity stamps and target release on it, size under it; each answer one Route
     │   ├── MilestonesPage  one row per milestone, its bar the tracker's numbers; the award queue (award.ts)
     │   ├── AwardDialog     the award -- congratulations, what it took, the trophy -- and useConfetti()'s one caller
     │   ├── Trophy          the award's picture: a gold trophy, an inline SVG
@@ -742,6 +742,16 @@ is still Active Cards.
   other kinds (status, stat, chart, scene) have the floor only. The reference is the Azure DevOps
   dual-entry row -- Active Cards beside My Work: two 600 px columns 16 px apart, a 24 px header, a
   32 px foot with the pager centred in it, 12 px of padding and 12 px between the parts.
+- **A short panel is half a row tall, and on a wide page short panels stack at the end.** A component
+  declares it with `Panel.shortPanel = true` (`SHORT_PANEL_PROP`, `isShortPanel` in `panelHeight.ts`) and
+  wears the `stat` floor, `SHORT_PANEL_HEIGHT_PX`: half of 600 px less the panels' gap, so two stacked are
+  exactly one panel. The flag must sit on the component handed to the page: a `memo`, `forwardRef` or
+  `lazyPart` wrapper hides it, and a wrapped panel reads as tall. Above 900 px `PageGrid` takes the short
+  panels out of the order and stacks them in one slot after the tall panels, which pair first;
+  below 900 px (`useWideGrid`) nothing moves, so the DOM order is the visual order at every width. On the
+  System page, Overview is Environment with Log, then Test Health with Modules beside it at half height
+  (Modules alone at half width, ending the page, without Test Health), and on Agents the Claude Code burn is half
+  height. `shortPanels.test.tsx` holds the grid rule and `scenarios.test.tsx` the System page's cells.
 - **The foot holds the bottom.** `PanelFrame` is a column whose body grows, so a panel's foot sits at
   its bottom edge however short its content is, and the empty room is between the body and the foot.
   It is one rule in the frame that every kind inherits; no divider is drawn above the foot, and no
@@ -1216,6 +1226,10 @@ wordmark's default blob, and by no theme.
 - **One element per nav item**: a Fluent `Button as="a"` with `aria-current="page"` -- one tab stop,
   not a `Button` inside a `Link`. A plain click routes in place; a modified click
   opens a tab, as a link should.
+  The current page's tab and the Space pill keep a 1px edge in `colorCompoundBrandStroke` (hover and
+  pressed in its own steps) beside the fill, through `currentEdge.ts`; the border is the one a primary
+  button already has, transparent at rest, so nothing shifts. `themeList.test.ts` holds each stroke at 3:1
+  on every dark theme's page.
 - **Home is the Space anchor, not a tab**: `SpaceAnchor.tsx` draws the core module's first
   nav entry (`moduleNavSplit` in the registry) as one pill after the wordmark -- a home icon and the
   Space's display name, else its slug, else `Home` -- that goes Home and wears the tabs' active

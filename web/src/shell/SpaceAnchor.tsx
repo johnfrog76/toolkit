@@ -11,8 +11,9 @@
  * line, the hub folder, every verb. This reverses the earlier "slug in the
  * pill" decision for the face only, and the tooltip still carries the slug.
  */
-import { Button, Tooltip, makeStyles } from "@fluentui/react-components";
+import { Button, Tooltip, makeStyles, mergeClasses } from "@fluentui/react-components";
 import { HomeFilled, HomeRegular } from "@fluentui/react-icons";
+import { useCurrentEdgeClass } from "./currentEdge";
 import type { EnvStatus } from "./api";
 import type { NavEntry } from "./registry";
 
@@ -75,13 +76,14 @@ export function SpaceAnchor({
 }) {
   const styles = useStyles();
   const face = spaceFace(config, entry.label);
+  const edge = useCurrentEdgeClass();
   return (
     <Tooltip content={face.tooltip} relationship="description">
       <Button
         as="a"
         href={entry.to}
         data-space-anchor=""
-        className={styles.pill}
+        className={mergeClasses(styles.pill, here && edge)}
         shape="circular"
         size="small"
         // The tabs' active treatment: primary where you are.

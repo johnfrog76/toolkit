@@ -26,6 +26,7 @@ about who an issue is routed to.
 from __future__ import annotations
 
 import asyncio
+import html
 import re
 
 from pydantic import BaseModel
@@ -70,6 +71,9 @@ class TriageIssue(BaseModel):
     who: str = ""  # D-AR10: "me", "@<login>", the size, or "" -- nobody (who())
     severity: str = ""  # the first severity label it carries, "" when none
     deepWater: bool = False
+    type: str = ""  # its type label (accounting's bug / enhancement), "" when none
+    opened: str = ""  # when it was opened, gh's createdAt, "" when gh did not say
+    excerpt: str = ""  # the start of its body as plain text (excerpt()), "" for none
 
 
 class TriageGroup(BaseModel):
@@ -91,6 +95,70 @@ class Triage(BaseModel):
     sizes: list[Size] = []
     groups: list[TriageGroup] = []
     text: str = ""
+
+
+# -- The excerpt ----------------------------------------------------------------
+#
+# The Triage page draws an issue as a card that shows how its description starts.
+# The browser never gets the body itself: the agent sends its start as plain text,
+# markdown and HTML taken out, headings and images dropped, cut to EXCERPT_CHARS on a word.
+# It reads only the body's start, so its cost does not grow with the body.
+# How many lines it fills is the page's business.
+
+EXCERPT_CHARS = 280
+# Only the start of a body is read: every pattern below runs over at most this many
+# characters, so a body of any size (GitHub allows 65,536) costs the same.
+_EXCERPT_READ = 8 * EXCERPT_CHARS
+_ELLIPSIS = "\u2026"
+# The line-anchored patterns use [ \t], never \s: \s also matches a newline, and a
+# pattern that may cross lines at every line start backtracks on a run of blank lines.
+_X_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
+_X_FENCE = re.compile(r"^[ \t]*(```|~~~).*?(?:^[ \t]*\1|\Z)", re.DOTALL | re.MULTILINE)
+# Only a closed block goes: an unclosed "<style>" is more often prose about the tag
+# than a page, and the tag pass still takes the tag itself.
+_X_RAW_BLOCK = re.compile(r"<(script|style)\b[^>]*>.*?</\1[ \t]*>", re.DOTALL | re.IGNORECASE)
+# A link target may hold one level of parentheses, and a quoted title.
+_X_TARGET = r"\((?:[^()\s]|\([^()\s]*\))*(?:[ \t]+\"[^\"\n]*\")?\)"
+_X_IMAGE = re.compile(r"!\[[^\]\n]*\]" + _X_TARGET + r"|!\[[^\]\n]*\]\[[^\]\n]*\]")
+_X_LINK = re.compile(r"\[([^\]\n]*)\]" + _X_TARGET + r"|\[([^\]\n]*)\]\[[^\]\n]*\]")
+_X_REF_DEF = re.compile(r"^[ \t]{0,3}\[[^\]\n]+\]:[ \t]*\S.*$", re.MULTILINE)
+# A tag starts with a letter or a slash, so "x < y and y > z" is prose and stays.
+_X_TAG = re.compile(r"</?[A-Za-z][^<>]*>")
+_X_HEADING = re.compile(r"^[ \t]{0,3}#{1,6}(?:[ \t].*)?$", re.MULTILINE)
+_X_LINE_MARK = re.compile(r"^[ \t]{0,3}(?:>+[ \t]?|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|\d+[.)][ \t]+)", re.MULTILINE)
+_X_RULE = re.compile(r"^[ \t]*(?:[-*_][ \t]*){3,}$|^[ \t]*=+[ \t]*$|^(?=[ \t:|]*-)[ \t:|-]+$", re.MULTILINE)
+_X_EMPHASIS = re.compile(r"(\*\*|__|~~|`+)|(?<![\w*])\*(?=\S)|(?<=\S)\*(?![\w*])")
+_X_SPACE = re.compile(r"\s+")
+
+
+def excerpt(body: object, limit: int = EXCERPT_CHARS) -> str:
+    """The start of an issue's body as plain text, at most ``limit`` characters
+    and an ellipsis. Pure; "" for no body."""
+    text = str(body or "")[:_EXCERPT_READ]
+    if not text.strip():
+        return ""
+    # Entities first, so an encoded tag (&lt;b&gt;) is taken out with the rest.
+    text = html.unescape(text)
+    text = _X_COMMENT.sub(" ", text)
+    text = _X_FENCE.sub(" ", text)
+    text = _X_RAW_BLOCK.sub(" ", text)
+    text = _X_IMAGE.sub(" ", text)
+    text = _X_LINK.sub(lambda m: m.group(1) if m.group(1) is not None else m.group(2), text)
+    text = _X_REF_DEF.sub(" ", text)
+    text = _X_TAG.sub(" ", text)
+    text = _X_HEADING.sub(" ", text)
+    text = _X_RULE.sub(" ", text)
+    text = _X_LINE_MARK.sub("", text)
+    text = text.replace("|", " ")
+    text = _X_EMPHASIS.sub("", text)
+    text = _X_SPACE.sub(" ", text).strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rstrip()
+    space = cut.rfind(" ")
+    if space > limit // 2:
+        cut = cut[:space]
+    return cut.rstrip(" ,;:.-") + _ELLIPSIS
 
 
 # -- The rule -----------------------------------------------------------------
@@ -185,6 +253,9 @@ def fill_triage(
             who=who(assignee, size, viewer),
             severity=next((t for t in tags if t in severities), ""),
             deepWater=deep in tags,
+            type=next((t for t in tags if t in accounting._LABEL_TO_TYPE), ""),
+            opened=str(issue.get("createdAt") or ""),
+            excerpt=excerpt(issue.get("body")),
         )
         groups.setdefault(_milestone_title(issue), []).append(item)
 
@@ -269,7 +340,10 @@ def triage_for(space: str = "", refresh: bool = False) -> Triage:
     ``refresh`` reads the tracker again past the kept read (tracker.py)."""
     cfg = load_config()
     org, status, projects = accounting.space_scope(cfg, space)
-    labels, issues, state = read_tracker(org, status, projects, state="open", ritual="triage", refresh=refresh)
+    # body: the card shows how each issue starts (excerpt()) and when it was opened.
+    labels, issues, state = read_tracker(
+        org, status, projects, state="open", body=True, ritual="triage", refresh=refresh
+    )
     viewer = _viewer(refresh) if state.get("ok") else ""
     filled = fill_triage(labels, issues, state, space=space or cfg.get("activeSpace", ""), viewer=viewer)
     filled.text = render_triage(filled)
