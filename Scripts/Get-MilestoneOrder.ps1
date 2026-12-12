@@ -308,9 +308,10 @@ function Get-P20ReleaseThemeStamp {
 function Get-P20ReleaseGitHubMilestoneStamp {
     # The order file's line that names a GitHub milestone the plan wraps, repeated
     # for more than one. Written by hand; read by the Releases read
-    # (Invoke-P20ReleasePlan), which carries what it found in its -AsJson. The
-    # CLI's alone, like the theme: no other half reads the file for it.
-    return '**GitHub milestone:**'
+    # (Invoke-P20ReleasePlan), which carries what it found in its -AsJson, and by
+    # the Backlog's release rule (Get-P20BacklogIssues), which the agent's
+    # backlog_issues mirrors -- so it is consts.json's stamps.githubMilestone.
+    return [string](Get-P20Consts).stamps.githubMilestone
 }
 
 function Get-P20ReleaseGitHubMilestones {

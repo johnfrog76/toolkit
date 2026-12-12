@@ -252,6 +252,100 @@ async function checkFocusData(page) {
     );
 }
 
+// The Backlog list with rows: Home's Backlog tab is an active GitHub Space's, and the ON pass has
+// given the fixture's Space its GitHub address but left it local, so /api/env is answered as active and /api/backlog and the triage
+// read come back with example rows -- a ranked release (one row placed by its GitHub milestone),
+// a card with no release and more issues with no card than one page holds, so the pager is drawn
+// too. In the ON pass, where Team Agile is on, so its Triage link is drawn. Before axe runs it
+// checks the three tables, the Triage link and the pager drew.
+const BACKLOG_LIST = [{ group: "shell and Home", route: "/ranked" }];
+const BACKLOG_ISSUES = "https://github.com/example-org/example-repo/issues/";
+function backlogRow(rank, id, number, title, extra) {
+  return {
+    rank,
+    id,
+    title,
+    type: "Task",
+    milestone: "",
+    tags: [],
+    age: 5,
+    created: "2026-11-20",
+    file: `${id}-example.prompt.md`,
+    in_play: false,
+    number,
+    url: number ? `${BACKLOG_ISSUES}${number}` : "",
+    severity: "",
+    opened: "2026-11-20",
+    state: "Backlog",
+    release: "v1.2.0",
+    from_milestone: false,
+    ...extra,
+  };
+}
+const BACKLOG_DATA = () => ({
+  space: "test",
+  count: 4,
+  rows: [
+    backlogRow(1, "K7M2", 12, "Example card for the upload retry", {
+      severity: "sev1",
+      state: "In Progress",
+      in_play: true,
+    }),
+    backlogRow(2, "H3RE", 13, "Example card for large files", { type: "Bug" }),
+    backlogRow(null, "P7NX", 14, "Example card its milestone placed", { from_milestone: true }),
+    backlogRow(null, "Q4R9", null, "Example card with no release", { release: "" }),
+  ],
+  issues: Array.from({ length: 28 }, (_, i) => ({
+    number: 100 - i,
+    title: `Example issue ${100 - i}`,
+    url: `${BACKLOG_ISSUES}${100 - i}`,
+    severity: i % 3 === 0 ? "sev2" : "",
+    opened: `2026-11-${String(28 - i).padStart(2, "0")}`,
+    milestone: "",
+    release: "",
+    from_milestone: false,
+  })),
+  severities: ["sev1", "sev2", "sev3"],
+  tracker: { ok: true, reason: "" },
+});
+async function mockBacklogList(ctx) {
+  await ctx.route(/\/api\/env(\?|$)/, async (route) => {
+    const response = await route.fetch();
+    const env = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...env, tier: 1, tracker: "github", spaceStatus: "active" },
+    });
+  });
+  await ctx.route(/\/api\/backlog(\?|$)/, (route) => route.fulfill({ json: BACKLOG_DATA() }));
+  await ctx.route(/\/api\/ritual\/triage(\?|$)/, (route) =>
+    route.fulfill({
+      json: { tracker: { ok: true, reason: "" }, groups: [{ milestone: "", unrouted: 3 }] },
+    }),
+  );
+}
+async function checkBacklogList(page) {
+  const drawn = await page
+    .getByRole("table")
+    .nth(2)
+    .waitFor({ timeout: 30000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!drawn)
+    throw new Error(
+      "the Backlog tab did not draw its three tables, so the scan would not cover its rows",
+    );
+  for (const [what, part] of [
+    ["the Triage link", page.getByRole("link", { name: /waiting for triage/ })],
+    ["the pager", page.getByRole("button", { name: "Next page" })],
+  ]) {
+    if ((await part.count()) === 0)
+      throw new Error(`the Backlog tab drew no ${what}, so the scan would not cover it`);
+  }
+}
+
 // Opening the filters panel moves the focus to its first chip, on every open; the ring is
 // :focus-visible's, so a mouse open draws none and a keyboard open does. jsdom does not track
 // how the focus came, so this is checked here, in a browser: once, on Home, in one theme.
@@ -338,7 +432,9 @@ async function archiveFromMenu(page) {
     () => false,
   );
   if (!gone)
-    throw new Error(`${ARCHIVE_CARD} was still on the Board after Archive, so the scan would not cover an archive`);
+    throw new Error(
+      `${ARCHIVE_CARD} was still on the Board after Archive, so the scan would not cover an archive`,
+    );
   await page.waitForTimeout(AFTER_ARCHIVE_MS);
   await page.mouse.move(0, 0);
 }
@@ -706,6 +802,19 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
         notes,
         AxeBuilder,
         FILTER_ACTIVE,
+      );
+    }
+    // The Backlog list with rows and its Triage link, in both themes.
+    for (const theme of THEMES) {
+      console.log(`smoke: a11y -- the Backlog list with rows, ${theme}`);
+      visited += await auditPass(
+        browser,
+        stack,
+        { mode: "on", theme, mock: mockBacklogList, prepare: checkBacklogList },
+        findings,
+        notes,
+        AxeBuilder,
+        BACKLOG_LIST,
       );
     }
     // Where the focus goes when the filters panel opens, and whether it draws a ring.

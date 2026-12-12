@@ -40,6 +40,7 @@ const PANEL_HEADERS: Record<string, string> = Object.fromEntries(
     "ado/PRCommentsList.tsx",
     "ado/EngagementSummary.tsx",
     "ado/BurnCard.tsx",
+    "ado/BacklogList.tsx",
     "ado/WorkBreakdown.tsx",
     "ado/IssueReportCard.tsx",
     "ado/MyPRs.tsx",

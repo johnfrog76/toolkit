@@ -75,8 +75,10 @@ function Get-P20CardCreated {
 function ConvertTo-P20BacklogCard {
     <#
       One open card as the Backlog reads it: @{ Id; Title; Type; Milestone; Tags;
-      Created; Folder; File }, or $null for a file with no id. agent/core/parsers.py
-      backlog_card().
+      Created; Folder; File; State; Link }, or $null for a file with no id. State is
+      the card's derived state (Get-PromptFileStatus) and Link its own **ADO Link:**
+      address, '' for none -- what Get-P20BacklogIssues joins an issue on.
+      agent/core/parsers.py backlog_card().
     #>
     param(
         [Parameter(Mandatory = $true)][string]$Name,
@@ -99,6 +101,8 @@ function ConvertTo-P20BacklogCard {
         Created   = [string](Get-P20CardCreated $Content)
         Folder    = $Folder
         File      = $Name
+        State     = [string](Get-PromptFileStatus -Content $Content -Folder $Folder)
+        Link      = [string](Get-P20CardAdoUrl $Content)
     }
 }
 
@@ -218,11 +222,226 @@ function Get-P20BacklogRows {
     return , $out
 }
 
+function Get-P20BacklogWraps {
+    <#
+      GitHub milestone title -> the release whose order file wraps it (the file's
+      # heading), from its **GitHub milestone:** lines (Get-P20ReleaseGitHubMilestones).
+      -Files is keyed '<folder>/<name>' as Get-P20BacklogRows takes them; releases/
+      is read before the older milestones/, each by name (ordinal), and a milestone
+      two files wrap is the first's. A file with no heading wraps nothing.
+      agent/core/parsers.py backlog_wraps().
+    #>
+    param([hashtable]$Files = @{})
+    $folders = @(Get-P20ReleaseFolderNames)
+    $keys = New-Object System.Collections.Generic.List[string]
+    foreach ($k in $Files.Keys) { [void]$keys.Add([string]$k) }
+    $keys.Sort([System.Comparison[string]] {
+            param($a, $b)
+            $fa = [array]::IndexOf($folders, $a.Split('/')[0]); if ($fa -lt 0) { $fa = $folders.Count }
+            $fb = [array]::IndexOf($folders, $b.Split('/')[0]); if ($fb -lt 0) { $fb = $folders.Count }
+            if ($fa -ne $fb) { return $fa.CompareTo($fb) }
+            $na = $a.Substring($a.IndexOf('/') + 1); $nb = $b.Substring($b.IndexOf('/') + 1)
+            return [string]::CompareOrdinal($na, $nb)
+        })
+    $wraps = @{}
+    foreach ($k in $keys) {
+        $text = [string]$Files[$k]
+        $release = Get-P20MilestoneTitle $text
+        if (-not $release) { continue }
+        foreach ($title in @(Get-P20ReleaseGitHubMilestones $text)) {
+            if (-not $wraps.ContainsKey([string]$title)) { $wraps[[string]$title] = $release }
+        }
+    }
+    return $wraps
+}
+
+function Get-P20BacklogIssues {
+    <#
+      The Backlog's tracker half: -Rows (Get-P20BacklogRows) joined to the Space's
+      open -Issues (gh issue list rows), and the open issues no card holds. Pure.
+      A card holds an issue when its own Link is the issue's address, ignoring case
+      and a trailing slash. Each row gains Number and Url (its issue's, else $null and
+      ''), Severity (the issue's first label in -Severities, '' for none), Opened
+      (the day the issue was opened, else the card's Created), State (the card's)
+      and Release: its card's line, else the release that wraps its issue's GitHub
+      milestone (Get-P20BacklogWraps), else '' -- FromMilestone when the wrap placed
+      it. Each open issue with no card is @{ Number; Title; Url; Severity; Opened;
+      Milestone; Release; FromMilestone }, newest first (Opened, then Number,
+      descending). A -Tag or -Type filter keeps no such issue (it has neither); a
+      -Milestone filter keeps those whose Release it names, ignoring case.
+      Returns @{ Rows; Issues }. agent/core/parsers.py backlog_issues(), held to
+      it by Tests/fixtures/parsers/backlog-issues.json.
+    #>
+    param(
+        [object[]]$Rows = @(),
+        [object[]]$Cards = @(),
+        [object[]]$Issues = @(),
+        [hashtable]$Files = @{},
+        [string[]]$Severities = @(),
+        [string]$Milestone = '',
+        [string]$Tag = '',
+        [string]$Type = ''
+    )
+    $wraps = Get-P20BacklogWraps -Files $Files
+    $key = { param([string]$u) "$u".Trim().TrimEnd('/').ToLowerInvariant() }
+    $field = {
+        param($o, [string]$name)
+        if ($null -eq $o) { return $null }
+        if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($name)) { return $o[$name] } else { return $null } }
+        $p = $o.PSObject.Properties[$name]
+        if ($p) { return $p.Value }
+        return $null
+    }
+    $day = {
+        param($issue)
+        $v = & $field $issue 'createdAt'
+        # PowerShell 7's ConvertFrom-Json hands an ISO instant back as a [datetime]:
+        # the day as written is its UTC one, as the agent reads the string's first ten.
+        if ($v -is [datetime]) {
+            if ($v.Kind -ne [System.DateTimeKind]::Unspecified) { $v = $v.ToUniversalTime() }
+            return $v.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
+        }
+        $m = [regex]::Match([string]$v, '^\d{4}-\d{2}-\d{2}')
+        if ($m.Success) { return $m.Value }
+        return ''
+    }
+    $ghMilestone = {
+        param($issue)
+        $m = & $field $issue 'milestone'
+        if ($null -eq $m) { return '' }
+        if ($m -is [string]) { return $m }
+        return [string](& $field $m 'title')
+    }
+    $severity = {
+        param($issue)
+        foreach ($lab in @(& $field $issue 'labels')) {
+            if ($null -eq $lab) { continue }
+            $name = if ($lab -is [string]) { $lab } else { [string](& $field $lab 'name') }
+            if ($Severities -ccontains $name) { return $name }
+        }
+        return ''
+    }
+
+    $open = @($Issues | Where-Object { $_ -and ([string](& $field $_ 'state')).ToUpperInvariant() -in @('', 'OPEN') })
+    $byUrl = @{}
+    foreach ($i in $open) {
+        $u = [string](& $field $i 'url')
+        if ($u) { $byUrl[(& $key $u)] = $i }
+    }
+    $byId = @{}
+    $held = @{}
+    foreach ($c in @($Cards | Where-Object { $_ })) {
+        $byId[[string]$c.Id] = $c
+        if ([string]$c.Link) { $held[(& $key ([string]$c.Link))] = $true }
+    }
+
+    $outRows = New-Object System.Collections.Generic.List[object]
+    foreach ($r in @($Rows | Where-Object { $_ })) {
+        $card = $byId[[string]$r.Id]
+        $issue = $null
+        if ($card -and [string]$card.Link) { $issue = $byUrl[(& $key ([string]$card.Link))] }
+        $release = [string]$r.Milestone
+        $wrapped = $false
+        if (-not $release -and $issue) {
+            $t = & $ghMilestone $issue
+            if ($wraps.ContainsKey($t)) { $release = [string]$wraps[$t]; $wrapped = $true }
+        }
+        $row = @{}
+        foreach ($k in $r.Keys) { $row[$k] = $r[$k] }
+        $row.Number = $null
+        $row.Url = ''
+        $row.Severity = ''
+        $row.Opened = [string]$r.Created
+        if ($issue) {
+            $row.Number = [int](& $field $issue 'number')
+            $row.Url = [string](& $field $issue 'url')
+            $row.Severity = & $severity $issue
+            $opened = & $day $issue
+            if ($opened) { $row.Opened = $opened }
+        }
+        $row.State = ''
+        if ($card) { $row.State = [string]$card.State }
+        $row.Release = $release
+        $row.FromMilestone = $wrapped
+        [void]$outRows.Add($row)
+    }
+
+    $outIssues = New-Object System.Collections.Generic.List[object]
+    if (-not $Tag -and -not $Type) {
+        foreach ($i in $open) {
+            if ($held.ContainsKey((& $key ([string](& $field $i 'url'))))) { continue }
+            $t = & $ghMilestone $i
+            $release = ''
+            if ($t -and $wraps.ContainsKey($t)) { $release = [string]$wraps[$t] }
+            if ($Milestone -and $release.ToLowerInvariant() -cne $Milestone.ToLowerInvariant()) { continue }
+            [void]$outIssues.Add(@{
+                    Number        = [int](& $field $i 'number')
+                    Title         = [string](& $field $i 'title')
+                    Url           = [string](& $field $i 'url')
+                    Severity      = & $severity $i
+                    Opened        = & $day $i
+                    Milestone     = $t
+                    Release       = $release
+                    FromMilestone = [bool]$release
+                })
+        }
+    }
+    $outIssues.Sort([System.Comparison[object]] {
+            param($a, $b)
+            $byDay = [string]::CompareOrdinal([string]$b.Opened, [string]$a.Opened)
+            if ($byDay -ne 0) { return $byDay }
+            return ([int]$b.Number).CompareTo([int]$a.Number)
+        })
+    return @{ Rows = $outRows.ToArray(); Issues = $outIssues.ToArray() }
+}
+
+function ConvertTo-P20BacklogJsonRow {
+    # A joined row in the agent's own keys and order (agent/ado/backlog.py BacklogRow),
+    # so Backlog -AsJson and GET /api/backlog print one shape.
+    param($Row)
+    return [ordered]@{
+        rank           = $Row.Rank
+        id             = [string]$Row.Id
+        title          = [string]$Row.Title
+        type           = [string]$Row.Type
+        milestone      = [string]$Row.Milestone
+        tags           = @($Row.Tags)
+        age            = $Row.Age
+        created        = [string]$Row.Created
+        file           = [string]$Row.File
+        in_play        = [bool]$Row.InPlay
+        number         = $Row.Number
+        url            = [string]$Row.Url
+        severity       = [string]$Row.Severity
+        opened         = [string]$Row.Opened
+        state          = [string]$Row.State
+        release        = [string]$Row.Release
+        from_milestone = [bool]$Row.FromMilestone
+    }
+}
+
+function ConvertTo-P20BacklogJsonIssue {
+    # An open issue no card holds, in the agent's keys and order (BacklogIssue).
+    param($Issue)
+    return [ordered]@{
+        number         = [int]$Issue.Number
+        title          = [string]$Issue.Title
+        url            = [string]$Issue.Url
+        severity       = [string]$Issue.Severity
+        opened         = [string]$Issue.Opened
+        milestone      = [string]$Issue.Milestone
+        release        = [string]$Issue.Release
+        from_milestone = [bool]$Issue.FromMilestone
+    }
+}
+
 function Read-P20SpaceBacklog {
     <#
       The rows for a Space, read from disk: current/ and backlog/ as cards (through
       Read-CardText, so a BOM-less UTF-8 card reads right on 5.1), releases/ and the
-      older milestones/ as files (Read-P20ReleaseOrderFiles). Read-only.
+      older milestones/ as files (Read-P20ReleaseOrderFiles). Read-only. -Parts
+      returns @{ Rows; Cards; Files } -- what Get-P20BacklogIssues joins -- rather
+      than the rows alone.
     #>
     param(
         [Parameter(Mandatory = $true)][string]$SpaceDir,
@@ -230,7 +449,8 @@ function Read-P20SpaceBacklog {
         $WorkItemTypes = $null,
         [string]$Milestone = '',
         [string]$Tag = '',
-        [string]$Type = ''
+        [string]$Type = '',
+        [switch]$Parts
     )
     $c = Get-P20Consts
     if ($null -eq $WorkItemTypes) { $WorkItemTypes = Get-P20WorkItemTypes -Config $global:P20Config }
@@ -251,5 +471,6 @@ function Read-P20SpaceBacklog {
     }
     $files = Read-P20ReleaseOrderFiles -SpaceDir $SpaceDir
     $rows = Get-P20BacklogRows -Cards $cards -MilestoneFiles $files -Today $Today -Milestone $Milestone -Tag $Tag -Type $Type
+    if ($Parts) { return @{ Rows = $rows; Cards = $cards; Files = $files } }
     return , $rows
 }

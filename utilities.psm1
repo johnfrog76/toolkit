@@ -2190,12 +2190,13 @@ function global:Set-P20CardTags {
 }
 
 function global:Get-P20Backlog {
-    <# Backlog -- the Space's waiting cards as one ranked table: backlog/, release by release, in each release's order. -Milestone (the release), -Tag and -Type filter. Read-only; refuses on an Azure DevOps Space. #>
+    <# Backlog -- the Space's waiting cards as one ranked table: backlog/, release by release, in each release's order. -Milestone (the release), -Tag and -Type filter; -AsJson prints GET /api/backlog's shape, joined to the tracker's open issues. Read-only; refuses on an Azure DevOps Space. #>
     [CmdletBinding()]
     param(
         [string]$Milestone,
         [string]$Tag,
         [string]$Type,
+        [switch]$AsJson,
         [switch]$Help
     )
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'Backlog'

@@ -359,7 +359,14 @@ export function AdoHome() {
                   ) : null}
                 </div>
               ) : null}
-              <PageGrid full={tabId === "backlog" || tabId === "design" || tabId === "docs"}>
+              <PageGrid
+                full={
+                  tabId === "backlog" ||
+                  tabId === "ranked" ||
+                  tabId === "design" ||
+                  tabId === "docs"
+                }
+              >
                 {tab?.cards ?? []}
               </PageGrid>
             </>

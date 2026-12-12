@@ -1243,8 +1243,8 @@ wordmark's default blob, and by no theme.
   Agile's is, in a `TabRows` above the cards, and with fewer than two tabs there is no strip. Home has
   named tabs too (below).
 - **Home is named tabs -- Focus | Board | Sprint | Actions** on an Azure DevOps Space, and on a
-  GitHub space the strip wears that tracker's words and its own order: **Issues | Board | Stats |
-  Design | Docs** (Sprint is an ADO word; the issues come first because the board ceremony is optional on a
+  GitHub space the strip wears that tracker's words and its own order: **Issues | Board | Backlog |
+  Stats | Design | Docs** (Sprint is an ADO word; the issues come first because the board ceremony is optional on a
   GitHub space, so the issues are what the space is for). `HOME_TABS` in the registry is the
   list, and `homeTabLabel` and `homeTabOrder` decide the word and the order; ids never change. A home
   card belongs to ONE tab, by declaration: `homeTabs` on `ToolkitModule` (cards with no tab, from
@@ -1611,7 +1611,7 @@ are prompts, and agile lanes are a better view for how multiple items flow for h
   is the board -- the owner: "if you don't have ADO do you even need to see the other view -- no."
   The list is the ADO worklist; without ADO it is the same cards drawn worse, beside a PR-comments
   card that can never fill. So a `local` space plans the Board alone (one tab, no strip), a GitHub space
-  Issues | Board | Stats, a connected ADO space Focus | Board | Sprint | Actions, and an archived space
+  Issues | Board | Backlog | Stats, a connected ADO space Focus | Board | Sprint | Actions, and an archived space
   its retrospective cards with no board, since nothing is in flight. Under a board-only Home the foot's
   tip carries the connect invitation -- its CTA opens Settings at the org, and plugging ADO in is what
   brings Focus. Because the board can be the ONLY view, **New card** is on the board's bar too.
@@ -2353,6 +2353,7 @@ paragraph:
 | --- | --- |
 | `src/shell/registry.test.tsx` | The registry contract: a module whose flag is false is dropped and contributes no routes, nav or cards; a missing `features` map reads the same as false; a module with no `feature` is always on; module order is preserved across routes, nav and cards; a `hidden` nav predicate is honoured; a module that contributes nothing is not an error. And Home's tabs: cards grouped by the tab they declare, in strip order; an empty tab absent; the tab read from the address, `/board` as Cards |
 | `src/modules/ado/homeTabs.test.ts` | Which Home tab each ADO card is on, as a table: active at Tiers 1-3 with sprint awareness on and off, `local`, archived with growth on and off, and not loaded yet -- and no card on two tabs |
+| `src/shell/homeTabRoutes.test.ts` | Every Home tab is mounted: each `HOME_TABS` address has a route in some module's descriptor, and Home's nav entry is marked on it -- read from the source, so a tab cannot reach the strip and then draw NotFound |
 | `src/shared/escapeRegExp.test.ts` | The one regex escape: text with every character a pattern reads as syntax, a stamp, a token and the empty string each match only themselves once escaped |
 | `src/shared/usePersistedState.test.ts` | Surviving a remount, falling back rather than throwing on corrupt stored values or a stale `isValid` shape, localStorage that throws, and the updater form composing two updates in one batch instead of clobbering |
 | `src/modules/ado/cliBridge.test.ts` | The CLI parameter contract: the exact argv each of the two dialogs produces, that a value with spaces stays one element, that a field left blank is omitted rather than sent as the script's own default, and that each of the four statuses renders as its own message |

@@ -15,6 +15,13 @@
         rank agreeing with Plan -Rank after a move, -Milestone / -Tag / -Type, a non-ASCII
         title read as UTF-8, an empty backlog/ and a filter that matches nothing said in
         words, -Help, and nothing written by any of it
+      - the tracker join, Get-P20BacklogIssues and Get-P20BacklogWraps, over the shared
+        table Tests/fixtures/parsers/backlog-issues.json, which Tests/test_backlog.py
+        asserts from the agent's half too: each row's issue, severity, opened day, state
+        and release, the release a GitHub milestone is wrapped into, and the open issues
+        no card holds
+      - Backlog -AsJson typed as a verb: GET /api/backlog's keys, in its order, and on a
+        Space the tracker is not asked about, the rows with the reason under tracker
       - on an Azure DevOps Space it refuses, exit 2, naming MyWork
 
     Run:  pwsh -File Tests/Test-Backlog.ps1
@@ -99,6 +106,53 @@ foreach ($shape in @('with a file first', 'a card in play is a row in its ranked
 }
 Write-Host ""
 
+# -- The tracker join, over its shared table ---------------------------------------
+Write-Host "-- The Backlog's tracker join: the shared table --------" -ForegroundColor Cyan
+$join = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'fixtures/parsers/backlog-issues.json'), (New-Object System.Text.UTF8Encoding($false))) | ConvertFrom-Json
+$jTypes = @{}
+for ($i = 0; $i -lt @($join.typeNames).Count; $i++) { $jTypes[[string]$join.typeNames[$i]] = @{ FilePrefix = [string]$join.prefixes[$i] } }
+$jPattern = Get-P20CardIdPattern -WorkItemTypes $jTypes
+$jNames = @($join.typeNames | ForEach-Object { [string]$_ })
+$jSev = @($join.severities | ForEach-Object { [string]$_ })
+$showRow = { param($r) "$($r.id)|$($r.number)|$($r.url)|$($r.severity)|$($r.opened)|$($r.state)|$($r.release)|$([bool]$r.from_milestone)" }
+$showIssue = { param($i) "$($i.number)|$($i.title)|$($i.url)|$($i.severity)|$($i.opened)|$($i.milestone)|$($i.release)|$([bool]$i.from_milestone)" }
+foreach ($case in $join.cases) {
+    $eol = "`n"
+    if ($case.crlf) { $eol = "`r`n" }
+    $cards = @()
+    foreach ($k in @($case.cards)) {
+        $card = ConvertTo-P20BacklogCard -Name ([string]$k.file) -Folder ([string]$k.folder) -Content ((@($k.lines) | ForEach-Object { [string]$_ }) -join $eol) -TypeNames $jNames -Pattern $jPattern
+        if ($card) { $cards += $card }
+    }
+    $files = @{}
+    foreach ($m in @($case.milestones)) { $files["$([string]$m.folder)/$([string]$m.file)"] = (@($m.lines) | ForEach-Object { [string]$_ }) -join $eol }
+    $f = $case.filter
+    $rows = Get-P20BacklogRows -Cards $cards -MilestoneFiles $files -Today ([string]$case.today) -Milestone ([string]$f.milestone) -Tag ([string]$f.tag) -Type ([string]$f.type)
+    $joined = Get-P20BacklogIssues -Rows $rows -Cards $cards -Issues @($case.issues) -Files $files -Severities $jSev `
+        -Milestone ([string]$f.milestone) -Tag ([string]$f.tag) -Type ([string]$f.type)
+    $got = (@($joined.Rows) | ForEach-Object { & $showRow (ConvertTo-P20BacklogJsonRow $_) }) -join ' ; '
+    $want = (@($case.rows) | ForEach-Object { & $showRow $_ }) -join ' ; '
+    Assert-True "joined rows: $($case.name)" ($got -ceq $want) "got [$got] want [$want]"
+    $got = (@($joined.Issues) | ForEach-Object { & $showIssue (ConvertTo-P20BacklogJsonIssue $_) }) -join ' ; '
+    $want = (@($case.openIssues) | ForEach-Object { & $showIssue $_ }) -join ' ; '
+    Assert-True "issues with no card: $($case.name)" ($got -ceq $want) "got [$got] want [$want]"
+}
+foreach ($w in $join.wraps) {
+    $files = @{}
+    foreach ($prop in $w.files.PSObject.Properties) { $files[[string]$prop.Name] = [string]$prop.Value }
+    $got = Get-P20BacklogWraps -Files $files
+    $gotText = (@($got.Keys | Sort-Object { $_ } -CaseSensitive | ForEach-Object { "$_=$($got[$_])" })) -join ' ; '
+    $wantText = (@($w.expect.PSObject.Properties | Sort-Object Name -CaseSensitive | ForEach-Object { "$($_.Name)=$($_.Value)" })) -join ' ; '
+    Assert-True "wraps: $($w.name)" ($gotText -ceq $wantText) "got [$gotText] want [$wantText]"
+}
+$jAll = (@($join.cases + $join.wraps | ForEach-Object { [string]$_.name })) -join ' | '
+foreach ($shape in @("a card's link joins its issue", "wrapping its issue's milestone", 'its own line wins', 'newest first', 'a closed one and a held one left out',
+        'first label', 'no tracker read', 'filter by tag or type', 'filter by milestone', 'releases/ is read before', 'the first by name', 'a placeholder',
+        'no heading', 'more than one milestone')) {
+    Assert-True "the join table has a case for: $shape" ($jAll.Contains($shape))
+}
+Write-Host ""
+
 $base = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-backlog-" + [System.Guid]::NewGuid().Guid.Substring(0, 8))
 New-Item -ItemType Directory -Path $base -Force | Out-Null
 
@@ -165,6 +219,29 @@ try {
     Assert-True '-Type and -Milestone go together' ($out -match "1 card waiting -- release 'M2', type 'bug'") $out
     $out = Invoke-Verbs ("${prefix}Backlog -Type 'user story'; 'NONE-EXIT=' + `$LASTEXITCODE")
     Assert-True 'a filter nothing matches says so, exit 0' ($out -match "No card in backlog/ matches -- type 'user story'" -and $out -match 'NONE-EXIT=0') $out
+
+    # -AsJson: GET /api/backlog's shape. The Space is local, so the tracker is not
+    # asked: the rows come with their state and the reason under tracker.
+    $before = Get-HubBytes
+    $out = Invoke-Verbs ("${prefix}Backlog -AsJson; 'JSON-EXIT=' + `$LASTEXITCODE")
+    Assert-True 'Backlog -AsJson exits 0' ($out -match 'JSON-EXIT=0') $out
+    $jsonText = $out.Substring(0, $out.LastIndexOf('JSON-EXIT='))
+    $doc = $null
+    try { $doc = $jsonText | ConvertFrom-Json } catch { $doc = $null }
+    Assert-True '-AsJson prints one JSON object' ($null -ne $doc) $jsonText
+    if ($doc) {
+        Assert-Equal "-AsJson's keys are the route's, in its order" 'space,count,rows,issues,severities,tracker' ((@($doc.PSObject.Properties | ForEach-Object { $_.Name })) -join ',')
+        Assert-Equal "a row's keys are BacklogRow's, in its order" 'rank,id,title,type,milestone,tags,age,created,file,in_play,number,url,severity,opened,state,release,from_milestone' ((@($doc.rows[0].PSObject.Properties | ForEach-Object { $_.Name })) -join ',')
+        Assert-Equal '-AsJson has the same rows, in order' 'K7M2,H3RE,Q4R9,P7NX' ((@($doc.rows | ForEach-Object { $_.id })) -join ',')
+        Assert-Equal "each row carries its card's state" 'Backlog,Active,Backlog,Backlog' ((@($doc.rows | ForEach-Object { $_.state })) -join ',')
+        Assert-Equal "each row's release is its card's line" 'M2,M2,M2,' ((@($doc.rows | ForEach-Object { $_.release })) -join ',')
+        Assert-True 'a local Space asks no tracker, and says so' ((-not $doc.tracker.ok) -and [string]$doc.tracker.reason -and @($doc.issues).Count -eq 0) ($doc.tracker | ConvertTo-Json -Compress)
+        Assert-Equal 'the space is named' 'home' ([string]$doc.space)
+        Assert-True "the severities are Triage's labels, in the ceremony's order" (@($doc.severities).Count -gt 0 -and [string]@($doc.severities)[0] -match '1') (($doc.severities) -join ',')
+    }
+    $after = Get-HubBytes
+    $same = ($before.Count -eq $after.Count) -and (@($before.Keys | Where-Object { $after[$_] -cne $before[$_] }).Count -eq 0)
+    Assert-True '-AsJson writes nothing' $same
 
     $out = Invoke-Verbs ("${prefix}Backlog -Help; 'HELP-EXIT=' + `$LASTEXITCODE")
     Assert-True '-Help shows the switches and names Plan -Rank' ($out -match "${prefix}Backlog -Milestone" -and $out -match "${prefix}Plan <id> -Rank" -and $out -match 'HELP-EXIT=0') $out

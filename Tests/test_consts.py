@@ -47,6 +47,8 @@ EXPECTED = {
     # A card's two planning lines, each its own: Plan -Milestone and Plan -Sprint write them.
     ("stamps", "release"): "**Release:**",
     ("stamps", "milestone"): "**Milestone:**",
+    # An order file's line naming a GitHub milestone the release wraps.
+    ("stamps", "githubMilestone"): "**GitHub milestone:**",
     ("stamps", "sprint"): "**Sprint:**",
     # Who did the work on a card an agent worked: its model id, beside the Assigned line.
     ("stamps", "agent"): "**Agent:**",

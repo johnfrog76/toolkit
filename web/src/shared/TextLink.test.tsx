@@ -126,6 +126,7 @@ describe("a link that stands on its own is not underlined at rest", () => {
 // so it is drawn as Fluent draws it, underlined on hover only. A link inside a
 // sentence, a tip, or a help or hint line is a TextLink instead.
 const STANDALONE: Record<string, string> = {
+  "modules/ado/BacklogList.tsx": "the header's link to Triage, a control beside the Sort",
   "shared/TextLink.tsx": "the running-text link itself",
   "modules/ado/DesignBindings.tsx": "the design chip and a design row's bound cards",
   "modules/ado/DesignGroups.tsx": "Learn more, an empty state's action",

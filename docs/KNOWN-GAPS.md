@@ -125,11 +125,12 @@ so the container cannot reach the agent -- by Docker's own networking model. On 
 ### A release's order is not drawn
 
 **What you see:** `Plan <id> -Rank` keeps a release's order in `releases/<slug>.md` (an older hub's `milestones/<slug>.md`), the CLI and the agent read
-it the same way, and `Backlog` and `GET /api/backlog` serve it as a table, but a page draws only the plans:
-Team Agile's Releases tab draws the next release's plan and each plan after it -- an order file titled with a
-tag -- and a release that is no plan (`M2 -- 1.2.0`) is drawn nowhere; and the
-order is not mirrored into a GitHub milestone's description. A card that is archived leaves a stale line in
-the file until a person deletes it.
+it the same way, and `Backlog` and `GET /api/backlog` serve it as a table. On a GitHub Space, Home's Backlog tab
+draws every release's order, read-only -- it cannot be ranked from the page yet; `Plan <id> -Rank` does it. On a
+local Space no page draws a release that is no plan (`M2 -- 1.2.0`): Team Agile's Releases tab draws only the plans,
+an order file titled with a tag. And the order is not mirrored into a GitHub milestone's description. A card that is archived leaves a stale line in
+the file until a person deletes it. On the Backlog tab an issue with no card shows `—` for its type: the
+tracker read the list is joined to does not carry an issue's type.
 
 **Where you meet it:** [Releases](hub/milestones.md#not-yet), "Not yet"
 

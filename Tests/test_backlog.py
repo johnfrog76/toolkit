@@ -4,8 +4,12 @@ The rule is one shared table, ``Tests/fixtures/parsers/backlog-order.json``,
 which ``tkTestToolkit -Backlog`` asserts from the CLI's half too: the rows of
 ``backlog/`` milestone by milestone, ranked by the milestone's file, then the
 cards with no milestone; rank, age, the heading's type and title, and the
-filters. The route is a folder read over a scratch hub -- no tracker is asked
--- and on an Azure DevOps Space, or for an undeclared Space, it is a 404.
+filters. The tracker join is a second shared table,
+``Tests/fixtures/parsers/backlog-issues.json``: each row's issue, severity,
+opened day, state and release (its card's line, else the release that wraps its
+issue's GitHub milestone), and the open issues no card holds. The route is a
+folder read over a scratch hub with the tracker read stubbed -- and on an Azure
+DevOps Space, or for an undeclared Space, it is a 404.
 
 Run:  python3 -m pytest Tests/test_backlog.py
 """
@@ -29,11 +33,13 @@ try:
     from fastapi.testclient import TestClient
 
     from agent.ado import backlog
-    from agent.core.parsers import backlog_card, backlog_rows
+    from agent.core.parsers import backlog_card, backlog_issues, backlog_rows, backlog_wraps
 except Exception as exc:  # pragma: no cover
     skip_module(f"the agent's dependencies are not installed: {exc}")
 
 TABLE = json.loads((PKG_ROOT / "Tests/fixtures/parsers/backlog-order.json").read_text(encoding="utf-8"))
+JOIN = json.loads((PKG_ROOT / "Tests/fixtures/parsers/backlog-issues.json").read_text(encoding="utf-8"))
+JOIN_KEYS = ["id", "number", "url", "severity", "opened", "state", "release", "from_milestone"]
 KEYS = ["rank", "id", "title", "type", "milestone", "tags", "age", "in_play"]
 GH_ORG = "https://github.com/someone/product"
 ADO_ORG = "https://dev.azure.com/acme"
@@ -89,6 +95,57 @@ class TheSharedTable(unittest.TestCase):
             self.assertIn(shape, names)
 
 
+def _join_case(case):
+    eol = "\r\n" if case["crlf"] else "\n"
+    cards = [
+        c
+        for c in (
+            backlog_card(k["file"], k["folder"], eol.join(k["lines"]), JOIN["typeNames"], JOIN["prefixes"])
+            for k in case["cards"]
+        )
+        if c
+    ]
+    files = {f"{m['folder']}/{m['file']}": eol.join(m["lines"]) for m in case["milestones"]}
+    f = case["filter"]
+    rows = backlog_rows(cards, files, case["today"], f["milestone"], f["tag"], f["type"])
+    joined = backlog_issues(rows, cards, case["issues"], files, JOIN["severities"], f["milestone"], f["tag"], f["type"])
+    return [{k: r[k] for k in JOIN_KEYS} for r in joined["rows"]], joined["issues"]
+
+
+class TheTrackerJoin(unittest.TestCase):
+    def test_every_case(self):
+        for case in JOIN["cases"]:
+            with self.subTest(case["name"]):
+                rows, issues = _join_case(case)
+                self.assertEqual(rows, case["rows"])
+                self.assertEqual(issues, case["openIssues"])
+
+    def test_every_wrap(self):
+        for case in JOIN["wraps"]:
+            with self.subTest(case["name"]):
+                self.assertEqual(backlog_wraps(case["files"]), case["expect"])
+
+    def test_the_table_has_a_case_for_every_rule(self):
+        names = " | ".join(c["name"] for c in JOIN["cases"] + JOIN["wraps"])
+        for shape in (
+            "a card's link joins its issue",
+            "wrapping its issue's milestone",
+            "its own line wins",
+            "newest first",
+            "a closed one and a held one left out",
+            "first label",
+            "no tracker read",
+            "filter by tag or type",
+            "filter by milestone",
+            "releases/ is read before",
+            "the first by name",
+            "a placeholder",
+            "no heading",
+            "more than one milestone",
+        ):
+            self.assertIn(shape, names)
+
+
 def _write(path: Path, lines: list[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes("\n".join(lines).encode("utf-8"))
@@ -114,7 +171,13 @@ class TheRoute(unittest.TestCase):
         app.include_router(backlog.api, prefix="/api")
         self.client = TestClient(app)
 
-    def _get(self, org=GH_ORG, query="", spaces=None):
+    def _get(self, org=GH_ORG, query="", spaces=None, tracker=None):
+        self.asked: list[tuple] = []
+
+        def read(cfg, space, refresh):
+            self.asked.append((space, refresh))
+            return tracker or ([], [], {"ok": True, "reason": ""})
+
         cfg = {
             "org": org,
             "activeSpace": "home",
@@ -128,6 +191,7 @@ class TheRoute(unittest.TestCase):
             # The scratch root is the hub: every hub route reads a file the same way.
             mock.patch.object(backlog, "hub_root", return_value=self.root),
             mock.patch.object(backlog, "date") as clock,
+            mock.patch.object(backlog, "_tracker_read", side_effect=read),
         ):
             clock.today.return_value.isoformat.return_value = self.case["today"]
             return self.client.get(f"/api/backlog{query}")
@@ -194,7 +258,71 @@ class TheRoute(unittest.TestCase):
         shutil.rmtree(self.space)
         r = self._get()
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json(), {"space": "home", "count": 0, "rows": []})
+        self.assertEqual(
+            r.json(),
+            {
+                "space": "home",
+                "count": 0,
+                "rows": [],
+                "issues": [],
+                "severities": [],
+                "tracker": {"ok": True, "reason": ""},
+            },
+        )
+        # The keys in the order Backlog -AsJson prints them (Test-Backlog.ps1 holds the CLI's).
+        self.assertEqual(list(r.json()), ["space", "count", "rows", "issues", "severities", "tracker"])
+
+    def test_the_tracker_join_is_served(self):
+        # An issue the in-play card's link names, and one no card holds.
+        card = next(k for k in self.case["cards"] if k["folder"] == "current")
+        url = "https://github.com/someone/product/issues/5"
+        lines = [line for line in card["lines"] if line]
+        _write(self.space / card["folder"] / card["file"], [*lines, f"**ADO Link:** {url}", ""])
+        issues = [
+            {
+                "number": 5,
+                "title": "Five",
+                "state": "OPEN",
+                "labels": [{"name": "sev1"}],
+                "milestone": None,
+                "createdAt": "2026-10-01T00:00:00Z",
+                "url": url,
+            },
+            {
+                "number": 6,
+                "title": "Six",
+                "state": "OPEN",
+                "labels": [],
+                "milestone": None,
+                "createdAt": "2026-10-02T00:00:00Z",
+                "url": url[:-1] + "6",
+            },
+        ]
+        r = self._get(tracker=(issues, ["sev1"], {"ok": True, "reason": ""}))
+        body = r.json()
+        joined = next(row for row in body["rows"] if row["id"] == card["file"].split("-")[0].removeprefix("Task"))
+        self.assertEqual((joined["number"], joined["severity"], joined["opened"]), (5, "sev1", "2026-10-01"))
+        self.assertEqual(joined["state"], "Active")
+        self.assertEqual([i["number"] for i in body["issues"]], [6])
+        self.assertEqual(body["severities"], ["sev1"])
+        self.assertEqual(body["tracker"], {"ok": True, "reason": ""})
+
+    def test_a_tracker_that_did_not_answer_keeps_the_rows(self):
+        r = self._get(tracker=([], [], {"ok": False, "reason": "gh is not installed."}))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.json()["rows"]), len(self.case["rows"]))
+        self.assertEqual(r.json()["issues"], [])
+        self.assertEqual(r.json()["tracker"], {"ok": False, "reason": "gh is not installed."})
+
+    def test_refresh_reads_the_tracker_again_for_the_space_asked(self):
+        self._get(query="?refresh=1")
+        self.assertEqual(self.asked, [("", True)])
+        spaces = [
+            {"slug": "home", "org": GH_ORG, "promptsFolder": "home"},
+            {"slug": "product", "org": GH_ORG, "promptsFolder": "home"},
+        ]
+        self._get(query="?space=product", spaces=spaces)
+        self.assertEqual(self.asked, [("product", False)])
 
     def test_reading_writes_nothing(self):
         before = {p: p.read_bytes() for p in self.space.rglob("*") if p.is_file()}
@@ -202,6 +330,28 @@ class TheRoute(unittest.TestCase):
         self._get(query="?milestone=M2")
         after = {p: p.read_bytes() for p in self.space.rglob("*") if p.is_file()}
         self.assertEqual(before, after)
+
+
+class TheTrackerRead(unittest.TestCase):
+    """``_tracker_read``: the ceremonies' kept read, with opened days, the bodies dropped."""
+
+    def test_it_asks_the_kept_read_and_drops_the_bodies(self):
+        from agent.solitaire import standup
+        from agent.solitaire import tracker as ritual_tracker
+
+        rows = [{"number": 1, "body": "long", "createdAt": "2026-10-01T00:00:00Z"}]
+        with (
+            mock.patch.object(
+                ritual_tracker, "read_tracker", return_value=([], rows, {"ok": True, "reason": ""})
+            ) as read,
+            mock.patch.object(standup, "ceremonies", return_value={"triage": {"severities": ["sev1", "sev2"]}}),
+        ):
+            issues, severities, state = backlog._tracker_read({"org": GH_ORG, "status": "active"}, "", True)
+        self.assertEqual(issues, [{"number": 1, "createdAt": "2026-10-01T00:00:00Z"}])
+        self.assertEqual(severities, ["sev1", "sev2"])
+        self.assertTrue(state["ok"])
+        kwargs = read.call_args.kwargs
+        self.assertEqual((kwargs["state"], kwargs["body"], kwargs["refresh"]), ("open", True, True))
 
 
 if __name__ == "__main__":

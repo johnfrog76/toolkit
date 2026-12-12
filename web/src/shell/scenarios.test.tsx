@@ -262,24 +262,24 @@ const rows: [string, EnvStatus | undefined, ReturnType<typeof see>][] = [
     },
   ],
   [
-    "GitHub space, Tier 1: Issues | Board | Stats | Design | Docs -- Design reads the repo's design/ and spec/ (Studio S2), Docs its README and docs/",
+    "GitHub space, Tier 1: Issues | Board | Backlog | Stats | Design | Docs -- Design reads the repo's design/ and spec/ (Studio S2), Docs its README and docs/",
     env({ status: "active", tier: 1, tracker: "github" }),
     {
       anchor: "Home",
       modules: CORE,
       nav: [...CORE_NAV, "Studio"],
-      home: ["Issues", "Board", "Stats", "Design", "Docs"],
+      home: ["Issues", "Board", "Backlog", "Stats", "Design", "Docs"],
       system: [...SYSTEM, "test-health"],
     },
   ],
   [
-    "GitHub space, Tier 2 (gh signed out): the Board alone",
+    "GitHub space, Tier 2 (gh signed out): the Board and the Backlog list -- its cards are a folder read",
     env({ status: "active", tier: 2, tracker: "github" }),
     {
       anchor: "Home",
       modules: CORE,
       nav: [...CORE_NAV, "Studio"],
-      home: ["Board"],
+      home: ["Board", "Backlog"],
       system: [...SYSTEM, "test-health"],
     },
   ],
@@ -372,7 +372,7 @@ const rows: [string, EnvStatus | undefined, ReturnType<typeof see>][] = [
       anchor: "Home",
       modules: CORE,
       nav: [...CORE_NAV, "Studio"],
-      home: ["Issues", "Board", "Stats", "Design", "Docs"],
+      home: ["Issues", "Board", "Backlog", "Stats", "Design", "Docs"],
       system: [...SYSTEM, "test-health"],
     },
   ],
@@ -394,7 +394,7 @@ const rows: [string, EnvStatus | undefined, ReturnType<typeof see>][] = [
       anchor: "Home",
       modules: ["ado", "studio", "solitaireAgile"],
       nav: [...CORE_NAV, "Studio", "Team Agile"],
-      home: ["Issues", "Board", "Stats", "Design", "Docs"],
+      home: ["Issues", "Board", "Backlog", "Stats", "Design", "Docs"],
       system: [...SYSTEM, "test-health"],
     },
   ],
@@ -464,7 +464,7 @@ const rows: [string, EnvStatus | undefined, ReturnType<typeof see>][] = [
         "lounge",
       ],
       nav: [...CORE_NAV, "Growth", "Organize", "Studio", "Team Agile", "Lounge"],
-      home: ["Issues", "Board", "Stats", "Design", "Docs"],
+      home: ["Issues", "Board", "Backlog", "Stats", "Design", "Docs"],
       system: [...SYSTEM, "test-health"],
     },
   ],
@@ -603,6 +603,34 @@ describe("the scenario grid: what each configuration shows", () => {
     ]);
     expect(stats(env({ status: "active", tier: 2, tracker: "github" }))).toEqual([]);
     expect(stats(env({ status: "active", tier: 1, tracker: "ado" }))).not.toContain("milestones");
+  });
+
+  // The Backlog cell: a GitHub Space's ranked list, its own tab after the Board at
+  // every tier (its cards are a folder read). A local Space and an Azure DevOps
+  // one have no such tab -- no strip entry, no card, so nothing reads GET /api/backlog.
+  it("the Backlog list is a GitHub Space's alone: absent on a local Space and on Azure DevOps", () => {
+    const ranked = (e: EnvStatus) => {
+      const ctx: CardContext = {
+        env: e,
+        filterValue: "",
+        stateFilter: "All",
+        stateOptions: ["All"],
+        activeRepo: null,
+        typeFilter: "All",
+        linkFilter: "All",
+        activeSkillTag: null,
+        setActiveSkillTag: () => {},
+      };
+      const tab = moduleHomeTabs(activeModules(modules, e), ctx).find((t) => t.id === "ranked");
+      return tab ? [tab.label, tab.path, ...tab.cards.map((c) => String(c.key))] : [];
+    };
+    const want = ["Backlog", "/ranked", "backlog-list"];
+    expect(ranked(env({ status: "active", tier: 1, tracker: "github" }))).toEqual(want);
+    expect(ranked(env({ status: "active", tier: 2, tracker: "github" }))).toEqual(want);
+    expect(ranked(env({ status: "local", tier: 3, tracker: "github" }))).toEqual([]);
+    expect(ranked(env({ status: "local", tier: 3, tracker: "none" }))).toEqual([]);
+    expect(ranked(env({ status: "active", tier: 1, tracker: "ado" }))).toEqual([]);
+    expect(ranked(env({ status: "archive", tier: 1, tracker: "github" }))).toEqual([]);
   });
 
   // The filters, by tab: ToolKit's card filters wherever cards are
