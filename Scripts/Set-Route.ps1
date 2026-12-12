@@ -20,8 +20,9 @@
     or the position alone where it has one seat -- or, where it has several, the
     one seat whose space is the Space being routed. A model's seat is its family
     (Config/models.json, looked up, never parsed), and the write is that
-    family's -Size write; the owner's seat -- the root position's -- is the
-    -Assign me write. Either way it is ONE gh write, and the issue's own card
+    family's -Size write, which also takes you off as assignee; the owner's
+    seat -- the root position's -- is the -Assign me write, which also removes
+    every size label. Either way it is ONE gh write, and the issue's own card
     (its number, in current/ or backlog/) gets one footer line through
     Set-P20CardLine: `**Assigned:** <family|me> (seat <address>)`, which the
     readers split by consts.json regex.assignedSeat. An issue with no card yet
@@ -496,8 +497,8 @@ if ($Seat) {
                 $names.Add((Format-P20OrgSeatAddress (Get-P20OrgText (Get-P20OrgField $position 'id')) (Get-P20OrgText (Get-P20OrgField $candidate 'id'))))
             }
         }
-        Write-CliError -Message "'$Seat' is not a seat of the tree '$orgTreeId'. Seats: $($names -join ', ')." `
-            -Hint "A seat is named <position>.<seat>, or <position> where the position has one seat. ${p}OrgChart prints the tree."
+        Write-CliError -Message "'$Seat' is not a seat of the tree '$orgTreeId'." `
+            -Hint "Seats: $($names -join ', '). A seat is named <position>.<seat>, or <position> where the position has one seat."
         exit 2
     }
     $seatPositionId = Get-P20OrgText (Get-P20OrgField $found.Position 'id')
@@ -597,6 +598,14 @@ if ($Size) {
     $sizeLabel = [string]$match.label
     $otherSizes = @($workers | ForEach-Object { [string]$_.label } | Where-Object { $_ -cne $sizeLabel })
 }
+# The owner's seat takes the issue from every builder: its one write removes
+# every size, as a model's seat's write removes you. So a seat that changes
+# hands leaves one answer on the tracker, never two.
+$allSizes = @()
+if ($seatAddress -and $assignMe) {
+    $labels = Read-P20RouteJson -What 'its labels' -Arguments @('label', 'list', '--repo', $repo, '--limit', ([string](Get-P20Consts).ghReads.labels), '--json', 'name,description')
+    $allSizes = @(Get-P20StandupWorkers -Labels $labels -Prefix ([string](Get-P20Consts).rituals.workerLabelPrefix) | ForEach-Object { [string]$_.label })
+}
 
 $milestoneTitle = ''
 if ($Milestone) {
@@ -617,11 +626,16 @@ $base = @('issue', 'edit', $n, '--repo', $repo)
 if ($sizeLabel) {
     $w = $base + @('--add-label', $sizeLabel)
     if ($otherSizes.Count -gt 0) { $w += @('--remove-label', ($otherSizes -join ',')) }
+    # A model's seat is the builder's, so it takes the issue off you: gh, like
+    # --remove-label, removes an assignee who is not there without complaint.
+    if ($seatAddress) { $w += @('--remove-assignee', '@me') }
     [void]$writes.Add(@{ What = "size $sizeLabel"; Args = [string[]]$w })
 }
 if ($assignMe) {
     # You take it: the assignee is gh's own @me, the signed-in user.
-    [void]$writes.Add(@{ What = 'assignee @me'; Args = [string[]]($base + @('--add-assignee', '@me')) })
+    $w = $base + @('--add-assignee', '@me')
+    if ($allSizes.Count -gt 0) { $w += @('--remove-label', ($allSizes -join ',')) }
+    [void]$writes.Add(@{ What = 'assignee @me'; Args = [string[]]$w })
 }
 if ($milestoneTitle) {
     [void]$writes.Add(@{ What = "milestone '$milestoneTitle'"; Args = [string[]]($base + @('--milestone', $milestoneTitle)) })
@@ -677,7 +691,10 @@ foreach ($w in $writes) {
     $got = Invoke-P20RouteGh -Arguments $w.Args
     if (-not $got.ok) {
         $hint = 'Nothing was written.'
-        if ($done.Count -gt 0) { $hint = "Written before it: $($done -join ', '). The rest was not tried." }
+        if ($done.Count -gt 0) {
+            $hint = "Written before it: $($done -join ', '). The rest was not tried."
+            if ($seatCard) { $hint += " The $((Get-P20Consts).stamps.assigned) line on $($seatCard.Name) was not written." }
+        }
         Write-CliError -Message "gh did not write the $($w.What) on #${n}: $($got.reason)" -Hint $hint
         exit 2
     }

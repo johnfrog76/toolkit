@@ -287,7 +287,7 @@ function Invoke-Verb {
     # files, then the package's own manifest and nothing else (AGENTS.md, "One
     # toolkit per shell"). P20_TEST_GH_EDIT_FAILS makes every issue edit fail;
     # P20_TEST_GH_PUBLIC makes the repository answer PUBLIC, PRIVATE otherwise.
-    param([string]$Snippet, [bool]$On = $true, [switch]$EditFails, [switch]$Public)
+    param([string]$Snippet, [bool]$On = $true, [switch]$EditFails, [switch]$Public, [string]$FailOn = '')
     $features = '{}'
     if ($On) { $features = '{ "solitaireAgile": true }' }
     [System.IO.File]::WriteAllText((Join-Path $pkg 'config.local.json'),
@@ -297,6 +297,7 @@ function Invoke-Verb {
     $fails = ''
     if ($EditFails) { $fails = "`$env:P20_TEST_GH_EDIT_FAILS = '1'`n" }
     if ($Public) { $fails += "`$env:P20_TEST_GH_PUBLIC = '1'`n" }
+    if ($FailOn) { $fails += "`$env:P20_TEST_GH_EDIT_FAILS_ON = '$FailOn'`n" }
     $body = $fails + @"
 `$env:PSModulePath = '$(& $q $pkg)'
 `$env:PROMPTS_ROOT = ''
@@ -305,6 +306,7 @@ Get-ChildItem Env: | Where-Object { `$_.Name -like 'TEAMS_WEBHOOK_*' } | ForEach
 function global:gh {
     [System.IO.File]::AppendAllText('$(& $q $ghLog)', ((@(`$args | ForEach-Object { [string]`$_ })) -join [char]0x1F) + "``n")
     if (`$args[0] -eq 'issue' -and `$args[1] -eq 'edit' -and `$env:P20_TEST_GH_EDIT_FAILS) { `$global:LASTEXITCODE = 1; Write-Error 'GraphQL: Could not resolve to an issue'; return }
+    if (`$args[0] -eq 'issue' -and `$args[1] -eq 'edit' -and `$env:P20_TEST_GH_EDIT_FAILS_ON -and (@(`$args) -contains `$env:P20_TEST_GH_EDIT_FAILS_ON)) { `$global:LASTEXITCODE = 1; Write-Error 'GraphQL: Could not resolve to a milestone'; return }
     `$global:LASTEXITCODE = 0
     if (`$args[0] -eq 'label' -and `$args[1] -eq 'list') { return (Get-Content -Raw -LiteralPath '$(& $q (Join-Path $scratch 'labels.json'))') }
     if (`$args[0] -eq 'issue' -and `$args[1] -eq 'list') { return (Get-Content -Raw -LiteralPath '$(& $q (Join-Path $scratch 'issues.json'))') }
@@ -644,14 +646,16 @@ try {
     $card132 = Join-Path $hub 'widgets/current/132-ledger-counts.prompt.md'
     $card132Text = "# Bug 132: Ledger counts`n`n## Summary`nCount the ledger.`n`n---`n`n**Sprint:** (Not set)`n**Created:** 2026-12-12`n"
     [System.IO.File]::WriteAllText($card132, $card132Text, $utf8)
-    $sizeOpus = "$base --add-label opus --remove-label fable,sonnet"
+    # A model's seat takes the issue off you; the owner's seat takes off every size.
+    $sizeOpus = "$base --add-label opus --remove-label fable,sonnet --remove-assignee @me"
+    $ownerMe = "$base --add-assignee @me --remove-label fable,opus,sonnet"
 
     # The table: each -Seat input, what gh is asked to write, and the card's line.
     $seatRows = @(
         @{ Name = 'a known seat, <position>.<seat>'; Snippet = 'tkRoute 132 -Seat team-lead.alpha'; Edits = @($sizeOpus); Line = 'opus (seat team-lead.alpha)' },
         @{ Name = 'a per-Space seat: the position alone is the seat serving this Space'; Snippet = 'tkRoute 132 -Seat team-lead'; Edits = @($sizeOpus); Line = 'opus (seat team-lead.alpha)' },
-        @{ Name = 'a position of one seat, by its id alone; a model id is looked up for its family'; Snippet = 'tkRoute 132 -Seat vp-product'; Edits = @("$base --add-label fable --remove-label opus,sonnet"); Line = 'fable (seat vp-product.vp-product)' },
-        @{ Name = 'the owner''s seat is -Assign me'; Snippet = 'tkRoute 132 -Seat owner'; Edits = @("$base --add-assignee @me"); Line = 'me (seat owner.owner)' },
+        @{ Name = 'a position of one seat, by its id alone; a model id is looked up for its family'; Snippet = 'tkRoute 132 -Seat vp-product'; Edits = @("$base --add-label fable --remove-label opus,sonnet --remove-assignee @me"); Line = 'fable (seat vp-product.vp-product)' },
+        @{ Name = 'the owner''s seat is -Assign me'; Snippet = 'tkRoute 132 -Seat owner'; Edits = @($ownerMe); Line = 'me (seat owner.owner)' },
         @{ Name = 'a -Size that agrees with the seat is the same one write'; Snippet = 'tkRoute 132 -Seat reviewer.one -Size OPUS'; Edits = @($sizeOpus); Line = 'opus (seat reviewer.one)' },
         @{ Name = 'with a severity and a milestone in the same call: each its own write, in the usage''s order'; Snippet = "tkRoute 132 -Seat team-lead.alpha -Severity sev2 -Milestone 'going PUBLIC'"; Edits = @($sizeOpus, "$base --milestone Going public", "$base --add-label sev2 --remove-label sev1,sev3"); Line = 'opus (seat team-lead.alpha)' }
     )
@@ -670,8 +674,18 @@ try {
     $gotCard = [System.IO.File]::ReadAllText($card132)
     Assert-True 'the card''s bytes: written through Write-CardText, UTF-8 with no BOM, LF kept' ((([System.IO.File]::ReadAllBytes($card132))[0] -ne 0xEF) -and -not $gotCard.Contains("`r") -and @([regex]::Matches($gotCard, '(?m)^\*\*Assigned:\*\*')).Count -eq 1)
     # Another seat rewrites the one line; a CRLF card keeps CRLF.
+    # Re-routing, each way: the new seat's one write takes the other answer away,
+    # so the tracker and the card say the same thing.
     $r = Invoke-Verb 'tkRoute 132 -Seat owner'
-    Assert-True 'another seat rewrites the one Assigned line' ($r.Exit -eq '0' -and [System.IO.File]::ReadAllText($card132) -ceq $card132Text.Replace('**Created:**', "**Assigned:** me (seat owner.owner)`n**Created:**")) ([System.IO.File]::ReadAllText($card132))
+    Assert-True 're-route from a model''s seat to the owner''s: one write, @me added and every size removed' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq $ownerMe) (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    Assert-True 'and the one Assigned line is rewritten to the owner''s seat' ([System.IO.File]::ReadAllText($card132) -ceq $card132Text.Replace('**Created:**', "**Assigned:** me (seat owner.owner)`n**Created:**")) ([System.IO.File]::ReadAllText($card132))
+    $r = Invoke-Verb 'tkRoute 132 -Seat team-lead.alpha'
+    Assert-True 're-route from the owner''s seat to a model''s: one write, the size added and @me removed' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq $sizeOpus) (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    Assert-True 'and the one Assigned line is rewritten to the model''s seat' ([System.IO.File]::ReadAllText($card132) -ceq $card132Text.Replace('**Created:**', "**Assigned:** opus (seat team-lead.alpha)`n**Created:**")) ([System.IO.File]::ReadAllText($card132))
+    # A later write that fails: the seat's write was made, the card line was not, and the hint says both.
+    [System.IO.File]::WriteAllText($card132, $card132Text, $utf8)
+    $r = Invoke-Verb "tkRoute 132 -Seat team-lead.alpha -Milestone 'Going public'" -FailOn '--milestone'
+    Assert-True 'a later write that fails: exit 2, the hint names the seat''s write and the card line not written' ($r.Exit -eq '2' -and $r.All.Contains('Written before it: size opus.') -and $r.All.Contains('The **Assigned:** line on 132-ledger-counts.prompt.md was not written.') -and [System.IO.File]::ReadAllText($card132) -ceq $card132Text) $r.All
     $card133 = Join-Path $hub 'widgets/backlog/133-crlf-ledger.prompt.md'
     New-Item -ItemType Directory -Path (Split-Path $card133 -Parent) -Force | Out-Null
     $card133Text = "# Bug 133: CRLF ledger`r`n`r`n---`r`n`r`n**Sprint:** (Not set)`r`n**Created:** 2026-12-12`r`n"
@@ -687,7 +701,7 @@ try {
 
     # An issue with no card: routed all the same, and said.
     $r = Invoke-Verb 'tkRoute 140 -Seat team-lead.alpha'
-    Assert-True 'an issue with no card: the one write, and the verb says no line was written' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq 'issue edit 140 --repo acme/widgets --add-label opus --remove-label fable,sonnet' -and $r.Inner -match 'No card carries #140') $r.All
+    Assert-True 'an issue with no card: the one write, and the verb says no line was written' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq 'issue edit 140 --repo acme/widgets --add-label opus --remove-label fable,sonnet --remove-assignee @me' -and $r.Inner -match 'No card carries #140') $r.All
 
     # The refusals: exit 2, one Error block, no gh write, the hub untouched.
     [System.IO.File]::WriteAllText($card132, $card132Text, $utf8)
@@ -696,8 +710,8 @@ try {
     [System.IO.File]::WriteAllText((Join-Path $hub 'widgets/current/150-twin.prompt.md'), "# Bug 150: Twin`n`n**Created:** 2026-12-12`n", $utf8)
     $before = Get-HubSnapshot
     $seatRefusals = [ordered]@{
-        'an unknown position'                 = @{ Snippet = 'tkRoute 132 -Seat nowhere'; Says = "'nowhere' is not a seat of the tree 'mine'"; Hint = 'owner.owner, vp-product.vp-product, team-lead.alpha' }
-        'an unknown seat of a known position' = @{ Snippet = 'tkRoute 132 -Seat team-lead.gamma'; Says = "'team-lead.gamma' is not a seat of the tree 'mine'" }
+        'an unknown position'                 = @{ Snippet = 'tkRoute 132 -Seat nowhere'; Says = "'nowhere' is not a seat of the tree 'mine'."; Hint = 'Hint:  Seats: owner.owner, vp-product.vp-product, team-lead.alpha' }
+        'an unknown seat of a known position' = @{ Snippet = 'tkRoute 132 -Seat team-lead.gamma'; Says = "'team-lead.gamma' is not a seat of the tree 'mine'."; Hint = 'Hint:  Seats: owner.owner' }
         'a vacant seat'                       = @{ Snippet = 'tkRoute 132 -Seat test-runner'; Says = 'The seat test-runner.test-runner is vacant'; Hint = 'Staff -Seat test-runner.test-runner -Model' }
         'a person''s seat that is not the owner''s' = @{ Snippet = 'tkRoute 132 -Seat pm.pm'; Says = 'The seat pm.pm is Robin''s, a person''s'; Hint = "seat's 'person' is not an assignee" }
         'a pool'                              = @{ Snippet = 'tkRoute 132 -Seat builder'; Says = "'builder' is a pool in the tree 'mine'" }
