@@ -70,6 +70,7 @@ export const adoModule: ToolkitModule = {
     // between them; `/` is the strip's
     // first tab. The Board is a tab now; it was a toggle and an alias.
     { path: "/board", element: <AdoHome /> },
+    { path: "/ranked", element: <AdoHome /> },
     { path: "/backlog", element: <AdoHome /> },
     { path: "/issue/:num", element: <IssueDetailPage /> },
     // The connect wizard, on an address (settings by workflow W2, D-W12).
@@ -97,7 +98,7 @@ export const adoModule: ToolkitModule = {
       label: "Home",
       to: "/",
       match: (p) =>
-        ["/", "", "/board", "/backlog", "/sprint", "/actions", "/design", "/docs"].includes(p) ||
+        ["/", "", "/board", "/ranked", "/backlog", "/sprint", "/actions", "/design", "/docs"].includes(p) ||
         p.startsWith("/issue/") ||
         p.startsWith("/design/") ||
         p.startsWith("/docs/"),
