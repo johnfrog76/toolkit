@@ -160,7 +160,7 @@ web/
     │   ├── StandupPage     Agenda first, then the agent's text verbatim on Detail | Work | Brief: line one the header, the rest monospace, #<n> linked; Copy and Play in the header
     │   ├── AgendaLanes     the Agenda: Since <day> and Waiting on you, tiles from the board's face pieces (or rows), one button a waiting tile
     │   ├── agenda.ts       the Agenda's words: the long day, the lane heading, each tile's one fact
-    │   ├── TriagePage      one open issue at a time, unplaced first: milestone, severity, size; each answer one Route
+    │   ├── TriagePage      one open issue at a time, unplaced first, as an index card (TriageCard): severity stamps and target release on it, size under it; each answer one Route
     │   ├── MilestonesPage  one row per milestone, its bar the tracker's numbers; the award queue (award.ts)
     │   ├── AwardDialog     the award -- congratulations, what it took, the trophy -- and useConfetti()'s one caller
     │   ├── Trophy          the award's picture: a gold trophy, an inline SVG

@@ -1,5 +1,5 @@
 {
-  "_": "Triage's grouping rule, as a table (#132; docs/modules/solitaire-agile.md, \"The verbs\"). Both halves -- tkTestToolkit -Triage and Tests/test_triage.py -- feed each case's labels and issues to their fill and assert the groups in order (the group with no milestone first, then milestones by open count descending, a tie by title), each group's counts and issue numbers, each issue's worker, size, who (D-AR10: its first assignee -- rituals.assignMe, 'me', when that is the case's viewer, the signed-in gh user, compared ignoring case; '@<login>' otherwise -- else its size, else '' for nobody, which the text says as 'nobody'), severity and deep-water mark, and the rendered text against triage-<name>.txt in this folder, byte for byte (LF). A group's routed count is its items that someone has -- a worker label or an assignee. Issues are the fields `gh issue list --state open --json number,title,state,labels,assignees,milestone,url` returns (labels may be names or gh's {name} objects, assignees logins or gh's {login} objects; a closed one is read past); viewer is what `gh api user -q .login` answered, '' when it did not; labels are `gh label list --json name,description`.",
+  "_": "Triage's grouping rule, as a table (#132; docs/modules/solitaire-agile.md, \"The verbs\"). Both halves -- tkTestToolkit -Triage and Tests/test_triage.py -- feed each case's labels and issues to their fill and assert the groups in order (the group with no milestone first, then milestones by open count descending, a tie by title), each group's counts and issue numbers, each issue's worker, size, who (D-AR10: its first assignee -- rituals.assignMe, 'me', when that is the case's viewer, the signed-in gh user, compared ignoring case; '@<login>' otherwise -- else its size, else '' for nobody, which the text says as 'nobody'), severity and deep-water mark, and the rendered text against triage-<name>.txt in this folder, byte for byte (LF). A group's routed count is its items that someone has -- a worker label or an assignee. Issues are the fields `gh issue list --state open --json number,title,state,labels,assignees,milestone,url` returns (labels may be names or gh's {name} objects, assignees logins or gh's {login} objects; a closed one is read past); viewer is what `gh api user -q .login` answered, '' when it did not; labels are `gh label list --json name,description`. A case's expected.card is the agent's alone, and only where a case has it: each issue's type (its bug or enhancement label, '' for neither), opened (gh's createdAt, '' when absent) and excerpt (the start of its body as plain text -- markdown, HTML, headings, code and images taken out, cut on a word to EXCERPT_CHARS in agent/solitaire/triage.py; '' for no body). The agent's read asks gh for body,createdAt too and the Triage page draws them on its card; the CLI's Triage reads no body, so tkTestToolkit -Triage does not assert them.",
   "labels": [
     { "name": "fable",  "description": "Routed to Fable -- the deep or risky work" },
     { "name": "opus",   "description": "Routed to Opus -- the crash-through volume" },
@@ -17,14 +17,14 @@
       "viewer": "johnfrog76",
       "tracker": { "ok": true, "reason": "" },
       "issues": [
-        { "number": 141, "title": "Port the cast atoms", "state": "OPEN", "labels": ["opus", "sev3"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/141" },
-        { "number": 140, "title": "Split the drawer", "state": "OPEN", "labels": ["bug", "sev2"], "assignees": ["johnfrog76"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/140" },
-        { "number": 142, "title": "Re-plumb the bridge", "state": "OPEN", "labels": ["deep-water", "fable", "sev1"], "milestone": { "title": "Phase 6: ledgers" }, "url": "https://github.com/johnfrog76/toolkit/issues/142" },
+        { "number": 141, "title": "Port the cast atoms", "state": "OPEN", "labels": ["opus", "sev3"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/141", "createdAt": "2026-11-20T09:00:00Z", "body": "## Why\n\nThe cast's atoms live in **three** files; port them to [the stage](https://example.com/stage) so the page draws them.\n\n![shot](https://example.com/a.png)\n\n- keep the names\n- [ ] drop the old file" },
+        { "number": 140, "title": "Split the drawer", "state": "OPEN", "labels": ["bug", "sev2"], "assignees": ["johnfrog76"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/140", "createdAt": "2026-12-01T17:30:00Z", "body": "<!-- template -->\nThe drawer is <b>too wide</b> &amp; splits badly.\n\n```\ncode that never shows\n```\nSee `Drawer.tsx`." },
+        { "number": 142, "title": "Re-plumb the bridge", "state": "OPEN", "labels": ["deep-water", "fable", "sev1"], "milestone": { "title": "Phase 6: ledgers" }, "url": "https://github.com/johnfrog76/toolkit/issues/142", "createdAt": "2026-10-02T00:00:00Z", "body": "" },
         { "number": 143, "title": "Ledger counts", "state": "OPEN", "labels": [], "assignees": [{ "login": "octo-crew" }], "milestone": { "title": "Phase 6: ledgers" }, "url": "https://github.com/johnfrog76/toolkit/issues/143" },
         { "number": 144, "title": "Ledger tests", "state": "OPEN", "labels": ["sonnet", "opus"], "milestone": { "title": "Phase 6: ledgers" }, "url": "https://github.com/johnfrog76/toolkit/issues/144" },
         { "number": 145, "title": "Lounge skins", "state": "OPEN", "labels": ["sev3", "sonnet"], "assignees": [{ "login": "JohnFrog76" }], "milestone": { "title": "Next three: the Lounge" }, "url": "https://github.com/johnfrog76/toolkit/issues/145" },
         { "number": 146, "title": "Gate the IP question", "state": "OPEN", "labels": ["deep-water"], "milestone": { "title": "Going public" }, "url": "https://github.com/johnfrog76/toolkit/issues/146" },
-        { "number": 147, "title": "Lounge bells", "state": "OPEN", "labels": ["sev2", "sev1"], "milestone": { "title": "Next three: the Lounge" }, "url": "https://github.com/johnfrog76/toolkit/issues/147" },
+        { "number": 147, "title": "Lounge bells", "state": "OPEN", "labels": ["sev2", "enhancement", "sev1"], "milestone": { "title": "Next three: the Lounge" }, "url": "https://github.com/johnfrog76/toolkit/issues/147" },
         { "number": 148, "title": "Write the licence note", "state": "OPEN", "labels": ["sev3"], "milestone": { "title": "Going public" }, "url": "https://github.com/johnfrog76/toolkit/issues/148" },
         { "number": 139, "title": "Already closed", "state": "CLOSED", "labels": ["opus"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/139" }
       ],
@@ -46,6 +46,17 @@
           "146": { "worker": "",       "size": "",       "who": "", "severity": "",     "deepWater": true },
           "147": { "worker": "",       "size": "",       "who": "", "severity": "sev2", "deepWater": false },
           "148": { "worker": "",       "size": "",       "who": "", "severity": "sev3", "deepWater": false }
+        },
+        "card": {
+          "140": { "type": "bug", "opened": "2026-12-01T17:30:00Z", "excerpt": "The drawer is too wide & splits badly. See Drawer.tsx." },
+          "141": { "type": "", "opened": "2026-11-20T09:00:00Z", "excerpt": "The cast's atoms live in three files; port them to the stage so the page draws them. keep the names drop the old file" },
+          "142": { "type": "", "opened": "2026-10-02T00:00:00Z", "excerpt": "" },
+          "143": { "type": "", "opened": "", "excerpt": "" },
+          "144": { "type": "", "opened": "", "excerpt": "" },
+          "145": { "type": "", "opened": "", "excerpt": "" },
+          "146": { "type": "", "opened": "", "excerpt": "" },
+          "147": { "type": "enhancement", "opened": "", "excerpt": "" },
+          "148": { "type": "", "opened": "", "excerpt": "" }
         },
         "text": "triage-mixed.txt"
       }
