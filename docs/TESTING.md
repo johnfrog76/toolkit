@@ -1029,11 +1029,11 @@ Tier 1 Azure DevOps Space would -- `/api/env` read from the agent with `tier` 1,
 fixture hub's own cards and their checklists. It checks both mocked rows were drawn and Active Cards drew a
 checklist bar before axe runs, so `select-name` and `aria-progressbar-name` read a panel with rows.
 After the filter visit, one visit per theme opens Home's Backlog tab (`/ranked`) with rows: the tab is a
-GitHub Space's and the fixture's is local, so `/api/env` gets `tier` 1, `tracker` `github` and `spaceStatus`
+GitHub Space's, and by then the ON pass has given the fixture's its GitHub address but left it local, so `/api/env` gets `tier` 1, `tracker` `github` and `spaceStatus`
 `active` laid over it, and `/api/backlog` and the triage read answer with example rows (`mockBacklogList`) --
 a ranked release with one row its milestone placed, a card with no release, and more issues with no card
-than one page holds, with Team Agile on so its Triage link is drawn. It checks the three tables drew before
-axe runs.
+than one page holds, with Team Agile on so its Triage link is drawn. It checks the three tables, the Triage link
+and the pager drew before axe runs.
 Then, on servers of its own over a **copy** of the fixture hub (so nothing is written into the tree), started
 only after the first pair has stopped, since Vite refuses a second dev server for the same project while
 one is up, two

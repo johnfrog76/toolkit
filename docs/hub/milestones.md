@@ -171,7 +171,8 @@ On a GitHub Space, `GET /api/backlog` -- and `Backlog -AsJson`, which prints the
 the Space's open issues, one `gh issue list` read. The agent's is the kept tracker read (`read_tracker` in
 `agent/solitaire/tracker.py`): each answer is kept 60 seconds, and it is served from the standup's all-states read
 while that one is fresh. The route waits on it -- the folder rows come with the join, not before it -- so the page
-reads as loading until `gh` has answered or been kept. A card **holds** an issue when its own `**ADO Link:**` is the issue's address, ignoring letter case and a
+reads as loading on a first load until `gh` has answered or been kept; a refresh keeps the list drawn and spins its
+Refresh button. A card **holds** an issue when its own `**ADO Link:**` is the issue's address, ignoring letter case and a
 trailing slash. Each row then carries:
 
 | Field | Read as |

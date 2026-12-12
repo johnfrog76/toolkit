@@ -269,6 +269,8 @@ class TheRoute(unittest.TestCase):
                 "tracker": {"ok": True, "reason": ""},
             },
         )
+        # The keys in the order Backlog -AsJson prints them (Test-Backlog.ps1 holds the CLI's).
+        self.assertEqual(list(r.json()), ["space", "count", "rows", "issues", "severities", "tracker"])
 
     def test_the_tracker_join_is_served(self):
         # An issue the in-play card's link names, and one no card holds.
