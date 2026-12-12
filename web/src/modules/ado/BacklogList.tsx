@@ -195,7 +195,7 @@ function ItemRow({ item }: { item: BacklogItem }) {
           {fromMilestone ? <span className={styles.mark}>{FROM_MILESTONE}</span> : null}
         </div>
         <div className={styles.fold} data-fold="">
-          {typePill}
+          {f.type ? typePill : null}
           {opened ? <Caption1>{opened}</Caption1> : null}
         </div>
       </td>

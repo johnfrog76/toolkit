@@ -298,6 +298,17 @@ describe("BacklogList: the page, read-only", () => {
     expect(within(noLink).queryByRole("link")).toBeNull();
   });
 
+  it("folded under the title, a row with no type shows the day alone; the Type column keeps its dash", () => {
+    answer(DATA);
+    draw();
+    const issueRow = screen.getAllByRole("row").find((r) => r.textContent?.includes("Issue 22"))!;
+    const fold = issueRow.querySelector("[data-fold]")!;
+    expect(fold.textContent).toBe("Nov 3, 2026");
+    expect(within(issueRow).getByText("\u2014")).toBeTruthy();
+    const cardRow = screen.getAllByRole("row")[1];
+    expect(within(cardRow.querySelector("[data-fold]") as HTMLElement).getByText("Task")).toBeTruthy();
+  });
+
   it("a row a GitHub milestone placed carries the dashed mark; a card's own release does not", () => {
     answer(DATA);
     draw();
