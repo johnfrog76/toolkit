@@ -975,6 +975,8 @@ blocked: the surface must be drawn with no page error and still answer a choice 
 The standup player's page gets a stub speech engine with a voice, in each context: a deck with no clip and
 no voice draws "No audio" in place of the mute after the voice list's wait, and a headless browser on the
 Windows runner has no voice, so without the stub the row would test the host rather than the mute.
+The rule this follows: a smoke row stubs any host capability it depends on (speech voices, fonts, media),
+so it reads the same on every runner.
 The theme's choice in that context is printed as a `NOTE`, not held: `useCurrentTheme` re-reads
 storage after a choice, so by its own comment the choice does not take there. Several minutes a run;
 the default `npm run smoke` is unchanged.
