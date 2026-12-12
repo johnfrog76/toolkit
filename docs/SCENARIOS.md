@@ -139,7 +139,7 @@ with Claude Code shows five cards and a Tier 3 one four
 (`web/src/shell/scenarios.test.tsx`, "System's Claude Code burn tile").
 
 **System's cards sit under in-page tabs**, the same tab row Home and Team Agile use, each tab an address:
-**Overview** (`/system`) holds Environment, Modules, Log and Test Health, and **Agents** (`/system/agents`)
+**Overview** (`/system`) holds Environment, Log and Test Health, with Modules, a short panel, last: half height beside Test Health, or alone at half width without it (`web/src/shell/shortPanels.test.tsx`), and **Agents** (`/system/agents`)
 holds the Claude Code burn. A tab with no cards is absent, and with fewer than two tabs there is no strip,
 so a machine without Claude Code sees System exactly as before, with no pager (`web/src/shell/scenarios.test.tsx`,
 "System's tabs").
