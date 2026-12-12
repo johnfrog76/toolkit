@@ -5,6 +5,7 @@ import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { ListPager } from "./kinds/ListPager";
 import { pageRowGap, panelGap } from "./layoutTokens";
 import { PANEL_GRID_MIN_WIDTH_PX, isShortPanel } from "./panelHeight";
+import { useWideGrid } from "./useWideGrid";
 
 /**
  * What the shell hands down to a module's `/` and `/system` route elements.
@@ -255,13 +256,16 @@ export function PageGrid({ children, full }: { children: ReactNode; full?: boole
   // else keeps the rule above -- half width, like every other card in the
   // product.
   const styles = useStyles();
+  // The short panels move only where the grid has two columns, so the order a
+  // reader tabs through is the order drawn at every width.
+  const wide = useWideGrid();
   const perRow = full ? 1 : PANELS_PER_ROW;
   const rows: ReactNode[] = [];
   let loose: ReactNode[] = [];
   const flush = () => {
     if (loose.length === 0) return;
     // A page of one panel to a row keeps every panel in its own row.
-    const panels = full ? loose : withShortStack(loose);
+    const panels = full || !wide ? loose : withShortStack(loose);
     rows.push(
       <Rows key={`rows-${keyOf(loose[0], rows.length)}`} panels={panels} perRow={perRow} />,
     );

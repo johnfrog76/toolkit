@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { lazy, memo } from "react";
 import { render } from "@testing-library/react";
 import { PageGrid } from "./cards";
 import {
@@ -18,6 +19,21 @@ import { rulesOf } from "./kinds/panelShapeAssert";
  * panels pair first. jsdom lays nothing out, so the order and the rules each
  * element's classes carry are what is asserted.
  */
+
+/** matchMedia as a browser answers it for the grid's one breakpoint. */
+function setWide(wide: boolean) {
+  (window as unknown as { matchMedia: unknown }).matchMedia = (query: string) => ({
+    matches: wide,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  });
+}
+
+beforeEach(() => setWide(true));
+afterAll(() => {
+  delete (window as unknown as { matchMedia?: unknown }).matchMedia;
+});
 
 const Tall = ({ name }: { name: string }) => <section data-stub-panel={name}>{name}</section>;
 const Short = ({ name }: { name: string }) => <section data-stub-panel={name}>{name}</section>;
@@ -80,6 +96,17 @@ describe("short panels stack in one slot at the end of the page", () => {
     expect(layout(container)).toEqual([["Environment", "Log"], [["Modules"]]]);
   });
 
+  it("under 900px nothing moves: the panels stay in the order the page gave them", () => {
+    setWide(false);
+    const { container } = render(system({ testHealth: true, burn: true }));
+    expect(layout(container)).toEqual([
+      ["Environment", "Modules"],
+      ["Log", "Test Health"],
+      ["Burn"],
+    ]);
+    expect(container.querySelector("[data-short-stack]")).toBeNull();
+  });
+
   it("a page with no short panel is paired as it always was", () => {
     const { container } = render(
       <PageGrid>
@@ -122,6 +149,15 @@ describe("the short panel's height", () => {
     expect(isShortPanel(<section />)).toBe(false);
     expect(isShortPanel(null)).toBe(false);
     expect(SHORT_PANEL_PROP).toBe("shortPanel");
+  });
+
+  it("a wrapper hides the flag: the component handed to the page must carry it", () => {
+    const Wrapped = memo(Short);
+    const Lazy = lazy(() => Promise.resolve({ default: Short }));
+    expect(isShortPanel(<Wrapped name="x" />)).toBe(false);
+    expect(isShortPanel(<Lazy name="x" />)).toBe(false);
+    Object.assign(Wrapped, { shortPanel: true });
+    expect(isShortPanel(<Wrapped name="x" />)).toBe(true);
   });
 
   it("Modules and the burn panel declare it, and the grid names neither", () => {

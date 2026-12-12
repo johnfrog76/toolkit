@@ -742,14 +742,16 @@ is still Active Cards.
   other kinds (status, stat, chart, scene) have the floor only. The reference is the Azure DevOps
   dual-entry row -- Active Cards beside My Work: two 600 px columns 16 px apart, a 24 px header, a
   32 px foot with the pager centred in it, 12 px of padding and 12 px between the parts.
-- **A short panel is half a row tall, and short panels stack at the end of the page.** A component
+- **A short panel is half a row tall, and on a wide page short panels stack at the end.** A component
   declares it with `Panel.shortPanel = true` (`SHORT_PANEL_PROP`, `isShortPanel` in `panelHeight.ts`) and
-  wears the `stat` floor, `SHORT_PANEL_HEIGHT_PX`: half of 600 px less the panels' gap, so two stacked are exactly one panel.
-  `PageGrid` takes the short panels out of the order and stacks them in one slot after the tall panels,
-  which pair first. On the System page that is Environment with Log, then Test Health with the stack
-  (Modules over the Claude Code burn) beside it; without Test Health the stack ends the page alone at half
-  width, and without the burn panel Modules stays half height at the top of the slot. Below 900 px every
-  panel stacks and is as tall as its contents. `shortPanels.test.tsx` holds the four cases.
+  wears the `stat` floor, `SHORT_PANEL_HEIGHT_PX`: half of 600 px less the panels' gap, so two stacked are
+  exactly one panel. The flag must sit on the component handed to the page: a `memo`, `forwardRef` or
+  `lazyPart` wrapper hides it, and a wrapped panel reads as tall. Above 900 px `PageGrid` takes the short
+  panels out of the order and stacks them in one slot after the tall panels, which pair first;
+  below 900 px (`useWideGrid`) nothing moves, so the DOM order is the visual order at every width. On the
+  System page, Overview is Environment with Log, then Test Health with Modules beside it at half height
+  (Modules alone at half width, ending the page, without Test Health), and on Agents the Claude Code burn is half
+  height. `shortPanels.test.tsx` holds the grid rule and `scenarios.test.tsx` the System page's cells.
 - **The foot holds the bottom.** `PanelFrame` is a column whose body grows, so a panel's foot sits at
   its bottom edge however short its content is, and the empty room is between the body and the foot.
   It is one rule in the frame that every kind inherits; no divider is drawn above the foot, and no
