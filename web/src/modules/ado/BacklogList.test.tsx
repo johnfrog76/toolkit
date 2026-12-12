@@ -234,7 +234,7 @@ describe("backlogGroups: each release in rank order, then the cards with no rele
       target: { value: "severity" },
     });
     const table = screen.getByRole("table", { name: NO_CARD_TABLE });
-    // An issue with no card wears its menu where the link was; the first is #2's.
+    // An issue with no card wears its menu where the link was; the first is fixture issue 2's.
     const menus = within(table).getAllByRole("button", { name: /^Actions for/ });
     expect(menus[0].getAttribute("aria-label")).toBe("Actions for #2 Issue 2");
   });

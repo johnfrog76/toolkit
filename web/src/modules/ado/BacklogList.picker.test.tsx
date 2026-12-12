@@ -601,7 +601,7 @@ describe("back from Triage", () => {
   });
 
   it("the line and the marks come from the re-read's answer, not the read before it: the status is set once", async () => {
-    // Before the re-read, #20 sits in no release; the re-read puts it in v1.2.0.
+    // Before the re-read, fixture issue 20 sits in no release; the re-read puts it in v1.2.0.
     const NEW: BacklogResponse = {
       ...DATA,
       issues: [
