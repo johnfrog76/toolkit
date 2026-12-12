@@ -245,7 +245,7 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `react-is` | 19.2.6 |
 | `react-markdown` | 10.1.0 |
 | `react-redux` | 9.3.1 |
-| `react-router` | 8.5.3 |
+| `react-router` | 8.5.4 |
 | `recharts` | 3.11.3 |
 | `redux` | 5.0.1 |
 | `redux-thunk` | 3.1.0 |
