@@ -26,6 +26,7 @@ about who an issue is routed to.
 from __future__ import annotations
 
 import asyncio
+import html
 import re
 
 from pydantic import BaseModel
@@ -70,6 +71,9 @@ class TriageIssue(BaseModel):
     who: str = ""  # D-AR10: "me", "@<login>", the size, or "" -- nobody (who())
     severity: str = ""  # the first severity label it carries, "" when none
     deepWater: bool = False
+    type: str = ""  # its type label (accounting's bug / enhancement), "" when none
+    opened: str = ""  # when it was opened, gh's createdAt, "" when gh did not say
+    excerpt: str = ""  # the start of its body as plain text (excerpt()), "" for none
 
 
 class TriageGroup(BaseModel):
@@ -91,6 +95,54 @@ class Triage(BaseModel):
     sizes: list[Size] = []
     groups: list[TriageGroup] = []
     text: str = ""
+
+
+# -- The excerpt ----------------------------------------------------------------
+#
+# The Triage page draws an issue as a card that shows how its description starts.
+# The browser never gets the body itself: the agent sends its start as plain text,
+# markdown and HTML taken out, headings and images dropped, cut to EXCERPT_CHARS on a word.
+# How many lines it fills is the page's business.
+
+EXCERPT_CHARS = 280
+_ELLIPSIS = "\u2026"
+_X_COMMENT = re.compile(r"<!--.*?(?:-->|$)", re.DOTALL)
+_X_FENCE = re.compile(r"^\s*(```|~~~).*?(?:^\s*\1|\Z)", re.DOTALL | re.MULTILINE)
+_X_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)|!\[[^\]]*\]\[[^\]]*\]")
+_X_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)|\[([^\]]*)\]\[[^\]]*\]")
+_X_TAG = re.compile(r"<[^>]*>")
+_X_HEADING = re.compile(r"^\s{0,3}#{1,6}(?:\s.*)?$", re.MULTILINE)
+_X_LINE_MARK = re.compile(r"^\s{0,3}(?:>+\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)", re.MULTILINE)
+_X_RULE = re.compile(r"^\s*(?:[-*_]\s*){3,}$|^\s*\|?[\s:|-]*-[\s:|-]*\|?\s*$", re.MULTILINE)
+_X_EMPHASIS = re.compile(r"(\*\*|__|~~|`+)|(?<![\w*])\*(?=\S)|(?<=\S)\*(?![\w*])")
+_X_SPACE = re.compile(r"\s+")
+
+
+def excerpt(body: object, limit: int = EXCERPT_CHARS) -> str:
+    """The start of an issue's body as plain text, at most ``limit`` characters
+    and an ellipsis. Pure; "" for no body."""
+    text = str(body or "")
+    if not text.strip():
+        return ""
+    text = _X_COMMENT.sub(" ", text)
+    text = _X_FENCE.sub(" ", text)
+    text = _X_IMAGE.sub(" ", text)
+    text = _X_LINK.sub(lambda m: m.group(1) if m.group(1) is not None else m.group(2), text)
+    text = _X_TAG.sub(" ", text)
+    text = html.unescape(text)
+    text = _X_HEADING.sub(" ", text)
+    text = _X_RULE.sub(" ", text)
+    text = _X_LINE_MARK.sub("", text)
+    text = text.replace("|", " ")
+    text = _X_EMPHASIS.sub("", text)
+    text = _X_SPACE.sub(" ", text).strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rstrip()
+    space = cut.rfind(" ")
+    if space > limit // 2:
+        cut = cut[:space]
+    return cut.rstrip(" ,;:.-") + _ELLIPSIS
 
 
 # -- The rule -----------------------------------------------------------------
@@ -185,6 +237,9 @@ def fill_triage(
             who=who(assignee, size, viewer),
             severity=next((t for t in tags if t in severities), ""),
             deepWater=deep in tags,
+            type=next((t for t in tags if t in accounting._LABEL_TO_TYPE), ""),
+            opened=str(issue.get("createdAt") or ""),
+            excerpt=excerpt(issue.get("body")),
         )
         groups.setdefault(_milestone_title(issue), []).append(item)
 
@@ -269,7 +324,10 @@ def triage_for(space: str = "", refresh: bool = False) -> Triage:
     ``refresh`` reads the tracker again past the kept read (tracker.py)."""
     cfg = load_config()
     org, status, projects = accounting.space_scope(cfg, space)
-    labels, issues, state = read_tracker(org, status, projects, state="open", ritual="triage", refresh=refresh)
+    # body: the card shows how each issue starts (excerpt()) and when it was opened.
+    labels, issues, state = read_tracker(
+        org, status, projects, state="open", body=True, ritual="triage", refresh=refresh
+    )
     viewer = _viewer(refresh) if state.get("ok") else ""
     filled = fill_triage(labels, issues, state, space=space or cfg.get("activeSpace", ""), viewer=viewer)
     filled.text = render_triage(filled)

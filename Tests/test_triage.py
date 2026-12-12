@@ -106,6 +106,19 @@ class TheTable(unittest.TestCase):
                 }
                 self.assertEqual(got, case["expected"]["issues"])
 
+    def test_each_issues_card_face_type_opened_and_excerpt(self):
+        # The agent's alone: the CLI's Triage reads no body (the fixture's "_").
+        for name, case in CASES.items():
+            if "card" not in case["expected"]:
+                continue
+            with self.subTest(case=name):
+                got = {
+                    str(i.number): {"type": i.type, "opened": i.opened, "excerpt": i.excerpt}
+                    for g in _fill(case).groups
+                    for i in g.issues
+                }
+                self.assertEqual(got, case["expected"]["card"])
+
     def test_the_sizes_are_the_repos_worker_labels(self):
         for name, case in CASES.items():
             with self.subTest(case=name):
@@ -145,6 +158,53 @@ class TheTable(unittest.TestCase):
             name = case["expected"]["text"]
             with self.subTest(golden=name):
                 self.assertEqual(_golden(name), regen.goldens()[name])
+
+
+class TheExcerpt(unittest.TestCase):
+    """The start of a body as plain text: what the browser gets instead of the body."""
+
+    ROWS = [
+        ("no body", None, ""),
+        ("blank", "  \n\n ", ""),
+        ("plain", "It breaks on save.", "It breaks on save."),
+        ("a heading line is dropped whole", "## Why\n\nIt breaks.", "It breaks."),
+        ("an issue ref at a line's start is not a heading", "#123 broke it", "#123 broke it"),
+        (
+            "emphasis and code marks go, their words stay",
+            "A **bold** _x_ `code` ~~gone~~ word",
+            "A bold _x_ code gone word",
+        ),
+        ("a link keeps its text", "See [the docs](https://example.com/d).", "See the docs."),
+        ("an image is dropped", "Before ![shot](https://example.com/a.png) after", "Before after"),
+        ("an HTML image is dropped", 'Before <img src="https://example.com/a.png"> after', "Before after"),
+        ("tags go, entities read", "<b>Bold</b> &amp; <i>more</i>", "Bold & more"),
+        ("a comment goes", "<!-- the template -->Kept", "Kept"),
+        ("an unclosed comment goes to the end", "Kept <!-- never closed\nhidden", "Kept"),
+        ("a fenced block goes", "Before\n```js\nsecret()\n```\nafter", "Before after"),
+        ("an unclosed fence goes to the end", "Before\n```\nsecret()", "Before"),
+        ("list and quote marks go", "- one\n* two\n1. three\n> quoted\n- [x] done", "one two three quoted done"),
+        ("a table reads as its cells", "| a | b |\n|---|:-:|\n| 1 | 2 |", "a b 1 2"),
+        ("a rule goes", "Above\n\n---\n\nBelow", "Above Below"),
+        ("a star between digits stays", "2*3*4 is 24", "2*3*4 is 24"),
+    ]
+
+    def test_the_rows(self):
+        for name, body, want in self.ROWS:
+            with self.subTest(row=name):
+                self.assertEqual(triage.excerpt(body), want)
+
+    def test_a_long_body_is_cut_on_a_word_with_an_ellipsis(self):
+        got = triage.excerpt("word " * 200)
+        self.assertLessEqual(len(got), triage.EXCERPT_CHARS + 1)
+        self.assertTrue(got.endswith("word\u2026"), got[-12:])
+
+    def test_a_long_unbroken_run_is_cut_at_the_limit(self):
+        got = triage.excerpt("x" * 1000)
+        self.assertEqual(got, "x" * triage.EXCERPT_CHARS + "\u2026")
+
+    def test_a_body_at_the_limit_is_not_cut(self):
+        body = "y" * triage.EXCERPT_CHARS
+        self.assertEqual(triage.excerpt(body), body)
 
 
 class TheRoute(unittest.TestCase):
@@ -259,6 +319,12 @@ class TheRoute(unittest.TestCase):
         self.assertEqual(calls[1][calls[1].index("--state") + 1], "open")
         self.assertIn("milestone", calls[1][calls[1].index("--json") + 1].split(","))
         self.assertIn("assignees", calls[1][calls[1].index("--json") + 1].split(","))
+        # The card's face: how each issue starts, and when it was opened.
+        self.assertIn("body", calls[1][calls[1].index("--json") + 1].split(","))
+        self.assertIn("createdAt", calls[1][calls[1].index("--json") + 1].split(","))
+        cards = {i["number"]: i for g in body["groups"] for i in g["issues"]}
+        self.assertEqual(cards[140]["excerpt"], CASES["mixed"]["expected"]["card"]["140"]["excerpt"])
+        self.assertNotIn("body", cards[140])
         # Who has each issue: "me" is the viewer gh named (D-AR10).
         whos = {i["number"]: i["who"] for g in body["groups"] for i in g["issues"]}
         self.assertEqual((whos[140], whos[143], whos[147]), ("me", "@octo-crew", ""))
@@ -293,7 +359,20 @@ class TheRoute(unittest.TestCase):
         self.assertEqual(set(body["groups"][0]), {"milestone", "open", "routed", "unrouted", "context", "issues"})
         self.assertEqual(
             set(body["groups"][0]["issues"][0]),
-            {"number", "title", "url", "worker", "size", "assignee", "who", "severity", "deepWater"},
+            {
+                "number",
+                "title",
+                "url",
+                "worker",
+                "size",
+                "assignee",
+                "who",
+                "severity",
+                "deepWater",
+                "type",
+                "opened",
+                "excerpt",
+            },
         )
 
     def test_no_space_is_the_active_one(self):
