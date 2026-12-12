@@ -4,6 +4,9 @@ const useStyles = makeStyles({
   // A primary button already carries a 1px transparent border in every state, so
   // colouring it moves nothing. The stroke tokens are the ones every dark theme
   // holds at 3:1 on its page (themeList.test.ts, "the brand stroke in a dark theme").
+  // Each pseudo key must be written exactly as Fluent writes it (the pressed one is
+  // ":hover:active,:active:focus-visible"): mergeClasses drops Fluent's rule only for
+  // an identical key, and otherwise which of the two wins is the stylesheet's order.
   edge: {
     borderTopColor: tokens.colorCompoundBrandStroke,
     borderRightColor: tokens.colorCompoundBrandStroke,
@@ -15,7 +18,7 @@ const useStyles = makeStyles({
       borderBottomColor: tokens.colorCompoundBrandStrokeHover,
       borderLeftColor: tokens.colorCompoundBrandStrokeHover,
     },
-    ":hover:active": {
+    ":hover:active,:active:focus-visible": {
       borderTopColor: tokens.colorCompoundBrandStrokePressed,
       borderRightColor: tokens.colorCompoundBrandStrokePressed,
       borderBottomColor: tokens.colorCompoundBrandStrokePressed,
