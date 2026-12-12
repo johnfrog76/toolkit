@@ -38,13 +38,13 @@ writes. The suite runs in `cd web && npm test`.
 
 | Space | Tracker | Tier | Home reads | Why |
 | --- | --- | --- | --- | --- |
-| active | github | 1 | **Issues \| Board \| Stats \| Design \| Docs** | the gh strip; no Focus, no Actions on gh soil. The Board's cards wear "Pinned on GitHub" and sort first in their lane when their issue is pinned. Design (Studio S2, D-S11; the lifecycle's reader L2) reads the repo's `design/`, `design/archive/`, `spec/` and `spec/archive/` through `gh` and draws one list grouped by state -- Design, Spec, Complete, Archived, the last two collapsed to a count -- a repo with none of the folders taught what they give, files with no id counted under the list; Docs (D-S12), last, lands on the repo's `README.md` with its `docs/` tree folded above it, through the same seam and gate. An ADO or local Space has neither tab |
-| active | github | 2 | Board alone | `gh` signed out: the files, nothing asked -- no Design, no Docs |
+| active | github | 1 | **Issues \| Board \| Backlog \| Stats \| Design \| Docs** | the gh strip; no Focus, no Actions on gh soil. The Board's cards wear "Pinned on GitHub" and sort first in their lane when their issue is pinned. Backlog (`/ranked`) is the ranked list, read-only: each release's cards in rank order, the cards with no release, then the open issues no card holds (`GET /api/backlog`); its "waiting for triage" link only where Team Agile is on. Design (Studio S2, D-S11; the lifecycle's reader L2) reads the repo's `design/`, `design/archive/`, `spec/` and `spec/archive/` through `gh` and draws one list grouped by state -- Design, Spec, Complete, Archived, the last two collapsed to a count -- a repo with none of the folders taught what they give, files with no id counted under the list; Docs (D-S12), last, lands on the repo's `README.md` with its `docs/` tree folded above it, through the same seam and gate. An ADO or local Space has neither tab |
+| active | github | 2 | Board \| Backlog | `gh` signed out: the files, and the Backlog list of them -- its cards are a folder read, and in place of the open issues it says why the tracker was not read; no Issues, no Design, no Docs |
 | active | ado | 1 | **Focus \| Board \| Sprint \| Actions** | the full Home |
 | active | ado | 2 | Focus \| Board | no Actions without ADO answering; Sprint only with sprint awareness on |
 | active | ado | 2, sprint awareness on | Focus \| Board \| Sprint | Sprint Velocity reads the file cache |
 | active | ado | 3 | Focus \| Board | no `az` at all: the files, and the board of them |
-| local (Demo) | none | any | **Board** alone -- one tab, no strip | the list is the ADO worklist; without ADO it is the same cards drawn worse (the owner's call). The demo Spaces' tips are at the foot (below) |
+| local (Demo) | none | any | **Board** alone -- one tab, no strip | the list is the ADO worklist; without ADO it is the same cards drawn worse (the owner's call). No Backlog list either: it is a connected GitHub Space's. The demo Spaces' tips are at the foot (below) |
 | archive | any | any | Focus alone, the retrospective cards; **no Daily** in the nav | nothing is in flight, so no board and no timesheet |
 | env not loaded | -- | -- | Focus alone | nothing guessed |
 
@@ -715,7 +715,7 @@ it takes five minutes and needs no data:
 
 1. On an ADO Space, Tier 1: the anchor at the left reads the Space's name and is lit; Home reads Focus | Board | Sprint | Actions; System has four cards, and the anchor takes you back.
 2. Switch to Demo from the avatar menu: the anchor's face changes with it; Home is the Board alone, no strip; the demo Spaces' tips at the foot.
-3. Switch to a GitHub Space: Issues | Board | Stats | Design | Docs; Home lands on the Issues, Design lists the repo's designs grouped by state, and Docs opens on the README -- a link in it to `docs/` opens that document in the same room.
+3. Switch to a GitHub Space: Issues | Board | Backlog | Stats | Design | Docs; Home lands on the Issues, Backlog lists the cards release by release in rank order with the open issues no card holds after them, Design lists the repo's designs grouped by state, and Docs opens on the README -- a link in it to `docs/` opens that document in the same room.
 4. Settings, Modules: turn each add-on off and on. The nav entry leaves and returns at once, with no
    reload; the Modules panel on System, a tile per add-on with its own switch, says `on` / `off` as you go (a switch there turns an add-on on or off without the drawer); Lounge on shows four cards.
 5. With the Lounge on, wear a skin from its dialog: every page, the face picker and the charts take

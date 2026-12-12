@@ -71,6 +71,7 @@ const LOUNGE_DIR = "modules/lounge/";
 
 /** Panels still on PanelFrame, and the kind each becomes. */
 const FRAME_NOT_YET_MOVED: Record<string, string> = {
+  "modules/ado/BacklogList.tsx": "ListPanel (table): the Backlog list, a table per release (#1001)",
   "modules/ado/BurnCard.tsx": "StatPanel",
   "modules/ado/ConnectAdoCard.tsx": "merged into My Work's empty state",
   "modules/ado/Dashboard.tsx": "ListPanel (line): Build",
@@ -125,7 +126,11 @@ const CARD_NOT_YET_MOVED: string[] = [
 ];
 
 /** Panels still drawing their own pager. */
-const PAGER_NOT_YET_MOVED: string[] = [];
+const PAGER_NOT_YET_MOVED: string[] = [
+  // The issues with no card, paged inside the third of several tables; ListPanel
+  // pages one list and has no table form yet.
+  "modules/ado/BacklogList.tsx",
+];
 
 /** Files exempt from the pager rule, each with its reason. None: the shell's
  *  pager over a page of panels draws the kinds' own ListPager. */

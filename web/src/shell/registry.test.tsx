@@ -340,6 +340,7 @@ describe("Home's named tabs", () => {
       routes: [],
       homeTabs: () => ({
         board: [card("board")],
+        ranked: [card("backlog-list")],
         backlog: [card("work")],
         sprint: [card("report")],
         design: [card("design")],
@@ -351,6 +352,7 @@ describe("Home's named tabs", () => {
       "backlog",
       "cards",
       "board",
+      "ranked",
       "sprint",
       "actions",
       "design",
@@ -359,6 +361,7 @@ describe("Home's named tabs", () => {
     expect(homeTabOrder(undefined)).toEqual([
       "cards",
       "board",
+      "ranked",
       "backlog",
       "sprint",
       "actions",
@@ -370,6 +373,8 @@ describe("Home's named tabs", () => {
     expect(tabs.map((t) => [t.id, t.label, t.path])).toEqual([
       ["backlog", "Issues", "/backlog"],
       ["board", "Board", "/board"],
+      // The ranked list after the Board; the Issues tab keeps /backlog.
+      ["ranked", "Backlog", "/ranked"],
       ["sprint", "Stats", "/sprint"],
       ["design", "Design", "/design"],
       ["docs", "Docs", "/docs"],
@@ -379,6 +384,7 @@ describe("Home's named tabs", () => {
     expect(homeTabFor("/", tabs)?.id).toBe("backlog");
     expect(homeTabFor("/backlog", tabs)?.id).toBe("backlog");
     expect(homeTabFor("/board", tabs)?.id).toBe("board");
+    expect(homeTabFor("/ranked", tabs)?.id).toBe("ranked");
     expect(homeTabFor("/sprint", tabs)?.id).toBe("sprint");
     // A gh space below Tier 1 has no issues tab: `/` falls to the Board, and
     // nothing is guessed.

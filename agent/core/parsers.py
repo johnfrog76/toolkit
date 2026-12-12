@@ -36,6 +36,7 @@ from .consts import (
     stamp_billable,
     stamp_created,
     stamp_from,
+    stamp_github_milestone,
     stamp_milestone,
     stamp_release,
     stamp_sprint,
@@ -609,9 +610,11 @@ def release_order_file(files: dict[str, str], title: str) -> dict:
 
 def backlog_card(name: str, folder: str, content: str, type_names, prefixes) -> dict | None:
     """One open card as the Backlog reads it: ``{id, title, type, milestone, tags,
-    created, folder, file}``, or None for a file with no id. ``title`` is the
+    created, folder, file, state, link}``, or None for a file with no id. ``title`` is the
     heading's name -- the heading whole when it names no known type -- and
-    ``type`` "" for none. Mirror: ``ConvertTo-P20BacklogCard``."""
+    ``type`` "" for none; ``state`` is the card's derived state (``card_status``)
+    and ``link`` its own ``**ADO Link:**`` address, "" for none -- what
+    ``backlog_issues`` joins an issue on. Mirror: ``ConvertTo-P20BacklogCard``."""
     cid = card_id(name, prefixes)
     if not cid:
         return None
@@ -626,6 +629,8 @@ def backlog_card(name: str, folder: str, content: str, type_names, prefixes) -> 
         "created": card_created(content),
         "folder": folder,
         "file": name,
+        "state": card_status(content, folder),
+        "link": card_ado_url(content) or "",
     }
 
 
@@ -724,6 +729,144 @@ def backlog_rows(
     if card_type:
         rows = [r for r in rows if r["type"] and _fold(r["type"], True) == _fold(card_type, True)]
     return rows
+
+
+def release_github_milestones(text: str) -> list[str]:
+    """The GitHub milestones an order file wraps: the value of every
+    ``**GitHub milestone:** <title>`` line, in file order, each trimmed and each
+    title once; a parenthesised placeholder and an empty line name nothing.
+    Mirror: ``Get-P20ReleaseGitHubMilestones`` in ``Scripts/Get-MilestoneOrder.ps1``."""
+    titles: list[str] = []
+    pattern = r"(?m)^" + re.escape(stamp_github_milestone()) + r"[ \t]*([^\r\n]*?)[ \t]*\r?$"
+    for m in re.finditer(pattern, text or ""):
+        value = m.group(1)
+        if not value or value.startswith("("):
+            continue
+        if value not in titles:
+            titles.append(value)
+    return titles
+
+
+def backlog_wraps(files: dict[str, str]) -> dict[str, str]:
+    """GitHub milestone title -> the release whose order file wraps it (the file's
+    ``# `` heading). ``files`` is keyed ``<folder>/<name>`` as ``backlog_rows``
+    takes them; read ``releases/`` before the older ``milestones/``, each by name
+    (ordinal), and a milestone two files wrap is the first's. A file with no
+    heading wraps nothing. Mirror: ``Get-P20BacklogWraps``."""
+    order = {name: i for i, name in enumerate(release_folders())}
+
+    def key(k: str) -> tuple:
+        folder, _, name = k.partition("/")
+        return (order.get(folder, len(order)), name)
+
+    wraps: dict[str, str] = {}
+    for k in sorted(files, key=key):
+        release = milestone_file_title(files[k])
+        if not release:
+            continue
+        for title in release_github_milestones(files[k]):
+            wraps.setdefault(title, release)
+    return wraps
+
+
+def _issue_key(url: str) -> str:
+    return (url or "").strip().rstrip("/").lower()
+
+
+def _issue_day(issue: dict) -> str:
+    m = _DAY.match(str(issue.get("createdAt") or ""))
+    return m.group(0) if m else ""
+
+
+def backlog_issues(
+    rows: list[dict],
+    cards: list[dict],
+    issues: list[dict],
+    files: dict[str, str],
+    severities: list[str],
+    milestone: str = "",
+    tag: str = "",
+    card_type: str = "",
+) -> dict:
+    """The Backlog's tracker half (docs/hub/milestones.md, "The Backlog: the order
+    as a table"): ``backlog_rows``' rows joined to the Space's open issues, and the
+    open issues no card holds. Pure; ``{"rows": [...], "issues": [...]}``.
+
+    A card holds an issue when its own link (``backlog_card``'s ``link``) is the
+    issue's address, ignoring case and a trailing slash. Each row gains ``number``
+    and ``url`` (its issue's, else None and ""), ``severity`` (the issue's first
+    label in ``severities``, "" for none), ``opened`` (the day the issue was opened,
+    else the card's created day), ``state`` (the card's) and its ``release``: the
+    card's own line (``milestone``), else the release whose order file wraps the
+    issue's GitHub milestone (``backlog_wraps``), else "" -- ``from_milestone``
+    True when the wrap placed it. Each open issue with no card is
+    ``{number, title, url, severity, opened, milestone, release, from_milestone}``,
+    ``milestone`` its GitHub milestone and ``release`` the wrap's, newest first
+    (opened, then number, descending). The filters are ``backlog_rows``': an issue
+    with no card has no tags and no type, so a ``tag`` or ``card_type`` filter
+    keeps none, and ``milestone`` matches its release ignoring case.
+
+    Mirror: ``Get-P20BacklogIssues`` in ``Scripts/Read-Backlog.ps1``;
+    ``Tests/fixtures/parsers/backlog-issues.json`` holds the two to one table."""
+    wraps = backlog_wraps(files)
+    wanted = {s for s in severities or []}
+    open_issues = [i for i in issues or [] if str(i.get("state", "OPEN")).upper() == "OPEN"]
+    by_url = {_issue_key(i.get("url", "")): i for i in open_issues if i.get("url")}
+    by_id = {c["id"]: c for c in cards or []}
+    held = {_issue_key(c.get("link", "")) for c in cards or [] if c.get("link")}
+
+    def severity(issue: dict) -> str:
+        labels = [lab.get("name", "") if isinstance(lab, dict) else str(lab) for lab in issue.get("labels") or []]
+        return next((n for n in labels if n in wanted), "")
+
+    def gh_milestone(issue: dict) -> str:
+        m = issue.get("milestone")
+        return str(m.get("title") or "") if isinstance(m, dict) else str(m or "")
+
+    out_rows = []
+    for r in rows:
+        card = by_id.get(r["id"], {})
+        issue = by_url.get(_issue_key(card.get("link", ""))) if card.get("link") else None
+        release, wrapped = r["milestone"], False
+        if not release and issue:
+            release = wraps.get(gh_milestone(issue), "")
+            wrapped = bool(release)
+        out_rows.append(
+            {
+                **r,
+                "number": int(issue["number"]) if issue else None,
+                "url": str(issue.get("url") or "") if issue else "",
+                "severity": severity(issue) if issue else "",
+                "opened": (_issue_day(issue) if issue else "") or r.get("created", ""),
+                "state": card.get("state", ""),
+                "release": release,
+                "from_milestone": wrapped,
+            }
+        )
+
+    out_issues = []
+    if not tag and not card_type:
+        for i in open_issues:
+            if _issue_key(i.get("url", "")) in held:
+                continue
+            title = gh_milestone(i)
+            release = wraps.get(title, "")
+            if milestone and _fold(release) != _fold(milestone):
+                continue
+            out_issues.append(
+                {
+                    "number": int(i.get("number", 0)),
+                    "title": str(i.get("title") or ""),
+                    "url": str(i.get("url") or ""),
+                    "severity": severity(i),
+                    "opened": _issue_day(i),
+                    "milestone": title,
+                    "release": release,
+                    "from_milestone": bool(release),
+                }
+            )
+    out_issues.sort(key=lambda i: (i["opened"], i["number"]), reverse=True)
+    return {"rows": out_rows, "issues": out_issues}
 
 
 def _parse_status_metadata(content: str, type_names=_DEFAULT_TYPE_NAMES, folder: str = "") -> dict:

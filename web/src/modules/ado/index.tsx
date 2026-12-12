@@ -5,6 +5,7 @@ import { homeTabPlan } from "./homeTabs";
 import type { HomeCardId } from "./homeTabs";
 
 import { Board } from "./Board";
+import { BacklogList } from "./BacklogList";
 import { ConnectPage } from "./ConnectPage";
 import { AdoHome, AdoSystem } from "./routes";
 import { PRCommentsDetail } from "./PRCommentsDetail";
@@ -69,6 +70,7 @@ export const adoModule: ToolkitModule = {
     // between them; `/` is the strip's
     // first tab. The Board is a tab now; it was a toggle and an alias.
     { path: "/board", element: <AdoHome /> },
+    { path: "/ranked", element: <AdoHome /> },
     { path: "/backlog", element: <AdoHome /> },
     { path: "/issue/:num", element: <IssueDetailPage /> },
     // The connect wizard, on an address (settings by workflow W2, D-W12).
@@ -96,7 +98,17 @@ export const adoModule: ToolkitModule = {
       label: "Home",
       to: "/",
       match: (p) =>
-        ["/", "", "/board", "/backlog", "/sprint", "/actions", "/design", "/docs"].includes(p) ||
+        [
+          "/",
+          "",
+          "/board",
+          "/ranked",
+          "/backlog",
+          "/sprint",
+          "/actions",
+          "/design",
+          "/docs",
+        ].includes(p) ||
         p.startsWith("/issue/") ||
         p.startsWith("/design/") ||
         p.startsWith("/docs/"),
@@ -177,6 +189,7 @@ function homeTabs(ctx: CardContext): Partial<Record<HomeTabId, ReactElement[]>> 
     // (routes.tsx); it is here so the tab exists by the same declaration as
     // every other, and so moduleCards('home') is honest.
     board: () => <Board key="board" />,
+    "backlog-list": () => <BacklogList key="backlog-list" />,
     "connect-ado": () => (
       <ConnectAdoCard
         key="connect-ado"

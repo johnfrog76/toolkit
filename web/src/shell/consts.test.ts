@@ -78,6 +78,8 @@ describe("consts.json", () => {
     expect(STAMPS.release).toBe("**Release:**");
     // The release line's older name, read forever.
     expect(STAMPS.milestone).toBe("**Milestone:**");
+    // An order file's line naming a GitHub milestone the release wraps.
+    expect(STAMPS.githubMilestone).toBe("**GitHub milestone:**");
     expect(STAMPS.sprint).toBe("**Sprint:**");
     // Who did the work on a card an agent worked: its model id, beside the Assigned line.
     expect(STAMPS.agent).toBe("**Agent:**");
