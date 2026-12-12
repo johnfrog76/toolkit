@@ -17,6 +17,8 @@ import {
   SpeakerOffRegular,
 } from "@fluentui/react-icons";
 import { AudiobookTransport } from "./AudiobookTransport";
+import { useNarrowBar } from "./useCompactLayout";
+import { NarrationNotice, StatusAnnouncer } from "./NarrationNotice";
 import { NAV_BG, BORDER, CAN_FULLSCREEN, type DeckChromeProps } from "./deckChromeShared";
 import {
   CLOSE_VOICE_SHEET_LABEL,
@@ -24,6 +26,7 @@ import {
   MUTE_NARRATION_LABEL,
   NO_NARRATION_TITLE,
   SETTINGS_LABEL,
+  TRY_AGAIN_LABEL,
   UNMUTE_NARRATION_LABEL,
   VOICE_SHEET_TITLE,
 } from "./narrationConstants";
@@ -91,6 +94,8 @@ export function DeckChromeViewer({
   mute,
 }: DeckChromeProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Below the width where the notice's wide forms fit (viewerBarLayout.ts).
+  const narrow = useNarrowBar() || compact;
   const buttonSize = compact ? "medium" : "small";
 
   // One place that both moves the sheet and tells the player, so the two can't
@@ -124,6 +129,11 @@ export function DeckChromeViewer({
       ? { on: !mute.muted, toggle: mute.onToggle }
       : { on: narration.enabled, toggle: narration.toggle }
     : undefined;
+
+  // The deck cannot be heard: no voice at all, or this slide's refused. The
+  // state takes the sound control's slot (NarrationNotice), so the bar says
+  // why it is quiet instead of offering a speaker that does nothing.
+  const notice = narration && narration.status !== "ok" ? narration.status : null;
 
   const prevButton = (
     <Button
@@ -208,6 +218,11 @@ export function DeckChromeViewer({
               onTogglePause={narration.togglePause}
               getProgress={narration.getSlideProgress}
               size={RING_SIZE}
+              retry={
+                narration.status === "failed"
+                  ? { label: TRY_AGAIN_LABEL, onRetry: narration.retry }
+                  : undefined
+              }
             />
           ) : (
             <span
@@ -227,7 +242,8 @@ export function DeckChromeViewer({
         </div>
 
         {/* Right: the gear, fullscreen, the sound. The gear never moves or
-            hides — in Audiobook mode it is the way back to paging. */}
+            hides — in Audiobook mode it is the way back to paging. Where the
+            deck cannot be heard, the sound's slot holds the state instead. */}
         <div
           data-bar-column="right"
           style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap }}
@@ -254,9 +270,22 @@ export function DeckChromeViewer({
           )}
           {/* A host-kept mute, where the host keeps one, IS the sound: muted,
               nothing is heard and each slide keeps its clock, so Audiobook
-              still advances. With nothing to narrate there is nothing to
-              mute, so it reads dead with the same words the speaker would. */}
-          {narration && mute && (
+              still advances. With nothing to narrate the slot holds "No
+              audio" instead -- unless the mute is already pressed, which is
+              the choice the bar shows, and then it reads dead with the same
+              words the speaker would. */}
+          {narration && <StatusAnnouncer status={narration.status} />}
+          {narration && notice && (
+            <NarrationNotice
+              status={notice}
+              failure={narration.failure}
+              onRetry={narration.retry}
+              compact={compact}
+              narrow={narrow}
+              ring={showRing}
+            />
+          )}
+          {narration && !notice && mute && (
             <Button
               size={buttonSize}
               appearance={mute.muted ? "primary" : "subtle"}
@@ -278,7 +307,7 @@ export function DeckChromeViewer({
           {/* The sound: narration on or off for this viewing. The SAME setting
               as the sheet's Narration row — both call narration.toggle and
               read narration.enabled — so a change in either shows in both. */}
-          {narration && !mute && (
+          {narration && !notice && !mute && (
             <Button
               size={buttonSize}
               appearance={narration.enabled ? "primary" : "subtle"}
