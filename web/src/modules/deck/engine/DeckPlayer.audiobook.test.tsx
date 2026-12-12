@@ -3,9 +3,15 @@ import { MemoryRouter } from "react-router";
 import { DeckPlayer } from "./DeckPlayer";
 import { Say } from "./PresenterNoteKit";
 import { SLIDE_DWELL_SECONDS } from "./deckDuration";
-import { NARRATION_VOICES } from "./narrationConstants";
+import {
+  AUDIO_FAILED_ANNOUNCEMENT,
+  MUTE_NARRATION_LABEL,
+  NARRATION_VOICES,
+  NO_AUDIO_LABEL,
+  TRY_AGAIN_LABEL,
+} from "./narrationConstants";
 import { slideSpokenText } from "./sayText";
-import { speechSeconds } from "./useSpeechNarration";
+import { speechSeconds, VOICES_WAIT_MS } from "./useSpeechNarration";
 import type { Deck, Slide } from "../decks/types";
 
 // The audiobook hint (decks/types.ts `audiobook`; docs/modules/solitaire-agile.md,
@@ -80,7 +86,14 @@ function deckOf(audiobook: boolean): Deck {
 }
 
 /** The ritual host's wiring: one voice, "live" (hasApi), and no clip anywhere. */
-function mount(hint: boolean, audiobookMode = true) {
+function mount(
+  hint: boolean,
+  audiobookMode = true,
+  extra: {
+    resolveNarrationUrl?: (slide: Slide, voiceId: string) => string | null;
+    muted?: boolean;
+  } = {},
+) {
   const deck = deckOf(hint);
   return render(
     <MemoryRouter>
@@ -91,15 +104,60 @@ function mount(hint: boolean, audiobookMode = true) {
         mode="audience"
         voices={NARRATION_VOICES.slice(0, 1)}
         hasApi
-        resolveNarrationUrl={() => null}
+        resolveNarrationUrl={extra.resolveNarrationUrl ?? (() => null)}
         narrateByDefault
         audiobook={audiobookMode}
+        mute={extra.muted === undefined ? undefined : { muted: extra.muted, onToggle: () => {} }}
       />
     </MemoryRouter>,
   );
 }
 
 const counterless = () => screen.queryByText(/\d+ \/ 3/);
+/** The visible state in the sound's slot, or null while there is none. */
+const notice = () =>
+  document.querySelector("[data-narration-status]")?.getAttribute("data-narration-status") ?? null;
+const announced = () => screen.getByRole("status").textContent;
+
+interface FakeUtterance {
+  text: string;
+  onstart: (() => void) | null;
+  onend: (() => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+}
+
+/** A speech engine offering `voices`, recording what it is asked to say. */
+function installSpeech(voices: unknown[] = [{ name: "Test voice" }]) {
+  const spoken: FakeUtterance[] = [];
+  const listeners: (() => void)[] = [];
+  class Utterance {
+    onstart: (() => void) | null = null;
+    onend: (() => void) | null = null;
+    onerror: ((e: { error: string }) => void) | null = null;
+    constructor(public text: string) {}
+  }
+  (globalThis as unknown as { SpeechSynthesisUtterance: unknown }).SpeechSynthesisUtterance =
+    Utterance;
+  const synth = {
+    speak: jest.fn((u: FakeUtterance) => spoken.push(u)),
+    cancel: jest.fn(),
+    pause: jest.fn(),
+    resume: jest.fn(),
+    getVoices: jest.fn(() => voices),
+    addEventListener: (_: string, fn: () => void) => listeners.push(fn),
+    removeEventListener: () => {},
+  };
+  (window as unknown as { speechSynthesis: unknown }).speechSynthesis = synth;
+  return {
+    spoken,
+    synth,
+    /** The voice list arrives, as Chrome's does after the first ask. */
+    voicesArrive(next: unknown[]) {
+      voices = next;
+      act(() => listeners.forEach((fn) => fn()));
+    },
+  };
+}
 const onSlide = (title: string) => screen.getByText(title.toLowerCase());
 
 describe("an audiobook deck -- Audiobook mode on the desktop", () => {
@@ -129,8 +187,11 @@ describe("an audiobook deck -- Audiobook mode on the desktop", () => {
 });
 
 describe("an audiobook deck -- the voice", () => {
-  it("with no speech API, a slide lives for its read time plus the dwell, silently, then advances", () => {
+  it("with no speech API, it opens saying No audio, and a slide still lives for its read time plus the dwell, then advances", () => {
     mount(true);
+    // Known before the first slide plays, not found out one slide at a time.
+    expect(notice()).toBe("unconfigured");
+    expect(announced()).toBe(NO_AUDIO_LABEL);
     const seconds = speechSeconds(slideSpokenText(slides[0]));
     act(() => {
       jest.advanceTimersByTime(seconds * 1000);
@@ -140,6 +201,8 @@ describe("an audiobook deck -- the voice", () => {
       jest.advanceTimersByTime(SLIDE_DWELL_SECONDS * 1000);
     });
     expect(onSlide("Two")).toBeTruthy();
+    // The meeting goes on, and still says so on the next slide.
+    expect(notice()).toBe("unconfigured");
   });
 
   it("pause holds the slide; play resumes it", () => {
@@ -159,22 +222,9 @@ describe("an audiobook deck -- the voice", () => {
   });
 
   it("with speechSynthesis, reads the slide's title and Say text, and advances on its end", () => {
-    const spoken: { text: string; onend: (() => void) | null }[] = [];
-    class Utterance {
-      onstart: (() => void) | null = null;
-      onend: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-      constructor(public text: string) {}
-    }
-    (globalThis as unknown as { SpeechSynthesisUtterance: unknown }).SpeechSynthesisUtterance =
-      Utterance;
-    (window as unknown as { speechSynthesis: unknown }).speechSynthesis = {
-      speak: (u: Utterance) => spoken.push(u),
-      cancel: jest.fn(),
-      pause: jest.fn(),
-      resume: jest.fn(),
-    };
+    const { spoken } = installSpeech();
     mount(true);
+    expect(notice()).toBeNull();
     expect(spoken.map((u) => u.text)).toEqual(["One. The first tile speaks."]);
     act(() => {
       spoken[0].onend?.();
@@ -190,7 +240,13 @@ describe("an audiobook deck -- the voice", () => {
   });
 
   it("a deck without the hint never reaches speechSynthesis", () => {
-    const synth = { speak: jest.fn(), cancel: jest.fn(), pause: jest.fn(), resume: jest.fn() };
+    const synth = {
+      speak: jest.fn(),
+      cancel: jest.fn(),
+      pause: jest.fn(),
+      resume: jest.fn(),
+      getVoices: jest.fn(() => []),
+    };
     (globalThis as unknown as { SpeechSynthesisUtterance: unknown }).SpeechSynthesisUtterance =
       class {};
     (window as unknown as { speechSynthesis: unknown }).speechSynthesis = synth;
@@ -199,5 +255,104 @@ describe("an audiobook deck -- the voice", () => {
     unmount();
     expect(synth.speak).not.toHaveBeenCalled();
     expect(synth.cancel).not.toHaveBeenCalled();
+    expect(synth.getVoices).not.toHaveBeenCalled();
+  });
+});
+
+describe("an audiobook deck -- no audio, and audio that fails", () => {
+  it("an engine with no voices: unknown at first, then No audio, and the deck runs without speaking", () => {
+    const { spoken } = installSpeech([]);
+    mount(true);
+    // An empty list may only be the list still arriving: not declared yet.
+    expect(notice()).toBeNull();
+    act(() => {
+      jest.advanceTimersByTime(VOICES_WAIT_MS);
+    });
+    expect(notice()).toBe("unconfigured");
+    // From here the slide keeps its clock with nothing handed to the engine.
+    const before = spoken.length;
+    act(() => {
+      jest.advanceTimersByTime(
+        (speechSeconds(slideSpokenText(slides[0])) + SLIDE_DWELL_SECONDS + 1) * 1000,
+      );
+    });
+    expect(onSlide("Two")).toBeTruthy();
+    expect(spoken.length).toBe(before);
+  });
+
+  it("voices that arrive late are believed: no notice", () => {
+    const speech = installSpeech([]);
+    mount(true);
+    speech.voicesArrive([{ name: "Late voice" }]);
+    act(() => {
+      jest.advanceTimersByTime(VOICES_WAIT_MS);
+    });
+    expect(notice()).toBeNull();
+  });
+
+  it("a deck with recorded clips has a voice, even with no speech engine", () => {
+    mount(true, true, { resolveNarrationUrl: (s) => (s.id === "a1" ? "/a1.mp3" : null) });
+    expect(notice()).toBeNull();
+  });
+
+  it("a speech error shows the failure, holds the slide, and Try again reads it again", () => {
+    const { spoken } = installSpeech();
+    mount(true);
+    act(() => {
+      spoken[0].onstart?.();
+      spoken[0].onerror?.({ error: "synthesis-failed" });
+    });
+    expect(notice()).toBe("failed");
+    expect(announced()).toBe(AUDIO_FAILED_ANNOUNCEMENT);
+    act(() => {
+      jest.advanceTimersByTime(120 * 1000);
+    });
+    expect(onSlide("One")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: TRY_AGAIN_LABEL }));
+    expect(spoken.map((u) => u.text)).toEqual([
+      "One. The first tile speaks.",
+      "One. The first tile speaks.",
+    ]);
+    act(() => {
+      spoken[1].onstart?.();
+    });
+    expect(notice()).toBeNull();
+    act(() => {
+      spoken[1].onend?.();
+    });
+    act(() => {
+      jest.advanceTimersByTime(SLIDE_DWELL_SECONDS * 1000);
+    });
+    expect(onSlide("Two")).toBeTruthy();
+  });
+
+  it("a cancel from outside is not a failure: the slide ends as before", () => {
+    const { spoken } = installSpeech();
+    mount(true);
+    act(() => {
+      spoken[0].onerror?.({ error: "interrupted" });
+    });
+    expect(notice()).toBeNull();
+    act(() => {
+      jest.advanceTimersByTime(SLIDE_DWELL_SECONDS * 1000);
+    });
+    expect(onSlide("Two")).toBeTruthy();
+  });
+
+  it("muted is neither state: no notice, the mute shown pressed, with no engine at all", () => {
+    mount(true, true, { muted: true });
+    expect(notice()).toBeNull();
+    expect(announced()).toBe("");
+    expect(
+      screen.getByRole("button", { name: MUTE_NARRATION_LABEL }).getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+
+  it("muted with a working voice: still neither state", () => {
+    const { synth } = installSpeech();
+    mount(true, true, { muted: true });
+    expect(notice()).toBeNull();
+    expect(synth.speak).not.toHaveBeenCalled();
   });
 });

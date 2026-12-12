@@ -24,7 +24,14 @@ beforeAll(() => {
   (globalThis as unknown as { BroadcastChannel: unknown }).BroadcastChannel = BroadcastChannelStub;
 });
 
-const synth = { speak: jest.fn(), cancel: jest.fn(), pause: jest.fn(), resume: jest.fn() };
+// One voice on offer, so the deck has audio and the bar shows the mute.
+const synth = {
+  speak: jest.fn(),
+  cancel: jest.fn(),
+  pause: jest.fn(),
+  resume: jest.fn(),
+  getVoices: jest.fn(() => [{ name: "Test voice" }]),
+};
 const fetchSpy = jest.fn();
 
 beforeEach(() => {
@@ -97,6 +104,9 @@ describe("the generated deck's mute", () => {
     expect(synth.speak).not.toHaveBeenCalled();
     expect(synth.cancel).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
+    // Not even asked for its voices: muted is a choice, never "No audio".
+    expect(synth.getVoices).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-narration-status]")).toBeNull();
   });
 
   it("pressing it mutes mid-slide, remembers, and survives a reload", () => {

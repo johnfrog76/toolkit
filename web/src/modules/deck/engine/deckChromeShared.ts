@@ -1,5 +1,6 @@
 import type { Slide } from "../decks/types";
 import type { VoiceAvailability } from "./voiceCoverage";
+import type { NarrationStatus } from "./useSlideNarration";
 
 // What the two bars agree on. DeckChromePresenter and DeckChromeViewer are
 // written for genuinely different jobs — someone presenting with every control
@@ -58,6 +59,16 @@ export interface NarrationControls {
    * picker, since there is no valid choice left to make inside it.
    */
   hasAnyNarration: boolean;
+  /**
+   * Whether the deck can be heard (NarrationStatus): "unconfigured" and
+   * "failed" replace the bar's sound control with the state, in words. A
+   * host's mute reads "ok": muted is a choice, not an absence.
+   */
+  status: NarrationStatus;
+  /** The failure's reason while `status` is "failed", else null. */
+  failure: string | null;
+  /** Play the failed slide again. */
+  retry: () => void;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FluentProvider, Button } from "@fluentui/react-components";
 import type { Theme } from "@fluentui/react-components";
 import { useNavigate } from "react-router";
@@ -11,7 +11,7 @@ import { DECK_PLAYER_THEME } from "../../../shell/theme";
 import { useCompactLayout } from "./useCompactLayout";
 import { useSlideNarration } from "./useSlideNarration";
 import type { SlideNarration } from "./useSlideNarration";
-import { useSpeechNarration } from "./useSpeechNarration";
+import { useSpeechNarration, useSpeechVoices } from "./useSpeechNarration";
 import { slideSpokenText } from "./sayText";
 import { useSwipeNavigation } from "./useSwipeNavigation";
 import { useVoiceControls } from "./useVoiceControls";
@@ -117,12 +117,12 @@ export function DeckPlayer({
    *
    * Real caveat, not a bug to "fix" here: browser autoplay policy blocks
    * `<audio>.play()` without a prior user gesture, so on a cold page load
-   * the FIRST clip can silently fail to sound (useSlideNarration's own
-   * `.catch()` swallows it) even though the toggle shows on. Once the
-   * visitor taps anything, that gesture blesses the element and playback
-   * behaves normally from the next slide on. Not solvable by trying harder
-   * here — it's the same reason a muted-autoplay video needs a tap to gain
-   * sound on iOS.
+   * the FIRST clip can be refused. It is not swallowed: the bar shows that
+   * the narration didn't play, with Try again, and the slide waits on it.
+   * The press is the gesture the policy wanted, and it blesses the element
+   * for every slide after. Not solvable by trying harder without a press --
+   * it's the same reason a muted-autoplay video needs a tap to gain sound on
+   * iOS.
    */
   narrateByDefault?: boolean;
   /**
@@ -269,8 +269,29 @@ export function DeckPlayer({
   // are in useSwipeNavigation's header).
   const swipe = useSwipeNavigation({ onNext: stepNext, onPrev: stepPrev, enabled: compact });
 
+  // Whether the deck has ANY voice here, decided as it opens rather than found
+  // out one silent slide at a time. A listed deck's is its coverage. An
+  // audiobook deck has one if a slide has a recorded clip, or the browser
+  // offers a voice to read the rest (unknown while the list is still arriving
+  // counts as yes). Neither: the player opens saying "No audio", and the deck
+  // still runs on its read-time clock. Not asked while muted: muted, nothing
+  // is handed to speechSynthesis, and the mute is what the bar shows.
+  const speechVoices = useSpeechVoices(audiobookDeck && wantsNarration && !muted);
+  const deckHasClips = useMemo(
+    () =>
+      audiobookDeck &&
+      wantsNarration &&
+      !!voiceId &&
+      slides.some((s) => resolveNarrationUrl!(s, voiceId) !== null),
+    [audiobookDeck, wantsNarration, voiceId, slides, resolveNarrationUrl],
+  );
+  const audioConfigured = audiobookDeck
+    ? hasAnyNarration && (deckHasClips || speechVoices !== "none")
+    : hasAnyNarration;
+
   const audioNarration = useSlideNarration({
     url: narrationUrl,
+    configured: audioConfigured,
     suspended: settingsOpen,
     enabledDefault: narrateOnArrival,
     onEnded: audiobookActive ? stepNext : undefined,
@@ -288,6 +309,7 @@ export function DeckPlayer({
     text: speechText,
     suspended: settingsOpen,
     silent: muted,
+    configured: audioConfigured,
     enabledDefault: narrateOnArrival,
     onEnded: audiobookActive ? stepNext : undefined,
   });
@@ -307,6 +329,8 @@ export function DeckPlayer({
         },
       }
     : audioNarration;
+  // Muted is a choice the bar already shows, pressed: neither state.
+  const narrationStatus = muted ? "ok" : narration.status;
 
   // Narration off clears the Audiobook choice (the host is called back with
   // false), so the sheet reads Paging when narration comes back: Audiobook turns
@@ -447,6 +471,9 @@ export function DeckPlayer({
                   voiceId,
                   onVoiceChange: setVoiceId,
                   hasAnyNarration,
+                  status: narrationStatus,
+                  failure: narration.failure,
+                  retry: narration.retry,
                 }
               : undefined
           }
