@@ -319,6 +319,16 @@ describe("BacklogList: the page, read-only", () => {
     expect(within(own).queryByText(FROM_MILESTONE)).toBeNull();
   });
 
+  it("the panel's tip says what the list is, and points nowhere it cannot go", () => {
+    answer(DATA);
+    draw();
+    const tip = screen.getByRole("img", { name: "About the backlog" });
+    const described = document.getElementById(tip.getAttribute("aria-describedby") ?? "");
+    expect(described?.textContent).toBe(
+      "What comes next, in order: rank 1 is the next thing to pull in its release.",
+    );
+  });
+
   it("a sort is a view: it says nothing is written, and Back to rank order puts it back", () => {
     answer(DATA);
     draw();
@@ -326,7 +336,10 @@ describe("BacklogList: the page, read-only", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Sort" }), {
       target: { value: "title" },
     });
-    expect(screen.getByText(/Sorted by title: a view, nothing is written/)).toBeTruthy();
+    // It says what this page does and no more: nothing here ranks yet.
+    expect(screen.getByText(/Sorted by title: a view, nothing is written/).textContent).toBe(
+      "Sorted by title: a view, nothing is written.",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Back to rank order" }));
     expect(screen.queryByText(/a view, nothing is written/)).toBeNull();
     expect((screen.getByRole("combobox", { name: "Sort" }) as HTMLSelectElement).value).toBe(

@@ -54,8 +54,7 @@ export const ISSUES_PAGE_SIZE = 25;
 /** The width at and under which Type and Opened fold under the title. */
 const TABLET_FOLD = "@media (max-width: 1024px)";
 
-const PURPOSE =
-  "What comes next, in order: rank 1 is the next thing to pull in its release. Learn more in the docs.";
+const PURPOSE = "What comes next, in order: rank 1 is the next thing to pull in its release.";
 
 const useStyles = makeStyles({
   head: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS, minWidth: 0 },
@@ -379,8 +378,7 @@ export function BacklogList() {
       {sort !== "rank" ? (
         <div className={styles.view} role="status">
           <Caption1>
-            Sorted by {sortLabel(sort).toLowerCase()}: a view, nothing is written. Ranking works in
-            rank order only.
+            Sorted by {sortLabel(sort).toLowerCase()}: a view, nothing is written.
           </Caption1>
           <Button size="small" appearance="secondary" onClick={() => setSort("rank")}>
             Back to rank order
