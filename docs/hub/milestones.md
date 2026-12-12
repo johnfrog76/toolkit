@@ -165,6 +165,80 @@ a view: nothing about the table ever writes a file, and only `Plan` changes the 
 readers, one per half, held to one table, `Tests/fixtures/parsers/backlog-order.json`
 (`tkTestToolkit -Backlog` and `Tests/test_backlog.py`).
 
+### The tracker half: each card's issue, and the issues with no card
+
+On a GitHub Space, `GET /api/backlog` -- and `Backlog -AsJson`, which prints the same shape -- joins the rows to
+the Space's open issues, one `gh issue list` read (the agent's is the ceremonies' kept read, so it is shared with
+Triage). A card **holds** an issue when its own `**ADO Link:**` is the issue's address, ignoring letter case and a
+trailing slash. Each row then carries:
+
+| Field | Read as |
+| --- | --- |
+| `number`, `url` | the issue the card holds; none for a card that holds no open issue |
+| `severity` | the issue's first label that Triage's severities name (`Config/ceremonies.json`), none for none |
+| `opened` | the day the issue was opened; else the card's `**Created:**` day |
+| `state` | the card's own state ([the card](cards.md)): Backlog, Active, In Progress or Code Review |
+| `release`, `from_milestone` | the release rule, below |
+
+**The release rule.** An item's release is, first that holds:
+
+1. its card's release line -- the one `Plan` writes, and the `milestone` the row already carries;
+2. the release whose order file **wraps** the GitHub milestone its issue is in -- a
+   `**GitHub milestone:** <title>` line ([A plan wraps GitHub milestones](#a-plan-wraps-github-milestones)),
+   which names the release by the file's `#` heading. `releases/` is read before `milestones/`, each by name, and
+   the first file to wrap a milestone keeps it. Such a row has `from_milestone` true, and the page marks it
+   `from GitHub milestone`;
+3. none.
+
+The card's stated line always wins over the derived one, and a group is headed by the release's title, never
+the milestone's. The open issues no card holds come after the rows as `issues` -- number, title, address,
+severity, opened, their GitHub milestone and the release that wraps it, newest first (opened, then number). A
+`-Tag` or `-Type` filter keeps none of them (an issue with no card has neither), and `-Milestone` keeps those
+whose release it names. Where the tracker is not asked -- a Space that is not GitHub, a local one, `gh` missing
+or signed out -- `tracker.ok` is false with the sentence why, every row keeps its card's own fields, and no issue
+is listed. `Get-P20BacklogIssues` and `Get-P20BacklogWraps` (`Scripts/Read-Backlog.ps1`) and `backlog_issues()`
+and `backlog_wraps()` (`agent/core/parsers.py`) are held to one table, `Tests/fixtures/parsers/backlog-issues.json`.
+
+### The Backlog list
+
+On a connected GitHub Space, Home has a **Backlog** tab after the Board (`/ranked`): this table, drawn read-only
+([the web UI](../modules/ado.md#the-web-ui)). Each release is a group, its ranked cards numbered from 1, then the
+cards it does not rank and the issues its milestone placed; then **Cards with no release**, oldest first; then
+**Issues with no card**, newest first, a page at a time. A row shows its rank, `#n` (or the card's id) and title,
+the type, the severity or `—`, the card's state or `No card yet`, the day it was opened, and **Open on GitHub**.
+The header counts what is ranked, what waits for a release and the issues with no card, and offers a Sort (Rank,
+then Opened newest, Type, Severity and Title) -- any sort but Rank is a view, says so in a dashed line, and has
+**Back to rank order**. Where Team Agile is on, it links to Triage with the count of issues nobody has yet.
+Nothing on the page writes; ranking is `Plan <id> -Rank`.
+
+### Why rank
+
+A rank is a decision made **once, ahead of time**: which of a release's cards is pulled next. Without one, the
+choice is made again every time someone is free, by whoever is looking, from whatever they remember -- and the
+oldest, loudest or easiest card wins. With one, the choice is already made:
+
+- **It says what makes the tag.** A release ships when its tag is cut, and the cards near the top are the ones
+  it was planned around. When time runs out, what slips is the bottom of the list, and everyone knew that in
+  advance.
+- **Leads and builders read the same order.** The lead ranks; a builder takes rank 1. Nobody has to ask what is
+  next, and two people do not start the same thing.
+- **It is cheap to change.** The order is a file in the hub, never the tracker, so re-ranking costs nothing
+  outside ToolKit and a wrong move is put back the same way.
+
+### A short walk-through
+
+On a GitHub Space with a few cards in `backlog/`:
+
+1. `Plan <id> -Milestone v1.2.0` on three cards: the Backlog tab shows a `v1.2.0` group, the cards ranked 1, 2
+   and 3 in the order you planned them -- each joins at the bottom.
+2. `Plan <id> -Rank top` on the third: refresh, and it reads 1, the other two 2 and 3. That is the whole act of
+   ranking -- the next free hand takes rank 1.
+3. Sort by **Opened newest**: the dashed line says it is a view. **Back to rank order** puts the ranks back, and
+   nothing was written.
+4. A card with no release sits under **Cards with no release**; `Plan <id> -Milestone v1.2.0` moves it in.
+5. If the Space's order file for `v1.2.0` says `**GitHub milestone:** Sprint 4`, an open issue in Sprint 4 with
+   no card shows in the `v1.2.0` group with the `from GitHub milestone` mark; `NewPrompt <n>` makes its card.
+
 ## A plan: a release named for its tag
 
 Before its tag, a release is a **plan**: the cards aimed at one target tag, in order. A release whose title is a
@@ -231,8 +305,9 @@ under the theme:
 Each `**GitHub milestone:** <title>` line names one milestone by its title on GitHub, exactly. The lines are read
 by the card-line rule: every one, in file order, the value trimmed, each title once; a placeholder (`(none)`)
 or an empty value names nothing (`Get-P20ReleaseGitHubMilestones`, `Scripts/Get-MilestoneOrder.ps1`). The
-stamp is the CLI's own, as `**Theme:**` is: only the `Releases` read reads the file for it, and the agent and
-the web take what that read carries. **The line is written by hand**: no verb writes it yet, and `Plan` leaves
+stamp is `consts.json`'s `stamps.githubMilestone`: the `Releases` read reads the file for it, and the Backlog's
+release rule reads it in both halves ([The tracker half](#the-tracker-half-each-cards-issue-and-the-issues-with-no-card)).
+**The line is written by hand**: no verb writes it yet, and `Plan` leaves
 it where it is. Nothing here writes the tracker -- the milestone is GitHub's, created on GitHub, and an issue is
 put in it with `Route -Milestone`.
 
@@ -254,7 +329,9 @@ Azure DevOps; `MyWork` lists what is assigned to you") and `GET /api/backlog` is
 
 The order is read by the CLI and the agent, and `Backlog` prints it. The plans' orders are drawn: Team Agile's
 Releases tab draws the next release's plan and each plan after it, their cards in order
-([A plan](#a-plan-a-release-named-for-its-tag)). A release that is no plan is drawn nowhere yet, and the Backlog page on Home is a later piece of work. `Plan` never writes the tracker -- a
+([A plan](#a-plan-a-release-named-for-its-tag)), and a GitHub Space's Backlog tab draws every release's order,
+read-only ([The Backlog list](#the-backlog-list)). Ranking from that page is a later piece of work, and on a local
+Space no page draws a release that is no plan. `Plan` never writes the tracker -- a
 GitHub milestone's description is not a release's order, and mirroring the file into it is not built. A plan
 reads the GitHub milestones it wraps, and no verb writes the `**GitHub milestone:**` line yet.
 

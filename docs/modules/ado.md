@@ -376,8 +376,21 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   skipped the close -- the work item already closed, or a Space with no tracker -- it says why, in `Land`'s
   own words (`Archived "<title>". Work item #141 is already closed.`; a work item in another done state
   is named by it, lowercased: `... is already resolved.`).
-- **Design, on a GitHub Space** (Studio S2, D-S11) -- the fourth Home tab, after Issues,
-  Board and Stats: the product repo's `design/` and `spec/` folders, read through the tracker
+- **Backlog, on a GitHub Space** -- the Home tab after the Board (`/ranked`; `HOME_TABS` and `homeTabPlan`
+  hold its place in one entry each, so it can move): what comes next, in order. One table per release, its
+  ranked cards numbered from 1 and then the rest; then **Cards with no release**, oldest first; then **Issues
+  with no card**, newest first and paged -- `GET /api/backlog`, the CLI's `Backlog -AsJson`
+  ([releases](../hub/milestones.md#the-backlog-list)). A row placed by its issue's GitHub milestone, through an
+  order file's `**GitHub milestone:**` line, wears a dashed `from GitHub milestone` mark. The header carries the
+  purpose behind its info icon, the count line, a Sort select (any sort but Rank shows the dashed "a view"
+  line and **Back to rank order**), the Triage link with its count only where Team Agile is on -- Team Agile's
+  triage read is not asked for otherwise -- and Refresh, which reads the tracker again. Read-only: nothing on
+  it writes. Its cards are a folder read, so it is there at every tier of a connected GitHub Space; where the
+  tracker does not answer, the foot says why and the cards still show. At 768-1024 px the Type and Opened
+  columns fold under the title. A local Space and an Azure DevOps one have no such tab: no strip entry, and
+  nothing reads the route.
+- **Design, on a GitHub Space** (Studio S2, D-S11) -- the Home tab after Issues,
+  Board, Backlog and Stats: the product repo's `design/` and `spec/` folders, read through the tracker
   (`GET /api/design`, `gh api repos/{owner}/{repo}/contents/...`), the note first and the spec beside
   it. A row shows the title (a leading `#` heading, else the line under `## Title`, else the file's name -- `docs/hub/design.md`, "How the title is read"), the frontmatter
   `description`, the folder, and the thread its `> GitHub:` line names; it opens a reading room at
@@ -390,7 +403,7 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   The address must name a repo; an owner-grained one is refused with a sentence. The page's search
   and Filters panel narrow the list by text over the titles and by kind (design note | spec); the header says
   what is set.
-- **Docs, on a GitHub Space** (D-S12) -- the fifth Home tab, last: what the product IS, beside
+- **Docs, on a GitHub Space** (D-S12) -- the last Home tab: what the product IS, beside
   Design's what it will be. It lands on the repo's `README.md` in the reading room, with everything
   under `docs/` folded above it as the fallback index (`GET /api/docs`, then
   `GET /api/docs/README.md`); one document's room is `/docs/<path>` (`/docs/docs/CLI.md`). The

@@ -1229,8 +1229,8 @@ wordmark's default blob, and by no theme.
   Agile's is, in a `TabRows` above the cards, and with fewer than two tabs there is no strip. Home has
   named tabs too (below).
 - **Home is named tabs -- Focus | Board | Sprint | Actions** on an Azure DevOps Space, and on a
-  GitHub space the strip wears that tracker's words and its own order: **Issues | Board | Stats |
-  Design | Docs** (Sprint is an ADO word; the issues come first because the board ceremony is optional on a
+  GitHub space the strip wears that tracker's words and its own order: **Issues | Board | Backlog |
+  Stats | Design | Docs** (Sprint is an ADO word; the issues come first because the board ceremony is optional on a
   GitHub space, so the issues are what the space is for). `HOME_TABS` in the registry is the
   list, and `homeTabLabel` and `homeTabOrder` decide the word and the order; ids never change. A home
   card belongs to ONE tab, by declaration: `homeTabs` on `ToolkitModule` (cards with no tab, from
@@ -1597,7 +1597,7 @@ are prompts, and agile lanes are a better view for how multiple items flow for h
   is the board -- the owner: "if you don't have ADO do you even need to see the other view -- no."
   The list is the ADO worklist; without ADO it is the same cards drawn worse, beside a PR-comments
   card that can never fill. So a `local` space plans the Board alone (one tab, no strip), a GitHub space
-  Issues | Board | Stats, a connected ADO space Focus | Board | Sprint | Actions, and an archived space
+  Issues | Board | Backlog | Stats, a connected ADO space Focus | Board | Sprint | Actions, and an archived space
   its retrospective cards with no board, since nothing is in flight. Under a board-only Home the foot's
   tip carries the connect invitation -- its CTA opens Settings at the org, and plugging ADO in is what
   brings Focus. Because the board can be the ONLY view, **New card** is on the board's bar too.
