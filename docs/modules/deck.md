@@ -330,10 +330,12 @@ no reason on screen. Two states, and they are not the same thing:
 | State | When | The bar | The deck |
 | --- | --- | --- | --- |
 | **No audio** | the deck has no voice on this host: nothing baked and no live synthesizer, or an audiobook deck with no clip and no browser voice | the words, in place of the sound, with a tooltip, **Audio is not configured**, which is also their accessible name; they take focus so a keyboard reaches it | runs as it would: an audiobook deck keeps its read-time clock |
-| **Didn't play** | a voice exists and this slide's refused: the browser's autoplay policy, a clip that will not load, or a speech error | in Paging, the words and **Try again**. In Audiobook the play ring is the **Try again**, with the Play glyph, rather than reading Pause over a silent slide, and the notice is the words alone: one **Try again** on the bar, never two | the slide waits: Audiobook does not advance past a slide nobody heard |
+| **Didn't play** | a voice exists and this slide's refused: the browser's autoplay policy, a clip that will not load, or a speech error | in Paging, the words and **Try again** (on a wide bar; narrower, the box below). In Audiobook the play ring is the **Try again**, with the Play glyph, rather than reading Pause over a silent slide, and the notice is the words alone: one **Try again** on the bar, never two | the slide waits: Audiobook does not advance past a slide nobody heard |
 
-**The notice never moves the transport**, at any width. From 784px up (`NOTICE_WIDE_MIN_WIDTH`,
-`viewerBarLayout.ts`) its words sit on one line. Narrower -- tablet portrait included, where Paging's
+**The notice never moves the transport**, at any width. From 800px up (`NOTICE_WIDE_MIN_WIDTH`,
+`viewerBarLayout.ts`) its words sit on one line: the widest form needs about 777px, and the rest is a
+classic scrollbar's worth, since a page that keeps scrolling under the player leaves its bar that much
+narrower than the window. Narrower -- tablet portrait included, where Paging's
 words and button would push the transport off the bar's centre -- every state is one small box in the
 sound's slot: **No audio** on two lines; in Paging, **Try again** alone, the failure's words left to
 the announcement; beside the ring, **Didn't play** on two lines. The box is the touch square on a phone

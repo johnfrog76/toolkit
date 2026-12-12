@@ -18,6 +18,14 @@ import {
 import type { Slide } from "../decks/types";
 import { COMPACT_MAX_WIDTH } from "./useCompactLayout";
 import {
+  BAR_AUDIOBOOK_TRANSPORT_WIDTH,
+  BAR_EXIT_WIDTH,
+  BAR_FULLSCREEN_WIDTH,
+  BAR_GEAR_WIDTH,
+  BAR_PAGING_TRANSPORT_WIDTH,
+  CLASSIC_SCROLLBAR_WIDTH,
+  NOTICE_WIDE_FAILURE_WIDTH,
+  NOTICE_WIDE_WORDS_WIDTH,
   NOTICE_NARROW_HEIGHT,
   NOTICE_NARROW_WIDTH,
   NOTICE_WIDE_MIN_WIDTH,
@@ -1095,42 +1103,55 @@ describe("DeckPlayer — a clip that will not play says so, and waits", () => {
 });
 
 // The notice never moves the transport. Below NOTICE_WIDE_MIN_WIDTH it is one
-// small box in the sound's slot; the arithmetic below is the grid's own
-// (resolveViewerBar) over the bar's pieces as a browser draws them wider than a
-// phone: Exit 64, Paging's transport 212, Audiobook's 120, the gear 24 and
-// fullscreen 64, and the notice's widest wide form, Paging's failure, 134.4.
+// small box in the sound's slot. The arithmetic below is the grid's own
+// (resolveViewerBar) over the bar's pieces as viewerBarLayout.ts names them.
+// Those widths are BROWSER MEASUREMENTS, which jsdom cannot make: this checks
+// the derivation from them, and the narration shots (every state, either side
+// of the breakpoint) are what prove the measurements themselves.
 describe("DeckPlayer — the notice keeps the transport on the bar's centre", () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
-  const RIGHT_BESIDE = 24 + 12 + 64 + 12; // the gear, fullscreen, and their gaps
+  const PAGING = BAR_PAGING_TRANSPORT_WIDTH;
+  const AUDIOBOOK = BAR_AUDIOBOOK_TRANSPORT_WIDTH;
+  // The gear, fullscreen, and the gaps between them and the notice.
+  const RIGHT_BESIDE = BAR_GEAR_WIDTH + BAR_FULLSCREEN_WIDTH + 2 * viewerBarGap(false);
   const centreOff = (width: number, middle: number, notice: number) => {
     const { centre } = resolveViewerBar({
       width,
       compact: false,
-      left: 64,
+      left: BAR_EXIT_WIDTH,
       middle,
       right: RIGHT_BESIDE + notice,
     });
     return centre - width / 2;
   };
 
-  it("the wide forms fit from the breakpoint up, in both modes", () => {
-    for (const width of [NOTICE_WIDE_MIN_WIDTH, 1024, 1280]) {
-      expect(Math.abs(centreOff(width, 212, 134.4))).toBeLessThanOrEqual(0.5);
-      expect(Math.abs(centreOff(width, 120, 60))).toBeLessThanOrEqual(0.5);
+  it("the wide forms fit from the breakpoint up, in both modes, even under a classic scrollbar", () => {
+    for (const width of [
+      NOTICE_WIDE_MIN_WIDTH - CLASSIC_SCROLLBAR_WIDTH,
+      NOTICE_WIDE_MIN_WIDTH,
+      1024,
+      1280,
+    ]) {
+      expect(Math.abs(centreOff(width, PAGING, NOTICE_WIDE_FAILURE_WIDTH))).toBeLessThanOrEqual(
+        0.5,
+      );
+      expect(Math.abs(centreOff(width, AUDIOBOOK, NOTICE_WIDE_WORDS_WIDTH))).toBeLessThanOrEqual(
+        0.5,
+      );
     }
   });
 
   it("the narrow forms fit everywhere between a phone and the breakpoint", () => {
     for (const width of [COMPACT_MAX_WIDTH + 1, 600, 768, NOTICE_WIDE_MIN_WIDTH - 1]) {
-      expect(Math.abs(centreOff(width, 212, NOTICE_NARROW_WIDTH))).toBeLessThanOrEqual(0.5);
-      expect(Math.abs(centreOff(width, 120, TOUCH_TARGET))).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(centreOff(width, PAGING, NOTICE_NARROW_WIDTH))).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(centreOff(width, AUDIOBOOK, TOUCH_TARGET))).toBeLessThanOrEqual(0.5);
     }
   });
 
   it("the breakpoint is needed: the wide Paging failure would push the transport just below it", () => {
-    expect(Math.abs(centreOff(768, 212, 134.4))).toBeGreaterThan(2);
+    expect(Math.abs(centreOff(768, PAGING, NOTICE_WIDE_FAILURE_WIDTH))).toBeGreaterThan(2);
   });
 
   async function settle() {

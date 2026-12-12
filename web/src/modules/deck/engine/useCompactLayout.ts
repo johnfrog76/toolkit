@@ -23,6 +23,10 @@ function useMediaQuery(query: string): boolean {
     if (!mql) return;
     const onChange = (e: MediaQueryListEvent) => setMatches(e.matches);
     mql.addEventListener("change", onChange);
+    // Read again now the listener is on: a change between the first read
+    // (render) and this subscription would otherwise go unseen.
+    // React bails out when it is unchanged.
+    setMatches(mql.matches); // eslint-disable-line react-hooks/set-state-in-effect
     return () => mql.removeEventListener("change", onChange);
   }, [query]);
 

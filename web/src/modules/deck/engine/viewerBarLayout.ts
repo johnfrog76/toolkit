@@ -47,15 +47,43 @@ export function counterWidth(compact: boolean): number {
  * sound's slot, so the right group stays inside its half and the transport on
  * the bar's centre.
  *
- * Derived from the bar as drawn, wider than a phone: the left group is Exit
- * (64), Paging's transport is the arrows and the counter (212), and the right
- * group is the gear (24), fullscreen (64) and the notice, 12 apart. The widest
- * wide form is Paging's failure, about 134px, so the right group is about 246
- * and the bar needs 2 x 246 + 212 + the gaps and insets: about 777px. Rounded
- * up to 784 for the spread of type between platforms. Tablet portrait (768)
- * is below it, on purpose: there the wide failure would push the transport.
+ * Derived from the bar as drawn wider than a phone (the measured widths
+ * below): Exit, Paging's transport (the arrows and the counter), and the right
+ * group, the gear, fullscreen and the notice 12 apart. The widest wide form is
+ * Paging's failure, so the right group is about 246 and the bar needs
+ * 2 x 246 + 212 + the gaps and insets: about 777px.
+ *
+ * Then a classic scrollbar's worth on top. A `max-width` media query counts a
+ * page's scrollbar (about 17px on Windows), but the player is fixed over the
+ * page, and a host that keeps the page scrolling under it (the landing's
+ * commercial player) leaves the bar that much narrower than the query says.
+ * At 800 the bar is still about 783 under such a scrollbar, and the wide forms
+ * fit; tablet portrait (768) stays below, where the wide failure would push
+ * the transport off centre.
  */
-export const NOTICE_WIDE_MIN_WIDTH = 784;
+export const NOTICE_WIDE_MIN_WIDTH = 800;
+
+/** A classic (always-shown) scrollbar's width, the margin above. */
+export const CLASSIC_SCROLLBAR_WIDTH = 17;
+
+// The bar's pieces as a browser draws them wider than a phone, in px: what
+// NOTICE_WIDE_MIN_WIDTH is derived from. Measurements, not rules -- the
+// narration shots are what prove them -- named so the derivation and the test
+// of its arithmetic read the same numbers.
+/** Exit, the left group. */
+export const BAR_EXIT_WIDTH = 64;
+/** Paging's transport: the text arrows either side of the counter. */
+export const BAR_PAGING_TRANSPORT_WIDTH = 212;
+/** Audiobook's transport: the chevrons either side of the ring. */
+export const BAR_AUDIOBOOK_TRANSPORT_WIDTH = 120;
+/** The gear. */
+export const BAR_GEAR_WIDTH = 24;
+/** Fullscreen. */
+export const BAR_FULLSCREEN_WIDTH = 64;
+/** The notice's widest wide form: Paging's "Didn't play" beside Try again. */
+export const NOTICE_WIDE_FAILURE_WIDTH = 134.4;
+/** The notice's widest words-only wide form: "Didn't play" beside the ring. */
+export const NOTICE_WIDE_WORDS_WIDTH = 60.6;
 
 /**
  * The narrow notice's box on a bar wider than a phone in Paging, where the row

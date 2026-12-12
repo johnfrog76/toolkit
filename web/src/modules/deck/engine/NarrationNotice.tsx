@@ -176,7 +176,8 @@ export function NarrationNotice({
       onClick={onRetry}
       style={
         box
-          ? { ...TEXT, ...box, color: undefined, padding: 0 }
+          ? // Inside the box, with room for its focus ring to clear the letters.
+            { ...TEXT, ...box, color: undefined, padding: 0, paddingInline: "2px" }
           : { minWidth: 0, paddingInline: tokens.spacingHorizontalS, whiteSpace: "nowrap" }
       }
     >
