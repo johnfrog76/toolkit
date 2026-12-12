@@ -30,7 +30,6 @@ import {
   backlogGroups,
   itemFields,
   openedLabel,
-  severitiesOf,
   sortItems,
   sortLabel,
   triageWaiting,
@@ -42,7 +41,7 @@ import { trackerName } from "./TrackerBadge";
 // cards, release by release in rank order, then the cards with no release and
 // the open issues no card holds. READ-ONLY: nothing on it writes -- a sort is
 // a view, and ranking stays the CLI's `Plan -Rank` for now. The agent decides
-// every item's release (GET /api/backlog); backlogList.ts arranges what it
+// every item's release (GET /api/backlog); backlogGroups.ts arranges what it
 // gave. Each group is a table, so a screen reader walks it by row and column.
 //
 // The tab is absent wherever the plan has no `backlog-list` (homeTabs.ts): a
@@ -87,13 +86,13 @@ const useStyles = makeStyles({
     overflow: "hidden",
   },
   table: { width: "100%", borderCollapse: "collapse", tableLayout: "fixed" },
+  // The caption stays a table caption -- a flex caption can lose its table
+  // semantics -- and the line inside it is the flex row.
   caption: {
     textAlign: "start",
     padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalM}`,
-    display: "flex",
-    alignItems: "baseline",
-    gap: tokens.spacingHorizontalS,
   },
+  captionLine: { display: "flex", alignItems: "baseline", gap: tokens.spacingHorizontalS },
   hint: { color: tokens.colorNeutralForeground3 },
   th: {
     textAlign: "start",
@@ -240,11 +239,14 @@ function GroupTable({
   const at = Math.min(page, pages - 1);
   const shown = paged ? items.slice(at * ISSUES_PAGE_SIZE, (at + 1) * ISSUES_PAGE_SIZE) : items;
   return (
-    <section className={styles.group} aria-label={group.title} data-group={group.kind}>
+    // A plain box, not a landmark: the captioned table already names the group.
+    <div className={styles.group} data-group={group.kind}>
       <table className={styles.table}>
         <caption className={styles.caption}>
-          <Subtitle2>{group.title}</Subtitle2>
-          <Caption1 className={styles.hint}>{group.hint}</Caption1>
+          <span className={styles.captionLine}>
+            <Subtitle2>{group.title}</Subtitle2>
+            <Caption1 className={styles.hint}>{group.hint}</Caption1>
+          </span>
         </caption>
         <thead>
           <tr>
@@ -267,7 +269,7 @@ function GroupTable({
               Opened
             </th>
             <th scope="col" className={mergeClasses(styles.th, styles.link)}>
-              <span className={styles.srOnly}>Open in {trackerName("github")}</span>
+              <span className={styles.srOnly}>Open on {trackerName("github")}</span>
             </th>
           </tr>
         </thead>
@@ -282,7 +284,7 @@ function GroupTable({
           <Pagination page={at} totalPages={pages} onPageChange={setPage} />
         </div>
       ) : null}
-    </section>
+    </div>
   );
 }
 
@@ -298,7 +300,7 @@ export function BacklogList() {
   const [sort, setSort] = useState<BacklogSort>("rank");
 
   const groups = backlogGroups(data);
-  const severities = severitiesOf(data);
+  const severities = data?.severities ?? [];
   const waiting = triage?.tracker?.ok ? triageWaiting(triage.groups) : 0;
   const icon = <TextNumberListLtrRegular />;
   const empty: EmptyMessage | undefined = isLoading

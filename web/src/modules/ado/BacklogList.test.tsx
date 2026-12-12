@@ -98,6 +98,7 @@ const DATA: BacklogResponse = {
     }),
     issue(20, { opened: "2026-11-01" }),
   ],
+  severities: ["sev1", "sev2", "sev3"],
   tracker: { ok: true, reason: "" },
 };
 
@@ -206,6 +207,49 @@ describe("backlogGroups: each release in rank order, then the cards with no rele
     expect(by("severity")).toEqual(["card:K7M2", "card:Q4R9", "card:H3RE"]);
     const titled = sortItems(backlogGroups(DATA)[3].items, "title").map((i) => i.key);
     expect(titled).toEqual([`issue:${GH}20`, `issue:${GH}22`]);
+  });
+
+  it("Severity follows the ceremony's order the read serves, not the alphabet; an unlisted label after, none last", () => {
+    const items = [
+      { kind: "card" as const, key: "a", row: row("A1B2", { severity: "blocker" }) },
+      { kind: "card" as const, key: "b", row: row("C3D4", { severity: "" }) },
+      { kind: "card" as const, key: "c", row: row("E5F6", { severity: "p0" }) },
+      { kind: "card" as const, key: "d", row: row("G7H8", { severity: "minor" }) },
+    ];
+    const keys = sortItems(items, "severity", ["p0", "minor"]).map((i) => i.key);
+    expect(keys).toEqual(["c", "d", "a", "b"]);
+  });
+
+  it("the page sorts by the severities the read serves", () => {
+    answer({
+      ...DATA,
+      rows: [],
+      issues: [issue(1, { severity: "blocker" }), issue(2, { severity: "p0" })],
+      severities: ["p0", "blocker"],
+    });
+    draw();
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort" }), {
+      target: { value: "severity" },
+    });
+    const table = screen.getByRole("table", { name: NO_CARD_TABLE });
+    const links = within(table).getAllByRole("link");
+    expect(links[0].getAttribute("href")).toBe(`${GH}2`);
+  });
+
+  it("while the read is out (it waits on the tracker) the page reads as loading, never empty or failed", () => {
+    answer(undefined, { isLoading: true, isFetching: true });
+    draw();
+    expect(screen.getAllByText("Reading the backlog...").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Could not read the backlog")).toBeNull();
+    expect(screen.queryByText("Nothing waiting")).toBeNull();
+    expect(screen.queryAllByRole("table")).toHaveLength(0);
+  });
+
+  it("each group is a captioned table, not a landmark of its own", () => {
+    answer(DATA);
+    draw();
+    expect(screen.queryAllByRole("region")).toHaveLength(0);
+    for (const t of screen.getAllByRole("table")) expect(t.querySelector("caption")).toBeTruthy();
   });
 
   it("triage waits on the issues nobody has: every group's unrouted", () => {

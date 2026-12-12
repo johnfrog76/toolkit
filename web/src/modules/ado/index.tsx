@@ -98,7 +98,17 @@ export const adoModule: ToolkitModule = {
       label: "Home",
       to: "/",
       match: (p) =>
-        ["/", "", "/board", "/ranked", "/backlog", "/sprint", "/actions", "/design", "/docs"].includes(p) ||
+        [
+          "/",
+          "",
+          "/board",
+          "/ranked",
+          "/backlog",
+          "/sprint",
+          "/actions",
+          "/design",
+          "/docs",
+        ].includes(p) ||
         p.startsWith("/issue/") ||
         p.startsWith("/design/") ||
         p.startsWith("/docs/"),

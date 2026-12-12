@@ -40,8 +40,8 @@ const issueItem = (issue: BacklogIssue): BacklogItem => ({
  * its ranked cards in rank order, then its unranked cards, then the issues its
  * GitHub milestone placed there. Then the cards with no release, oldest first,
  * and the issues with no card, newest first -- each as the agent ordered them.
- * A group with nothing in it is not drawn, except the issues' when the tracker
- * did not answer (the page says why there).
+ * A group with nothing in it is not drawn; when the tracker did not answer
+ * there are no issues to group, and the page says why at its foot.
  */
 export function backlogGroups(data: BacklogResponse | undefined): BacklogGroup[] {
   if (!data) return [];
@@ -166,8 +166,9 @@ function byText(a: string, b: string, descending = false): number {
 /**
  * A group's items under a sort. Rank is the group as given. Every other sort is
  * a view: it reorders inside the group and writes nothing, a tie keeping the
- * group's own order. Severity follows the Space's severity labels in order
- * (sev1 before sev2), else by name; none last.
+ * group's own order. Severity follows Triage's labels in the ceremony's order
+ * (Config/ceremonies.json, served as the read's `severities`); a label it does
+ * not list after those, by name; none last.
  */
 export function sortItems(
   items: BacklogItem[],
@@ -195,16 +196,6 @@ export function sortItems(
     }
     return 0;
   });
-}
-
-/** The severities the list's rows carry, in label order -- the sort's order when the
- *  page has no list of its own (the agent serves the labels, not the vocabulary). */
-export function severitiesOf(data: BacklogResponse | undefined): string[] {
-  if (!data) return [];
-  const seen = new Set<string>();
-  for (const r of data.rows) if (r.severity) seen.add(r.severity);
-  for (const i of data.issues ?? []) if (i.severity) seen.add(i.severity);
-  return [...seen].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 }
 
 /** How many open issues wait for Team Agile's triage: nobody has them yet (unrouted). */

@@ -962,6 +962,8 @@ export interface BacklogResponse {
   count: number;
   rows: BacklogRow[];
   issues: BacklogIssue[];
+  /** Triage's severity labels, in the ceremony's order: the Severity sort's order. */
+  severities: string[];
   /** Whether the tracker was read; when not, the sentence why. */
   tracker: { ok: boolean; reason: string };
 }

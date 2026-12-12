@@ -71,7 +71,7 @@ const LOUNGE_DIR = "modules/lounge/";
 
 /** Panels still on PanelFrame, and the kind each becomes. */
 const FRAME_NOT_YET_MOVED: Record<string, string> = {
-  "modules/ado/BacklogList.tsx": "ListPanel (table): the Backlog list, a table per release",
+  "modules/ado/BacklogList.tsx": "ListPanel (table): the Backlog list, a table per release (#1001)",
   "modules/ado/BurnCard.tsx": "StatPanel",
   "modules/ado/ConnectAdoCard.tsx": "merged into My Work's empty state",
   "modules/ado/Dashboard.tsx": "ListPanel (line): Build",
