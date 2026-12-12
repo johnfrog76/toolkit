@@ -260,7 +260,14 @@ class TheRoute(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(
             r.json(),
-            {"space": "home", "count": 0, "rows": [], "issues": [], "tracker": {"ok": True, "reason": ""}},
+            {
+                "space": "home",
+                "count": 0,
+                "rows": [],
+                "issues": [],
+                "severities": [],
+                "tracker": {"ok": True, "reason": ""},
+            },
         )
 
     def test_the_tracker_join_is_served(self):
@@ -295,6 +302,7 @@ class TheRoute(unittest.TestCase):
         self.assertEqual((joined["number"], joined["severity"], joined["opened"]), (5, "sev1", "2026-10-01"))
         self.assertEqual(joined["state"], "Active")
         self.assertEqual([i["number"] for i in body["issues"]], [6])
+        self.assertEqual(body["severities"], ["sev1"])
         self.assertEqual(body["tracker"], {"ok": True, "reason": ""})
 
     def test_a_tracker_that_did_not_answer_keeps_the_rows(self):

@@ -97,7 +97,7 @@ what is deliberately absent (a route named but not built, or retired outright) i
 always; present, that Space's own entry in `spaces[]` (one lookup, `space_entry()` behind `space_scope()`
 in `agent/ado/accounting.py`), an undeclared slug a 404 naming it. `/api/visibility` also takes `?refresh=1`, past its per-repository cache, as `/api/env?refresh=1` goes past the probe's -- the Spaces card's Refresh. The tracker reads probe that Space's
 tier; `/api/status` reads that Space's `current/` and `backlog/` and asks no tracker, and `/api/backlog` reads them and
-then that Space's tracker for its open issues -- the ceremonies' kept read, so a page opened after Triage asks `gh` nothing new. The Studio's Spaces card
+then that Space's tracker for its open issues -- the kept tracker read, served from the standup's when that one is fresh, and waited on before the rows come back. The Studio's Spaces card
 reads its non-GitHub rows through `/api/status?space=` -- one row per Space, none switched into -- and every
 GitHub row through ONE read, `GET /api/studio/ledger` (`consts.json` `studio.ledgerRoute`): the three answers
 above for every GitHub Space, and its product's design counts, from one `gh api graphql` call plus a `gh run list` per repository, kept on the

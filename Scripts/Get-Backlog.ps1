@@ -142,11 +142,12 @@ if ($AsJson) {
     $joined = Get-P20BacklogIssues -Rows $parts.Rows -Cards $parts.Cards -Issues $issues -Files $parts.Files `
         -Severities $severities -Milestone $Milestone -Tag $Tag -Type $Type
     $out = [ordered]@{
-        space   = [string]$resolvedSpace.slug
-        count   = @($joined.Rows).Count
-        rows    = @(@($joined.Rows) | ForEach-Object { ConvertTo-P20BacklogJsonRow $_ })
-        issues  = @(@($joined.Issues) | ForEach-Object { ConvertTo-P20BacklogJsonIssue $_ })
-        tracker = $tracker
+        space      = [string]$resolvedSpace.slug
+        count      = @($joined.Rows).Count
+        rows       = @(@($joined.Rows) | ForEach-Object { ConvertTo-P20BacklogJsonRow $_ })
+        issues     = @(@($joined.Issues) | ForEach-Object { ConvertTo-P20BacklogJsonIssue $_ })
+        severities = @($severities)
+        tracker    = $tracker
     }
     Write-Output (ConvertTo-Json -InputObject $out -Depth 6)
     exit 0

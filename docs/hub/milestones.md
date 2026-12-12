@@ -168,8 +168,10 @@ readers, one per half, held to one table, `Tests/fixtures/parsers/backlog-order.
 ### The tracker half: each card's issue, and the issues with no card
 
 On a GitHub Space, `GET /api/backlog` -- and `Backlog -AsJson`, which prints the same shape -- joins the rows to
-the Space's open issues, one `gh issue list` read (the agent's is the ceremonies' kept read, so it is shared with
-Triage). A card **holds** an issue when its own `**ADO Link:**` is the issue's address, ignoring letter case and a
+the Space's open issues, one `gh issue list` read. The agent's is the kept tracker read (`read_tracker` in
+`agent/solitaire/tracker.py`): each answer is kept 60 seconds, and it is served from the standup's all-states read
+while that one is fresh. The route waits on it -- the folder rows come with the join, not before it -- so the page
+reads as loading until `gh` has answered or been kept. A card **holds** an issue when its own `**ADO Link:**` is the issue's address, ignoring letter case and a
 trailing slash. Each row then carries:
 
 | Field | Read as |
@@ -198,6 +200,14 @@ whose release it names. Where the tracker is not asked -- a Space that is not Gi
 or signed out -- `tracker.ok` is false with the sentence why, every row keeps its card's own fields, and no issue
 is listed. `Get-P20BacklogIssues` and `Get-P20BacklogWraps` (`Scripts/Read-Backlog.ps1`) and `backlog_issues()`
 and `backlog_wraps()` (`agent/core/parsers.py`) are held to one table, `Tests/fixtures/parsers/backlog-issues.json`.
+Beside them the read carries `severities`, Triage's labels in the ceremony's order, which is the order the
+page's Severity sort follows.
+
+`Backlog -AsJson` prints the route's keys, in the route's order, from the same rules. Two things follow Triage's
+existing split between the CLI and the agent rather than the route: its `tracker.reason` is the CLI's sentence
+for why the tracker was not asked (the CLI names a local Space's status, a missing `gh` and an address it cannot
+read in its own words), and it reads one repository, as the CLI's `Triage` does, where the agent reads every
+repository the Space names.
 
 ### The Backlog list
 
@@ -209,6 +219,8 @@ the type, the severity or `—`, the card's state or `No card yet`, the day it w
 The header counts what is ranked, what waits for a release and the issues with no card, and offers a Sort (Rank,
 then Opened newest, Type, Severity and Title) -- any sort but Rank is a view, says so in a dashed line, and has
 **Back to rank order**. Where Team Agile is on, it links to Triage with the count of issues nobody has yet.
+A release's hint reads `ranked`, or `Nothing ranked yet`; the read carries no release state, so the design's
+`in progress` is not said. An issue with no card shows `—` for its type: the read does not carry one.
 Nothing on the page writes; ranking is `Plan <id> -Rank`.
 
 ### Why rank

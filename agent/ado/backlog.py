@@ -13,9 +13,12 @@ On a GitHub Space the rows are joined to the tracker's open issues -- each
 row's issue number, severity and the day it was opened, and the open issues no
 card holds -- by one rule, ``backlog_issues`` (``Get-P20BacklogIssues`` in the
 CLI's ``Backlog -AsJson``), held by ``Tests/fixtures/parsers/backlog-issues.json``.
-That read is the ceremonies' kept one (``agent/solitaire/tracker.py``), so the
-Backlog page opened after Triage pays no second gh call; a tracker that does not
-answer is ``tracker.ok`` false and its sentence, and the rows still come.
+That read is the ceremonies' kept tracker read (``agent/solitaire/tracker.py``):
+kept for its time-to-live, and served from the standup's all-states read when
+that one is fresh, so a Backlog opened after the standup pays no second gh call.
+The route waits on it -- the folder rows come with the join, not before it. A
+tracker that does not answer is ``tracker.ok`` false and its sentence, and the
+rows still come.
 
 On an Azure DevOps Space there is no backlog in ToolKit -- the company's is in
 Azure DevOps, and a card there is work assigned to you -- so the route is a 404
@@ -83,6 +86,9 @@ class BacklogResponse(BaseModel):
     count: int
     rows: list[BacklogRow]
     issues: list[BacklogIssue] = []
+    # Triage's severity labels, in the ceremony's order (Config/ceremonies.json):
+    # the order the page's Severity sort follows.
+    severities: list[str] = []
     tracker: BacklogTracker = BacklogTracker()
 
 
@@ -155,6 +161,7 @@ def backlog_for(space: str, milestone: str, tag: str, card_type: str, refresh: b
         count=len(rows),
         rows=[BacklogRow(**r) for r in joined["rows"]],
         issues=[BacklogIssue(**i) for i in joined["issues"]],
+        severities=severities,
         tracker=BacklogTracker(ok=bool(state.get("ok")), reason=str(state.get("reason") or "")),
     )
 

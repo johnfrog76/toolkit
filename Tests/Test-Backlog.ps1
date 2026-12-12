@@ -230,13 +230,14 @@ try {
     try { $doc = $jsonText | ConvertFrom-Json } catch { $doc = $null }
     Assert-True '-AsJson prints one JSON object' ($null -ne $doc) $jsonText
     if ($doc) {
-        Assert-Equal "-AsJson's keys are the route's, in its order" 'space,count,rows,issues,tracker' ((@($doc.PSObject.Properties | ForEach-Object { $_.Name })) -join ',')
+        Assert-Equal "-AsJson's keys are the route's, in its order" 'space,count,rows,issues,severities,tracker' ((@($doc.PSObject.Properties | ForEach-Object { $_.Name })) -join ',')
         Assert-Equal "a row's keys are BacklogRow's, in its order" 'rank,id,title,type,milestone,tags,age,created,file,in_play,number,url,severity,opened,state,release,from_milestone' ((@($doc.rows[0].PSObject.Properties | ForEach-Object { $_.Name })) -join ',')
         Assert-Equal '-AsJson has the same rows, in order' 'K7M2,H3RE,Q4R9,P7NX' ((@($doc.rows | ForEach-Object { $_.id })) -join ',')
         Assert-Equal "each row carries its card's state" 'Backlog,Active,Backlog,Backlog' ((@($doc.rows | ForEach-Object { $_.state })) -join ',')
         Assert-Equal "each row's release is its card's line" 'M2,M2,M2,' ((@($doc.rows | ForEach-Object { $_.release })) -join ',')
         Assert-True 'a local Space asks no tracker, and says so' ((-not $doc.tracker.ok) -and [string]$doc.tracker.reason -and @($doc.issues).Count -eq 0) ($doc.tracker | ConvertTo-Json -Compress)
         Assert-Equal 'the space is named' 'home' ([string]$doc.space)
+        Assert-True "the severities are Triage's labels, in the ceremony's order" (@($doc.severities).Count -gt 0 -and [string]@($doc.severities)[0] -match '1') (($doc.severities) -join ',')
     }
     $after = Get-HubBytes
     $same = ($before.Count -eq $after.Count) -and (@($before.Keys | Where-Object { $after[$_] -cne $before[$_] }).Count -eq 0)
