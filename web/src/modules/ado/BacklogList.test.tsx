@@ -306,7 +306,9 @@ describe("BacklogList: the page, read-only", () => {
     expect(fold.textContent).toBe("Nov 3, 2026");
     expect(within(issueRow).getByText("\u2014")).toBeTruthy();
     const cardRow = screen.getAllByRole("row")[1];
-    expect(within(cardRow.querySelector("[data-fold]") as HTMLElement).getByText("Task")).toBeTruthy();
+    expect(
+      within(cardRow.querySelector("[data-fold]") as HTMLElement).getByText("Task"),
+    ).toBeTruthy();
   });
 
   it("a row a GitHub milestone placed carries the dashed mark; a card's own release does not", () => {
