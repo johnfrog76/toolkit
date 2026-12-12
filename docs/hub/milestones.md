@@ -238,7 +238,7 @@ Back from Team Agile's Triage, a quiet line above the groups says how many issue
 list last looked and how many of them are now in a release -- `Back from Triage: 4 issues routed, 2 in a
 release.` -- and those rows wear a small `new` mark, until **Dismiss**. The list reads the tracker again first,
 since `Route` wrote it. What Triage routed is held in the page's memory alone, so nothing of it survives a
-reload.
+reload. Where reading the tracker again fails, no line is drawn.
 
 ### Why rank
 

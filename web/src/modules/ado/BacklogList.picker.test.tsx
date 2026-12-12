@@ -122,6 +122,7 @@ function deferred() {
   return { promise, resolve, call: { unwrap: () => promise } };
 }
 const answers = (r: CommandResponse) => ({ unwrap: () => Promise.resolve(r) });
+const answers2 = (r: BacklogResponse) => ({ unwrap: () => Promise.resolve(r) });
 
 /** The row that holds a text, as a person reads the table. */
 const rowOf = (text: string) =>
@@ -251,6 +252,58 @@ describe("the picker, under the row", () => {
   });
 });
 
+describe("one write at a time", () => {
+  it("while A's write runs every row's menu is busy, and B's picker cannot open over it", async () => {
+    const make = deferred();
+    createPrompt.mockReturnValue(make.call);
+    planCard.mockReturnValue(answers(refused("Plan", "Refused for A.")));
+    render(page());
+    await choose("Issue 22");
+    fireEvent.click(screen.getByRole("button", { name: MAKE_AND_PLAN }));
+    await screen.findByRole("button", { name: MAKING });
+    for (const text of ["Issue 22", "Issue 20", "A card with no release"]) {
+      expect((menuOf(text) as HTMLButtonElement).disabled).toBe(true);
+    }
+    fireEvent.click(menuOf("Issue 20"));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(rowOf("Issue 20").nextElementSibling?.getAttribute("data-picker") ?? null).toBe(null);
+    // A's answer still lands in A's picker.
+    await act(async () => make.resolve(ok("NewPrompt")));
+    expect(await screen.findByText(/Refused for A\./)).toBeTruthy();
+    expect(rowOf("Issue 22").nextElementSibling?.getAttribute("data-picker")).toBe("#22");
+    // At rest again, the menus open.
+    expect((menuOf("Issue 20") as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe("the focus is asked for once", () => {
+  it("after a refusal is dismissed and the focus has moved, a re-read that remounts the row moves nothing", async () => {
+    createPrompt.mockReturnValue(answers(ok("NewPrompt")));
+    planCard.mockReturnValue(answers(refused("Plan", "The hub is not there.")));
+    const { rerender } = render(page());
+    await choose("Issue 22");
+    fireEvent.click(screen.getByRole("button", { name: MAKE_AND_PLAN }));
+    await screen.findByText(/The hub is not there\./);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: PLAN_IT })),
+    );
+    const picker = rowOf("Issue 22").nextElementSibling as HTMLElement;
+    fireEvent.click(within(picker).getByRole("button", { name: /dismiss/i }));
+    const elsewhere = screen.getByRole("combobox", { name: "Sort" });
+    elsewhere.focus();
+    // The read comes back with the card: the row is remounted as a card's, the picker with it.
+    answer({
+      ...DATA,
+      rows: [...DATA.rows, row("22", { title: "Issue 22", number: 22, url: `${GH}22` })],
+      issues: [issue(21, { release: "v1.2.0", from_milestone: true }), issue(20)],
+    });
+    rerender(page());
+    expect(rowOf("Issue 22").nextElementSibling?.getAttribute("data-picker")).toBe("#22");
+    await act(async () => {});
+    expect(document.activeElement).toBe(elsewhere);
+  });
+});
+
 describe("placing a card: Plan -Milestone, and it lands at the bottom", () => {
   it("writing, then success: the picker closes, the plan is said, and the focus goes to the moved row", async () => {
     const plan = deferred();
@@ -266,7 +319,8 @@ describe("placing a card: Plan -Milestone, and it lands at the bottom", () => {
     });
     // Writing: the primary says so, and nothing in the picker or the row's menu can be used.
     const primary = await screen.findByRole("button", { name: PLANNING });
-    expect((primary as HTMLButtonElement).disabled).toBe(true);
+    // Held, not dropped: the focus stays on it while the write runs.
+    expect(primary.getAttribute("aria-disabled")).toBe("true");
     expect((screen.getByRole("combobox", { name: "Release" }) as HTMLSelectElement).disabled).toBe(
       true,
     );
@@ -409,9 +463,6 @@ describe("placing an issue: NewPrompt <n> -ReadOnly, then Plan", () => {
     expect(within(cardRow).getByText("Backlog")).toBeTruthy();
     expect(cardRow.nextElementSibling?.getAttribute("data-picker")).toBe("#22");
     expect(screen.getByText(/The hub is not there\./)).toBeTruthy();
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: PLAN_IT })),
-    );
 
     planCard.mockReturnValue(answers(ok("Plan")));
     fireEvent.click(screen.getByRole("button", { name: PLAN_IT }));
@@ -447,6 +498,7 @@ describe("back from Triage", () => {
   });
 
   it("reads the tracker again, then says what was routed and marks what landed; Dismiss clears both; a reload-free return says nothing", async () => {
+    refreshBacklog.mockReturnValue(answers2(DATA));
     noteRouted(21);
     noteRouted(20);
     const { unmount } = render(page());
@@ -477,13 +529,60 @@ describe("back from Triage", () => {
 
   it("the line mounts empty and fills once the read is back, so it is read once", async () => {
     noteRouted(21);
-    let done!: () => void;
-    refreshBacklog.mockReturnValue(new Promise<void>((r) => (done = r)));
+    let done!: (r: BacklogResponse) => void;
+    const fresh = new Promise<BacklogResponse>((r) => (done = r));
+    refreshBacklog.mockReturnValue({ unwrap: () => fresh });
     render(page());
     const statuses = () => screen.getAllByRole("status");
     expect(statuses().some((s) => s.textContent === "")).toBe(true);
     expect(screen.queryByText(/Back from Triage/)).toBeNull();
-    await act(async () => done());
+    await act(async () => done(DATA));
     expect(screen.getByText("Back from Triage: 1 issue routed, in a release.")).toBeTruthy();
+  });
+
+  it("the line and the marks come from the re-read's answer, not the read before it: the status is set once", async () => {
+    // Before the re-read, #20 sits in no release; the re-read puts it in v1.2.0.
+    const NEW: BacklogResponse = {
+      ...DATA,
+      issues: [
+        issue(22),
+        issue(21, { release: "v1.2.0", from_milestone: true }),
+        issue(20, { release: "v1.2.0", from_milestone: true }),
+      ],
+    };
+    let done!: (r: BacklogResponse) => void;
+    const fresh = new Promise<BacklogResponse>((r) => (done = r));
+    refreshBacklog.mockReturnValue({ unwrap: () => fresh });
+    noteRouted(20);
+    noteRouted(22);
+    const { rerender } = render(page());
+    const region = document.querySelector("[data-back-from-triage]")!;
+    expect(region.getAttribute("role")).toBe("status");
+    const said: string[] = [];
+    const watch = new MutationObserver(() => {
+      const text = region.textContent ?? "";
+      if (text && said[said.length - 1] !== text) said.push(text);
+    });
+    watch.observe(region, { childList: true, subtree: true, characterData: true });
+    // The old read is still what the list holds when the answer arrives, and is
+    // replaced by the new one only after -- as RTK upserts it.
+    await act(async () => done(NEW));
+    answer(NEW);
+    rerender(page());
+    await act(async () => {});
+    watch.disconnect();
+    expect(said.filter((t) => t.startsWith("Back from Triage"))).toEqual([
+      "Back from Triage: 2 issues routed, 1 in a release.Dismiss",
+    ]);
+    expect(within(rowOf("Issue 20")).getByText(NEW_MARK)).toBeTruthy();
+  });
+
+  it("a re-read that fails says nothing about where they landed", async () => {
+    refreshBacklog.mockReturnValue({ unwrap: () => Promise.reject(new Error("down")) });
+    noteRouted(21);
+    render(page());
+    await act(async () => {});
+    expect(screen.queryByText(/Back from Triage/)).toBeNull();
+    expect(screen.queryByText(NEW_MARK)).toBeNull();
   });
 });

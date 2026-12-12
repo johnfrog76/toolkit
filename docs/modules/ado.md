@@ -389,7 +389,7 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   inside it, last, and offers **Choose its release…** on a card or **Make a card and choose its release…** on an
   issue with no card. Either opens a picker in a row of its own under the item -- the release select (the
   list's release groups, the first chosen), **Plan it** or **Make the card and plan it**, and **Cancel** -- one
-  picker at a time; it opens on the select, Esc is Cancel, and Cancel gives the focus back to the row's menu.
+  picker at a time, and while its write runs every row's menu waits; it opens on the select, Esc is Cancel, and Cancel gives the focus back to the row's menu.
   The write is `Plan <card> -Milestone "<release>"` through `POST /api/cmd/Plan`, after `NewPrompt <n>
   -ReadOnly` through `POST /api/cmd/NewPrompt` for an issue with no card (`buildMakeCardParams`): the item lands
   at the bottom of that release, a polite status says `#<n> planned in <release>, rank <k>.`, and the focus goes
@@ -397,7 +397,8 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   and the row stays where it was; a card made whose `Plan` was refused stays open on its row, now a card, with
   **Plan it**. Back from Team Agile's Triage, a quiet line (`role="status"`) above the groups says how many
   issues Triage routed since the list last looked and how many are in a release now, the landed rows wear a
-  small `new` mark, and **Dismiss** clears both; the list reads the tracker again first. What Triage routed is
+  small `new` mark, and **Dismiss** clears both; the list reads the tracker again first and counts from that
+  answer, and says nothing where the read fails. What Triage routed is
   kept in the page's memory (`triageReturn.ts`) and survives no reload. Ranking within a release is still `Plan
   <id> -Rank`. Its cards are a folder read, so it is there at every tier of a connected GitHub Space; where the
   tracker does not answer, the foot says why and the cards still show. At 768-1024 px the Type and Opened

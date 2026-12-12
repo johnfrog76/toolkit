@@ -136,7 +136,8 @@ tracker read the list is joined to does not carry an issue's type.
 
 **Where you meet it:** [Releases](hub/milestones.md#not-yet), "Not yet"
 
-**Issue:** [#301](https://github.com/johnfrog76/toolkit/issues/301)
+**Issue:** [#301](https://github.com/johnfrog76/toolkit/issues/301), with [#1015](https://github.com/johnfrog76/toolkit/issues/1015) for
+the Backlog list's release picker and the releases it offers
 
 ### The next release is read from the newest tag alone
 

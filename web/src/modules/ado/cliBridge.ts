@@ -689,6 +689,9 @@ export function buildCloseWorkItemParams(fields: CloseWorkItemFields): string[] 
   return params;
 }
 
+/** What a bridge call the agent never answered reads as, in every form that sends one. */
+export const BRIDGE_NETWORK_ERROR = "Network error";
+
 /**
  * One readable line (or two paragraphs) for a `CommandResponse`, whichever of
  * the four statuses came back.

@@ -314,8 +314,11 @@ describe("the Triage page", () => {
     await screen.findByText("Routed.");
     expect(routedSinceSeen()).toEqual([140]);
     // The same issue answered again counts once.
+    // The second answer's outcome is drawn after it is noted; wait on that, not the post.
+    routeResult = { status: "success", output: "Routed again.", error: null };
     fireEvent.click(screen.getByRole("button", { name: "sev2" }));
-    await waitFor(() => expect(posted).toHaveLength(2));
+    await screen.findByText("Routed again.");
+    expect(posted).toHaveLength(2);
     expect(routedSinceSeen()).toEqual([140]);
   });
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 import { useNavigate } from "react-router";
 import {
@@ -38,7 +38,7 @@ import {
   usePlanCardMutation,
   useRefreshBacklogMutation,
 } from "./api.ado";
-import type { CommandResponse } from "./api.ado";
+import type { BacklogResponse, CommandResponse } from "./api.ado";
 import {
   BACKLOG_SORTS,
   backFromTriageLine,
@@ -56,7 +56,7 @@ import {
   triageWaiting,
 } from "./backlogGroups";
 import type { BacklogGroup, BacklogItem, BacklogSort } from "./backlogGroups";
-import { buildMakeCardParams, commandResultMessage } from "./cliBridge";
+import { BRIDGE_NETWORK_ERROR, buildMakeCardParams, commandResultMessage } from "./cliBridge";
 import { markSeen, routedSinceSeen } from "./triageReturn";
 import { trackerName } from "./TrackerBadge";
 
@@ -232,8 +232,6 @@ export const MAKE_AND_PLAN = "Make the card and plan it";
 export const PLANNING = "Planning…";
 export const MAKING = "Making the card…";
 export const NO_RELEASE_YET = "No release to choose yet";
-/** What a write the agent never answered reads as -- CreatePrompt's words. */
-const NETWORK_ERROR = "Network error";
 
 /** The table's columns: rank, issue, type, sev, card, opened, the last control. */
 const COLUMNS = 7;
@@ -254,6 +252,12 @@ export interface Pick {
   made: boolean;
   /** The verb's refusal, shown in the picker as CreatePrompt shows one. */
   refusal: CommandResponse | null;
+  /**
+   * Where the focus is asked to go, once: the select when the picker opens, the
+   * primary on a new refusal. The picker takes it and clears it, so a remount --
+   * the row read back as a card -- moves nothing.
+   */
+  focus: "select" | "primary" | null;
 }
 
 /** What the rows need from the list's one picker. */
@@ -266,6 +270,7 @@ interface PickerProps {
   place: (item: BacklogItem) => void;
   cancel: () => void;
   clearRefusal: () => void;
+  focused: () => void;
 }
 
 function PickerRow({ item, picker }: { item: BacklogItem; picker: PickerProps }) {
@@ -276,10 +281,15 @@ function PickerRow({ item, picker }: { item: BacklogItem; picker: PickerProps })
   const primaryRef = useRef<HTMLButtonElement>(null);
   const writing = pick.phase !== "rest";
   const refusal = pick.refusal;
-  // Opening lands on the select; a refusal on the primary, to try again or Cancel.
+  const wanted = pick.focus;
+  const { focused } = picker;
+  // Opening lands on the select; a new refusal on the primary, to try again or Cancel.
+  // Asked once: a remount of this row with nothing asked leaves the focus where it is.
   useEffect(() => {
-    (refusal ? primaryRef : selectRef).current?.focus();
-  }, [refusal]);
+    if (!wanted) return;
+    (wanted === "primary" ? primaryRef : selectRef).current?.focus();
+    focused();
+  }, [wanted, focused]);
   const asCard = item.kind === "card" || pick.made;
   const label =
     pick.phase === "making"
@@ -321,7 +331,7 @@ function PickerRow({ item, picker }: { item: BacklogItem; picker: PickerProps })
             ref={primaryRef}
             size="small"
             appearance="primary"
-            disabled={writing}
+            disabledFocusable={writing}
             icon={writing ? <Spinner size="extra-tiny" aria-hidden="true" /> : undefined}
             onClick={() => picker.place(item)}
           >
@@ -377,7 +387,8 @@ function ItemRow({ item, picker }: { item: BacklogItem; picker: PickerProps }) {
     disabled: none,
     whyNot: none ? NO_RELEASE_YET : undefined,
   });
-  const busy = picker.pick?.key === key && picker.pick.phase !== "rest";
+  // A write running anywhere holds every row's menu: one picker, one write at a time.
+  const busy = !!picker.pick && picker.pick.phase !== "rest";
   const isNew = number !== null && picker.newMarks.has(number);
   return (
     <>
@@ -503,7 +514,7 @@ async function send(
       status: "error",
       exit_code: -1,
       output: null,
-      error: NETWORK_ERROR,
+      error: BRIDGE_NETWORK_ERROR,
       duration: 0,
     };
   }
@@ -536,14 +547,27 @@ export function BacklogList() {
 
   // Back from Triage: what it routed since this list last looked, taken once.
   const [routed] = useState<number[]>(() => routedSinceSeen());
-  const [triageRead, setTriageRead] = useState(false);
+  // What the line says and which rows wear `new`, from the re-read's own answer.
+  const [back, setBack] = useState<{ line: string; landed: number[] } | null>(null);
   const [dismissed, setDismissed] = useState(false);
   useEffect(() => {
     if (!markSeen()) return;
-    // Route wrote the tracker, so the list reads it again past the agent's kept read
-    // before it says where the routed issues landed.
-    void Promise.resolve(refreshBacklog()).finally(() => setTriageRead(true));
-  }, [refreshBacklog]);
+    // Route wrote the tracker, so the list reads it again past the agent's kept read,
+    // and says where the routed issues landed from that answer -- never from the read
+    // it had before, so the line is filled once and does not change its count.
+    const read = async () => {
+      let fresh: BacklogResponse;
+      try {
+        fresh = await refreshBacklog().unwrap();
+      } catch {
+        // No answer, nothing to say where they landed: no line.
+        return;
+      }
+      const landedNow = landedNumbers(backlogGroups(fresh), routed);
+      setBack({ line: backFromTriageLine(routed.length, landedNow.length), landed: landedNow });
+    };
+    void read();
+  }, [refreshBacklog, routed]);
 
   const groups = backlogGroups(data);
   const releases = releaseTitles(groups);
@@ -583,12 +607,16 @@ export function BacklogList() {
     }
   }, [focusAt]);
 
+  // Stable, so the picker's focus effect runs only when a focus is asked for.
+  const focused = useCallback(() => setPick((p) => (p && p.focus ? { ...p, focus: null } : p)), []);
+
   const picker: PickerProps = {
     pick,
     releases,
-    newMarks: new Set(triageRead && !dismissed && data ? landedNumbers(groups, routed) : []),
+    newMarks: new Set(back && !dismissed ? back.landed : []),
     open: (item) => {
-      if (releases.length === 0) return;
+      // One write at a time: while one runs, no other picker opens over it.
+      if (releases.length === 0 || (pick && pick.phase !== "rest")) return;
       setAnnounce("");
       setPick({
         key: pickKey(item),
@@ -596,6 +624,7 @@ export function BacklogList() {
         phase: "rest",
         made: false,
         refusal: null,
+        focus: "select",
       });
     },
     choose: (release) => setPick((p) => (p ? { ...p, release } : p)),
@@ -605,6 +634,7 @@ export function BacklogList() {
       setPick(null);
     },
     clearRefusal: () => setPick((p) => (p ? { ...p, refusal: null } : p)),
+    focused,
     place: (item) => void place(item),
   };
 
@@ -624,7 +654,7 @@ export function BacklogList() {
         createPrompt({ params: buildMakeCardParams({ number: n }) }).unwrap(),
       );
       if (res.status !== "success") {
-        mine((p) => ({ ...p, phase: "rest", refusal: res }));
+        mine((p) => ({ ...p, phase: "rest", refusal: res, focus: "primary" }));
         return;
       }
       made = true;
@@ -636,17 +666,14 @@ export function BacklogList() {
       planCard({ file: card, line: "milestone", title: release }).unwrap(),
     );
     if (res.status !== "success") {
-      mine((p) => ({ ...p, phase: "rest", refusal: res }));
+      mine((p) => ({ ...p, phase: "rest", refusal: res, focus: "primary" }));
       return;
     }
     mine(() => null);
     setLanded({ key, release });
   };
 
-  const triageLine =
-    triageRead && data && !dismissed
-      ? backFromTriageLine(routed.length, landedNumbers(groups, routed).length)
-      : "";
+  const triageLine = back && !dismissed ? back.line : "";
   const waiting = triage?.tracker?.ok ? triageWaiting(triage.groups) : 0;
   const icon = <TextNumberListLtrRegular />;
   const empty: EmptyMessage | undefined = isLoading
@@ -730,6 +757,7 @@ export function BacklogList() {
         <div
           className={triageLine ? mergeClasses(styles.view, styles.stacked) : undefined}
           role="status"
+          data-back-from-triage=""
         >
           {triageLine ? (
             <>
