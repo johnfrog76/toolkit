@@ -277,6 +277,27 @@ describe("one write at a time", () => {
 });
 
 describe("the focus is asked for once", () => {
+  it("a re-read that remounts the row while the focus is in the picker puts it back on the new primary", async () => {
+    createPrompt.mockReturnValue(answers(ok("NewPrompt")));
+    planCard.mockReturnValue(answers(refused("Plan", "The hub is not there.")));
+    const { rerender } = render(page());
+    await choose("Issue 22");
+    fireEvent.click(screen.getByRole("button", { name: MAKE_AND_PLAN }));
+    await screen.findByText(/The hub is not there\./);
+    const before = screen.getByRole("button", { name: PLAN_IT });
+    await waitFor(() => expect(document.activeElement).toBe(before));
+    answer({
+      ...DATA,
+      rows: [...DATA.rows, row("22", { title: "Issue 22", number: 22, url: `${GH}22` })],
+      issues: [issue(21, { release: "v1.2.0", from_milestone: true }), issue(20)],
+    });
+    rerender(page());
+    const after = screen.getByRole("button", { name: PLAN_IT });
+    expect(after).not.toBe(before);
+    expect(rowOf("Issue 22").nextElementSibling?.contains(after)).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(after));
+  });
+
   it("after a refusal is dismissed and the focus has moved, a re-read that remounts the row moves nothing", async () => {
     createPrompt.mockReturnValue(answers(ok("NewPrompt")));
     planCard.mockReturnValue(answers(refused("Plan", "The hub is not there.")));

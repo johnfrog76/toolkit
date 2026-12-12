@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 import { useNavigate } from "react-router";
 import {
@@ -271,6 +271,8 @@ interface PickerProps {
   cancel: () => void;
   clearRefusal: () => void;
   focused: () => void;
+  /** The picker is going while it holds the focus: ask its next mount to put it back. */
+  keepFocus: (key: string, where: "select" | "primary") => void;
 }
 
 function PickerRow({ item, picker }: { item: BacklogItem; picker: PickerProps }) {
@@ -290,6 +292,22 @@ function PickerRow({ item, picker }: { item: BacklogItem; picker: PickerProps })
     (wanted === "primary" ? primaryRef : selectRef).current?.focus();
     focused();
   }, [wanted, focused]);
+  // A re-read that remounts the row (the issue read back as a card) takes this picker
+  // away with the focus inside it: the one that replaces it puts the focus back on the
+  // same control. Focus elsewhere at that moment is left where it is. A layout cleanup,
+  // so the cell is still in the document when it runs.
+  const cellRef = useRef<HTMLTableCellElement>(null);
+  const { keepFocus } = picker;
+  const key = pick.key;
+  useLayoutEffect(() => {
+    const cell = cellRef.current;
+    const select = selectRef.current;
+    return () => {
+      const at = document.activeElement;
+      if (!cell || !at || !cell.contains(at)) return;
+      keepFocus(key, at === select ? "select" : "primary");
+    };
+  }, [keepFocus, key]);
   const asCard = item.kind === "card" || pick.made;
   const label =
     pick.phase === "making"
@@ -307,7 +325,7 @@ function PickerRow({ item, picker }: { item: BacklogItem; picker: PickerProps })
   };
   return (
     <tr data-picker={pick.key}>
-      <td colSpan={COLUMNS} className={styles.pickerCell} onKeyDown={onKeyDown}>
+      <td ref={cellRef} colSpan={COLUMNS} className={styles.pickerCell} onKeyDown={onKeyDown}>
         <div className={styles.pickerLine}>
           <Label size="small" htmlFor={id}>
             Release
@@ -609,6 +627,12 @@ export function BacklogList() {
 
   // Stable, so the picker's focus effect runs only when a focus is asked for.
   const focused = useCallback(() => setPick((p) => (p && p.focus ? { ...p, focus: null } : p)), []);
+  // Only the open pick, still this row's, takes the request: a pick closed or moved on is left be.
+  const keepFocus = useCallback(
+    (key: string, where: "select" | "primary") =>
+      setPick((p) => (p && p.key === key ? { ...p, focus: where } : p)),
+    [],
+  );
 
   const picker: PickerProps = {
     pick,
@@ -635,6 +659,7 @@ export function BacklogList() {
     },
     clearRefusal: () => setPick((p) => (p ? { ...p, refusal: null } : p)),
     focused,
+    keepFocus,
     place: (item) => void place(item),
   };
 

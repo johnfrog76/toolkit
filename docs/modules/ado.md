@@ -395,7 +395,7 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   at the bottom of that release, a polite status says `#<n> planned in <release>, rank <k>.`, and the focus goes
   to the moved row's link. A refusal shows the verb's sentence in the picker as the New prompt form shows one,
   and the row stays where it was; a card made whose `Plan` was refused stays open on its row, now a card, with
-  **Plan it**. Back from Team Agile's Triage, a quiet line (`role="status"`) above the groups says how many
+  **Plan it**, and the focus, if it was in the picker, comes back to the same control. Back from Team Agile's Triage, a quiet line (`role="status"`) above the groups says how many
   issues Triage routed since the list last looked and how many are in a release now, the landed rows wear a
   small `new` mark, and **Dismiss** clears both; the list reads the tracker again first and counts from that
   answer, and says nothing where the read fails. What Triage routed is
