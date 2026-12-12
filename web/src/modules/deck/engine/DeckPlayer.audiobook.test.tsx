@@ -1,13 +1,13 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { DeckPlayer } from "./DeckPlayer";
 import { Say } from "./PresenterNoteKit";
 import { SLIDE_DWELL_SECONDS } from "./deckDuration";
 import {
   AUDIO_FAILED_ANNOUNCEMENT,
+  AUDIO_NOT_CONFIGURED_LABEL,
   MUTE_NARRATION_LABEL,
   NARRATION_VOICES,
-  NO_AUDIO_LABEL,
   TRY_AGAIN_LABEL,
 } from "./narrationConstants";
 import { slideSpokenText } from "./sayText";
@@ -117,7 +117,36 @@ const counterless = () => screen.queryByText(/\d+ \/ 3/);
 /** The visible state in the sound's slot, or null while there is none. */
 const notice = () =>
   document.querySelector("[data-narration-status]")?.getAttribute("data-narration-status") ?? null;
-const announced = () => screen.getByRole("status").textContent;
+/** What the status region says once its tick has passed. */
+const announced = () => {
+  act(() => {
+    jest.advanceTimersByTime(1);
+  });
+  return screen.getByRole("status").textContent;
+};
+/** The notice's own Try again (the ring wears the same name while failed). */
+const noticeRetry = () =>
+  within(document.querySelector("[data-narration-status]") as HTMLElement).getByRole("button", {
+    name: TRY_AGAIN_LABEL,
+  });
+/**
+ * Run the clock out in small steps, recording every state the notice shows
+ * and every text the status region takes, each once per change, in order.
+ */
+function runRecording(ms: number, stepMs = 50) {
+  const notices: string[] = [];
+  const said: string[] = [];
+  for (let t = 0; t < ms; t += stepMs) {
+    act(() => {
+      jest.advanceTimersByTime(stepMs);
+    });
+    const state = notice();
+    if (state && notices[notices.length - 1] !== state) notices.push(state);
+    const text = screen.getByRole("status").textContent ?? "";
+    if (text && said[said.length - 1] !== text) said.push(text);
+  }
+  return { notices, said };
+}
 
 interface FakeUtterance {
   text: string;
@@ -127,7 +156,10 @@ interface FakeUtterance {
 }
 
 /** A speech engine offering `voices`, recording what it is asked to say. */
-function installSpeech(voices: unknown[] = [{ name: "Test voice" }]) {
+function installSpeech(
+  voices: unknown[] = [{ name: "Test voice" }],
+  { errorOnSpeak = false }: { errorOnSpeak?: boolean } = {},
+) {
   const spoken: FakeUtterance[] = [];
   const listeners: (() => void)[] = [];
   class Utterance {
@@ -139,7 +171,11 @@ function installSpeech(voices: unknown[] = [{ name: "Test voice" }]) {
   (globalThis as unknown as { SpeechSynthesisUtterance: unknown }).SpeechSynthesisUtterance =
     Utterance;
   const synth = {
-    speak: jest.fn((u: FakeUtterance) => spoken.push(u)),
+    speak: jest.fn((u: FakeUtterance) => {
+      spoken.push(u);
+      // A voiceless engine handed a line fails it, as Chrome's does.
+      if (errorOnSpeak) u.onerror?.({ error: "synthesis-failed" });
+    }),
     cancel: jest.fn(),
     pause: jest.fn(),
     resume: jest.fn(),
@@ -191,7 +227,7 @@ describe("an audiobook deck -- the voice", () => {
     mount(true);
     // Known before the first slide plays, not found out one slide at a time.
     expect(notice()).toBe("unconfigured");
-    expect(announced()).toBe(NO_AUDIO_LABEL);
+    expect(announced()).toBe(AUDIO_NOT_CONFIGURED_LABEL);
     const seconds = speechSeconds(slideSpokenText(slides[0]));
     act(() => {
       jest.advanceTimersByTime(seconds * 1000);
@@ -261,32 +297,67 @@ describe("an audiobook deck -- the voice", () => {
 
 describe("an audiobook deck -- no audio, and audio that fails", () => {
   it("an engine with no voices: unknown at first, then No audio, and the deck runs without speaking", () => {
-    const { spoken } = installSpeech([]);
+    const { synth } = installSpeech([]);
     mount(true);
-    // An empty list may only be the list still arriving: not declared yet.
+    // An empty list may only be the list still arriving: not declared yet,
+    // and nothing is handed to the engine while it is.
     expect(notice()).toBeNull();
+    expect(synth.speak).not.toHaveBeenCalled();
     act(() => {
       jest.advanceTimersByTime(VOICES_WAIT_MS);
     });
     expect(notice()).toBe("unconfigured");
     // From here the slide keeps its clock with nothing handed to the engine.
-    const before = spoken.length;
     act(() => {
       jest.advanceTimersByTime(
         (speechSeconds(slideSpokenText(slides[0])) + SLIDE_DWELL_SECONDS + 1) * 1000,
       );
     });
     expect(onSlide("Two")).toBeTruthy();
-    expect(spoken.length).toBe(before);
+    expect(synth.speak).not.toHaveBeenCalled();
   });
 
-  it("voices that arrive late are believed: no notice", () => {
+  it("a voiceless engine that fails what it is handed never shows Didn't play: one announcement, No audio", () => {
+    const { synth } = installSpeech([], { errorOnSpeak: true });
+    mount(true);
+    const { notices, said } = runRecording(
+      VOICES_WAIT_MS + (speechSeconds(slideSpokenText(slides[0])) + SLIDE_DWELL_SECONDS + 1) * 1000,
+    );
+    expect(synth.speak).not.toHaveBeenCalled();
+    expect(notices).toEqual(["unconfigured"]);
+    expect(said).toEqual([AUDIO_NOT_CONFIGURED_LABEL]);
+    expect(onSlide("Two")).toBeTruthy();
+  });
+
+  it("voices that arrive late are believed: the slide is read then, and no notice", () => {
     const speech = installSpeech([]);
     mount(true);
+    expect(speech.spoken).toHaveLength(0);
     speech.voicesArrive([{ name: "Late voice" }]);
+    expect(speech.spoken.map((u) => u.text)).toEqual(["One. The first tile speaks."]);
     act(() => {
       jest.advanceTimersByTime(VOICES_WAIT_MS);
     });
+    expect(notice()).toBeNull();
+  });
+
+  it("a mixed deck on a voiceless engine: no notice, and its clipless slides run on their clock", () => {
+    const { synth } = installSpeech([], { errorOnSpeak: true });
+    mount(true, true, { resolveNarrationUrl: (s) => (s.id === "a1" ? "/a1.mp3" : null) });
+    act(() => {
+      jest.advanceTimersByTime(VOICES_WAIT_MS);
+    });
+    // The deck has a voice (its clip), so the bar's rule says nothing.
+    expect(notice()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Next slide" }));
+    expect(onSlide("Two")).toBeTruthy();
+    act(() => {
+      jest.advanceTimersByTime(
+        (speechSeconds(slideSpokenText(slides[1])) + SLIDE_DWELL_SECONDS + 1) * 1000,
+      );
+    });
+    expect(onSlide("Three")).toBeTruthy();
+    expect(synth.speak).not.toHaveBeenCalled();
     expect(notice()).toBeNull();
   });
 
@@ -309,7 +380,7 @@ describe("an audiobook deck -- no audio, and audio that fails", () => {
     });
     expect(onSlide("One")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: TRY_AGAIN_LABEL }));
+    fireEvent.click(noticeRetry());
     expect(spoken.map((u) => u.text)).toEqual([
       "One. The first tile speaks.",
       "One. The first tile speaks.",

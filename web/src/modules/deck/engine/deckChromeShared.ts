@@ -55,8 +55,10 @@ export interface NarrationControls {
   onVoiceChange: (voiceId: string) => void;
   /**
    * True if at least one voice covers the deck end to end. False → nothing can
-   * narrate this deck, so the whole group renders disabled: the toggle AND the
-   * picker, since there is no valid choice left to make inside it.
+   * narrate this deck: the bar's sound slot says "No audio" in place of the
+   * toggle (unless a host's mute is already pressed, which stays, dead), and
+   * the sheet's Narration and mode rows render disabled, since there is no
+   * valid choice left to make inside them.
    */
   hasAnyNarration: boolean;
   /**

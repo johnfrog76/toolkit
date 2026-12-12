@@ -1,9 +1,10 @@
-import type { CSSProperties } from "react";
-import { Button, tokens } from "@fluentui/react-components";
+import { useEffect, useState, type CSSProperties } from "react";
+import { Button, Tooltip, tokens } from "@fluentui/react-components";
 import type { NarrationStatus } from "./useSlideNarration";
 import {
   AUDIO_FAILED_ANNOUNCEMENT,
   AUDIO_FAILED_LABEL,
+  AUDIO_NOT_CONFIGURED_LABEL,
   NO_AUDIO_LABEL,
   TRY_AGAIN_LABEL,
 } from "./narrationConstants";
@@ -12,8 +13,10 @@ import { TOUCH_TARGET } from "./viewerBarLayout";
 // The viewer's bar saying the deck cannot be heard, in the sound control's own
 // slot (DeckChromeViewer draws one or the other, never both).
 //
-//   unconfigured -- "No audio": the deck has no voice on this host. Words only;
-//     there is nothing to press.
+//   unconfigured -- "No audio": the deck has no voice on this host. Words, with
+//     a tooltip for the context ("Audio is not configured"), which is also
+//     their accessible name; focusable, as the house's InfoTip is, so a
+//     keyboard reaches the tooltip. There is nothing to press.
 //   failed -- "Didn't play" and Try again: a voice exists and this slide's was
 //     refused. The slide waits on the press, which plays it again.
 //
@@ -29,8 +32,11 @@ import { TOUCH_TARGET } from "./viewerBarLayout";
 //
 // Announced through a status region that is always mounted while the bar has
 // narration (StatusAnnouncer below), so a failure arriving later is read out
-// politely and focus never moves. The visible words are hidden from assistive
-// tech for that reason: the region already says them, once.
+// politely and focus never moves. The region mounts EMPTY and takes its words
+// a tick later: a region that mounts already holding them is not announced,
+// and "No audio" is known at open. The failure's visible words are hidden from
+// assistive tech, since the region says them; "No audio" keeps its own name,
+// because it is a stop for the keyboard.
 
 const SR_ONLY: CSSProperties = {
   position: "absolute",
@@ -52,16 +58,24 @@ const TEXT: CSSProperties = {
 
 /** The words the status region holds for a state; empty while all is well. */
 export function narrationAnnouncement(status: NarrationStatus): string {
-  if (status === "unconfigured") return NO_AUDIO_LABEL;
+  if (status === "unconfigured") return AUDIO_NOT_CONFIGURED_LABEL;
   if (status === "failed") return AUDIO_FAILED_ANNOUNCEMENT;
   return "";
 }
 
 /** The polite live region. Mounted with the bar, so a later change is heard. */
 export function StatusAnnouncer({ status }: { status: NarrationStatus }) {
+  const words = narrationAnnouncement(status);
+  // Set a tick after the words change, never in the same commit as the
+  // region's mount, so a state known at open is read out once.
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    const id = setTimeout(() => setSaid(words), 0);
+    return () => clearTimeout(id);
+  }, [words]);
   return (
     <span role="status" aria-live="polite" style={SR_ONLY}>
-      {narrationAnnouncement(status)}
+      {said}
     </span>
   );
 }
@@ -91,19 +105,23 @@ export function NarrationNotice({
 
   if (status === "unconfigured") {
     return (
-      <span
-        data-narration-status={status}
-        aria-hidden="true"
-        style={{
-          ...TEXT,
-          ...square,
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        {NO_AUDIO_LABEL}
-      </span>
+      <Tooltip content={AUDIO_NOT_CONFIGURED_LABEL} relationship="label">
+        <span
+          data-narration-status={status}
+          role="img"
+          tabIndex={0}
+          style={{
+            ...TEXT,
+            ...square,
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "default",
+          }}
+        >
+          {NO_AUDIO_LABEL}
+        </span>
+      </Tooltip>
     );
   }
 

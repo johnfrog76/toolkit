@@ -30,6 +30,7 @@ export function AudiobookTransport({
   onTogglePause,
   getProgress,
   size = 48,
+  retry,
 }: {
   /** Transport hold state — swaps the glyph, never unmounts the button. */
   paused: boolean;
@@ -43,6 +44,12 @@ export function AudiobookTransport({
   getProgress: () => number;
   /** Diameter in px. Default sits above the 44px touch floor. */
   size?: number;
+  /**
+   * The slide's narration failed and the slide is held: the button plays it
+   * again instead of toggling the hold, wearing the Play glyph and the
+   * retry's own words, so it never reads "Pause" over a slide that is silent.
+   */
+  retry?: { label: string; onRetry: () => void };
 }) {
   // The first sample is the initial state, not a set inside the effect (this
   // repo's lint refuses a setState in an effect body); the poll takes it from
@@ -113,15 +120,15 @@ export function AudiobookTransport({
       <Button
         shape="circular"
         appearance="subtle"
-        onClick={onTogglePause}
-        aria-label={paused ? "Play" : "Pause"}
+        onClick={retry ? retry.onRetry : onTogglePause}
+        aria-label={retry ? retry.label : paused ? "Play" : "Pause"}
         style={{
           width: size,
           height: size,
           minWidth: size,
           maxWidth: size,
         }}
-        icon={paused ? <PlayFilled fontSize="24px" /> : <PauseFilled fontSize="24px" />}
+        icon={retry || paused ? <PlayFilled fontSize="24px" /> : <PauseFilled fontSize="24px" />}
       />
     </span>
   );

@@ -143,10 +143,12 @@ export function useSlideNarration({
   // slide, narration off) and by any play that starts.
   const [failure, setFailure] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  // Which clip the main effect last loaded. A play() promise settles later
-  // than the call, so a rejection from a clip the deck has already left (its
-  // play cut short by the pause() that starts the next one) is that slide's,
-  // not this one's, and is dropped.
+  // Which clip is current. The main effect moves it on as it loads one, and
+  // stop() as it leaves one -- for a slide with no clip, narration turned off,
+  // or the player gone. A play() promise or an error event settles later than
+  // the call, so a failure from a clip the deck has already left is that
+  // slide's, not this one's, and is dropped: kept, it would show a failure on
+  // a slide with nothing to retry.
   const clipRef = useRef(0);
   const playClip = useCallback((audio: HTMLAudioElement) => {
     const clip = clipRef.current;
@@ -231,6 +233,8 @@ export function useSlideNarration({
   }, [onEnded]);
 
   const stop = useCallback(() => {
+    // Whatever was loaded is no longer current: its late failures are stale.
+    clipRef.current += 1;
     // Pause, never discard — the element carries the iOS gesture blessing.
     audioRef.current?.pause();
     setPlaying(false);

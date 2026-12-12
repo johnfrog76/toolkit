@@ -25,6 +25,7 @@ import {
   MUTE_NARRATION_LABEL,
   NO_NARRATION_TITLE,
   SETTINGS_LABEL,
+  TRY_AGAIN_LABEL,
   UNMUTE_NARRATION_LABEL,
   VOICE_SHEET_TITLE,
 } from "./narrationConstants";
@@ -214,6 +215,11 @@ export function DeckChromeViewer({
               onTogglePause={narration.togglePause}
               getProgress={narration.getSlideProgress}
               size={RING_SIZE}
+              retry={
+                narration.status === "failed"
+                  ? { label: TRY_AGAIN_LABEL, onRetry: narration.retry }
+                  : undefined
+              }
             />
           ) : (
             <span

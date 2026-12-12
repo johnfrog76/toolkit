@@ -220,11 +220,11 @@ export function DeckPlayer({
     enabled: wantsNarration,
   });
 
-  // The controls RENDER whenever this host wired narration — coverage decides
-  // whether they're enabled, not whether they exist (rule 2a: no covered voice
-  // ⇒ toggle and picker both disabled, in DeckChrome). Present-but-disabled says
-  // "this deck wasn't baked"; absent would say "this player can't narrate",
-  // which is a different and wrong claim.
+  // The controls RENDER whenever this host wired narration -- coverage decides
+  // what they say, not whether the bar has them. With no covered voice the
+  // bar's sound slot says "No audio" (NarrationNotice) and the sheet's rows
+  // are disabled: the deck has no audio here, which is a different claim from
+  // "this player can't narrate".
   const currentSlide = slides[slideIndex];
   const muted = wantsNarration && playMode === "audience" && !!mute?.muted;
   const narrationUrl =
@@ -310,6 +310,9 @@ export function DeckPlayer({
     suspended: settingsOpen,
     silent: muted,
     configured: audioConfigured,
+    // The engine's own answer, not the deck's: a clipless slide on a mixed
+    // deck runs on its clock rather than handing a voiceless engine a line.
+    voices: speechVoices,
     enabledDefault: narrateOnArrival,
     onEnded: audiobookActive ? stepNext : undefined,
   });

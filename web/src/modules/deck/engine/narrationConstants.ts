@@ -83,6 +83,11 @@ export const OPEN_NOTES_LABEL = "Open speaker notes";
 
 /** The deck has no voice on this host: no recorded clip and no browser voice. */
 export const NO_AUDIO_LABEL = "No audio";
+/**
+ * The context behind "No audio": its tooltip, its accessible name, and what the
+ * bar announces for it.
+ */
+export const AUDIO_NOT_CONFIGURED_LABEL = "Audio is not configured";
 /** A voice exists and this slide's would not play. Not drawn on a phone bar. */
 export const AUDIO_FAILED_LABEL = "Didn't play";
 /** What the bar announces for a failure, on every width. */

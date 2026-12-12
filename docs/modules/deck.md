@@ -280,9 +280,11 @@ that has something to read. The hint adds one thing, for that deck only: a slide
 is read aloud by the browser's `speechSynthesis`** from its title and `Say` text
 (`engine/useSpeechNarration.ts`). Whether the deck has any voice is decided as it opens: a recorded
 clip on some slide, or a browser that offers a voice (an empty list is given a moment to fill, since
-browsers load voices late). With neither, the bar says **No audio** from the first slide, and each
-slide still lives for its estimated read time and then advances: missing audio never stops the deck
-("When the deck cannot be heard", below). The two shipped decks set nothing;
+browsers load voices late, and nothing is handed to the engine until the list settles). With neither,
+the bar says **No audio** from the first slide, and each slide still lives for its estimated read time
+and then advances: missing audio never stops the deck ("When the deck cannot be heard", below). A deck
+with clips on some slides and no browser voice says nothing, and its clipless slides run on their clock
+without the engine being asked to speak. The two shipped decks set nothing;
 `DeckPlayer.audiobook.test.tsx` holds the hint and that a deck without it never reaches
 `speechSynthesis`.
 
@@ -325,14 +327,19 @@ no reason on screen. Two states, and they are not the same thing:
 
 | State | When | The bar | The deck |
 | --- | --- | --- | --- |
-| **No audio** | the deck has no voice on this host: nothing baked and no live synthesizer, or an audiobook deck with no clip and no browser voice | the words, in place of the sound | runs as it would: an audiobook deck keeps its read-time clock |
-| **Didn't play** | a voice exists and this slide's refused: the browser's autoplay policy, a clip that will not load, or a speech error | the words and **Try again**; on a phone, **Try again** alone, in the sound's square | the slide waits: Audiobook does not advance past a slide nobody heard |
+| **No audio** | the deck has no voice on this host: nothing baked and no live synthesizer, or an audiobook deck with no clip and no browser voice | the words, in place of the sound, with a tooltip, **Audio is not configured**, which is also their accessible name; they take focus so a keyboard reaches it | runs as it would: an audiobook deck keeps its read-time clock |
+| **Didn't play** | a voice exists and this slide's refused: the browser's autoplay policy, a clip that will not load, or a speech error | the words and **Try again**; on a phone, **Try again** alone, in the sound's square. In Audiobook the play ring is a **Try again** too, with the Play glyph, rather than reading Pause over a silent slide | the slide waits: Audiobook does not advance past a slide nobody heard |
 
 **Try again** plays the slide from the press, which is the gesture an autoplay refusal waits for, and
 the element it blesses plays every slide after. Paging away clears a failure, and the next slide is a
-fresh try. A host's mute is neither state: muted is a choice, and the bar shows the mute pressed. Both
-are drawn in the bar's own text tone with a subtle button, never in the error colour, and both are
-announced through a polite status region, never by moving focus. The words are `narrationConstants.ts`'s;
+fresh try. While a slide has failed the bar has no sound toggle, since the state holds its slot:
+narration is turned off from the gear's sheet. A host's mute is neither state: muted is a choice, and
+the bar shows the mute pressed. Both are drawn in the bar's own text tone with a subtle button, never
+in the error colour, and both are announced through a polite status region, never by moving focus --
+"Audio is not configured" or "Narration didn't play", once, a moment after the bar appears or the
+state changes, so a deck that opens with no audio is still heard to say so. A failure that lands after
+the deck has left its clip (a slow file, after paging to a slide with no clip or turning narration
+off) is dropped. The words are `narrationConstants.ts`'s;
 `DeckPlayer.test.tsx` and `DeckPlayer.audiobook.test.tsx` hold both states.
 
 ## Known gaps

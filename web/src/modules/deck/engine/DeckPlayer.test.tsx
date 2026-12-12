@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { webDarkTheme } from "@fluentui/react-components";
 import { DeckPlayer, type DeckMode } from "./DeckPlayer";
@@ -8,6 +8,7 @@ import { SLIDE_DWELL_SECONDS } from "./deckDuration";
 import {
   AUDIO_FAILED_ANNOUNCEMENT,
   AUDIO_FAILED_LABEL,
+  AUDIO_NOT_CONFIGURED_LABEL,
   NARRATION_VOICES,
   NO_AUDIO_LABEL,
   NO_NARRATION_TITLE,
@@ -64,6 +65,18 @@ const audioInstances: AudioStub[] = [];
 // Set to an error name and every play() is refused with it, as the autoplay
 // policy refuses one ("NotAllowedError"). Null, play() starts.
 let refusePlay: string | null = null;
+// Set, every play() stays pending until the test settles it with
+// `refuseLate(name)` -- a slow clip whose refusal lands after the deck moved on.
+let deferPlay = false;
+const pendingPlays: ((name: string) => void)[] = [];
+/** Refuse every pending play() now, with `name`, and let the refusals land. */
+async function refuseLate(name: string) {
+  const all = pendingPlays.splice(0);
+  await act(async () => {
+    all.forEach((reject) => reject(name));
+    await Promise.resolve();
+  });
+}
 class AudioStub {
   onplay: (() => void) | null = null;
   onpause: (() => void) | null = null;
@@ -96,6 +109,11 @@ class AudioStub {
     if (refusePlay) {
       const refusal = refusePlay;
       return Promise.reject(Object.assign(new Error(refusal), { name: refusal }));
+    }
+    if (deferPlay) {
+      return new Promise<void>((_, reject) => {
+        pendingPlays.push((name) => reject(Object.assign(new Error(name), { name })));
+      });
     }
     this.paused = false;
     this.onplay?.();
@@ -187,6 +205,8 @@ beforeAll(() => {
 beforeEach(() => {
   audioInstances.length = 0;
   refusePlay = null;
+  deferPlay = false;
+  pendingPlays.length = 0;
   viewportListeners.clear();
   setViewport("desktop");
 });
@@ -270,6 +290,22 @@ const ring = () => screen.queryByLabelText(/^(Play|Pause)$/);
 const notice = () =>
   document.querySelector("[data-narration-status]")?.textContent?.replace(TRY_AGAIN_LABEL, "") ??
   null;
+
+/** The notice's own Try again (the ring wears the same name while failed). */
+const noticeRetry = () =>
+  within(document.querySelector("[data-narration-status]") as HTMLElement).getByRole("button", {
+    name: TRY_AGAIN_LABEL,
+  });
+const hasNoticeRetry = () =>
+  !!document.querySelector("[data-narration-status=failed]") && !!noticeRetry();
+
+/** What the status region says once its tick has passed (fake timers). */
+const announced = () => {
+  act(() => {
+    jest.advanceTimersByTime(1);
+  });
+  return screen.getByRole("status").textContent;
+};
 
 /** Which slide the deck is on, read from the live element's src. */
 const currentSlideId = () => {
@@ -934,8 +970,11 @@ describe("DeckPlayer — a clip that will not play says so, and waits", () => {
     await settle();
 
     expect(screen.getByText(AUDIO_FAILED_LABEL)).toBeTruthy();
-    expect(screen.getByRole("button", { name: TRY_AGAIN_LABEL })).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toBe(AUDIO_FAILED_ANNOUNCEMENT);
+    expect(hasNoticeRetry()).toBe(true);
+    expect(announced()).toBe(AUDIO_FAILED_ANNOUNCEMENT);
+    // The ring never reads "Pause" over a slide that is silent: it is a retry too.
+    expect(ring()).toBeNull();
+    expect(screen.getAllByRole("button", { name: TRY_AGAIN_LABEL })).toHaveLength(2);
     // The reason is kept, not swallowed.
     expect(
       document.querySelector("[data-narration-status=failed]")?.getAttribute("data-reason"),
@@ -955,16 +994,32 @@ describe("DeckPlayer — a clip that will not play says so, and waits", () => {
     await settle();
 
     refusePlay = null;
-    fireEvent.click(screen.getByRole("button", { name: TRY_AGAIN_LABEL }));
+    fireEvent.click(noticeRetry());
     await settle();
 
     expect(audioInstances[0].paused).toBe(false);
     expect(screen.queryByText(AUDIO_FAILED_LABEL)).toBeNull();
-    expect(screen.getByRole("status").textContent).toBe("");
+    expect(announced()).toBe("");
     expect(ring()?.getAttribute("aria-label")).toBe("Pause");
 
     endCurrentClip();
     expect(currentSlideId()).toBe("s2");
+  });
+
+  it("the ring's own press is the retry while failed", async () => {
+    refusePlay = "NotAllowedError";
+    mountPlayer("audience", { audiobook: true });
+    await settle();
+
+    refusePlay = null;
+    const ringRetry = screen
+      .getAllByRole("button", { name: TRY_AGAIN_LABEL })
+      .find((b) => !b.closest("[data-narration-status]"))!;
+    fireEvent.click(ringRetry);
+    await settle();
+
+    expect(audioInstances[0].paused).toBe(false);
+    expect(ring()?.getAttribute("aria-label")).toBe("Pause");
   });
 
   it("a file that will not load is the same failure", () => {
@@ -973,7 +1028,7 @@ describe("DeckPlayer — a clip that will not play says so, and waits", () => {
       audioInstances[0].onerror?.();
     });
 
-    expect(screen.getByRole("button", { name: TRY_AGAIN_LABEL })).toBeTruthy();
+    expect(hasNoticeRetry()).toBe(true);
     act(() => {
       jest.advanceTimersByTime(120 * 1000);
     });
@@ -984,7 +1039,7 @@ describe("DeckPlayer — a clip that will not play says so, and waits", () => {
     refusePlay = "NotAllowedError";
     mountPlayer("audience", { narrateByDefault: true });
     await settle();
-    expect(screen.getByRole("button", { name: TRY_AGAIN_LABEL })).toBeTruthy();
+    expect(hasNoticeRetry()).toBe(true);
 
     refusePlay = null;
     fireEvent.click(screen.getByLabelText("Next slide"));
@@ -1008,14 +1063,89 @@ describe("DeckPlayer — a clip that will not play says so, and waits", () => {
     mountPlayer("audience", { audiobook: true });
     await settle();
 
-    const retry = screen.getByRole("button", { name: TRY_AGAIN_LABEL });
+    const retry = noticeRetry();
     expect(retry.style.width).toBe(`${TOUCH_TARGET}px`);
     expect(screen.queryByText(AUDIO_FAILED_LABEL)).toBeNull();
-    expect(screen.getByRole("status").textContent).toBe(AUDIO_FAILED_ANNOUNCEMENT);
+    expect(announced()).toBe(AUDIO_FAILED_ANNOUNCEMENT);
+  });
+});
+
+// A clip's failure lands later than its call: a play() promise settles, an
+// error event fires. One that lands after the deck has LEFT that clip -- paged
+// to a slide with no clip, or narration turned off -- is stale, and must not
+// show a failure that Try again could do nothing about.
+describe("DeckPlayer — a failure from a clip the deck has left is dropped", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  /** s1 has a clip, s2 does not ("live" host, so the voice stays offered). */
+  const firstOnly = (slide: Slide, voiceId: string) =>
+    slide.id === "s1" ? `/voices/fake-deck/s1-${voiceId}.mp3` : null;
+  function mountPartial() {
+    return render(
+      <MemoryRouter>
+        <DeckPlayer
+          deckId="fake-deck"
+          slides={slides}
+          mode="audience"
+          voices={NARRATION_VOICES}
+          hasApi
+          resolveNarrationUrl={firstOnly}
+          narrateByDefault
+        />
+      </MemoryRouter>,
+    );
+  }
+  const noFailure = () => expect(document.querySelector("[data-narration-status]")).toBeNull();
+  const narrationOff = () => fireEvent.click(screen.getByTitle("Stop narration"));
+
+  it("a refused play() landing after paging to a slide with no clip", async () => {
+    deferPlay = true;
+    mountPartial();
+    fireEvent.click(screen.getByLabelText("Next slide"));
+    await refuseLate("NotAllowedError");
+    noFailure();
+  });
+
+  it("a refused play() landing after narration is turned off", async () => {
+    deferPlay = true;
+    mountPlayer("audience", { narrateByDefault: true });
+    narrationOff();
+    await refuseLate("NotAllowedError");
+    noFailure();
+  });
+
+  it("a load error landing after paging to a slide with no clip", () => {
+    mountPartial();
+    const audio = audioInstances[0];
+    fireEvent.click(screen.getByLabelText("Next slide"));
+    act(() => {
+      audio.onerror?.();
+    });
+    noFailure();
+  });
+
+  it("a load error landing after narration is turned off", () => {
+    mountPlayer("audience", { narrateByDefault: true });
+    const audio = audioInstances[0];
+    narrationOff();
+    act(() => {
+      audio.onerror?.();
+    });
+    noFailure();
+  });
+
+  it("the same refusal on the current clip still shows", async () => {
+    deferPlay = true;
+    mountPartial();
+    await refuseLate("NotAllowedError");
+    expect(hasNoticeRetry()).toBe(true);
   });
 });
 
 describe("DeckPlayer — nothing baked, no API: every surface says so", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
   const nothingBaked = () => null;
 
   // The sound's slot says so, in words, rather than offering a dead speaker.
@@ -1023,9 +1153,34 @@ describe("DeckPlayer — nothing baked, no API: every surface says so", () => {
     mountPlayer("audience", { resolveNarrationUrl: nothingBaked });
 
     expect(notice()).toBe(NO_AUDIO_LABEL);
-    expect(screen.getByRole("status").textContent).toBe(NO_AUDIO_LABEL);
     expect(screen.queryByTitle(NO_NARRATION_TITLE)).toBeNull();
     expect(screen.queryByRole("button", { name: TRY_AGAIN_LABEL })).toBeNull();
+  });
+
+  it("No audio carries its context: a tooltip, its accessible name, reachable by keyboard", () => {
+    mountPlayer("audience", { resolveNarrationUrl: nothingBaked });
+
+    const label = screen.getByRole("img", { name: AUDIO_NOT_CONFIGURED_LABEL });
+    expect(label.textContent).toBe(NO_AUDIO_LABEL);
+    expect(label.getAttribute("tabindex")).toBe("0");
+    expect(label.getAttribute("aria-hidden")).toBeNull();
+    fireEvent.focus(label);
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+    expect(screen.getByRole("tooltip").textContent).toBe(AUDIO_NOT_CONFIGURED_LABEL);
+  });
+
+  it("announced once, a tick after the bar mounts: the region starts empty", () => {
+    mountPlayer("audience", { resolveNarrationUrl: nothingBaked });
+
+    const region = screen.getByRole("status");
+    expect(region.textContent).toBe("");
+    expect(announced()).toBe(AUDIO_NOT_CONFIGURED_LABEL);
+    act(() => {
+      jest.advanceTimersByTime(5000);
+    });
+    expect(region.textContent).toBe(AUDIO_NOT_CONFIGURED_LABEL);
   });
 
   it("a host's mute gives way to it too", () => {

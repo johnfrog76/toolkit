@@ -17,9 +17,16 @@ import { failureName, type SlideNarration } from "./useSlideNarration";
 // No voice (no speechSynthesis, as in jsdom or a locked-down browser, or one
 // that offers no voices): the slide still LIVES for its estimated read time and
 // then advances -- missing audio never stops the deck -- and the player SAYS
-// so: the deck opens with status "unconfigured", known before the first slide
-// (useSpeechVoices below; the player decides and passes `configured`), and the
-// bar shows it where the sound control sits.
+// so. Two facts, kept apart: `voices` is THIS engine's (useSpeechVoices below),
+// and decides how a slide runs -- spoken, on its silent clock, or waiting for
+// the list to settle; `configured` is the deck's, decided by the player (no
+// recorded clip AND no browser voice), and only says what `status` reads. A
+// deck with clips on some slides and a voiceless engine reads "ok", and its
+// clipless slides run on their clock without calling speak().
+//
+// While the engine's list is still arriving ("unknown"), nothing is handed to
+// it: the slide waits to start. Speaking on a guess is how a voiceless engine
+// errors, shows "Didn't play" and then, a moment later, "No audio".
 //
 // A voice that exists but fails mid-slide (the utterance's error event) is a
 // different thing: status "failed", the slide holds without starting its dwell,
@@ -90,6 +97,7 @@ export function useSpeechNarration({
   suspended = false,
   silent = false,
   configured = true,
+  voices = "some",
 }: {
   /** The current slide's spoken text, or null: nothing to say (and inert). */
   text: string | null;
@@ -105,11 +113,17 @@ export function useSpeechNarration({
    */
   silent?: boolean;
   /**
-   * False when the deck has no voice at all on this host. The slide then
-   * keeps its clock without handing speechSynthesis anything, as `silent`
-   * does, and `status` reads "unconfigured".
+   * False when the DECK has no voice at all on this host (no recorded clip,
+   * no browser voice): `status` reads "unconfigured". Nothing plays
+   * differently for it; `voices` decides that.
    */
   configured?: boolean;
+  /**
+   * What this speech engine offers (useSpeechVoices). "none" runs the slide
+   * on its clock as `silent` does; "unknown" holds its start until the list
+   * settles. Ignored while `silent`.
+   */
+  voices?: SpeechVoices;
 }): SlideNarration {
   const [enabled, setEnabled] = useState(enabledDefault);
   const [paused, setPaused] = useState(false);
@@ -144,10 +158,15 @@ export function useSpeechNarration({
   useEffect(() => {
     textRef.current = text;
   }, [text]);
-  const silentRef = useRef(silent || !configured);
+  // How this slide runs: spoken, on its silent clock, or waiting on the list.
+  const runAs: "speak" | "clock" | "wait" =
+    silent || voices === "none" ? "clock" : voices === "unknown" ? "wait" : "speak";
+  const silentRef = useRef(runAs !== "speak");
+  const waitingRef = useRef(runAs === "wait");
   useEffect(() => {
-    silentRef.current = silent || !configured;
-  }, [silent, configured]);
+    silentRef.current = runAs !== "speak";
+    waitingRef.current = runAs === "wait";
+  }, [runAs]);
 
   const clearSpeakTimer = () => {
     if (speakTimerRef.current !== null) {
@@ -256,9 +275,11 @@ export function useSpeechNarration({
     }
     stop();
     expectedRef.current = speechSeconds(text);
-    if (!heldRef.current) start();
+    // Waiting on the voice list: the slide starts when it settles, which
+    // changes runAs and runs this effect again.
+    if (!heldRef.current && !waitingRef.current) start();
     return stop;
-  }, [enabled, text, silent, configured, start, stop]);
+  }, [enabled, text, runAs, start, stop]);
 
   // Hold and release, mid-sentence. A dwell already counting is left alone,
   // as useSlideNarration leaves it: the advance it counts down to was asked for.
@@ -278,7 +299,7 @@ export function useSpeechNarration({
       return;
     }
     if (!startedRef.current) {
-      start();
+      if (!waitingRef.current) start();
       return;
     }
     // Released on a failed slide: Play is a request to hear it, so it is read
