@@ -1,7 +1,17 @@
-import { Body1, Button, Caption1, Subtitle2, makeStyles, tokens } from "@fluentui/react-components";
+import {
+  Body1,
+  Button,
+  Caption1,
+  Subtitle2,
+  makeStyles,
+  mergeClasses,
+  tokens,
+} from "@fluentui/react-components";
 import { DataUsageRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 import { USAGE } from "../../shell/consts";
+import { usePanelMinHeightClass } from "../../shell/kinds/panelMinHeight";
+import { SHORT_PANEL_PROP } from "../../shell/panelHeight";
 import { PanelFrame } from "../../shared/PanelFrame";
 import { RefreshButton } from "../../shared/RefreshButton";
 import { StatTile, StatTiles } from "../../shared/StatTile";
@@ -153,6 +163,8 @@ function Notes({ data }: { data: BurnResponse }) {
 
 export function BurnCard() {
   const styles = useStyles();
+  // A short panel: half a row tall, stacked with the other short panels.
+  const minHeight = usePanelMinHeightClass("stat");
   const { data, isLoading, isError } = useGetBurnQuery();
   const [refresh, { isLoading: refreshing }] = useRefreshBurnMutation();
   const onRefresh = () => {
@@ -161,7 +173,7 @@ export function BurnCard() {
 
   return (
     <PanelFrame
-      className={styles.card}
+      className={mergeClasses(styles.card, minHeight)}
       loading={isLoading}
       loadingLabel="Reading Claude Code usage..."
       headerLeft={<Subtitle2>Claude Code burn</Subtitle2>}
@@ -198,3 +210,5 @@ export function BurnCard() {
     </PanelFrame>
   );
 }
+
+BurnCard[SHORT_PANEL_PROP] = true;

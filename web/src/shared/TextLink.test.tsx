@@ -131,7 +131,7 @@ const STANDALONE: Record<string, string> = {
   "modules/ado/DesignGroups.tsx": "Learn more, an empty state's action",
   "modules/ado/DeploysCard.tsx": "a run's title, the row's name",
   "modules/studio/PromptPage.tsx": "the changed date, a fact's value",
-  "modules/solitaireAgile/TriagePage.tsx": "the issue's title",
+  "modules/solitaireAgile/TriageCard.tsx": "the card's Open on GitHub, a control on its own line",
   "modules/solitaireAgile/ReleaseFieldset.tsx": "a planned issue's title",
   "modules/solitaireAgile/IssuePopover.tsx":
     "a ref heading an agenda tile or a deck line (inText draws a TextLink), and Open on GitHub",

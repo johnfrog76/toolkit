@@ -22,6 +22,25 @@ export const PANEL_MIN_HEIGHT_PX = {
   scene: PANEL_HEIGHT_PX,
 } as const;
 
+/** A short panel's height on a wide page: the stat kind's, half a row less the
+ *  gap, so two stacked make exactly one panel. */
+export const SHORT_PANEL_HEIGHT_PX = PANEL_MIN_HEIGHT_PX.stat;
+
+/** The name of the property a panel's component carries to declare itself
+ *  short: `Panel.shortPanel = true`. The page grid reads it and stacks the short
+ *  panels in one slot at the end of the page; it never names a panel. */
+export const SHORT_PANEL_PROP = "shortPanel";
+
+/** Whether a page element is a short panel: its component declares it. */
+export function isShortPanel(node: unknown): boolean {
+  if (typeof node !== "object" || node === null || !("type" in node)) return false;
+  const type = (node as { type: unknown }).type;
+  return (
+    (typeof type === "function" || (typeof type === "object" && type !== null)) &&
+    (type as Record<string, unknown>)[SHORT_PANEL_PROP] === true
+  );
+}
+
 /** The kinds a panel can be. */
 export type PanelKind = keyof typeof PANEL_MIN_HEIGHT_PX;
 

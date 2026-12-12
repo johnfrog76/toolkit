@@ -24,7 +24,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
-import { Subtitle2, Switch, makeStyles, tokens } from "@fluentui/react-components";
+import { Subtitle2, Switch, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import {
   ChatRegular,
   DrinkCoffeeRegular,
@@ -41,6 +41,8 @@ import { Tile, TileGrid, tileSubId } from "../../shared/Tile";
 import { useGetEnvQuery } from "../../shell/api";
 import type { EnvStatus } from "../../shell/api";
 import { useOpenSettings } from "../../shell/cards";
+import { usePanelMinHeightClass } from "../../shell/kinds/panelMinHeight";
+import { SHORT_PANEL_PROP } from "../../shell/panelHeight";
 import { modules } from "../../shell/registry";
 import type { CardContext, ToolkitModule } from "../../shell/registry";
 import { useWriteConfigMutation } from "./api.ado";
@@ -176,6 +178,8 @@ function ModuleTile({
 
 export function ModulesCard({ className }: { className?: string }) {
   const styles = useStyles();
+  // A short panel: half a row tall, stacked with the other short panels.
+  const minHeight = usePanelMinHeightClass("stat");
   const { data: env, isLoading } = useGetEnvQuery();
   const [writeConfig] = useWriteConfigMutation();
   // One write at a time: two `Config -Set` runs would race on one file. The
@@ -235,7 +239,7 @@ export function ModulesCard({ className }: { className?: string }) {
   const onCount = opt.filter((m) => surfaceState(env, m.feature as string) === "on").length;
   return (
     <PanelFrame
-      className={className}
+      className={mergeClasses(className, minHeight)}
       loading={isLoading || reloading}
       loadingLabel={reloading ? RELOADING_LABEL : "Reading the add-ons..."}
       loadingHeight={reloading ? heldHeight : undefined}
@@ -273,3 +277,5 @@ export function ModulesCard({ className }: { className?: string }) {
     />
   );
 }
+
+ModulesCard[SHORT_PANEL_PROP] = true;

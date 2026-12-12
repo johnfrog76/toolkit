@@ -2,11 +2,13 @@ import {
   FluentProvider,
   Button,
   makeStyles,
+  mergeClasses,
   tokens,
   useRestoreFocusTarget,
 } from "@fluentui/react-components";
 import { fluentThemeFor, noiseSvgUrl } from "./theme";
 import { BootSpinner } from "./BootSpinner";
+import { useCurrentEdgeClass } from "./currentEdge";
 import { ThemePicker } from "./ThemePicker";
 import { AvatarMenu, switcherChoices } from "./AvatarMenu";
 import { SpaceAnchor } from "./SpaceAnchor";
@@ -138,6 +140,7 @@ const useStyles = makeStyles({
 
 export function App() {
   const styles = useStyles();
+  const currentEdge = useCurrentEdgeClass();
   // FULL SKIN (D-L13; the owner: "it is full skin"):
   // useWornTheme is the one truth -- the person's chosen theme, or the
   // skin's own record while a grant is worn. The logo and the avatar menu
@@ -507,6 +510,7 @@ export function App() {
                   as="a"
                   href={entry.to}
                   aria-current={here ? "page" : undefined}
+                  className={mergeClasses(here && currentEdge)}
                   appearance={here ? "primary" : "subtle"}
                   size="small"
                   onClick={(e: React.MouseEvent) => {

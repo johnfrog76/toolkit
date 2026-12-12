@@ -211,6 +211,8 @@ its body names. `createdAt` and `assignees` are the suggestion's: an item's age,
 **Triage's reads**: `gh label list` as above, then `gh issue list --repo <repo> --state open --limit <n>
 --json number,title,state,labels,assignees,milestone,url`, then `gh api user -q .login` -- who "me" is,
 best effort: when `gh` cannot say, an issue assigned to you reads `@<login>` and the triage still answers.
+The agent's read asks for `body,createdAt` too, for the page's card ([the web UI](#the-web-ui)); the CLI's
+`Triage` prints no body and does not ask for one.
 **Route's writes**, each its own call, nothing else:
 
 ```text
@@ -389,7 +391,15 @@ questions, from `ceremonies.json`), `severities`, `deepWaterLabel`, `sizes` (eac
 the repo's worker labels), `groups` (each `milestone` -- `""` for none -- `open`, `routed`, `unrouted`,
 `context`, `issues`, each issue `number`, `title`, `url`, `worker`, `size`, `assignee` (the first
 assignee's login, `""` for none), `who` (`me`, `@<login>`, the size, or `""` -- nobody), `severity`,
-`deepWater`) and `text`. `Triage -AsJson` prints the same shape.
+`deepWater`, and from the agent alone `type`, `opened` and `excerpt` -- below) and `text`. `Triage -AsJson`
+prints the same shape without those three. An issue's `type` is its `bug` or `enhancement` label (`""` for
+neither, the rule the Releases and studio ledgers read types by); `opened` is gh's `createdAt` (`""` when absent);
+`excerpt` is how its body starts as plain text -- entities read first, then comments, code blocks, script
+and style blocks (a closed one; an unclosed tag goes alone), images, headings, rules, tags, link targets and reference definitions and markdown marks
+taken out, whitespace folded -- cut on a word to `EXCERPT_CHARS` (`agent/solitaire/triage.py`) with an
+ellipsis, `""` for no body. Only the body's first stretch is read, so its cost does not grow with the body.
+The body itself never leaves the agent.
+`Tests/fixtures/rituals/triage.json`'s `expected.card` and `Tests/test_triage.py`'s excerpt table hold them.
 
 ## The web UI
 
@@ -424,13 +434,27 @@ lit on both pages, and carries a **Standup | Releases | Triage | Org** strip of 
 `GET /api/ritual/triage?space=<active Space>` (`rituals.triageRoute`) and asks about **one issue at a
 time**, in the read's order -- the group with no milestone first. The order is taken once, from the first
 read, so an answer that moves an issue to another milestone does not change which issue is in front of
-you. Above the issue, its milestone's context line ("No milestone -- 2 open, 2 routed, 0 unrouted");
-the issue's number and title link to it; under them, what it already carries -- who has it first (`me`,
-`@<login>`, the worker's name, or `nobody`; [who](#who-takes-it)), then its severity -- and the three
+you. Above the issue, its milestone's context line ("No milestone -- 2 open, 2 routed, 0 unrouted").
+
+The issue is an **index card** (`TriageCard.tsx`, named `Issue #<n>: <title>`) on a stack: up to two
+offset edges behind it say more cards wait, none for the last. Its face: the number, the `type` as an
+outlined pill, the `deep-water` pill when the issue carries it, `opened <age>` (from `opened`), and who has it at the right (`me`, `@<login>`, the worker's
+name, or `nobody`; [who](#who-takes-it)); the title, clamped to two lines; the `excerpt`, clamped to four;
+and **Open on GitHub**. A field the read does not carry is left out, and the title's and the excerpt's
+boxes keep their height, so the card is the same size for every issue. Its paper, line, edge and shadow are the
+theme's paper roles (`web/src/shell/themeRoles.ts`). Under a dashed rule on the card, two of the three
 questions:
 
-- **Milestone** -- a picker of the Space's OPEN milestones, from `GET /api/milestones`.
-- **Severity** -- `sev1`, `sev2`, `sev3` (the read's `severities`).
+- **Severity** -- `sev1`, `sev2`, `sev3` (the read's `severities`) as stamps (`web/src/shared/StampToggle.tsx`,
+  the stamp roles), the issue's own pressed. `Route` takes no severity off, so pressing the pressed stamp
+  sends the same label again and changes nothing.
+- **Target release** -- a picker of the Space's OPEN milestones, from `GET /api/milestones`, `Unscheduled`
+  first for none. The issue's own milestone is always among them, even closed or before the list has
+  come, so the picker never reads `Unscheduled` for an issue that has one. `Route` takes no milestone
+  off, so choosing `Unscheduled` writes nothing.
+
+And under the card, the third:
+
 - **Size** -- **me** first (`Route <n> -Assign me`: you become the assignee; pressed when the issue is
   already yours), then the repo's worker labels by name (the read's `sizes`), then `deep-water`. Choosing
   deep water shows its two moves (D-TA4): **Assign Fable** (`Route <n> -Size fable -DeepWater`) and
@@ -442,11 +466,11 @@ questions:
 
 Each answer is ONE `POST /api/cmd/Route`, its argv from `buildRouteParams` in `cliBridge.ts`; the
 verb's answer, or its refusal in its own words, shows in a status line under the questions. **Next**
-skips. Nothing moves between issues or while an answer is in flight: the title is one line, the
+skips. Nothing moves between issues or while an answer is in flight: the card is one height, the
 deep-water row is always laid out and only shown, and the status line is a fixed box. With no tracker
 the page says `Triage reads a GitHub Space` and the reason, and asks nothing. `TriagePage.test.tsx`
-builds the read from `Tests/fixtures/rituals/triage.json` and asserts the queue, the context line and
-the exact argv of every answer; `RitualPage.test.tsx` holds the strip.
+builds the read from `Tests/fixtures/rituals/triage.json` and asserts the queue, the context line, the
+card's face and stack, the stamps' pressed state and the exact argv of every answer; `RitualPage.test.tsx` holds the strip.
 
 **Releases** is the second page, at `/solitaire-agile/releases`, and the strip reads **Standup | Releases |
 Triage | Org**. The tab was named Milestones until it was renamed, and its old address, `/solitaire-agile/milestones`,
