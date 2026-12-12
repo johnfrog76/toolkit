@@ -195,6 +195,11 @@ class TheExcerpt(unittest.TestCase):
         ("a link with a title keeps only its text", 'see [docs](https://x.com "Docs") now', "see docs now"),
         ("a reference definition goes", "Text\n[ref]: https://example.com/ref", "Text"),
         ("a setext underline goes", "Title\n=====\nBody", "Title Body"),
+        (
+            "an unclosed style tag in prose keeps the prose",
+            "The `<style>` tag is never closed, so it breaks",
+            "The tag is never closed, so it breaks",
+        ),
     ]
 
     def test_the_rows(self):
@@ -224,6 +229,8 @@ class TheExcerpt(unittest.TestCase):
             "open images": "![" * 32000,
             "open angles": "<a" * 32000,
             "stars": "*a" * 32000,
+            "a rule-shaped line": " " * 1100 + "-" * 1100 + "|x",
+            "open scripts": "<script>" * 8000,
         }
         for name, body in bodies.items():
             with self.subTest(body=name):

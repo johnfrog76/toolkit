@@ -395,7 +395,7 @@ assignee's login, `""` for none), `who` (`me`, `@<login>`, the size, or `""` -- 
 prints the same shape without those three. An issue's `type` is its `bug` or `enhancement` label (`""` for
 neither, the rule the Releases and studio ledgers read types by); `opened` is gh's `createdAt` (`""` when absent);
 `excerpt` is how its body starts as plain text -- entities read first, then comments, code blocks, script
-and style blocks, images, headings, rules, tags, link targets and reference definitions and markdown marks
+and style blocks (a closed one; an unclosed tag goes alone), images, headings, rules, tags, link targets and reference definitions and markdown marks
 taken out, whitespace folded -- cut on a word to `EXCERPT_CHARS` (`agent/solitaire/triage.py`) with an
 ellipsis, `""` for no body. Only the body's first stretch is read, so its cost does not grow with the body.
 The body itself never leaves the agent.

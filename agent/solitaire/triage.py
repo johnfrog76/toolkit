@@ -114,7 +114,9 @@ _ELLIPSIS = "\u2026"
 # pattern that may cross lines at every line start backtracks on a run of blank lines.
 _X_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 _X_FENCE = re.compile(r"^[ \t]*(```|~~~).*?(?:^[ \t]*\1|\Z)", re.DOTALL | re.MULTILINE)
-_X_RAW_BLOCK = re.compile(r"<(script|style)\b[^>]*>.*?(?:</\1[ \t]*>|\Z)", re.DOTALL | re.IGNORECASE)
+# Only a closed block goes: an unclosed "<style>" is more often prose about the tag
+# than a page, and the tag pass still takes the tag itself.
+_X_RAW_BLOCK = re.compile(r"<(script|style)\b[^>]*>.*?</\1[ \t]*>", re.DOTALL | re.IGNORECASE)
 # A link target may hold one level of parentheses, and a quoted title.
 _X_TARGET = r"\((?:[^()\s]|\([^()\s]*\))*(?:[ \t]+\"[^\"\n]*\")?\)"
 _X_IMAGE = re.compile(r"!\[[^\]\n]*\]" + _X_TARGET + r"|!\[[^\]\n]*\]\[[^\]\n]*\]")
@@ -124,9 +126,7 @@ _X_REF_DEF = re.compile(r"^[ \t]{0,3}\[[^\]\n]+\]:[ \t]*\S.*$", re.MULTILINE)
 _X_TAG = re.compile(r"</?[A-Za-z][^<>]*>")
 _X_HEADING = re.compile(r"^[ \t]{0,3}#{1,6}(?:[ \t].*)?$", re.MULTILINE)
 _X_LINE_MARK = re.compile(r"^[ \t]{0,3}(?:>+[ \t]?|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|\d+[.)][ \t]+)", re.MULTILINE)
-_X_RULE = re.compile(
-    r"^[ \t]*(?:[-*_][ \t]*){3,}$|^[ \t]*=+[ \t]*$|^[ \t]*\|?[ \t:|-]*-[ \t:|-]*\|?[ \t]*$", re.MULTILINE
-)
+_X_RULE = re.compile(r"^[ \t]*(?:[-*_][ \t]*){3,}$|^[ \t]*=+[ \t]*$|^(?=[ \t:|]*-)[ \t:|-]+$", re.MULTILINE)
 _X_EMPHASIS = re.compile(r"(\*\*|__|~~|`+)|(?<![\w*])\*(?=\S)|(?<=\S)\*(?![\w*])")
 _X_SPACE = re.compile(r"\s+")
 
