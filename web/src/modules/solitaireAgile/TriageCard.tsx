@@ -17,8 +17,10 @@ const useStyles = makeStyles({
   stack: {
     position: "relative",
     width: "100%",
+    // The card is 540px; the deepest edge sits in the 16px beside it and the 14px
+    // under it, inside the stack's own box.
+    boxSizing: "border-box",
     maxWidth: "556px",
-    // Room for the deepest edge beside and under the card, inside the stack.
     paddingRight: "16px",
     paddingBottom: "14px",
   },
