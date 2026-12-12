@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { act, render } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { Button, FluentProvider, mergeClasses, webDarkTheme } from "@fluentui/react-components";
 import { useCurrentEdgeClass } from "./currentEdge";
 
@@ -23,11 +22,8 @@ function rulesFor(classes: string[]): string[] {
   return out;
 }
 
-let show: (v: boolean) => void = () => {};
-function Page() {
+function Page({ shown }: { shown: boolean }) {
   const edge = useCurrentEdgeClass();
-  const [shown, setShown] = useState(false);
-  show = setShown;
   return shown ? (
     <Button as="a" href="/x" appearance="primary" className={mergeClasses(edge)} data-t="tab">
       x
@@ -36,13 +32,14 @@ function Page() {
 }
 
 it("no class left on the current tab sets a border colour to transparent, in any state", () => {
-  const { container } = render(
+  const tree = (shown: boolean) => (
     <FluentProvider theme={webDarkTheme}>
-      <Page />
-    </FluentProvider>,
+      <Page shown={shown} />
+    </FluentProvider>
   );
+  const { container, rerender } = render(tree(false));
   expect(container.querySelector("[data-t=tab]")).toBeNull();
-  act(() => show(true));
+  rerender(tree(true));
   const el = container.querySelector("[data-t=tab]")!;
   const rules = rulesFor(el.className.split(/\s+/));
   const borders = rules.filter((r) => /border-(top|right|bottom|left)-color/.test(r));
