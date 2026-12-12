@@ -10,7 +10,7 @@ the **seats** in each. Nothing in it is derived from the cards; it is what you s
 org and the role behind each office; and as your attention moves from one project to another, you change it
 through [`Staff`](#the-one-writer-staff), the file's one writer (a hand edit works too).
 
-It rides [Team Agile](../modules/solitaire-agile.md): `OrgChart` and `GET /api/ritual/org` read it, and where
+It rides [Team Agile](../modules/solitaire-agile.md): `OrgChart` and `GET /api/ritual/org` read it, `Route -Seat` routes an issue to one of its seats by the address `Staff -Seat` takes ([by seat](../modules/solitaire-agile.md#by-seat-route--seat)), and where
 Team Agile is off in the Space you are in there is no verb and the route is a 404, so the chart is absent there -- see
 [The scope](#the-scope----where-it-is-and-is-not-there). The file name is `consts.json` `org.file`, typed
 by the CLI, the agent and the web from there and never retyped.

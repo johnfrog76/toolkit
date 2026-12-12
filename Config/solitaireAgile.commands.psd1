@@ -100,16 +100,18 @@
             notes       = @(
                 'One gh write per switch on the Space''s repo: -Size adds that worker label and removes the other sizes; -Assign me makes you the assignee (gh issue edit --add-assignee @me), and -Assign <size> is the -Size write; -Milestone sets an OPEN milestone by title; -Severity adds that label and removes the other two; -DeepWater adds deep-water.',
                 'A size is a worker label on the repo (sonnet, opus, fable here; fable is the owner''s own seat). Deep water gets two moves -- assign Fable or split -- and Route prints them; it makes neither.',
+                '-Seat <position>[.<seat>] says who takes an issue by its seat in the org chart in use (org.json), addressed as Staff -Seat addresses one; a position alone is its one seat, or, where it has a seat per Space, the seat serving the Space. A model''s seat is the -Size write of its family (Config/models.json); the owner''s seat is the -Assign me write -- one gh write either way. The issue''s card, in current/ or backlog/, gets one **Assigned:** <size|me> (seat <address>) line; with no card the issue is routed and the verb says so.',
                 'On a card -- an id of its own (K7M2), or any card in a Space with no tracker or a local one -- -Assign me writes one **Assigned:** me line in the card''s footer, and -Assign <size> writes (or rewrites) its one **Agent:** line -- who is working it, or did -- with the size''s current model id from Config/models.json, and nothing else. A card''s sizes are the repo''s worker labels on a connected GitHub Space; with no connected repository there are no labels to read, so a card there takes -Assign me alone.',
-                'Refused, with nothing written: no number, no switch, an unknown severity, size or milestone (the hint lists the known ones), -Assign and -Size that disagree, an undeclared -Space, a Space that is not GitHub (an Azure DevOps Space refuses -Assign too), a card given any switch but -Assign, a size with no current entry in the model map. -WhatIf prints every write and makes none. Nothing is written to the hub but a card''s **Assigned:** or **Agent:** line.'
+                'Refused, with nothing written: no number, no switch, an unknown severity, size or milestone (the hint lists the known ones), -Assign and -Size that disagree, -Seat with -Assign, or with a -Size that is not its family, a seat that is unknown (the hint lists the seats), vacant, a pool or a person''s other than the owner''s, a seat''s model the map does not know, an undeclared -Space, a Space that is not GitHub (an Azure DevOps Space refuses -Assign too), a card given any switch but -Assign, a size with no current entry in the model map. -WhatIf prints every write and makes none. Nothing is written to the hub but a card''s **Assigned:** or **Agent:** line.'
             )
-            usage       = '{cliPrefix}Route <n|id> [-Size <label>] [-Assign <me|size>] [-Milestone <title>] [-Severity <sev>] [-DeepWater] [-Space <slug>] [-WhatIf] [-Help]'
+            usage       = '{cliPrefix}Route <n|id> [-Size <label>] [-Assign <me|size>] [-Seat <position[.seat]>] [-Milestone <title>] [-Severity <sev>] [-DeepWater] [-Space <slug>] [-WhatIf] [-Help]'
             examples    = @(
                 '{cliPrefix}Route 132 -Size opus -Severity sev3',
                 '{cliPrefix}Route 132 -Milestone "Team Agile V1" -WhatIf',
                 '{cliPrefix}Route 140 -DeepWater',
                 '{cliPrefix}Route 4 -Assign me -WhatIf',
-                '{cliPrefix}Route K7M2 -Assign sonnet'
+                '{cliPrefix}Route K7M2 -Assign sonnet',
+                '{cliPrefix}Route 132 -Seat team-lead -Severity sev2 -WhatIf'
             )
         }
         'StartWork' = @{

@@ -83,20 +83,49 @@ function Test-P20CardBillable {
     return -not ([regex]::IsMatch("$Content", '(?mi)^' + [regex]::Escape($stamp) + '\s*no\b'))
 }
 
-function Get-P20CardAssigned {
+function Get-P20CardAssignedParts {
     <#
-      Who takes the card: the value of its first `**Assigned:**` line
-      (stamps.assigned), trimmed -- `me`, or a size -- and '' when it has none
-      (nobody). Route -Assign writes it on a card with no issue behind it
-      (D-AR10). The CLI's one reader of the stamp; agent/core/parsers.py's
-      card_assigned is the same rule, and Tests/fixtures/parsers/assigned-lines.json
-      holds the two to one table.
+      The first `**Assigned:**` line (stamps.assigned) split in two:
+      @{ Who; Seat }. The value is trimmed; where it ends in a seat --
+      `opus (seat team-lead.alpha)`, as Route -Seat writes it, matched by
+      consts.json regex.assignedSeat -- Who is what comes before it and Seat
+      the seat's address; any other value is Who whole, Seat ''. No line is
+      both ''. agent/core/parsers.py's _assigned_parts is the same rule.
     #>
     param([AllowEmptyString()][AllowNull()][string]$Content)
     $stamp = [string](Get-P20Consts).stamps.assigned
     $m = [regex]::Match("$Content", '(?m)^' + [regex]::Escape($stamp) + '[ \t]*([^\r\n]*?)[ \t]*\r?$')
-    if ($m.Success) { return $m.Groups[1].Value }
-    return ''
+    if (-not $m.Success) { return @{ Who = ''; Seat = '' } }
+    $value = $m.Groups[1].Value
+    $s = [regex]::Match($value, [string](Get-P20Consts).regex.assignedSeat)
+    if ($s.Success) { return @{ Who = $s.Groups[1].Value; Seat = $s.Groups[2].Value } }
+    return @{ Who = $value; Seat = '' }
+}
+
+function Get-P20CardAssigned {
+    <#
+      Who takes the card: the value of its first `**Assigned:**` line
+      (stamps.assigned), trimmed -- `me`, or a size -- and '' when it has none
+      (nobody). A seat the line ends in (Route -Seat's) is not part of it:
+      Get-P20CardAssignedSeat reads that. Route -Assign writes the line on a
+      card with no issue behind it (D-AR10), Route -Seat on an issue's card.
+      The CLI's one reader of the stamp; agent/core/parsers.py's card_assigned
+      is the same rule, and Tests/fixtures/parsers/assigned-lines.json holds
+      the two to one table.
+    #>
+    param([AllowEmptyString()][AllowNull()][string]$Content)
+    return [string](Get-P20CardAssignedParts -Content $Content).Who
+}
+
+function Get-P20CardAssignedSeat {
+    <#
+      The seat of the org chart a card's `**Assigned:**` line names --
+      `team-lead.alpha` in `**Assigned:** opus (seat team-lead.alpha)`, as
+      Route -Seat writes it -- and '' for a line with no seat, or no line.
+      card_assigned_seat in the agent; the same table holds both.
+    #>
+    param([AllowEmptyString()][AllowNull()][string]$Content)
+    return [string](Get-P20CardAssignedParts -Content $Content).Seat
 }
 
 function Get-P20CardAgent {

@@ -179,6 +179,8 @@ $expected = [ordered]@{
     'regex.coAuthorTrailer'        = '(?mi)^[ \t]*Co-Authored-By:[ \t]*([^<\r\n]*?)[ \t]*<[^>\r\n]*>'
     # Land's last line: what became of its issue step, read by the web UI's result line.
     'regex.landClose'              = '(?m)^\[RESULT\] close=(closed|skipped)(?: reason=([^\r\n]*))?\r?$'
+    # A card's Assigned value that ends in a seat (Route -Seat): group 1 who, group 2 the seat.
+    'regex.assignedSeat'           = '^(.*?)[ \t]*\(seat[ \t]+([^()\r\n]+?)[ \t]*\)$'
     'reminders.buckets'       = 'overdue,today,upcoming'
     'reminders.snooze'        = '1h,tomorrow,nextweek'
     # A Teams recipient's type: gate 2 checks the first list; the schema offers both.
@@ -485,6 +487,9 @@ $bulletHashes = @([regex]::Matches("- 80e2168 a`n- ``abcdef1234`` b`n- (pending)
 Assert-Equal "commitBullet captures the hash in group 1" '80e2168,abcdef1234' ($bulletHashes -join ',')
 $trailerNames = @([regex]::Matches("Fix`n`nCo-Authored-By: Claude Opus 5.5 <a@b>`r`nco-authored-by:  A Person  <p@q>`nCo-Authored-By: no email", $c.regex.coAuthorTrailer) | ForEach-Object { $_.Groups[1].Value.Trim() })
 Assert-Equal "coAuthorTrailer reads the name in any case of the key, and needs the email" 'Claude Opus 5.5|A Person' ($trailerNames -join '|')
+$seatParts = [regex]::Match('opus (seat team-lead.alpha)', $c.regex.assignedSeat)
+Assert-Equal "assignedSeat splits who from the seat" 'opus|team-lead.alpha' ($seatParts.Groups[1].Value + '|' + $seatParts.Groups[2].Value)
+Assert-True "assignedSeat does not match a value with no seat" (-not ('opus (for now)' -match $c.regex.assignedSeat))
 $idWhole = '^(?:' + $c.regex.cardId + ')$'
 Assert-True "cardId matches a work item number" ('141' -cmatch $idWhole)
 Assert-True "cardId matches the id of a card with no work item" ('K7M2' -cmatch $idWhole)

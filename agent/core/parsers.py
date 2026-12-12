@@ -21,6 +21,7 @@ from .consts import (
     folder_backlog,
     folder_releases,
     model_agent_sources,
+    re_assigned_seat,
     re_card_design_line,
     re_co_author_trailer,
     re_commit_bullet,
@@ -198,16 +199,41 @@ def card_status(content: str, folder: str = "") -> str:
     return status_active()
 
 
+def _assigned_parts(content: str) -> tuple[str, str]:
+    """The first ``**Assigned:**`` line split in two: (who, seat). The value is
+    trimmed; where it ends in a seat -- ``opus (seat team-lead.alpha)``, as
+    ``Route -Seat`` writes it, matched by ``regex.assignedSeat`` -- who is what
+    comes before it and seat the seat's address; any other value is who, whole,
+    and seat "". No line is ("", ""). The CLI's ``Get-P20CardAssignedParts``."""
+    m = re.search(r"(?m)^" + re.escape(stamp_assigned()) + r"[ \t]*([^\r\n]*?)[ \t]*\r?$", content or "")
+    if not m:
+        return "", ""
+    value = m.group(1)
+    s = re_assigned_seat().match(value)
+    if s:
+        return s.group(1), s.group(2)
+    return value, ""
+
+
 def card_assigned(content: str) -> str:
     """Who takes the card: the value of its first ``**Assigned:**`` line, trimmed;
-    "" when it has none (nobody).
+    "" when it has none (nobody). A seat the line ends in is not part of it
+    (``card_assigned_seat`` reads that).
 
     ``Route -Assign`` writes it on a card with no issue behind it -- ``me``, or
-    a size (D-AR10). The one reader of ``stamps.assigned`` in this half; the CLI's
-    mirror is ``Get-P20CardAssigned`` in ``Scripts/Get-PromptFileStatus.ps1``,
-    and ``Tests/fixtures/parsers/assigned-lines.json`` holds the two to one table."""
-    m = re.search(r"(?m)^" + re.escape(stamp_assigned()) + r"[ \t]*([^\r\n]*?)[ \t]*\r?$", content or "")
-    return m.group(1) if m else ""
+    a size (D-AR10) -- and ``Route -Seat`` on an issue's card, with the seat. The
+    one reader of ``stamps.assigned`` in this half; the CLI's mirror is
+    ``Get-P20CardAssigned`` in ``Scripts/Get-PromptFileStatus.ps1``, and
+    ``Tests/fixtures/parsers/assigned-lines.json`` holds the two to one table."""
+    return _assigned_parts(content)[0]
+
+
+def card_assigned_seat(content: str) -> str:
+    """The seat of the org chart a card's ``**Assigned:**`` line names --
+    ``team-lead.alpha`` in ``**Assigned:** opus (seat team-lead.alpha)`` -- and ""
+    for a line with no seat, or no line. ``Get-P20CardAssignedSeat`` in the CLI;
+    the same table holds both."""
+    return _assigned_parts(content)[1]
 
 
 def card_agent(content: str) -> str:
@@ -872,9 +898,9 @@ def backlog_issues(
 def _parse_status_metadata(content: str, type_names=_DEFAULT_TYPE_NAMES, folder: str = "") -> dict:
     """Extract the file-content-derived fields of PromptInfo.
 
-    Returns a dict with keys: title, type, name, linked, tracker, billable, assigned, agent, from_record, sprint,
-    milestone, tags, progress, checked, total, ado_url, pr_url, previous_round, design, commits, status --
-    the content half of the Card model (docs/hub/cards.md, "The model, as the agent serves it").
+    Returns a dict with keys: title, type, name, linked, tracker, billable, assigned, assigned_seat, agent,
+    from_record, sprint, milestone, tags, progress, checked, total, ado_url, pr_url, previous_round, design,
+    commits, status -- the content half of the Card model (docs/hub/cards.md, "The model, as the agent serves it").
     ``id`` comes from the FILENAME (``card_id``), so the caller adds it. Fields that need filesystem access (file
     name, modified date) are filled in by the caller.
     """
@@ -940,6 +966,8 @@ def _parse_status_metadata(content: str, type_names=_DEFAULT_TYPE_NAMES, folder:
         "billable": card_billable(content),
         # Who takes it: the **Assigned:** line's value (me, or a size), "" for nobody.
         "assigned": card_assigned(content),
+        # The seat of the org chart the Assigned line names (Route -Seat), "" for none.
+        "assigned_seat": card_assigned_seat(content),
         # Who did the work, when an agent did: the **Agent:** line's model id, "" for none.
         "agent": card_agent(content),
         # The meeting record an agenda line came from: the **From:** line's

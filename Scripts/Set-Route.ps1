@@ -6,13 +6,26 @@
     Team Agile's first WRITE (D-TA2, D-TA3, D-TA4; docs/modules/solitaire-agile.md,
     "The verbs"). Each switch given is ONE gh write on the Space's repo, in this
     order, and nothing else is written -- not the hub, not a store (D-TA2;
-    -Assign on a card, below, is the one hub write):
+    -Assign on a card, below, and -Seat's line on the issue's card are the
+    hub's one-line writes):
 
       -Size <label>        gh issue edit <n> --repo <repo> --add-label <size> --remove-label <the other sizes>
       -Assign me           gh issue edit <n> --repo <repo> --add-assignee @me
       -Milestone <title>   gh issue edit <n> --repo <repo> --milestone <title>
       -Severity <sevN>     gh issue edit <n> --repo <repo> --add-label <sevN> --remove-label <the other severities>
       -DeepWater           gh issue edit <n> --repo <repo> --add-label deep-water
+
+    -Seat <position>[.<seat>] says who takes an issue by its seat in the org chart
+    (docs/hub/org.md), addressed as Staff -Seat addresses one: <position>.<seat>,
+    or the position alone where it has one seat -- or, where it has several, the
+    one seat whose space is the Space being routed. A model's seat is its family
+    (Config/models.json, looked up, never parsed), and the write is that
+    family's -Size write; the owner's seat -- the root position's -- is the
+    -Assign me write. Either way it is ONE gh write, and the issue's own card
+    (its number, in current/ or backlog/) gets one footer line through
+    Set-P20CardLine: `**Assigned:** <family|me> (seat <address>)`, which the
+    readers split by consts.json regex.assignedSeat. An issue with no card yet
+    is routed all the same, and the verb says no line was written.
 
     A size IS a worker label (D-TA3): a label on the repo whose description
     starts "Routed to" -- read with gh label list, so the sizes are whatever the
@@ -53,7 +66,14 @@
     write that fails; on a card, any switch but -Assign, a value that is neither
     me nor a size, a size in a Space with no connected GitHub repository (no
     worker labels to read), a size with no current id in the model map, or an
-    id no card in current/ carries.
+    id no card in current/ carries. With -Seat: -Assign as well (both say who),
+    a -Size that is not the seat's family, a card id, no org.json or one the
+    reader refuses, an address that names no seat (the hint lists them), a
+    position of several seats none or more than one of which serves the Space,
+    a pool, a vacant seat, a person's seat other than the owner's (org.json
+    keeps a person's name, not a login), a model the map does not know, a
+    family that is not a worker label on the repo, and an issue number more
+    than one card carries.
 
 .PARAMETER Number
     The issue's number on the Space's repo (a leading # is allowed), or with
@@ -62,6 +82,9 @@
     A worker label on the repo -- sonnet, opus or fable in this house.
 .PARAMETER Assign
     Who takes it: me, or a size (a worker label).
+.PARAMETER Seat
+    A seat of the org chart in use, as Staff -Seat names one: <position>.<seat>,
+    or <position> alone.
 .PARAMETER Milestone
     An open milestone's title.
 .PARAMETER Severity
@@ -81,6 +104,8 @@
     {cliPrefix}Route 4 -Assign me
 .EXAMPLE
     {cliPrefix}Route K7M2 -Assign sonnet
+.EXAMPLE
+    {cliPrefix}Route 132 -Seat team-lead -Severity sev2 -Milestone "Team Agile V1"
 
 .NOTES
     PowerShell 5.1 compatible (ASCII dashes only).
@@ -93,6 +118,8 @@ param(
     [string]$Size,
     [Parameter(Mandatory = $false)]
     [string]$Assign,
+    [Parameter(Mandatory = $false)]
+    [string]$Seat,
     [Parameter(Mandatory = $false)]
     [string]$Milestone,
     [Parameter(Mandatory = $false)]
@@ -112,7 +139,7 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'Initialize-CliFallbacks.ps1')
 
 $p = Get-CliPrefix
-$usage = "${p}Route <n|id> [-Size <label>] [-Assign me|<size>] [-Milestone <title>] [-Severity sev1|sev2|sev3] [-DeepWater] [-Space <slug>] [-WhatIf]"
+$usage = "${p}Route <n|id> [-Size <label>] [-Assign me|<size>] [-Seat <position>[.<seat>]] [-Milestone <title>] [-Severity sev1|sev2|sev3] [-DeepWater] [-Space <slug>] [-WhatIf]"
 
 if ($Help) {
     Write-Host ""
@@ -124,7 +151,9 @@ if ($Help) {
     Write-Host "  One gh write per switch: a size (a worker label), an assignee, a milestone, a severity, deep-water."
     Write-Host "  -Assign me takes the issue yourself; -Assign <size> is -Size. On a card with no issue behind it,"
     Write-Host "  -Assign me writes one **Assigned:** me line, and -Assign <size> writes (or rewrites) the card's"
-    Write-Host "  one Agent line with the size's current model id. -WhatIf prints the writes and makes none."
+    Write-Host "  one Agent line with the size's current model id. -Seat names a seat of the org chart: a model's"
+    Write-Host "  seat is its family's -Size write, the owner's is -Assign me, and the issue's card gets one"
+    Write-Host "  **Assigned:** <who> (seat <address>) line. -WhatIf prints the writes and makes none."
     Write-Host ""
     return
 }
@@ -150,8 +179,8 @@ if (-not $isNumber -and -not ($Assign -and $Number)) {
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
 if ($isNumber) { $n = [string]([int64]$n) }
-if (-not $Size -and -not $Assign -and -not $Milestone -and -not $Severity -and -not $DeepWater) {
-    Write-CliError -Message "Nothing to route: give -Size, -Assign, -Milestone, -Severity or -DeepWater." `
+if (-not $Size -and -not $Assign -and -not $Seat -and -not $Milestone -and -not $Severity -and -not $DeepWater) {
+    Write-CliError -Message "Nothing to route: give -Size, -Assign, -Seat, -Milestone, -Severity or -DeepWater." `
         -Hint "${p}Triage shows each open issue's answers so far. Usage: $usage"
     exit 2
 }
@@ -163,6 +192,13 @@ $assignValue = ''
 if ($Assign) {
     $assignValue = $Assign.Trim()
     if ($assignValue -ieq $meWord) { $assignMe = $true; $assignValue = $meWord }
+}
+# -Seat and -Assign both say who takes it, so the two together are refused
+# rather than one of them guessed at.
+if ($Seat -and $Assign) {
+    Write-CliError -Message "-Seat $Seat and -Assign $Assign both say who takes it." `
+        -Hint "Give one: -Seat names a seat of the org chart, -Assign names me or a size."
+    exit 2
 }
 $sev = ''
 if ($Severity) {
@@ -386,6 +422,154 @@ function Read-P20RouteJson {
     return , $list.ToArray()
 }
 
+# -- A seat of the org chart: who takes it, and the issue's card ----------------
+# -Seat names a seat as Staff -Seat does (Resolve-P20OrgSeatAddress, one rule),
+# in the tree in use. A model's seat routes to its family -- the -Size write; the
+# owner's seat is the -Assign me write. The issue's card, where it has one, gets
+# the seat on its **Assigned:** line. Everything is read and checked here, before
+# any gh write, so a refusal writes nothing.
+$seatAddress = ''
+$seatFamily = ''
+$seatCard = $null
+if ($Seat) {
+    . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
+    if (-not (Test-Path Function:\Read-P20OrgChart)) { . (Join-Path $PSScriptRoot 'Read-OrgChart.ps1') }
+    if (-not (Test-Path Function:\Get-P20ModelInfo)) { . (Join-Path $PSScriptRoot 'Get-PromptFileStatus.ps1') }
+    if (-not (Test-Path Function:\Resolve-P20CardArgument)) { . (Join-Path $PSScriptRoot 'Resolve-CardName.ps1') }
+    $seatHub = ''
+    if ($cfg) { $seatHub = [string]$cfg.PromptsRoot }
+    if (-not (Test-P20HubRoot $seatHub)) {
+        Write-CliError -Message (Get-P20HubMissingMessage $seatHub)
+        exit 2
+    }
+    $orgFile = Get-P20OrgFileName
+    $chart = Read-P20OrgChart -PromptsRoot $seatHub -PackageRoot $repoRoot
+    if ($chart.Status -eq 'missing') {
+        Write-CliError -Message "There is no $orgFile in the hub, so -Seat $Seat names no seat." `
+            -Hint "${p}Staff -Preset S|M|L saves an org from a preset (docs/hub/org.md)."
+        exit 2
+    }
+    if ($chart.Status -ne 'ok') {
+        Write-CliError -Message "$($chart.Message)" -Hint "${p}OrgChart says what is wrong with $orgFile; nothing was written."
+        exit 2
+    }
+    # The reader has checked the file; the address is resolved over the tree in
+    # use as the file holds it, the shape Staff's own resolution reads.
+    $orgDoc = ConvertFrom-Json -InputObject (Get-Content -LiteralPath $chart.Path -Raw -Encoding UTF8)
+    $orgTreeId = [string]$chart.ActiveTree
+    # Get-P20OrgItems hands its array back whole, so it is enumerated with
+    # foreach, never piped (a pipe would see the array as one item).
+    $orgTree = $null
+    foreach ($candidateTree in (Get-P20OrgItems (Get-P20OrgField $orgDoc 'trees'))) {
+        if ((Get-P20OrgText (Get-P20OrgField $candidateTree 'id')) -ceq $orgTreeId) { $orgTree = $candidateTree; break }
+    }
+    $orgPositions = Get-P20OrgItems (Get-P20OrgField $orgTree 'positions')
+    $found = Resolve-P20OrgSeatAddress -Positions $orgPositions -Address $Seat.Trim()
+    if ($found.Kind -eq 'several-seats') {
+        # A position with a seat per Space: the position alone means the seat
+        # that serves the Space being routed.
+        $spaceSlug = [string]$resolvedSpace.slug
+        $serving = New-Object System.Collections.Generic.List[object]
+        foreach ($candidateSeat in (Get-P20OrgItems (Get-P20OrgField $found.Position 'seats'))) {
+            if ($spaceSlug -and (Get-P20OrgText (Get-P20OrgField $candidateSeat 'space')) -eq $spaceSlug) { $serving.Add($candidateSeat) }
+        }
+        if ($serving.Count -eq 1) {
+            $found = [pscustomobject]@{ Kind = 'ok'; Position = $found.Position; Seat = $serving[0]; Seats = @() }
+        }
+        else {
+            $why = "none of them serves the Space '$spaceSlug'"
+            if ($serving.Count -gt 1) { $why = "$($serving.Count) of them serve the Space '$spaceSlug'" }
+            Write-CliError -Message "'$Seat' is a position of $(@($found.Seats).Count) seats in the tree '$orgTreeId', and $why, so it does not say which. Its seats: $(@($found.Seats) -join ', ')." `
+                -Hint "Name one as <position>.<seat>: '${p}Route $n -Seat $(@($found.Seats)[0])'."
+            exit 2
+        }
+    }
+    if ($found.Kind -eq 'pool') {
+        Write-CliError -Message "'$Seat' is a pool in the tree '$orgTreeId': a position with no seats, so there is no seat to route to." `
+            -Hint "${p}OrgChart prints the tree; a pool's builders are routed by size (-Size)."
+        exit 2
+    }
+    if ($found.Kind -ne 'ok') {
+        $names = New-Object System.Collections.Generic.List[string]
+        foreach ($position in $orgPositions) {
+            foreach ($candidate in (Get-P20OrgItems (Get-P20OrgField $position 'seats'))) {
+                $names.Add((Format-P20OrgSeatAddress (Get-P20OrgText (Get-P20OrgField $position 'id')) (Get-P20OrgText (Get-P20OrgField $candidate 'id'))))
+            }
+        }
+        Write-CliError -Message "'$Seat' is not a seat of the tree '$orgTreeId'. Seats: $($names -join ', ')." `
+            -Hint "A seat is named <position>.<seat>, or <position> where the position has one seat. ${p}OrgChart prints the tree."
+        exit 2
+    }
+    $seatPositionId = Get-P20OrgText (Get-P20OrgField $found.Position 'id')
+    $seatAddress = Format-P20OrgSeatAddress $seatPositionId (Get-P20OrgText (Get-P20OrgField $found.Seat 'id'))
+    $isOwnerSeat = -not (Get-P20OrgText (Get-P20OrgField $found.Position 'reportsTo'))
+    $seatModel = Get-P20OrgText (Get-P20OrgField $found.Seat 'model')
+    $seatPerson = Get-P20OrgText (Get-P20OrgField $found.Seat 'person')
+    if ($isOwnerSeat) {
+        # The owner's seat is you: the signed-in user, as -Assign me.
+        $assignMe = $true
+    }
+    elseif ($seatModel) {
+        # The seat's family, looked up and never parsed: an id's row in the model
+        # map, else a family the map's current block names (docs/hub/org.md).
+        $info = Get-P20ModelInfo -Id $seatModel -PackageRoot $repoRoot
+        if ($info.known) { $seatFamily = [string]$info.family }
+        else {
+            $currentId = Get-P20ModelForSize -Size $seatModel -PackageRoot $repoRoot
+            if ($currentId) { $seatFamily = [string](Get-P20ModelInfo -Id $currentId -PackageRoot $repoRoot).family }
+        }
+        if (-not $seatFamily) {
+            $mapFile = [string](Get-P20Consts).models.file
+            Write-CliError -Message "The seat $seatAddress sits '$seatModel', which $mapFile does not know, so it has no family to route to." `
+                -Hint "Staff the seat with a model the map knows ('${p}Staff -Seat $seatAddress -Model <family>'), or give the model a row in $mapFile."
+            exit 2
+        }
+        if ($Size -and $Size.Trim() -ine $seatFamily) {
+            Write-CliError -Message "-Seat $seatAddress routes to $seatFamily, and -Size $Size disagrees." `
+                -Hint "On an issue -Seat writes its family's size: give one of them."
+            exit 2
+        }
+        $Size = $seatFamily
+    }
+    elseif ($seatPerson) {
+        Write-CliError -Message "The seat $seatAddress is $seatPerson's, a person's, and $orgFile keeps a seat's person as a name, not a GitHub login, so Route cannot assign it." `
+            -Hint "A seat's 'person' is not an assignee. -Seat routes the owner's seat (as -Assign me) and a model's seat (as its size)."
+        exit 2
+    }
+    else {
+        Write-CliError -Message "The seat $seatAddress is vacant: nobody sits in it to take the issue." `
+            -Hint "'${p}Staff -Seat $seatAddress -Model <family>' staffs it; ${p}OrgChart prints the tree."
+        exit 2
+    }
+    if ($assignMe -and $Size) {
+        # The owner's seat says who; a size beside it says a builder too.
+        Write-CliError -Message "-Seat $seatAddress is the owner's seat, and -Size $Size names a builder as well." `
+            -Hint "Give one: the owner's seat is -Assign me, a size is a model's seat."
+        exit 2
+    }
+
+    # The issue's own card -- its number as the card's id, never a partial
+    # name -- in current/ or backlog/. None is fine: the issue is routed, and
+    # the verb says no line was written. More than one is refused.
+    $seatSpaceRoot = $seatHub
+    if ($resolvedSpace.promptsFolder) { $seatSpaceRoot = Join-Path $seatHub ([string]$resolvedSpace.promptsFolder) }
+    $seatFolders = @(
+        (Join-Path $seatSpaceRoot ([string](Get-P20Consts).folders.current)),
+        (Join-Path $seatSpaceRoot ([string](Get-P20Consts).folders.backlog))
+    )
+    $seatTypes = Get-P20WorkItemTypes -Config $cfg
+    $seatMatch = Resolve-P20CardArgument -Argument $n -Folder $seatFolders -WorkItemTypes $seatTypes
+    $seatCards = @($seatMatch.Match | Where-Object { $_.Name -like '*.md' })
+    if ($seatCards.Count -gt 1) {
+        Write-Host "Cards carrying #${n}:" -ForegroundColor Yellow
+        $seatCards | ForEach-Object { Write-Host "  $($_.Name)" }
+        Write-CliError -Message "#$n is carried by $($seatCards.Count) cards in current/ and backlog/, so -Seat does not know which to write." `
+            -Hint 'Nothing was written. A card has one file; move or archive the one that is not in play.'
+        exit 2
+    }
+    if ($seatCards.Count -eq 1) { $seatCard = $seatCards[0] }
+}
+
 # -Assign <size> on an issue IS the -Size write (D-AR10, D-TA3: the label is the size).
 if ($Assign -and -not $assignMe) {
     if ($Size -and $Size.Trim() -ine $assignValue) {
@@ -405,7 +589,9 @@ if ($Size) {
         $known = @($workers | ForEach-Object { [string]$_.label })
         $hint = "A size is a worker label: one whose description starts '$((Get-P20Consts).rituals.workerLabelPrefix)'. $repo has none."
         if ($known.Count -gt 0) { $hint = "Sizes on ${repo}: $($known -join ', ')." }
-        Write-CliError -Message "'$Size' is not a worker label on $repo." -Hint $hint
+        $what = "'$Size' is not a worker label on $repo."
+        if ($seatFamily) { $what = "The seat $seatAddress routes to $seatFamily, and '$Size' is not a worker label on $repo." }
+        Write-CliError -Message $what -Hint $hint
         exit 2
     }
     $sizeLabel = [string]$match.label
@@ -466,8 +652,21 @@ if ($DeepWater -and $sizeLabel -cne 'fable') {
 . (Join-Path $PSScriptRoot 'Get-RepoVisibility.ps1')
 Write-P20PublicLine -Repo $repo
 
+# The line the issue's card gets with -Seat: who takes it -- the size label as
+# the tracker spells it, or me -- and the seat, which the readers split off by
+# consts.json regex.assignedSeat.
+$seatStamp = [string](Get-P20Consts).stamps.assigned
+$seatValue = ''
+if ($seatAddress) {
+    $seatWho = $meWord
+    if ($sizeLabel) { $seatWho = $sizeLabel }
+    $seatValue = "$seatWho (seat $seatAddress)"
+}
+
 if ($WhatIf) {
     foreach ($w in $writes) { Write-Output "  [WhatIf] $(Format-P20GhLine $w.Args)" }
+    if ($seatCard) { Write-Output "  [WhatIf] $($seatCard.Name): $seatStamp $seatValue" }
+    elseif ($seatAddress) { Write-Output "  [WhatIf] No card carries #$n in current/ or backlog/, so no $seatStamp line would be written." }
     Write-Output "  [WhatIf] No changes were made."
     if ($twoMoves) { Write-Output $twoMoves }
     exit 0
@@ -486,5 +685,16 @@ foreach ($w in $writes) {
 }
 
 Write-Output "Routed #$n on ${repo}: $($done -join ', ')."
+if ($seatAddress) {
+    if ($seatCard) {
+        if (-not (Test-Path Function:\Set-P20CardLine)) { . (Join-Path $PSScriptRoot 'Set-CardLine.ps1') }
+        $changed = Set-P20CardLine -Path $seatCard.FullName -Stamp $seatStamp -Value $seatValue
+        if ($changed) { Write-Output "Wrote $seatStamp $seatValue on $($seatCard.Name)." }
+        else { Write-Output "$($seatCard.Name) already says $seatStamp $seatValue -- nothing written." }
+    }
+    else {
+        Write-Output "No card carries #$n in current/ or backlog/, so no $seatStamp line was written."
+    }
+}
 if ($twoMoves) { Write-Output $twoMoves }
 exit 0
