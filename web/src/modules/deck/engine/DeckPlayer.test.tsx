@@ -16,7 +16,11 @@ import {
   VOICE_PICKER_TITLE,
 } from "./narrationConstants";
 import type { Slide } from "../decks/types";
+import { COMPACT_MAX_WIDTH } from "./useCompactLayout";
 import {
+  NOTICE_NARROW_HEIGHT,
+  NOTICE_NARROW_WIDTH,
+  NOTICE_WIDE_MIN_WIDTH,
   RING_SIZE,
   TOUCH_ARROW_WIDTH,
   TOUCH_TARGET,
@@ -135,13 +139,20 @@ class AudioStub {
 // throws on a bare call. The stub has to behave like matchMedia for everything
 // in the tree, not just for the code under test.
 let viewportIsCompact = false;
+// Between a phone and NOTICE_WIDE_MIN_WIDTH: not compact, but narrow for the
+// bar's narration notice (useNarrowBar asks a wider max-width).
+let viewportIsTablet = false;
 type Listener = (event: { matches: boolean; media: string }) => void;
 const viewportListeners = new Map<Listener, string>();
 
 /** What a given media query evaluates to at the current stubbed width. */
 function queryMatches(query: string): boolean {
   // useCompactLayout asks (max-width: 575px) — true only on a phone.
-  if (query.includes("max-width")) return viewportIsCompact;
+  if (query.includes("max-width")) {
+    if (viewportIsCompact) return true;
+    const px = Number(/max-width:\s*(\d+)px/.exec(query)?.[1] ?? 0);
+    return viewportIsTablet && px > COMPACT_MAX_WIDTH;
+  }
   // Everything else (prefers-reduced-motion, prefers-color-scheme, …) is a
   // question about the environment rather than the width — default false.
   return false;
@@ -160,8 +171,9 @@ function installMatchMedia() {
   });
 }
 
-function setViewport(kind: "compact" | "desktop") {
+function setViewport(kind: "compact" | "tablet" | "desktop") {
   viewportIsCompact = kind === "compact";
+  viewportIsTablet = kind === "tablet";
   installMatchMedia();
   // Let anything already mounted observe the change, the way a real resize
   // does. Copied before iterating: a listener that re-subscribes mid-loop
@@ -291,13 +303,12 @@ const notice = () =>
   document.querySelector("[data-narration-status]")?.textContent?.replace(TRY_AGAIN_LABEL, "") ??
   null;
 
-/** The notice's own Try again (the ring wears the same name while failed). */
+/** The notice's own Try again: Paging only (beside the ring, the ring is it). */
 const noticeRetry = () =>
   within(document.querySelector("[data-narration-status]") as HTMLElement).getByRole("button", {
     name: TRY_AGAIN_LABEL,
   });
-const hasNoticeRetry = () =>
-  !!document.querySelector("[data-narration-status=failed]") && !!noticeRetry();
+const hasNoticeRetry = () => !!document.querySelector("[data-narration-status=failed]");
 
 /** What the status region says once its tick has passed (fake timers). */
 const announced = () => {
@@ -964,17 +975,19 @@ describe("DeckPlayer — a clip that will not play says so, and waits", () => {
     });
   }
 
-  it("a refused play() shows the notice, announces it, and the deck does not advance", async () => {
+  it("Audiobook: a refused play() shows the words, the ring is the one Try again, and the deck holds", async () => {
     refusePlay = "NotAllowedError";
     mountPlayer("audience", { audiobook: true });
     await settle();
 
-    expect(screen.getByText(AUDIO_FAILED_LABEL)).toBeTruthy();
-    expect(hasNoticeRetry()).toBe(true);
+    expect(notice()).toBe(AUDIO_FAILED_LABEL);
     expect(announced()).toBe(AUDIO_FAILED_ANNOUNCEMENT);
-    // The ring never reads "Pause" over a slide that is silent: it is a retry too.
+    // One Try again on the bar: the ring, never reading "Pause" over a silent
+    // slide; the notice beside it is the words alone.
     expect(ring()).toBeNull();
-    expect(screen.getAllByRole("button", { name: TRY_AGAIN_LABEL })).toHaveLength(2);
+    const retries = screen.getAllByRole("button", { name: TRY_AGAIN_LABEL });
+    expect(retries).toHaveLength(1);
+    expect(retries[0].closest("[data-narration-status]")).toBeNull();
     // The reason is kept, not swallowed.
     expect(
       document.querySelector("[data-narration-status=failed]")?.getAttribute("data-reason"),
@@ -988,17 +1001,17 @@ describe("DeckPlayer — a clip that will not play says so, and waits", () => {
     expect(currentSlideId()).toBe("s1");
   });
 
-  it("Try again plays the clip from the press, the notice goes, and the deck runs on", async () => {
+  it("Audiobook: the ring's Try again plays the clip from the press, the notice goes, and the deck runs on", async () => {
     refusePlay = "NotAllowedError";
     mountPlayer("audience", { audiobook: true });
     await settle();
 
     refusePlay = null;
-    fireEvent.click(noticeRetry());
+    fireEvent.click(screen.getByRole("button", { name: TRY_AGAIN_LABEL }));
     await settle();
 
     expect(audioInstances[0].paused).toBe(false);
-    expect(screen.queryByText(AUDIO_FAILED_LABEL)).toBeNull();
+    expect(notice()).toBeNull();
     expect(announced()).toBe("");
     expect(ring()?.getAttribute("aria-label")).toBe("Pause");
 
@@ -1006,20 +1019,19 @@ describe("DeckPlayer — a clip that will not play says so, and waits", () => {
     expect(currentSlideId()).toBe("s2");
   });
 
-  it("the ring's own press is the retry while failed", async () => {
+  it("Paging: the words and the notice's own Try again, which plays the clip", async () => {
     refusePlay = "NotAllowedError";
-    mountPlayer("audience", { audiobook: true });
+    mountPlayer("audience", { narrateByDefault: true });
     await settle();
 
+    expect(screen.getByText(AUDIO_FAILED_LABEL)).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: TRY_AGAIN_LABEL })).toHaveLength(1);
     refusePlay = null;
-    const ringRetry = screen
-      .getAllByRole("button", { name: TRY_AGAIN_LABEL })
-      .find((b) => !b.closest("[data-narration-status]"))!;
-    fireEvent.click(ringRetry);
+    fireEvent.click(noticeRetry());
     await settle();
 
     expect(audioInstances[0].paused).toBe(false);
-    expect(ring()?.getAttribute("aria-label")).toBe("Pause");
+    expect(notice()).toBeNull();
   });
 
   it("a file that will not load is the same failure", () => {
@@ -1057,16 +1069,115 @@ describe("DeckPlayer — a clip that will not play says so, and waits", () => {
     expect(screen.queryByRole("button", { name: TRY_AGAIN_LABEL })).toBeNull();
   });
 
-  it("compact: the retry alone fills the sound's square, its words announced", async () => {
+  it("narrow, Paging: the retry alone fills the sound's square, its words announced", async () => {
     setViewport("compact");
     refusePlay = "NotAllowedError";
-    mountPlayer("audience", { audiobook: true });
+    mountPlayer("audience", { narrateByDefault: true });
     await settle();
 
     const retry = noticeRetry();
     expect(retry.style.width).toBe(`${TOUCH_TARGET}px`);
     expect(screen.queryByText(AUDIO_FAILED_LABEL)).toBeNull();
     expect(announced()).toBe(AUDIO_FAILED_ANNOUNCEMENT);
+  });
+
+  it('narrow, Audiobook: "Didn\'t play" in the square, and the ring is the retry', async () => {
+    setViewport("compact");
+    refusePlay = "NotAllowedError";
+    mountPlayer("audience", { audiobook: true });
+    await settle();
+
+    const box = document.querySelector("[data-narration-status=failed]") as HTMLElement;
+    expect(box.textContent).toBe(AUDIO_FAILED_LABEL);
+    expect(box.style.width).toBe(`${TOUCH_TARGET}px`);
+    expect(screen.getAllByRole("button", { name: TRY_AGAIN_LABEL })).toHaveLength(1);
+  });
+});
+
+// The notice never moves the transport. Below NOTICE_WIDE_MIN_WIDTH it is one
+// small box in the sound's slot; the arithmetic below is the grid's own
+// (resolveViewerBar) over the bar's pieces as a browser draws them wider than a
+// phone: Exit 64, Paging's transport 212, Audiobook's 120, the gear 24 and
+// fullscreen 64, and the notice's widest wide form, Paging's failure, 134.4.
+describe("DeckPlayer — the notice keeps the transport on the bar's centre", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const RIGHT_BESIDE = 24 + 12 + 64 + 12; // the gear, fullscreen, and their gaps
+  const centreOff = (width: number, middle: number, notice: number) => {
+    const { centre } = resolveViewerBar({
+      width,
+      compact: false,
+      left: 64,
+      middle,
+      right: RIGHT_BESIDE + notice,
+    });
+    return centre - width / 2;
+  };
+
+  it("the wide forms fit from the breakpoint up, in both modes", () => {
+    for (const width of [NOTICE_WIDE_MIN_WIDTH, 1024, 1280]) {
+      expect(Math.abs(centreOff(width, 212, 134.4))).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(centreOff(width, 120, 60))).toBeLessThanOrEqual(0.5);
+    }
+  });
+
+  it("the narrow forms fit everywhere between a phone and the breakpoint", () => {
+    for (const width of [COMPACT_MAX_WIDTH + 1, 600, 768, NOTICE_WIDE_MIN_WIDTH - 1]) {
+      expect(Math.abs(centreOff(width, 212, NOTICE_NARROW_WIDTH))).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(centreOff(width, 120, TOUCH_TARGET))).toBeLessThanOrEqual(0.5);
+    }
+  });
+
+  it("the breakpoint is needed: the wide Paging failure would push the transport just below it", () => {
+    expect(Math.abs(centreOff(768, 212, 134.4))).toBeGreaterThan(2);
+  });
+
+  async function settle() {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+
+  it("tablet, Paging: the retry alone in one small row", async () => {
+    setViewport("tablet");
+    refusePlay = "NotAllowedError";
+    mountPlayer("audience", { narrateByDefault: true });
+    await settle();
+
+    const retry = noticeRetry();
+    expect(retry.style.width).toBe(`${NOTICE_NARROW_WIDTH}px`);
+    expect(retry.style.height).toBe(`${NOTICE_NARROW_HEIGHT}px`);
+    expect(screen.queryByText(AUDIO_FAILED_LABEL)).toBeNull();
+  });
+
+  it('tablet, Audiobook: "Didn\'t play" in the touch square beside the ring', async () => {
+    setViewport("tablet");
+    refusePlay = "NotAllowedError";
+    mountPlayer("audience", { audiobook: true });
+    await settle();
+
+    const box = document.querySelector("[data-narration-status=failed]") as HTMLElement;
+    expect(box.textContent).toBe(AUDIO_FAILED_LABEL);
+    expect(box.style.width).toBe(`${TOUCH_TARGET}px`);
+  });
+
+  it('tablet, Paging: "No audio" in the small row, with room for its focus ring', () => {
+    setViewport("tablet");
+    mountPlayer("audience", { resolveNarrationUrl: () => null });
+
+    const label = screen.getByRole("img", { name: AUDIO_NOT_CONFIGURED_LABEL });
+    expect(label.style.width).toBe(`${NOTICE_NARROW_WIDTH}px`);
+    expect(label.style.paddingInline).toBe("2px");
+  });
+
+  it("desktop: the wide forms, on one line", async () => {
+    refusePlay = "NotAllowedError";
+    mountPlayer("audience", { narrateByDefault: true });
+    await settle();
+
+    expect(screen.getByText(AUDIO_FAILED_LABEL)).toBeTruthy();
+    expect(noticeRetry().style.width).toBe("");
   });
 });
 

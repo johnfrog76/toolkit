@@ -41,6 +41,32 @@ export function counterWidth(compact: boolean): number {
 }
 
 /**
+ * The narrowest bar on which the narration notice (NarrationNotice) draws its
+ * WIDE forms: its words on one line, and in Paging "Didn't play" beside Try
+ * again. Narrower, every state takes the narrow form, one small box in the
+ * sound's slot, so the right group stays inside its half and the transport on
+ * the bar's centre.
+ *
+ * Derived from the bar as drawn, wider than a phone: the left group is Exit
+ * (64), Paging's transport is the arrows and the counter (212), and the right
+ * group is the gear (24), fullscreen (64) and the notice, 12 apart. The widest
+ * wide form is Paging's failure, about 134px, so the right group is about 246
+ * and the bar needs 2 x 246 + 212 + the gaps and insets: about 777px. Rounded
+ * up to 784 for the spread of type between platforms. Tablet portrait (768)
+ * is below it, on purpose: there the wide failure would push the transport.
+ */
+export const NOTICE_WIDE_MIN_WIDTH = 784;
+
+/**
+ * The narrow notice's box on a bar wider than a phone in Paging, where the row
+ * is one small button tall (24) and the right half leaves the sound's slot
+ * about 34px at the narrowest such bar (576). On a phone, and beside the ring,
+ * the box is the touch square (TOUCH_TARGET) instead.
+ */
+export const NOTICE_NARROW_WIDTH = 32;
+export const NOTICE_NARROW_HEIGHT = 24;
+
+/**
  * Where the transport's centre lands, by the grid's own rules: the fr tracks
  * share the free space equally unless a column's content is wider than its
  * share, in which case that column is sized to its content and the other takes

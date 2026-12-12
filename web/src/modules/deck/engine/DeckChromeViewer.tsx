@@ -17,6 +17,7 @@ import {
   SpeakerOffRegular,
 } from "@fluentui/react-icons";
 import { AudiobookTransport } from "./AudiobookTransport";
+import { useNarrowBar } from "./useCompactLayout";
 import { NarrationNotice, StatusAnnouncer } from "./NarrationNotice";
 import { NAV_BG, BORDER, CAN_FULLSCREEN, type DeckChromeProps } from "./deckChromeShared";
 import {
@@ -93,6 +94,8 @@ export function DeckChromeViewer({
   mute,
 }: DeckChromeProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Below the width where the notice's wide forms fit (viewerBarLayout.ts).
+  const narrow = useNarrowBar() || compact;
   const buttonSize = compact ? "medium" : "small";
 
   // One place that both moves the sheet and tells the player, so the two can't
@@ -278,6 +281,8 @@ export function DeckChromeViewer({
               failure={narration.failure}
               onRetry={narration.retry}
               compact={compact}
+              narrow={narrow}
+              ring={showRing}
             />
           )}
           {narration && !notice && mute && (

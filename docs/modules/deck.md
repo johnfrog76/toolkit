@@ -279,8 +279,10 @@ aloud and turns its slides at any width, with the play ring between previous and
 that has something to read. The hint adds one thing, for that deck only: a slide with **no baked clip
 is read aloud by the browser's `speechSynthesis`** from its title and `Say` text
 (`engine/useSpeechNarration.ts`). Whether the deck has any voice is decided as it opens: a recorded
-clip on some slide, or a browser that offers a voice (an empty list is given a moment to fill, since
-browsers load voices late, and nothing is handed to the engine until the list settles). With neither,
+clip on some slide, or a browser that offers a voice. Browsers load their voice list late, so an empty
+list is given 1.5 seconds to fill (`VOICES_WAIT_MS`), and while it is still loading a slide read by the
+browser's voice waits, up to that long, before it starts: nothing is handed to the engine until the
+list settles. With neither,
 the bar says **No audio** from the first slide, and each slide still lives for its estimated read time
 and then advances: missing audio never stops the deck ("When the deck cannot be heard", below). A deck
 with clips on some slides and no browser voice says nothing, and its clipless slides run on their clock
@@ -328,7 +330,14 @@ no reason on screen. Two states, and they are not the same thing:
 | State | When | The bar | The deck |
 | --- | --- | --- | --- |
 | **No audio** | the deck has no voice on this host: nothing baked and no live synthesizer, or an audiobook deck with no clip and no browser voice | the words, in place of the sound, with a tooltip, **Audio is not configured**, which is also their accessible name; they take focus so a keyboard reaches it | runs as it would: an audiobook deck keeps its read-time clock |
-| **Didn't play** | a voice exists and this slide's refused: the browser's autoplay policy, a clip that will not load, or a speech error | the words and **Try again**; on a phone, **Try again** alone, in the sound's square. In Audiobook the play ring is a **Try again** too, with the Play glyph, rather than reading Pause over a silent slide | the slide waits: Audiobook does not advance past a slide nobody heard |
+| **Didn't play** | a voice exists and this slide's refused: the browser's autoplay policy, a clip that will not load, or a speech error | in Paging, the words and **Try again**. In Audiobook the play ring is the **Try again**, with the Play glyph, rather than reading Pause over a silent slide, and the notice is the words alone: one **Try again** on the bar, never two | the slide waits: Audiobook does not advance past a slide nobody heard |
+
+**The notice never moves the transport**, at any width. From 784px up (`NOTICE_WIDE_MIN_WIDTH`,
+`viewerBarLayout.ts`) its words sit on one line. Narrower -- tablet portrait included, where Paging's
+words and button would push the transport off the bar's centre -- every state is one small box in the
+sound's slot: **No audio** on two lines; in Paging, **Try again** alone, the failure's words left to
+the announcement; beside the ring, **Didn't play** on two lines. The box is the touch square on a phone
+and beside the ring, and one small row (the smallest type, two lines) in Paging wider than a phone.
 
 **Try again** plays the slide from the press, which is the gesture an autoplay refusal waits for, and
 the element it blesses plays every slide after. Paging away clears a failure, and the next slide is a

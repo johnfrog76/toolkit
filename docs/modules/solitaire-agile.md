@@ -834,7 +834,8 @@ engine are one lazy chunk fetched when Play is pressed.
   voice -- no speech API, or one that offers no voices -- the player opens saying **No audio** where the
   sound sits (its tooltip and accessible name: "Audio is not configured"), from the first slide, and the
   standup still runs: each slide lives for its estimated read
-  time and moves on. A voice that fails on a slide is not that: the bar says **Didn't play** with **Try
+  time and moves on. While the browser's voice list is still loading, a slide waits up to 1.5 seconds
+  (`VOICES_WAIT_MS`) before it starts, rather than speaking on a guess. A voice that fails on a slide is not that: the bar says **Didn't play** with **Try
   again**, and the slide waits on the press (docs/modules/deck.md, "When the deck cannot be heard").
 - **Mute**. The viewer's bar's sound button (at any width, at the bar's right end) -- and the
   **Voice** sheet's Narration switch, which is the same setting,

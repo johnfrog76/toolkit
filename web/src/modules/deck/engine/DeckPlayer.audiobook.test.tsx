@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { DeckPlayer } from "./DeckPlayer";
 import { Say } from "./PresenterNoteKit";
@@ -31,6 +31,10 @@ class BroadcastChannelStub {
 }
 
 class AudioStub {
+  static last: AudioStub | null = null;
+  constructor() {
+    AudioStub.last = this;
+  }
   onplay: (() => void) | null = null;
   onpause: (() => void) | null = null;
   onended: (() => void) | null = null;
@@ -124,11 +128,6 @@ const announced = () => {
   });
   return screen.getByRole("status").textContent;
 };
-/** The notice's own Try again (the ring wears the same name while failed). */
-const noticeRetry = () =>
-  within(document.querySelector("[data-narration-status]") as HTMLElement).getByRole("button", {
-    name: TRY_AGAIN_LABEL,
-  });
 /**
  * Run the clock out in small steps, recording every state the notice shows
  * and every text the status region takes, each once per change, in order.
@@ -361,6 +360,39 @@ describe("an audiobook deck -- no audio, and audio that fails", () => {
     expect(notice()).toBeNull();
   });
 
+  it("a mixed deck: Try again on a clip that failed while paused releases the voice's hold too, so the next slide speaks", () => {
+    // a1 is read by the browser's voice, a2 is a recorded clip, a3 the voice again.
+    const { spoken } = installSpeech();
+    mount(true, true, { resolveNarrationUrl: (s) => (s.id === "a2" ? "/a2.mp3" : null) });
+    expect(spoken.map((u) => u.text)).toEqual(["One. The first tile speaks."]);
+
+    // 1. Pause on a1.
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    // 2. Next to a2; its clip fails while held.
+    fireEvent.click(screen.getByRole("button", { name: "Next slide" }));
+    expect(onSlide("Two")).toBeTruthy();
+    act(() => {
+      AudioStub.last?.onerror?.();
+    });
+    expect(notice()).toBe("failed");
+    // 3. Try again: the clip plays and ends.
+    fireEvent.click(screen.getByRole("button", { name: TRY_AGAIN_LABEL }));
+    expect(AudioStub.last?.paused).toBe(false);
+    act(() => {
+      AudioStub.last?.onended?.();
+    });
+    act(() => {
+      jest.advanceTimersByTime(SLIDE_DWELL_SECONDS * 1000);
+    });
+    // 4. On a3 the voice is not still held: it reads, and the ring says Pause.
+    expect(onSlide("Three")).toBeTruthy();
+    expect(spoken.map((u) => u.text)).toEqual([
+      "One. The first tile speaks.",
+      "Three. The queue again.",
+    ]);
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+  });
+
   it("a deck with recorded clips has a voice, even with no speech engine", () => {
     mount(true, true, { resolveNarrationUrl: (s) => (s.id === "a1" ? "/a1.mp3" : null) });
     expect(notice()).toBeNull();
@@ -380,7 +412,7 @@ describe("an audiobook deck -- no audio, and audio that fails", () => {
     });
     expect(onSlide("One")).toBeTruthy();
 
-    fireEvent.click(noticeRetry());
+    fireEvent.click(screen.getByRole("button", { name: TRY_AGAIN_LABEL }));
     expect(spoken.map((u) => u.text)).toEqual([
       "One. The first tile speaks.",
       "One. The first tile speaks.",

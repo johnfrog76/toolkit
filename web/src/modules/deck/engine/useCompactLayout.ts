@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { NOTICE_WIDE_MIN_WIDTH } from "./viewerBarLayout";
 
 // The mobile-first breakpoint scheme (the owner's): everything below 576px is the
 // BASE — standard portrait phones, where the player stacks art above copy and
@@ -14,16 +15,28 @@ const QUERY = `(max-width: ${COMPACT_MAX_WIDTH}px)`;
 // reload (rotating a phone to landscape SHOULD restore the split view).
 // Guarded for jsdom, where matchMedia doesn't exist: tests get `false`, the
 // desktop layout every existing test asserts against.
-export function useCompactLayout(): boolean {
-  const [compact, setCompact] = useState(() => window.matchMedia?.(QUERY).matches ?? false);
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia?.(query).matches ?? false);
 
   useEffect(() => {
-    const mql = window.matchMedia?.(QUERY);
+    const mql = window.matchMedia?.(query);
     if (!mql) return;
-    const onChange = (e: MediaQueryListEvent) => setCompact(e.matches);
+    const onChange = (e: MediaQueryListEvent) => setMatches(e.matches);
     mql.addEventListener("change", onChange);
     return () => mql.removeEventListener("change", onChange);
-  }, []);
+  }, [query]);
 
-  return compact;
+  return matches;
+}
+
+export function useCompactLayout(): boolean {
+  return useMediaQuery(QUERY);
+}
+
+/**
+ * True below the width where the bar's narration notice draws its wide forms
+ * (viewerBarLayout.ts, NOTICE_WIDE_MIN_WIDTH). A phone is always narrow.
+ */
+export function useNarrowBar(): boolean {
+  return useMediaQuery(`(max-width: ${NOTICE_WIDE_MIN_WIDTH - 1}px)`);
 }

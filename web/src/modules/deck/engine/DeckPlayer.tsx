@@ -330,6 +330,17 @@ export function DeckPlayer({
           audioNarration.togglePause();
           speechNarration.togglePause();
         },
+        // The retry belongs to the voice that failed, and it releases that
+        // voice's hold; the other voice's hold goes with it, as pause does, or
+        // the next slide in the other voice would open still paused and the
+        // deck would stall there.
+        retry: () => {
+          const [failed, other] = speechText
+            ? [speechNarration, audioNarration]
+            : [audioNarration, speechNarration];
+          failed.retry();
+          if (other.paused) other.togglePause();
+        },
       }
     : audioNarration;
   // Muted is a choice the bar already shows, pressed: neither state.
