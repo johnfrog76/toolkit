@@ -353,7 +353,7 @@ same change, from an environment with the requirements installed.
 
 <!-- notices:pip begin -->
 
-From `agent/requirements.txt`, with the packages they pull in: 27 packages, as resolved from the installed packages on Python 3.15.0 (macOS) on 2026-12-12. The requirements are lower bounds, so a later install may resolve newer versions, and a package behind a platform marker is listed as it resolved on that platform.
+From `agent/requirements.txt`, with the packages they pull in: 27 packages, as resolved from the installed packages on Python 3.15.2 (Linux) on 2026-12-12. The requirements are lower bounds, so a later install may resolve newer versions, and a package behind a platform marker is listed as it resolved on that platform.
 
 | License | Package | Version |
 | --- | --- | --- |
