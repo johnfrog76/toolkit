@@ -375,6 +375,13 @@ export interface TriageIssue {
   /** The severity label it carries, "" when none. */
   severity: string;
   deepWater: boolean;
+  /** Its type label (`bug`, `enhancement`), "" for neither. Absent from an older agent. */
+  type?: string;
+  /** When it was opened, ISO; "" when gh did not say. Absent from an older agent. */
+  opened?: string;
+  /** How its description starts, as plain text the agent cut; "" for none.
+   *  The raw body never reaches the browser. Absent from an older agent. */
+  excerpt?: string;
 }
 
 export interface TriageGroup {

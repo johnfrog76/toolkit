@@ -3,7 +3,6 @@ import {
   Body1,
   Button,
   Caption1,
-  Link,
   Select,
   Subtitle2,
   ToggleButton,
@@ -13,6 +12,7 @@ import {
 } from "@fluentui/react-components";
 import { ArrowNextRegular, TaskListLtrRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
+import { StampToggle } from "../../shared/StampToggle";
 import { PanelFrame } from "../../shared/PanelFrame";
 import { RefreshButton } from "../../shared/RefreshButton";
 import { useGetEnvQuery } from "../../shell/api";
@@ -27,13 +27,17 @@ import {
   useRunRouteMutation,
 } from "./api.solitaireAgile";
 import type { TriageGroup, TriageIssue, TriageResponse } from "./api.solitaireAgile";
+import { TriageCard } from "./TriageCard";
 
 // Triage, `/solitaire-agile/triage` (docs/modules/solitaire-agile.md, "The web UI"):
 // the open issues ONE AT A TIME, the ones in no milestone first because nobody
 // has placed them, then each milestone as the agent orders them. Above the
-// issue, its milestone's context line ("N open, M routed, K unrouted") and who
-// has it (D-AR10: me, @<login>, a size, or nobody); under it, the three
-// questions -- which milestone, how severe, which size. The third question's
+// issue, its milestone's context line ("N open, M routed, K unrouted"). The issue
+// is an index card on the stack still to come (TriageCard): its number, type,
+// age, who has it (D-AR10: me, @<login>, a size, or nobody), its title and how
+// it starts. Two of the three questions are stamped on the card -- how severe
+// (stamps) and which release (the target release, a milestone) -- and the third,
+// which size, sits under it. The third question's
 // first answer is **me**: `Route -Assign me`, you become the issue's assignee.
 //
 // Every answer is ONE write, and a write is the CLI's `Route` through the bridge
@@ -54,6 +58,9 @@ import type { TriageGroup, TriageIssue, TriageResponse } from "./api.solitaireAg
 
 /** The heading the group with no milestone reads under -- this page's label. */
 const NO_MILESTONE = "No milestone";
+/** The target release's answer for no milestone. Route cannot take a milestone
+ *  off, so choosing it writes nothing. */
+const UNSCHEDULED = "Unscheduled";
 /** The worker deep water's first move assigns (D-TA4): that worker's label. */
 const FABLE = "fable";
 /** The third question's own answer beside the sizes (D-AR10): `Route -Assign me`. */
@@ -70,10 +77,6 @@ const useStyles = makeStyles({
     paddingTop: tokens.spacingVerticalS,
   },
   context: { color: tokens.colorNeutralForeground3, minHeight: tokens.lineHeightBase300 },
-  issue: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXXS, minWidth: 0 },
-  // One line, always: a long title is cut, not wrapped, so the rows below stay put.
-  title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block" },
-  answers: { color: tokens.colorNeutralForeground3, minHeight: tokens.lineHeightBase200 },
   question: {
     display: "flex",
     alignItems: "center",
@@ -81,7 +84,7 @@ const useStyles = makeStyles({
     flexWrap: "wrap",
     minHeight: "32px",
   },
-  label: { width: "6rem", flexShrink: 0, color: tokens.colorNeutralForeground2 },
+  label: { width: "7.5rem", flexShrink: 0, color: tokens.colorNeutralForeground2 },
   choices: {
     display: "flex",
     gap: tokens.spacingHorizontalS,
@@ -279,59 +282,52 @@ export function TriagePage() {
             <Body1 className={styles.context} data-testid="triage-context">
               {contextLine(here.group)}
             </Body1>
-            <div className={styles.issue}>
-              <Link
-                className={styles.title}
-                href={issue.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                #{issue.number} {issue.title}
-              </Link>
-              <Caption1 className={styles.answers} data-testid="triage-answers">
-                {answersLine(issue, deepLabel)}
-              </Caption1>
-            </div>
-
-            <div className={styles.question}>
-              <Body1 className={styles.label}>Milestone</Body1>
-              <Select
-                className={styles.select}
-                aria-label="Milestone"
-                value={here.group.milestone}
-                disabled={busy || milestones.length === 0}
-                onChange={(_e, d) => {
-                  if (d.value)
-                    void answer({ milestone: d.value }, `Set the milestone: ${d.value}.`);
-                }}
-              >
-                <option value="">
-                  {milestones.length ? "Choose a milestone" : "No open milestone"}
-                </option>
-                {milestones.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            <div className={styles.question}>
-              <Body1 className={styles.label}>Severity</Body1>
-              <div className={styles.choices}>
-                {data!.severities.map((s) => (
-                  <ToggleButton
-                    key={s}
-                    size="small"
-                    checked={issue.severity === s}
-                    disabled={busy}
-                    onClick={() => void answer({ severity: s }, `Severity ${s}.`)}
-                  >
-                    {s}
-                  </ToggleButton>
-                ))}
+            <TriageCard
+              issue={issue}
+              who={whoLabel(issue)}
+              waiting={queue ? queue.length - index - 1 : 0}
+            >
+              <div className={styles.question} role="group" aria-labelledby="triage-severity">
+                <Body1 className={styles.label} id="triage-severity">
+                  Severity
+                </Body1>
+                <div className={styles.choices}>
+                  {/* A pressed stamp sends its own label again, as the chip did:
+                      Route takes no severity off, so pressing it clears nothing. */}
+                  {data!.severities.map((s) => (
+                    <StampToggle
+                      key={s}
+                      pressed={issue.severity === s}
+                      disabled={busy}
+                      onClick={() => void answer({ severity: s }, `Severity ${s}.`)}
+                    >
+                      {s}
+                    </StampToggle>
+                  ))}
+                </div>
               </div>
-            </div>
+
+              <div className={styles.question}>
+                <Body1 className={styles.label}>Target release</Body1>
+                <Select
+                  className={styles.select}
+                  aria-label="Target release"
+                  value={here.group.milestone}
+                  disabled={busy || milestones.length === 0}
+                  onChange={(_e, d) => {
+                    if (d.value)
+                      void answer({ milestone: d.value }, `Set the milestone: ${d.value}.`);
+                  }}
+                >
+                  <option value="">{UNSCHEDULED}</option>
+                  {milestones.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </TriageCard>
 
             <div className={styles.question}>
               <Body1 className={styles.label}>Size</Body1>

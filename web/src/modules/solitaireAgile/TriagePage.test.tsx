@@ -1,11 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TriagePage, answersLine, contextLine, triageQueue, whoLabel } from "./TriagePage";
+import { openedLine, stackEdges } from "./TriageCard";
 import type { TriageResponse } from "./api.solitaireAgile";
 
-// The Triage page: one open issue at a time, the unmilestoned group
-// first, its milestone's context line above it, the three questions under it,
+// The Triage page: one open issue at a time, drawn as an index card on the stack
+// still to come, the unmilestoned group first, its milestone's context line above
+// it, the severity stamps and the target release on the card, the size under it,
 // and every answer ONE POST /api/cmd/Route with the argv buildRouteParams makes.
 // The response is built from the SHARED fixture the CLI and the agent assert
 // (Tests/fixtures/rituals/triage.json) and the golden text beside it.
@@ -37,6 +39,8 @@ interface FixtureCase {
       string,
       { worker: string; size: string; who: string; severity: string; deepWater: boolean }
     >;
+    /** The card's face, the agent's alone (the fixture's "_"). */
+    card?: Record<string, { type: string; opened: string; excerpt: string }>;
     text: string;
   };
 }
@@ -69,7 +73,14 @@ function responseFor(name: string): TriageResponse {
         if (!i) throw new Error(`fixture ${name}: no issue #${n}`);
         const first = (i.assignees ?? [])[0];
         const assignee = typeof first === "string" ? first : (first?.login ?? "");
-        return { number: n, title: i.title, url: i.url, assignee, ...c.expected.issues[String(n)] };
+        return {
+          number: n,
+          title: i.title,
+          url: i.url,
+          assignee,
+          ...c.expected.issues[String(n)],
+          ...c.expected.card?.[String(n)],
+        };
       }),
     })),
     text: fs.readFileSync(path.join(FIXTURES, c.expected.text), "utf8"),
@@ -148,7 +159,9 @@ beforeEach(() => {
   routeResult = { status: "success", output: "Routed.", error: null };
 });
 
-const shownNumber = () => screen.getByRole("link").textContent;
+/** The card in front, as "#<n> <title>": the card is named "Issue #<n>: <title>". */
+const shownNumber = () =>
+  (screen.getByRole("article").getAttribute("aria-label") ?? "").replace(/^Issue (#\d+): /, "$1 ");
 
 describe("the rules the page reads", () => {
   it("the queue is the read's order: the group with no milestone first", () => {
@@ -171,6 +184,17 @@ describe("the rules the page reads", () => {
     expect(answersLine(publicGroup.issues[1], "deep-water")).toBe("nobody · sev3");
   });
 
+  it("the stack shows an edge for each card waiting under the top, at most two", () => {
+    expect([0, 1, 2, 3, 60].map(stackEdges)).toEqual([0, 1, 2, 2, 2]);
+  });
+
+  it("the age line says how long ago it was opened, and nothing when the read did not say", () => {
+    expect(openedLine("")).toBe("");
+    expect(openedLine(undefined)).toBe("");
+    expect(openedLine("not a date")).toBe("");
+    expect(openedLine("2026-01-01T00:00:00Z")).toMatch(/^opened \d+ (days?|months?|years?) ago$/);
+  });
+
   it("who: the agent's who decides, and an older read with none falls back to the size", () => {
     const [, phase] = responseFor("mixed").groups;
     expect(whoLabel(phase.issues[2])).toBe("Sonnet");
@@ -188,15 +212,63 @@ describe("the Triage page", () => {
     expect(askedSpace).toBe("toolkit");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Triage -- toolkit");
     expect(shownNumber()).toBe("#140 Split the drawer");
-    expect(screen.getByRole("link").getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Open on GitHub" }).getAttribute("href")).toBe(
       "https://github.com/johnfrog76/toolkit/issues/140",
     );
     expect(screen.getByTestId("triage-context").textContent).toBe(
       "No milestone -- 2 open, 2 routed, 0 unrouted",
     );
     expect(screen.getByText("1 of 9")).toBeTruthy();
-    // Who has it is said under the title: the first issue is yours.
-    expect(screen.getByTestId("triage-answers").textContent).toBe("me · sev2");
+    // Who has it is said on the card: the first issue is yours.
+    expect(screen.getByTestId("triage-who").textContent).toBe("me");
+  });
+
+  it("the card's face: number, type, age, title, how it starts, and the stack under it", () => {
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    const card = screen.getByRole("article", { name: "Issue #140: Split the drawer" });
+    expect(card.textContent).toMatch(/#140/);
+    expect(within(card).getByText("bug")).toBeTruthy();
+    expect(card.textContent).toMatch(/opened \d+ (days?|months?|years?) ago/);
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Split the drawer");
+    // Plain text from the agent, drawn as text: nothing in it is markup.
+    expect(screen.getByTestId("triage-excerpt").textContent).toBe(
+      "The drawer is too wide & splits badly. See Drawer.tsx.",
+    );
+    expect(card.querySelector("b, img, code")).toBeNull();
+    // Eight more wait under it: the stack shows its two edges.
+    expect(screen.getByTestId("triage-stack").getAttribute("data-edges")).toBe("2");
+  });
+
+  it("a card with no body, type or age shows none of them", () => {
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(shownNumber()).toBe("#144 Ledger tests");
+    // The excerpt's box stays, empty, so the card keeps its height.
+    expect(screen.getByTestId("triage-excerpt").textContent).toBe("");
+    expect(screen.getByRole("article").textContent).not.toMatch(/opened/);
+  });
+
+  it("the last card has no stack under it", () => {
+    answer = { data: responseFor("all-placed") };
+    render(<TriagePage />);
+    expect(screen.getByTestId("triage-stack").getAttribute("data-edges")).toBe("0");
+  });
+
+  it("the severity stamps say which is pressed", () => {
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    const group = screen.getByRole("group", { name: "Severity" });
+    const pressed = Array.from(group.querySelectorAll("button")).map((b) => [
+      b.textContent,
+      b.getAttribute("aria-pressed"),
+    ]);
+    expect(pressed).toEqual([
+      ["sev1", "false"],
+      ["sev2", "true"],
+      ["sev3", "false"],
+    ]);
   });
 
   it("the third question offers me first, and me is one Route -Assign me", async () => {
@@ -206,7 +278,7 @@ describe("the Triage page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(shownNumber()).toBe("#143 Ledger counts");
-    expect(screen.getByTestId("triage-answers").textContent).toBe("@octo-crew · no severity");
+    expect(screen.getByTestId("triage-who").textContent).toBe("@octo-crew");
     const me = screen.getByRole("button", { name: "me" });
     expect(me.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(me);
@@ -241,18 +313,30 @@ describe("the Triage page", () => {
     expect(await screen.findByText("Routed.")).toBeTruthy();
   });
 
-  it("a milestone is one Route, chosen from the OPEN milestones", async () => {
+  it("a target release is one Route, chosen from the OPEN milestones", async () => {
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
-    const select = screen.getByRole("combobox", { name: "Milestone" }) as HTMLSelectElement;
-    expect(Array.from(select.options).map((o) => o.value)).toEqual([
-      "",
-      "Phase 6: ledgers",
-      "Going public",
+    const select = screen.getByRole("combobox", { name: "Target release" }) as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => [o.value, o.textContent])).toEqual([
+      ["", "Unscheduled"],
+      ["Phase 6: ledgers", "Phase 6: ledgers"],
+      ["Going public", "Going public"],
     ]);
+    expect(select.value).toBe("");
     fireEvent.change(select, { target: { value: "Going public" } });
     expect(posted).toEqual([["140", "-Milestone", "Going public"]]);
     expect(await screen.findByText("Routed.")).toBeTruthy();
+  });
+
+  it("Unscheduled writes nothing: Route does not take a milestone off", () => {
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const select = screen.getByRole("combobox", { name: "Target release" }) as HTMLSelectElement;
+    expect(select.value).toBe("Phase 6: ledgers");
+    fireEvent.change(select, { target: { value: "" } });
+    expect(posted).toEqual([]);
   });
 
   it("a size is the worker label, one Route", async () => {

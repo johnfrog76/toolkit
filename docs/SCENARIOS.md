@@ -589,7 +589,7 @@ is a page under Team Agile's one nav entry"; `RitualPage.test.tsx`).
 
 | `GET /api/ritual/triage` answers | The page shows |
 | --- | --- |
-| open issues (`tracker.ok` true) | ONE issue, the group with no milestone first; above it its milestone's context line ("No milestone -- 2 open, 2 routed, 0 unrouted" -- routed is someone has it); under its title who has it, then its severity ("me · sev2", "@octo-crew · no severity", "Sonnet · no severity", "nobody · sev3"); under it the three questions -- Milestone (the OPEN milestones from `/api/milestones`), Severity (`sev1`-`sev3`), Size (**me** first -- `Route <n> -Assign me`, pressed when the issue is yours -- then the repo's worker labels, then `deep-water`). Each answer is one `POST /api/cmd/Route`; **Next** skips; "n of N" in the header |
+| open issues (`tracker.ok` true) | ONE issue, the group with no milestone first, as an index card on a stack (two edges while two or more wait, one for one, none for the last); above it its milestone's context line ("No milestone -- 2 open, 2 routed, 0 unrouted" -- routed is someone has it); on its face the number, the type pill, `opened <age>`, who has it ("me", "@octo-crew", "Sonnet", "nobody"), the title, the excerpt and **Open on GitHub** -- a field the read lacks left out; on the card the Severity stamps (`sev1`-`sev3`, the issue's own pressed) and the Target release (`Unscheduled`, then the OPEN milestones from `/api/milestones`; `Unscheduled` writes nothing); under it Size (**me** first -- `Route <n> -Assign me`, pressed when the issue is yours -- then the repo's worker labels, then `deep-water`). Each answer is one `POST /api/cmd/Route`; **Next** skips; "n of N" in the header |
 | `deep-water` chosen | its two moves, in a row that was always there: **Assign Fable** (`Route <n> -Size fable -DeepWater`) and **Split**, which opens the new-issue dialog with the issue as its parent (`NewItem -Parent <n>`: each piece a sub-issue) |
 | the verb refuses | its sentence, in the status line under the questions; nothing moved |
 | past the last issue | `That was every open issue`, with Start again |
@@ -597,8 +597,8 @@ is a page under Team Agile's one nav entry"; `RitualPage.test.tsx`).
 | no tracker (`tracker.ok` false) | `Triage reads a GitHub Space`, with the reason; no questions |
 | nothing (the agent is away) | `Could not read the open issues` -- an error |
 
-Nothing moves between issues: the title is one line, the deep-water row is always laid out, and the
-status line is a fixed three lines.
+Nothing moves between issues: the card is one height (its title two lines, its excerpt four, either
+box kept when empty), the deep-water row is always laid out, and the status line is a fixed three lines.
 
 ### Team Agile's releases (on; `web/src/modules/solitaireAgile/MilestonesPage.test.tsx`)
 
