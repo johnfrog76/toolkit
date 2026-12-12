@@ -1216,6 +1216,10 @@ wordmark's default blob, and by no theme.
 - **One element per nav item**: a Fluent `Button as="a"` with `aria-current="page"` -- one tab stop,
   not a `Button` inside a `Link`. A plain click routes in place; a modified click
   opens a tab, as a link should.
+  The current page's tab and the Space pill keep a 1px edge in `colorCompoundBrandStroke` (hover and
+  pressed in its own steps) beside the fill, through `currentEdge.ts`; the border is the one a primary
+  button already has, transparent at rest, so nothing shifts. `themeList.test.ts` holds each stroke at 3:1
+  on every dark theme's page.
 - **Home is the Space anchor, not a tab**: `SpaceAnchor.tsx` draws the core module's first
   nav entry (`moduleNavSplit` in the registry) as one pill after the wordmark -- a home icon and the
   Space's display name, else its slug, else `Home` -- that goes Home and wears the tabs' active

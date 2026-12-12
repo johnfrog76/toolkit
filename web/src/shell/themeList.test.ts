@@ -775,6 +775,18 @@ describe("the brand stroke in a dark theme", () => {
     },
   );
 
+  // The current page's tab and the Space pill draw the stroke as their border -- rest, hover and
+  // pressed -- so the three states tested above are the edges a user sees, and a brand change that
+  // dropped one below 3:1 fails there.
+  it("the current tab and the Space pill take their edge from those three stroke tokens", () => {
+    const text = fs.readFileSync(path.join(__dirname, "currentEdge.ts"), "utf8");
+    for (const state of STROKES) expect(text).toContain(`tokens.${state}`);
+    for (const file of ["App.tsx", "SpaceAnchor.tsx"]) {
+      const src = fs.readFileSync(path.join(__dirname, file), "utf8");
+      expect(src).toMatch(/here && (currentEdge|edge)/);
+    }
+  });
+
   it.each(DARK.map((t) => [t.id, t] as const))(
     "%s: the stroke is the checked switch's colour, unless the theme states a stroke of its own",
     (_id, t) => {
