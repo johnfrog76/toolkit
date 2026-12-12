@@ -29,7 +29,7 @@ const useStyles = makeStyles({
     transitionProperty: "transform, background-color, border-color, color",
     transitionDuration: tokens.durationFaster,
     "@media (prefers-reduced-motion: reduce)": { transitionDuration: "0.01ms" },
-    ":hover": {
+    ":hover:enabled": {
       border: `${tokens.strokeWidthThick} dashed ${roleTokens.stampInk}`,
       color: roleTokens.stampInk,
     },
@@ -37,7 +37,7 @@ const useStyles = makeStyles({
   },
   pressed: {
     border: `${tokens.strokeWidthThick} solid ${roleTokens.stampInk}`,
-    ":hover": { border: `${tokens.strokeWidthThick} solid ${roleTokens.stampInk}` },
+    ":hover:enabled": { border: `${tokens.strokeWidthThick} solid ${roleTokens.stampInk}` },
     backgroundColor: roleTokens.stampInkTint,
     color: roleTokens.stampInk,
     transform: "rotate(-2deg)",

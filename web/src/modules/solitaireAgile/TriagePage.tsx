@@ -138,13 +138,6 @@ export function whoLabel(issue: TriageIssue): string {
   return who || NOBODY;
 }
 
-/** The answers an issue carries, said in one line: who has it, its severity, deep water. */
-export function answersLine(issue: TriageIssue, deepWaterLabel: string): string {
-  const parts = [whoLabel(issue), issue.severity || "no severity"];
-  if (issue.deepWater) parts.push(deepWaterLabel);
-  return parts.join(" · ");
-}
-
 interface Outcome {
   ok: boolean;
   text: string;
@@ -284,6 +277,7 @@ export function TriagePage() {
             </Body1>
             <TriageCard
               issue={issue}
+              deepWaterLabel={deepLabel}
               who={whoLabel(issue)}
               waiting={queue ? queue.length - index - 1 : 0}
             >
@@ -313,13 +307,19 @@ export function TriagePage() {
                   className={styles.select}
                   aria-label="Target release"
                   value={here.group.milestone}
-                  disabled={busy || milestones.length === 0}
+                  disabled={busy || (milestones.length === 0 && !here.group.milestone)}
                   onChange={(_e, d) => {
                     if (d.value)
                       void answer({ milestone: d.value }, `Set the milestone: ${d.value}.`);
                   }}
                 >
                   <option value="">{UNSCHEDULED}</option>
+                  {/* The issue's own milestone is always an answer, even when it is
+                      closed or the open list has not come: the select never says
+                      Unscheduled for an issue that has a milestone. */}
+                  {here.group.milestone && !milestones.includes(here.group.milestone) && (
+                    <option value={here.group.milestone}>{here.group.milestone}</option>
+                  )}
                   {milestones.map((m) => (
                     <option key={m} value={m}>
                       {m}

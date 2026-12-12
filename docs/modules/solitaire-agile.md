@@ -394,9 +394,11 @@ assignee's login, `""` for none), `who` (`me`, `@<login>`, the size, or `""` -- 
 `deepWater`, and from the agent alone `type`, `opened` and `excerpt` -- below) and `text`. `Triage -AsJson`
 prints the same shape without those three. An issue's `type` is its `bug` or `enhancement` label (`""` for
 neither, the rule the Releases and studio ledgers read types by); `opened` is gh's `createdAt` (`""` when absent);
-`excerpt` is how its body starts as plain text -- comments, code blocks, images, headings, tags, link targets
-and markdown marks taken out, entities read, whitespace folded -- cut on a word to `EXCERPT_CHARS`
-(`agent/solitaire/triage.py`) with an ellipsis, `""` for no body. The body itself never leaves the agent.
+`excerpt` is how its body starts as plain text -- entities read first, then comments, code blocks, script
+and style blocks, images, headings, rules, tags, link targets and reference definitions and markdown marks
+taken out, whitespace folded -- cut on a word to `EXCERPT_CHARS` (`agent/solitaire/triage.py`) with an
+ellipsis, `""` for no body. Only the body's first stretch is read, so its cost does not grow with the body.
+The body itself never leaves the agent.
 `Tests/fixtures/rituals/triage.json`'s `expected.card` and `Tests/test_triage.py`'s excerpt table hold them.
 
 ## The web UI
@@ -436,7 +438,7 @@ you. Above the issue, its milestone's context line ("No milestone -- 2 open, 2 r
 
 The issue is an **index card** (`TriageCard.tsx`, named `Issue #<n>: <title>`) on a stack: up to two
 offset edges behind it say more cards wait, none for the last. Its face: the number, the `type` as an
-outlined pill, `opened <age>` (from `opened`), and who has it at the right (`me`, `@<login>`, the worker's
+outlined pill, the `deep-water` pill when the issue carries it, `opened <age>` (from `opened`), and who has it at the right (`me`, `@<login>`, the worker's
 name, or `nobody`; [who](#who-takes-it)); the title, clamped to two lines; the `excerpt`, clamped to four;
 and **Open on GitHub**. A field the read does not carry is left out, and the title's and the excerpt's
 boxes keep their height, so the card is the same size for every issue. Its paper, line, edge and shadow are the
@@ -447,7 +449,9 @@ questions:
   the stamp roles), the issue's own pressed. `Route` takes no severity off, so pressing the pressed stamp
   sends the same label again and changes nothing.
 - **Target release** -- a picker of the Space's OPEN milestones, from `GET /api/milestones`, `Unscheduled`
-  first for none. `Route` takes no milestone off, so choosing `Unscheduled` writes nothing.
+  first for none. The issue's own milestone is always among them, even closed or before the list has
+  come, so the picker never reads `Unscheduled` for an issue that has one. `Route` takes no milestone
+  off, so choosing `Unscheduled` writes nothing.
 
 And under the card, the third:
 

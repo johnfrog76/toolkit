@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { TriagePage, answersLine, contextLine, triageQueue, whoLabel } from "./TriagePage";
+import { TriagePage, contextLine, triageQueue, whoLabel } from "./TriagePage";
 import { openedLine, stackEdges } from "./TriageCard";
 import type { TriageResponse } from "./api.solitaireAgile";
 
@@ -176,14 +176,6 @@ describe("the rules the page reads", () => {
     expect(contextLine(phase)).toBe("Phase 6: ledgers -- 3 open, 3 routed, 0 unrouted");
   });
 
-  it("the answers an issue carries, in one line: who has it first", () => {
-    const [none, phase, publicGroup] = responseFor("mixed").groups;
-    expect(answersLine(phase.issues[0], "deep-water")).toBe("Fable · sev1 · deep-water");
-    expect(answersLine(phase.issues[1], "deep-water")).toBe("@octo-crew · no severity");
-    expect(answersLine(none.issues[0], "deep-water")).toBe("me · sev2");
-    expect(answersLine(publicGroup.issues[1], "deep-water")).toBe("nobody · sev3");
-  });
-
   it("the stack shows an edge for each card waiting under the top, at most two", () => {
     expect([0, 1, 2, 3, 60].map(stackEdges)).toEqual([0, 1, 2, 2, 2]);
   });
@@ -337,6 +329,33 @@ describe("the Triage page", () => {
     expect(select.value).toBe("Phase 6: ledgers");
     fireEvent.change(select, { target: { value: "" } });
     expect(posted).toEqual([]);
+  });
+
+  it("an issue in a milestone the open list lacks is shown in it, never as Unscheduled", () => {
+    const data = responseFor("mixed");
+    data.groups[1] = { ...data.groups[1], milestone: "Shipped long ago" };
+    answer = { data };
+    render(<TriagePage />);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const select = screen.getByRole("combobox", { name: "Target release" }) as HTMLSelectElement;
+    expect(select.value).toBe("Shipped long ago");
+    expect(Array.from(select.options).map((o) => o.value)).toEqual([
+      "",
+      "Shipped long ago",
+      "Phase 6: ledgers",
+      "Going public",
+    ]);
+  });
+
+  it("an issue already in deep water says so on its card", () => {
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    expect(within(screen.getByRole("article")).queryByText("deep-water")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(shownNumber()).toBe("#142 Re-plumb the bridge");
+    expect(within(screen.getByRole("article")).getByText("deep-water")).toBeTruthy();
   });
 
   it("a size is the worker label, one Route", async () => {

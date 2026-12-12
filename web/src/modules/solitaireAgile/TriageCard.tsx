@@ -17,8 +17,9 @@ const useStyles = makeStyles({
   stack: {
     position: "relative",
     width: "100%",
-    maxWidth: "540px",
-    // Room for the deepest edge under the card.
+    maxWidth: "556px",
+    // Room for the deepest edge beside and under the card, inside the stack.
+    paddingRight: "16px",
     paddingBottom: "14px",
   },
   edge: {
@@ -26,7 +27,7 @@ const useStyles = makeStyles({
     top: 0,
     bottom: "14px",
     left: 0,
-    right: 0,
+    right: "16px",
     backgroundColor: roleTokens.paperEdge,
     border: `${tokens.strokeWidthThin} solid ${roleTokens.paperLine}`,
     borderRadius: tokens.borderRadiusXLarge,
@@ -102,6 +103,8 @@ export function openedLine(opened: string | undefined): string {
 
 export interface TriageCardProps {
   issue: TriageIssue;
+  /** The deep-water label's name, shown as a pill when the issue carries it. */
+  deepWaterLabel?: string;
   /** Who has it, as the page says it ("me", "@<login>", a worker, "nobody"). */
   who: string;
   /** How many cards wait under this one. */
@@ -110,7 +113,7 @@ export interface TriageCardProps {
   children?: ReactNode;
 }
 
-export function TriageCard({ issue, who, waiting, children }: TriageCardProps) {
+export function TriageCard({ issue, deepWaterLabel, who, waiting, children }: TriageCardProps) {
   const styles = useStyles();
   const edges = stackEdges(waiting);
   const opened = openedLine(issue.opened);
@@ -128,6 +131,11 @@ export function TriageCard({ issue, who, waiting, children }: TriageCardProps) {
           {issue.type && (
             <Badge appearance="outline" color="informative" shape="rounded" size="small">
               {issue.type}
+            </Badge>
+          )}
+          {issue.deepWater && deepWaterLabel && (
+            <Badge appearance="outline" color="important" shape="rounded" size="small">
+              {deepWaterLabel}
             </Badge>
           )}
           {opened && <Caption1>{opened}</Caption1>}
