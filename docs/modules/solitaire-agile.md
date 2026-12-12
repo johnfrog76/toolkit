@@ -465,7 +465,9 @@ And under the card, the third:
   nothing itself, and the dialog and its reads are mounted only while it is open.
 
 Each answer is ONE `POST /api/cmd/Route`, its argv from `buildRouteParams` in `cliBridge.ts`; the
-verb's answer, or its refusal in its own words, shows in a status line under the questions. **Next**
+verb's answer, or its refusal in its own words, shows in a status line under the questions. An answer the
+verb wrote is noted, in the page's memory only, for the Backlog list's line back from Triage
+([the web UI](ado.md#the-web-ui)); nothing of it survives a reload. **Next**
 skips. Nothing moves between issues or while an answer is in flight: the card is one height, the
 deep-water row is always laid out and only shown, and the status line is a fixed box. With no tracker
 the page says `Triage reads a GitHub Space` and the reason, and asks nothing. `TriagePage.test.tsx`

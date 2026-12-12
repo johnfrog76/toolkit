@@ -1034,7 +1034,10 @@ GitHub Space's, and by then the ON pass has given the fixture's its GitHub addre
 `active` laid over it, and `/api/backlog` and the triage read answer with example rows (`mockBacklogList`) --
 a ranked release with one row its milestone placed, a card with no release, and more issues with no card
 than one page holds, with Team Agile on so its Triage link is drawn. It checks the three tables, the Triage link
-and the pager drew before axe runs.
+and the pager drew before axe runs. Two more visits per theme scan the same tab in a state: the card with no
+release's row menu opened from the keyboard and left open, and its release picker -- opened from that menu
+with Enter, checked to land the focus on its select, closed with Esc and checked to give the focus back to the
+row's menu, then opened again -- so the popover and the picker row are both read.
 Then, on servers of its own over a **copy** of the fixture hub (so nothing is written into the tree), started
 only after the first pair has stopped, since Vite refuses a second dev server for the same project while
 one is up, two
