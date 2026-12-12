@@ -815,7 +815,11 @@ export function BacklogList() {
       {routed.length > 0 && !dismissed ? (
         // Mounted empty and filled once the read is back, so it is read once.
         <div
-          className={triageLine ? mergeClasses(styles.view, styles.stacked) : undefined}
+          className={
+            triageLine
+              ? mergeClasses(styles.view, sort !== "rank" ? styles.stacked : undefined)
+              : undefined
+          }
           role="status"
           data-back-from-triage=""
         >
