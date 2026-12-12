@@ -102,18 +102,31 @@ class Triage(BaseModel):
 # The Triage page draws an issue as a card that shows how its description starts.
 # The browser never gets the body itself: the agent sends its start as plain text,
 # markdown and HTML taken out, headings and images dropped, cut to EXCERPT_CHARS on a word.
+# It reads only the body's start, so its cost does not grow with the body.
 # How many lines it fills is the page's business.
 
 EXCERPT_CHARS = 280
+# Only the start of a body is read: every pattern below runs over at most this many
+# characters, so a body of any size (GitHub allows 65,536) costs the same.
+_EXCERPT_READ = 8 * EXCERPT_CHARS
 _ELLIPSIS = "\u2026"
-_X_COMMENT = re.compile(r"<!--.*?(?:-->|$)", re.DOTALL)
-_X_FENCE = re.compile(r"^\s*(```|~~~).*?(?:^\s*\1|\Z)", re.DOTALL | re.MULTILINE)
-_X_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)|!\[[^\]]*\]\[[^\]]*\]")
-_X_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)|\[([^\]]*)\]\[[^\]]*\]")
-_X_TAG = re.compile(r"<[^>]*>")
-_X_HEADING = re.compile(r"^\s{0,3}#{1,6}(?:\s.*)?$", re.MULTILINE)
-_X_LINE_MARK = re.compile(r"^\s{0,3}(?:>+\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)", re.MULTILINE)
-_X_RULE = re.compile(r"^\s*(?:[-*_]\s*){3,}$|^\s*\|?[\s:|-]*-[\s:|-]*\|?\s*$", re.MULTILINE)
+# The line-anchored patterns use [ \t], never \s: \s also matches a newline, and a
+# pattern that may cross lines at every line start backtracks on a run of blank lines.
+_X_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
+_X_FENCE = re.compile(r"^[ \t]*(```|~~~).*?(?:^[ \t]*\1|\Z)", re.DOTALL | re.MULTILINE)
+_X_RAW_BLOCK = re.compile(r"<(script|style)\b[^>]*>.*?(?:</\1[ \t]*>|\Z)", re.DOTALL | re.IGNORECASE)
+# A link target may hold one level of parentheses, and a quoted title.
+_X_TARGET = r"\((?:[^()\s]|\([^()\s]*\))*(?:[ \t]+\"[^\"\n]*\")?\)"
+_X_IMAGE = re.compile(r"!\[[^\]\n]*\]" + _X_TARGET + r"|!\[[^\]\n]*\]\[[^\]\n]*\]")
+_X_LINK = re.compile(r"\[([^\]\n]*)\]" + _X_TARGET + r"|\[([^\]\n]*)\]\[[^\]\n]*\]")
+_X_REF_DEF = re.compile(r"^[ \t]{0,3}\[[^\]\n]+\]:[ \t]*\S.*$", re.MULTILINE)
+# A tag starts with a letter or a slash, so "x < y and y > z" is prose and stays.
+_X_TAG = re.compile(r"</?[A-Za-z][^<>]*>")
+_X_HEADING = re.compile(r"^[ \t]{0,3}#{1,6}(?:[ \t].*)?$", re.MULTILINE)
+_X_LINE_MARK = re.compile(r"^[ \t]{0,3}(?:>+[ \t]?|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|\d+[.)][ \t]+)", re.MULTILINE)
+_X_RULE = re.compile(
+    r"^[ \t]*(?:[-*_][ \t]*){3,}$|^[ \t]*=+[ \t]*$|^[ \t]*\|?[ \t:|-]*-[ \t:|-]*\|?[ \t]*$", re.MULTILINE
+)
 _X_EMPHASIS = re.compile(r"(\*\*|__|~~|`+)|(?<![\w*])\*(?=\S)|(?<=\S)\*(?![\w*])")
 _X_SPACE = re.compile(r"\s+")
 
@@ -121,15 +134,18 @@ _X_SPACE = re.compile(r"\s+")
 def excerpt(body: object, limit: int = EXCERPT_CHARS) -> str:
     """The start of an issue's body as plain text, at most ``limit`` characters
     and an ellipsis. Pure; "" for no body."""
-    text = str(body or "")
+    text = str(body or "")[:_EXCERPT_READ]
     if not text.strip():
         return ""
+    # Entities first, so an encoded tag (&lt;b&gt;) is taken out with the rest.
+    text = html.unescape(text)
     text = _X_COMMENT.sub(" ", text)
     text = _X_FENCE.sub(" ", text)
+    text = _X_RAW_BLOCK.sub(" ", text)
     text = _X_IMAGE.sub(" ", text)
     text = _X_LINK.sub(lambda m: m.group(1) if m.group(1) is not None else m.group(2), text)
+    text = _X_REF_DEF.sub(" ", text)
     text = _X_TAG.sub(" ", text)
-    text = html.unescape(text)
     text = _X_HEADING.sub(" ", text)
     text = _X_RULE.sub(" ", text)
     text = _X_LINE_MARK.sub("", text)

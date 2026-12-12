@@ -186,6 +186,15 @@ class TheExcerpt(unittest.TestCase):
         ("a table reads as its cells", "| a | b |\n|---|:-:|\n| 1 | 2 |", "a b 1 2"),
         ("a rule goes", "Above\n\n---\n\nBelow", "Above Below"),
         ("a star between digits stays", "2*3*4 is 24", "2*3*4 is 24"),
+        ("an encoded tag is taken out too", "&lt;b&gt;bold&lt;/b&gt; &amp; plain", "bold & plain"),
+        ("an encoded script is taken out with its body", "&lt;script&gt;alert(1)&lt;/script&gt;Kept", "Kept"),
+        ("a script or style body goes", "<script>alert(1)</script><style>p{color:red}</style>Kept", "Kept"),
+        ("angle brackets in prose stay", "x < y and y > z", "x < y and y > z"),
+        ("a link target with parentheses goes whole", "a [link](http://x.com/a_(b)) after", "a link after"),
+        ("an image with parentheses goes whole", "a ![i](http://x.com/a_(b).png) after", "a after"),
+        ("a link with a title keeps only its text", 'see [docs](https://x.com "Docs") now', "see docs now"),
+        ("a reference definition goes", "Text\n[ref]: https://example.com/ref", "Text"),
+        ("a setext underline goes", "Title\n=====\nBody", "Title Body"),
     ]
 
     def test_the_rows(self):
@@ -201,6 +210,26 @@ class TheExcerpt(unittest.TestCase):
     def test_a_long_unbroken_run_is_cut_at_the_limit(self):
         got = triage.excerpt("x" * 1000)
         self.assertEqual(got, "x" * triage.EXCERPT_CHARS + "\u2026")
+
+    def test_no_body_takes_long_whatever_it_holds(self):
+        # Runs of blank lines, unclosed brackets and fences: each once cost seconds
+        # in a regex that crossed lines. The excerpt reads only the body's start.
+        import time
+
+        bodies = {
+            "blank lines": "a" + "\n" * 60000 + "b",
+            "spaced blank lines": " \n" * 30000,
+            "fences": "```\n" * 16000,
+            "open brackets": "[" * 65000,
+            "open images": "![" * 32000,
+            "open angles": "<a" * 32000,
+            "stars": "*a" * 32000,
+        }
+        for name, body in bodies.items():
+            with self.subTest(body=name):
+                began = time.perf_counter()
+                triage.excerpt(body)
+                self.assertLess(time.perf_counter() - began, 0.5)
 
     def test_a_body_at_the_limit_is_not_cut(self):
         body = "y" * triage.EXCERPT_CHARS
