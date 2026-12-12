@@ -261,9 +261,14 @@ describe("one write at a time", () => {
     await choose("Issue 22");
     fireEvent.click(screen.getByRole("button", { name: MAKE_AND_PLAN }));
     await screen.findByRole("button", { name: MAKING });
-    for (const text of ["Issue 22", "Issue 20", "A card with no release"]) {
+    // The row being written spins; every other row's menu is held shut, with no spinner.
+    expect((menuOf("Issue 22") as HTMLButtonElement).disabled).toBe(true);
+    expect(menuOf("Issue 22").getAttribute("aria-busy")).toBe("true");
+    for (const text of ["Issue 20", "A card with no release"]) {
       expect((menuOf(text) as HTMLButtonElement).disabled).toBe(true);
+      expect(menuOf(text).getAttribute("aria-busy")).toBeNull();
     }
+    expect(screen.getAllByLabelText("Working...")).toHaveLength(1);
     fireEvent.click(menuOf("Issue 20"));
     expect(screen.queryByRole("menu")).toBeNull();
     expect(rowOf("Issue 20").nextElementSibling?.getAttribute("data-picker") ?? null).toBe(null);
@@ -273,6 +278,40 @@ describe("one write at a time", () => {
     expect(rowOf("Issue 22").nextElementSibling?.getAttribute("data-picker")).toBe("#22");
     // At rest again, the menus open.
     expect((menuOf("Issue 20") as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe("the picker spans the columns drawn", () => {
+  const narrow = (matches: boolean) => {
+    window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+      matches: matches && query === "(max-width: 1024px)",
+      media: query,
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+    })) as unknown as typeof window.matchMedia;
+  };
+  const original = window.matchMedia;
+  afterEach(() => {
+    window.matchMedia = original;
+  });
+
+  it("wide, all seven; folded at tablet width, the five that are drawn", async () => {
+    narrow(false);
+    const { unmount } = render(page());
+    await choose("A card with no release");
+    const cell = () =>
+      (rowOf("A card with no release").nextElementSibling as HTMLElement).querySelector("td")!;
+    const headers = () =>
+      rowOf("A card with no release").closest("table")!.querySelectorAll("thead th").length;
+    expect(cell().getAttribute("colspan")).toBe(String(headers()));
+    unmount();
+
+    narrow(true);
+    render(page());
+    await choose("A card with no release");
+    // The fold hides Type and Opened: five columns are drawn, and the cell spans five.
+    expect(cell().getAttribute("colspan")).toBe(String(headers() - 2));
+    expect(cell().getAttribute("colspan")).toBe("5");
   });
 });
 

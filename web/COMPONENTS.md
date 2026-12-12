@@ -371,13 +371,14 @@ buttons or a dialog's footer, and do not type a `CardAction` by hand: build it f
 
 Props:
 
-| Prop               | Type           | Notes                                                                |
-| ------------------ | -------------- | -------------------------------------------------------------------- |
-| `primaryAction`    | `CardAction`   | The one exposed action, drawn as a flat button.                      |
-| `secondaryActions` | `CardAction[]` | The menu's items; the external link is drawn last, behind a divider. |
-| `forceOverflow`    | `boolean`      | Draw the menu even with no secondary action.                         |
-| `menuLabel`        | `string`       | The trigger's accessible name: `Actions for <the row's title>`.      |
-| `busy`             | `boolean`      | A write is running: the trigger spins and cannot be opened.          |
+| Prop               | Type           | Notes                                                                  |
+| ------------------ | -------------- | ---------------------------------------------------------------------- |
+| `primaryAction`    | `CardAction`   | The one exposed action, drawn as a flat button.                        |
+| `secondaryActions` | `CardAction[]` | The menu's items; the external link is drawn last, behind a divider.   |
+| `forceOverflow`    | `boolean`      | Draw the menu even with no secondary action.                           |
+| `menuLabel`        | `string`       | The trigger's accessible name: `Actions for <the row's title>`.        |
+| `busy`             | `boolean`      | A write is running: the trigger spins and cannot be opened.            |
+| `disabled`         | `boolean`      | The trigger cannot be opened, with no spinner: a write runs elsewhere. |
 
 **Used by:** the row menus of My Work, My PRs, the board and the card attachments.
 

@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 import { useNavigate } from "react-router";
 import {
@@ -82,8 +90,25 @@ import { trackerName } from "./TrackerBadge";
 /** How many issues with no card one page shows. */
 export const ISSUES_PAGE_SIZE = 25;
 
-/** The width at and under which Type and Opened fold under the title. */
-const TABLET_FOLD = "@media (max-width: 1024px)";
+/** The width at and under which Type and Opened fold under the title: one query, read
+ *  by the CSS that hides the two columns and by the hook that counts what is drawn. */
+const TABLET_FOLD_QUERY = "(max-width: 1024px)";
+const TABLET_FOLD = `@media ${TABLET_FOLD_QUERY}`;
+
+function subscribeFold(onChange: () => void): () => void {
+  const list = window.matchMedia?.(TABLET_FOLD_QUERY);
+  list?.addEventListener?.("change", onChange);
+  return () => list?.removeEventListener?.("change", onChange);
+}
+
+/** Whether the table is folded (Type and Opened hidden). With no matchMedia, wide. */
+function useTabletFold(): boolean {
+  return useSyncExternalStore(
+    subscribeFold,
+    () => !!window.matchMedia?.(TABLET_FOLD_QUERY).matches,
+    () => false,
+  );
+}
 
 const PURPOSE = "What comes next, in order: rank 1 is the next thing to pull in its release.";
 
@@ -191,7 +216,9 @@ const useStyles = makeStyles({
   // The picker's one cell, under the item's row: it starts under the Issue column.
   pickerCell: {
     padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalM}`,
-    paddingInlineStart: `calc(3.5rem + ${tokens.spacingHorizontalS})`,
+    // The Issue cell's text start: the rank column's 3.5rem and its two paddings, then
+    // the Issue cell's own.
+    paddingInlineStart: `calc(3.5rem + 3 * ${tokens.spacingHorizontalS})`,
     backgroundColor: tokens.colorNeutralBackground2,
     borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke3}`,
   },
@@ -235,6 +262,8 @@ export const NO_RELEASE_YET = "No release to choose yet";
 
 /** The table's columns: rank, issue, type, sev, card, opened, the last control. */
 const COLUMNS = 7;
+/** The columns the fold hides: type and opened. */
+const FOLDED_COLUMNS = 2;
 
 /** The list's own moves, on a row with no release: the picker's two doors. */
 const BACKLOG_MOVES = defineRowMoves("backlog", {
@@ -282,6 +311,9 @@ function PickerRow({ item, picker }: { item: BacklogItem; picker: PickerProps })
   const selectRef = useRef<HTMLSelectElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const writing = pick.phase !== "rest";
+  // The cell spans the columns drawn: folded, the two hidden ones are no columns at all,
+  // and spanning them would hand them the table's spare width.
+  const span = useTabletFold() ? COLUMNS - FOLDED_COLUMNS : COLUMNS;
   const refusal = pick.refusal;
   const wanted = pick.focus;
   const { focused } = picker;
@@ -325,7 +357,7 @@ function PickerRow({ item, picker }: { item: BacklogItem; picker: PickerProps })
   };
   return (
     <tr data-picker={pick.key}>
-      <td ref={cellRef} colSpan={COLUMNS} className={styles.pickerCell} onKeyDown={onKeyDown}>
+      <td ref={cellRef} colSpan={span} className={styles.pickerCell} onKeyDown={onKeyDown}>
         <div className={styles.pickerLine}>
           <Label size="small" htmlFor={id}>
             Release
@@ -405,8 +437,10 @@ function ItemRow({ item, picker }: { item: BacklogItem; picker: PickerProps }) {
     disabled: none,
     whyNot: none ? NO_RELEASE_YET : undefined,
   });
-  // A write running anywhere holds every row's menu: one picker, one write at a time.
-  const busy = !!picker.pick && picker.pick.phase !== "rest";
+  // One picker, one write at a time: the row being written spins, and every other
+  // row's menu is held shut, with no spinner, until it is done.
+  const writingAny = !!picker.pick && picker.pick.phase !== "rest";
+  const busy = writingAny && picker.pick?.key === key;
   const isNew = number !== null && picker.newMarks.has(number);
   return (
     <>
@@ -440,6 +474,7 @@ function ItemRow({ item, picker }: { item: BacklogItem; picker: PickerProps }) {
               secondaryActions={external ? [door, external] : [door]}
               menuLabel={`${MENU_LABEL_PREFIX} ${named} ${f.title}`}
               busy={busy}
+              disabled={writingAny && !busy}
             />
           ) : external ? (
             <CardActions primaryAction={external} />
