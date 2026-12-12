@@ -237,6 +237,13 @@ def stamp_milestone() -> str:
     return consts()["stamps"]["milestone"]
 
 
+def stamp_github_milestone() -> str:
+    """``**GitHub milestone:**`` -- an order file's line naming a GitHub milestone the
+    release wraps, one line per milestone. Read by the Backlog's release rule
+    (``backlog_issues``) and by the CLI's Releases."""
+    return consts()["stamps"]["githubMilestone"]
+
+
 def stamp_sprint() -> str:
     """``**Sprint:**`` -- the sprint a card is in, and for a card with no milestone line (every
     card written before the two were separate) its milestone too. Plan -Sprint writes it."""

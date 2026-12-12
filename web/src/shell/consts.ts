@@ -54,6 +54,8 @@ export const STAMPS = consts.stamps as {
    *  `milestone` is the release line's older name, read forever; the agent reads the card, so this half reads neither. */
   release: string;
   milestone: string;
+  /** An order file's line naming a GitHub milestone the release wraps; the agent reads it, so this half does not. */
+  githubMilestone: string;
   sprint: string;
   /** Who did the work on a card an agent worked: `**Agent:** <model id>`, beside the Assigned line. */
   agent: string;

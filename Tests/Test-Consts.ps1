@@ -101,6 +101,8 @@ $expected = [ordered]@{
     # The release line's older name, milestone, is read forever and edited in place.
     'stamps.release'          = '**Release:**'
     'stamps.milestone'        = '**Milestone:**'
+    # An order file's line naming a GitHub milestone the release wraps.
+    'stamps.githubMilestone'  = '**GitHub milestone:**'
     'stamps.sprint'           = '**Sprint:**'
     # Who did the work on a card an agent worked: its model id, beside the Assigned line.
     'stamps.agent'            = '**Agent:**'

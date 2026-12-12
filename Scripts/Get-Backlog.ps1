@@ -16,6 +16,15 @@
     On an Azure DevOps Space there is no backlog in ToolKit -- the company's is in
     Azure DevOps, and a card there is work assigned to you -- so it refuses (exit 2)
     and names MyWork.
+
+    -AsJson prints what GET /api/backlog serves (agent/ado/backlog.py), for the web's
+    Backlog list: the same rows, joined to the Space's open GitHub issues by
+    Get-P20BacklogIssues -- each row's issue number, severity, the day it was opened,
+    the card's state and its release (the card's line, else the release whose order
+    file wraps the issue's GitHub milestone) -- and the open issues no card holds.
+    That one asks the tracker: one gh read, on a connected GitHub Space
+        gh issue list --repo <repo> --state open --limit <n> --json number,title,state,labels,milestone,createdAt,url
+    and where it cannot, `tracker` says why and the rows still come.
 .PARAMETER Milestone
     Only the cards in this release, matched ignoring case.
 .PARAMETER Tag
@@ -23,6 +32,8 @@
 .PARAMETER Type
     Only the cards of this type -- Task, Bug, "User Story" (or UserStory) --
     matched ignoring case and spaces.
+.PARAMETER AsJson
+    Print the rows and the open issues as JSON, GET /api/backlog's shape.
 .PARAMETER Help
     Show usage.
 .EXAMPLE
@@ -40,6 +51,8 @@ param(
 
     [string]$Type,
 
+    [switch]$AsJson,
+
     [switch]$Help
 )
 
@@ -52,6 +65,7 @@ if ($Help) {
     Write-Host "  ${p}Backlog -Milestone ""<title>""     Only the cards in one release" -ForegroundColor Cyan
     Write-Host "  ${p}Backlog -Tag <tag>               Only the cards carrying a tag" -ForegroundColor Cyan
     Write-Host "  ${p}Backlog -Type <type>             Only one type: Task, Bug, UserStory, ..." -ForegroundColor Cyan
+    Write-Host "  ${p}Backlog -AsJson                  The rows and the open issues as JSON" -ForegroundColor Cyan
     Write-Host "  ${p}Backlog -Help                    Show this help" -ForegroundColor Cyan
     Write-Host ""
     Write-Host "  The cards in backlog/, release by release: releases with an order file" -ForegroundColor Gray
@@ -92,6 +106,51 @@ if ((Resolve-P20Tracker -OrgUrl ([string]$cfg.Org)) -eq 'ado') {
 $folders = Get-PromptFolders
 $spaceDir = Split-Path $folders.Current -Parent
 $today = (Get-Date).ToString('yyyy-MM-dd')
+
+if ($AsJson) {
+    # -- GET /api/backlog's shape: the rows, joined to the tracker's open issues --
+    . (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
+    . (Join-Path $PSScriptRoot 'Ritual-Common.ps1')
+    . (Join-Path $PSScriptRoot 'Triage-Rules.ps1')
+    $parts = Read-P20SpaceBacklog -SpaceDir $spaceDir -Today $today -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg) -Milestone $Milestone -Tag $Tag -Type $Type -Parts
+    $resolvedSpace = Resolve-P20RitualSpace -Space '' -Config $cfg
+    $tracker = [ordered]@{ ok = $false; reason = '' }
+    $issues = @()
+    $kind = Resolve-P20Tracker -OrgUrl ([string]$resolvedSpace.org)
+    if ($kind -ne 'github') {
+        $tracker.reason = Format-P20TrackerReason -Key 'trackerNotGitHub' -Values @{ ritual = 'the backlog' }
+    }
+    elseif ($resolvedSpace.status -eq 'local' -or $resolvedSpace.status -eq 'archive') {
+        $tracker.reason = Format-P20TrackerReason -Key 'trackerNotAsked' -Values @{ status = $resolvedSpace.status }
+    }
+    else {
+        $target = Resolve-P20TrackerRepo -OrgUrl ([string]$resolvedSpace.org) -Projects $resolvedSpace.projects -CliPrefix $p
+        if ($target.Reason) {
+            $tracker.reason = Get-P20TrackerRepoReason -Target $target
+        }
+        elseif (-not (Find-P20NativeTool 'gh')) {
+            $tracker.reason = Format-P20TrackerReason -Key 'trackerGhMissing'
+        }
+        else {
+            $got = Invoke-P20RitualGh -Repo $target.Repo -Arguments @('issue', 'list', '--repo', $target.Repo, '--state', 'open',
+                '--limit', [string](Get-P20Consts).ghReads.openIssues, '--json', 'number,title,state,labels,milestone,createdAt,url')
+            if ($got.ok) { $issues = @($got.value); $tracker.ok = $true }
+            else { $tracker.reason = $got.reason }
+        }
+    }
+    $severities = @((Get-P20TriageRow).Row.severities | ForEach-Object { [string]$_ })
+    $joined = Get-P20BacklogIssues -Rows $parts.Rows -Cards $parts.Cards -Issues $issues -Files $parts.Files `
+        -Severities $severities -Milestone $Milestone -Tag $Tag -Type $Type
+    $out = [ordered]@{
+        space   = [string]$resolvedSpace.slug
+        count   = @($joined.Rows).Count
+        rows    = @(@($joined.Rows) | ForEach-Object { ConvertTo-P20BacklogJsonRow $_ })
+        issues  = @(@($joined.Issues) | ForEach-Object { ConvertTo-P20BacklogJsonIssue $_ })
+        tracker = $tracker
+    }
+    Write-Output (ConvertTo-Json -InputObject $out -Depth 6)
+    exit 0
+}
 # Not wrapped in @(): the reader returns its array whole, an empty one included.
 $rows = Read-P20SpaceBacklog -SpaceDir $spaceDir -Today $today -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg) -Milestone $Milestone -Tag $Tag -Type $Type
 

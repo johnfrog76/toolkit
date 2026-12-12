@@ -6,14 +6,23 @@ The same rows the CLI's ``Backlog`` prints, from the same rule
 ``Scripts/Read-Backlog.ps1``), held together by
 ``Tests/fixtures/parsers/backlog-order.json``. A folder read: the Space's
 ``current/`` and ``backlog/`` and its release order files, in ``releases/`` and
-the older ``milestones/`` (``release_order_file`` picks a title's). No tracker is
-asked, nothing is written, and it answers offline.
+the older ``milestones/`` (``release_order_file`` picks a title's). Nothing is
+written, and the rows answer offline.
+
+On a GitHub Space the rows are joined to the tracker's open issues -- each
+row's issue number, severity and the day it was opened, and the open issues no
+card holds -- by one rule, ``backlog_issues`` (``Get-P20BacklogIssues`` in the
+CLI's ``Backlog -AsJson``), held by ``Tests/fixtures/parsers/backlog-issues.json``.
+That read is the ceremonies' kept one (``agent/solitaire/tracker.py``), so the
+Backlog page opened after Triage pays no second gh call; a tracker that does not
+answer is ``tracker.ok`` false and its sentence, and the rows still come.
 
 On an Azure DevOps Space there is no backlog in ToolKit -- the company's is in
 Azure DevOps, and a card there is work assigned to you -- so the route is a 404
 naming ``MyWork``, the way the verb refuses (docs/modules/ado.md).
 """
 
+import asyncio
 from datetime import date
 
 from fastapi import APIRouter, HTTPException, Query
@@ -21,7 +30,8 @@ from pydantic import BaseModel
 
 from ..core.config import backlog_dir, card_types, hub_files, hub_root, load_config, org_folder, resolve_dirs, tracker
 from ..core.consts import folder_backlog, folder_current, release_folders
-from ..core.parsers import backlog_card, backlog_rows
+from ..core.parsers import backlog_card, backlog_issues, backlog_rows
+from . import accounting
 from .accounting import space_entry
 
 api = APIRouter()
@@ -40,12 +50,40 @@ class BacklogRow(BaseModel):
     created: str = ""
     file: str = ""
     in_play: bool = False  # a card in current/: shown in its milestone's place, not waiting
+    # The tracker half (backlog_issues): its issue, when a card's link is one the read holds.
+    number: int | None = None
+    url: str = ""
+    severity: str = ""  # the issue's first severity label, "" for none
+    opened: str = ""  # the day its issue was opened, else the card's created day
+    state: str = ""  # the card's derived state
+    release: str = ""  # its card's release line, else the release wrapping its issue's milestone
+    from_milestone: bool = False  # the release came from the wrap, not the card
+
+
+class BacklogIssue(BaseModel):
+    """An open issue no card holds."""
+
+    number: int
+    title: str = ""
+    url: str = ""
+    severity: str = ""
+    opened: str = ""
+    milestone: str = ""  # its GitHub milestone, "" for none
+    release: str = ""  # the release whose order file wraps that milestone, "" for none
+    from_milestone: bool = False
+
+
+class BacklogTracker(BaseModel):
+    ok: bool = False
+    reason: str = ""
 
 
 class BacklogResponse(BaseModel):
     space: str
     count: int
     rows: list[BacklogRow]
+    issues: list[BacklogIssue] = []
+    tracker: BacklogTracker = BacklogTracker()
 
 
 def _read_folder(folder, name: str, type_names, prefixes) -> list[dict]:
@@ -61,11 +99,26 @@ def _read_folder(folder, name: str, type_names, prefixes) -> list[dict]:
     return cards
 
 
-@api.get("/backlog", response_model=BacklogResponse)
-async def get_backlog(space: str = "", milestone: str = "", tag: str = "", card_type: str = Query("", alias="type")):
-    """The Backlog's rows for a Space -- the active one with no ``space`` -- filtered
-    by ``milestone``, ``tag`` and ``type`` (AND, ignoring case). 404 on an Azure
-    DevOps Space, and for a slug no Space declares."""
+def _tracker_read(cfg: dict, space: str, refresh: bool) -> tuple[list[dict], list[str], dict]:
+    """(open issues, severity labels, tracker state) for a Space. Never raises.
+
+    The ceremonies' kept read (agent/solitaire/tracker.py), asked with each
+    issue's opened day; the severities are Triage's (Config/ceremonies.json),
+    read whether or not Team Agile is on -- they are a vocabulary, not its data.
+    Imported here: the ceremonies import the core."""
+    from ..solitaire import tracker as ritual_tracker
+    from ..solitaire.standup import ceremonies
+
+    org, status, projects = accounting.space_scope(cfg, space)
+    _labels, issues, state = ritual_tracker.read_tracker(
+        org, status, projects, state="open", body=True, ritual="the backlog", refresh=refresh
+    )
+    severities = list(ceremonies().get("triage", {}).get("severities", []))
+    return [{k: v for k, v in i.items() if k != "body"} for i in issues], severities, state
+
+
+def backlog_for(space: str, milestone: str, tag: str, card_type: str, refresh: bool) -> BacklogResponse:
+    """The whole read. Blocking: the folder, then the tracker."""
     cfg = load_config()
     active = cfg.get("activeSpace", "")
     if space and space != active:
@@ -95,4 +148,24 @@ async def get_backlog(space: str = "", milestone: str = "", tag: str = "", card_
                     files[f"{name}/{f.name}"] = f.read_text(encoding="utf-8-sig", errors="replace")
 
     rows = backlog_rows(cards, files, date.today().isoformat(), milestone, tag, card_type)
-    return BacklogResponse(space=space or active, count=len(rows), rows=[BacklogRow(**r) for r in rows])
+    issues, severities, state = _tracker_read(cfg, space if space != active else "", refresh)
+    joined = backlog_issues(rows, cards, issues, files, severities, milestone, tag, card_type)
+    return BacklogResponse(
+        space=space or active,
+        count=len(rows),
+        rows=[BacklogRow(**r) for r in joined["rows"]],
+        issues=[BacklogIssue(**i) for i in joined["issues"]],
+        tracker=BacklogTracker(ok=bool(state.get("ok")), reason=str(state.get("reason") or "")),
+    )
+
+
+@api.get("/backlog", response_model=BacklogResponse)
+async def get_backlog(
+    space: str = "", milestone: str = "", tag: str = "", card_type: str = Query("", alias="type"), refresh: int = 0
+):
+    """The Backlog's rows for a Space -- the active one with no ``space`` -- filtered
+    by ``milestone``, ``tag`` and ``type`` (AND, ignoring case), joined to its
+    tracker's open issues. ``?refresh=1`` (the page's Refresh) reads the tracker
+    again past the kept read. 404 on an Azure DevOps Space, and for a slug no
+    Space declares."""
+    return await asyncio.to_thread(backlog_for, space, milestone, tag, card_type, bool(refresh))
