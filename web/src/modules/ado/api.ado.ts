@@ -1,4 +1,5 @@
-import { api, CACHE_TTL, SESSION_CACHE } from "../../shell/api";
+import { API_BASE, api, CACHE_TTL, SESSION_CACHE } from "../../shell/api";
+import { RITUALS } from "../../shell/consts";
 import type { AppDispatch } from "../../shell/store";
 import { workItemsPath } from "./issueAxes";
 import { docsApiPath } from "./docRooms";
@@ -913,6 +914,69 @@ export interface StressReposResponse {
   defaultRepo: string | null;
 }
 
+// -- The Backlog list (GET /api/backlog) ---------------------------------------
+
+/** One card of the Backlog: backlog_rows' row joined to its GitHub issue
+ *  (agent/ado/backlog.py BacklogRow; Backlog -AsJson prints the same). */
+export interface BacklogRow {
+  /** Its place in its release's order, 1-based; null when the order does not list it. */
+  rank: number | null;
+  id: string;
+  title: string;
+  type: string;
+  milestone: string;
+  tags: string[];
+  age: number | null;
+  created: string;
+  file: string;
+  /** A card in current/, shown in its release's place. */
+  in_play: boolean;
+  /** Its GitHub issue, when the card's link is one the tracker read holds. */
+  number: number | null;
+  url: string;
+  severity: string;
+  /** The day its issue was opened, else the card's created day; "" for neither. */
+  opened: string;
+  /** The card's derived state. */
+  state: string;
+  /** The card's release line, else the release that wraps its issue's GitHub milestone. */
+  release: string;
+  /** The release came from the GitHub milestone, not the card. */
+  from_milestone: boolean;
+}
+
+/** An open GitHub issue no card holds. */
+export interface BacklogIssue {
+  number: number;
+  title: string;
+  url: string;
+  severity: string;
+  opened: string;
+  milestone: string;
+  release: string;
+  from_milestone: boolean;
+}
+
+export interface BacklogResponse {
+  space: string;
+  count: number;
+  rows: BacklogRow[];
+  issues: BacklogIssue[];
+  /** Whether the tracker was read; when not, the sentence why. */
+  tracker: { ok: boolean; reason: string };
+}
+
+/** What the Backlog list reads of Team Agile's triage: how many issues wait for it.
+ *  Only asked where Team Agile is on, so nothing of the module is fetched where it is off. */
+export interface TriageWaiting {
+  tracker: { ok: boolean; reason: string };
+  groups: { unrouted: number }[];
+}
+
+const TRIAGE_ROUTE = RITUALS.triageRoute.startsWith(`${API_BASE}/`)
+  ? RITUALS.triageRoute.slice(API_BASE.length + 1)
+  : RITUALS.triageRoute;
+
 // -- Endpoints ---------------------------------------------------------------
 
 /** The verbs that write a review thread in a card: what invalidates "Prs". */
@@ -939,6 +1003,8 @@ const adoApi = api.enhanceEndpoints({
     "Issue",
     "Connect",
     MILESTONES_TAG,
+    // Team Agile's triage read: Route invalidates it, and the Backlog's count follows.
+    "Triage",
   ],
 });
 
@@ -987,6 +1053,34 @@ export const adoEndpoints = adoApi.injectEndpoints({
     refreshMilestones: builder.mutation<MilestonesResponse, void>({
       query: () => ({ url: "milestones?refresh=1", method: "GET" }),
       invalidatesTags: [MILESTONES_TAG],
+    }),
+    // GET /api/backlog -- the Backlog list: the Space's cards, release by release in
+    // rank order, joined to the tracker's open issues. A card write (Status) moves a
+    // rank or a release; an issue write (Issues) moves an issue.
+    getBacklog: builder.query<BacklogResponse, void>({
+      query: () => "backlog",
+      keepUnusedDataFor: CACHE_TTL,
+      providesTags: ["Status", "Issues"],
+    }),
+    // GET /api/backlog?refresh=1 -- the list's Refresh: the tracker read again past the
+    // agent's kept read, as the milestones card's is. Its answer is the list.
+    refreshBacklog: builder.mutation<BacklogResponse, void>({
+      query: () => ({ url: "backlog?refresh=1", method: "GET" }),
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(adoEndpoints.util.upsertQueryData("getBacklog", undefined, data));
+        } catch {
+          // The list keeps what it had; the button's own state says the read failed.
+        }
+      },
+    }),
+    // GET /api/ritual/triage -- read by the Backlog list for its "waiting for triage"
+    // link alone, and only where Team Agile is on (the caller skips it elsewhere).
+    getTriageWaiting: builder.query<TriageWaiting, void>({
+      query: () => TRIAGE_ROUTE,
+      keepUnusedDataFor: CACHE_TTL,
+      providesTags: ["Triage"],
     }),
     // GET /api/deploys -- the last-deploy face
     // GET /api/design -- the Design tab (Studio S2): the repo's design/ then spec/
@@ -1466,6 +1560,9 @@ export const {
   useGetIssueReportQuery,
   useGetMilestonesQuery,
   useRefreshMilestonesMutation,
+  useGetBacklogQuery,
+  useRefreshBacklogMutation,
+  useGetTriageWaitingQuery,
   useGetDeploysQuery,
   useGetDesignQuery,
   useGetDesignDocQuery,

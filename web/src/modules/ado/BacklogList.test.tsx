@@ -1,0 +1,355 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { BacklogList, FROM_MILESTONE, ISSUES_PAGE_SIZE, NO_CARD_YET } from "./BacklogList";
+import {
+  backlogCountLine,
+  backlogGroups,
+  NO_CARD_TITLE,
+  NO_RELEASE_TITLE,
+  NOTHING_RANKED,
+  openedLabel,
+  sortItems,
+  triageWaiting,
+} from "./backlogGroups";
+import type { BacklogIssue, BacklogResponse, BacklogRow } from "./api.ado";
+
+// The Backlog list (design "Backlog: a stack-ranked list"), read-only: a GitHub
+// Space's cards release by release in rank order, the cards with no release,
+// then the open issues no card holds. The agent places each item; these hold
+// how the page arranges and draws what it was given.
+
+const GH = "https://github.com/someone/product/issues/";
+
+function row(id: string, extra: Partial<BacklogRow> = {}): BacklogRow {
+  return {
+    rank: null,
+    id,
+    title: `Card ${id}`,
+    type: "Task",
+    milestone: "",
+    tags: [],
+    age: 1,
+    created: "2026-10-01",
+    file: `Task${id}-x.prompt.md`,
+    in_play: false,
+    number: null,
+    url: "",
+    severity: "",
+    opened: "2026-10-01",
+    state: "Backlog",
+    release: "",
+    from_milestone: false,
+    ...extra,
+  };
+}
+
+function issue(number: number, extra: Partial<BacklogIssue> = {}): BacklogIssue {
+  return {
+    number,
+    title: `Issue ${number}`,
+    url: `${GH}${number}`,
+    severity: "",
+    opened: "2026-11-01",
+    milestone: "",
+    release: "",
+    from_milestone: false,
+    ...extra,
+  };
+}
+
+const DATA: BacklogResponse = {
+  space: "product",
+  count: 5,
+  rows: [
+    row("K7M2", {
+      rank: 1,
+      milestone: "v1.1.0",
+      release: "v1.1.0",
+      number: 7,
+      url: `${GH}7`,
+      severity: "sev2",
+      opened: "2026-10-02",
+    }),
+    row("Q4R9", {
+      rank: 2,
+      milestone: "v1.1.0",
+      release: "v1.1.0",
+      in_play: true,
+      state: "In Progress",
+      type: "Bug",
+    }),
+    row("H3RE", { milestone: "v1.1.0", release: "v1.1.0" }),
+    row("P7NX", {
+      release: "v1.2.0",
+      from_milestone: true,
+      number: 9,
+      url: `${GH}9`,
+      title: "Wrapped by its milestone",
+    }),
+    row("M4T2", { title: "A card with no release" }),
+  ],
+  issues: [
+    issue(22, { opened: "2026-11-03", severity: "sev1" }),
+    issue(21, {
+      opened: "2026-11-02",
+      release: "v1.2.0",
+      milestone: "Sprint 4",
+      from_milestone: true,
+    }),
+    issue(20, { opened: "2026-11-01" }),
+  ],
+  tracker: { ok: true, reason: "" },
+};
+
+const useGetBacklogQuery = jest.fn();
+const useGetTriageWaitingQuery = jest.fn();
+const refreshBacklog = jest.fn();
+let env: { features?: Record<string, boolean> } = { features: {} };
+jest.mock("./api.ado", () => ({
+  useGetBacklogQuery: () => useGetBacklogQuery(),
+  useRefreshBacklogMutation: () => [refreshBacklog, { isLoading: false }],
+  useGetTriageWaitingQuery: (_arg: unknown, opts: { skip?: boolean }) =>
+    useGetTriageWaitingQuery(opts),
+}));
+jest.mock("../../shell/api", () => ({
+  useGetEnvQuery: () => ({ data: env }),
+}));
+
+function answer(data: BacklogResponse | undefined, extra: object = {}) {
+  useGetBacklogQuery.mockReturnValue({
+    data,
+    isLoading: false,
+    isFetching: false,
+    error: undefined,
+    ...extra,
+  });
+}
+
+function draw() {
+  return render(
+    <MemoryRouter>
+      <BacklogList />
+    </MemoryRouter>,
+  );
+}
+
+/** Each group's caption, then each row's rank and its number (or the card's id), in the order drawn. */
+function tables() {
+  return screen.getAllByRole("table").map((t) => {
+    const caption = t.querySelector("caption")?.textContent ?? "";
+    const body = within(t).getAllByRole("row").slice(1);
+    return [
+      caption,
+      ...body.map((r) => {
+        const [rank, issueCell] = within(r).getAllByRole("cell");
+        return `${rank.textContent} ${issueCell.querySelector("span")?.textContent ?? ""}`;
+      }),
+    ];
+  });
+}
+
+const NO_CARD_TABLE = new RegExp(`^${NO_CARD_TITLE}`);
+
+beforeEach(() => {
+  env = { features: {} };
+  useGetTriageWaitingQuery.mockReset();
+  useGetTriageWaitingQuery.mockReturnValue({ data: undefined });
+  refreshBacklog.mockReset();
+});
+
+describe("backlogGroups: each release in rank order, then the cards with no release, then the issues", () => {
+  it("groups by release, ranked first, then unranked, then what a milestone placed", () => {
+    const groups = backlogGroups(DATA);
+    expect(groups.map((g) => [g.kind, g.title, g.hint])).toEqual([
+      ["release", "v1.1.0", "ranked"],
+      ["release", "v1.2.0", NOTHING_RANKED],
+      ["cards", NO_RELEASE_TITLE, "not ranked · oldest first"],
+      ["issues", NO_CARD_TITLE, "not ranked · newest first"],
+    ]);
+    expect(groups[0].items.map((i) => i.key)).toEqual(["card:K7M2", "card:Q4R9", "card:H3RE"]);
+    expect(groups[1].items.map((i) => i.key)).toEqual(["card:P7NX", `issue:${GH}21`]);
+    expect(groups[3].items.map((i) => i.key)).toEqual([`issue:${GH}22`, `issue:${GH}20`]);
+  });
+
+  it("a ranked row given out of order is drawn by its rank", () => {
+    const groups = backlogGroups({
+      ...DATA,
+      rows: [row("B", { rank: 2, release: "R" }), row("A", { rank: 1, release: "R" })],
+      issues: [],
+    });
+    expect(groups[0].items.map((i) => i.key)).toEqual(["card:A", "card:B"]);
+  });
+
+  it("an empty group is not drawn, and nothing is a list of none", () => {
+    expect(backlogGroups(undefined)).toEqual([]);
+    expect(backlogGroups({ ...DATA, rows: [], issues: [] })).toEqual([]);
+  });
+
+  it("the count line: ranked, waiting for a release, issues with no card", () => {
+    expect(backlogCountLine(DATA)).toBe(
+      "2 ranked · 1 waiting for a release · 3 issues with no card",
+    );
+    expect(backlogCountLine({ ...DATA, issues: [issue(1)] })).toContain("1 issue with no card");
+    // An unread tracker counts nothing it did not read.
+    expect(backlogCountLine({ ...DATA, issues: [], tracker: { ok: false, reason: "x" } })).toBe(
+      "2 ranked · 1 waiting for a release",
+    );
+  });
+
+  it("a sort is a view inside each group: opened newest, type, severity, title; a tie keeps rank order", () => {
+    const items = backlogGroups(DATA)[0].items;
+    expect(sortItems(items, "rank")).toBe(items);
+    const by = (s: Parameters<typeof sortItems>[1]) =>
+      sortItems(items, s, ["sev1", "sev2", "sev3"]).map((i) => i.key);
+    expect(by("opened")).toEqual(["card:K7M2", "card:Q4R9", "card:H3RE"]);
+    expect(by("type")).toEqual(["card:Q4R9", "card:K7M2", "card:H3RE"]);
+    expect(by("severity")).toEqual(["card:K7M2", "card:Q4R9", "card:H3RE"]);
+    const titled = sortItems(backlogGroups(DATA)[3].items, "title").map((i) => i.key);
+    expect(titled).toEqual([`issue:${GH}20`, `issue:${GH}22`]);
+  });
+
+  it("triage waits on the issues nobody has: every group's unrouted", () => {
+    expect(triageWaiting([{ unrouted: 3 }, { unrouted: 0 }, { unrouted: 2 }])).toBe(5);
+    expect(triageWaiting(undefined)).toBe(0);
+  });
+
+  it("an opened day reads as a date, and none as nothing", () => {
+    expect(openedLabel("2026-10-02")).toBe("Oct 2, 2026");
+    expect(openedLabel("")).toBe("");
+  });
+});
+
+describe("BacklogList: the page, read-only", () => {
+  it("draws one table per group, by release, in rank order", () => {
+    answer(DATA);
+    draw();
+    expect(screen.getByText("Backlog — product")).toBeTruthy();
+    expect(
+      screen.getByText("2 ranked · 1 waiting for a release · 3 issues with no card"),
+    ).toBeTruthy();
+    expect(tables()).toEqual([
+      ["v1.1.0ranked", "1 #7", "2 Q4R9", " H3RE"],
+      [`v1.2.0${NOTHING_RANKED}`, " #9", " #21"],
+      [`${NO_RELEASE_TITLE}not ranked · oldest first`, " M4T2"],
+      [`${NO_CARD_TITLE}not ranked · newest first`, " #22", " #20"],
+    ]);
+  });
+
+  it("a row: the title in full on hover, type pill, severity or a dash, the card's state or No card yet, the day, the link", () => {
+    answer(DATA);
+    draw();
+    const first = screen.getAllByRole("row")[1];
+    expect(within(first).getByText("Card K7M2").getAttribute("title")).toBe("Card K7M2");
+    expect(within(first).getAllByText("Task").length).toBeGreaterThan(0);
+    expect(within(first).getByText("sev2")).toBeTruthy();
+    expect(within(first).getByText("Backlog")).toBeTruthy();
+    expect(within(first).getAllByText("Oct 2, 2026").length).toBeGreaterThan(0);
+    expect(
+      within(first).getByRole("link", { name: "Open on GitHub: #7" }).getAttribute("href"),
+    ).toBe(`${GH}7`);
+    const issueRow = screen.getAllByRole("row").find((r) => r.textContent?.includes("Issue 22"))!;
+    expect(within(issueRow).getByText(NO_CARD_YET)).toBeTruthy();
+    // A card with no issue has no link to draw.
+    const noLink = screen.getAllByRole("row").find((r) => r.textContent?.includes("Card H3RE"))!;
+    expect(within(noLink).queryByRole("link")).toBeNull();
+  });
+
+  it("a row a GitHub milestone placed carries the dashed mark; a card's own release does not", () => {
+    answer(DATA);
+    draw();
+    expect(screen.getAllByText(FROM_MILESTONE)).toHaveLength(2);
+    const own = screen.getAllByRole("row").find((r) => r.textContent?.includes("Card K7M2"))!;
+    expect(within(own).queryByText(FROM_MILESTONE)).toBeNull();
+  });
+
+  it("a sort is a view: it says nothing is written, and Back to rank order puts it back", () => {
+    answer(DATA);
+    draw();
+    expect(screen.queryByText(/a view, nothing is written/)).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort" }), {
+      target: { value: "title" },
+    });
+    expect(screen.getByText(/Sorted by title: a view, nothing is written/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to rank order" }));
+    expect(screen.queryByText(/a view, nothing is written/)).toBeNull();
+    expect((screen.getByRole("combobox", { name: "Sort" }) as HTMLSelectElement).value).toBe(
+      "rank",
+    );
+  });
+
+  it("the Sort select offers Rank first, then the four views", () => {
+    answer(DATA);
+    draw();
+    const options = within(screen.getByRole("combobox", { name: "Sort" })).getAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual([
+      "Rank",
+      "Opened newest",
+      "Type",
+      "Severity",
+      "Title",
+    ]);
+  });
+
+  it("nothing on it writes: no rank control, no grip, no menu", () => {
+    answer(DATA);
+    draw();
+    expect(screen.queryByRole("button", { name: /Reorder|More actions|Actions for/ })).toBeNull();
+    // The only combobox is the Sort.
+    expect(screen.getAllByRole("combobox")).toHaveLength(1);
+  });
+
+  it("the issues with no card are paged", () => {
+    const many = Array.from({ length: ISSUES_PAGE_SIZE + 3 }, (_, i) =>
+      issue(100 + i, { opened: `2026-11-${String(28 - (i % 28)).padStart(2, "0")}` }),
+    );
+    answer({ ...DATA, rows: [], issues: many });
+    draw();
+    const table = screen.getByRole("table", { name: NO_CARD_TABLE });
+    expect(within(table).getAllByRole("row")).toHaveLength(ISSUES_PAGE_SIZE + 1);
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(
+      within(screen.getByRole("table", { name: NO_CARD_TABLE })).getAllByRole("row"),
+    ).toHaveLength(4);
+  });
+
+  it("Team Agile off: no Triage link, and its triage is never asked for", () => {
+    answer(DATA);
+    draw();
+    expect(screen.queryByText(/waiting for triage/)).toBeNull();
+    expect(useGetTriageWaitingQuery).toHaveBeenCalledWith({ skip: true });
+  });
+
+  it("Team Agile on: the link counts the issues nobody has yet, to Triage", () => {
+    env = { features: { solitaireAgile: true } };
+    useGetTriageWaitingQuery.mockReturnValue({
+      data: { tracker: { ok: true, reason: "" }, groups: [{ unrouted: 59 }, { unrouted: 1 }] },
+    });
+    answer(DATA);
+    draw();
+    expect(useGetTriageWaitingQuery).toHaveBeenCalledWith({ skip: false });
+    expect(
+      screen.getByRole("link", { name: "60 issues waiting for triage" }).getAttribute("href"),
+    ).toBe("/solitaire-agile/triage");
+  });
+
+  it("a tracker that did not answer: the cards still show, and the sentence is said plainly", () => {
+    answer({ ...DATA, issues: [], tracker: { ok: false, reason: "gh is not installed." } });
+    draw();
+    expect(screen.getAllByRole("table")).toHaveLength(3);
+    expect(screen.getByRole("note").textContent).toContain("gh is not installed.");
+  });
+
+  it("an agent that did not answer: unread, said plainly", () => {
+    answer(undefined, { error: { status: "FETCH_ERROR" } });
+    draw();
+    expect(screen.getByText("Could not read the backlog")).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("refresh reads the tracker again", () => {
+    answer(DATA);
+    draw();
+    fireEvent.click(screen.getByRole("button", { name: /Refresh/ }));
+    expect(refreshBacklog).toHaveBeenCalled();
+  });
+});

@@ -64,6 +64,8 @@ const NOT_A_LIST: Record<string, string> = {
 
 /** Lists of records still drawn by hand, and what each waits on. */
 const NOT_YET_MOVED: Record<string, string> = {
+  "ado/BacklogList.tsx":
+    "Home's Backlog: a table per release with table roles, which ListPanel has no form for yet",
   "ado/Dashboard.tsx": "Home's Build: pipeline runs, a line list",
   "ado/DeploysCard.tsx": "Home's Deploys: a line list",
   "ado/DesignSearchInside.tsx": "Home's Designs and specs: the matches inside, with the list",

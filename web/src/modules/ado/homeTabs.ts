@@ -26,6 +26,7 @@ import type { HomeTabId } from "../../shell/registry";
 
 export type HomeCardId =
   | "board"
+  | "backlog-list"
   | "comments"
   | "prs"
   | "status"
@@ -55,6 +56,7 @@ export function homeTabPlan(env: HomePlanInput | undefined): Record<HomeTabId, H
   const plan: Record<HomeTabId, HomeCardId[]> = {
     cards: [],
     board: [],
+    ranked: [],
     backlog: [],
     sprint: [],
     actions: [],
@@ -83,12 +85,17 @@ export function homeTabPlan(env: HomePlanInput | undefined): Record<HomeTabId, H
   // its Issues tab is the repo's issues; its Sprint tab is the reporting read
   // in GitHub's own words, the Issue Report.
   if (env?.tracker === "github") {
-    // Three tabs: Issues (the many), Board (the files), Stats (the ledger
-    // counted) -- in that order; the strip's order is the
+    // Issues (the many), Board (the files), Backlog (the files ranked), Stats
+    // (the ledger counted) -- in that order; the strip's order is the
     // registry's `homeTabOrder`, this plan only says which tab holds what.
     // No Focus (the list felt inferior to the board on gh)
     // and no Actions tab on gh soil.
     plan.board.push("board");
+    // The Backlog list: the Space's cards ranked release by release, and the open
+    // issues no card holds. Its rows are a folder read, so it is here at every
+    // tier; the issues are the tracker's, and where it cannot be asked the list
+    // says why and still shows the cards.
+    plan.ranked.push("backlog-list");
     if (tier === 1) {
       plan.backlog.push("work");
       // Milestones beside the report: where the work is going, read

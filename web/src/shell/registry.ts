@@ -99,6 +99,11 @@ export interface SettingsLink {
 export const HOME_TABS = [
   { id: "cards", label: "Focus", path: "/" },
   { id: "board", label: "Board", path: "/board" },
+  // A GitHub Space's ranked list: what comes next, release by release, in rank
+  // order. Its id and address are not `backlog`: that one is the Issues tab's
+  // (the word moved on gh soil), and an address in use is never reused. Only
+  // the GitHub plan fills it (homeTabs.ts), so an ADO or local Space has no such tab.
+  { id: "ranked", label: "Backlog", path: "/ranked" },
   { id: "backlog", label: "Issues", path: "/backlog" },
   { id: "sprint", label: "Sprint", path: "/sprint" },
   { id: "actions", label: "Actions", path: "/actions" },

@@ -5,6 +5,7 @@ import { homeTabPlan } from "./homeTabs";
 import type { HomeCardId } from "./homeTabs";
 
 import { Board } from "./Board";
+import { BacklogList } from "./BacklogList";
 import { ConnectPage } from "./ConnectPage";
 import { AdoHome, AdoSystem } from "./routes";
 import { PRCommentsDetail } from "./PRCommentsDetail";
@@ -177,6 +178,7 @@ function homeTabs(ctx: CardContext): Partial<Record<HomeTabId, ReactElement[]>> 
     // (routes.tsx); it is here so the tab exists by the same declaration as
     // every other, and so moduleCards('home') is honest.
     board: () => <Board key="board" />,
+    "backlog-list": () => <BacklogList key="backlog-list" />,
     "connect-ado": () => (
       <ConnectAdoCard
         key="connect-ado"
