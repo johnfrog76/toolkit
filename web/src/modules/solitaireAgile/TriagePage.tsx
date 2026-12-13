@@ -158,6 +158,15 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusLarge,
     padding: "14px 18px 18px",
     gap: 0,
+    // The board's faint edge: the alpha stroke, black or white at a few percent.
+    // Fluent's Card draws its edge on ::after: the board's faint edge is the alpha stroke.
+    "::after": {
+      borderRadius: tokens.borderRadiusLarge,
+      borderTopColor: tokens.colorNeutralStrokeAlpha,
+      borderRightColor: tokens.colorNeutralStrokeAlpha,
+      borderBottomColor: tokens.colorNeutralStrokeAlpha,
+      borderLeftColor: tokens.colorNeutralStrokeAlpha,
+    },
     "& > div:first-child": { columnGap: "10px", paddingBottom: "10px" },
     "& > [data-panel-frame-body]": { paddingTop: "12px" },
   },
@@ -216,6 +225,7 @@ const useStyles = makeStyles({
     columnGap: "10px",
     minWidth: 0,
   },
+  title: { margin: 0 },
   group: {
     color: tokens.colorNeutralForeground2,
     fontSize: "13px",
@@ -229,6 +239,8 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusLarge,
   },
   refreshIcon: { width: "14px", height: "14px", fontSize: "14px" },
+  // The button's wrapper adds no line box of its own to the header's height.
+  refreshWrap: { display: "inline-flex" },
   // The line under Close: how to drag, and every key.
   keysLine: {
     margin: 0,
@@ -905,7 +917,9 @@ export function TriagePage() {
         headerLeft={
           readable ? (
             <div className={styles.headerLeft}>
-              <Subtitle2 as="h1">{header}</Subtitle2>
+              <Subtitle2 as="h1" className={styles.title}>
+                {header}
+              </Subtitle2>
               {shownGroup && (
                 <span className={styles.group} data-testid="triage-group">
                   {groupLine(shownGroup)}
@@ -929,7 +943,7 @@ export function TriagePage() {
               late={(c) => `Too late: #${c.number} has gone to GitHub.`}
               focusAfterDismiss={() => setFocusNext(current !== null ? "card" : "refresh")}
               after={
-                <span ref={refreshRef}>
+                <span ref={refreshRef} className={styles.refreshWrap}>
                   <Button
                     className={styles.refresh}
                     appearance="outline"

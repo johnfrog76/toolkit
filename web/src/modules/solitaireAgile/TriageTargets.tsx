@@ -194,7 +194,6 @@ const useStyles = makeStyles({
     minHeight: "240px",
     padding: "16px",
     textAlign: "center",
-    "@media (max-width: 1024px)": { minHeight: "60px" },
   },
   // Close: one row, centred.
   close: {
