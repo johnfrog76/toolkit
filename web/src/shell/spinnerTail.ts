@@ -10,8 +10,9 @@ export const SPINNER_TAIL_TOKEN = "colorBrandForeground1" as const;
 const useStyles = makeStyles({
   // The tail's two arcs paint `currentcolor`, inherited from the spinner slot, so the slot's
   // colour is the tail's. The track is the slot's background and stays as Fluent draws it.
-  // Fluent's forced-colors rule sits in its reset class, which an atomic colour outranks, so
-  // it is stated again here.
+  // Fluent's own forced-colors rule already wins (its reset's media rules land in a bucket after
+  // this atomic colour); it is stated again here as belt and braces, so the tail still turns
+  // Highlight if Fluent's reset ever drops that rule.
   tail: {
     color: tokens[SPINNER_TAIL_TOKEN],
     "@media screen and (forced-colors: active)": { color: "Highlight" },
@@ -23,9 +24,10 @@ function useSpinnerTailStyles(state: unknown): void {
   const styles = useStyles();
   if (s.appearance !== "primary" || !s.spinner) return;
   // A Fluent style hook's contract is to write the slot's className on the state it is handed,
-  // as Fluent's own useSpinnerStyles_unstable does under the same disable.
+  // as Fluent's own useSpinnerStyles_unstable does under the same disable. The tail goes first,
+  // so a className a call site passes still wins over it.
   // eslint-disable-next-line react-hooks/immutability
-  s.spinner.className = mergeClasses(s.spinner.className, styles.tail);
+  s.spinner.className = mergeClasses(styles.tail, s.spinner.className);
 }
 
 /** The shell's FluentProvider hooks: every primary Spinner under it, at every call site, draws

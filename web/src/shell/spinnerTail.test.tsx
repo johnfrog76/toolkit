@@ -1,10 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import { render } from "@testing-library/react";
-import { FluentProvider, Spinner, webLightTheme } from "@fluentui/react-components";
+import {
+  FluentProvider,
+  Spinner,
+  spinnerClassNames,
+  webLightTheme,
+} from "@fluentui/react-components";
 import { SKIN_THEMES, THEMES } from "./themeList";
 import type { ToolkitTheme } from "./themeList";
-import { fluentThemeFor } from "./theme";
+import { DECK_PLAYER_THEME, darkTheme, fluentThemeFor } from "./theme";
+import { DECK_BG } from "../modules/deck/engine/SlideRenderer";
 import { contrastRatio } from "../shared/accent";
 import { SPINNER_TAIL_TOKEN, shellStyleHooks } from "./spinnerTail";
 
@@ -83,6 +89,31 @@ describe("a spinner's tail", () => {
     },
   );
 
+  // The deck's own FluentProviders sit inside the shell's, so they inherit the hook: the room
+  // (DeckRoom, darkTheme) on its provider's surface, and the player (DECK_PLAYER_THEME, its
+  // default and the notes popout's) on its surface and on the stage.
+  it.each([
+    [
+      "deck room",
+      darkTheme,
+      [{ at: "surface colorNeutralBackground1", hex: darkTheme.colorNeutralBackground1 }],
+    ],
+    [
+      "deck player",
+      DECK_PLAYER_THEME,
+      [
+        { at: "surface colorNeutralBackground1", hex: DECK_PLAYER_THEME.colorNeutralBackground1 },
+        { at: `stage ${DECK_BG}`, hex: DECK_BG },
+      ],
+    ],
+  ] as const)("%s: the tail clears 3:1 on its own surface", (_name, theme, backdrops) => {
+    const tail = theme[SPINNER_TAIL_TOKEN].slice(0, 7);
+    const worst = backdrops
+      .map((bg) => ({ at: bg.at, ratio: contrastRatio(tail, bg.hex) }))
+      .sort((x, y) => x.ratio - y.ratio)[0];
+    expect({ tail, ...worst, ok: worst.ratio >= NON_TEXT }).toEqual({ tail, ...worst, ok: true });
+  });
+
   it("the design read's sampled points name themes that exist", () => {
     const ids = THEMES.map((t) => t.id);
     for (const id of Object.keys(SAMPLED_PANEL)) expect(ids).toContain(id);
@@ -103,49 +134,61 @@ function rulesFor(classes: string[]): string[] {
 describe("the shell's style hook", () => {
   const tailRule = new RegExp(`color:\\s*var\\(--${SPINNER_TAIL_TOKEN}\\)`);
 
-  function spinnerSlot(appearance: "primary" | "inverted" | undefined) {
+  function spinnerSlot(appearance: "primary" | "inverted" | undefined, hooked = true) {
     const { container } = render(
-      <FluentProvider theme={webLightTheme} customStyleHooks_unstable={shellStyleHooks}>
+      <FluentProvider
+        theme={webLightTheme}
+        customStyleHooks_unstable={hooked ? shellStyleHooks : undefined}
+      >
         <Spinner appearance={appearance} aria-label="Working" />
       </FluentProvider>,
     );
-    return container.querySelector(".fui-Spinner__spinner") as HTMLElement;
+    return container.querySelector(`.${spinnerClassNames.spinner}`) as HTMLElement;
   }
 
-  it.each([undefined, "primary"] as const)(
-    "a %s Spinner under the provider draws its tail in the brand's foreground",
-    (appearance) => {
-      const el = spinnerSlot(appearance);
+  const classesOf = (el: HTMLElement) => el.className.split(/\s+/).filter(Boolean);
+
+  /** The classes the hook alone adds: a hooked primary Spinner's, less an unhooked one's. */
+  function hookClasses(): string[] {
+    const fluent = new Set(classesOf(spinnerSlot("primary", false)));
+    return classesOf(spinnerSlot("primary")).filter((c) => !fluent.has(c));
+  }
+
+  it.each([
+    ["the default appearance", undefined],
+    ["the primary appearance", "primary"],
+  ] as const)(
+    "%s: a Spinner under the provider draws its tail in the brand's foreground",
+    (_t, a) => {
+      const el = spinnerSlot(a);
       expect(el).not.toBeNull();
-      expect(rulesFor(el.className.split(/\s+/)).some((r) => tailRule.test(r))).toBe(true);
+      expect(rulesFor(classesOf(el)).some((r) => tailRule.test(r))).toBe(true);
     },
   );
 
   it("an inverted Spinner keeps Fluent's colours", () => {
-    const el = spinnerSlot("inverted");
-    expect(rulesFor(el.className.split(/\s+/)).some((r) => tailRule.test(r))).toBe(false);
+    expect(rulesFor(classesOf(spinnerSlot("inverted"))).some((r) => tailRule.test(r))).toBe(false);
   });
 
-  it("a forced-colors screen still draws the tail in Highlight", () => {
-    const el = spinnerSlot(undefined);
-    const rules = rulesFor(el.className.split(/\s+/));
+  it("the hook's own class turns the tail Highlight on a forced-colors screen", () => {
+    const own = hookClasses();
+    expect(own.length).toBeGreaterThan(0);
+    const rules = rulesFor(own);
+    expect(rules.some((r) => tailRule.test(r))).toBe(true);
     expect(rules.some((r) => /forced-colors/.test(r) && /color:\s*Highlight/i.test(r))).toBe(true);
   });
 
   it("without the hook, Fluent's own tail colour is what a Spinner wears", () => {
-    const { container } = render(
-      <FluentProvider theme={webLightTheme}>
-        <Spinner aria-label="Working" />
-      </FluentProvider>,
+    expect(rulesFor(classesOf(spinnerSlot(undefined, false))).some((r) => tailRule.test(r))).toBe(
+      false,
     );
-    const el = container.querySelector(".fui-Spinner__spinner") as HTMLElement;
-    expect(rulesFor(el.className.split(/\s+/)).some((r) => tailRule.test(r))).toBe(false);
   });
 
   it("every FluentProvider in the shell carries the hook", () => {
     const src = fs.readFileSync(path.join(__dirname, "App.tsx"), "utf8");
-    const providers = src.match(/<FluentProvider\b[^>]*>/g) ?? [];
-    expect(providers.length).toBeGreaterThan(0);
-    for (const p of providers) expect(p).toContain("customStyleHooks_unstable={shellStyleHooks}");
+    const opened = src.split("<FluentProvider").length - 1;
+    const hooked = src.split("customStyleHooks_unstable={shellStyleHooks}").length - 1;
+    expect(opened).toBeGreaterThan(0);
+    expect(hooked).toBe(opened);
   });
 });
