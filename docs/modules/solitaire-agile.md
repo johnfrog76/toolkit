@@ -499,24 +499,61 @@ questions:
   come, so the picker never reads `Unscheduled` for an issue that has one. `Route` takes no milestone
   off, so choosing `Unscheduled` writes nothing.
 
-And under the card, the third:
+Each is ONE `POST /api/cmd/Route` the moment it is chosen, and the card stays in front.
 
-- **Size** -- **me** first (`Route <n> -Assign me`: you become the assignee; pressed when the issue is
-  already yours), then the repo's worker labels by name (the read's `sizes`), then `deep-water`. Choosing
-  deep water shows its two moves (D-TA4): **Assign Fable** (`Route <n> -Size fable -DeepWater`) and
-  **Split**, which opens the new-issue dialog (the same door as **New GitHub Issue**) with this issue
-  filled in as its **Parent issue**. Each create there is one `POST /api/cmd/NewItem` with `-Parent <n>`,
-  and the dialog shows the verb's answer -- `Linked: #<new> is a sub-issue of #<n>`, or the task-list
-  line it used instead. It keeps the parent after a create, so the next piece has it too. Split writes
-  nothing itself, and the dialog and its reads are mounted only while it is open.
+The third question -- who takes it -- is the stage around the card (`TriageTargets.tsx`, its rule in
+`triageSeats.ts`). At desktop width it is three columns: **Skip** on the left (190px), the card in the
+middle (540px), the seats on the right (300px), and **Close** under the card at the card's width. At 1024px
+and under, the card comes first, then the seats as a grid of three, then Skip and Close side by side. Every
+target is a real button in the drop zone's look -- a dashed outline at rest, solid brand on hover -- and
+shows its key:
 
-Each answer is ONE `POST /api/cmd/Route`, its argv from `buildRouteParams` in `cliBridge.ts`; the
-verb's answer, or its refusal in its own words, shows in a status line under the questions. **Next**
-skips. Nothing moves between issues or while an answer is in flight: the card is one height, the
-deep-water row is always laid out and only shown, and the status line is a fixed box. With no tracker
-the page says `Triage reads a GitHub Space` and the reason, and asks nothing. `TriagePage.test.tsx`
-builds the read from `Tests/fixtures/rituals/triage.json` and asserts the queue, the context line, the
-card's face and stack, the stamps' pressed state and the exact argv of every answer; `RitualPage.test.tsx` holds the strip.
+- **The seats**, under the heading `Hand off to a seat`: one button per position of the org chart in use,
+  read from `GET /api/ritual/org` (no second reader of `org.json`), in the tree's order. Each shows the
+  seat's portrait (the Org tab's art, `seatFace`), the position's title, who sits there (`John`,
+  `Opus 5.5`, `Opus 5.5 · toolkit`) and its key, `1` to `6`; a seventh or later target has no key. Its name
+  is its text ("Design lead, Opus 5.5"). A position with a seat per Space shows the seat whose `space` is
+  the active Space. Pressing one is `Route <n> -Seat <position>.<seat>` -- [by seat](#by-seat-route--seat),
+  always the full address, so the CLI never has to choose the seat. The owner's seat routes as
+  `-Assign me`. A seat that cannot take a card is drawn all the same, so the keys never renumber as the org
+  is staffed: disabled but focusable, its second line in the disabled colour, its reason in a tooltip --
+  `No one sits here yet. Staff it on the Org tab.` for a vacant seat, `Route can't assign a person yet: the
+  org keeps a name, not a GitHub login.` for a person's seat other than the owner's, and a position with
+  no seat for the active Space says that. Its key does nothing. With no org chart (or one that does not
+  read), the column says there are no seats and the builder pool stands alone.
+- **The builder pool**, last: `Builder pool`, `Sonnet by default`. Pressing it asks, in its own box,
+  `Build with` **Sonnet** (the default, first), **Opus** or **Fable · deep water**, and a **Cancel** link;
+  the focus goes to Sonnet, and Esc or Cancel closes the question and gives the focus back to the pool.
+  The answers are `Route <n> -Size sonnet`, `-Size opus` and `-Size fable -DeepWater` -- deep water is a
+  size, the large one (D-TA3), so it is the pool's third answer rather than a stamp. An answer whose
+  worker label the repo does not carry (the read's `sizes`) is disabled with that reason. While the
+  question is open the digit and arrow keys are off, so `1` cannot route to the owner by mistake.
+- **Skip** writes nothing: the card goes to the back of the deck for this visit; a reload restores the
+  read's order. What it does is in its InfoTip (`Back of the deck. Nothing changes on GitHub.`).
+- **Close** turns its box into one line, `Close #<n> as` **Duplicate**, **Won't do** and **Cancel**, the
+  focus on Duplicate and Esc for Cancel. A choice is the registered close verb through the bridge,
+  `CloseItem <n> -Comment <words> -Reason NotPlanned` -- `NotPlanned` closes a GitHub issue as not planned
+  -- with a comment written for a stranger, since GitHub shows it: `Closed in triage as a duplicate.` or
+  `Closed in triage: not planned.`
+
+**The keys**: `1`-`6` press a seat, `←` skips and `↓` opens Close. They are listened for while the Triage
+page is mounted and nowhere else, and never while a field, a select, a dialog or an open question has the
+focus, or while a write is on its way.
+
+**Sending.** A choice is sent at once (the hold before a write comes later). While it is on its way the
+pressed target shows a spinner in its key's place and keeps the focus; every other target is disabled. On
+success the card leaves the deck, the next comes up with the focus (the card is named
+`Issue #<n>: <title>` and takes the focus by script), and the polite status line under the card says what
+happened: `#217 → Design lead. Next: #218.`, `#217 closed as a duplicate.` or `#217 skipped.` Refused, the
+card stays in front with its stamps, the verb's own sentence shows under it in an error message with
+Dismiss, and the focus goes back to what was pressed. When the visit has handed off every card the page
+says `The deck is empty.` with `Every card in this milestone is routed.`; Refresh deals the deck again
+from a fresh read. With no tracker the page says `Triage reads a GitHub Space` and the reason, and asks
+nothing. `TriagePage.test.tsx` builds the read from `Tests/fixtures/rituals/triage.json` and asserts the
+deck, the context line, the card's face and stack, the stamps' pressed state, every seat, the pool's and
+Close's exact argv from a click and from a key, Skip writing nothing, the disabled seats and their reasons,
+the sending, success and refusal states and where the focus goes, and the keys doing nothing in a field or
+off the page; `RitualPage.test.tsx` holds the strip.
 
 **Releases** is the second page, at `/solitaire-agile/releases`, and the strip reads **Standup | Releases |
 Triage | Org**. The tab was named Milestones until it was renamed, and its old address, `/solitaire-agile/milestones`,
@@ -2862,6 +2899,11 @@ Each of these is a block on [Known gaps](../KNOWN-GAPS.md), with its issue:
   and concatenates issues, and fails the whole read if any repo's read fails. Issue numbers from two
   repos could collide. Both are M0 choices; one rule belongs in the contract
   ([The terminal's standup refuses a Space with several repositories](../KNOWN-GAPS.md#the-terminals-standup-refuses-a-space-with-several-repositories)).
+- **Triage does not split an issue.** Deep water's second move (D-TA4) left the Triage page with the size
+  chips: the pool's `Fable · deep water` is the first move, and a split is made from **New GitHub Issue**
+  with the issue named as its **Parent issue** (`NewItem -Parent <n>`). The hold before a write, Undo and
+  dragging a card onto a seat come in a later step
+  ([Triage does not split an issue, hold a write or drag](../KNOWN-GAPS.md#triage-does-not-split-an-issue-hold-a-write-or-drag)).
 - **A VP's position with no role file is not an executive.** An executive is recognised by its role file, so a
   hand-written VP position that names none draws its level's face and reserves no portrait
   ([A VP's position with no role file is not an executive](../KNOWN-GAPS.md#a-vps-position-with-no-role-file-is-not-an-executive)).

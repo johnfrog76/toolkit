@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { Badge, Body1, Caption1, Link, Text, makeStyles, tokens } from "@fluentui/react-components";
 import { roleTokens } from "../../shell/themeRoles";
 import { timeAgo } from "../../utility/dates";
@@ -113,9 +113,18 @@ export interface TriageCardProps {
   waiting: number;
   /** The card's lower half: the questions the page asks of this issue. */
   children?: ReactNode;
+  /** The card itself, which the page focuses when a new card comes up. */
+  cardRef?: Ref<HTMLElement>;
 }
 
-export function TriageCard({ issue, deepWaterLabel, who, waiting, children }: TriageCardProps) {
+export function TriageCard({
+  issue,
+  deepWaterLabel,
+  who,
+  waiting,
+  children,
+  cardRef,
+}: TriageCardProps) {
   const styles = useStyles();
   const edges = stackEdges(waiting);
   const opened = openedLine(issue.opened);
@@ -123,7 +132,11 @@ export function TriageCard({ issue, deepWaterLabel, who, waiting, children }: Tr
     <div className={styles.stack} data-testid="triage-stack" data-edges={edges}>
       {edges >= 2 && <div className={`${styles.edge} ${styles.edge2}`} aria-hidden="true" />}
       {edges >= 1 && <div className={`${styles.edge} ${styles.edge1}`} aria-hidden="true" />}
+      {/* Focusable by script alone: a new card takes the focus, so its name is read
+          and the page's keys answer at once. */}
       <article
+        ref={cardRef}
+        tabIndex={-1}
         className={styles.card}
         aria-label={`Issue #${issue.number}: ${issue.title}`}
         data-testid="triage-card"

@@ -346,6 +346,159 @@ async function checkBacklogList(page) {
   }
 }
 
+// The Triage page's deck, with its seats: the fixture's Space is not a GitHub one and its hub
+// has no org.json, so the triage read and the org chart are answered here -- two open issues,
+// and an org with the owner, a VP, a vacant seat, a team lead with a seat per Space, and the
+// builder pool. Three states are scanned: the seats at rest, the builder pool's question open,
+// and Close's line open. Each checks its part drew before axe runs; nothing is pressed that
+// writes.
+const TRIAGE_DECK = [{ group: "solitaireAgile", route: "/solitaire-agile/triage" }];
+const TRIAGE_ISSUES = "https://github.com/example-org/example-repo/issues/";
+function triageIssue(number, title, extra) {
+  return {
+    number,
+    title,
+    url: `${TRIAGE_ISSUES}${number}`,
+    worker: "",
+    size: "",
+    assignee: "",
+    who: "",
+    severity: "",
+    deepWater: false,
+    type: "bug",
+    opened: "2026-11-20T00:00:00Z",
+    excerpt: "An example issue's first lines, as the agent cuts them.",
+    ...extra,
+  };
+}
+const TRIAGE_DATA = () => ({
+  ceremony: "triage",
+  space: SPACE,
+  tracker: { ok: true, reason: "" },
+  slots: ["milestone", "severity", "size"],
+  severities: ["sev1", "sev2", "sev3"],
+  deepWaterLabel: "deep-water",
+  sizes: [
+    { label: "fable", name: "Fable" },
+    { label: "opus", name: "Opus" },
+    { label: "sonnet", name: "Sonnet" },
+  ],
+  groups: [
+    {
+      milestone: "",
+      open: 2,
+      routed: 0,
+      unrouted: 2,
+      context: "2 open, 0 routed, 2 unrouted",
+      issues: [
+        triageIssue(21, "Example issue the deck opens on", { severity: "sev2" }),
+        triageIssue(22, "Example issue under it", { deepWater: true, type: "enhancement" }),
+      ],
+    },
+  ],
+  text: `Triage -- ${SPACE}\n`,
+});
+function triageSeat(id, fields) {
+  return {
+    id,
+    roleTitle: null,
+    model: null,
+    modelName: null,
+    person: null,
+    session: null,
+    merges: null,
+    space: null,
+    state: fields.model || fields.person ? "staffed" : "vacant",
+    ...fields,
+  };
+}
+function triagePosition(id, title, reportsTo, level, seats) {
+  return {
+    id,
+    title,
+    prompt: null,
+    reportsTo,
+    defaultModel: null,
+    recommend: [],
+    level,
+    seats,
+    promptTitle: null,
+    promptRef: null,
+    defaultModelName: null,
+  };
+}
+const TRIAGE_ORG = () => ({
+  activeTree: "example",
+  tree: {
+    id: "example",
+    title: "Example org",
+    size: null,
+    shortDescription: null,
+    description: null,
+    teamSize: null,
+    preset: null,
+    positions: [
+      triagePosition("owner", "Owner", null, 0, [triageSeat("owner", { person: "Example" })]),
+      triagePosition("vp-engineering", "VP of engineering", "owner", 1, [
+        triageSeat("vp-engineering", { model: "opus", modelName: "Opus 5.5" }),
+      ]),
+      triagePosition("design-lead", "Design lead", "owner", 1, [triageSeat("design-lead", {})]),
+      triagePosition("team-lead", "Team lead", "vp-engineering", 2, [
+        triageSeat("other", { model: "opus", modelName: "Opus 5.5", space: "other" }),
+        triageSeat(SPACE, { model: "opus", modelName: "Opus 5.5", space: SPACE }),
+      ]),
+      triagePosition("builder", "Builder", "team-lead", 3, []),
+    ],
+  },
+});
+async function mockTriageDeck(ctx) {
+  await ctx.route(/\/api\/ritual\/triage(\?|$)/, (route) => route.fulfill({ json: TRIAGE_DATA() }));
+  await ctx.route(/\/api\/ritual\/org(\?|$)/, (route) => route.fulfill({ json: TRIAGE_ORG() }));
+}
+async function checkTriageSeats(page) {
+  const pool = page.getByRole("button", { name: /^Builder pool/ });
+  const drawn = await pool.waitFor({ timeout: 30000 }).then(
+    () => true,
+    () => false,
+  );
+  if (!drawn)
+    throw new Error("the Triage page drew no seats, so the scan would not cover the seat stack");
+  for (const [what, part] of [
+    ["the vacant seat", page.getByRole("button", { name: /^Design lead/ })],
+    ["Skip", page.getByRole("button", { name: "Skip" })],
+    ["Close", page.getByRole("button", { name: "Close" })],
+  ]) {
+    if ((await part.count()) === 0)
+      throw new Error(`the Triage page drew no ${what}, so the scan would not cover it`);
+  }
+  return pool;
+}
+async function openTriagePool(page) {
+  const pool = await checkTriageSeats(page);
+  await pool.click();
+  const asked = await page
+    .getByRole("group", { name: "Build with" })
+    .waitFor({ timeout: 10000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!asked)
+    throw new Error("the builder pool did not ask Build with, so the scan would not cover it");
+}
+async function openTriageClose(page) {
+  await checkTriageSeats(page);
+  await page.getByRole("button", { name: "Close" }).click();
+  const asked = await page
+    .getByRole("group", { name: /^Close #21 as/ })
+    .waitFor({ timeout: 10000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!asked) throw new Error("Close drew no line, so the scan would not cover it");
+}
+
 // Opening the filters panel moves the focus to its first chip, on every open; the ring is
 // :focus-visible's, so a mouse open draws none and a keyboard open does. jsdom does not track
 // how the focus came, so this is checked here, in a browser: once, on Home, in one theme.
@@ -816,6 +969,25 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
         AxeBuilder,
         BACKLOG_LIST,
       );
+    }
+    // The Triage page's deck: the seats at rest, the builder pool's question, Close's line.
+    for (const theme of THEMES) {
+      for (const [what, prepare] of [
+        ["its seats", checkTriageSeats],
+        ["the builder pool's question", openTriagePool],
+        ["Close's line", openTriageClose],
+      ]) {
+        console.log(`smoke: a11y -- the Triage deck with ${what}, ${theme}`);
+        visited += await auditPass(
+          browser,
+          stack,
+          { mode: "on", theme, mock: mockTriageDeck, prepare },
+          findings,
+          notes,
+          AxeBuilder,
+          TRIAGE_DECK,
+        );
+      }
     }
     // Where the focus goes when the filters panel opens, and whether it draws a ring.
     console.log("smoke: a11y -- the filters panel's focus on open, mouse and keyboard");

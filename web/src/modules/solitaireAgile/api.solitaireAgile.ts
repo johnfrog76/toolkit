@@ -451,10 +451,23 @@ export const triageEndpoints = triageApi.injectEndpoints({
       query: ({ params }) => ({ url: "cmd/Route", method: "POST", body: { params } }),
       invalidatesTags: ["Triage", MILESTONES_TAG],
     }),
+
+    // POST /api/cmd/CloseItem -- Triage's Close: the registered close verb, its
+    // argv from buildCloseWorkItemParams. The issue leaves the open list, so the
+    // triage and the milestones' counts are read again.
+    runTriageClose: builder.mutation<CommandResponse, { params: string[] }>({
+      query: ({ params }) => ({ url: "cmd/CloseItem", method: "POST", body: { params } }),
+      invalidatesTags: ["Triage", MILESTONES_TAG],
+    }),
   }),
 });
 
-export const { useGetTriageQuery, useRefreshTriageMutation, useRunRouteMutation } = triageEndpoints;
+export const {
+  useGetTriageQuery,
+  useRefreshTriageMutation,
+  useRunRouteMutation,
+  useRunTriageCloseMutation,
+} = triageEndpoints;
 
 // -- StartWork (AR-1 of the agent in the room) ------------------------------
 //

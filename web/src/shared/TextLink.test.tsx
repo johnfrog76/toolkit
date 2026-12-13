@@ -134,6 +134,8 @@ const STANDALONE: Record<string, string> = {
   "modules/studio/PromptPage.tsx": "the changed date, a fact's value",
   "modules/solitaireAgile/TriageCard.tsx": "the card's Open on GitHub, a control on its own line",
   "modules/solitaireAgile/ReleaseFieldset.tsx": "a planned issue's title",
+  "modules/solitaireAgile/TriageTargets.tsx":
+    "Cancel on the pool's question and Close's line, a control",
   "modules/solitaireAgile/IssuePopover.tsx":
     "a ref heading an agenda tile or a deck line (inText draws a TextLink), and Open on GitHub",
   "modules/communication/NewMeetingDialog.tsx": "Another meeting than the 1:1?, a form's switch",
