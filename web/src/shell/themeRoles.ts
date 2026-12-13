@@ -105,7 +105,9 @@ export const ROLE_SOURCES: Record<ThemeRole, RoleSource> = {
   stampInk: { tone: ON_TINT },
   stampInkTint: { tone: TINT },
   onTint: { tone: ON_TINT },
-  zoneRest: { token: "colorNeutralStroke1" },
+  // A step darker than the control stroke: at rest a zone must read as a target on the panel in
+  // every theme, which colorNeutralStroke1 does not in the light ones.
+  zoneRest: { token: "colorNeutralStroke1Pressed" },
   zoneArmed: INK,
   zoneHot: INK,
   zoneHotFill: { tone: HOT_FILL },

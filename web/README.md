@@ -1140,7 +1140,7 @@ wordmark's default blob, and by no theme.
   | `stampInk` | a stamp pressed: its text and border, on its fill | tone 32 (`onTint`) | tone 94 (`onTint`) |
   | `stampInkTint` | a stamp pressed: its fill | tone 88 | tone 38 |
   | `onTint` | text or a border on a tint (Material's on-container colour) | tone 32 | tone 94 |
-  | `zoneRest` | a drop target with nothing dragged | `colorNeutralStroke1` | the same |
+  | `zoneRest` | a drop target with nothing dragged | `colorNeutralStroke1Pressed` | the same |
   | `zoneArmed` | a drop target while a card is dragged | `brand.foreground1` | the same |
   | `zoneHot` | the target under the pointer: its edge | `brand.foreground1` | the same |
   | `zoneHotFill` | the target under the pointer: its fill | tone 80 | tone 44 |

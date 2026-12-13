@@ -257,6 +257,13 @@ describe("theme roles", () => {
     expect(TROPHY_CUP_GOLD).toBe("#e2b44a");
   });
 
+  it("a zone at rest is the pressed control stroke, at least 2:1 on the paper face in every theme", () => {
+    expect(ROLE_SOURCES.zoneRest).toEqual({ token: "colorNeutralStroke1Pressed" });
+    const c = contrasts();
+    for (const [theme, ratio] of Object.entries(c.zoneRest))
+      expect({ theme, atLeast2: ratio >= 2 }).toEqual({ theme, atLeast2: true });
+  });
+
   it("the hold is the paper face", () => {
     expect(ROLE_SOURCES.holdSurface).toEqual({ token: "colorNeutralBackground1" });
     for (const t of THEMES) expect(tokenOf(t, "holdSurface")).toBe(tokenOf(t, "paperFace"));
