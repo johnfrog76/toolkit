@@ -17,12 +17,14 @@ import {
   ISSUE_DRAG_TYPE,
   LANDED_GRACE_MS,
   backSecond,
+  movedGroup,
   statedSentence,
 } from "./TriagePage";
 import { ShellNotices, clearShellNotices } from "../../shell/notices";
 import {
   POOL_LINE,
   WHY_PERSON,
+  initialsOf,
   WHY_VACANT,
   seatTargets,
   targetKey,
@@ -531,15 +533,19 @@ describe("the Triage page", () => {
     render(<TriagePage />);
     expect(screen.getByRole("heading", { level: 2, name: "Hand off to a seat" })).toBeTruthy();
     const seats = within(screen.getByTestId("triage-seats")).getAllByRole("button");
-    // The key caps are decoration: the button's name is its text, the key its shortcut.
+    // The initials and the key caps are decoration: the button's name is its text, the key
+    // its shortcut. The owner's seat draws the person's letters; every other, its title's.
     expect(seats.map((b) => [b.textContent, b.getAttribute("aria-keyshortcuts")])).toEqual([
-      ["Owner, John1", "1"],
-      ["VP of product, Fable 5.22", "2"],
-      ["VP of engineering, Opus 5.53", "3"],
-      ["Design lead, Vacant4", "4"],
-      ["Team lead, Opus 5.5 · toolkit5", "5"],
-      ["Builder pool, Sonnet by default6", "6"],
+      ["JOOwner, John1", "1"],
+      ["VPVP of product, Fable 5.22", "2"],
+      ["VEVP of engineering, Opus 5.53", "3"],
+      ["DLDesign lead, Vacant4", "4"],
+      ["TLTeam lead, Opus 5.5 · toolkit5", "5"],
+      ["BPBuilder pool, Sonnet by default6", "6"],
     ]);
+    expect(
+      seats.map((b) => within(b).getByTestId("triage-initials").getAttribute("aria-hidden")),
+    ).toEqual(["true", "true", "true", "true", "true", "true"]);
     expect(seatButton("Design lead, Vacant")).toBe(seats[3]);
   });
 
@@ -632,7 +638,7 @@ describe("the Triage page", () => {
     render(<TriagePage />);
     const pool = seatButton("Builder pool, Sonnet by default");
     expect(pool.getAttribute("aria-keyshortcuts")).toBeNull();
-    expect(pool.textContent).toBe("Builder pool, Sonnet by default");
+    expect(pool.textContent).toBe("BPBuilder pool, Sonnet by default");
     press("7");
     expect(posted).toEqual([]);
     expect(screen.queryByTestId("triage-pool-question")).toBeNull();
@@ -911,7 +917,7 @@ describe("the Triage page", () => {
     expect(shownNumber()).toBe("#141 Port the cast atoms");
     // The pool's question is open on the second card when the first one's refusal lands.
     press("6");
-    const sonnet = screen.getByRole("button", { name: /Sonnet/ });
+    const sonnet = screen.getByRole("button", { name: "Sonnet" });
     await waitFor(() => expect(document.activeElement).toBe(sonnet));
     await holdEnds();
     expect(screen.getByTestId("hold-line-refused").textContent).toBe(
@@ -1179,7 +1185,7 @@ describe("the Triage page", () => {
     render(<TriagePage />);
     const skip = screen.getByRole("button", { name: "Skip" });
     expect(skip.getAttribute("data-testid")).toBe("triage-skip");
-    expect(skip.textContent).toBe("SkipBack of the deck.Nothing changes on GitHub.or press ←");
+    expect(skip.textContent).toBe("SkipBack of the deck. Nothing changes on GitHub.or press ←");
     expect(skip.getAttribute("aria-description")).toBe(
       "Back of the deck. Nothing changes on GitHub.",
     );
@@ -1448,7 +1454,7 @@ describe("the Triage page", () => {
     expect(await screen.findByText("The deck is empty.")).toBeTruthy();
     // What is held still has its Undo beside the empty deck.
     expect(screen.getByRole("button", { name: "Undo" }).getAttribute("aria-disabled")).toBeNull();
-    expect(screen.getByText("Every card in the deck is routed or closed.")).toBeTruthy();
+    expect(screen.getByText("Every card in this milestone is routed.")).toBeTruthy();
     expect(screen.queryByTestId("triage-seats")).toBeNull();
     // No card to take the focus: it goes to Refresh, beside the empty deck.
     await waitFor(() =>
@@ -1547,5 +1553,235 @@ describe("the Triage page", () => {
     answer = { error: { status: "FETCH_ERROR" } };
     render(<TriagePage />);
     expect(screen.getByText("Could not read the open issues")).toBeTruthy();
+  });
+});
+
+describe("the Triage board's literal parts", () => {
+  /** The mixed read with #140 unrouted: its group says 1 unrouted, 1 routed. */
+  function withUnrouted(): TriageResponse {
+    const data = responseFor("mixed");
+    const g = data.groups[0];
+    g.issues[0] = { ...g.issues[0], who: "", size: "", worker: "", assignee: "" };
+    g.unrouted = 1;
+    g.routed = g.issues.length - 1;
+    return data;
+  }
+  const groupText = () => screen.getByTestId("triage-group").textContent;
+
+  /** A drag of the card in front, with a dataTransfer the targets read. */
+  function startDrag() {
+    const data = new Map<string, string>();
+    const dataTransfer = {
+      types: [] as string[],
+      setData: (t: string, v: string) => {
+        data.set(t, v);
+        dataTransfer.types.push(t);
+      },
+      getData: (t: string) => data.get(t) ?? "",
+      effectAllowed: "",
+      dropEffect: "",
+    };
+    const card = screen.getByRole("article");
+    fireEvent.pointerDown(card);
+    fireEvent.dragStart(card, { dataTransfer });
+    expect(card.hasAttribute("data-lifted")).toBe(true);
+    expect(document.querySelectorAll("[data-lit]").length).toBeGreaterThan(0);
+    return dataTransfer;
+  }
+  /** Nothing is lifted, lit or hot: the card is flat and every zone at rest. */
+  function allAtRest() {
+    expect(document.querySelectorAll("[data-lifted]").length).toBe(0);
+    expect(document.querySelectorAll("[data-lit]").length).toBe(0);
+    expect(document.querySelectorAll("[data-over]").length).toBe(0);
+  }
+
+  it("the counts a hand-off moves: a route takes an unrouted card to routed, a close takes it out", () => {
+    const data = withUnrouted();
+    const g = data.groups[0];
+    const routedCard = g.issues[1].number;
+    expect(movedGroup(g, [], data)).toMatchObject({ unrouted: 1, routed: 1 });
+    expect(movedGroup(g, [{ number: 140, routed: true }], data)).toMatchObject({
+      unrouted: 0,
+      routed: 2,
+    });
+    // The same card twice moves once.
+    expect(
+      movedGroup(
+        g,
+        [
+          { number: 140, routed: true },
+          { number: 140, routed: true },
+        ],
+        data,
+      ),
+    ).toMatchObject({ unrouted: 0, routed: 2 });
+    expect(movedGroup(g, [{ number: 140, routed: false }], data)).toMatchObject({
+      unrouted: 0,
+      routed: 1,
+    });
+    // A card already routed moves nothing on a route, and leaves routed on a close.
+    expect(movedGroup(g, [{ number: routedCard, routed: true }], data)).toMatchObject({
+      unrouted: 1,
+      routed: 1,
+    });
+    expect(movedGroup(g, [{ number: routedCard, routed: false }], data)).toMatchObject({
+      unrouted: 1,
+      routed: 0,
+    });
+    // A card of another group, or one the read does not have, moves nothing here.
+    expect(movedGroup(g, [{ number: 99999, routed: true }], data)).toMatchObject({
+      unrouted: 1,
+      routed: 1,
+    });
+  });
+
+  it("the counts move on the drop and back on Undo", () => {
+    jest.useFakeTimers();
+    answer = { data: withUnrouted() };
+    render(<TriagePage />);
+    expect(groupText()).toBe("No milestone · 1 unrouted, 1 routed");
+    fireEvent.click(seatButton("VP of engineering, Opus 5.5"));
+    expect(groupText()).toBe("No milestone · 0 unrouted, 2 routed");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(shownNumber()).toBe("#140 Split the drawer");
+    expect(groupText()).toBe("No milestone · 1 unrouted, 1 routed");
+  });
+
+  it("the counts come back when the send is refused", async () => {
+    jest.useFakeTimers();
+    answer = { data: withUnrouted() };
+    routeResult = { status: "error", output: "", error: "No such seat." };
+    render(<TriagePage />);
+    fireEvent.click(seatButton("VP of engineering, Opus 5.5"));
+    expect(groupText()).toBe("No milestone · 0 unrouted, 2 routed");
+    await holdEnds();
+    expect(screen.getByTestId("hold-line-refused")).toBeTruthy();
+    expect(shownNumber()).toBe("#140 Split the drawer");
+    expect(groupText()).toBe("No milestone · 1 unrouted, 1 routed");
+  });
+
+  it("the card's grip is its own six-dot glyph, r 1.2, hidden from a screen reader", () => {
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    const grip = screen.getByTestId("triage-grip");
+    expect(grip.tagName.toLowerCase()).toBe("svg");
+    expect(grip.getAttribute("aria-hidden")).toBe("true");
+    expect(grip.getAttribute("viewBox")).toBe("0 0 16 16");
+    const dots = Array.from(grip.querySelectorAll("circle")).map((c) =>
+      ["cx", "cy", "r"].map((a) => c.getAttribute(a)).join(" "),
+    );
+    expect(dots.sort()).toEqual(
+      ["6 4 1.2", "10 4 1.2", "6 8 1.2", "10 8 1.2", "6 12 1.2", "10 12 1.2"].sort(),
+    );
+    // The grip is the row's last thing.
+    expect(grip.parentElement?.lastElementChild).toBe(grip);
+  });
+
+  it("the whole card says it can be picked up, and says grabbing while it is", () => {
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    const card = screen.getByRole("article");
+    expect(getComputedStyle(card).cursor).toBe("grab");
+    startDrag();
+    expect(getComputedStyle(screen.getByRole("article")).cursor).toBe("grabbing");
+  });
+
+  it("each seat draws two letters: a person's from their name, the rest from the title", () => {
+    expect(
+      [
+        "John Webster",
+        "John",
+        "VP of product",
+        "VP of engineering",
+        "Design lead",
+        "Team lead",
+        "Builder pool",
+        "Owner",
+        "the head of QA",
+        "",
+      ].map(initialsOf),
+    ).toEqual(["JW", "JO", "VP", "VE", "DL", "TL", "BP", "OW", "HQ", ""]);
+  });
+
+  describe("every way a drag ends leaves the card flat and every zone at rest", () => {
+    it.each([
+      ["a drop on Skip", () => screen.getByRole("button", { name: "Skip" })],
+      ["a drop on Close", () => screen.getByRole("button", { name: "Close" })],
+      ["a drop on a seat", () => seatButton("VP of engineering, Opus 5.5")],
+      ["a drop on the pool", () => seatButton("Builder pool, Sonnet by default")],
+    ])("%s", (_name, target) => {
+      jest.useFakeTimers();
+      answer = { data: responseFor("mixed") };
+      render(<TriagePage />);
+      const dataTransfer = startDrag();
+      const zone = target();
+      fireEvent.dragEnter(zone, { dataTransfer });
+      fireEvent.dragOver(zone, { dataTransfer });
+      expect(zone.hasAttribute("data-over")).toBe(true);
+      fireEvent.drop(zone, { dataTransfer });
+      fireEvent.dragEnd(document.querySelector("article") ?? window);
+      allAtRest();
+    });
+
+    it("Escape: the browser ends the drag with no drop", () => {
+      answer = { data: responseFor("mixed") };
+      render(<TriagePage />);
+      const dataTransfer = startDrag();
+      const zone = seatButton("Owner, John");
+      fireEvent.dragEnter(zone, { dataTransfer });
+      fireEvent.dragEnd(screen.getByRole("article"), { dataTransfer });
+      allAtRest();
+    });
+
+    it("a drop outside every zone", () => {
+      answer = { data: responseFor("mixed") };
+      render(<TriagePage />);
+      const dataTransfer = startDrag();
+      const zone = screen.getByRole("button", { name: "Skip" });
+      fireEvent.dragEnter(zone, { dataTransfer });
+      fireEvent.dragLeave(zone, { dataTransfer });
+      fireEvent.drop(window, { dataTransfer });
+      allAtRest();
+    });
+
+    it("the card leaves the page mid-drag (a key hands it off), and the drag ends on nothing", () => {
+      jest.useFakeTimers();
+      answer = { data: responseFor("mixed") };
+      render(<TriagePage />);
+      const dataTransfer = startDrag();
+      const zone = seatButton("Owner, John");
+      fireEvent.dragEnter(zone, { dataTransfer });
+      press("3");
+      expect(shownNumber()).toBe("#141 Port the cast atoms");
+      // The dragged card is gone, so its dragend reaches the window alone.
+      fireEvent.dragEnd(window);
+      allAtRest();
+    });
+
+    it("a refused send brings the card back flat", async () => {
+      jest.useFakeTimers();
+      answer = { data: responseFor("mixed") };
+      routeResult = { status: "error", output: "", error: "No such seat." };
+      render(<TriagePage />);
+      const dataTransfer = startDrag();
+      const zone = seatButton("VP of engineering, Opus 5.5");
+      fireEvent.dragEnter(zone, { dataTransfer });
+      fireEvent.drop(zone, { dataTransfer });
+      await holdEnds();
+      expect(shownNumber()).toBe("#140 Split the drawer");
+      allAtRest();
+    });
+  });
+
+  it("Close's line opens under Close, and the pool's question under the pool: both stay drawn", () => {
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Close #140 as" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(seatButton("Builder pool, Sonnet by default"));
+    expect(seatButton("Builder pool, Sonnet by default")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Build with" })).toBeTruthy();
   });
 });

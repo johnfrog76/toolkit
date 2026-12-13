@@ -67,7 +67,7 @@ const useStyles = makeStyles({
     gap: "10px",
     flexShrink: 0,
   },
-  // Undo: a full-size outlined button, 32 high, 13px words after a 14px icon.
+  // Undo: an outlined button on no fill, 32 high, 13px words after a 14px icon.
   undo: {
     minWidth: "auto",
     height: "32px",
@@ -89,7 +89,7 @@ const useStyles = makeStyles({
     boxSizing: "border-box",
     padding: "4px 10px",
     backgroundColor: roleTokens.holdSurface,
-    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    border: `${tokens.strokeWidthThin} solid ${roleTokens.paperLine}`,
     borderRadius: tokens.borderRadiusCircular,
     "@media (max-width: 1024px)": { maxWidth: "18rem" },
   },
@@ -287,7 +287,7 @@ export function HoldLine<T extends HeldSend>({
           <Button
             ref={undoRef}
             className={styles.undo}
-            appearance="secondary"
+            appearance="outline"
             icon={{ children: <ArrowUndoRegular />, className: styles.undoIcon }}
             aria-keyshortcuts={keys.aria}
             disabledFocusable={!newest}

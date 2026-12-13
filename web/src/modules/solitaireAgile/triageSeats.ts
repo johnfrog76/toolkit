@@ -52,6 +52,24 @@ export const poolChoiceName = (choice: PoolChoice): string =>
 export const whyNoWorkerLabel = (choice: PoolChoice): string =>
   `No worker label on this repo routes to ${choice.size}.`;
 
+/** Words an initial skips: "VP of engineering" is VE. */
+const SMALL_WORDS = new Set(["of", "the", "and", "a", "an", "for"]);
+
+/** Two letters for a name or a title: the first letters of its first two words, the
+ *  small words skipped ("Design lead" DL, "VP of engineering" VE, "Builder pool" BP,
+ *  "John Webster" JW); one word gives its first two letters ("Owner" OW). */
+export function initialsOf(words: string): string {
+  const all = words.trim().split(/\s+/).filter(Boolean);
+  const big = all.filter((w) => !SMALL_WORDS.has(w.toLowerCase()));
+  const use = big.length > 0 ? big : all;
+  if (use.length === 0) return "";
+  const letters =
+    use.length === 1
+      ? Array.from(use[0]).slice(0, 2)
+      : [Array.from(use[0])[0], Array.from(use[1])[0]];
+  return letters.join("").toUpperCase();
+}
+
 export interface SeatTarget {
   kind: "seat";
   /** The position's id: the target's key in the page. */
@@ -61,6 +79,8 @@ export interface SeatTarget {
   /** Line two: who or what sits there -- a person, a model's name, its Space after it. */
   who: string;
   face: FaceId;
+  /** The disc's two letters: the person's, on a seat a person holds; else the title's. */
+  initials: string;
   /** `<position>.<seat>`, the address `Route -Seat` takes; "" when it cannot take a card. */
   address: string;
   /** Why it cannot take a card; "" when it can. */
@@ -75,6 +95,7 @@ export interface PoolTarget {
   title: string;
   who: string;
   face: FaceId;
+  initials: string;
   /** The pool's routing hint: its position's defaultModel line; "" with none. */
   hint: string;
 }
@@ -139,6 +160,7 @@ export function seatTargets(positions: OrgPosition[], space: string): Target[] {
         title: position.title,
         who: noSpaceSeatLine(space),
         face: seatFace(position, 0, order.get(position.id) ?? 0),
+        initials: initialsOf(position.title),
         address: "",
         whyNot: whyNoSpaceSeat(space),
         hint: "",
@@ -153,6 +175,8 @@ export function seatTargets(positions: OrgPosition[], space: string): Target[] {
       title: position.title,
       who: seatWho(seat),
       face: seatFace(position, at, order.get(position.id) ?? 0),
+      // A person's seat draws the person's letters; any other, its title's.
+      initials: initialsOf(seat.person?.trim() ? seat.person : position.title),
       address: whyNot ? "" : `${position.id}.${seat.id}`,
       whyNot,
       // The org read serves no role description yet, so a seat has no hint and its
@@ -167,6 +191,7 @@ export function seatTargets(positions: OrgPosition[], space: string): Target[] {
     title: POOL_TITLE,
     who: POOL_LINE,
     face: positionFaces(pool, order.get(pool.id) ?? 0)[0],
+    initials: initialsOf(POOL_TITLE),
     hint: pool.defaultModel?.trim() ?? "",
   });
   return seats;

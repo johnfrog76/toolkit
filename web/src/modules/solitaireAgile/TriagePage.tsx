@@ -1,21 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Ref } from "react";
 import {
-  Body1,
   Button,
   Caption1,
-  Select,
   Spinner,
   Subtitle2,
   makeStyles,
+  mergeClasses,
   tokens,
 } from "@fluentui/react-components";
-import {
-  ChevronLeftRegular,
-  DismissRegular,
-  OrganizationRegular,
-  TaskListLtrRegular,
-} from "@fluentui/react-icons";
+import { ArrowSyncRegular, OrganizationRegular, TaskListLtrRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 import { HoldLine, undoKeys } from "../../shared/HoldLine";
 import { postShellNotice } from "../../shell/notices";
@@ -23,9 +17,9 @@ import { StampToggle } from "../../shared/StampToggle";
 import { useHeldSends } from "../../shared/useHeldSends";
 import type { HeldSend, RestoreReason } from "../../shared/useHeldSends";
 import { PanelFrame } from "../../shared/PanelFrame";
-import { RefreshButton } from "../../shared/RefreshButton";
 import { StatusMessage } from "../../shared/StatusMessage";
 import { useGetEnvQuery } from "../../shell/api";
+import { roleTokens } from "../../shell/themeRoles";
 import { useGetMilestonesQuery } from "../ado/api.ado";
 import { ActionDialog } from "../ado/ActionDialog";
 import type { CommandResponse } from "../ado/api.ado";
@@ -94,9 +88,9 @@ const UNSCHEDULED = "Unscheduled";
 const SEATS_HEADING = "Hand off to a seat";
 /** The words on Skip and Close: the word, what it does, and its key. */
 const SKIP_WORD = "Skip";
-const SKIP_ABOUT = ["Back of the deck.", "Nothing changes on GitHub."] as const;
+const SKIP_ABOUT = "Back of the deck. Nothing changes on GitHub.";
 const CLOSE_WORD = "Close";
-const CLOSE_ABOUT = ["a duplicate, or won't do"] as const;
+const CLOSE_ABOUT = "a duplicate, or won't do";
 /** The keys, as `aria-keyshortcuts` names them and as Skip and Close say them. */
 const SKIP_KEY = "ArrowLeft";
 const CLOSE_KEY = "ArrowDown";
@@ -132,7 +126,7 @@ const UNDO_TIP = "Undo the last card (⌘Z / Ctrl+Z)";
 
 /** The deck emptied by this visit's answers. */
 const DECK_EMPTY = "The deck is empty.";
-const DECK_EMPTY_DETAIL = "Every card in the deck is routed or closed.";
+const DECK_EMPTY_DETAIL = "Every card in this milestone is routed.";
 /** No org chart is in use (the read's 404 `missing` or `no-hub`): no seats, and where to choose one. */
 const NO_ORG = "No org chart is in use.";
 const NO_ORG_DETAIL = "Choose one on the Org tab.";
@@ -158,132 +152,150 @@ const SPLIT_TITLE = "Create sub-issues of this one, one at a time";
 
 const useStyles = makeStyles({
   page: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM, width: "100%" },
-  // The stage: Skip, the card, the seats; Close under the card. Under 1024px the
-  // card comes first, the seats as a grid under it, then Skip and Close side by side.
+  // The panel (the board's): radius 6, padding 14 18 18; the header's row and its rule 10
+  // apart, the rule and the body 12.
+  panel: {
+    borderRadius: tokens.borderRadiusLarge,
+    padding: "14px 18px 18px",
+    gap: 0,
+    "& > div:first-child": { columnGap: "10px", paddingBottom: "10px" },
+    "& > [data-panel-frame-body]": { paddingTop: "12px" },
+  },
+  // The stage: Skip, the centre column (the card, Close under it, the keys line), the
+  // seats. Each takes its own height. At the tablet width the seats go under, three across.
   stage: {
     display: "grid",
-    gridTemplateColumns: "190px minmax(0, 556px) 300px",
-    // Skip takes the stage's full height, beside the card and Close.
-    gridTemplateAreas: `"skip card seats" "skip close seats"`,
-    gridTemplateRows: "auto 1fr",
-    columnGap: tokens.spacingHorizontalXL,
-    rowGap: tokens.spacingVerticalM,
+    gridTemplateColumns: "190px minmax(0, 540px) 300px",
+    gridTemplateAreas: `"skip centre seats"`,
     justifyContent: "center",
     alignItems: "start",
-    paddingTop: tokens.spacingVerticalS,
+    gap: "22px",
+    paddingTop: "6px",
     "@media (max-width: 1024px)": {
-      gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-      gridTemplateAreas: `"card card" "seats seats" "skip close"`,
-      gridTemplateRows: "auto",
-      rowGap: tokens.spacingVerticalXXL,
+      gridTemplateColumns: "190px minmax(0, 1fr)",
+      gridTemplateAreas: `"skip centre" "seats seats"`,
     },
   },
-  cardColumn: {
-    gridArea: "card",
+  centre: {
+    gridArea: "centre",
     display: "flex",
     flexDirection: "column",
-    gap: tokens.spacingVerticalM,
+    gap: "14px",
     minWidth: 0,
-    "@media (max-width: 1024px)": { alignItems: "center" },
   },
-  // The card is 540px: Close lines up under it, and the stack's edges sit in the 16px beside it.
-  close: {
-    gridArea: "close",
-    width: "100%",
-    maxWidth: "540px",
-    // Beside Skip at the tablet width: stretched to the row, so the two boxes match.
-    "@media (max-width: 1024px)": { maxWidth: "none", alignSelf: "stretch" },
-  },
-  skip: {
-    gridArea: "skip",
-    alignSelf: "stretch",
-  },
+  skip: { gridArea: "skip", display: "flex", minWidth: 0 },
   seats: {
     gridArea: "seats",
     display: "flex",
     flexDirection: "column",
-    gap: tokens.spacingVerticalS,
+    gap: "8px",
     minWidth: 0,
   },
   seatList: {
     display: "flex",
     flexDirection: "column",
-    gap: tokens.spacingVerticalS,
+    gap: "8px",
     "@media (max-width: 1024px)": {
       display: "grid",
       gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-      gap: tokens.spacingHorizontalS,
     },
   },
-  // The header: the title, then the card's group in muted text.
+  seatsHeading: {
+    margin: 0,
+    padding: "0 2px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground2,
+  },
+  // The header: the title, then the card's group line.
   headerLeft: {
     display: "flex",
-    alignItems: "baseline",
+    alignItems: "center",
     flexWrap: "wrap",
-    columnGap: tokens.spacingHorizontalM,
+    columnGap: "10px",
     minWidth: 0,
   },
-  group: { color: tokens.colorNeutralForeground3, fontSize: "13px" },
-  // The line under the card: how to drag, and every key.
+  group: {
+    color: tokens.colorNeutralForeground2,
+    fontSize: "13px",
+    lineHeight: tokens.lineHeightBase300,
+  },
+  // Refresh: an outlined square, 32 high, a 14px icon.
+  refresh: {
+    minWidth: "auto",
+    height: "32px",
+    padding: "0 8px",
+    borderRadius: tokens.borderRadiusLarge,
+  },
+  refreshIcon: { width: "14px", height: "14px", fontSize: "14px" },
+  // The line under Close: how to drag, and every key.
   keysLine: {
-    color: tokens.colorNeutralForeground3,
-    width: "100%",
-    maxWidth: "540px",
+    margin: 0,
     textAlign: "center",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground3,
   },
-  question: {
-    display: "flex",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalM,
-    flexWrap: "wrap",
-    minHeight: "32px",
+  // The questions on the card: Severity's stamps, then the release.
+  row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" },
+  releaseRow: { marginTop: "10px", flexWrap: "nowrap" },
+  label: {
+    width: "100px",
+    flexShrink: 0,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground2,
   },
-  label: { width: "7.5rem", flexShrink: 0, color: tokens.colorNeutralForeground2 },
-  choices: {
-    display: "flex",
-    gap: tokens.spacingHorizontalS,
-    flexWrap: "wrap",
-    alignItems: "center",
-  },
-  select: { minWidth: "16rem" },
-  // A fixed box, so a line arriving moves nothing: what the last answer did.
-  status: {
-    height: `calc(2 * ${tokens.lineHeightBase200})`,
-    overflowY: "auto",
-    whiteSpace: "pre-wrap",
-    width: "100%",
-    maxWidth: "540px",
-    // Beside Split at the tablet width: one line, level with Split's word, and no
-    // taller than Split, so the row is Split's height.
-    "@media (max-width: 1024px)": {
-      paddingTop: tokens.spacingVerticalXS,
-      height: tokens.lineHeightBase300,
+  select: {
+    boxSizing: "border-box",
+    minWidth: 0,
+    maxWidth: "280px",
+    height: "30px",
+    padding: "0 8px",
+    borderRadius: tokens.borderRadiusMedium,
+    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke1}`,
+    backgroundColor: roleTokens.paperFace,
+    color: tokens.colorNeutralForeground1,
+    fontFamily: "inherit",
+    fontSize: "13px",
+    ":disabled": {
+      cursor: "not-allowed",
+      color: tokens.colorNeutralForegroundDisabled,
+      backgroundColor: tokens.colorNeutralBackgroundDisabled,
+      border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStrokeDisabled}`,
     },
   },
-  refusal: { width: "100%", maxWidth: "540px" },
-  // At the tablet width the heading's own margin goes, so the gap above it is the grid's XXL.
-  seatsHeading: { "@media (max-width: 1024px)": { marginTop: 0 } },
-  orgReading: { display: "flex", justifyContent: "center", padding: tokens.spacingVerticalL },
-  // Split, deep water's second move, on its own row under the card.
-  split: {
-    display: "flex",
-    width: "100%",
-    maxWidth: "540px",
-    "@media (max-width: 1024px)": { width: "auto", flexShrink: 0 },
+  // The deck this visit emptied, where the card was.
+  empty: { textAlign: "center", padding: "18px 0 10px" },
+  emptyTitle: {
+    margin: 0,
+    fontSize: tokens.fontSizeBase400,
+    lineHeight: tokens.lineHeightBase400,
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground2,
   },
-  // Split and the status line: stacked at desktop; one row at the tablet width, so
-  // the seats' heading sits one XXL gap under Split.
+  emptyDetail: {
+    margin: "6px 0 0",
+    fontSize: "13px",
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground3,
+  },
+  // What the last stamp, release or Skip did: one line beside Split.
+  status: {
+    minHeight: tokens.lineHeightBase200,
+    paddingTop: tokens.spacingVerticalXS,
+    whiteSpace: "pre-wrap",
+    minWidth: 0,
+  },
+  refusal: { width: "100%" },
+  orgReading: { display: "flex", justifyContent: "center", padding: tokens.spacingVerticalL },
+  // Split, deep water's second move (the board does not draw it), under the keys line,
+  // with the status line beside it.
   splitRow: {
     display: "flex",
-    flexDirection: "column",
-    gap: tokens.spacingVerticalM,
-    width: "100%",
-    maxWidth: "540px",
-    "@media (max-width: 1024px)": {
-      flexDirection: "row",
-      alignItems: "flex-start",
-      gap: tokens.spacingHorizontalM,
-    },
+    alignItems: "flex-start",
+    gap: tokens.spacingHorizontalM,
   },
 });
 
@@ -307,6 +319,43 @@ export function locate(
 /** The header's group line: the card's milestone (or none), then its unrouted and routed counts. */
 export function groupLine(group: TriageGroup): string {
   return `${group.milestone || NO_MILESTONE} · ${group.unrouted} unrouted, ${group.routed} routed`;
+}
+
+/** A hand-off on its way: the card, and whether it routes (a seat, the pool) or closes. */
+export interface Moving {
+  number: number;
+  routed: boolean;
+}
+
+/** Does the read count an issue as routed? Someone has it (the agent's `who`; an older
+ *  agent's size). */
+const isRouted = (issue: TriageIssue): boolean => !!(issue.who ?? issue.size);
+
+/** The group's counts as they will be once what is moving has landed: a route takes an
+ *  unrouted card to routed, a close takes the card out. Each card is read where `data`
+ *  has it, so a card the read already shows routed moves nothing. */
+export function movedGroup(
+  group: TriageGroup,
+  moving: readonly Moving[],
+  data: TriageResponse | undefined,
+): TriageGroup {
+  let { unrouted, routed } = group;
+  const seen = new Set<number>();
+  for (const m of moving) {
+    if (seen.has(m.number)) continue;
+    seen.add(m.number);
+    const at = locate(data, m.number);
+    if (!at || at.group.milestone !== group.milestone) continue;
+    const had = isRouted(at.issue);
+    if (m.routed) {
+      if (!had) {
+        unrouted -= 1;
+        routed += 1;
+      }
+    } else if (had) routed -= 1;
+    else unrouted -= 1;
+  }
+  return { ...group, unrouted: Math.max(0, unrouted), routed: Math.max(0, routed) };
 }
 
 /** The line under the card: drag it, or the keys -- the seats' (1 to `seatKeys`), Skip's, Close's and Undo's. */
@@ -364,6 +413,8 @@ export function heldLabel(n: number, to: string, severity = "", release = ""): s
 /** A card held on its way to a seat, the pool or Close. */
 interface HeldCard extends HeldSend {
   number: number;
+  /** A route (a seat, the pool), or a close. */
+  routed: boolean;
   /** What a screen reader hears as the hold starts, before ", sends in 5 seconds." */
   spoken: string;
 }
@@ -389,7 +440,7 @@ export function TriagePage() {
   const styles = useStyles();
   const { data: env, isLoading: envLoading } = useGetEnvQuery();
   const space = env?.config?.activeSpace ?? "";
-  const { data, isLoading, isFetching, error } = useGetTriageQuery(space, {
+  const { data, isLoading, isFetching, error, fulfilledTimeStamp } = useGetTriageQuery(space, {
     skip: envLoading,
   });
   // Refresh reads the tracker again past the agent's 60-second read.
@@ -613,6 +664,7 @@ export function TriagePage() {
     holds.hold({
       id: String(n),
       number: n,
+      routed,
       label,
       spoken: routed ? `#${n} to ${to}` : `#${n}, ${to.toLowerCase()}`,
       send: async ({ keepalive }) => {
@@ -817,12 +869,25 @@ export function TriagePage() {
     empty = <EmptyState icon={<TaskListLtrRegular />} title="Nothing is open to triage" />;
   } else if (deck !== null && current === null) {
     empty = (
-      <EmptyState icon={<TaskListLtrRegular />} title={DECK_EMPTY} detail={DECK_EMPTY_DETAIL} />
+      <div className={styles.empty} data-testid="triage-deck-empty">
+        <p className={styles.emptyTitle}>{DECK_EMPTY}</p>
+        <p className={styles.emptyDetail}>{DECK_EMPTY_DETAIL}</p>
+      </div>
     );
   }
 
   const issue = here?.issue;
   const deepLabel = readable ? data.deepWaterLabel : "";
+  // What is on its way moves the group's counts now; an Undo or a refusal takes it out of
+  // the hold, so they move back. A card sent and not yet in a fresh read still counts.
+  const moving: Moving[] = [
+    ...holds.held.map((h) => h.item),
+    ...holds.sending,
+    ...(holds.lastSent && (fulfilledTimeStamp ?? 0) < holds.lastSent.at
+      ? [holds.lastSent.item]
+      : []),
+  ];
+  const shownGroup = here ? movedGroup(here.group, moving, data ?? snapshot ?? undefined) : null;
   // What a stamp, a release or Skip did; a held hand-off is said on the header's line.
   const statusLine = (
     <Caption1 className={styles.status} data-testid="triage-status" role="status">
@@ -833,6 +898,7 @@ export function TriagePage() {
   return (
     <div className={styles.page}>
       <PanelFrame
+        className={styles.panel}
         loading={envLoading || isLoading || dealing}
         loadingLabel="Reading the open issues..."
         empty={empty}
@@ -840,10 +906,10 @@ export function TriagePage() {
           readable ? (
             <div className={styles.headerLeft}>
               <Subtitle2 as="h1">{header}</Subtitle2>
-              {here && (
-                <Caption1 className={styles.group} data-testid="triage-group">
-                  {groupLine(here.group)}
-                </Caption1>
+              {shownGroup && (
+                <span className={styles.group} data-testid="triage-group">
+                  {groupLine(shownGroup)}
+                </span>
               )}
             </div>
           ) : undefined
@@ -864,10 +930,16 @@ export function TriagePage() {
               focusAfterDismiss={() => setFocusNext(current !== null ? "card" : "refresh")}
               after={
                 <span ref={refreshRef}>
-                  <RefreshButton
+                  <Button
+                    className={styles.refresh}
+                    appearance="outline"
+                    icon={
+                      isFetching || refreshing
+                        ? { children: <Spinner size="extra-tiny" aria-label="Refreshing..." /> }
+                        : { children: <ArrowSyncRegular />, className: styles.refreshIcon }
+                    }
                     onClick={startOver}
-                    isFetching={isFetching || refreshing}
-                    disabled={sending}
+                    disabled={sending || isFetching || refreshing}
                     title="Read the issues again"
                   />
                 </span>
@@ -878,7 +950,22 @@ export function TriagePage() {
       >
         {issue && here && (
           <div className={styles.stage} data-testid="triage-issue">
-            <div className={styles.cardColumn}>
+            <div className={styles.skip}>
+              <ZoneButton
+                word={SKIP_WORD}
+                about={SKIP_ABOUT}
+                keyLine={SKIP_KEY_LINE}
+                shortcut={SKIP_KEY}
+                kind="skip"
+                locked={sending}
+                onPick={() => skip()}
+                buttonRef={refFor("skip")}
+                testId="triage-skip"
+                drop={{ accepts: ISSUE_DRAG_TYPE, dragging, onDrop: () => dropped(() => skip()) }}
+              />
+            </div>
+
+            <div className={styles.centre}>
               <TriageCard
                 key={issue.number}
                 issue={issue}
@@ -899,35 +986,36 @@ export function TriagePage() {
                 }
                 leaving={leaving ? <CardCopy key={leaving.at} node={leaving.node} /> : undefined}
               >
-                <div className={styles.question} role="group" aria-labelledby="triage-severity">
-                  <Body1 className={styles.label} id="triage-severity">
+                <div className={styles.row} role="group" aria-labelledby="triage-severity">
+                  <span className={styles.label} id="triage-severity">
                     Severity
-                  </Body1>
-                  <div className={styles.choices}>
-                    {/* A pressed stamp sends its own label again: Route takes no
-                        severity off, so pressing it clears nothing. */}
-                    {data!.severities.map((s) => (
-                      <StampToggle
-                        key={s}
-                        pressed={issue.severity === s}
-                        disabled={sending}
-                        onClick={() => answer({ severity: s }, `Severity ${s}.`)}
-                      >
-                        {s}
-                      </StampToggle>
-                    ))}
-                  </div>
+                  </span>
+                  {/* A pressed stamp sends its own label again: Route takes no
+                      severity off, so pressing it clears nothing. */}
+                  {data!.severities.map((s) => (
+                    <StampToggle
+                      key={s}
+                      pressed={issue.severity === s}
+                      disabled={sending}
+                      onClick={() => answer({ severity: s }, `Severity ${s}.`)}
+                    >
+                      {s}
+                    </StampToggle>
+                  ))}
                 </div>
 
-                <div className={styles.question}>
-                  <Body1 className={styles.label}>Target release</Body1>
-                  <Select
+                <div className={mergeClasses(styles.row, styles.releaseRow)}>
+                  <label className={styles.label} htmlFor="triage-release">
+                    Target release
+                  </label>
+                  <select
+                    id="triage-release"
                     className={styles.select}
-                    aria-label="Target release"
                     value={here.group.milestone}
                     disabled={sending || (milestones.length === 0 && !here.group.milestone)}
-                    onChange={(_e, d) => {
-                      if (d.value) answer({ milestone: d.value }, `Set the milestone: ${d.value}.`);
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (value) answer({ milestone: value }, `Set the milestone: ${value}.`);
                     }}
                   >
                     <option value="">{UNSCHEDULED}</option>
@@ -942,12 +1030,37 @@ export function TriagePage() {
                         {m}
                       </option>
                     ))}
-                  </Select>
+                  </select>
                 </div>
               </TriageCard>
-              <Caption1 className={styles.keysLine} data-testid="triage-keys">
+
+              <div>
+                <ZoneButton
+                  word={CLOSE_WORD}
+                  about={CLOSE_ABOUT}
+                  keyLine={CLOSE_KEY_LINE}
+                  shortcut={CLOSE_KEY}
+                  kind="close"
+                  locked={sending}
+                  onPick={openClose}
+                  buttonRef={refFor("close")}
+                  testId="triage-close"
+                  drop={{ accepts: ISSUE_DRAG_TYPE, dragging, onDrop: () => dropped(openClose) }}
+                />
+                {closeOpen && (
+                  <CloseQuestion
+                    number={issue.number}
+                    choices={CLOSE_CHOICES}
+                    onChoose={chooseClose}
+                    onCancel={cancelClose}
+                    choiceRef={(id) => refFor(`close:${id}`)}
+                  />
+                )}
+              </div>
+
+              <p className={styles.keysLine} data-testid="triage-keys">
                 {keysLine(orgSettled ? Math.min(targets.length, SEAT_KEYS) : 0, undoKeys().cap)}
-              </Caption1>
+              </p>
               {refusal && (
                 <div className={styles.refusal}>
                   {/* A send that did not happen: red is kept for it. */}
@@ -957,24 +1070,22 @@ export function TriagePage() {
                 </div>
               )}
               <div className={styles.splitRow}>
-                <div className={styles.split}>
-                  <Button
-                    size="small"
-                    disabled={sending}
-                    title={SPLIT_TITLE}
-                    onClick={() => setSplitting(issue.number)}
-                  >
-                    Split
-                  </Button>
-                </div>
+                <Button
+                  size="small"
+                  disabled={sending}
+                  title={SPLIT_TITLE}
+                  onClick={() => setSplitting(issue.number)}
+                >
+                  Split
+                </Button>
                 {statusLine}
               </div>
             </div>
 
             <section className={styles.seats} aria-labelledby="triage-seats-heading">
-              <Subtitle2 as="h2" id="triage-seats-heading" className={styles.seatsHeading}>
+              <h2 id="triage-seats-heading" className={styles.seatsHeading}>
                 {SEATS_HEADING}
-              </Subtitle2>
+              </h2>
               {orgError && noOrgInUse(orgError) && (
                 <div data-testid="triage-no-org">
                   <EmptyState
@@ -1001,19 +1112,9 @@ export function TriagePage() {
                 </div>
               ) : (
                 <div className={styles.seatList} data-testid="triage-seats">
-                  {targets.map((t, i) =>
-                    t.kind === "pool" && poolOpen ? (
-                      <PoolQuestion
-                        key={t.id}
-                        choices={POOL_CHOICES}
-                        whyNot={poolWhyNot}
-                        onChoose={choosePool}
-                        onCancel={cancelPool}
-                        choiceRef={(size) => refFor(`pool:${size}`)}
-                      />
-                    ) : (
+                  {targets.map((t, i) => (
+                    <div key={t.id}>
                       <TargetButton
-                        key={t.id}
                         target={t}
                         keyHint={targetKey(i)}
                         locked={sending}
@@ -1025,52 +1126,20 @@ export function TriagePage() {
                           onDrop: () => dropped(() => pickTarget(t)),
                         }}
                       />
-                    ),
-                  )}
+                      {t.kind === "pool" && poolOpen && (
+                        <PoolQuestion
+                          choices={POOL_CHOICES}
+                          whyNot={poolWhyNot}
+                          onChoose={choosePool}
+                          onCancel={cancelPool}
+                          choiceRef={(size) => refFor(`pool:${size}`)}
+                        />
+                      )}
+                    </div>
+                  ))}
                 </div>
               )}
             </section>
-
-            <div className={styles.skip}>
-              <ZoneButton
-                word={SKIP_WORD}
-                about={SKIP_ABOUT}
-                keyLine={SKIP_KEY_LINE}
-                shortcut={SKIP_KEY}
-                icon={<ChevronLeftRegular />}
-                tall
-                locked={sending}
-                onPick={() => skip()}
-                buttonRef={refFor("skip")}
-                testId="triage-skip"
-                drop={{ accepts: ISSUE_DRAG_TYPE, dragging, onDrop: () => dropped(() => skip()) }}
-              />
-            </div>
-
-            <div className={styles.close}>
-              {closeOpen ? (
-                <CloseQuestion
-                  number={issue.number}
-                  choices={CLOSE_CHOICES}
-                  onChoose={chooseClose}
-                  onCancel={cancelClose}
-                  choiceRef={(id) => refFor(`close:${id}`)}
-                />
-              ) : (
-                <ZoneButton
-                  word={CLOSE_WORD}
-                  about={CLOSE_ABOUT}
-                  keyLine={CLOSE_KEY_LINE}
-                  shortcut={CLOSE_KEY}
-                  icon={<DismissRegular />}
-                  locked={sending}
-                  onPick={openClose}
-                  buttonRef={refFor("close")}
-                  testId="triage-close"
-                  drop={{ accepts: ISSUE_DRAG_TYPE, dragging, onDrop: () => dropped(openClose) }}
-                />
-              )}
-            </div>
           </div>
         )}
       </PanelFrame>

@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router";
-import { Tab, TabList, makeStyles, tokens } from "@fluentui/react-components";
+import { Tab, TabList, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { StandupPage } from "./StandupPage";
 import { TriagePage } from "./TriagePage";
 import { MilestonesPage } from "./MilestonesPage";
@@ -31,6 +31,8 @@ const CEREMONIES: { id: Ceremony; label: string; to: string }[] = [
 
 const useStyles = makeStyles({
   page: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalS, width: "100%" },
+  // Triage's board puts 14px between the tabs and the panel.
+  triage: { gap: "14px" },
 });
 
 export function RitualTabs({ current }: { current: Ceremony }) {
@@ -59,7 +61,7 @@ export function RitualTabs({ current }: { current: Ceremony }) {
 export function RitualPage({ ceremony }: { ceremony: Ceremony }) {
   const styles = useStyles();
   return (
-    <div className={styles.page}>
+    <div className={mergeClasses(styles.page, ceremony === "triage" && styles.triage)}>
       <RitualTabs current={ceremony} />
       {ceremony === "triage" ? (
         <TriagePage />

@@ -5,10 +5,9 @@ import { roleTokens } from "../shell/themeRoles";
 // A verdict stamp: a pressed/unpressed button with the inked look. Pressed, it
 // reads as inked -- a solid border in the stamp's ink, the ink's tint behind
 // it and a slight tilt, the way a rubber stamp lands. Unpressed, it is a thin
-// dashed outline in the idle stamp colour on the paper. A pointer over it lifts
+// dashed outline in the idle stamp colour. A pointer over it lifts
 // it a pixel. Every colour is a theme role (themeRoles.ts), so a stamp carries the
-// same weight in every theme; a caller may draw the pressed fill and ink from its
-// own choice of tint (`className`, merged last). It says it is pressed with
+// same weight in every theme. It says it is pressed with
 // `aria-pressed`; what a press does is the caller's.
 
 const useStyles = makeStyles({
@@ -22,7 +21,7 @@ const useStyles = makeStyles({
     paddingInline: "10px",
     borderRadius: tokens.borderRadiusMedium,
     border: `${tokens.strokeWidthThin} dashed ${roleTokens.stampIdle}`,
-    backgroundColor: roleTokens.paperFace,
+    backgroundColor: "transparent",
     color: roleTokens.stampIdle,
     fontFamily: "inherit",
     fontSize: tokens.fontSizeBase200,
@@ -56,8 +55,6 @@ export interface StampToggleProps {
   /** The accessible name, where the visible stamp is not enough. */
   "aria-label"?: string;
   title?: string;
-  /** Merged last: a caller's own pressed fill and ink, under `[aria-pressed="true"]`. */
-  className?: string;
   children: ReactNode;
 }
 
@@ -66,7 +63,6 @@ export function StampToggle({
   onClick,
   disabled,
   title,
-  className,
   children,
   ...rest
 }: StampToggleProps) {
@@ -74,7 +70,7 @@ export function StampToggle({
   return (
     <button
       type="button"
-      className={mergeClasses(styles.stamp, pressed && styles.pressed, className)}
+      className={mergeClasses(styles.stamp, pressed && styles.pressed)}
       aria-pressed={pressed}
       aria-label={rest["aria-label"]}
       disabled={disabled}
