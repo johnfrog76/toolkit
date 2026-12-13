@@ -1186,6 +1186,13 @@ wordmark's default blob, and by no theme.
   same way: text at 4.5:1 (`onTint`, and so `stampInk` and `markNew`, on the tint; `holdCountdown` on
   the hold) and a shape at 3:1 (`zoneArmed`, `trophyReached`, `progressFill` on its track,
   `stampIdle`). Every role passes in all six themes, and there is no exception list.
+- **A spinner's tail is the brand's foreground ink.** Fluent draws a primary `Spinner`'s moving
+  tail in `colorBrandStroke1`, which misses 3:1 on the panel in several themes; `shell/spinnerTail.ts`
+  is a `customStyleHooks_unstable` hook on every `FluentProvider` in `App.tsx` that draws it in
+  `colorBrandForeground1` instead, so no call site changes. The track and an `inverted` Spinner keep
+  Fluent's colours, and `colorBrandStroke1` itself is untouched, because Avatar, Divider, Tag and the
+  theme picker read it. `spinnerTail.test.tsx` holds the tail at 3:1 on the page colour, the panel and
+  the dialog surface in every theme, and that the hook reaches a Spinner under the provider.
 - **No hex colour in a component.** `shell/noHexColours.test.ts` parses every `.ts` and `.tsx` under
   `src/` but the tests and `shell/theme.ts` and `shell/themeList.ts`, and fails on a hex colour in a
   string, a template or JSX text, naming the file and the line; comments are not read, so an issue

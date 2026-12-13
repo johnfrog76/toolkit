@@ -480,9 +480,10 @@ lit on both pages, and carries a **Standup | Releases | Triage | Org** strip of 
 `GET /api/ritual/triage?space=<active Space>` (`rituals.triageRoute`) and asks about **one issue at a
 time**, in the read's order -- the group with no milestone first. The order is taken once, from the first
 read, so an answer that moves an issue to another milestone does not change which issue is in front of
-you. The header reads `Triage — <space>`, then, muted beside it, the card's group line: its milestone and
-its counts, `No milestone · 0 unrouted, 2 routed`. On its right are the pending pill, **Undo** and Refresh;
-there is no count of cards left.
+you. The header reads `Triage — <space>`, an em dash as the other tabs write theirs (the read's `text` keeps
+the terminal's `--`), then, muted beside it, the card's group line: its milestone and its counts,
+`No milestone · 0 unrouted, 2 routed`. On its right are the pending pill, **Undo** and Refresh; there is no
+count of cards left.
 
 The issue is an **index card** (`TriageCard.tsx`, named `Issue #<n>: <title>`) on a stack: up to two
 offset edges behind it say more cards wait, none for the last. Its face: the number, the `type` as an
@@ -599,15 +600,18 @@ skips. The card let go of fades out in place over 200 ms. Dragging is never the 
 a button and every one has its key, which is the whole of triage from the keyboard or a touch screen.
 
 When the visit has handed off every card the page says `The deck is empty.` with `Every card in the deck is
-routed or closed.`, and the focus goes to Refresh, which deals the deck again from a fresh read; Undo is
-still there beside it. A `Route` the verb wrote -- a seat, the pool, a stamp or a release -- is noted once it
+routed or closed.`, and the focus goes to Refresh, which deals the deck again from a fresh read -- from that
+read's own answer, never the one the page already holds, with the page loading until it comes, and the focus
+then on the card dealt, or on Refresh when none is; if the agent does not answer, the deck there was comes back
+with `The agent did not answer. Nothing was read again.` Undo is still there beside it. A `Route` the verb wrote -- a seat, the pool, a stamp or a release -- is noted once it
 is sent, in the page's memory only, for the Backlog list's line back from Triage ([the web UI](ado.md#the-web-ui)); nothing of it survives a reload, and a close is not noted. With no tracker the page says `Triage reads a GitHub Space` and the reason, and asks
 nothing. `TriagePage.test.tsx` builds the read from `Tests/fixtures/rituals/triage.json` and asserts the
 deck, the header's group line and the keys line, the card's face and stack, the stamps' pressed state,
 every seat, the pool's and Close's exact argv from a click and from a key once the hold ends, Skip writing
 nothing, Skip's and Close's words, the disabled seats and their reasons, the hold (nothing sent inside it,
 Undo and ⌘Z or Ctrl+Z newest first, leaving sending what is held, Refresh sending it first, a refusal on the
-pill with the card back on top), the drag (the lift, every zone lit, the zone under the card, the hint as a
+pill with the card back on top), Refresh dealing from its own read and giving the deck back when that read
+does not come, the drag (the lift, every zone lit, the zone under the card, the hint as a
 third line, a vacant seat refusing, a drop held like a press, a drag from a stamp refused), where the focus
 goes, Split opening the new-issue dialog with the card in front as its parent, no org chart and a failed org
 read told apart, and the keys doing nothing in a field, in the dialog or off the page; the shared pieces
