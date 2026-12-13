@@ -72,8 +72,12 @@ class PromptInfo(BaseModel):
     tracker: str = "none"
     billable: bool = True
     # Who takes it: the card's **Assigned:** line -- the person, "me" (Route -Assign
-    # me writes it); a size there is legacy -- "" for nobody (D-AR10). docs/hub/cards.md.
+    # me writes it, Route -Seat on an issue's card); a size there is legacy unless
+    # a seat follows it -- "" for nobody (D-AR10). docs/hub/cards.md.
     assigned: str = ""
+    # The seat of the org chart the Assigned line names, as Route -Seat writes it
+    # (`opus (seat team-lead.alpha)` -> "team-lead.alpha"), "" for none.
+    assigned_seat: str = ""
     # Who did the work, when an agent did: the card's **Agent:** line -- a model
     # id, as written, looked up in the model map by its reader -- "" for a card a
     # person worked alone. docs/hub/cards.md, "The Agent line".
@@ -136,6 +140,7 @@ class PromptDetailResponse(BaseModel):
     tracker: str = "none"
     billable: bool = True
     assigned: str = ""
+    assigned_seat: str = ""
     agent: str = ""
     from_record: str | None = None
     title: str

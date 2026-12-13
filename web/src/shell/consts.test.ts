@@ -172,6 +172,13 @@ describe("consts.json", () => {
     expect(consts.regex.landClose).toBe(
       String.raw`(?m)^\[RESULT\] close=(closed|skipped)(?: reason=([^\r\n]*))?\r?$`,
     );
+    // A card's Assigned value that ends in a seat (Route -Seat): group 1 who, group 2 the seat.
+    expect(consts.regex.assignedSeat).toBe(
+      String.raw`^(.*?)[ \t]*\(seat[ \t]+([^()\r\n]+?)[ \t]*\)$`,
+    );
+    expect(
+      new RegExp(consts.regex.assignedSeat).exec("opus (seat team-lead.alpha)")?.slice(1, 3),
+    ).toEqual(["opus", "team-lead.alpha"]);
     expect(REMINDERS.buckets).toEqual(["overdue", "today", "upcoming"]);
     expect(REMINDERS.snooze).toEqual(["1h", "tomorrow", "nextweek"]);
     // A Teams recipient's type: channel and chat post through their webhook, person never posts.
