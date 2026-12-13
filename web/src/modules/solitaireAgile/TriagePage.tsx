@@ -429,13 +429,17 @@ export function TriagePage() {
     refreshTriage(space)
       .unwrap()
       .then((fresh) => {
+        const queue = fresh.tracker.ok ? triageQueue(fresh) : null;
         setSnapshot(fresh);
-        setDeck(fresh.tracker.ok ? triageQueue(fresh) : null);
+        setDeck(queue);
+        // Refresh left the page while it read: the focus goes to the card, or back to Refresh.
+        setFocusNext(queue && queue.length > 0 ? "card" : "refresh");
       })
       .catch(() => {
         setDeck(before.deck);
         setSnapshot(before.snapshot);
         setRefusal({ text: READ_AWAY, at: ++refusals.current });
+        setFocusNext(before.deck && before.deck.length > 0 ? "card" : "refresh");
       })
       .finally(() => setDealing(false));
   };
@@ -615,12 +619,13 @@ export function TriagePage() {
         detail="The agent did not answer. Nothing was read."
       />
     );
-  } else if (!data.tracker.ok) {
+  } else if (!(snapshot ?? data).tracker.ok) {
+    // Refresh's own answer first: the cached read may still be the one before it.
     empty = (
       <EmptyState
         icon={<TaskListLtrRegular />}
         title="Triage reads a GitHub Space"
-        detail={data.tracker.reason}
+        detail={(snapshot ?? data).tracker.reason}
       />
     );
   } else if (deck !== null && snapshot !== null && triageQueue(snapshot).length === 0) {
@@ -648,9 +653,11 @@ export function TriagePage() {
         empty={empty}
         headerLeft={readable ? <Subtitle2 as="h1">{header}</Subtitle2> : undefined}
         headerRight={
-          readable && deck ? (
+          // Refresh stays where it was pressed when its read said the tracker is out of
+          // reach, so the page can read again without being left.
+          readable && (deck || (snapshot && !snapshot.tracker.ok)) ? (
             <>
-              <Caption1>{deck.length} left</Caption1>
+              {deck && <Caption1>{deck.length} left</Caption1>}
               <span ref={refreshRef}>
                 <RefreshButton
                   onClick={startOver}

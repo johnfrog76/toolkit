@@ -1014,6 +1014,38 @@ describe("the Triage page", () => {
     expect(screen.getByText("9 left")).toBeTruthy();
   });
 
+  it("after Refresh the focus goes to the card dealt, or back to Refresh when none is", async () => {
+    answer = { data: responseFor("all-placed") };
+    render(<TriagePage />);
+    press("3");
+    expect(await screen.findByText("The deck is empty.")).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByTitle("Read the issues again")),
+    );
+    fireEvent.click(screen.getByTitle("Read the issues again"));
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("ARTICLE"));
+    refreshAnswer = () => Promise.resolve(responseFor("nothing-open"));
+    fireEvent.click(screen.getByTitle("Read the issues again"));
+    expect(await screen.findByText("Nothing is open to triage")).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByTitle("Read the issues again")),
+    );
+  });
+
+  it("a Refresh that finds the tracker out of reach says so at once, and can read again", async () => {
+    answer = { data: responseFor("mixed") };
+    const away = responseFor("no-tracker");
+    refreshAnswer = () => Promise.resolve(away);
+    render(<TriagePage />);
+    fireEvent.click(screen.getByTitle("Read the issues again"));
+    // The held read is still the mixed one; the fresh answer is what the page says.
+    expect(await screen.findByText("Triage reads a GitHub Space")).toBeTruthy();
+    expect(screen.queryByRole("article")).toBeNull();
+    refreshAnswer = () => Promise.resolve(responseFor("mixed"));
+    fireEvent.click(screen.getByTitle("Read the issues again"));
+    await waitFor(() => expect(shownNumber()).toBe("#140 Split the drawer"));
+  });
+
   it("a Refresh not answered on an empty deck still says so", async () => {
     answer = { data: responseFor("all-placed") };
     render(<TriagePage />);
