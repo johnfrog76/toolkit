@@ -126,6 +126,7 @@ export function noOrgInUse(error: unknown): boolean {
   return e?.status === 404 && typeof kind === "string" && NO_ORG_KINDS.includes(kind);
 }
 const AGENT_AWAY = "The agent did not answer. Nothing was written.";
+const READ_AWAY = "The agent did not answer. Nothing was read again.";
 /** What Split does, said on its button: the precedent is GitHub's own "Create sub-issue". */
 const SPLIT_TITLE = "Create sub-issues of this one, one at a time";
 
@@ -335,9 +336,13 @@ export function TriagePage() {
   const [runClose] = useRunTriageCloseMutation();
 
   // The deck and the snapshot are taken from the FIRST read; a refresh after an
-  // answer updates what an issue carries, never which issue is in front.
+  // answer updates what an issue carries, never which issue is in front. After
+  // that only Refresh deals, from its own fresh read -- never from the cache.
   const [deck, setDeck] = useState<number[] | null>(null);
   const [snapshot, setSnapshot] = useState<TriageResponse | null>(null);
+  const [dealt, setDealt] = useState(false);
+  // True while Refresh's fresh read is on its way: the deck is empty, the page is loading.
+  const [dealing, setDealing] = useState(false);
   const [pressed, setPressed] = useState<Pressed | null>(null);
   const [poolOpen, setPoolOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
@@ -354,7 +359,8 @@ export function TriagePage() {
   const readable = !!data && !error;
   // Taken while rendering: once the deck is set the condition is false, so it
   // happens once, and the first frame with data already shows the deck.
-  if (readable && deck === null && data.tracker.ok) {
+  if (readable && !dealt && data.tracker.ok) {
+    setDealt(true);
     setDeck(triageQueue(data));
     setSnapshot(data);
   }
@@ -409,14 +415,33 @@ export function TriagePage() {
     setFocusNext(null); // eslint-disable-line react-hooks/set-state-in-effect
   }, [focusNext]);
 
+  /** Refresh: the deck is dealt again from the fresh read's own answer. If the
+   *  agent does not answer, the deck there was comes back as it was. */
   const startOver = () => {
+    const before = { deck, snapshot };
+    setDealing(true);
     setDeck(null);
     setSnapshot(null);
     setPoolOpen(false);
     setCloseOpen(false);
     setSaid("");
     setRefusal(null);
-    void refreshTriage(space);
+    refreshTriage(space)
+      .unwrap()
+      .then((fresh) => {
+        const queue = fresh.tracker.ok ? triageQueue(fresh) : null;
+        setSnapshot(fresh);
+        setDeck(queue);
+        // Refresh left the page while it read: the focus goes to the card, or back to Refresh.
+        setFocusNext(queue && queue.length > 0 ? "card" : "refresh");
+      })
+      .catch(() => {
+        setDeck(before.deck);
+        setSnapshot(before.snapshot);
+        setRefusal({ text: READ_AWAY, at: ++refusals.current });
+        setFocusNext(before.deck && before.deck.length > 0 ? "card" : "refresh");
+      })
+      .finally(() => setDealing(false));
   };
 
   /** One write through the bridge; true when the verb said it was done. */
@@ -594,12 +619,13 @@ export function TriagePage() {
         detail="The agent did not answer. Nothing was read."
       />
     );
-  } else if (!data.tracker.ok) {
+  } else if (!(snapshot ?? data).tracker.ok) {
+    // Refresh's own answer first: the cached read may still be the one before it.
     empty = (
       <EmptyState
         icon={<TaskListLtrRegular />}
         title="Triage reads a GitHub Space"
-        detail={data.tracker.reason}
+        detail={(snapshot ?? data).tracker.reason}
       />
     );
   } else if (deck !== null && snapshot !== null && triageQueue(snapshot).length === 0) {
@@ -622,14 +648,16 @@ export function TriagePage() {
   return (
     <div className={styles.page}>
       <PanelFrame
-        loading={envLoading || isLoading}
+        loading={envLoading || isLoading || dealing}
         loadingLabel="Reading the open issues..."
         empty={empty}
         headerLeft={readable ? <Subtitle2 as="h1">{header}</Subtitle2> : undefined}
         headerRight={
-          readable && deck ? (
+          // Refresh stays where it was pressed when its read said the tracker is out of
+          // reach, so the page can read again without being left.
+          readable && (deck || (snapshot && !snapshot.tracker.ok)) ? (
             <>
-              <Caption1>{deck.length} left</Caption1>
+              {deck && <Caption1>{deck.length} left</Caption1>}
               <span ref={refreshRef}>
                 <RefreshButton
                   onClick={startOver}
@@ -821,6 +849,14 @@ export function TriagePage() {
           </div>
         )}
       </PanelFrame>
+      {refusal && !(issue && here) && (
+        <div className={styles.refusal}>
+          {/* Refresh's read did not come, and no card is in front to carry the message. */}
+          <StatusMessage key={refusal.at} status="error" onDismiss={() => setRefusal(null)}>
+            {refusal.text}
+          </StatusMessage>
+        </div>
+      )}
       {splitting !== null && (
         <ActionDialog
           open

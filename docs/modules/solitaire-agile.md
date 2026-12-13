@@ -564,12 +564,16 @@ happened: `#217 → Design lead. Next: #218.`, `#217 closed as a duplicate.` or 
 card stays in front with its stamps, the verb's own sentence shows under it in an error message with
 Dismiss, and the focus goes back to what was pressed. When the visit has handed off every card the page
 says `The deck is empty.` with `Every card in the deck is routed or closed.`, and the focus goes to
-Refresh, which deals the deck again from a fresh read. A written card leaves the deck by its number, and
+Refresh, which deals the deck again from a fresh read -- from that read's own answer, never the one the
+page already holds, with the page loading until it comes, and the focus then on the card dealt, or on Refresh
+when none is; if the agent does not answer, the deck there was comes back with `The agent did not answer.
+Nothing was read again.` A written card leaves the deck by its number, and
 Refresh is disabled while a write is on its way. A `Route` the verb wrote -- a seat, the pool, a stamp or a release -- is noted, in the page's memory only, for the Backlog list's line back from Triage ([the web UI](ado.md#the-web-ui)); nothing of it survives a reload, and a close is not noted. With no tracker the page says `Triage reads a GitHub Space` and the reason, and asks
 nothing. `TriagePage.test.tsx` builds the read from `Tests/fixtures/rituals/triage.json` and asserts the
 deck, the context line, the card's face and stack, the stamps' pressed state, every seat, the pool's and
 Close's exact argv from a click and from a key, Skip writing nothing, the disabled seats and their reasons,
-the sending, success and refusal states and where the focus goes, Split opening the new-issue dialog with
+the sending, success and refusal states and where the focus goes, Refresh dealing from its own read and
+giving the deck back when that read does not come, Split opening the new-issue dialog with
 the card in front as its parent, no org chart and a failed org read told apart, and the keys doing nothing
 in a field, in the dialog or off the page; `RitualPage.test.tsx` holds the strip.
 
