@@ -1647,6 +1647,27 @@ describe("the Triage board's literal parts", () => {
     expect(groupText()).toBe("No milestone · 1 unrouted, 1 routed");
   });
 
+  it("an empty deck keeps the group line, with the last cards counted as routed", async () => {
+    jest.useFakeTimers();
+    const data = responseFor("mixed");
+    const g = data.groups[0];
+    g.issues = g.issues.map((i) => ({ ...i, who: "", size: "", worker: "", assignee: "" }));
+    g.unrouted = g.issues.length;
+    g.routed = 0;
+    data.groups = [g];
+    answer = { data };
+    render(<TriagePage />);
+    const n = g.issues.length;
+    expect(groupText()).toBe(`No milestone · ${n} unrouted, 0 routed`);
+    for (let i = 0; i < n; i++) press("3");
+    expect(screen.getByText("The deck is empty.")).toBeTruthy();
+    // Every card is held, and the header says where they are going.
+    expect(groupText()).toBe(`No milestone · 0 unrouted, ${n} routed`);
+    // Undo brings the last one back, and its count with it.
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(groupText()).toBe(`No milestone · 1 unrouted, ${n - 1} routed`);
+  });
+
   it("the counts come back when the send is refused", async () => {
     jest.useFakeTimers();
     answer = { data: withUnrouted() };

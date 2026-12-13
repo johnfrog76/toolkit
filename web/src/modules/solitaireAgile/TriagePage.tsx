@@ -9,7 +9,11 @@ import {
   mergeClasses,
   tokens,
 } from "@fluentui/react-components";
-import { ArrowSyncRegular, OrganizationRegular, TaskListLtrRegular } from "@fluentui/react-icons";
+import {
+  ArrowClockwise16Regular,
+  OrganizationRegular,
+  TaskListLtrRegular,
+} from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 import { HoldLine, undoKeys } from "../../shared/HoldLine";
 import { postShellNotice } from "../../shell/notices";
@@ -231,7 +235,7 @@ const useStyles = makeStyles({
     fontSize: "13px",
     lineHeight: tokens.lineHeightBase300,
   },
-  // Refresh: an outlined square, 32 high, a 14px icon.
+  // Refresh: an outlined square, 32 high, one clockwise arrow (Fluent's 16px drawing) at 14px.
   refresh: {
     minWidth: "auto",
     height: "32px",
@@ -541,6 +545,10 @@ export function TriagePage() {
   const current = deck && deck.length > 0 ? deck[0] : null;
   const here =
     current === null ? null : (locate(data, current) ?? locate(snapshot ?? undefined, current));
+  // The group of the card last in front: once the deck is empty the header still says how its
+  // last cards landed. Taken while rendering, as the deck is, so the empty frame already has it.
+  const [lastGroup, setLastGroup] = useState<string | null>(null);
+  if (here && here.group.milestone !== lastGroup) setLastGroup(here.group.milestone);
 
   // The elements the focus moves to, by key: the card, each target, each choice.
   const cardRef = useRef<HTMLElement | null>(null);
@@ -899,7 +907,22 @@ export function TriagePage() {
       ? [holds.lastSent.item]
       : []),
   ];
-  const shownGroup = here ? movedGroup(here.group, moving, data ?? snapshot ?? undefined) : null;
+  // In front, the card's group; with the deck emptied by this visit, the group its last card was in,
+  // from the freshest read (an empty one when every card of it has left the read).
+  const read = data ?? snapshot ?? undefined;
+  const emptiedGroup: TriageGroup | null =
+    !here && deck !== null && deck.length === 0 && lastGroup !== null
+      ? (read?.groups.find((g) => g.milestone === lastGroup) ?? {
+          milestone: lastGroup,
+          open: 0,
+          routed: 0,
+          unrouted: 0,
+          context: "",
+          issues: [],
+        })
+      : null;
+  const groupNow = here?.group ?? emptiedGroup;
+  const shownGroup = groupNow ? movedGroup(groupNow, moving, read) : null;
   // What a stamp, a release or Skip did; a held hand-off is said on the header's line.
   const statusLine = (
     <Caption1 className={styles.status} data-testid="triage-status" role="status">
@@ -950,7 +973,7 @@ export function TriagePage() {
                     icon={
                       isFetching || refreshing
                         ? { children: <Spinner size="extra-tiny" aria-label="Refreshing..." /> }
-                        : { children: <ArrowSyncRegular />, className: styles.refreshIcon }
+                        : { children: <ArrowClockwise16Regular />, className: styles.refreshIcon }
                     }
                     onClick={startOver}
                     disabled={sending || isFetching || refreshing}

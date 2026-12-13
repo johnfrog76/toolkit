@@ -620,7 +620,8 @@ skips. The card let go of fades out in place over 200 ms. Dragging is never the 
 a button and every one has its key, which is the whole of triage from the keyboard or a touch screen.
 
 When the visit has handed off every card the page says `The deck is empty.` with `Every card in this
-milestone is routed.`, and the focus goes to Refresh, which deals the deck again from a fresh read -- from that
+milestone is routed.`, the header keeps the group line of the last card's group with its final counts
+(`No milestone · 0 unrouted, 4 routed`), and the focus goes to Refresh, which deals the deck again from a fresh read -- from that
 read's own answer, never the one the page already holds, with the page loading until it comes, and the focus
 then on the card dealt, or on Refresh when none is; if the agent does not answer, the deck there was comes back
 with `The agent did not answer. Nothing was read again.` Undo is still there beside it. A `Route` the verb wrote -- a seat, the pool, a stamp or a release -- is noted once it
