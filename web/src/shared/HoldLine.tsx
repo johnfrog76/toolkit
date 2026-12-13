@@ -93,7 +93,20 @@ const useStyles = makeStyles({
     flexShrink: 0,
     color: tokens.colorStatusDangerForeground1,
   },
-  refusedText: { color: tokens.colorStatusDangerForeground1 },
+  refusedText: {
+    color: tokens.colorStatusDangerForeground1,
+    // At tablet width the refusal is read in full: it wraps rather than cutting off.
+    "@media (max-width: 1024px)": { whiteSpace: "normal", overflow: "visible" },
+  },
+  // At tablet width a refused pill takes its own row of the header, under Undo and Refresh.
+  refusedPill: {
+    "@media (max-width: 1024px)": {
+      order: 1,
+      flexBasis: "100%",
+      maxWidth: "none",
+      borderRadius: tokens.borderRadiusLarge,
+    },
+  },
   dismiss: { minWidth: "auto", height: "20px", padding: 0, flexShrink: 0 },
   srOnly: {
     position: "absolute",
@@ -198,7 +211,10 @@ export function HoldLine<T extends HeldSend>({
   return (
     <span className={styles.root} data-testid="hold-line">
       {refusal ? (
-        <span className={styles.pill} data-testid="hold-line-refused">
+        <span
+          className={mergeClasses(styles.pill, styles.refusedPill)}
+          data-testid="hold-line-refused"
+        >
           <ErrorCircleRegular className={styles.refusedIcon} aria-hidden="true" />
           <Caption1
             className={mergeClasses(styles.line, styles.refusedText)}

@@ -26,8 +26,10 @@ import type { PoolChoice, Target } from "./triageSeats";
 
 /** The zone's border at rest, while the card is dragged, and under it. */
 const REST_BORDER = `${tokens.strokeWidthThick} dashed ${tokens.colorNeutralStroke1Pressed}`;
-const LIT_BORDER = `${tokens.strokeWidthThick} dashed ${tokens.colorBrandStroke1}`;
-const OVER_BORDER = `${tokens.strokeWidthThick} solid ${tokens.colorBrandStroke1}`;
+// The brand foreground, not the brand stroke: the stroke measures under 3:1 against the
+// panel in some themes (the spinner tail's move), and a lit zone must not be dimmer than at rest.
+const LIT_BORDER = `${tokens.strokeWidthThick} dashed ${tokens.colorBrandForeground1}`;
+const OVER_BORDER = `${tokens.strokeWidthThick} solid ${tokens.colorBrandForeground1}`;
 const LOCKED_BORDER = `${tokens.strokeWidthThick} dashed ${tokens.colorNeutralStrokeDisabled}`;
 
 const useStyles = makeStyles({
@@ -119,7 +121,7 @@ const useStyles = makeStyles({
   },
   portraitOver: {
     transform: "scale(1.08)",
-    boxShadow: `0 0 0 2px ${tokens.colorBrandStroke1}`,
+    boxShadow: `0 0 0 2px ${tokens.colorBrandForeground1}`,
     "@media (prefers-reduced-motion: reduce)": { transform: "none" },
   },
   picture: { width: "100%", height: "100%", display: "block" },

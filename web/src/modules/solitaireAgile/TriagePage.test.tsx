@@ -12,7 +12,13 @@ import {
 } from "./TriagePage";
 import { openedLine, stackEdges } from "./TriageCard";
 import { act } from "react";
-import { CLOSE_REASON, ISSUE_DRAG_TYPE, LANDED_GRACE_MS, backSecond } from "./TriagePage";
+import {
+  CLOSE_REASON,
+  ISSUE_DRAG_TYPE,
+  LANDED_GRACE_MS,
+  backSecond,
+  statedSentence,
+} from "./TriagePage";
 import { ShellNotices, clearShellNotices } from "../../shell/notices";
 import {
   POOL_LINE,
@@ -311,6 +317,21 @@ const seatButton = (name: string) =>
   screen.getByRole("button", { name: (n) => n.replace(/,\s*/, ", ") === name });
 
 describe("the rules the page reads", () => {
+  it("a refusal's sentence is the verb's own, without its leading Error:", () => {
+    const r = (error: string | null, output: string) => ({
+      command: "Route",
+      status: "error",
+      exit_code: 2,
+      duration: 0,
+      error,
+      output,
+    });
+    expect(statedSentence(r("Error: the label sev2 is not on the repository.", ""), "x")).toBe(
+      "the label sev2 is not on the repository.",
+    );
+    expect(statedSentence(r(null, "error:  no such issue"), "x")).toBe("no such issue");
+    expect(statedSentence(r("An Error: inside stays.", ""), "x")).toBe("An Error: inside stays.");
+  });
   it("the queue is the read's order: the group with no milestone first", () => {
     expect(triageQueue(responseFor("mixed"))).toEqual([
       140, 141, 142, 143, 144, 146, 148, 145, 147,

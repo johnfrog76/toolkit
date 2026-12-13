@@ -337,7 +337,8 @@ export const topToBack = (deck: number[]): number[] =>
 
 /** A refused verb's own sentence, for "#<n> not sent: <sentence>": its error, else its output. */
 export function statedSentence(result: CommandResponse, fallback: string): string {
-  const said = result.error?.trim() || result.output?.trim();
+  // The CLI's refusal opens "Error: "; after "not sent:" the word says nothing more.
+  const said = (result.error?.trim() || result.output?.trim() || "").replace(/^Error:\s*/i, "");
   return said || commandResultMessage(result, fallback);
 }
 

@@ -582,8 +582,8 @@ reloading the tab sends on `pagehide` with `keepalive`, so the request outlives 
 page going hidden (`visibilitychange`), because a tablet's browser can discard a background tab with no
 `pagehide`; a card leaves the queue as its send starts, so the two events together send it once. Refresh
 sends what is held first, and a card held or on its way is never dealt again. **A refused send** turns the
-pill to the error form -- its icon and `#217 not sent: <the verb's sentence>` in the danger colour, with a
-Dismiss that hands the focus to Undo, or to the card when nothing else is held -- said once to a screen
+pill to the error form -- its icon and `#217 not sent: <the verb's sentence>` (its leading `Error:` left off)
+in the danger colour, on a row of its own and wrapped at tablet width, with a Dismiss that hands the focus to Undo, or to the card when nothing else is held -- said once to a screen
 reader, and the card comes back. Where it comes back depends on what the person is doing: with the pool's
 or Close's question open, Split open, or a field focused, it goes second, under the card in front, and the
 focus stays where it is, the pill naming it; otherwise it goes on top with the focus. A key pressed in the
