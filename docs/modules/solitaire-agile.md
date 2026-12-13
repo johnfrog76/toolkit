@@ -504,7 +504,9 @@ Each is ONE `POST /api/cmd/Route` the moment it is chosen, and the card stays in
 The third question -- who takes it -- is the stage around the card (`TriageTargets.tsx`, its rule in
 `triageSeats.ts`). At desktop width it is three columns: **Skip** on the left (190px), the card in the
 middle (540px), the seats on the right (300px), and **Close** under the card at the card's width. At 1024px
-and under, the card comes first, then the seats as a grid of three, then Skip and Close side by side. Every
+and under, the card comes first with Split and the status line on one row under it, then the seats as a
+grid of three one XXL gap (24px) below, then Skip and Close side by side, each 56px high and stretched to
+the same height (Skip keeps its 120px tall column at desktop width only). Every
 target is a real button in the drop zone's look -- a dashed outline at rest, solid brand on hover -- and
 shows its key:
 
@@ -516,7 +518,7 @@ shows its key:
   the active Space. Pressing one is `Route <n> -Seat <position>.<seat>` -- [by seat](#by-seat-route--seat),
   always the full address, so the CLI never has to choose the seat. The owner's seat routes as
   `-Assign me`. A seat that cannot take a card is drawn all the same, so the keys never renumber as the org
-  is staffed: disabled but focusable, its second line in the disabled colour, its reason in a tooltip --
+  is staffed: disabled but focusable, its second line in the third neutral colour, its reason in a tooltip --
   `No one sits here yet. Staff it on the Org tab.` for a vacant seat, `Route can't assign a person yet: the
   org keeps a name, not a GitHub login.` for a person's seat other than the owner's, and a position with
   no seat for the active Space says that. Its key does nothing. With no org chart in use (the read's 404,
@@ -548,12 +550,14 @@ shows its key:
 **The keys**: `1`-`6` press a seat, `←` skips and `↓` opens Close. They are listened for while the Triage
 page is mounted and nowhere else, and never while a field, a select, a dialog or an open question has the
 focus, or while a write is on its way. A held key's repeats are ignored, so holding `3` routes one card,
-not the next one too. Until the org read settles the seats are a small spinner and the digits do nothing
+not the next one too. Until the org read settles the seats are a small spinner labelled
+`Reading the org chart…` and the digits do nothing
 (Skip and Close still answer), so a key never changes meaning under you; a chart that reads with no seated
 position says `The org chart in use has no seats to route to.`, and the pool alone takes `1`.
 
 **Sending.** A choice is sent at once (the hold before a write comes later). While it is on its way the
-pressed target shows a spinner in its key's place and keeps the focus; every other target is disabled. On
+pressed target shows a spinner in its key's place and keeps the focus; every other target -- the other
+seats, the pool, Skip and Close -- is disabled and drawn disabled, its key cap still shown. On
 success the card leaves the deck, the next comes up with the focus (the card is named
 `Issue #<n>: <title>` and takes the focus by script), and the polite status line under the card says what
 happened: `#217 → Design lead. Next: #218.`, `#217 closed as a duplicate.` or `#217 skipped.` Refused, the

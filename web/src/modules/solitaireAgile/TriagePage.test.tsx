@@ -682,7 +682,10 @@ describe("the Triage page", () => {
     // The pressed one keeps the focus; the others are disabled outright.
     expect(vp.getAttribute("aria-disabled")).toBe("true");
     expect((seatButton("Owner, John") as HTMLButtonElement).disabled).toBe(true);
+    // A disabled target keeps its key cap.
+    expect(seatButton("Owner, John").textContent).toContain("1");
     expect((screen.getByRole("button", { name: "Skip" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Skip" }).textContent).toContain("\u2190");
     expect((screen.getByRole("button", { name: "Close" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
@@ -998,6 +1001,8 @@ describe("the Triage page", () => {
     answer = { data: responseFor("mixed") };
     const { rerender } = render(<TriagePage />);
     expect(screen.getByTestId("triage-org-reading")).toBeTruthy();
+    // The spinner says what it waits for in words, not only to a screen reader.
+    expect(screen.getByText("Reading the org chart\u2026")).toBeTruthy();
     expect(screen.queryByTestId("triage-seats")).toBeNull();
     press("1");
     press("6");

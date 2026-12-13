@@ -66,6 +66,23 @@ const useStyles = makeStyles({
       color: tokens.colorNeutralForeground1,
     },
   },
+  // Another target's choice is sending: drawn disabled, its key cap still shown.
+  locked: {
+    backgroundColor: "transparent",
+    border: `${tokens.strokeWidthThin} dashed ${tokens.colorNeutralStrokeDisabled}`,
+    color: tokens.colorNeutralForegroundDisabled,
+    cursor: "not-allowed",
+    ":hover": {
+      backgroundColor: "transparent",
+      border: `${tokens.strokeWidthThin} dashed ${tokens.colorNeutralStrokeDisabled}`,
+      color: tokens.colorNeutralForegroundDisabled,
+    },
+    ":hover:active": {
+      backgroundColor: "transparent",
+      border: `${tokens.strokeWidthThin} dashed ${tokens.colorNeutralStrokeDisabled}`,
+      color: tokens.colorNeutralForegroundDisabled,
+    },
+  },
   portrait: {
     display: "block",
     width: "40px",
@@ -77,7 +94,8 @@ const useStyles = makeStyles({
   lines: { display: "flex", flexDirection: "column", minWidth: 0 },
   line: { overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" },
   who: { color: tokens.colorNeutralForeground2 },
-  whyNot: { color: tokens.colorNeutralForegroundDisabled },
+  whyNot: { color: tokens.colorNeutralForeground3 },
+  lockedWho: { color: tokens.colorNeutralForegroundDisabled },
   cap: {
     display: "inline-flex",
     alignItems: "center",
@@ -144,7 +162,12 @@ const useStyles = makeStyles({
     paddingLeft: `calc(16px + 2 * ${tokens.spacingHorizontalS})`,
     paddingRight: `calc(16px + 2 * ${tokens.spacingHorizontalS})`,
   },
-  tall: { flexDirection: "column", minHeight: "120px" },
+  // Skip's tall column at desktop; at the tablet width it sits beside Close, the same height.
+  tall: {
+    flexDirection: "column",
+    minHeight: "120px",
+    "@media (max-width: 1024px)": { flexDirection: "row", minHeight: "56px" },
+  },
   tip: {
     position: "absolute",
     top: tokens.spacingVerticalS,
@@ -199,11 +222,13 @@ export function TargetButton({
 }: TargetButtonProps) {
   const styles = useStyles();
   const whyNot = target.kind === "seat" ? target.whyNot : "";
-  const off = !!whyNot || locked;
   const button = (
     <Button
       ref={buttonRef}
-      className={mergeClasses(styles.target, off && styles.off)}
+      className={mergeClasses(
+        styles.target,
+        locked && !sending ? styles.locked : whyNot && styles.off,
+      )}
       appearance="secondary"
       aria-keyshortcuts={keyHint || undefined}
       data-testid={`triage-target-${target.id}`}
@@ -219,7 +244,12 @@ export function TargetButton({
       <span className={styles.lines}>
         <Body1Strong className={styles.line}>{target.title}</Body1Strong>
         <span className={styles.srOnly}>, </span>
-        <Caption1 className={mergeClasses(styles.line, whyNot ? styles.whyNot : styles.who)}>
+        <Caption1
+          className={mergeClasses(
+            styles.line,
+            locked && !sending ? styles.lockedWho : whyNot ? styles.whyNot : styles.who,
+          )}
+        >
           {target.who}
         </Caption1>
       </span>
@@ -344,7 +374,7 @@ export function ZoneButton({
           styles.target,
           styles.wide,
           tall && styles.tall,
-          locked && styles.off,
+          locked && styles.locked,
         )}
         appearance="secondary"
         aria-keyshortcuts={shortcut}

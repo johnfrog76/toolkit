@@ -113,8 +113,8 @@ const NO_ORG_DETAIL = "Choose one on the Org tab.";
 const ORG_UNREAD = "Couldn't read the org chart, so the seats aren't shown.";
 /** The chart reads, and no position of it has a seat: the pool stands alone. */
 const ORG_NO_SEATS = "The org chart in use has no seats to route to.";
-/** The org read's spinner, named for a screen reader only. */
-const ORG_READING = "Reading the org chart";
+/** The org read's spinner and the words Fluent draws beside it. */
+const ORG_READING = "Reading the org chart…";
 /** The org read's kinds that mean no chart is in use, rather than a read that failed. */
 const NO_ORG_KINDS = ["missing", "no-hub"];
 
@@ -146,7 +146,7 @@ const useStyles = makeStyles({
       gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
       gridTemplateAreas: `"card card" "seats seats" "skip close"`,
       gridTemplateRows: "auto",
-      rowGap: tokens.spacingVerticalL,
+      rowGap: tokens.spacingVerticalXXL,
     },
   },
   cardColumn: {
@@ -162,7 +162,8 @@ const useStyles = makeStyles({
     gridArea: "close",
     width: "100%",
     maxWidth: "540px",
-    "@media (max-width: 1024px)": { maxWidth: "none" },
+    // Beside Skip at the tablet width: stretched to the row, so the two boxes match.
+    "@media (max-width: 1024px)": { maxWidth: "none", alignSelf: "stretch" },
   },
   skip: {
     gridArea: "skip",
@@ -210,11 +211,38 @@ const useStyles = makeStyles({
     whiteSpace: "pre-wrap",
     width: "100%",
     maxWidth: "540px",
+    // Beside Split at the tablet width: one line, level with Split's word, and no
+    // taller than Split, so the row is Split's height.
+    "@media (max-width: 1024px)": {
+      paddingTop: tokens.spacingVerticalXS,
+      height: tokens.lineHeightBase300,
+    },
   },
   refusal: { width: "100%", maxWidth: "540px" },
+  // At the tablet width the heading's own margin goes, so the gap above it is the grid's XXL.
+  seatsHeading: { "@media (max-width: 1024px)": { marginTop: 0 } },
   orgReading: { display: "flex", justifyContent: "center", padding: tokens.spacingVerticalL },
   // Split, deep water's second move, on its own row under the card.
-  split: { display: "flex", width: "100%", maxWidth: "540px" },
+  split: {
+    display: "flex",
+    width: "100%",
+    maxWidth: "540px",
+    "@media (max-width: 1024px)": { width: "auto", flexShrink: 0 },
+  },
+  // Split and the status line: stacked at desktop; one row at the tablet width, so
+  // the seats' heading sits one XXL gap under Split.
+  splitRow: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalM,
+    width: "100%",
+    maxWidth: "540px",
+    "@media (max-width: 1024px)": {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: tokens.spacingHorizontalM,
+    },
+  },
 });
 
 /** The order the read gives: each group's issues, group by group. */
@@ -675,21 +703,23 @@ export function TriagePage() {
                   </StatusMessage>
                 </div>
               )}
-              <div className={styles.split}>
-                <Button
-                  size="small"
-                  disabled={sending}
-                  title={SPLIT_TITLE}
-                  onClick={() => setSplitting(issue.number)}
-                >
-                  Split
-                </Button>
+              <div className={styles.splitRow}>
+                <div className={styles.split}>
+                  <Button
+                    size="small"
+                    disabled={sending}
+                    title={SPLIT_TITLE}
+                    onClick={() => setSplitting(issue.number)}
+                  >
+                    Split
+                  </Button>
+                </div>
+                {statusLine}
               </div>
-              {statusLine}
             </div>
 
             <section className={styles.seats} aria-labelledby="triage-seats-heading">
-              <Subtitle2 as="h2" id="triage-seats-heading">
+              <Subtitle2 as="h2" id="triage-seats-heading" className={styles.seatsHeading}>
                 {SEATS_HEADING}
               </Subtitle2>
               {orgError && noOrgInUse(orgError) && (
@@ -714,7 +744,7 @@ export function TriagePage() {
               )}
               {!orgSettled ? (
                 <div className={styles.orgReading} data-testid="triage-org-reading">
-                  <Spinner size="tiny" aria-label={ORG_READING} />
+                  <Spinner size="tiny" label={ORG_READING} />
                 </div>
               ) : (
                 <div className={styles.seatList} data-testid="triage-seats">
