@@ -199,6 +199,8 @@ web/
     │   ├── Commercial.tsx  the deck's poster and player, the app's own engine and clips
     │   └── people.ts       band 3's three lines -- empty, and the band held, until they are written
     ├── shared/           reusable UI: PanelFrame (the private base of the panel kinds -- "Panels and card items"), Pagination, FilterBadge (and FilterBadgeGroup, a row of them as one radio group: one tab stop, the arrow keys within), listRowStyles (the house list row), MarkdownViewer, ImageDropZone (one picture in: drop, paste, or a file; C2; a short empty box on the card page),
+    │                     DropTarget (one drag type taken, an enter/leave count, data-over; the Board's lanes and Triage's targets),
+    │                     useHeldSends and HoldLine (a write held five seconds with Undo, sent on leaving; the pending pill),
     │                     StatusMessage (a live region: role=status, role=alert for an error), StatTile (the one way a card counts), CardActions,
     │                     ConfirmDialog and CreateButton (one grammar for acting), ToolKitLogo over Wordmark (the SVG mark, its outlines in wordmarkPaths.ts),
     │                     usePersistedState, faces, health, Confetti (the one wrapper over react-confetti; the root mounts it),

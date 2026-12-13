@@ -3,7 +3,8 @@ import path from "node:path";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
   TriagePage,
-  contextLine,
+  groupLine,
+  keysLine,
   topToBack,
   triageQueue,
   whoLabel,
@@ -11,7 +12,7 @@ import {
 } from "./TriagePage";
 import { openedLine, stackEdges } from "./TriageCard";
 import { act } from "react";
-import { CLOSE_REASON } from "./TriagePage";
+import { CLOSE_REASON, ISSUE_DRAG_TYPE } from "./TriagePage";
 import {
   POOL_LINE,
   WHY_PERSON,
@@ -22,11 +23,14 @@ import {
 } from "./triageSeats";
 import type { OrgPosition, OrgResponse, OrgSeat, TriageResponse } from "./api.solitaireAgile";
 import { markSeen, routedSinceSeen } from "../ado/triageReturn";
+import { HOLD_MS } from "../../shared/useHeldSends";
 
 // The Triage page: one open issue at a time, drawn as an index card on the stack
-// still to come, the unmilestoned group first, its milestone's context line above
-// it, the severity stamps and the target release on the card, the size under it,
-// and every answer ONE POST /api/cmd/Route with the argv buildRouteParams makes.
+// still to come, the unmilestoned group first, its group line in the header, the
+// severity stamps and the target release on the card, the seats, Skip and Close
+// around it, and every answer ONE POST /api/cmd/Route (or CloseItem) with the argv
+// the bridge builders make -- a seat's, the pool's and Close's held five seconds
+// first, with Undo, and the card draggable onto any of them.
 // The response is built from the SHARED fixture the CLI and the agent assert
 // (Tests/fixtures/rituals/triage.json) and the golden text beside it.
 
@@ -222,6 +226,8 @@ function position(
     defaultModelName: null,
   };
 }
+/** The pool's defaultModel line: the hint a drag over it shows. */
+const POOL_HINT = "sonnet for crew cards, opus across halves";
 const POSITIONS: OrgPosition[] = [
   position("owner", "Owner", null, 0, [seat("owner", { person: "John" })]),
   position("vp-product", "VP of product", "owner", 1, [
@@ -235,7 +241,7 @@ const POSITIONS: OrgPosition[] = [
     seat("alpha", { model: "opus", modelName: "Opus 5.5", space: "alpha" }),
     seat("toolkit", { model: "opus", modelName: "Opus 5.5", space: "toolkit" }),
   ]),
-  position("builder", "Builder", "team-lead", 3, []),
+  { ...position("builder", "Builder", "team-lead", 3, []), defaultModel: POOL_HINT },
 ];
 function orgOf(positions: OrgPosition[]): OrgResponse {
   return {
@@ -266,6 +272,22 @@ beforeEach(() => {
   closeResult = { status: "success", output: "Closed.", error: null };
   markSeen();
 });
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+/** Let the hold run out, so what is held is sent, and let its answer land. */
+async function holdEnds() {
+  await act(async () => {
+    jest.advanceTimersByTime(HOLD_MS);
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
+
+/** The header's held line, as the eye reads it. */
+const heldLine = () => screen.queryByTestId("hold-line-pill")?.textContent ?? "";
 
 /** The card in front, as "#<n> <title>": the card is named "Issue #<n>: <title>". */
 const shownNumber = () =>
@@ -286,10 +308,20 @@ describe("the rules the page reads", () => {
     ]);
   });
 
-  it("the context line names the milestone, or says there is none", () => {
+  it("the header's group line names the milestone, or says there is none, then its counts", () => {
     const [none, phase] = responseFor("mixed").groups;
-    expect(contextLine(none)).toBe("No milestone -- 2 open, 2 routed, 0 unrouted");
-    expect(contextLine(phase)).toBe("Phase 6: ledgers -- 3 open, 3 routed, 0 unrouted");
+    expect(groupLine(none)).toBe("No milestone · 0 unrouted, 2 routed");
+    expect(groupLine(phase)).toBe("Phase 6: ledgers · 0 unrouted, 3 routed");
+  });
+
+  it("the line under the card names the drag and every key", () => {
+    expect(keysLine(6, "⌘Z")).toBe(
+      "Drag the card to a seat, or press 1–6 · ← skip · ↓ close · ⌘Z undo",
+    );
+    expect(keysLine(1, "Ctrl+Z")).toBe(
+      "Drag the card to a seat, or press 1 · ← skip · ↓ close · Ctrl+Z undo",
+    );
+    expect(keysLine(0, "Ctrl+Z")).toBe("Drag the card to a seat · ← skip · ↓ close · Ctrl+Z undo");
   });
 
   it("the stack shows an edge for each card waiting under the top, at most two", () => {
@@ -381,15 +413,21 @@ describe("the Triage page", () => {
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
     expect(askedSpace).toBe("toolkit");
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Triage -- toolkit");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Triage — toolkit");
     expect(shownNumber()).toBe("#140 Split the drawer");
     expect(screen.getByRole("link", { name: "Open on GitHub" }).getAttribute("href")).toBe(
       "https://github.com/johnfrog76/toolkit/issues/140",
     );
-    expect(screen.getByTestId("triage-context").textContent).toBe(
-      "No milestone -- 2 open, 2 routed, 0 unrouted",
+    // The card's group is in the header, muted, beside the title; no line above the card.
+    expect(screen.getByTestId("triage-group").textContent).toBe(
+      "No milestone · 0 unrouted, 2 routed",
     );
-    expect(screen.getByText("9 left")).toBeTruthy();
+    expect(screen.queryByTestId("triage-context")).toBeNull();
+    expect(screen.getByTestId("triage-keys").textContent).toMatch(
+      /^Drag the card to a seat, or press 1–6 · ← skip · ↓ close · (⌘Z|Ctrl\+Z) undo$/,
+    );
+    // No count in the header: the group line's counts are the deck's.
+    expect(screen.queryByText(/ left$/)).toBeNull();
     // Who has it is said on the card: the first issue is yours.
     expect(screen.getByTestId("triage-who").textContent).toBe("me");
   });
@@ -469,33 +507,42 @@ describe("the Triage page", () => {
     expect(seatButton("Design lead, Vacant")).toBe(seats[3]);
   });
 
-  it("a seat routes the top card by its address, from a click and from its key", async () => {
+  it("a seat routes the top card by its address, from a click and from its key, once its hold ends", async () => {
+    jest.useFakeTimers();
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
     fireEvent.click(seatButton("VP of engineering, Opus 5.5"));
-    expect(posted).toEqual([["140", "-Seat", "vp-engineering.vp-engineering"]]);
-    await waitFor(() => expect(shownNumber()).toBe("#141 Port the cast atoms"));
-    expect(screen.getByTestId("triage-status").textContent).toBe(
-      "#140 → VP of engineering. Next: #141.",
-    );
+    // Held: the next card is up at once, and nothing has gone yet.
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
+    expect(posted).toEqual([]);
+    // Its severity and release are said when set; this card's release is none.
+    expect(heldLine()).toBe("#140 → VP of engineering · sev2 · sends in 5s");
     // The next card has the focus, so its name is read and the keys answer at once.
-    expect(document.activeElement).toBe(screen.getByRole("article"));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("article")));
+    await holdEnds();
+    expect(posted).toEqual([["140", "-Seat", "vp-engineering.vp-engineering"]]);
+    // Sent: the pill goes, and Undo cannot take it back.
+    expect(heldLine()).toBe("");
     press("1");
-    expect(posted[1]).toEqual(["141", "-Seat", "owner.owner"]);
-    await waitFor(() => expect(shownNumber()).toBe("#142 Re-plumb the bridge"));
+    expect(shownNumber()).toBe("#142 Re-plumb the bridge");
     press("2");
-    expect(posted[2]).toEqual(["142", "-Seat", "vp-product.vp-product"]);
-    await waitFor(() => expect(shownNumber()).toBe("#143 Ledger counts"));
-    expect(screen.getByText("6 left")).toBeTruthy();
+    expect(shownNumber()).toBe("#143 Ledger counts");
+    await holdEnds();
+    expect(posted.slice(1)).toEqual([
+      ["141", "-Seat", "owner.owner"],
+      ["142", "-Seat", "vp-product.vp-product"],
+    ]);
   });
 
   it("the team lead's key routes to the active Space's seat", async () => {
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
     expect(seatButton("Team lead, Opus 5.5 · toolkit")).toBeTruthy();
+    jest.useFakeTimers();
     press("5");
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
+    await holdEnds();
     expect(posted).toEqual([["140", "-Seat", "team-lead.toolkit"]]);
-    await waitFor(() => expect(shownNumber()).toBe("#141 Port the cast atoms"));
   });
 
   it("a vacant seat is shown, focusable and disabled, says why, and its key does nothing", () => {
@@ -583,24 +630,28 @@ describe("the Triage page", () => {
   });
 
   it("each pool answer is one Route: Sonnet, Opus, and Fable with deep water", async () => {
+    jest.useFakeTimers();
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
-    const choose = async (name: string, next: string) => {
+    const choose = (name: string, next: string) => {
       fireEvent.click(seatButton("Builder pool, Sonnet by default"));
       fireEvent.click(screen.getByRole("button", { name }));
-      await waitFor(() => expect(shownNumber()).toBe(next));
+      expect(shownNumber()).toBe(next);
     };
-    await choose("Sonnet", "#141 Port the cast atoms");
-    await choose("Opus", "#142 Re-plumb the bridge");
-    await choose("Fable · deep water", "#143 Ledger counts");
+    choose("Sonnet", "#141 Port the cast atoms");
+    choose("Opus", "#142 Re-plumb the bridge");
+    choose("Fable · deep water", "#143 Ledger counts");
+    // One line, the newest, and how many more are held.
+    expect(heldLine()).toBe(
+      "#142 → Builder pool, Fable, deep water · sev1 · Phase 6: ledgers · sends in 5s · 2 more held",
+    );
+    expect(posted).toEqual([]);
+    await holdEnds();
     expect(posted).toEqual([
       ["140", "-Size", "sonnet"],
       ["141", "-Size", "opus"],
       ["142", "-Size", "fable", "-DeepWater"],
     ]);
-    expect(screen.getByTestId("triage-status").textContent).toBe(
-      "#142 → Fable, deep water. Next: #143.",
-    );
   });
 
   it("Cancel closes the pool's question and writes nothing", () => {
@@ -635,15 +686,20 @@ describe("the Triage page", () => {
     const line = screen.getByRole("group", { name: "Close #140 as" });
     const duplicate = within(line).getByRole("button", { name: "Duplicate" });
     expect(document.activeElement).toBe(duplicate);
+    jest.useFakeTimers();
     fireEvent.click(duplicate);
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
+    expect(heldLine()).toContain("#140 → Close as a duplicate · sends in 5s");
+    expect(closed).toEqual([]);
+    await holdEnds();
     expect(closed).toEqual([
       ["140", "-Comment", "Closed in triage as a duplicate.", "-Reason", CLOSE_REASON],
     ]);
     expect(CLOSE_REASON).toBe("NotPlanned");
-    await waitFor(() => expect(shownNumber()).toBe("#141 Port the cast atoms"));
-    expect(screen.getByTestId("triage-status").textContent).toBe("#140 closed as a duplicate.");
     press("ArrowDown");
     fireEvent.click(screen.getByRole("button", { name: "Won't do" }));
+    expect(shownNumber()).toBe("#142 Re-plumb the bridge");
+    await holdEnds();
     expect(closed[1]).toEqual([
       "141",
       "-Comment",
@@ -651,7 +707,6 @@ describe("the Triage page", () => {
       "-Reason",
       "NotPlanned",
     ]);
-    await waitFor(() => expect(shownNumber()).toBe("#142 Re-plumb the bridge"));
     expect(posted).toEqual([]);
   });
 
@@ -670,20 +725,17 @@ describe("the Triage page", () => {
     expect(closed).toEqual([]);
   });
 
-  it("while a choice is sending only the pressed target spins, every other is disabled, and the keys are off", async () => {
+  it("while a stamp is sending every target is disabled, its key cap kept, and the keys are off", async () => {
     answer = { data: responseFor("mixed") };
     let release: () => void = () => {};
     holdRoute = new Promise<void>((resolve) => {
       release = resolve;
     });
     render(<TriagePage />);
-    const vp = seatButton("VP of engineering, Opus 5.5");
-    fireEvent.click(vp);
-    await waitFor(() => expect(screen.getAllByTestId("triage-sending")).toHaveLength(1));
-    expect(vp.contains(screen.getByTestId("triage-sending"))).toBe(true);
-    // The pressed one keeps the focus; the others are disabled outright.
-    expect(vp.getAttribute("aria-disabled")).toBe("true");
-    expect((seatButton("Owner, John") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "sev1" }));
+    await waitFor(() =>
+      expect((seatButton("Owner, John") as HTMLButtonElement).disabled).toBe(true),
+    );
     // A disabled target keeps its key cap.
     expect(seatButton("Owner, John").textContent).toContain("1");
     expect((screen.getByRole("button", { name: "Skip" }) as HTMLButtonElement).disabled).toBe(true);
@@ -697,15 +749,95 @@ describe("the Triage page", () => {
     press("1");
     press("ArrowLeft");
     expect(posted).toHaveLength(1);
+    expect(shownNumber()).toBe("#140 Split the drawer");
     await act(async () => {
       release();
       await holdRoute;
     });
-    await waitFor(() => expect(shownNumber()).toBe("#141 Port the cast atoms"));
-    expect(screen.queryByTestId("triage-sending")).toBeNull();
+    await waitFor(() =>
+      expect((seatButton("Owner, John") as HTMLButtonElement).disabled).toBe(false),
+    );
   });
 
-  it("a refusal keeps the card, says the verb's sentence, and gives the focus back to the seat", async () => {
+  it("Undo inside the hold puts the card back on top and sends nothing", async () => {
+    jest.useFakeTimers();
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    // Undo is always drawn, disabled while nothing is held.
+    expect(screen.getByRole("button", { name: "Undo" }).getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(seatButton("VP of engineering, Opus 5.5"));
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
+    // The hold is heard once, as it starts.
+    expect(screen.getByTestId("hold-line").querySelector('[role="status"]')?.textContent).toMatch(
+      /^#140 to VP of engineering, sends in 5 seconds\. Undo with (Command|Ctrl) Z\./,
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(HOLD_MS - 1000);
+    });
+    expect(heldLine()).toContain("sends in 1s");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(shownNumber()).toBe("#140 Split the drawer");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("article")));
+    expect(
+      screen.getByTestId("hold-line").querySelector('[role="status"]')?.textContent?.trim(),
+    ).toBe("Undone. #140 is back on top.");
+    await holdEnds();
+    await holdEnds();
+    expect(posted).toEqual([]);
+    // Nothing held: Undo stays, disabled but focusable, and says why.
+    const undo = screen.getByRole("button", { name: "Undo" });
+    expect(undo.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("Undo takes the newest held card first, from the button and from Cmd or Ctrl+Z", async () => {
+    jest.useFakeTimers();
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    press("3");
+    press("2");
+    press("1");
+    expect(shownNumber()).toBe("#143 Ledger counts");
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    expect(shownNumber()).toBe("#142 Re-plumb the bridge");
+    expect(heldLine()).toContain("#141 → VP of product · sev3 · sends in");
+    expect(heldLine()).toContain("1 more held");
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
+    await holdEnds();
+    // The oldest was never taken back, so it alone is sent.
+    expect(posted).toEqual([["140", "-Seat", "vp-engineering.vp-engineering"]]);
+    // Sent, Undo cannot take it back, and its tooltip says where it went.
+    const undo = screen.getByRole("button", { name: "Undo" });
+    expect(undo.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
+  });
+
+  it("Cmd+Z in a field is the field's own undo", () => {
+    jest.useFakeTimers();
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    press("3");
+    const select = screen.getByRole("combobox", { name: "Target release" });
+    fireEvent.keyDown(select, { key: "z", metaKey: true });
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
+  });
+
+  it("leaving the page sends what is held", async () => {
+    jest.useFakeTimers();
+    answer = { data: responseFor("mixed") };
+    const { unmount } = render(<TriagePage />);
+    press("3");
+    press("ArrowDown");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    expect(posted).toEqual([]);
+    unmount();
+    expect(posted).toEqual([["140", "-Seat", "vp-engineering.vp-engineering"]]);
+    expect(closed).toHaveLength(1);
+  });
+
+  it("a refused send puts the card back on top, its reason under it", async () => {
+    jest.useFakeTimers();
     answer = { data: responseFor("mixed") };
     routeResult = {
       status: "error",
@@ -713,15 +845,105 @@ describe("the Triage page", () => {
       error: "The seat team-lead.toolkit sits 'opus-9', which Config/models.json does not know.",
     };
     render(<TriagePage />);
-    const lead = seatButton("Team lead, Opus 5.5 · toolkit");
-    fireEvent.click(lead);
-    const alert = await screen.findByRole("alert");
-    await waitFor(() => expect(alert.textContent).toMatch(/does not know/));
-    expect(shownNumber()).toBe("#140 Split the drawer");
-    expect(document.activeElement).toBe(lead);
-    // Dismiss takes the message away.
-    fireEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
+    fireEvent.click(seatButton("Team lead, Opus 5.5 · toolkit"));
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
+    await holdEnds();
+    // Said on the header's line, in the error tone, once to a screen reader; not under the card.
+    const line = screen.getByTestId("hold-line-refused");
+    expect(line.textContent).toBe(
+      "#140 not sent: The seat team-lead.toolkit sits 'opus-9', which Config/models.json does not know.",
+    );
+    expect(
+      screen.getByTestId("hold-line").querySelector('[role="status"]')?.textContent?.trim(),
+    ).toBe(line.textContent);
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(shownNumber()).toBe("#140 Split the drawer");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("article")));
+    // Dismiss clears the line.
+    fireEvent.click(
+      within(screen.getByTestId("hold-line")).getByRole("button", { name: "Dismiss" }),
+    );
+    expect(screen.queryByTestId("hold-line-refused")).toBeNull();
+  });
+
+  it("the card drags onto a seat, and the drop is held like a press", async () => {
+    jest.useFakeTimers();
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    const card = screen.getByRole("article");
+    expect(card.getAttribute("draggable")).toBe("true");
+    const data = new Map<string, string>();
+    const dataTransfer = {
+      types: [] as string[],
+      setData: (t: string, v: string) => {
+        data.set(t, v);
+        dataTransfer.types.push(t);
+      },
+      getData: (t: string) => data.get(t) ?? "",
+      effectAllowed: "",
+      dropEffect: "",
+    };
+    fireEvent.pointerDown(card);
+    fireEvent.dragStart(card, { dataTransfer });
+    expect(data.get(ISSUE_DRAG_TYPE)).toBe("140");
+    expect(card.hasAttribute("data-lifted")).toBe(true);
+    // Every zone that can take it lights up; a vacant seat does not.
+    expect(screen.getByRole("button", { name: "Skip" }).hasAttribute("data-lit")).toBe(true);
+    expect(screen.getByRole("button", { name: "Close" }).hasAttribute("data-lit")).toBe(true);
+    expect(seatButton("Owner, John").hasAttribute("data-lit")).toBe(true);
+    expect(seatButton("Design lead, Vacant").hasAttribute("data-lit")).toBe(false);
+    const pool = seatButton("Builder pool, Sonnet by default");
+    fireEvent.dragEnter(pool, { dataTransfer });
+    fireEvent.dragOver(pool, { dataTransfer });
+    expect(pool.hasAttribute("data-over")).toBe(true);
+    // Over a seat with a hint, the hint is a third line; the second stays.
+    expect(within(pool).getByTestId("triage-target-hint").textContent).toBe(POOL_HINT);
+    expect(within(pool).getByText("Sonnet by default")).toBeTruthy();
+    // A vacant seat refuses the drop.
+    const vacant = seatButton("Design lead, Vacant");
+    fireEvent.dragEnter(vacant, { dataTransfer });
+    expect(vacant.hasAttribute("data-over")).toBe(false);
+    const vp = seatButton("VP of engineering, Opus 5.5");
+    fireEvent.dragLeave(pool, { dataTransfer });
+    fireEvent.dragEnter(vp, { dataTransfer });
+    fireEvent.drop(vp, { dataTransfer });
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
+    // The drop ends the drag: nothing is lit or lifted.
+    expect(screen.getByRole("article").hasAttribute("data-lifted")).toBe(false);
+    expect(screen.getByRole("button", { name: "Skip" }).hasAttribute("data-lit")).toBe(false);
+    expect(posted).toEqual([]);
+    await holdEnds();
+    expect(posted).toEqual([["140", "-Seat", "vp-engineering.vp-engineering"]]);
+  });
+
+  it("the card names who has it only when someone does: nobody is not drawn", () => {
+    const data = responseFor("mixed");
+    const first = data.groups[0].issues[0];
+    data.groups[0].issues[0] = { ...first, who: "", size: "", worker: "", assignee: "" };
+    answer = { data };
+    render(<TriagePage />);
+    expect(screen.queryByTestId("triage-who")).toBeNull();
+    expect(screen.getByTestId("triage-grip")).toBeTruthy();
+  });
+
+  it("a drag that starts on a stamp is not a drag of the card", () => {
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    const stamp = screen.getByRole("button", { name: "sev1" });
+    fireEvent.pointerDown(stamp);
+    const event = fireEvent.dragStart(screen.getByRole("article"), {
+      dataTransfer: { setData: jest.fn(), types: [] },
+    });
+    expect(event).toBe(false);
+    expect(screen.getByRole("article").hasAttribute("data-lifted")).toBe(false);
+  });
+
+  it("the pool says its hint to a keyboard, at rest", () => {
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    expect(seatButton("Builder pool, Sonnet by default").getAttribute("aria-description")).toBe(
+      POOL_HINT,
+    );
   });
 
   it("the keys do nothing while a select or a text field has the focus", () => {
@@ -790,7 +1012,7 @@ describe("the Triage page", () => {
     press("1");
     expect(screen.getByRole("group", { name: "Build with" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Opus" }));
-    expect(posted).toEqual([["140", "-Size", "opus"]]);
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
   });
 
   it("a 409 from the org read is a failed read too, not no chart", () => {
@@ -801,20 +1023,21 @@ describe("the Triage page", () => {
     expect(screen.queryByTestId("triage-no-org")).toBeNull();
   });
 
-  it("Skip's and Close's InfoTips sit beside their buttons, never inside them", () => {
+  it("Skip and Close say what they do and their key in words, named by their word alone", () => {
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
-    for (const [id, name, about] of [
-      ["triage-skip", "Skip", "About Skip"],
-      ["triage-close", "Close", "About Close"],
-    ]) {
-      const button = screen.getByRole("button", { name });
-      expect(button.getAttribute("data-testid")).toBe(id);
-      const tip = screen.getByTestId(`${id}-tip`);
-      const icon = within(tip).getByRole("img", { name: about });
-      expect(button.contains(icon)).toBe(false);
-      expect(tip.parentElement).toBe(button.parentElement);
-    }
+    const skip = screen.getByRole("button", { name: "Skip" });
+    expect(skip.getAttribute("data-testid")).toBe("triage-skip");
+    expect(skip.textContent).toBe("SkipBack of the deck.Nothing changes on GitHub.or press ←");
+    expect(skip.getAttribute("aria-description")).toBe(
+      "Back of the deck. Nothing changes on GitHub.",
+    );
+    expect(skip.getAttribute("aria-keyshortcuts")).toBe("ArrowLeft");
+    const close = screen.getByRole("button", { name: "Close" });
+    expect(close.textContent).toBe("Closea duplicate, or won't do · or press ↓");
+    expect(close.getAttribute("aria-keyshortcuts")).toBe("ArrowDown");
+    // No InfoTip and no key cap on either.
+    expect(screen.queryByRole("img", { name: /^About / })).toBeNull();
   });
 
   it("Split opens the new-issue dialog with the issue in front named as the parent", () => {
@@ -887,15 +1110,18 @@ describe("the Triage page", () => {
     expect(routedSinceSeen()).toEqual([140]);
   });
 
-  it("a seat's written route is noted for the Backlog list's line; a close is not", async () => {
+  it("a seat's written route is noted for the Backlog list's line once it is sent; a close is not", async () => {
+    jest.useFakeTimers();
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
     fireEvent.click(seatButton("VP of engineering, Opus 5.5"));
-    await waitFor(() => expect(shownNumber()).toBe("#141 Port the cast atoms"));
+    expect(routedSinceSeen()).toEqual([]);
+    await holdEnds();
     expect(routedSinceSeen()).toEqual([140]);
     press("ArrowDown");
     fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
-    await waitFor(() => expect(shownNumber()).toBe("#142 Re-plumb the bridge"));
+    await holdEnds();
+    expect(closed).toHaveLength(1);
     expect(routedSinceSeen()).toEqual([140]);
   });
 
@@ -923,14 +1149,14 @@ describe("the Triage page", () => {
     expect(await screen.findByText("Routed.")).toBeTruthy();
   });
 
-  it("Skip lets the context line follow the issue into its milestone; Unscheduled writes nothing", () => {
+  it("Skip lets the group line follow the issue into its milestone; Unscheduled writes nothing", () => {
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
     press("ArrowLeft");
     press("ArrowLeft");
     expect(shownNumber()).toBe("#142 Re-plumb the bridge");
-    expect(screen.getByTestId("triage-context").textContent).toBe(
-      "Phase 6: ledgers -- 3 open, 3 routed, 0 unrouted",
+    expect(screen.getByTestId("triage-group").textContent).toBe(
+      "Phase 6: ledgers · 0 unrouted, 3 routed",
     );
     const select = screen.getByRole("combobox", { name: "Target release" }) as HTMLSelectElement;
     expect(select.value).toBe("Phase 6: ledgers");
@@ -978,10 +1204,11 @@ describe("the Triage page", () => {
     const n = triageQueue(responseFor("all-placed")).length;
     for (let i = 0; i < n; i++) {
       press("3");
-      await waitFor(() => expect(posted).toHaveLength(i + 1));
       if (i < n - 1) await waitFor(() => expect(document.activeElement?.tagName).toBe("ARTICLE"));
     }
     expect(await screen.findByText("The deck is empty.")).toBeTruthy();
+    // What is held still has its Undo beside the empty deck.
+    expect(screen.getByRole("button", { name: "Undo" }).getAttribute("aria-disabled")).toBeNull();
     expect(screen.getByText("Every card in the deck is routed or closed.")).toBeTruthy();
     expect(screen.queryByTestId("triage-seats")).toBeNull();
     // No card to take the focus: it goes to Refresh, beside the empty deck.
@@ -990,35 +1217,26 @@ describe("the Triage page", () => {
     );
   });
 
-  it("a Refresh cannot start during a write, and the card written is the one taken off", async () => {
+  it("Refresh sends what is held first, and the card held is the one taken off", async () => {
+    jest.useFakeTimers();
     answer = { data: responseFor("mixed") };
-    let release: () => void = () => {};
-    holdRoute = new Promise<void>((resolve) => {
-      release = resolve;
-    });
     render(<TriagePage />);
     press("ArrowLeft");
     press("ArrowLeft");
     expect(shownNumber()).toBe("#142 Re-plumb the bridge");
     press("3");
-    expect(posted).toEqual([["142", "-Seat", "vp-engineering.vp-engineering"]]);
-    await waitFor(() =>
-      expect((screen.getByTitle("Read the issues again") as HTMLButtonElement).disabled).toBe(true),
-    );
-    await act(async () => {
-      release();
-      await holdRoute;
-    });
-    await waitFor(() => expect(shownNumber()).toBe("#143 Ledger counts"));
-    expect(screen.getByText("8 left")).toBeTruthy();
-    // The skipped cards are still in the deck; only the written one (fixture issue 142) left it.
-    holdRoute = null;
+    expect(shownNumber()).toBe("#143 Ledger counts");
+    // The skipped cards are still in the deck; only the held one (fixture issue 142) left it.
     for (let i = 0; i < 6; i++) press("ArrowLeft");
     expect(shownNumber()).toBe("#140 Split the drawer");
     press("ArrowLeft");
     expect(shownNumber()).toBe("#141 Port the cast atoms");
     press("ArrowLeft");
     expect(shownNumber()).toBe("#143 Ledger counts");
+    expect(posted).toEqual([]);
+    fireEvent.click(screen.getByTitle("Read the issues again"));
+    expect(posted).toEqual([["142", "-Seat", "vp-engineering.vp-engineering"]]);
+    expect(refreshed).toEqual(["toolkit"]);
   });
 
   it("a held key repeats, and only the press counts", async () => {
@@ -1029,9 +1247,9 @@ describe("the Triage page", () => {
     fireEvent.keyDown(document.body, { key: "3", repeat: true });
     expect(posted).toEqual([]);
     press("3");
-    await waitFor(() => expect(shownNumber()).toBe("#141 Port the cast atoms"));
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
     fireEvent.keyDown(document.body, { key: "3", repeat: true });
-    expect(posted).toHaveLength(1);
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
   });
 
   it("while the org chart is read, the seats are a spinner and their keys are off; then they are numbered", () => {
@@ -1053,7 +1271,8 @@ describe("the Triage page", () => {
     rerender(<TriagePage />);
     expect(screen.queryByTestId("triage-org-reading")).toBeNull();
     press("3");
-    expect(posted).toEqual([["141", "-Seat", "vp-engineering.vp-engineering"]]);
+    expect(shownNumber()).toBe("#142 Re-plumb the bridge");
+    expect(heldLine()).toContain("#141 → VP of engineering");
   });
 
   it("a chart that reads but has no seated position says so, and the pool takes key 1", () => {

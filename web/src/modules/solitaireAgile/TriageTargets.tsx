@@ -5,22 +5,30 @@ import {
   Button,
   Caption1,
   Link,
-  Spinner,
   Tooltip,
   makeStyles,
   mergeClasses,
   tokens,
 } from "@fluentui/react-components";
-import { InfoTip } from "../../shared/InfoTip";
+import { useDropTarget, useDropTargetStyles } from "../../shared/DropTarget";
 import { RefinedPortrait } from "../../shared/refinedFaces";
 import type { PoolChoice, Target } from "./triageSeats";
 
-// Triage's targets (design "Triage as a deck", the spec for the board half): a
-// seat of the org chart, the builder pool and its question, Skip, and Close and
-// its line. Each is a real button in the drop zone's look at rest -- a dashed
-// outline that turns solid brand on hover -- so the drag that comes later adds
-// only its own states. Each shows its key; while a choice is sending, the
-// pressed target spins in its key's place. What a press does is the page's.
+// Triage's targets (design "Triage as a deck", revised to the canvas): a seat of
+// the org chart, the builder pool and its question, Skip, and Close and its line.
+// Each is a real button and a drop target for the card (shared/DropTarget), and
+// reads as one at rest: a 2px dashed neutral outline over a faint wash. While the
+// card is dragged every target that can take it lights up -- 2px dashed brand,
+// the wash a step stronger -- and the one under it turns solid brand with the
+// brand tint, a seat's portrait ringed in brand and a little larger, and the
+// seat's hint added as a third line. Seats show their keys; Skip and Close say
+// what they do and their key in words. What a press or a drop does is the page's.
+
+/** The zone's border at rest, while the card is dragged, and under it. */
+const REST_BORDER = `${tokens.strokeWidthThick} dashed ${tokens.colorNeutralStroke1Pressed}`;
+const LIT_BORDER = `${tokens.strokeWidthThick} dashed ${tokens.colorBrandStroke1}`;
+const OVER_BORDER = `${tokens.strokeWidthThick} solid ${tokens.colorBrandStroke1}`;
+const LOCKED_BORDER = `${tokens.strokeWidthThick} dashed ${tokens.colorNeutralStrokeDisabled}`;
 
 const useStyles = makeStyles({
   target: {
@@ -33,62 +41,86 @@ const useStyles = makeStyles({
     maxWidth: "none",
     minHeight: "56px",
     padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalM}`,
-    borderRadius: tokens.borderRadiusMedium,
-    border: `${tokens.strokeWidthThin} dashed ${tokens.colorNeutralStroke1}`,
-    backgroundColor: "transparent",
+    borderRadius: tokens.borderRadiusXLarge,
+    border: REST_BORDER,
+    backgroundColor: tokens.colorNeutralBackgroundAlpha,
     color: tokens.colorNeutralForeground1,
     textAlign: "start",
     fontWeight: tokens.fontWeightRegular,
+    transitionProperty: "background-color, border-color",
+    transitionDuration: tokens.durationFaster,
+    // A pointer over it, as T2 drew it: solid brand, the subtle hover wash.
     ":hover": {
-      border: `${tokens.strokeWidthThin} solid ${tokens.colorCompoundBrandStroke}`,
+      border: `${tokens.strokeWidthThick} solid ${tokens.colorCompoundBrandStroke}`,
       backgroundColor: tokens.colorSubtleBackgroundHover,
       color: tokens.colorNeutralForeground1,
     },
     ":hover:active": {
-      border: `${tokens.strokeWidthThin} solid ${tokens.colorCompoundBrandStrokePressed}`,
+      border: `${tokens.strokeWidthThick} solid ${tokens.colorCompoundBrandStrokePressed}`,
       backgroundColor: tokens.colorSubtleBackgroundPressed,
       color: tokens.colorNeutralForeground1,
     },
   },
-  // A target that cannot be pressed keeps its dashed look: the reason is in its tooltip.
+  // A target that cannot take a card keeps its resting look: the reason is in its tooltip.
   off: {
-    backgroundColor: "transparent",
-    border: `${tokens.strokeWidthThin} dashed ${tokens.colorNeutralStroke1}`,
+    border: REST_BORDER,
+    backgroundColor: tokens.colorNeutralBackgroundAlpha,
     color: tokens.colorNeutralForeground1,
     ":hover": {
-      backgroundColor: "transparent",
-      border: `${tokens.strokeWidthThin} dashed ${tokens.colorNeutralStroke1}`,
+      border: REST_BORDER,
+      backgroundColor: tokens.colorNeutralBackgroundAlpha,
       color: tokens.colorNeutralForeground1,
     },
     ":hover:active": {
-      backgroundColor: "transparent",
-      border: `${tokens.strokeWidthThin} dashed ${tokens.colorNeutralStroke1}`,
+      border: REST_BORDER,
+      backgroundColor: tokens.colorNeutralBackgroundAlpha,
       color: tokens.colorNeutralForeground1,
     },
   },
-  // Another target's choice is sending: drawn disabled, its key cap still shown.
+  // A stamp or a release is sending: drawn disabled, its key cap still shown.
   locked: {
     backgroundColor: "transparent",
-    border: `${tokens.strokeWidthThin} dashed ${tokens.colorNeutralStrokeDisabled}`,
+    border: LOCKED_BORDER,
     color: tokens.colorNeutralForegroundDisabled,
     cursor: "not-allowed",
     ":hover": {
       backgroundColor: "transparent",
-      border: `${tokens.strokeWidthThin} dashed ${tokens.colorNeutralStrokeDisabled}`,
+      border: LOCKED_BORDER,
       color: tokens.colorNeutralForegroundDisabled,
     },
     ":hover:active": {
       backgroundColor: "transparent",
-      border: `${tokens.strokeWidthThin} dashed ${tokens.colorNeutralStrokeDisabled}`,
+      border: LOCKED_BORDER,
       color: tokens.colorNeutralForegroundDisabled,
     },
+  },
+  // While the card is dragged, every target that can take it lights up.
+  lit: {
+    border: LIT_BORDER,
+    backgroundColor: tokens.colorNeutralBackgroundAlpha2,
+    ":hover": { border: LIT_BORDER, backgroundColor: tokens.colorNeutralBackgroundAlpha2 },
+  },
+  // Under the card: the shared drop target's solid brand and tint, held over :hover too.
+  over: {
+    border: OVER_BORDER,
+    backgroundColor: tokens.colorBrandBackground2,
+    ":hover": { border: OVER_BORDER, backgroundColor: tokens.colorBrandBackground2 },
   },
   portrait: {
     display: "block",
     width: "40px",
     height: "40px",
+    alignSelf: "start",
     borderRadius: tokens.borderRadiusMedium,
     overflow: "hidden",
+    transitionProperty: "transform, box-shadow",
+    transitionDuration: "120ms",
+    "@media (prefers-reduced-motion: reduce)": { transitionDuration: "0.01ms" },
+  },
+  portraitOver: {
+    transform: "scale(1.08)",
+    boxShadow: `0 0 0 2px ${tokens.colorBrandStroke1}`,
+    "@media (prefers-reduced-motion: reduce)": { transform: "none" },
   },
   picture: { width: "100%", height: "100%", display: "block" },
   lines: { display: "flex", flexDirection: "column", minWidth: 0 },
@@ -96,6 +128,8 @@ const useStyles = makeStyles({
   who: { color: tokens.colorNeutralForeground2 },
   whyNot: { color: tokens.colorNeutralForeground3 },
   lockedWho: { color: tokens.colorNeutralForegroundDisabled },
+  // The seat's hint, under the card: a third line that wraps, and the box grows.
+  hint: { color: tokens.colorBrandForeground2, overflowWrap: "anywhere" },
   cap: {
     display: "inline-flex",
     alignItems: "center",
@@ -122,7 +156,6 @@ const useStyles = makeStyles({
     clipPath: "inset(50%)",
     whiteSpace: "nowrap",
   },
-  capSlot: { display: "inline-flex", minWidth: "20px", justifyContent: "center" },
   // The question that takes a target's box: the same outline, solid, growing downward.
   question: {
     display: "flex",
@@ -131,8 +164,8 @@ const useStyles = makeStyles({
     minHeight: "56px",
     boxSizing: "border-box",
     padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalM}`,
-    borderRadius: tokens.borderRadiusMedium,
-    border: `${tokens.strokeWidthThin} solid ${tokens.colorCompoundBrandStroke}`,
+    borderRadius: tokens.borderRadiusXLarge,
+    border: `${tokens.strokeWidthThick} solid ${tokens.colorCompoundBrandStroke}`,
   },
   choices: {
     display: "flex",
@@ -146,34 +179,51 @@ const useStyles = makeStyles({
     alignItems: "center",
     columnGap: tokens.spacingHorizontalS,
     justifyContent: "center",
+    minHeight: "64px",
   },
-  // Skip and Close: the word and its key, centred in the box; the InfoTip sits
-  // in the box's corner, beside the button rather than inside it.
-  zone: { position: "relative", height: "100%" },
+  // Skip and Close: what the zone does, in words, centred in the box.
+  zone: { height: "100%" },
   wide: {
     display: "flex",
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "center",
-    gap: tokens.spacingHorizontalS,
+    columnGap: tokens.spacingHorizontalS,
+    rowGap: tokens.spacingVerticalXXS,
     height: "100%",
-    // The InfoTip's corner (a 16px icon, S in from the edge) is kept clear on
-    // both sides, so the centred word and key never run under it.
-    paddingLeft: `calc(16px + 2 * ${tokens.spacingHorizontalS})`,
-    paddingRight: `calc(16px + 2 * ${tokens.spacingHorizontalS})`,
+    minHeight: "64px",
+    textAlign: "center",
   },
-  // Skip's tall column at desktop; at the tablet width it sits beside Close, the same height.
+  // Skip: a column the stage's full height at desktop; beside Close at the tablet width.
   tall: {
     flexDirection: "column",
-    minHeight: "120px",
-    "@media (max-width: 1024px)": { flexDirection: "row", minHeight: "56px" },
+    flexWrap: "nowrap",
+    minHeight: "240px",
+    "@media (max-width: 1024px)": { minHeight: "64px" },
   },
-  tip: {
-    position: "absolute",
-    top: tokens.spacingVerticalS,
-    right: tokens.spacingHorizontalS,
-    display: "inline-flex",
-    color: tokens.colorNeutralForeground2,
+  zoneIcon: { fontSize: "22px", color: tokens.colorNeutralForeground2 },
+  closeIcon: { fontSize: "18px", color: tokens.colorNeutralForeground2 },
+  zoneWord: {
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  zoneAbout: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground3,
+  },
+  zoneKey: {
+    fontSize: "11px",
+    lineHeight: tokens.lineHeightBase100,
+    color: tokens.colorNeutralForeground3,
+  },
+  // At the tablet width Skip's words sit on one line, as Close's do.
+  aboutLines: {
+    display: "flex",
+    flexDirection: "column",
+    "@media (max-width: 1024px)": { flexDirection: "row", columnGap: "0.25em" },
   },
 });
 
@@ -187,58 +237,87 @@ export function KeyCap({ children }: { children: ReactNode }) {
   );
 }
 
-/** The key cap's place: the cap, or the spinner while this target is sending. */
-function CapSlot({ keyHint, sending }: { keyHint: string; sending: boolean }) {
+/** What a target needs to take the dragged card. */
+export interface CardDrop {
+  /** The card's drag type. */
+  accepts: string;
+  /** Whether the card is being dragged now: every target that can take it is outlined. */
+  dragging: boolean;
+  onDrop: () => void;
+}
+
+/** A target's drop behaviour and the classes it draws with: none without `drop`. */
+function useCardDrop(drop: CardDrop | undefined, refused: boolean) {
+  const dropStyles = useDropTargetStyles();
   const styles = useStyles();
-  if (sending)
-    return (
-      <span className={styles.capSlot}>
-        <Spinner size="extra-tiny" aria-hidden="true" data-testid="triage-sending" />
-      </span>
-    );
-  return keyHint ? <KeyCap>{keyHint}</KeyCap> : <span />;
+  const { over, dropProps } = useDropTarget({
+    accepts: drop?.accepts ?? "",
+    onDrop: () => drop?.onDrop(),
+    disabled: !drop || refused,
+    dropEffect: "move",
+  });
+  const classes = mergeClasses(
+    drop?.dragging && !refused && styles.lit,
+    over && dropStyles.over,
+    over && styles.over,
+  );
+  const lit = !!drop?.dragging && !refused;
+  return {
+    over,
+    dropProps: drop ? { ...dropProps, "data-lit": lit ? "" : undefined } : {},
+    classes,
+  };
 }
 
 export interface TargetButtonProps {
   target: Target;
   /** "1" to "6", or "" for a target past the sixth. */
   keyHint: string;
-  /** This target's choice is being sent: it spins and keeps the focus. */
-  sending: boolean;
-  /** Another target's choice is being sent: this one is disabled. */
+  /** A stamp or a release is being sent: this one is disabled. */
   locked: boolean;
   onPick: () => void;
   buttonRef?: Ref<HTMLButtonElement>;
+  /** The card can be dropped here. */
+  drop?: CardDrop;
 }
 
 /** A seat, or the builder pool at rest: portrait, title, who sits there, the key. */
 export function TargetButton({
   target,
   keyHint,
-  sending,
   locked,
   onPick,
   buttonRef,
+  drop,
 }: TargetButtonProps) {
   const styles = useStyles();
   const whyNot = target.kind === "seat" ? target.whyNot : "";
+  const { over, dropProps, classes } = useCardDrop(drop, !!whyNot || locked);
+  // Over a seat, its hint is added as a third line, and the box grows.
+  const showHint = over && !!target.hint;
   const button = (
     <Button
       ref={buttonRef}
+      {...dropProps}
       className={mergeClasses(
         styles.target,
-        locked && !sending ? styles.locked : whyNot && styles.off,
+        locked ? styles.locked : whyNot && styles.off,
+        classes,
       )}
       appearance="secondary"
       aria-keyshortcuts={keyHint || undefined}
+      // The hint a drag shows, for a keyboard without one.
+      aria-description={target.hint || undefined}
       data-testid={`triage-target-${target.id}`}
-      // disabledFocusable where it says why, or where it keeps the focus while it sends;
-      // disabled where another target is sending.
-      disabledFocusable={!!whyNot || sending}
-      disabled={!whyNot && !sending && locked}
+      // disabledFocusable where it says why; disabled while a stamp is sending.
+      disabledFocusable={!!whyNot}
+      disabled={!whyNot && locked}
       onClick={onPick}
     >
-      <span className={styles.portrait} aria-hidden="true">
+      <span
+        className={mergeClasses(styles.portrait, over && styles.portraitOver)}
+        aria-hidden="true"
+      >
         <RefinedPortrait face={target.face} className={styles.picture} />
       </span>
       <span className={styles.lines}>
@@ -247,13 +326,18 @@ export function TargetButton({
         <Caption1
           className={mergeClasses(
             styles.line,
-            locked && !sending ? styles.lockedWho : whyNot ? styles.whyNot : styles.who,
+            locked ? styles.lockedWho : whyNot ? styles.whyNot : styles.who,
           )}
         >
           {target.who}
         </Caption1>
+        {showHint && (
+          <Caption1 className={styles.hint} data-testid="triage-target-hint" aria-hidden="true">
+            {target.hint}
+          </Caption1>
+        )}
       </span>
-      <CapSlot keyHint={keyHint} sending={sending} />
+      {keyHint ? <KeyCap>{keyHint}</KeyCap> : <span />}
     </Button>
   );
   return whyNot ? (
@@ -269,8 +353,6 @@ export interface PoolQuestionProps {
   choices: readonly PoolChoice[];
   /** Why a choice cannot be sent, by its size; absent when it can. */
   whyNot: (choice: PoolChoice) => string;
-  /** The size being sent, or "". */
-  sending: string;
   onChoose: (choice: PoolChoice) => void;
   onCancel: () => void;
   choiceRef: (size: string) => Ref<HTMLButtonElement>;
@@ -280,14 +362,13 @@ export interface PoolQuestionProps {
 export function PoolQuestion({
   choices,
   whyNot,
-  sending,
   onChoose,
   onCancel,
   choiceRef,
 }: PoolQuestionProps) {
   const styles = useStyles();
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && !sending) {
+    if (e.key === "Escape") {
       e.stopPropagation();
       onCancel();
     }
@@ -304,20 +385,13 @@ export function PoolQuestion({
       <div className={styles.choices}>
         {choices.map((c, i) => {
           const why = whyNot(c);
-          const mine = sending === c.size;
           const button = (
             <Button
               key={c.size}
               ref={choiceRef(c.size)}
               size="small"
               appearance={i === 0 ? "primary" : "secondary"}
-              icon={
-                mine ? (
-                  <Spinner size="extra-tiny" aria-hidden="true" data-testid="triage-sending" />
-                ) : undefined
-              }
-              disabledFocusable={!!why || mine}
-              disabled={!why && !mine && !!sending}
+              disabledFocusable={!!why}
               onClick={() => onChoose(c)}
             >
               {c.label}
@@ -332,7 +406,7 @@ export function PoolQuestion({
           );
         })}
       </div>
-      <Link as="button" onClick={onCancel} disabled={!!sending}>
+      <Link as="button" onClick={onCancel}>
         Cancel
       </Link>
     </div>
@@ -340,54 +414,83 @@ export function PoolQuestion({
 }
 
 export interface ZoneButtonProps {
+  /** The zone's word, which is the button's name. */
   word: string;
-  keyHint: string;
+  /** What the zone does, drawn under or beside the word: one sentence a line. */
+  about: readonly string[];
+  /** How the key is said: "or press ←". */
+  keyLine: string;
   /** The key's name for aria-keyshortcuts: ArrowLeft, ArrowDown. */
   shortcut: string;
-  /** What the InfoTip says about the zone. */
-  about: string;
+  /** The icon before the word. */
+  icon: ReactNode;
+  /** Skip's column: the word, its sentences and its key stacked, the stage's full height. */
   tall?: boolean;
   locked: boolean;
   onPick: () => void;
   buttonRef?: Ref<HTMLButtonElement>;
   testId: string;
+  /** The card can be dropped here. */
+  drop?: CardDrop;
 }
 
-/** Skip or Close at rest: the word and its key cap, its sentence in an InfoTip. */
+/** Skip or Close at rest: its icon, its word, what it does and its key, in words. The name
+ *  is the word; the sentences are its description, so a screen reader hears them once. */
 export function ZoneButton({
   word,
-  keyHint,
-  shortcut,
   about,
+  keyLine,
+  shortcut,
+  icon,
   tall,
   locked,
   onPick,
   buttonRef,
   testId,
+  drop,
 }: ZoneButtonProps) {
   const styles = useStyles();
+  const { dropProps, classes } = useCardDrop(drop, locked);
   return (
     <div className={styles.zone}>
       <Button
         ref={buttonRef}
+        {...dropProps}
         className={mergeClasses(
           styles.target,
           styles.wide,
           tall && styles.tall,
           locked && styles.locked,
+          classes,
         )}
         appearance="secondary"
         aria-keyshortcuts={shortcut}
+        aria-description={about.join(" ")}
         disabled={locked}
         onClick={onPick}
         data-testid={testId}
       >
-        <Body1Strong>{word}</Body1Strong>
-        <KeyCap>{keyHint}</KeyCap>
+        <span className={tall ? styles.zoneIcon : styles.closeIcon} aria-hidden="true">
+          {icon}
+        </span>
+        <span className={styles.zoneWord}>{word}</span>
+        {tall ? (
+          <>
+            <span className={mergeClasses(styles.zoneAbout, styles.aboutLines)} aria-hidden="true">
+              {about.map((line) => (
+                <span key={line}>{line}</span>
+              ))}
+            </span>
+            <span className={styles.zoneKey} aria-hidden="true">
+              {keyLine}
+            </span>
+          </>
+        ) : (
+          <span className={styles.zoneAbout} aria-hidden="true">
+            {`${about.join(" ")} · ${keyLine}`}
+          </span>
+        )}
       </Button>
-      <span className={styles.tip} data-testid={`${testId}-tip`}>
-        <InfoTip content={about} label={`About ${word}`} />
-      </span>
     </div>
   );
 }
@@ -395,8 +498,6 @@ export function ZoneButton({
 export interface CloseQuestionProps {
   number: number;
   choices: readonly { id: string; label: string }[];
-  /** The choice being sent, or "". */
-  sending: string;
   onChoose: (id: string) => void;
   onCancel: () => void;
   choiceRef: (id: string) => Ref<HTMLButtonElement>;
@@ -406,14 +507,13 @@ export interface CloseQuestionProps {
 export function CloseQuestion({
   number,
   choices,
-  sending,
   onChoose,
   onCancel,
   choiceRef,
 }: CloseQuestionProps) {
   const styles = useStyles();
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && !sending) {
+    if (e.key === "Escape") {
       e.stopPropagation();
       onCancel();
     }
@@ -427,28 +527,18 @@ export function CloseQuestion({
       onKeyDown={onKeyDown}
     >
       <Body1 id="triage-close-question">Close #{number} as</Body1>
-      {choices.map((c) => {
-        const mine = sending === c.id;
-        return (
-          <Button
-            key={c.id}
-            ref={choiceRef(c.id)}
-            size="small"
-            appearance="secondary"
-            icon={
-              mine ? (
-                <Spinner size="extra-tiny" aria-hidden="true" data-testid="triage-sending" />
-              ) : undefined
-            }
-            disabledFocusable={mine}
-            disabled={!mine && !!sending}
-            onClick={() => onChoose(c.id)}
-          >
-            {c.label}
-          </Button>
-        );
-      })}
-      <Link as="button" onClick={onCancel} disabled={!!sending}>
+      {choices.map((c) => (
+        <Button
+          key={c.id}
+          ref={choiceRef(c.id)}
+          size="small"
+          appearance="secondary"
+          onClick={() => onChoose(c.id)}
+        >
+          {c.label}
+        </Button>
+      ))}
+      <Link as="button" onClick={onCancel}>
         Cancel
       </Link>
     </div>
