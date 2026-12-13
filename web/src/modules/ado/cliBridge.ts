@@ -470,6 +470,8 @@ export interface RouteFields {
   number: number;
   size?: string;
   assign?: string;
+  /** A seat of the org chart, `<position>.<seat>` (Route -Seat, Staff's address). */
+  seat?: string;
   milestone?: string;
   severity?: string;
   deepWater?: boolean;
@@ -479,6 +481,7 @@ export function buildRouteParams(fields: RouteFields): string[] {
   const params = [String(fields.number)];
   if (fields.size?.trim()) params.push("-Size", fields.size.trim());
   if (fields.assign?.trim()) params.push("-Assign", fields.assign.trim());
+  if (fields.seat?.trim()) params.push("-Seat", fields.seat.trim());
   if (fields.milestone?.trim()) params.push("-Milestone", fields.milestone.trim());
   if (fields.severity?.trim()) params.push("-Severity", fields.severity.trim());
   if (fields.deepWater) params.push("-DeepWater");

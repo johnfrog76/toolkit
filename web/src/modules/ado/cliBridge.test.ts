@@ -937,6 +937,12 @@ describe("buildRouteParams", () => {
     expect(buildRouteParams({ number: 132, deepWater: true })).toEqual(["132", "-DeepWater"]);
     // Who takes it (D-AR10): me, or a size.
     expect(buildRouteParams({ number: 4, assign: "me" })).toEqual(["4", "-Assign", "me"]);
+    // A seat of the org chart, by Staff's dot address.
+    expect(buildRouteParams({ number: 217, seat: "team-lead.toolkit" })).toEqual([
+      "217",
+      "-Seat",
+      "team-lead.toolkit",
+    ]);
   });
 
   it("keeps a milestone title with spaces as ONE argv element", () => {

@@ -499,26 +499,79 @@ questions:
   come, so the picker never reads `Unscheduled` for an issue that has one. `Route` takes no milestone
   off, so choosing `Unscheduled` writes nothing.
 
-And under the card, the third:
+Each is ONE `POST /api/cmd/Route` the moment it is chosen, and the card stays in front.
 
-- **Size** -- **me** first (`Route <n> -Assign me`: you become the assignee; pressed when the issue is
-  already yours), then the repo's worker labels by name (the read's `sizes`), then `deep-water`. Choosing
-  deep water shows its two moves (D-TA4): **Assign Fable** (`Route <n> -Size fable -DeepWater`) and
-  **Split**, which opens the new-issue dialog (the same door as **New GitHub Issue**) with this issue
-  filled in as its **Parent issue**. Each create there is one `POST /api/cmd/NewItem` with `-Parent <n>`,
-  and the dialog shows the verb's answer -- `Linked: #<new> is a sub-issue of #<n>`, or the task-list
-  line it used instead. It keeps the parent after a create, so the next piece has it too. Split writes
-  nothing itself, and the dialog and its reads are mounted only while it is open.
+The third question -- who takes it -- is the stage around the card (`TriageTargets.tsx`, its rule in
+`triageSeats.ts`). At desktop width it is three columns: **Skip** on the left (190px), the card in the
+middle (540px), the seats on the right (300px), and **Close** under the card at the card's width. At 1024px
+and under, the card comes first with Split and the status line on one row under it, then the seats as a
+grid of three one XXL gap (24px) below, then Skip and Close side by side, each 56px high and stretched to
+the same height (Skip keeps its 120px tall column at desktop width only). Every
+target is a real button in the drop zone's look -- a dashed outline at rest, solid brand on hover -- and
+shows its key:
 
-Each answer is ONE `POST /api/cmd/Route`, its argv from `buildRouteParams` in `cliBridge.ts`; the
-verb's answer, or its refusal in its own words, shows in a status line under the questions. An answer the
-verb wrote is noted, in the page's memory only, for the Backlog list's line back from Triage
-([the web UI](ado.md#the-web-ui)); nothing of it survives a reload. **Next**
-skips. Nothing moves between issues or while an answer is in flight: the card is one height, the
-deep-water row is always laid out and only shown, and the status line is a fixed box. With no tracker
-the page says `Triage reads a GitHub Space` and the reason, and asks nothing. `TriagePage.test.tsx`
-builds the read from `Tests/fixtures/rituals/triage.json` and asserts the queue, the context line, the
-card's face and stack, the stamps' pressed state and the exact argv of every answer; `RitualPage.test.tsx` holds the strip.
+- **The seats**, under the heading `Hand off to a seat`: one button per position of the org chart in use,
+  read from `GET /api/ritual/org` (no second reader of `org.json`), in the tree's order. Each shows the
+  seat's portrait (the Org tab's art, `seatFace`), the position's title, who sits there (`John`,
+  `Opus 5.5`, `Opus 5.5 · toolkit`) and its key, `1` to `6`; a seventh or later target has no key. Its name
+  is its text ("Design lead, Opus 5.5"). A position with a seat per Space shows the seat whose `space` is
+  the active Space. Pressing one is `Route <n> -Seat <position>.<seat>` -- [by seat](#by-seat-route--seat),
+  always the full address, so the CLI never has to choose the seat. The owner's seat routes as
+  `-Assign me`. A seat that cannot take a card is drawn all the same, so the keys never renumber as the org
+  is staffed: disabled but focusable, its second line in the third neutral colour, its reason in a tooltip --
+  `No one sits here yet. Staff it on the Org tab.` for a vacant seat, `Route can't assign a person yet: the
+  org keeps a name, not a GitHub login.` for a person's seat other than the owner's, and a position with
+  no seat for the active Space says that. Its key does nothing. With no org chart in use (the read's 404,
+  `missing` or `no-hub`) the column says `No org chart is in use.` and `Choose one on the Org tab.`; a read
+  that fails any other way says `Couldn't read the org chart, so the seats aren't shown.` in the failed-read
+  tone, announced and never red, and never says there is no chart. Either way the builder pool stands alone
+  on key `1`, and Skip and Close work.
+- **The builder pool**, last: `Builder pool`, `Sonnet by default`. Pressing it asks, in its own box,
+  `Build with` **Sonnet** (the default, first), **Opus** or **Fable · deep water**, and a **Cancel** link;
+  the focus goes to Sonnet, and Esc or Cancel closes the question and gives the focus back to the pool.
+  The answers are `Route <n> -Size sonnet`, `-Size opus` and `-Size fable -DeepWater` -- deep water is a
+  size, the large one (D-TA3), so it is the pool's third answer rather than a stamp. An answer whose
+  worker label the repo does not carry (the read's `sizes`) is disabled with that reason. While the
+  question is open the digit and arrow keys are off, so `1` cannot route to the owner by mistake.
+- **Split**, deep water's second move (D-TA4), stays on a row under the card, where the moves row was: it
+  opens the new-issue dialog (the same door as **New GitHub Issue**) with this issue filled in as its
+  **Parent issue**. Each create there is one `POST /api/cmd/NewItem` with `-Parent <n>`, and the dialog
+  shows the verb's answer -- `Linked: #<new> is a sub-issue of #<n>`, or the task-list line it used
+  instead. It keeps the parent after a create, so the next piece has it too. Split writes nothing itself,
+  the dialog and its reads are mounted only while it is open, and the page's keys are off while it is.
+- **Skip** writes nothing: the card goes to the back of the deck for this visit; a reload restores the
+  read's order. What it does is in its InfoTip (`Back of the deck. Nothing changes on GitHub.`).
+- **Close** turns its box into one line, `Close #<n> as` **Duplicate**, **Won't do** and **Cancel**, the
+  focus on Duplicate and Esc for Cancel. A choice is the registered close verb through the bridge,
+  `CloseItem <n> -Comment <words> -Reason NotPlanned` -- `NotPlanned` closes a GitHub issue as not planned
+  -- with a comment written for a stranger, since GitHub shows it: `Closed in triage as a duplicate.` or
+  `Closed in triage: not planned.`
+
+**The keys**: `1`-`6` press a seat, `←` skips and `↓` opens Close. They are listened for while the Triage
+page is mounted and nowhere else, and never while a field, a select, a dialog or an open question has the
+focus, or while a write is on its way. A held key's repeats are ignored, so holding `3` routes one card,
+not the next one too. Until the org read settles the seats are a small spinner labelled
+`Reading the org chart…` and the digits do nothing
+(Skip and Close still answer), so a key never changes meaning under you; a chart that reads with no seated
+position says `The org chart in use has no seats to route to.`, and the pool alone takes `1`.
+
+**Sending.** A choice is sent at once (the hold before a write comes later). While it is on its way the
+pressed target shows a spinner in its key's place and keeps the focus; every other target -- the other
+seats, the pool, Skip and Close -- is disabled and drawn disabled, its key cap still shown. On
+success the card leaves the deck, the next comes up with the focus (the card is named
+`Issue #<n>: <title>` and takes the focus by script), and the polite status line under the card says what
+happened: `#217 → Design lead. Next: #218.`, `#217 closed as a duplicate.` or `#217 skipped.` Refused, the
+card stays in front with its stamps, the verb's own sentence shows under it in an error message with
+Dismiss, and the focus goes back to what was pressed. When the visit has handed off every card the page
+says `The deck is empty.` with `Every card in the deck is routed or closed.`, and the focus goes to
+Refresh, which deals the deck again from a fresh read. A written card leaves the deck by its number, and
+Refresh is disabled while a write is on its way. A `Route` the verb wrote -- a seat, the pool, a stamp or a release -- is noted, in the page's memory only, for the Backlog list's line back from Triage ([the web UI](ado.md#the-web-ui)); nothing of it survives a reload, and a close is not noted. With no tracker the page says `Triage reads a GitHub Space` and the reason, and asks
+nothing. `TriagePage.test.tsx` builds the read from `Tests/fixtures/rituals/triage.json` and asserts the
+deck, the context line, the card's face and stack, the stamps' pressed state, every seat, the pool's and
+Close's exact argv from a click and from a key, Skip writing nothing, the disabled seats and their reasons,
+the sending, success and refusal states and where the focus goes, Split opening the new-issue dialog with
+the card in front as its parent, no org chart and a failed org read told apart, and the keys doing nothing
+in a field, in the dialog or off the page; `RitualPage.test.tsx` holds the strip.
 
 **Releases** is the second page, at `/solitaire-agile/releases`, and the strip reads **Standup | Releases |
 Triage | Org**. The tab was named Milestones until it was renamed, and its old address, `/solitaire-agile/milestones`,

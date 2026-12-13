@@ -589,16 +589,24 @@ is a page under Team Agile's one nav entry"; `RitualPage.test.tsx`).
 
 | `GET /api/ritual/triage` answers | The page shows |
 | --- | --- |
-| open issues (`tracker.ok` true) | ONE issue, the group with no milestone first, as an index card on a stack (two edges while two or more wait, one for one, none for the last); above it its milestone's context line ("No milestone -- 2 open, 2 routed, 0 unrouted" -- routed is someone has it); on its face the number, the type pill, the `deep-water` pill when it carries it, `opened <age>`, who has it ("me", "@octo-crew", "Sonnet", "nobody"), the title, the excerpt and **Open on GitHub** -- a field the read lacks left out; on the card the Severity stamps (`sev1`-`sev3`, the issue's own pressed) and the Target release (`Unscheduled`, the issue's own milestone even when closed, then the OPEN milestones from `/api/milestones`; `Unscheduled` writes nothing); under it Size (**me** first -- `Route <n> -Assign me`, pressed when the issue is yours -- then the repo's worker labels, then `deep-water`). Each answer is one `POST /api/cmd/Route`; **Next** skips; "n of N" in the header |
-| `deep-water` chosen | its two moves, in a row that was always there: **Assign Fable** (`Route <n> -Size fable -DeepWater`) and **Split**, which opens the new-issue dialog with the issue as its parent (`NewItem -Parent <n>`: each piece a sub-issue) |
-| the verb refuses | its sentence, in the status line under the questions; nothing moved |
-| past the last issue | `That was every open issue`, with Start again |
+| open issues (`tracker.ok` true) | ONE issue, the group with no milestone first, as an index card on a stack (two edges while two or more wait, one for one, none for the last); above it its milestone's context line ("No milestone -- 2 open, 2 routed, 0 unrouted" -- routed is someone has it); on its face the number, the type pill, the `deep-water` pill when it carries it, `opened <age>`, who has it ("me", "@octo-crew", "Sonnet", "nobody"), the title, the excerpt and **Open on GitHub** -- a field the read lacks left out; on the card the Severity stamps (`sev1`-`sev3`, the issue's own pressed) and the Target release (`Unscheduled`, the issue's own milestone even when closed, then the OPEN milestones from `/api/milestones`; `Unscheduled` writes nothing), each one `POST /api/cmd/Route`. Around the card, **Skip** on its left, **Close** under it, and on its right `Hand off to a seat`: one button per position of the org chart in use (`GET /api/ritual/org`), in tree order, each its portrait, title, who sits there and its key (`1`-`6`, none past the sixth) -- a position with a seat per Space its active Space's seat -- then **Builder pool** (`Sonnet by default`) last. A seat is `Route <n> -Seat <position>.<seat>`; the keys are `1`-`6`, `←` (Skip) and `↓` (Close), on this page only and never in a field; **Split** under the card opens the new-issue dialog with the issue as its parent (`NewItem -Parent <n>`: each piece a sub-issue); "N left" in the header. No size chips, no Assign Fable, no **Next** |
+| a vacant seat, or a person's other than the owner's | drawn all the same, disabled but focusable, its second line in the third neutral colour and its reason in a tooltip; its key does nothing |
+| **Builder pool** pressed | `Build with` **Sonnet**, **Opus**, **Fable · deep water** and Cancel, in the pool's own box -- `Route <n> -Size sonnet`, `-Size opus`, `-Size fable -DeepWater`; the keys off while it asks |
+| **Close** pressed | `Close #<n> as` **Duplicate**, **Won't do**, Cancel -- `CloseItem <n> -Comment <words> -Reason NotPlanned` |
+| a choice sending | the pressed target spins in its key's place; every other target -- seats, pool, Skip and Close -- disabled and drawn disabled, its key cap still shown |
+| a seat, the pool or Close done | the next card, with the focus, and the status line's `#<n> → <seat>. Next: #<m>.` (or `closed as a duplicate`, `closed: not planned`); Skip writes nothing and sends the card to the back of the deck |
+| the org chart still being read | a small spinner labelled `Reading the org chart…` where the seats go, their keys off (Skip and Close still work); the seats numbered once the read lands |
+| a chart that reads with no seated position | `The org chart in use has no seats to route to.`, empty; the builder pool alone on key `1` |
+| no org chart in use (`/api/ritual/org` 404, `missing` or `no-hub`) | `No org chart is in use.` `Choose one on the Org tab.`, empty, not announced; the builder pool alone on key `1`, Skip and Close |
+| the org read fails any other way | `Couldn't read the org chart, so the seats aren't shown.`, the failed-read tone (announced, grey, not red); the builder pool alone on key `1`, Skip and Close |
+| the verb refuses | the card stays; its sentence in an error message under it, with Dismiss; the focus back on what was pressed |
+| every card handed off | `The deck is empty.`, `Every card in the deck is routed or closed.`; no targets; the focus on Refresh |
 | no open issue | `Nothing is open to triage` |
 | no tracker (`tracker.ok` false) | `Triage reads a GitHub Space`, with the reason; no questions |
 | nothing (the agent is away) | `Could not read the open issues` -- an error |
 
 Nothing moves between issues: the card is one height (its title two lines, its excerpt four, either
-box kept when empty), the deep-water row is always laid out, and the status line is a fixed three lines.
+box kept when empty), and the status line is a fixed two lines.
 
 ### Team Agile's releases (on; `web/src/modules/solitaireAgile/MilestonesPage.test.tsx`)
 
