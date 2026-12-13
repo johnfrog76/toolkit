@@ -130,7 +130,7 @@ const UNDO_TIP = "Undo the last card (⌘Z / Ctrl+Z)";
 
 /** The deck emptied by this visit's answers. */
 const DECK_EMPTY = "The deck is empty.";
-const DECK_EMPTY_DETAIL = "Every card in this milestone is routed.";
+const DECK_EMPTY_DETAIL = "Every card in the deck is routed or closed.";
 /** No org chart is in use (the read's 404 `missing` or `no-hub`): no seats, and where to choose one. */
 const NO_ORG = "No org chart is in use.";
 const NO_ORG_DETAIL = "Choose one on the Org tab.";

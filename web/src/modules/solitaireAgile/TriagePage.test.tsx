@@ -1454,7 +1454,7 @@ describe("the Triage page", () => {
     expect(await screen.findByText("The deck is empty.")).toBeTruthy();
     // What is held still has its Undo beside the empty deck.
     expect(screen.getByRole("button", { name: "Undo" }).getAttribute("aria-disabled")).toBeNull();
-    expect(screen.getByText("Every card in this milestone is routed.")).toBeTruthy();
+    expect(screen.getByText("Every card in the deck is routed or closed.")).toBeTruthy();
     expect(screen.queryByTestId("triage-seats")).toBeNull();
     // No card to take the focus: it goes to Refresh, beside the empty deck.
     await waitFor(() =>
