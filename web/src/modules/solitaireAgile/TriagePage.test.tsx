@@ -288,8 +288,8 @@ describe("the rules the page reads", () => {
 
   it("the context line names the milestone, or says there is none", () => {
     const [none, phase] = responseFor("mixed").groups;
-    expect(contextLine(none)).toBe("No milestone -- 2 open, 2 routed, 0 unrouted");
-    expect(contextLine(phase)).toBe("Phase 6: ledgers -- 3 open, 3 routed, 0 unrouted");
+    expect(contextLine(none)).toBe("No milestone — 2 open, 2 routed, 0 unrouted");
+    expect(contextLine(phase)).toBe("Phase 6: ledgers — 3 open, 3 routed, 0 unrouted");
   });
 
   it("the stack shows an edge for each card waiting under the top, at most two", () => {
@@ -381,13 +381,13 @@ describe("the Triage page", () => {
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
     expect(askedSpace).toBe("toolkit");
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Triage -- toolkit");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Triage — toolkit");
     expect(shownNumber()).toBe("#140 Split the drawer");
     expect(screen.getByRole("link", { name: "Open on GitHub" }).getAttribute("href")).toBe(
       "https://github.com/johnfrog76/toolkit/issues/140",
     );
     expect(screen.getByTestId("triage-context").textContent).toBe(
-      "No milestone -- 2 open, 2 routed, 0 unrouted",
+      "No milestone — 2 open, 2 routed, 0 unrouted",
     );
     expect(screen.getByText("9 left")).toBeTruthy();
     // Who has it is said on the card: the first issue is yours.
@@ -930,7 +930,7 @@ describe("the Triage page", () => {
     press("ArrowLeft");
     expect(shownNumber()).toBe("#142 Re-plumb the bridge");
     expect(screen.getByTestId("triage-context").textContent).toBe(
-      "Phase 6: ledgers -- 3 open, 3 routed, 0 unrouted",
+      "Phase 6: ledgers — 3 open, 3 routed, 0 unrouted",
     );
     const select = screen.getByRole("combobox", { name: "Target release" }) as HTMLSelectElement;
     expect(select.value).toBe("Phase 6: ledgers");
