@@ -519,8 +519,11 @@ shows its key:
   is staffed: disabled but focusable, its second line in the disabled colour, its reason in a tooltip --
   `No one sits here yet. Staff it on the Org tab.` for a vacant seat, `Route can't assign a person yet: the
   org keeps a name, not a GitHub login.` for a person's seat other than the owner's, and a position with
-  no seat for the active Space says that. Its key does nothing. With no org chart (or one that does not
-  read), the column says there are no seats and the builder pool stands alone.
+  no seat for the active Space says that. Its key does nothing. With no org chart in use (the read's 404,
+  `missing` or `no-hub`) the column says `No org chart is in use.` and `Choose one on the Org tab.`; a read
+  that fails any other way says `Couldn't read the org chart, so the seats aren't shown.` in the failed-read
+  tone, announced and never red, and never says there is no chart. Either way the builder pool stands alone
+  on key `1`, and Skip and Close work.
 - **The builder pool**, last: `Builder pool`, `Sonnet by default`. Pressing it asks, in its own box,
   `Build with` **Sonnet** (the default, first), **Opus** or **Fable · deep water**, and a **Cancel** link;
   the focus goes to Sonnet, and Esc or Cancel closes the question and gives the focus back to the pool.
@@ -528,6 +531,12 @@ shows its key:
   size, the large one (D-TA3), so it is the pool's third answer rather than a stamp. An answer whose
   worker label the repo does not carry (the read's `sizes`) is disabled with that reason. While the
   question is open the digit and arrow keys are off, so `1` cannot route to the owner by mistake.
+- **Split**, deep water's second move (D-TA4), stays on a row under the card, where the moves row was: it
+  opens the new-issue dialog (the same door as **New GitHub Issue**) with this issue filled in as its
+  **Parent issue**. Each create there is one `POST /api/cmd/NewItem` with `-Parent <n>`, and the dialog
+  shows the verb's answer -- `Linked: #<new> is a sub-issue of #<n>`, or the task-list line it used
+  instead. It keeps the parent after a create, so the next piece has it too. Split writes nothing itself,
+  the dialog and its reads are mounted only while it is open, and the page's keys are off while it is.
 - **Skip** writes nothing: the card goes to the back of the deck for this visit; a reload restores the
   read's order. What it does is in its InfoTip (`Back of the deck. Nothing changes on GitHub.`).
 - **Close** turns its box into one line, `Close #<n> as` **Duplicate**, **Won't do** and **Cancel**, the
@@ -552,8 +561,9 @@ from a fresh read. With no tracker the page says `Triage reads a GitHub Space` a
 nothing. `TriagePage.test.tsx` builds the read from `Tests/fixtures/rituals/triage.json` and asserts the
 deck, the context line, the card's face and stack, the stamps' pressed state, every seat, the pool's and
 Close's exact argv from a click and from a key, Skip writing nothing, the disabled seats and their reasons,
-the sending, success and refusal states and where the focus goes, and the keys doing nothing in a field or
-off the page; `RitualPage.test.tsx` holds the strip.
+the sending, success and refusal states and where the focus goes, Split opening the new-issue dialog with
+the card in front as its parent, no org chart and a failed org read told apart, and the keys doing nothing
+in a field, in the dialog or off the page; `RitualPage.test.tsx` holds the strip.
 
 **Releases** is the second page, at `/solitaire-agile/releases`, and the strip reads **Standup | Releases |
 Triage | Org**. The tab was named Milestones until it was renamed, and its old address, `/solitaire-agile/milestones`,
@@ -2899,11 +2909,6 @@ Each of these is a block on [Known gaps](../KNOWN-GAPS.md), with its issue:
   and concatenates issues, and fails the whole read if any repo's read fails. Issue numbers from two
   repos could collide. Both are M0 choices; one rule belongs in the contract
   ([The terminal's standup refuses a Space with several repositories](../KNOWN-GAPS.md#the-terminals-standup-refuses-a-space-with-several-repositories)).
-- **Triage does not split an issue.** Deep water's second move (D-TA4) left the Triage page with the size
-  chips: the pool's `Fable · deep water` is the first move, and a split is made from **New GitHub Issue**
-  with the issue named as its **Parent issue** (`NewItem -Parent <n>`). The hold before a write, Undo and
-  dragging a card onto a seat come in a later step
-  ([Triage does not split an issue, hold a write or drag](../KNOWN-GAPS.md#triage-does-not-split-an-issue-hold-a-write-or-drag)).
 - **A VP's position with no role file is not an executive.** An executive is recognised by its role file, so a
   hand-written VP position that names none draws its level's face and reserves no portrait
   ([A VP's position with no role file is not an executive](../KNOWN-GAPS.md#a-vps-position-with-no-role-file-is-not-an-executive)).

@@ -379,17 +379,6 @@ out, or at once on the Triage page's Refresh.
 
 **Issue:** [#388](https://github.com/johnfrog76/toolkit/issues/388)
 
-### Triage does not split an issue, hold a write or drag
-
-**What you see:** The Triage page hands a card to a seat, the builder pool, Skip or Close, and each choice is
-sent at once. There is no Split button on it: a deep-water issue is split from **New GitHub Issue**, with the
-issue as its **Parent issue**. A choice is not held for a few seconds with Undo, and a card cannot be dragged
-onto a seat; those come with the deck's next step.
-
-**Where you meet it:** [Team Agile](modules/solitaire-agile.md#known-gaps), "Known gaps"
-
-**Issue:** [#994](https://github.com/johnfrog76/toolkit/issues/994)
-
 ### The played standup is a first cut
 
 **What you see:** The played view draws one window for each worker label in the room, however many sessions that

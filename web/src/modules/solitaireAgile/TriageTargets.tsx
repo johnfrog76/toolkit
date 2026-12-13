@@ -139,6 +139,10 @@ const useStyles = makeStyles({
     justifyContent: "center",
     gap: tokens.spacingHorizontalS,
     height: "100%",
+    // The InfoTip's corner (a 16px icon, S in from the edge) is kept clear on
+    // both sides, so the centred word and key never run under it.
+    paddingLeft: `calc(16px + 2 * ${tokens.spacingHorizontalS})`,
+    paddingRight: `calc(16px + 2 * ${tokens.spacingHorizontalS})`,
   },
   tall: { flexDirection: "column", minHeight: "120px" },
   tip: {
@@ -351,7 +355,7 @@ export function ZoneButton({
         <Body1Strong>{word}</Body1Strong>
         <KeyCap>{keyHint}</KeyCap>
       </Button>
-      <span className={styles.tip}>
+      <span className={styles.tip} data-testid={`${testId}-tip`}>
         <InfoTip content={about} label={`About ${word}`} />
       </span>
     </div>

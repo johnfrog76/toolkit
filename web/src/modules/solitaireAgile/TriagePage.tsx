@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Ref } from "react";
-import { Body1, Caption1, Select, Subtitle2, makeStyles, tokens } from "@fluentui/react-components";
-import { TaskListLtrRegular } from "@fluentui/react-icons";
+import {
+  Body1,
+  Button,
+  Caption1,
+  Select,
+  Subtitle2,
+  makeStyles,
+  tokens,
+} from "@fluentui/react-components";
+import { OrganizationRegular, TaskListLtrRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 import { StampToggle } from "../../shared/StampToggle";
 import { PanelFrame } from "../../shared/PanelFrame";
@@ -9,6 +17,7 @@ import { RefreshButton } from "../../shared/RefreshButton";
 import { StatusMessage } from "../../shared/StatusMessage";
 import { useGetEnvQuery } from "../../shell/api";
 import { useGetMilestonesQuery } from "../ado/api.ado";
+import { ActionDialog } from "../ado/ActionDialog";
 import type { CommandResponse } from "../ado/api.ado";
 import { buildCloseWorkItemParams, buildRouteParams, commandResultMessage } from "../ado/cliBridge";
 import type { RouteFields } from "../ado/cliBridge";
@@ -45,7 +54,10 @@ import type { PoolChoice, Target } from "./triageSeats";
 // seat is `Route <n> -Seat <position>.<seat>`, the pool `Route <n> -Size <size>`
 // (the large size with -DeepWater), a stamp or a release `Route` with that switch, and
 // Close the registered `CloseItem <n> -Comment <words> -Reason NotPlanned`.
-// Nothing is stored here (D-TA2). Skip writes nothing: the card goes to the back
+// Nothing is stored here (D-TA2). Deep water's second move (D-TA4), Split, stays
+// under the card: the new-issue dialog (ActionDialog's new-item door) opened with
+// this issue named as the parent, so each piece is created through
+// POST /api/cmd/NewItem with -Parent and lands as a sub-issue of it. Skip writes nothing: the card goes to the back
 // of the deck for this visit. A seat, the pool or Close takes the card off the
 // deck once its write succeeds, and the next card comes up with the focus.
 //
@@ -93,9 +105,23 @@ export const CLOSE_CHOICES = [
 /** The deck emptied by this visit's answers. */
 const DECK_EMPTY = "The deck is empty.";
 const DECK_EMPTY_DETAIL = "Every card in this milestone is routed.";
-/** The org's read did not come: the seats cannot be drawn, the pool and Close still can. */
-const NO_ORG = "No org chart is in use, so there are no seats to hand off to.";
+/** No org chart is in use (the read's 404 `missing` or `no-hub`): no seats, and where to choose one. */
+const NO_ORG = "No org chart is in use.";
+const NO_ORG_DETAIL = "Choose one on the Org tab.";
+/** The org read failed: not "no chart", only that the seats were not read. */
+const ORG_UNREAD = "Couldn't read the org chart, so the seats aren't shown.";
+/** The org read's kinds that mean no chart is in use, rather than a read that failed. */
+const NO_ORG_KINDS = ["missing", "no-hub"];
+
+/** Did the org read fail because there is no chart in use? A 404 the agent said is one. */
+export function noOrgInUse(error: unknown): boolean {
+  const e = error as { status?: unknown; data?: { detail?: { kind?: unknown } } } | undefined;
+  const kind = e?.data?.detail?.kind;
+  return e?.status === 404 && typeof kind === "string" && NO_ORG_KINDS.includes(kind);
+}
 const AGENT_AWAY = "The agent did not answer. Nothing was written.";
+/** What Split does, said on its button: the precedent is GitHub's own "Create sub-issue". */
+const SPLIT_TITLE = "Create sub-issues of this one, one at a time";
 
 const useStyles = makeStyles({
   page: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM, width: "100%" },
@@ -156,7 +182,6 @@ const useStyles = makeStyles({
       gap: tokens.spacingHorizontalS,
     },
   },
-  noOrg: { color: tokens.colorNeutralForeground3 },
   context: { color: tokens.colorNeutralForeground3, minHeight: tokens.lineHeightBase300 },
   question: {
     display: "flex",
@@ -182,6 +207,8 @@ const useStyles = makeStyles({
     maxWidth: "540px",
   },
   refusal: { width: "100%", maxWidth: "540px" },
+  // Split, deep water's second move, on its own row under the card.
+  split: { display: "flex", width: "100%", maxWidth: "540px" },
 });
 
 /** The order the read gives: each group's issues, group by group. */
@@ -264,7 +291,7 @@ export function TriagePage() {
   // Refresh reads the tracker again past the agent's 60-second read.
   const [refreshTriage, { isLoading: refreshing }] = useRefreshTriageMutation();
   const { data: milestoneData } = useGetMilestonesQuery();
-  const { data: org, error: orgError, isLoading: orgLoading } = useGetOrgChartQuery("");
+  const { data: org, error: orgError } = useGetOrgChartQuery("");
   const [runRoute] = useRunRouteMutation();
   const [runClose] = useRunTriageCloseMutation();
 
@@ -281,6 +308,9 @@ export function TriagePage() {
   const refusals = useRef(0);
   // Where the focus goes after the next render: the card, or a target's key.
   const [focusNext, setFocusNext] = useState<string | null>(null);
+  // The issue being split: the dialog is mounted only while it is open, so its
+  // reads run only when Split is used.
+  const [splitting, setSplitting] = useState<number | null>(null);
 
   const readable = !!data && !error;
   // Taken while rendering: once the deck is set the condition is false, so it
@@ -475,7 +505,7 @@ export function TriagePage() {
     onKey.current = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
       if (isField(e.target)) return;
-      if (current === null || sending || poolOpen || closeOpen) return;
+      if (current === null || sending || poolOpen || closeOpen || splitting !== null) return;
       if (e.key === SKIP_KEY) {
         e.preventDefault();
         skip();
@@ -621,6 +651,16 @@ export function TriagePage() {
                   </StatusMessage>
                 </div>
               )}
+              <div className={styles.split}>
+                <Button
+                  size="small"
+                  disabled={sending}
+                  title={SPLIT_TITLE}
+                  onClick={() => setSplitting(issue.number)}
+                >
+                  Split
+                </Button>
+              </div>
               {statusLine}
             </div>
 
@@ -628,10 +668,20 @@ export function TriagePage() {
               <Subtitle2 as="h2" id="triage-seats-heading">
                 {SEATS_HEADING}
               </Subtitle2>
-              {!orgLoading && targets.length === 1 && (
-                <Caption1 className={styles.noOrg} data-testid="triage-no-org">
-                  {NO_ORG}
-                </Caption1>
+              {orgError && noOrgInUse(orgError) && (
+                <div data-testid="triage-no-org">
+                  <EmptyState
+                    icon={<OrganizationRegular />}
+                    tone="empty"
+                    title={NO_ORG}
+                    detail={NO_ORG_DETAIL}
+                  />
+                </div>
+              )}
+              {orgError && !noOrgInUse(orgError) && (
+                <div data-testid="triage-org-unread">
+                  <EmptyState icon={<OrganizationRegular />} tone="unread" title={ORG_UNREAD} />
+                </div>
               )}
               <div className={styles.seatList} data-testid="triage-seats">
                 {targets.map((t, i) =>
@@ -700,6 +750,14 @@ export function TriagePage() {
           </div>
         )}
       </PanelFrame>
+      {splitting !== null && (
+        <ActionDialog
+          open
+          onClose={() => setSplitting(null)}
+          tab="new-item"
+          initialParent={splitting}
+        />
+      )}
     </div>
   );
 }

@@ -163,6 +163,20 @@ jest.mock("../ado/api.ado", () => ({
     },
   }),
 }));
+// The new-issue dialog is ActionDialog's own subject (ActionDialog.parent.test.tsx);
+// here it is a stand-in that says how it was opened.
+const dialogOpens: { tab: string; initialParent?: number }[] = [];
+jest.mock("../ado/ActionDialog", () => ({
+  ActionDialog: (props: { tab: string; initialParent?: number; onClose: () => void }) => {
+    dialogOpens.push({ tab: props.tab, initialParent: props.initialParent });
+    return (
+      <div role="dialog" aria-label="new-issue dialog">
+        parent #{props.initialParent}
+        <button onClick={props.onClose}>Close the dialog</button>
+      </div>
+    );
+  },
+}));
 jest.mock("../../shell/api", () => ({
   useGetEnvQuery: () => ({ isLoading: false, data: { config: { activeSpace: "toolkit" } } }),
 }));
@@ -245,6 +259,7 @@ beforeEach(() => {
   refreshed.length = 0;
   posted.length = 0;
   closed.length = 0;
+  dialogOpens.length = 0;
   holdRoute = null;
   routeResult = { status: "success", output: "Routed.", error: null };
   closeResult = { status: "success", output: "Closed.", error: null };
@@ -418,10 +433,10 @@ describe("the Triage page", () => {
     ]);
   });
 
-  it("the model chips and Next are gone", () => {
+  it("the model chips, Assign Fable and Next are gone", () => {
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
-    for (const name of ["Next", "me", "Sonnet", "Opus", "Fable", "deep-water", "Split"])
+    for (const name of ["Next", "me", "Sonnet", "Opus", "Fable", "deep-water", "Assign Fable"])
       expect(screen.queryByRole("button", { name })).toBeNull();
     expect(screen.queryByText("Size")).toBeNull();
   });
@@ -662,6 +677,9 @@ describe("the Triage page", () => {
     expect((screen.getByRole("button", { name: "Close" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
+    expect((screen.getByRole("button", { name: "Split" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
     press("1");
     press("ArrowLeft");
     expect(posted).toHaveLength(1);
@@ -721,11 +739,15 @@ describe("the Triage page", () => {
     expect(closed).toEqual([]);
   });
 
-  it("with no org chart the pool, Skip and Close still work, and it says there are no seats", () => {
+  it("no org chart in use says so, and the pool, Skip and Close still work, the pool on key 1", () => {
     orgAnswer = { error: { status: 404, data: { detail: { kind: "missing", message: "" } } } };
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
-    expect(screen.getByTestId("triage-no-org")).toBeTruthy();
+    const said = screen.getByTestId("triage-no-org");
+    expect(said.textContent).toBe("No org chart is in use.Choose one on the Org tab.");
+    // Empty, not a failed read: nothing announced, nothing red.
+    expect(within(said).queryByRole("alert")).toBeNull();
+    expect(screen.queryByTestId("triage-org-unread")).toBeNull();
     expect(
       within(screen.getByTestId("triage-seats"))
         .getAllByRole("button")
@@ -733,6 +755,86 @@ describe("the Triage page", () => {
     ).toEqual(["1"]);
     press("1");
     expect(screen.getByRole("group", { name: "Build with" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    press("ArrowLeft");
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
+    press("ArrowDown");
+    expect(screen.getByRole("group", { name: "Close #141 as" })).toBeTruthy();
+  });
+
+  it("an org read that fails never says there is no chart: it says the seats were not read", () => {
+    orgAnswer = { error: { status: "FETCH_ERROR" } };
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    const said = screen.getByTestId("triage-org-unread");
+    // The failed-read tone: announced, grey, never the error red.
+    expect(within(said).getByRole("alert").textContent).toBe(
+      "Couldn't read the org chart, so the seats aren't shown.",
+    );
+    expect(screen.queryByTestId("triage-no-org")).toBeNull();
+    expect(screen.queryByText(/No org chart/)).toBeNull();
+    press("1");
+    expect(screen.getByRole("group", { name: "Build with" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Opus" }));
+    expect(posted).toEqual([["140", "-Size", "opus"]]);
+  });
+
+  it("a 409 from the org read is a failed read too, not no chart", () => {
+    orgAnswer = { error: { status: 409, data: { detail: { kind: "invalid", message: "x" } } } };
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    expect(screen.getByTestId("triage-org-unread")).toBeTruthy();
+    expect(screen.queryByTestId("triage-no-org")).toBeNull();
+  });
+
+  it("Skip's and Close's InfoTips sit beside their buttons, never inside them", () => {
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    for (const [id, name, about] of [
+      ["triage-skip", "Skip", "About Skip"],
+      ["triage-close", "Close", "About Close"],
+    ]) {
+      const button = screen.getByRole("button", { name });
+      expect(button.getAttribute("data-testid")).toBe(id);
+      const tip = screen.getByTestId(`${id}-tip`);
+      const icon = within(tip).getByRole("img", { name: about });
+      expect(button.contains(icon)).toBe(false);
+      expect(tip.parentElement).toBe(button.parentElement);
+    }
+  });
+
+  it("Split opens the new-issue dialog with the issue in front named as the parent", () => {
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    // No dialog, and none of its reads, until Split is used.
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(dialogOpens).toEqual([]);
+    const split = screen.getByRole("button", { name: "Split" }) as HTMLButtonElement;
+    expect(split.disabled).toBe(false);
+    expect(split.getAttribute("title")).toBe("Create sub-issues of this one, one at a time");
+    fireEvent.click(split);
+    expect(screen.getByRole("dialog", { name: "new-issue dialog" }).textContent).toMatch(
+      /parent #140/,
+    );
+    expect(dialogOpens[dialogOpens.length - 1]).toEqual({ tab: "new-item", initialParent: 140 });
+    // Split writes nothing itself: the create is the dialog's, through NewItem.
+    expect(posted).toEqual([]);
+    // While the dialog is open the page's keys are off.
+    press("1");
+    press("ArrowLeft");
+    expect(posted).toEqual([]);
+    expect(shownNumber()).toBe("#140 Split the drawer");
+    fireEvent.click(screen.getByRole("button", { name: "Close the dialog" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("Split follows the card in front", () => {
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    press("ArrowLeft");
+    press("ArrowLeft");
+    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+    expect(dialogOpens[dialogOpens.length - 1]).toEqual({ tab: "new-item", initialParent: 142 });
   });
 
   it("a pool answer the repo has no worker label for cannot be sent, and says why", () => {

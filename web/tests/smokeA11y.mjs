@@ -467,9 +467,27 @@ async function checkTriageSeats(page) {
     ["the vacant seat", page.getByRole("button", { name: /^Design lead/ })],
     ["Skip", page.getByRole("button", { name: "Skip" })],
     ["Close", page.getByRole("button", { name: "Close" })],
+    ["Split", page.getByRole("button", { name: "Split" })],
   ]) {
     if ((await part.count()) === 0)
       throw new Error(`the Triage page drew no ${what}, so the scan would not cover it`);
+  }
+  // Skip's and Close's InfoTips sit in their box's corner, beside the button: the
+  // icon must not cover the word or the key cap.
+  for (const id of ["triage-skip", "triage-close"]) {
+    const overlap = await page.evaluate((testId) => {
+      const button = document.querySelector(`[data-testid="${testId}"]`);
+      const tip = document.querySelector(`[data-testid="${testId}-tip"]`);
+      if (!button || !tip || button.contains(tip)) return "the tip is not beside the button";
+      const t = tip.getBoundingClientRect();
+      for (const el of button.children) {
+        const r = el.getBoundingClientRect();
+        if (r.left < t.right && t.left < r.right && r.top < t.bottom && t.top < r.bottom)
+          return `the tip covers "${el.textContent}"`;
+      }
+      return "";
+    }, id);
+    if (overlap) throw new Error(`${id}: ${overlap}`);
   }
   return pool;
 }
