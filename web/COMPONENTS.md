@@ -1117,9 +1117,11 @@ Props:
 ## `HoldLine`
 
 **What it is for:** the line a held write is said on: the pending pill (the newest held item, its
-countdown and how many more, drawn only while something is held), its refused form (the error icon and
+countdown in the `holdCountdown` role and how many more, on the `holdSurface` role, drawn only while
+something is held), its refused form (the error icon and
 the stated sentence in the danger colour, with Dismiss), a polite live region that speaks at the hold's
-start and end only, and Undo, always drawn and disabled but focusable while nothing is held. What an
+start and end only, and Undo, a full-size outlined button (32 high, 13px words after a 14px icon),
+always drawn and disabled but focusable while nothing is held. What an
 item is called is the page's: the pill knows no page's nouns.
 
 Props:
@@ -1143,6 +1145,18 @@ Props:
 
 **What it is for:** the pill's words from the state alone. **Used by:** `HoldLine`. **Test:**
 [`HoldLine.test.tsx`](src/shared/HoldLine.test.tsx).
+
+Props:
+
+| Prop    | Type                                  | Notes                   |
+| ------- | ------------------------------------- | ----------------------- |
+| `holds` | `Pick<HeldSends<T>, "held" \| "now">` | What is held, and when. |
+
+## `holdLineParts`
+
+**What it is for:** the pill's words in their three parts -- what is held, its countdown and how many
+more -- so the pill can draw the countdown in `holdCountdown`; `null` when nothing is held. **Used
+by:** `HoldLine`, `holdLineText`. **Test:** [`HoldLine.test.tsx`](src/shared/HoldLine.test.tsx).
 
 Props:
 
