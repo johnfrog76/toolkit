@@ -22,9 +22,13 @@ export const VACANT_LINE = "Vacant";
 export const WHY_VACANT = "No one sits here yet. Staff it on the Org tab.";
 export const WHY_PERSON =
   "Route can't assign a person yet: the org keeps a name, not a GitHub login.";
+/** With no Space named, the sentences say "this Space" rather than leave a gap. */
 export const whyNoSpaceSeat = (space: string): string =>
-  `No seat of this position serves ${space}. Staff one on the Org tab.`;
-export const noSpaceSeatLine = (space: string): string => `No seat in ${space}`;
+  space
+    ? `No seat of this position serves ${space}. Staff one on the Org tab.`
+    : "No seat of this position serves this Space. Staff one on the Org tab.";
+export const noSpaceSeatLine = (space: string): string =>
+  space ? `No seat in ${space}` : "No seat in this Space";
 
 /** The pool's three answers (design, "What each drop does"): each a worker label
  *  on the repo, the last with the deep-water label too. The first is the default. */

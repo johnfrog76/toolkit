@@ -547,7 +547,10 @@ shows its key:
 
 **The keys**: `1`-`6` press a seat, `←` skips and `↓` opens Close. They are listened for while the Triage
 page is mounted and nowhere else, and never while a field, a select, a dialog or an open question has the
-focus, or while a write is on its way.
+focus, or while a write is on its way. A held key's repeats are ignored, so holding `3` routes one card,
+not the next one too. Until the org read settles the seats are a small spinner and the digits do nothing
+(Skip and Close still answer), so a key never changes meaning under you; a chart that reads with no seated
+position says `The org chart in use has no seats to route to.`, and the pool alone takes `1`.
 
 **Sending.** A choice is sent at once (the hold before a write comes later). While it is on its way the
 pressed target shows a spinner in its key's place and keeps the focus; every other target is disabled. On
@@ -556,8 +559,9 @@ success the card leaves the deck, the next comes up with the focus (the card is 
 happened: `#217 → Design lead. Next: #218.`, `#217 closed as a duplicate.` or `#217 skipped.` Refused, the
 card stays in front with its stamps, the verb's own sentence shows under it in an error message with
 Dismiss, and the focus goes back to what was pressed. When the visit has handed off every card the page
-says `The deck is empty.` with `Every card in this milestone is routed.`; Refresh deals the deck again
-from a fresh read. With no tracker the page says `Triage reads a GitHub Space` and the reason, and asks
+says `The deck is empty.` with `Every card in the deck is routed or closed.`, and the focus goes to
+Refresh, which deals the deck again from a fresh read. A written card leaves the deck by its number, and
+Refresh is disabled while a write is on its way. With no tracker the page says `Triage reads a GitHub Space` and the reason, and asks
 nothing. `TriagePage.test.tsx` builds the read from `Tests/fixtures/rituals/triage.json` and asserts the
 deck, the context line, the card's face and stack, the stamps' pressed state, every seat, the pool's and
 Close's exact argv from a click and from a key, Skip writing nothing, the disabled seats and their reasons,

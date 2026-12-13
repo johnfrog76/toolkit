@@ -595,10 +595,12 @@ is a page under Team Agile's one nav entry"; `RitualPage.test.tsx`).
 | **Close** pressed | `Close #<n> as` **Duplicate**, **Won't do**, Cancel -- `CloseItem <n> -Comment <words> -Reason NotPlanned` |
 | a choice sending | the pressed target spins in its key's place; every other target disabled |
 | a seat, the pool or Close done | the next card, with the focus, and the status line's `#<n> → <seat>. Next: #<m>.` (or `closed as a duplicate`, `closed: not planned`); Skip writes nothing and sends the card to the back of the deck |
+| the org chart still being read | a small spinner where the seats go, their keys off (Skip and Close still work); the seats numbered once the read lands |
+| a chart that reads with no seated position | `The org chart in use has no seats to route to.`, empty; the builder pool alone on key `1` |
 | no org chart in use (`/api/ritual/org` 404, `missing` or `no-hub`) | `No org chart is in use.` `Choose one on the Org tab.`, empty, not announced; the builder pool alone on key `1`, Skip and Close |
 | the org read fails any other way | `Couldn't read the org chart, so the seats aren't shown.`, the failed-read tone (announced, grey, not red); the builder pool alone on key `1`, Skip and Close |
 | the verb refuses | the card stays; its sentence in an error message under it, with Dismiss; the focus back on what was pressed |
-| every card handed off | `The deck is empty.`, `Every card in this milestone is routed.`; no targets |
+| every card handed off | `The deck is empty.`, `Every card in the deck is routed or closed.`; no targets; the focus on Refresh |
 | no open issue | `Nothing is open to triage` |
 | no tracker (`tracker.ok` false) | `Triage reads a GitHub Space`, with the reason; no questions |
 | nothing (the agent is away) | `Could not read the open issues` -- an error |

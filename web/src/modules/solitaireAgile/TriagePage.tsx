@@ -5,6 +5,7 @@ import {
   Button,
   Caption1,
   Select,
+  Spinner,
   Subtitle2,
   makeStyles,
   tokens,
@@ -104,12 +105,16 @@ export const CLOSE_CHOICES = [
 
 /** The deck emptied by this visit's answers. */
 const DECK_EMPTY = "The deck is empty.";
-const DECK_EMPTY_DETAIL = "Every card in this milestone is routed.";
+const DECK_EMPTY_DETAIL = "Every card in the deck is routed or closed.";
 /** No org chart is in use (the read's 404 `missing` or `no-hub`): no seats, and where to choose one. */
 const NO_ORG = "No org chart is in use.";
 const NO_ORG_DETAIL = "Choose one on the Org tab.";
 /** The org read failed: not "no chart", only that the seats were not read. */
 const ORG_UNREAD = "Couldn't read the org chart, so the seats aren't shown.";
+/** The chart reads, and no position of it has a seat: the pool stands alone. */
+const ORG_NO_SEATS = "The org chart in use has no seats to route to.";
+/** The org read's spinner, named for a screen reader only. */
+const ORG_READING = "Reading the org chart";
 /** The org read's kinds that mean no chart is in use, rather than a read that failed. */
 const NO_ORG_KINDS = ["missing", "no-hub"];
 
@@ -207,6 +212,7 @@ const useStyles = makeStyles({
     maxWidth: "540px",
   },
   refusal: { width: "100%", maxWidth: "540px" },
+  orgReading: { display: "flex", justifyContent: "center", padding: tokens.spacingVerticalL },
   // Split, deep water's second move, on its own row under the card.
   split: { display: "flex", width: "100%", maxWidth: "540px" },
 });
@@ -247,6 +253,8 @@ export function whoLabel(issue: TriageIssue): string {
 
 /** The deck after a card leaves it, and after a card goes to the back. */
 export const withoutTop = (deck: number[]): number[] => deck.slice(1);
+/** The deck without one card, by its number: the card a write was for, wherever it is now. */
+export const without = (deck: number[], n: number): number[] => deck.filter((x) => x !== n);
 export const topToBack = (deck: number[]): number[] =>
   deck.length > 1 ? [...deck.slice(1), deck[0]] : deck;
 
@@ -291,7 +299,9 @@ export function TriagePage() {
   // Refresh reads the tracker again past the agent's 60-second read.
   const [refreshTriage, { isLoading: refreshing }] = useRefreshTriageMutation();
   const { data: milestoneData } = useGetMilestonesQuery();
-  const { data: org, error: orgError } = useGetOrgChartQuery("");
+  const { data: org, error: orgError, isLoading: orgLoading } = useGetOrgChartQuery("");
+  // The seats are numbered once the org read has settled, so a key never moves under you.
+  const orgSettled = !orgLoading || !!org || !!orgError;
   const [runRoute] = useRunRouteMutation();
   const [runClose] = useRunTriageCloseMutation();
 
@@ -348,6 +358,8 @@ export function TriagePage() {
 
   // The elements the focus moves to, by key: the card, each target, each choice.
   const cardRef = useRef<HTMLElement | null>(null);
+  // The Refresh button's wrapper: the button itself takes no ref.
+  const refreshRef = useRef<HTMLSpanElement | null>(null);
   const refs = useRef(new Map<string, HTMLButtonElement | null>());
   const refFor = useCallback(
     (key: string): Ref<HTMLButtonElement> =>
@@ -358,7 +370,12 @@ export function TriagePage() {
   );
   useEffect(() => {
     if (focusNext === null) return;
-    const el = focusNext === "card" ? cardRef.current : refs.current.get(focusNext);
+    const el =
+      focusNext === "card"
+        ? cardRef.current
+        : focusNext === "refresh"
+          ? refreshRef.current?.querySelector("button")
+          : refs.current.get(focusNext);
     el?.focus();
     setFocusNext(null); // eslint-disable-line react-hooks/set-state-in-effect
   }, [focusNext]);
@@ -398,13 +415,15 @@ export function TriagePage() {
     return ok;
   };
 
-  /** The card is done with: off the deck, the next one up with the focus. */
-  const handedOff = (line: string) => {
-    setDeck((d) => (d ? withoutTop(d) : d));
+  /** The card `n` is done with: off the deck by its number, the next one up with the
+   *  focus -- or, when it was the last, the Refresh button beside the empty deck. */
+  const handedOff = (n: number, line: string) => {
+    const rest = deck ? without(deck, n) : [];
+    setDeck((d) => (d ? without(d, n) : d));
     setPoolOpen(false);
     setCloseOpen(false);
     setSaid(line);
-    setFocusNext("card");
+    setFocusNext(rest.length > 0 ? "card" : "refresh");
   };
 
   const route = (fields: Omit<RouteFields, "number">, p: Pressed, to: string, returnTo: string) => {
@@ -416,7 +435,7 @@ export function TriagePage() {
       "Routed.",
       returnTo,
     ).then((ok) => {
-      if (ok) handedOff(routedLine(current, to, next));
+      if (ok) handedOff(current, routedLine(current, to, next));
     });
   };
 
@@ -482,7 +501,7 @@ export function TriagePage() {
       "Closed.",
       `close:${id}`,
     ).then((ok) => {
-      if (ok) handedOff(`#${current} ${c.said}.`);
+      if (ok) handedOff(current, `#${current} ${c.said}.`);
     });
   };
 
@@ -503,7 +522,8 @@ export function TriagePage() {
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
     onKey.current = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      // A held key repeats: only the press counts, so holding 3 cannot route the next card too.
+      if (e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
       if (isField(e.target)) return;
       if (current === null || sending || poolOpen || closeOpen || splitting !== null) return;
       if (e.key === SKIP_KEY) {
@@ -516,6 +536,7 @@ export function TriagePage() {
         openClose();
         return;
       }
+      if (!orgSettled) return;
       const at = targets.findIndex((_, i) => targetKey(i) !== "" && targetKey(i) === e.key);
       if (at < 0) return;
       e.preventDefault();
@@ -575,11 +596,14 @@ export function TriagePage() {
           readable && deck ? (
             <>
               <Caption1>{deck.length} left</Caption1>
-              <RefreshButton
-                onClick={startOver}
-                isFetching={isFetching || refreshing}
-                title="Read the issues again"
-              />
+              <span ref={refreshRef}>
+                <RefreshButton
+                  onClick={startOver}
+                  isFetching={isFetching || refreshing}
+                  disabled={sending}
+                  title="Read the issues again"
+                />
+              </span>
             </>
           ) : undefined
         }
@@ -683,31 +707,42 @@ export function TriagePage() {
                   <EmptyState icon={<OrganizationRegular />} tone="unread" title={ORG_UNREAD} />
                 </div>
               )}
-              <div className={styles.seatList} data-testid="triage-seats">
-                {targets.map((t, i) =>
-                  t.kind === "pool" && poolOpen ? (
-                    <PoolQuestion
-                      key={t.id}
-                      choices={POOL_CHOICES}
-                      whyNot={poolWhyNot}
-                      sending={pressed?.kind === "pool" ? pressed.size : ""}
-                      onChoose={choosePool}
-                      onCancel={cancelPool}
-                      choiceRef={(size) => refFor(`pool:${size}`)}
-                    />
-                  ) : (
-                    <TargetButton
-                      key={t.id}
-                      target={t}
-                      keyHint={targetKey(i)}
-                      sending={sendingKey === `seat:${t.id}`}
-                      locked={sending && sendingKey !== `seat:${t.id}`}
-                      onPick={() => pickTarget(t)}
-                      buttonRef={refFor(t.kind === "pool" ? "pool" : `seat:${t.id}`)}
-                    />
-                  ),
-                )}
-              </div>
+              {org && !orgError && targets.length === 1 && (
+                <div data-testid="triage-org-no-seats">
+                  <EmptyState icon={<OrganizationRegular />} tone="empty" title={ORG_NO_SEATS} />
+                </div>
+              )}
+              {!orgSettled ? (
+                <div className={styles.orgReading} data-testid="triage-org-reading">
+                  <Spinner size="tiny" aria-label={ORG_READING} />
+                </div>
+              ) : (
+                <div className={styles.seatList} data-testid="triage-seats">
+                  {targets.map((t, i) =>
+                    t.kind === "pool" && poolOpen ? (
+                      <PoolQuestion
+                        key={t.id}
+                        choices={POOL_CHOICES}
+                        whyNot={poolWhyNot}
+                        sending={pressed?.kind === "pool" ? pressed.size : ""}
+                        onChoose={choosePool}
+                        onCancel={cancelPool}
+                        choiceRef={(size) => refFor(`pool:${size}`)}
+                      />
+                    ) : (
+                      <TargetButton
+                        key={t.id}
+                        target={t}
+                        keyHint={targetKey(i)}
+                        sending={sendingKey === `seat:${t.id}`}
+                        locked={sending && sendingKey !== `seat:${t.id}`}
+                        onPick={() => pickTarget(t)}
+                        buttonRef={refFor(t.kind === "pool" ? "pool" : `seat:${t.id}`)}
+                      />
+                    ),
+                  )}
+                </div>
+              )}
             </section>
 
             <div className={styles.skip}>

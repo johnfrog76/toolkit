@@ -333,6 +333,15 @@ describe("the seats the page draws", () => {
     expect(none).toMatchObject({ address: "", whyNot: whyNoSpaceSeat("widgets") });
   });
 
+  it("with no Space named, the no-seat sentences leave no gap", () => {
+    expect(whyNoSpaceSeat("")).toBe(
+      "No seat of this position serves this Space. Staff one on the Org tab.",
+    );
+    expect(seatTargets(POSITIONS, "").find((t) => t.id === "team-lead")?.who).toBe(
+      "No seat in this Space",
+    );
+  });
+
   it("a vacant seat and a person's seat other than the owner's cannot take a card, and say why", () => {
     const coach = position("coach", "Coach", "owner", 1, [seat("coach", { person: "Sam" })]);
     const targets = seatTargets([...POSITIONS.slice(0, 4), coach], "toolkit");
@@ -932,8 +941,89 @@ describe("the Triage page", () => {
       if (i < n - 1) await waitFor(() => expect(document.activeElement?.tagName).toBe("ARTICLE"));
     }
     expect(await screen.findByText("The deck is empty.")).toBeTruthy();
-    expect(screen.getByText("Every card in this milestone is routed.")).toBeTruthy();
+    expect(screen.getByText("Every card in the deck is routed or closed.")).toBeTruthy();
     expect(screen.queryByTestId("triage-seats")).toBeNull();
+    // No card to take the focus: it goes to Refresh, beside the empty deck.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByTitle("Read the issues again")),
+    );
+  });
+
+  it("a Refresh cannot start during a write, and the card written is the one taken off", async () => {
+    answer = { data: responseFor("mixed") };
+    let release: () => void = () => {};
+    holdRoute = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    render(<TriagePage />);
+    press("ArrowLeft");
+    press("ArrowLeft");
+    expect(shownNumber()).toBe("#142 Re-plumb the bridge");
+    press("3");
+    expect(posted).toEqual([["142", "-Seat", "vp-engineering.vp-engineering"]]);
+    await waitFor(() =>
+      expect((screen.getByTitle("Read the issues again") as HTMLButtonElement).disabled).toBe(true),
+    );
+    await act(async () => {
+      release();
+      await holdRoute;
+    });
+    await waitFor(() => expect(shownNumber()).toBe("#143 Ledger counts"));
+    expect(screen.getByText("8 left")).toBeTruthy();
+    // The skipped cards are still in the deck; only the written one (fixture issue 142) left it.
+    holdRoute = null;
+    for (let i = 0; i < 6; i++) press("ArrowLeft");
+    expect(shownNumber()).toBe("#140 Split the drawer");
+    press("ArrowLeft");
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
+    press("ArrowLeft");
+    expect(shownNumber()).toBe("#143 Ledger counts");
+  });
+
+  it("a held key repeats, and only the press counts", async () => {
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    fireEvent.keyDown(document.body, { key: "ArrowLeft", repeat: true });
+    expect(shownNumber()).toBe("#140 Split the drawer");
+    fireEvent.keyDown(document.body, { key: "3", repeat: true });
+    expect(posted).toEqual([]);
+    press("3");
+    await waitFor(() => expect(shownNumber()).toBe("#141 Port the cast atoms"));
+    fireEvent.keyDown(document.body, { key: "3", repeat: true });
+    expect(posted).toHaveLength(1);
+  });
+
+  it("while the org chart is read, the seats are a spinner and their keys are off; then they are numbered", () => {
+    orgAnswer = { isLoading: true };
+    answer = { data: responseFor("mixed") };
+    const { rerender } = render(<TriagePage />);
+    expect(screen.getByTestId("triage-org-reading")).toBeTruthy();
+    expect(screen.queryByTestId("triage-seats")).toBeNull();
+    press("1");
+    press("6");
+    expect(posted).toEqual([]);
+    expect(screen.queryByTestId("triage-pool-question")).toBeNull();
+    // Skip and Close still work.
+    press("ArrowLeft");
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
+    orgAnswer = { data: orgOf(POSITIONS) };
+    rerender(<TriagePage />);
+    expect(screen.queryByTestId("triage-org-reading")).toBeNull();
+    press("3");
+    expect(posted).toEqual([["141", "-Seat", "vp-engineering.vp-engineering"]]);
+  });
+
+  it("a chart that reads but has no seated position says so, and the pool takes key 1", () => {
+    orgAnswer = { data: orgOf([position("builder", "Builder", null, 0, [])]) };
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    expect(screen.getByTestId("triage-org-no-seats").textContent).toBe(
+      "The org chart in use has no seats to route to.",
+    );
+    expect(within(screen.getByTestId("triage-org-no-seats")).queryByRole("alert")).toBeNull();
+    expect(screen.queryByTestId("triage-no-org")).toBeNull();
+    press("1");
+    expect(screen.getByRole("group", { name: "Build with" })).toBeTruthy();
   });
 
   it("nothing open says so, with no questions", () => {
