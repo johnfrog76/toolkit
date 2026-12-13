@@ -266,7 +266,7 @@ export function locate(
 
 /** The context line above the issue: its milestone (or none), then the counts. */
 export function contextLine(group: TriageGroup): string {
-  return `${group.milestone || NO_MILESTONE} -- ${group.context}`;
+  return `${group.milestone || NO_MILESTONE} — ${group.context}`;
 }
 
 /** What the page calls an item nobody has. */
@@ -608,7 +608,9 @@ export function TriagePage() {
     return () => document.removeEventListener("keydown", listen);
   }, []);
 
-  const header = readable ? (data.text.split("\n")[0] ?? "") : "";
+  // The page's own title, written as the other tabs write theirs ("Backlog — <space>"):
+  // the read's text is the terminal's, with its "--".
+  const header = readable ? `Triage — ${data.space}` : "";
   let empty;
   if (!readable) {
     empty = (

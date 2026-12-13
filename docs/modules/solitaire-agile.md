@@ -480,7 +480,9 @@ lit on both pages, and carries a **Standup | Releases | Triage | Org** strip of 
 `GET /api/ritual/triage?space=<active Space>` (`rituals.triageRoute`) and asks about **one issue at a
 time**, in the read's order -- the group with no milestone first. The order is taken once, from the first
 read, so an answer that moves an issue to another milestone does not change which issue is in front of
-you. Above the issue, its milestone's context line ("No milestone -- 2 open, 2 routed, 0 unrouted").
+you. Above the issue, its milestone's context line ("No milestone — 2 open, 2 routed, 0 unrouted").
+The page's title is `Triage — <space>`, an em dash as the other tabs write theirs; the read's `text` keeps
+the terminal's `--`.
 
 The issue is an **index card** (`TriageCard.tsx`, named `Issue #<n>: <title>`) on a stack: up to two
 offset edges behind it say more cards wait, none for the last. Its face: the number, the `type` as an
