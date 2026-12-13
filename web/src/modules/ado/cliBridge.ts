@@ -150,6 +150,18 @@ export function buildPlanParams(fields: {
 }
 
 /**
+ * argv for `POST /cmd/NewPrompt` when the Backlog list makes the card for an
+ * open issue so it can be planned: `NewPrompt <n> -ReadOnly`. The card lands in
+ * the Space's backlog/, as every new card does. `-ReadOnly` because placing an
+ * issue in a release is not taking it: without it, the verb assigns the issue
+ * to you on GitHub, and refuses one someone else has. The list writes the hub,
+ * never the tracker.
+ */
+export function buildMakeCardParams(fields: { number: number }): string[] {
+  return [String(fields.number), "-ReadOnly"];
+}
+
+/**
  * argv for `POST /cmd/Tag` -> `Scripts/Set-CardTags.ps1`: tags added to the card's
  * `Tags:` line, or taken off with `-Remove`. The tags travel as ONE element joined
  * by commas -- the verb splits on them, as the line's reader does -- each trimmed,
@@ -676,6 +688,9 @@ export function buildCloseWorkItemParams(fields: CloseWorkItemFields): string[] 
   if (fields.reason) params.push("-Reason", fields.reason);
   return params;
 }
+
+/** What a bridge call the agent never answered reads as, in every form that sends one. */
+export const BRIDGE_NETWORK_ERROR = "Network error";
 
 /**
  * One readable line (or two paragraphs) for a `CommandResponse`, whichever of

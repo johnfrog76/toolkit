@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { TriagePage, contextLine, triageQueue, whoLabel } from "./TriagePage";
 import { openedLine, stackEdges } from "./TriageCard";
 import type { TriageResponse } from "./api.solitaireAgile";
+import { markSeen, routedSinceSeen } from "../ado/triageReturn";
 
 // The Triage page: one open issue at a time, drawn as an index card on the stack
 // still to come, the unmilestoned group first, its milestone's context line above
@@ -157,6 +158,7 @@ beforeEach(() => {
   posted.length = 0;
   dialogOpens.length = 0;
   routeResult = { status: "success", output: "Routed.", error: null };
+  markSeen();
 });
 
 /** The card in front, as "#<n> <title>": the card is named "Issue #<n>: <title>". */
@@ -303,6 +305,30 @@ describe("the Triage page", () => {
     fireEvent.click(screen.getByRole("button", { name: "sev1" }));
     expect(posted).toEqual([["140", "-Severity", "sev1"]]);
     expect(await screen.findByText("Routed.")).toBeTruthy();
+  });
+
+  it("a written answer is noted for the Backlog list's line back from Triage; a refusal is not", async () => {
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    fireEvent.click(screen.getByRole("button", { name: "sev1" }));
+    await screen.findByText("Routed.");
+    expect(routedSinceSeen()).toEqual([140]);
+    // The same issue answered again counts once.
+    // The second answer's outcome is drawn after it is noted; wait on that, not the post.
+    routeResult = { status: "success", output: "Routed again.", error: null };
+    fireEvent.click(screen.getByRole("button", { name: "sev2" }));
+    await screen.findByText("Routed again.");
+    expect(posted).toHaveLength(2);
+    expect(routedSinceSeen()).toEqual([140]);
+  });
+
+  it("a refused answer routes nothing, so it is not noted", async () => {
+    answer = { data: responseFor("mixed") };
+    routeResult = { status: "error", output: "", error: "No." };
+    render(<TriagePage />);
+    fireEvent.click(screen.getByRole("button", { name: "sev1" }));
+    await waitFor(() => expect(screen.getByTestId("triage-status").textContent).toMatch(/No\./));
+    expect(routedSinceSeen()).toEqual([]);
   });
 
   it("a target release is one Route, chosen from the OPEN milestones", async () => {

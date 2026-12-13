@@ -21,6 +21,7 @@ import { useGetMilestonesQuery } from "../ado/api.ado";
 import { ActionDialog } from "../ado/ActionDialog";
 import { buildRouteParams, commandResultMessage } from "../ado/cliBridge";
 import type { RouteFields } from "../ado/cliBridge";
+import { noteRouted } from "../ado/triageReturn";
 import {
   useGetTriageQuery,
   useRefreshTriageMutation,
@@ -206,6 +207,8 @@ export function TriagePage() {
       const result = await runRoute({
         params: buildRouteParams({ number: current, ...fields }),
       }).unwrap();
+      // A written answer is what the Backlog list's "back from Triage" line counts.
+      if (result.status === "success") noteRouted(current);
       setOutcome({ ok: result.status === "success", text: commandResultMessage(result, done) });
     } catch {
       setOutcome({ ok: false, text: "The agent did not answer. Nothing was written." });
