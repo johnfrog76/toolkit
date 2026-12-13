@@ -212,7 +212,7 @@ repository the Space names.
 
 ### The Backlog list
 
-On a connected GitHub Space, Home has a **Backlog** tab after the Board (`/ranked`): this table, drawn read-only
+On a connected GitHub Space, Home has a **Backlog** tab after the Board (`/ranked`): this table
 ([the web UI](../modules/ado.md#the-web-ui)). Each release is a group, its ranked cards numbered from 1, then the
 cards it does not rank and the issues its milestone placed; then **Cards with no release**, oldest first; then
 **Issues with no card**, newest first, a page at a time. A row shows its rank, `#n` (or the card's id) and title,
@@ -222,7 +222,23 @@ then Opened newest, Type, Severity and Title) -- any sort but Rank is a view, sa
 **Back to rank order**. Where Team Agile is on, it links to Triage with the count of issues nobody has yet.
 A release's hint reads `ranked`, or `Nothing ranked yet`; the read carries no release state, so the design's
 `in progress` is not said. An issue with no card shows `—` for its type: the read does not carry one.
-Nothing on the page writes; ranking is `Plan <id> -Rank`.
+
+The page writes one thing: an item with no release, placed in one. Such a row's last control is a `⋯` menu in
+place of the link, which moves inside it, last: **Choose its release…** on a card, **Make a card and choose its
+release…** on an issue with no card. Either opens a picker under the row -- the release, then **Plan it** or
+**Make the card and plan it**, then **Cancel** -- whose releases are the list's own release groups, in its
+order, the first chosen. **Plan it** is `Plan <card> -Milestone "<release>"` through the bridge, so the card
+lands at the bottom of that release's order. An issue with no card gets its card first, `NewPrompt <n>
+-ReadOnly`, since ranks live on cards: the card lands in `backlog/`, and `-ReadOnly` because placing an issue
+is not taking it, so nothing is assigned on GitHub. A refusal shows the verb's own sentence in the picker and
+leaves the row where it was; where the card was made and `Plan` refused, the row is now a card with no release
+and the picker stays on it, offering **Plan it**. Ranking within a release is still `Plan <id> -Rank`.
+
+Back from Team Agile's Triage, a quiet line above the groups says how many issues were routed there since the
+list last looked and how many of them are now in a release -- `Back from Triage: 4 issues routed, 2 in a
+release.` -- and those rows wear a small `new` mark, until **Dismiss**. The list reads the tracker again first,
+since `Route` wrote it. What Triage routed is held in the page's memory alone, so nothing of it survives a
+reload. Where reading the tracker again fails, no line is drawn.
 
 ### Why rank
 
@@ -248,9 +264,11 @@ On a GitHub Space with a few cards in `backlog/`:
    ranking -- the next free hand takes rank 1.
 3. Sort by **Opened newest**: the dashed line says it is a view. **Back to rank order** puts the ranks back, and
    nothing was written.
-4. A card with no release sits under **Cards with no release**; `Plan <id> -Milestone v1.2.0` moves it in.
+4. A card with no release sits under **Cards with no release**; `Plan <id> -Milestone v1.2.0` moves it in, and
+   so does its row's **Choose its release…** on the list.
 5. If the Space's order file for `v1.2.0` says `**GitHub milestone:** Sprint 4`, an open issue in Sprint 4 with
-   no card shows in the `v1.2.0` group with the `from GitHub milestone` mark; `NewPrompt <n>` makes its card.
+   no card shows in the `v1.2.0` group with the `from GitHub milestone` mark; `NewPrompt <n>` makes its card. An
+   issue in no release has **Make a card and choose its release…** on its row instead.
 
 ## A plan: a release named for its tag
 

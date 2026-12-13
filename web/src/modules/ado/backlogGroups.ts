@@ -198,6 +198,58 @@ export function sortItems(
   });
 }
 
+/** The item's issue number: a card's joined issue, or the open issue itself; null for a card with none. */
+export function itemNumber(item: BacklogItem): number | null {
+  return item.kind === "card" ? item.row.number : item.issue.number;
+}
+
+/** The item's release, "" for none: what decides whether its row offers to choose one. */
+export function itemRelease(item: BacklogItem): string {
+  return item.kind === "card" ? item.row.release : item.issue.release;
+}
+
+/**
+ * What the row picker follows an item by. An issue and the card made for it are
+ * one item, so the key is the issue's number where there is one -- the picker
+ * stays on the row when Make the card has written the card and the list reads it
+ * back as a card -- else the card's id.
+ */
+export function pickKey(item: BacklogItem): string {
+  const n = itemNumber(item);
+  if (n !== null) return `#${n}`;
+  return `card:${item.kind === "card" ? item.row.id : ""}`;
+}
+
+/** The releases a row with none may be planned into: the list's release groups, in its order. */
+export function releaseTitles(groups: BacklogGroup[]): string[] {
+  return groups.filter((g) => g.kind === "release").map((g) => g.title);
+}
+
+/** The numbers of the issues Triage routed that now sit in a release on the list. */
+export function landedNumbers(groups: BacklogGroup[], routed: number[]): number[] {
+  const inRelease = new Set<number>();
+  for (const g of groups) {
+    if (g.kind !== "release") continue;
+    for (const item of g.items) {
+      const n = itemNumber(item);
+      if (n !== null) inRelease.add(n);
+    }
+  }
+  return routed.filter((n) => inRelease.has(n));
+}
+
+/**
+ * The quiet line back from Triage: `routed` issues routed, `landed` of them in a
+ * release. Nothing routed, no line ("").
+ */
+export function backFromTriageLine(routed: number, landed: number): string {
+  if (routed <= 0) return "";
+  if (routed === 1)
+    return `Back from Triage: 1 issue routed, ${landed > 0 ? "in a release" : "not in a release"}.`;
+  const where = landed >= routed ? "all" : landed > 0 ? String(landed) : "none";
+  return `Back from Triage: ${routed} issues routed, ${where} in a release.`;
+}
+
 /** How many open issues wait for Team Agile's triage: nobody has them yet (unrouted). */
 export function triageWaiting(groups: { unrouted: number }[] | undefined): number {
   return (groups ?? []).reduce((n, g) => n + (g.unrouted || 0), 0);

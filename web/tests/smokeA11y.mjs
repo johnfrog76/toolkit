@@ -257,7 +257,8 @@ async function checkFocusData(page) {
 // read come back with example rows -- a ranked release (one row placed by its GitHub milestone),
 // a card with no release and more issues with no card than one page holds, so the pager is drawn
 // too. In the ON pass, where Team Agile is on, so its Triage link is drawn. Before axe runs it
-// checks the three tables, the Triage link and the pager drew.
+// checks the three tables, the Triage link and the pager drew; two more passes scan it with the
+// card with no release's row menu open, and with its release picker open.
 const BACKLOG_LIST = [{ group: "shell and Home", route: "/ranked" }];
 const BACKLOG_ISSUES = "https://github.com/example-org/example-repo/issues/";
 function backlogRow(rank, id, number, title, extra) {
@@ -344,6 +345,58 @@ async function checkBacklogList(page) {
     if ((await part.count()) === 0)
       throw new Error(`the Backlog tab drew no ${what}, so the scan would not cover it`);
   }
+}
+// The row menu on the card with no release, opened from the keyboard and left open, so
+// the scan covers the popover: Enter on the row's `...` opens it on its first item.
+const BACKLOG_NO_RELEASE = /^Actions for Q4R9 /;
+async function openBacklogMenu(page) {
+  const trigger = page.getByRole("button", { name: BACKLOG_NO_RELEASE });
+  if ((await trigger.count()) === 0)
+    throw new Error("the Backlog tab drew no menu on its card with no release");
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const door = page.getByRole("menuitem", { name: "Choose its release…" });
+  await door.waitFor({ timeout: 10000 }).catch(() => {
+    throw new Error("Enter on the row's menu did not open it on Choose its release…");
+  });
+  return door;
+}
+async function checkBacklogMenu(page) {
+  await checkBacklogList(page);
+  await openBacklogMenu(page);
+}
+// The picker under that row, opened from the menu with the keyboard: the focus lands on
+// its select, Esc gives it back to the row's menu, and it is opened again for the scan.
+async function checkBacklogPicker(page) {
+  await checkBacklogList(page);
+  const focused = () =>
+    page.evaluate(() => {
+      const el = document.activeElement;
+      return { tag: el?.tagName ?? "", label: el?.getAttribute("aria-label") ?? "" };
+    });
+  const open = async () => {
+    await openBacklogMenu(page);
+    await page.keyboard.press("Enter");
+    await page
+      .getByRole("combobox", { name: "Release" })
+      .waitFor({ timeout: 10000 })
+      .catch(() => {
+        throw new Error("Choose its release… did not open the picker under the row");
+      });
+    await page.waitForTimeout(SETTLE_MS);
+    const at = await focused();
+    if (at.tag !== "SELECT")
+      throw new Error(`the picker should open on its release select; the focus was on ${at.tag}`);
+  };
+  await open();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(SETTLE_MS);
+  const back = await focused();
+  if (!BACKLOG_NO_RELEASE.test(back.label))
+    throw new Error(
+      `Esc in the picker should give the focus back to the row's menu; it was on ${back.tag} "${back.label}"`,
+    );
+  await open();
 }
 
 // The Triage page's deck, with its seats: the fixture's Space is not a GitHub one and its hub
@@ -982,6 +1035,26 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
         browser,
         stack,
         { mode: "on", theme, mock: mockBacklogList, prepare: checkBacklogList },
+        findings,
+        notes,
+        AxeBuilder,
+        BACKLOG_LIST,
+      );
+      console.log(`smoke: a11y -- the Backlog list's row menu, open, ${theme}`);
+      visited += await auditPass(
+        browser,
+        stack,
+        { mode: "on", theme, mock: mockBacklogList, prepare: checkBacklogMenu },
+        findings,
+        notes,
+        AxeBuilder,
+        BACKLOG_LIST,
+      );
+      console.log(`smoke: a11y -- the Backlog list's release picker, open, ${theme}`);
+      visited += await auditPass(
+        browser,
+        stack,
+        { mode: "on", theme, mock: mockBacklogList, prepare: checkBacklogPicker },
         findings,
         notes,
         AxeBuilder,

@@ -9,6 +9,7 @@ import {
   buildMoveParams,
   buildPrCommentsParams,
   buildPlanParams,
+  buildMakeCardParams,
   buildTagParams,
   buildMeetingAgendaParams,
   buildGrowthCloseParams,
@@ -527,6 +528,14 @@ describe("buildPlanParams", () => {
       "-Only",
       "Sprint",
     ]);
+  });
+});
+
+describe("buildMakeCardParams", () => {
+  // Scripts/New-PromptFromWorkItem.ps1: the issue's number, positional, and
+  // -ReadOnly -- the Backlog list plans an issue, it does not take it on GitHub.
+  it("sends the number as its own element, with -ReadOnly", () => {
+    expect(buildMakeCardParams({ number: 693 })).toEqual(["693", "-ReadOnly"]);
   });
 });
 

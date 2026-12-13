@@ -22,6 +22,7 @@ import { ActionDialog } from "../ado/ActionDialog";
 import type { CommandResponse } from "../ado/api.ado";
 import { buildCloseWorkItemParams, buildRouteParams, commandResultMessage } from "../ado/cliBridge";
 import type { RouteFields } from "../ado/cliBridge";
+import { noteRouted } from "../ado/triageReturn";
 import {
   useGetOrgChartQuery,
   useGetTriageQuery,
@@ -463,7 +464,10 @@ export function TriagePage() {
       "Routed.",
       returnTo,
     ).then((ok) => {
-      if (ok) handedOff(current, routedLine(current, to, next));
+      if (!ok) return;
+      // A written Route is what the Backlog list's "back from Triage" line counts.
+      noteRouted(current);
+      handedOff(current, routedLine(current, to, next));
     });
   };
 
@@ -542,7 +546,9 @@ export function TriagePage() {
       done,
       // A stamp or a release refused leaves the focus where it is: on the card's own control.
       "",
-    );
+    ).then((ok) => {
+      if (ok) noteRouted(current);
+    });
   };
 
   // The keys, on this page alone: listened for while it is mounted, and never

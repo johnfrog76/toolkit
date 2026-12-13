@@ -25,7 +25,7 @@ import {
   useCreateAdoItemMutation,
 } from "./api.ado";
 import type { CommandResponse } from "./api.ado";
-import { commandResultMessage } from "./cliBridge";
+import { BRIDGE_NETWORK_ERROR, commandResultMessage } from "./cliBridge";
 
 const assignOptions = [
   { key: "force", label: "Force reassign to me" },
@@ -179,7 +179,7 @@ export function PromptActions() {
         status: "error",
         exit_code: -1,
         output: null,
-        error: "Network error",
+        error: BRIDGE_NETWORK_ERROR,
         duration: 0,
       });
     } finally {
@@ -211,7 +211,7 @@ export function PromptActions() {
         status: "error",
         exit_code: -1,
         output: null,
-        error: "Network error",
+        error: BRIDGE_NETWORK_ERROR,
         duration: 0,
       });
     } finally {
@@ -251,7 +251,7 @@ export function PromptActions() {
         status: "error",
         exit_code: -1,
         output: null,
-        error: "Network error",
+        error: BRIDGE_NETWORK_ERROR,
         duration: 0,
       });
     } finally {
@@ -291,7 +291,7 @@ export function PromptActions() {
         status: "error",
         exit_code: -1,
         output: null,
-        error: "Network error",
+        error: BRIDGE_NETWORK_ERROR,
         duration: 0,
       });
     } finally {
@@ -356,7 +356,7 @@ export function PromptActions() {
         status: "error",
         exit_code: -1,
         output: null,
-        error: "Network error",
+        error: BRIDGE_NETWORK_ERROR,
         duration: 0,
       });
     } finally {

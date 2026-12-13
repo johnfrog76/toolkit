@@ -108,6 +108,8 @@ const refreshBacklog = jest.fn();
 let env: { features?: Record<string, boolean> } = { features: {} };
 jest.mock("./api.ado", () => ({
   useGetBacklogQuery: () => useGetBacklogQuery(),
+  useCreatePromptMutation: () => [jest.fn()],
+  usePlanCardMutation: () => [jest.fn()],
   useRefreshBacklogMutation: () => [refreshBacklog, { isLoading: false }],
   useGetTriageWaitingQuery: (_arg: unknown, opts: { skip?: boolean }) =>
     useGetTriageWaitingQuery(opts),
@@ -232,8 +234,9 @@ describe("backlogGroups: each release in rank order, then the cards with no rele
       target: { value: "severity" },
     });
     const table = screen.getByRole("table", { name: NO_CARD_TABLE });
-    const links = within(table).getAllByRole("link");
-    expect(links[0].getAttribute("href")).toBe(`${GH}2`);
+    // An issue with no card wears its menu where the link was; the first is fixture issue 2's.
+    const menus = within(table).getAllByRole("button", { name: /^Actions for/ });
+    expect(menus[0].getAttribute("aria-label")).toBe("Actions for #2 Issue 2");
   });
 
   it("while the read is out (it waits on the tracker) the page reads as loading, never empty or failed", () => {
@@ -263,7 +266,7 @@ describe("backlogGroups: each release in rank order, then the cards with no rele
   });
 });
 
-describe("BacklogList: the page, read-only", () => {
+describe("BacklogList: the page", () => {
   it("draws one table per group, by release, in rank order", () => {
     answer(DATA);
     draw();
@@ -360,10 +363,16 @@ describe("BacklogList: the page, read-only", () => {
     ]);
   });
 
-  it("nothing on it writes: no rank control, no grip, no menu", () => {
+  it("no rank control and no grip; a menu only on a row with no release", () => {
     answer(DATA);
     draw();
-    expect(screen.queryByRole("button", { name: /Reorder|More actions|Actions for/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Reorder|More actions/ })).toBeNull();
+    const menus = screen.getAllByRole("button", { name: /^Actions for/ });
+    expect(menus.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Actions for M4T2 A card with no release",
+      "Actions for #22 Issue 22",
+      "Actions for #20 Issue 20",
+    ]);
     // The only combobox is the Sort.
     expect(screen.getAllByRole("combobox")).toHaveLength(1);
   });
