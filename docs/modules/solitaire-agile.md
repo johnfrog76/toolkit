@@ -523,9 +523,9 @@ their keys:
 
 - **The seats**, under the heading `Hand off to a seat`: one button per position of the org chart in use,
   read from `GET /api/ritual/org` (no second reader of `org.json`), in the tree's order. Each shows the
-  seat's initials in a neutral disc -- two letters: on a seat a person holds, the person's (`John Webster`
-  JW, one word its first two letters); on any other, the first letters of the title's first two words, the
-  small words skipped (`VP of engineering` VE, `Design lead` DL, `Builder pool` BP) -- the position's title, who sits there (`John`,
+  seat's initials in a neutral disc -- two letters: on a seat a person holds, the person's (`Example User`
+  EU, one word its first two letters); on any other, the first letters of the title's first two words, the
+  small words skipped (`VP of engineering` VE, `Design lead` DL, `Builder pool` BP) -- the position's title, who sits there (`Example User`,
   `Opus 5.5`, `Opus 5.5 · toolkit`) and its key, `1` to `6`; a seventh or later target has no key. Its name
   is its text ("Design lead, Opus 5.5"). A position with a seat per Space shows the seat whose `space` is
   the active Space. Pressing one is `Route <n> -Seat <position>.<seat>` -- [by seat](#by-seat-route--seat),

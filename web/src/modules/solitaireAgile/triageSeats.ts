@@ -57,7 +57,7 @@ const SMALL_WORDS = new Set(["of", "the", "and", "a", "an", "for"]);
 
 /** Two letters for a name or a title: the first letters of its first two words, the
  *  small words skipped ("Design lead" DL, "VP of engineering" VE, "Builder pool" BP,
- *  "John Webster" JW); one word gives its first two letters ("Owner" OW). */
+ *  "Example User" EU); one word gives its first two letters ("Owner" OW). */
 export function initialsOf(words: string): string {
   const all = words.trim().split(/\s+/).filter(Boolean);
   const big = all.filter((w) => !SMALL_WORDS.has(w.toLowerCase()));

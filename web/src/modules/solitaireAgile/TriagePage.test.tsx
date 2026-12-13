@@ -1557,7 +1557,7 @@ describe("the Triage page", () => {
 });
 
 describe("the Triage board's literal parts", () => {
-  /** The mixed read with #140 unrouted: its group says 1 unrouted, 1 routed. */
+  /** The mixed read with its first issue unrouted: its group says 1 unrouted, 1 routed. */
   function withUnrouted(): TriageResponse {
     const data = responseFor("mixed");
     const g = data.groups[0];
@@ -1710,8 +1710,8 @@ describe("the Triage board's literal parts", () => {
   it("each seat draws two letters: a person's from their name, the rest from the title", () => {
     expect(
       [
-        "John Webster",
-        "John",
+        "Example User",
+        "Example",
         "VP of product",
         "VP of engineering",
         "Design lead",
@@ -1721,7 +1721,7 @@ describe("the Triage board's literal parts", () => {
         "the head of QA",
         "",
       ].map(initialsOf),
-    ).toEqual(["JW", "JO", "VP", "VE", "DL", "TL", "BP", "OW", "HQ", ""]);
+    ).toEqual(["EU", "EX", "VP", "VE", "DL", "TL", "BP", "OW", "HQ", ""]);
   });
 
   describe("every way a drag ends leaves the card flat and every zone at rest", () => {
