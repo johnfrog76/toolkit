@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   Button,
@@ -21,7 +21,10 @@ import type { HeldSend, HeldSends, HoldEvent } from "./useHeldSends";
 // the page's own words for an undo) -- never every second. A refused send turns
 // the pill to the error form -- its icon and the stated sentence in the danger
 // colour, a write that did not happen being where the error tone belongs --
-// until Dismiss or the next event, and the live region says it once. Undo is
+// until Dismiss or the next event, and the live region says it once; Dismiss
+// hands the focus to Undo, or to the page's own place for it when Undo has
+// nothing to take back. An undo a moment too late is said in the live region
+// in the page's words ("Too late: ..."). Undo is
 // always drawn: enabled while something is held, disabled (still focusable, so
 // its tooltip says why) when nothing is. What an item is called -- its label,
 // the spoken, refused and tooltip words -- is the page's, so the pill knows no
@@ -116,8 +119,12 @@ export interface HoldLineProps<T extends HeldSend> {
   undoTip: string;
   /** Undo's tooltip once the newest item has been sent and nothing is held. */
   goneTip: (item: T) => string;
-  /** The pill's words for a refused send: "#217 not sent: <reason>". */
+  /** The pill's words for a refused send: "#<n> not sent: <reason>". */
   refused: (item: T, reason: string) => string;
+  /** What the live region says for an undo a moment too late: "Too late: ...". */
+  late: (item: T) => string;
+  /** Where the focus goes after Dismiss when Undo has nothing to take back. */
+  focusAfterDismiss: () => void;
   /** What sits after Undo on its row, such as the page's Refresh. */
   after?: ReactNode;
 }
@@ -140,6 +147,7 @@ export function holdAnnouncement<T extends HeldSend>(
   undone: (item: T) => string,
   keySpoken: string,
   refused: (item: T, reason: string) => string,
+  late: (item: T) => string,
 ): string {
   if (!event) return "";
   switch (event.kind) {
@@ -151,6 +159,8 @@ export function holdAnnouncement<T extends HeldSend>(
       return undone(event.item);
     case "refused":
       return refused(event.item, event.reason);
+    case "late":
+      return late(event.item);
   }
 }
 
@@ -162,6 +172,8 @@ export function HoldLine<T extends HeldSend>({
   undoTip,
   goneTip,
   refused,
+  late,
+  focusAfterDismiss,
   after,
 }: HoldLineProps<T>) {
   const styles = useStyles();
@@ -174,7 +186,8 @@ export function HoldLine<T extends HeldSend>({
   const refusedText = refusal ? refused(refusal.item, refusal.reason) : "";
 
   const text = holdLineText(holds);
-  const said = holdAnnouncement(holds.event, spoken, undone, keys.spoken, refused);
+  const undoRef = useRef<HTMLButtonElement | null>(null);
+  const said = holdAnnouncement(holds.event, spoken, undone, keys.spoken, refused, late);
   // The same words twice in a row are announced twice: the region's text must change.
   const announcement = said && holds.event && holds.event.seq % 2 ? `${said}\u00a0` : said;
 
@@ -200,7 +213,12 @@ export function HoldLine<T extends HeldSend>({
             appearance="subtle"
             icon={<DismissRegular />}
             aria-label="Dismiss"
-            onClick={() => setDismissed(refusal.seq)}
+            onClick={() => {
+              setDismissed(refusal.seq);
+              // The Dismiss button is going: the focus goes to Undo, or where the page says.
+              if (newest) undoRef.current?.focus();
+              else focusAfterDismiss();
+            }}
           />
         </span>
       ) : text ? (
@@ -216,6 +234,7 @@ export function HoldLine<T extends HeldSend>({
       <span className={styles.actions}>
         <Tooltip content={tip} relationship="description">
           <Button
+            ref={undoRef}
             size="small"
             appearance="secondary"
             icon={<ArrowUndoRegular />}

@@ -40,6 +40,9 @@ const SHARED_FILES = [
   "src/shared/TabRows.tsx",
   "src/shared/ImageDropZone.tsx",
   "src/shell/lazy.tsx",
+  "src/shared/DropTarget.tsx",
+  "src/shared/useHeldSends.ts",
+  "src/shared/HoldLine.tsx",
 ];
 
 /**
@@ -78,6 +81,12 @@ const SOURCES: Record<string, { type: string } | "none"> = {
   HairlineDivider: { type: "HairlineDividerProps" },
   TabRows: { type: "TabRowsProps" },
   TAB_ROWS_CLASS: "none",
+  useDropTarget: { type: "DropTargetOptions" },
+  DropTarget: { type: "DropTargetProps" },
+  useDropTargetStyles: "none",
+  HOLD_MS: "none",
+  useHeldSends: { type: "HeldSendsOptions" },
+  HoldLine: { type: "HoldLineProps" },
 };
 
 const doc = fs.readFileSync(DOC, "utf8");

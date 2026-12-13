@@ -1136,7 +1136,6 @@ wordmark's default blob, and by no theme.
   | `paperFace` | the card's face, and the surface most roles sit on | `colorNeutralBackground1` | the same token, dark |
   | `paperLine` | a rule on the card | `colorNeutralStroke2` | the same |
   | `paperEdge` | the stack's edge, behind the card | `colorNeutralBackground2` | the same |
-  | `paperShadow` | the stack's shadow colour | `colorNeutralShadowKey` | the same |
   | `stampIdle` | a stamp not pressed | `colorNeutralForeground3` | the same |
   | `stampInk` | a stamp pressed: its text and border, on its fill | tone 32 (`onTint`) | tone 94 (`onTint`) |
   | `stampInkTint` | a stamp pressed: its fill | tone 88 | tone 38 |
@@ -1168,8 +1167,8 @@ wordmark's default blob, and by no theme.
   3.4:1 on white, and 140 in a dark one, a pale gold at about 10:1. The two modes differ in contrast
   on purpose -- the owner's pick -- and both clear the 3:1 floor for a shape. The award trophy's cup
   keeps its own gold, `TROPHY_CUP_GOLD`.
-  `paperShadow` is the shadow's colour, for a surface that draws its own; a paper card itself still
-  casts Fluent's `shadow16`. A refused action is not a role: it is Fluent's
+  A paper card casts Fluent's own shadows (`shadow4` at rest, `shadow28` lifted), so the shadow is
+  not a role. A refused action is not a role: it is Fluent's
   error red in every theme. `theme.ts` resolves every role where a record becomes a Fluent theme and
   writes it as a token of that theme (`toolkitRoleStampInk`), as it does the chips' colours. The
   built theme is typed as Fluent's `Theme` plus every role (`ToolkitFluentTheme`), and the sources
@@ -1596,6 +1595,13 @@ re-derives nothing. The command is `consts.json` `signIn.azCommand`; the app sho
 signed-in one after a signed-out `/env`, the refresh resets the api's cache before it writes the answer, the
 way a Space switch does, so every card read while signed out asks again with no reload; a refresh that
 does not change the sign-in state writes `/env` and nothing else (`src/shell/api.signIn.test.tsx`).
+
+**A page's word after it was left.** A fourth, drawn by `ShellNotices` in `src/shell/notices.tsx` under
+the sign-in strip: a refusal that came back after the page that asked was left -- a held send flushed on
+the way out, then refused -- has no page to say it, so the page hands its sentence to `postShellNotice`
+and the shell shows it above whatever page is open, in an error message with Dismiss. The list lives in
+the shell, so a module imports it and the shell imports no module (`TriagePage.test.tsx`, "a refusal
+after the page was left is said by the shell").
 
 **There is no such page.** A `path="*"` route. `dormantOwner()` in the registry hands back the
 switched-off module that owns the path, so a bookmark to `/growth` with growth off says "That page is

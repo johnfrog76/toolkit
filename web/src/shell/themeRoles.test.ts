@@ -69,7 +69,6 @@ const createLightOrDark = (t: (typeof THEMES)[number]) =>
 const SURFACE: Record<Exclude<ThemeRole, "paperFace" | "holdSurface">, ThemeRole> = {
   paperLine: "paperFace",
   paperEdge: "paperFace",
-  paperShadow: "paperFace",
   stampIdle: "paperFace",
   stampInk: "stampInkTint",
   stampInkTint: "paperFace",
@@ -96,9 +95,7 @@ const MEASURED = Object.keys(SURFACE) as (keyof typeof SURFACE)[];
  *  in effect light against dark, within about 3x of each other (2 either side of a middle). The
  *  closest today is `paperEdge`, Fluent's own Background2 on Background1, whose light themes sit at
  *  0.511 of the median against the 0.5 line: a Fluent upgrade that moves those two tokens could
- *  trip it, and the answer is then a design call on the role, not a wider factor. And
- *  `paperShadow` is measured as its alpha black laid flat over the face, an approximation of a
- *  shadow, which falls off; it says the two modes' shadows are of one weight, not how one looks. */
+ *  trip it, and the answer is then a design call on the role, not a wider factor. */
 const PARITY_FACTOR = 2;
 
 /** The floors, beside parity: parity holds a role's weight level across themes, a floor holds the

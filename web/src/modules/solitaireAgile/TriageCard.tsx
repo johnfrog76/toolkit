@@ -16,8 +16,8 @@ import { timeAgo } from "../../utility/dates";
 import type { TriageIssue } from "./api.solitaireAgile";
 
 // Triage's issue, drawn as an index card on a stack (design "Triage as a deck"):
-// the paper face, its line and its shadow are theme roles, so the card has the
-// same weight in every theme. Behind it, up to two offset edges say how many
+// the paper face and its line are theme roles, and its shadow is Fluent's own,
+// so the card has the same weight in every theme. Behind it, up to two offset edges say how many
 // cards still wait. The face: the number in the paper's ink, the type as an
 // outlined pill, how long ago it was opened and who has it; the title; how the
 // issue starts (the agent's plain-text excerpt, clamped here); the way out to

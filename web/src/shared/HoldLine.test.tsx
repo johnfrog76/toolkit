@@ -16,6 +16,8 @@ const item = (id: string, outcome: SendOutcome = { ok: true }): HeldSend => ({
   restore: () => {},
 });
 
+const idleFocus = jest.fn();
+
 function Line({ holds }: { holds: HeldSends<HeldSend> }) {
   return (
     <FluentProvider theme={webLightTheme}>
@@ -27,6 +29,8 @@ function Line({ holds }: { holds: HeldSends<HeldSend> }) {
         undoTip="Undo the last one"
         goneTip={(c) => `${c.id} has gone.`}
         refused={(c, reason) => `${c.id} not sent: ${reason}`}
+        late={(c) => `Too late: ${c.id} has gone.`}
+        focusAfterDismiss={idleFocus}
       />
     </FluentProvider>
   );
@@ -43,7 +47,10 @@ const visible = () => screen.queryByTestId("hold-line-pill")?.textContent ?? "";
 const spoken = () =>
   screen.getByTestId("hold-line").querySelector('[role="status"]')?.textContent?.trim() ?? "";
 
-beforeEach(() => jest.useFakeTimers());
+beforeEach(() => {
+  jest.useFakeTimers();
+  idleFocus.mockClear();
+});
 afterEach(() => jest.useRealTimers());
 
 it("Undo is drawn before the first hold, disabled but focusable, and no pill", () => {
@@ -110,6 +117,46 @@ it("a refusal is said on the line in the error tone, once, until Dismiss", async
   expect(spoken()).toBe("1 not sent: No.");
   fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
   expect(screen.queryByTestId("hold-line-refused")).toBeNull();
+  // Nothing else is held, so Undo has nothing to take back: the page says where the focus goes.
+  expect(idleFocus).toHaveBeenCalledTimes(1);
+});
+
+it("Dismiss hands the focus to Undo while something else is held", async () => {
+  const { hook, redraw } = setup();
+  act(() => hook.result.current.hold(item("1", { ok: false, reason: "No." })));
+  await act(async () => {
+    jest.advanceTimersByTime(HOLD_MS - 1000);
+  });
+  act(() => hook.result.current.hold(item("2")));
+  await act(async () => {
+    jest.advanceTimersByTime(1000);
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+  redraw();
+  expect(screen.getByTestId("hold-line-refused").textContent).toBe("1 not sent: No.");
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Undo" }));
+  expect(idleFocus).not.toHaveBeenCalled();
+});
+
+it("an undo a moment too late is told so, in the page's words", async () => {
+  const { hook, redraw } = setup();
+  act(() => hook.result.current.hold(item("1")));
+  await act(async () => {
+    jest.advanceTimersByTime(HOLD_MS);
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+  let undone: HeldSend | null = null;
+  act(() => {
+    undone = hook.result.current.undo();
+  });
+  redraw();
+  expect(undone).toBeNull();
+  expect(spoken()).toBe("Too late: 1 has gone.");
 });
 
 it("the pill's words, from the state alone", () => {

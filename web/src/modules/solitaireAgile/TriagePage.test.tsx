@@ -12,7 +12,8 @@ import {
 } from "./TriagePage";
 import { openedLine, stackEdges } from "./TriageCard";
 import { act } from "react";
-import { CLOSE_REASON, ISSUE_DRAG_TYPE } from "./TriagePage";
+import { CLOSE_REASON, ISSUE_DRAG_TYPE, LANDED_GRACE_MS, backSecond } from "./TriagePage";
+import { ShellNotices, clearShellNotices } from "../../shell/notices";
 import {
   POOL_LINE,
   WHY_PERSON,
@@ -114,6 +115,8 @@ let orgAnswer: { data?: unknown; error?: unknown; isLoading?: boolean } = {};
 let askedSpace: string | null = null;
 const refreshed: string[] = [];
 const posted: string[][] = [];
+/** Whether each Route asked for keepalive, in the order they were sent. */
+const postedKeepalive: boolean[] = [];
 const closed: string[][] = [];
 type Result = { status: string; output: string; error: string | null };
 let routeResult: Result = { status: "success", output: "Routed.", error: null };
@@ -138,8 +141,9 @@ jest.mock("./api.solitaireAgile", () => ({
     { isLoading: false },
   ],
   useRunRouteMutation: () => [
-    ({ params }: { params: string[] }) => {
+    ({ params, keepalive }: { params: string[]; keepalive?: boolean }) => {
       posted.push(params);
+      postedKeepalive.push(keepalive === true);
       const result = { command: "Route", exit_code: 0, duration: 0, ...routeResult };
       const wait = holdRoute;
       return {
@@ -269,6 +273,7 @@ beforeEach(() => {
   refreshed.length = 0;
   refreshAnswer = null;
   posted.length = 0;
+  postedKeepalive.length = 0;
   closed.length = 0;
   dialogOpens.length = 0;
   holdRoute = null;
@@ -326,6 +331,12 @@ describe("the rules the page reads", () => {
       "Drag the card to a seat, or press 1 · ← skip · ↓ close · Ctrl+Z undo",
     );
     expect(keysLine(0, "Ctrl+Z")).toBe("Drag the card to a seat · ← skip · ↓ close · Ctrl+Z undo");
+  });
+
+  it("a card put back second sits under the card in front, or alone on an empty deck", () => {
+    expect(backSecond([141, 142], 140)).toEqual([141, 140, 142]);
+    expect(backSecond([141, 140, 142], 140)).toEqual([141, 140, 142]);
+    expect(backSecond([], 140)).toEqual([140]);
   });
 
   it("the stack shows an edge for each card waiting under the top, at most two", () => {
@@ -868,6 +879,121 @@ describe("the Triage page", () => {
       within(screen.getByTestId("hold-line")).getByRole("button", { name: "Dismiss" }),
     );
     expect(screen.queryByTestId("hold-line-refused")).toBeNull();
+  });
+
+  it("a refusal while the person is busy comes back second and leaves the focus alone", async () => {
+    jest.useFakeTimers();
+    answer = { data: responseFor("mixed") };
+    routeResult = { status: "error", output: "", error: "No such seat." };
+    render(<TriagePage />);
+    press("3");
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
+    // The pool's question is open on the second card when the first one's refusal lands.
+    press("6");
+    const sonnet = screen.getByRole("button", { name: /Sonnet/ });
+    await waitFor(() => expect(document.activeElement).toBe(sonnet));
+    await holdEnds();
+    expect(screen.getByTestId("hold-line-refused").textContent).toBe(
+      "#140 not sent: No such seat.",
+    );
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
+    expect(document.activeElement).toBe(sonnet);
+    // The refused card is under the card in front: Skip brings it up.
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    press("ArrowLeft");
+    expect(shownNumber()).toBe("#140 Split the drawer");
+  });
+
+  it("a refusal while a field has the focus comes back second, the field keeps the focus", async () => {
+    jest.useFakeTimers();
+    answer = { data: responseFor("mixed") };
+    routeResult = { status: "error", output: "", error: "No such seat." };
+    render(<TriagePage />);
+    press("3");
+    const select = screen.getByRole("combobox", { name: "Target release" });
+    act(() => select.focus());
+    await holdEnds();
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
+    expect(document.activeElement).toBe(select);
+  });
+
+  it("a key pressed as a refused card lands acts on the card the person saw", async () => {
+    jest.useFakeTimers();
+    answer = { data: responseFor("mixed") };
+    routeResult = { status: "error", output: "", error: "No such seat." };
+    render(<TriagePage />);
+    press("3");
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
+    await holdEnds();
+    // The refused card is back on top; a key already on its way means the card that was in front.
+    expect(shownNumber()).toBe("#140 Split the drawer");
+    routeResult = { status: "success", output: "Routed.", error: null };
+    press("2");
+    expect(heldLine()).toContain("#141 → VP of product");
+    expect(shownNumber()).toBe("#140 Split the drawer");
+    // Past the moment, a key means the card in front again.
+    await act(async () => {
+      jest.advanceTimersByTime(LANDED_GRACE_MS + 1);
+    });
+    press("1");
+    expect(heldLine()).toContain("#140 → Owner");
+  });
+
+  it("a refusal after the page was left is said by the shell", async () => {
+    jest.useFakeTimers();
+    clearShellNotices();
+    answer = { data: responseFor("mixed") };
+    routeResult = { status: "error", output: "", error: "No such seat." };
+    const { unmount } = render(<TriagePage />);
+    press("3");
+    unmount();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    render(<ShellNotices />);
+    expect(await screen.findByText("#140 not sent: No such seat.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByTestId("shell-notices")).toBeNull();
+  });
+
+  it("an undo a moment too late says the card has gone", async () => {
+    jest.useFakeTimers();
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    press("3");
+    await holdEnds();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(
+      screen.getByTestId("hold-line").querySelector('[role="status"]')?.textContent?.trim(),
+    ).toBe("Too late: #140 has gone to GitHub.");
+    expect(shownNumber()).toBe("#141 Port the cast atoms");
+  });
+
+  it("Dismiss on a refusal hands the focus to the card when Undo has nothing to take", async () => {
+    jest.useFakeTimers();
+    answer = { data: responseFor("mixed") };
+    routeResult = { status: "error", output: "", error: "No such seat." };
+    render(<TriagePage />);
+    press("3");
+    await holdEnds();
+    const undo = screen.getByRole("button", { name: "Undo" });
+    act(() => undo.focus());
+    fireEvent.click(
+      within(screen.getByTestId("hold-line")).getByRole("button", { name: "Dismiss" }),
+    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("article")));
+  });
+
+  it("closing the tab sends the held Route with keepalive", () => {
+    jest.useFakeTimers();
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    press("3");
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(posted).toEqual([["140", "-Seat", "vp-engineering.vp-engineering"]]);
+    expect(postedKeepalive).toEqual([true]);
   });
 
   it("the card drags onto a seat, and the drop is held like a press", async () => {
