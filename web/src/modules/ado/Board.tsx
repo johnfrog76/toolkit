@@ -19,6 +19,7 @@ import {
 import { DoneConfirm } from "./DoneConfirm";
 import { archivedSentence } from "./confirmWords";
 import type { DoneOutcome } from "./DoneConfirm";
+import { DropTarget } from "../../shared/DropTarget";
 import { EmptyState } from "../../shared/EmptyState";
 import { StatusMessage } from "../../shared/StatusMessage";
 import { thinScrollbar } from "../../shared/thinScrollbar";
@@ -138,11 +139,6 @@ const useStyles = makeStyles({
     border: `1px solid ${tokens.colorNeutralStroke2}`,
     borderRadius: tokens.borderRadiusLarge,
     scrollSnapAlign: "start",
-  },
-  laneTarget: { border: `1px dashed ${tokens.colorBrandStroke1}` },
-  laneOver: {
-    backgroundColor: tokens.colorBrandBackground2,
-    border: `2px solid ${tokens.colorBrandStroke1}`,
   },
   laneHead: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },
   // Indented under its lane's title, not flush with it.
@@ -318,9 +314,6 @@ export function Board() {
   const billing = useBillableToggle();
   const remind = useRemindAbout();
   const plan = usePlanCard();
-  // Which lane a dragged card is over, if any -- every lane ahead of the card is
-  // a target now, not only Done.
-  const [over, setOver] = useState<Lane | null>(null);
   // The board can be the ONLY view of Home (an org with no Azure DevOps has no
   // list), so making a card cannot live on the list alone.
   // ...and, since every card offers Create PR through the one action model, the
@@ -416,9 +409,9 @@ export function Board() {
     }
   };
 
+  // Every lane is a target, not only Done: which lane a dragged card is over is
+  // the shared DropTarget's to know.
   const onDropOn = (lane: Lane) => (e: React.DragEvent) => {
-    e.preventDefault();
-    setOver(null);
     const file = e.dataTransfer.getData(DRAG_TYPE);
     const card = all.find((p) => p.file === file);
     if (card && legalMoves(card.status, env?.tracker).includes(lane)) void runMove(card, lane);
@@ -509,26 +502,18 @@ export function Board() {
           const cards = isDone ? [] : byLane(lane);
           const count = laneCount(lane, cards);
           return (
-            <div
+            <DropTarget
               key={lane}
               role="group"
               aria-label={`${laneLabel(lane)}, ${isDone ? "drop a card here to archive it" : `${count} cards`}`}
-              className={mergeClasses(
-                styles.lane,
-                isDone && styles.laneTarget,
-                over === lane && styles.laneOver,
-              )}
+              className={styles.lane}
+              // Done is nothing but a target, so it keeps its outline at rest.
+              outlined={isDone}
               // Every lane is a target now: Backlog takes an Active card back, Active
               // takes a planned one into play. What a drop may do is legalMoves'
               // answer for the card, checked in onDropOn -- a drag cannot be read
               // until it lands.
-              onDragOver={(e) => {
-                if (e.dataTransfer.types.includes(DRAG_TYPE)) {
-                  e.preventDefault();
-                  setOver(lane);
-                }
-              }}
-              onDragLeave={() => setOver(null)}
+              accepts={DRAG_TYPE}
               onDrop={onDropOn(lane)}
             >
               <div className={styles.laneHead}>
@@ -598,7 +583,7 @@ export function Board() {
                   ))}
                 </div>
               )}
-            </div>
+            </DropTarget>
           );
         })}
       </div>

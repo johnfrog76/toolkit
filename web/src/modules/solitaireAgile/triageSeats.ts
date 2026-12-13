@@ -65,6 +65,8 @@ export interface SeatTarget {
   address: string;
   /** Why it cannot take a card; "" when it can. */
   whyNot: string;
+  /** The routing hint a seat shows while a card is over it; "" when none is served. */
+  hint: string;
 }
 
 export interface PoolTarget {
@@ -73,6 +75,8 @@ export interface PoolTarget {
   title: string;
   who: string;
   face: FaceId;
+  /** The pool's routing hint: its position's defaultModel line; "" with none. */
+  hint: string;
 }
 
 export type Target = SeatTarget | PoolTarget;
@@ -137,6 +141,7 @@ export function seatTargets(positions: OrgPosition[], space: string): Target[] {
         face: seatFace(position, 0, order.get(position.id) ?? 0),
         address: "",
         whyNot: whyNoSpaceSeat(space),
+        hint: "",
       });
       continue;
     }
@@ -150,6 +155,9 @@ export function seatTargets(positions: OrgPosition[], space: string): Target[] {
       face: seatFace(position, at, order.get(position.id) ?? 0),
       address: whyNot ? "" : `${position.id}.${seat.id}`,
       whyNot,
+      // The org read serves no role description yet, so a seat has no hint and its
+      // second line stays while a card is over it.
+      hint: "",
     });
   }
   const pool = positions.find(isPool) ?? BUILDER_POSITION;
@@ -159,6 +167,7 @@ export function seatTargets(positions: OrgPosition[], space: string): Target[] {
     title: POOL_TITLE,
     who: POOL_LINE,
     face: positionFaces(pool, order.get(pool.id) ?? 0)[0],
+    hint: pool.defaultModel?.trim() ?? "",
   });
   return seats;
 }

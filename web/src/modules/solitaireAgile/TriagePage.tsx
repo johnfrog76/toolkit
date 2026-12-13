@@ -10,9 +10,18 @@ import {
   makeStyles,
   tokens,
 } from "@fluentui/react-components";
-import { OrganizationRegular, TaskListLtrRegular } from "@fluentui/react-icons";
+import {
+  ChevronLeftRegular,
+  DismissRegular,
+  OrganizationRegular,
+  TaskListLtrRegular,
+} from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
+import { HoldLine, undoKeys } from "../../shared/HoldLine";
+import { postShellNotice } from "../../shell/notices";
 import { StampToggle } from "../../shared/StampToggle";
+import { useHeldSends } from "../../shared/useHeldSends";
+import type { HeldSend, RestoreReason } from "../../shared/useHeldSends";
 import { PanelFrame } from "../../shared/PanelFrame";
 import { RefreshButton } from "../../shared/RefreshButton";
 import { StatusMessage } from "../../shared/StatusMessage";
@@ -31,10 +40,11 @@ import {
   useRunTriageCloseMutation,
 } from "./api.solitaireAgile";
 import type { TriageGroup, TriageIssue, TriageResponse } from "./api.solitaireAgile";
-import { TriageCard } from "./TriageCard";
+import { CardCopy, TriageCard, copyForLeaving } from "./TriageCard";
 import { CloseQuestion, PoolQuestion, TargetButton, ZoneButton } from "./TriageTargets";
 import {
   POOL_CHOICES,
+  SEAT_KEYS,
   poolChoiceName,
   seatTargets,
   targetKey,
@@ -60,8 +70,15 @@ import type { PoolChoice, Target } from "./triageSeats";
 // under the card: the new-issue dialog (ActionDialog's new-item door) opened with
 // this issue named as the parent, so each piece is created through
 // POST /api/cmd/NewItem with -Parent and lands as a sub-issue of it. Skip writes nothing: the card goes to the back
-// of the deck for this visit. A seat, the pool or Close takes the card off the
-// deck once its write succeeds, and the next card comes up with the focus.
+// of the deck for this visit.
+//
+// A seat, the pool or Close is HELD before it is sent (shared/useHeldSends): the
+// card leaves the deck at once, the next comes up with the focus, and the header's
+// pending pill counts down five seconds beside an Undo (or Cmd/Ctrl+Z) that puts
+// the card back on top and sends nothing. Leaving the page sends what is held. A
+// refused send puts the card back on top, its reason on the pill. The stamps and
+// the release still write at once. The card can be dragged onto any target, the way a press
+// picks it; the buttons and the keys are the whole of triage without a mouse.
 //
 // The deck is the read's ORDER taken once, when it first arrives: an answer
 // refreshes the read (a milestone moves an issue to another group), and the
@@ -75,34 +92,43 @@ const UNSCHEDULED = "Unscheduled";
 
 /** The column of seats, headed as a question would be. */
 const SEATS_HEADING = "Hand off to a seat";
-/** The words on Skip and Close, and what their InfoTips say. */
+/** The words on Skip and Close: the word, what it does, and its key. */
 const SKIP_WORD = "Skip";
-const SKIP_ABOUT = "Back of the deck. Nothing changes on GitHub.";
+const SKIP_ABOUT = ["Back of the deck.", "Nothing changes on GitHub."] as const;
 const CLOSE_WORD = "Close";
-const CLOSE_ABOUT = "A duplicate, or won't do.";
-/** The keys, as `aria-keyshortcuts` names them and as the caps draw them. */
+const CLOSE_ABOUT = ["a duplicate, or won't do"] as const;
+/** The keys, as `aria-keyshortcuts` names them and as Skip and Close say them. */
 const SKIP_KEY = "ArrowLeft";
 const CLOSE_KEY = "ArrowDown";
-const SKIP_CAP = "←";
-const CLOSE_CAP = "↓";
+const SKIP_KEY_LINE = "or press ←";
+const CLOSE_KEY_LINE = "or press ↓";
 
 /** CloseItem's reason that closes a GitHub issue as not planned: both choices use it. */
 export const CLOSE_REASON = "NotPlanned";
-/** Close's two choices: the button, the comment GitHub shows a stranger, and the status line. */
+/** Close's two choices: the button, the comment GitHub shows a stranger, and the held line. */
 export const CLOSE_CHOICES = [
   {
     id: "duplicate",
     label: "Duplicate",
     comment: "Closed in triage as a duplicate.",
-    said: "closed as a duplicate",
+    held: "Close as a duplicate",
   },
   {
     id: "wont-do",
     label: "Won't do",
     comment: "Closed in triage: not planned.",
-    said: "closed: not planned",
+    held: "Close as not planned",
   },
 ] as const;
+
+/** The card's own drag type: the Board's lanes never take it, nor these targets a Board card. */
+export const ISSUE_DRAG_TYPE = "application/x-toolkit-issue";
+/** How long the card let go of takes to fade out over the next one. */
+const LEAVE_MS = 200;
+/** Undo's tooltip when nothing is held and nothing has been sent. */
+const UNDO_IDLE = "Undo works only while a card is held.";
+/** Undo's tooltip, held or not yet used: both keys, whichever machine. */
+const UNDO_TIP = "Undo the last card (⌘Z / Ctrl+Z)";
 
 /** The deck emptied by this visit's answers. */
 const DECK_EMPTY = "The deck is empty.";
@@ -137,7 +163,8 @@ const useStyles = makeStyles({
   stage: {
     display: "grid",
     gridTemplateColumns: "190px minmax(0, 556px) 300px",
-    gridTemplateAreas: `"skip card seats" ". close seats"`,
+    // Skip takes the stage's full height, beside the card and Close.
+    gridTemplateAreas: `"skip card seats" "skip close seats"`,
     gridTemplateRows: "auto 1fr",
     columnGap: tokens.spacingHorizontalXL,
     rowGap: tokens.spacingVerticalM,
@@ -170,8 +197,6 @@ const useStyles = makeStyles({
   skip: {
     gridArea: "skip",
     alignSelf: "stretch",
-    paddingBottom: "14px",
-    "@media (max-width: 1024px)": { paddingBottom: 0 },
   },
   seats: {
     gridArea: "seats",
@@ -190,7 +215,22 @@ const useStyles = makeStyles({
       gap: tokens.spacingHorizontalS,
     },
   },
-  context: { color: tokens.colorNeutralForeground3, minHeight: tokens.lineHeightBase300 },
+  // The header: the title, then the card's group in muted text.
+  headerLeft: {
+    display: "flex",
+    alignItems: "baseline",
+    flexWrap: "wrap",
+    columnGap: tokens.spacingHorizontalM,
+    minWidth: 0,
+  },
+  group: { color: tokens.colorNeutralForeground3, fontSize: "13px" },
+  // The line under the card: how to drag, and every key.
+  keysLine: {
+    color: tokens.colorNeutralForeground3,
+    width: "100%",
+    maxWidth: "540px",
+    textAlign: "center",
+  },
   question: {
     display: "flex",
     alignItems: "center",
@@ -264,9 +304,16 @@ export function locate(
   return null;
 }
 
-/** The context line above the issue: its milestone (or none), then the counts. */
-export function contextLine(group: TriageGroup): string {
-  return `${group.milestone || NO_MILESTONE} — ${group.context}`;
+/** The header's group line: the card's milestone (or none), then its unrouted and routed counts. */
+export function groupLine(group: TriageGroup): string {
+  return `${group.milestone || NO_MILESTONE} · ${group.unrouted} unrouted, ${group.routed} routed`;
+}
+
+/** The line under the card: drag it, or the keys -- the seats' (1 to `seatKeys`), Skip's, Close's and Undo's. */
+export function keysLine(seatKeys: number, undoCap: string): string {
+  const seats = seatKeys > 1 ? `1–${seatKeys}` : seatKeys === 1 ? "1" : "";
+  const drag = seats ? `Drag the card to a seat, or press ${seats}` : "Drag the card to a seat";
+  return `${drag} · ← skip · ↓ close · ${undoCap} undo`;
 }
 
 /** What the page calls an item nobody has. */
@@ -288,9 +335,46 @@ export const without = (deck: number[], n: number): number[] => deck.filter((x) 
 export const topToBack = (deck: number[]): number[] =>
   deck.length > 1 ? [...deck.slice(1), deck[0]] : deck;
 
-/** The polite line after a card is handed off: the number, the seat, the next number. */
-export function routedLine(n: number, to: string, next: number | undefined): string {
-  return next === undefined ? `#${n} → ${to}.` : `#${n} → ${to}. Next: #${next}.`;
+/** A refused verb's own sentence, for "#<n> not sent: <sentence>": its error, else its output. */
+export function statedSentence(result: CommandResponse, fallback: string): string {
+  // The CLI's refusal opens "Error: "; after "not sent:" the word says nothing more.
+  const said = (result.error?.trim() || result.output?.trim() || "").replace(/^Error:\s*/i, "");
+  return said || commandResultMessage(result, fallback);
+}
+
+/** The deck with card `n` back on top, wherever it was. */
+export const backOnTop = (deck: number[], n: number): number[] => [n, ...without(deck, n)];
+/** The deck with card `n` second, under the card in front: a refusal that must not
+ *  swap the card the person is working on. On an empty deck it is the only card. */
+export const backSecond = (deck: number[], n: number): number[] => {
+  const rest = without(deck, n);
+  return rest.length === 0 ? [n] : [rest[0], n, ...rest.slice(1)];
+};
+
+/** How long after a refused card lands on top a key still means the card that was
+ *  in front before it: about a person's reaction time, so a key already on its way
+ *  acts on the card they saw. */
+export const LANDED_GRACE_MS = 600;
+
+/** The held line's words for a card: where it goes, then its severity and its release when set. */
+export function heldLabel(n: number, to: string, severity = "", release = ""): string {
+  return [`#${n} → ${to}`, severity, release].filter(Boolean).join(" · ");
+}
+
+/** A card held on its way to a seat, the pool or Close. */
+interface HeldCard extends HeldSend {
+  number: number;
+  /** What a screen reader hears as the hold starts, before ", sends in 5 seconds." */
+  spoken: string;
+}
+
+/** May the page move things? Not under reduced motion, and not where it cannot ask. */
+function motionAllowed(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 }
 
 /** Is the key's target a field that wants the key for itself? */
@@ -300,24 +384,6 @@ function isField(target: EventTarget | null): boolean {
   if (/^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) return true;
   return !!target.closest('[role="combobox"], [role="textbox"], [role="listbox"], [role="dialog"]');
 }
-
-/** What a send was, so the page knows which target spins and where focus returns. */
-type Pressed =
-  | { kind: "seat"; id: string }
-  | { kind: "pool"; size: string }
-  | { kind: "close"; id: string }
-  | { kind: "card" };
-
-const pressedKey = (p: Pressed | null): string =>
-  !p
-    ? ""
-    : p.kind === "seat"
-      ? `seat:${p.id}`
-      : p.kind === "pool"
-        ? `pool:${p.size}`
-        : p.kind === "close"
-          ? `close:${p.id}`
-          : "card";
 
 export function TriagePage() {
   const styles = useStyles();
@@ -343,7 +409,13 @@ export function TriagePage() {
   const [dealt, setDealt] = useState(false);
   // True while Refresh's fresh read is on its way: the deck is empty, the page is loading.
   const [dealing, setDealing] = useState(false);
-  const [pressed, setPressed] = useState<Pressed | null>(null);
+  // A stamp or a release on its way: those still write at once.
+  const [sending, setSending] = useState(false);
+  // The card is being dragged: every target that can take it is outlined.
+  const [dragging, setDragging] = useState(false);
+  // The card just let go of, fading out over the next one.
+  const [leaving, setLeaving] = useState<{ node: HTMLElement; at: number } | null>(null);
+  const leaves = useRef(0);
   const [poolOpen, setPoolOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
   const [said, setSaid] = useState("");
@@ -356,12 +428,30 @@ export function TriagePage() {
   // reads run only when Split is used.
   const [splitting, setSplitting] = useState<number | null>(null);
 
+  // The seat, pool and Close writes, each held before it is sent. A refused one is
+  // said on the header's line and its card comes back; one refused after the page
+  // was left is said by the shell, above whatever page is open then.
+  const holds = useHeldSends<HeldCard>({
+    onRefusedAway: (c, reason) => postShellNotice(`#${c.number} not sent: ${reason}`),
+  });
+  // Whether the person is busy with something a returning card must not take from
+  // them: a question open, Split open. Read when a refusal lands, which is later
+  // than the render that drew them, so it is kept current in a ref.
+  const busy = useRef(false);
+  useEffect(() => {
+    busy.current = poolOpen || closeOpen || splitting !== null;
+  });
+  // A refused card that just landed on top, over the card that was in front: for a
+  // moment a key still means the card the person saw.
+  const landed = useRef<{ n: number; under: number; at: number } | null>(null);
+
   const readable = !!data && !error;
   // Taken while rendering: once the deck is set the condition is false, so it
-  // happens once, and the first frame with data already shows the deck.
+  // happens once, and the first frame with data already shows the deck. A card
+  // held or on its way is not dealt again.
   if (readable && !dealt && data.tracker.ok) {
     setDealt(true);
-    setDeck(triageQueue(data));
+    setDeck(triageQueue(data).filter((n) => !holds.isPending(String(n))));
     setSnapshot(data);
   }
 
@@ -388,8 +478,6 @@ export function TriagePage() {
   const current = deck && deck.length > 0 ? deck[0] : null;
   const here =
     current === null ? null : (locate(data, current) ?? locate(snapshot ?? undefined, current));
-  const sending = pressed !== null;
-  const sendingKey = pressedKey(pressed);
 
   // The elements the focus moves to, by key: the card, each target, each choice.
   const cardRef = useRef<HTMLElement | null>(null);
@@ -415,9 +503,29 @@ export function TriagePage() {
     setFocusNext(null); // eslint-disable-line react-hooks/set-state-in-effect
   }, [focusNext]);
 
+  // The card let go of fades for LEAVE_MS, then goes.
+  useEffect(() => {
+    if (!leaving) return;
+    const gone = setTimeout(() => setLeaving(null), LEAVE_MS);
+    return () => clearTimeout(gone);
+  }, [leaving]);
+  // A drag that ends anywhere ends the lift, even when its card has left the page.
+  useEffect(() => {
+    if (!dragging) return;
+    const end = () => setDragging(false);
+    window.addEventListener("dragend", end);
+    window.addEventListener("drop", end);
+    return () => {
+      window.removeEventListener("dragend", end);
+      window.removeEventListener("drop", end);
+    };
+  }, [dragging]);
+
   /** Refresh: the deck is dealt again from the fresh read's own answer. If the
    *  agent does not answer, the deck there was comes back as it was. */
   const startOver = () => {
+    // What is held is sent first: a fresh deck must not deal a card that is on its way.
+    holds.flush();
     const before = { deck, snapshot };
     setDealing(true);
     setDeck(null);
@@ -429,29 +537,28 @@ export function TriagePage() {
     refreshTriage(space)
       .unwrap()
       .then((fresh) => {
-        const queue = fresh.tracker.ok ? triageQueue(fresh) : null;
+        const queue = fresh.tracker.ok
+          ? triageQueue(fresh).filter((n) => !holds.isPending(String(n)))
+          : null;
+        // The loading frame ends in the same render the card is dealt in, so the focus finds it.
+        setDealing(false);
         setSnapshot(fresh);
         setDeck(queue);
         // Refresh left the page while it read: the focus goes to the card, or back to Refresh.
         setFocusNext(queue && queue.length > 0 ? "card" : "refresh");
       })
       .catch(() => {
+        setDealing(false);
         setDeck(before.deck);
         setSnapshot(before.snapshot);
         setRefusal({ text: READ_AWAY, at: ++refusals.current });
         setFocusNext(before.deck && before.deck.length > 0 ? "card" : "refresh");
-      })
-      .finally(() => setDealing(false));
+      });
   };
 
-  /** One write through the bridge; true when the verb said it was done. */
-  const send = async (
-    p: Pressed,
-    run: () => Promise<CommandResponse>,
-    done: string,
-    returnTo: string,
-  ): Promise<boolean> => {
-    setPressed(p);
+  /** One stamp or release write through the bridge, at once; true when the verb said it was done. */
+  const send = async (run: () => Promise<CommandResponse>, done: string): Promise<boolean> => {
+    setSending(true);
     setRefusal(null);
     setSaid("");
     let ok = false;
@@ -463,58 +570,108 @@ export function TriagePage() {
     } catch {
       setRefusal({ text: AGENT_AWAY, at: ++refusals.current });
     }
-    setPressed(null);
-    // Refused: the card stays, and the focus goes back to what was pressed.
-    if (!ok) setFocusNext(returnTo);
+    setSending(false);
     return ok;
   };
 
-  /** The card `n` is done with: off the deck by its number, the next one up with the
-   *  focus -- or, when it was the last, the Refresh button beside the empty deck. */
-  const handedOff = (n: number, line: string) => {
-    const rest = deck ? without(deck, n) : [];
-    setDeck((d) => (d ? without(d, n) : d));
+  /** Card `n` back: on top with the focus after an undo, or after a refusal when the
+   *  person is not busy. A refusal while a question or Split is open, or a field has
+   *  the focus, puts it second, under the card in front, and leaves the focus alone:
+   *  the pill names it. */
+  const putBack = (n: number, why: RestoreReason) => {
+    if (why === "refused" && (busy.current || isField(document.activeElement))) {
+      setDeck((d) => backSecond(d ?? [], n));
+      return;
+    }
+    setDeck((d) => {
+      const before = d ?? [];
+      if (why === "refused" && before.length > 0 && before[0] !== n)
+        landed.current = { n, under: before[0], at: Date.now() };
+      return backOnTop(before, n);
+    });
     setPoolOpen(false);
     setCloseOpen(false);
-    setSaid(line);
+    setFocusNext("card");
+  };
+
+  /** Hold the card in front on its way: it leaves the deck now, the next one up with
+   *  the focus -- or, when it was the last, the Refresh button beside the empty deck --
+   *  and its write waits for the hold to end. */
+  const holdOff = (
+    to: string,
+    run: (n: number, keepalive: boolean) => Promise<CommandResponse>,
+    done: string,
+    routed: boolean,
+    n: number | null = current,
+  ) => {
+    if (n === null || !deck || !deck.includes(n)) return;
+    const card = locate(data, n) ?? locate(snapshot ?? undefined, n);
+    if (!card) return;
+    const label = routed
+      ? heldLabel(n, to, card.issue.severity, card.group.milestone)
+      : heldLabel(n, to);
+    holds.hold({
+      id: String(n),
+      number: n,
+      label,
+      spoken: routed ? `#${n} to ${to}` : `#${n}, ${to.toLowerCase()}`,
+      send: async ({ keepalive }) => {
+        try {
+          const result = await run(n, keepalive);
+          if (result.status !== "success")
+            return { ok: false, reason: statedSentence(result, done) };
+          // A written Route is what the Backlog list's "back from Triage" line counts.
+          if (routed) noteRouted(n);
+          return { ok: true };
+        } catch {
+          return { ok: false, reason: AGENT_AWAY };
+        }
+      },
+      restore: (why) => putBack(n, why),
+    });
+    landed.current = null;
+    // The card fades where it lay, over the next one.
+    if (n === current && cardRef.current && motionAllowed())
+      setLeaving({ node: copyForLeaving(cardRef.current), at: ++leaves.current });
+    const rest = without(deck, n);
+    setDeck(rest);
+    setDragging(false);
+    setPoolOpen(false);
+    setCloseOpen(false);
+    setSaid("");
+    setRefusal(null);
     setFocusNext(rest.length > 0 ? "card" : "refresh");
   };
 
-  const route = (fields: Omit<RouteFields, "number">, p: Pressed, to: string, returnTo: string) => {
-    if (current === null || !deck) return;
-    const next = deck[1];
-    void send(
-      p,
-      () => runRoute({ params: buildRouteParams({ number: current, ...fields }) }).unwrap(),
+  const route = (fields: Omit<RouteFields, "number">, to: string, n: number | null = current) =>
+    holdOff(
+      to,
+      (k, keepalive) =>
+        runRoute({ params: buildRouteParams({ number: k, ...fields }), keepalive }).unwrap(),
       "Routed.",
-      returnTo,
-    ).then((ok) => {
-      if (!ok) return;
-      // A written Route is what the Backlog list's "back from Triage" line counts.
-      noteRouted(current);
-      handedOff(current, routedLine(current, to, next));
-    });
-  };
+      true,
+      n,
+    );
 
-  const pickTarget = (t: Target) => {
-    if (sending || current === null) return;
+  const pickTarget = (t: Target, n: number | null = current) => {
+    if (sending || n === null) return;
     if (t.kind === "pool") {
+      // The pool asks its question about the card in front, and only that one.
+      if (n !== current) return;
       setCloseOpen(false);
       setPoolOpen(true);
       setFocusNext(`pool:${POOL_CHOICES[0].size}`);
       return;
     }
     if (!t.address) return;
-    route({ seat: t.address }, { kind: "seat", id: t.id }, t.title, `seat:${t.id}`);
+    route({ seat: t.address }, t.title, n);
   };
 
   const choosePool = (c: PoolChoice) => {
     if (sending || poolWhyNot(c)) return;
     route(
       { size: c.size, deepWater: c.deepWater || undefined },
-      { kind: "pool", size: c.size },
-      poolChoiceName(c),
-      `pool:${c.size}`,
+      `Builder pool, ${poolChoiceName(c)}`,
     );
   };
   const cancelPool = () => {
@@ -522,13 +679,13 @@ export function TriagePage() {
     setFocusNext("pool");
   };
 
-  const skip = () => {
-    if (sending || current === null || !deck) return;
-    setDeck(topToBack(deck));
+  const skip = (n: number | null = current) => {
+    if (sending || n === null || !deck) return;
+    setDeck(n === current ? topToBack(deck) : [...without(deck, n), n]);
     setPoolOpen(false);
     setCloseOpen(false);
     setRefusal(null);
-    setSaid(`#${current} skipped.`);
+    setSaid(`#${n} skipped.`);
     setFocusNext("card");
   };
 
@@ -545,35 +702,50 @@ export function TriagePage() {
   const chooseClose = (id: string) => {
     const c = CLOSE_CHOICES.find((x) => x.id === id);
     if (!c || sending || current === null) return;
-    void send(
-      { kind: "close", id },
-      () =>
+    holdOff(
+      c.held,
+      (n, keepalive) =>
         runClose({
           params: buildCloseWorkItemParams({
-            workItemId: current,
+            workItemId: n,
             comment: c.comment,
             reason: CLOSE_REASON,
           }),
+          keepalive,
         }).unwrap(),
       "Closed.",
-      `close:${id}`,
-    ).then((ok) => {
-      if (ok) handedOff(current, `#${current} ${c.said}.`);
-    });
+      false,
+    );
   };
 
-  // A stamp or a release: one Route on the card in front, which stays in front.
+  const undo = () => {
+    holds.undo();
+  };
+
+  /** The card a key means: the one in front, unless a refused card landed over it a
+   *  moment ago -- then the one the person saw, which is now second. */
+  const keyedCard = (): number | null => {
+    const l = landed.current;
+    if (!l || current !== l.n || Date.now() - l.at > LANDED_GRACE_MS) return current;
+    return deck?.includes(l.under) ? l.under : current;
+  };
+
+  // A stamp or a release: one Route on the card in front, which stays in front and
+  // keeps the focus where it is, on the card's own control, whatever the answer.
   const answer = (fields: Omit<RouteFields, "number">, done: string) => {
     if (current === null || sending) return;
     void send(
-      { kind: "card" },
       () => runRoute({ params: buildRouteParams({ number: current, ...fields }) }).unwrap(),
       done,
-      // A stamp or a release refused leaves the focus where it is: on the card's own control.
-      "",
     ).then((ok) => {
       if (ok) noteRouted(current);
     });
+  };
+
+  /** A drop on a target does what the target's press does, and ends the drag. */
+  const dropped = (then: () => void) => {
+    setDragging(false);
+    then();
   };
 
   // The keys, on this page alone: listened for while it is mounted, and never
@@ -582,24 +754,36 @@ export function TriagePage() {
   useEffect(() => {
     onKey.current = (e: KeyboardEvent) => {
       // A held key repeats: only the press counts, so holding 3 cannot route the next card too.
-      if (e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.repeat || e.defaultPrevented) return;
+      // Cmd+Z or Ctrl+Z takes the newest held card back -- never in a field, whose undo is its own.
+      // With nothing held it still asks, so an undo a moment too late is told so.
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "z") {
+        if (isField(e.target)) return;
+        e.preventDefault();
+        undo();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (isField(e.target)) return;
       if (current === null || sending || poolOpen || closeOpen || splitting !== null) return;
+      // A refused card that landed on top a moment ago: the key means the card under it.
+      const n = keyedCard();
       if (e.key === SKIP_KEY) {
         e.preventDefault();
-        skip();
+        skip(n);
         return;
       }
       if (e.key === CLOSE_KEY) {
         e.preventDefault();
-        openClose();
+        // Close asks about the card in front; a key meant for the one under it does nothing.
+        if (n === current) openClose();
         return;
       }
       if (!orgSettled) return;
       const at = targets.findIndex((_, i) => targetKey(i) !== "" && targetKey(i) === e.key);
       if (at < 0) return;
       e.preventDefault();
-      pickTarget(targets[at]);
+      pickTarget(targets[at], n);
     };
   });
   useEffect(() => {
@@ -608,9 +792,8 @@ export function TriagePage() {
     return () => document.removeEventListener("keydown", listen);
   }, []);
 
-  // The page's own title, written as the other tabs write theirs ("Backlog — <space>"):
-  // the read's text is the terminal's, with its "--".
-  const header = readable ? `Triage — ${data.space}` : "";
+  // The title the web writes, the way Backlog writes "Backlog — <space>".
+  const header = readable ? `Triage — ${data.space || space}` : "";
   let empty;
   if (!readable) {
     empty = (
@@ -640,7 +823,7 @@ export function TriagePage() {
 
   const issue = here?.issue;
   const deepLabel = readable ? data.deepWaterLabel : "";
-  // A deck emptied by answers keeps the last line said, so the last hand-off is heard.
+  // What a stamp, a release or Skip did; a held hand-off is said on the header's line.
   const statusLine = (
     <Caption1 className={styles.status} data-testid="triage-status" role="status">
       {sending ? "Sending..." : said}
@@ -653,37 +836,68 @@ export function TriagePage() {
         loading={envLoading || isLoading || dealing}
         loadingLabel="Reading the open issues..."
         empty={empty}
-        headerLeft={readable ? <Subtitle2 as="h1">{header}</Subtitle2> : undefined}
+        headerLeft={
+          readable ? (
+            <div className={styles.headerLeft}>
+              <Subtitle2 as="h1">{header}</Subtitle2>
+              {here && (
+                <Caption1 className={styles.group} data-testid="triage-group">
+                  {groupLine(here.group)}
+                </Caption1>
+              )}
+            </div>
+          ) : undefined
+        }
         headerRight={
           // Refresh stays where it was pressed when its read said the tracker is out of
           // reach, so the page can read again without being left.
           readable && (deck || (snapshot && !snapshot.tracker.ok)) ? (
-            <>
-              {deck && <Caption1>{deck.length} left</Caption1>}
-              <span ref={refreshRef}>
-                <RefreshButton
-                  onClick={startOver}
-                  isFetching={isFetching || refreshing}
-                  disabled={sending}
-                  title="Read the issues again"
-                />
-              </span>
-            </>
+            <HoldLine
+              holds={holds}
+              onUndo={undo}
+              spoken={(c) => c.spoken}
+              undone={(c) => `Undone. #${c.number} is back on top.`}
+              undoTip={UNDO_TIP}
+              goneTip={(c) => `#${c.number} has gone to GitHub. ${UNDO_IDLE}`}
+              refused={(c, reason) => `#${c.number} not sent: ${reason}`}
+              late={(c) => `Too late: #${c.number} has gone to GitHub.`}
+              focusAfterDismiss={() => setFocusNext(current !== null ? "card" : "refresh")}
+              after={
+                <span ref={refreshRef}>
+                  <RefreshButton
+                    onClick={startOver}
+                    isFetching={isFetching || refreshing}
+                    disabled={sending}
+                    title="Read the issues again"
+                  />
+                </span>
+              }
+            />
           ) : undefined
         }
       >
         {issue && here && (
           <div className={styles.stage} data-testid="triage-issue">
             <div className={styles.cardColumn}>
-              <Body1 className={styles.context} data-testid="triage-context">
-                {contextLine(here.group)}
-              </Body1>
               <TriageCard
+                key={issue.number}
                 issue={issue}
                 deepWaterLabel={deepLabel}
-                who={whoLabel(issue)}
+                // Drawn only when someone has it: "nobody" is not written on the card.
+                who={whoLabel(issue) === NOBODY ? "" : whoLabel(issue)}
                 waiting={deck ? deck.length - 1 : 0}
                 cardRef={cardRef}
+                drag={
+                  sending || splitting !== null
+                    ? undefined
+                    : {
+                        type: ISSUE_DRAG_TYPE,
+                        lifted: dragging,
+                        onStart: () => setDragging(true),
+                        onEnd: () => setDragging(false),
+                      }
+                }
+                leaving={leaving ? <CardCopy key={leaving.at} node={leaving.node} /> : undefined}
               >
                 <div className={styles.question} role="group" aria-labelledby="triage-severity">
                   <Body1 className={styles.label} id="triage-severity">
@@ -731,6 +945,9 @@ export function TriagePage() {
                   </Select>
                 </div>
               </TriageCard>
+              <Caption1 className={styles.keysLine} data-testid="triage-keys">
+                {keysLine(orgSettled ? Math.min(targets.length, SEAT_KEYS) : 0, undoKeys().cap)}
+              </Caption1>
               {refusal && (
                 <div className={styles.refusal}>
                   {/* A send that did not happen: red is kept for it. */}
@@ -790,7 +1007,6 @@ export function TriagePage() {
                         key={t.id}
                         choices={POOL_CHOICES}
                         whyNot={poolWhyNot}
-                        sending={pressed?.kind === "pool" ? pressed.size : ""}
                         onChoose={choosePool}
                         onCancel={cancelPool}
                         choiceRef={(size) => refFor(`pool:${size}`)}
@@ -800,10 +1016,14 @@ export function TriagePage() {
                         key={t.id}
                         target={t}
                         keyHint={targetKey(i)}
-                        sending={sendingKey === `seat:${t.id}`}
-                        locked={sending && sendingKey !== `seat:${t.id}`}
+                        locked={sending}
                         onPick={() => pickTarget(t)}
                         buttonRef={refFor(t.kind === "pool" ? "pool" : `seat:${t.id}`)}
+                        drop={{
+                          accepts: ISSUE_DRAG_TYPE,
+                          dragging,
+                          onDrop: () => dropped(() => pickTarget(t)),
+                        }}
                       />
                     ),
                   )}
@@ -814,14 +1034,16 @@ export function TriagePage() {
             <div className={styles.skip}>
               <ZoneButton
                 word={SKIP_WORD}
-                keyHint={SKIP_CAP}
-                shortcut={SKIP_KEY}
                 about={SKIP_ABOUT}
+                keyLine={SKIP_KEY_LINE}
+                shortcut={SKIP_KEY}
+                icon={<ChevronLeftRegular />}
                 tall
                 locked={sending}
-                onPick={skip}
+                onPick={() => skip()}
                 buttonRef={refFor("skip")}
                 testId="triage-skip"
+                drop={{ accepts: ISSUE_DRAG_TYPE, dragging, onDrop: () => dropped(() => skip()) }}
               />
             </div>
 
@@ -830,7 +1052,6 @@ export function TriagePage() {
                 <CloseQuestion
                   number={issue.number}
                   choices={CLOSE_CHOICES}
-                  sending={pressed?.kind === "close" ? pressed.id : ""}
                   onChoose={chooseClose}
                   onCancel={cancelClose}
                   choiceRef={(id) => refFor(`close:${id}`)}
@@ -838,13 +1059,15 @@ export function TriagePage() {
               ) : (
                 <ZoneButton
                   word={CLOSE_WORD}
-                  keyHint={CLOSE_CAP}
-                  shortcut={CLOSE_KEY}
                   about={CLOSE_ABOUT}
+                  keyLine={CLOSE_KEY_LINE}
+                  shortcut={CLOSE_KEY}
+                  icon={<DismissRegular />}
                   locked={sending}
                   onPick={openClose}
                   buttonRef={refFor("close")}
                   testId="triage-close"
+                  drop={{ accepts: ISSUE_DRAG_TYPE, dragging, onDrop: () => dropped(openClose) }}
                 />
               )}
             </div>

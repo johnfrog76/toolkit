@@ -480,14 +480,15 @@ lit on both pages, and carries a **Standup | Releases | Triage | Org** strip of 
 `GET /api/ritual/triage?space=<active Space>` (`rituals.triageRoute`) and asks about **one issue at a
 time**, in the read's order -- the group with no milestone first. The order is taken once, from the first
 read, so an answer that moves an issue to another milestone does not change which issue is in front of
-you. Above the issue, its milestone's context line ("No milestone — 2 open, 2 routed, 0 unrouted").
-The page's title is `Triage — <space>`, an em dash as the other tabs write theirs; the read's `text` keeps
-the terminal's `--`.
+you. The header reads `Triage — <space>`, an em dash as the other tabs write theirs (the read's `text` keeps
+the terminal's `--`), then, muted beside it, the card's group line: its milestone and its counts,
+`No milestone · 0 unrouted, 2 routed`. On its right are the pending pill, **Undo** and Refresh; there is no
+count of cards left.
 
 The issue is an **index card** (`TriageCard.tsx`, named `Issue #<n>: <title>`) on a stack: up to two
 offset edges behind it say more cards wait, none for the last. Its face: the number, the `type` as an
-outlined pill, the `deep-water` pill when the issue carries it, `opened <age>` (from `opened`), and who has it at the right (`me`, `@<login>`, the worker's
-name, or `nobody`; [who](#who-takes-it)); the title, clamped to two lines; the `excerpt`, clamped to four;
+outlined pill, the `deep-water` pill when the issue carries it, `opened <age>` (from `opened`), who has it at the right when someone does (`me`, `@<login>` or the worker's
+name; [who](#who-takes-it) -- `nobody` is not drawn), and the grip, six dots that say the card can be picked up; the title, clamped to two lines; the `excerpt`, clamped to four;
 and **Open on GitHub**. A field the read does not carry is left out, and the title's and the excerpt's
 boxes keep their height, so the card is the same size for every issue. Its paper, line, edge and shadow are the
 theme's paper roles (`web/src/shell/themeRoles.ts`). Under a dashed rule on the card, two of the three
@@ -505,12 +506,15 @@ Each is ONE `POST /api/cmd/Route` the moment it is chosen, and the card stays in
 
 The third question -- who takes it -- is the stage around the card (`TriageTargets.tsx`, its rule in
 `triageSeats.ts`). At desktop width it is three columns: **Skip** on the left (190px), the card in the
-middle (540px), the seats on the right (300px), and **Close** under the card at the card's width. At 1024px
-and under, the card comes first with Split and the status line on one row under it, then the seats as a
-grid of three one XXL gap (24px) below, then Skip and Close side by side, each 56px high and stretched to
-the same height (Skip keeps its 120px tall column at desktop width only). Every
-target is a real button in the drop zone's look -- a dashed outline at rest, solid brand on hover -- and
-shows its key:
+middle (540px), the seats on the right (300px), and **Close** under the card at the card's width. Skip
+takes the stage's full height, at least 240px. At 1024px and under, the card comes first with Split and
+the status line on one row under it, then the seats as a grid of three one XXL gap (24px) below, then
+Skip and Close side by side, each at least 64px high and stretched to the same height. Under the card, a
+centred line names the drag and every key: `Drag the card to a seat, or press 1–N · ← skip · ↓ close · ⌘Z
+undo` (Ctrl+Z off a Mac), N the seats that have a key; Split is under it. Every target is a real button
+and a drop target for the card, and reads as one at rest: a 2px dashed neutral outline
+(`colorNeutralStroke1Pressed`) over a faint wash (`colorNeutralBackgroundAlpha`), the large radius. A
+pointer over it draws it solid brand. The seats show their keys:
 
 - **The seats**, under the heading `Hand off to a seat`: one button per position of the org chart in use,
   read from `GET /api/ritual/org` (no second reader of `org.json`), in the tree's order. Each shows the
@@ -542,8 +546,9 @@ shows its key:
   instead. It keeps the parent after a create, so the next piece has it too. Split writes nothing itself,
   the dialog and its reads are mounted only while it is open, and the page's keys are off while it is.
 - **Skip** writes nothing: the card goes to the back of the deck for this visit; a reload restores the
-  read's order. What it does is in its InfoTip (`Back of the deck. Nothing changes on GitHub.`).
-- **Close** turns its box into one line, `Close #<n> as` **Duplicate**, **Won't do** and **Cancel**, the
+  read's order. Its zone says so in words, centred: a chevron, `Skip`, `Back of the deck.`, `Nothing
+  changes on GitHub.` and `or press ←`. The button's name is `Skip`, the sentences its description.
+- **Close** is one row: a dismiss icon, `Close` and `a duplicate, or won't do · or press ↓`. Pressed, it turns its box into one line, `Close #<n> as` **Duplicate**, **Won't do** and **Cancel**, the
   focus on Duplicate and Esc for Cancel. A choice is the registered close verb through the bridge,
   `CloseItem <n> -Comment <words> -Reason NotPlanned` -- `NotPlanned` closes a GitHub issue as not planned
   -- with a comment written for a stranger, since GitHub shows it: `Closed in triage as a duplicate.` or
@@ -557,27 +562,72 @@ not the next one too. Until the org read settles the seats are a small spinner l
 (Skip and Close still answer), so a key never changes meaning under you; a chart that reads with no seated
 position says `The org chart in use has no seats to route to.`, and the pool alone takes `1`.
 
-**Sending.** A choice is sent at once (the hold before a write comes later). While it is on its way the
-pressed target shows a spinner in its key's place and keeps the focus; every other target -- the other
-seats, the pool, Skip and Close -- is disabled and drawn disabled, its key cap still shown. On
-success the card leaves the deck, the next comes up with the focus (the card is named
-`Issue #<n>: <title>` and takes the focus by script), and the polite status line under the card says what
-happened: `#217 → Design lead. Next: #218.`, `#217 closed as a duplicate.` or `#217 skipped.` Refused, the
-card stays in front with its stamps, the verb's own sentence shows under it in an error message with
-Dismiss, and the focus goes back to what was pressed. When the visit has handed off every card the page
-says `The deck is empty.` with `Every card in the deck is routed or closed.`, and the focus goes to
-Refresh, which deals the deck again from a fresh read -- from that read's own answer, never the one the
-page already holds, with the page loading until it comes, and the focus then on the card dealt, or on Refresh
-when none is; if the agent does not answer, the deck there was comes back with `The agent did not answer.
-Nothing was read again.` A written card leaves the deck by its number, and
-Refresh is disabled while a write is on its way. A `Route` the verb wrote -- a seat, the pool, a stamp or a release -- is noted, in the page's memory only, for the Backlog list's line back from Triage ([the web UI](ado.md#the-web-ui)); nothing of it survives a reload, and a close is not noted. With no tracker the page says `Triage reads a GitHub Space` and the reason, and asks
+**The hold, and Undo.** A seat, a pool answer or a Close choice is **held** five seconds before it is
+sent (`web/src/shared/useHeldSends.ts`, `HOLD_MS`), the way a mail client holds a message with an Undo:
+`Route` and `CloseItem` have no reverse, so the take-back comes before anything is sent. The card leaves the
+deck at once and the next comes up with the focus (the card is named `Issue #<n>: <title>` and takes the
+focus by script). The header's pending pill (`web/src/shared/HoldLine.tsx`) counts down the newest held
+card: `#217 → Design lead · sev2 · Small fixes · sends in 4s` -- the severity and the release only when set
+-- or `#217 → Builder pool, Opus · ...` or `#217 → Close as a duplicate · ...`, then `· 2 more held` after it when
+several are. A screen reader hears it twice, from a polite live region: as it starts (`#217 to Design lead,
+sends in 5 seconds. Undo with Command Z.`, Ctrl Z off a Mac) and as it ends (`Sent.`, or `Undone. #217 is
+back on top.`), never every second. **Undo** is always drawn, enabled while something is held, its tooltip
+`Undo the last card (⌘Z / Ctrl+Z)`; it, and ⌘Z or Ctrl+Z on this page (never in a field, whose undo is its
+own), put the newest held card back on top of the deck with its stamps, and nothing is sent; several held
+undo newest first. Once nothing is held Undo is disabled but focusable, and after a send its tooltip says
+`#217 has gone to GitHub. Undo works only while a card is held.`; an undo pressed a moment too late -- the
+card on its way, or sent within the last five seconds -- takes nothing back and is heard as `Too late: #217
+has gone to GitHub.` **Leaving sends what is held**: moving to another page sends at once, and closing or
+reloading the tab sends on `pagehide` with `keepalive`, so the request outlives the page -- and so does the
+page going hidden (`visibilitychange`), because a tablet's browser can discard a background tab with no
+`pagehide`; a card leaves the queue as its send starts, so the two events together send it once. Refresh
+sends what is held first, and a card held or on its way is never dealt again. **A refused send** turns the
+pill to the error form -- its icon and `#217 not sent: <the verb's sentence>` (its leading `Error:` left off)
+in the danger colour, on a row of its own and wrapped at tablet width, with a Dismiss that hands the focus to Undo, or to the card when nothing else is held -- said once to a screen
+reader, and the card comes back. Where it comes back depends on what the person is doing: with the pool's
+or Close's question open, Split open, or a field focused, it goes second, under the card in front, and the
+focus stays where it is, the pill naming it; otherwise it goes on top with the focus. A key pressed in the
+moment a refused card lands on top (`LANDED_GRACE_MS`, about a reaction time) acts on the card that was in
+front, the one the person saw: a seat key or `←` takes it, and `↓` and the pool's key, which ask about the
+card in front, do nothing. A send refused after the page was left has no page to say it, so the shell says
+it, above whatever page is open, in an error message with Dismiss (`web/src/shell/notices.tsx`). The stamps and the release are not held: each is one `Route` at once, as before, every target
+disabled while it is on its way, and a refused one shows its sentence under the card in an error message
+with Dismiss. Skip is never held, because it writes nothing; it says `#217 skipped.` on the status line under
+the card.
+
+**Dragging.** The card itself can be dragged (`application/x-toolkit-issue`, so the Board's lanes never
+take it and its targets never take a Board card; a drag that starts on a stamp, the release or the link is
+not a drag of the card). Picked up, it lifts in place -- `rotate(-2.5deg) translateY(-10px) scale(1.02)`,
+the deeper shadow, over 180 ms; the shadow alone under reduced motion -- and every target that can take it
+lights up, 2px dashed brand over a stronger wash. The one under it turns solid brand with the brand tint
+(`web/src/shared/DropTarget.tsx`, shared with the Board's lanes, which count enter against leave so a
+child never flickers the highlight); a seat's portrait gets a brand ring and grows a little, and the
+seat's hint is added as a third line, so the box grows. The hint is the pool's `defaultModel` line; the
+org read serves no role description yet, so a seat shows none, and at rest the hint is the button's
+description for a keyboard. A seat that cannot take a card stays grey and refuses the drop. A drop does
+what a press does: a seat or a pool answer is held, the pool and Close open their question first, Skip
+skips. The card let go of fades out in place over 200 ms. Dragging is never the only way: every target is
+a button and every one has its key, which is the whole of triage from the keyboard or a touch screen.
+
+When the visit has handed off every card the page says `The deck is empty.` with `Every card in the deck is
+routed or closed.`, and the focus goes to Refresh, which deals the deck again from a fresh read -- from that
+read's own answer, never the one the page already holds, with the page loading until it comes, and the focus
+then on the card dealt, or on Refresh when none is; if the agent does not answer, the deck there was comes back
+with `The agent did not answer. Nothing was read again.` Undo is still there beside it. A `Route` the verb wrote -- a seat, the pool, a stamp or a release -- is noted once it
+is sent, in the page's memory only, for the Backlog list's line back from Triage ([the web UI](ado.md#the-web-ui)); nothing of it survives a reload, and a close is not noted. With no tracker the page says `Triage reads a GitHub Space` and the reason, and asks
 nothing. `TriagePage.test.tsx` builds the read from `Tests/fixtures/rituals/triage.json` and asserts the
-deck, the context line, the card's face and stack, the stamps' pressed state, every seat, the pool's and
-Close's exact argv from a click and from a key, Skip writing nothing, the disabled seats and their reasons,
-the sending, success and refusal states and where the focus goes, Refresh dealing from its own read and
-giving the deck back when that read does not come, Split opening the new-issue dialog with
-the card in front as its parent, no org chart and a failed org read told apart, and the keys doing nothing
-in a field, in the dialog or off the page; `RitualPage.test.tsx` holds the strip.
+deck, the header's group line and the keys line, the card's face and stack, the stamps' pressed state,
+every seat, the pool's and Close's exact argv from a click and from a key once the hold ends, Skip writing
+nothing, Skip's and Close's words, the disabled seats and their reasons, the hold (nothing sent inside it,
+Undo and ⌘Z or Ctrl+Z newest first, an undo too late said so, leaving sending what is held and `pagehide`
+sending the `Route` with keepalive, Refresh sending it first, a refusal on the pill with the card back on top,
+second while a question or a field is busy, a key in the moment it lands acting on the card that was seen,
+one after the page was left said by the shell, and Dismiss handing the focus on), Refresh dealing from its own read and giving the deck back when that read
+does not come, the drag (the lift, every zone lit, the zone under the card, the hint as a
+third line, a vacant seat refusing, a drop held like a press, a drag from a stamp refused), where the focus
+goes, Split opening the new-issue dialog with the card in front as its parent, no org chart and a failed org
+read told apart, and the keys doing nothing in a field, in the dialog or off the page; the shared pieces
+are held by their own tests (below); `RitualPage.test.tsx` holds the strip.
 
 **Releases** is the second page, at `/solitaire-agile/releases`, and the strip reads **Standup | Releases |
 Triage | Org**. The tab was named Milestones until it was renamed, and its old address, `/solitaire-agile/milestones`,
@@ -2833,6 +2883,10 @@ standup is complete and correct; nothing on screen says a dress was skipped.
 | `Tests/test_bridge.py`, "StartWorkThroughTheBridge" | `StartWork` in the bridge's table with Team Agile on and `rejected` with it off; through the bridge, `expected-card.md` byte for byte; a refusal `status: error` with the verb's sentence |
 | `web/src/modules/solitaireAgile/StartWorkBox.test.tsx` | the copy box: one `StartWork` call, `expected-card.md` shown verbatim with its head as the title, Copy copying exactly the block, a refusal shown as the verb's sentence with no Copy, the agent away said so; no **Launch** while `/env` does not say `startWorkLaunch` is true, and with it, one more `StartWork` call with `-Launch` and what it printed or refused with |
 | `tkTestToolkit -Consts`, `Tests/test_consts.py`, `web/src/shell/consts.test.ts` | the `startWork.text` headings; the `rituals` values (`triageRoute`, `milestonesRoute`, `grains`, `numberWords`, the four `work*Regex` patterns, the `work*` phrases and the `prose*` words among them, the dress's `dressGuards` and four `dress*Regex` patterns, and what moved's `motions`, the `itemMotion`, `motion*`, `commit*` and `counts*` words, and the room's `teamSizes` and `teamSizeDefault`), stated from all three halves; the turn's `turnOpen` and `turnClose`; `{n} to walk`, `No blockers.`, `Good morning.`, `That's it for me.` and `Yesterday I closed` never retyped in the CLI's scripts or the agent; `Waiting on you`, `nothing in flight` and `Routed to` never retyped in the CLI's scripts |
+| `web/src/modules/solitaireAgile/TriagePage.test.tsx` | the Triage page over `Tests/fixtures/rituals/triage.json` ([the web UI](#the-web-ui)): the deck, the header's group line, the card and its stamps, every seat's, the pool's and Close's argv once the hold ends, the hold and Undo (newest first, ⌘Z or Ctrl+Z, never in a field), leaving and Refresh sending what is held, a refusal on the pending pill with the card back on top, the drag (lift, lit zones, the zone under the card, the hint as a third line, a vacant seat refusing, a drop held like a press), Skip's and Close's words, and the keys |
+| `web/src/modules/solitaireAgile/api.triageKeepalive.test.ts` | a `Route` and a `CloseItem` sent with `keepalive` reach the `Request` with it, and `fetch` is called within the same task, before any timer -- so a send made on `pagehide` leaves before the page does; a plain send asks for none |
+| `web/src/shared/useHeldSends.test.ts`, `HoldLine.test.tsx`, `DropTarget.test.tsx` | the shared pieces, with fake timers: a write held `HOLD_MS` and sent once, an undo inside the hold sending nothing, undo newest first, unmount, `pagehide` and the page going hidden (with keepalive) sending what is held and nothing twice, a refusal or a throw restoring the item with its reason and one after unmount handed to `onRefusedAway`, an undo just too late a `late` event; the pill's countdown and `n more held`, the live region speaking at the start and the end only, Undo always drawn and disabled when nothing is held, the refusal's error form and Dismiss handing the focus to Undo or to the page, the too-late words; the drop target lit only by its own type, a child never flickering it, refusing when disabled, put out by a drag that ends elsewhere |
+| `web/src/modules/ado/Board.done.test.tsx` | also the Board's lanes on the shared drop target: Done lit under a card and not flickered by its children, and never by a drag of another kind such as Triage's card |
 | `web/src/modules/solitaireAgile/StandupPage.test.tsx` | the page over the shared fixture and goldens (above); the Agenda -- a fresh page on it with its one sentence and no text, the two lanes and their headings (`Since Thursday 1 October`, `Waiting on you`), no action on what moved, one button a waiting tile with the suggestion's pick first, the suggestion row the first line after the sentence and above the lanes with no brief (a dismiss bringing an unrouted pick and its Open Triage), no Yesterday or Today word and no lane badge, each tile's fact and long date, a card's cover and progress and an issue's neither, **Work it now** one `StartWork` call with the number (a card by its id) and none before it is pressed, **Review it** a card's page or the walked issue, the cards / list toggle remembered with the list the same groups and buttons, **Copy and Play carrying exactly the text they carried before**, **Team size** beside them opening the drawer at the team-size entry's anchor, the worker chip reading the stage's deal (`PERSONA (label)`, none for a worker out today) (`standup-friday.txt` read from disk, and a stored Work or Brief grain), the tab remembered, an agent with no `agenda` both lanes empty; the counts line the first line at the top of the page, and an item's motion in the text; the grain: three tabs from `rituals.grains` after the Agenda, Detail the grain by default, Work showing `work.text` (`standup-prose-friday.txt`, the prose) verbatim and Copy copying it, Brief the brief as the body once, the choice remembered by the browser, a stored word that is not a grain read as Detail; the chair's suggestion over `suggestion-suggested.brief.txt` -- the Next line as its own row, its **Work it now** (the tiles' label) making one `StartWork` call with the number, a dismiss yielding the next (a route's action Open Triage) and holding for the session, none left the line today's, another session nothing dismissed, a browser that refuses storage still drawing it, the Brief grain showing it once, no row while something waits or with the switch off; the PM Corner over `corner-many-left.brief.txt` and `corner-reached.brief.txt` -- at the head of the page, the brief below stopping above its line while the suggestion still stands, the chevron one `StartWork` call, the Brief grain without the Corner's line and Copy the brief as it came, reached one burst and a fresh draw none, no Corner when the response has none |
 | `web/src/modules/solitaireAgile/stage/geometry.test.ts` | where a speech bubble goes: over the nine windows at the stage's usual size, every face, plate and the speaker's button modelled from `HEADS`, a short and a long turn for each window placed clean -- no face, no plate, no button, inside the grid with its margin --, the side and size each one takes as a table, a short turn above the speaker wherever the window over it leaves room, the sides tried in order and a bubble slid along a side to clear a keep-out, nothing found when every side is blocked and the least overlap the last resort, the tail at the face |
 | `web/src/modules/solitaireAgile/stage/seats.test.ts` | the stage as the third reader of `Tests/fixtures/rituals/standup-team.json`: the stage's windows, chair and kept windows are `consts.json` `rituals.room`'s, and the cast's drawings are the room's windows in the same order under the same plates; every `room` row given to the stage as the response carries it -- the record with who is present, the round in turn order -- seats each speaker in the window the row names, leaves the row's desks, and plates a member `PERSONA (label)` and an invented cast member its persona alone; every end-to-end case's round in turn order with each invented member in its own window and no window shared, and each member in the window its case names wearing the worker's own `plate` when the response gives one (`GROK`), else `PERSONA (label)`; a response with no work grain, or whose round names a stranger or leaves a present member out, seated by its record |

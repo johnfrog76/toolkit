@@ -507,6 +507,19 @@ const TRIAGE_ORG = () => ({
 async function mockTriageDeck(ctx) {
   await ctx.route(/\/api\/ritual\/triage(\?|$)/, (route) => route.fulfill({ json: TRIAGE_DATA() }));
   await ctx.route(/\/api\/ritual\/org(\?|$)/, (route) => route.fulfill({ json: TRIAGE_ORG() }));
+  // A held hand-off is sent when its hold ends: answered here, so no scan ever writes.
+  await ctx.route(/\/api\/cmd\/(Route|CloseItem)$/, (route) =>
+    route.fulfill({
+      json: {
+        command: "Route",
+        status: "success",
+        exit_code: 0,
+        output: "",
+        error: null,
+        duration: 0,
+      },
+    }),
+  );
 }
 async function checkTriageSeats(page) {
   const pool = page.getByRole("button", { name: /^Builder pool/ });
@@ -525,24 +538,57 @@ async function checkTriageSeats(page) {
     if ((await part.count()) === 0)
       throw new Error(`the Triage page drew no ${what}, so the scan would not cover it`);
   }
-  // Skip's and Close's InfoTips sit in their box's corner, beside the button: the
-  // icon must not cover the word or the key cap.
-  for (const id of ["triage-skip", "triage-close"]) {
-    const overlap = await page.evaluate((testId) => {
-      const button = document.querySelector(`[data-testid="${testId}"]`);
-      const tip = document.querySelector(`[data-testid="${testId}-tip"]`);
-      if (!button || !tip || button.contains(tip)) return "the tip is not beside the button";
-      const t = tip.getBoundingClientRect();
-      for (const el of button.children) {
-        const r = el.getBoundingClientRect();
-        if (r.left < t.right && t.left < r.right && r.top < t.bottom && t.top < r.bottom)
-          return `the tip covers "${el.textContent}"`;
-      }
-      return "";
-    }, id);
-    if (overlap) throw new Error(`${id}: ${overlap}`);
-  }
   return pool;
+}
+// The card mid-drag, as a screenshot catches it: a dragstart on the card lifts it and lights
+// every zone, a dragenter on a seat makes it the zone under the card. Both are state on the page
+// (data-lifted, data-lit, data-over), so the scan reads the drag states, not the browser's ghost.
+async function dragTriageCard(page) {
+  await checkTriageSeats(page);
+  const state = await page.evaluate(() => {
+    const card = document.querySelector('[data-testid="triage-card"]');
+    const seat = document.querySelector('[data-testid="triage-target-builder"]');
+    if (!card || !seat) return "no card or no builder pool";
+    const dataTransfer = new DataTransfer();
+    card.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer }));
+    seat.dispatchEvent(
+      new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer }),
+    );
+    seat.dispatchEvent(
+      new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer }),
+    );
+    return "";
+  });
+  if (state) throw new Error(`the Triage drag could not start: ${state}`);
+  for (const [what, selector] of [
+    ["a lifted card", '[data-testid="triage-card"][data-lifted]'],
+    ["a lit zone", "[data-lit]"],
+    ["the zone under the card", '[data-testid="triage-target-builder"][data-over]'],
+  ]) {
+    const drawn = await page
+      .locator(selector)
+      .first()
+      .waitFor({ timeout: 10000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    if (!drawn) throw new Error(`the Triage drag drew no ${what}, so the scan would not cover it`);
+  }
+}
+// A card held on its way to a seat: the pending pill and an enabled Undo in the header.
+async function holdTriageCard(page) {
+  await checkTriageSeats(page);
+  await page.getByRole("button", { name: /^VP of engineering/ }).click();
+  const held = await page
+    .getByTestId("hold-line-pill")
+    .waitFor({ timeout: 10000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!held)
+    throw new Error("the Triage page drew no pending pill, so the scan would not cover it");
 }
 async function openTriagePool(page) {
   const pool = await checkTriageSeats(page);
@@ -1061,12 +1107,15 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
         BACKLOG_LIST,
       );
     }
-    // The Triage page's deck: the seats at rest, the builder pool's question, Close's line.
+    // The Triage page's deck: the seats at rest, the builder pool's question, Close's line, the
+    // card mid-drag over a seat, and a card held with its pending pill and Undo.
     for (const theme of THEMES) {
       for (const [what, prepare] of [
         ["its seats", checkTriageSeats],
         ["the builder pool's question", openTriagePool],
         ["Close's line", openTriageClose],
+        ["the card mid-drag", dragTriageCard],
+        ["a card held", holdTriageCard],
       ]) {
         console.log(`smoke: a11y -- the Triage deck with ${what}, ${theme}`);
         visited += await auditPass(

@@ -20,7 +20,6 @@ export const THEME_ROLES = [
   "paperFace",
   "paperLine",
   "paperEdge",
-  "paperShadow",
   // stamp -- a verdict stamp, idle and pressed
   "stampIdle",
   "stampInk",
@@ -101,9 +100,6 @@ export const ROLE_SOURCES: Record<ThemeRole, RoleSource> = {
   paperFace: { token: "colorNeutralBackground1" },
   paperLine: { token: "colorNeutralStroke2" },
   paperEdge: { token: "colorNeutralBackground2" },
-  // Not in the issue's table: Fluent's key shadow, the one its own cards cast (an alpha black,
-  // deeper in a dark theme), so the stack's shadow is the shadow everything else has.
-  paperShadow: { token: "colorNeutralShadowKey" },
   stampIdle: { token: "colorNeutralForeground3" },
   // A pressed stamp's text and border sit on its tint, so they are the tint's own ink.
   stampInk: { tone: ON_TINT },

@@ -446,17 +446,29 @@ export const triageEndpoints = triageApi.injectEndpoints({
       invalidatesTags: ["Triage"],
     }),
 
-    // POST /api/cmd/Route -- one answer; the argv is buildRouteParams
-    runRoute: builder.mutation<CommandResponse, { params: string[] }>({
-      query: ({ params }) => ({ url: "cmd/Route", method: "POST", body: { params } }),
+    // POST /api/cmd/Route -- one answer; the argv is buildRouteParams.
+    // `keepalive`: the page is going away with a held write (shared/useHeldSends),
+    // and fetchBaseQuery hands it to the Request, so the POST outlives the page.
+    runRoute: builder.mutation<CommandResponse, { params: string[]; keepalive?: boolean }>({
+      query: ({ params, keepalive }) => ({
+        url: "cmd/Route",
+        method: "POST",
+        body: { params },
+        ...(keepalive ? { keepalive: true } : {}),
+      }),
       invalidatesTags: ["Triage", MILESTONES_TAG],
     }),
 
     // POST /api/cmd/CloseItem -- Triage's Close: the registered close verb, its
     // argv from buildCloseWorkItemParams. The issue leaves the open list, so the
     // triage and the milestones' counts are read again.
-    runTriageClose: builder.mutation<CommandResponse, { params: string[] }>({
-      query: ({ params }) => ({ url: "cmd/CloseItem", method: "POST", body: { params } }),
+    runTriageClose: builder.mutation<CommandResponse, { params: string[]; keepalive?: boolean }>({
+      query: ({ params, keepalive }) => ({
+        url: "cmd/CloseItem",
+        method: "POST",
+        body: { params },
+        ...(keepalive ? { keepalive: true } : {}),
+      }),
       invalidatesTags: ["Triage", MILESTONES_TAG],
     }),
   }),
