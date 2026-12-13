@@ -2461,7 +2461,8 @@ the filter changes, the choice kept after a reload, a fresh browser context open
 `docs/TESTING.md` has the why at length, and the ports and interpreter switches.
 
 CI runs this mode in the web job on Ubuntu, so every change that reaches the web half runs it; the
-`--matrix` and `--a11y` modes run in the Windows job (`docs/TESTING.md`, "In CI").
+`--matrix` and `--a11y` modes run for the same changes in the browser job beside it on Ubuntu, and in the
+Windows job (`docs/TESTING.md`, "In CI").
 
 **`--matrix`** (`npm run smoke:matrix`) runs on the same kind of servers, over `Tests/fixtures/hub`:
 each module flag alone on -- its nav entry, page, data and source there, every other module's absent and
