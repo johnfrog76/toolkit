@@ -235,9 +235,14 @@ cards, in the order file.
 
 Every move is **held five seconds** before it is written. The row is drawn in its new place at once, tinted, and
 a strip above the groups says what moved and counts down -- `Moved #693 to 2 in v1.11.0. · saves in 4s` -- with
-**Undo**, which puts everything held back and says `Undone. Nothing was written.` When the hold ends the move is
+**Undo**. Several moves held are one line that names the newest and counts the rest:
+`Moved #693 to 2 in v1.11.0. · saves in 4s · 1 more held`. Undo takes back the newest held move alone. While an
+older one is still held the strip goes on to it, with its own countdown and the tail if more remain, and the page
+says `Undone. #693 is back where it was.`; the last one undone says `Undone. Nothing was written.` When the hold
+ends the move is
 written as `Plan <card> -Rank <n>` through the bridge, the strip says `Saving…` and then ends `Saved.`; a refusal
-puts the row back and says the verb's sentence on the strip, `#693 not moved: <sentence>`. A move held when the
+puts back that move alone -- a newer move held in the same release stays where it was put, and is still written
+-- and says the verb's sentence on the strip, `#693 not moved: <sentence>`. A move held when the
 page is left is written then, and one refused after it has gone is said above whatever page is open. A rank is
 a line of the hub's order file and never a tracker write, so a misdrop costs nothing outside ToolKit.
 

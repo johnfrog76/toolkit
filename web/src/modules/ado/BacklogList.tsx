@@ -71,6 +71,7 @@ import {
   openedLabel,
   pickKey,
   plannedLine,
+  undoneLine,
   releaseTitles,
   sortItems,
   sortLabel,
@@ -1157,6 +1158,18 @@ interface FocusAt {
 
 let holdSeq = 0;
 
+/** A ranked move the view still draws: its hold's id, the row, and where it went. */
+interface RankMove {
+  id: string;
+  release: string;
+  key: string;
+  to: number;
+  /** The release's order as the page drew it before this move. */
+  keys: string[];
+  /** Whether the release had a held order of its own before this move. */
+  overridden: boolean;
+}
+
 export function BacklogList() {
   const styles = useStyles();
   const navigate = useNavigate();
@@ -1177,6 +1190,9 @@ export function BacklogList() {
   const [focusAt, setFocusAt] = useState<FocusAt | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const sortId = useId();
+  // The ranked moves the view draws, oldest first: a move put back is taken out, and the
+  // moves after it in its release are drawn again on the order from before it.
+  const rankMoves = useRef<RankMove[]>([]);
 
   const holds = useHeldSends<HeldMove>({
     onRefusedAway: (m, reason) => postShellNotice(`${m.named} not moved: ${reason}`),
@@ -1262,7 +1278,9 @@ export function BacklogList() {
   };
 
   // A ranked row moved to a place in its release: drawn there at once, written when the
-  // hold ends. Undo, or a refusal, puts the release's order back as it was before.
+  // hold ends. Undo, or a refusal, takes this move alone out of the release's order: the
+  // order from before it, with every later move still drawn made again on top. An older
+  // move refused while a newer one is held then leaves the newer where it was put.
   const moveTo = (item: BacklogItem, release: string, to: number, focus: FocusTo) => {
     if (item.kind !== "card") return;
     const group = groups.find((g) => g.kind === "release" && g.title === release);
@@ -1273,23 +1291,47 @@ export function BacklogList() {
       .map((i) => i.key);
     const next = moveKey(keys, item.key, to);
     if (next.join("\n") === keys.join("\n")) return;
-    const before = view.order[release];
     const named = nameOf(item);
     const file = item.row.file;
+    const id = `rank:${item.key}:${++holdSeq}`;
+    // A release with no held order has no move still drawn: what the list kept for it is
+    // gone, put back or answered by a fresh read.
+    rankMoves.current = [
+      ...rankMoves.current.filter((m) => !!view.order[m.release]),
+      { id, release, key: item.key, to, keys, overridden: !!view.order[release] },
+    ];
     setView((v) => ({ ...v, order: { ...v.order, [release]: next } }));
     holds.hold({
-      id: `rank:${item.key}:${++holdSeq}`,
+      id,
       row: pickKey(item),
       named,
       label: movedLine(named, to, release),
       send: async () => outcome(await send("Plan", () => rankCard({ file, rank: to }).unwrap())),
-      restore: () =>
+      restore: () => {
+        const moves = rankMoves.current;
+        const at = moves.findIndex((m) => m.id === id);
+        if (at === -1) return;
+        const self = moves[at];
+        // The later moves in this release are made again from the order before this one,
+        // and each keeps, as its own order from before, the order it is now made on.
+        let drawn = self.keys;
+        let held = self.overridden;
+        const later = new Map<string, RankMove>();
+        for (const m of moves.slice(at + 1)) {
+          if (m.release !== release) continue;
+          later.set(m.id, { ...m, keys: drawn, overridden: held });
+          drawn = moveKey(drawn, m.key, m.to);
+          held = true;
+        }
+        rankMoves.current = moves.filter((m) => m.id !== id).map((m) => later.get(m.id) ?? m);
+        // Nothing after it in this release and no held order before it: the read's own order.
         setView((v) => {
           const order = { ...v.order };
-          if (before) order[release] = before;
+          if (held) order[release] = drawn;
           else delete order[release];
           return { ...v, order };
-        }),
+        });
+      },
     });
     setFocusAt({ key: pickKey(item), to: focus });
   };
@@ -1538,7 +1580,7 @@ export function BacklogList() {
         heldSpoken={(m, s) => `${m.label} Saves in ${s} seconds.`}
         sent={(m) => `${m.label} ${SAVED}`}
         saving={(m) => `${m.label} · Saving…`}
-        undone={() => UNDONE}
+        undone={(m, pending) => (pending > 0 ? undoneLine(m.named) : UNDONE)}
         undoTip="Put it back. Nothing has been written yet."
         goneTip={(m) => `${m.named} is saved in the hub's order.`}
         refused={(m, reason) => `${m.named} not moved: ${reason}`}

@@ -393,10 +393,13 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   carries Alt+Up and Alt+Down, and a `⋯` menu moves it with **Move to top**, **Move up**, **Move down** and
   **Move to bottom** (the vocabulary's Move). Every move, and the picker's placing below, is held five seconds
   (`useHeldSends`, and `HoldLine`'s strip form above the groups: `Moved #693 to 2 in v1.11.0. · saves in 4s`,
-  **Undo**, `Undone. Nothing was written.`, then `Saving…` and `Saved.`); the row is drawn in its new place at
+  `· 1 more held` after it while more are held, then **Undo**, which takes back the newest held move alone:
+  `Undone. #693 is back where it was.` while another is still held, `Undone. Nothing was written.` for the last,
+  then `Saving…` and `Saved.`); the row is drawn in its new place at
   once, in the `zoneHotFill` tint, and the write is `Plan <card> -Rank <n>` through `POST /api/cmd/Plan`
-  (`buildRankParams`) -- the hub's order file, never the tracker. A refusal puts the row back and says
-  `#<n> not moved: <sentence>` on the strip. The other write places
+  (`buildRankParams`) -- the hub's order file, never the tracker. A refusal puts back that move alone -- a newer
+  move held in its release stays in view and is still written -- and says `#<n> not moved: <sentence>` on the
+  strip. The other write places
   an item with no release: on such a row a `⋯` menu (`CardActions`) takes the link's place, the link moving
   inside it, last, and offers **Choose its release…** on a card or **Make a card and choose its release…** on an
   issue with no card. Either opens a picker under the item (under a card's line, or in a row of its own under an issue) -- the release select (the

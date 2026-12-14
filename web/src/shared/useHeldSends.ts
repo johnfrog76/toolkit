@@ -62,7 +62,14 @@ export interface Held<T extends HeldSend> {
 export type HoldEvent<T extends HeldSend> =
   | { kind: "held"; item: T; seq: number }
   | { kind: "sent"; item: T; seq: number }
-  | { kind: "undone"; item: T; seq: number }
+  | {
+      kind: "undone";
+      item: T;
+      /** How many are still held or on their way once this one was taken back: an
+       *  older write may still be sent, so "nothing was written" is true only at 0. */
+      pending: number;
+      seq: number;
+    }
   | { kind: "refused"; item: T; reason: string; seq: number }
   | { kind: "late"; item: T; seq: number };
 
@@ -199,7 +206,8 @@ export function useHeldSends<T extends HeldSend>(options: HeldSendsOptions<T> = 
     publish();
     const { item } = entry;
     item.restore("undone");
-    setEvent({ kind: "undone", item, seq: ++seq.current });
+    const pending = heldRef.current.length + sendingRef.current.length;
+    setEvent({ kind: "undone", item, pending, seq: ++seq.current });
     return item;
   }, [publish]);
 

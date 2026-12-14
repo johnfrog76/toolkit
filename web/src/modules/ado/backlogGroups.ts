@@ -389,6 +389,12 @@ export function movedLine(named: string, to: number, release: string): string {
   return `Moved ${named} to ${to} in ${release}.`;
 }
 
+/** What is said after Undo while an older move is still held or on its way: the newest
+ *  alone was taken back, so the words name it rather than say nothing was written. */
+export function undoneLine(named: string): string {
+  return `Undone. ${named} is back where it was.`;
+}
+
 /** The hold line's words for an item the picker placed: "Planned <named> in <release>." */
 export function plannedLine(named: string, release: string): string {
   return `Planned ${named} in ${release}.`;

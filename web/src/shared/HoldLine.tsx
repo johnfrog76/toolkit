@@ -187,8 +187,9 @@ export interface HoldLineProps<T extends HeldSend> {
   onUndo: () => void;
   /** What the live region says as a hold starts, before ", sends in 5 seconds." */
   spoken: (item: T) => string;
-  /** What the live region says after an undo. */
-  undone: (item: T) => string;
+  /** What the live region says after an undo; `pending` is how many writes are still
+   *  held or on their way, so the words can say an older one will still be sent. */
+  undone: (item: T, pending: number) => string;
   /** Undo's tooltip, while something is held and before anything has been sent. */
   undoTip: string;
   /** Undo's tooltip once the newest item has been sent and nothing is held. */
@@ -249,7 +250,7 @@ export function holdLineParts<T extends HeldSend>(
 export function holdAnnouncement<T extends HeldSend>(
   event: HoldEvent<T> | null,
   spoken: (item: T) => string,
-  undone: (item: T) => string,
+  undone: (item: T, pending: number) => string,
   keySpoken: string,
   refused: (item: T, reason: string) => string,
   late: (item: T) => string,
@@ -265,7 +266,7 @@ export function holdAnnouncement<T extends HeldSend>(
     case "sent":
       return sent ? sent(event.item) : "Sent.";
     case "undone":
-      return undone(event.item);
+      return undone(event.item, event.pending);
     case "refused":
       return refused(event.item, event.reason);
     case "late":
@@ -347,7 +348,7 @@ export function HoldLine<T extends HeldSend>({
       : ev?.kind === "sent"
         ? (sent ?? (() => "Sent."))(ev.item)
         : ev?.kind === "undone"
-          ? undone(ev.item)
+          ? undone(ev.item, ev.pending)
           : ev?.kind === "late"
             ? late(ev.item)
             : "";
