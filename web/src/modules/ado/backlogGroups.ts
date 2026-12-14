@@ -29,7 +29,7 @@ export interface BacklogGroup {
 
 export const NO_RELEASE_TITLE = "Cards with no release";
 export const NO_CARD_TITLE = "Issues with no card";
-export const NOTHING_RANKED = "Nothing ranked yet";
+export const NOTHING_RANKED = "nothing ranked yet";
 /** What joins the parts of a group's hint. */
 export const HINT_SEPARATOR = " · ";
 

@@ -249,7 +249,7 @@ the type, the severity or `—`, the card's state or `No card yet`, the day it w
 The header counts what is ranked, what waits for a release and the issues with no card, and offers a Sort (Rank,
 then Opened newest, Type, Severity and Title) -- any sort but Rank is a view, says so in a dashed line, and has
 **Back to rank order**. Where Team Agile is on, it links to Triage with the count of issues nobody has yet.
-A release's hint reads `ranked`, or `Nothing ranked yet`, after the release's state where the read knows one:
+A release's hint reads `ranked`, or `nothing ranked yet`, after the release's state where the read knows one:
 `v1.12.0 · in progress · ranked`, `planned`, or `shipped` (the Releases tab's own names, lowercased, in the same
 muted text -- [The release's state](#the-releases-state-on-the-group-line)). An issue with no card shows `—` for
 its type: the read does not carry one.
