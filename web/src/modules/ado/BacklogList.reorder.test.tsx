@@ -185,7 +185,7 @@ describe("the rank dropdown", () => {
     expect(rowOf(9).getAttribute("data-held")).toBeNull();
   });
 
-  it("Undo inside the hold puts everything back and writes nothing", async () => {
+  it("Undo inside the hold takes back the newest move; pressed again, the one before", async () => {
     page();
     reorder();
     fireEvent.change(screen.getByRole("combobox", { name: "Rank of #9" }), {
@@ -197,6 +197,8 @@ describe("the rank dropdown", () => {
     expect(order("v1.1.0")).toEqual(["#9", "#8", "#7", "#10"]);
     expect(strip()).toBe("Moved #7 to 3 in v1.1.0. · saves in 5s · 1 more held");
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(order("v1.1.0")).toEqual(["#9", "#7", "#8", "#10"]);
+    expect(strip()).toBe("Moved #9 to 1 in v1.1.0. · saves in 5s");
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(order("v1.1.0")).toEqual(["#7", "#8", "#9", "#10"]);
     expect(strip()).toBe("Undone. Nothing was written.");
