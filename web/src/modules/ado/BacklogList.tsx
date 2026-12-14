@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -7,10 +8,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { KeyboardEvent, MouseEvent } from "react";
+import type { DragEvent, KeyboardEvent, MouseEvent } from "react";
 import { useNavigate } from "react-router";
 import {
-  Badge,
   Button,
   Caption1,
   Label,
@@ -18,66 +18,88 @@ import {
   Select,
   Spinner,
   Subtitle2,
-  Text,
+  Tooltip,
   makeStyles,
   mergeClasses,
   tokens,
 } from "@fluentui/react-components";
 import {
+  ArrowClockwise16Regular,
   ChevronRightRegular,
   DocumentAddRegular,
   FlagRegular,
   TextNumberListLtrRegular,
 } from "@fluentui/react-icons";
 import { CardActions, ROW, defineRowMoves } from "../../shared/CardActions";
+import type { CardAction } from "../../shared/CardActions";
+import { useDropTarget } from "../../shared/DropTarget";
 import { EmptyState } from "../../shared/EmptyState";
 import type { EmptyMessage } from "../../shared/EmptyState";
+import { HoldLine } from "../../shared/HoldLine";
 import { InfoTip } from "../../shared/InfoTip";
 import { Pagination } from "../../shared/Pagination";
 import { PanelFrame } from "../../shared/PanelFrame";
-import { RefreshButton } from "../../shared/RefreshButton";
-import { StatusMessage } from "../../shared/StatusMessage";
+import { useHeldSends } from "../../shared/useHeldSends";
+import type { HeldSend, SendOutcome } from "../../shared/useHeldSends";
 import { useGetEnvQuery } from "../../shell/api";
+import { postShellNotice } from "../../shell/notices";
+import { roleTokens } from "../../shell/themeRoles";
 import { ROUTES as TEAM_AGILE } from "../solitaireAgile/paths";
 import {
   useCreatePromptMutation,
   useGetBacklogQuery,
   useGetTriageWaitingQuery,
   usePlanCardMutation,
+  useRankCardMutation,
   useRefreshBacklogMutation,
 } from "./api.ado";
 import type { BacklogResponse, CommandResponse } from "./api.ado";
 import {
   BACKLOG_SORTS,
+  NO_HELD_VIEW,
   backFromTriageLine,
   backlogCountLine,
   backlogGroups,
+  dropPlace,
+  heldGroups,
   itemFields,
   itemNumber,
   itemRelease,
-  landedNumbers,
+  landedIssues,
+  moveKey,
+  movedLine,
   openedLabel,
   pickKey,
+  plannedLine,
   releaseTitles,
   sortItems,
   sortLabel,
   triageWaiting,
 } from "./backlogGroups";
-import type { BacklogGroup, BacklogItem, BacklogSort } from "./backlogGroups";
+import type { BacklogGroup, BacklogItem, BacklogSort, HeldView } from "./backlogGroups";
 import { BRIDGE_NETWORK_ERROR, buildMakeCardParams, commandResultMessage } from "./cliBridge";
 import { markSeen, routedSinceSeen } from "./triageReturn";
 import { trackerName } from "./TrackerBadge";
 
 // The Backlog list (design "Backlog: a stack-ranked list"): a GitHub Space's
 // cards, release by release in rank order, then the cards with no release and
-// the open issues no card holds. A sort is a view, and ranking stays the CLI's
-// `Plan -Rank` for now. The one write is placing an item with no release: its
-// row's menu opens a picker under the row, and the item lands at the bottom of
-// the release chosen -- `Plan -Milestone` through the bridge, after
-// `NewPrompt <n> -ReadOnly` for an issue with no card, since ranks live on
-// cards. The agent decides every item's release (GET /api/backlog);
-// backlogGroups.ts arranges what it gave. Each group is a table, so a screen
-// reader walks it by row and column.
+// the open issues no card holds. The agent decides every item's release (GET
+// /api/backlog); backlogGroups.ts arranges what it gave. Each group is a table,
+// so a screen reader walks it by row and column.
+//
+// It opens read-only. Reorder turns ranking on (and reads Done while on): each
+// ranked row's number becomes a select of its release's places, a grip drags the
+// row inside its release (Alt+Up and Alt+Down on the grip are its keys) with a
+// line where it will land, and the row's menu moves it to the top, up, down or to
+// the bottom. Under any sort but Rank there are no rank controls. Every move is
+// HELD five seconds on the strip above the groups (shared/useHeldSends and
+// HoldLine), with Undo, then written through `Plan -Rank <n>`: a rank is the
+// hub's order file, never a tracker write.
+//
+// The other write is placing an item with no release: its row's menu opens a
+// picker under the row, and the item goes to the bottom of the release chosen --
+// held the same way, then `Plan -Milestone`, after `NewPrompt <n> -ReadOnly` for
+// an issue with no card, since ranks live on cards.
 //
 // Back from Triage (triageReturn.ts): the issues Triage routed since the list
 // last looked are counted in one quiet line, and the ones now in a release wear
@@ -112,66 +134,229 @@ function useTabletFold(): boolean {
 
 const PURPOSE = "What comes next, in order: rank 1 is the next thing to pull in its release.";
 
+/** The drag a ranked row carries: taken by its own release's rows alone. */
+export const BACKLOG_ROW_DRAG = "application/x-toolkit-backlog-row";
+
+/** Why Reorder is off under another sort, and the sort banner's second clause. */
+export const RANK_ORDER_ONLY = "Ranking works in rank order only.";
+
+// The board's measures (design "Backlog: a stack-ranked list", "The spacing the owner
+// confirmed"): px where the board gives px, tokens for every colour.
+const RANK_COL = 64;
+const GRIP_COL = 20;
+const ICON_COL = 30;
+const TYPE_COL = 124;
+const SEV_COL = 41;
+const CARD_COL = 93;
+const OPENED_COL = 84;
+const CELL_X = 8;
+/** The ink of the line back from Triage, its words and its Dismiss: the board's success
+ *  foreground. One place, so the tone can move to the page's own ink in one edit. */
+const BACK_INK = tokens.colorStatusSuccessForeground1;
+
 const useStyles = makeStyles({
-  head: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS, minWidth: 0 },
-  headText: { display: "flex", flexDirection: "column", minWidth: 0 },
-  count: { color: tokens.colorNeutralForeground3 },
+  // The Backlog's own panel (the board's): radius 6, padding 14 18 18, and 12 between the
+  // header, the summary, the strips and the groups, with no rule under the header.
+  panel: {
+    borderRadius: tokens.borderRadiusLarge,
+    padding: "14px 18px 18px",
+    gap: "12px",
+    // The board's faint edge: Fluent's Card draws its edge on ::after, in the alpha stroke.
+    "::after": {
+      borderRadius: tokens.borderRadiusLarge,
+      borderTopColor: tokens.colorNeutralStrokeAlpha,
+      borderRightColor: tokens.colorNeutralStrokeAlpha,
+      borderBottomColor: tokens.colorNeutralStrokeAlpha,
+      borderLeftColor: tokens.colorNeutralStrokeAlpha,
+    },
+    "& > hr": { display: "none" },
+    "& > div:first-child": { columnGap: "10px" },
+  },
+  head: { display: "flex", alignItems: "center", gap: "10px", minWidth: 0 },
+  // The ⓘ, 22 by 22.
+  info: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "22px",
+    height: "22px",
+    flexShrink: 0,
+  },
+  // The summary line sits close under the header.
+  count: { color: tokens.colorNeutralForeground2, fontSize: "13px", marginTop: "-6px" },
   right: {
     display: "flex",
     alignItems: "center",
-    gap: tokens.spacingHorizontalS,
+    gap: "10px",
     flexWrap: "wrap",
   },
-  triage: { display: "inline-flex", alignItems: "center", gap: tokens.spacingHorizontalXXS },
+  // Reorder and Done: 32 high, 0 12, 13px; Done is the brand fill.
+  reorder: {
+    minWidth: "auto",
+    height: "32px",
+    paddingBlock: 0,
+    paddingInline: "12px",
+    fontSize: "13px",
+  },
+  sort: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    fontSize: "13px",
+    color: tokens.colorNeutralForeground2,
+  },
+  sortLabel: { fontSize: "13px", color: tokens.colorNeutralForeground2 },
+  sortSelect: { height: "30px", fontSize: "13px" },
+  triage: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalXXS,
+    fontSize: "13px",
+  },
   view: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: tokens.spacingHorizontalS,
-    padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalM}`,
+    gap: "8px",
+    padding: "4px 6px 4px 12px",
+    fontSize: "13px",
     border: `${tokens.strokeWidthThin} dashed ${tokens.colorNeutralStroke1}`,
-    borderRadius: tokens.borderRadiusMedium,
+    borderRadius: tokens.borderRadiusLarge,
     color: tokens.colorNeutralForeground2,
   },
-  // The quiet line above the sort banner, when both show.
-  stacked: { marginBottom: tokens.spacingVerticalS },
+  viewButton: {
+    minWidth: "auto",
+    height: "26px",
+    paddingBlock: 0,
+    paddingInline: "12px",
+    flexShrink: 0,
+  },
+  // The line back from Triage: the success tone, a solid edge, its words in the
+  // line's ink; the view line's metrics.
+  back: {
+    backgroundColor: tokens.colorStatusSuccessBackground1,
+    borderTopStyle: "solid",
+    borderRightStyle: "solid",
+    borderBottomStyle: "solid",
+    borderLeftStyle: "solid",
+    borderTopColor: tokens.colorStatusSuccessBorder1,
+    borderRightColor: tokens.colorStatusSuccessBorder1,
+    borderBottomColor: tokens.colorStatusSuccessBorder1,
+    borderLeftColor: tokens.colorStatusSuccessBorder1,
+    color: BACK_INK,
+  },
+  // Its Dismiss: no edge of its own, in the line's ink, on hover and press too.
+  backDismiss: {
+    color: BACK_INK,
+    ":hover": { color: BACK_INK },
+    ":hover:active": { color: BACK_INK },
+  },
+  // Refresh, as the board draws it: outlined, 32 high, 0 8, the 14px arrow.
+  refresh: {
+    minWidth: "auto",
+    height: "32px",
+    padding: "0 8px",
+    borderRadius: tokens.borderRadiusLarge,
+  },
+  refreshIcon: {
+    width: "14px",
+    height: "14px",
+    fontSize: "14px",
+    "& svg": { width: "14px", height: "14px" },
+  },
+  list: { display: "flex", flexDirection: "column", gap: "12px" },
   group: {
-    marginTop: tokens.spacingVerticalM,
-    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
-    borderRadius: tokens.borderRadiusMedium,
-    backgroundColor: tokens.colorNeutralBackground1,
+    border: `${tokens.strokeWidthThin} solid ${roleTokens.paperLine}`,
+    borderRadius: tokens.borderRadiusXLarge,
+    backgroundColor: roleTokens.paperFace,
     overflow: "hidden",
   },
-  table: { width: "100%", borderCollapse: "collapse", tableLayout: "fixed" },
+  table: {
+    width: "100%",
+    borderCollapse: "collapse",
+    tableLayout: "fixed",
+    fontSize: "13px",
+    color: tokens.colorNeutralForeground1,
+  },
   // The caption stays a table caption -- a flex caption can lose its table
   // semantics -- and the line inside it is the flex row.
-  caption: {
-    textAlign: "start",
-    padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalM}`,
+  caption: { textAlign: "start", padding: "10px 12px 8px" },
+  captionRanked: { paddingBottom: "4px" },
+  captionLine: { display: "flex", alignItems: "baseline", gap: "10px" },
+  groupName: {
+    fontSize: "14px",
+    lineHeight: tokens.lineHeightBase300,
+    fontWeight: tokens.fontWeightSemibold,
   },
-  captionLine: { display: "flex", alignItems: "baseline", gap: tokens.spacingHorizontalS },
-  hint: { color: tokens.colorNeutralForeground3 },
+  hint: { color: tokens.colorNeutralForeground3, fontSize: "12px" },
   th: {
+    height: "30px",
     textAlign: "start",
-    fontWeight: tokens.fontWeightRegular,
-    fontSize: tokens.fontSizeBase200,
-    color: tokens.colorNeutralForeground3,
-    padding: `${tokens.spacingVerticalXXS} ${tokens.spacingHorizontalS}`,
-    borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    fontWeight: tokens.fontWeightSemibold,
+    fontSize: "12px",
+    color: tokens.colorNeutralForeground2,
+    padding: `0 ${CELL_X}px`,
+    borderBottom: `${tokens.strokeWidthThin} solid ${roleTokens.paperLine}`,
+    whiteSpace: "nowrap",
   },
   td: {
-    padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalS}`,
-    borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke3}`,
-    fontSize: tokens.fontSizeBase200,
+    height: "40px",
+    padding: `0 ${CELL_X}px`,
+    borderBottom: `${tokens.strokeWidthThin} solid ${roleTokens.paperLine}`,
+    fontSize: "13px",
     verticalAlign: "middle",
     overflow: "hidden",
   },
-  rank: { width: "3.5rem", textAlign: "end", fontVariantNumeric: "tabular-nums" },
-  type: { width: "8rem" },
-  sev: { width: "4.5rem" },
-  card: { width: "8rem" },
-  opened: { width: "7.5rem", whiteSpace: "nowrap" },
-  link: { width: "2.75rem", textAlign: "end" },
+  rank: { width: `${RANK_COL}px`, fontVariantNumeric: "tabular-nums" },
+  grip: { width: `${GRIP_COL}px`, paddingInline: `${CELL_X}px` },
+  // The board's columns as it draws them at 1280: each as wide as what it holds, and the
+  // Issue column takes the rest. Opened is wider than the board's, for its absolute date.
+  type: { width: `${TYPE_COL}px` },
+  sev: { width: `${SEV_COL}px`, color: tokens.colorNeutralForeground2 },
+  card: { width: `${CARD_COL}px`, color: tokens.colorNeutralForeground2 },
+  opened: {
+    width: `${OPENED_COL}px`,
+    whiteSpace: "nowrap",
+    color: tokens.colorNeutralForeground2,
+  },
+  // The row's icons: the menu's button 28 by 28, the link's icon 14.
+  icon: {
+    width: `${ICON_COL}px`,
+    textAlign: "end",
+    "& .fui-Button": { minWidth: "28px", width: "28px", height: "28px" },
+  },
+  iconSmall: { "& .fui-Button__icon": { width: "14px", height: "14px", fontSize: "14px" } },
+  // A ranked row whose move is held: the drop zone's hot fill, and its words in the ink
+  // drawn on a tint, so they keep their contrast on it.
+  held: {
+    backgroundColor: roleTokens.zoneHotFill,
+    "& > td, & > td *": { color: roleTokens.onTint },
+  },
+  // Where a dragged row will land: a 2px line across the table, above a row or below the last.
+  lineBefore: { "& > td": { boxShadow: `inset 0 2px 0 ${roleTokens.zoneHot}` } },
+  lineAfter: { "& > td": { boxShadow: `inset 0 -2px 0 ${roleTokens.zoneHot}` } },
+  // The rank select: 52 by 28.
+  rankSelect: { width: "52px", minWidth: "52px" },
+  rankSelectField: {
+    height: "28px",
+    minHeight: "28px",
+    fontSize: "13px",
+    paddingInlineStart: "6px",
+  },
+  // The grip: the six dots, 12 by 16, in a button the column's width.
+  gripButton: {
+    minWidth: `${GRIP_COL}px`,
+    width: `${GRIP_COL}px`,
+    height: "28px",
+    padding: 0,
+    cursor: "grab",
+  },
+  gripDots: {
+    display: "block",
+    width: "12px",
+    height: "16px",
+    fill: tokens.colorNeutralForeground3,
+  },
   // Type and Opened as their own columns on a desktop; at tablet width they fold
   // under the title, so the title keeps the room it needs.
   wide: { [TABLET_FOLD]: { display: "none" } },
@@ -185,43 +370,88 @@ const useStyles = makeStyles({
       color: tokens.colorNeutralForeground3,
     },
   },
-  issueLine: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS, minWidth: 0 },
+  foldCell: { [TABLET_FOLD]: { paddingBlock: "4px" } },
+  issueLine: {
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    minWidth: 0,
+  },
   number: {
     color: tokens.colorBrandForeground1,
+    fontWeight: tokens.fontWeightSemibold,
     fontVariantNumeric: "tabular-nums",
     flexShrink: 0,
   },
   title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 },
-  // The row a GitHub milestone placed, not its card: a small dashed mark.
-  mark: {
-    flexShrink: 0,
-    padding: `0 ${tokens.spacingHorizontalXS}`,
-    border: `${tokens.strokeWidthThin} dashed ${tokens.colorNeutralStroke1}`,
-    borderRadius: tokens.borderRadiusSmall,
-    fontSize: tokens.fontSizeBase100,
+  // The type, as an outlined pill.
+  typeChip: {
+    display: "inline-block",
+    padding: "0 8px",
+    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke1}`,
+    borderRadius: tokens.borderRadiusCircular,
+    fontSize: "12px",
     color: tokens.colorNeutralForeground2,
     whiteSpace: "nowrap",
   },
-  // The `new` mark: the milestone mark's shape, solid and in the row's own brand ink.
-  newMark: {
+  // The row a GitHub milestone placed, not its card: a small dashed mark.
+  mark: {
     flexShrink: 0,
-    padding: `0 ${tokens.spacingHorizontalXS}`,
-    border: `${tokens.strokeWidthThin} solid ${tokens.colorBrandForeground1}`,
-    borderRadius: tokens.borderRadiusSmall,
-    backgroundColor: "transparent",
-    fontSize: tokens.fontSizeBase100,
-    color: tokens.colorBrandForeground1,
+    padding: "0 6px",
+    border: `${tokens.strokeWidthThin} dashed ${tokens.colorNeutralStroke1}`,
+    borderRadius: tokens.borderRadiusMedium,
+    fontSize: "11px",
+    color: tokens.colorNeutralForeground3,
     whiteSpace: "nowrap",
   },
-  // The picker's one cell, under the item's row: it starts under the Issue column.
+  // The `new` mark: a filled pill in the mark's own roles.
+  newMark: {
+    flexShrink: 0,
+    padding: "1px 6px",
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: roleTokens.markNewFill,
+    fontSize: "11px",
+    fontWeight: tokens.fontWeightSemibold,
+    color: roleTokens.markNew,
+    whiteSpace: "nowrap",
+  },
+  // The group of cards with no release: a heading and a line a card, as the board draws it.
+  heading: { display: "flex", alignItems: "baseline", gap: "10px", padding: "10px 12px 8px" },
+  lines: { listStyleType: "none", margin: 0, padding: 0 },
+  line: {
+    display: "flex",
+    alignItems: "center",
+    gap: "10px",
+    padding: "0 12px 10px",
+    fontSize: "13px",
+    lineHeight: "16px",
+    color: tokens.colorNeutralForeground1,
+    minWidth: 0,
+  },
+  lineEnd: {
+    marginLeft: "auto",
+    flexShrink: 0,
+    color: tokens.colorNeutralForeground2,
+    whiteSpace: "nowrap",
+  },
+  // The menu sits in the line's own height: its button overhangs the text's, not the line's.
+  lineMenu: { flexShrink: 0, display: "inline-flex", marginBlock: "-4px" },
+  // The picker under a line: the line's own inset.
+  pickerBlock: {
+    padding: `${tokens.spacingVerticalS} 12px`,
+    marginBottom: "10px",
+    backgroundColor: tokens.colorNeutralBackground2,
+  },
+  // The picker's one cell, under the item's row: it starts under the Issue column's text.
   pickerCell: {
     padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalM}`,
-    // The Issue cell's text start: the rank column's 3.5rem and its two paddings, then
-    // the Issue cell's own.
-    paddingInlineStart: `calc(3.5rem + 3 * ${tokens.spacingHorizontalS})`,
+    // The rank column and its two paddings, then the Issue cell's own.
+    paddingInlineStart: `${RANK_COL + 3 * CELL_X}px`,
     backgroundColor: tokens.colorNeutralBackground2,
-    borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke3}`,
+    borderBottom: `${tokens.strokeWidthThin} solid ${roleTokens.paperLine}`,
   },
+  // In Reorder the grip column comes before the Issue column too.
+  pickerCellReorder: { paddingInlineStart: `${RANK_COL + GRIP_COL + 5 * CELL_X}px` },
   pickerLine: {
     display: "flex",
     alignItems: "center",
@@ -256,12 +486,15 @@ const NONE = "—";
 export const MENU_LABEL_PREFIX = "Actions for";
 export const PLAN_IT = "Plan it";
 export const MAKE_AND_PLAN = "Make the card and plan it";
-export const PLANNING = "Planning…";
-export const MAKING = "Making the card…";
 export const NO_RELEASE_YET = "No release to choose yet";
+export const UNDONE = "Undone. Nothing was written.";
+export const SAVED = "Saved.";
+const AGENT_AWAY = "The agent did not answer. Nothing was written.";
 
-/** The table's columns: rank, issue, type, sev, card, opened, the last control. */
+/** The table's columns, read-only: rank, issue, type, sev, card, opened, the link. */
 const COLUMNS = 7;
+/** In Reorder the grip and the row menu have columns of their own. */
+const REORDER_COLUMNS = 9;
 /** The columns the fold hides: type and opened. */
 const FOLDED_COLUMNS = 2;
 
@@ -271,20 +504,32 @@ const BACKLOG_MOVES = defineRowMoves("backlog", {
   makeCardAndChoose: { word: "Make a card and choose its release…", icon: DocumentAddRegular },
 });
 
-/** The one picker open on the list: whose, which release, and how its write is going. */
+/** The ranked row's menu: the vocabulary's Move, to the top, a place up or down, the bottom. */
+function rankMoves(place: number, count: number, moveTo: (to: number) => void): CardAction[] {
+  const first = place <= 1;
+  const last = place >= count;
+  // Move up and Move down are the same move a place at a time: Move's icon, its own words.
+  const step = (label: string, tooltip: string, to: number, disabled: boolean): CardAction => ({
+    ...ROW.move.action({ onClick: () => moveTo(to), disabled }),
+    label,
+    tooltip,
+  });
+  return [
+    ROW.move.action({ detail: "top", onClick: () => moveTo(1), disabled: first }),
+    step("Move up", "Move it up a place", place - 1, first),
+    step("Move down", "Move it down a place", place + 1, last),
+    ROW.move.action({ detail: "bottom", onClick: () => moveTo(count), disabled: last }),
+  ];
+}
+
+/** The one picker open on the list: whose, which release, and where the focus goes. */
 export interface Pick {
   key: string;
   release: string;
-  /** "making" runs NewPrompt, "planning" runs Plan; "rest" is waiting on a person. */
-  phase: "rest" | "making" | "planning";
-  /** NewPrompt made the card: what is left is Plan alone. */
-  made: boolean;
-  /** The verb's refusal, shown in the picker as CreatePrompt shows one. */
-  refusal: CommandResponse | null;
   /**
-   * Where the focus is asked to go, once: the select when the picker opens, the
-   * primary on a new refusal. The picker takes it and clears it, so a remount --
-   * the row read back as a card -- moves nothing.
+   * Where the focus is asked to go, once: the select when the picker opens. The
+   * picker takes it and clears it, so a remount -- the row read back as a card --
+   * moves nothing unless the focus was inside it.
    */
   focus: "select" | "primary" | null;
 }
@@ -298,27 +543,66 @@ interface PickerProps {
   choose: (release: string) => void;
   place: (item: BacklogItem) => void;
   cancel: () => void;
-  clearRefusal: () => void;
   focused: () => void;
   /** The picker is going while it holds the focus: ask its next mount to put it back. */
   keepFocus: (key: string, where: "select" | "primary") => void;
 }
 
-function PickerRow({ item, picker }: { item: BacklogItem; picker: PickerProps }) {
+/** A row being dragged by its grip: which, from which release, from which place. */
+interface Dragging {
+  key: string;
+  release: string;
+  /** Its place, from 0. */
+  from: number;
+}
+
+/** What the rows need for Reorder. */
+interface ReorderProps {
+  /** Reorder is on and the list is in rank order: the rank controls are drawn. */
+  on: boolean;
+  /** The rows whose write is held or on its way, by pickKey: drawn in the hot fill. */
+  held: Set<string>;
+  dragging: Dragging | null;
+  moveTo: (item: BacklogItem, release: string, to: number, focus: FocusTo) => void;
+  startDrag: (d: Dragging) => void;
+  endDrag: () => void;
+}
+
+/** The grip: six dots, as the board draws them. */
+function GripDots({ className }: { className: string }) {
+  return (
+    <svg className={className} viewBox="0 0 12 16" aria-hidden="true" focusable="false">
+      {[4, 8, 12].map((cy) =>
+        [4, 8].map((cx) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={1.2} />),
+      )}
+    </svg>
+  );
+}
+
+function PickerRow({
+  item,
+  picker,
+  reorder,
+  asLine = false,
+}: {
+  item: BacklogItem;
+  picker: PickerProps;
+  reorder: boolean;
+  /** Under a line of the group with no release, not a table row. */
+  asLine?: boolean;
+}) {
   const styles = useStyles();
   const id = useId();
   const pick = picker.pick!;
   const selectRef = useRef<HTMLSelectElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
-  const writing = pick.phase !== "rest";
   // The cell spans the columns drawn: folded, the two hidden ones are no columns at all,
   // and spanning them would hand them the table's spare width.
-  const span = useTabletFold() ? COLUMNS - FOLDED_COLUMNS : COLUMNS;
-  const refusal = pick.refusal;
+  const span = (reorder ? REORDER_COLUMNS : COLUMNS) - (useTabletFold() ? FOLDED_COLUMNS : 0);
   const wanted = pick.focus;
   const { focused } = picker;
-  // Opening lands on the select; a new refusal on the primary, to try again or Cancel.
-  // Asked once: a remount of this row with nothing asked leaves the focus where it is.
+  // Opening lands on the select. Asked once: a remount of this row with nothing asked
+  // leaves the focus where it is.
   useEffect(() => {
     if (!wanted) return;
     (wanted === "primary" ? primaryRef : selectRef).current?.focus();
@@ -328,7 +612,7 @@ function PickerRow({ item, picker }: { item: BacklogItem; picker: PickerProps })
   // away with the focus inside it: the one that replaces it puts the focus back on the
   // same control. Focus elsewhere at that moment is left where it is. A layout cleanup,
   // so the cell is still in the document when it runs.
-  const cellRef = useRef<HTMLTableCellElement>(null);
+  const cellRef = useRef<HTMLElement | null>(null);
   const { keepFocus } = picker;
   const key = pick.key;
   useLayoutEffect(() => {
@@ -340,68 +624,90 @@ function PickerRow({ item, picker }: { item: BacklogItem; picker: PickerProps })
       keepFocus(key, at === select ? "select" : "primary");
     };
   }, [keepFocus, key]);
-  const asCard = item.kind === "card" || pick.made;
-  const label =
-    pick.phase === "making"
-      ? MAKING
-      : pick.phase === "planning"
-        ? PLANNING
-        : asCard
-          ? PLAN_IT
-          : MAKE_AND_PLAN;
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && !writing) {
+    if (e.key === "Escape") {
       e.preventDefault();
       picker.cancel();
     }
   };
+  const controls = (
+    <div className={styles.pickerLine}>
+      <Label size="small" htmlFor={id}>
+        Release
+      </Label>
+      <Select
+        id={id}
+        ref={selectRef}
+        size="small"
+        className={styles.pickerSelect}
+        value={pick.release}
+        onChange={(_e, d) => picker.choose(d.value)}
+      >
+        {picker.releases.map((r) => (
+          <option key={r} value={r}>
+            {r}
+          </option>
+        ))}
+      </Select>
+      <Button ref={primaryRef} size="small" appearance="primary" onClick={() => picker.place(item)}>
+        {item.kind === "card" ? PLAN_IT : MAKE_AND_PLAN}
+      </Button>
+      <Button size="small" appearance="subtle" onClick={picker.cancel}>
+        Cancel
+      </Button>
+    </div>
+  );
+  if (asLine)
+    return (
+      <li data-picker={pick.key}>
+        <div
+          ref={(el) => {
+            cellRef.current = el;
+          }}
+          className={styles.pickerBlock}
+          onKeyDown={onKeyDown}
+        >
+          {controls}
+        </div>
+      </li>
+    );
   return (
     <tr data-picker={pick.key}>
-      <td ref={cellRef} colSpan={span} className={styles.pickerCell} onKeyDown={onKeyDown}>
-        <div className={styles.pickerLine}>
-          <Label size="small" htmlFor={id}>
-            Release
-          </Label>
-          <Select
-            id={id}
-            ref={selectRef}
-            size="small"
-            className={styles.pickerSelect}
-            value={pick.release}
-            disabled={writing}
-            onChange={(_e, d) => picker.choose(d.value)}
-          >
-            {picker.releases.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </Select>
-          <Button
-            ref={primaryRef}
-            size="small"
-            appearance="primary"
-            disabledFocusable={writing}
-            icon={writing ? <Spinner size="extra-tiny" aria-hidden="true" /> : undefined}
-            onClick={() => picker.place(item)}
-          >
-            {label}
-          </Button>
-          <Button size="small" appearance="subtle" disabled={writing} onClick={picker.cancel}>
-            Cancel
-          </Button>
-        </div>
-        {refusal ? (
-          <StatusMessage status="error" onDismiss={picker.clearRefusal}>
-            {commandResultMessage(refusal, "")}
-          </StatusMessage>
-        ) : null}
+      <td
+        ref={(el) => {
+          cellRef.current = el;
+        }}
+        colSpan={span}
+        className={mergeClasses(styles.pickerCell, reorder && styles.pickerCellReorder)}
+        onKeyDown={onKeyDown}
+      >
+        {controls}
       </td>
     </tr>
   );
 }
 
-function ItemRow({ item, picker }: { item: BacklogItem; picker: PickerProps }) {
+function ItemRow({
+  item,
+  release,
+  place,
+  count,
+  line,
+  picker,
+  reorder,
+}: {
+  item: BacklogItem;
+  /** The release of the group it is drawn in; "" outside one. */
+  release: string;
+  /** Its place among the release's ranked rows, from 1; null for a row that is not ranked. */
+  place: number | null;
+  /** How many ranked rows its release has: the rank select's places. */
+  count: number;
+  /** Where a dragged row would land, drawn on this row. */
+  line: "before" | "after" | null;
+  picker: PickerProps;
+  reorder: ReorderProps;
+}) {
   const styles = useStyles();
   const f = itemFields(item);
   const card = item.kind === "card" ? item.row : null;
@@ -412,9 +718,7 @@ function ItemRow({ item, picker }: { item: BacklogItem; picker: PickerProps }) {
   const key = pickKey(item);
   const named = number !== null ? `#${number}` : card!.id;
   const typePill = f.type ? (
-    <Badge appearance="outline" size="small" color="informative">
-      {f.type}
-    </Badge>
+    <span className={styles.typeChip}>{f.type}</span>
   ) : (
     <span className={styles.muted}>{NONE}</span>
   );
@@ -426,9 +730,10 @@ function ItemRow({ item, picker }: { item: BacklogItem; picker: PickerProps }) {
         subject: number !== null ? `#${number}` : undefined,
       })
     : null;
-  // A row with no release offers to choose one: the menu replaces the link,
-  // which moves inside it, last.
-  const noRelease = !itemRelease(item);
+  // A row with no release offers to choose one: read-only, the menu replaces the link,
+  // which moves inside it, last; in Reorder it has the menu column to itself. A row the
+  // picker has placed is drawn in its release already, and offers nothing.
+  const noRelease = !itemRelease(item) && !release;
   const none = picker.releases.length === 0;
   const door = (
     item.kind === "card" ? BACKLOG_MOVES.chooseRelease : BACKLOG_MOVES.makeCardAndChoose
@@ -437,23 +742,95 @@ function ItemRow({ item, picker }: { item: BacklogItem; picker: PickerProps }) {
     disabled: none,
     whyNot: none ? NO_RELEASE_YET : undefined,
   });
-  // One picker, one write at a time: the row being written spins, and every other
-  // row's menu is held shut, with no spinner, until it is done.
-  const writingAny = !!picker.pick && picker.pick.phase !== "rest";
-  const busy = writingAny && picker.pick?.key === key;
   const isNew = number !== null && picker.newMarks.has(number);
+  const held = reorder.held.has(key);
+  // The rank controls: a ranked card whose place is its own -- not one the picker placed,
+  // which has no place in the order until the hub says so.
+  const movable =
+    reorder.on && place !== null && card !== null && !card.from_milestone && !!card.release;
+  const menuLabel = `${MENU_LABEL_PREFIX} ${named} ${f.title}`;
+  const moveTo = (to: number, focus: FocusTo) => {
+    if (place === null || to < 1 || to > count || to === place) return;
+    reorder.moveTo(item, release, to, focus);
+  };
+  const onGripKey = (e: KeyboardEvent) => {
+    if (!e.altKey || place === null) return;
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      moveTo(e.key === "ArrowUp" ? place - 1 : place + 1, "grip");
+    }
+  };
+  const onDragStart = (e: DragEvent<HTMLElement>) => {
+    if (place === null) return;
+    e.dataTransfer.setData(BACKLOG_ROW_DRAG, key);
+    e.dataTransfer.effectAllowed = "move";
+    reorder.startDrag({ key, release, from: place - 1 });
+  };
+  const rankCell = movable ? (
+    <Select
+      size="small"
+      className={styles.rankSelect}
+      select={{ className: styles.rankSelectField }}
+      aria-label={`Rank of ${named}`}
+      data-rank=""
+      value={String(place)}
+      onChange={(_e, d) => moveTo(Number(d.value), "rank")}
+    >
+      {Array.from({ length: count }, (_, i) => (
+        <option key={i + 1} value={String(i + 1)}>
+          {i + 1}
+        </option>
+      ))}
+    </Select>
+  ) : (
+    (place ?? card?.rank ?? "")
+  );
   return (
     <>
-      <tr data-item={key}>
-        <td className={mergeClasses(styles.td, styles.rank)}>{card?.rank ?? ""}</td>
-        <td className={styles.td}>
+      <tr
+        data-item={key}
+        data-place={place ?? undefined}
+        data-held={held ? "" : undefined}
+        data-line={line ?? undefined}
+        className={mergeClasses(
+          held && styles.held,
+          line === "before" && styles.lineBefore,
+          line === "after" && styles.lineAfter,
+        )}
+      >
+        <td className={mergeClasses(styles.td, styles.rank)}>{rankCell}</td>
+        {reorder.on ? (
+          <td className={mergeClasses(styles.td, styles.grip)}>
+            {movable ? (
+              <Button
+                className={styles.gripButton}
+                appearance="transparent"
+                size="small"
+                aria-label={`Move ${named}`}
+                aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                title="Drag to move it in its release, or Alt+Up and Alt+Down"
+                data-grip=""
+                draggable
+                onKeyDown={onGripKey}
+                onDragStart={onDragStart}
+                onDragEnd={reorder.endDrag}
+                icon={<GripDots className={styles.gripDots} />}
+              />
+            ) : null}
+          </td>
+        ) : null}
+        <td className={mergeClasses(styles.td, styles.foldCell)}>
           <div className={styles.issueLine}>
             <span className={styles.number}>{named}</span>
-            <Text size={200} className={styles.title} title={f.title}>
+            <span className={styles.title} title={f.title}>
               {f.title}
-            </Text>
-            {isNew ? <span className={styles.newMark}>{NEW_MARK}</span> : null}
-            {fromMilestone ? <span className={styles.mark}>{FROM_MILESTONE}</span> : null}
+            </span>
+            {/* One mark, as the board draws it: `new` says more than how it was placed. */}
+            {isNew ? (
+              <span className={styles.newMark}>{NEW_MARK}</span>
+            ) : fromMilestone ? (
+              <span className={styles.mark}>{FROM_MILESTONE}</span>
+            ) : null}
           </div>
           <div className={styles.fold} data-fold="">
             {f.type ? typePill : null}
@@ -468,25 +845,57 @@ function ItemRow({ item, picker }: { item: BacklogItem; picker: PickerProps }) {
           {card ? card.state : <span className={styles.muted}>{NO_CARD_YET}</span>}
         </td>
         <td className={mergeClasses(styles.td, styles.opened, styles.wide)}>{opened}</td>
-        <td className={mergeClasses(styles.td, styles.link)}>
-          {noRelease ? (
-            <CardActions
-              secondaryActions={external ? [door, external] : [door]}
-              menuLabel={`${MENU_LABEL_PREFIX} ${named} ${f.title}`}
-              busy={busy}
-              disabled={writingAny && !busy}
-            />
-          ) : external ? (
-            <CardActions primaryAction={external} />
-          ) : null}
-        </td>
+        {reorder.on ? (
+          <>
+            <td className={mergeClasses(styles.td, styles.icon)}>
+              {movable ? (
+                <CardActions
+                  secondaryActions={rankMoves(place!, count, (to) => moveTo(to, "menu"))}
+                  menuLabel={menuLabel}
+                />
+              ) : noRelease ? (
+                <CardActions secondaryActions={[door]} menuLabel={menuLabel} />
+              ) : null}
+            </td>
+            <td className={mergeClasses(styles.td, styles.icon, styles.iconSmall)}>
+              {external ? <CardActions primaryAction={external} /> : null}
+            </td>
+          </>
+        ) : (
+          <td className={mergeClasses(styles.td, styles.icon)}>
+            {noRelease ? (
+              <CardActions
+                secondaryActions={external ? [door, external] : [door]}
+                menuLabel={menuLabel}
+              />
+            ) : external ? (
+              <span className={styles.iconSmall}>
+                <CardActions primaryAction={external} />
+              </span>
+            ) : null}
+          </td>
+        )}
       </tr>
-      {picker.pick?.key === key ? <PickerRow item={item} picker={picker} /> : null}
+      {picker.pick?.key === key ? (
+        <PickerRow item={item} picker={picker} reorder={reorder.on} />
+      ) : null}
     </>
   );
 }
 
-function GroupTable({
+/** A card's age in days as the board says it: "today", "1 day ago", "9 days ago". */
+export function ageLabel(days: number | null): string {
+  if (days === null || days < 0) return "";
+  if (days === 0) return "today";
+  return days === 1 ? "1 day ago" : `${days} days ago`;
+}
+
+/**
+ * The cards with no release, as the board draws them: a heading and a line a card --
+ * its number and title, its state and age at the end, and the menu that chooses its
+ * release, with the picker opening under the line.
+ */
+function CardLines({
   group,
   sort,
   severities,
@@ -498,19 +907,141 @@ function GroupTable({
   picker: PickerProps;
 }) {
   const styles = useStyles();
+  const headingId = useId();
+  const items = sortItems(group.items, sort, severities);
+  const none = picker.releases.length === 0;
+  return (
+    <div className={styles.group} data-group={group.kind}>
+      <div className={styles.heading}>
+        <span id={headingId} className={styles.groupName}>
+          {group.title}
+        </span>
+        <Caption1 className={styles.hint}>{group.hint}</Caption1>
+      </div>
+      <ul className={styles.lines} aria-labelledby={headingId}>
+        {items.map((item) => {
+          const f = itemFields(item);
+          const card = item.kind === "card" ? item.row : null;
+          const number = itemNumber(item);
+          const named = number !== null ? `#${number}` : card!.id;
+          const key = pickKey(item);
+          const url = card ? card.url : item.kind === "issue" ? item.issue.url : "";
+          const external = url
+            ? ROW.external.action({
+                detail: trackerName("github"),
+                href: url,
+                subject: number !== null ? `#${number}` : undefined,
+              })
+            : null;
+          const door = (
+            item.kind === "card" ? BACKLOG_MOVES.chooseRelease : BACKLOG_MOVES.makeCardAndChoose
+          ).action({
+            onClick: () => picker.open(item),
+            disabled: none,
+            whyNot: none ? NO_RELEASE_YET : undefined,
+          });
+          const end = [card?.state ?? NO_CARD_YET, ageLabel(card?.age ?? null)]
+            .filter(Boolean)
+            .join(" · ");
+          return (
+            <Fragment key={item.key}>
+              <li className={styles.line} data-item={key}>
+                <span className={styles.number}>{named}</span>
+                <span className={styles.title} title={f.title}>
+                  {f.title}
+                </span>
+                <span className={styles.lineEnd}>{end}</span>
+                <span className={styles.lineMenu}>
+                  <CardActions
+                    secondaryActions={external ? [door, external] : [door]}
+                    menuLabel={`${MENU_LABEL_PREFIX} ${named} ${f.title}`}
+                  />
+                </span>
+              </li>
+              {picker.pick?.key === key ? (
+                <PickerRow item={item} picker={picker} reorder={false} asLine />
+              ) : null}
+            </Fragment>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+const carriesRow = (e: DragEvent<HTMLElement>) =>
+  Array.from(e.dataTransfer?.types ?? []).includes(BACKLOG_ROW_DRAG);
+
+function GroupTable({
+  group,
+  sort,
+  severities,
+  picker,
+  reorder,
+}: {
+  group: BacklogGroup;
+  sort: BacklogSort;
+  severities: string[];
+  picker: PickerProps;
+  reorder: ReorderProps;
+}) {
+  const styles = useStyles();
   const [page, setPage] = useState(0);
   const items = sortItems(group.items, sort, severities);
   const paged = group.kind === "issues";
   const pages = paged ? Math.max(1, Math.ceil(items.length / ISSUES_PAGE_SIZE)) : 1;
   const at = Math.min(page, pages - 1);
   const shown = paged ? items.slice(at * ISSUES_PAGE_SIZE, (at + 1) * ISSUES_PAGE_SIZE) : items;
+  const isRelease = group.kind === "release";
+  const release = isRelease ? group.title : "";
+  // Ranked places are counted in rank order only; under another sort there are none.
+  const ranked = isRelease && sort === "rank" ? group.ranked : 0;
+  // The rows the picker placed sit at the bottom of the ranked rows with no release of
+  // their own until the hub says so: drawn with their place, outside the order a move counts.
+  const movableCount = group.items.slice(0, ranked).filter((i) => !!itemRelease(i)).length;
+
+  // The drop: this release's rows take a drag of one of its own rows, and no other.
+  const drag = reorder.dragging;
+  const mine = reorder.on && isRelease && !!drag && drag.release === group.title;
+  const [slot, setSlot] = useState<number | null>(null);
+  const { over, dropProps } = useDropTarget({
+    accepts: BACKLOG_ROW_DRAG,
+    disabled: !mine,
+    dropEffect: "move",
+    onDrop: () => {
+      if (!drag || slot === null) return;
+      const to = dropPlace(drag.from, slot);
+      const item = group.items.find((i) => pickKey(i) === drag.key);
+      if (to !== null && item) reorder.moveTo(item, release, to, "grip");
+      reorder.endDrag();
+    },
+  });
+  const onDragOver = (e: DragEvent<HTMLElement>) => {
+    dropProps.onDragOver(e);
+    if (!mine || !carriesRow(e)) return;
+    const tr = (e.target as HTMLElement).closest?.("tr[data-item]") as HTMLElement | null;
+    const placeAt = Number(tr?.dataset.place ?? 0);
+    let next = movableCount;
+    if (tr && placeAt >= 1 && placeAt <= movableCount) {
+      const box = tr.getBoundingClientRect();
+      next = placeAt - 1 + (e.clientY > box.top + box.height / 2 ? 1 : 0);
+    }
+    if (next !== slot) setSlot(next);
+  };
+  const landing = mine && over && slot !== null && dropPlace(drag.from, slot) !== null;
+  const lineOn = (i: number): "before" | "after" | null => {
+    if (!landing) return null;
+    if (slot! < movableCount) return i === slot ? "before" : null;
+    return i === movableCount - 1 ? "after" : null;
+  };
+
   return (
     // A plain box, not a landmark: the captioned table already names the group.
     <div className={styles.group} data-group={group.kind}>
       <table className={styles.table}>
-        <caption className={styles.caption}>
+        <caption className={mergeClasses(styles.caption, isRelease && styles.captionRanked)}>
           <span className={styles.captionLine}>
-            <Subtitle2>{group.title}</Subtitle2>
+            <span className={styles.groupName}>{group.title}</span>
             <Caption1 className={styles.hint}>{group.hint}</Caption1>
           </span>
         </caption>
@@ -519,6 +1050,11 @@ function GroupTable({
             <th scope="col" className={mergeClasses(styles.th, styles.rank)}>
               Rank
             </th>
+            {reorder.on ? (
+              <th scope="col" className={mergeClasses(styles.th, styles.grip)}>
+                <span className={styles.srOnly}>Grip</span>
+              </th>
+            ) : null}
             <th scope="col" className={styles.th}>
               Issue
             </th>
@@ -534,14 +1070,34 @@ function GroupTable({
             <th scope="col" className={mergeClasses(styles.th, styles.opened, styles.wide)}>
               Opened
             </th>
-            <th scope="col" className={mergeClasses(styles.th, styles.link)}>
+            {reorder.on ? (
+              <th scope="col" className={mergeClasses(styles.th, styles.icon)}>
+                <span className={styles.srOnly}>More</span>
+              </th>
+            ) : null}
+            <th scope="col" className={mergeClasses(styles.th, styles.icon)}>
               <span className={styles.srOnly}>Open on {trackerName("github")}</span>
             </th>
           </tr>
         </thead>
-        <tbody>
-          {shown.map((item) => (
-            <ItemRow key={item.key} item={item} picker={picker} />
+        <tbody
+          onDragEnter={dropProps.onDragEnter}
+          onDragOver={onDragOver}
+          onDragLeave={dropProps.onDragLeave}
+          onDrop={dropProps.onDrop}
+          data-over={dropProps["data-over"]}
+        >
+          {shown.map((item, i) => (
+            <ItemRow
+              key={item.key}
+              item={item}
+              release={release}
+              place={i < ranked ? i + 1 : null}
+              count={movableCount}
+              line={lineOn(i)}
+              picker={picker}
+              reorder={reorder}
+            />
           ))}
         </tbody>
       </table>
@@ -573,11 +1129,33 @@ async function send(
   }
 }
 
-/** Where the focus goes after a picker closes: the moved row's link, or the row's menu. */
+/** The verb's own sentence for a refusal, without the "Error:" it opens with. */
+function statedReason(res: CommandResponse): string {
+  if (res.exit_code === -1) return AGENT_AWAY;
+  const said = (res.error?.trim() || res.output?.trim() || "").replace(/^Error:\s*/i, "");
+  return said || commandResultMessage(res, "");
+}
+
+const outcome = (res: CommandResponse): SendOutcome =>
+  res.status === "success" ? { ok: true } : { ok: false, reason: statedReason(res) };
+
+/** A held write: a ranked row moved, or an item placed in a release. */
+interface HeldMove extends HeldSend {
+  /** The row's pickKey: what is drawn in the hot fill while it is held. */
+  row: string;
+  /** How the row is named: its issue number with a hash, or the card's id. */
+  named: string;
+}
+
+type FocusTo = "row" | "menu" | "grip" | "rank";
+
+/** Where the focus goes after a move or a picker: the row's link, menu, grip or rank. */
 interface FocusAt {
   key: string;
-  to: "row" | "menu";
+  to: FocusTo;
 }
+
+let holdSeq = 0;
 
 export function BacklogList() {
   const styles = useStyles();
@@ -589,14 +1167,20 @@ export function BacklogList() {
   // Team Agile's triage read, for the link's count alone -- never asked where it is off.
   const { data: triage } = useGetTriageWaitingQuery(undefined, { skip: !teamAgile });
   const [sort, setSort] = useState<BacklogSort>("rank");
+  const [reorderOn, setReorderOn] = useState(false);
   const [createPrompt] = useCreatePromptMutation();
   const [planCard] = usePlanCardMutation();
+  const [rankCard] = useRankCardMutation();
   const [pick, setPick] = useState<Pick | null>(null);
-  // A plan written, waiting for the read that shows it in its release.
-  const [landed, setLanded] = useState<{ key: string; release: string } | null>(null);
-  const [announce, setAnnounce] = useState("");
+  const [view, setView] = useState<HeldView>(NO_HELD_VIEW);
+  const [dragging, setDragging] = useState<Dragging | null>(null);
   const [focusAt, setFocusAt] = useState<FocusAt | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const sortId = useId();
+
+  const holds = useHeldSends<HeldMove>({
+    onRefusedAway: (m, reason) => postShellNotice(`${m.named} not moved: ${reason}`),
+  });
 
   // Back from Triage: what it routed since this list last looked, taken once.
   const [routed] = useState<number[]>(() => routedSinceSeen());
@@ -616,40 +1200,43 @@ export function BacklogList() {
         // No answer, nothing to say where they landed: no line.
         return;
       }
-      const landedNow = landedNumbers(backlogGroups(fresh), routed);
-      setBack({ line: backFromTriageLine(routed.length, landedNow.length), landed: landedNow });
+      const landedNow = landedIssues(backlogGroups(fresh), routed);
+      setBack({
+        line: backFromTriageLine(routed.length, landedNow),
+        landed: landedNow.map((l) => l.number),
+      });
     };
     void read();
   }, [refreshBacklog, routed]);
 
-  const groups = backlogGroups(data);
+  // A read that comes back once nothing is held or on its way is the hub's own answer:
+  // the page stops drawing what it held.
+  const pending = holds.held.length + holds.sending.length;
+  const [readWas, setReadWas] = useState(data);
+  if (data !== readWas) {
+    setReadWas(data);
+    if (pending === 0 && view !== NO_HELD_VIEW) setView(NO_HELD_VIEW);
+  }
+
+  const groups = heldGroups(backlogGroups(data), view);
   const releases = releaseTitles(groups);
   const severities = data?.severities ?? [];
-
-  // The plan is in the read: say where it landed, and take the focus to it.
-  if (landed) {
-    const group = groups.find((g) => g.kind === "release" && g.title === landed.release);
-    const item = group?.items.find((i) => pickKey(i) === landed.key);
-    if (item) {
-      const n = itemNumber(item);
-      const rank = item.kind === "card" ? item.row.rank : null;
-      const named = n !== null ? `#${n}` : item.kind === "card" ? item.row.id : "";
-      setLanded(null);
-      setAnnounce(`${named} planned in ${landed.release}${rank !== null ? `, rank ${rank}` : ""}.`);
-      setFocusAt({ key: landed.key, to: "row" });
-    }
-  }
+  const ranking = reorderOn && sort === "rank";
 
   useEffect(() => {
     if (!focusAt) return;
     const row = Array.from(
-      listRef.current?.querySelectorAll<HTMLTableRowElement>("tr[data-item]") ?? [],
+      listRef.current?.querySelectorAll<HTMLElement>("[data-item]") ?? [],
     ).find((r) => r.dataset.item === focusAt.key);
     if (!row) return;
     const target =
       focusAt.to === "menu"
         ? row.querySelector<HTMLElement>(`button[aria-label^="${MENU_LABEL_PREFIX}"]`)
-        : row.querySelector<HTMLElement>("a, button");
+        : focusAt.to === "grip"
+          ? row.querySelector<HTMLElement>("button[data-grip]")
+          : focusAt.to === "rank"
+            ? row.querySelector<HTMLElement>("select")
+            : row.querySelector<HTMLElement>("a, button");
     if (target) {
       target.focus();
       target.scrollIntoView?.({ block: "nearest" });
@@ -669,22 +1256,51 @@ export function BacklogList() {
     [],
   );
 
+  const nameOf = (item: BacklogItem) => {
+    const n = itemNumber(item);
+    return n !== null ? `#${n}` : item.kind === "card" ? item.row.id : "";
+  };
+
+  // A ranked row moved to a place in its release: drawn there at once, written when the
+  // hold ends. Undo, or a refusal, puts the release's order back as it was before.
+  const moveTo = (item: BacklogItem, release: string, to: number, focus: FocusTo) => {
+    if (item.kind !== "card") return;
+    const group = groups.find((g) => g.kind === "release" && g.title === release);
+    if (!group) return;
+    const keys = group.items
+      .slice(0, group.ranked)
+      .filter((i) => !!itemRelease(i))
+      .map((i) => i.key);
+    const next = moveKey(keys, item.key, to);
+    if (next.join("\n") === keys.join("\n")) return;
+    const before = view.order[release];
+    const named = nameOf(item);
+    const file = item.row.file;
+    setView((v) => ({ ...v, order: { ...v.order, [release]: next } }));
+    holds.hold({
+      id: `rank:${item.key}:${++holdSeq}`,
+      row: pickKey(item),
+      named,
+      label: movedLine(named, to, release),
+      send: async () => outcome(await send("Plan", () => rankCard({ file, rank: to }).unwrap())),
+      restore: () =>
+        setView((v) => {
+          const order = { ...v.order };
+          if (before) order[release] = before;
+          else delete order[release];
+          return { ...v, order };
+        }),
+    });
+    setFocusAt({ key: pickKey(item), to: focus });
+  };
+
   const picker: PickerProps = {
     pick,
     releases,
     newMarks: new Set(back && !dismissed ? back.landed : []),
     open: (item) => {
-      // One write at a time: while one runs, no other picker opens over it.
-      if (releases.length === 0 || (pick && pick.phase !== "rest")) return;
-      setAnnounce("");
-      setPick({
-        key: pickKey(item),
-        release: releases[0],
-        phase: "rest",
-        made: false,
-        refusal: null,
-        focus: "select",
-      });
+      if (releases.length === 0) return;
+      setPick({ key: pickKey(item), release: releases[0], focus: "select" });
     },
     choose: (release) => setPick((p) => (p ? { ...p, release } : p)),
     cancel: () => {
@@ -692,45 +1308,73 @@ export function BacklogList() {
       setFocusAt({ key: pick.key, to: "menu" });
       setPick(null);
     },
-    clearRefusal: () => setPick((p) => (p ? { ...p, refusal: null } : p)),
     focused,
     keepFocus,
-    place: (item) => void place(item),
+    // The item goes to the bottom of the release at once, and the write is held: NewPrompt
+    // first for an issue with no card, then Plan. A refusal at either step puts it back.
+    place: (item) => {
+      if (!pick) return;
+      const key = pick.key;
+      const release = pick.release;
+      const n = itemNumber(item);
+      const named = nameOf(item);
+      const file = item.kind === "card" ? item.row.file : String(n);
+      const makeFirst = item.kind === "issue" && n !== null;
+      setPick(null);
+      setView((v) => ({ ...v, placed: { ...v.placed, [key]: release } }));
+      holds.hold({
+        id: `place:${key}`,
+        row: key,
+        named,
+        label: plannedLine(named, release),
+        send: async () => {
+          if (makeFirst) {
+            const made = await send("NewPrompt", () =>
+              createPrompt({ params: buildMakeCardParams({ number: n }) }).unwrap(),
+            );
+            if (made.status !== "success") return outcome(made);
+          }
+          // A card row goes by its file; a card just made, by its id -- the issue's number.
+          return outcome(
+            await send("Plan", () =>
+              planCard({ file, line: "milestone", title: release }).unwrap(),
+            ),
+          );
+        },
+        restore: () =>
+          setView((v) => {
+            const placed = { ...v.placed };
+            delete placed[key];
+            return { ...v, placed };
+          }),
+      });
+      setFocusAt({ key, to: "row" });
+    },
   };
 
-  // The write: NewPrompt first for an issue with no card, then Plan. Each is sent
-  // at once; a refusal stops there and leaves the row where it was.
-  const place = async (item: BacklogItem) => {
-    if (!pick || pick.phase !== "rest") return;
-    const key = pick.key;
-    const release = pick.release;
-    const mine = (update: (p: Pick) => Pick | null) =>
-      setPick((p) => (p && p.key === key ? update(p) : p));
-    let made = pick.made;
-    const n = itemNumber(item);
-    if (item.kind === "issue" && !made && n !== null) {
-      mine((p) => ({ ...p, phase: "making", refusal: null }));
-      const res = await send("NewPrompt", () =>
-        createPrompt({ params: buildMakeCardParams({ number: n }) }).unwrap(),
-      );
-      if (res.status !== "success") {
-        mine((p) => ({ ...p, phase: "rest", refusal: res, focus: "primary" }));
-        return;
-      }
-      made = true;
-    }
-    mine((p) => ({ ...p, made, phase: "planning", refusal: null }));
-    // A card row goes by its file; a card just made, by its id -- the issue's number.
-    const card = item.kind === "card" ? item.row.file : String(n);
-    const res = await send("Plan", () =>
-      planCard({ file: card, line: "milestone", title: release }).unwrap(),
-    );
-    if (res.status !== "success") {
-      mine((p) => ({ ...p, phase: "rest", refusal: res, focus: "primary" }));
-      return;
-    }
-    mine(() => null);
-    setLanded({ key, release });
+  const heldRows = new Set([
+    ...holds.held.map((h) => h.item.row),
+    ...holds.sending.map((m) => m.row),
+  ]);
+  const reorder: ReorderProps = {
+    on: ranking,
+    held: heldRows,
+    dragging,
+    moveTo,
+    startDrag: setDragging,
+    endDrag: () => setDragging(null),
+  };
+  // A drag that ends anywhere ends the drag, even when its row has left the page.
+  useEffect(() => {
+    if (!dragging) return;
+    const end = () => setDragging(null);
+    window.addEventListener("dragend", end);
+    return () => window.removeEventListener("dragend", end);
+  }, [dragging]);
+
+  const undo = () => {
+    const m = holds.undo();
+    if (m) setFocusAt({ key: m.row, to: ranking ? "grip" : "row" });
   };
 
   const triageLine = back && !dismissed ? back.line : "";
@@ -756,9 +1400,21 @@ export function BacklogList() {
     e.preventDefault();
     navigate(TEAM_AGILE.triage);
   };
+  const reorderButton = (
+    <Button
+      className={styles.reorder}
+      appearance={ranking ? "primary" : "secondary"}
+      aria-pressed={ranking}
+      disabledFocusable={sort !== "rank"}
+      onClick={() => sort === "rank" && setReorderOn((on) => !on)}
+    >
+      {ranking ? "Done" : "Reorder"}
+    </Button>
+  );
 
   return (
     <PanelFrame
+      className={styles.panel}
       loading={isLoading}
       loadingLabel="Reading the backlog..."
       empty={empty ? <EmptyState {...empty} /> : undefined}
@@ -771,62 +1427,87 @@ export function BacklogList() {
       }
       headerLeft={
         <div className={styles.head}>
-          {icon}
-          <div className={styles.headText}>
-            <span className={styles.head}>
-              <Subtitle2>Backlog{data?.space ? ` — ${data.space}` : ""}</Subtitle2>
-              <InfoTip content={PURPOSE} label="About the backlog" />
-            </span>
-            {data ? <Caption1 className={styles.count}>{backlogCountLine(data)}</Caption1> : null}
-          </div>
+          <Subtitle2>Backlog{data?.space ? ` — ${data.space}` : ""}</Subtitle2>
+          <span className={styles.info}>
+            <InfoTip content={PURPOSE} label="About the backlog" />
+          </span>
         </div>
       }
       headerRight={
         <div className={styles.right}>
-          <Select
-            size="small"
-            value={sort}
-            aria-label="Sort"
-            onChange={(_e, d) => setSort(d.value as BacklogSort)}
-          >
-            {BACKLOG_SORTS.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </Select>
+          {sort === "rank" ? (
+            reorderButton
+          ) : (
+            <Tooltip content={RANK_ORDER_ONLY} relationship="description">
+              {reorderButton}
+            </Tooltip>
+          )}
+          <span className={styles.sort}>
+            <Label htmlFor={sortId} className={styles.sortLabel}>
+              Sort
+            </Label>
+            <Select
+              id={sortId}
+              size="medium"
+              select={{ className: styles.sortSelect }}
+              value={sort}
+              onChange={(_e, d) => {
+                const next = d.value as BacklogSort;
+                setSort(next);
+                // Ranking works in rank order only: another sort ends Reorder.
+                if (next !== "rank") setReorderOn(false);
+              }}
+            >
+              {BACKLOG_SORTS.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </Select>
+          </span>
           {teamAgile && waiting > 0 ? (
             <Link href={TEAM_AGILE.triage} onClick={openTriage} className={styles.triage}>
               {waiting} {waiting === 1 ? "issue" : "issues"} waiting for triage
               <ChevronRightRegular aria-hidden="true" />
             </Link>
           ) : null}
-          <RefreshButton
-            onClick={() => void refreshBacklog()}
-            isFetching={(isFetching && !isLoading) || refresh.isLoading}
-            disabled={isLoading}
+          <Button
+            className={styles.refresh}
+            appearance="outline"
+            aria-label="Refresh"
+            title="Refresh"
+            icon={
+              (isFetching && !isLoading) || refresh.isLoading
+                ? { children: <Spinner size="extra-tiny" aria-label="Refreshing..." /> }
+                : { children: <ArrowClockwise16Regular />, className: styles.refreshIcon }
+            }
+            onClick={() => {
+              // What is held is written first: a fresh read must not undo a held move.
+              holds.flush();
+              void refreshBacklog();
+            }}
+            disabled={isLoading || (isFetching && !isLoading) || refresh.isLoading}
           />
         </div>
       }
     >
-      <div className={styles.srOnly} role="status">
-        {announce}
-      </div>
+      {data ? <span className={styles.count}>{backlogCountLine(data)}</span> : null}
       {routed.length > 0 && !dismissed ? (
         // Mounted empty and filled once the read is back, so it is read once.
         <div
-          className={
-            triageLine
-              ? mergeClasses(styles.view, sort !== "rank" ? styles.stacked : undefined)
-              : undefined
-          }
+          className={triageLine ? mergeClasses(styles.view, styles.back) : undefined}
           role="status"
           data-back-from-triage=""
         >
           {triageLine ? (
             <>
-              <Caption1>{triageLine}</Caption1>
-              <Button size="small" appearance="secondary" onClick={() => setDismissed(true)}>
+              <span>{triageLine}</span>
+              <Button
+                className={mergeClasses(styles.viewButton, styles.backDismiss)}
+                size="small"
+                appearance="transparent"
+                onClick={() => setDismissed(true)}
+              >
                 Dismiss
               </Button>
             </>
@@ -835,18 +1516,52 @@ export function BacklogList() {
       ) : null}
       {sort !== "rank" ? (
         <div className={styles.view} role="status">
-          <Caption1>
-            Sorted by {sortLabel(sort).toLowerCase()}: a view, nothing is written.
-          </Caption1>
-          <Button size="small" appearance="secondary" onClick={() => setSort("rank")}>
+          <span>
+            Sorted by {sortLabel(sort).toLowerCase()}: a view, nothing is written. {RANK_ORDER_ONLY}
+          </span>
+          <Button
+            className={styles.viewButton}
+            size="small"
+            appearance="secondary"
+            onClick={() => setSort("rank")}
+          >
             Back to rank order
           </Button>
         </div>
       ) : null}
-      <div ref={listRef}>
-        {groups.map((g) => (
-          <GroupTable key={g.key} group={g} sort={sort} severities={severities} picker={picker} />
-        ))}
+      <HoldLine
+        variant="strip"
+        holds={holds}
+        onUndo={undo}
+        countdown={(s) => `saves in ${s}s`}
+        spoken={(m) => m.label}
+        heldSpoken={(m, s) => `${m.label} Saves in ${s} seconds.`}
+        sent={(m) => `${m.label} ${SAVED}`}
+        saving={(m) => `${m.label} · Saving…`}
+        undone={() => UNDONE}
+        undoTip="Put it back. Nothing has been written yet."
+        goneTip={(m) => `${m.named} is saved in the hub's order.`}
+        refused={(m, reason) => `${m.named} not moved: ${reason}`}
+        late={(m) => `Too late: ${m.named} is saved in the hub's order.`}
+        focusAfterDismiss={() =>
+          listRef.current?.querySelector<HTMLElement>("a, button, select")?.focus()
+        }
+      />
+      <div ref={listRef} className={styles.list}>
+        {groups.map((g) =>
+          g.kind === "cards" ? (
+            <CardLines key={g.key} group={g} sort={sort} severities={severities} picker={picker} />
+          ) : (
+            <GroupTable
+              key={g.key}
+              group={g}
+              sort={sort}
+              severities={severities}
+              picker={picker}
+              reorder={reorder}
+            />
+          ),
+        )}
       </div>
     </PanelFrame>
   );

@@ -20,6 +20,9 @@ export interface BacklogGroup {
   /** The short muted hint after the title. */
   hint: string;
   items: BacklogItem[];
+  /** How many of `items`, from the first, are the release's ranked cards: the rows
+   *  Reorder moves. 0 for a group that is not a release. */
+  ranked: number;
 }
 
 export const NO_RELEASE_TITLE = "Cards with no release";
@@ -76,6 +79,7 @@ export function backlogGroups(data: BacklogResponse | undefined): BacklogGroup[]
       kind: "release",
       title,
       hint: g.ranked.length > 0 ? "ranked" : NOTHING_RANKED,
+      ranked: g.ranked.length,
       items: [
         ...[...g.ranked].sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0)).map(cardItem),
         ...g.rest.map(cardItem),
@@ -88,7 +92,8 @@ export function backlogGroups(data: BacklogResponse | undefined): BacklogGroup[]
       key: "cards",
       kind: "cards",
       title: NO_RELEASE_TITLE,
-      hint: "not ranked · oldest first",
+      hint: "not ranked · oldest first · ⋯ chooses its release",
+      ranked: 0,
       items: loose.map(cardItem),
     });
   }
@@ -98,6 +103,7 @@ export function backlogGroups(data: BacklogResponse | undefined): BacklogGroup[]
       kind: "issues",
       title: NO_CARD_TITLE,
       hint: "not ranked · newest first",
+      ranked: 0,
       items: noCard.map(issueItem),
     });
   }
@@ -225,29 +231,55 @@ export function releaseTitles(groups: BacklogGroup[]): string[] {
   return groups.filter((g) => g.kind === "release").map((g) => g.title);
 }
 
-/** The numbers of the issues Triage routed that now sit in a release on the list. */
-export function landedNumbers(groups: BacklogGroup[], routed: number[]): number[] {
-  const inRelease = new Set<number>();
+/** An issue Triage routed that now sits in a release on the list, and that release. */
+export interface Landed {
+  number: number;
+  release: string;
+}
+
+/** The issues Triage routed that now sit in a release on the list, each with its release. */
+export function landedIssues(groups: BacklogGroup[], routed: number[]): Landed[] {
+  const releaseOf = new Map<number, string>();
   for (const g of groups) {
     if (g.kind !== "release") continue;
     for (const item of g.items) {
       const n = itemNumber(item);
-      if (n !== null) inRelease.add(n);
+      if (n !== null && !releaseOf.has(n)) releaseOf.set(n, g.title);
     }
   }
-  return routed.filter((n) => inRelease.has(n));
+  return routed
+    .filter((n) => releaseOf.has(n))
+    .map((n) => ({ number: n, release: releaseOf.get(n)! }));
+}
+
+/** The numbers of the issues Triage routed that now sit in a release on the list. */
+export function landedNumbers(groups: BacklogGroup[], routed: number[]): number[] {
+  return landedIssues(groups, routed).map((l) => l.number);
 }
 
 /**
- * The quiet line back from Triage: `routed` issues routed, `landed` of them in a
- * release. Nothing routed, no line ("").
+ * The line back from Triage: how many issues were routed, and where those that are in
+ * a release now sit -- the release by name when they share one. They arrive placed by
+ * their milestone, not ranked, so the line says "in", never where in the order. Every
+ * landed row wears `new` while the line is up, so the line says so. Nothing routed, no
+ * line ("").
  */
-export function backFromTriageLine(routed: number, landed: number): string {
+export function backFromTriageLine(routed: number, landed: Landed[]): string {
   if (routed <= 0) return "";
-  if (routed === 1)
-    return `Back from Triage: 1 issue routed, ${landed > 0 ? "in a release" : "not in a release"}.`;
-  const where = landed >= routed ? "all" : landed > 0 ? String(landed) : "none";
-  return `Back from Triage: ${routed} issues routed, ${where} in a release.`;
+  const head = `Back from Triage: ${routed === 1 ? "1 issue" : `${routed} issues`} routed`;
+  const m = landed.length;
+  if (m === 0) return `${head}, ${routed === 1 ? "not in a release" : "none in a release"}.`;
+  const releases = new Set(landed.map((l) => l.release));
+  const where = releases.size === 1 ? `in ${landed[0].release}` : "in a release";
+  const which =
+    m < routed
+      ? `${m} of them ${where}`
+      : routed === 1
+        ? where
+        : routed === 2
+          ? `both ${where}`
+          : `all ${routed} ${where}`;
+  return `${head}, ${which}, marked new.`;
 }
 
 /** How many open issues wait for Team Agile's triage: nobody has them yet (unrouted). */
@@ -268,4 +300,96 @@ export function openedLabel(day: string): string {
   const m = DAY.exec(day || "");
   if (!m) return day || "";
   return DAY_FORMAT.format(new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))));
+}
+
+/**
+ * What the page shows while a write is held, before the hub says it: a release's
+ * ranked rows in a new order, and items the picker placed in a release. Undo and a
+ * refusal put it back; the next read after the last write is the hub's own answer.
+ */
+export interface HeldView {
+  /** A release's ranked rows, by item key, in the order the page shows. */
+  order: Record<string, string[]>;
+  /** An item placed in a release by the picker, by its pickKey: the release. */
+  placed: Record<string, string>;
+}
+
+export const NO_HELD_VIEW: HeldView = { order: {}, placed: {} };
+
+/**
+ * The groups as the page shows them while writes are held: each placed item taken
+ * out of its group and put at the bottom of its release's ranked rows (where Plan
+ * puts it), and each release held in a new order drawn in that order. A group left
+ * empty is not drawn; a release that now holds a ranked row says so.
+ */
+export function heldGroups(groups: BacklogGroup[], view: HeldView): BacklogGroup[] {
+  const placed = Object.entries(view.placed);
+  if (placed.length === 0 && Object.keys(view.order).length === 0) return groups;
+  const moving = new Map<string, BacklogItem>();
+  for (const g of groups)
+    for (const item of g.items)
+      if (view.placed[pickKey(item)] && g.kind !== "release") {
+        moving.set(pickKey(item), item);
+      }
+  const out: BacklogGroup[] = [];
+  for (const g of groups) {
+    if (g.kind !== "release") {
+      const items = g.items.filter((i) => !moving.has(pickKey(i)));
+      if (items.length > 0) out.push({ ...g, items });
+      continue;
+    }
+    let ranked = g.items.slice(0, g.ranked);
+    const rest = g.items.slice(g.ranked);
+    const order = view.order[g.title];
+    if (order) {
+      const at = new Map(order.map((k, i) => [k, i]));
+      ranked = ranked
+        .map((item, i) => ({ item, i }))
+        .sort(
+          (a, b) =>
+            (at.get(a.item.key) ?? order.length + a.i) - (at.get(b.item.key) ?? order.length + b.i),
+        )
+        .map((x) => x.item);
+    }
+    const landing = placed
+      .filter(([key, release]) => release === g.title && moving.has(key))
+      .map(([key]) => moving.get(key)!);
+    const count = ranked.length + landing.length;
+    out.push({
+      ...g,
+      hint: count > 0 ? "ranked" : NOTHING_RANKED,
+      ranked: count,
+      items: [...ranked, ...landing, ...rest],
+    });
+  }
+  return out;
+}
+
+/** A release's ranked keys with one moved to a place counted from 1 (clamped to the list). */
+export function moveKey(keys: string[], key: string, to: number): string[] {
+  const from = keys.indexOf(key);
+  if (from === -1) return keys;
+  const rest = keys.filter((k) => k !== key);
+  const at = Math.max(0, Math.min(rest.length, to - 1));
+  return [...rest.slice(0, at), key, ...rest.slice(at)];
+}
+
+/**
+ * Where a drop lands, counted from 1: the dragged row was at `from` (from 0), and
+ * the line is drawn before row `slot` (from 0; the row count for after the last).
+ * The same place it started from is null, a drop that moves nothing.
+ */
+export function dropPlace(from: number, slot: number): number | null {
+  const to = slot > from ? slot - 1 : slot;
+  return to === from ? null : to + 1;
+}
+
+/** The hold line's words for a ranked move: "Moved <named> to <place> in <release>." */
+export function movedLine(named: string, to: number, release: string): string {
+  return `Moved ${named} to ${to} in ${release}.`;
+}
+
+/** The hold line's words for an item the picker placed: "Planned <named> in <release>." */
+export function plannedLine(named: string, release: string): string {
+  return `Planned ${named} in ${release}.`;
 }

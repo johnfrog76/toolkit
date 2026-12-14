@@ -614,7 +614,8 @@ on the Design tab, where this machine names the Space's checkout. **Complete** -
 spec, a product design's on the same terms, and a goal that is not complete yet (row and page).
 **Delete** -- a card's cover (it said Remove cover; the picture is deleted), and a review, **Delete
 the review** (`WorkReview <review> -Delete`, behind `shared/ConfirmDialog` naming the range and the
-Spaces). **Move to** -- a card's lanes. **Copy** -- a prompt's reference and
+Spaces). **Move to** -- a card's lanes, and a ranked row of the Backlog list in Reorder (**Move to top** and
+**Move to bottom**, and the same move a place at a time, worded **Move up** and **Move down**). **Copy** -- a prompt's reference and
 text. **Open on** -- every row's link out, whatever it said before (Open in ADO, Open in Azure
 DevOps, Open the thread on GitHub, Its history on GitHub). The verbs behind the menus keep their
 names: a goal's Archive still runs `NewGrowth -Close`, and its Complete runs `NewGrowth -Complete`.

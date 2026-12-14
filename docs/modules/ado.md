@@ -378,29 +378,44 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   is named by it, lowercased: `... is already resolved.`).
 - **Backlog, on a GitHub Space** -- the Home tab after the Board (`/ranked`; `HOME_TABS` and `homeTabPlan`
   hold its place in one entry each, so it can move): what comes next, in order. One table per release, its
-  ranked cards numbered from 1 and then the rest; then **Cards with no release**, oldest first; then **Issues
+  ranked cards numbered from 1 and then the rest; then **Cards with no release**, oldest first, a line a card
+  (its number and title, then its state and age at the end, and its `⋯` menu); then **Issues
   with no card**, newest first and paged -- `GET /api/backlog`, the CLI's `Backlog -AsJson`
   ([releases](../hub/milestones.md#the-backlog-list)). A row placed by its issue's GitHub milestone, through an
   order file's `**GitHub milestone:**` line, wears a dashed `from GitHub milestone` mark. The header carries the
   purpose behind its info icon, the count line, a Sort select (any sort but Rank shows the dashed "a view"
-  line and **Back to rank order**), the Triage link with its count only where Team Agile is on -- Team Agile's
-  triage read is not asked for otherwise -- and Refresh, which reads the tracker again. Its one write places
+  line and **Back to rank order**, and "Ranking works in rank order only."), the Triage link with its count
+  only where Team Agile is on -- Team Agile's triage read is not asked for otherwise -- and Refresh (outlined,
+  the Backlog's own, not the shared `RefreshButton`), which writes anything held and reads the tracker again. It opens read-only; **Reorder**, first in the header (`aria-pressed`,
+  reading **Done** while on, not pressable under any sort but Rank), turns ranking on: each ranked card's rank
+  becomes a select of its release's places, a grip (`Move #<n>`) drags it within its release onto a 2px
+  `zoneHot` line where it will land -- the shared `useDropTarget`, taking only its own release's drag -- and
+  carries Alt+Up and Alt+Down, and a `⋯` menu moves it with **Move to top**, **Move up**, **Move down** and
+  **Move to bottom** (the vocabulary's Move). Every move, and the picker's placing below, is held five seconds
+  (`useHeldSends`, and `HoldLine`'s strip form above the groups: `Moved #693 to 2 in v1.11.0. · saves in 4s`,
+  **Undo**, `Undone. Nothing was written.`, then `Saving…` and `Saved.`); the row is drawn in its new place at
+  once, in the `zoneHotFill` tint, and the write is `Plan <card> -Rank <n>` through `POST /api/cmd/Plan`
+  (`buildRankParams`) -- the hub's order file, never the tracker. A refusal puts the row back and says
+  `#<n> not moved: <sentence>` on the strip. The other write places
   an item with no release: on such a row a `⋯` menu (`CardActions`) takes the link's place, the link moving
   inside it, last, and offers **Choose its release…** on a card or **Make a card and choose its release…** on an
-  issue with no card. Either opens a picker in a row of its own under the item -- the release select (the
+  issue with no card. Either opens a picker under the item (under a card's line, or in a row of its own under an issue) -- the release select (the
   list's release groups, the first chosen), **Plan it** or **Make the card and plan it**, and **Cancel** -- one
-  picker at a time, and while its write runs every row's menu waits; it opens on the select, Esc is Cancel, and Cancel gives the focus back to the row's menu.
-  The write is `Plan <card> -Milestone "<release>"` through `POST /api/cmd/Plan`, after `NewPrompt <n>
-  -ReadOnly` through `POST /api/cmd/NewPrompt` for an issue with no card (`buildMakeCardParams`): the item lands
-  at the bottom of that release, a polite status says `#<n> planned in <release>, rank <k>.`, and the focus goes
-  to the moved row's link. A refusal shows the verb's sentence in the picker as the New prompt form shows one,
-  and the row stays where it was; a card made whose `Plan` was refused stays open on its row, now a card, with
-  **Plan it**, and the focus, if it was in the picker, comes back to the same control. Back from Team Agile's Triage, a quiet line (`role="status"`) above the groups says how many
-  issues Triage routed since the list last looked and how many are in a release now, the landed rows wear a
-  small `new` mark, and **Dismiss** clears both; the list reads the tracker again first and counts from that
+  picker at a time; it opens on the select, Esc is Cancel, and Cancel gives the focus back to the row's menu.
+  **Plan it** closes the picker, moves the item to the bottom of that release at once and holds it (`Planned
+  #<n> in <release>.`), the focus going to the moved row's link; when the hold ends the write is `Plan <card>
+  -Milestone "<release>"` through `POST /api/cmd/Plan`, after `NewPrompt <n> -ReadOnly` through `POST
+  /api/cmd/NewPrompt` for an issue with no card (`buildMakeCardParams`). A refusal at either step puts the row
+  back and says the verb's sentence on the strip; a re-read that remounts a row while the focus is in its
+  picker puts the focus back on the same control. Back from Team Agile's Triage, a line (`role="status"`) above the groups, in the success tone
+  (`colorStatusSuccessBackground1`, a solid `colorStatusSuccessBorder1` edge, its words and **Dismiss** in
+  `colorStatusSuccessForeground1`), says how many issues Triage routed since the list last looked and the
+  release those in one now sit in (`backFromTriageLine`: `Back from Triage: 4 issues routed, 2 of them in
+  v1.11.0, marked new.`; `both in` or `all 3 in` when every one landed; `in a release` across releases; `none in
+  a release`) -- they arrive placed by their milestone, never ranked on arrival -- the landed rows wear a
+  small filled `new` mark (the `markNew` roles) in place of their milestone mark, and **Dismiss** clears both; the list reads the tracker again first and counts from that
   answer, and says nothing where the read fails. What Triage routed is
-  kept in the page's memory (`triageReturn.ts`) and survives no reload. Ranking within a release is still `Plan
-  <id> -Rank`. Its cards are a folder read, so it is there at every tier of a connected GitHub Space; where the
+  kept in the page's memory (`triageReturn.ts`) and survives no reload. Its cards are a folder read, so it is there at every tier of a connected GitHub Space; where the
   tracker does not answer, the foot says why and the cards still show. At 768-1024 px the Type and Opened
   columns fold under the title. A local Space and an Azure DevOps one have no such tab: no strip entry, and
   nothing reads the route.

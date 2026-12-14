@@ -1,23 +1,16 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import {
-  BacklogList,
-  MAKE_AND_PLAN,
-  MAKING,
-  NEW_MARK,
-  NO_RELEASE_YET,
-  PLAN_IT,
-  PLANNING,
-} from "./BacklogList";
-import { backFromTriageLine, landedNumbers, backlogGroups } from "./backlogGroups";
+import { BacklogList, MAKE_AND_PLAN, NEW_MARK, NO_RELEASE_YET, PLAN_IT } from "./BacklogList";
+import { backFromTriageLine, landedIssues, landedNumbers, backlogGroups } from "./backlogGroups";
 import { markSeen, noteRouted } from "./triageReturn";
 import type { BacklogIssue, BacklogResponse, BacklogRow, CommandResponse } from "./api.ado";
 
-// The Backlog list's one write (design "Backlog: a stack-ranked list", step two):
-// a row with no release offers to choose one, from a menu that replaces its link;
-// the picker opens under the row, and the item lands at the bottom of the release
-// chosen -- Plan -Milestone through the bridge, after NewPrompt <n> -ReadOnly for
-// an issue with no card. And the quiet line back from Triage, with its `new` marks.
+// Placing an item with no release (design "Backlog: a stack-ranked list"): a row
+// with no release offers to choose one, from a menu that replaces its link; the
+// picker opens under the row, and the item goes to the bottom of the release
+// chosen at once, held five seconds with Undo -- then Plan -Milestone through the
+// bridge, after NewPrompt <n> -ReadOnly for an issue with no card. And the quiet
+// line back from Triage, with its `new` marks.
 
 const GH = "https://github.com/someone/product/issues/";
 
@@ -88,6 +81,7 @@ jest.mock("./api.ado", () => ({
   useGetTriageWaitingQuery: () => ({ data: undefined }),
   useCreatePromptMutation: () => [createPrompt],
   usePlanCardMutation: () => [planCard],
+  useRankCardMutation: () => [jest.fn()],
 }));
 jest.mock("../../shell/api", () => ({
   useGetEnvQuery: () => ({ data: env }),
@@ -124,9 +118,11 @@ function deferred() {
 const answers = (r: CommandResponse) => ({ unwrap: () => Promise.resolve(r) });
 const answers2 = (r: BacklogResponse) => ({ unwrap: () => Promise.resolve(r) });
 
-/** The row that holds a text, as a person reads the table. */
+/** The row, or the line with no release, that holds a text, as a person reads the list. */
 const rowOf = (text: string) =>
-  screen.getAllByRole("row").find((r) => r.querySelector("td") && r.textContent?.includes(text))!;
+  Array.from(document.querySelectorAll<HTMLElement>("[data-item]")).find((r) =>
+    r.textContent?.includes(text),
+  )!;
 const menuOf = (text: string) => within(rowOf(text)).getByRole("button", { name: /^Actions for/ });
 
 async function openMenu(text: string) {
@@ -204,13 +200,22 @@ describe("the row menu: on a row with no release, where the link was", () => {
 });
 
 describe("the picker, under the row", () => {
-  it("opens as a row of its own under the item, its select first and focused, the next release chosen", async () => {
+  it("under an issue's row it is a row of its own, across the columns drawn", async () => {
+    render(page());
+    await choose("Issue 22");
+    const under = rowOf("Issue 22").nextElementSibling as HTMLElement;
+    expect(under.getAttribute("data-picker")).toBe("#22");
+    expect(under.querySelector("td")?.getAttribute("colspan")).toBe("7");
+  });
+
+  it("opens under the item's line, its select first and focused, the next release chosen", async () => {
     render(page());
     const select = (await choose("A card with no release")) as HTMLSelectElement;
     const item = rowOf("A card with no release");
+    expect(item.tagName).toBe("LI");
     const under = item.nextElementSibling as HTMLElement;
+    expect(under.tagName).toBe("LI");
     expect(under.getAttribute("data-picker")).toBe("#11");
-    expect(under.querySelector("td")?.getAttribute("colspan")).toBe("7");
     expect(Array.from(select.options).map((o) => o.value)).toEqual(["v1.1.0", "v1.2.0"]);
     expect(select.value).toBe("v1.1.0");
     await waitFor(() => expect(document.activeElement).toBe(select));
@@ -252,35 +257,6 @@ describe("the picker, under the row", () => {
   });
 });
 
-describe("one write at a time", () => {
-  it("while A's write runs every row's menu is busy, and B's picker cannot open over it", async () => {
-    const make = deferred();
-    createPrompt.mockReturnValue(make.call);
-    planCard.mockReturnValue(answers(refused("Plan", "Refused for A.")));
-    render(page());
-    await choose("Issue 22");
-    fireEvent.click(screen.getByRole("button", { name: MAKE_AND_PLAN }));
-    await screen.findByRole("button", { name: MAKING });
-    // The row being written spins; every other row's menu is held shut, with no spinner.
-    expect((menuOf("Issue 22") as HTMLButtonElement).disabled).toBe(true);
-    expect(menuOf("Issue 22").getAttribute("aria-busy")).toBe("true");
-    for (const text of ["Issue 20", "A card with no release"]) {
-      expect((menuOf(text) as HTMLButtonElement).disabled).toBe(true);
-      expect(menuOf(text).getAttribute("aria-busy")).toBeNull();
-    }
-    expect(screen.getAllByLabelText("Working...")).toHaveLength(1);
-    fireEvent.click(menuOf("Issue 20"));
-    expect(screen.queryByRole("menu")).toBeNull();
-    expect(rowOf("Issue 20").nextElementSibling?.getAttribute("data-picker") ?? null).toBe(null);
-    // A's answer still lands in A's picker.
-    await act(async () => make.resolve(ok("NewPrompt")));
-    expect(await screen.findByText(/Refused for A\./)).toBeTruthy();
-    expect(rowOf("Issue 22").nextElementSibling?.getAttribute("data-picker")).toBe("#22");
-    // At rest again, the menus open.
-    expect((menuOf("Issue 20") as HTMLButtonElement).disabled).toBe(false);
-  });
-});
-
 describe("the picker spans the columns drawn", () => {
   const narrow = (matches: boolean) => {
     window.matchMedia = jest.fn().mockImplementation((query: string) => ({
@@ -298,17 +274,15 @@ describe("the picker spans the columns drawn", () => {
   it("wide, all seven; folded at tablet width, the five that are drawn", async () => {
     narrow(false);
     const { unmount } = render(page());
-    await choose("A card with no release");
-    const cell = () =>
-      (rowOf("A card with no release").nextElementSibling as HTMLElement).querySelector("td")!;
-    const headers = () =>
-      rowOf("A card with no release").closest("table")!.querySelectorAll("thead th").length;
+    await choose("Issue 22");
+    const cell = () => (rowOf("Issue 22").nextElementSibling as HTMLElement).querySelector("td")!;
+    const headers = () => rowOf("Issue 22").closest("table")!.querySelectorAll("thead th").length;
     expect(cell().getAttribute("colspan")).toBe(String(headers()));
     unmount();
 
     narrow(true);
     render(page());
-    await choose("A card with no release");
+    await choose("Issue 22");
     // The fold hides Type and Opened: five columns are drawn, and the cell spans five.
     expect(cell().getAttribute("colspan")).toBe(String(headers() - 2));
     expect(cell().getAttribute("colspan")).toBe("5");
@@ -316,47 +290,35 @@ describe("the picker spans the columns drawn", () => {
 });
 
 describe("the focus is asked for once", () => {
-  it("a re-read that remounts the row while the focus is in the picker puts it back on the new primary", async () => {
-    createPrompt.mockReturnValue(answers(ok("NewPrompt")));
-    planCard.mockReturnValue(answers(refused("Plan", "The hub is not there.")));
-    const { rerender } = render(page());
-    await choose("Issue 22");
-    fireEvent.click(screen.getByRole("button", { name: MAKE_AND_PLAN }));
-    await screen.findByText(/The hub is not there\./);
-    const before = screen.getByRole("button", { name: PLAN_IT });
-    await waitFor(() => expect(document.activeElement).toBe(before));
+  const asCard = () => {
     answer({
       ...DATA,
       rows: [...DATA.rows, row("22", { title: "Issue 22", number: 22, url: `${GH}22` })],
       issues: [issue(21, { release: "v1.2.0", from_milestone: true }), issue(20)],
     });
+  };
+
+  it("a re-read that remounts the row while the focus is in the picker puts it back on the new select", async () => {
+    const { rerender } = render(page());
+    const before = await choose("Issue 22");
+    await waitFor(() => expect(document.activeElement).toBe(before));
+    // The read comes back with the issue's card: the row is remounted as a card's.
+    asCard();
     rerender(page());
-    const after = screen.getByRole("button", { name: PLAN_IT });
+    const after = screen.getByRole("combobox", { name: "Release" });
     expect(after).not.toBe(before);
     expect(rowOf("Issue 22").nextElementSibling?.contains(after)).toBe(true);
     await waitFor(() => expect(document.activeElement).toBe(after));
+    expect(screen.getByRole("button", { name: PLAN_IT })).toBeTruthy();
   });
 
-  it("after a refusal is dismissed and the focus has moved, a re-read that remounts the row moves nothing", async () => {
-    createPrompt.mockReturnValue(answers(ok("NewPrompt")));
-    planCard.mockReturnValue(answers(refused("Plan", "The hub is not there.")));
+  it("with the focus moved out of the picker, a re-read that remounts the row moves nothing", async () => {
     const { rerender } = render(page());
-    await choose("Issue 22");
-    fireEvent.click(screen.getByRole("button", { name: MAKE_AND_PLAN }));
-    await screen.findByText(/The hub is not there\./);
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: PLAN_IT })),
-    );
-    const picker = rowOf("Issue 22").nextElementSibling as HTMLElement;
-    fireEvent.click(within(picker).getByRole("button", { name: /dismiss/i }));
+    const select = await choose("Issue 22");
+    await waitFor(() => expect(document.activeElement).toBe(select));
     const elsewhere = screen.getByRole("combobox", { name: "Sort" });
     elsewhere.focus();
-    // The read comes back with the card: the row is remounted as a card's, the picker with it.
-    answer({
-      ...DATA,
-      rows: [...DATA.rows, row("22", { title: "Issue 22", number: 22, url: `${GH}22` })],
-      issues: [issue(21, { release: "v1.2.0", from_milestone: true }), issue(20)],
-    });
+    asCard();
     rerender(page());
     expect(rowOf("Issue 22").nextElementSibling?.getAttribute("data-picker")).toBe("#22");
     await act(async () => {});
@@ -364,190 +326,204 @@ describe("the focus is asked for once", () => {
   });
 });
 
-describe("placing a card: Plan -Milestone, and it lands at the bottom", () => {
-  it("writing, then success: the picker closes, the plan is said, and the focus goes to the moved row", async () => {
-    const plan = deferred();
-    planCard.mockReturnValue(plan.call);
-    const { rerender } = render(page());
+/** The hold strip's words, for the eye. */
+const strip = () => screen.queryByTestId("hold-line-pill")?.textContent ?? "";
+/** Five seconds, and the sends they start. */
+async function holdEnds() {
+  await act(async () => {
+    jest.advanceTimersByTime(5000);
+  });
+  await act(async () => {});
+}
+/** The name of the group a row or a line is drawn in. */
+const groupOf = (text: string) => {
+  const group = rowOf(text).closest("[data-group]");
+  return group?.querySelector("caption span span, [data-group] > div > span")?.textContent ?? "";
+};
+
+describe("placing a card: held five seconds, then Plan -Milestone", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it("the picker closes, the row goes to the bottom of the release at once, and nothing is sent until the hold ends", async () => {
+    planCard.mockReturnValue(answers(ok("Plan")));
+    render(page());
     const select = await choose("A card with no release");
     fireEvent.change(select, { target: { value: "v1.2.0" } });
     fireEvent.click(screen.getByRole("button", { name: PLAN_IT }));
-    expect(planCard).toHaveBeenCalledWith({
-      file: "TaskM4T2-x.prompt.md",
-      line: "milestone",
-      title: "v1.2.0",
-    });
-    // Writing: the primary says so, and nothing in the picker or the row's menu can be used.
-    const primary = await screen.findByRole("button", { name: PLANNING });
-    // Held, not dropped: the focus stays on it while the write runs.
-    expect(primary.getAttribute("aria-disabled")).toBe("true");
-    expect((screen.getByRole("combobox", { name: "Release" }) as HTMLSelectElement).disabled).toBe(
-      true,
-    );
-    expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
-    expect((menuOf("A card with no release") as HTMLButtonElement).disabled).toBe(true);
-
-    await act(async () => plan.resolve(ok("Plan")));
     expect(screen.queryByRole("combobox", { name: "Release" })).toBeNull();
-    // The read comes back with the card at the bottom of v1.2.0, ranked 1 there.
-    answer({
-      ...DATA,
-      rows: [
-        ...RANKED,
-        row("P7NX", { release: "v1.2.0", from_milestone: true, number: 9, url: `${GH}9` }),
-        row("M4T2", {
-          title: "A card with no release",
-          number: 11,
-          url: `${GH}11`,
-          release: "v1.2.0",
-          rank: 1,
-        }),
-        row("H3RE", { title: "A card with no issue" }),
-      ],
-    });
-    rerender(page());
+    // Drawn in its release, at the bottom of the ranked rows, in the hot fill.
     const moved = rowOf("A card with no release");
+    expect(groupOf("A card with no release")).toBe("v1.2.0");
+    expect(moved.getAttribute("data-held")).toBe("");
     expect(within(moved).queryByRole("button", { name: /^Actions for/ })).toBeNull();
+    expect(strip()).toBe("Planned #11 in v1.2.0. · saves in 5s");
+    expect(planCard).not.toHaveBeenCalled();
     await waitFor(() =>
       expect(document.activeElement).toBe(
         within(moved).getByRole("link", { name: "Open on GitHub: #11" }),
       ),
     );
-    const status = screen.getAllByRole("status").find((s) => s.textContent?.includes("planned in"));
-    expect(status?.textContent).toBe("#11 planned in v1.2.0, rank 1.");
+    await holdEnds();
+    expect(planCard).toHaveBeenCalledWith({
+      file: "TaskM4T2-x.prompt.md",
+      line: "milestone",
+      title: "v1.2.0",
+    });
     expect(createPrompt).not.toHaveBeenCalled();
+    expect(strip()).toBe("Planned #11 in v1.2.0. Saved.");
+    expect(rowOf("A card with no release").getAttribute("data-held")).toBeNull();
   });
 
-  it("a refusal shows the verb's sentence in the picker, keeps it open and the row where it was, and focuses the primary", async () => {
-    planCard.mockReturnValue(answers(refused("Plan", "releases/v1-1-0.md is the order of 'X'.")));
+  it("Undo inside the hold puts it back and writes nothing", async () => {
     render(page());
     await choose("A card with no release");
     fireEvent.click(screen.getByRole("button", { name: PLAN_IT }));
-    const said = await screen.findByText(/is the order of 'X'/);
-    const picker = rowOf("A card with no release").nextElementSibling as HTMLElement;
-    expect(picker.contains(said)).toBe(true);
-    expect(said.textContent).toBe("✗ Failed: releases/v1-1-0.md is the order of 'X'.");
-    const primary = screen.getByRole("button", { name: PLAN_IT });
-    await waitFor(() => expect(document.activeElement).toBe(primary));
-    // Dismiss takes the sentence away and leaves the picker.
-    fireEvent.click(within(picker).getByRole("button", { name: /dismiss/i }));
-    expect(screen.queryByText(/is the order of 'X'/)).toBeNull();
-    expect(screen.getByRole("combobox", { name: "Release" })).toBeTruthy();
+    expect(groupOf("A card with no release")).toBe("v1.1.0");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(groupOf("A card with no release")).toBe("Cards with no release");
+    expect(strip()).toBe("Undone. Nothing was written.");
+    await holdEnds();
+    expect(planCard).not.toHaveBeenCalled();
   });
 
-  it("an agent that never answered reads as CreatePrompt's network error", async () => {
+  it("a refusal puts the row back and says the verb's sentence on the strip, in the error form", async () => {
+    planCard.mockReturnValue(
+      answers(refused("Plan", "Error: releases/v1-1-0.md is the order of 'X'.")),
+    );
+    render(page());
+    await choose("A card with no release");
+    fireEvent.click(screen.getByRole("button", { name: PLAN_IT }));
+    await holdEnds();
+    expect(groupOf("A card with no release")).toBe("Cards with no release");
+    expect(screen.getByTestId("hold-line-refused").textContent).toBe(
+      "#11 not moved: releases/v1-1-0.md is the order of 'X'.",
+    );
+  });
+
+  it("an agent that never answered is said as such", async () => {
     planCard.mockReturnValue({ unwrap: () => Promise.reject(new Error("down")) });
     render(page());
     await choose("A card with no release");
     fireEvent.click(screen.getByRole("button", { name: PLAN_IT }));
-    expect((await screen.findByText(/Network error/)).textContent).toBe("✗ Failed: Network error");
+    await holdEnds();
+    expect(screen.getByTestId("hold-line-refused").textContent).toBe(
+      "#11 not moved: The agent did not answer. Nothing was written.",
+    );
   });
 });
 
-describe("placing an issue: NewPrompt <n> -ReadOnly, then Plan", () => {
-  it("makes the card, then plans it by its id, the issue's number; the primary says each step", async () => {
-    const make = deferred();
+describe("placing an issue: held, then NewPrompt <n> -ReadOnly, then Plan", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it("makes the card, then plans it by its id, the issue's number", async () => {
     const plan = deferred();
-    createPrompt.mockReturnValue(make.call);
+    createPrompt.mockReturnValue(answers(ok("NewPrompt")));
     planCard.mockReturnValue(plan.call);
-    const { rerender } = render(page());
+    render(page());
     await choose("Issue 22");
     fireEvent.click(screen.getByRole("button", { name: MAKE_AND_PLAN }));
+    expect(groupOf("Issue 22")).toBe("v1.1.0");
+    expect(createPrompt).not.toHaveBeenCalled();
+    await holdEnds();
     expect(createPrompt).toHaveBeenCalledWith({ params: ["22", "-ReadOnly"] });
-    expect(await screen.findByRole("button", { name: MAKING })).toBeTruthy();
-    expect(planCard).not.toHaveBeenCalled();
-    await act(async () => make.resolve(ok("NewPrompt")));
     expect(planCard).toHaveBeenCalledWith({ file: "22", line: "milestone", title: "v1.1.0" });
-    expect(await screen.findByRole("button", { name: PLANNING })).toBeTruthy();
+    // On its way: the strip says so.
+    expect(strip()).toBe("Planned #22 in v1.1.0. · Saving…");
     await act(async () => plan.resolve(ok("Plan")));
-    answer({
-      ...DATA,
-      rows: [
-        ...DATA.rows,
-        row("22", { title: "Issue 22", number: 22, url: `${GH}22`, release: "v1.1.0", rank: 3 }),
-      ],
-      issues: [issue(21, { release: "v1.2.0", from_milestone: true }), issue(20)],
-    });
-    rerender(page());
-    await waitFor(() =>
-      expect(
-        screen
-          .getAllByRole("status")
-          .some((s) => s.textContent === "#22 planned in v1.1.0, rank 3."),
-      ).toBe(true),
-    );
-    const moved = rowOf("Issue 22");
-    expect(moved.closest("table")?.querySelector("caption")?.textContent).toMatch(/^v1\.1\.0/);
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        within(moved).getByRole("link", { name: "Open on GitHub: #22" }),
-      ),
-    );
+    expect(strip()).toBe("Planned #22 in v1.1.0. Saved.");
   });
 
-  it("a refused NewPrompt shows its sentence, and plans nothing", async () => {
+  it("a refused NewPrompt plans nothing, and the row goes back", async () => {
     createPrompt.mockReturnValue(
       answers(refused("NewPrompt", "Could not fetch issue 22 from someone/product.")),
     );
     render(page());
     await choose("Issue 22");
     fireEvent.click(screen.getByRole("button", { name: MAKE_AND_PLAN }));
-    expect(await screen.findByText(/Could not fetch issue 22/)).toBeTruthy();
+    await holdEnds();
     expect(planCard).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: MAKE_AND_PLAN })).toBeTruthy();
+    expect(groupOf("Issue 22")).toBe("Issues with no card");
+    expect(screen.getByTestId("hold-line-refused").textContent).toBe(
+      "#22 not moved: Could not fetch issue 22 from someone/product.",
+    );
   });
 
-  it("half-done: the card was made and Plan refused -- the picker stays, says Plan it, and a retry is Plan alone", async () => {
+  it("half-done: the card was made and Plan refused -- the row goes back, and nothing claims the card was not made", async () => {
     createPrompt.mockReturnValue(answers(ok("NewPrompt")));
     planCard.mockReturnValue(answers(refused("Plan", "The hub is not there.")));
-    const { rerender } = render(page());
+    render(page());
     await choose("Issue 22");
     fireEvent.click(screen.getByRole("button", { name: MAKE_AND_PLAN }));
-    expect(await screen.findByText(/The hub is not there\./)).toBeTruthy();
-    expect(screen.getByRole("button", { name: PLAN_IT })).toBeTruthy();
-    // Nothing claims the card was not made.
-    const said = rowOf("Issue 22").nextElementSibling as HTMLElement;
-    expect(within(said).queryByText(/not made|no card/i)).toBeNull();
-
-    // The read comes back with the card: the row is now a card with no release, and
-    // the picker, its release and its refusal stay with it.
-    answer({
-      ...DATA,
-      rows: [...DATA.rows, row("22", { title: "Issue 22", number: 22, url: `${GH}22` })],
-      issues: [issue(21, { release: "v1.2.0", from_milestone: true }), issue(20)],
-    });
-    rerender(page());
-    const cardRow = rowOf("Issue 22");
-    expect(within(cardRow).getByText("Backlog")).toBeTruthy();
-    expect(cardRow.nextElementSibling?.getAttribute("data-picker")).toBe("#22");
-    expect(screen.getByText(/The hub is not there\./)).toBeTruthy();
-
-    planCard.mockReturnValue(answers(ok("Plan")));
-    fireEvent.click(screen.getByRole("button", { name: PLAN_IT }));
-    await waitFor(() => expect(planCard).toHaveBeenCalledTimes(2));
-    expect(createPrompt).toHaveBeenCalledTimes(1);
-    expect(planCard).toHaveBeenLastCalledWith({
-      file: "Task22-x.prompt.md",
-      line: "milestone",
-      title: "v1.1.0",
-    });
+    await holdEnds();
+    expect(screen.getByTestId("hold-line-refused").textContent).toBe(
+      "#22 not moved: The hub is not there.",
+    );
+    expect(screen.queryByText(/not made|no card was/i)).toBeNull();
   });
 });
 
 describe("back from Triage", () => {
-  it("the sentence, for every case", () => {
-    expect(backFromTriageLine(0, 0)).toBe("");
-    expect(backFromTriageLine(1, 1)).toBe("Back from Triage: 1 issue routed, in a release.");
-    expect(backFromTriageLine(1, 0)).toBe("Back from Triage: 1 issue routed, not in a release.");
-    expect(backFromTriageLine(4, 4)).toBe("Back from Triage: 4 issues routed, all in a release.");
-    expect(backFromTriageLine(4, 2)).toBe("Back from Triage: 4 issues routed, 2 in a release.");
-    expect(backFromTriageLine(4, 0)).toBe("Back from Triage: 4 issues routed, none in a release.");
+  // The sentence, for every case: how many were routed, and the releases those that
+  // landed are in now. They arrive placed by their milestone, so it says "in", never where.
+  const at = (...releases: string[]) => releases.map((release, i) => ({ number: i + 1, release }));
+  it.each<[string, number, ReturnType<typeof at>, string]>([
+    ["nothing routed", 0, at(), ""],
+    ["one, not in a release", 1, at(), "Back from Triage: 1 issue routed, not in a release."],
+    ["none in a release", 4, at(), "Back from Triage: 4 issues routed, none in a release."],
+    [
+      "one, in a release",
+      1,
+      at("v1.11.0"),
+      "Back from Triage: 1 issue routed, in v1.11.0, marked new.",
+    ],
+    [
+      "both, in the same release",
+      2,
+      at("v1.11.0", "v1.11.0"),
+      "Back from Triage: 2 issues routed, both in v1.11.0, marked new.",
+    ],
+    [
+      "all of more than two, in the same release",
+      3,
+      at("v1.11.0", "v1.11.0", "v1.11.0"),
+      "Back from Triage: 3 issues routed, all 3 in v1.11.0, marked new.",
+    ],
+    [
+      "some, in the same release",
+      4,
+      at("v1.11.0", "v1.11.0"),
+      "Back from Triage: 4 issues routed, 2 of them in v1.11.0, marked new.",
+    ],
+    [
+      "some, across releases",
+      4,
+      at("v1.11.0", "v1.12.0"),
+      "Back from Triage: 4 issues routed, 2 of them in a release, marked new.",
+    ],
+    [
+      "both, across releases",
+      2,
+      at("v1.11.0", "v1.12.0"),
+      "Back from Triage: 2 issues routed, both in a release, marked new.",
+    ],
+    [
+      "all of more than two, across releases",
+      3,
+      at("v1.11.0", "v1.12.0", "v1.12.0"),
+      "Back from Triage: 3 issues routed, all 3 in a release, marked new.",
+    ],
+  ])("the sentence: %s", (_case, routed, landed, line) => {
+    expect(backFromTriageLine(routed, landed)).toBe(line);
   });
 
-  it("landed is the routed issues the list now shows in a release, card or issue", () => {
+  it("landed is the routed issues the list now shows in a release, card or issue, with that release", () => {
     expect(landedNumbers(backlogGroups(DATA), [22, 21, 7, 11, 99])).toEqual([21, 7]);
+    expect(landedIssues(backlogGroups(DATA), [22, 21, 7, 11, 99])).toEqual([
+      { number: 21, release: "v1.2.0" },
+      { number: 7, release: "v1.1.0" },
+    ]);
   });
 
   it("nothing routed: no line, no mark, and the tracker is not read again", () => {
@@ -563,22 +539,29 @@ describe("back from Triage", () => {
     noteRouted(20);
     const { unmount } = render(page());
     expect(refreshBacklog).toHaveBeenCalledTimes(1);
-    const said = await screen.findByText("Back from Triage: 2 issues routed, 1 in a release.");
-    expect(said.closest('[role="status"]')).toBeTruthy();
-    // The landed row wears `new`, after its title and before its milestone mark.
-    const landed = rowOf("Issue 21");
-    const line = landed.querySelector("td:nth-child(2) > div")!;
-    expect(Array.from(line.children).map((s) => s.textContent)).toEqual([
-      "#21",
-      "Issue 21",
-      NEW_MARK,
-      "from GitHub milestone",
-    ]);
+    const said = await screen.findByText(
+      "Back from Triage: 2 issues routed, 1 of them in v1.2.0, marked new.",
+    );
+    const line = said.closest<HTMLElement>('[role="status"]')!;
+    expect(line).toBeTruthy();
+    // The success tone: its fill, its solid edge and its ink.
+    const style = getComputedStyle(line);
+    expect(style.backgroundColor).toBe("var(--colorStatusSuccessBackground1)");
+    expect(style.borderTopColor).toBe("var(--colorStatusSuccessBorder1)");
+    expect(style.borderTopStyle).toBe("solid");
+    expect(style.color).toBe("var(--colorStatusSuccessForeground1)");
+    // The landed row wears `new` after its title, in place of its milestone mark.
+    const marks = () =>
+      Array.from(rowOf("Issue 21").querySelector("td:nth-child(2) > div")!.children).map(
+        (s) => s.textContent,
+      );
+    expect(marks()).toEqual(["#21", "Issue 21", NEW_MARK]);
     expect(within(rowOf("Issue 20")).queryByText(NEW_MARK)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText(/Back from Triage/)).toBeNull();
     expect(screen.queryByText(NEW_MARK)).toBeNull();
+    expect(marks()).toEqual(["#21", "Issue 21", "from GitHub milestone"]);
 
     // Leaving and coming back: it was seen, so nothing is said again.
     unmount();
@@ -597,7 +580,9 @@ describe("back from Triage", () => {
     expect(statuses().some((s) => s.textContent === "")).toBe(true);
     expect(screen.queryByText(/Back from Triage/)).toBeNull();
     await act(async () => done(DATA));
-    expect(screen.getByText("Back from Triage: 1 issue routed, in a release.")).toBeTruthy();
+    expect(
+      screen.getByText("Back from Triage: 1 issue routed, in v1.2.0, marked new."),
+    ).toBeTruthy();
   });
 
   it("the line and the marks come from the re-read's answer, not the read before it: the status is set once", async () => {
@@ -632,7 +617,7 @@ describe("back from Triage", () => {
     await act(async () => {});
     watch.disconnect();
     expect(said.filter((t) => t.startsWith("Back from Triage"))).toEqual([
-      "Back from Triage: 2 issues routed, 1 in a release.Dismiss",
+      "Back from Triage: 2 issues routed, 1 of them in v1.2.0, marked new.Dismiss",
     ]);
     expect(within(rowOf("Issue 20")).getByText(NEW_MARK)).toBeTruthy();
   });

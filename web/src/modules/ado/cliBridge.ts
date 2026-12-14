@@ -150,6 +150,15 @@ export function buildPlanParams(fields: {
 }
 
 /**
+ * argv for `POST /cmd/Plan` when the Backlog list moves a ranked card in its
+ * release's order: `Plan -Card <file> -Rank <n>`, n counted from 1. The verb moves
+ * one line of the release's order file in the hub, and never writes the tracker.
+ */
+export function buildRankParams(fields: { file: string; rank: number }): string[] {
+  return ["-Card", fields.file, "-Rank", String(fields.rank)];
+}
+
+/**
  * argv for `POST /cmd/NewPrompt` when the Backlog list makes the card for an
  * open issue so it can be planned: `NewPrompt <n> -ReadOnly`. The card lands in
  * the Space's backlog/, as every new card does. `-ReadOnly` because placing an
