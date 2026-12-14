@@ -437,6 +437,7 @@ async function checkBacklogReorder(page) {
   await page.keyboard.press("Alt+ArrowDown");
   await page
     .getByText(/^Moved #12 to 2 in v1\.2\.0\./)
+    .first()
     .waitFor({ timeout: 10000 })
     .catch(() => {
       throw new Error("Alt+Down on the grip held no move on the strip");
