@@ -257,7 +257,8 @@ async function checkFocusData(page) {
 // read come back with example rows -- a ranked release (one row placed by its GitHub milestone),
 // a card with no release and more issues with no card than one page holds, so the pager is drawn
 // too. In the ON pass, where Team Agile is on, so its Triage link is drawn. Before axe runs it
-// checks the three tables, the Triage link and the pager drew.
+// checks the two tables, the lines with no release, the Triage link and the pager drew; two more passes scan it with the
+// card with no release's row menu open, and with its release picker open.
 const BACKLOG_LIST = [{ group: "shell and Home", route: "/ranked" }];
 const BACKLOG_ISSUES = "https://github.com/example-org/example-repo/issues/";
 function backlogRow(rank, id, number, title, extra) {
@@ -327,7 +328,7 @@ async function mockBacklogList(ctx) {
 async function checkBacklogList(page) {
   const drawn = await page
     .getByRole("table")
-    .nth(2)
+    .nth(1)
     .waitFor({ timeout: 30000 })
     .then(
       () => true,
@@ -335,8 +336,10 @@ async function checkBacklogList(page) {
     );
   if (!drawn)
     throw new Error(
-      "the Backlog tab did not draw its three tables, so the scan would not cover its rows",
+      "the Backlog tab did not draw its two tables, so the scan would not cover its rows",
     );
+  if ((await page.getByRole("list", { name: "Cards with no release" }).count()) === 0)
+    throw new Error("the Backlog tab drew no lines for its card with no release");
   for (const [what, part] of [
     ["the Triage link", page.getByRole("link", { name: /waiting for triage/ })],
     ["the pager", page.getByRole("button", { name: "Next page" })],
@@ -344,6 +347,321 @@ async function checkBacklogList(page) {
     if ((await part.count()) === 0)
       throw new Error(`the Backlog tab drew no ${what}, so the scan would not cover it`);
   }
+}
+// The row menu on the card with no release, opened from the keyboard and left open, so
+// the scan covers the popover: Enter on the row's `...` opens it on its first item.
+const BACKLOG_NO_RELEASE = /^Actions for Q4R9 /;
+async function openBacklogMenu(page) {
+  const trigger = page.getByRole("button", { name: BACKLOG_NO_RELEASE });
+  if ((await trigger.count()) === 0)
+    throw new Error("the Backlog tab drew no menu on its card with no release");
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const door = page.getByRole("menuitem", { name: "Choose its release…" });
+  await door.waitFor({ timeout: 10000 }).catch(() => {
+    throw new Error("Enter on the row's menu did not open it on Choose its release…");
+  });
+  return door;
+}
+async function checkBacklogMenu(page) {
+  await checkBacklogList(page);
+  await openBacklogMenu(page);
+}
+// The picker under that row, opened from the menu with the keyboard: the focus lands on
+// its select, Esc gives it back to the row's menu, and it is opened again for the scan.
+async function checkBacklogPicker(page) {
+  await checkBacklogList(page);
+  const focused = () =>
+    page.evaluate(() => {
+      const el = document.activeElement;
+      return { tag: el?.tagName ?? "", label: el?.getAttribute("aria-label") ?? "" };
+    });
+  const open = async () => {
+    await openBacklogMenu(page);
+    await page.keyboard.press("Enter");
+    await page
+      .getByRole("combobox", { name: "Release" })
+      .waitFor({ timeout: 10000 })
+      .catch(() => {
+        throw new Error("Choose its release… did not open the picker under the row");
+      });
+    await page.waitForTimeout(SETTLE_MS);
+    const at = await focused();
+    if (at.tag !== "SELECT")
+      throw new Error(`the picker should open on its release select; the focus was on ${at.tag}`);
+  };
+  await open();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(SETTLE_MS);
+  const back = await focused();
+  if (!BACKLOG_NO_RELEASE.test(back.label))
+    throw new Error(
+      `Esc in the picker should give the focus back to the row's menu; it was on ${back.tag} "${back.label}"`,
+    );
+  await open();
+}
+
+// Reorder on, with a move held: Reorder pressed (it reads Done, pressed), the first ranked row
+// moved down a place with Alt+Down on its grip, so the scan covers the rank selects, the grips,
+// the row menus, the held row's tint and the hold strip with its Undo. The Plan the hold would
+// send is answered here and never reaches the bridge; the scan runs inside the five seconds.
+async function mockBacklogReorder(ctx) {
+  await mockBacklogList(ctx);
+  await ctx.route(/\/api\/cmd\/Plan$/, (route) =>
+    route.fulfill({
+      json: {
+        command: "Plan",
+        status: "success",
+        exit_code: 0,
+        output: "",
+        error: null,
+        duration: 0,
+      },
+    }),
+  );
+}
+async function checkBacklogReorder(page) {
+  await checkBacklogList(page);
+  const reorder = page.getByRole("button", { name: "Reorder" });
+  if ((await reorder.count()) === 0) throw new Error("the Backlog tab drew no Reorder button");
+  await reorder.click();
+  const done = page.getByRole("button", { name: "Done" });
+  await done.waitFor({ timeout: 10000 }).catch(() => {
+    throw new Error("Reorder did not turn into Done");
+  });
+  if ((await done.getAttribute("aria-pressed")) !== "true")
+    throw new Error("Done is not marked pressed (aria-pressed)");
+  const grip = page.getByRole("button", { name: "Move #12" });
+  await grip.waitFor({ timeout: 10000 }).catch(() => {
+    throw new Error("Reorder drew no grip on the first ranked row");
+  });
+  await grip.focus();
+  await page.keyboard.press("Alt+ArrowDown");
+  await page
+    .getByText(/^Moved #12 to 2 in v1\.2\.0\./)
+    .first()
+    .waitFor({ timeout: 10000 })
+    .catch(() => {
+      throw new Error("Alt+Down on the grip held no move on the strip");
+    });
+  await page.waitForTimeout(SETTLE_MS);
+}
+
+// The Triage page's deck, with its seats: the fixture's Space is not a GitHub one and its hub
+// has no org.json, so the triage read and the org chart are answered here -- two open issues,
+// and an org with the owner, a VP, a vacant seat, a team lead with a seat per Space, and the
+// builder pool. Three states are scanned: the seats at rest, the builder pool's question open,
+// and Close's line open. Each checks its part drew before axe runs; nothing is pressed that
+// writes.
+const TRIAGE_DECK = [{ group: "solitaireAgile", route: "/solitaire-agile/triage" }];
+const TRIAGE_ISSUES = "https://github.com/example-org/example-repo/issues/";
+function triageIssue(number, title, extra) {
+  return {
+    number,
+    title,
+    url: `${TRIAGE_ISSUES}${number}`,
+    worker: "",
+    size: "",
+    assignee: "",
+    who: "",
+    severity: "",
+    deepWater: false,
+    type: "bug",
+    opened: "2026-11-20T00:00:00Z",
+    excerpt: "An example issue's first lines, as the agent cuts them.",
+    ...extra,
+  };
+}
+const TRIAGE_DATA = () => ({
+  ceremony: "triage",
+  space: SPACE,
+  tracker: { ok: true, reason: "" },
+  slots: ["milestone", "severity", "size"],
+  severities: ["sev1", "sev2", "sev3"],
+  deepWaterLabel: "deep-water",
+  sizes: [
+    { label: "fable", name: "Fable" },
+    { label: "opus", name: "Opus" },
+    { label: "sonnet", name: "Sonnet" },
+  ],
+  groups: [
+    {
+      milestone: "",
+      open: 2,
+      routed: 0,
+      unrouted: 2,
+      context: "2 open, 0 routed, 2 unrouted",
+      issues: [
+        triageIssue(21, "Example issue the deck opens on", { severity: "sev2" }),
+        triageIssue(22, "Example issue under it", { deepWater: true, type: "enhancement" }),
+      ],
+    },
+  ],
+  text: `Triage -- ${SPACE}\n`,
+});
+function triageSeat(id, fields) {
+  return {
+    id,
+    roleTitle: null,
+    model: null,
+    modelName: null,
+    person: null,
+    session: null,
+    merges: null,
+    space: null,
+    state: fields.model || fields.person ? "staffed" : "vacant",
+    ...fields,
+  };
+}
+function triagePosition(id, title, reportsTo, level, seats) {
+  return {
+    id,
+    title,
+    prompt: null,
+    reportsTo,
+    defaultModel: null,
+    recommend: [],
+    level,
+    seats,
+    promptTitle: null,
+    promptRef: null,
+    defaultModelName: null,
+  };
+}
+const TRIAGE_ORG = () => ({
+  activeTree: "example",
+  tree: {
+    id: "example",
+    title: "Example org",
+    size: null,
+    shortDescription: null,
+    description: null,
+    teamSize: null,
+    preset: null,
+    positions: [
+      triagePosition("owner", "Owner", null, 0, [triageSeat("owner", { person: "Example" })]),
+      triagePosition("vp-engineering", "VP of engineering", "owner", 1, [
+        triageSeat("vp-engineering", { model: "opus", modelName: "Opus 5.5" }),
+      ]),
+      triagePosition("design-lead", "Design lead", "owner", 1, [triageSeat("design-lead", {})]),
+      triagePosition("team-lead", "Team lead", "vp-engineering", 2, [
+        triageSeat("other", { model: "opus", modelName: "Opus 5.5", space: "other" }),
+        triageSeat(SPACE, { model: "opus", modelName: "Opus 5.5", space: SPACE }),
+      ]),
+      triagePosition("builder", "Builder", "team-lead", 3, []),
+    ],
+  },
+});
+async function mockTriageDeck(ctx) {
+  await ctx.route(/\/api\/ritual\/triage(\?|$)/, (route) => route.fulfill({ json: TRIAGE_DATA() }));
+  await ctx.route(/\/api\/ritual\/org(\?|$)/, (route) => route.fulfill({ json: TRIAGE_ORG() }));
+  // A held hand-off is sent when its hold ends: answered here, so no scan ever writes.
+  await ctx.route(/\/api\/cmd\/(Route|CloseItem)$/, (route) =>
+    route.fulfill({
+      json: {
+        command: "Route",
+        status: "success",
+        exit_code: 0,
+        output: "",
+        error: null,
+        duration: 0,
+      },
+    }),
+  );
+}
+async function checkTriageSeats(page) {
+  const pool = page.getByRole("button", { name: /^Builder pool/ });
+  const drawn = await pool.waitFor({ timeout: 30000 }).then(
+    () => true,
+    () => false,
+  );
+  if (!drawn)
+    throw new Error("the Triage page drew no seats, so the scan would not cover the seat stack");
+  for (const [what, part] of [
+    ["the vacant seat", page.getByRole("button", { name: /^Design lead/ })],
+    ["Skip", page.getByRole("button", { name: "Skip" })],
+    ["Close", page.getByRole("button", { name: "Close" })],
+    ["Split", page.getByRole("button", { name: "Split" })],
+  ]) {
+    if ((await part.count()) === 0)
+      throw new Error(`the Triage page drew no ${what}, so the scan would not cover it`);
+  }
+  return pool;
+}
+// The card mid-drag, as a screenshot catches it: a dragstart on the card lifts it and lights
+// every zone, a dragenter on a seat makes it the zone under the card. Both are state on the page
+// (data-lifted, data-lit, data-over), so the scan reads the drag states, not the browser's ghost.
+async function dragTriageCard(page) {
+  await checkTriageSeats(page);
+  const state = await page.evaluate(() => {
+    const card = document.querySelector('[data-testid="triage-card"]');
+    const seat = document.querySelector('[data-testid="triage-target-builder"]');
+    if (!card || !seat) return "no card or no builder pool";
+    const dataTransfer = new DataTransfer();
+    card.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer }));
+    seat.dispatchEvent(
+      new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer }),
+    );
+    seat.dispatchEvent(
+      new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer }),
+    );
+    return "";
+  });
+  if (state) throw new Error(`the Triage drag could not start: ${state}`);
+  for (const [what, selector] of [
+    ["a lifted card", '[data-testid="triage-card"][data-lifted]'],
+    ["a lit zone", "[data-lit]"],
+    ["the zone under the card", '[data-testid="triage-target-builder"][data-over]'],
+  ]) {
+    const drawn = await page
+      .locator(selector)
+      .first()
+      .waitFor({ timeout: 10000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    if (!drawn) throw new Error(`the Triage drag drew no ${what}, so the scan would not cover it`);
+  }
+}
+// A card held on its way to a seat: the pending pill and an enabled Undo in the header.
+async function holdTriageCard(page) {
+  await checkTriageSeats(page);
+  await page.getByRole("button", { name: /^VP of engineering/ }).click();
+  const held = await page
+    .getByTestId("hold-line-pill")
+    .waitFor({ timeout: 10000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!held)
+    throw new Error("the Triage page drew no pending pill, so the scan would not cover it");
+}
+async function openTriagePool(page) {
+  const pool = await checkTriageSeats(page);
+  await pool.click();
+  const asked = await page
+    .getByRole("group", { name: "Build with" })
+    .waitFor({ timeout: 10000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!asked)
+    throw new Error("the builder pool did not ask Build with, so the scan would not cover it");
+}
+async function openTriageClose(page) {
+  await checkTriageSeats(page);
+  await page.getByRole("button", { name: "Close" }).click();
+  const asked = await page
+    .getByRole("group", { name: /^Close #21 as/ })
+    .waitFor({ timeout: 10000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!asked) throw new Error("Close drew no line, so the scan would not cover it");
 }
 
 // Opening the filters panel moves the focus to its first chip, on every open; the ring is
@@ -816,6 +1134,58 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
         AxeBuilder,
         BACKLOG_LIST,
       );
+      console.log(`smoke: a11y -- the Backlog list's row menu, open, ${theme}`);
+      visited += await auditPass(
+        browser,
+        stack,
+        { mode: "on", theme, mock: mockBacklogList, prepare: checkBacklogMenu },
+        findings,
+        notes,
+        AxeBuilder,
+        BACKLOG_LIST,
+      );
+      console.log(`smoke: a11y -- the Backlog list's release picker, open, ${theme}`);
+      visited += await auditPass(
+        browser,
+        stack,
+        { mode: "on", theme, mock: mockBacklogList, prepare: checkBacklogPicker },
+        findings,
+        notes,
+        AxeBuilder,
+        BACKLOG_LIST,
+      );
+      console.log(`smoke: a11y -- the Backlog list in Reorder, a move held, ${theme}`);
+      visited += await auditPass(
+        browser,
+        stack,
+        { mode: "on", theme, mock: mockBacklogReorder, prepare: checkBacklogReorder },
+        findings,
+        notes,
+        AxeBuilder,
+        BACKLOG_LIST,
+      );
+    }
+    // The Triage page's deck: the seats at rest, the builder pool's question, Close's line, the
+    // card mid-drag over a seat, and a card held with its pending pill and Undo.
+    for (const theme of THEMES) {
+      for (const [what, prepare] of [
+        ["its seats", checkTriageSeats],
+        ["the builder pool's question", openTriagePool],
+        ["Close's line", openTriageClose],
+        ["the card mid-drag", dragTriageCard],
+        ["a card held", holdTriageCard],
+      ]) {
+        console.log(`smoke: a11y -- the Triage deck with ${what}, ${theme}`);
+        visited += await auditPass(
+          browser,
+          stack,
+          { mode: "on", theme, mock: mockTriageDeck, prepare },
+          findings,
+          notes,
+          AxeBuilder,
+          TRIAGE_DECK,
+        );
+      }
     }
     // Where the focus goes when the filters panel opens, and whether it draws a ring.
     console.log("smoke: a11y -- the filters panel's focus on open, mouse and keyboard");

@@ -1,7 +1,8 @@
-# The three halves' suites on Ubuntu, each in a job of its own, and what only
-# Windows proves -- the CLI on Windows, in PowerShell 7 and in Windows PowerShell
-# 5.1, and the browser smoke -- on Windows. They run on different triggers,
-# because Windows is slow and the Ubuntu jobs are the merge gate:
+# The three halves' suites on Ubuntu, each in a job of its own, with the browser
+# smoke beside the web half, and what only Windows proves -- the CLI on Windows,
+# in PowerShell 7 and in Windows PowerShell 5.1, and the browser smoke on
+# Windows. They run on different triggers, because Windows is slow and the
+# Ubuntu jobs are the merge gate:
 #
 #   changes   every pull request, every push to main, and the Actions tab's button:
 #             which of the jobs below this run needs (Scripts/Get-CiScope.ps1),
@@ -11,12 +12,18 @@
 #   agent     the agent half,    ) side by side, each with its own installs and lints,
 #   web       the web UI half,   ) each when `changes` says the change can reach it;
 #                                the web job also runs the Studio's browser smoke.
+#   browser   the matrix and accessibility browser smokes on Ubuntu, beside the web
+#             job and on the same answer: every change that reaches the web half.
+#             Its cost is one more Ubuntu runner on such a change, for about as
+#             long as the two modes take on Windows (a quarter of an hour); it
+#             runs in parallel, so the web job is no slower for it.
 #   contract  a pull request that leaves a half out: the cross-half suites of the
 #             halves that did not run, and the markdown lint when the web job did not.
 #   verify    the one check that sums the run up: green when every job the
 #             change needed passed, whatever the filter skipped.
 #   windows   the matrix and accessibility browser smokes and the CLI in PowerShell 7
-#             on Windows.
+#             on Windows: the same two smoke modes as the browser job, on the
+#             other host.
 #   ps51      every CLI suite in Windows PowerShell 5.1, the floor.
 #             The two Windows jobs run side by side, on a schedule, the button, and
 #             a pull request that carries the `ci` label -- ps51 on such a pull
@@ -28,14 +35,15 @@
 #             waits for ps51 on the runs that start it; the windows job is not
 #             behind Verify.
 #
-# A push to main and the button run every Ubuntu half. A pull request runs the
-# half each changed path can reach: web/ the web job; changelog.d/, CHANGELOG.md,
+# A push to main and the button run every Ubuntu half, the browser job with the
+# web job. A pull request runs the half each changed path can reach: web/ the web
+# and browser jobs; changelog.d/, CHANGELOG.md,
 # docs/modules/*.md, docs/SCENARIOS.md and docs/KNOWN-GAPS.md no half, only the
 # contract job, which runs every suite that reads them; and a shared path -- or one
 # the rule does not know -- all three.
 #
 # Windows runs against main once each weekday evening, so a change that only 5.1 or
-# the browser would show is caught the same day. A pull request that is heavy on
+# the browser on Windows would show is caught the same day. A pull request that is heavy on
 # PowerShell and wants the proof before it merges asks for it with the `ci` label.
 # The label works on an open pull request: `labeled` is a trigger, so adding it
 # starts a run on the head as it stands, with both Windows jobs in it, and no push
@@ -107,6 +115,7 @@ jobs:
       cli: ${{ steps.scope.outputs.cli }}
       agent: ${{ steps.scope.outputs.agent }}
       web: ${{ steps.scope.outputs.web }}
+      browser: ${{ steps.scope.outputs.browser }}
       contract: ${{ steps.scope.outputs.contract }}
       smoke: ${{ steps.scope.outputs.smoke }}
     steps:
@@ -343,6 +352,90 @@ jobs:
           code=${PIPESTATUS[0]}
           pwsh -NoProfile -File ../Scripts/Test-CiHalf.ps1 -Half smoke -Path "$RUNNER_TEMP/smoke-studio.log" -ExitCode "$code"
 
+  browser:
+    name: The browser smoke on Ubuntu
+    # The matrix and accessibility smokes, on every change that reaches the web
+    # half -- a web-only pull request included, which the windows job skips
+    # without the `ci` label -- and on a push to main and the button, which
+    # answer every half. Not on the schedule: the filter does not run there, and
+    # the windows job runs both modes that evening. A job of its own beside the
+    # web job, so it runs in parallel and the web job's answer does not wait on it.
+    needs: changes
+    if: ${{ needs.changes.outputs.browser == 'true' }}
+    runs-on: ubuntu-latest
+    # The two modes take about a quarter of an hour on Windows; the limit is the
+    # web job's.
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: npm ci (web)
+        id: npm
+        working-directory: web
+        run: npm ci
+
+      # Each smoke mode starts its own agent with this interpreter. pytest is not
+      # needed here.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            agent/requirements.txt
+            agent/requirements-dev.txt
+
+      - name: pip install (agent)
+        id: pip
+        run: python -m pip install -r agent/requirements.txt
+
+      # As in the web job: the browser is a download of its own, and on Ubuntu it
+      # brings the system libraries it needs with it.
+      - name: Playwright's chromium
+        id: chromium
+        if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      - name: Versions
+        if: ${{ !cancelled() }}
+        run: |
+          pwsh -NoProfile -Command '"pwsh " + $PSVersionTable.PSVersion.ToString()'
+          node --version
+          python --version
+          git --version
+
+      # The windows job's two modes, each on servers it starts and stops itself
+      # over a scratch copy of the package, so nothing else has to be running:
+      # each module flag alone and the flip with no restart (smoke:matrix), and
+      # axe on every page the registry mounts (smoke:a11y). Each runs whatever
+      # the other did. The closing smoke: line.
+      - name: The smoke -- npm run smoke:matrix
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.pip.outcome == 'success' }}
+        working-directory: web
+        run: |
+          set +e
+          npm run smoke:matrix 2>&1 | tee "$RUNNER_TEMP/smoke-matrix.log"
+          code=${PIPESTATUS[0]}
+          pwsh -NoProfile -File ../Scripts/Test-CiHalf.ps1 -Half smoke -Path "$RUNNER_TEMP/smoke-matrix.log" -ExitCode "$code"
+
+      - name: The smoke -- npm run smoke:a11y
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.pip.outcome == 'success' }}
+        working-directory: web
+        run: |
+          set +e
+          npm run smoke:a11y 2>&1 | tee "$RUNNER_TEMP/smoke-a11y.log"
+          code=${PIPESTATUS[0]}
+          pwsh -NoProfile -File ../Scripts/Test-CiHalf.ps1 -Half smoke -Path "$RUNNER_TEMP/smoke-a11y.log" -ExitCode "$code"
+
   contract:
     name: The contracts between the halves
     # A pull request that leaves a half out. The suites in the other halves that
@@ -424,7 +517,7 @@ jobs:
     # `ci`-labelled pull request that reaches the CLI wait for it, and any other
     # run reads it as not needed. The windows job is not behind this check.
     name: Verify
-    needs: [changes, cli, agent, web, contract, ps51]
+    needs: [changes, cli, agent, web, browser, contract, ps51]
     if: ${{ always() && github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -438,11 +531,13 @@ jobs:
           WANT_CLI: ${{ needs.changes.outputs.cli }}
           WANT_AGENT: ${{ needs.changes.outputs.agent }}
           WANT_WEB: ${{ needs.changes.outputs.web }}
+          WANT_BROWSER: ${{ needs.changes.outputs.browser }}
           WANT_CONTRACT: ${{ needs.changes.outputs.contract }}
           WANT_PS51: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci') && needs.changes.outputs.cli == 'true') }}
           GOT_CLI: ${{ needs.cli.result }}
           GOT_AGENT: ${{ needs.agent.result }}
           GOT_WEB: ${{ needs.web.result }}
+          GOT_BROWSER: ${{ needs.browser.result }}
           GOT_CONTRACT: ${{ needs.contract.result }}
           GOT_PS51: ${{ needs.ps51.result }}
         run: |
@@ -451,7 +546,7 @@ jobs:
             echo "::error title=The changes job did not pass::changes is $CHANGES -- the filter did not answer, or the counts file changed without a release"
             fail=1
           fi
-          for job in cli agent web contract ps51; do
+          for job in cli agent web browser contract ps51; do
             up=$(echo "$job" | tr '[:lower:]' '[:upper:]')
             want_var="WANT_$up"
             got_var="GOT_$up"

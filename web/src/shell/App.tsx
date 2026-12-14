@@ -8,12 +8,14 @@ import {
 } from "@fluentui/react-components";
 import { fluentThemeFor, noiseSvgUrl } from "./theme";
 import { BootSpinner } from "./BootSpinner";
+import { shellStyleHooks } from "./spinnerTail";
 import { useCurrentEdgeClass } from "./currentEdge";
 import { ThemePicker } from "./ThemePicker";
 import { AvatarMenu, switcherChoices } from "./AvatarMenu";
 import { SpaceAnchor } from "./SpaceAnchor";
 import { PageHeading } from "./PageHeading";
 import { SignInStrip } from "./SignInStrip";
+import { ShellNotices } from "./notices";
 
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useDispatch, useSelector } from "react-redux";
@@ -406,6 +408,7 @@ export function App() {
     return (
       <FluentProvider
         theme={fluentTheme}
+        customStyleHooks_unstable={shellStyleHooks}
         style={{
           colorScheme: isDark ? "dark" : "light",
           backgroundImage: activeTheme.page.image,
@@ -422,7 +425,7 @@ export function App() {
   // only the chrome around them is left off.
   if (isChromeless(active, location.pathname)) {
     return (
-      <FluentProvider theme={fluentTheme}>
+      <FluentProvider theme={fluentTheme} customStyleHooks_unstable={shellStyleHooks}>
         <ShellProvider value={shellValue}>
           <Routes>
             {routes.map((route) => (
@@ -437,6 +440,7 @@ export function App() {
   return (
     <FluentProvider
       theme={fluentTheme}
+      customStyleHooks_unstable={shellStyleHooks}
       style={{
         colorScheme: isDark ? "dark" : "light",
         backgroundImage: activeTheme.page.image,
@@ -575,6 +579,9 @@ export function App() {
                   only there: a short, neutral strip with the command to copy. The
                   agent decides; it is the shell's, so every page you work from has it. */}
               <SignInStrip env={env} />
+              {/* What a page said after it was left: a refusal that came back too late
+                  for the page that sent it. */}
+              <ShellNotices />
               <Routes>
                 {routes.map((route) => (
                   <Route key={String(route.path)} path={route.path} element={route.element} />

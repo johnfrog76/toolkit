@@ -152,17 +152,21 @@ class StatusMetadataTests(unittest.TestCase):
         Tests/fixtures/parsers/assigned-lines.json, so the two readers cannot drift."""
         import json
 
-        from agent.core.parsers import card_assigned
+        from agent.core.parsers import card_assigned, card_assigned_seat
 
         table = json.loads((FIXTURES / "assigned-lines.json").read_text(encoding="utf-8"))
         self.assertGreaterEqual(len(table["rows"]), 9)
+        # Route -Seat's lines: who, then the seat (consts.json regex.assignedSeat).
+        self.assertGreaterEqual(len([r for r in table["rows"] if r.get("seat")]), 5)
         for row in table["rows"]:
             with self.subTest(row=row["name"]):
                 eol = "\r\n" if row["crlf"] else "\n"
                 text = eol.join(row["lines"]) + eol
                 self.assertEqual(card_assigned(text), row["expected"])
-                # The model carries it as the card's `assigned`.
-                self.assertEqual(_parse_status_metadata(text)["assigned"], row["expected"])
+                self.assertEqual(card_assigned_seat(text), row.get("seat", ""))
+                # The model carries them as the card's `assigned` and `assigned_seat`.
+                meta = _parse_status_metadata(text)
+                self.assertEqual((meta["assigned"], meta["assigned_seat"]), (row["expected"], row.get("seat", "")))
 
     def test_who_worked_a_card_by_the_shared_table(self):
         """The `**Agent:**` footer line (docs/hub/cards.md, consts.json
