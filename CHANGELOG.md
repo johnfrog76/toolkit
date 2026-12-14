@@ -11,6 +11,8 @@ until the release folds them in here.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-14
+
 ### Added
 
 - Team Agile can say which release a card shipped in: `Releases` lists each release tag with the cards it shipped, read from your own clone's tags without fetching, and a card's page shows a "Shipped in" line.

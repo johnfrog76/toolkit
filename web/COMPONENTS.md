@@ -1138,7 +1138,7 @@ Props:
 | `holds`             | `HeldSends<T>`                         | What `useHeldSends` returned.                                          |
 | `onUndo`            | `() => void`                           | Undo pressed.                                                          |
 | `spoken`            | `(item: T) => string`                  | Heard as a hold starts, before ", sends in 5 seconds."                 |
-| `undone`            | `(item: T) => string`                  | Heard after an undo.                                                   |
+| `undone`            | `(item: T, pending: number) => string` | Heard after an undo; `pending` is how many writes are still held.      |
 | `undoTip`           | `string`                               | Undo's tooltip.                                                        |
 | `goneTip`           | `(item: T) => string`                  | Undo's tooltip once the newest was sent and nothing is held.           |
 | `refused`           | `(item: T, reason: string) => string`  | The refused pill's words, also heard once.                             |
@@ -1188,7 +1188,7 @@ Props:
 | ------------ | -------------------------------------- | ------------------------------------------------ |
 | `event`      | `HoldEvent<T> \| null`                 | The last thing that happened.                    |
 | `spoken`     | `(item: T) => string`                  | As `HoldLine`.                                   |
-| `undone`     | `(item: T) => string`                  | As `HoldLine`.                                   |
+| `undone`     | `(item: T, pending: number) => string` | As `HoldLine`.                                   |
 | `keySpoken`  | `string`                               | The undo key as a sentence says it.              |
 | `refused`    | `(item: T, reason: string) => string`  | As `HoldLine`.                                   |
 | `late`       | `(item: T) => string`                  | As `HoldLine`.                                   |
