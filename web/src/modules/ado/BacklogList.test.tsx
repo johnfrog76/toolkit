@@ -1,9 +1,18 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { BacklogList, FROM_MILESTONE, ISSUES_PAGE_SIZE, NO_CARD_YET } from "./BacklogList";
+import {
+  ageLabel,
+  BacklogList,
+  FROM_MILESTONE,
+  ISSUES_PAGE_SIZE,
+  NO_CARD_YET,
+} from "./BacklogList";
 import {
   backlogCountLine,
   backlogGroups,
+  dropPlace,
+  heldGroups,
+  moveKey,
   NO_CARD_TITLE,
   NO_RELEASE_TITLE,
   NOTHING_RANKED,
@@ -108,6 +117,9 @@ const refreshBacklog = jest.fn();
 let env: { features?: Record<string, boolean> } = { features: {} };
 jest.mock("./api.ado", () => ({
   useGetBacklogQuery: () => useGetBacklogQuery(),
+  useCreatePromptMutation: () => [jest.fn()],
+  usePlanCardMutation: () => [jest.fn()],
+  useRankCardMutation: () => [jest.fn()],
   useRefreshBacklogMutation: () => [refreshBacklog, { isLoading: false }],
   useGetTriageWaitingQuery: (_arg: unknown, opts: { skip?: boolean }) =>
     useGetTriageWaitingQuery(opts),
@@ -164,7 +176,7 @@ describe("backlogGroups: each release in rank order, then the cards with no rele
     expect(groups.map((g) => [g.kind, g.title, g.hint])).toEqual([
       ["release", "v1.1.0", "ranked"],
       ["release", "v1.2.0", NOTHING_RANKED],
-      ["cards", NO_RELEASE_TITLE, "not ranked · oldest first"],
+      ["cards", NO_RELEASE_TITLE, "not ranked · oldest first · ⋯ chooses its release"],
       ["issues", NO_CARD_TITLE, "not ranked · newest first"],
     ]);
     expect(groups[0].items.map((i) => i.key)).toEqual(["card:K7M2", "card:Q4R9", "card:H3RE"]);
@@ -232,8 +244,9 @@ describe("backlogGroups: each release in rank order, then the cards with no rele
       target: { value: "severity" },
     });
     const table = screen.getByRole("table", { name: NO_CARD_TABLE });
-    const links = within(table).getAllByRole("link");
-    expect(links[0].getAttribute("href")).toBe(`${GH}2`);
+    // An issue with no card wears its menu where the link was; the first is fixture issue 2's.
+    const menus = within(table).getAllByRole("button", { name: /^Actions for/ });
+    expect(menus[0].getAttribute("aria-label")).toBe("Actions for #2 Issue 2");
   });
 
   it("while the read is out (it waits on the tracker) the page reads as loading, never empty or failed", () => {
@@ -263,8 +276,8 @@ describe("backlogGroups: each release in rank order, then the cards with no rele
   });
 });
 
-describe("BacklogList: the page, read-only", () => {
-  it("draws one table per group, by release, in rank order", () => {
+describe("BacklogList: the page", () => {
+  it("draws a table per release and for the issues, in rank order, and the cards with no release as lines", () => {
     answer(DATA);
     draw();
     expect(screen.getByText("Backlog — product")).toBeTruthy();
@@ -274,9 +287,23 @@ describe("BacklogList: the page, read-only", () => {
     expect(tables()).toEqual([
       ["v1.1.0ranked", "1 #7", "2 Q4R9", " H3RE"],
       [`v1.2.0${NOTHING_RANKED}`, " #9", " #21"],
-      [`${NO_RELEASE_TITLE}not ranked · oldest first`, " M4T2"],
       [`${NO_CARD_TITLE}not ranked · newest first`, " #22", " #20"],
     ]);
+    const lines = screen.getByRole("list", { name: NO_RELEASE_TITLE });
+    expect(lines.closest("[data-group]")!.textContent).toContain(
+      "not ranked · oldest first · ⋯ chooses its release",
+    );
+    const items = within(lines).getAllByRole("listitem");
+    expect(items).toHaveLength(1);
+    expect(items[0].getAttribute("data-item")).toBe("card:M4T2");
+    expect(items[0].textContent).toContain("M4T2A card with no releaseBacklog · 1 day ago");
+    expect(
+      within(items[0]).getByRole("button", { name: "Actions for M4T2 A card with no release" }),
+    ).toBeTruthy();
+  });
+
+  it("a card's age, as the line with no release says it", () => {
+    expect([0, 1, 9, null].map(ageLabel)).toEqual(["today", "1 day ago", "9 days ago", ""]);
   });
 
   it("a row: the title in full on hover, type pill, severity or a dash, the card's state or No card yet, the day, the link", () => {
@@ -336,9 +363,9 @@ describe("BacklogList: the page, read-only", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Sort" }), {
       target: { value: "title" },
     });
-    // It says what this page does and no more: nothing here ranks yet.
+    // It says what this page does: a view writes nothing, and ranking needs rank order.
     expect(screen.getByText(/Sorted by title: a view, nothing is written/).textContent).toBe(
-      "Sorted by title: a view, nothing is written.",
+      "Sorted by title: a view, nothing is written. Ranking works in rank order only.",
     );
     fireEvent.click(screen.getByRole("button", { name: "Back to rank order" }));
     expect(screen.queryByText(/a view, nothing is written/)).toBeNull();
@@ -360,10 +387,19 @@ describe("BacklogList: the page, read-only", () => {
     ]);
   });
 
-  it("nothing on it writes: no rank control, no grip, no menu", () => {
+  it("read-only until Reorder: no rank control and no grip; a menu only on a row with no release", () => {
     answer(DATA);
     draw();
-    expect(screen.queryByRole("button", { name: /Reorder|More actions|Actions for/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Reorder" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+    expect(screen.queryByRole("button", { name: /^Move |More actions/ })).toBeNull();
+    const menus = screen.getAllByRole("button", { name: /^Actions for/ });
+    expect(menus.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Actions for M4T2 A card with no release",
+      "Actions for #22 Issue 22",
+      "Actions for #20 Issue 20",
+    ]);
     // The only combobox is the Sort.
     expect(screen.getAllByRole("combobox")).toHaveLength(1);
   });
@@ -405,7 +441,8 @@ describe("BacklogList: the page, read-only", () => {
   it("a tracker that did not answer: the cards still show, and the sentence is said plainly", () => {
     answer({ ...DATA, issues: [], tracker: { ok: false, reason: "gh is not installed." } });
     draw();
-    expect(screen.getAllByRole("table")).toHaveLength(3);
+    expect(screen.getAllByRole("table")).toHaveLength(2);
+    expect(screen.getByRole("list", { name: NO_RELEASE_TITLE })).toBeTruthy();
     expect(screen.getByRole("note").textContent).toContain("gh is not installed.");
   });
 
@@ -421,5 +458,42 @@ describe("BacklogList: the page, read-only", () => {
     draw();
     fireEvent.click(screen.getByRole("button", { name: /Refresh/ }));
     expect(refreshBacklog).toHaveBeenCalled();
+  });
+});
+
+describe("what the page shows while a write is held", () => {
+  it("moveKey: one key to a place counted from 1, the rest in their order", () => {
+    expect(moveKey(["a", "b", "c"], "c", 1)).toEqual(["c", "a", "b"]);
+    expect(moveKey(["a", "b", "c"], "a", 3)).toEqual(["b", "c", "a"]);
+    expect(moveKey(["a", "b", "c"], "a", 9)).toEqual(["b", "c", "a"]);
+    expect(moveKey(["a", "b"], "z", 1)).toEqual(["a", "b"]);
+  });
+
+  it("dropPlace: the place a drop lands, or null where it started", () => {
+    // Row 0 dragged: the line above row 0 or row 1 is where it is already.
+    expect(dropPlace(0, 0)).toBeNull();
+    expect(dropPlace(0, 1)).toBeNull();
+    expect(dropPlace(0, 2)).toBe(2);
+    expect(dropPlace(0, 3)).toBe(3);
+    expect(dropPlace(2, 0)).toBe(1);
+  });
+
+  it("heldGroups: a release in its held order, and a placed item at the bottom of its ranked rows", () => {
+    const groups = backlogGroups(DATA);
+    const release = groups.find((g) => g.kind === "release")!;
+    const keys = release.items.slice(0, release.ranked).map((i) => i.key);
+    const held = heldGroups(groups, {
+      order: { [release.title]: [...keys].reverse() },
+      placed: { "card:M4T2": release.title },
+    });
+    const after = held.find((g) => g.title === release.title)!;
+    expect(after.items.slice(0, release.ranked).map((i) => i.key)).toEqual([...keys].reverse());
+    expect(after.ranked).toBe(release.ranked + 1);
+    expect(after.items[release.ranked].key).toBe("card:M4T2");
+    expect(
+      held.some((g) => g.items.some((i) => i.key === "card:M4T2" && g.kind !== "release")),
+    ).toBe(false);
+    // Nothing held: the groups as they came.
+    expect(heldGroups(groups, { order: {}, placed: {} })).toBe(groups);
   });
 });

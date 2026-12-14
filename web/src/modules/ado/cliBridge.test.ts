@@ -9,6 +9,8 @@ import {
   buildMoveParams,
   buildPrCommentsParams,
   buildPlanParams,
+  buildRankParams,
+  buildMakeCardParams,
   buildTagParams,
   buildMeetingAgendaParams,
   buildGrowthCloseParams,
@@ -487,6 +489,17 @@ describe("buildNewCardParams", () => {
   });
 });
 
+describe("buildRankParams", () => {
+  it("moves the card to a place in its release's order, counted from 1", () => {
+    expect(buildRankParams({ file: "Task139-x.prompt.md", rank: 2 })).toEqual([
+      "-Card",
+      "Task139-x.prompt.md",
+      "-Rank",
+      "2",
+    ]);
+  });
+});
+
 describe("buildPlanParams", () => {
   // Scripts/Plan-Card.ps1: -Card the filename; -Milestone / -Sprint a title, whole;
   // -Remove -Only Milestone|Sprint takes the card out of ONE line. The row menu edits
@@ -527,6 +540,14 @@ describe("buildPlanParams", () => {
       "-Only",
       "Sprint",
     ]);
+  });
+});
+
+describe("buildMakeCardParams", () => {
+  // Scripts/New-PromptFromWorkItem.ps1: the issue's number, positional, and
+  // -ReadOnly -- the Backlog list plans an issue, it does not take it on GitHub.
+  it("sends the number as its own element, with -ReadOnly", () => {
+    expect(buildMakeCardParams({ number: 693 })).toEqual(["693", "-ReadOnly"]);
   });
 });
 
@@ -928,6 +949,12 @@ describe("buildRouteParams", () => {
     expect(buildRouteParams({ number: 132, deepWater: true })).toEqual(["132", "-DeepWater"]);
     // Who takes it (D-AR10): me, or a size.
     expect(buildRouteParams({ number: 4, assign: "me" })).toEqual(["4", "-Assign", "me"]);
+    // A seat of the org chart, by Staff's dot address.
+    expect(buildRouteParams({ number: 217, seat: "team-lead.toolkit" })).toEqual([
+      "217",
+      "-Seat",
+      "team-lead.toolkit",
+    ]);
   });
 
   it("keeps a milestone title with spaces as ONE argv element", () => {

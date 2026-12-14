@@ -27,6 +27,23 @@ describe("CardActions", () => {
     expect(archive).toHaveBeenCalledTimes(1);
   });
 
+  it("busy spins the trigger and holds it shut; disabled holds it shut with no spinner", () => {
+    const actions = [ROW.archive.action({ onClick: () => {} })];
+    const { rerender } = render(
+      <CardActions secondaryActions={actions} menuLabel="Actions for x" busy />,
+    );
+    let trigger = screen.getByRole("button", { name: "Actions for x" }) as HTMLButtonElement;
+    expect(trigger.disabled).toBe(true);
+    expect(screen.getByLabelText("Working...")).toBeTruthy();
+    rerender(<CardActions secondaryActions={actions} menuLabel="Actions for x" disabled />);
+    trigger = screen.getByRole("button", { name: "Actions for x" }) as HTMLButtonElement;
+    expect(trigger.disabled).toBe(true);
+    expect(trigger.getAttribute("aria-busy")).toBeNull();
+    expect(screen.queryByLabelText("Working...")).toBeNull();
+    fireEvent.click(trigger);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
   it("draws no menu when a row has nothing but its one action", () => {
     render(
       <CardActions primaryAction={ROW.open.action({ detail: "the review", onClick: () => {} })} />,

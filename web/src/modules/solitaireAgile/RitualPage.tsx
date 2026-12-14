@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router";
-import { Tab, TabList, makeStyles, tokens } from "@fluentui/react-components";
+import { Tab, TabList, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { StandupPage } from "./StandupPage";
 import { TriagePage } from "./TriagePage";
 import { MilestonesPage } from "./MilestonesPage";
@@ -7,7 +7,7 @@ import { ROUTES } from "./paths";
 import { TabRows } from "../../shared/TabRows";
 import { lazyPart } from "../../shell/lazy";
 
-// The Team Agile tab's pages, Standup | Releases | Triage | Org: one nav entry,
+// The Team Agile tab's pages, Standup | Triage | Releases | Org: one nav entry,
 // and under it a strip of in-page tabs, each an ADDRESS -- the shape Home's
 // Focus | Board | Sprint | Actions strip has, so a tab can be linked and
 // Back walks between them. The pages themselves know nothing about the strip:
@@ -24,13 +24,15 @@ const OrgPage = lazyPart(
 
 const CEREMONIES: { id: Ceremony; label: string; to: string }[] = [
   { id: "standup", label: "Standup", to: ROUTES.home },
-  { id: "releases", label: "Releases", to: ROUTES.releases },
   { id: "triage", label: "Triage", to: ROUTES.triage },
+  { id: "releases", label: "Releases", to: ROUTES.releases },
   { id: "org", label: "Org", to: ROUTES.org },
 ];
 
 const useStyles = makeStyles({
   page: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalS, width: "100%" },
+  // Triage's board puts 14px between the tabs and the panel.
+  triage: { gap: "14px" },
 });
 
 export function RitualTabs({ current }: { current: Ceremony }) {
@@ -59,7 +61,7 @@ export function RitualTabs({ current }: { current: Ceremony }) {
 export function RitualPage({ ceremony }: { ceremony: Ceremony }) {
   const styles = useStyles();
   return (
-    <div className={styles.page}>
+    <div className={mergeClasses(styles.page, ceremony === "triage" && styles.triage)}>
       <RitualTabs current={ceremony} />
       {ceremony === "triage" ? (
         <TriagePage />
