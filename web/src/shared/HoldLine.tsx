@@ -30,6 +30,13 @@ import type { HeldSend, HeldSends, HoldEvent } from "./useHeldSends";
 // its tooltip says why) when nothing is. What an item is called -- its label,
 // the spoken, refused and tooltip words -- is the page's, so the pill knows no
 // page's nouns.
+//
+// Two forms. The header form (the default, Triage's) is the pill with Undo after
+// it, an outlined 32-high button with its icon and the undo key. The strip form
+// (`variant="strip"`, the Backlog's) is one full-width rounded strip with Undo
+// inside its round end, a 26-high pill of its own, and no undo key; it keeps its
+// last words after the hold ends -- saving, saved, undone, too late -- until the
+// next event, so the line can say what happened rather than go blank.
 
 /** Is this a Mac, where the undo key is Command rather than Control? */
 export function isMacPlatform(): boolean {
@@ -123,6 +130,45 @@ const useStyles = makeStyles({
     },
   },
   dismiss: { minWidth: "auto", height: "20px", padding: 0, flexShrink: 0 },
+  // The strip: the whole width of its slot, 13px, the round end holding Undo concentric
+  // (4px all round it, 14px before the words).
+  strip: {
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    minWidth: 0,
+    boxSizing: "border-box",
+    padding: "4px 4px 4px 14px",
+    fontSize: "13px",
+    color: tokens.colorNeutralForeground1,
+    backgroundColor: roleTokens.holdSurface,
+    border: `${tokens.strokeWidthThin} solid ${roleTokens.paperLine}`,
+    borderRadius: tokens.borderRadiusCircular,
+  },
+  stripText: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    minWidth: 0,
+    flexGrow: 1,
+    fontSize: "13px",
+    fontVariantNumeric: "tabular-nums",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
+  // Undo in the strip: a pill, 26 high, nested in the strip's round end.
+  stripUndo: {
+    minWidth: "auto",
+    height: "26px",
+    marginLeft: "auto",
+    flexShrink: 0,
+    paddingBlock: 0,
+    paddingInline: "12px",
+    borderRadius: tokens.borderRadiusCircular,
+    fontSize: "13px",
+    fontWeight: tokens.fontWeightRegular,
+  },
   srOnly: {
     position: "absolute",
     width: "1px",
@@ -155,26 +201,46 @@ export interface HoldLineProps<T extends HeldSend> {
   focusAfterDismiss: () => void;
   /** What sits after Undo on its row, such as the page's Refresh. */
   after?: ReactNode;
+  /** `header` (the default): the pill, then Undo with its key. `strip`: one rounded
+   *  strip the width of its slot, Undo a pill inside its round end, and no undo key. */
+  variant?: "header" | "strip";
+  /** The countdown's words for the eye; "sends in 4s" when absent. */
+  countdown?: (seconds: number) => string;
+  /** The live region's words as a hold starts; "<spoken>, sends in 5 seconds. Undo with
+   *  <key>." when absent (the strip leaves the key out: it has none). */
+  heldSpoken?: (item: T, seconds: number) => string;
+  /** The words once a send is done, heard and, in the strip, shown; "Sent." when absent. */
+  sent?: (item: T) => string;
+  /** The strip's words while a send is on its way; "<label> · Sending…" when absent. */
+  saving?: (item: T) => string;
 }
+
+/** The strip's spoken countdown, where no page words were given: "sends in 5 seconds". */
+const countdownSpoken = (seconds: number) => `sends in ${seconds} seconds`;
+
+/** The header form's countdown: "sends in 4s". */
+const sendsIn = (seconds: number) => `sends in ${seconds}s`;
 
 /** The pill's words, for the eye: the newest held, its countdown, how many more. */
 export function holdLineText<T extends HeldSend>(
   holds: Pick<HeldSends<T>, "held" | "now">,
+  countdown: (seconds: number) => string = sendsIn,
 ): string {
-  const parts = holdLineParts(holds);
+  const parts = holdLineParts(holds, countdown);
   return parts ? `${parts.label} · ${parts.countdown}${parts.tail}` : "";
 }
 
 /** The pill's words in their three parts: what is held, its countdown, how many more. */
 export function holdLineParts<T extends HeldSend>(
   holds: Pick<HeldSends<T>, "held" | "now">,
+  countdown: (seconds: number) => string = sendsIn,
 ): { label: string; countdown: string; tail: string } | null {
   const newest = holds.held[holds.held.length - 1];
   if (!newest) return null;
   const more = holds.held.length - 1;
   return {
     label: newest.item.label,
-    countdown: `sends in ${secondsLeft(newest.until, holds.now)}s`,
+    countdown: countdown(secondsLeft(newest.until, holds.now)),
     tail: more > 0 ? ` · ${more} more held` : "",
   };
 }
@@ -187,13 +253,17 @@ export function holdAnnouncement<T extends HeldSend>(
   keySpoken: string,
   refused: (item: T, reason: string) => string,
   late: (item: T) => string,
+  heldSpoken?: (item: T, seconds: number) => string,
+  sent?: (item: T) => string,
 ): string {
   if (!event) return "";
   switch (event.kind) {
     case "held":
-      return `${spoken(event.item)}, sends in ${HOLD_MS / 1000} seconds. Undo with ${keySpoken}.`;
+      return heldSpoken
+        ? heldSpoken(event.item, HOLD_MS / 1000)
+        : `${spoken(event.item)}, sends in ${HOLD_MS / 1000} seconds. Undo with ${keySpoken}.`;
     case "sent":
-      return "Sent.";
+      return sent ? sent(event.item) : "Sent.";
     case "undone":
       return undone(event.item);
     case "refused":
@@ -213,10 +283,22 @@ export function HoldLine<T extends HeldSend>({
   refused,
   late,
   focusAfterDismiss,
-  after,
+  after: afterSlot,
+  variant = "header",
+  countdown = sendsIn,
+  heldSpoken,
+  sent,
+  saving,
 }: HoldLineProps<T>) {
   const styles = useStyles();
   const keys = undoKeys();
+  const strip = variant === "strip";
+  // The strip has no undo key: what it speaks as a hold starts names none.
+  const startSpoken =
+    heldSpoken ??
+    (strip
+      ? (item: T, seconds: number) => `${spoken(item)}, ${countdownSpoken(seconds)}.`
+      : undefined);
 
   // A refusal holds the pill until it is dismissed or something new happens.
   const [dismissed, setDismissed] = useState<number | null>(null);
@@ -224,16 +306,114 @@ export function HoldLine<T extends HeldSend>({
     holds.event?.kind === "refused" && holds.event.seq !== dismissed ? holds.event : null;
   const refusedText = refusal ? refused(refusal.item, refusal.reason) : "";
 
-  const text = holdLineText(holds);
-  const parts = holdLineParts(holds);
+  const text = holdLineText(holds, countdown);
+  const parts = holdLineParts(holds, countdown);
   const undoRef = useRef<HTMLButtonElement | null>(null);
-  const said = holdAnnouncement(holds.event, spoken, undone, keys.spoken, refused, late);
+  const said = holdAnnouncement(
+    holds.event,
+    spoken,
+    undone,
+    keys.spoken,
+    refused,
+    late,
+    startSpoken,
+    sent,
+  );
   // The same words twice in a row are announced twice: the region's text must change.
   const announcement = said && holds.event && holds.event.seq % 2 ? `${said}\u00a0` : said;
 
   const newest = holds.held[holds.held.length - 1]?.item;
   const gone = holds.lastSent?.item;
   const tip = !newest && gone ? goneTip(gone) : undoTip;
+
+  const live = (
+    <span className={styles.srOnly} role="status" aria-live="polite">
+      {announcement}
+    </span>
+  );
+
+  if (strip) {
+    const dismissRefusal = () => {
+      if (!refusal) return;
+      setDismissed(refusal.seq);
+      if (newest) undoRef.current?.focus();
+      else focusAfterDismiss();
+    };
+    const onItsWay = holds.sending[holds.sending.length - 1];
+    const ev = holds.event;
+    // What the strip says when nothing is held: the send on its way, else how the last ended.
+    const after = onItsWay
+      ? (saving ?? ((i: T) => `${i.label} · Sending…`))(onItsWay)
+      : ev?.kind === "sent"
+        ? (sent ?? (() => "Sent."))(ev.item)
+        : ev?.kind === "undone"
+          ? undone(ev.item)
+          : ev?.kind === "late"
+            ? late(ev.item)
+            : "";
+    // Nothing held, nothing said yet: no strip. The live region is drawn either way, first,
+    // so it is the same element when the strip appears and its first words are heard; it is
+    // positioned out of the flow, so it takes no room in a column of the page's.
+    const shown = !!refusal || !!parts || !!after;
+    return (
+      <>
+        {live}
+        {shown ? (
+          <div className={styles.strip} data-testid="hold-line" data-variant="strip">
+            {refusal ? (
+              <span className={styles.stripText} data-testid="hold-line-refused" aria-hidden="true">
+                <ErrorCircleRegular className={styles.refusedIcon} />
+                <span className={styles.refusedText} title={refusedText}>
+                  {refusedText}
+                </span>
+              </span>
+            ) : (
+              <span className={styles.stripText} data-testid="hold-line-pill" aria-hidden="true">
+                {parts ? (
+                  <>
+                    <span>{`${parts.label} ·`}</span>{" "}
+                    <b className={styles.countdown} data-testid="hold-line-countdown">
+                      {parts.countdown}
+                    </b>
+                    {parts.tail ? (
+                      <>
+                        {" "}
+                        <span>{parts.tail.replace(/^ · /, "· ")}</span>
+                      </>
+                    ) : null}
+                  </>
+                ) : (
+                  <span>{after}</span>
+                )}
+              </span>
+            )}
+            {refusal ? (
+              <Button
+                className={styles.dismiss}
+                size="small"
+                appearance="subtle"
+                icon={<DismissRegular />}
+                aria-label="Dismiss"
+                onClick={dismissRefusal}
+              />
+            ) : null}
+            <Tooltip content={tip} relationship="description">
+              <Button
+                ref={undoRef}
+                className={styles.stripUndo}
+                appearance="outline"
+                disabledFocusable={!newest}
+                onClick={onUndo}
+              >
+                Undo
+              </Button>
+            </Tooltip>
+            {afterSlot}
+          </div>
+        ) : null}
+      </>
+    );
+  }
 
   return (
     <span className={styles.root} data-testid="hold-line">
@@ -279,9 +459,7 @@ export function HoldLine<T extends HeldSend>({
           </Caption1>
         </span>
       ) : null}
-      <span className={styles.srOnly} role="status" aria-live="polite">
-        {announcement}
-      </span>
+      {live}
       <span className={styles.actions}>
         <Tooltip content={tip} relationship="description">
           <Button
@@ -296,7 +474,7 @@ export function HoldLine<T extends HeldSend>({
             Undo
           </Button>
         </Tooltip>
-        {after}
+        {afterSlot}
       </span>
     </span>
   );

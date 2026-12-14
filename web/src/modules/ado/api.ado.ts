@@ -9,6 +9,7 @@ import {
   buildBillableParams,
   buildMoveParams,
   buildPlanParams,
+  buildRankParams,
   buildTagParams,
   buildNewAdoItemParams,
   buildCloseWorkItemParams,
@@ -1354,6 +1355,17 @@ export const adoEndpoints = adoApi.injectEndpoints({
       invalidatesTags: ["Status"],
     }),
 
+    // POST /api/cmd/Plan -Rank -- a card's place in its release's order (the hub's
+    // order file, never the tracker): the Backlog list's Reorder.
+    rankCard: builder.mutation<CommandResponse, { file: string; rank: number }>({
+      query: (fields) => ({
+        url: "cmd/Plan",
+        method: "POST",
+        body: { params: buildRankParams(fields) },
+      }),
+      invalidatesTags: ["Status"],
+    }),
+
     // POST /api/cmd/Tag -- the card's Tags: line, through the verb.
     tagCard: builder.mutation<CommandResponse, { file: string; tags: string[]; remove?: boolean }>({
       query: (fields) => ({
@@ -1592,6 +1604,7 @@ export const {
   useArchivePromptMutation,
   useSetBillableMutation,
   usePlanCardMutation,
+  useRankCardMutation,
   useTagCardMutation,
   useMoveCardMutation,
   useCreatePromptMutation,

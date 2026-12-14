@@ -170,3 +170,92 @@ it("the undo key is Command on a Mac and Ctrl elsewhere", () => {
   expect(undoKeys(true)).toEqual({ cap: "⌘Z", spoken: "Command Z", aria: "Meta+Z" });
   expect(undoKeys(false)).toEqual({ cap: "Ctrl+Z", spoken: "Ctrl Z", aria: "Control+Z" });
 });
+
+describe("the strip form: the Backlog's", () => {
+  function Strip({ holds }: { holds: HeldSends<HeldSend> }) {
+    return (
+      <FluentProvider theme={webLightTheme}>
+        <HoldLine
+          variant="strip"
+          holds={holds}
+          onUndo={() => holds.undo()}
+          countdown={(s) => `saves in ${s}s`}
+          spoken={(c) => c.label}
+          heldSpoken={(c, s) => `${c.label} Saves in ${s} seconds.`}
+          sent={(c) => `${c.label} Saved.`}
+          saving={(c) => `${c.label} · Saving…`}
+          undone={() => "Undone. Nothing was written."}
+          undoTip="Put it back"
+          goneTip={(c) => `${c.id} is saved.`}
+          refused={(c, reason) => `${c.id} not moved: ${reason}`}
+          late={(c) => `Too late: ${c.id} is saved.`}
+          focusAfterDismiss={idleFocus}
+        />
+      </FluentProvider>
+    );
+  }
+  function setupStrip() {
+    const hook = renderHook(() => useHeldSends<HeldSend>());
+    const view = render(<Strip holds={hook.result.current} />);
+    const redraw = () => view.rerender(<Strip holds={hook.result.current} />);
+    return { hook, redraw };
+  }
+  const live = () => document.querySelector('[role="status"]')?.textContent?.trim() ?? "";
+
+  it("draws nothing before the first hold but its live region, so it takes no room", () => {
+    setupStrip();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(document.querySelector('[data-variant="strip"]')).toBeNull();
+    expect(document.querySelector('[role="status"]')).toBeTruthy();
+  });
+
+  it("holds Undo inside the strip, with no undo key, and its own countdown words", () => {
+    const { hook, redraw } = setupStrip();
+    const region = document.querySelector('[role="status"]');
+    act(() => hook.result.current.hold(item("1")));
+    redraw();
+    const strip = document.querySelector('[data-variant="strip"]')!;
+    const undo = screen.getByRole("button", { name: "Undo" });
+    expect(strip.contains(undo)).toBe(true);
+    expect(undo.getAttribute("aria-keyshortcuts")).toBeNull();
+    expect(visible()).toBe("#1 → Somewhere · saves in 5s");
+    expect(live()).toBe("#1 → Somewhere Saves in 5 seconds.");
+    // The live region is the one that was there before the hold: it is heard.
+    expect(document.querySelector('[role="status"]')).toBe(region);
+  });
+
+  it("keeps its last words after the hold: saving, then saved; or undone", async () => {
+    const { hook, redraw } = setupStrip();
+    let answer!: (o: SendOutcome) => void;
+    const slow: HeldSend = {
+      ...item("2"),
+      send: () => new Promise<SendOutcome>((r) => (answer = r)),
+    };
+    act(() => hook.result.current.hold(slow));
+    await act(async () => {
+      jest.advanceTimersByTime(HOLD_MS);
+    });
+    redraw();
+    expect(visible()).toBe("#2 → Somewhere · Saving…");
+    await act(async () => answer({ ok: true }));
+    redraw();
+    expect(visible()).toBe("#2 → Somewhere Saved.");
+    expect(live()).toBe("#2 → Somewhere Saved.");
+    act(() => hook.result.current.hold(item("3")));
+    redraw();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    redraw();
+    expect(visible()).toBe("Undone. Nothing was written.");
+  });
+
+  it("the header form is unchanged: Undo after the pill, with its key", () => {
+    const { hook, redraw } = setup();
+    act(() => hook.result.current.hold(item("1")));
+    redraw();
+    expect(document.querySelector('[data-variant="strip"]')).toBeNull();
+    expect(screen.getByRole("button", { name: "Undo" }).getAttribute("aria-keyshortcuts")).toBe(
+      undoKeys().aria,
+    );
+    expect(visible()).toBe("#1 → Somewhere · sends in 5s");
+  });
+});

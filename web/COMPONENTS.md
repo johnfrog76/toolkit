@@ -1124,22 +1124,34 @@ start and end only, and Undo, a full-size outlined button (32 high, 13px words a
 always drawn and disabled but focusable while nothing is held. What an
 item is called is the page's: the pill knows no page's nouns.
 
+Two forms. The header form, the default, is the above. The strip form (`variant="strip"`) is one
+rounded strip the width of its slot -- 13px, gap 6, radius 999, padding 4 4 4 14, on the same
+`holdSurface` with the `paperLine` edge -- with Undo inside its round end as a pill of its own (26 high,
+radius 999, padding 0 12, no icon) and no undo key. It is drawn from the first hold on, and keeps its
+last words after the hold ends (`saving`, then `sent`, or the undone or too-late words) until the next
+event. Its live region is drawn before the strip and outside it, so the first hold is heard.
+
 Props:
 
-| Prop                | Type                                  | Notes                                                                  |
-| ------------------- | ------------------------------------- | ---------------------------------------------------------------------- |
-| `holds`             | `HeldSends<T>`                        | What `useHeldSends` returned.                                          |
-| `onUndo`            | `() => void`                          | Undo pressed.                                                          |
-| `spoken`            | `(item: T) => string`                 | Heard as a hold starts, before ", sends in 5 seconds."                 |
-| `undone`            | `(item: T) => string`                 | Heard after an undo.                                                   |
-| `undoTip`           | `string`                              | Undo's tooltip.                                                        |
-| `goneTip`           | `(item: T) => string`                 | Undo's tooltip once the newest was sent and nothing is held.           |
-| `refused`           | `(item: T, reason: string) => string` | The refused pill's words, also heard once.                             |
-| `late`              | `(item: T) => string`                 | Heard for an undo a moment too late.                                   |
-| `focusAfterDismiss` | `() => void`                          | Where the focus goes after Dismiss when Undo has nothing to take back. |
-| `after`             | `ReactNode`                           | What sits after Undo, such as the page's Refresh.                      |
+| Prop                | Type                                   | Notes                                                                  |
+| ------------------- | -------------------------------------- | ---------------------------------------------------------------------- |
+| `holds`             | `HeldSends<T>`                         | What `useHeldSends` returned.                                          |
+| `onUndo`            | `() => void`                           | Undo pressed.                                                          |
+| `spoken`            | `(item: T) => string`                  | Heard as a hold starts, before ", sends in 5 seconds."                 |
+| `undone`            | `(item: T) => string`                  | Heard after an undo.                                                   |
+| `undoTip`           | `string`                               | Undo's tooltip.                                                        |
+| `goneTip`           | `(item: T) => string`                  | Undo's tooltip once the newest was sent and nothing is held.           |
+| `refused`           | `(item: T, reason: string) => string`  | The refused pill's words, also heard once.                             |
+| `late`              | `(item: T) => string`                  | Heard for an undo a moment too late.                                   |
+| `focusAfterDismiss` | `() => void`                           | Where the focus goes after Dismiss when Undo has nothing to take back. |
+| `after`             | `ReactNode`                            | What sits after Undo, such as the page's Refresh.                      |
+| `variant`           | `"header" \| "strip"`                  | The form: the pill then Undo (default), or the strip with Undo inside. |
+| `countdown`         | `(seconds: number) => string`          | The countdown's words for the eye; "sends in 4s" by default.           |
+| `heldSpoken`        | `(item: T, seconds: number) => string` | Heard as a hold starts, in place of the default sentence.              |
+| `sent`              | `(item: T) => string`                  | Heard once a send is done, and shown by the strip; "Sent." by default. |
+| `saving`            | `(item: T) => string`                  | The strip's words while a send is on its way.                          |
 
-**Used by:** Triage. **Test:** [`HoldLine.test.tsx`](src/shared/HoldLine.test.tsx).
+**Used by:** Triage (the header form), the Backlog list (the strip form). **Test:** [`HoldLine.test.tsx`](src/shared/HoldLine.test.tsx).
 
 ## `holdLineText`
 
@@ -1148,9 +1160,10 @@ Props:
 
 Props:
 
-| Prop    | Type                                  | Notes                   |
-| ------- | ------------------------------------- | ----------------------- |
-| `holds` | `Pick<HeldSends<T>, "held" \| "now">` | What is held, and when. |
+| Prop        | Type                                  | Notes                                            |
+| ----------- | ------------------------------------- | ------------------------------------------------ |
+| `holds`     | `Pick<HeldSends<T>, "held" \| "now">` | What is held, and when.                          |
+| `countdown` | `(seconds: number) => string`         | The countdown's words; "sends in 4s" by default. |
 
 ## `holdLineParts`
 
@@ -1160,9 +1173,10 @@ by:** `HoldLine`, `holdLineText`. **Test:** [`HoldLine.test.tsx`](src/shared/Hol
 
 Props:
 
-| Prop    | Type                                  | Notes                   |
-| ------- | ------------------------------------- | ----------------------- |
-| `holds` | `Pick<HeldSends<T>, "held" \| "now">` | What is held, and when. |
+| Prop        | Type                                  | Notes                                            |
+| ----------- | ------------------------------------- | ------------------------------------------------ |
+| `holds`     | `Pick<HeldSends<T>, "held" \| "now">` | What is held, and when.                          |
+| `countdown` | `(seconds: number) => string`         | The countdown's words; "sends in 4s" by default. |
 
 ## `holdAnnouncement`
 
@@ -1170,14 +1184,16 @@ Props:
 
 Props:
 
-| Prop        | Type                                  | Notes                               |
-| ----------- | ------------------------------------- | ----------------------------------- |
-| `event`     | `HoldEvent<T> \| null`                | The last thing that happened.       |
-| `spoken`    | `(item: T) => string`                 | As `HoldLine`.                      |
-| `undone`    | `(item: T) => string`                 | As `HoldLine`.                      |
-| `keySpoken` | `string`                              | The undo key as a sentence says it. |
-| `refused`   | `(item: T, reason: string) => string` | As `HoldLine`.                      |
-| `late`      | `(item: T) => string`                 | As `HoldLine`.                      |
+| Prop         | Type                                   | Notes                                            |
+| ------------ | -------------------------------------- | ------------------------------------------------ |
+| `event`      | `HoldEvent<T> \| null`                 | The last thing that happened.                    |
+| `spoken`     | `(item: T) => string`                  | As `HoldLine`.                                   |
+| `undone`     | `(item: T) => string`                  | As `HoldLine`.                                   |
+| `keySpoken`  | `string`                               | The undo key as a sentence says it.              |
+| `refused`    | `(item: T, reason: string) => string`  | As `HoldLine`.                                   |
+| `late`       | `(item: T) => string`                  | As `HoldLine`.                                   |
+| `heldSpoken` | `(item: T, seconds: number) => string` | As `HoldLine`; the default sentence when absent. |
+| `sent`       | `(item: T) => string`                  | As `HoldLine`; "Sent." when absent.              |
 
 ## `undoKeys`
 

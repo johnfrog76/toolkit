@@ -4,6 +4,9 @@ import { BacklogList, FROM_MILESTONE, ISSUES_PAGE_SIZE, NO_CARD_YET } from "./Ba
 import {
   backlogCountLine,
   backlogGroups,
+  dropPlace,
+  heldGroups,
+  moveKey,
   NO_CARD_TITLE,
   NO_RELEASE_TITLE,
   NOTHING_RANKED,
@@ -110,6 +113,7 @@ jest.mock("./api.ado", () => ({
   useGetBacklogQuery: () => useGetBacklogQuery(),
   useCreatePromptMutation: () => [jest.fn()],
   usePlanCardMutation: () => [jest.fn()],
+  useRankCardMutation: () => [jest.fn()],
   useRefreshBacklogMutation: () => [refreshBacklog, { isLoading: false }],
   useGetTriageWaitingQuery: (_arg: unknown, opts: { skip?: boolean }) =>
     useGetTriageWaitingQuery(opts),
@@ -339,9 +343,9 @@ describe("BacklogList: the page", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Sort" }), {
       target: { value: "title" },
     });
-    // It says what this page does and no more: nothing here ranks yet.
+    // It says what this page does: a view writes nothing, and ranking needs rank order.
     expect(screen.getByText(/Sorted by title: a view, nothing is written/).textContent).toBe(
-      "Sorted by title: a view, nothing is written.",
+      "Sorted by title: a view, nothing is written. Ranking works in rank order only.",
     );
     fireEvent.click(screen.getByRole("button", { name: "Back to rank order" }));
     expect(screen.queryByText(/a view, nothing is written/)).toBeNull();
@@ -363,10 +367,13 @@ describe("BacklogList: the page", () => {
     ]);
   });
 
-  it("no rank control and no grip; a menu only on a row with no release", () => {
+  it("read-only until Reorder: no rank control and no grip; a menu only on a row with no release", () => {
     answer(DATA);
     draw();
-    expect(screen.queryByRole("button", { name: /Reorder|More actions/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Reorder" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+    expect(screen.queryByRole("button", { name: /^Move |More actions/ })).toBeNull();
     const menus = screen.getAllByRole("button", { name: /^Actions for/ });
     expect(menus.map((b) => b.getAttribute("aria-label"))).toEqual([
       "Actions for M4T2 A card with no release",
@@ -430,5 +437,42 @@ describe("BacklogList: the page", () => {
     draw();
     fireEvent.click(screen.getByRole("button", { name: /Refresh/ }));
     expect(refreshBacklog).toHaveBeenCalled();
+  });
+});
+
+describe("what the page shows while a write is held", () => {
+  it("moveKey: one key to a place counted from 1, the rest in their order", () => {
+    expect(moveKey(["a", "b", "c"], "c", 1)).toEqual(["c", "a", "b"]);
+    expect(moveKey(["a", "b", "c"], "a", 3)).toEqual(["b", "c", "a"]);
+    expect(moveKey(["a", "b", "c"], "a", 9)).toEqual(["b", "c", "a"]);
+    expect(moveKey(["a", "b"], "z", 1)).toEqual(["a", "b"]);
+  });
+
+  it("dropPlace: the place a drop lands, or null where it started", () => {
+    // Row 0 dragged: the line above row 0 or row 1 is where it is already.
+    expect(dropPlace(0, 0)).toBeNull();
+    expect(dropPlace(0, 1)).toBeNull();
+    expect(dropPlace(0, 2)).toBe(2);
+    expect(dropPlace(0, 3)).toBe(3);
+    expect(dropPlace(2, 0)).toBe(1);
+  });
+
+  it("heldGroups: a release in its held order, and a placed item at the bottom of its ranked rows", () => {
+    const groups = backlogGroups(DATA);
+    const release = groups.find((g) => g.kind === "release")!;
+    const keys = release.items.slice(0, release.ranked).map((i) => i.key);
+    const held = heldGroups(groups, {
+      order: { [release.title]: [...keys].reverse() },
+      placed: { "card:M4T2": release.title },
+    });
+    const after = held.find((g) => g.title === release.title)!;
+    expect(after.items.slice(0, release.ranked).map((i) => i.key)).toEqual([...keys].reverse());
+    expect(after.ranked).toBe(release.ranked + 1);
+    expect(after.items[release.ranked].key).toBe("card:M4T2");
+    expect(
+      held.some((g) => g.items.some((i) => i.key === "card:M4T2" && g.kind !== "release")),
+    ).toBe(false);
+    // Nothing held: the groups as they came.
+    expect(heldGroups(groups, { order: {}, placed: {} })).toBe(groups);
   });
 });

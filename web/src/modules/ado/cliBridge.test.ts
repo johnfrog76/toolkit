@@ -9,6 +9,7 @@ import {
   buildMoveParams,
   buildPrCommentsParams,
   buildPlanParams,
+  buildRankParams,
   buildMakeCardParams,
   buildTagParams,
   buildMeetingAgendaParams,
@@ -485,6 +486,17 @@ describe("buildNewCardParams", () => {
     expect(
       buildNewCardParams({ title: "T", type: "Task", description: "Line one.\nLine two." }),
     ).toEqual(["-Title", "T", "-Type", "Task", "-Description", "Line one.\nLine two."]);
+  });
+});
+
+describe("buildRankParams", () => {
+  it("moves the card to a place in its release's order, counted from 1", () => {
+    expect(buildRankParams({ file: "Task139-x.prompt.md", rank: 2 })).toEqual([
+      "-Card",
+      "Task139-x.prompt.md",
+      "-Rank",
+      "2",
+    ]);
   });
 });
 
