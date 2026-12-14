@@ -94,7 +94,6 @@ until the release folds them in here.
   every module folder for a helper they are about to load, or for a tool such as `claude` that is not
   installed. With the package's own folder on `PSModulePath`, and the web UI's packages installed, `Env` went from about 2.4 seconds to
   1.3, and `Menu -All` from about 2.8 to 1.2.
-- Team Agile's tabs now read Standup, Releases, Triage, Org, in that order; Standup is still the tab it opens on.
 - The Test Health card leads with the last run as a tag, shows a chip for Passed, the Agent, the CLI, the Web UI and the day streak, lists a failing suite first with its badge at the left of the row, and keeps only the pager in its footer.
 - The System page's Modules panel is now a grid of tiles, one per add-on, named as the navigation names them (Meetings, Team Agile). Each tile has a switch that turns the add-on on or off right there, a line saying where it shows up, and a click-through to its setting, and the header counts how many are on.
 - The System page's Environment panel is now a set of cards: one summary that says all checks pass or
@@ -121,7 +120,7 @@ until the release folds them in here.
 - Dropping a card on Done now finishes merged work: if the tracker says its pull request merged, the merge is recorded and the work item closed as the card is archived, and the result says whether the work item was closed or stays open.
 - A card's page now opens its picture drop zone short, 180 px tall, wherever it opens empty: with no cover, and for Replace cover and Add before on a card that has one. The zone grows to the picture's shape once you add one, and stays that size while the card saves.
 - An empty-state title that wraps to two lines is now centred.
-- Open-comment counts on the PR Comments panel and page are now grey like the other count pills, not error red, and a pull request with none open shows a green "0 open" in both places.
+- Open-comment counts on the PR Comments panel and page are now grey like the other count pills, not error red.
 - The PR comments page leads with the comments: the how-to folds to one line after your first
   visit, each comment is headed by its file and line (or "General comment"), and each carries one
   status mark, with the tracker's thread status in its tooltip.
