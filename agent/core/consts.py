@@ -361,6 +361,12 @@ def re_assigned_seat() -> re.Pattern:
     return pattern("regex", "assignedSeat")
 
 
+def re_release_tag() -> re.Pattern:
+    """A release tag: ``v<major>.<minor>.<patch>`` and nothing after it, matched
+    case-sensitively. ``v1.7.0-rc.1`` and ``1.7.0`` are not."""
+    return pattern("regex", "releaseTag")
+
+
 def re_due_line() -> re.Pattern:
     """``**Due:** YYYY-MM-DD`` or ``YYYY-MM-DDTHH:MM``: group 1 the date, group 2 the time."""
     return pattern("regex", "dueLine")
@@ -685,6 +691,12 @@ def rituals_prose_fold_names() -> int:
 def rituals_motions() -> tuple[str, ...]:
     """A slot item's motion, by index: closed, started, inProgress -- also the counts' field names."""
     return tuple(consts()["rituals"]["motions"])
+
+
+def rituals_release_states() -> tuple[str, ...]:
+    """A release title's state, by index: inProgress, planned, shipped -- the
+    words ``release_states`` answers with and the Backlog's group line reads."""
+    return tuple(consts()["rituals"]["releaseStates"])
 
 
 def rituals_suggest_shapes() -> tuple[str, ...]:

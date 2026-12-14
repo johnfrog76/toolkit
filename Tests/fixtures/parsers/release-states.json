@@ -1,0 +1,101 @@
+{
+  "_": "ONE table, read by both readers of a release title's state (docs/modules/solitaire-agile.md, \"Releases: what shipped, read from git\"; docs/hub/milestones.md, \"The Backlog: the order as a table\"): Get-P20ReleaseStates in Scripts/Read-Releases.ps1 (Tests/Test-Releases.ps1) and release_states in agent/core/parsers.py (Tests/test_backlog_github.py). Each row asks about titles and gives the inputs: cards (each card's release line, and for the CLI its state from the git read -- noCommit when unstated), files (order files keyed <folder>/<name>) and tags (the clone's local tag names, any order, anything not a release tag ignored). expected maps a title to inProgress, planned or shipped (consts.json rituals.releaseStates); a title with no state is absent. shipped: the title is a release tag the clone has. inProgress: the plan with the lowest version above the newest release tag (with no tag, the lowest plan). planned: every plan above that one. A plan is a release-tag title named by a card's release line, or by an order file whose heading names it and which the one order-file rule resolves that title to. The ONE step the agent leaves out: the CLI drops the release line of a card whose state is shipped (its commits are in a release tag already), and the agent reads no card hashes, so it passes no state. A row where that answers differently carries agentExpected, the agent's answer, and why.",
+  "rows": [
+    {
+      "name": "no release tag yet: the lowest plan is in progress, the rest planned",
+      "titles": ["v1.2.0", "v1.3.0"],
+      "cards": [{ "release": "v1.3.0" }],
+      "files": { "releases/v1-2-0.md": "# v1.2.0\n\n1. K7M2\n" },
+      "tags": [],
+      "expected": { "v1.2.0": "inProgress", "v1.3.0": "planned" }
+    },
+    {
+      "name": "an order-file plan and a card-only plan above the newest tag; checkpoints and other tags ignored",
+      "titles": ["v1.2.0", "v1.3.0", "v1.4.0"],
+      "cards": [{ "release": "v1.3.0" }, { "release": "" }],
+      "files": {
+        "releases/v1-2-0.md": "# v1.2.0\n",
+        "releases/v1-4-0.md": "# v1.4.0\n"
+      },
+      "tags": ["v1.0.0", "v1.1.0", "v1.2.0-rc.1", "1.3.0", "latest"],
+      "expected": { "v1.2.0": "inProgress", "v1.3.0": "planned", "v1.4.0": "planned" }
+    },
+    {
+      "name": "the next release is the lowest plan ABOVE the newest tag, compared by version, not by name",
+      "titles": ["v1.10.0", "v1.9.0"],
+      "cards": [{ "release": "v1.9.0" }, { "release": "v1.10.0" }],
+      "files": {},
+      "tags": ["v1.8.0"],
+      "expected": { "v1.9.0": "inProgress", "v1.10.0": "planned" }
+    },
+    {
+      "name": "a tagged release still holding an open item is shipped",
+      "titles": ["v1.1.0", "v1.2.0"],
+      "cards": [{ "release": "v1.1.0" }, { "release": "v1.2.0" }],
+      "files": { "releases/v1-1-0.md": "# v1.1.0\n" },
+      "tags": ["v1.0.0", "v1.1.0"],
+      "expected": { "v1.1.0": "shipped", "v1.2.0": "inProgress" }
+    },
+    {
+      "name": "a version below the newest tag that was never tagged has no state",
+      "titles": ["v1.0.5"],
+      "cards": [{ "release": "v1.0.5" }],
+      "files": {},
+      "tags": ["v1.1.0"],
+      "expected": {}
+    },
+    {
+      "name": "a title that is not a release tag has no state",
+      "titles": ["Sprint 12", "v1.2", "v1.2.0-rc.1", "V1.2.0", "1.2.0", "v01.2.0"],
+      "cards": [{ "release": "Sprint 12" }, { "release": "v1.2" }, { "release": "V1.2.0" }],
+      "files": { "releases/sprint-12.md": "# Sprint 12\n" },
+      "tags": ["v1.1.0", "v1.2.0-rc.1"],
+      "expected": {}
+    },
+    {
+      "name": "a GitHub milestone's title, open or closed, has no state of its own",
+      "titles": ["Polish pass", "v1.2.0"],
+      "cards": [],
+      "files": { "releases/v1-2-0.md": "# v1.2.0\n\n**GitHub milestone:** Polish pass\n" },
+      "tags": ["v1.1.0"],
+      "expected": { "v1.2.0": "inProgress" }
+    },
+    {
+      "name": "an order file counts only where the rule resolves its title to it; the older milestones/ folder counts",
+      "titles": ["v2.0.0", "v1.5.0"],
+      "cards": [],
+      "files": {
+        "releases/other.md": "# v2.0.0\n",
+        "milestones/v1-5-0.md": "# v1.5.0\n"
+      },
+      "tags": ["v1.4.0"],
+      "expected": { "v1.5.0": "inProgress" }
+    },
+    {
+      "name": "a tag part past a 32-bit signed integer is no release",
+      "titles": ["v3000000000.0.0", "v1.2.0"],
+      "cards": [{ "release": "v3000000000.0.0" }, { "release": "v1.2.0" }],
+      "files": {},
+      "tags": ["v3000000000.0.0", "v1.1.0"],
+      "expected": { "v1.2.0": "inProgress" }
+    },
+    {
+      "name": "an empty or repeated title is asked once",
+      "titles": ["", "v1.2.0", "v1.2.0"],
+      "cards": [{ "release": "v1.2.0" }],
+      "files": {},
+      "tags": [],
+      "expected": { "v1.2.0": "inProgress" }
+    },
+    {
+      "name": "a card whose commits already shipped: the CLI drops its release line, the agent cannot",
+      "titles": ["v1.3.0", "v1.4.0"],
+      "cards": [{ "release": "v1.3.0", "state": "shipped" }],
+      "files": { "releases/v1-4-0.md": "# v1.4.0\n" },
+      "tags": ["v1.2.0"],
+      "expected": { "v1.4.0": "inProgress" },
+      "agentExpected": { "v1.3.0": "inProgress", "v1.4.0": "planned" },
+      "why": "Its only card names v1.3.0 but shipped in v1.2.0 by its commits. The CLI's git read knows it and v1.3.0 is no plan; the agent reads no card hashes, so the line still names a plan there."
+    }
+  ]
+}

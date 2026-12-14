@@ -1,3 +1,4 @@
+import { isReleaseState, RELEASE_STATE_WORDS } from "../../shell/releaseStates";
 import type { BacklogIssue, BacklogResponse, BacklogRow } from "./api.ado";
 
 // The Backlog list's rules, as data: which group an item is in, in what order,
@@ -17,7 +18,8 @@ export interface BacklogGroup {
   kind: BacklogGroupKind;
   /** The release's title, or the group's name. */
   title: string;
-  /** The short muted hint after the title. */
+  /** The short muted hint after the title: a release's state word, when the agent
+   *  knows one, then whether it is ranked, joined by HINT_SEPARATOR. */
   hint: string;
   items: BacklogItem[];
   /** How many of `items`, from the first, are the release's ranked cards: the rows
@@ -28,6 +30,16 @@ export interface BacklogGroup {
 export const NO_RELEASE_TITLE = "Cards with no release";
 export const NO_CARD_TITLE = "Issues with no card";
 export const NOTHING_RANKED = "Nothing ranked yet";
+/** What joins the parts of a group's hint. */
+export const HINT_SEPARATOR = " · ";
+
+/** A release group's state word, lowercased as the line writes it -- the Releases tab's
+ *  own name for it -- or "" where the agent sent none (an older agent, no clone to read,
+ *  or a release the Releases read does not know). */
+export function releaseStateWord(data: BacklogResponse, title: string): string {
+  const state = data.releases?.[title];
+  return isReleaseState(state) ? RELEASE_STATE_WORDS[state].toLowerCase() : "";
+}
 
 const cardItem = (row: BacklogRow): BacklogItem => ({ kind: "card", key: `card:${row.id}`, row });
 const issueItem = (issue: BacklogIssue): BacklogItem => ({
@@ -78,7 +90,9 @@ export function backlogGroups(data: BacklogResponse | undefined): BacklogGroup[]
       key: `release:${title}`,
       kind: "release",
       title,
-      hint: g.ranked.length > 0 ? "ranked" : NOTHING_RANKED,
+      hint: [releaseStateWord(data, title), g.ranked.length > 0 ? "ranked" : NOTHING_RANKED]
+        .filter(Boolean)
+        .join(HINT_SEPARATOR),
       ranked: g.ranked.length,
       items: [
         ...[...g.ranked].sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0)).map(cardItem),

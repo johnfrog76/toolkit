@@ -967,6 +967,10 @@ export interface BacklogResponse {
   severities: string[];
   /** Whether the tracker was read; when not, the sentence why. */
   tracker: { ok: boolean; reason: string };
+  /** Each release title's state (consts.json `rituals.releaseStates`), by the Releases
+   *  read's rule from the clone's local tags; a title with none is absent, and the
+   *  map is empty where there is no clone to read. An older agent sends none. */
+  releases?: Record<string, string>;
 }
 
 /** What the Backlog list reads of Team Agile's triage: how many issues wait for it.

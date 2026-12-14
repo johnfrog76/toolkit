@@ -17,6 +17,7 @@ import {
   NO_RELEASE_TITLE,
   NOTHING_RANKED,
   openedLabel,
+  releaseStateWord,
   sortItems,
   triageWaiting,
 } from "./backlogGroups";
@@ -191,6 +192,37 @@ describe("backlogGroups: each release in rank order, then the cards with no rele
       issues: [],
     });
     expect(groups[0].items.map((i) => i.key)).toEqual(["card:A", "card:B"]);
+  });
+
+  it("a release's line says its state, as the Releases tab names it, before ranked", () => {
+    const hints = (releases: Record<string, string> | undefined) =>
+      backlogGroups({ ...DATA, releases })
+        .filter((g) => g.kind === "release")
+        .map((g) => g.hint);
+    expect(hints({ "v1.1.0": "inProgress", "v1.2.0": "planned" })).toEqual([
+      "in progress · ranked",
+      `planned · ${NOTHING_RANKED}`,
+    ]);
+    // A tagged release still holding an open item says so.
+    expect(hints({ "v1.1.0": "shipped" })).toEqual(["shipped · ranked", NOTHING_RANKED]);
+    // No word for a release the Releases read does not know, nor for a word it never says.
+    expect(hints({})).toEqual(["ranked", NOTHING_RANKED]);
+    expect(hints({ "v1.1.0": "closed" })).toEqual(["ranked", NOTHING_RANKED]);
+    // An older agent sends no releases at all.
+    expect(hints(undefined)).toEqual(["ranked", NOTHING_RANKED]);
+    expect(releaseStateWord({ ...DATA, releases: { "v1.1.0": "inProgress" } }, "v1.1.0")).toBe(
+      "in progress",
+    );
+  });
+
+  it("the word is in the group line's one muted hint, drawn as the page draws it", () => {
+    answer({ ...DATA, releases: { "v1.1.0": "inProgress", "v1.2.0": "planned" } });
+    draw();
+    expect(tables().map((t) => t[0])).toEqual([
+      "v1.1.0in progress · ranked",
+      `v1.2.0planned · ${NOTHING_RANKED}`,
+      `${NO_CARD_TITLE}not ranked · newest first`,
+    ]);
   });
 
   it("an empty group is not drawn, and nothing is a list of none", () => {

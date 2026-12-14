@@ -19,15 +19,10 @@ import type {
 // `shippedLine`, each note's `heading`); this file adds only the words the browser
 // draws around them.
 
-/** A release's state, as its legend's pill says it. */
-export type ReleaseState = "inProgress" | "shipped" | "planned";
-
-/** The pill's words. */
-export const RELEASE_STATE_WORDS: Record<ReleaseState, string> = {
-  inProgress: "In progress",
-  shipped: "Shipped",
-  planned: "Planned",
-};
+/** A release's state and the pill's words: the shell's, which the Backlog's group line
+ *  reads too (shell/releaseStates.ts). */
+import type { ReleaseState } from "../../shell/releaseStates";
+export { RELEASE_STATE_WORDS, type ReleaseState } from "../../shell/releaseStates";
 
 /** The frame inside a release that holds its GitHub milestones, labelled as GitHub's. */
 export const RELEASE_MILESTONES_LABEL = "GitHub milestones";

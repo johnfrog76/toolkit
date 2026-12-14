@@ -179,6 +179,12 @@ describe("consts.json", () => {
     expect(
       new RegExp(consts.regex.assignedSeat).exec("opus (seat team-lead.alpha)")?.slice(1, 3),
     ).toEqual(["opus", "team-lead.alpha"]);
+    // A release tag: v<major>.<minor>.<patch> alone (Releases, and the Backlog's group line).
+    expect(consts.regex.releaseTag).toBe(
+      String.raw`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`,
+    );
+    expect(new RegExp(consts.regex.releaseTag).test("v1.10.0")).toBe(true);
+    expect(new RegExp(consts.regex.releaseTag).test("v1.10.0-rc.1")).toBe(false);
     expect(REMINDERS.buckets).toEqual(["overdue", "today", "upcoming"]);
     expect(REMINDERS.snooze).toEqual(["1h", "tomorrow", "nextweek"]);
     // A Teams recipient's type: channel and chat post through their webhook, person never posts.
@@ -338,6 +344,8 @@ describe("consts.json", () => {
       dressNameRegex: "(?<![\\w'-])[A-Z][A-Za-z0-9'-]*",
       dressPronounRegex: "^I(?:'[a-z]+)?$",
       motions: ["closed", "started", "inProgress"],
+      // A release title's state: the Backlog's group line says it.
+      releaseStates: ["inProgress", "planned", "shipped"],
       suggestShapes: ["start", "delegate", "route", "place"],
       suggestOwnerSeat: "fable",
       cornerShapes: ["oneLeft", "manyLeft", "reached", "nothingInReach"],
@@ -832,6 +840,8 @@ describe("no half retypes a contract literal", () => {
     // The agent serves a card's design line parsed; the page never reads the line itself.
     ["tokens.design", TOKENS.design],
     ["regex.commitBullet", consts.regex.commitBullet],
+    // The agent serves a release title's state; the page never reads a tag itself.
+    ["regex.releaseTag", consts.regex.releaseTag],
     ["env.agentPort", consts.env.agentPort],
     ["env.testRunMarker", consts.env.testRunMarker],
     ["env.standupAsOf", consts.env.standupAsOf],
