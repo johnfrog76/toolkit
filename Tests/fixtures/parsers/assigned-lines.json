@@ -1,5 +1,5 @@
 {
-  "_": "ONE table, read by both readers of a card's **Assigned:** footer line (consts.json stamps.assigned; docs/hub/cards.md, \"The footer\"; D-AR10): Scripts/Get-PromptFileStatus.ps1 Get-P20CardAssigned (tkTestToolkit -Triage) and agent/core/parsers.py card_assigned() (Tests/test_parsers.py). Each row's lines are joined with LF, or CRLF when crlf is true, into a card's text, and both readers are asked who takes it. expected is the value of the FIRST line that starts with the stamp, trimmed -- 'me' or a size, as Route -Assign writes it -- and '' when no line starts with it (nobody). If the two halves ever disagree about a row, one of them is wrong.",
+  "_": "ONE table, read by both readers of a card's **Assigned:** footer line (consts.json stamps.assigned; docs/hub/cards.md, \"The footer\"; D-AR10): Scripts/Get-PromptFileStatus.ps1 Get-P20CardAssigned (tkTestToolkit -Triage) and agent/core/parsers.py card_assigned() (Tests/test_parsers.py). Each row's lines are joined with LF, or CRLF when crlf is true, into a card's text, and both readers are asked who takes it. expected is the value of the FIRST line that starts with the stamp, trimmed -- 'me' or a size, as Route -Assign writes it -- and '' when no line starts with it (nobody); a seat the value ends in (consts.json regex.assignedSeat, as Route -Seat writes it: `opus (seat team-lead.alpha)`) is not part of it. seat is that seat's address -- Get-P20CardAssignedSeat and card_assigned_seat() -- and '' (the default, where a row has no seat key) for a line with no seat or no line. If the two halves ever disagree about a row, one of them is wrong.",
   "rows": [
     {
       "name": "no line: nobody",
@@ -54,6 +54,69 @@
       "crlf": false,
       "lines": ["Nobody wrote **Assigned:** me here at the start of a line.", "  **Assigned:** opus"],
       "expected": ""
+    },
+    {
+      "name": "Route -Seat's line for a model's seat: the size, then the seat",
+      "crlf": false,
+      "lines": ["# Bug 132: Ledger counts", "", "**Sprint:** (Not set)", "**Assigned:** opus (seat team-lead.alpha)", "**Created:** 2026-12-12"],
+      "expected": "opus",
+      "seat": "team-lead.alpha"
+    },
+    {
+      "name": "Route -Seat's line for the owner's seat: me, then the seat",
+      "crlf": false,
+      "lines": ["**Assigned:** me (seat owner.owner)", "**Created:** 2026-12-12"],
+      "expected": "me",
+      "seat": "owner.owner"
+    },
+    {
+      "name": "the same in a CRLF card",
+      "crlf": true,
+      "lines": ["# Bug 132: Ledger counts", "", "**Assigned:** sonnet (seat builder.one)", "**Created:** 2026-12-12"],
+      "expected": "sonnet",
+      "seat": "builder.one"
+    },
+    {
+      "name": "a seat whose ids hold a dot, each id quoted as Staff prints it",
+      "crlf": false,
+      "lines": ["**Assigned:** opus (seat 'x.y'.'z')"],
+      "expected": "opus",
+      "seat": "'x.y'.'z'"
+    },
+    {
+      "name": "spaces around the value and inside the seat are not part of either",
+      "crlf": true,
+      "lines": ["**Assigned:**   fable   (seat   vp-product.vp-product  )   ", "**Created:** 2026-12-12"],
+      "expected": "fable",
+      "seat": "vp-product.vp-product"
+    },
+    {
+      "name": "brackets that are not a seat are part of the value",
+      "crlf": false,
+      "lines": ["**Assigned:** opus (for now)"],
+      "expected": "opus (for now)",
+      "seat": ""
+    },
+    {
+      "name": "a seat that is not at the end is part of the value",
+      "crlf": false,
+      "lines": ["**Assigned:** opus (seat pm.pm) later"],
+      "expected": "opus (seat pm.pm) later",
+      "seat": ""
+    },
+    {
+      "name": "a seat with nobody before it: nobody, and the seat",
+      "crlf": false,
+      "lines": ["**Assigned:** (seat pm.pm)"],
+      "expected": "",
+      "seat": "pm.pm"
+    },
+    {
+      "name": "only the first line is read, seat and all",
+      "crlf": false,
+      "lines": ["**Assigned:** me", "**Assigned:** opus (seat team-lead.alpha)"],
+      "expected": "me",
+      "seat": ""
     }
   ]
 }

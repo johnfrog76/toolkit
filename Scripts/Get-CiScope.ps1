@@ -17,13 +17,16 @@
     the contract job; a shared path or one the rule does not know all three --
     and the contract job wherever a half is left out.
 
+    `browser`, the Ubuntu job that runs smoke:matrix and smoke:a11y, is
+    answered from the web scope: it runs wherever the web job runs.
+
     It also answers `smoke`: whether a pull request reaches the browser smoke --
     web/tests/smoke*.mjs, web/package.json or web/package-lock.json -- so the
     windows job runs on it without the `ci` label (Test-P20CiSmokePath).
 
     It prints one line per job and one per path with its class. Under GitHub
-    Actions it writes `cli`, `agent`, `web`, `contract` and `smoke` (true or
-    false) to GITHUB_OUTPUT, and the same lines to the job's step summary.
+    Actions it writes `cli`, `agent`, `web`, `browser`, `contract` and `smoke`
+    (true or false) to GITHUB_OUTPUT, and the same lines to the job's step summary.
 
     Exit 0 with the answer; 2, after an Error: line, when -PathsFile names no
     file.
@@ -51,7 +54,7 @@ if ($PathsFile) {
 }
 
 $scope = Get-P20CiScope -Event $Event -Paths $all
-$jobs = @('cli', 'agent', 'web', 'contract')
+$jobs = @('cli', 'agent', 'web', 'browser', 'contract')
 
 $report = @()
 foreach ($j in $jobs) {

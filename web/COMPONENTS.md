@@ -371,13 +371,14 @@ buttons or a dialog's footer, and do not type a `CardAction` by hand: build it f
 
 Props:
 
-| Prop               | Type           | Notes                                                                |
-| ------------------ | -------------- | -------------------------------------------------------------------- |
-| `primaryAction`    | `CardAction`   | The one exposed action, drawn as a flat button.                      |
-| `secondaryActions` | `CardAction[]` | The menu's items; the external link is drawn last, behind a divider. |
-| `forceOverflow`    | `boolean`      | Draw the menu even with no secondary action.                         |
-| `menuLabel`        | `string`       | The trigger's accessible name: `Actions for <the row's title>`.      |
-| `busy`             | `boolean`      | A write is running: the trigger spins and cannot be opened.          |
+| Prop               | Type           | Notes                                                                  |
+| ------------------ | -------------- | ---------------------------------------------------------------------- |
+| `primaryAction`    | `CardAction`   | The one exposed action, drawn as a flat button.                        |
+| `secondaryActions` | `CardAction[]` | The menu's items; the external link is drawn last, behind a divider.   |
+| `forceOverflow`    | `boolean`      | Draw the menu even with no secondary action.                           |
+| `menuLabel`        | `string`       | The trigger's accessible name: `Actions for <the row's title>`.        |
+| `busy`             | `boolean`      | A write is running: the trigger spins and cannot be opened.            |
+| `disabled`         | `boolean`      | The trigger cannot be opened, with no spinner: a write runs elsewhere. |
 
 **Used by:** the row menus of My Work, My PRs, the board and the card attachments.
 
@@ -1029,3 +1030,183 @@ Props:
 | Prop   | Type   | Notes             |
 | ------ | ------ | ----------------- |
 | `file` | `File` | The file to name. |
+
+## `useDropTarget`
+
+**What it is for:** the drop behaviour of a target for a dragged item: whether a drag of its own type
+is over it, and the four handlers that know. It counts `dragenter` against `dragleave`, so passing over
+a child never flickers the highlight, and a `dragend` or `drop` anywhere in the window resets it.
+
+**Use it** when the target is drawn by something else, such as a button. **Do not use it** for a
+file drop; `ImageDropZone` is that. Returns `{ over, dropProps }`; spread `dropProps` on the element,
+which sets `data-over` while a drag is over it.
+
+Props:
+
+| Prop         | Type                                  | Notes                                                          |
+| ------------ | ------------------------------------- | -------------------------------------------------------------- |
+| `accepts`    | `string`                              | The drag type it takes; any other drag passes over unlit.      |
+| `onDrop`     | `(e: DragEvent<HTMLElement>) => void` | Called for a drop of its own type only.                        |
+| `disabled`   | `boolean`                             | Refuses the drop (`dropEffect` `none`) and draws no highlight. |
+| `dropEffect` | `DataTransfer["dropEffect"]`          | What the pointer says over it; the browser's default if unset. |
+
+**Used by:** `DropTarget`, and Triage's seats, pool, Skip and Close. **Test:**
+[`DropTarget.test.tsx`](src/shared/DropTarget.test.tsx).
+
+## `DropTarget`
+
+**What it is for:** a `div` that takes a drop, in the drop zone's look: `useDropTarget` plus its
+styles. Any other prop of a `div` passes through.
+
+Props:
+
+| Prop         | Type                                  | Notes                                   |
+| ------------ | ------------------------------------- | --------------------------------------- |
+| `accepts`    | `string`                              | As `useDropTarget`.                     |
+| `onDrop`     | `(e: DragEvent<HTMLElement>) => void` | As `useDropTarget`.                     |
+| `disabled`   | `boolean`                             | As `useDropTarget`.                     |
+| `dropEffect` | `DataTransfer["dropEffect"]`          | As `useDropTarget`.                     |
+| `outlined`   | `boolean`                             | Draws the dashed brand outline at rest. |
+| `children`   | `ReactNode`                           | What the target holds.                  |
+
+**Used by:** the Board's lanes. **Test:** [`DropTarget.test.tsx`](src/shared/DropTarget.test.tsx),
+`Board.done.test.tsx`.
+
+## `useDropTargetStyles`
+
+**What it is for:** the drop zone's two looks, `outlined` (1px dashed brand) and `over` (the brand
+tint and a 2px solid brand edge), for a target that draws its own element. **Used by:** `DropTarget`.
+
+## `HOLD_MS`
+
+**What it is for:** how long a held write waits before it is sent: 5000 ms. **Used by:**
+`useHeldSends`, `HoldLine`.
+
+## `useHeldSends`
+
+**What it is for:** a write that waits before it goes, with an Undo -- a mail client's undo-send --
+for a verb with no reverse. `hold(item)` queues an item; after `HOLD_MS` its `send` runs. `undo()`
+takes the newest back and calls its `restore("undone")`; with nothing held it returns `null`, and is a
+`late` event when the newest has only just gone. Leaving sends what is held: on unmount, and on
+`pagehide` or `visibilitychange` to hidden with `keepalive: true`, once each. A refused send calls
+`restore("refused")` and `onRefused`; one refused after the page has gone calls `onRefusedAway`. It has
+no markup: `HoldLine` draws it.
+
+Props:
+
+| Prop            | Type                                | Notes                                                               |
+| --------------- | ----------------------------------- | ------------------------------------------------------------------- |
+| `onSent`        | `(item: T) => void`                 | After a send was done.                                              |
+| `onRefused`     | `(item: T, reason: string) => void` | After a send was refused, with its stated reason.                   |
+| `onRefusedAway` | `(item: T, reason: string) => void` | A refusal after the page unmounted, for something that outlives it. |
+
+**Used by:** Triage. **Test:** [`useHeldSends.test.ts`](src/shared/useHeldSends.test.ts).
+
+## `secondsLeft`
+
+**What it is for:** the whole seconds left on a hold, as a countdown says them; never below 1.
+**Used by:** `HoldLine`. **Test:** [`useHeldSends.test.ts`](src/shared/useHeldSends.test.ts).
+
+Props:
+
+| Prop    | Type     | Notes                  |
+| ------- | -------- | ---------------------- |
+| `until` | `number` | When the item is sent. |
+| `now`   | `number` | The countdown's clock. |
+
+## `HoldLine`
+
+**What it is for:** the line a held write is said on: the pending pill (the newest held item, its
+countdown in the `holdCountdown` role and how many more, on the `holdSurface` role, drawn only while
+something is held), its refused form (the error icon and
+the stated sentence in the danger colour, with Dismiss), a polite live region that speaks at the hold's
+start and end only, and Undo, a full-size outlined button (32 high, 13px words after a 14px icon),
+always drawn and disabled but focusable while nothing is held. What an
+item is called is the page's: the pill knows no page's nouns.
+
+Two forms. The header form, the default, is the above. The strip form (`variant="strip"`) is one
+rounded strip the width of its slot -- 13px, gap 6, radius 999, padding 4 4 4 14, on the same
+`holdSurface` with the `paperLine` edge -- with Undo inside its round end as a pill of its own (26 high,
+radius 999, padding 0 12, no icon) and no undo key. It is drawn from the first hold on, and keeps its
+last words after the hold ends (`saving`, then `sent`, or the undone or too-late words) until the next
+event. Its live region is drawn before the strip and outside it, so the first hold is heard.
+
+Props:
+
+| Prop                | Type                                   | Notes                                                                  |
+| ------------------- | -------------------------------------- | ---------------------------------------------------------------------- |
+| `holds`             | `HeldSends<T>`                         | What `useHeldSends` returned.                                          |
+| `onUndo`            | `() => void`                           | Undo pressed.                                                          |
+| `spoken`            | `(item: T) => string`                  | Heard as a hold starts, before ", sends in 5 seconds."                 |
+| `undone`            | `(item: T) => string`                  | Heard after an undo.                                                   |
+| `undoTip`           | `string`                               | Undo's tooltip.                                                        |
+| `goneTip`           | `(item: T) => string`                  | Undo's tooltip once the newest was sent and nothing is held.           |
+| `refused`           | `(item: T, reason: string) => string`  | The refused pill's words, also heard once.                             |
+| `late`              | `(item: T) => string`                  | Heard for an undo a moment too late.                                   |
+| `focusAfterDismiss` | `() => void`                           | Where the focus goes after Dismiss when Undo has nothing to take back. |
+| `after`             | `ReactNode`                            | What sits after Undo, such as the page's Refresh.                      |
+| `variant`           | `"header" \| "strip"`                  | The form: the pill then Undo (default), or the strip with Undo inside. |
+| `countdown`         | `(seconds: number) => string`          | The countdown's words for the eye; "sends in 4s" by default.           |
+| `heldSpoken`        | `(item: T, seconds: number) => string` | Heard as a hold starts, in place of the default sentence.              |
+| `sent`              | `(item: T) => string`                  | Heard once a send is done, and shown by the strip; "Sent." by default. |
+| `saving`            | `(item: T) => string`                  | The strip's words while a send is on its way.                          |
+
+**Used by:** Triage (the header form), the Backlog list (the strip form). **Test:** [`HoldLine.test.tsx`](src/shared/HoldLine.test.tsx).
+
+## `holdLineText`
+
+**What it is for:** the pill's words from the state alone. **Used by:** `HoldLine`. **Test:**
+[`HoldLine.test.tsx`](src/shared/HoldLine.test.tsx).
+
+Props:
+
+| Prop        | Type                                  | Notes                                            |
+| ----------- | ------------------------------------- | ------------------------------------------------ |
+| `holds`     | `Pick<HeldSends<T>, "held" \| "now">` | What is held, and when.                          |
+| `countdown` | `(seconds: number) => string`         | The countdown's words; "sends in 4s" by default. |
+
+## `holdLineParts`
+
+**What it is for:** the pill's words in their three parts -- what is held, its countdown and how many
+more -- so the pill can draw the countdown in `holdCountdown`; `null` when nothing is held. **Used
+by:** `HoldLine`, `holdLineText`. **Test:** [`HoldLine.test.tsx`](src/shared/HoldLine.test.tsx).
+
+Props:
+
+| Prop        | Type                                  | Notes                                            |
+| ----------- | ------------------------------------- | ------------------------------------------------ |
+| `holds`     | `Pick<HeldSends<T>, "held" \| "now">` | What is held, and when.                          |
+| `countdown` | `(seconds: number) => string`         | The countdown's words; "sends in 4s" by default. |
+
+## `holdAnnouncement`
+
+**What it is for:** what the live region says for the last event. **Used by:** `HoldLine`.
+
+Props:
+
+| Prop         | Type                                   | Notes                                            |
+| ------------ | -------------------------------------- | ------------------------------------------------ |
+| `event`      | `HoldEvent<T> \| null`                 | The last thing that happened.                    |
+| `spoken`     | `(item: T) => string`                  | As `HoldLine`.                                   |
+| `undone`     | `(item: T) => string`                  | As `HoldLine`.                                   |
+| `keySpoken`  | `string`                               | The undo key as a sentence says it.              |
+| `refused`    | `(item: T, reason: string) => string`  | As `HoldLine`.                                   |
+| `late`       | `(item: T) => string`                  | As `HoldLine`.                                   |
+| `heldSpoken` | `(item: T, seconds: number) => string` | As `HoldLine`; the default sentence when absent. |
+| `sent`       | `(item: T) => string`                  | As `HoldLine`; "Sent." when absent.              |
+
+## `undoKeys`
+
+**What it is for:** the undo key as a cap draws it, a sentence says it and `aria-keyshortcuts` names
+it: Command on a Mac, Ctrl elsewhere. **Used by:** `HoldLine`, Triage's keys line. **Test:**
+[`HoldLine.test.tsx`](src/shared/HoldLine.test.tsx).
+
+Props:
+
+| Prop  | Type      | Notes                          |
+| ----- | --------- | ------------------------------ |
+| `mac` | `boolean` | Defaults to `isMacPlatform()`. |
+
+## `isMacPlatform`
+
+**What it is for:** whether the undo key is Command rather than Control. **Used by:** `undoKeys`.

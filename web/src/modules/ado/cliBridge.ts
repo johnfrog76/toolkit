@@ -150,6 +150,27 @@ export function buildPlanParams(fields: {
 }
 
 /**
+ * argv for `POST /cmd/Plan` when the Backlog list moves a ranked card in its
+ * release's order: `Plan -Card <file> -Rank <n>`, n counted from 1. The verb moves
+ * one line of the release's order file in the hub, and never writes the tracker.
+ */
+export function buildRankParams(fields: { file: string; rank: number }): string[] {
+  return ["-Card", fields.file, "-Rank", String(fields.rank)];
+}
+
+/**
+ * argv for `POST /cmd/NewPrompt` when the Backlog list makes the card for an
+ * open issue so it can be planned: `NewPrompt <n> -ReadOnly`. The card lands in
+ * the Space's backlog/, as every new card does. `-ReadOnly` because placing an
+ * issue in a release is not taking it: without it, the verb assigns the issue
+ * to you on GitHub, and refuses one someone else has. The list writes the hub,
+ * never the tracker.
+ */
+export function buildMakeCardParams(fields: { number: number }): string[] {
+  return [String(fields.number), "-ReadOnly"];
+}
+
+/**
  * argv for `POST /cmd/Tag` -> `Scripts/Set-CardTags.ps1`: tags added to the card's
  * `Tags:` line, or taken off with `-Remove`. The tags travel as ONE element joined
  * by commas -- the verb splits on them, as the line's reader does -- each trimmed,
@@ -458,6 +479,8 @@ export interface RouteFields {
   number: number;
   size?: string;
   assign?: string;
+  /** A seat of the org chart, `<position>.<seat>` (Route -Seat, Staff's address). */
+  seat?: string;
   milestone?: string;
   severity?: string;
   deepWater?: boolean;
@@ -467,6 +490,7 @@ export function buildRouteParams(fields: RouteFields): string[] {
   const params = [String(fields.number)];
   if (fields.size?.trim()) params.push("-Size", fields.size.trim());
   if (fields.assign?.trim()) params.push("-Assign", fields.assign.trim());
+  if (fields.seat?.trim()) params.push("-Seat", fields.seat.trim());
   if (fields.milestone?.trim()) params.push("-Milestone", fields.milestone.trim());
   if (fields.severity?.trim()) params.push("-Severity", fields.severity.trim());
   if (fields.deepWater) params.push("-DeepWater");
@@ -676,6 +700,9 @@ export function buildCloseWorkItemParams(fields: CloseWorkItemFields): string[] 
   if (fields.reason) params.push("-Reason", fields.reason);
   return params;
 }
+
+/** What a bridge call the agent never answered reads as, in every form that sends one. */
+export const BRIDGE_NETWORK_ERROR = "Network error";
 
 /**
  * One readable line (or two paragraphs) for a `CommandResponse`, whichever of

@@ -298,3 +298,42 @@ describe("Archive on a card with no pull request", () => {
     ).toBeTruthy();
   });
 });
+
+describe("the lanes, on the shared drop target", () => {
+  const drag = (types: string[]) => ({ dataTransfer: { types, getData: () => current.file } });
+
+  it("a card dragged over Done lights it, and moving over its children does not put it out", () => {
+    current = inReview;
+    render(
+      <MemoryRouter>
+        <Board />
+      </MemoryRouter>,
+    );
+    const done = screen.getByRole("group", { name: /Done, drop a card here/ });
+    const child = done.firstElementChild as HTMLElement;
+    fireEvent.dragEnter(done, drag(["application/x-toolkit-card"]));
+    fireEvent.dragOver(done, drag(["application/x-toolkit-card"]));
+    expect(done.hasAttribute("data-over")).toBe(true);
+    // Into a child, then out of the lane's own box: the count keeps it lit.
+    fireEvent.dragEnter(child, drag(["application/x-toolkit-card"]));
+    fireEvent.dragLeave(done, drag(["application/x-toolkit-card"]));
+    expect(done.hasAttribute("data-over")).toBe(true);
+    fireEvent.dragLeave(child, drag(["application/x-toolkit-card"]));
+    expect(done.hasAttribute("data-over")).toBe(false);
+  });
+
+  it("a lane never takes a drag of another kind, such as Triage's issue card", () => {
+    current = inReview;
+    render(
+      <MemoryRouter>
+        <Board />
+      </MemoryRouter>,
+    );
+    const done = screen.getByRole("group", { name: /Done, drop a card here/ });
+    fireEvent.dragEnter(done, drag(["application/x-toolkit-issue"]));
+    fireEvent.dragOver(done, drag(["application/x-toolkit-issue"]));
+    expect(done.hasAttribute("data-over")).toBe(false);
+    fireEvent.drop(done, drag(["application/x-toolkit-issue"]));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});

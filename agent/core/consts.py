@@ -354,6 +354,13 @@ def re_co_author_trailer() -> re.Pattern:
     return pattern("regex", "coAuthorTrailer")
 
 
+def re_assigned_seat() -> re.Pattern:
+    """A card's ``**Assigned:**`` value that ends in a seat of the org chart --
+    ``opus (seat team-lead.alpha)``, as ``Route -Seat`` writes it: group 1 who
+    takes it, group 2 the seat's address. A value it does not match has no seat."""
+    return pattern("regex", "assignedSeat")
+
+
 def re_due_line() -> re.Pattern:
     """``**Due:** YYYY-MM-DD`` or ``YYYY-MM-DDTHH:MM``: group 1 the date, group 2 the time."""
     return pattern("regex", "dueLine")

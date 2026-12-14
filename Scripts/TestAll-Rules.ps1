@@ -648,8 +648,9 @@ function Get-P20CiPathClass {
 
 function Test-P20CiSmokePath {
     <#
-      Whether a changed path reaches the browser smoke that only the windows job
-      runs (smoke:matrix and smoke:a11y): a smoke script under web/tests/ -- the
+      Whether a changed path reaches the browser smoke the windows job runs
+      (smoke:matrix and smoke:a11y), so that job runs on the pull request
+      without the `ci` label: a smoke script under web/tests/ -- the
       scripts import one another and nothing else of the tree -- or
       web/package.json and web/package-lock.json, which name the smoke's scripts
       and pin the dev server and the browser it drives. Case counts, as in
@@ -670,19 +671,22 @@ function Get-P20CiScope {
       job alone. The contract job runs on a pull request where a half is left
       out: the cross-half suites of the halves that did not run, and the
       markdown lint when the web job did not.
+      browser is the web scope itself: the browser job, smoke:matrix and
+      smoke:a11y on Ubuntu, runs wherever the web job does.
       smoke is true on a pull request with a path that reaches the browser smoke
       (Test-P20CiSmokePath), or that lists no path, so the windows job runs on
       it without the `ci` label. Every other event answers false: the windows
       job's own triggers decide those runs.
-      Returns cli, agent, web, contract and smoke as booleans, and Paths: each
-      path with its class, in the order given.
+      Returns cli, agent, web, browser, contract and smoke as booleans, and
+      Paths: each path with its class, in the order given.
     #>
     param([string]$Event, [string[]]$Paths = @())
-    $out = [ordered]@{ cli = $false; agent = $false; web = $false; contract = $false; smoke = $false; Paths = @() }
+    $out = [ordered]@{ cli = $false; agent = $false; web = $false; browser = $false; contract = $false; smoke = $false; Paths = @() }
     $all = @(Get-P20TestHalves)
     $clean = @($Paths | ForEach-Object { ([string]$_).Trim() -replace '\\', '/' } | Where-Object { $_ })
     if ($Event -ne 'pull_request' -or $clean.Count -eq 0) {
         foreach ($h in $all) { $out[$h] = $true }
+        $out.browser = $out.web
         $out.smoke = ($Event -eq 'pull_request')
         return $out
     }
@@ -694,6 +698,7 @@ function Get-P20CiScope {
         $rows += , @($p, $c.Class)
     }
     $out.Paths = $rows
+    $out.browser = $out.web
     $out.contract = (@($all | Where-Object { -not $out[$_] }).Count -gt 0)
     return $out
 }
