@@ -231,6 +231,8 @@ export interface CardActionsProps {
   menuLabel?: string;
   /** A write on this card is running: the trigger spins and cannot be opened. */
   busy?: boolean;
+  /** The menu cannot be opened now, with no spinner: a write runs somewhere else. */
+  disabled?: boolean;
 }
 
 function FlatButton({ action }: { action: CardAction }) {
@@ -287,6 +289,7 @@ export function CardActions({
   forceOverflow = false,
   menuLabel = "More actions",
   busy = false,
+  disabled = false,
 }: CardActionsProps) {
   const useOverflow = forceOverflow || secondaryActions.length > 0;
   // The external link last, always, behind its divider.
@@ -322,7 +325,7 @@ export function CardActions({
               appearance="subtle"
               aria-label={menuLabel}
               aria-busy={busy || undefined}
-              disabled={busy}
+              disabled={busy || disabled}
             />
           </MenuTrigger>
           <MenuPopover>

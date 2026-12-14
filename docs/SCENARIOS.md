@@ -38,7 +38,7 @@ writes. The suite runs in `cd web && npm test`.
 
 | Space | Tracker | Tier | Home reads | Why |
 | --- | --- | --- | --- | --- |
-| active | github | 1 | **Issues \| Board \| Backlog \| Stats \| Design \| Docs** | the gh strip; no Focus, no Actions on gh soil. The Board's cards wear "Pinned on GitHub" and sort first in their lane when their issue is pinned. Backlog (`/ranked`) is the ranked list, read-only: each release's cards in rank order, the cards with no release, then the open issues no card holds (`GET /api/backlog`); its "waiting for triage" link only where Team Agile is on. Design (Studio S2, D-S11; the lifecycle's reader L2) reads the repo's `design/`, `design/archive/`, `spec/` and `spec/archive/` through `gh` and draws one list grouped by state -- Design, Spec, Complete, Archived, the last two collapsed to a count -- a repo with none of the folders taught what they give, files with no id counted under the list; Docs (D-S12), last, lands on the repo's `README.md` with its `docs/` tree folded above it, through the same seam and gate. An ADO or local Space has neither tab |
+| active | github | 1 | **Issues \| Board \| Backlog \| Stats \| Design \| Docs** | the gh strip; no Focus, no Actions on gh soil. The Board's cards wear "Pinned on GitHub" and sort first in their lane when their issue is pinned. Backlog (`/ranked`) is the ranked list: each release's cards in rank order, the cards with no release, then the open issues no card holds (`GET /api/backlog`); it opens read-only, and Reorder ranks a release's cards (`Plan -Rank`, each move held five seconds with Undo); a row with no release has a menu that places it in a release (`Plan`, after `NewPrompt` for an issue with no card); its "waiting for triage" link, and the line back from Triage, only where Team Agile is on. Design (Studio S2, D-S11; the lifecycle's reader L2) reads the repo's `design/`, `design/archive/`, `spec/` and `spec/archive/` through `gh` and draws one list grouped by state -- Design, Spec, Complete, Archived, the last two collapsed to a count -- a repo with none of the folders taught what they give, files with no id counted under the list; Docs (D-S12), last, lands on the repo's `README.md` with its `docs/` tree folded above it, through the same seam and gate. An ADO or local Space has neither tab |
 | active | github | 2 | Board \| Backlog | `gh` signed out: the files, and the Backlog list of them -- its cards are a folder read, and in place of the open issues it says why the tracker was not read; no Issues, no Design, no Docs |
 | active | ado | 1 | **Focus \| Board \| Sprint \| Actions** | the full Home |
 | active | ado | 2 | Focus \| Board | no Actions without ADO answering; Sprint only with sprint awareness on |
@@ -583,26 +583,39 @@ The text is the shared fixture's golden (`Tests/fixtures/rituals/`), the same by
 
 ### Team Agile's triage (on; `web/src/modules/solitaireAgile/TriagePage.test.tsx`)
 
-The tab carries a **Standup | Releases | Triage | Org** strip, each an address (`/solitaire-agile`, `/solitaire-agile/releases`, `/solitaire-agile/triage`, `/solitaire-agile/org`);
+The tab carries a **Standup | Triage | Releases | Org** strip, each an address (`/solitaire-agile`, `/solitaire-agile/releases`, `/solitaire-agile/triage`, `/solitaire-agile/org`);
 the nav keeps ONE Team Agile entry, lit on both, and Triage has the chrome (`scenarios.test.tsx`, "Triage
 is a page under Team Agile's one nav entry"; `RitualPage.test.tsx`).
 
 | `GET /api/ritual/triage` answers | The page shows |
 | --- | --- |
-| open issues (`tracker.ok` true) | ONE issue, the group with no milestone first, as an index card on a stack (two edges while two or more wait, one for one, none for the last); above it its milestone's context line ("No milestone -- 2 open, 2 routed, 0 unrouted" -- routed is someone has it); on its face the number, the type pill, the `deep-water` pill when it carries it, `opened <age>`, who has it ("me", "@octo-crew", "Sonnet", "nobody"), the title, the excerpt and **Open on GitHub** -- a field the read lacks left out; on the card the Severity stamps (`sev1`-`sev3`, the issue's own pressed) and the Target release (`Unscheduled`, the issue's own milestone even when closed, then the OPEN milestones from `/api/milestones`; `Unscheduled` writes nothing); under it Size (**me** first -- `Route <n> -Assign me`, pressed when the issue is yours -- then the repo's worker labels, then `deep-water`). Each answer is one `POST /api/cmd/Route`; **Next** skips; "n of N" in the header |
-| `deep-water` chosen | its two moves, in a row that was always there: **Assign Fable** (`Route <n> -Size fable -DeepWater`) and **Split**, which opens the new-issue dialog with the issue as its parent (`NewItem -Parent <n>`: each piece a sub-issue) |
-| the verb refuses | its sentence, in the status line under the questions; nothing moved |
-| past the last issue | `That was every open issue`, with Start again |
+| open issues (`tracker.ok` true) | ONE issue, the group with no milestone first, as an index card on a stack (two edges while two or more wait, one for one, none for the last); the header `Triage — <space>` with the card's group line muted beside it ("No milestone · 0 unrouted, 2 routed" -- routed is someone has it), and on its right **Undo** (always drawn, disabled while nothing is held) and Refresh, no count of cards left; on its face the number, the type pill, the `deep-water` pill when it carries it, `opened <age>`, who has it when someone does ("me", "@octo-crew", "Sonnet"; `nobody` not drawn), the grip, the title, the excerpt and **Open on GitHub** -- a field the read lacks left out; on the card the Severity stamps (`sev1`-`sev3`, the issue's own pressed) and the Target release (`Unscheduled`, the issue's own milestone even when closed, then the OPEN milestones from `/api/milestones`; `Unscheduled` writes nothing), each one `POST /api/cmd/Route`. Around the card, **Skip** on its left the stage's full height (`Back of the deck.` `Nothing changes on GitHub.` `or press ←`), **Close** under it (`a duplicate, or won't do · or press ↓`), every target a 2px dashed zone over a faint wash, and on its right `Hand off to a seat`: one button per position of the org chart in use (`GET /api/ritual/org`), in tree order, each its portrait, title, who sits there and its key (`1`-`6`, none past the sixth) -- a position with a seat per Space its active Space's seat -- then **Builder pool** (`Sonnet by default`) last. A seat is `Route <n> -Seat <position>.<seat>`; the keys are `1`-`6`, `←` (Skip), `↓` (Close) and ⌘Z or Ctrl+Z (Undo), on this page only and never in a field, named on the line under the card (`Drag the card to a seat, or press 1–N · ← skip · ↓ close · ⌘Z undo`); **Split** under that line opens the new-issue dialog with the issue as its parent (`NewItem -Parent <n>`: each piece a sub-issue). No size chips, no Assign Fable, no **Next**, no InfoTips or key caps on Skip and Close |
+| a vacant seat, or a person's other than the owner's | drawn all the same, disabled but focusable, its second line in the third neutral colour and its reason in a tooltip; its key does nothing |
+| **Builder pool** pressed | `Build with` **Sonnet**, **Opus**, **Fable · deep water** and Cancel, in the pool's own box -- `Route <n> -Size sonnet`, `-Size opus`, `-Size fable -DeepWater`; the keys off while it asks |
+| **Close** pressed | `Close #<n> as` **Duplicate**, **Won't do**, Cancel -- `CloseItem <n> -Comment <words> -Reason NotPlanned` |
+| a stamp or a release sending | every target -- seats, pool, Skip and Close -- disabled and drawn disabled, its key cap still shown |
+| a seat, a pool answer or a Close choice | held: the next card at once, with the focus; the header's pending pill `#<n> → <seat> · <sev> · <release> · sends in 5s` (then `· 2 more held` with several), heard once as it starts; **Undo** enabled. Nothing is sent for five seconds; Skip writes nothing and sends the card to the back of the deck |
+| Undo (or ⌘Z / Ctrl+Z) inside the hold | the newest held card back on top with its stamps, the focus on it; nothing sent; `Undone. #<n> is back on top.` heard |
+| the hold ends | the `Route` or `CloseItem` sent; the pill goes, `Sent.` heard; Undo disabled, its tooltip `#<n> has gone to GitHub.` |
+| leaving the page with cards held | each held card sent at once -- on a tab close or reload with `keepalive` |
+| the card dragged | the card lifted and tilted; every target that can take it 2px dashed brand over a stronger wash; the one under it solid brand with the brand tint, a seat's portrait ringed and larger, the pool's hint as a third line; a vacant seat grey, refusing the drop; a drop does what a press does |
+| the org chart still being read | a small spinner labelled `Reading the org chart…` where the seats go, their keys off (Skip and Close still work); the seats numbered once the read lands |
+| a chart that reads with no seated position | `The org chart in use has no seats to route to.`, empty; the builder pool alone on key `1` |
+| no org chart in use (`/api/ritual/org` 404, `missing` or `no-hub`) | `No org chart is in use.` `Choose one on the Org tab.`, empty, not announced; the builder pool alone on key `1`, Skip and Close |
+| the org read fails any other way | `Couldn't read the org chart, so the seats aren't shown.`, the failed-read tone (announced, grey, not red); the builder pool alone on key `1`, Skip and Close |
+| a held send refused | the card back on top with the focus; the pending pill in the error form, `#<n> not sent: <the verb's sentence>`, with Dismiss |
+| a stamp or a release refused | the card stays; its sentence in an error message under it, with Dismiss |
+| every card handed off | `The deck is empty.`, `Every card in the deck is routed or closed.`; no targets; the focus on Refresh; Undo still there while a card is held |
 | no open issue | `Nothing is open to triage` |
 | no tracker (`tracker.ok` false) | `Triage reads a GitHub Space`, with the reason; no questions |
 | nothing (the agent is away) | `Could not read the open issues` -- an error |
 
 Nothing moves between issues: the card is one height (its title two lines, its excerpt four, either
-box kept when empty), the deep-water row is always laid out, and the status line is a fixed three lines.
+box kept when empty), and the status line is a fixed two lines.
 
 ### Team Agile's releases (on; `web/src/modules/solitaireAgile/MilestonesPage.test.tsx`)
 
-The strip reads **Standup | Releases | Triage | Org**; Releases is `/solitaire-agile/releases`, under the ONE
+The strip reads **Standup | Triage | Releases | Org**; Releases is `/solitaire-agile/releases`, under the ONE
 Team Agile entry, with the chrome, and absent with the flag off (`scenarios.test.tsx`, "Releases: a page
 under Team Agile's one entry"). The old `/solitaire-agile/milestones` address redirects to it. The tab opens
 with the releases, one per page, each a fieldset (`ReleasesPager.test.tsx`, `ReleaseFieldset.test.tsx`, over
@@ -643,7 +656,7 @@ hidden, as Standup, Triage and Org each draw theirs.
 
 ### Team Agile's org chart (on; `web/src/modules/solitaireAgile/OrgPage.test.tsx`)
 
-The strip reads **Standup | Releases | Triage | Org**; Org is `/solitaire-agile/org`, under the ONE Team Agile
+The strip reads **Standup | Triage | Releases | Org**; Org is `/solitaire-agile/org`, under the ONE Team Agile
 entry, with the chrome, and absent with the flag off whatever `org.json` says (`scenarios.test.tsx`, "Org: a
 page under Team Agile's one entry"). Two dropdowns sit at the header's right: **View** picks the org shown -- the
 saved orgs, then the presets (`GET /api/ritual/org/presets`) as previews -- and **Active**, once an org is saved,

@@ -156,7 +156,7 @@ web/
     │   ├── index.tsx       export solitaireAgileModule: its routes (the standup, triage, releases, org, the old milestones address, the played view, chromeless), one nav entry, no cards elsewhere
     │   ├── paths.ts        the module's route paths and the played deck's id
     │   ├── api.solitaireAgile.ts   GET /api/ritual/standup, /triage and /milestones ?space=<slug>, and /org, read through @consts; POST /api/cmd/Route
-    │   ├── RitualPage      the Standup | Releases | Triage | Org strip, each tab an address, and the page under it (Org a chunk of its own)
+    │   ├── RitualPage      the Standup | Triage | Releases | Org strip, each tab an address, and the page under it (Org a chunk of its own)
     │   ├── StandupPage     Agenda first, then the agent's text verbatim on Detail | Work | Brief: line one the header, the rest monospace, #<n> linked; Copy and Play in the header
     │   ├── AgendaLanes     the Agenda: Since <day> and Waiting on you, tiles from the board's face pieces (or rows), one button a waiting tile
     │   ├── agenda.ts       the Agenda's words: the long day, the lane heading, each tile's one fact
@@ -199,6 +199,8 @@ web/
     │   ├── Commercial.tsx  the deck's poster and player, the app's own engine and clips
     │   └── people.ts       band 3's three lines -- empty, and the band held, until they are written
     ├── shared/           reusable UI: PanelFrame (the private base of the panel kinds -- "Panels and card items"), Pagination, FilterBadge (and FilterBadgeGroup, a row of them as one radio group: one tab stop, the arrow keys within), listRowStyles (the house list row), MarkdownViewer, ImageDropZone (one picture in: drop, paste, or a file; C2; a short empty box on the card page),
+    │                     DropTarget (one drag type taken, an enter/leave count, data-over; the Board's lanes and Triage's targets),
+    │                     useHeldSends and HoldLine (a write held five seconds with Undo, sent on leaving; the pending pill),
     │                     StatusMessage (a live region: role=status, role=alert for an error), StatTile (the one way a card counts), CardActions,
     │                     ConfirmDialog and CreateButton (one grammar for acting), ToolKitLogo over Wordmark (the SVG mark, its outlines in wordmarkPaths.ts),
     │                     usePersistedState, faces, health, Confetti (the one wrapper over react-confetti; the root mounts it),
@@ -311,8 +313,8 @@ The other modules each have a document that owns their detail:
   **Agenda** -- what moved since the last standup, and what is waiting on you as tiles built from the
   board's card face, each waiting one with **Work it now** or **Review it** -- and its Detail, Work and
   Brief tabs show the agent's `text` verbatim, its first line as the card's header and the rest in a
-  monospace block, each `#<n>` the response names linked to its issue. Under the tab, a Standup | Releases |
-  Triage | Org strip: Triage (`/solitaire-agile/triage`) asks the open issues one at a time -- milestone,
+  monospace block, each `#<n>` the response names linked to its issue. Under the tab, a Standup | Triage |
+  Releases | Org strip: Triage (`/solitaire-agile/triage`) asks the open issues one at a time -- milestone,
   severity, size -- and each answer is the CLI's `Route` through `POST /api/cmd/Route`.
 - **lounge** (`features.lounge`, [`../docs/modules/lounge.md`](../docs/modules/lounge.md)) -- web-only,
   like deck: `/lounge` and a **Lounge** nav entry, last by module order, and no cards anywhere else.
@@ -612,7 +614,8 @@ on the Design tab, where this machine names the Space's checkout. **Complete** -
 spec, a product design's on the same terms, and a goal that is not complete yet (row and page).
 **Delete** -- a card's cover (it said Remove cover; the picture is deleted), and a review, **Delete
 the review** (`WorkReview <review> -Delete`, behind `shared/ConfirmDialog` naming the range and the
-Spaces). **Move to** -- a card's lanes. **Copy** -- a prompt's reference and
+Spaces). **Move to** -- a card's lanes, and a ranked row of the Backlog list in Reorder (**Move to top** and
+**Move to bottom**, and the same move a place at a time, worded **Move up** and **Move down**). **Copy** -- a prompt's reference and
 text. **Open on** -- every row's link out, whatever it said before (Open in ADO, Open in Azure
 DevOps, Open the thread on GitHub, Its history on GitHub). The verbs behind the menus keep their
 names: a goal's Archive still runs `NewGrowth -Close`, and its Complete runs `NewGrowth -Complete`.
@@ -648,6 +651,8 @@ row that draws them, and listed here. Two kinds, both named:
 | `cover.replaceBefore` | Replace before | `ImageAddRegular` | one record | a card's cover |
 | `pr.fetchComments` | Fetch PR comments | `CommentRegular` | one record | My PRs: `GetPRComments` with the row's number, `-Project` and `-Repository` (`buildPrCommentsParams`), so a boards-only first project is never read |
 | `issue.makeCard` | Make a card | `DocumentAddRegular` | one record | the Issues tab, on a row whose item has no card (one that has reads `open` as **Open card**) |
+| `backlog.chooseRelease` | Choose its release… | `FlagRegular` | one record | the Backlog list, on a card with no release: opens the picker under the row, `Plan -Milestone` |
+| `backlog.makeCardAndChoose` | Make a card and choose its release… | `DocumentAddRegular` | one record | the Backlog list, on an issue with no card: the same picker, `NewPrompt <n> -ReadOnly` then `Plan -Milestone` |
 | `issue.close` | Close issue | `CheckmarkCircleRegular` | different move: it closes the issue on GitHub | the Issues tab |
 | `issue.resolve` | Resolve work item | `CheckmarkCircleRegular` | different move: it resolves the work item on Azure DevOps | the Issues tab |
 | `issue.pin` | Pin on *the tracker* | `PinRegular` | one record | the Issues tab |
@@ -1132,12 +1137,11 @@ wordmark's default blob, and by no theme.
   | `paperFace` | the card's face, and the surface most roles sit on | `colorNeutralBackground1` | the same token, dark |
   | `paperLine` | a rule on the card | `colorNeutralStroke2` | the same |
   | `paperEdge` | the stack's edge, behind the card | `colorNeutralBackground2` | the same |
-  | `paperShadow` | the stack's shadow colour | `colorNeutralShadowKey` | the same |
   | `stampIdle` | a stamp not pressed | `colorNeutralForeground3` | the same |
   | `stampInk` | a stamp pressed: its text and border, on its fill | tone 32 (`onTint`) | tone 94 (`onTint`) |
   | `stampInkTint` | a stamp pressed: its fill | tone 88 | tone 38 |
   | `onTint` | text or a border on a tint (Material's on-container colour) | tone 32 | tone 94 |
-  | `zoneRest` | a drop target with nothing dragged | `colorNeutralStroke1` | the same |
+  | `zoneRest` | a drop target with nothing dragged | `colorNeutralStroke1Pressed` | the same |
   | `zoneArmed` | a drop target while a card is dragged | `brand.foreground1` | the same |
   | `zoneHot` | the target under the pointer: its edge | `brand.foreground1` | the same |
   | `zoneHotFill` | the target under the pointer: its fill | tone 80 | tone 44 |
@@ -1164,8 +1168,8 @@ wordmark's default blob, and by no theme.
   3.4:1 on white, and 140 in a dark one, a pale gold at about 10:1. The two modes differ in contrast
   on purpose -- the owner's pick -- and both clear the 3:1 floor for a shape. The award trophy's cup
   keeps its own gold, `TROPHY_CUP_GOLD`.
-  `paperShadow` is the shadow's colour, for a surface that draws its own; a paper card itself still
-  casts Fluent's `shadow16`. A refused action is not a role: it is Fluent's
+  A paper card casts Fluent's own shadows (`shadow4` at rest, `shadow28` lifted), so the shadow is
+  not a role. A refused action is not a role: it is Fluent's
   error red in every theme. `theme.ts` resolves every role where a record becomes a Fluent theme and
   writes it as a token of that theme (`toolkitRoleStampInk`), as it does the chips' colours. The
   built theme is typed as Fluent's `Theme` plus every role (`ToolkitFluentTheme`), and the sources
@@ -1182,6 +1186,13 @@ wordmark's default blob, and by no theme.
   same way: text at 4.5:1 (`onTint`, and so `stampInk` and `markNew`, on the tint; `holdCountdown` on
   the hold) and a shape at 3:1 (`zoneArmed`, `trophyReached`, `progressFill` on its track,
   `stampIdle`). Every role passes in all six themes, and there is no exception list.
+- **A spinner's tail is the brand's foreground ink.** Fluent draws a primary `Spinner`'s moving
+  tail in `colorBrandStroke1`, which misses 3:1 on the panel in several themes; `shell/spinnerTail.ts`
+  is a `customStyleHooks_unstable` hook on every `FluentProvider` in `App.tsx` that draws it in
+  `colorBrandForeground1` instead, so no call site changes. The track and an `inverted` Spinner keep
+  Fluent's colours, and `colorBrandStroke1` itself is untouched, because Avatar, Divider, Tag and the
+  theme picker read it. `spinnerTail.test.tsx` holds the tail at 3:1 on the page colour, the panel and
+  the dialog surface in every theme, and that the hook reaches a Spinner under the provider.
 - **No hex colour in a component.** `shell/noHexColours.test.ts` parses every `.ts` and `.tsx` under
   `src/` but the tests and `shell/theme.ts` and `shell/themeList.ts`, and fails on a hex colour in a
   string, a template or JSX text, naming the file and the line; comments are not read, so an issue
@@ -1585,6 +1596,13 @@ re-derives nothing. The command is `consts.json` `signIn.azCommand`; the app sho
 signed-in one after a signed-out `/env`, the refresh resets the api's cache before it writes the answer, the
 way a Space switch does, so every card read while signed out asks again with no reload; a refresh that
 does not change the sign-in state writes `/env` and nothing else (`src/shell/api.signIn.test.tsx`).
+
+**A page's word after it was left.** A fourth, drawn by `ShellNotices` in `src/shell/notices.tsx` under
+the sign-in strip: a refusal that came back after the page that asked was left -- a held send flushed on
+the way out, then refused -- has no page to say it, so the page hands its sentence to `postShellNotice`
+and the shell shows it above whatever page is open, in an error message with Dismiss. The list lives in
+the shell, so a module imports it and the shell imports no module (`TriagePage.test.tsx`, "a refusal
+after the page was left is said by the shell").
 
 **There is no such page.** A `path="*"` route. `dormantOwner()` in the registry hands back the
 switched-off module that owns the path, so a bookmark to `/growth` with growth off says "That page is
@@ -2461,7 +2479,8 @@ the filter changes, the choice kept after a reload, a fresh browser context open
 `docs/TESTING.md` has the why at length, and the ports and interpreter switches.
 
 CI runs this mode in the web job on Ubuntu, so every change that reaches the web half runs it; the
-`--matrix` and `--a11y` modes run in the Windows job (`docs/TESTING.md`, "In CI").
+`--matrix` and `--a11y` modes run for the same changes in the browser job beside it on Ubuntu, and in the
+Windows job (`docs/TESTING.md`, "In CI").
 
 **`--matrix`** (`npm run smoke:matrix`) runs on the same kind of servers, over `Tests/fixtures/hub`:
 each module flag alone on -- its nav entry, page, data and source there, every other module's absent and

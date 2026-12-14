@@ -137,6 +137,8 @@ EXPECTED = {
     ("regex", "coAuthorTrailer"): r"(?mi)^[ \t]*Co-Authored-By:[ \t]*([^<\r\n]*?)[ \t]*<[^>\r\n]*>",
     # Land's last line: what became of its issue step (the CLI writes it, the web UI reads it).
     ("regex", "landClose"): r"(?m)^\[RESULT\] close=(closed|skipped)(?: reason=([^\r\n]*))?\r?$",
+    # A card's Assigned value that ends in a seat (Route -Seat): group 1 who, group 2 the seat.
+    ("regex", "assignedSeat"): r"^(.*?)[ \t]*\(seat[ \t]+([^()\r\n]+?)[ \t]*\)$",
     ("reminders", "buckets"): ["overdue", "today", "upcoming"],
     ("reminders", "snooze"): ["1h", "tomorrow", "nextweek"],
     # A Teams recipient's type: the engine posts the first list and skips the second.
@@ -790,6 +792,11 @@ class ThisHalfReadsIt(unittest.TestCase):
         trailer += "Co-Authored-By: no email"
         names = [n.strip() for n in C.re_co_author_trailer().findall(trailer)]
         self.assertEqual(names, ["Claude Opus 5.5", "A Person"])
+        self.assertEqual(C.re_assigned_seat().pattern, EXPECTED[("regex", "assignedSeat")])
+        self.assertEqual(
+            C.re_assigned_seat().match("opus (seat team-lead.alpha)").groups(), ("opus", "team-lead.alpha")
+        )
+        self.assertIsNone(C.re_assigned_seat().match("opus (for now)"))
         self.assertEqual(C.stamp_agent(), EXPECTED[("stamps", "agent")])
         self.assertEqual(C.billing_text(), EXPECTED[("billing", "text")])
         self.assertEqual(C.webhook_recipient_types(), tuple(EXPECTED[("communication", "webhookRecipientTypes")]))

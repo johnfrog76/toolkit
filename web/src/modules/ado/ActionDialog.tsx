@@ -32,7 +32,7 @@ import {
   useUploadAssetMutation,
 } from "./api.ado";
 import type { CommandResponse } from "./api.ado";
-import { buildNewCardParams, commandResultMessage } from "./cliBridge";
+import { BRIDGE_NETWORK_ERROR, buildNewCardParams, commandResultMessage } from "./cliBridge";
 import { ImageDropZone } from "../../shared/ImageDropZone";
 
 export type ActionDialogTab = "create" | "resolve" | "pr" | "new-item";
@@ -401,7 +401,7 @@ export function ActionDialog({
         status: "error",
         exit_code: -1,
         output: null,
-        error: "Network error",
+        error: BRIDGE_NETWORK_ERROR,
         duration: 0,
       });
     } finally {
@@ -436,7 +436,7 @@ export function ActionDialog({
         status: "error",
         exit_code: -1,
         output: null,
-        error: "Network error",
+        error: BRIDGE_NETWORK_ERROR,
         duration: 0,
       });
     } finally {
@@ -464,7 +464,7 @@ export function ActionDialog({
         status: "error",
         exit_code: -1,
         output: null,
-        error: "Network error",
+        error: BRIDGE_NETWORK_ERROR,
         duration: 0,
       });
     } finally {
@@ -509,7 +509,7 @@ export function ActionDialog({
         status: "error",
         exit_code: -1,
         output: null,
-        error: "Network error",
+        error: BRIDGE_NETWORK_ERROR,
         duration: 0,
       });
     } finally {
