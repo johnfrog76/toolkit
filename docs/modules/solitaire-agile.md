@@ -128,7 +128,7 @@ its one worker, and an active GitHub Space reads its cards beside its issues, jo
 | --- | --- | --- |
 | CLI | `Config/solitaireAgile.commands.psd1` + `.ps1` (seven wrappers); `Scripts/Get-Releases.ps1` (the `Releases` verb: which Space, its clone, its cards, the text or the response) and `Scripts/Read-Releases.ps1` (its one rule: what a release tag is, which hash stands for a card, shipped in, the git reads, the plan -- which release is next, its cards and the carried -- and the version the release in progress suggests); `Scripts/Get-OrgChart.ps1` (the `OrgChart` verb: the hub, the file, the text or the response) and `Scripts/Read-OrgChart.ps1` (its one reader, which the inventory row, `Staff` and the suite use too); `Scripts/Set-Staff.ps1` (the `Staff` verb: the org file's one writer, through `Write-CardText` and the `ConvertTo-P20ConfigJson` serializer of `Scripts/Write-ConfigJson.ps1`); `Scripts/Start-Work.ps1` (the hand-off block: the id through `Resolve-P20CardArgument`, else the Space's issue; the Space's note or its `howIWork` sentence, `Get-P20HowIWorkSentence` in `Scripts/Resolve-HowIWork.ps1`; the kind's prompt); `Scripts/Get-Standup.ps1` (the verb: which Space, which source, the two `gh` reads or the card read, the printing); `Scripts/Standup-Rules.ps1` (the issues, cards and joined fills and the rendering, pure; the source rule; the card reader); `Scripts/Suggest-Rules.ps1` (the suggestion: the nearest milestone, the rule, the joined list as its items, the switch, pure); `Scripts/Resolve-TeamSize.ps1` (the room's size, a Space's `features.teamSize` read the one way, shared with the inventory row); `Scripts/Get-Triage.ps1` and `Scripts/Triage-Rules.ps1` (triage's read, and its grouping and text, pure); `Scripts/Set-Route.ps1` (the one write: one `gh issue edit` per switch); `Scripts/Ritual-Common.ps1` (the skeleton the three verb scripts share -- which Space, and the two-reads-to-`@{ ok; value }` gh layer Standup and Triage call; Route keeps its own gh-call shape but shares the Space resolution); the inventory row (from the psd1) and its question in `Config/settings-workflows.json`; the menu heading `Team Agile` (category `rituals`) | `Scripts/Resolve-Tracker.ps1` -- which repo a GitHub Space means, shared with every GitHub verb; the card rules a standup reads cards through -- `Resolve-CardName.ps1` (the id), `Get-PromptFileStatus.ps1` (the state, and `Test-P20CardBillable`) |
 | Agent | `agent/solitaire/standup.py` and `triage.py` -- one gated router, with `suggest.py` the suggestion's rule beside them, `GET /api/ritual/standup` and `GET /api/ritual/triage`, **reads only**; `org.py`, `GET /api/ritual/org`, the org chart's reader (a mirror of `Read-OrgChart.ps1`) on the same router, which reads the hub's `org.json` and no tracker; `releases.py`, `GET /api/ritual/releases`, which runs the CLI's `Releases -AsJson` through the bridge and serves what it printed -- no rule of its own; a triage answer reaches the tracker only as `POST /api/cmd/Route`, the bridge | `space_scope` in `agent/ado/accounting.py`, the `?space=` rule `/issue-report` uses; `card_id` and the state rule in `agent/core/parsers.py` |
-| Web | `web/src/modules/solitaireAgile/` -- the descriptor, the Standup \| Releases \| Triage \| Org strip (`RitualPage.tsx`), the standup page, the Triage page, the hand-off's copy box (`StartWorkBox.tsx`, a `lazyPart`), a card page's "Shipped in" line (`ShippedInLine.tsx`, a `lazyPart` in the card page's `CARD_LINE_SLOT`), the suggestion's dismiss (`suggestDismiss.ts`), and `stage/`: the cast's scenes, drawn in the refined cast (`cast.tsx`, `refined.tsx`), the room (`seats.ts`), the empty desk (`RefinedDesk.tsx`, its eight drinks and their deal in `EmptyDesk.tsx`), the generated deck and the played route | the shell; the deck engine (`web/src/modules/deck/engine/`) and its second resolver `GeneratedDeckHost.tsx`, which the played view borrows |
+| Web | `web/src/modules/solitaireAgile/` -- the descriptor, the Standup \| Triage \| Releases \| Org strip (`RitualPage.tsx`), the standup page, the Triage page, the hand-off's copy box (`StartWorkBox.tsx`, a `lazyPart`), a card page's "Shipped in" line (`ShippedInLine.tsx`, a `lazyPart` in the card page's `CARD_LINE_SLOT`), the suggestion's dismiss (`suggestDismiss.ts`), and `stage/`: the cast's scenes, drawn in the refined cast (`cast.tsx`, `refined.tsx`), the room (`seats.ts`), the empty desk (`RefinedDesk.tsx`, its eight drinks and their deal in `EmptyDesk.tsx`), the generated deck and the played route | the shell; the deck engine (`web/src/modules/deck/engine/`) and its second resolver `GeneratedDeckHost.tsx`, which the played view borrows |
 | Data | `Config/ceremonies.json` (the standup's slots, queue kinds, registers and `kinds` -- the bug and feature kinds a dressed sentence may count by; triage's three question slots, its severities `sev1`-`sev3`, its `deepWaterLabel` and the words of its text) and `Config/standup-vocabulary.json` (`phrasebook`, `nothing`, `nothingToday`, `excuses`, `fakeWork`, and `verbs`, the standup register's words offered to the model), read by both halves, never typed in code (D-SA2) | the model profile, `agent/core/model.py` (`ai.model`, `ANTHROPIC_API_KEY`), which the dress calls through and the PR review and the notes tidy-up share |
 | Contract | `consts.json` `regex.assignedSeat`, the seat `Route -Seat` writes after who takes a card on its `**Assigned:**` line, split off by both halves' readers; `consts.json` `org.file`, the org chart's file name (read by all three halves), `org.rolesFolder`, the roles folder a position's prompt is looked up in (`agentic/org/`, the CLI and the agent), and `org.presetsFolder`, where the package keeps the org presets (the agent serves them, `Staff -Preset` copies one); `org.steps`, `org.roles` and `org.roleDefaults`, the default models `Staff` fills with and the seat dialog starts a vacant seat on, `org.portraits` and `org.portraitSeats`, the ids a seat's portrait may be and the one rule naming the seats that take one, and `org.changedSince`, the words of `Staff -Seat`'s `-IfMatch` refusal the dialog finds; and `rituals.orgRoute`; `consts.json` `rituals`: the route, `triageRoute`, the two data files, `workerLabelPrefix`, `walkLabel`, `labelWidth`, every fixed word of the text (the suggestion's among them, `rituals.text.suggest*`, with `rituals.suggestShapes` and `rituals.suggestExclusions`); `consts.json` `features.spaceScoped`'s `suggestions` and `teamSize`; `consts.json` `rituals.teamSizes` (3, 6, 9) and `rituals.teamSizeDefault` (9); `consts.json` `startWork.text`: the hand-off block's head line and three section headings | -- |
 | Configuration | `config.default.json` `startWork.prompts`: which `agentic/` prompt the hand-off carries for each kind, set with `Config -Set startWork.prompts.<kind>=<path>` | the prompts themselves, `agentic/`, which are the package's -- the org's roles among them, `agentic/org/` ([the roles](../../agentic/org/README.md)): `seat.prompt.md`, the entry every seat starts from (its seat found by its session's name in `OrgChart -AsJson`), and `the-merge.md`, the merge duty read by whichever seat has `merges`; the PM, which reports to the VP of engineering, the team lead, which sends its readies straight to the seat that merges, the VP of engineering, which the leads and the PM report to and which never merges, the VP of product, which holds the merge in every preset, the intern, which fetches the tracker's milestones and drafts milestones, breakdowns, close-outs and severities for the seat it assists, and the butler, which stamps the designs once a week and reports the finished-looking ones for its seat to archive -- listed in the Studio only where Team Agile is on |
@@ -474,30 +474,37 @@ to click is **Play**, quiet, in the header (V1, below), and beside it **Team siz
 page's text against the same golden files the CLI and the agent assert; `registry.solitaireAgile.test.tsx`
 holds the gate and the nav order.
 
-**Triage** is the tab's third page, at `/solitaire-agile/triage`. The tab keeps ONE nav entry,
-lit on both pages, and carries a **Standup | Releases | Triage | Org** strip of in-page tabs, each an address
+**Triage** is the tab's second page, at `/solitaire-agile/triage`. The tab keeps ONE nav entry,
+lit on both pages, and carries a **Standup | Triage | Releases | Org** strip of in-page tabs, each an address
 (`RitualPage.tsx`, Home's shape; the standup page is drawn inside it unchanged). The page reads
 `GET /api/ritual/triage?space=<active Space>` (`rituals.triageRoute`) and asks about **one issue at a
 time**, in the read's order -- the group with no milestone first. The order is taken once, from the first
 read, so an answer that moves an issue to another milestone does not change which issue is in front of
 you. The header reads `Triage — <space>`, an em dash as the other tabs write theirs (the read's `text` keeps
-the terminal's `--`), then, muted beside it, the card's group line: its milestone and its counts,
-`No milestone · 0 unrouted, 2 routed`. On its right are the pending pill, **Undo** and Refresh; there is no
-count of cards left.
+the terminal's `--`), then, beside it, the card's group line: its milestone and its counts,
+`No milestone · 0 unrouted, 2 routed`. The counts move on the drop: a card held for a seat or the pool
+moves from unrouted to routed (when nobody had it), and one held for Close leaves its count, at once; Undo
+or a refused send moves them back. They are worked out from what is held or on its way
+(`useHeldSends`), with the read's own counts underneath, until a fresh read after the send says so itself.
+On its right are the pending pill, **Undo** and Refresh, each 32px high; there is no count of cards left.
+The page is drawn to the Theme vocabulary board's Triage, every colour a theme token or role.
 
 The issue is an **index card** (`TriageCard.tsx`, named `Issue #<n>: <title>`) on a stack: up to two
 offset edges behind it say more cards wait, none for the last. Its face: the number, the `type` as an
 outlined pill, the `deep-water` pill when the issue carries it, `opened <age>` (from `opened`), who has it at the right when someone does (`me`, `@<login>` or the worker's
-name; [who](#who-takes-it) -- `nobody` is not drawn), and the grip, six dots that say the card can be picked up; the title, clamped to two lines; the `excerpt`, clamped to four;
-and **Open on GitHub**. A field the read does not carry is left out, and the title's and the excerpt's
-boxes keep their height, so the card is the same size for every issue. Its paper, line, edge and shadow are the
-theme's paper roles (`web/src/shell/themeRoles.ts`). Under a dashed rule on the card, two of the three
+name; [who](#who-takes-it) -- `nobody` is not drawn), and the grip, the card's own six-dot glyph at the
+row's end; the title, in full; the `excerpt`, clamped to four lines; and **Open on GitHub**. A field the read
+does not carry is left out, and nothing keeps a fixed height, so a short issue makes a short card. The whole
+card shows the grab cursor, and the grabbing one while it is dragged. Its paper, line and edges are the
+theme's paper roles (`web/src/shell/themeRoles.ts`), its shadow Fluent's. Under a dashed rule on the card, two of the three
 questions:
 
 - **Severity** -- `sev1`, `sev2`, `sev3` (the read's `severities`) as stamps (`web/src/shared/StampToggle.tsx`,
-  the stamp roles), the issue's own pressed. `Route` takes no severity off, so pressing the pressed stamp
+  the stamp roles: a thin dashed `stampIdle` outline at rest; pressed, a 2px solid `stampInk` border on
+  `stampInkTint`, tilted two degrees), the issue's own pressed. `Route` takes no severity off, so pressing the pressed stamp
   sends the same label again and changes nothing.
-- **Target release** -- a picker of the Space's OPEN milestones, from `GET /api/milestones`, `Unscheduled`
+- **Target release** -- a plain select of the Space's OPEN milestones (disabled when the Space has
+  none), from `GET /api/milestones`, `Unscheduled`
   first for none. The issue's own milestone is always among them, even closed or before the list has
   come, so the picker never reads `Unscheduled` for an issue that has one. `Route` takes no milestone
   off, so choosing `Unscheduled` writes nothing.
@@ -505,26 +512,26 @@ questions:
 Each is ONE `POST /api/cmd/Route` the moment it is chosen, and the card stays in front.
 
 The third question -- who takes it -- is the stage around the card (`TriageTargets.tsx`, its rule in
-`triageSeats.ts`). At desktop width it is three columns: **Skip** on the left (190px), the card in the
-middle (540px), the seats on the right (300px), and **Close** under the card at the card's width. Skip
-takes the stage's full height, at least 240px. At 1024px and under, the card comes first with Split and
-the status line on one row under it, then the seats as a grid of three one XXL gap (24px) below, then
-Skip and Close side by side, each at least 64px high and stretched to the same height. Under the card, a
-centred line names the drag and every key: `Drag the card to a seat, or press 1–N · ← skip · ↓ close · ⌘Z
-undo` (Ctrl+Z off a Mac), N the seats that have a key; Split is under it. Every target is a real button
-and a drop target for the card, and reads as one at rest: a 2px dashed neutral outline
-(`colorNeutralStroke1Pressed`) over a faint wash (`colorNeutralBackgroundAlpha`), the large radius. A
-pointer over it draws it solid brand. The seats show their keys:
+`triageSeats.ts`). At desktop width it is three columns, 22px apart and each its own height: **Skip** on
+the left (190px, at least 240px high), the centre column (540px) -- the card, **Close** under it at the
+card's width, then a centred line naming the drag and every key, `Drag the card to a seat, or press 1–N ·
+← skip · ↓ close · ⌘Z undo` (Ctrl+Z off a Mac), N the seats that have a key, then Split with the status line
+beside it -- and the seats on the right (300px). At 1024px and under, Skip and the centre column stay side by
+side and the seats go under them, a grid of three. Every target is a real button and a drop target for the
+card, and reads as one at rest: a 1.5px dashed `zoneRest` outline on no fill, a 10px radius. The seats show
+their keys:
 
 - **The seats**, under the heading `Hand off to a seat`: one button per position of the org chart in use,
   read from `GET /api/ritual/org` (no second reader of `org.json`), in the tree's order. Each shows the
-  seat's portrait (the Org tab's art, `seatFace`), the position's title, who sits there (`John`,
+  seat's initials in a neutral disc -- two letters: on a seat a person holds, the person's (`Example User`
+  EU, one word its first two letters); on any other, the first letters of the title's first two words, the
+  small words skipped (`VP of engineering` VE, `Design lead` DL, `Builder pool` BP) -- the position's title, who sits there (`Example User`,
   `Opus 5.5`, `Opus 5.5 · toolkit`) and its key, `1` to `6`; a seventh or later target has no key. Its name
   is its text ("Design lead, Opus 5.5"). A position with a seat per Space shows the seat whose `space` is
   the active Space. Pressing one is `Route <n> -Seat <position>.<seat>` -- [by seat](#by-seat-route--seat),
   always the full address, so the CLI never has to choose the seat. The owner's seat routes as
   `-Assign me`. A seat that cannot take a card is drawn all the same, so the keys never renumber as the org
-  is staffed: disabled but focusable, its second line in the third neutral colour, its reason in a tooltip --
+  is staffed: disabled but focusable, drawn in the disabled stroke and colour, its reason in a tooltip --
   `No one sits here yet. Staff it on the Org tab.` for a vacant seat, `Route can't assign a person yet: the
   org keeps a name, not a GitHub login.` for a person's seat other than the owner's, and a position with
   no seat for the active Space says that. Its key does nothing. With no org chart in use (the read's 404,
@@ -532,14 +539,14 @@ pointer over it draws it solid brand. The seats show their keys:
   that fails any other way says `Couldn't read the org chart, so the seats aren't shown.` in the failed-read
   tone, announced and never red, and never says there is no chart. Either way the builder pool stands alone
   on key `1`, and Skip and Close work.
-- **The builder pool**, last: `Builder pool`, `Sonnet by default`. Pressing it asks, in its own box,
-  `Build with` **Sonnet** (the default, first), **Opus** or **Fable · deep water**, and a **Cancel** link;
+- **The builder pool**, last: `Builder pool`, `Sonnet by default`. Pressing it asks, on a line under the
+  pool, `Build with` **Sonnet** (the default, first, filled), **Opus** or **Fable · deep water**, and **Cancel**;
   the focus goes to Sonnet, and Esc or Cancel closes the question and gives the focus back to the pool.
   The answers are `Route <n> -Size sonnet`, `-Size opus` and `-Size fable -DeepWater` -- deep water is a
   size, the large one (D-TA3), so it is the pool's third answer rather than a stamp. An answer whose
   worker label the repo does not carry (the read's `sizes`) is disabled with that reason. While the
   question is open the digit and arrow keys are off, so `1` cannot route to the owner by mistake.
-- **Split**, deep water's second move (D-TA4), stays on a row under the card, where the moves row was: it
+- **Split**, deep water's second move (D-TA4), which the board does not draw, sits under the keys line: it
   opens the new-issue dialog (the same door as **New GitHub Issue**) with this issue filled in as its
   **Parent issue**. Each create there is one `POST /api/cmd/NewItem` with `-Parent <n>`, and the dialog
   shows the verb's answer -- `Linked: #<new> is a sub-issue of #<n>`, or the task-list line it used
@@ -547,8 +554,9 @@ pointer over it draws it solid brand. The seats show their keys:
   the dialog and its reads are mounted only while it is open, and the page's keys are off while it is.
 - **Skip** writes nothing: the card goes to the back of the deck for this visit; a reload restores the
   read's order. Its zone says so in words, centred: a chevron, `Skip`, `Back of the deck.`, `Nothing
-  changes on GitHub.` and `or press ←`. The button's name is `Skip`, the sentences its description.
-- **Close** is one row: a dismiss icon, `Close` and `a duplicate, or won't do · or press ↓`. Pressed, it turns its box into one line, `Close #<n> as` **Duplicate**, **Won't do** and **Cancel**, the
+  changes on GitHub.` as one wrapping line, and `or press ←`. The button's name is `Skip`, the sentence its
+  description.
+- **Close** is one row: a dismiss icon, `Close` and `a duplicate, or won't do · or press ↓`. Pressed, it opens one line under it, `Close #<n> as` **Duplicate**, **Won't do** and **Cancel**, the
   focus on Duplicate and Esc for Cancel. A choice is the registered close verb through the bridge,
   `CloseItem <n> -Comment <words> -Reason NotPlanned` -- `NotPlanned` closes a GitHub issue as not planned
   -- with a comment written for a stranger, since GitHub shows it: `Closed in triage as a duplicate.` or
@@ -599,18 +607,21 @@ the card.
 take it and its targets never take a Board card; a drag that starts on a stamp, the release or the link is
 not a drag of the card). Picked up, it lifts in place -- `rotate(-2.5deg) translateY(-10px) scale(1.02)`,
 the deeper shadow, over 180 ms; the shadow alone under reduced motion -- and every target that can take it
-lights up, 2px dashed brand over a stronger wash. The one under it turns solid brand with the brand tint
-(`web/src/shared/DropTarget.tsx`, shared with the Board's lanes, which count enter against leave so a
-child never flickers the highlight); a seat's portrait gets a brand ring and grows a little, and the
-seat's hint is added as a third line, so the box grows. The hint is the pool's `defaultModel` line; the
+is outlined 1.5px dashed in `zoneArmed`. The one under it turns 1.5px solid `zoneHot` on `zoneHotFill`
+(`web/src/shared/DropTarget.tsx`'s behaviour, shared with the Board's lanes, which count enter against
+leave so a child never flickers the highlight); a seat's disc goes to the paper and grows a little, and the
+seat's hint is added as a third line in `onTint`, so the box grows. Every way a drag ends -- a drop on any
+target, Esc, a drop outside, the card handed off by a key mid-drag, a refused send bringing it back --
+leaves the card flat and every target at rest. The hint is the pool's `defaultModel` line; the
 org read serves no role description yet, so a seat shows none, and at rest the hint is the button's
 description for a keyboard. A seat that cannot take a card stays grey and refuses the drop. A drop does
 what a press does: a seat or a pool answer is held, the pool and Close open their question first, Skip
 skips. The card let go of fades out in place over 200 ms. Dragging is never the only way: every target is
 a button and every one has its key, which is the whole of triage from the keyboard or a touch screen.
 
-When the visit has handed off every card the page says `The deck is empty.` with `Every card in the deck is
-routed or closed.`, and the focus goes to Refresh, which deals the deck again from a fresh read -- from that
+When the visit has handed off every card the page says `The deck is empty.` with `Every card in the
+deck is routed or closed.`, the header keeps the group line of the last card's group with its final counts
+(`No milestone · 0 unrouted, 4 routed`), and the focus goes to Refresh, which deals the deck again from a fresh read -- from that
 read's own answer, never the one the page already holds, with the page loading until it comes, and the focus
 then on the card dealt, or on Refresh when none is; if the agent does not answer, the deck there was comes back
 with `The agent did not answer. Nothing was read again.` Undo is still there beside it. A `Route` the verb wrote -- a seat, the pool, a stamp or a release -- is noted once it
@@ -629,15 +640,15 @@ goes, Split opening the new-issue dialog with the card in front as its parent, n
 read told apart, and the keys doing nothing in a field, in the dialog or off the page; the shared pieces
 are held by their own tests (below); `RitualPage.test.tsx` holds the strip.
 
-**Releases** is the second page, at `/solitaire-agile/releases`, and the strip reads **Standup | Releases |
-Triage | Org**. The tab was named Milestones until it was renamed, and its old address, `/solitaire-agile/milestones`,
+**Releases** is the third page, at `/solitaire-agile/releases`, and the strip reads **Standup | Triage |
+Releases | Org**. The tab was named Milestones until it was renamed, and its old address, `/solitaire-agile/milestones`,
 redirects to the new one so a bookmark still lands on it. It opens with the releases, one per page, each a
 fieldset, on the release in progress ([its own section](#the-releases-tab-one-release-per-page)). Below them
 it shows the Space's GitHub milestones, and says so: the panel's subtitle and every row read "GitHub
 milestone". That is [a section too](#milestones-the-tab-and-the-award): one row per GitHub milestone with its
 bar, and the award dialog -- the one place the module throws confetti.
 
-**Org** is the last page, at `/solitaire-agile/org`, and the strip reads **Standup | Releases | Triage |
+**Org** is the last page, at `/solitaire-agile/org`, and the strip reads **Standup | Triage | Releases |
 Org**. It is a chunk of its own, fetched when the tab is first opened, and like its siblings it is there only
 where Team Agile is on. It reads `GET /api/ritual/org` (`rituals.orgRoute`; [the response](../hub/org.md#the-response))
 and draws the tree it is given, in the refined cast: one office a position, a row a level from the owner down,
@@ -1613,7 +1624,7 @@ Corner end in the same `-Launch` -- whose goldens (`corner-<case>.brief.txt`) `T
 
 Where the work is going, and the one place Team Agile celebrates getting there. The Releases tab (named Milestones until it was renamed; the route, the reader and the
 section's anchor keep the older name) is the
-module's second page, after Standup and before Triage, under the same one nav entry; off, it is absent like the
+module's third page, after Triage and before Org, under the same one nav entry; off, it is absent like the
 rest -- no route, no strip entry, nothing fetched, and `GET /api/ritual/milestones` a **404**.
 
 **The read.** `GET /api/ritual/milestones?space=<slug>&refresh=1` (`consts.json` `rituals.milestonesRoute`,

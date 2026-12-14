@@ -9,6 +9,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { ArrowUndoRegular, DismissRegular, ErrorCircleRegular } from "@fluentui/react-icons";
+import { roleTokens } from "../shell/themeRoles";
 import { HOLD_MS, secondsLeft } from "./useHeldSends";
 import type { HeldSend, HeldSends, HoldEvent } from "./useHeldSends";
 
@@ -57,15 +58,27 @@ const useStyles = makeStyles({
     alignItems: "center",
     justifyContent: "flex-end",
     flexWrap: "wrap",
-    gap: tokens.spacingHorizontalM,
+    gap: "10px",
     minWidth: 0,
   },
   actions: {
     display: "inline-flex",
     alignItems: "center",
-    gap: tokens.spacingHorizontalM,
+    gap: "10px",
     flexShrink: 0,
   },
+  // Undo: an outlined button on no fill, 32 high, 13px words after a 14px icon.
+  undo: {
+    minWidth: "auto",
+    height: "32px",
+    paddingBlock: 0,
+    paddingInline: "12px",
+    columnGap: "6px",
+    borderRadius: tokens.borderRadiusLarge,
+    fontSize: "13px",
+    fontWeight: tokens.fontWeightRegular,
+  },
+  undoIcon: { width: "14px", height: "14px", fontSize: "14px", marginRight: 0 },
   // The pending pill: drawn only while something is held, or a send was refused.
   pill: {
     display: "inline-flex",
@@ -75,19 +88,21 @@ const useStyles = makeStyles({
     maxWidth: "30rem",
     boxSizing: "border-box",
     padding: "4px 10px",
-    backgroundColor: tokens.colorNeutralBackground1,
-    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    backgroundColor: roleTokens.holdSurface,
+    border: `${tokens.strokeWidthThin} solid ${roleTokens.paperLine}`,
     borderRadius: tokens.borderRadiusCircular,
     "@media (max-width: 1024px)": { maxWidth: "18rem" },
   },
   line: {
-    color: tokens.colorNeutralForeground2,
+    color: tokens.colorNeutralForeground1,
     fontVariantNumeric: "tabular-nums",
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",
     minWidth: 0,
   },
+  // The countdown, the one coloured thing on the pill.
+  countdown: { color: roleTokens.holdCountdown, fontWeight: tokens.fontWeightSemibold },
   refusedIcon: {
     fontSize: "16px",
     flexShrink: 0,
@@ -146,11 +161,22 @@ export interface HoldLineProps<T extends HeldSend> {
 export function holdLineText<T extends HeldSend>(
   holds: Pick<HeldSends<T>, "held" | "now">,
 ): string {
+  const parts = holdLineParts(holds);
+  return parts ? `${parts.label} · ${parts.countdown}${parts.tail}` : "";
+}
+
+/** The pill's words in their three parts: what is held, its countdown, how many more. */
+export function holdLineParts<T extends HeldSend>(
+  holds: Pick<HeldSends<T>, "held" | "now">,
+): { label: string; countdown: string; tail: string } | null {
   const newest = holds.held[holds.held.length - 1];
-  if (!newest) return "";
+  if (!newest) return null;
   const more = holds.held.length - 1;
-  const tail = more > 0 ? ` · ${more} more held` : "";
-  return `${newest.item.label} · sends in ${secondsLeft(newest.until, holds.now)}s${tail}`;
+  return {
+    label: newest.item.label,
+    countdown: `sends in ${secondsLeft(newest.until, holds.now)}s`,
+    tail: more > 0 ? ` · ${more} more held` : "",
+  };
 }
 
 /** What the live region says for the last event. */
@@ -199,6 +225,7 @@ export function HoldLine<T extends HeldSend>({
   const refusedText = refusal ? refused(refusal.item, refusal.reason) : "";
 
   const text = holdLineText(holds);
+  const parts = holdLineParts(holds);
   const undoRef = useRef<HTMLButtonElement | null>(null);
   const said = holdAnnouncement(holds.event, spoken, undone, keys.spoken, refused, late);
   // The same words twice in a row are announced twice: the region's text must change.
@@ -240,7 +267,15 @@ export function HoldLine<T extends HeldSend>({
       ) : text ? (
         <span className={styles.pill} aria-hidden="true" data-testid="hold-line-pill">
           <Caption1 className={styles.line} title={text}>
-            {text}
+            {parts && (
+              <>
+                {`${parts.label} · `}
+                <span className={styles.countdown} data-testid="hold-line-countdown">
+                  {parts.countdown}
+                </span>
+                {parts.tail}
+              </>
+            )}
           </Caption1>
         </span>
       ) : null}
@@ -251,9 +286,9 @@ export function HoldLine<T extends HeldSend>({
         <Tooltip content={tip} relationship="description">
           <Button
             ref={undoRef}
-            size="small"
-            appearance="secondary"
-            icon={<ArrowUndoRegular />}
+            className={styles.undo}
+            appearance="outline"
+            icon={{ children: <ArrowUndoRegular />, className: styles.undoIcon }}
             aria-keyshortcuts={keys.aria}
             disabledFocusable={!newest}
             onClick={onUndo}

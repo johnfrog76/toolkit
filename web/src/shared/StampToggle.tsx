@@ -4,43 +4,46 @@ import { roleTokens } from "../shell/themeRoles";
 
 // A verdict stamp: a pressed/unpressed button with the inked look. Pressed, it
 // reads as inked -- a solid border in the stamp's ink, the ink's tint behind
-// it and a slight tilt, the way a rubber stamp lands. Unpressed, it is a dashed
-// outline in the idle stamp colour. Every colour is a theme role (themeRoles.ts),
-// so a stamp carries the same weight in every theme. It says it is pressed with
+// it and a slight tilt, the way a rubber stamp lands. Unpressed, it is a thin
+// dashed outline in the idle stamp colour. A pointer over it lifts
+// it a pixel. Every colour is a theme role (themeRoles.ts), so a stamp carries the
+// same weight in every theme. It says it is pressed with
 // `aria-pressed`; what a press does is the caller's.
 
 const useStyles = makeStyles({
   stamp: {
     appearance: "none",
     cursor: "pointer",
+    boxSizing: "border-box",
+    height: "32px",
     minWidth: "56px",
-    paddingBlock: tokens.spacingVerticalXS,
-    paddingInline: tokens.spacingHorizontalM,
+    paddingBlock: 0,
+    paddingInline: "10px",
     borderRadius: tokens.borderRadiusMedium,
-    border: `${tokens.strokeWidthThick} dashed ${roleTokens.stampIdle}`,
+    border: `${tokens.strokeWidthThin} dashed ${roleTokens.stampIdle}`,
     backgroundColor: "transparent",
     color: roleTokens.stampIdle,
-    fontFamily: tokens.fontFamilyMonospace,
+    fontFamily: "inherit",
     fontSize: tokens.fontSizeBase200,
-    fontWeight: tokens.fontWeightSemibold,
-    letterSpacing: "0.08em",
+    fontWeight: tokens.fontWeightBold,
+    letterSpacing: "0.06em",
     textTransform: "uppercase",
-    lineHeight: tokens.lineHeightBase200,
-    transitionProperty: "transform, background-color, border-color, color",
-    transitionDuration: tokens.durationFaster,
+    transitionProperty: "transform",
+    transitionDuration: "120ms",
     "@media (prefers-reduced-motion: reduce)": { transitionDuration: "0.01ms" },
     ":hover:enabled": {
-      border: `${tokens.strokeWidthThick} dashed ${roleTokens.stampInk}`,
-      color: roleTokens.stampInk,
+      transform: "translateY(-1px)",
+      "@media (prefers-reduced-motion: reduce)": { transform: "none" },
     },
     ":disabled": { cursor: "not-allowed", opacity: 0.6 },
   },
   pressed: {
     border: `${tokens.strokeWidthThick} solid ${roleTokens.stampInk}`,
-    ":hover:enabled": { border: `${tokens.strokeWidthThick} solid ${roleTokens.stampInk}` },
     backgroundColor: roleTokens.stampInkTint,
     color: roleTokens.stampInk,
     transform: "rotate(-2deg)",
+    // Inked, the stamp keeps its tilt under the pointer.
+    ":hover:enabled": { transform: "rotate(-2deg)" },
     "@media (prefers-reduced-motion: reduce)": { transform: "none" },
   },
 });
