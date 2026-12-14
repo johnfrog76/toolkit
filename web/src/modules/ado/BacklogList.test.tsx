@@ -1,6 +1,12 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { BacklogList, FROM_MILESTONE, ISSUES_PAGE_SIZE, NO_CARD_YET } from "./BacklogList";
+import {
+  ageLabel,
+  BacklogList,
+  FROM_MILESTONE,
+  ISSUES_PAGE_SIZE,
+  NO_CARD_YET,
+} from "./BacklogList";
 import {
   backlogCountLine,
   backlogGroups,
@@ -170,7 +176,7 @@ describe("backlogGroups: each release in rank order, then the cards with no rele
     expect(groups.map((g) => [g.kind, g.title, g.hint])).toEqual([
       ["release", "v1.1.0", "ranked"],
       ["release", "v1.2.0", NOTHING_RANKED],
-      ["cards", NO_RELEASE_TITLE, "not ranked · oldest first"],
+      ["cards", NO_RELEASE_TITLE, "not ranked · oldest first · ⋯ chooses its release"],
       ["issues", NO_CARD_TITLE, "not ranked · newest first"],
     ]);
     expect(groups[0].items.map((i) => i.key)).toEqual(["card:K7M2", "card:Q4R9", "card:H3RE"]);
@@ -271,7 +277,7 @@ describe("backlogGroups: each release in rank order, then the cards with no rele
 });
 
 describe("BacklogList: the page", () => {
-  it("draws one table per group, by release, in rank order", () => {
+  it("draws a table per release and for the issues, in rank order, and the cards with no release as lines", () => {
     answer(DATA);
     draw();
     expect(screen.getByText("Backlog — product")).toBeTruthy();
@@ -281,9 +287,23 @@ describe("BacklogList: the page", () => {
     expect(tables()).toEqual([
       ["v1.1.0ranked", "1 #7", "2 Q4R9", " H3RE"],
       [`v1.2.0${NOTHING_RANKED}`, " #9", " #21"],
-      [`${NO_RELEASE_TITLE}not ranked · oldest first`, " M4T2"],
       [`${NO_CARD_TITLE}not ranked · newest first`, " #22", " #20"],
     ]);
+    const lines = screen.getByRole("list", { name: NO_RELEASE_TITLE });
+    expect(lines.closest("[data-group]")!.textContent).toContain(
+      "not ranked · oldest first · ⋯ chooses its release",
+    );
+    const items = within(lines).getAllByRole("listitem");
+    expect(items).toHaveLength(1);
+    expect(items[0].getAttribute("data-item")).toBe("card:M4T2");
+    expect(items[0].textContent).toContain("M4T2A card with no releaseBacklog · 1 day ago");
+    expect(
+      within(items[0]).getByRole("button", { name: "Actions for M4T2 A card with no release" }),
+    ).toBeTruthy();
+  });
+
+  it("a card's age, as the line with no release says it", () => {
+    expect([0, 1, 9, null].map(ageLabel)).toEqual(["today", "1 day ago", "9 days ago", ""]);
   });
 
   it("a row: the title in full on hover, type pill, severity or a dash, the card's state or No card yet, the day, the link", () => {
@@ -421,7 +441,8 @@ describe("BacklogList: the page", () => {
   it("a tracker that did not answer: the cards still show, and the sentence is said plainly", () => {
     answer({ ...DATA, issues: [], tracker: { ok: false, reason: "gh is not installed." } });
     draw();
-    expect(screen.getAllByRole("table")).toHaveLength(3);
+    expect(screen.getAllByRole("table")).toHaveLength(2);
+    expect(screen.getByRole("list", { name: NO_RELEASE_TITLE })).toBeTruthy();
     expect(screen.getByRole("note").textContent).toContain("gh is not installed.");
   });
 

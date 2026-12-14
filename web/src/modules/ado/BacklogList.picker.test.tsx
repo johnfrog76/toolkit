@@ -118,9 +118,11 @@ function deferred() {
 const answers = (r: CommandResponse) => ({ unwrap: () => Promise.resolve(r) });
 const answers2 = (r: BacklogResponse) => ({ unwrap: () => Promise.resolve(r) });
 
-/** The row that holds a text, as a person reads the table. */
+/** The row, or the line with no release, that holds a text, as a person reads the list. */
 const rowOf = (text: string) =>
-  screen.getAllByRole("row").find((r) => r.querySelector("td") && r.textContent?.includes(text))!;
+  Array.from(document.querySelectorAll<HTMLElement>("[data-item]")).find((r) =>
+    r.textContent?.includes(text),
+  )!;
 const menuOf = (text: string) => within(rowOf(text)).getByRole("button", { name: /^Actions for/ });
 
 async function openMenu(text: string) {
@@ -198,13 +200,22 @@ describe("the row menu: on a row with no release, where the link was", () => {
 });
 
 describe("the picker, under the row", () => {
-  it("opens as a row of its own under the item, its select first and focused, the next release chosen", async () => {
+  it("under an issue's row it is a row of its own, across the columns drawn", async () => {
+    render(page());
+    await choose("Issue 22");
+    const under = rowOf("Issue 22").nextElementSibling as HTMLElement;
+    expect(under.getAttribute("data-picker")).toBe("#22");
+    expect(under.querySelector("td")?.getAttribute("colspan")).toBe("7");
+  });
+
+  it("opens under the item's line, its select first and focused, the next release chosen", async () => {
     render(page());
     const select = (await choose("A card with no release")) as HTMLSelectElement;
     const item = rowOf("A card with no release");
+    expect(item.tagName).toBe("LI");
     const under = item.nextElementSibling as HTMLElement;
+    expect(under.tagName).toBe("LI");
     expect(under.getAttribute("data-picker")).toBe("#11");
-    expect(under.querySelector("td")?.getAttribute("colspan")).toBe("7");
     expect(Array.from(select.options).map((o) => o.value)).toEqual(["v1.1.0", "v1.2.0"]);
     expect(select.value).toBe("v1.1.0");
     await waitFor(() => expect(document.activeElement).toBe(select));
@@ -263,17 +274,15 @@ describe("the picker spans the columns drawn", () => {
   it("wide, all seven; folded at tablet width, the five that are drawn", async () => {
     narrow(false);
     const { unmount } = render(page());
-    await choose("A card with no release");
-    const cell = () =>
-      (rowOf("A card with no release").nextElementSibling as HTMLElement).querySelector("td")!;
-    const headers = () =>
-      rowOf("A card with no release").closest("table")!.querySelectorAll("thead th").length;
+    await choose("Issue 22");
+    const cell = () => (rowOf("Issue 22").nextElementSibling as HTMLElement).querySelector("td")!;
+    const headers = () => rowOf("Issue 22").closest("table")!.querySelectorAll("thead th").length;
     expect(cell().getAttribute("colspan")).toBe(String(headers()));
     unmount();
 
     narrow(true);
     render(page());
-    await choose("A card with no release");
+    await choose("Issue 22");
     // The fold hides Type and Opened: five columns are drawn, and the cell spans five.
     expect(cell().getAttribute("colspan")).toBe(String(headers() - 2));
     expect(cell().getAttribute("colspan")).toBe("5");
@@ -326,8 +335,11 @@ async function holdEnds() {
   });
   await act(async () => {});
 }
-const groupOf = (text: string) =>
-  rowOf(text).closest("table")?.querySelector("caption span span")?.textContent ?? "";
+/** The name of the group a row or a line is drawn in. */
+const groupOf = (text: string) => {
+  const group = rowOf(text).closest("[data-group]");
+  return group?.querySelector("caption span span, [data-group] > div > span")?.textContent ?? "";
+};
 
 describe("placing a card: held five seconds, then Plan -Milestone", () => {
   beforeEach(() => jest.useFakeTimers());
@@ -481,20 +493,18 @@ describe("back from Triage", () => {
     expect(refreshBacklog).toHaveBeenCalledTimes(1);
     const said = await screen.findByText("Back from Triage: 2 issues routed, 1 in a release.");
     expect(said.closest('[role="status"]')).toBeTruthy();
-    // The landed row wears `new`, after its title and before its milestone mark.
-    const landed = rowOf("Issue 21");
-    const line = landed.querySelector("td:nth-child(2) > div")!;
-    expect(Array.from(line.children).map((s) => s.textContent)).toEqual([
-      "#21",
-      "Issue 21",
-      NEW_MARK,
-      "from GitHub milestone",
-    ]);
+    // The landed row wears `new` after its title, in place of its milestone mark.
+    const marks = () =>
+      Array.from(rowOf("Issue 21").querySelector("td:nth-child(2) > div")!.children).map(
+        (s) => s.textContent,
+      );
+    expect(marks()).toEqual(["#21", "Issue 21", NEW_MARK]);
     expect(within(rowOf("Issue 20")).queryByText(NEW_MARK)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText(/Back from Triage/)).toBeNull();
     expect(screen.queryByText(NEW_MARK)).toBeNull();
+    expect(marks()).toEqual(["#21", "Issue 21", "from GitHub milestone"]);
 
     // Leaving and coming back: it was seen, so nothing is said again.
     unmount();

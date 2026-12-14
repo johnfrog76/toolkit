@@ -214,7 +214,8 @@ repository the Space names.
 
 On a connected GitHub Space, Home has a **Backlog** tab after the Board (`/ranked`): this table
 ([the web UI](../modules/ado.md#the-web-ui)). Each release is a group, its ranked cards numbered from 1, then the
-cards it does not rank and the issues its milestone placed; then **Cards with no release**, oldest first; then
+cards it does not rank and the issues its milestone placed; then **Cards with no release**, oldest first, as
+lines -- the card's number and title, its state and age (`Active · 9 days ago`) at the end, and its `⋯` menu; then
 **Issues with no card**, newest first, a page at a time. A row shows its rank, `#n` (or the card's id) and title,
 the type, the severity or `—`, the card's state or `No card yet`, the day it was opened, and **Open on GitHub**.
 The header counts what is ranked, what waits for a release and the issues with no card, and offers a Sort (Rank,
@@ -254,7 +255,7 @@ refusal at either step puts the row back and says the verb's sentence on the str
 
 Back from Team Agile's Triage, a quiet line above the groups says how many issues were routed there since the
 list last looked and how many of them are now in a release -- `Back from Triage: 4 issues routed, 2 in a
-release.` -- and those rows wear a small `new` mark, until **Dismiss**. The list reads the tracker again first,
+release.` -- and those rows wear a small filled `new` mark in place of their milestone mark, until **Dismiss**. The list reads the tracker again first,
 since `Route` wrote it. What Triage routed is held in the page's memory alone, so nothing of it survives a
 reload. Where reading the tracker again fails, no line is drawn.
 

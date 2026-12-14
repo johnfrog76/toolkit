@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -15,6 +16,7 @@ import {
   Label,
   Link,
   Select,
+  Spinner,
   Subtitle2,
   Tooltip,
   makeStyles,
@@ -22,6 +24,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import {
+  ArrowClockwise16Regular,
   ChevronRightRegular,
   DocumentAddRegular,
   FlagRegular,
@@ -36,7 +39,6 @@ import { HoldLine } from "../../shared/HoldLine";
 import { InfoTip } from "../../shared/InfoTip";
 import { Pagination } from "../../shared/Pagination";
 import { PanelFrame } from "../../shared/PanelFrame";
-import { RefreshButton } from "../../shared/RefreshButton";
 import { useHeldSends } from "../../shared/useHeldSends";
 import type { HeldSend, SendOutcome } from "../../shared/useHeldSends";
 import { useGetEnvQuery } from "../../shell/api";
@@ -143,6 +145,10 @@ export const RANK_ORDER_ONLY = "Ranking works in rank order only.";
 const RANK_COL = 64;
 const GRIP_COL = 20;
 const ICON_COL = 30;
+const TYPE_COL = 124;
+const SEV_COL = 41;
+const CARD_COL = 93;
+const OPENED_COL = 84;
 const CELL_X = 8;
 
 const useStyles = makeStyles({
@@ -165,7 +171,14 @@ const useStyles = makeStyles({
   },
   head: { display: "flex", alignItems: "center", gap: "10px", minWidth: 0 },
   // The ⓘ, 22 by 22.
-  info: { display: "inline-flex", "& button": { minWidth: "22px", width: "22px", height: "22px" } },
+  info: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "22px",
+    height: "22px",
+    flexShrink: 0,
+  },
   // The summary line sits close under the header.
   count: { color: tokens.colorNeutralForeground2, fontSize: "13px", marginTop: "-6px" },
   right: {
@@ -208,7 +221,26 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusLarge,
     color: tokens.colorNeutralForeground2,
   },
-  viewButton: { minWidth: "auto", height: "26px", flexShrink: 0 },
+  viewButton: {
+    minWidth: "auto",
+    height: "26px",
+    paddingBlock: 0,
+    paddingInline: "12px",
+    flexShrink: 0,
+  },
+  // Refresh, as the board draws it: outlined, 32 high, 0 8, the 14px arrow.
+  refresh: {
+    minWidth: "auto",
+    height: "32px",
+    padding: "0 8px",
+    borderRadius: tokens.borderRadiusLarge,
+  },
+  refreshIcon: {
+    width: "14px",
+    height: "14px",
+    fontSize: "14px",
+    "& svg": { width: "14px", height: "14px" },
+  },
   list: { display: "flex", flexDirection: "column", gap: "12px" },
   group: {
     border: `${tokens.strokeWidthThin} solid ${roleTokens.paperLine}`,
@@ -254,11 +286,23 @@ const useStyles = makeStyles({
   },
   rank: { width: `${RANK_COL}px`, fontVariantNumeric: "tabular-nums" },
   grip: { width: `${GRIP_COL}px`, paddingInline: `${CELL_X}px` },
-  type: { width: "8rem" },
-  sev: { width: "4.5rem", color: tokens.colorNeutralForeground2 },
-  card: { width: "8rem", color: tokens.colorNeutralForeground2 },
-  opened: { width: "7.5rem", whiteSpace: "nowrap", color: tokens.colorNeutralForeground2 },
-  icon: { width: `${ICON_COL}px`, textAlign: "end" },
+  // The board's columns as it draws them at 1280: each as wide as what it holds, and the
+  // Issue column takes the rest. Opened is wider than the board's, for its absolute date.
+  type: { width: `${TYPE_COL}px` },
+  sev: { width: `${SEV_COL}px`, color: tokens.colorNeutralForeground2 },
+  card: { width: `${CARD_COL}px`, color: tokens.colorNeutralForeground2 },
+  opened: {
+    width: `${OPENED_COL}px`,
+    whiteSpace: "nowrap",
+    color: tokens.colorNeutralForeground2,
+  },
+  // The row's icons: the menu's button 28 by 28, the link's icon 14.
+  icon: {
+    width: `${ICON_COL}px`,
+    textAlign: "end",
+    "& .fui-Button": { minWidth: "28px", width: "28px", height: "28px" },
+  },
+  iconSmall: { "& .fui-Button__icon": { width: "14px", height: "14px", fontSize: "14px" } },
   // A ranked row whose move is held: the drop zone's hot fill, and its words in the ink
   // drawn on a tint, so they keep their contrast on it.
   held: {
@@ -309,7 +353,6 @@ const useStyles = makeStyles({
     alignItems: "center",
     gap: "6px",
     minWidth: 0,
-    maxWidth: "420px",
   },
   number: {
     color: tokens.colorBrandForeground1,
@@ -331,23 +374,50 @@ const useStyles = makeStyles({
   // The row a GitHub milestone placed, not its card: a small dashed mark.
   mark: {
     flexShrink: 0,
-    padding: `0 ${tokens.spacingHorizontalXS}`,
+    padding: "0 6px",
     border: `${tokens.strokeWidthThin} dashed ${tokens.colorNeutralStroke1}`,
-    borderRadius: tokens.borderRadiusSmall,
-    fontSize: tokens.fontSizeBase100,
+    borderRadius: tokens.borderRadiusMedium,
+    fontSize: "11px",
+    color: tokens.colorNeutralForeground3,
+    whiteSpace: "nowrap",
+  },
+  // The `new` mark: a filled pill in the mark's own roles.
+  newMark: {
+    flexShrink: 0,
+    padding: "1px 6px",
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: roleTokens.markNewFill,
+    fontSize: "11px",
+    fontWeight: tokens.fontWeightSemibold,
+    color: roleTokens.markNew,
+    whiteSpace: "nowrap",
+  },
+  // The group of cards with no release: a heading and a line a card, as the board draws it.
+  heading: { display: "flex", alignItems: "baseline", gap: "10px", padding: "10px 12px 8px" },
+  lines: { listStyleType: "none", margin: 0, padding: 0 },
+  line: {
+    display: "flex",
+    alignItems: "center",
+    gap: "10px",
+    padding: "0 12px 10px",
+    fontSize: "13px",
+    lineHeight: "16px",
+    color: tokens.colorNeutralForeground1,
+    minWidth: 0,
+  },
+  lineEnd: {
+    marginLeft: "auto",
+    flexShrink: 0,
     color: tokens.colorNeutralForeground2,
     whiteSpace: "nowrap",
   },
-  // The `new` mark: the milestone mark's shape, solid and in the row's own brand ink.
-  newMark: {
-    flexShrink: 0,
-    padding: `0 ${tokens.spacingHorizontalXS}`,
-    border: `${tokens.strokeWidthThin} solid ${tokens.colorBrandForeground1}`,
-    borderRadius: tokens.borderRadiusSmall,
-    backgroundColor: "transparent",
-    fontSize: tokens.fontSizeBase100,
-    color: tokens.colorBrandForeground1,
-    whiteSpace: "nowrap",
+  // The menu sits in the line's own height: its button overhangs the text's, not the line's.
+  lineMenu: { flexShrink: 0, display: "inline-flex", marginBlock: "-4px" },
+  // The picker under a line: the line's own inset.
+  pickerBlock: {
+    padding: `${tokens.spacingVerticalS} 12px`,
+    marginBottom: "10px",
+    backgroundColor: tokens.colorNeutralBackground2,
   },
   // The picker's one cell, under the item's row: it starts under the Issue column's text.
   pickerCell: {
@@ -490,10 +560,13 @@ function PickerRow({
   item,
   picker,
   reorder,
+  asLine = false,
 }: {
   item: BacklogItem;
   picker: PickerProps;
   reorder: boolean;
+  /** Under a line of the group with no release, not a table row. */
+  asLine?: boolean;
 }) {
   const styles = useStyles();
   const id = useId();
@@ -516,7 +589,7 @@ function PickerRow({
   // away with the focus inside it: the one that replaces it puts the focus back on the
   // same control. Focus elsewhere at that moment is left where it is. A layout cleanup,
   // so the cell is still in the document when it runs.
-  const cellRef = useRef<HTMLTableCellElement>(null);
+  const cellRef = useRef<HTMLElement | null>(null);
   const { keepFocus } = picker;
   const key = pick.key;
   useLayoutEffect(() => {
@@ -534,44 +607,58 @@ function PickerRow({
       picker.cancel();
     }
   };
+  const controls = (
+    <div className={styles.pickerLine}>
+      <Label size="small" htmlFor={id}>
+        Release
+      </Label>
+      <Select
+        id={id}
+        ref={selectRef}
+        size="small"
+        className={styles.pickerSelect}
+        value={pick.release}
+        onChange={(_e, d) => picker.choose(d.value)}
+      >
+        {picker.releases.map((r) => (
+          <option key={r} value={r}>
+            {r}
+          </option>
+        ))}
+      </Select>
+      <Button ref={primaryRef} size="small" appearance="primary" onClick={() => picker.place(item)}>
+        {item.kind === "card" ? PLAN_IT : MAKE_AND_PLAN}
+      </Button>
+      <Button size="small" appearance="subtle" onClick={picker.cancel}>
+        Cancel
+      </Button>
+    </div>
+  );
+  if (asLine)
+    return (
+      <li data-picker={pick.key}>
+        <div
+          ref={(el) => {
+            cellRef.current = el;
+          }}
+          className={styles.pickerBlock}
+          onKeyDown={onKeyDown}
+        >
+          {controls}
+        </div>
+      </li>
+    );
   return (
     <tr data-picker={pick.key}>
       <td
-        ref={cellRef}
+        ref={(el) => {
+          cellRef.current = el;
+        }}
         colSpan={span}
         className={mergeClasses(styles.pickerCell, reorder && styles.pickerCellReorder)}
         onKeyDown={onKeyDown}
       >
-        <div className={styles.pickerLine}>
-          <Label size="small" htmlFor={id}>
-            Release
-          </Label>
-          <Select
-            id={id}
-            ref={selectRef}
-            size="small"
-            className={styles.pickerSelect}
-            value={pick.release}
-            onChange={(_e, d) => picker.choose(d.value)}
-          >
-            {picker.releases.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </Select>
-          <Button
-            ref={primaryRef}
-            size="small"
-            appearance="primary"
-            onClick={() => picker.place(item)}
-          >
-            {item.kind === "card" ? PLAN_IT : MAKE_AND_PLAN}
-          </Button>
-          <Button size="small" appearance="subtle" onClick={picker.cancel}>
-            Cancel
-          </Button>
-        </div>
+        {controls}
       </td>
     </tr>
   );
@@ -715,8 +802,12 @@ function ItemRow({
             <span className={styles.title} title={f.title}>
               {f.title}
             </span>
-            {isNew ? <span className={styles.newMark}>{NEW_MARK}</span> : null}
-            {fromMilestone ? <span className={styles.mark}>{FROM_MILESTONE}</span> : null}
+            {/* One mark, as the board draws it: `new` says more than how it was placed. */}
+            {isNew ? (
+              <span className={styles.newMark}>{NEW_MARK}</span>
+            ) : fromMilestone ? (
+              <span className={styles.mark}>{FROM_MILESTONE}</span>
+            ) : null}
           </div>
           <div className={styles.fold} data-fold="">
             {f.type ? typePill : null}
@@ -743,7 +834,7 @@ function ItemRow({
                 <CardActions secondaryActions={[door]} menuLabel={menuLabel} />
               ) : null}
             </td>
-            <td className={mergeClasses(styles.td, styles.icon)}>
+            <td className={mergeClasses(styles.td, styles.icon, styles.iconSmall)}>
               {external ? <CardActions primaryAction={external} /> : null}
             </td>
           </>
@@ -755,7 +846,9 @@ function ItemRow({
                 menuLabel={menuLabel}
               />
             ) : external ? (
-              <CardActions primaryAction={external} />
+              <span className={styles.iconSmall}>
+                <CardActions primaryAction={external} />
+              </span>
             ) : null}
           </td>
         )}
@@ -764,6 +857,92 @@ function ItemRow({
         <PickerRow item={item} picker={picker} reorder={reorder.on} />
       ) : null}
     </>
+  );
+}
+
+/** A card's age in days as the board says it: "today", "1 day ago", "9 days ago". */
+export function ageLabel(days: number | null): string {
+  if (days === null || days < 0) return "";
+  if (days === 0) return "today";
+  return days === 1 ? "1 day ago" : `${days} days ago`;
+}
+
+/**
+ * The cards with no release, as the board draws them: a heading and a line a card --
+ * its number and title, its state and age at the end, and the menu that chooses its
+ * release, with the picker opening under the line.
+ */
+function CardLines({
+  group,
+  sort,
+  severities,
+  picker,
+}: {
+  group: BacklogGroup;
+  sort: BacklogSort;
+  severities: string[];
+  picker: PickerProps;
+}) {
+  const styles = useStyles();
+  const headingId = useId();
+  const items = sortItems(group.items, sort, severities);
+  const none = picker.releases.length === 0;
+  return (
+    <div className={styles.group} data-group={group.kind}>
+      <div className={styles.heading}>
+        <span id={headingId} className={styles.groupName}>
+          {group.title}
+        </span>
+        <Caption1 className={styles.hint}>{group.hint}</Caption1>
+      </div>
+      <ul className={styles.lines} aria-labelledby={headingId}>
+        {items.map((item) => {
+          const f = itemFields(item);
+          const card = item.kind === "card" ? item.row : null;
+          const number = itemNumber(item);
+          const named = number !== null ? `#${number}` : card!.id;
+          const key = pickKey(item);
+          const url = card ? card.url : item.kind === "issue" ? item.issue.url : "";
+          const external = url
+            ? ROW.external.action({
+                detail: trackerName("github"),
+                href: url,
+                subject: number !== null ? `#${number}` : undefined,
+              })
+            : null;
+          const door = (
+            item.kind === "card" ? BACKLOG_MOVES.chooseRelease : BACKLOG_MOVES.makeCardAndChoose
+          ).action({
+            onClick: () => picker.open(item),
+            disabled: none,
+            whyNot: none ? NO_RELEASE_YET : undefined,
+          });
+          const end = [card?.state ?? NO_CARD_YET, ageLabel(card?.age ?? null)]
+            .filter(Boolean)
+            .join(" · ");
+          return (
+            <Fragment key={item.key}>
+              <li className={styles.line} data-item={key}>
+                <span className={styles.number}>{named}</span>
+                <span className={styles.title} title={f.title}>
+                  {f.title}
+                </span>
+                <span className={styles.lineEnd}>{end}</span>
+                <span className={styles.lineMenu}>
+                  <CardActions
+                    secondaryActions={external ? [door, external] : [door]}
+                    menuLabel={`${MENU_LABEL_PREFIX} ${named} ${f.title}`}
+                  />
+                </span>
+              </li>
+              {picker.pick?.key === key ? (
+                <PickerRow item={item} picker={picker} reorder={false} asLine />
+              ) : null}
+            </Fragment>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -1021,7 +1200,7 @@ export function BacklogList() {
   useEffect(() => {
     if (!focusAt) return;
     const row = Array.from(
-      listRef.current?.querySelectorAll<HTMLTableRowElement>("tr[data-item]") ?? [],
+      listRef.current?.querySelectorAll<HTMLElement>("[data-item]") ?? [],
     ).find((r) => r.dataset.item === focusAt.key);
     if (!row) return;
     const target =
@@ -1222,7 +1401,6 @@ export function BacklogList() {
       }
       headerLeft={
         <div className={styles.head}>
-          {icon}
           <Subtitle2>Backlog{data?.space ? ` — ${data.space}` : ""}</Subtitle2>
           <span className={styles.info}>
             <InfoTip content={PURPOSE} label="About the backlog" />
@@ -1267,14 +1445,22 @@ export function BacklogList() {
               <ChevronRightRegular aria-hidden="true" />
             </Link>
           ) : null}
-          <RefreshButton
+          <Button
+            className={styles.refresh}
+            appearance="outline"
+            aria-label="Refresh"
+            title="Refresh"
+            icon={
+              (isFetching && !isLoading) || refresh.isLoading
+                ? { children: <Spinner size="extra-tiny" aria-label="Refreshing..." /> }
+                : { children: <ArrowClockwise16Regular />, className: styles.refreshIcon }
+            }
             onClick={() => {
               // What is held is written first: a fresh read must not undo a held move.
               holds.flush();
               void refreshBacklog();
             }}
-            isFetching={(isFetching && !isLoading) || refresh.isLoading}
-            disabled={isLoading}
+            disabled={isLoading || (isFetching && !isLoading) || refresh.isLoading}
           />
         </div>
       }
@@ -1336,16 +1522,20 @@ export function BacklogList() {
         }
       />
       <div ref={listRef} className={styles.list}>
-        {groups.map((g) => (
-          <GroupTable
-            key={g.key}
-            group={g}
-            sort={sort}
-            severities={severities}
-            picker={picker}
-            reorder={reorder}
-          />
-        ))}
+        {groups.map((g) =>
+          g.kind === "cards" ? (
+            <CardLines key={g.key} group={g} sort={sort} severities={severities} picker={picker} />
+          ) : (
+            <GroupTable
+              key={g.key}
+              group={g}
+              sort={sort}
+              severities={severities}
+              picker={picker}
+              reorder={reorder}
+            />
+          ),
+        )}
       </div>
     </PanelFrame>
   );

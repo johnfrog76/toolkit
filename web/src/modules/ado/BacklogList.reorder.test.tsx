@@ -92,7 +92,7 @@ const order = (release: string) => {
     r.getAttribute("data-item"),
   );
 };
-const rowOf = (n: number) => document.querySelector<HTMLElement>(`tr[data-item="#${n}"]`)!;
+const rowOf = (n: number) => document.querySelector<HTMLElement>(`[data-item="#${n}"]`)!;
 const strip = () => screen.queryByTestId("hold-line-pill")?.textContent ?? "";
 const reorder = () => fireEvent.click(screen.getByRole("button", { name: /^(Reorder|Done)$/ }));
 async function holdEnds() {

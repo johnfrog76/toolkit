@@ -92,7 +92,7 @@ export function backlogGroups(data: BacklogResponse | undefined): BacklogGroup[]
       key: "cards",
       kind: "cards",
       title: NO_RELEASE_TITLE,
-      hint: "not ranked · oldest first",
+      hint: "not ranked · oldest first · ⋯ chooses its release",
       ranked: 0,
       items: loose.map(cardItem),
     });

@@ -257,7 +257,7 @@ async function checkFocusData(page) {
 // read come back with example rows -- a ranked release (one row placed by its GitHub milestone),
 // a card with no release and more issues with no card than one page holds, so the pager is drawn
 // too. In the ON pass, where Team Agile is on, so its Triage link is drawn. Before axe runs it
-// checks the three tables, the Triage link and the pager drew; two more passes scan it with the
+// checks the two tables, the lines with no release, the Triage link and the pager drew; two more passes scan it with the
 // card with no release's row menu open, and with its release picker open.
 const BACKLOG_LIST = [{ group: "shell and Home", route: "/ranked" }];
 const BACKLOG_ISSUES = "https://github.com/example-org/example-repo/issues/";
@@ -328,7 +328,7 @@ async function mockBacklogList(ctx) {
 async function checkBacklogList(page) {
   const drawn = await page
     .getByRole("table")
-    .nth(2)
+    .nth(1)
     .waitFor({ timeout: 30000 })
     .then(
       () => true,
@@ -336,8 +336,10 @@ async function checkBacklogList(page) {
     );
   if (!drawn)
     throw new Error(
-      "the Backlog tab did not draw its three tables, so the scan would not cover its rows",
+      "the Backlog tab did not draw its two tables, so the scan would not cover its rows",
     );
+  if ((await page.getByRole("list", { name: "Cards with no release" }).count()) === 0)
+    throw new Error("the Backlog tab drew no lines for its card with no release");
   for (const [what, part] of [
     ["the Triage link", page.getByRole("link", { name: /waiting for triage/ })],
     ["the pager", page.getByRole("button", { name: "Next page" })],
