@@ -152,6 +152,14 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusLarge,
     padding: "14px 18px 18px",
     gap: "12px",
+    // The board's faint edge: Fluent's Card draws its edge on ::after, in the alpha stroke.
+    "::after": {
+      borderRadius: tokens.borderRadiusLarge,
+      borderTopColor: tokens.colorNeutralStrokeAlpha,
+      borderRightColor: tokens.colorNeutralStrokeAlpha,
+      borderBottomColor: tokens.colorNeutralStrokeAlpha,
+      borderLeftColor: tokens.colorNeutralStrokeAlpha,
+    },
     "& > hr": { display: "none" },
     "& > div:first-child": { columnGap: "10px" },
   },
@@ -933,7 +941,7 @@ const outcome = (res: CommandResponse): SendOutcome =>
 interface HeldMove extends HeldSend {
   /** The row's pickKey: what is drawn in the hot fill while it is held. */
   row: string;
-  /** How the row is named: "#693", or the card's id. */
+  /** How the row is named: its issue number with a hash, or the card's id. */
   named: string;
 }
 

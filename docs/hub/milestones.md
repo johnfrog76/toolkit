@@ -223,16 +223,34 @@ then Opened newest, Type, Severity and Title) -- any sort but Rank is a view, sa
 A release's hint reads `ranked`, or `Nothing ranked yet`; the read carries no release state, so the design's
 `in progress` is not said. An issue with no card shows `—` for its type: the read does not carry one.
 
-The page writes one thing: an item with no release, placed in one. Such a row's last control is a `⋯` menu in
+The list opens read-only. **Reorder**, first in the header, turns ranking on and reads **Done** while it is on
+(a toggle, `aria-pressed`); under any sort but Rank it cannot be pressed, and the sort's dashed line adds
+"Ranking works in rank order only." In Reorder each ranked card's rank becomes a select of its release's places,
+1 to N, and picking one moves the card there; a grip before the title drags it within its release, with a line
+across the table where it will land (a row in another release has no grip and takes no drop), and Alt+Up and
+Alt+Down on the grip move it a place; and a `⋯` menu holds **Move to top**, **Move up**, **Move down** and **Move
+to bottom**. A row a GitHub milestone placed, and an issue with no card, has no rank to move: ranks live on
+cards, in the order file.
+
+Every move is **held five seconds** before it is written. The row is drawn in its new place at once, tinted, and
+a strip above the groups says what moved and counts down -- `Moved #693 to 2 in v1.11.0. · saves in 4s` -- with
+**Undo**, which puts everything held back and says `Undone. Nothing was written.` When the hold ends the move is
+written as `Plan <card> -Rank <n>` through the bridge, the strip says `Saving…` and then ends `Saved.`; a refusal
+puts the row back and says the verb's sentence on the strip, `#693 not moved: <sentence>`. A move held when the
+page is left is written then, and one refused after it has gone is said above whatever page is open. A rank is
+a line of the hub's order file and never a tracker write, so a misdrop costs nothing outside ToolKit.
+
+The page also places an item with no release in one. Such a row's last control is a `⋯` menu in
 place of the link, which moves inside it, last: **Choose its release…** on a card, **Make a card and choose its
 release…** on an issue with no card. Either opens a picker under the row -- the release, then **Plan it** or
 **Make the card and plan it**, then **Cancel** -- whose releases are the list's own release groups, in its
-order, the first chosen. **Plan it** is `Plan <card> -Milestone "<release>"` through the bridge, so the card
-lands at the bottom of that release's order. An issue with no card gets its card first, `NewPrompt <n>
--ReadOnly`, since ranks live on cards: the card lands in `backlog/`, and `-ReadOnly` because placing an issue
-is not taking it, so nothing is assigned on GitHub. A refusal shows the verb's own sentence in the picker and
-leaves the row where it was; where the card was made and `Plan` refused, the row is now a card with no release
-and the picker stays on it, offering **Plan it**. Ranking within a release is still `Plan <id> -Rank`.
+order, the first chosen. **Plan it** closes the picker and moves the row to the bottom of that release at
+once, held as a move is (`Planned #642 in v1.11.0.`), and Undo puts it back. When the hold ends it is `Plan
+<card> -Milestone "<release>"` through the bridge, so the card lands at the bottom of that release's order. An
+issue with no card gets its card first, `NewPrompt <n> -ReadOnly`, since ranks live on cards: the card lands in
+`backlog/`, and `-ReadOnly` because placing an issue is not taking it, so nothing is assigned on GitHub. A
+refusal at either step puts the row back and says the verb's sentence on the strip; where the card was made and
+`Plan` refused, the next read shows it as a card with no release.
 
 Back from Team Agile's Triage, a quiet line above the groups says how many issues were routed there since the
 list last looked and how many of them are now in a release -- `Back from Triage: 4 issues routed, 2 in a
@@ -260,8 +278,10 @@ On a GitHub Space with a few cards in `backlog/`:
 
 1. `Plan <id> -Milestone v1.2.0` on three cards: the Backlog tab shows a `v1.2.0` group, the cards ranked 1, 2
    and 3 in the order you planned them -- each joins at the bottom.
-2. `Plan <id> -Rank top` on the third: refresh, and it reads 1, the other two 2 and 3. That is the whole act of
-   ranking -- the next free hand takes rank 1.
+2. Press **Reorder** and pick `1` in the third card's rank select (or `Plan <id> -Rank top` in a terminal): it
+   reads 1 at once, the other two 2 and 3, and five seconds later the strip says `Saved.` That is the whole act
+   of ranking -- the next free hand takes rank 1. Pick again and press **Undo** inside the five seconds: nothing
+   is written.
 3. Sort by **Opened newest**: the dashed line says it is a view. **Back to rank order** puts the ranks back, and
    nothing was written.
 4. A card with no release sits under **Cards with no release**; `Plan <id> -Milestone v1.2.0` moves it in, and
@@ -360,9 +380,9 @@ Azure DevOps; `MyWork` lists what is assigned to you") and `GET /api/backlog` is
 
 The order is read by the CLI and the agent, and `Backlog` prints it. The plans' orders are drawn: Team Agile's
 Releases tab draws the next release's plan and each plan after it, their cards in order
-([A plan](#a-plan-a-release-named-for-its-tag)), and a GitHub Space's Backlog tab draws every release's order,
-read-only ([The Backlog list](#the-backlog-list)). Ranking from that page is a later piece of work, and on a local
-Space no page draws a release that is no plan. `Plan` never writes the tracker -- a
+([A plan](#a-plan-a-release-named-for-its-tag)), and a GitHub Space's Backlog tab draws every release's order
+and ranks it in Reorder ([The Backlog list](#the-backlog-list)). On a local Space no page draws a release that
+is no plan. `Plan` never writes the tracker -- a
 GitHub milestone's description is not a release's order, and mirroring the file into it is not built. A plan
 reads the GitHub milestones it wraps, and no verb writes the `**GitHub milestone:**` line yet.
 

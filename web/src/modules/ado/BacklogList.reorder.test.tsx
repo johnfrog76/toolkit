@@ -325,14 +325,14 @@ describe("the row menu, the keys and the drag: each moves a row within its relea
     const dt = dataTransfer();
     fireEvent.dragStart(screen.getByRole("button", { name: "Move #7" }), { dataTransfer: dt });
     expect(dt.getData(BACKLOG_ROW_DRAG)).toBe("#7");
-    // Over the lower half of #9's row: it lands after #9, the last ranked row.
+    // Over the lower half of the third row: it lands after it, the last ranked row.
     at("dragEnter", rowOf(9), dt, 110);
     at("dragOver", rowOf(9), dt, 110);
     expect(rowOf(9).getAttribute("data-line")).toBe("after");
-    // Over the upper half of #8's row, the line is above #8: where #7 already is, so no line.
+    // Over the upper half of the second row, the line is above it: where the dragged row already is, so no line.
     at("dragOver", rowOf(8), dt, 45);
     expect(document.querySelector("tr[data-line]")).toBeNull();
-    // Over the upper half of #9's row: it lands above #9.
+    // Over the upper half of the third row: it lands above it.
     at("dragOver", rowOf(9), dt, 81);
     expect(rowOf(9).getAttribute("data-line")).toBe("before");
     at("drop", rowOf(9), dt, 81);

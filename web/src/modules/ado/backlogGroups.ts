@@ -358,12 +358,12 @@ export function dropPlace(from: number, slot: number): number | null {
   return to === from ? null : to + 1;
 }
 
-/** The hold line's words for a ranked move: "Moved #693 to 2 in v1.11.0." */
+/** The hold line's words for a ranked move: "Moved <named> to <place> in <release>." */
 export function movedLine(named: string, to: number, release: string): string {
   return `Moved ${named} to ${to} in ${release}.`;
 }
 
-/** The hold line's words for an item the picker placed: "Planned #642 in v1.11.0." */
+/** The hold line's words for an item the picker placed: "Planned <named> in <release>." */
 export function plannedLine(named: string, release: string): string {
   return `Planned ${named} in ${release}.`;
 }

@@ -399,6 +399,51 @@ async function checkBacklogPicker(page) {
   await open();
 }
 
+// Reorder on, with a move held: Reorder pressed (it reads Done, pressed), the first ranked row
+// moved down a place with Alt+Down on its grip, so the scan covers the rank selects, the grips,
+// the row menus, the held row's tint and the hold strip with its Undo. The Plan the hold would
+// send is answered here and never reaches the bridge; the scan runs inside the five seconds.
+async function mockBacklogReorder(ctx) {
+  await mockBacklogList(ctx);
+  await ctx.route(/\/api\/cmd\/Plan$/, (route) =>
+    route.fulfill({
+      json: {
+        command: "Plan",
+        status: "success",
+        exit_code: 0,
+        output: "",
+        error: null,
+        duration: 0,
+      },
+    }),
+  );
+}
+async function checkBacklogReorder(page) {
+  await checkBacklogList(page);
+  const reorder = page.getByRole("button", { name: "Reorder" });
+  if ((await reorder.count()) === 0) throw new Error("the Backlog tab drew no Reorder button");
+  await reorder.click();
+  const done = page.getByRole("button", { name: "Done" });
+  await done.waitFor({ timeout: 10000 }).catch(() => {
+    throw new Error("Reorder did not turn into Done");
+  });
+  if ((await done.getAttribute("aria-pressed")) !== "true")
+    throw new Error("Done is not marked pressed (aria-pressed)");
+  const grip = page.getByRole("button", { name: "Move #12" });
+  await grip.waitFor({ timeout: 10000 }).catch(() => {
+    throw new Error("Reorder drew no grip on the first ranked row");
+  });
+  await grip.focus();
+  await page.keyboard.press("Alt+ArrowDown");
+  await page
+    .getByText(/^Moved #12 to 2 in v1\.2\.0\./)
+    .waitFor({ timeout: 10000 })
+    .catch(() => {
+      throw new Error("Alt+Down on the grip held no move on the strip");
+    });
+  await page.waitForTimeout(SETTLE_MS);
+}
+
 // The Triage page's deck, with its seats: the fixture's Space is not a GitHub one and its hub
 // has no org.json, so the triage read and the org chart are answered here -- two open issues,
 // and an org with the owner, a VP, a vacant seat, a team lead with a seat per Space, and the
@@ -1101,6 +1146,16 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
         browser,
         stack,
         { mode: "on", theme, mock: mockBacklogList, prepare: checkBacklogPicker },
+        findings,
+        notes,
+        AxeBuilder,
+        BACKLOG_LIST,
+      );
+      console.log(`smoke: a11y -- the Backlog list in Reorder, a move held, ${theme}`);
+      visited += await auditPass(
+        browser,
+        stack,
+        { mode: "on", theme, mock: mockBacklogReorder, prepare: checkBacklogReorder },
         findings,
         notes,
         AxeBuilder,
