@@ -329,7 +329,12 @@ $stSeen = @{}
 foreach ($row in @($stTable.rows)) {
     $stFiles = @{}
     foreach ($f in @($row.files.PSObject.Properties)) { $stFiles[$f.Name] = [string]$f.Value }
-    $stTags = @(ConvertFrom-P20TagRefs -Lines @($row.tags | ForEach-Object { [string]$_ }))
+    # The tags in the table's own order, never sorted here: the rule sorts them itself.
+    $stTags = @()
+    foreach ($t in @($row.tags)) {
+        $v = Get-P20ReleaseVersion ([string]$t)
+        if ($null -ne $v) { $stTags += , @{ tag = [string]$t; version = $v } }
+    }
     $states = Get-P20ReleaseStates -Titles @($row.titles | ForEach-Object { [string]$_ }) -Cards @($row.cards) -Files $stFiles -Tags $stTags
     $got = (@($states.Keys | Sort-Object -CaseSensitive | ForEach-Object { $_ + '=' + $states[$_] }) -join ',')
     $want = (@($row.expected.PSObject.Properties | Sort-Object -Property Name -CaseSensitive | ForEach-Object { $_.Name + '=' + [string]$_.Value }) -join ',')

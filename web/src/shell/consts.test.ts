@@ -39,6 +39,7 @@ import {
   VISIBILITY,
   toRegExp,
 } from "./consts";
+import { isReleaseState, RELEASE_STATE_WORDS } from "./releaseStates";
 
 const SRC_DIR = path.resolve(__dirname, "..");
 
@@ -736,6 +737,15 @@ describe("consts.json", () => {
         `Prompt20Toolkit/Prompt20Toolkit.psd1 says ${consts.version}`,
       );
     });
+  });
+});
+
+describe("a release's state words", () => {
+  // The shell types the state names as its words' keys; the contract names them.
+  it("name exactly the states consts.json rituals.releaseStates names", () => {
+    expect(Object.keys(RELEASE_STATE_WORDS).sort()).toEqual([...RITUALS.releaseStates].sort());
+    for (const state of RITUALS.releaseStates) expect(isReleaseState(state)).toBe(true);
+    expect(isReleaseState("closed")).toBe(false);
   });
 });
 

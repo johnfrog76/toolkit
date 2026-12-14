@@ -617,6 +617,8 @@ function Get-P20ReleaseStates {
         - planned: the title is a later plan (Select-P20LaterPlans).
       A title none of the three knows is left out: it has no state. -Cards are
       @{ release; state } rows, -Files the order files, as the plan reads them.
+      -Tags are @{ tag; version } rows in any order: this sorts them newest first
+      itself, which the two plan selectors read their first row as.
       Returns a case-sensitive hashtable, title -> state.
 
       Mirror: release_states in agent/core/parsers.py, which the Backlog's group
@@ -627,6 +629,7 @@ function Get-P20ReleaseStates {
     #>
     param($Titles = @(), $Cards = @(), [hashtable]$Files = @{}, $Tags = @())
     $words = @((Get-P20Consts).rituals.releaseStates)
+    $Tags = @(@($Tags) | Where-Object { $_ -and $null -ne $_.version } | Sort-Object -Property @{ Expression = { $_.version }; Descending = $true })
     $out = New-Object System.Collections.Hashtable ([System.StringComparer]::Ordinal)
     $tagged = New-Object System.Collections.Hashtable ([System.StringComparer]::Ordinal)
     foreach ($t in @($Tags)) { if ($t) { $tagged[[string]$t.tag] = $true } }

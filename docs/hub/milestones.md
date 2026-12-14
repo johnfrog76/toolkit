@@ -227,8 +227,8 @@ git](../modules/solitaire-agile.md#releases-what-shipped-read-from-git)):
 
 A plan is a release-tag title named by a card's release line -- in `current/`, `backlog/` or `archive/`, as
 Releases reads them -- or by an order file the order-file rule resolves that title to. The tags are the
-clone's own, one local `git for-each-ref` in the configured checkout (`spaceCheckouts.<slug>.path`); nothing
-is fetched. With no checkout configured, or one git cannot read, `releases` is empty and no line carries a
+clone's own, read in the configured checkout (`spaceCheckouts.<slug>.path`): three local git reads a request
+-- the checkout's `rev-parse --show-toplevel` and `remote get-url origin`, then `for-each-ref` -- none fetching. With no checkout configured, or one git cannot read, `releases` is empty and no line carries a
 word -- what it says for a release the Releases read does not know. It is read whether or not Team Agile is
 on: the state is the release's. A closed GitHub milestone has no word of its own.
 

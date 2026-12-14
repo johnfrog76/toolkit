@@ -8,8 +8,8 @@ reads no card hashes, so the one row where the CLI's git read answers
 differently carries the agent's answer and says why.
 
 The Backlog serves the states as ``releases``, from the clone's local tags --
-one ``git for-each-ref`` in the configured checkout -- and an empty map where
-there is no clone to read.
+three local git reads, none fetching: the configured checkout's two, then
+``git for-each-ref`` -- and an empty map where there is no clone to read.
 
 Run:  python3 -m pytest Tests/test_release_states.py
 """
@@ -78,11 +78,11 @@ def _write(path: Path, lines: list[str]) -> None:
 
 
 class TheTagRead(unittest.TestCase):
-    """``_release_tags``: one local read in the configured checkout, or None."""
+    """``_release_tags``: past the checkout's own two reads, one ``for-each-ref``, or None."""
 
     CFG = {"org": GH_ORG, "activeSpace": "home", "spaces": [{"slug": "home", "org": GH_ORG}]}
 
-    def test_a_ready_checkout_is_read_once_and_nothing_is_fetched(self):
+    def test_a_ready_checkout_gives_its_tags_from_one_for_each_ref(self):
         calls: list[list[str]] = []
 
         def read(args, cwd):
