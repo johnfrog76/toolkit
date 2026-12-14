@@ -407,8 +407,12 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   -Milestone "<release>"` through `POST /api/cmd/Plan`, after `NewPrompt <n> -ReadOnly` through `POST
   /api/cmd/NewPrompt` for an issue with no card (`buildMakeCardParams`). A refusal at either step puts the row
   back and says the verb's sentence on the strip; a re-read that remounts a row while the focus is in its
-  picker puts the focus back on the same control. Back from Team Agile's Triage, a quiet line (`role="status"`) above the groups says how many
-  issues Triage routed since the list last looked and how many are in a release now, the landed rows wear a
+  picker puts the focus back on the same control. Back from Team Agile's Triage, a line (`role="status"`) above the groups, in the success tone
+  (`colorStatusSuccessBackground1`, a solid `colorStatusSuccessBorder1` edge, its words and **Dismiss** in
+  `colorStatusSuccessForeground1`), says how many issues Triage routed since the list last looked and the
+  release those in one now sit in (`backFromTriageLine`: `Back from Triage: 4 issues routed, 2 of them in
+  v1.11.0, marked new.`; `both in` or `all 3 in` when every one landed; `in a release` across releases; `none in
+  a release`) -- they arrive placed by their milestone, never ranked on arrival -- the landed rows wear a
   small filled `new` mark (the `markNew` roles) in place of their milestone mark, and **Dismiss** clears both; the list reads the tracker again first and counts from that
   answer, and says nothing where the read fails. What Triage routed is
   kept in the page's memory (`triageReturn.ts`) and survives no reload. Its cards are a folder read, so it is there at every tier of a connected GitHub Space; where the

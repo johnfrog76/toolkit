@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { BacklogList, MAKE_AND_PLAN, NEW_MARK, NO_RELEASE_YET, PLAN_IT } from "./BacklogList";
-import { backFromTriageLine, landedNumbers, backlogGroups } from "./backlogGroups";
+import { backFromTriageLine, landedIssues, landedNumbers, backlogGroups } from "./backlogGroups";
 import { markSeen, noteRouted } from "./triageReturn";
 import type { BacklogIssue, BacklogResponse, BacklogRow, CommandResponse } from "./api.ado";
 
@@ -465,17 +465,65 @@ describe("placing an issue: held, then NewPrompt <n> -ReadOnly, then Plan", () =
 });
 
 describe("back from Triage", () => {
-  it("the sentence, for every case", () => {
-    expect(backFromTriageLine(0, 0)).toBe("");
-    expect(backFromTriageLine(1, 1)).toBe("Back from Triage: 1 issue routed, in a release.");
-    expect(backFromTriageLine(1, 0)).toBe("Back from Triage: 1 issue routed, not in a release.");
-    expect(backFromTriageLine(4, 4)).toBe("Back from Triage: 4 issues routed, all in a release.");
-    expect(backFromTriageLine(4, 2)).toBe("Back from Triage: 4 issues routed, 2 in a release.");
-    expect(backFromTriageLine(4, 0)).toBe("Back from Triage: 4 issues routed, none in a release.");
+  // The sentence, for every case: how many were routed, and the releases those that
+  // landed are in now. They arrive placed by their milestone, so it says "in", never where.
+  const at = (...releases: string[]) => releases.map((release, i) => ({ number: i + 1, release }));
+  it.each<[string, number, ReturnType<typeof at>, string]>([
+    ["nothing routed", 0, at(), ""],
+    ["one, not in a release", 1, at(), "Back from Triage: 1 issue routed, not in a release."],
+    ["none in a release", 4, at(), "Back from Triage: 4 issues routed, none in a release."],
+    [
+      "one, in a release",
+      1,
+      at("v1.11.0"),
+      "Back from Triage: 1 issue routed, in v1.11.0, marked new.",
+    ],
+    [
+      "both, in the same release",
+      2,
+      at("v1.11.0", "v1.11.0"),
+      "Back from Triage: 2 issues routed, both in v1.11.0, marked new.",
+    ],
+    [
+      "all of more than two, in the same release",
+      3,
+      at("v1.11.0", "v1.11.0", "v1.11.0"),
+      "Back from Triage: 3 issues routed, all 3 in v1.11.0, marked new.",
+    ],
+    [
+      "some, in the same release",
+      4,
+      at("v1.11.0", "v1.11.0"),
+      "Back from Triage: 4 issues routed, 2 of them in v1.11.0, marked new.",
+    ],
+    [
+      "some, across releases",
+      4,
+      at("v1.11.0", "v1.12.0"),
+      "Back from Triage: 4 issues routed, 2 of them in a release, marked new.",
+    ],
+    [
+      "both, across releases",
+      2,
+      at("v1.11.0", "v1.12.0"),
+      "Back from Triage: 2 issues routed, both in a release, marked new.",
+    ],
+    [
+      "all of more than two, across releases",
+      3,
+      at("v1.11.0", "v1.12.0", "v1.12.0"),
+      "Back from Triage: 3 issues routed, all 3 in a release, marked new.",
+    ],
+  ])("the sentence: %s", (_case, routed, landed, line) => {
+    expect(backFromTriageLine(routed, landed)).toBe(line);
   });
 
-  it("landed is the routed issues the list now shows in a release, card or issue", () => {
+  it("landed is the routed issues the list now shows in a release, card or issue, with that release", () => {
     expect(landedNumbers(backlogGroups(DATA), [22, 21, 7, 11, 99])).toEqual([21, 7]);
+    expect(landedIssues(backlogGroups(DATA), [22, 21, 7, 11, 99])).toEqual([
+      { number: 21, release: "v1.2.0" },
+      { number: 7, release: "v1.1.0" },
+    ]);
   });
 
   it("nothing routed: no line, no mark, and the tracker is not read again", () => {
@@ -491,8 +539,17 @@ describe("back from Triage", () => {
     noteRouted(20);
     const { unmount } = render(page());
     expect(refreshBacklog).toHaveBeenCalledTimes(1);
-    const said = await screen.findByText("Back from Triage: 2 issues routed, 1 in a release.");
-    expect(said.closest('[role="status"]')).toBeTruthy();
+    const said = await screen.findByText(
+      "Back from Triage: 2 issues routed, 1 of them in v1.2.0, marked new.",
+    );
+    const line = said.closest<HTMLElement>('[role="status"]')!;
+    expect(line).toBeTruthy();
+    // The success tone: its fill, its solid edge and its ink.
+    const style = getComputedStyle(line);
+    expect(style.backgroundColor).toBe("var(--colorStatusSuccessBackground1)");
+    expect(style.borderTopColor).toBe("var(--colorStatusSuccessBorder1)");
+    expect(style.borderTopStyle).toBe("solid");
+    expect(style.color).toBe("var(--colorStatusSuccessForeground1)");
     // The landed row wears `new` after its title, in place of its milestone mark.
     const marks = () =>
       Array.from(rowOf("Issue 21").querySelector("td:nth-child(2) > div")!.children).map(
@@ -523,7 +580,9 @@ describe("back from Triage", () => {
     expect(statuses().some((s) => s.textContent === "")).toBe(true);
     expect(screen.queryByText(/Back from Triage/)).toBeNull();
     await act(async () => done(DATA));
-    expect(screen.getByText("Back from Triage: 1 issue routed, in a release.")).toBeTruthy();
+    expect(
+      screen.getByText("Back from Triage: 1 issue routed, in v1.2.0, marked new."),
+    ).toBeTruthy();
   });
 
   it("the line and the marks come from the re-read's answer, not the read before it: the status is set once", async () => {
@@ -558,7 +617,7 @@ describe("back from Triage", () => {
     await act(async () => {});
     watch.disconnect();
     expect(said.filter((t) => t.startsWith("Back from Triage"))).toEqual([
-      "Back from Triage: 2 issues routed, 1 in a release.Dismiss",
+      "Back from Triage: 2 issues routed, 1 of them in v1.2.0, marked new.Dismiss",
     ]);
     expect(within(rowOf("Issue 20")).getByText(NEW_MARK)).toBeTruthy();
   });

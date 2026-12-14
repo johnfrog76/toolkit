@@ -253,9 +253,12 @@ issue with no card gets its card first, `NewPrompt <n> -ReadOnly`, since ranks l
 refusal at either step puts the row back and says the verb's sentence on the strip; where the card was made and
 `Plan` refused, the next read shows it as a card with no release.
 
-Back from Team Agile's Triage, a quiet line above the groups says how many issues were routed there since the
-list last looked and how many of them are now in a release -- `Back from Triage: 4 issues routed, 2 in a
-release.` -- and those rows wear a small filled `new` mark in place of their milestone mark, until **Dismiss**. The list reads the tracker again first,
+Back from Team Agile's Triage, a green line above the groups says how many issues were routed there since the
+list last looked and the release those now in one sit in -- `Back from Triage: 4 issues routed, 2 of them in
+v1.11.0, marked new.`, `both in v1.11.0` or `all 3 in v1.11.0` when every one landed, `in a release` when they
+landed in more than one, and `none in a release` when none did. They arrive placed by their milestone, not
+ranked, so the line says which release and never where in its order. Those rows wear a small filled `new` mark
+in place of their milestone mark, until **Dismiss**. The list reads the tracker again first,
 since `Route` wrote it. What Triage routed is held in the page's memory alone, so nothing of it survives a
 reload. Where reading the tracker again fails, no line is drawn.
 

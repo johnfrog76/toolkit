@@ -231,29 +231,55 @@ export function releaseTitles(groups: BacklogGroup[]): string[] {
   return groups.filter((g) => g.kind === "release").map((g) => g.title);
 }
 
-/** The numbers of the issues Triage routed that now sit in a release on the list. */
-export function landedNumbers(groups: BacklogGroup[], routed: number[]): number[] {
-  const inRelease = new Set<number>();
+/** An issue Triage routed that now sits in a release on the list, and that release. */
+export interface Landed {
+  number: number;
+  release: string;
+}
+
+/** The issues Triage routed that now sit in a release on the list, each with its release. */
+export function landedIssues(groups: BacklogGroup[], routed: number[]): Landed[] {
+  const releaseOf = new Map<number, string>();
   for (const g of groups) {
     if (g.kind !== "release") continue;
     for (const item of g.items) {
       const n = itemNumber(item);
-      if (n !== null) inRelease.add(n);
+      if (n !== null && !releaseOf.has(n)) releaseOf.set(n, g.title);
     }
   }
-  return routed.filter((n) => inRelease.has(n));
+  return routed
+    .filter((n) => releaseOf.has(n))
+    .map((n) => ({ number: n, release: releaseOf.get(n)! }));
+}
+
+/** The numbers of the issues Triage routed that now sit in a release on the list. */
+export function landedNumbers(groups: BacklogGroup[], routed: number[]): number[] {
+  return landedIssues(groups, routed).map((l) => l.number);
 }
 
 /**
- * The quiet line back from Triage: `routed` issues routed, `landed` of them in a
- * release. Nothing routed, no line ("").
+ * The line back from Triage: how many issues were routed, and where those that are in
+ * a release now sit -- the release by name when they share one. They arrive placed by
+ * their milestone, not ranked, so the line says "in", never where in the order. Every
+ * landed row wears `new` while the line is up, so the line says so. Nothing routed, no
+ * line ("").
  */
-export function backFromTriageLine(routed: number, landed: number): string {
+export function backFromTriageLine(routed: number, landed: Landed[]): string {
   if (routed <= 0) return "";
-  if (routed === 1)
-    return `Back from Triage: 1 issue routed, ${landed > 0 ? "in a release" : "not in a release"}.`;
-  const where = landed >= routed ? "all" : landed > 0 ? String(landed) : "none";
-  return `Back from Triage: ${routed} issues routed, ${where} in a release.`;
+  const head = `Back from Triage: ${routed === 1 ? "1 issue" : `${routed} issues`} routed`;
+  const m = landed.length;
+  if (m === 0) return `${head}, ${routed === 1 ? "not in a release" : "none in a release"}.`;
+  const releases = new Set(landed.map((l) => l.release));
+  const where = releases.size === 1 ? `in ${landed[0].release}` : "in a release";
+  const which =
+    m < routed
+      ? `${m} of them ${where}`
+      : routed === 1
+        ? where
+        : routed === 2
+          ? `both ${where}`
+          : `all ${routed} ${where}`;
+  return `${head}, ${which}, marked new.`;
 }
 
 /** How many open issues wait for Team Agile's triage: nobody has them yet (unrouted). */

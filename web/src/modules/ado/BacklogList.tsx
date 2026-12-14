@@ -65,7 +65,7 @@ import {
   itemFields,
   itemNumber,
   itemRelease,
-  landedNumbers,
+  landedIssues,
   moveKey,
   movedLine,
   openedLabel,
@@ -150,6 +150,9 @@ const SEV_COL = 41;
 const CARD_COL = 93;
 const OPENED_COL = 84;
 const CELL_X = 8;
+/** The ink of the line back from Triage, its words and its Dismiss: the board's success
+ *  foreground. One place, so the tone can move to the page's own ink in one edit. */
+const BACK_INK = tokens.colorStatusSuccessForeground1;
 
 const useStyles = makeStyles({
   // The Backlog's own panel (the board's): radius 6, padding 14 18 18, and 12 between the
@@ -227,6 +230,26 @@ const useStyles = makeStyles({
     paddingBlock: 0,
     paddingInline: "12px",
     flexShrink: 0,
+  },
+  // The line back from Triage: the success tone, a solid edge, its words in the
+  // line's ink; the view line's metrics.
+  back: {
+    backgroundColor: tokens.colorStatusSuccessBackground1,
+    borderTopStyle: "solid",
+    borderRightStyle: "solid",
+    borderBottomStyle: "solid",
+    borderLeftStyle: "solid",
+    borderTopColor: tokens.colorStatusSuccessBorder1,
+    borderRightColor: tokens.colorStatusSuccessBorder1,
+    borderBottomColor: tokens.colorStatusSuccessBorder1,
+    borderLeftColor: tokens.colorStatusSuccessBorder1,
+    color: BACK_INK,
+  },
+  // Its Dismiss: no edge of its own, in the line's ink, on hover and press too.
+  backDismiss: {
+    color: BACK_INK,
+    ":hover": { color: BACK_INK },
+    ":hover:active": { color: BACK_INK },
   },
   // Refresh, as the board draws it: outlined, 32 high, 0 8, the 14px arrow.
   refresh: {
@@ -1177,8 +1200,11 @@ export function BacklogList() {
         // No answer, nothing to say where they landed: no line.
         return;
       }
-      const landedNow = landedNumbers(backlogGroups(fresh), routed);
-      setBack({ line: backFromTriageLine(routed.length, landedNow.length), landed: landedNow });
+      const landedNow = landedIssues(backlogGroups(fresh), routed);
+      setBack({
+        line: backFromTriageLine(routed.length, landedNow),
+        landed: landedNow.map((l) => l.number),
+      });
     };
     void read();
   }, [refreshBacklog, routed]);
@@ -1469,7 +1495,7 @@ export function BacklogList() {
       {routed.length > 0 && !dismissed ? (
         // Mounted empty and filled once the read is back, so it is read once.
         <div
-          className={triageLine ? styles.view : undefined}
+          className={triageLine ? mergeClasses(styles.view, styles.back) : undefined}
           role="status"
           data-back-from-triage=""
         >
@@ -1477,9 +1503,9 @@ export function BacklogList() {
             <>
               <span>{triageLine}</span>
               <Button
-                className={styles.viewButton}
+                className={mergeClasses(styles.viewButton, styles.backDismiss)}
                 size="small"
-                appearance="secondary"
+                appearance="transparent"
                 onClick={() => setDismissed(true)}
               >
                 Dismiss
