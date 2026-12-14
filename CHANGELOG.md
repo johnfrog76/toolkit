@@ -11,6 +11,287 @@ until the release folds them in here.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-14
+
+### Added
+
+- Team Agile can say which release a card shipped in: `Releases` lists each release tag with the cards it shipped, read from your own clone's tags without fetching, and a card's page shows a "Shipped in" line.
+- A release can be planned for its tag: `Plan <id> -Milestone v1.7.0` makes the plan, and the Releases tab
+  opens on it by name, with its cards in order, each card's state, how far along it is, the cards the last tag
+  left behind carried in first, and the release notes waiting so far.
+- A planned release can wrap GitHub milestones: add a `**GitHub milestone:** <title>` line to its order file
+  and `Releases`, and Team Agile's Releases tab, list each milestone's issues beside the plan's cards in one
+  ordered list, each milestone's rows marked with its title, show an issue that has a card once, as the card, and show
+  each milestone's progress. When GitHub cannot be read, the cards still show and one sentence says why.
+- The Releases tab is a timeline: page back through shipped releases, each with the cards it shipped,
+  its release notes and its release candidates (`-rc` tags) with what each held, and forward through the
+  plans after the next release, each with its own release candidates. `Releases` in a terminal shows the same.
+- The release in progress suggests its version number: `Releases` and the Releases tab say, for example,
+  `Suggested version: v1.3.0 (minor, from 2 added entries)`, worked out from the newest release tag and the
+  kinds of the changelog entries waiting to fold. It is a suggestion only; the number and the tag stay yours.
+- On the Org tab, any seat can choose its portrait: its dialog shows the face under its title with a "Change portrait" link that opens the picker, and a portrait another seat has chosen is locked ("In use by ...").
+- A My Work row (or a GitHub issue) that already has a card now shows a "card" chip, and its menu offers "Open card" instead of "Make a card".
+- `Route <n> -Seat <seat>` routes an issue to a seat of your org chart: a model's seat writes that
+  model's size label, the owner's seat assigns you, and the issue's card records the seat on its
+  Assigned line. A severity and a milestone can go in the same call, and a seat the chart does not
+  have is refused by name.
+- The Triage page hands the card in front to a seat of your org chart: a button per position, with its
+  portrait, who sits there and a key from 1 to 6, the builder pool last asking Sonnet, Opus or Fable with
+  deep water. Skip (or ←) sends the card to the back of the deck and writes nothing; Close (or ↓) closes
+  the issue as not planned, with a comment saying it is a duplicate or won't be done. The next card comes up as soon as one is handed off.
+- Triage holds each hand-off to a seat, the builder pool or Close for five seconds before it goes to
+  GitHub, with Undo (or ⌘Z / Ctrl+Z) to put the card back on top. Leaving the page sends whatever is
+  held, and a refused send brings the card back with the reason on the pending line -- under the card
+  you are on if you are busy, and above whatever page you are on if you have already left. The card can now be
+  dragged onto any seat, Skip or Close, and the zones light up while you drag.
+- A GitHub Space's Home has a Backlog tab after the Board: what comes next, release by release in rank
+  order, then the cards with no release and the open issues no card holds. It is read-only -- a sort is a
+  view and writes nothing -- and where Team Agile is on it links to Triage with the count waiting.
+  `Backlog -AsJson` prints the same read.
+- On a GitHub Space's Backlog list, a card or an issue with no release can be placed in one from its row:
+  the menu opens a picker under the row, and the item lands at the bottom of the release you choose, its
+  card made first when the issue has none. Back from Triage, a line says how many issues were routed and
+  how many landed in a release, and those rows are marked `new` until you dismiss it.
+- The Backlog can now be reordered: press Reorder, then pick a card's rank, drag it by its grip (or press
+  Alt+Up and Alt+Down on the grip), or use its menu to move it within its release. Each move, and placing an
+  item in a release, waits five seconds with Undo before it is written to the hub's order file, never to
+  GitHub.
+
+### Changed
+
+- The Triage page now matches its design: each seat shows its two-letter initials, the card has its own
+  grip and can be picked up anywhere on it, Close sits under the card, and the header's counts move the
+  moment you hand a card off and move back on Undo.
+- Team Agile's tabs now read Standup, Triage, Releases, Org.
+- Coming back to the Backlog from Triage now shows a green line saying how many issues were routed and which
+  release they are in, and the rows that landed are marked new.
+- A GitHub Space's milestones now look the same on the Stats tab and on Team Agile's Releases tab: one
+  panel titled "GitHub milestones", read once for both pages, with a Refresh on each that asks GitHub
+  again, updates both pages, and says so when GitHub could not be read.
+- The builder's brief is now a role, `agentic/org/build.prompt.md`, written like the other roles, and `tkStartWork` finds it where a position's role is found: a builder's role in your hub's `agentic/org/` (or its `agentic/`) is the one the hand-off carries. A `startWork.prompts` row or a `-Prompt` naming the old path, `agentic/build.prompt.md`, still finds it.
+- A Dependabot update of a web or agent dependency now gets `THIRD-PARTY-NOTICES.md` regenerated on its
+  branch by a workflow, so its Verify goes green without a hand commit. The job that commits never runs the
+  update's code, and commits only that page.
+- `Staff -Seat <seat> -Merges` now moves the merge to that seat, taking it off any other seat in the
+  tree, and `-Merges:$false` takes it off; `OrgChart` (and `-AsJson`) warns when a tree has no seat
+  that merges or more than one, naming the seats.
+- The terminal and the web read a link in the hub the same way: a Space folder or an `org.json` kept as a link
+  to a place outside the hub is no longer followed by `Status`, `OrgChart`, `Archive` or the other verbs, which
+  name the link instead, so they agree with the board and the Org page. If a Space folder or `org.json` in your
+  hub is such a link, move the folder into the hub, or point `promptsRoot` at where it lives.
+- Every page that shows a markdown document -- a prompt, a design note, a card, a doc, a review, a
+  reference -- now has a header of just its title, "Copy the file path" and its actions. The description,
+  tags, kind and other details it used to show are the first rows of the table at the top of the
+  document, and the document keeps its own first heading.
+- A new design note or spec opens with `## What is it` under its title, holding the description in full:
+  `NewDesign -Description` writes it there as well as in the frontmatter, and `MoveDesign -To Spec` carries it into
+  the spec. The thread, version and Docs lines now go below it. Each shipped role in `agentic/org/` now has a title
+  that names the role and opens with `## The job`. In the builder's role, that section lists its loop in seven steps.
+- The module loads faster. An import with the folder holding the clone on `PSModulePath` took about
+  2 seconds and now takes about 0.2; on a default install it goes from about 0.28 seconds to 0.19.
+  It no longer searches every module folder for helpers it is about to define.
+- `Env`, `Menu -All` and the web UI's list of optional surfaces answer faster. They no longer search
+  every module folder for a helper they are about to load, or for a tool such as `claude` that is not
+  installed. With the package's own folder on `PSModulePath`, and the web UI's packages installed, `Env` went from about 2.4 seconds to
+  1.3, and `Menu -All` from about 2.8 to 1.2.
+- Team Agile's tabs now read Standup, Releases, Triage, Org, in that order; Standup is still the tab it opens on.
+- The Test Health card leads with the last run as a tag, shows a chip for Passed, the Agent, the CLI, the Web UI and the day streak, lists a failing suite first with its badge at the left of the row, and keeps only the pager in its footer.
+- The System page's Modules panel is now a grid of tiles, one per add-on, named as the navigation names them (Meetings, Team Agile). Each tile has a switch that turns the add-on on or off right there, a line saying where it shows up, and a click-through to its setting, and the header counts how many are on.
+- The System page's Environment panel is now a set of cards: one summary that says all checks pass or
+  names what failed, the failing check's card moved to the top with a link to the setting that fixes
+  it, and one card each for the hub folder, the tracker, your identity, the bridge host, store sync and
+  Teams messages, each opening Settings where it is changed. A Space with no active cards is no longer
+  reported as a failing check, and the tracker of an archived or local Space, which is never asked, is
+  no longer counted as one; `tkEnv` prints that row as a note.
+- Line lists, such as the System page's Log and the Test Health suite list, no longer draw a divider under their last row, and a row whose text is cut off opens in place when you click it, without changing the panel's height.
+- Team Agile's Releases tab opens on the release in progress and pages back through the shipped ones, one
+  release per page: each shows when it was tagged (or how many commits since the last tag), how many
+  changelog entries it holds, and a link to its GitHub Release or to the changes since the last tag.
+  `Releases` prints the same release in progress and each release's changelog entry count.
+- A card planned into a release now says so on a `**Release:**` line, and a new release order file goes
+  in the Space's `releases/` folder. Existing hubs keep working untouched: a card's `**Milestone:**` line
+  and a `milestones/` folder are still read, and `Plan` edits them where they are.
+- On a wide System page, Modules is half height and moves to the end of Overview, beside Test Health, and the Claude Code burn panel is half height, so neither has an empty band under its content.
+- A tile on the System page now has the same surface, border and corner as a card in a list, so the two read as one family.
+- On Focus, each control says what it does without a hover: My Work's + reads "New ADO item" (or "New
+  GitHub issue"), the panel dropdowns read "All states" and "All roles", and the page's filter button
+  reads "Filters" with the number of filters in force.
+- On an Azure DevOps Space, Focus's filters are one search-and-filters bar above the tab -- type, project, card lane, work state and pull request role -- and Focus opens My Work on Active and My Pull Requests on "Needs you": the pull requests waiting on your review, and your own that a reviewer sent back or that have open threads.
+- Opening the filters panel moves the focus to its first filter, so the keyboard lands where the choices are; closing it returns the focus to Filters.
+- Dropping a card on Done now finishes merged work: if the tracker says its pull request merged, the merge is recorded and the work item closed as the card is archived, and the result says whether the work item was closed or stays open.
+- A card's page now opens its picture drop zone short, 180 px tall, wherever it opens empty: with no cover, and for Replace cover and Add before on a card that has one. The zone grows to the picture's shape once you add one, and stays that size while the card saves.
+- An empty-state title that wraps to two lines is now centred.
+- Open-comment counts on the PR Comments panel and page are now grey like the other count pills, not error red, and a pull request with none open shows a green "0 open" in both places.
+- The PR comments page leads with the comments: the how-to folds to one line after your first
+  visit, each comment is headed by its file and line (or "General comment"), and each carries one
+  status mark, with the tracker's thread status in its tooltip.
+- The Releases tab no longer draws an empty GitHub milestones panel under the releases when the repository has no milestones; the release's own frame says so once.
+- On an Azure DevOps Space whose organization refuses your sign-in, the web UI now names the refusal
+  and its code (`TF400813`, `AADSTS50020`, a 401, or the sign-in page), with a **How to sign in again**
+  link to the sign-in section of the Azure DevOps guide, instead of saying Azure DevOps did not answer.
+  The next step to take is still `Env`'s to name.
+- `Env`'s Azure DevOps row now also names a refusal when Azure DevOps answers with its sign-in page,
+  and a 401 that is only a number in what `az` said (a project name, a count) no longer reads as a
+  refused sign-in.
+- On the Focus tab, the filter drawer's Type chips no longer show a number, because a type narrows Active
+  Cards, My Work and PR Comments, which count different things; each panel's header still reads "N of M"
+  while it is narrowed. The Board's Type chips keep their counts.
+- The Azure DevOps guide now gives the steps for signing in with a personal Microsoft account: make a personal access token, sign in with `az`, store the token, and check it worked, with one token per machine.
+- On a GitHub Space, the page now leads with a search box and a Filters button above the tabs, in
+  place of the funnel at the top right. On the Issues tab each filter in force shows as a removable chip
+  beside the button, with Clear all, the list's count reads "11 of 154" while it is narrowed, and the
+  choices live in the page's address, so a filtered view survives a refresh and can be shared as a link.
+  A selected filter chip is now filled, the same colour on every row. The Issues filters now live in the
+  page's address only, so they are no longer remembered per browser: a fresh visit opens on the defaults.
+- When the filters on Focus hide every row of a panel, its message now names each filter hiding
+  something, not only the search -- `No work items matching "login" with Work state "Resolved"` -- so you
+  can tell what to clear.
+- In a panel of filters, each row of choices is now one Tab stop: Tab moves from row to row, and the
+  arrow keys move along a row and choose as they go. A run of arrow presses is one step for Back.
+- On an Azure DevOps Space, the Board, Sprint and Actions tabs now lead with the same search bar and Filters card as Focus, in place of the filter drawer at the top right. Your choices of type, tracker link, project and lane are kept in the page's address, so they survive a reload, travel with a link, and hold from tab to tab; a local Space's Board works the same way.
+- A pull request with no open comments shows "0 open" in the same grey pill as any other count, on the PR Comments panel and page, instead of green.
+- An empty Board lane reads "No cards in" followed by the lane's name in every lane, the backlog included, and while a search or filter is set it reads "No matches in" followed by the lane's name, so a lane that is only hiding its cards no longer says it is empty.
+- Every "Are you sure?" in the web UI now asks the act as a question naming the thing, such as
+  Archive card "Add example export option"?, and its button repeats the verb (Archive, Delete, Close,
+  Promote) instead of Submit; afterwards a line says what happened in the same words. A card's menu
+  no longer has a separate Land item: its Archive asks the same question as dropping the card on
+  Done, and lands the card when its pull request has merged.
+- On a GitHub Space, the Board's type, tracker link and lane filters now sit in the Filters panel with a chip for each choice, and are kept in the page's address, so they survive a reload and travel with a link, as on an Azure DevOps Board.
+- The Board's Release, Sprint and Tag filters are now in the search-and-filters bar with the others, their
+  choices in the order you read them (Sprint 9 before Sprint 10): a choice shows as a chip, is kept in the page's address so it survives a reload and travels with a link,
+  and is cleared by Clear all and by switching Space. The dropdowns on the Board's own row are gone.
+- While a filter or a search narrows the Board, each lane's count reads "1 of 3", so a lane no longer looks as if it held only the cards you can see.
+- Every form in the web UI now ends on a button that says what it does -- Create training, Create goal or Create presentation for a growth item, Create 1:1 or Create meeting for a meeting, Add reminder, and Create design note -- instead of Submit.
+- A meeting is archived with one word: its menu, the button on its pages and the question that confirms it all say Archive, where the button and the question used to say Close.
+- On a Space's Board and on Focus, the Filters panel's Card lane row lists every lane the Board draws, in the Board's order, with a count of 0 where no card is in a lane -- so an empty Backlog can be chosen, as the Type row already offers every type.
+- The Design tab's kind filter and the Docs tab's folder filter are labelled **Kind** and
+  **Folder** in the Filters panel, lined up with every other tab's rows.
+- A link inside a sentence -- the tips at the foot of Home, a help line, a link in a card or a document --
+  is underlined, so it can be found without telling colours apart; a link that is a title, a chip or a
+  row keeps its look.
+- On the System page's Environment panel, a tracker that did not answer or refused the sign-in is drawn as a
+  warning, with an orange dot and mark and its line in the usual text colour, instead of in red. Red is kept
+  for losing the agent and for a failure on this machine.
+- On a wide window, the search-and-filters bar has a little more room below it, so the search row and its open filters read as a group of their own above the tabs.
+- A panel that could not load its data now says so in plain grey with the same icon and words, not in red: nothing was lost, and the next load will most likely work. A save, archive or other act that failed is still shown in red.
+- The Sunny skin's accent is plum and the Basement skin's is mauve, so a primary button, a checked switch or a selected chip no longer looks like an error or a warning. The sun and the lamp in the logo stay amber.
+- A pull request's review comments page that could not load now says so in plain grey, with what could not be loaded and a Try again button, instead of a red banner naming an HTTP status.
+- Team Agile's Triage tab draws each issue as an index card on a stack, with its type, its age and the start of its description, and severity stamps and a target release on the card, so you can triage without opening GitHub.
+- The Triage page's size chips, its Assign Fable and its Next button are gone: the seats, the builder
+  pool (whose third answer is Fable with deep water) and Skip take their place. Split stays, under the card.
+- The Triage page's header shows the card's milestone with its unrouted and routed counts instead of a
+  count of cards left, Skip and Close say what they do in words, and a line under the card names the drag
+  and every key.
+
+### Fixed
+
+- Triage's Refresh deals the deck from the fresh read it asks for, so an issue closed or routed since the last read no longer comes back, and a new one is there straight away.
+- The loading spinner's moving arc is now easy to see in every theme; in some it was too faint
+  against the panel behind it.
+- The Triage page writes an em dash in its title and above each card, as the other tabs do, where it wrote a double hyphen.
+- On the Backlog, Undo with more than one move held now says which move it took back, instead of saying nothing
+  was written while older moves were still waiting to be saved; and a refused move no longer hides a newer move
+  that is still being saved.
+- Completing a spec whose title is a second-level `## Title` heading, or that has no title, no longer writes its `> Docs:` line above the frontmatter, so the spec keeps its id and stays on the Design tab.
+- The Sprint card's days left now counts down from the sprint's end date, shows no countdown when
+  no date supports one, and no longer fails or borrows another repository's sprint when the stress
+  log is malformed or belongs to another Space or repository.
+- One design note the agent cannot read no longer empties the Studio's Hub Designs list: the other notes
+  are listed, the file is named under the list with the reason, and its own page says why it could not be
+  read. A note with a byte that is not UTF-8 is read with a replacement character, as a card is.
+- With `promptsRoot` typed in another letter case on a disk that ignores case, such as macOS's, a link
+  to a file inside the hub is followed in both the terminal and the web, whether the link is relative or
+  absolute; a link that leads out of the hub is still not followed.
+- In a hub that keeps a folder or file as a link to a place outside the hub, the design verbs, `Burn`,
+  `Dashboard`, `MeetingAgenda`, `NewGrowth`, `WorkReview`, `PublishWorkReview` and `UpdateResume` now read
+  it the way the web does: it is not followed, and the verb names it. `MoveDesign -Hub`,
+  `MeetingAgenda -Close`, `NewGrowth -Close` and `WorkReview -Archive` refuse to move a record out of the hub,
+  or into a folder that leads out of it, before anything moves.
+- One design note the terminal cannot read no longer stops `Env`, `Menu -All` or the design verbs: the
+  file is named in one line with the reason and skipped, the others are read, and a verb asked to act on
+  that very file says why it cannot.
+- The Org tab's View dropdown now lists a long preset name such as "Corporate Headquarters (L)" on one line instead of breaking before its size, and the closed dropdown ends a name that does not fit in an ellipsis, with the full name as its tooltip.
+- Promoting a design note into a public repository with `NewItem -FromDesign` now posts only the
+  note's lead paragraph and its short id, so links, paths and names in the rest of the note stay
+  private; a private repository still gets the whole note. A repository without a `design` label
+  gets the issue without it, and `-WhatIf` prints the exact body before anything is filed.
+- `NewMeeting` and `NewWorkReview` now read a link out of the hub the way the web does: `NewMeeting`
+  refuses to create a session, or any folder, through such a link and never carries forward from one, and
+  `NewWorkReview` leaves a card linked out of the hub out of the review and names it.
+- `Standup`'s reminders, `NewPrompt`'s check for a card already in `current/` (which also refuses a card name that is such a link), `GetPRComments` finding a card by its issue or pull request, and the card counts `RetireSpace`, `RemoveSpace` and `NewSpace` print now skip a card or folder that is a link leading out of the hub, and name it, the way the web page does.
+- ReplyPR, CloseItem, Standup, Archive, Cover and the relink pass no longer find or count a card that is a link leading out of your hub, the way the web already did.
+- Each Modules tile on the System page is named by the add-on it shows, so speech input and screen readers reach it by the words on screen.
+- The agent starts again on a fresh install: a new OpenTelemetry release had made every request answer with an error.
+- My Work and My Pull Requests no longer show an Azure DevOps query that failed as an empty list with the raw command under it: the panel says it could not load them and tells you to check you're signed in, and `MyWork` and `MyPRs` in the terminal say Azure DevOps did not answer instead of reporting nothing assigned, even when only one project or only the reviewer query failed.
+- On Azure DevOps, `GetPRComments` with a branch no longer asks a boards-only project (`hasRepo: false`) for its
+  pull request, and no longer names one in "No PR found"; `-Project` no longer borrows another project's
+  repository; and a lookup that names no repository is refused naming `-Project` and `-Repository`. "Fetch PR
+  comments" on a My Pull Requests row now sends the row's project and repository.
+- When Azure DevOps refuses your sign-in, `GetPRComments`, `NewPR`, `ReplyPR`, `CloseItem`, `PublishPR`, `NewItem`,
+  `AddPRReview` and `NewPrompt <id>` now stop and say so, quoting the refusal (`TF400813`, `AADSTS50020`)
+  and the next step, instead of reporting "0 threads". `Env` names the refusal on its Azure DevOps row
+  instead of "unreachable", and the Azure DevOps guide has a new section on signing in with a personal
+  Microsoft account.
+- On the Focus tab, choosing a type in the filter drawer now narrows My Work and PR Comments as well as Active Cards; My Pull Requests keeps showing every pull request, because a pull request has no type. PR Comments now says when a filter has hidden all its rows, including when only the project row hid them, instead of reading as if there were no comments.
+- The Azure DevOps and GitHub setup tips on Home no longer show once any of your Spaces is connected to that tracker.
+- The pull request comments page shows how old each review comment is, such as "3 hours ago",
+  instead of "NaN years ago" -- for comments fetched before this release as well as after. `GetPRComments`
+  now writes each comment's date the same way on every machine, and a date the page cannot read leaves
+  the age empty.
+- On the pull request comments page, comments now read Comment 1, 2, 3 from the top down, a reply's status starts on "no change" instead of "fixed" so a quick answer no longer resolves the thread, and the how-to names only buttons the page has.
+- `Releases -Card <id>` answers for a card still waiting in `backlog/` with its line, such as `No commit`,
+  instead of saying the id names no card.
+- A screen reader now hears the Releases tab's GitHub milestones as a list, with how many there are, in Safari and VoiceOver too.
+- A tile on the System page shows keyboard focus with the same ring as the switches and buttons around it, in every theme.
+- When Azure DevOps doesn't answer, the Build panel now says it could not load the builds and what to do
+  next, instead of showing "0 runs" as if there were none; a repository with no builds reads "No builds
+  yet".
+- `MyWork` on Azure DevOps now exits 0 after it warns that the work item query was not answered, as it already did for other failed reads, so a script that checks the exit code no longer sees 1, or 127 when `az` is not installed.
+- My Work and My Pull Requests on Azure DevOps say the read failed when `az` answers with something other than a list, instead of failing with a server error or stopping on a PowerShell exception, and a row with no id is skipped while the rest still show.
+- My Pull Requests names a project whose repository didn't answer in a quiet line under the list, so a shorter list no longer hides a failed read. My Work asks Azure DevOps once for the whole organisation, as the terminal's `MyWork` does.
+- The Releases notes so far list a `changelog.d/` entry whose kind is written in capitals, such as `214.Added.md`, under the heading the fold puts it under, and count it toward the suggested version, instead of listing it under Other.
+- `MyWork`, `MyPRs`, `EditItem`, `Land` and `NewPrompt <id>` now say when Azure DevOps refused your sign-in (a `TF400813` or `AADSTS` code), and name the way to sign in again, instead of passing on the Azure CLI's own error.
+- A screen reader now names each card's checklist bar on the Focus tab by the card and what the bar counts,
+  and a checklist of one item reads "1 checklist item", not "items", on the card page as well.
+- On Azure DevOps, `GetPRComments` for a pull request that does not exist now says so with a hint naming `-Project` and `-Repository`, and `GetPRComments -BranchName <branch> -Repository <repo>` searches only that repository instead of every project's.
+- Links are easier to read in the Seaglass, Office, Aurora, Atlantis and Basement themes and the Zen Temple skin: each link colour, including its hover and pressed shades, now clears the contrast small text needs everywhere on the page, even where the background is tinted.
+- On an Azure DevOps Space, Focus's work state and pull request role now survive a visit to another Home tab.
+- The account button at the top right is named with the initials it shows, then your display name
+  ("EU: Example User, you and your settings"), so a screen reader or voice-control user who says what
+  they see reaches it.
+- A primary button keeps its white label readable while the pointer is over it, in every theme: hover now goes darker instead of lighter.
+- After a card dropped on Done is landed, the result line says its issue or work item closed only when it did; where the close was skipped, because the Space has no tracker or the item was already closed, it says so.
+- On Focus and on the Board, the Filters panel's Project counts are cards, as every other row's are: All is every card, and a project counts the cards you see when you choose it, instead of the number of repositories configured for it.
+- On an Azure DevOps Space, a work item's menu says "Resolve work item", in sentence case like every other menu item and like the dialog it opens.
+- On an Azure DevOps Space, choosing a project in the Filters panel now keeps only the cards linked to that project: a card linked to "AppX" no longer shows, or counts, under "App".
+- On an Azure DevOps Space, choosing To do in the Filters panel's Card lane keeps the Backlog-state cards the Board draws in To do, and the lane's count includes them; a link to the Backlog lane, which that Board does not draw, now shows every card.
+- `MyWork` on a GitHub Space now ends with exit code 0 after it warns that GitHub did not answer, as it does on Azure DevOps, so a script checking the exit code no longer reads a failure the command did not report.
+- On an Azure DevOps Space, a planned card in Focus's Active Cards now carries the lane the Board draws it in (Active, or that Space's own name for it) instead of a Backlog badge for a lane that Space does not have.
+- In Safari with VoiceOver, every list the web UI draws without bullets is announced as a list, with how many items it holds: the Agenda's rows, a document's contents, a page's tags, the docs tree, the setup checks, the words kept in the word ring and a day in Daily Activity.
+- `GetPRComments` with a branch that Azure DevOps refuses to search (access denied) now says why under the error and gives the way out under its `Hint:`, like its other refusals, instead of as loose lines after it.
+- A switch or checkbox that is on is easier to see in the Atlantis, Aurora and Basement themes and the Zen Temple and Fish Tank skins: its track is a little lighter, and lighter again under the pointer, so the dark thumb or check mark on it, and the track against the card or dialog behind it, now clear the contrast a control needs.
+- When Azure DevOps refuses your sign-in, the short next step in `Env` and the agent's `/env` now says `az login --allow-no-subscriptions`, which works for an account with no Azure subscription, instead of a plain `az login`.
+- Azure DevOps's sign-in page in another case, or one that is only `<html>`, now reads as a refused sign-in in `Env`'s ADO Add-on row, the web UI's tracker card and the verbs that read through `az` (`MyWork`, `MyPRs`, `EditItem`, `Land`, `NewPrompt <id>`), as it already did for every REST call, rather than as `unreachable` or an unexplained failure.
+- When Azure DevOps refuses your sign-in, the agent's tier label (`tierLabel` in `/api/env`) now says so in the same words as the terminal's `Env`, and its pull request, work item, dashboard and pipeline routes carry the refusal and what to do next.
+- An issue number on the Team Agile pages is drawn in the same link colours as every other link, and every link stays readable on a card in the Basement theme and the Zen Temple skin, at rest, on hover and when pressed.
+- A screen reader now names each checklist bar on the Board, and on the Agenda's card tiles, by its card and in the same
+  words as the rest of the app, rather than a run of "2 of 3 done".
+- A switch or checkbox that is on stays easy to see while you press it in the Atlantis, Aurora and Basement themes and the Zen Temple and Fish Tank skins: its track no longer darkens so far that the dark thumb or check mark, or the track against the card or dialog behind it, drops below the contrast a control needs.
+- On the standup deck, an issue number inside a thought bubble is now a dark blue that is easy to read on the bubble's white, at rest, on hover and when pressed.
+- On the standup deck, a link in an issue's popover is readable while it is pressed, not only at rest and on hover.
+- In the standup deck, a link inside a window's bubble now shows a visible focus underline when you reach it with the keyboard.
+- On the Team Agile pages, a card's id is drawn at the size and colour of the text around it, dotted-underlined, instead of looking like a larger link that goes nowhere.
+- A selected tab, a checked radio button, a partly checked checkbox and a focused text box are easier to see in the dark themes and skins: their accent outline now stands out from the page, card or dialog behind it at rest, on hover and while pressed.
+- In the dialog for choosing a seat's portrait on the Org page, the outline around the chosen portrait is no longer cut off along the top of the first row or the bottom of the last.
+- On the Board, the empty lanes line up: each lane keeps the same room for the sentence under its title, so every lane's "Nothing ..." and its icon, and Done's drop target, start at the same height.
+- On System, flipping a module on the Modules card shows "Reloading the settings..." in place of the switches until the new settings are read back, instead of leaving every switch greyed out, and a refused change says so in red.
+- The last-run line in the web UI names the machine and the time, and no longer a Space: the line read the Space you were in, which changed when you switched Space even though the run had not.
+- A deck whose narration cannot be heard now says so on the player's bar instead of going quiet: "No
+  audio" from the first slide when the deck has no voice on this browser, with "Audio is not
+  configured" in its tooltip (the deck still runs), and "Didn't play" with Try again when a voice is
+  refused, holding the slide until you press it.
+- The current page's tab and the Space pill in the top navigation keep a visible edge in every dark theme, so where you are no longer rests on the fill alone.
+
 ## [1.10.0] - 2026-11-30
 
 ### Added

@@ -76,7 +76,9 @@ M2d 1.9.0  The staffed org             cut 2026-11-27: the Org tab's presets, sa
         |
 M2e 1.10.0 The org at work            cut 2026-11-30: one seat prompt, vacate and the owner's portrait, the shared Copy the file path, front matter on every record, the hub read in place
         |
-M4b 1.11.0 The tour                   Kit's narrated tour, and the ten-minute walk on a machine that has never seen the product
+M2f 1.11.0 Triage and the backlog     cut 2026-12-14: Triage hands a card to a seat with a hold, Undo and drag, the Backlog tab and its reorder, the line back from Triage, the Releases timeline
+        |
+M4b 1.12.0 The tour                   Kit's narrated tour, and the ten-minute walk on a machine that has never seen the product
         |
 M5         The rename                 a cards core and an ado module; no version
         :
@@ -257,7 +259,7 @@ tour, which carried on unchanged.
 The org stops being a chart and starts running the work: any seat starts from one prompt with only its
 session's name, and the record pages it reads all draw the same way. **Done when:** a seat can be started from
 `agentic/org/seat.prompt.md` with its session's name alone, and every record page carries the shared **Copy the
-file path** control. **Cut 2026-11-30**, ahead of the tour, which carries to 1.11.0 unchanged.
+file path** control. **Cut 2026-11-30**.
 
 - **One seat prompt:** `agentic/org/seat.prompt.md` finds a seat in `OrgChart -AsJson`, its role, the seats
   beside it and the seat that merges; the merge is one duty file, `agentic/org/the-merge.md`.
@@ -272,7 +274,24 @@ file path** control. **Cut 2026-11-30**, ahead of the tour, which carries to 1.1
   the org you were viewing, Check again fills the tracker cards after a sign-in, and two decks stop drawing a
   scrollbar beside their copy.
 
-### M4b -- 1.11.0, the tour
+### M2f -- 1.11.0, triage and the backlog -- cut 2026-12-14
+
+A GitHub Space's issues are triaged, ranked and released from the web UI.
+
+- **Triage:** the Triage page hands the card in front to a seat of the org chart, the builder pool, Skip or
+  Close, with a key per seat; each hand-off is held for five seconds with Undo before it reaches GitHub, the
+  card can be dragged onto any seat, Skip or Close, and the page matches its design.
+- **The Backlog:** a GitHub Space's Home has a Backlog tab after the Board, release by release in rank order,
+  then the cards with no release and the open issues no card holds. Reorder ranks a card by its rank, its grip,
+  Alt+Up and Alt+Down or its menu, and an item with no release can be placed in a release; each move is held with Undo
+  and written to the hub's order file, never to GitHub.
+- **Back from Triage:** coming back to the Backlog shows a green line saying how many issues were routed and
+  which release they are in, and the rows that landed are marked new.
+- **Releases:** `Releases` and the Releases tab say which release each card shipped in, page through shipped
+  releases with their notes and release candidates as a timeline, open on a planned release with its cards
+  and any GitHub milestones it wraps, and suggest the next version number.
+
+### M4b -- 1.12.0, the tour
 
 **Done when:** Kit's guided tour is narrated and in the launcher, and the ten-minute walk has been timed on a
 machine that has never seen the product (the `VERIFY.md` Gate 12 row 4D77 added, with the time on it).
