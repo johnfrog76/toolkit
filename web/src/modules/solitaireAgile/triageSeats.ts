@@ -123,21 +123,27 @@ const BUILDER_POSITION: OrgPosition = {
 const plain = (text: string | null | undefined): string =>
   (text ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 
+/** Whether `words` stand as whole words in `line` (both already plain). */
+function saysAsWords(line: string, words: string): boolean {
+  const escaped = words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, "u").test(line);
+}
+
 /**
  * A seat's hint, one rule for every target (design "Triage as a deck", "Seat
  * hints"): the role file's description, else the position's defaultModel line,
- * else none. A defaultModel line that reads the same as the seat's second line --
- * the whole line, or who sits there before the Space -- is not drawn, by the line
- * or by its model's name, so the words are not shown twice. Nothing is invented.
+ * else none. A defaultModel line the seat's second line already says -- the line,
+ * or its model's name, as whole words in it, case and spaces aside -- is not
+ * drawn, so the words are not shown twice. Nothing is invented.
  */
 export function seatHint(position: OrgPosition, line2: string): string {
   const description = position.promptDescription?.trim() ?? "";
   if (description) return description;
   const line = position.defaultModel?.trim() ?? "";
   if (!line) return "";
-  const shown = [plain(line2), plain(line2.split(" · ")[0])];
+  const shown = plain(line2);
   const said = [plain(line), plain(position.defaultModelName)].filter(Boolean);
-  return said.some((s) => shown.includes(s)) ? "" : line;
+  return said.some((s) => saysAsWords(shown, s)) ? "" : line;
 }
 
 /** The seat a position shows: its one seat; where it has several, the one whose

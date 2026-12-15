@@ -617,10 +617,15 @@ leaves the card flat and every target at rest. **The hint says what the role tak
 every seat and the pool: the role file's front-matter `description`, which the org read serves as the
 position's `promptDescription` ([the response](../hub/org.md#the-response)); else the position's `defaultModel`
 line, which the presets write as a sentence on a seat with no role (`runs the full test suites before a merge`);
-else nothing -- no text is made up. A `defaultModel` line that reads the same as the seat's second line (the
-line, or who sits there before the Space; by the line or by its model's name) is not drawn, so nothing is
-said twice. A position with no seat in the Space still has its role's hint. At rest the whole hint is the
-button's description, for a keyboard and a screen reader. A seat that cannot take a card stays grey and refuses the drop. A drop does
+else nothing -- no text is made up. A `defaultModel` line the seat's second line already says -- the line, or
+its model's name, as whole words in it, case and spaces aside -- is not drawn, so nothing is said twice: the
+pool's `sonnet` under `Sonnet by default` says nothing, a preset's `one per card, briefed by the lead` is said.
+At rest the whole hint is the button's description (`aria-description`), for a keyboard and a screen reader. A
+seat that cannot take a card -- vacant, a person's other than the owner's, or a position with no seat in the
+Space -- shows its reason in a tooltip on hover and focus, and never draws the hint, because it takes no drop;
+a screen reader hears its description as the reason and then the role's hint, from two nodes the page does not
+draw that the button's `aria-describedby` names in that order (the tooltip itself is not wired to the button, so
+neither sentence is read twice). A seat that cannot take a card stays grey and refuses the drop. A drop does
 what a press does: a seat or a pool answer is held, the pool and Close open their question first, Skip
 skips. The card let go of fades out in place over 200 ms. Dragging is never the only way: every target is
 a button and every one has its key, which is the whole of triage from the keyboard or a touch screen.

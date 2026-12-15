@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode, Ref } from "react";
+import { useId, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Button, Tooltip, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { useDropTarget } from "../../shared/DropTarget";
 import { roleTokens } from "../../shell/themeRoles";
@@ -337,6 +337,13 @@ export function TargetButton({
   // Over a seat, its hint is added as a third line, and the box grows.
   const showHint = over && !!target.hint;
   const closed = locked || !!whyNot;
+  // A seat that cannot take a card says why, then its hint: its own description, read
+  // from two nodes the page does not draw, so the tooltip's words never outrank the hint.
+  const whyId = useId();
+  const hintId = useId();
+  const describedBy = whyNot
+    ? [whyId, target.hint ? hintId : ""].filter(Boolean).join(" ")
+    : undefined;
   const button = (
     <Button
       ref={buttonRef}
@@ -345,7 +352,8 @@ export function TargetButton({
       appearance="secondary"
       aria-keyshortcuts={keyHint || undefined}
       // The hint a drag shows, for a keyboard without one.
-      aria-description={target.hint || undefined}
+      aria-description={(!whyNot && target.hint) || undefined}
+      aria-describedby={describedBy}
       data-testid={`triage-target-${target.id}`}
       // disabledFocusable where it says why; disabled while a stamp is sending.
       disabledFocusable={!!whyNot}
@@ -374,10 +382,22 @@ export function TargetButton({
       {keyHint && <KeyCap>{keyHint}</KeyCap>}
     </Button>
   );
+  // The tooltip shows the reason on hover and focus; a screen reader hears it, and the
+  // hint after it, through aria-describedby, so the tooltip itself says nothing more.
   return whyNot ? (
-    <Tooltip content={whyNot} relationship="description">
-      {button}
-    </Tooltip>
+    <>
+      <Tooltip content={whyNot} relationship="inaccessible">
+        {button}
+      </Tooltip>
+      <span id={whyId} hidden>
+        {whyNot}
+      </span>
+      {target.hint && (
+        <span id={hintId} hidden>
+          {target.hint}
+        </span>
+      )}
+    </>
   ) : (
     button
   );

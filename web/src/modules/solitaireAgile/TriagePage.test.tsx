@@ -477,6 +477,20 @@ describe("the seats the page draws", () => {
     const targets = seatTargets(POSITIONS, "toolkit");
     expect(targets[targets.length - 1].hint).toBe(POOL_HINT);
     expect(seatHint({ ...vp, defaultModel: POOL_LINE }, POOL_LINE)).toBe("");
+    // A line the second line holds as a whole word, by the line or its model's name.
+    expect(seatHint({ ...vp, defaultModel: "sonnet" }, POOL_LINE)).toBe("");
+    expect(seatHint({ ...vp, defaultModel: "Sonnet " }, POOL_LINE)).toBe("");
+    expect(
+      seatHint(
+        { ...vp, defaultModel: "claude-x", defaultModelName: "Opus 5.5" },
+        "Opus 5.5 · toolkit",
+      ),
+    ).toBe("");
+    // Part of a word is not the word; a preset's sentence is said.
+    expect(seatHint({ ...vp, defaultModel: "son" }, POOL_LINE)).toBe("son");
+    expect(seatHint({ ...vp, defaultModel: "one per card, briefed by the lead" }, POOL_LINE)).toBe(
+      "one per card, briefed by the lead",
+    );
   });
 
   it("the shared org table's role descriptions are the seats' hints", () => {
@@ -490,7 +504,8 @@ describe("the seats the page draws", () => {
       ],
       ["pm", ""],
       ["tester", "runs the full test suites before a merge"],
-      ["builder", "sonnet"],
+      // The pool's defaultModel line is already said by its second line.
+      ["builder", ""],
     ]);
   });
 
@@ -1193,6 +1208,61 @@ describe("the Triage page", () => {
     expect(hint.textContent).toBe(description);
     expect(hint.getAttribute("aria-hidden")).toBe("true");
     expect(within(vp).getByText("Opus 5.5")).toBeTruthy();
+  });
+
+  /** The button's accessible description: the text of every node aria-describedby names. */
+  const describedText = (button: HTMLElement) =>
+    (button.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+
+  it("a vacant seat says why it cannot take a card, then its role's hint, and draws no hint", () => {
+    const role = "Own the look and the feel: mock a change before it is built.";
+    orgAnswer = {
+      data: orgOf(
+        POSITIONS.map((p) => (p.id === "design-lead" ? { ...p, promptDescription: role } : p)),
+      ),
+    };
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    const vacant = seatButton("Design lead, Vacant");
+    expect(describedText(vacant)).toBe(`${WHY_VACANT} ${role}`);
+    // The description is the two sentences, nothing else outranking them.
+    expect(vacant.hasAttribute("aria-description")).toBe(false);
+    expect(within(vacant).queryByTestId("triage-target-hint")).toBeNull();
+  });
+
+  it("a position with no seat in the Space says why, then its role's hint", () => {
+    const role = "Lead one Space: brief a builder for each card.";
+    orgAnswer = {
+      data: orgOf(
+        POSITIONS.map((p) =>
+          p.id === "team-lead"
+            ? {
+                ...p,
+                promptDescription: role,
+                // Two seats, neither in the active Space.
+                seats: [
+                  seat("alpha", { model: "opus", modelName: "Opus 5.5", space: "alpha" }),
+                  seat("beta", { model: "opus", modelName: "Opus 5.5", space: "beta" }),
+                ],
+              }
+            : p,
+        ),
+      ),
+    };
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    const none = seatButton("Team lead, No seat in toolkit");
+    expect(describedText(none)).toBe(`${whyNoSpaceSeat("toolkit")} ${role}`);
+    expect(within(none).queryByTestId("triage-target-hint")).toBeNull();
+  });
+
+  it("a refused seat with no hint says only why", () => {
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    expect(describedText(seatButton("Design lead, Vacant"))).toBe(WHY_VACANT);
   });
 
   it("the pool says its hint to a keyboard, at rest", () => {
