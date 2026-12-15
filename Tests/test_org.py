@@ -9,8 +9,9 @@ route -- and the chart compares as JSON to the response the table states, key
 order aside. A failure's ``kind`` is the contract; its sentence is the CLI's.
 
 Beyond the table: the route's gate (off is 404, not 403), what a failed read
-answers, the fields only the route adds for the web (``promptTitle`` and
-``promptRef`` on each position, through the Studio's one prompt record, and
+answers, the fields only the route adds for the web (``promptTitle``,
+``promptRef`` and ``promptDescription`` on each position, through the Studio's
+one prompt record, and
 ``modelName`` on each seat, through the model map, and ``etag``, the SHA-256 of
 the file's bytes, which ``Staff -Seat -IfMatch`` checks), that nothing in the hub is
 written, and the schema (Config/org.schema.json) validating the sample hub's file
@@ -59,6 +60,11 @@ def same_json(a, b) -> bool:
     return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
 
 
+def prompt_text(case: dict, name: str) -> str:
+    """The text a case's prompt file is written with: its ``promptTexts`` entry, else empty."""
+    return case.get("promptTexts", {}).get(name, "")
+
+
 def build_hub(hub: Path, case: dict) -> None:
     """The scratch hub a table row describes (the table's header says how)."""
     hub.mkdir(parents=True, exist_ok=True)
@@ -73,14 +79,14 @@ def build_hub(hub: Path, case: dict) -> None:
     folder = hub / case.get("promptsFolder", "agentic")
     folder.mkdir(parents=True, exist_ok=True)
     for name in case.get("prompts", TABLE["prompts"]):
-        (folder / name).write_text("", encoding="utf-8")
+        (folder / name).write_text(prompt_text(case, name), encoding="utf-8")
     for name in case.get("promptFolders", []):
         (folder / name).mkdir(parents=True, exist_ok=True)
     if "hubOrgPrompts" in case:
         roles = folder / C.org_roles_folder()
         roles.mkdir(parents=True, exist_ok=True)
         for name in case["hubOrgPrompts"]:
-            (roles / name).write_text("", encoding="utf-8")
+            (roles / name).write_text(prompt_text(case, name), encoding="utf-8")
 
 
 def build_package(pkg: Path, case: dict) -> Path:
@@ -91,7 +97,7 @@ def build_package(pkg: Path, case: dict) -> Path:
     roles = agentic / C.org_roles_folder()
     roles.mkdir(parents=True, exist_ok=True)
     for name in case.get("shippedPrompts", []):
-        (roles / name).write_text("", encoding="utf-8")
+        (roles / name).write_text(prompt_text(case, name), encoding="utf-8")
     for name in case.get("shippedFlatPrompts", []):
         (agentic / name).write_text("", encoding="utf-8")
     return agentic
@@ -178,7 +184,7 @@ class TheSharedTable(OrgBase):
     def test_the_table_has_the_cases_this_suite_knows_how_to_build(self):
         self.assertGreaterEqual(len(CASES), 33)
         for case in CASES:
-            optional = {"promptFolders", "hubOrgPrompts", "shippedPrompts", "shippedFlatPrompts"}
+            optional = {"promptFolders", "hubOrgPrompts", "shippedPrompts", "shippedFlatPrompts", "promptTexts"}
             self.assertEqual(
                 set(case) - {"name", "why", "org", "orgText", "orgFile", "hubJson", "tree", "prompts", "promptsFolder"},
                 {"expect"} | (optional & set(case)),
@@ -231,6 +237,18 @@ class TheSharedTable(OrgBase):
                     refs = {p["id"]: p["promptRef"] for p in body["tree"]["positions"]}
                     for pid, ref in want.get("promptRefs", {}).items():
                         self.assertEqual(refs.get(pid), ref, pid)
+                    # Each prompt's title and description, as the table states them for every
+                    # position that names a prompt (the web's fixture reads the same rows);
+                    # a position with none carries nulls.
+                    fields = {
+                        p["id"]: {"promptTitle": p["promptTitle"], "promptDescription": p["promptDescription"]}
+                        for p in body["tree"]["positions"]
+                        if p["prompt"]
+                    }
+                    self.assertEqual(fields, want["routeFields"], case["name"])
+                    for p in body["tree"]["positions"]:
+                        if not p["prompt"]:
+                            self.assertEqual((p["promptTitle"], p["promptDescription"]), (None, None), p["id"])
                     # What each seat's model is called, where the table states it ("position.seat").
                     names = {
                         f"{p['id']}.{s['id']}": s.get("modelName", "absent")
@@ -254,7 +272,13 @@ class TheSharedTable(OrgBase):
                     self.assertEqual([t["id"] for t in trees if t["active"]], [want["activeTree"]])
                     for position in body["tree"]["positions"]:
                         # the fields only the route adds; the table's response is the shared part
-                        added = {"promptTitle", "promptRef", "defaultModelName", "defaultModelFamily"}
+                        added = {
+                            "promptTitle",
+                            "promptRef",
+                            "promptDescription",
+                            "defaultModelName",
+                            "defaultModelFamily",
+                        }
                         self.assertEqual(set(position) & added, added, position)
                         self.assertEqual(
                             position["defaultModelName"], org.model_name(position["defaultModel"]), position
@@ -596,7 +620,33 @@ class TheRoute(OrgBase):
     def test_a_position_with_no_prompt_carries_nulls(self):
         self.put(self.doc())
         lead = self.positions(self.client.get(ROUTE))["lead"]
-        self.assertEqual((lead["prompt"], lead["promptTitle"], lead["promptRef"]), (None, None, None))
+        self.assertEqual(
+            (lead["prompt"], lead["promptTitle"], lead["promptRef"], lead["promptDescription"]),
+            (None, None, None, None),
+        )
+
+    def test_the_description_is_the_front_matters(self):
+        body = '---\ndescription: "Lead one Space: brief a builder for each card."\n---\n# Lead\n'
+        self.put(self.doc(prompt="lead.prompt.md"), {"lead.prompt.md": body})
+        lead = self.positions(self.client.get(ROUTE))["lead"]
+        self.assertEqual(lead["promptDescription"], "Lead one Space: brief a builder for each card.")
+
+    def test_it_is_the_studios_description_for_the_same_file(self):
+        """Not a second parser: the list's row for the same prompt says the same description."""
+        body = "---\ntitle: The PM\ndescription: Checks the table.\n---\n# Opus the PM\n"
+        self.put(self.doc(prompt="pm.prompt.md"), {"pm.prompt.md": body})
+        lead = self.positions(self.client.get(ROUTE))["lead"]
+        row = next(r for r in prompts.yours_rows(set()) if r.name == "pm")
+        self.assertEqual(lead["promptDescription"], row.description)
+
+    def test_with_no_description_in_the_front_matter_it_is_null(self):
+        """Nothing is invented: a heading or a first paragraph is not a description."""
+        self.put(self.doc(prompt="lead.prompt.md"), {"lead.prompt.md": "---\ntitle: Lead\n---\n# Lead\n\nLeads.\n"})
+        self.assertIsNone(self.positions(self.client.get(ROUTE))["lead"]["promptDescription"])
+
+    def test_a_blank_description_is_null(self):
+        self.put(self.doc(prompt="lead.prompt.md"), {"lead.prompt.md": '---\ndescription: "  "\n---\n# Lead\n'})
+        self.assertIsNone(self.positions(self.client.get(ROUTE))["lead"]["promptDescription"])
 
     def test_a_file_the_room_does_not_list_has_a_title_and_no_ref(self):
         self.put(self.doc(prompt="notes.md"), {"notes.md": "# Notes\n"})

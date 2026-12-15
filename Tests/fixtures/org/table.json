@@ -1,5 +1,5 @@
 {
-  "_": "One table, two readers: Scripts/Read-OrgChart.ps1 (tkTestToolkit -OrgChart, Tests/Test-OrgChart.ps1) and the agent's reader. A case builds a scratch hub: hub.json when hubJson is given, org.json from `org` (an object), `orgText` (the raw file text) or `orgFile` (a file under this folder; no org.json when none is given), and an empty prompt file for each name in `prompts` (the table's `prompts` unless the case has its own) in the agentic folder -- agentic/, or `promptsFolder` -- plus an empty folder for each name in promptFolders. A position's prompt is looked up in three folders, in order (docs/hub/org.md, \"Where a position's prompt is found\"): `hubOrgPrompts` are empty files in the hub's roles folder (agentic/org/, or `promptsFolder`/org/), `prompts` the hub's agentic folder as above, and `shippedPrompts` the toolkit's own agentic/org/ -- each case reads against a scratch package holding exactly those (none when absent), with `shippedFlatPrompts` in that package's flat agentic/, which the lookup does not read. `expect.promptRefs`, by position id, is the reading-room ref the agent's route gives the prompt it chose (`yours/<name>` for the hub's copy, `<name>` for the toolkit's), and only the agent asserts it. `tree` is the one asked for besides the file's own. `expect.status` is ok, missing or invalid. For ok: `activeTree`, `seatCount` (the seats of the tree shown), `warnings` (exact sentences, in order) and `chart` -- the response, compared as JSON, key order aside (docs/hub/org.md, \"The response\"); `text` is the CLI's lines for it and only the CLI asserts it. Otherwise `kind` is the contract both halves agree on, and `message` is the sentence the CLI says; a reader in another half may say the same sentence or only the kind (`messageStartsWith` stands in for a message that carries the parser's own words). Ids are compared exactly, character for character.",
+  "_": "One table, two readers: Scripts/Read-OrgChart.ps1 (tkTestToolkit -OrgChart, Tests/Test-OrgChart.ps1) and the agent's reader. A case builds a scratch hub: hub.json when hubJson is given, org.json from `org` (an object), `orgText` (the raw file text) or `orgFile` (a file under this folder; no org.json when none is given), and an empty prompt file for each name in `prompts` (the table's `prompts` unless the case has its own) in the agentic folder -- agentic/, or `promptsFolder` -- plus an empty folder for each name in promptFolders. A position's prompt is looked up in three folders, in order (docs/hub/org.md, \"Where a position's prompt is found\"): `hubOrgPrompts` are empty files in the hub's roles folder (agentic/org/, or `promptsFolder`/org/), `prompts` the hub's agentic folder as above, and `shippedPrompts` the toolkit's own agentic/org/ -- each case reads against a scratch package holding exactly those (none when absent), with `shippedFlatPrompts` in that package's flat agentic/, which the lookup does not read. `expect.promptRefs`, by position id, is the reading-room ref the agent's route gives the prompt it chose (`yours/<name>` for the hub's copy, `<name>` for the toolkit's), and only the agent asserts it. `promptTexts`, by file name, is the text the agent writes a prompt file with in place of an empty one; the CLI writes every prompt empty, because it reads only whether a role file is there. `expect.routeFields`, by position id, is each prompt's `promptTitle` and `promptDescription` as the route serves them (docs/hub/org.md, \"The response\"), for every position that names a prompt and no other (one that names none carries nulls): the agent asserts it, the web's fixture (web/src/modules/solitaireAgile/orgFixture.ts) serves it, and the CLI ignores it. `tree` is the one asked for besides the file's own. `expect.status` is ok, missing or invalid. For ok: `activeTree`, `seatCount` (the seats of the tree shown), `warnings` (exact sentences, in order) and `chart` -- the response, compared as JSON, key order aside (docs/hub/org.md, \"The response\"); `text` is the CLI's lines for it and only the CLI asserts it. Otherwise `kind` is the contract both halves agree on, and `message` is the sentence the CLI says; a reader in another half may say the same sentence or only the kind (`messageStartsWith` stands in for a message that carries the parser's own words). Ids are compared exactly, character for character.",
   "prompts": [
     "vp-of-product.prompt.md",
     "vp-of-engineering.prompt.md",
@@ -17,7 +17,25 @@
         "chart": "charts/valid.json",
         "text": "text/valid.txt",
         "seatCount": 7,
-        "warnings": []
+        "warnings": [],
+        "routeFields": {
+          "vp-product": {
+            "promptTitle": "vp-of-product",
+            "promptDescription": null
+          },
+          "vp-engineering": {
+            "promptTitle": "vp-of-engineering",
+            "promptDescription": null
+          },
+          "pm": {
+            "promptTitle": "pm",
+            "promptDescription": null
+          },
+          "team-lead": {
+            "promptTitle": "team-lead",
+            "promptDescription": null
+          }
+        }
       }
     },
     {
@@ -30,7 +48,13 @@
         "chart": "charts/valid-branch-active.json",
         "text": "text/valid-branch-active.txt",
         "seatCount": 2,
-        "warnings": []
+        "warnings": [],
+        "routeFields": {
+          "team-lead": {
+            "promptTitle": "team-lead",
+            "promptDescription": null
+          }
+        }
       }
     },
     {
@@ -44,7 +68,13 @@
         "chart": "charts/valid-tree-by-id.json",
         "text": "text/valid-tree-by-id.txt",
         "seatCount": 2,
-        "warnings": []
+        "warnings": [],
+        "routeFields": {
+          "team-lead": {
+            "promptTitle": "team-lead",
+            "promptDescription": null
+          }
+        }
       }
     },
     {
@@ -74,7 +104,8 @@
         "chart": "charts/one-tree-no-active-tree.json",
         "text": "text/one-tree-no-active-tree.txt",
         "seatCount": 1,
-        "warnings": []
+        "warnings": [],
+        "routeFields": {}
       }
     },
     {
@@ -121,7 +152,8 @@
           "org.json: 'region' is not a key this tool reads in tree 't' -- ignored.",
           "org.json: 'budget' is not a key this tool reads in position 'root' of tree 't' -- ignored.",
           "org.json: 'badge' is not a key this tool reads in seat 'a' of position 'root' in tree 't' -- ignored."
-        ]
+        ],
+        "routeFields": {}
       }
     },
     {
@@ -162,7 +194,13 @@
         "chart": "charts/agentic-folder-renamed.json",
         "text": "text/agentic-folder-renamed.txt",
         "seatCount": 1,
-        "warnings": []
+        "warnings": [],
+        "routeFields": {
+          "root": {
+            "promptTitle": "root",
+            "promptDescription": null
+          }
+        }
       }
     },
     {
@@ -195,7 +233,8 @@
         "chart": "charts/same-position-id-in-two-trees.json",
         "text": "text/same-position-id-in-two-trees.txt",
         "seatCount": 0,
-        "warnings": []
+        "warnings": [],
+        "routeFields": {}
       }
     },
     {
@@ -216,6 +255,20 @@
           "team-lead.beta": "a-model-the-map-does-not-know",
           "test-runner.test-runner": null,
           "vp-product.vp-product": "Fable 5.2"
+        },
+        "routeFields": {
+          "vp-engineering": {
+            "promptTitle": "vp-of-engineering",
+            "promptDescription": null
+          },
+          "team-lead": {
+            "promptTitle": "team-lead",
+            "promptDescription": null
+          },
+          "vp-product": {
+            "promptTitle": "vp-of-product",
+            "promptDescription": null
+          }
         }
       }
     },
@@ -273,7 +326,8 @@
         "chart": "charts/merging-none.json",
         "text": "text/merging-none.txt",
         "seatCount": 4,
-        "warnings": []
+        "warnings": [],
+        "routeFields": {}
       }
     },
     {
@@ -330,7 +384,8 @@
         "chart": "charts/merging-one.json",
         "text": "text/merging-one.txt",
         "seatCount": 4,
-        "warnings": []
+        "warnings": [],
+        "routeFields": {}
       }
     },
     {
@@ -388,7 +443,8 @@
         "chart": "charts/merging-two.json",
         "text": "text/merging-two.txt",
         "seatCount": 4,
-        "warnings": []
+        "warnings": [],
+        "routeFields": {}
       }
     },
     {
@@ -447,7 +503,8 @@
         "chart": "charts/merging-three.json",
         "text": "text/merging-three.txt",
         "seatCount": 4,
-        "warnings": []
+        "warnings": [],
+        "routeFields": {}
       }
     },
     {
@@ -473,7 +530,8 @@
         "chart": "charts/title-over-name.json",
         "text": "text/title-over-name.txt",
         "seatCount": 0,
-        "warnings": []
+        "warnings": [],
+        "routeFields": {}
       }
     },
     {
@@ -498,7 +556,8 @@
         "chart": "charts/name-alone.json",
         "text": "text/name-alone.txt",
         "seatCount": 0,
-        "warnings": []
+        "warnings": [],
+        "routeFields": {}
       }
     },
     {
@@ -535,7 +594,8 @@
         "chart": "charts/retired-keys-kept-not-drawn.json",
         "text": "text/retired-keys-kept-not-drawn.txt",
         "seatCount": 1,
-        "warnings": []
+        "warnings": [],
+        "routeFields": {}
       }
     },
     {
@@ -576,7 +636,8 @@
           "org.json: 'Recommend' is not a key this tool reads in position 'root' of tree 't' -- ignored.",
           "org.json: 'RoleTitle' is not a key this tool reads in seat 'a' of position 'root' in tree 't' -- ignored.",
           "org.json: 'Session' is not a key this tool reads in seat 'a' of position 'root' in tree 't' -- ignored."
-        ]
+        ],
+        "routeFields": {}
       }
     },
     {
@@ -635,7 +696,8 @@
         "chart": "charts/field-types.json",
         "text": "text/field-types.txt",
         "seatCount": 2,
-        "warnings": []
+        "warnings": [],
+        "routeFields": {}
       }
     },
     {
@@ -678,7 +740,8 @@
         "chart": "charts/portrait-on-the-owner.json",
         "text": "text/portrait-on-the-owner.txt",
         "seatCount": 2,
-        "warnings": []
+        "warnings": [],
+        "routeFields": {}
       }
     },
     {
@@ -729,7 +792,8 @@
         "warnings": [
           "org.json: the portrait 'New-hire' in seat 'owner' of position 'owner' in tree 't' is not one this tool draws -- ignored; Staff -Seat owner.owner -Tree t -Portrait '' removes it.",
           "org.json: the portrait 'mascot' in seat 'pm' of position 'pm' in tree 't' is not one this tool draws -- ignored; Staff -Seat pm.pm -Tree t -Portrait '' removes it."
-        ]
+        ],
+        "routeFields": {}
       }
     },
     {
@@ -1214,6 +1278,12 @@
         "warnings": [],
         "promptRefs": {
           "root": "yours/role"
+        },
+        "routeFields": {
+          "root": {
+            "promptTitle": "role",
+            "promptDescription": null
+          }
         }
       }
     },
@@ -1252,6 +1322,12 @@
         "warnings": [],
         "promptRefs": {
           "root": "yours/role"
+        },
+        "routeFields": {
+          "root": {
+            "promptTitle": "role",
+            "promptDescription": null
+          }
         }
       }
     },
@@ -1291,6 +1367,12 @@
         "warnings": [],
         "promptRefs": {
           "root": "role"
+        },
+        "routeFields": {
+          "root": {
+            "promptTitle": "role",
+            "promptDescription": null
+          }
         }
       }
     },
@@ -1333,6 +1415,105 @@
         "warnings": [],
         "promptRefs": {
           "root": "yours/role"
+        },
+        "routeFields": {
+          "root": {
+            "promptTitle": "role",
+            "promptDescription": null
+          }
+        }
+      }
+    },
+    {
+      "name": "a-role-file-describes-its-position",
+      "why": "The route serves each role file's front-matter description beside its title: one role with a description, one with a heading and none, a seat with no role whose defaultModel line says what it does, and a pool.",
+      "org": {
+        "trees": [
+          {
+            "id": "t",
+            "positions": [
+              {
+                "id": "owner",
+                "title": "Owner",
+                "seats": [
+                  {
+                    "id": "owner",
+                    "person": "Sam"
+                  }
+                ]
+              },
+              {
+                "id": "lead",
+                "title": "Team lead",
+                "prompt": "lead.prompt.md",
+                "reportsTo": "owner",
+                "seats": [
+                  {
+                    "id": "lead",
+                    "model": "opus",
+                    "merges": true
+                  }
+                ]
+              },
+              {
+                "id": "pm",
+                "title": "PM",
+                "prompt": "pm.prompt.md",
+                "reportsTo": "lead",
+                "seats": [
+                  {
+                    "id": "pm",
+                    "model": "haiku"
+                  }
+                ]
+              },
+              {
+                "id": "tester",
+                "title": "Test runner",
+                "reportsTo": "lead",
+                "defaultModel": "runs the full test suites before a merge",
+                "seats": [
+                  {
+                    "id": "tester",
+                    "model": "haiku"
+                  }
+                ]
+              },
+              {
+                "id": "builder",
+                "title": "Builder",
+                "reportsTo": "lead",
+                "defaultModel": "sonnet",
+                "seats": []
+              }
+            ]
+          }
+        ]
+      },
+      "prompts": [
+        "lead.prompt.md",
+        "pm.prompt.md"
+      ],
+      "promptTexts": {
+        "lead.prompt.md": "---\ndescription: \"Lead one Space: brief a builder for each card, read every diff, and hand the seat that merges one ready pull request at a time.\"\ntitle: \"Team lead\"\n---\n\n# Team lead role\n",
+        "pm.prompt.md": "# PM role\n\nPlans the work.\n"
+      },
+      "expect": {
+        "status": "ok",
+        "activeTree": "t",
+        "chart": "charts/role-descriptions.json",
+        "text": "text/role-descriptions.txt",
+        "seatCount": 4,
+        "warnings": [],
+        "routeFields": {
+          "lead": {
+            "promptTitle": "Team lead",
+            "promptDescription": "Lead one Space: brief a builder for each card, read every diff, and hand the seat that merges one ready pull request at a time."
+          },
+          "pm": {
+            "promptTitle": "PM role",
+            "promptDescription": null
+          }
         }
       }
     },

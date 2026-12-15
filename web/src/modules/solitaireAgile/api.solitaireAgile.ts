@@ -621,6 +621,9 @@ export interface OrgPosition {
   /** The address after /studio/prompts/ (promptPath); null with no prompt, or one
    *  the reading room does not list. */
   promptRef: string | null;
+  /** The role file's front-matter description, what the role takes on; null with
+   *  no prompt, or a role file that has none. Triage draws it as a seat's hint. */
+  promptDescription: string | null;
   /** The defaultModel line by its models.json name where it is a model id or a
    *  family (a pool's id reads as the model's name); as written otherwise; null with none. */
   defaultModelName: string | null;

@@ -525,6 +525,7 @@ function triagePosition(id, title, reportsTo, level, seats) {
     seats,
     promptTitle: null,
     promptRef: null,
+    promptDescription: null,
     defaultModelName: null,
   };
 }
@@ -540,9 +541,13 @@ const TRIAGE_ORG = () => ({
     preset: null,
     positions: [
       triagePosition("owner", "Owner", null, 0, [triageSeat("owner", { person: "Example" })]),
-      triagePosition("vp-engineering", "VP of engineering", "owner", 1, [
-        triageSeat("vp-engineering", { model: "opus", modelName: "Opus 5.5" }),
-      ]),
+      {
+        ...triagePosition("vp-engineering", "VP of engineering", "owner", 1, [
+          triageSeat("vp-engineering", { model: "opus", modelName: "Opus 5.5" }),
+        ]),
+        // A role's description: the seat's hint, said at rest as its aria-description.
+        promptDescription: "Own delivery across the org and decide who works on what.",
+      },
       triagePosition("design-lead", "Design lead", "owner", 1, [triageSeat("design-lead", {})]),
       triagePosition("team-lead", "Team lead", "vp-engineering", 2, [
         triageSeat("other", { model: "opus", modelName: "Opus 5.5", space: "other" }),

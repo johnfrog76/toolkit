@@ -1586,6 +1586,7 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
             level: levels[p.id],
             promptTitle: null,
             promptRef: null,
+            promptDescription: null,
             defaultModelName: null,
             defaultModelFamily: null,
             seats: (p.seats ?? []).map((s) => {
