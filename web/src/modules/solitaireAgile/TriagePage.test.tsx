@@ -5,6 +5,7 @@ import {
   TriagePage,
   groupLine,
   keysLine,
+  sentOnLine,
   topToBack,
   triageQueue,
   whoLabel,
@@ -357,6 +358,16 @@ describe("the rules the page reads", () => {
       "Drag the card to a seat, or press 1 · ← skip · ↓ close · Ctrl+Z undo",
     );
     expect(keysLine(0, "Ctrl+Z")).toBe("Drag the card to a seat · ← skip · ↓ close · Ctrl+Z undo");
+    expect(keysLine(6, "⌘Z", true)).toBe(
+      "Drag the card to a seat, or press 1–6 · ← next · ↓ close · ⌘Z undo",
+    );
+    expect(sentOnLine(377, undefined)).toBe("#377 skipped.");
+    expect(sentOnLine(377, {})).toBe("#377 skipped.");
+    expect(sentOnLine(377, { severity: "sev2" })).toBe("#377 sorted: sev2 ✓");
+    expect(sentOnLine(377, { milestone: "Small fixes" })).toBe("#377 sorted: Small fixes ✓");
+    expect(sentOnLine(377, { severity: "sev2", milestone: "Small fixes" })).toBe(
+      "#377 sorted: sev2 · Small fixes ✓",
+    );
   });
 
   it("a card put back second sits under the card in front, or alone on an empty deck", () => {
@@ -597,7 +608,7 @@ describe("the Triage page", () => {
     ]);
   });
 
-  it("the model chips, Assign Fable and Next are gone", () => {
+  it("the model chips, Assign Fable and the old Next are gone: an unsorted card has no Next", () => {
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
     for (const name of ["Next", "me", "Sonnet", "Opus", "Fable", "deep-water", "Assign Fable"])
@@ -1474,6 +1485,44 @@ describe("the Triage page", () => {
     fireEvent.click(screen.getByRole("button", { name: "sev1" }));
     expect(await screen.findByText(/No\./)).toBeTruthy();
     expect(routedSinceSeen()).toEqual([]);
+  });
+
+  it("a sorted card's Skip reads Next, its legend follows, and sending it on names what was saved", async () => {
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    expect(screen.getByTestId("triage-keys").textContent).toMatch(/ · ← skip · /);
+    fireEvent.click(screen.getByRole("button", { name: "sev2" }));
+    await screen.findByText("Routed.");
+    // The card in front is sorted: the box reads Next, by name and in words.
+    const next = screen.getByRole("button", { name: "Next" });
+    expect(next.getAttribute("data-testid")).toBe("triage-skip");
+    expect(next.textContent).toBe("NextKeeps what you chose. Back of the deck.or press ←");
+    expect(next.getAttribute("aria-description")).toBe("Keeps what you chose. Back of the deck.");
+    expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
+    expect(screen.getByTestId("triage-keys").textContent).toMatch(/ · ← next · /);
+    fireEvent.change(screen.getByRole("combobox", { name: "Target release" }), {
+      target: { value: "Going public" },
+    });
+    await waitFor(() => expect(posted).toHaveLength(2));
+    await screen.findByText("Routed.");
+    press("ArrowLeft");
+    expect(screen.getByTestId("triage-status").textContent).toBe(
+      "#140 sorted: sev2 · Going public ✓",
+    );
+    // The next card has nothing saved: Skip again, and its legend.
+    expect(screen.getByRole("button", { name: "Skip" })).toBeTruthy();
+    expect(screen.getByTestId("triage-keys").textContent).toMatch(/ · ← skip · /);
+    expect(posted).toHaveLength(2);
+  });
+
+  it("a refused answer leaves the card unsorted: Skip, and skipped", async () => {
+    answer = { data: responseFor("mixed") };
+    routeResult = { status: "error", output: "", error: "No." };
+    render(<TriagePage />);
+    fireEvent.click(screen.getByRole("button", { name: "sev1" }));
+    await screen.findByText(/No\./);
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    expect(screen.getByTestId("triage-status").textContent).toBe("#140 skipped.");
   });
 
   it("a target release is one Route, chosen from the OPEN milestones", async () => {

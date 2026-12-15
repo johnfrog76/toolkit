@@ -93,6 +93,10 @@ const SEATS_HEADING = "Hand off to a seat";
 /** The words on Skip and Close: the word, what it does, and its key. */
 const SKIP_WORD = "Skip";
 const SKIP_ABOUT = "Back of the deck. Nothing changes on GitHub.";
+/** Skip's words once a severity or a release was saved on the card in front:
+ *  the card is sorted, and sending it on keeps what was chosen. */
+const NEXT_WORD = "Next";
+const NEXT_ABOUT = "Keeps what you chose. Back of the deck.";
 const CLOSE_WORD = "Close";
 const CLOSE_ABOUT = "a duplicate, or won't do";
 /** The keys, as `aria-keyshortcuts` names them and as Skip and Close say them. */
@@ -374,11 +378,25 @@ export function movedGroup(
   return { ...group, unrouted: Math.max(0, unrouted), routed: Math.max(0, routed) };
 }
 
-/** The line under the card: drag it, or the keys -- the seats' (1 to `seatKeys`), Skip's, Close's and Undo's. */
-export function keysLine(seatKeys: number, undoCap: string): string {
+/** The line under the card: drag it, or the keys -- the seats' (1 to `seatKeys`), Skip's
+ *  (named as its box is: skip, or next once the card is sorted), Close's and Undo's. */
+export function keysLine(seatKeys: number, undoCap: string, sorted = false): string {
   const seats = seatKeys > 1 ? `1–${seatKeys}` : seatKeys === 1 ? "1" : "";
   const drag = seats ? `Drag the card to a seat, or press ${seats}` : "Drag the card to a seat";
-  return `${drag} · ← skip · ↓ close · ${undoCap} undo`;
+  const left = (sorted ? NEXT_WORD : SKIP_WORD).toLowerCase();
+  return `${drag} · ← ${left} · ↓ close · ${undoCap} undo`;
+}
+
+/** What was saved on a card from this page: its severity, its release, or both. */
+export interface Sorted {
+  severity?: string;
+  milestone?: string;
+}
+
+/** The status line when a card is sent on: what was saved on it, or that it was skipped. */
+export function sentOnLine(n: number, saved: Sorted | undefined): string {
+  const parts = [saved?.severity, saved?.milestone].filter((p): p is string => !!p);
+  return parts.length > 0 ? `#${n} sorted: ${parts.join(" · ")} ✓` : `#${n} skipped.`;
 }
 
 /** What the page calls an item nobody has. */
@@ -490,6 +508,8 @@ export function TriagePage() {
   const [poolOpen, setPoolOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
   const [said, setSaid] = useState("");
+  // What this page saved on each card, by number: kept until the page is left, as GitHub keeps it.
+  const [sorted, setSorted] = useState<Record<number, Sorted>>({});
   const [refusal, setRefusal] = useState<{ text: string; at: number } | null>(null);
   // Each refusal's own number, so a second one remounts the message and is announced.
   const refusals = useRef(0);
@@ -547,6 +567,8 @@ export function TriagePage() {
   );
 
   const current = deck && deck.length > 0 ? deck[0] : null;
+  // The card in front had a severity or a release saved here: Skip reads Next.
+  const inFrontSorted = current !== null && !!sorted[current];
   const here =
     current === null ? null : (locate(data, current) ?? locate(snapshot ?? undefined, current));
   // The group of the card last in front: once the deck is empty the header still says how its
@@ -761,7 +783,7 @@ export function TriagePage() {
     setPoolOpen(false);
     setCloseOpen(false);
     setRefusal(null);
-    setSaid(`#${n} skipped.`);
+    setSaid(sentOnLine(n, sorted[n]));
     setFocusNext("card");
   };
 
@@ -808,13 +830,20 @@ export function TriagePage() {
 
   // A stamp or a release: one Route on the card in front, which stays in front and
   // keeps the focus where it is, on the card's own control, whatever the answer.
+  // What it saved is kept by card, so Skip reads Next and the status line names it.
   const answer = (fields: Omit<RouteFields, "number">, done: string) => {
     if (current === null || sending) return;
+    const n = current;
     void send(
-      () => runRoute({ params: buildRouteParams({ number: current, ...fields }) }).unwrap(),
+      () => runRoute({ params: buildRouteParams({ number: n, ...fields }) }).unwrap(),
       done,
     ).then((ok) => {
-      if (ok) noteRouted(current);
+      if (!ok) return;
+      noteRouted(n);
+      const saved: Sorted = {};
+      if (fields.severity) saved.severity = fields.severity;
+      if (fields.milestone) saved.milestone = fields.milestone;
+      setSorted((all) => ({ ...all, [n]: { ...all[n], ...saved } }));
     });
   };
 
@@ -993,8 +1022,8 @@ export function TriagePage() {
           <div className={styles.stage} data-testid="triage-issue">
             <div className={styles.skip}>
               <ZoneButton
-                word={SKIP_WORD}
-                about={SKIP_ABOUT}
+                word={inFrontSorted ? NEXT_WORD : SKIP_WORD}
+                about={inFrontSorted ? NEXT_ABOUT : SKIP_ABOUT}
                 keyLine={SKIP_KEY_LINE}
                 shortcut={SKIP_KEY}
                 kind="skip"
@@ -1100,7 +1129,11 @@ export function TriagePage() {
               </div>
 
               <p className={styles.keysLine} data-testid="triage-keys">
-                {keysLine(orgSettled ? Math.min(targets.length, SEAT_KEYS) : 0, undoKeys().cap)}
+                {keysLine(
+                  orgSettled ? Math.min(targets.length, SEAT_KEYS) : 0,
+                  undoKeys().cap,
+                  inFrontSorted,
+                )}
               </p>
               {refusal && (
                 <div className={styles.refusal}>
