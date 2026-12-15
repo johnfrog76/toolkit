@@ -436,6 +436,32 @@ describe("BacklogList: the page", () => {
     expect(screen.getAllByRole("combobox")).toHaveLength(1);
   });
 
+  it("ten issues with no card are a page: the pager comes with the eleventh", () => {
+    expect(ISSUES_PAGE_SIZE).toBe(10);
+    const opened = (i: number) => ({ opened: `2026-11-${String(20 - i).padStart(2, "0")}` });
+    answer({
+      ...DATA,
+      rows: [],
+      issues: Array.from({ length: 10 }, (_, i) => issue(100 + i, opened(i))),
+    });
+    const { unmount } = draw();
+    expect(
+      within(screen.getByRole("table", { name: NO_CARD_TABLE })).getAllByRole("row"),
+    ).toHaveLength(11);
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
+    unmount();
+    answer({
+      ...DATA,
+      rows: [],
+      issues: Array.from({ length: 11 }, (_, i) => issue(100 + i, opened(i))),
+    });
+    draw();
+    expect(
+      within(screen.getByRole("table", { name: NO_CARD_TABLE })).getAllByRole("row"),
+    ).toHaveLength(11);
+    expect(screen.getByRole("button", { name: "Next page" })).toBeTruthy();
+  });
+
   it("the issues with no card are paged", () => {
     const many = Array.from({ length: ISSUES_PAGE_SIZE + 3 }, (_, i) =>
       issue(100 + i, { opened: `2026-11-${String(28 - (i % 28)).padStart(2, "0")}` }),

@@ -380,7 +380,7 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   hold its place in one entry each, so it can move): what comes next, in order. One table per release, its
   ranked cards numbered from 1 and then the rest; then **Cards with no release**, oldest first, a line a card
   (its number and title, then its state and age at the end, and its `⋯` menu); then **Issues
-  with no card**, newest first and paged -- `GET /api/backlog`, the CLI's `Backlog -AsJson`
+  with no card**, newest first and paged, ten to a page -- `GET /api/backlog`, the CLI's `Backlog -AsJson`
   ([releases](../hub/milestones.md#the-backlog-list)). A row placed by its issue's GitHub milestone, through an
   order file's `**GitHub milestone:**` line, wears a dashed `from GitHub milestone` mark. A release's line says
   its state before `ranked` where the read knows one -- `v1.12.0 · in progress · ranked`, `planned`, `shipped` --
