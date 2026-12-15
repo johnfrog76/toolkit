@@ -119,13 +119,19 @@ const useStyles = makeStyles({
     textOverflow: "ellipsis",
   },
   lockedLine: { color: tokens.colorNeutralForegroundDisabled },
-  // The seat's hint, under the card: a third line that wraps, and the box grows.
+  // The seat's hint, under the card: a third line that wraps to two lines at most,
+  // with an ellipsis, so the box grows by two lines at most. The whole text is the
+  // button's aria-description.
   hint: {
     marginTop: "3px",
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
     color: TINT.hotHint,
     overflowWrap: "anywhere",
+    display: "-webkit-box",
+    WebkitBoxOrient: "vertical",
+    WebkitLineClamp: 2,
+    overflow: "hidden",
   },
   cap: {
     flexShrink: 0,

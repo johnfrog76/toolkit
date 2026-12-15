@@ -303,6 +303,7 @@ function presetPositions(file: string): OrgPosition[] {
         })),
         promptTitle: null,
         promptRef: null,
+        promptDescription: null,
       });
       walk(p.id, level + 1);
     }
@@ -377,6 +378,7 @@ describe("the seat dialog's rules", () => {
     seats: [],
     promptTitle: null,
     promptRef: null,
+    promptDescription: null,
     defaultModelName: null,
     defaultModelFamily: null,
     ...over,

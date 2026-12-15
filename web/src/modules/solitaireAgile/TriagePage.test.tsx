@@ -26,12 +26,14 @@ import {
   WHY_PERSON,
   initialsOf,
   WHY_VACANT,
+  seatHint,
   seatTargets,
   targetKey,
   whyNoSpaceSeat,
 } from "./triageSeats";
 import type { OrgPosition, OrgResponse, OrgSeat, TriageResponse } from "./api.solitaireAgile";
 import { markSeen, routedSinceSeen } from "../ado/triageReturn";
+import { orgResponse } from "./orgFixture";
 import { HOLD_MS } from "../../shared/useHeldSends";
 
 // The Triage page: one open issue at a time, drawn as an index card on the stack
@@ -238,6 +240,7 @@ function position(
     seats,
     promptTitle: null,
     promptRef: null,
+    promptDescription: null,
     defaultModelName: null,
   };
 }
@@ -437,6 +440,65 @@ describe("the seats the page draws", () => {
       "pool",
     ]);
     expect(seatTargets([], "toolkit").map((t) => t.title)).toEqual(["Builder pool"]);
+  });
+
+  it("a seat's hint is its role's description, else its defaultModel line, else none", () => {
+    const lead = position("lead", "Team lead", "owner", 1, [
+      seat("lead", { model: "opus", modelName: "Opus 5.5" }),
+    ]);
+    const described = { ...lead, promptDescription: "  Lead one Space.  ", defaultModel: "opus" };
+    expect(seatHint(described, "Opus 5.5")).toBe("Lead one Space.");
+    const runner = { ...lead, defaultModel: "runs the full test suites before a merge" };
+    expect(seatHint(runner, "Opus 5.5")).toBe("runs the full test suites before a merge");
+    expect(seatHint(lead, "Opus 5.5")).toBe("");
+    expect(seatHint({ ...lead, promptDescription: " ", defaultModel: " " }, "Opus 5.5")).toBe("");
+    // The targets carry it, the pool by the same rule.
+    const targets = seatTargets([described, runner, lead], "toolkit");
+    expect(targets.map((t) => t.hint)).toEqual([
+      "Lead one Space.",
+      "runs the full test suites before a merge",
+      "",
+      "",
+    ]);
+  });
+
+  it("a defaultModel line that reads as the seat's second line is not said again", () => {
+    const vp = position("vp", "VP", "owner", 1, [seat("vp", { model: "opus" })]);
+    // By the line itself, case and spaces aside, with or without the Space after it.
+    expect(seatHint({ ...vp, defaultModel: "opus" }, "Opus")).toBe("");
+    expect(seatHint({ ...vp, defaultModel: " Opus " }, "opus · toolkit")).toBe("");
+    // By its model's name.
+    expect(
+      seatHint({ ...vp, defaultModel: "opus", defaultModelName: "Opus 5.5" }, "Opus 5.5 · toolkit"),
+    ).toBe("");
+    // A line that says something else is said.
+    expect(seatHint({ ...vp, defaultModel: "opus" }, "Fable 5.2")).toBe("opus");
+    // The pool keeps its line, which does not read as its second line.
+    const targets = seatTargets(POSITIONS, "toolkit");
+    expect(targets[targets.length - 1].hint).toBe(POOL_HINT);
+    expect(seatHint({ ...vp, defaultModel: POOL_LINE }, POOL_LINE)).toBe("");
+  });
+
+  it("the shared org table's role descriptions are the seats' hints", () => {
+    // Tests/fixtures/org/table.json states each prompt's description the route serves.
+    const targets = seatTargets(orgResponse("role-descriptions").tree.positions, "");
+    expect(targets.map((t) => [t.id, t.hint])).toEqual([
+      ["owner", ""],
+      [
+        "lead",
+        "Lead one Space: brief a builder for each card, read every diff, and hand the seat that merges one ready pull request at a time.",
+      ],
+      ["pm", ""],
+      ["tester", "runs the full test suites before a merge"],
+      ["builder", "sonnet"],
+    ]);
+  });
+
+  it("a position with no seat in the Space still says its role", () => {
+    const lead = POSITIONS.find((p) => p.id === "team-lead")!;
+    const described = { ...lead, promptDescription: "Lead one Space." };
+    const none = seatTargets([described], "widgets").find((t) => t.id === "team-lead");
+    expect(none).toMatchObject({ address: "", hint: "Lead one Space." });
   });
 
   it("the deck: a hand-off takes the top card off, a skip sends it to the back", () => {
@@ -1093,6 +1155,44 @@ describe("the Triage page", () => {
     });
     expect(event).toBe(false);
     expect(screen.getByRole("article").hasAttribute("data-lifted")).toBe(false);
+  });
+
+  it("a seat draws its role's description under the card, and says it at rest", () => {
+    jest.useFakeTimers();
+    const description =
+      "Own delivery across the org: the team leads report to you, and you decide who works on what.";
+    orgAnswer = {
+      data: orgOf(
+        POSITIONS.map((p) =>
+          p.id === "vp-engineering" ? { ...p, promptDescription: description } : p,
+        ),
+      ),
+    };
+    answer = { data: responseFor("mixed") };
+    render(<TriagePage />);
+    const vp = seatButton("VP of engineering, Opus 5.5");
+    // At rest: the whole text is the button's description, and nothing is drawn.
+    expect(vp.getAttribute("aria-description")).toBe(description);
+    expect(within(vp).queryByTestId("triage-target-hint")).toBeNull();
+    // A seat with no role and no line says nothing.
+    expect(seatButton("Owner, John").hasAttribute("aria-description")).toBe(false);
+    const dataTransfer = {
+      types: [] as string[],
+      setData: (t: string) => dataTransfer.types.push(t),
+      getData: () => "",
+      effectAllowed: "",
+      dropEffect: "",
+    };
+    const card = screen.getByRole("article");
+    fireEvent.pointerDown(card);
+    fireEvent.dragStart(card, { dataTransfer });
+    fireEvent.dragEnter(vp, { dataTransfer });
+    fireEvent.dragOver(vp, { dataTransfer });
+    // Over it: the third line, the second kept, read once (the description says it).
+    const hint = within(vp).getByTestId("triage-target-hint");
+    expect(hint.textContent).toBe(description);
+    expect(hint.getAttribute("aria-hidden")).toBe("true");
+    expect(within(vp).getByText("Opus 5.5")).toBeTruthy();
   });
 
   it("the pool says its hint to a keyboard, at rest", () => {

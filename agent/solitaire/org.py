@@ -18,7 +18,8 @@ Three layers, so the rule is testable without a hub:
   (``prompt_dirs``: the hub's agentic/org/, the hub's agentic/, the toolkit's
   agentic/org/).
 - the route -- the thin layer: ``find_org_chart`` plus each position's prompt
-  as the Studio's reading room knows it (``promptTitle``, ``promptRef``), taken
+  as the Studio's reading room knows it (``promptTitle``, ``promptRef``,
+  ``promptDescription``), taken
   through ``agent/studio/prompts.py``'s one record, never a second parser --
   and the file's ``etag``, the SHA-256 of its bytes, which ``Staff -Seat
   -IfMatch`` checks before it writes.
@@ -700,17 +701,18 @@ def find_org_chart(tree_id: str = "") -> OrgResult:
 # -- Each position's prompt, as the reading room knows it -----------------------
 
 
-def prompt_fields(file_name: str) -> tuple[str | None, str | None]:
-    """(title, ref) of a position's prompt: ``prompts.record``'s title -- the
-    front matter's ``title``, else the one ``#`` heading, else the file's name --
-    and the reading-room reference the Studio's own rows carry
-    (``yours/<name>`` for one of yours, ``<name>`` for the toolkit's). The file
-    read is the one the room opens: the machine's extension folder's copy first,
-    then the lookup's order (``prompt_dirs``) -- the hub's roles, the hub's
-    agentic folder, the toolkit's roles. A file the room does not list (not
-    ``<name>.prompt.md``) has a title and no ref."""
+def prompt_fields(file_name: str) -> tuple[str | None, str | None, str | None]:
+    """(title, ref, description) of a position's prompt: ``prompts.record``'s
+    title -- the front matter's ``title``, else the one ``#`` heading, else the
+    file's name -- the reading-room reference the Studio's own rows carry
+    (``yours/<name>`` for one of yours, ``<name>`` for the toolkit's), and the
+    front matter's ``description`` from the same record, None where it has none.
+    The file read is the one the room opens: the machine's extension folder's
+    copy first, then the lookup's order (``prompt_dirs``) -- the hub's roles,
+    the hub's agentic folder, the toolkit's roles. A file the room does not list
+    (not ``<name>.prompt.md``) has a title and no ref."""
     if not file_name:
-        return None, None
+        return None, None, None
     name = prompts.stem(file_name)
     shipped = prompts.shipped_roles_dir()
     folders = [folder for folder, _ in prompts.yours_folders()]
@@ -726,11 +728,11 @@ def prompt_fields(file_name: str) -> tuple[str | None, str | None]:
                 continue
             found = folder
             break
-    title = prompts.record(text, name)[0] if text else name
+    title, description = prompts.record(text, name)[:2] if text else (name, "")
     ref = None
     if prompts.listed(file_name):
         ref = name if found == shipped else f"{prompts.YOURS}/{name}"
-    return title or name, ref
+    return title or name, ref, description.strip() or None
 
 
 def model_name(model: str | None) -> str | None:
@@ -768,13 +770,17 @@ def family_names() -> dict[str, str]:
 
 
 def with_prompts(chart: dict) -> dict:
-    """The chart with the fields only the route adds: ``promptTitle`` and
-    ``promptRef`` on every position (both null for a position with no prompt),
+    """The chart with the fields only the route adds: ``promptTitle``,
+    ``promptRef`` and ``promptDescription`` on every position (each null for a
+    position with no prompt; the description null too where the role file's
+    front matter has none),
     ``modelName`` and ``modelFamily`` on every seat and ``defaultModelName`` and
     ``defaultModelFamily`` on every position (``model_name``: a pool's line
     written as an id reads as the model's name; ``model_family``)."""
     for position in chart["tree"]["positions"]:
-        position["promptTitle"], position["promptRef"] = prompt_fields(position["prompt"] or "")
+        position["promptTitle"], position["promptRef"], position["promptDescription"] = prompt_fields(
+            position["prompt"] or ""
+        )
         position["defaultModelName"] = model_name(position["defaultModel"])
         position["defaultModelFamily"] = model_family(position["defaultModel"])
         for seat in position["seats"]:

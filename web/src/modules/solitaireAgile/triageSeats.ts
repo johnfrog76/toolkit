@@ -85,7 +85,8 @@ export interface SeatTarget {
   address: string;
   /** Why it cannot take a card; "" when it can. */
   whyNot: string;
-  /** The routing hint a seat shows while a card is over it; "" when none is served. */
+  /** What the role takes on, shown while a card is over the seat and said at rest
+   *  (seatHint); "" when there is none. */
   hint: string;
 }
 
@@ -96,7 +97,7 @@ export interface PoolTarget {
   who: string;
   face: FaceId;
   initials: string;
-  /** The pool's routing hint: its position's defaultModel line; "" with none. */
+  /** The pool's hint, by the same rule as a seat's (seatHint). */
   hint: string;
 }
 
@@ -114,8 +115,30 @@ const BUILDER_POSITION: OrgPosition = {
   seats: [],
   promptTitle: null,
   promptRef: null,
+  promptDescription: null,
   defaultModelName: null,
 };
+
+/** Text as a reader compares it: trimmed, spaces folded, case aside. */
+const plain = (text: string | null | undefined): string =>
+  (text ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * A seat's hint, one rule for every target (design "Triage as a deck", "Seat
+ * hints"): the role file's description, else the position's defaultModel line,
+ * else none. A defaultModel line that reads the same as the seat's second line --
+ * the whole line, or who sits there before the Space -- is not drawn, by the line
+ * or by its model's name, so the words are not shown twice. Nothing is invented.
+ */
+export function seatHint(position: OrgPosition, line2: string): string {
+  const description = position.promptDescription?.trim() ?? "";
+  if (description) return description;
+  const line = position.defaultModel?.trim() ?? "";
+  if (!line) return "";
+  const shown = [plain(line2), plain(line2.split(" · ")[0])];
+  const said = [plain(line), plain(position.defaultModelName)].filter(Boolean);
+  return said.some((s) => shown.includes(s)) ? "" : line;
+}
 
 /** The seat a position shows: its one seat; where it has several, the one whose
  *  `space` is the active Space (the first, if the file gives more than one);
@@ -154,34 +177,35 @@ export function seatTargets(positions: OrgPosition[], space: string): Target[] {
     if (isPool(position)) continue;
     const at = shownSeat(position, space);
     if (at === null) {
+      // No seat serves the Space, but the role is still the role: its hint is said.
+      const who = noSpaceSeatLine(space);
       seats.push({
         kind: "seat",
         id: position.id,
         title: position.title,
-        who: noSpaceSeatLine(space),
+        who,
         face: seatFace(position, 0, order.get(position.id) ?? 0),
         initials: initialsOf(position.title),
         address: "",
         whyNot: whyNoSpaceSeat(space),
-        hint: "",
+        hint: seatHint(position, who),
       });
       continue;
     }
     const seat = position.seats[at];
     const whyNot = seatWhyNot(position, seat);
+    const who = seatWho(seat);
     seats.push({
       kind: "seat",
       id: position.id,
       title: position.title,
-      who: seatWho(seat),
+      who,
       face: seatFace(position, at, order.get(position.id) ?? 0),
       // A person's seat draws the person's letters; any other, its title's.
       initials: initialsOf(seat.person?.trim() ? seat.person : position.title),
       address: whyNot ? "" : `${position.id}.${seat.id}`,
       whyNot,
-      // The org read serves no role description yet, so a seat has no hint and its
-      // second line stays while a card is over it.
-      hint: "",
+      hint: seatHint(position, who),
     });
   }
   const pool = positions.find(isPool) ?? BUILDER_POSITION;
@@ -192,7 +216,7 @@ export function seatTargets(positions: OrgPosition[], space: string): Target[] {
     who: POOL_LINE,
     face: positionFaces(pool, order.get(pool.id) ?? 0)[0],
     initials: initialsOf(POOL_TITLE),
-    hint: pool.defaultModel?.trim() ?? "",
+    hint: seatHint(pool, POOL_LINE),
   });
   return seats;
 }
