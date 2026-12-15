@@ -393,6 +393,12 @@ export interface Sorted {
   milestone?: string;
 }
 
+/** The status line when a stamp or a release is saved: what was saved, in the sorted line's
+ *  words. The page says it rather than the verb, whose line is about routing. */
+export function savedLine(saved: Sorted): string {
+  return `${saved.severity ?? saved.milestone ?? ""} saved.`;
+}
+
 /** The status line when a card is sent on: what was saved on it, or that it was skipped. */
 export function sentOnLine(n: number, saved: Sorted | undefined): string {
   const parts = [saved?.severity, saved?.milestone].filter((p): p is string => !!p);
@@ -649,8 +655,13 @@ export function TriagePage() {
       });
   };
 
-  /** One stamp or release write through the bridge, at once; true when the verb said it was done. */
-  const send = async (run: () => Promise<CommandResponse>, done: string): Promise<boolean> => {
+  /** One stamp or release write through the bridge, at once; true when the verb said it was done.
+   *  Done, the status line is `said`; refused, it is the verb's own sentence. */
+  const send = async (
+    run: () => Promise<CommandResponse>,
+    done: string,
+    said: string,
+  ): Promise<boolean> => {
     setSending(true);
     setRefusal(null);
     setSaid("");
@@ -659,7 +670,7 @@ export function TriagePage() {
       const result = await run();
       ok = result.status === "success";
       if (!ok) setRefusal({ text: commandResultMessage(result, done), at: ++refusals.current });
-      else setSaid(commandResultMessage(result, done));
+      else setSaid(said);
     } catch {
       setRefusal({ text: AGENT_AWAY, at: ++refusals.current });
     }
@@ -830,15 +841,16 @@ export function TriagePage() {
   const answer = (fields: Omit<RouteFields, "number">, done: string) => {
     if (current === null || sending) return;
     const n = current;
+    const saved: Sorted = {};
+    if (fields.severity) saved.severity = fields.severity;
+    if (fields.milestone) saved.milestone = fields.milestone;
     void send(
       () => runRoute({ params: buildRouteParams({ number: n, ...fields }) }).unwrap(),
       done,
+      savedLine(saved),
     ).then((ok) => {
       if (!ok) return;
       noteRouted(n);
-      const saved: Sorted = {};
-      if (fields.severity) saved.severity = fields.severity;
-      if (fields.milestone) saved.milestone = fields.milestone;
       setSorted((all) => ({ ...all, [n]: { ...all[n], ...saved } }));
     });
   };
