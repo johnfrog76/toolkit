@@ -469,9 +469,10 @@ const useStyles = makeStyles({
     clip: "rect(0 0 0 0)",
     whiteSpace: "nowrap",
   },
-  // Centred, where the shared list panel's pager sits on every other list page.
+  // The pager row as every list page draws its own: centred, at least 3rem tall.
   foot: {
     display: "flex",
+    minHeight: "3rem",
     justifyContent: "center",
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
