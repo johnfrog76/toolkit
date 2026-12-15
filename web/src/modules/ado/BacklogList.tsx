@@ -111,7 +111,7 @@ import { trackerName } from "./TrackerBadge";
 // triage read is asked for, only where Team Agile is on.
 
 /** How many issues with no card one page shows. */
-export const ISSUES_PAGE_SIZE = 25;
+export const ISSUES_PAGE_SIZE = 10;
 
 /** The width at and under which Type and Opened fold under the title: one query, read
  *  by the CSS that hides the two columns and by the hook that counts what is drawn. */

@@ -244,7 +244,7 @@ On a connected GitHub Space, Home has a **Backlog** tab after the Board (`/ranke
 ([the web UI](../modules/ado.md#the-web-ui)). Each release is a group, its ranked cards numbered from 1, then the
 cards it does not rank and the issues its milestone placed; then **Cards with no release**, oldest first, as
 lines -- the card's number and title, its state and age (`Active · 9 days ago`) at the end, and its `⋯` menu; then
-**Issues with no card**, newest first, a page at a time. A row shows its rank, `#n` (or the card's id) and title,
+**Issues with no card**, newest first, ten to a page (the pager with the eleventh). A row shows its rank, `#n` (or the card's id) and title,
 the type, the severity or `—`, the card's state or `No card yet`, the day it was opened, and **Open on GitHub**.
 The header counts what is ranked, what waits for a release and the issues with no card, and offers a Sort (Rank,
 then Opened newest, Type, Severity and Title) -- any sort but Rank is a view, says so in a dashed line, and has
