@@ -27,6 +27,7 @@ import {
   slotState,
   issueUrls,
   linkIssues,
+  pageTitle,
   splitHeader,
 } from "./StandupPage";
 import { AGENDA_SENTENCE } from "./agenda";
@@ -219,9 +220,12 @@ const shellValue: ShellValue = {
   },
 };
 
-/** What the page shows, put back together: the header line, LF, the body. */
+/** What the page shows, put back together: the header line, LF, the body. The
+ *  header is the page's own title, its em dash in place of the text's "--", so
+ *  that is put back first: the rest is the text verbatim. */
 function shown(): string {
-  const header = screen.getByRole("heading", { level: 1 }).textContent ?? "";
+  const title = screen.getByRole("heading", { level: 1 }).textContent ?? "";
+  const header = title.replace(/^Standup — /, "Standup -- ");
   const body = screen.getByTestId("standup-text").textContent ?? "";
   return `${header}\n${body}`;
 }
@@ -259,8 +263,12 @@ describe("the standup page", () => {
     render(<StandupPage />);
     expect(askedSpace).toBe("toolkit");
     expect(shown()).toBe(data.text);
-    // The first line is the header: the ceremony's title and its date.
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(data.text.split("\n")[0]);
+    // The first line is the header: the ceremony's title and its date, which the
+    // page writes with an em dash, as the other tabs write theirs.
+    expect(data.text.split("\n")[0]).toBe("Standup -- Friday 2 October 2026");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Standup — Friday 2 October 2026",
+    );
     const links = screen.getAllByRole("link", { name: "#104" });
     // Issue 104 is walked AND is a blocker: both lines link it.
     expect(links).toHaveLength(2);
@@ -872,6 +880,10 @@ describe("the Agenda", () => {
 
 describe("the page's three helpers", () => {
   it("splits at the first LF and keeps the rest byte for byte", () => {
+    expect(pageTitle("Standup -- Friday 2 October 2026")).toBe("Standup — Friday 2 October 2026");
+    // A line in any other shape is shown as given.
+    expect(pageTitle("Something else -- here")).toBe("Something else -- here");
+    expect(pageTitle("")).toBe("");
     expect(splitHeader("A\n  b\n\nc\n")).toEqual({ header: "A", body: "  b\n\nc\n" });
     expect(splitHeader("only")).toEqual({ header: "only", body: "" });
   });

@@ -76,11 +76,13 @@ export const startWorkArg = (i: RitualItem): string =>
 // text tabs. The Agenda draws no text and no brief: the three tabs after it do.
 //
 // On Detail, Work and Brief: the agent's `text`, VERBATIM -- the same string the CLI's Standup
-// prints, so parity between the two renderers is one string comparison and
-// this page renders nothing of its own. The text's first line is the
-// ceremony's title and date, and it is the card's header; every line after it
-// is the body, in a monospace block that keeps the padding and the LFs. The
-// two put back together with the "\n" between them are `text`, byte for byte.
+// prints, so parity between the two renderers is one string comparison. The
+// text's first line is the ceremony's title and date, and it is the card's
+// header, with one change of the page's own: the em dash the other tabs write
+// in place of the terminal's "--" (pageTitle). Every line after it is the body,
+// in a monospace block that keeps the padding and the LFs. The two put back
+// together with the "\n" between them, and the title's "--" put back, are
+// `text`, byte for byte.
 //
 // Above the prose sits the chair's reading, the response's `brief`, one
 // Caption1 per line, read as given. Copy still copies `text` and nothing else.
@@ -306,6 +308,17 @@ export function issueFacts(
   return out;
 }
 
+/** The text's title line up to its date: `rituals.text.title` before `{date}`. */
+const TITLE_LEAD = RITUALS.text.title.split("{date}")[0];
+
+/** The page's own title, written as the other tabs write theirs ("Triage — <space>"):
+ *  the text's title line is the terminal's, with its "--", and the page writes an
+ *  em dash in its place. A line that does not start with the title is shown as given. */
+export function pageTitle(line: string): string {
+  if (!line.startsWith(TITLE_LEAD)) return line;
+  return `${TITLE_LEAD.replace(/\s*--\s*$/, "")} — ${line.slice(TITLE_LEAD.length)}`;
+}
+
 /** Split the text into its first line and the rest, at the first LF. */
 export function splitHeader(text: string): { header: string; body: string } {
   const at = text.indexOf("\n");
@@ -467,7 +480,7 @@ export function StandupPage() {
         loading={envLoading || isLoading}
         loadingLabel="Checking the tracker..."
         empty={empty}
-        headerLeft={readable ? <Subtitle2 as="h1">{parts.header}</Subtitle2> : undefined}
+        headerLeft={readable ? <Subtitle2 as="h1">{pageTitle(parts.header)}</Subtitle2> : undefined}
         headerRight={
           readable ? (
             <>
