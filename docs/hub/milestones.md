@@ -204,11 +204,39 @@ and `backlog_wraps()` (`agent/core/parsers.py`) are held to one table, `Tests/fi
 Beside them the read carries `severities`, Triage's labels in the ceremony's order, which is the order the
 page's Severity sort follows.
 
-`Backlog -AsJson` prints the route's keys, in the route's order, from the same rules. Two things follow Triage's
+`Backlog -AsJson` prints the route's keys, in the route's order, from the same rules -- all but the last,
+`releases` ([The release's state on the group line](#the-releases-state-on-the-group-line)), which only the
+page draws. Two things follow Triage's
 existing split between the CLI and the agent rather than the route: its `tracker.reason` is the CLI's sentence
 for why the tracker was not asked (the CLI names a local Space's status, a missing `gh` and an address it cannot
 read in its own words), and it reads one repository, as the CLI's `Triage` does, where the agent reads every
 repository the Space names.
+
+### The release's state on the group line
+
+`GET /api/backlog` carries `releases`: each release title the list groups by, mapped to its state, by the
+rule the Releases read draws its pages by ([Releases: what shipped, read from
+git](../modules/solitaire-agile.md#releases-what-shipped-read-from-git)):
+
+| State | When |
+| --- | --- |
+| `shipped` | the title is a release tag the Space's clone has -- a tagged release that still holds an item not Done |
+| `inProgress` | the release in progress: the plan with the lowest version above the newest release tag (with no tag, the lowest plan) |
+| `planned` | every plan after it |
+| none -- the title is absent | anything else: a title that is not a release tag (`v<major>.<minor>.<patch>`, `regex.releaseTag`), a version below the newest tag that was never tagged, a GitHub milestone's title |
+
+A plan is a release-tag title named by a card's release line -- in `current/`, `backlog/` or `archive/`, as
+Releases reads them -- or by an order file the order-file rule resolves that title to. The tags are the
+clone's own, read in the configured checkout (`spaceCheckouts.<slug>.path`): three local git reads a request
+-- the checkout's `rev-parse --show-toplevel` and `remote get-url origin`, then `for-each-ref` -- none fetching. With no checkout configured, or one git cannot read, `releases` is empty and no line carries a
+word -- what it says for a release the Releases read does not know. It is read whether or not Team Agile is
+on: the state is the release's. A closed GitHub milestone has no word of its own.
+
+The rule is the CLI's `Get-P20ReleaseStates` (`Scripts/Read-Releases.ps1`) and the agent's `release_states`
+(`agent/core/parsers.py`), held to one table, `Tests/fixtures/parsers/release-states.json`. The agent leaves
+out one step: the CLI drops the release line of a card whose commits a release tag already holds, which needs
+a git read of every card's hashes, so a card that names a release it has already shipped in still names a
+plan on the Backlog. The table states that row. `Backlog -AsJson` prints the route's keys but this one.
 
 ### The Backlog list
 
@@ -221,8 +249,10 @@ the type, the severity or `—`, the card's state or `No card yet`, the day it w
 The header counts what is ranked, what waits for a release and the issues with no card, and offers a Sort (Rank,
 then Opened newest, Type, Severity and Title) -- any sort but Rank is a view, says so in a dashed line, and has
 **Back to rank order**. Where Team Agile is on, it links to Triage with the count of issues nobody has yet.
-A release's hint reads `ranked`, or `Nothing ranked yet`; the read carries no release state, so the design's
-`in progress` is not said. An issue with no card shows `—` for its type: the read does not carry one.
+A release's hint reads `ranked`, or `nothing ranked yet`, after the release's state where the read knows one:
+`v1.12.0 · in progress · ranked`, `planned`, or `shipped` (the Releases tab's own names, lowercased, in the same
+muted text -- [The release's state](#the-releases-state-on-the-group-line)). An issue with no card shows `—` for
+its type: the read does not carry one.
 
 The list opens read-only. **Reorder**, first in the header, turns ranking on and reads **Done** while it is on
 (a toggle, `aria-pressed`); under any sort but Rank it cannot be pressed, and the sort's dashed line adds

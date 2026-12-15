@@ -27,11 +27,13 @@ from .consts import (
     re_commit_bullet,
     re_design_id,
     re_pr_url_line,
+    re_release_tag,
     re_review_line,
     re_started_line,
     re_tag_separator,
     release_folders,
     rituals_assign_me,
+    rituals_release_states,
     stamp_agent,
     stamp_assigned,
     stamp_billable,
@@ -632,6 +634,86 @@ def release_order_file(files: dict[str, str], title: str) -> dict:
             break
     new_key = f"{folder_releases()}/{slug}.md"
     return {"key": new_key, "text": "", "exists": False, "other": other, "other_key": other_key}
+
+
+# Each part of a release tag must fit a 32-bit signed integer: System.Version's
+# limit, which the CLI's Get-P20ReleaseVersion keeps.
+_VERSION_PART_MAX = 2**31 - 1
+
+
+def release_version(name: str) -> tuple[int, int, int] | None:
+    """A release tag's version, to sort by; None for any other name (consts.json
+    ``regex.releaseTag``, or a part past a 32-bit signed integer).
+    Mirror: ``Get-P20ReleaseVersion`` in ``Scripts/Read-Releases.ps1``."""
+    m = re_release_tag().match(str(name or ""))
+    if not m:
+        return None
+    parts = tuple(int(g) for g in m.groups())
+    if any(p > _VERSION_PART_MAX for p in parts):
+        return None
+    return parts[0], parts[1], parts[2]
+
+
+def _plan_titles(files: dict[str, str], card_releases: list[str]) -> list[tuple[tuple[int, int, int], str]]:
+    """Every plan's (version, title), lowest version first: a release line a card
+    names, then each order file's title that ``release_order_file`` resolves to that
+    file; only a title that is a release tag. Mirror: ``Get-P20PlanTitles``, less
+    its card-shipped step (see ``release_states``)."""
+    titles: list[str] = []
+    for release in card_releases or []:
+        if release and release not in titles:
+            titles.append(release)
+    for key, text in (files or {}).items():
+        title = milestone_file_title(text)
+        if not title or title in titles:
+            continue
+        if release_order_file(files, title)["key"] != key:
+            continue
+        titles.append(title)
+    rows = [(v, t) for t in titles if (v := release_version(t)) is not None]
+    return sorted(rows, key=lambda r: r[0])
+
+
+def release_states(
+    titles: list[str], files: dict[str, str], card_releases: list[str], tags: list[str]
+) -> dict[str, str]:
+    """Each title's release state, by the Releases read's rule (docs/modules/
+    solitaire-agile.md, "Releases: what shipped, read from git"), in the words of
+    consts.json ``rituals.releaseStates``:
+
+    - shipped: the title is a release tag in ``tags`` (the clone's local tag names);
+    - inProgress: the title is the next release -- the plan with the lowest version
+      above the newest release tag (with no tag, the lowest plan);
+    - planned: a plan above the next release.
+
+    A title none of the three knows is left out. A plan is a release-tag title
+    named by a card's release line (``card_releases``, every folder's) or by an
+    order file (``files``, keyed ``<folder>/<name>``) that ``release_order_file``
+    resolves to.
+
+    Mirror: ``Get-P20ReleaseStates`` in ``Scripts/Read-Releases.ps1``, with one
+    step left out: the CLI drops the release line of a card whose commits a release
+    tag already holds, which needs a git read of every card's hashes. This reads
+    no hash, so such a card still names its release here.
+    ``Tests/fixtures/parsers/release-states.json`` holds both halves to one table
+    and states the row where that step answers differently."""
+    in_progress, planned, shipped = rituals_release_states()
+    tagged = [t for t in tags or [] if release_version(t) is not None]
+    newest = max((release_version(t) for t in tagged), default=None)
+    plans = _plan_titles(files, card_releases)
+    nxt = next(((v, t) for v, t in plans if newest is None or v > newest), None)
+    later = {t for v, t in plans if nxt is not None and v > nxt[0]}
+    out: dict[str, str] = {}
+    for title in titles or []:
+        if not title or title in out:
+            continue
+        if title in tagged:
+            out[title] = shipped
+        elif nxt is not None and title == nxt[1]:
+            out[title] = in_progress
+        elif title in later:
+            out[title] = planned
+    return out
 
 
 def backlog_card(name: str, folder: str, content: str, type_names, prefixes) -> dict | None:

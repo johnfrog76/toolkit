@@ -1735,6 +1735,18 @@ cards it shipped, and each card with the release it shipped in.
 and serves what it printed, so which hash, which tag and every sentence exist once. `?card=` is filtered by the route from the whole read -- the rows whose `id` or `file` is exactly it, each folder kept, never a partial name -- rather than passed as `-Card`, until [#599](https://github.com/johnfrog76/toolkit/issues/599) lets the bridge tell a stated refusal from a failure. Both
 are Team Agile's, absent wherever it is off.
 
+**One part of the rule is mirrored: a release title's state.** The Backlog's group line says a release's state
+-- in progress, planned, shipped -- in the Releases tab's own words, and the Backlog is the tracker's core, read
+whether or not Team Agile is on, so it cannot run this verb. The state rule is therefore a pure function in
+both halves: `Get-P20ReleaseStates` in `Read-Releases.ps1`, over `Select-P20NextPlan`, `Select-P20LaterPlans`
+and the release tags, and `release_states` in `agent/core/parsers.py`, its words `rituals.releaseStates` and
+the tag's shape `regex.releaseTag` in `consts.json`. One table holds the two,
+`Tests/fixtures/parsers/release-states.json`, asserted by `tkTestToolkit -Releases` and
+`Tests/test_release_states.py`. The agent's copy reads no card hashes, so it leaves out the one step that
+needs them -- dropping the release line of a card a tag already shipped -- and the table states that row.
+Where it reads the tags is narrower too: the configured checkout alone, `spaceCheckouts.<slug>.path`, and
+with none the Backlog says no state ([milestones](../hub/milestones.md#the-releases-state-on-the-group-line)).
+
 **Where it reads.** The Space's own clone on this machine, found by the one checkout resolver
 (`Scripts/Resolve-SpaceCheckout.ps1`): `spaceCheckouts.<slug>.path` first, then the folder you stand in, the
 nav shortcuts' paths and `<wsRoot>/<repo>`, each counted only when its `origin` is the Space's repository.
@@ -1748,7 +1760,8 @@ Tags are this clone's own and may be behind the remote: last fetched 2026-12-03 
 
 **The rules** (`Read-Releases.ps1`; the suite holds each with a row):
 
-- **A release tag** is a local tag named `v<major>.<minor>.<patch>` and nothing more. A prerelease tag
+- **A release tag** is a local tag named `v<major>.<minor>.<patch>` and nothing more (`consts.json`
+  `regex.releaseTag`). A prerelease tag
   (`v1.7.0-rc.1`) and any other tag are not releases. Releases are ordered by version, never by name or date,
   so `v1.10.0` is newer than `v1.9.0`.
 - **A checkpoint** is a tag named `v<major>.<minor>.<patch>-rc.<n>` and nothing more (`Test-P20CheckpointTag`):

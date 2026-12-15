@@ -254,7 +254,7 @@ switch.
 | --- | --- | --- |
 | `GET /api/prs` | 1 | ADO via `az`, filtered by the resolved identity; each row carries `reviewers` (name, unique name, Azure DevOps's vote and whether they declined, from the same `az repos pr list` row), `has_declined` on each reviewer, `my_vote` (the identity's own vote, or null when it is not among them by name), `my_declined`, `is_draft`, and `open_threads` (open threads in the card that fetched its review comments, or null when none has) |
 | `GET /api/status` | 2+ | the Card model; on a GitHub Space at Tier 1 each card also carries `pinned` -- its issue is in the repository's pinned set, asked once per repo by `gh api graphql` and dropped when `EditItem` runs; at Tier 2, on Azure DevOps and with no tracker `gh` is not asked and `pinned` is false |
-| `GET /api/backlog` | 2+ | the Backlog's rows, a folder read ([releases](../hub/milestones.md#the-backlog-the-order-as-a-table)); on an Azure DevOps Space a **404** naming `MyWork` -- the company's backlog is in Azure DevOps, so ToolKit shows none, and `Backlog` refuses the same way |
+| `GET /api/backlog` | 2+ | the Backlog's rows, a folder read ([releases](../hub/milestones.md#the-backlog-the-order-as-a-table)), and each release's state from the Space's clone's local tags; on an Azure DevOps Space a **404** naming `MyWork` -- the company's backlog is in Azure DevOps, so ToolKit shows none, and `Backlog` refuses the same way |
 | `GET /api/work-items` | 1 | ADO via `az` (WIQL); on a GitHub Space `gh issue list`, with `?state=open\|closed\|all` and `?all=1` as the Issues tab's two agent axes; a gh row carries `pinned`, GitHub's own `isPinned` |
 | `GET /api/issue-report`, `GET /api/milestones` | 1, GitHub only | the Stats tab: the report read from the Studio ledger's entry for the Space ([the Studio](studio.md)) -- no `gh` call of its own -- and `gh api .../milestones?state=all` with `reached` derived -- every issue closed and at least one -- through the core's one kept milestones read (`accounting.kept_milestone_rows`, a minute per repo, shared with Team Agile's `GET /api/ritual/milestones`, read again on `?refresh=1` and forgotten when a verb runs through the bridge) |
 | `GET /api/design`, `GET /api/design/{folder}/{name}` | 1, GitHub only | the repo's `design/` and `spec/` via `gh api .../contents` (Studio S2); an owner-grained address is a 400. The list also carries `checkout`: the active Space's `spaceCheckouts.<slug>.path` checked against the repo on every request (`space`, `key`, `path`, `root`, `ready`, `reason`; `agent/core/checkout.py`), which decides whether a row offers `MoveDesign`'s roads ([Studio](studio.md), "The web UI"). One document carries `file_path`, its absolute path on this machine where it was read from the Space's ready checkout, else `""` |
@@ -382,7 +382,10 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   (its number and title, then its state and age at the end, and its `⋯` menu); then **Issues
   with no card**, newest first and paged -- `GET /api/backlog`, the CLI's `Backlog -AsJson`
   ([releases](../hub/milestones.md#the-backlog-list)). A row placed by its issue's GitHub milestone, through an
-  order file's `**GitHub milestone:**` line, wears a dashed `from GitHub milestone` mark. The header carries the
+  order file's `**GitHub milestone:**` line, wears a dashed `from GitHub milestone` mark. A release's line says
+  its state before `ranked` where the read knows one -- `v1.12.0 · in progress · ranked`, `planned`, `shipped` --
+  in the same muted hint (`releases` on the read, from the clone's local tags by the Releases rule, whether or
+  not Team Agile is on; [the release's state](../hub/milestones.md#the-releases-state-on-the-group-line)). The header carries the
   purpose behind its info icon, the count line, a Sort select (any sort but Rank shows the dashed "a view"
   line and **Back to rank order**, and "Ranking works in rank order only."), the Triage link with its count
   only where Team Agile is on -- Team Agile's triage read is not asked for otherwise -- and Refresh (outlined,

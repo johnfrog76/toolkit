@@ -230,6 +230,8 @@ try {
     try { $doc = $jsonText | ConvertFrom-Json } catch { $doc = $null }
     Assert-True '-AsJson prints one JSON object' ($null -ne $doc) $jsonText
     if ($doc) {
+        # The route's keys, in its order, less its last: releases, the group line's
+        # state words, which the page alone draws (Tests/test_backlog.py holds the route's).
         Assert-Equal "-AsJson's keys are the route's, in its order" 'space,count,rows,issues,severities,tracker' ((@($doc.PSObject.Properties | ForEach-Object { $_.Name })) -join ',')
         Assert-Equal "a row's keys are BacklogRow's, in its order" 'rank,id,title,type,milestone,tags,age,created,file,in_play,number,url,severity,opened,state,release,from_milestone' ((@($doc.rows[0].PSObject.Properties | ForEach-Object { $_.Name })) -join ',')
         Assert-Equal '-AsJson has the same rows, in order' 'K7M2,H3RE,Q4R9,P7NX' ((@($doc.rows | ForEach-Object { $_.id })) -join ',')

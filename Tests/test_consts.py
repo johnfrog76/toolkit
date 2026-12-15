@@ -139,6 +139,7 @@ EXPECTED = {
     ("regex", "landClose"): r"(?m)^\[RESULT\] close=(closed|skipped)(?: reason=([^\r\n]*))?\r?$",
     # A card's Assigned value that ends in a seat (Route -Seat): group 1 who, group 2 the seat.
     ("regex", "assignedSeat"): r"^(.*?)[ \t]*\(seat[ \t]+([^()\r\n]+?)[ \t]*\)$",
+    ("regex", "releaseTag"): r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$",
     ("reminders", "buckets"): ["overdue", "today", "upcoming"],
     ("reminders", "snooze"): ["1h", "tomorrow", "nextweek"],
     # A Teams recipient's type: the engine posts the first list and skips the second.
@@ -251,6 +252,7 @@ EXPECTED = {
     ("rituals", "dressPronounRegex"): r"^I(?:'[a-z]+)?$",
     # What moved: a slot item's motion, and the hash its card's bullet threads.
     ("rituals", "motions"): ["closed", "started", "inProgress"],
+    ("rituals", "releaseStates"): ["inProgress", "planned", "shipped"],
     ("rituals", "suggestShapes"): ["start", "delegate", "route", "place"],
     ("rituals", "suggestOwnerSeat"): "fable",
     ("rituals", "cornerShapes"): ["oneLeft", "manyLeft", "reached", "nothingInReach"],
@@ -710,6 +712,7 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.rituals_dress_name_regex(), EXPECTED[("rituals", "dressNameRegex")])
         self.assertEqual(C.rituals_dress_pronoun_regex(), EXPECTED[("rituals", "dressPronounRegex")])
         self.assertEqual(C.rituals_motions(), tuple(EXPECTED[("rituals", "motions")]))
+        self.assertEqual(C.rituals_release_states(), tuple(EXPECTED[("rituals", "releaseStates")]))
         self.assertEqual(C.rituals_suggest_shapes(), tuple(EXPECTED[("rituals", "suggestShapes")]))
         self.assertEqual(C.rituals_suggest_exclusions(), tuple(EXPECTED[("rituals", "suggestExclusions")]))
         self.assertEqual(C.rituals_suggest_owner_seat(), EXPECTED[("rituals", "suggestOwnerSeat")])
@@ -797,6 +800,10 @@ class ThisHalfReadsIt(unittest.TestCase):
             C.re_assigned_seat().match("opus (seat team-lead.alpha)").groups(), ("opus", "team-lead.alpha")
         )
         self.assertIsNone(C.re_assigned_seat().match("opus (for now)"))
+        self.assertEqual(C.re_release_tag().pattern, EXPECTED[("regex", "releaseTag")])
+        self.assertTrue(C.re_release_tag().match("v1.10.0"))
+        for name in ("v1.10.0-rc.1", "1.10.0", "V1.10.0"):
+            self.assertIsNone(C.re_release_tag().match(name), name)
         self.assertEqual(C.stamp_agent(), EXPECTED[("stamps", "agent")])
         self.assertEqual(C.billing_text(), EXPECTED[("billing", "text")])
         self.assertEqual(C.webhook_recipient_types(), tuple(EXPECTED[("communication", "webhookRecipientTypes")]))
@@ -907,6 +914,8 @@ class NoPythonSourceRetypesIt(unittest.TestCase):
         ("models.notModels", "<synthetic>"),
         # The trailer's key: read through re_co_author_trailer(), never typed into a pattern.
         ("regex.coAuthorTrailer", "Authored-By:"),
+        # The release tag's shape: read through re_release_tag(), never typed.
+        ("regex.releaseTag", r"\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$"),
         # The gh read limits: served through gh_read_limit_*(), never typed as a --limit.
         ("ghReads.labels", '"--limit", "200"'),
         ("ghReads.openIssues", '"--limit", "100"'),

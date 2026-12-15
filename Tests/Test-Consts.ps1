@@ -181,6 +181,8 @@ $expected = [ordered]@{
     'regex.landClose'              = '(?m)^\[RESULT\] close=(closed|skipped)(?: reason=([^\r\n]*))?\r?$'
     # A card's Assigned value that ends in a seat (Route -Seat): group 1 who, group 2 the seat.
     'regex.assignedSeat'           = '^(.*?)[ \t]*\(seat[ \t]+([^()\r\n]+?)[ \t]*\)$'
+    # A release tag (Releases, and the Backlog's group line): v<major>.<minor>.<patch> alone.
+    'regex.releaseTag'             = '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
     'reminders.buckets'       = 'overdue,today,upcoming'
     'reminders.snooze'        = '1h,tomorrow,nextweek'
     # A Teams recipient's type: gate 2 checks the first list; the schema offers both.
@@ -280,6 +282,8 @@ $expected = [ordered]@{
     'rituals.dressPronounRegex'  = '^I(?:''[a-z]+)?$'
     # What moved: a slot item's motion, and the hash its card's bullet threads.
     'rituals.motions'            = 'closed,started,inProgress'
+    # A release title's state (Get-P20ReleaseStates, release_states).
+    'rituals.releaseStates'      = 'inProgress,planned,shipped'
     'rituals.suggestShapes'      = 'start,delegate,route,place'
     'rituals.suggestOwnerSeat'   = 'fable'
     'rituals.cornerShapes'       = 'oneLeft,manyLeft,reached,nothingInReach'
@@ -490,6 +494,8 @@ Assert-Equal "coAuthorTrailer reads the name in any case of the key, and needs t
 $seatParts = [regex]::Match('opus (seat team-lead.alpha)', $c.regex.assignedSeat)
 Assert-Equal "assignedSeat splits who from the seat" 'opus|team-lead.alpha' ($seatParts.Groups[1].Value + '|' + $seatParts.Groups[2].Value)
 Assert-True "assignedSeat does not match a value with no seat" (-not ('opus (for now)' -match $c.regex.assignedSeat))
+Assert-True "releaseTag matches a release tag" ('v1.10.0' -cmatch $c.regex.releaseTag)
+Assert-True "releaseTag does not match a checkpoint, a bare version or a capital V" (-not ('v1.10.0-rc.1' -cmatch $c.regex.releaseTag) -and -not ('1.10.0' -cmatch $c.regex.releaseTag) -and -not ('V1.10.0' -cmatch $c.regex.releaseTag))
 $idWhole = '^(?:' + $c.regex.cardId + ')$'
 Assert-True "cardId matches a work item number" ('141' -cmatch $idWhole)
 Assert-True "cardId matches the id of a card with no work item" ('K7M2' -cmatch $idWhole)
@@ -608,6 +614,8 @@ $guarded = [ordered]@{
     'models.file'            = 'Config/models.json'
     # Get-P20CommitCoAuthors reads the trailer's pattern from (Get-P20Consts).regex.coAuthorTrailer.
     'regex.coAuthorTrailer'  = 'Authored-By:'
+    # Test-P20ReleaseTag reads the release tag's shape from (Get-P20Consts).regex.releaseTag.
+    'regex.releaseTag'       = '\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
     # The standup's distinctive words: Scripts/Standup-Rules.ps1 reads them
     # from rituals.text and rituals.workerLabelPrefix, and nothing types them.
     'rituals.text.queueHeading'  = 'Waiting on you'

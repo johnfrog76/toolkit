@@ -199,9 +199,10 @@ function Format-P20ReleasesWord {
 
 function Test-P20ReleaseTag {
     # v<major>.<minor>.<patch> and nothing after it: v1.7.0 is a release,
-    # v1.7.0-rc.1 and 1.7.0 are not.
+    # v1.7.0-rc.1 and 1.7.0 are not. The shape is consts.json regex.releaseTag,
+    # which agent/core/parsers.py release_version reads too.
     param([AllowEmptyString()][AllowNull()][string]$Name)
-    return ("$Name" -cmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')
+    return ("$Name" -cmatch [string](Get-P20Consts).regex.releaseTag)
 }
 
 function Get-P20ReleaseVersion {
@@ -604,6 +605,44 @@ function Select-P20LaterPlans {
     if (-not $next) { return @() }
     $nextVersion = Get-P20ReleaseVersion $next
     return @(@(Get-P20PlanTitles -Cards $Cards -Files $Files) | Where-Object { $_.version -gt $nextVersion } | ForEach-Object { [string]$_.title })
+}
+
+function Get-P20ReleaseStates {
+    <#
+      PURE: the state of each release title in -Titles, by the rule the Releases
+      read draws its pages by -- the words are consts.json rituals.releaseStates:
+        - shipped: the title is a release tag the clone has (-Tags, the rows
+          ConvertFrom-P20TagRefs gives);
+        - inProgress: the title is the next release (Select-P20NextPlan);
+        - planned: the title is a later plan (Select-P20LaterPlans).
+      A title none of the three knows is left out: it has no state. -Cards are
+      @{ release; state } rows, -Files the order files, as the plan reads them.
+      -Tags are @{ tag; version } rows in any order: this sorts them newest first
+      itself, which the two plan selectors read their first row as.
+      Returns a case-sensitive hashtable, title -> state.
+
+      Mirror: release_states in agent/core/parsers.py, which the Backlog's group
+      line reads; Tests/fixtures/parsers/release-states.json holds both to one
+      table. The agent has no git read of a card's hashes, so it passes no card
+      state: a card whose commits already shipped still names its release there.
+      The fixture states the one row where that answers differently.
+    #>
+    param($Titles = @(), $Cards = @(), [hashtable]$Files = @{}, $Tags = @())
+    $words = @((Get-P20Consts).rituals.releaseStates)
+    $Tags = @(@($Tags) | Where-Object { $_ -and $null -ne $_.version } | Sort-Object -Property @{ Expression = { $_.version }; Descending = $true })
+    $out = New-Object System.Collections.Hashtable ([System.StringComparer]::Ordinal)
+    $tagged = New-Object System.Collections.Hashtable ([System.StringComparer]::Ordinal)
+    foreach ($t in @($Tags)) { if ($t) { $tagged[[string]$t.tag] = $true } }
+    $next = Select-P20NextPlan -Cards $Cards -Files $Files -Tags $Tags
+    $later = @(Select-P20LaterPlans -Cards $Cards -Files $Files -Tags $Tags)
+    foreach ($title in @($Titles)) {
+        $name = [string]$title
+        if (-not $name -or $out.ContainsKey($name)) { continue }
+        if ($tagged.ContainsKey($name)) { $out[$name] = [string]$words[2] }
+        elseif ($next -and $name -ceq $next) { $out[$name] = [string]$words[0] }
+        elseif ($later -ccontains $name) { $out[$name] = [string]$words[1] }
+    }
+    return $out
 }
 
 function Get-P20NextPlanMilestones {

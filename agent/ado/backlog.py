@@ -20,6 +20,19 @@ The route waits on it -- the folder rows come with the join, not before it. A
 tracker that does not answer is ``tracker.ok`` false and its sentence, and the
 rows still come.
 
+Each release group's state -- in progress, planned or shipped -- is ``releases``,
+title to word, by the Releases read's own rule (``release_states`` in
+``agent/core/parsers.py``, the mirror of ``Get-P20ReleaseStates`` in
+``Scripts/Read-Releases.ps1``, held by ``Tests/fixtures/parsers/release-states.json``).
+Its inputs are the order files, every card's release line -- ``archive/`` too, as
+Releases reads them -- and the local tags of the Space's clone in the configured
+checkout (``space_checkout``, as the Design tab finds it). That is three local git
+reads a request, none fetching: the checkout's ``rev-parse --show-toplevel`` and
+``remote get-url origin``, then ``for-each-ref`` for the tags. No checkout, or a read that fails, is an empty
+map: the line then carries no word, as it would for a release Releases does not
+know. Read whether or not Team Agile is on: the state is the release's, not a
+ritual's.
+
 On an Azure DevOps Space there is no backlog in ToolKit -- the company's is in
 Azure DevOps, and a card there is work assigned to you -- so the route is a 404
 naming ``MyWork``, the way the verb refuses (docs/modules/ado.md).
@@ -27,13 +40,26 @@ naming ``MyWork``, the way the verb refuses (docs/modules/ado.md).
 
 import asyncio
 from datetime import date
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from ..core.config import backlog_dir, card_types, hub_files, hub_root, load_config, org_folder, resolve_dirs, tracker
-from ..core.consts import folder_backlog, folder_current, release_folders
-from ..core.parsers import backlog_card, backlog_issues, backlog_rows
+from ..core.checkout import space_checkout
+from ..core.config import (
+    backlog_dir,
+    card_types,
+    hub_files,
+    hub_root,
+    load_config,
+    org_folder,
+    resolve_dirs,
+    tracker,
+    tracker_repos,
+)
+from ..core.consts import folder_archive, folder_backlog, folder_current, release_folders
+from ..core.git_history import git_read
+from ..core.parsers import backlog_card, backlog_issues, backlog_rows, card_id, card_milestone, release_states
 from . import accounting
 from .accounting import space_entry
 
@@ -90,6 +116,9 @@ class BacklogResponse(BaseModel):
     # the order the page's Severity sort follows.
     severities: list[str] = []
     tracker: BacklogTracker = BacklogTracker()
+    # Each release title's state, title -> inProgress | planned | shipped
+    # (consts.json rituals.releaseStates); a title with none is absent.
+    releases: dict[str, str] = {}
 
 
 def _read_folder(folder, name: str, type_names, prefixes) -> list[dict]:
@@ -103,6 +132,39 @@ def _read_folder(folder, name: str, type_names, prefixes) -> list[dict]:
         if card:
             cards.append(card)
     return cards
+
+
+def _release_lines(folder, prefixes) -> list[str]:
+    """The release line of every card in ``folder``, "" for none: what the plan
+    rule reads from a folder the Backlog does not list (``archive/``)."""
+    if not folder.is_dir():
+        return []
+    lines = []
+    for f in hub_files(folder, hub_root()):
+        if not f.name.endswith(".md") or f.name.startswith(".") or not card_id(f.name, prefixes):
+            continue
+        lines.append(card_milestone(f.read_text(encoding="utf-8-sig", errors="replace")))
+    return lines
+
+
+def _release_tags(cfg: dict, space: str) -> list[str] | None:
+    """The tag names of the Space's clone on this machine; None when there is no
+    clone to read or git does not answer. Three local git reads, none fetching:
+    ``space_checkout``'s two, then one ``git for-each-ref``. A GitHub Space
+    naming one repository, and its configured checkout
+    (``spaceCheckouts.<slug>.path``), as the Releases read needs them."""
+    org, _status, projects = accounting.space_scope(cfg, space)
+    repos = tracker_repos(org, projects)
+    slug = space or str(cfg.get("activeSpace") or "")
+    if tracker(org) != "github" or len(repos) != 1 or not slug:
+        return None
+    checkout = space_checkout(slug, repos[0], cfg)
+    if not checkout.ready or not checkout.root:
+        return None
+    out = git_read(["for-each-ref", "--format=%(refname:strip=2)", "refs/tags"], Path(checkout.root))
+    if out is None:
+        return None
+    return [line.strip() for line in out.splitlines() if line.strip()]
 
 
 def _tracker_read(cfg: dict, space: str, refresh: bool) -> tuple[list[dict], list[str], dict]:
@@ -154,8 +216,15 @@ def backlog_for(space: str, milestone: str, tag: str, card_type: str, refresh: b
                     files[f"{name}/{f.name}"] = f.read_text(encoding="utf-8-sig", errors="replace")
 
     rows = backlog_rows(cards, files, date.today().isoformat(), milestone, tag, card_type)
-    issues, severities, state = _tracker_read(cfg, space if space != active else "", refresh)
+    scope = space if space != active else ""
+    issues, severities, state = _tracker_read(cfg, scope, refresh)
     joined = backlog_issues(rows, cards, issues, files, severities, milestone, tag, card_type)
+    releases: dict[str, str] = {}
+    tags = _release_tags(cfg, scope)
+    if tags is not None:
+        titles = [r.get("release", "") for r in joined["rows"]] + [i.get("release", "") for i in joined["issues"]]
+        lines = [c.get("milestone", "") for c in cards] + _release_lines(space_dir / folder_archive(), prefixes)
+        releases = release_states(titles, files, lines, tags)
     return BacklogResponse(
         space=space or active,
         count=len(rows),
@@ -163,6 +232,7 @@ def backlog_for(space: str, milestone: str, tag: str, card_type: str, refresh: b
         issues=[BacklogIssue(**i) for i in joined["issues"]],
         severities=severities,
         tracker=BacklogTracker(ok=bool(state.get("ok")), reason=str(state.get("reason") or "")),
+        releases=releases,
     )
 
 

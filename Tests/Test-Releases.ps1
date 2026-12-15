@@ -67,6 +67,9 @@
                       after the next; typed, a shipped release's notes and
                       checkpoint, a checkpoint cut since the last release, and a
                       later plan with its own checkpoint, in the text and the JSON.
+                      A release title's state: the shared table
+                      (fixtures/parsers/release-states.json) through
+                      Get-P20ReleaseStates -- shipped, in progress, planned, or none.
 #>
 param([switch]$Help)
 $ErrorActionPreference = 'Stop'
@@ -315,6 +318,31 @@ $got = & $asJson @(Get-P20PlanMilestones -Cards @($lc.cards) -Files $lcFiles -Ta
 Assert-True 'later plans: the tracker is asked once for every drawn plan''s GitHub milestones' ($got -ceq (& $asJson @($lc.expect.asked))) $got
 $got = & $asJson @(Invoke-P20LaterPlans -Cards @($lc.cards) -Files $lcFiles -Tags $lcTags -Prefix 'tk' -Tracker $lc.tracker -Repo ([string]$tl.repo))
 Assert-True 'later plans: every plan above the next, in version order, each its cards in its order file''s order and its wrapped milestone, nothing carried in; a plan passed over and a release that is no plan not among them' ($got -ceq (& $asJson @($lc.expect.later))) $got
+
+# -- A release title's state: the shared table ------------------------------------------
+# Tests/fixtures/parsers/release-states.json, which Tests/test_release_states.py asserts
+# from the agent's half (release_states, the Backlog's group line). A row carrying
+# agentExpected is the one step the agent leaves out; the CLI answers expected.
+$stTable = Get-Content -LiteralPath (Join-Path $pkgRoot 'Tests/fixtures/parsers/release-states.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$stWords = @((Get-P20Consts).rituals.releaseStates)
+$stSeen = @{}
+foreach ($row in @($stTable.rows)) {
+    $stFiles = @{}
+    foreach ($f in @($row.files.PSObject.Properties)) { $stFiles[$f.Name] = [string]$f.Value }
+    # The tags in the table's own order, never sorted here: the rule sorts them itself.
+    $stTags = @()
+    foreach ($t in @($row.tags)) {
+        $v = Get-P20ReleaseVersion ([string]$t)
+        if ($null -ne $v) { $stTags += , @{ tag = [string]$t; version = $v } }
+    }
+    $states = Get-P20ReleaseStates -Titles @($row.titles | ForEach-Object { [string]$_ }) -Cards @($row.cards) -Files $stFiles -Tags $stTags
+    $got = (@($states.Keys | Sort-Object -CaseSensitive | ForEach-Object { $_ + '=' + $states[$_] }) -join ',')
+    $want = (@($row.expected.PSObject.Properties | Sort-Object -Property Name -CaseSensitive | ForEach-Object { $_.Name + '=' + [string]$_.Value }) -join ',')
+    Assert-True "release states: $($row.name)" ($got -ceq $want) "got '$got', want '$want'"
+    foreach ($v in @($states.Values)) { $stSeen[[string]$v] = $true }
+}
+Assert-True 'release states: the table answers every word of rituals.releaseStates, and only those' ((@($stSeen.Keys | Sort-Object) -join ',') -ceq (@($stWords | Sort-Object) -join ','))
+Assert-True 'release states: a tag test reads consts.json regex.releaseTag' ((Test-P20ReleaseTag 'v1.10.0') -and -not (Test-P20ReleaseTag 'v1.10.0-rc.1') -and -not (Test-P20ReleaseTag 'V1.10.0'))
 
 # -- The shared Releases table's counts agree with its notes ----------------------------
 # Tests/fixtures/rituals/releases.json is what the verb prints, so every row in it that
