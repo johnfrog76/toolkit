@@ -515,7 +515,7 @@ The third question -- who takes it -- is the stage around the card (`TriageTarge
 `triageSeats.ts`). At desktop width it is three columns, 22px apart and each its own height: **Skip** on
 the left (190px, at least 240px high), the centre column (540px) -- the card, **Close** under it at the
 card's width, then a centred line naming the drag and every key, `Drag the card to a seat, or press 1–N ·
-← skip · ↓ close · ⌘Z undo` (Ctrl+Z off a Mac), N the seats that have a key, then Split with the status line
+← skip · ↓ close · ⌘Z undo` (Ctrl+Z off a Mac; `← next` once the card in front is sorted, below), N the seats that have a key, then Split with the status line
 beside it -- and the seats on the right (300px). At 1024px and under, Skip and the centre column stay side by
 side and the seats go under them, a grid of three. Every target is a real button and a drop target for the
 card, and reads as one at rest: a 1.5px dashed `zoneRest` outline on no fill, a 10px radius. The seats show
@@ -555,7 +555,11 @@ their keys:
 - **Skip** writes nothing: the card goes to the back of the deck for this visit; a reload restores the
   read's order. Its zone says so in words, centred: a chevron, `Skip`, `Back of the deck.`, `Nothing
   changes on GitHub.` as one wrapping line, and `or press ←`. The button's name is `Skip`, the sentence its
-  description.
+  description. Once a severity or a release has been saved on the card in front from this page, the card is
+  **sorted** and the zone reads **Next** with `Keeps what you chose. Back of the deck.` -- its name `Next`, that
+  sentence its description, and `← next` on the line under the card. Sending it on still writes nothing: what
+  was chosen was written when it was chosen. The page keeps which cards it sorted, and what it saved on each,
+  until it is left; a refused answer sorts nothing.
 - **Close** is one row: a dismiss icon, `Close` and `a duplicate, or won't do · or press ↓`. Pressed, it opens one line under it, `Close #<n> as` **Duplicate**, **Won't do** and **Cancel**, the
   focus on Duplicate and Esc for Cancel. A choice is the registered close verb through the bridge,
   `CloseItem <n> -Comment <words> -Reason NotPlanned` -- `NotPlanned` closes a GitHub issue as not planned
@@ -601,7 +605,8 @@ card in front, do nothing. A send refused after the page was left has no page to
 it, above whatever page is open, in an error message with Dismiss (`web/src/shell/notices.tsx`). The stamps and the release are not held: each is one `Route` at once, as before, every target
 disabled while it is on its way, and a refused one shows its sentence under the card in an error message
 with Dismiss. Skip is never held, because it writes nothing; it says `#217 skipped.` on the status line under
-the card.
+the card, or for a sorted card names what was saved on it, the severity and the release, whichever were
+chosen: `#377 sorted: sev2 · Small fixes ✓`.
 
 **Dragging.** The card itself can be dragged (`application/x-toolkit-issue`, so the Board's lanes never
 take it and its targets never take a Board card; a drag that starts on a stamp, the release or the link is
