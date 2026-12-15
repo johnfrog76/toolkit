@@ -402,12 +402,16 @@ export function sentOnLine(n: number, saved: Sorted | undefined): string {
 /** What the page calls an item nobody has. */
 const NOBODY = "nobody";
 
-/** Who has an issue, said (D-AR10): "me", "@<login>", its size's worker name,
- *  or nobody. The agent's `who` decides; a read from an older agent, with no
- *  `who`, falls back to the size it always sent. */
+/** What a worker size is said after: the label is the size the issue needs, not
+ *  someone who has it. */
+const SIZE_PREFIX = "size: ";
+
+/** Who has an issue, said (D-AR10): "me", "@<login>", its size as "size: <worker
+ *  name>", or nobody. The agent's `who` decides; a read from an older agent, with
+ *  no `who`, falls back to the size it always sent. */
 export function whoLabel(issue: TriageIssue): string {
   const who = issue.who ?? issue.size;
-  if (issue.size && who === issue.size) return issue.worker || issue.size;
+  if (issue.size && who === issue.size) return `${SIZE_PREFIX}${issue.worker || issue.size}`;
   return who || NOBODY;
 }
 
