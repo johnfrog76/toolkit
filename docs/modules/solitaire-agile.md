@@ -245,6 +245,12 @@ the worker label `-Size` already writes, so `-Assign <size>` IS the `-Size` writ
 the label is the size). `fable` is the owner's own seat, never a crew builder; it is a size like the others
 here. `-Assign` and `-Size` that name different sizes are a stated refusal.
 
+How it is said differs by half. The web's Triage card says a worker size as a size, `size: <worker
+name>` (`size: Sonnet`), because the label is the size of model the issue needs, not someone who has
+taken it; `me` and `@<login>` read as they are. The CLI's `Triage` line keeps the bare size (`sonnet`):
+it is the word `Route -Size` and `-Assign <size>` take, and the line is the text the CLI and the agent
+assert byte for byte, which the page does not draw.
+
 On a **card** -- a card with an id of its own (`K7M2`), or any card in a Space with no tracker or a
 `local` one -- there is no issue to write, so `Route <id> -Assign me|<size>` writes ONE footer line
 through `Set-P20CardLine` and `Write-CardText` -- the card's own line endings kept, an unchanged card not
@@ -493,8 +499,8 @@ The page is drawn to the Theme vocabulary board's Triage, every colour a theme t
 
 The issue is an **index card** (`TriageCard.tsx`, named `Issue #<n>: <title>`) on a stack: up to two
 offset edges behind it say more cards wait, none for the last. Its face: the number, the `type` as an
-outlined pill, the `deep-water` pill when the issue carries it, `opened <age>` (from `opened`), who has it at the right when someone does (`me`, `@<login>` or the worker's
-name; [who](#who-takes-it) -- `nobody` is not drawn), and the grip, the card's own six-dot glyph at the
+outlined pill, the `deep-water` pill when the issue carries it, `opened <age>` (from `opened`), who has it at the right when someone does (`me`, `@<login>`, or a worker size
+as `size: <worker name>`, `size: Sonnet`; [who](#who-takes-it) -- `nobody` is not drawn), and the grip, the card's own six-dot glyph at the
 row's end; the title, in full; the `excerpt`, clamped to four lines; and **Open on GitHub**. A field the read
 does not carry is left out, and nothing keeps a fixed height, so a short issue makes a short card. The whole
 card shows the grab cursor, and the grabbing one while it is dragged. Its paper, line and edges are the

@@ -392,11 +392,11 @@ describe("the rules the page reads", () => {
 
   it("who: the agent's who decides, and an older read with none falls back to the size", () => {
     const [, phase] = responseFor("mixed").groups;
-    expect(whoLabel(phase.issues[2])).toBe("Sonnet");
-    expect(whoLabel({ ...phase.issues[2], who: undefined })).toBe("Sonnet");
+    expect(whoLabel(phase.issues[2])).toBe("size: Sonnet");
+    expect(whoLabel({ ...phase.issues[2], who: undefined })).toBe("size: Sonnet");
     expect(whoLabel({ ...phase.issues[1], who: undefined })).toBe("nobody");
     const [noViewer] = responseFor("no-viewer").groups;
-    expect(noViewer.issues.map(whoLabel)).toEqual(["@johnfrog76", "Fable", "nobody"]);
+    expect(noViewer.issues.map(whoLabel)).toEqual(["@johnfrog76", "size: Fable", "nobody"]);
   });
 });
 
@@ -1162,6 +1162,21 @@ describe("the Triage page", () => {
     expect(posted).toEqual([]);
     await holdEnds();
     expect(posted).toEqual([["140", "-Seat", "vp-engineering.vp-engineering"]]);
+  });
+
+  it("a worker size reads as a size on the card, not as who has it", () => {
+    const data = responseFor("mixed");
+    const first = data.groups[0].issues[0];
+    data.groups[0].issues[0] = {
+      ...first,
+      who: "opus",
+      size: "opus",
+      worker: "Opus",
+      assignee: "",
+    };
+    answer = { data };
+    render(<TriagePage />);
+    expect(screen.getByTestId("triage-who").textContent).toBe("size: Opus");
   });
 
   it("the card names who has it only when someone does: nobody is not drawn", () => {
