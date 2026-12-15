@@ -458,7 +458,9 @@ asserts that no module source and no `/api/ritual` request was made. The page re
 The three tabs after it show the response's `text` verbatim: the first line (the ceremony and its date) as the
 card's header, every line after it in a monospace block with its padding and line breaks kept, and each
 `#<n>` the response names (the walk queue and every worker's three slots) linked to that issue's `url`.
-Header, a line break and body are `text` byte for byte, and the page test says so. The tab strip is
+The header reads `Standup — <date>`, an em dash as the other tabs write theirs (the read's `text` keeps
+the terminal's `Standup -- <date>`, and Copy copies it). Header, a line break and body are `text` byte for
+byte once the title's `--` is put back, and the page test says so. The tab strip is
 **Agenda | Detail | Work | Brief**: Agenda first and the default, then the three grains
 ([the work grain](#the-work-grain)). The tab is remembered per browser (`usePersistedValue`, key
 `p20.solitaireAgile.tab`), and so is the last grain read (key `p20.solitaireAgile.grain`, `Detail` the
