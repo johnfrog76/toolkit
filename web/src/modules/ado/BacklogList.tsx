@@ -469,7 +469,7 @@ const useStyles = makeStyles({
     clip: "rect(0 0 0 0)",
     whiteSpace: "nowrap",
   },
-  // The pager row as every list page draws its own: centred, at least 3rem tall.
+  // The pager row: centred both ways, as the shared list pager centres, and at least 3rem tall.
   foot: {
     display: "flex",
     minHeight: "3rem",
