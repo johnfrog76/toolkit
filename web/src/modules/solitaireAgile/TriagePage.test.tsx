@@ -5,6 +5,7 @@ import {
   TriagePage,
   groupLine,
   keysLine,
+  savedLine,
   sentOnLine,
   topToBack,
   triageQueue,
@@ -361,6 +362,8 @@ describe("the rules the page reads", () => {
     expect(keysLine(6, "⌘Z", true)).toBe(
       "Drag the card to a seat, or press 1–6 · ← next · ↓ close · ⌘Z undo",
     );
+    expect(savedLine({ severity: "sev2" })).toBe("sev2 saved.");
+    expect(savedLine({ milestone: "Small fixes" })).toBe("Small fixes saved.");
     expect(sentOnLine(377, undefined)).toBe("#377 skipped.");
     expect(sentOnLine(377, {})).toBe("#377 skipped.");
     expect(sentOnLine(377, { severity: "sev2" })).toBe("#377 sorted: sev2 ✓");
@@ -1444,7 +1447,9 @@ describe("the Triage page", () => {
     render(<TriagePage />);
     fireEvent.click(screen.getByRole("button", { name: "sev1" }));
     expect(posted).toEqual([["140", "-Severity", "sev1"]]);
-    expect(await screen.findByText("Routed.")).toBeTruthy();
+    // The page says what was saved, not the verb's line, which is about routing.
+    expect(await screen.findByText("sev1 saved.")).toBeTruthy();
+    expect(screen.queryByText("Routed.")).toBeNull();
     expect(shownNumber()).toBe("#140 Split the drawer");
   });
 
@@ -1452,13 +1457,12 @@ describe("the Triage page", () => {
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
     fireEvent.click(screen.getByRole("button", { name: "sev1" }));
-    await screen.findByText("Routed.");
+    await screen.findByText("sev1 saved.");
     expect(routedSinceSeen()).toEqual([140]);
     // The same issue answered again counts once.
     // The second answer's outcome is drawn after it is noted; wait on that, not the post.
-    routeResult = { status: "success", output: "Routed again.", error: null };
     fireEvent.click(screen.getByRole("button", { name: "sev2" }));
-    await screen.findByText("Routed again.");
+    await screen.findByText("sev2 saved.");
     expect(posted).toHaveLength(2);
     expect(routedSinceSeen()).toEqual([140]);
   });
@@ -1492,7 +1496,7 @@ describe("the Triage page", () => {
     render(<TriagePage />);
     expect(screen.getByTestId("triage-keys").textContent).toMatch(/ · ← skip · /);
     fireEvent.click(screen.getByRole("button", { name: "sev2" }));
-    await screen.findByText("Routed.");
+    await screen.findByText("sev2 saved.");
     // The card in front is sorted: the box reads Next, by name and in words.
     const next = screen.getByRole("button", { name: "Next" });
     expect(next.getAttribute("data-testid")).toBe("triage-skip");
@@ -1504,7 +1508,7 @@ describe("the Triage page", () => {
       target: { value: "Going public" },
     });
     await waitFor(() => expect(posted).toHaveLength(2));
-    await screen.findByText("Routed.");
+    await screen.findByText("Going public saved.");
     press("ArrowLeft");
     expect(screen.getByTestId("triage-status").textContent).toBe(
       "#140 sorted: sev2 · Going public ✓",
@@ -1537,7 +1541,7 @@ describe("the Triage page", () => {
     expect(select.value).toBe("");
     fireEvent.change(select, { target: { value: "Going public" } });
     expect(posted).toEqual([["140", "-Milestone", "Going public"]]);
-    expect(await screen.findByText("Routed.")).toBeTruthy();
+    expect(await screen.findByText("Going public saved.")).toBeTruthy();
   });
 
   it("Skip lets the group line follow the issue into its milestone; Unscheduled writes nothing", () => {

@@ -611,8 +611,10 @@ moment a refused card lands on top (`LANDED_GRACE_MS`, about a reaction time) ac
 front, the one the person saw: a seat key or `←` takes it, and `↓` and the pool's key, which ask about the
 card in front, do nothing. A send refused after the page was left has no page to say it, so the shell says
 it, above whatever page is open, in an error message with Dismiss (`web/src/shell/notices.tsx`). The stamps and the release are not held: each is one `Route` at once, as before, every target
-disabled while it is on its way, and a refused one shows its sentence under the card in an error message
-with Dismiss. Skip is never held, because it writes nothing; it says `#217 skipped.` on the status line under
+disabled while it is on its way. A saved one says what was saved on the status line under the card, in the
+words the sorted line uses -- `sev2 saved.`, `Small fixes saved.` -- and not the verb's own line, which is
+about routing and would say `Routed` when nobody was given the issue; a refused one shows the verb's sentence
+under the card in an error message with Dismiss. Skip is never held, because it writes nothing; it says `#217 skipped.` on the status line under
 the card, or for a sorted card names what was saved on it, the severity and the release, whichever were
 chosen: `#377 sorted: sev2 · Small fixes ✓`.
 
