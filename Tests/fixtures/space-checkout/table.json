@@ -1,5 +1,5 @@
 {
-  "_": "A Space's configured checkout (spaceCheckouts.<slug>.path; docs/CONFIGURATION.md, \"A Space's checkout on this machine\"). Two rules both halves implement, one row per input each distinguishes: how a path AS WRITTEN is read (an absolute path stands; ~ is the home folder, with home naming the rest under it; anything relative has nothing on this machine to be relative to and reads as empty; what counts as absolute is the platform's, so an absolute row carries os -- posix or windows -- and each suite runs the rows for the platform it is on plus every row with no os, #410), and which repository a remote URL names (GitHub only, ignoring case when compared). The CLI's ConvertTo-P20CheckoutPath and Get-P20GitHubOriginRepo (Scripts/Resolve-SpaceCheckout.ps1, Scripts/Resolve-Tracker.ps1) and the agent's checkout_path and origin_repo (agent/core/checkout.py) are each asserted against this table: tkTestToolkit -Design and Tests/test_space_checkout.py. Azure DevOps (#330): adoOrigins is which org/project/repo a remote names (Get-P20AdoOriginRepo, ado_origin_repo), targets is which one repository a Space's address and projects[] name (Get-P20CheckoutTarget, checkout_target), and clones is the two together -- does a clone with this origin answer for that Space -- asserted by the same two suites. A separator at the end of a written path is taken off as the path is read (#407; a root keeps its own): the paths rows ending in / hold both halves to it (the absolute ones carry os posix, the ~ one runs on any host), and trailing is the rule itself with BOTH separators named, \\ and /, as Windows reads a path -- Remove-P20TrailingSeparator -Separators (Scripts/ConvertTo-NativeArgument.ps1) and trim_trailing_separator(path, seps) are each asserted against it, so the Windows rows run on every host.",
+  "_": "A Space's configured checkout (spaceCheckouts.<slug>.path; docs/CONFIGURATION.md, \"A Space's checkout on this machine\"). Two rules both halves implement, one row per input each distinguishes: how a path AS WRITTEN is read (an absolute path stands; ~ is the home folder, with home naming the rest under it; anything relative has nothing on this machine to be relative to and reads as empty; what counts as absolute is the platform's, so an absolute row carries os -- posix or windows -- and each suite runs the rows for the platform it is on plus every row with no os, #410), and which repository a remote URL names (GitHub only, ignoring case when compared). The CLI's ConvertTo-P20CheckoutPath and Get-P20GitHubOriginRepo (Scripts/Resolve-SpaceCheckout.ps1, Scripts/Resolve-Tracker.ps1) and the agent's checkout_path and origin_repo (agent/core/checkout.py) are each asserted against this table: tkTestToolkit -Design and Tests/test_space_checkout.py. Azure DevOps (#330): adoOrigins is which org/project/repo a remote names (Get-P20AdoOriginRepo, ado_origin_repo), targets is which one repository a Space's address and projects[] name (Get-P20CheckoutTarget, checkout_target), and clones is the two together -- does a clone with this origin answer for that Space -- asserted by the same two suites. A separator at the end of a written path is taken off as the path is read (#407; a root keeps its own): the paths rows ending in / hold both halves to it (the absolute ones carry os posix, the ~ one runs on any host), and trailing is the rule itself with BOTH separators named, \\ and /, as Windows reads a path -- Remove-P20TrailingSeparator -Separators (Scripts/ConvertTo-NativeArgument.ps1) and trim_trailing_separator(path, seps) are each asserted against it, so the Windows rows run on every host. The search (#1049): after the configured path, a Space's clone is looked for in every nav shortcut's path, by the shortcut's name ignoring case, then at <wsRoot>/<repo name>; search is that order, as written, for a table of shortcuts, a wsRoot and the Space's repository. The CLI puts the folder you stand in before the shortcuts, which the agent has no use for, so the rows leave it out: Get-P20NavAliasPaths then Get-P20WsRootCandidate, and search_candidates, each asserted against it. A row whose wsRoot joins with the platform's separator carries os. bareKeys is how a nav shortcut's key is read when it still carries the command prefix (ConvertTo-P20BareAliasKey, bare_alias_key): the prefix comes off only when a capital follows it.",
   "paths": [
     {"written": "/srv/clones/r", "expect": "/srv/clones/r", "os": "posix"},
     {"written": "  /srv/clones/r  ", "expect": "/srv/clones/r", "os": "posix"},
@@ -127,5 +127,24 @@
     {"org": "https://github.com/o/r", "projects": [], "origin": "https://github.com/o/r.git", "match": true},
     {"org": "https://github.com/o/r", "projects": [], "origin": "https://dev.azure.com/o/r/_git/r", "match": false},
     {"org": "https://github.com/o/r", "projects": [], "origin": "git@github.com:o/other.git", "match": false}
+  ],
+  "search": [
+    {"aliases": {}, "wsRoot": "", "repo": "o/r", "expect": []},
+    {"aliases": {"Repos": "/srv/repos"}, "wsRoot": "", "repo": "o/r", "expect": ["/srv/repos"]},
+    {"aliases": {"zeta": "/z", "Alpha": "/a", "beta": "/b"}, "wsRoot": "", "repo": "o/r", "expect": ["/a", "/b", "/z"]},
+    {"aliases": {"Home": "", "Hub": "   ", "Repos": "/srv/repos"}, "wsRoot": "", "repo": "o/r", "expect": ["/srv/repos"]},
+    {"aliases": {"Repos": "/srv/repos"}, "wsRoot": "/srv/ws", "repo": "o/r", "expect": ["/srv/repos", "/srv/ws/r"], "os": "posix"},
+    {"aliases": {}, "wsRoot": "/srv/ws", "repo": "acme/proj/repo", "expect": ["/srv/ws/repo"], "os": "posix"},
+    {"aliases": {}, "wsRoot": "/srv/ws", "repo": "", "expect": []},
+    {"aliases": {}, "wsRoot": "  ", "repo": "o/r", "expect": []},
+    {"aliases": {"Repos": "C:\\repos"}, "wsRoot": "C:\\ws", "repo": "o/r", "expect": ["C:\\repos", "C:\\ws\\r"], "os": "windows"}
+  ],
+  "bareKeys": [
+    {"key": "Hub", "prefix": "tk", "expect": "Hub"},
+    {"key": "tkHub", "prefix": "tk", "expect": "Hub"},
+    {"key": "tkool", "prefix": "tk", "expect": "tkool"},
+    {"key": "tk", "prefix": "tk", "expect": "tk"},
+    {"key": "tkHub", "prefix": "", "expect": "tkHub"},
+    {"key": "TKHub", "prefix": "tk", "expect": "TKHub"}
   ]
 }

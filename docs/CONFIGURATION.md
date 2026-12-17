@@ -453,9 +453,12 @@ name where it has none) -- and a clone's `origin` is that repository in any form
 or `git@ssh.dev.azure.com:v3/<org>/<project>/<repo>` and `<org>@vs-ssh.visualstudio.com:v3/<org>/<project>/<repo>`
 (either ssh remote also as a URL, `ssh://git@ssh.dev.azure.com/v3/<org>/<project>/<repo>`, with or without the user and a port),
 the host in any case and a trailing `.git` optional. A Space with several projects names no single repository, so
-it has no clone to find. The patterns are `consts.json` `regex.adoOrigin*` and `regex.adoOrg*`. The agent asks the same question of the configured path alone for the Design tab
-(`agent/core/checkout.py`, on every `GET /api/design`, as `checkout`), and never searches; the path and
-origin rules (GitHub's and Azure DevOps's) are one table both halves assert, `Tests/fixtures/space-checkout/table.json`.
+it has no clone to find. The patterns are `consts.json` `regex.adoOrigin*` and `regex.adoOrg*`. The agent searches the same places for the Design tab and the Backlog's release lines
+(`agent/core/checkout.py`, on every `GET /api/design`, as `checkout`): this setting, then the nav shortcuts' paths
+by name, then `<wsRoot>/<repo>` -- every candidate but the folder you stand in, which means nothing to the agent.
+So a clone the CLI finds through a nav shortcut is the one the web UI reads too, with this setting unset. The path
+and origin rules (GitHub's and Azure DevOps's) and the search order are one table both halves assert,
+`Tests/fixtures/space-checkout/table.json`.
 What counts as absolute is the platform's, so the table's absolute-path rows carry `os` (`posix` for `/srv/clones/r`,
 `windows` for `C:\clones\r`) and each suite runs the rows for the platform it is on; the `~` and relative rows run everywhere.
 

@@ -1783,8 +1783,9 @@ the tag's shape `regex.releaseTag` in `consts.json`. One table holds the two,
 `Tests/fixtures/parsers/release-states.json`, asserted by `tkTestToolkit -Releases` and
 `Tests/test_release_states.py`. The agent's copy reads no card hashes, so it leaves out the one step that
 needs them -- dropping the release line of a card a tag already shipped -- and the table states that row.
-Where it reads the tags is narrower too: the configured checkout alone, `spaceCheckouts.<slug>.path`, and
-with none the Backlog says no state ([milestones](../hub/milestones.md#the-releases-state-on-the-group-line)).
+It reads the tags in the clone the same resolver order finds, less the folder you stand in:
+`spaceCheckouts.<slug>.path`, the nav shortcuts' paths, then `<wsRoot>/<repo>`; with no clone found the Backlog
+says no state ([milestones](../hub/milestones.md#the-releases-state-on-the-group-line)).
 
 **Where it reads.** The Space's own clone on this machine, found by the one checkout resolver
 (`Scripts/Resolve-SpaceCheckout.ps1`): `spaceCheckouts.<slug>.path` first, then the folder you stand in, the
