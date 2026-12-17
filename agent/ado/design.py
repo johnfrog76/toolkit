@@ -65,7 +65,6 @@ from ..core.config import (
     path_within,
     resolve_dirs,
     tracker,
-    tracker_owner,
     tracker_repo_name,
 )
 from ..core.consts import (
