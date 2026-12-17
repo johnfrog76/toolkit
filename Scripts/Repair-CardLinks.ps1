@@ -39,7 +39,9 @@
     back, so both lines are written with the file's NAME and no link -- a card
     never keeps a drive letter or a share name. A card that already carries an
     absolute link is rewritten the same way by Repair-P20CardLinks, which rebuilds
-    both lines whatever they held.
+    both lines whatever they held -- bar a relative link that already reaches
+    the same file in another checkout of the package, which it keeps unless
+    asked to -Rebuild (Archive -Relink does).
 
     No GUESSED fallback. When the package cannot be found from here, the line
     is written with the file's NAME and no link. `../../templates/` was the
@@ -105,6 +107,9 @@ $script:P20WorkflowLinkText     = 'ado-comments workflow'
 $script:P20WorkflowFileName     = 'ado-comments.prompt.md'
 $script:P20TemplatesFolder      = 'templates'
 $script:P20AgenticFolder        = 'agentic'
+# What makes a folder a copy of the package, for a link that reaches one.
+$script:P20ModuleFolder         = 'Prompt20Toolkit'
+$script:P20ModuleManifest       = 'Prompt20Toolkit.psd1'
 # The third link, and the only one that points INSIDE the hub: a card that came
 # back after archive names its latest earlier round. The label is a cross-half
 # token (consts.json tokens.previousRound -- the agent reads it too); the
@@ -267,7 +272,11 @@ function Test-P20LinkInOtherCheckout {
         if (-not [string]::Equals((Split-Path (Split-Path $full -Parent) -Leaf), $Folder, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
         $own = [System.IO.Path]::GetFullPath((Join-Path (Join-Path (Get-P20PackageRoot) $Folder) $FileName))
         if ([string]::Equals($full, $own, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
-        if ((Test-Path -LiteralPath $own) -and [string]::Equals((Convert-Path -LiteralPath $full), (Convert-Path -LiteralPath $own), [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
+        # Another checkout is a copy of the package: its root holds the module
+        # manifest. A templates/ folder beside a hub's orgs (the legacy layout)
+        # is not one, so its links are moved onto the package as before.
+        $otherRoot = Split-Path (Split-Path $full -Parent) -Parent
+        if (-not (Test-Path -LiteralPath (Join-Path (Join-Path $otherRoot $script:P20ModuleFolder) $script:P20ModuleManifest) -PathType Leaf)) { return $false }
         return $true
     }
     catch { return $false }
@@ -283,7 +292,13 @@ function Repair-P20CardLinks {
         moving a card, syncing a hub -- and a link is not worth failing either.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Inner helper; the caller owns the ShouldProcess decision.')]
-    param([Parameter(Mandatory = $true)][string]$Path)
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        # Rebuild both package links from this package even where a link already
+        # reaches another checkout: Archive -Relink, which is how a hub is aimed
+        # at a new checkout while the old one is still on disk.
+        [switch]$Rebuild
+    )
 
     try {
         if (-not (Test-Path -LiteralPath $Path)) { return $false }
@@ -302,8 +317,8 @@ function Repair-P20CardLinks {
             if (-not $tpl) { $tpl = $nameMatch.Groups[2].Value }
             # A line that held a bare absolute path instead of a name: keep the name.
             $tpl = (($tpl.Trim()) -split '[\\/]')[-1]
-            $kept = Test-P20LinkInOtherCheckout -Line $nameMatch.Value -CardDirectory $cardDir `
-                -Folder $script:P20TemplatesFolder -FileName $tpl
+            $kept = (-not $Rebuild) -and (Test-P20LinkInOtherCheckout -Line $nameMatch.Value -CardDirectory $cardDir `
+                -Folder $script:P20TemplatesFolder -FileName $tpl)
             if ($tpl -and -not $kept) {
                 $line = New-P20TemplateLine -TemplateName $tpl -CardDirectory $cardDir
                 $updated = [regex]::Replace($updated, $script:P20TemplateLinePattern,
@@ -312,8 +327,8 @@ function Repair-P20CardLinks {
         }
 
         $wMatch = [regex]::Match($updated, $script:P20WorkflowLinePattern)
-        if ($wMatch.Success -and -not (Test-P20LinkInOtherCheckout -Line $wMatch.Value -CardDirectory $cardDir `
-                    -Folder $script:P20AgenticFolder -FileName $script:P20WorkflowFileName)) {
+        if ($wMatch.Success -and ($Rebuild -or -not (Test-P20LinkInOtherCheckout -Line $wMatch.Value -CardDirectory $cardDir `
+                    -Folder $script:P20AgenticFolder -FileName $script:P20WorkflowFileName))) {
             $wline = New-P20WorkflowLine -CardDirectory $cardDir
             $updated = [regex]::Replace($updated, $script:P20WorkflowLinePattern,
                 [System.Text.RegularExpressions.MatchEvaluator] { $wline })
@@ -408,14 +423,17 @@ function Repair-P20FolderLinks {
         The same pass over every card in a folder. Returns how many changed.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Inner helper; the caller owns the ShouldProcess decision.')]
-    param([Parameter(Mandatory = $true)][string]$Folder)
+    param(
+        [Parameter(Mandatory = $true)][string]$Folder,
+        [switch]$Rebuild
+    )
 
     $changed = 0
     if (-not (Test-Path -LiteralPath $Folder)) { return 0 }
     # The hub's link rule: a card that is a link leading out of the hub is named
     # and not rewritten.
     foreach ($f in @((Get-P20HubFiles -Folder $Folder -Root (Get-P20HubLinkRoot) -Filter '*.prompt.md').Files)) {
-        if (Repair-P20CardLinks -Path $f.FullName) { $changed++ }
+        if (Repair-P20CardLinks -Path $f.FullName -Rebuild:$Rebuild) { $changed++ }
     }
     return $changed
 }

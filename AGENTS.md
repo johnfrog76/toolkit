@@ -582,7 +582,8 @@ in different places, so a hop computed once at write time is wrong the first tim
 owns them, `Scripts/Repair-CardLinks.ps1`: `New-P20TemplateLine` and `New-P20WorkflowLine` **build**
 the two lines and are the only things that do, and `Repair-P20CardLinks` **rewrites** them from the
 card's current folder -- unless a link already reaches the same file in another checkout of the package,
-which it keeps, so a run from a temporary worktree does not aim every card at it. `Archive` refreshes the card it moves (and `-Relink` a whole hub), `Sync`
+which it keeps, so a run from a temporary worktree does not aim every card at it (`Archive -Relink` passes
+`-Rebuild` and re-aims every link). `Archive` refreshes the card it moves (and `-Relink` a whole hub), `Sync`
 refreshes after a pull and before the push. `Resolve-P20PackageLink` stays the one thing that knows
 how to express the hop -- and where there is none to express (the hub and the package on different
 drives, or a network share) it returns its `-Fallback`, so a card keeps the file's NAME and never a
