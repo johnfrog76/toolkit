@@ -113,6 +113,7 @@ web/
     │   ├── main.tsx        Provider + BrowserRouter + ConfettiProvider + App
     │   ├── ConfettiProvider.tsx  the app's one confetti mount: the burst over the viewport, a lazy part, thrown through useConfetti()
     │   ├── layers.ts       the stacking layers, named once: Fluent's portal layer and the confetti's above it
+    │   ├── portalMount.ts  where an open menu, popover or dialog is drawn: a node at the end of <main>, so it sits inside a landmark
     │   ├── themeList.ts    the named themes, as plain data -- adding one is adding a record
     │   ├── theme.ts        a named theme made into a Fluent theme (the accent ramp, the surface roles), and the noise overlay
     │   ├── themeRoles.ts   the surface roles: their names, where each comes from, and `roleTokens`

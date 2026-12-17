@@ -1062,8 +1062,11 @@ its markup, cut short), and the rule's help URL; then any page that did not draw
 `smoke: a11y -- <n> critical, <n> serious, <n> moderate, <n> minor over <pages> pages`, a finding being
 one rule on one page in one theme and mode. **It is a gate on serious and critical findings**: one of
 either, on any page in either theme and either mode, fails the run (exit 1, after the list and a
-`FAIL` line); moderate and minor are listed and counted, never failed; and a run that broke exits 1
-too. It is not part of the default `npm run smoke` -- about ten minutes a run is too long for that --
+`FAIL` line); moderate and minor are listed and counted, never failed -- with one exception: a pass
+that scans a menu or popover left open (the Backlog list's row menu and its release picker) fails on
+any `region` finding, content outside every landmark, because the shell draws an open surface inside
+`<main>` (`web/src/shell/portalMount.ts`) and a finding there means that has stopped holding; and a run
+that broke exits 1 too. It is not part of the default `npm run smoke` -- about ten minutes a run is too long for that --
 so it stays its own script, `npm run smoke:a11y`, run before a change to the web UI is merged. A page
 the registry adds is a row in its `PAGES` table.
 
