@@ -73,6 +73,10 @@ const IMPACTS = ["critical", "serious", "moderate", "minor"];
 // sentinels, this line and its sentence in docs/TESTING.md go with them.
 export const TABSTER_DUMMY = "[data-tabster-dummy]";
 
+// axe's rule for content outside every landmark: held at zero on a pass that
+// scans an open menu or popover (openSurface).
+const REGION_RULE = "region";
+
 // The six opt-in modules' feature keys -- the flags --matrix walks one at a
 // time; this mode sets them all at once.
 const FLAGS = ["growth", "communication", "organize", "deck", "lounge", "solitaireAgile"];
@@ -899,7 +903,7 @@ async function auditContext(browser, theme, storage = {}, viewport = VIEWPORT, m
 async function auditPass(
   browser,
   stack,
-  { mode, theme, storage, prepare, viewport, mock },
+  { mode, theme, storage, prepare, viewport, mock, openSurface },
   findings,
   notes,
   AxeBuilder,
@@ -967,6 +971,7 @@ async function auditPass(
           route: p.route,
           theme,
           mode,
+          openSurface: !!openSurface,
           // The selector, and the element itself cut short with its class list
           // dropped -- Fluent's generated class names make a selector alone hard to
           // read back to a component, and the attributes and text are what do.
@@ -1143,7 +1148,7 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
       visited += await auditPass(
         browser,
         stack,
-        { mode: "on", theme, mock: mockBacklogList, prepare: checkBacklogMenu },
+        { mode: "on", theme, mock: mockBacklogList, prepare: checkBacklogMenu, openSurface: true },
         findings,
         notes,
         AxeBuilder,
@@ -1153,7 +1158,13 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
       visited += await auditPass(
         browser,
         stack,
-        { mode: "on", theme, mock: mockBacklogList, prepare: checkBacklogPicker },
+        {
+          mode: "on",
+          theme,
+          mock: mockBacklogList,
+          prepare: checkBacklogPicker,
+          openSurface: true,
+        },
         findings,
         notes,
         AxeBuilder,
@@ -1286,5 +1297,13 @@ export async function runA11y({ repoRoot, agentPort, webPort, python }) {
   const blocking = count("critical") + count("serious");
   if (blocking > 0)
     console.error(`FAIL  a11y: ${blocking} serious or critical finding(s) -- listed above`);
-  return broke || blocking > 0 ? 1 : 0;
+  // An open menu or popover is drawn inside the main landmark (the shell's
+  // portal mount), so a pass that scans one open must find no content outside
+  // every landmark. The rule is moderate, so the serious gate above misses it.
+  const outside = findings.filter((f) => f.openSurface && f.rule === REGION_RULE);
+  if (outside.length > 0)
+    console.error(
+      `FAIL  a11y: ${outside.length} ${REGION_RULE} finding(s) with a menu or popover open -- listed above`,
+    );
+  return broke || blocking > 0 || outside.length > 0 ? 1 : 0;
 }

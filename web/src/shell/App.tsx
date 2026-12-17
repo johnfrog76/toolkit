@@ -1,5 +1,6 @@
 import {
   FluentProvider,
+  PortalMountNodeProvider,
   Button,
   makeStyles,
   mergeClasses,
@@ -58,6 +59,7 @@ import { useUnsavedTotal } from "./settings";
 import { ToolKitLogo } from "../shared/ToolKitLogo";
 import { GrantedSkin } from "../shared/GrantedSkin";
 import { useWornTheme } from "../hooks/useWornTheme";
+import { PORTAL_MOUNT_ATTR, usePortalMount } from "./portalMount";
 
 const useStyles = makeStyles({
   root: {
@@ -326,6 +328,7 @@ export function App() {
   }, [pageName]);
 
   const whatsNew = useWhatsNew();
+  const portalMount = usePortalMount();
   const [settingsOpen, setSettingsOpen] = useState(false);
   // A door in the drawer may be a PAGE (the connect wizard): the drawer closes
   // when the address changes, so the page is what you see. Noticed while
@@ -447,181 +450,188 @@ export function App() {
         minHeight: "100vh",
       }}
     >
-      {/* A skin the Lounge granted toolkit-wide (D-L11): worn as the first
+      <PortalMountNodeProvider value={portalMount.node}>
+        {/* A skin the Lounge granted toolkit-wide (D-L11): worn as the first
           fixed layer, so it paints OVER the provider's theme background and
           UNDER everything after it -- the grain keeps its texture above the
           water, and .root's position:relative lifts every page above both.
           The shell WEARS, it never chooses, and with no grant written this
           renders nothing at all. */}
-      <GrantedSkin />
-      <div
-        aria-hidden="true"
-        style={{
-          position: "fixed",
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundImage: `url("${noiseSvgUrl}")`,
-          backgroundRepeat: "repeat",
-          backgroundSize: "50px",
-          mixBlendMode: "soft-light",
-          opacity: activeTheme.grain,
-          pointerEvents: "none",
-        }}
-      />
-      <div className={styles.root}>
-        <a href="#main" className={styles.skipLink}>
-          Skip to content
-        </a>
-        <header className={styles.nav}>
-          <div
-            className={styles.navSlot}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: tokens.spacingHorizontalS,
-            }}
-          >
-            <ToolKitLogo />
-          </div>
-          <nav className={styles.navLinks} aria-label="Main">
-            {/* The Space anchor IS Home: the display name on its
-                face, the slug in its tooltip -- the slug stays in the avatar
-                menu, the hub folder and every verb. Then a rule, then yours. */}
-            {homeEntry ? (
-              <>
-                <SpaceAnchor
-                  entry={homeEntry}
-                  here={homeEntry.match(location.pathname)}
-                  config={env?.config}
-                  onNavigate={navigate}
-                />
-                {navTabs.length > 0 ? (
-                  <span aria-hidden="true" data-nav-divider="" className={styles.navDivider} />
-                ) : null}
-              </>
-            ) : null}
-            {navTabs.map((entry) => {
-              const here = entry.match(location.pathname);
-              // ONE element: a link that looks like the button. It used to be a
-              // Button inside a Link -- two tab stops each, and a button nested
-              // in an anchor. A plain click routes in place; a modified click
-              // (new tab) is left to the browser, which is what a link is for.
-              return (
-                <Button
-                  key={entry.to}
-                  as="a"
-                  href={entry.to}
-                  aria-current={here ? "page" : undefined}
-                  className={mergeClasses(here && currentEdge)}
-                  appearance={here ? "primary" : "subtle"}
-                  size="small"
-                  onClick={(e: React.MouseEvent) => {
-                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                    e.preventDefault();
-                    navigate(entry.to);
-                  }}
-                >
-                  {entry.label}
-                </Button>
-              );
-            })}
-          </nav>
-          {/* The header holds what is true on EVERY page: the brand, the org,
-              where you can go, and you. The card pager used to sit here on Home
-              only -- an unlabelled "1 / 3" -- and is under the cards it pages now. */}
-          <div className={styles.navPager}>
+        <GrantedSkin />
+        <div
+          aria-hidden="true"
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundImage: `url("${noiseSvgUrl}")`,
+            backgroundRepeat: "repeat",
+            backgroundSize: "50px",
+            mixBlendMode: "soft-light",
+            opacity: activeTheme.grain,
+            pointerEvents: "none",
+          }}
+        />
+        <div className={styles.root}>
+          <a href="#main" className={styles.skipLink}>
+            Skip to content
+          </a>
+          <header className={styles.nav}>
             <div
+              className={styles.navSlot}
               style={{
                 display: "flex",
                 alignItems: "center",
-                gap: "1rem",
-                marginLeft: "1rem",
+                gap: tokens.spacingHorizontalS,
               }}
             >
-              {/* A module's header signals, left of "me" and 1rem from it -- the
+              <ToolKitLogo />
+            </div>
+            <nav className={styles.navLinks} aria-label="Main">
+              {/* The Space anchor IS Home: the display name on its
+                face, the slug in its tooltip -- the slug stays in the avatar
+                menu, the hub folder and every verb. Then a rule, then yours. */}
+              {homeEntry ? (
+                <>
+                  <SpaceAnchor
+                    entry={homeEntry}
+                    here={homeEntry.match(location.pathname)}
+                    config={env?.config}
+                    onNavigate={navigate}
+                  />
+                  {navTabs.length > 0 ? (
+                    <span aria-hidden="true" data-nav-divider="" className={styles.navDivider} />
+                  ) : null}
+                </>
+              ) : null}
+              {navTabs.map((entry) => {
+                const here = entry.match(location.pathname);
+                // ONE element: a link that looks like the button. It used to be a
+                // Button inside a Link -- two tab stops each, and a button nested
+                // in an anchor. A plain click routes in place; a modified click
+                // (new tab) is left to the browser, which is what a link is for.
+                return (
+                  <Button
+                    key={entry.to}
+                    as="a"
+                    href={entry.to}
+                    aria-current={here ? "page" : undefined}
+                    className={mergeClasses(here && currentEdge)}
+                    appearance={here ? "primary" : "subtle"}
+                    size="small"
+                    onClick={(e: React.MouseEvent) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)
+                        return;
+                      e.preventDefault();
+                      navigate(entry.to);
+                    }}
+                  >
+                    {entry.label}
+                  </Button>
+                );
+              })}
+            </nav>
+            {/* The header holds what is true on EVERY page: the brand, the org,
+              where you can go, and you. The card pager used to sit here on Home
+              only -- an unlabelled "1 / 3" -- and is under the cards it pages now. */}
+            <div className={styles.navPager}>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "1rem",
+                  marginLeft: "1rem",
+                }}
+              >
+                {/* A module's header signals, left of "me" and 1rem from it -- the
                   reminder bell. */}
-              {headerItems}
-              {/* "Me and my settings." A menu, not a toggle: theme and
+                {headerItems}
+                {/* "Me and my settings." A menu, not a toggle: theme and
                   organisation change in place, and every other entry opens the
                   drawer AT a place the registry named. Who this is comes from
                   /env, not from source -- a name in a committed file is the
                   defect the Portability suite exists to catch (spec S8.7). */}
-              <AvatarMenu
-                displayName={env?.displayName}
-                detail={[env?.identity?.email, env?.config?.activeSpace]
-                  .filter(Boolean)
-                  .join(" · ")}
-                unsaved={unsaved}
-                spaces={switcherChoices(env?.config)}
-                activeSpace={env?.config?.activeSpace ?? ""}
-                onSwitchSpace={(slug) => void switchMode({ mode: slug })}
-                links={settingsLinks}
-                onOpenSettings={openSettings}
-                onOpenWhatsNew={whatsNew.open}
-                restoreFocusTarget={restoreFocusTarget}
-              />
+                <AvatarMenu
+                  displayName={env?.displayName}
+                  detail={[env?.identity?.email, env?.config?.activeSpace]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  unsaved={unsaved}
+                  spaces={switcherChoices(env?.config)}
+                  activeSpace={env?.config?.activeSpace ?? ""}
+                  onSwitchSpace={(slug) => void switchMode({ mode: slug })}
+                  links={settingsLinks}
+                  onOpenSettings={openSettings}
+                  onOpenWhatsNew={whatsNew.open}
+                  restoreFocusTarget={restoreFocusTarget}
+                />
+              </div>
             </div>
-          </div>
-        </header>
+          </header>
 
-        <main id="main" tabIndex={-1} className={styles.main}>
-          <PageHeading name={pageName ?? "ToolKit"} mainId="main" />
-          {agentAway && !env ? (
-            <AgentUnreachable onRetry={checkAgent} retrying={heartbeatFetching || envFetching} />
-          ) : (
-            <ShellProvider value={shellValue}>
-              {agentAway ? (
-                <AgentLostBanner onRetry={checkAgent} retrying={heartbeatFetching || envFetching} />
-              ) : null}
-              {/* On an Azure DevOps Space where az is installed and not signed in, and
+          <main id="main" tabIndex={-1} className={styles.main}>
+            <PageHeading name={pageName ?? "ToolKit"} mainId="main" />
+            {agentAway && !env ? (
+              <AgentUnreachable onRetry={checkAgent} retrying={heartbeatFetching || envFetching} />
+            ) : (
+              <ShellProvider value={shellValue}>
+                {agentAway ? (
+                  <AgentLostBanner
+                    onRetry={checkAgent}
+                    retrying={heartbeatFetching || envFetching}
+                  />
+                ) : null}
+                {/* On an Azure DevOps Space where az is installed and not signed in, and
                   only there: a short, neutral strip with the command to copy. The
                   agent decides; it is the shell's, so every page you work from has it. */}
-              <SignInStrip env={env} />
-              {/* What a page said after it was left: a refusal that came back too late
+                <SignInStrip env={env} />
+                {/* What a page said after it was left: a refusal that came back too late
                   for the page that sent it. */}
-              <ShellNotices />
-              <Routes>
-                {routes.map((route) => (
-                  <Route key={String(route.path)} path={route.path} element={route.element} />
-                ))}
-                <Route
-                  path="*"
-                  element={
-                    <NotFound
-                      pathname={location.pathname}
-                      dormant={dormant}
-                      onOpenSettings={() =>
-                        openSettings(dormant?.feature ? `features.${dormant.feature}` : undefined)
-                      }
-                    />
-                  }
-                />
-              </Routes>
-            </ShellProvider>
-          )}
-        </main>
-      </div>
+                <ShellNotices />
+                <Routes>
+                  {routes.map((route) => (
+                    <Route key={String(route.path)} path={route.path} element={route.element} />
+                  ))}
+                  <Route
+                    path="*"
+                    element={
+                      <NotFound
+                        pathname={location.pathname}
+                        dormant={dormant}
+                        onOpenSettings={() =>
+                          openSettings(dormant?.feature ? `features.${dormant.feature}` : undefined)
+                        }
+                      />
+                    }
+                  />
+                </Routes>
+              </ShellProvider>
+            )}
+            <div ref={portalMount.ref} {...{ [PORTAL_MOUNT_ATTR]: "" }} />
+          </main>
+        </div>
 
-      {/* Every section is contributed by a module through the registry, gated
+        {/* Every section is contributed by a module through the registry, gated
           by that module's flag like its cards are -- the shell does not know
           what they are. Today that is one: the ADO core's Configuration. */}
-      {whatsNew.releases ? (
-        <WhatsNewDialog releases={whatsNew.releases} onClose={whatsNew.close} />
-      ) : null}
-      <SettingsDrawer
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        theme={activeTheme}
-        anchor={settingsAnchor.at}
-        anchorRequest={settingsAnchor}
-      >
-        {/* The shell's own section, first: the one setting that is about the
+        {whatsNew.releases ? (
+          <WhatsNewDialog releases={whatsNew.releases} onClose={whatsNew.close} />
+        ) : null}
+        <SettingsDrawer
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          theme={activeTheme}
+          anchor={settingsAnchor.at}
+          anchorRequest={settingsAnchor}
+        >
+          {/* The shell's own section, first: the one setting that is about the
             page you are looking at. Module sections follow, from the registry. */}
-        <ThemePicker />
-        {settingsSections}
-      </SettingsDrawer>
+          <ThemePicker />
+          {settingsSections}
+        </SettingsDrawer>
+      </PortalMountNodeProvider>
     </FluentProvider>
   );
 }
