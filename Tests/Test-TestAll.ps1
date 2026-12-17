@@ -349,6 +349,17 @@ Assert-True 'the Windows job needs only the filter, and asks !cancelled() rather
     (($windowsJob -match '(?m)^\s+needs: changes\s*$') -and ($windowsRule -ne '')) $windowsRule
 Assert-True 'the Windows job runs on a pull request the filter says reaches the browser smoke, beside the label' `
     ($windowsRule -match "github\.event_name == 'pull_request' && \(contains\(github\.event\.pull_request\.labels\.\*\.name, 'ci'\) \|\| needs\.changes\.outputs\.smoke == 'true'\)") $windowsRule
+# The Windows job's CLI half, and the move of web/node_modules before it, run on a pull
+# request only when the filter puts the CLI in scope, as ps51 does: a labelled or
+# smoke-reaching pull request that leaves the CLI out runs the smokes alone. Every
+# other event runs them.
+$windowsCliGate = "if: \$\{\{ !cancelled\(\) && \(github\.event_name != 'pull_request' \|\| needs\.changes\.outputs\.cli == 'true'\) \}\}"
+Assert-True 'the Windows job runs its CLI half on a pull request only when the CLI is in scope' `
+    ($windowsJob -match "(?m)^\s+- name: The CLI in PowerShell 7 on Windows -- tkTest -Half cli\s*\r?\n\s+$windowsCliGate\s*$")
+Assert-True 'the Windows job moves web/node_modules out under the same gate as its CLI half' `
+    ($windowsJob -match "(?m)^\s+- name: Move web/node_modules out of the package for the CLI half\s*\r?\n\s+$windowsCliGate\s*$")
+Assert-True 'the Windows job gates its smokes on nothing but their own setup: a labelled pull request still runs them' `
+    (@([regex]::Matches($windowsJob, "(?m)^\s+- name: The smoke -- npm run smoke:[a-z0-9]+\s*\r?\n\s+if: \$\{\{ !cancelled\(\) && steps\.chromium\.outcome == 'success' && steps\.pip\.outcome == 'success' \}\}\s*$")).Count -eq 2)
 # ps51: the Windows triggers, and on a pull request the CLI scope too. It needs the
 # filter, which does not run on the schedule, so it asks !cancelled() and not the
 # filter's success. Verify's WANT_PS51 is the same expression, so the job and the
