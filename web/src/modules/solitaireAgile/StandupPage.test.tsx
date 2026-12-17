@@ -1234,7 +1234,9 @@ describe("the chair's suggestion", () => {
       fireEvent.click(screen.getByRole("tab", { name: "Detail" }));
       expect(screen.getByTestId("standup-suggestion").textContent).toContain(proseLine(first.line));
       fireEvent.click(screen.getByRole("button", { name: "Dismiss the suggestion #141" }));
-      expect(screen.getByTestId("standup-suggestion").textContent).toContain(proseLine(second.line));
+      expect(screen.getByTestId("standup-suggestion").textContent).toContain(
+        proseLine(second.line),
+      );
     } finally {
       get.mockRestore();
       set.mockRestore();

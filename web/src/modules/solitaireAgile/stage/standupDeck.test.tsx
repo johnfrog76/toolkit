@@ -565,9 +565,7 @@ describe("the standup deck, from Friday's fixture", () => {
     for (let i = 0; i < slides.length; i++) {
       const { view, tile } = drawStage(i);
       expect(screen.getByTestId("stage-grid").children).toHaveLength(ROOM_WINDOWS);
-      expect(screen.getByTestId("stage-plate").textContent).toBe(
-        "STANDUP — FRIDAY 2 OCTOBER 2026",
-      );
+      expect(screen.getByTestId("stage-plate").textContent).toBe("STANDUP — FRIDAY 2 OCTOBER 2026");
       expect(screen.getByTestId("stage-register").textContent).toBe("REGISTER · REAL");
       expect(within(tile("pm")).getByText(CHAIR_PLATE)).toBeTruthy();
       expect(within(tile("dev-hero")).getByText("DEV-HERO (fable)")).toBeTruthy();
