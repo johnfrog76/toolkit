@@ -44,8 +44,14 @@ function Add-ClosedDate {
         Never throws. The contract of the verb that calls this is "the file is
         no longer in current/" -- the stamp is valuable but it is not the
         promise, so a failure here is reported and the move still succeeds.
+
+        -Date names the day to write, yyyy-MM-dd, for a file that closes
+        with something already dated; unset, it is today.
     #>
-    param([Parameter(Mandatory = $true)][string]$Path)
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [string]$Date = ''
+    )
 
     try {
         # -Encoding UTF8 on the way in as well as the way out: without it,
@@ -66,7 +72,9 @@ function Add-ClosedDate {
         if ($content -match "`r`n") { $eol = "`r`n" }
 
         if ($content -and -not $content.EndsWith("`n")) { $content += $eol }
-        $content += $stamp + ' ' + (Get-Date -Format 'yyyy-MM-dd') + $eol
+        $day = $Date
+        if ([string]::IsNullOrWhiteSpace($day)) { $day = Get-Date -Format 'yyyy-MM-dd' }
+        $content += $stamp + ' ' + $day + $eol
         Write-CardText -Path $Path -Content $content
     }
     catch {

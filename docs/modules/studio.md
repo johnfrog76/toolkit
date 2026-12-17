@@ -376,7 +376,7 @@ this machine names the Space's checkout -- `spaceCheckouts.<slug>.path`
 `GET /api/design`'s `checkout` says the folder is a clone of the Space's repository (`ready`). Then a row's menu
 carries **the same roads a hub design's row carries**, built the same way from the same entries (`ROADS` and
 `roadsFor` in `web/src/modules/ado/designRoads.ts`, which are the row vocabulary's `design.graduate`, `archive` and `complete`; they live in `ado` because the Design tab loads with the app, while the dialog that runs a road is a lazy part and loads when a road is first chosen):
-a live note alone **Graduate to a spec**, **Archive as shipped** and **Archive as dropped** (a live note whose spec is already archived offers only the two archives); a live spec
+a live note alone **Graduate to a spec**, **Archive as shipped** and **Archive as dropped** (a live note whose spec is already archived offers only **Complete**, which asks for no docs path and moves the note after its spec); a live spec
 **Complete**; between the row's own **Open** entries and **Open on GitHub**, which stays last. A road opens the
 same dialog with the clone named ("staged there, never committed"), runs `MoveDesign <name> -To <road> -Space <slug>`
 through the bridge -- no `-Hub` -- and on success keeps the dialog open on what was staged: the **Suggested
