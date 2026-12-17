@@ -51,10 +51,12 @@
     reader escapes it for that host. The configured path has the separator
     taken off as it is read as well (ConvertTo-P20CheckoutPath).
 
-    The agent asks the same question of the configured path alone, for the
-    Design tab's rows (agent/core/checkout.py): one candidate and the same
-    origin rule, held to this one by Tests/fixtures/space-checkout/table.json.
-    It never searches.
+    The agent searches the same places for the Design tab's rows and the
+    Backlog's release lines (agent/core/checkout.py, space_checkout): the
+    configured path, the nav shortcuts' paths in name order, then
+    <wsRoot>/<repo> -- every candidate here but the folder you stand in, which
+    means nothing to the agent. The order and the origin rule are held to this
+    one by Tests/fixtures/space-checkout/table.json.
 
     PowerShell 5.1 compatible (ASCII only). Resolve-P20SpaceCheckout reads no
     module state; the helpers read $global:P20Config and the nav table.
@@ -198,7 +200,8 @@ function Get-P20SpaceCheckoutCandidates {
  The nav shortcuts' paths (aliases.<Name>.path), in name order -- the candidates
  MoveDesign and NewPR hand Resolve-P20SpaceCheckout. Takes the table
  Get-P20NavAliases returns (entries are hashtables or objects with a path);
- $null or empty gives an empty list.
+ a path that is empty or only spaces is left out, and $null or empty gives an
+ empty list.
 #>
 function Get-P20NavAliasPaths {
     param($NavAliases)
@@ -209,9 +212,20 @@ function Get-P20NavAliasPaths {
         $aliasPath = ''
         if ($entry -is [System.Collections.IDictionary]) { $aliasPath = [string]$entry['path'] }
         elseif ($entry -and $entry.PSObject.Properties['path']) { $aliasPath = [string]$entry.path }
-        if ($aliasPath) { $paths += $aliasPath }
+        if ("$aliasPath".Trim()) { $paths += $aliasPath }
     }
     return $paths
+}
+
+function Get-P20WsRootCandidate {
+    # <wsRoot>/<repo name>: the last candidate searched, '' with no wsRoot or
+    # no repository. The agent's search_candidates ends with the same one
+    # (agent/core/checkout.py), held to it by the shared table's search rows.
+    param([AllowEmptyString()][AllowNull()][string]$WsRoot, [AllowEmptyString()][AllowNull()][string]$Repo)
+    $root = "$WsRoot".Trim()
+    $name = "$Repo".Split('/')[-1]
+    if (-not $root -or -not $name) { return '' }
+    return (Join-Path $root $name)
 }
 
 function Test-P20CheckoutCandidate {
@@ -284,11 +298,8 @@ function Resolve-P20SpaceCheckout {
     # 2. The caller's own candidates (the folder you stand in, the nav
     #    shortcuts' paths), then 3. <wsRoot>/<repo>.
     $all = @($Candidates)
-    $wsCandidate = ''
-    if ("$WsRoot".Trim()) {
-        $wsCandidate = Join-Path "$WsRoot".Trim() ($result.Repo.Split('/')[-1])
-        $all += $wsCandidate
-    }
+    $wsCandidate = Get-P20WsRootCandidate -WsRoot $WsRoot -Repo $result.Repo
+    if ($wsCandidate) { $all += $wsCandidate }
     foreach ($candidate in $all) {
         $c = "$candidate".Trim()
         if (-not $c) { continue }

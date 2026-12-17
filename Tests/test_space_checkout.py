@@ -85,6 +85,23 @@ class TheSharedTable(unittest.TestCase):
                 hit = bool(target) and checkout.any_origin_repo(row["origin"], target).lower() == target.lower()
                 self.assertEqual(hit, row["match"])
 
+    def test_the_search_after_the_configured_path(self):
+        # The nav shortcuts' paths by name ignoring case, then <wsRoot>/<repo
+        # name>. A row whose wsRoot joins with the platform's separator carries os.
+        here = "windows" if os.name == "nt" else "posix"
+        for row in TABLE["search"]:
+            with self.subTest(row=row):
+                self.assertIn(row.get("os", here), ("posix", "windows"), "a row's os is posix, windows or absent")
+                if row.get("os", here) != here:
+                    continue
+                cfg = {"navAliases": row["aliases"], "wsRoot": row["wsRoot"]}
+                self.assertEqual(checkout.search_candidates(cfg, row["repo"]), row["expect"])
+
+    def test_a_nav_key_that_still_carries_the_prefix(self):
+        for row in TABLE["bareKeys"]:
+            with self.subTest(row=row):
+                self.assertEqual(config.bare_alias_key(row["key"], row["prefix"]), row["expect"])
+
     def test_a_match_ignores_case(self):
         for row in TABLE["matches"]:
             with self.subTest(row=row):
@@ -217,3 +234,75 @@ class TheDesignRoute(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TheSearchedCheckout(unittest.TestCase):
+    """With no usable configured path, a clone under a nav shortcut or at
+    <wsRoot>/<repo name> answers, as the CLI's Releases and MoveDesign find it."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self._tmp.name).resolve()
+        self.clone = self.base / "ws" / "r"
+        self.clone.mkdir(parents=True)
+        _git(self.base, "init", "-q", str(self.clone))
+        _git(self.clone, "remote", "add", "origin", "https://github.com/o/r.git")
+        self.other = self.base / "other"
+        self.other.mkdir()
+        _git(self.base, "init", "-q", str(self.other))
+        _git(self.other, "remote", "add", "origin", "https://github.com/o/elsewhere.git")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def ask(self, configured=None, aliases=None, ws_root=""):
+        cfg = {
+            "spaceCheckouts": {"prod": {"path": configured}} if configured is not None else {},
+            "navAliases": aliases or {},
+            "wsRoot": ws_root,
+        }
+        return checkout.space_checkout("prod", "o/r", cfg)
+
+    def test_a_nav_shortcut_names_the_clone(self):
+        got = self.ask(aliases={"Other": str(self.other), "Product": str(self.clone)})
+        self.assertEqual((got.ready, got.source, got.path, got.reason), (True, "found", "", ""))
+        self.assertEqual(Path(got.root).resolve(), self.clone)
+
+    def test_the_workspace_root_names_the_clone(self):
+        got = self.ask(ws_root=str(self.base / "ws"))
+        self.assertEqual((got.ready, got.source), (True, "found"))
+        self.assertEqual(Path(got.root).resolve(), self.clone)
+
+    def test_the_configured_path_comes_first(self):
+        got = self.ask(configured=str(self.clone), aliases={"Other": str(self.other)})
+        self.assertEqual((got.ready, got.source), (True, "configured"))
+
+    def test_a_configured_path_that_is_not_the_clone_is_passed_over(self):
+        got = self.ask(configured=str(self.other), aliases={"Product": str(self.clone)})
+        self.assertEqual((got.ready, got.source, got.reason), (True, "found", ""))
+        self.assertEqual(got.path, str(self.other))
+
+    def test_with_no_clone_anywhere_the_reason_is_the_configured_paths(self):
+        got = self.ask(configured=str(self.other), aliases={"Other": str(self.other)}, ws_root=str(self.base))
+        self.assertFalse(got.ready)
+        self.assertEqual(got.source, "")
+        self.assertIn("spaceCheckouts.prod.path", got.reason)
+        self.assertIn("is a clone of o/elsewhere, not o/r", got.reason)
+        unset = self.ask(aliases={"Other": str(self.other)})
+        self.assertEqual((unset.ready, unset.reason), (False, ""))
+
+    def test_a_relative_shortcut_is_not_searched(self):
+        got = self.ask(aliases={"Rel": "ws/r"})
+        self.assertFalse(got.ready)
+
+
+class TheNavShortcutsInConfig(unittest.TestCase):
+    def test_the_shipped_table_then_this_machine_bare_keyed(self):
+        defaults = {"aliases": {"Hub": {"path": ""}, "Repos": {"path": ""}}}
+        local = {
+            "aliases": {"tkRepos": {"path": "/srv/repos"}, "Mine": {"path": "/srv/mine"}, "Hub": {"display": False}}
+        }
+        self.assertEqual(
+            config.nav_aliases(defaults, local, "tk"),
+            {"Hub": "", "Repos": "/srv/repos", "Mine": "/srv/mine"},
+        )

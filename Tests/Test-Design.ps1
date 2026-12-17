@@ -547,6 +547,7 @@ try {
     Write-Host "-- spaceCheckouts: the shared table and the surfaces row -----" -ForegroundColor Cyan
     . (Join-Path $pkgRoot 'Scripts/Resolve-Tracker.ps1')
     . (Join-Path $pkgRoot 'Scripts/Resolve-SpaceCheckout.ps1')
+    if (-not (Test-Path Function:\ConvertTo-P20BareAliasKey)) { . (Join-Path $pkgRoot 'Scripts/Resolve-CliPrefix.ps1') }
     $table = Get-Content -LiteralPath (Join-Path $pkgRoot 'Tests/fixtures/space-checkout/table.json') -Raw | ConvertFrom-Json
     # What counts as absolute is the platform's: a row that carries "os" runs only
     # there, a row without one runs everywhere, and any other value stops the suite.
@@ -588,6 +589,25 @@ try {
     foreach ($row in @($table.matches)) {
         $same = [bool]$row.origin -and ($row.origin -ieq $row.space)
         Assert-Equal "origin '$($row.origin)' against '$($row.space)'" $row.match $same
+    }
+    # The search after the configured path: the nav shortcuts' paths by name,
+    # then <wsRoot>/<repo name>. The folder you stand in comes first in the
+    # CLI's own list and is not the agent's, so the rows leave it out.
+    foreach ($row in @($table.search)) {
+        if ($row.PSObject.Properties['os']) {
+            if (@('posix', 'windows') -notcontains [string]$row.os) { throw "a search row has os '$($row.os)'; it is posix, windows or absent" }
+            if ([string]$row.os -ne $here) { continue }
+        }
+        $nav = @{}
+        foreach ($p in @($row.aliases.PSObject.Properties)) { $nav[$p.Name] = @{ path = [string]$p.Value } }
+        $got = @(Get-P20NavAliasPaths -NavAliases $nav)
+        $ws = Get-P20WsRootCandidate -WsRoot ([string]$row.wsRoot) -Repo ([string]$row.repo)
+        if ($ws) { $got += $ws }
+        $want = @($row.expect | ForEach-Object { [string]$_ })
+        Assert-Equal "the search for '$($row.repo)' with wsRoot '$($row.wsRoot)' asks $($want -join ', ')" ($want -join '|') ($got -join '|')
+    }
+    foreach ($row in @($table.bareKeys)) {
+        Assert-Equal "the nav key '$($row.key)' under prefix '$($row.prefix)' reads '$($row.expect)'" ([string]$row.expect) (ConvertTo-P20BareAliasKey -Key ([string]$row.key) -Prefix ([string]$row.prefix))
     }
     Assert-Equal 'the setting is spelled once' 'spaceCheckouts.prod.path' (Get-P20SpaceCheckoutKey -Slug 'prod')
     $cfg = @{ SpaceCheckouts = ('{"prod":{"path":"/srv/r"}}' | ConvertFrom-Json) }
