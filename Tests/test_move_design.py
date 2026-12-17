@@ -782,7 +782,9 @@ class TheMoveDesignVerb(unittest.TestCase):
     # -- A design half completed: its spec archived, its note still live ---------------
 
     HALF_NOTE = f"---\nid: {ID_G}\ndescription: 'Half done'\n---\n\n# Half done\n\n**Created:** 2026-07-01\n"
-    HALF_SPEC = f"---\nid: {ID_G}\n---\n\n# Half done (spec)\n\n{DOCS} docs/board.md\n\nContract.\n\n{CLOSED} 2026-08-15\n"
+    HALF_SPEC = (
+        f"---\nid: {ID_G}\n---\n\n# Half done (spec)\n\n{DOCS} docs/board.md\n\nContract.\n\n{CLOSED} 2026-08-15\n"
+    )
 
     def half_completed(self):
         self.write(self.repo / "design/half.md", self.HALF_NOTE)
@@ -817,9 +819,7 @@ class TheMoveDesignVerb(unittest.TestCase):
         self.assertRegex(note, rf"\*\*Created:\*\* 2026-07-01\n{re.escape(CLOSED)} 2026-08-15\n$")
         self.assertRegex(
             note,
-            r"- "
-            + TODAY_RX
-            + r" Complete: followed its spec, which was completed on 2026-08-15\. "
+            r"- " + TODAY_RX + r" Complete: followed its spec, which was completed on 2026-08-15\. "
             r"This note is now design/archive/half\.md and the spec is spec/archive/half\.spec\.md, in o/r\.\n",
         )
         self.assertEqual(_staged(self.repo), ["A  design/archive/half.md", "D  design/half.md"])
@@ -850,8 +850,10 @@ class TheMoveDesignVerb(unittest.TestCase):
 
     def test_a_half_completed_design_refuses_both_archives_and_points_at_complete(self):
         self.half_completed()
-        for args in ("half -To Archive", 'half -To Archive -Dropped -Reason x', "half -To Archive -WhatIf"):
-            out = self.assert_refused(args, "followed its spec, which is already archived, so the note cannot be archived")
+        for args in ("half -To Archive", "half -To Archive -Dropped -Reason x", "half -To Archive -WhatIf"):
+            out = self.assert_refused(
+                args, "followed its spec, which is already archived, so the note cannot be archived"
+            )
             self.assertIn("-To Complete", out)
 
     def test_a_half_completed_design_takes_a_doc_only_if_it_is_the_one_its_spec_names(self):
