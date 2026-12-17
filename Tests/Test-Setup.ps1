@@ -74,6 +74,20 @@ foreach ($row in $trackerTable) {
 }
 Assert-True 'a null address is none, like a blank one' ((Resolve-P20Tracker -OrgUrl $null) -eq 'none')
 
+# The repository an address names: ONE table, read by Tests/test_tracker.py too.
+$repoNameTable = (Get-Content (Join-Path $PSScriptRoot 'fixtures/tracker/repo-names.json') -Raw -Encoding UTF8 | ConvertFrom-Json).rows
+foreach ($row in $repoNameTable) {
+    $label = "$($row.why) [$($row.org)]"
+    $gotName = Get-P20TrackerRepoName -OrgUrl ([string]$row.org)
+    Assert-True "repo name: $label" ($gotName -ceq $row.repo) "got [$gotName]"
+    if ($row.repo) {
+        $gotRead = @(Get-P20TrackerRepos -OrgUrl ([string]$row.org) -Projects @())
+        Assert-True "read side: $label" ($gotRead.Count -eq 1 -and $gotRead[0] -ceq $row.repo) "got [$($gotRead -join ',')]"
+        $gotWrite = Resolve-P20TrackerRepo -OrgUrl ([string]$row.org) -Projects @()
+        Assert-True "write side: $label" ($gotWrite.Repo -ceq $row.repo) "got [$($gotWrite.Repo)]"
+    }
+}
+
 # -- The header every tracker verb prints before it acts ------------------------:
 #the fix for the
 # cross-tenant near-miss where an id meant for one tracker fetched another's

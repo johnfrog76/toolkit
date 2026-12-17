@@ -72,6 +72,25 @@ function Get-P20TrackerOwner {
 }
 
 <#
+ The 'owner/name' an address names, or '' when it names an owner only -- the one
+ rule every reader of the address's repository segment uses. The segment is the
+ third path part, less a trailing .git (a clone URL, in any case) and anything
+ from ? or # on.
+#>
+function Get-P20TrackerRepoName {
+    param(
+        [AllowEmptyString()][AllowNull()][string]$OrgUrl
+    )
+    $owner = Get-P20TrackerOwner -OrgUrl $OrgUrl
+    if (-not $owner) { return '' }
+    $rest = ("$OrgUrl".Trim() -replace '^[a-zA-Z][a-zA-Z0-9+.-]*://', '').Split('/')
+    if ($rest.Count -lt 3) { return '' }
+    $name = ($rest[2] -split '[?#]')[0] -replace '(?i)\.git$', ''
+    if (-not $name) { return '' }
+    return "$owner/$name"
+}
+
+<#
  WHICH repository a GitHub verb means -- the one rule, used by every verb that
  needs a repo (NewPrompt, CloseItem, NewPR ...), because GitHub's issue
  and PR numbers are per-REPO where ADO's are org-wide. A repo-grained address
@@ -97,8 +116,8 @@ function Get-P20TrackerRepos {
     )
     $owner = Get-P20TrackerOwner -OrgUrl $OrgUrl
     if (-not $owner) { return @() }
-    $rest = ("$OrgUrl".Trim() -replace '^[a-zA-Z][a-zA-Z0-9+.-]*://', '').Split('/')
-    if ($rest.Count -ge 3 -and $rest[2]) { return @("$owner/$($rest[2])") }
+    $named = Get-P20TrackerRepoName -OrgUrl $OrgUrl
+    if ($named) { return @($named) }
     return @($Projects | ForEach-Object { $_.repo } | Where-Object { $_ } | ForEach-Object { "$owner/$_" })
 }
 
@@ -191,8 +210,8 @@ function Resolve-P20TrackerRepo {
         [string]$CliPrefix = ''
     )
     $owner = Get-P20TrackerOwner -OrgUrl $OrgUrl
-    $rest = ("$OrgUrl".Trim() -replace '^[a-zA-Z][a-zA-Z0-9+.-]*://', '').Split('/')
-    if ($rest.Count -ge 3 -and $rest[2]) { return @{ Repo = "$owner/$($rest[2])" } }
+    $named = Get-P20TrackerRepoName -OrgUrl $OrgUrl
+    if ($named) { return @{ Repo = $named } }
     $repos = @($Projects | ForEach-Object { $_.repo } | Where-Object { $_ })
     if ($repos.Count -eq 1) { return @{ Repo = "$owner/$($repos[0])" } }
     if ($repos.Count -eq 0) {

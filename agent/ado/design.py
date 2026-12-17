@@ -66,6 +66,7 @@ from ..core.config import (
     resolve_dirs,
     tracker,
     tracker_owner,
+    tracker_repo_name,
 )
 from ..core.consts import (
     design_id_key,
@@ -396,11 +397,7 @@ def search_design(repo: str, q: str) -> DesignSearchResponse:
 
 def space_repo(org_url: str) -> str | None:
     """``owner/name`` when the address names a repository, else None."""
-    owner = tracker_owner(org_url)
-    rest = (org_url or "").strip().split("://", 1)[-1].split("/")
-    if owner and len(rest) >= 3 and rest[2]:
-        return f"{owner}/{rest[2]}"
-    return None
+    return tracker_repo_name(org_url) or None
 
 
 OWNER_GRAINED_REASON = (
