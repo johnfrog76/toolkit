@@ -67,6 +67,16 @@ class TheCeremonyIsData(unittest.TestCase):
         self.assertEqual(row["severities"], ["sev1", "sev2", "sev3"])
         self.assertEqual(row["deepWaterLabel"], "deep-water")
 
+    def test_every_triage_label_has_its_colour_and_description_in_the_one_row(self):
+        row = CEREMONIES["triage"]
+        names = [*row["severities"], row["deepWaterLabel"]]
+        self.assertEqual(sorted(row["labels"]), sorted(names))
+        for name in names:
+            label = row["labels"][name]
+            self.assertRegex(label["color"], r"^[0-9a-f]{6}$", name)
+            self.assertTrue(label["description"].strip(), name)
+            self.assertFalse(label["description"].lower().startswith("routed to"), name)
+
     def test_the_route_is_the_contracts(self):
         self.assertEqual(C.rituals_triage_route(), "/api/ritual/triage")
 
