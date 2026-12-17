@@ -23,7 +23,8 @@
 #             change needed passed, whatever the filter skipped.
 #   windows   the matrix and accessibility browser smokes and the CLI in PowerShell 7
 #             on Windows: the same two smoke modes as the browser job, on the
-#             other host.
+#             other host. On a pull request its CLI step runs only when `changes`
+#             says the CLI half is in scope, as ps51 does.
 #   ps51      every CLI suite in Windows PowerShell 5.1, the floor.
 #             The two Windows jobs run side by side, on a schedule, the button, and
 #             a pull request that carries the `ci` label -- ps51 on such a pull
@@ -674,7 +675,7 @@ jobs:
       # a dozen -- walks every folder under that root, node_modules included. So the
       # CLI half runs with it moved out, as the Ubuntu cli job runs with none.
       - name: Move web/node_modules out of the package for the CLI half
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.cli == 'true') }}
         run: |
           if (Test-Path web/node_modules) { Move-Item web/node_modules (Join-Path $env:RUNNER_TEMP 'node_modules') }
 
@@ -684,9 +685,12 @@ jobs:
       # (AGENTS.md, "One toolkit per shell"): that much is 5.1. tkTest then starts
       # the runner in pwsh, as it does on every host, so every suite runs in pwsh
       # here -- Windows paths, consoles and processes under 7. The ps51 job runs
-      # every suite in 5.1. The runner's Total line.
+      # every suite in 5.1. The runner's Total line. On a pull request it runs only
+      # when the filter says the CLI half is in scope, as ps51 does: a labelled or
+      # smoke-reaching pull request that leaves the CLI out runs the smokes alone,
+      # and the move above with it. The schedule and the button run it always.
       - name: The CLI in PowerShell 7 on Windows -- tkTest -Half cli
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.cli == 'true') }}
         run: |
           $log = Join-Path $env:RUNNER_TEMP 'cli.log'
           powershell.exe -NoProfile -Command '$env:PSModulePath = (Resolve-Path .); Import-Module ./Prompt20Toolkit/Prompt20Toolkit.psd1 -Force; tkTest -Half cli; exit $LASTEXITCODE' 2>&1 | Tee-Object -FilePath $log

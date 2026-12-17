@@ -27,6 +27,7 @@ private org therefore never has to be written into the committed file.
 import fnmatch
 import json
 import os
+import re
 import shutil
 import unicodedata
 from pathlib import Path
@@ -370,6 +371,24 @@ def tracker_owner(org_url: str | None) -> str:
     return parts[1] if len(parts) >= 2 else ""
 
 
+def tracker_repo_name(org_url: str | None) -> str:
+    """The ``owner/name`` an address names, or ``""`` when it names an owner only.
+
+    The third path segment, less a trailing ``.git`` (a clone URL, any case) and
+    anything from ``?`` or ``#`` on. The CLI's copy is ``Get-P20TrackerRepoName``
+    in ``Scripts/Resolve-Tracker.ps1``; ``Tests/fixtures/tracker/repo-names.json``
+    holds the two to one answer.
+    """
+    owner = tracker_owner(org_url)
+    parts = (org_url or "").strip().split("://", 1)[-1].split("/")
+    if not owner or len(parts) < 3:
+        return ""
+    name = re.split(r"[?#]", parts[2], maxsplit=1)[0]
+    if name.lower().endswith(".git"):
+        name = name[:-4]
+    return f"{owner}/{name}" if name else ""
+
+
 def tracker_repos(org_url: str | None, projects: list[dict] | None) -> list[str]:
     """Every repository a GitHub READ may span -- ``owner/name`` each.
 
@@ -382,9 +401,9 @@ def tracker_repos(org_url: str | None, projects: list[dict] | None) -> list[str]
     owner = tracker_owner(org_url)
     if not owner:
         return []
-    rest = (org_url or "").strip().split("://", 1)[-1].split("/")
-    if len(rest) >= 3 and rest[2]:
-        return [f"{owner}/{rest[2]}"]
+    named = tracker_repo_name(org_url)
+    if named:
+        return [named]
     return [f"{owner}/{p['repo']}" for p in (projects or []) if p.get("repo")]
 
 

@@ -1330,11 +1330,11 @@ describe("the PM Corner", () => {
     startWork.mockClear();
   });
 
-  it("sits at the head of the page, the line verbatim, and the brief below stops above its line", async () => {
+  it("sits at the head of the page, the line as a sentence, and the brief below stops above its line", async () => {
     answer = { data: withCorner("many-left", many) };
     render(<StandupPage />);
     const corner = await screen.findByTestId("pm-corner");
-    expect(corner.textContent).toContain("3 more issues to get milestone B - start #5 now");
+    expect(corner.textContent).toContain("3 more issues to get milestone B — start #5 now.");
     // It comes before the standup's card.
     expect(
       corner.compareDocumentPosition(screen.getByTestId("standup-text")) &
@@ -1375,14 +1375,14 @@ describe("the PM Corner", () => {
     answer = { data: withCorner("reached", reached) };
     const { unmount } = render(<StandupPage />);
     const corner = await screen.findByTestId("pm-corner");
-    expect(corner.textContent).toBe("milestone B reached: see Releases");
+    expect(corner.textContent).toBe("Milestone B reached: see Releases.");
     expect(within(corner).getByRole("link", { name: "see Releases" })).toBeTruthy();
     expect(screen.queryByTestId("confetti")).toBeNull();
     // Reached has no chevron: nothing left to start in B.
     expect(within(corner).queryByRole("button")).toBeNull();
     unmount();
     render(<StandupPage />);
-    expect((await screen.findByTestId("pm-corner")).textContent).toContain("milestone B reached");
+    expect((await screen.findByTestId("pm-corner")).textContent).toContain("Milestone B reached");
     expect(screen.queryByTestId("confetti")).toBeNull();
   });
 

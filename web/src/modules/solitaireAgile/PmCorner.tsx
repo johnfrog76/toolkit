@@ -3,13 +3,13 @@ import { useNavigate } from "react-router";
 import { RITUALS } from "../../shell/consts";
 import type { Corner } from "./api.solitaireAgile";
 import { WORK_IT_NOW } from "./agenda";
-import { cornerArg, hasChevron, isReached } from "./corner";
+import { cornerArg, cornerSentence, hasChevron, isReached } from "./corner";
 import { ROUTES } from "./paths";
 import { TextLink } from "../../shared/TextLink";
 
 // The PM Corner (AR-4; docs/modules/solitaire-agile.md, "The PM Corner: the line, the
 // chevron, the confetti"): one line at the head of the Team Agile page -- the agent's
-// `corner.line`, verbatim -- and, where it names a pick, the chevron, which opens the
+// `corner.line`, written as a sentence (cornerSentence) -- and, where it names a pick, the chevron, which opens the
 // same hand-off copy box every Start work opens (one POST /api/cmd/StartWork, J2GV's).
 //
 // It does NOT celebrate. When the line reads reached it says where the celebration is
@@ -49,7 +49,7 @@ export function PmCorner({ corner, onStart }: { corner: Corner; onStart: (arg: s
       role="status"
     >
       <Caption1>
-        {corner.line}
+        {cornerSentence(corner, !reached)}
         {reached && (
           <>
             {": "}
@@ -62,6 +62,7 @@ export function PmCorner({ corner, onStart }: { corner: Corner; onStart: (arg: s
             >
               {SEE_RELEASES}
             </TextLink>
+            {"."}
           </>
         )}
       </Caption1>
