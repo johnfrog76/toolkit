@@ -687,6 +687,33 @@ def read_config_file(path: Path) -> tuple[dict, str]:
     return data, ""
 
 
+def bare_alias_key(key: str, prefix: str) -> str:
+    """A nav alias key without the command prefix a verb spelling carries:
+    ``tkHub`` is ``Hub`` under ``tk``, and a bare key that merely starts with
+    the prefix's letters (``tkool``) is left alone. ConvertTo-P20BareAliasKey
+    (Scripts/Resolve-CliPrefix.ps1) is the CLI's copy."""
+    if not prefix or len(key) <= len(prefix) or not key.startswith(prefix):
+        return key
+    rest = key[len(prefix) :]
+    return rest if "A" <= rest[0] <= "Z" else key
+
+
+def nav_aliases(defaults: dict, local: dict, prefix: str) -> dict[str, str]:
+    """The nav shortcuts' paths, bare key -> path as written: the shipped
+    ``aliases``, then this machine's laid over them, as utilities.psm1 merges
+    them. A key with no path is kept with ""; a reader skips it."""
+    out: dict[str, str] = {}
+    for layer in (defaults.get("aliases"), local.get("aliases")):
+        if not isinstance(layer, dict):
+            continue
+        for key, entry in layer.items():
+            bare = bare_alias_key(str(key), prefix)
+            path = entry.get("path") if isinstance(entry, dict) else None
+            if path is not None or bare not in out:
+                out[bare] = str(path or "")
+    return out
+
+
 def load_config() -> dict:
     """Resolve the effective config: defaults, then per-machine overrides.
 
@@ -831,6 +858,9 @@ def load_config() -> dict:
         # file only -- never the shipped one, never hub.json -- as utilities.psm1
         # reads it.
         "spaceCheckouts": local.get("spaceCheckouts") if isinstance(local.get("spaceCheckouts"), dict) else {},
+        # The nav shortcuts' paths (aliases.<Name>.path), bare-keyed: where a
+        # Space's clone is searched for after its configured checkout.
+        "navAliases": nav_aliases(defaults, local, local.get("commandPrefix") or defaults.get("commandPrefix", "")),
         "firstRun": _deep_merge(dict(defaults.get("firstRun", {}) or {}), local.get("firstRun", {}) or {}),
         # The deck module's per-machine put-away list (deck.archived): deck ids,
         # written by the deck page's Archive through Config. A list replaces.

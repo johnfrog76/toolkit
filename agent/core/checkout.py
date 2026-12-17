@@ -4,16 +4,18 @@ Where a Space's own repository is cloned here, as this machine says
 (config.local.json only; never hub.json, which other machines read and whose
 clones sit elsewhere). Written by ``Config -Set``, the one writer.
 
-The CLI's resolver is the one that SEARCHES (Scripts/Resolve-SpaceCheckout.ps1,
-``Resolve-P20SpaceCheckout``: this setting first, then the folder you stand in,
-then the nav shortcuts). The agent asks a narrower question, for the Design
-tab's product rows: does the CONFIGURED path name a clone of the Space's
-repository? One candidate, the same rule -- the folder is inside a git
-repository whose origin (GitHub, or Azure DevOps in any of its https or ssh
-forms) is the Space's repo, compared ignoring case.
-``MoveDesign -Space <slug>``, which the rows run through the bridge, then tries
-that same path first. Tests/fixtures/space-checkout/table.json holds the path
-and origin rules to the CLI's, from both suites.
+Both resolvers SEARCH, in one order. The agent's, for the Design tab's product
+rows and the Backlog's release lines: the configured path first, then every nav
+shortcut's path (``aliases.<Name>.path``) in name order, then
+``<wsRoot>/<repo name>``. The CLI's (Scripts/Resolve-SpaceCheckout.ps1,
+``Resolve-P20SpaceCheckout``) asks the same, with the folder you stand in
+before the nav shortcuts -- a candidate that means nothing to the agent, so it
+stays the CLI's. A candidate counts only when it is inside a git repository
+whose origin (GitHub, or Azure DevOps in any of its https or ssh forms) is the
+Space's repo, compared ignoring case. ``MoveDesign -Space <slug>``, which the
+rows run through the bridge, searches the same places.
+Tests/fixtures/space-checkout/table.json holds the path, origin and search-order
+rules to the CLI's, from both suites.
 
 Read only; nothing raises.
 """
@@ -56,6 +58,9 @@ class SpaceCheckout(BaseModel):
     root: str = ""
     # True only then: the rows offer the moves.
     ready: bool = False
+    # Where root came from: "configured" (the setting), "found" (a nav
+    # shortcut's path, or <wsRoot>/<repo name>), "" when there is no root.
+    source: str = ""
     # Why not, in a sentence the tab prints ("" when ready or unset).
     reason: str = ""
 
@@ -156,35 +161,64 @@ def configured_checkout(slug: str, cfg: dict | None = None) -> str:
     return ""
 
 
-def space_checkout(slug: str, repo: str, cfg: dict | None = None) -> SpaceCheckout:
-    """The Space's configured checkout, checked against its repository."""
-    key = checkout_key(slug)
-    written = configured_checkout(slug, cfg)
-    out = SpaceCheckout(space=slug, key=key, path=written)
-    if not written.strip():
-        return out
-    path = checkout_path(written)
-    if not path:
-        out.reason = f"{key} is '{written}', which is neither an absolute path nor under ~."
-        return out
+def search_candidates(cfg: dict, repo: str) -> list[str]:
+    """The paths searched after the configured checkout, in order: every nav
+    shortcut's path, by its name ignoring case, then ``<wsRoot>/<repo name>``.
+    As written; the caller reads each with checkout_path. The CLI's copy is
+    Get-P20NavAliasPaths plus Resolve-P20SpaceCheckout's wsRoot candidate."""
+    aliases = cfg.get("navAliases") or {}
+    out = [str(aliases[k]) for k in sorted(aliases, key=str.casefold) if str(aliases[k] or "").strip()]
+    ws = str(cfg.get("wsRoot") or "").strip()
+    name = (repo or "").split("/")[-1]
+    if ws and name:
+        out.append(os.path.join(ws, name))
+    return out
+
+
+def _clone_of(path: str, repo: str) -> tuple[str, str]:
+    """(the clone's top level, "") when ``path`` is inside a clone of ``repo``;
+    else ("", why), in words a reason can print."""
     folder = Path(path)
     if not folder.is_dir():
-        out.reason = f"{key} is {path}, but that is not a folder on this machine."
-        return out
+        return "", "that is not a folder on this machine"
     top = (git_read(["rev-parse", "--show-toplevel"], folder) or "").strip()
     if not top:
-        out.reason = f"{key} is {path}, but it is not inside a git repository."
-        return out
+        return "", "it is not inside a git repository"
     found = any_origin_repo(git_read(["remote", "get-url", "origin"], Path(top)) or "", repo)
     if found.lower() != (repo or "").lower():
         where = "Azure DevOps" if (repo or "").count("/") == 2 else "GitHub"
-        why = (
-            f"it is a clone of {found}, not {repo}"
-            if found
-            else f"its origin is not on {where}, so it is not a clone of {repo}"
-        )
-        out.reason = f"{key} is {path}, but {why}."
-        return out
-    out.root = str(Path(top))
-    out.ready = True
+        if found:
+            return "", f"it is a clone of {found}, not {repo}"
+        return "", f"its origin is not on {where}, so it is not a clone of {repo}"
+    return str(Path(top)), ""
+
+
+def space_checkout(slug: str, repo: str, cfg: dict | None = None) -> SpaceCheckout:
+    """The Space's checkout: the configured path when it is a clone of
+    ``repo``, else the first searched candidate that is. With none, ``reason``
+    says why the configured path was passed over ("" when it is unset)."""
+    cfg = cfg if cfg is not None else load_config()
+    key = checkout_key(slug)
+    written = configured_checkout(slug, cfg)
+    out = SpaceCheckout(space=slug, key=key, path=written)
+    passed_over = ""
+    if written.strip():
+        path = checkout_path(written)
+        if not path:
+            passed_over = f"{key} is '{written}', which is neither an absolute path nor under ~."
+        else:
+            top, why = _clone_of(path, repo)
+            if top:
+                out.root, out.ready, out.source = top, True, "configured"
+                return out
+            passed_over = f"{key} is {path}, but {why}."
+    for candidate in search_candidates(cfg, repo):
+        path = checkout_path(candidate)
+        if not path:
+            continue
+        top, _why = _clone_of(path, repo)
+        if top:
+            out.root, out.ready, out.source = top, True, "found"
+            return out
+    out.reason = passed_over
     return out
