@@ -686,6 +686,64 @@ $Snippet
         & $clearEntry $archiveAt
     }
 
+    # Archiving a file that is a relative link (the table's archiveRelinks rows,
+    # the terminal's alone): the link left in the archive folder is aimed at the
+    # same file from that folder's real path, so the record is still read and
+    # stamped -- through the link, with the target file carrying the stamp.
+    $relinkAt = {
+        param([string]$Rel)
+        if ($Rel.StartsWith('hub/github-demo/')) { return (Join-Path $spaceDir ($Rel.Substring('hub/github-demo/'.Length) -replace '/', [string][System.IO.Path]::DirectorySeparatorChar)) }
+        return (& $toEntryPath $Rel)
+    }
+    $relinkDesign = "---`nid: 7a1d4c2e-3b5f-4e60-9a81-2b3c4d5e6f70`n---`n`n# Relink me`n"
+    & $clearEntry $currentDir
+    New-Item -ItemType Directory -Path $currentDir -Force | Out-Null
+    foreach ($row in $table.verbs.archiveRelinks) {
+        $linkAt = & $relinkAt ([string]$row.link[0])
+        $targetText = [string]$row.link[1]
+        $endAt = Join-Path (Split-Path $linkAt -Parent) $targetText
+        if ($row.PSObject.Properties['archive']) { $archiveAt = & $relinkAt ([string]$row.archive[0]) }
+        elseif ($row.verb -eq 'moveDesign') { $archiveAt = Join-Path (Split-Path $linkAt -Parent) 'archive' }
+        else { $archiveAt = Join-Path (Split-Path (Split-Path $linkAt -Parent) -Parent) 'archive' }
+        & $clearEntry $archiveAt
+        $archiveEnd = $archiveAt
+        $why = ''
+        if ($row.PSObject.Properties['archive']) {
+            $archiveEnd = Join-Path (Split-Path $archiveAt -Parent) ([string]$row.archive[1])
+            New-Item -ItemType Directory -Path $archiveEnd -Force | Out-Null
+            $why = New-Link -Link $archiveAt -Target ([string]$row.archive[1])
+        }
+        if (-not $why) {
+            if ($row.verb -eq 'moveDesign') { $text = $relinkDesign }
+            elseif ($row.verb -eq 'meetingAgenda') { $text = $sessionText }
+            elseif ($row.verb -eq 'newGrowth') { $text = $growthText }
+            else { $text = "# Task 903`n" }
+            & $clearEntry $linkAt
+            New-Item -ItemType Directory -Path (Split-Path $endAt -Parent) -Force | Out-Null
+            [System.IO.File]::WriteAllText($endAt, $text, $utf8)
+            $why = New-Link -Link $linkAt -Target $targetText
+        }
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; & $clearEntry $archiveAt; continue }
+        if ($row.verb -eq 'moveDesign') { $call = 'tkMoveDesign 7a1d4c2e-3b5f-4e60-9a81-2b3c4d5e6f70 -To Archive -Hub' }
+        elseif ($row.verb -eq 'meetingAgenda') { $call = 'tkMeetingAgenda -Date 2026-07-07 -Close' }
+        elseif ($row.verb -eq 'newGrowth') { $call = 'tkNewGrowth -Close training-2026-07-07-relink-me.prompt.md' }
+        else { $call = 'tkArchive 903' }
+        $ran = & $invoke $call
+        Assert-Equal "$($row.case): exit 0" '0' $ran.Exit $ran.All
+        $arrived = @(Get-ChildItem -LiteralPath $archiveEnd -Force -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer })
+        Assert-True '  the link is in the archive, and the old one is gone' (($arrived.Count -eq 1) -and -not (Test-Path -LiteralPath $linkAt) -and -not [bool](Get-Item -LiteralPath $linkAt -Force -ErrorAction SilentlyContinue)) $ran.All
+        if ($arrived.Count -eq 1) {
+            $moved = $arrived[0]
+            Assert-True '  and it is still a link, with a relative target' ((($moved.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) -and -not [System.IO.Path]::IsPathRooted((Get-P20LinkTarget -Path $moved.FullName))) $ran.All
+            Assert-True '  it resolves to the file it reached before' ((Resolve-P20RealPath -Path $moved.FullName) -eq (Resolve-P20RealPath -Path $endAt)) $ran.All
+            $read = [System.IO.File]::ReadAllText($moved.FullName)
+            Assert-True '  and the record reads, stamped through the link' ($read.Contains('**Closed:**') -and [System.IO.File]::ReadAllText($endAt).Contains('**Closed:**')) $ran.All
+        }
+        & $clearEntry $archiveAt
+        if ($row.PSObject.Properties['archive']) { & $clearEntry $archiveEnd }
+        & $clearEntry $endAt
+    }
+
     # The creates and the -DryRun close, each refused before anything is made
     # or moved: MeetingAgenda -Plan with manager/current/ linked out of the hub,
     # NewGrowth -Title with growth/current/ linked out, and MeetingAgenda -Close

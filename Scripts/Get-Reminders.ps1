@@ -239,7 +239,7 @@ if ($Id) {
             -Hint 'The archived copy is the record. Compare the two and delete whichever is the duplicate.'
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
-    Move-Item -LiteralPath $file.FullName -Destination $dest -ErrorAction Stop
+    Move-P20HubFile -Source $file.FullName -Destination $dest -Root $promptsRoot
     # Stamped AFTER the move: the move is the promise, the stamp the record.
     Add-ClosedDate -Path $dest
     Write-Host "Archived: $folderName/$($consts.folders.archive)/$($file.Name)" -ForegroundColor Green

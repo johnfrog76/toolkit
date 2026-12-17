@@ -549,7 +549,7 @@ if ($Close) {
             exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
         }
 
-        Move-Item -LiteralPath $filePath -Destination $destPath -ErrorAction Stop
+        Move-P20HubFile -Source $filePath -Destination $destPath -Root $promptsRoot
 
         # Stamped AFTER the move, on the archived copy, for the same reason
         # Archive does it that way: the move is the promise and the stamp is the

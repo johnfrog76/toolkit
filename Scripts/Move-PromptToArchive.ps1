@@ -447,7 +447,7 @@ if ($PSCmdlet.ShouldProcess("$fileName", "Move to archive and commit")) {
     if (-not (Test-Path -LiteralPath $archiveDir)) {
         New-Item -ItemType Directory -Path $archiveDir -Force | Out-Null
     }
-    Move-Item -LiteralPath $sourcePath -Destination $destPath -ErrorAction Stop
+    Move-P20HubFile -Source $sourcePath -Destination $destPath -Root (Get-P20HubLinkRoot)
     Write-Host "Moved: $currentRel -> $archiveRel" -ForegroundColor Green
 
     # Stamp the closed date into the file. The commit below records "when"

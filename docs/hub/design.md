@@ -31,7 +31,8 @@ repo's names are fixed. The hub's two roots are defaults, not constants: `design
 by the hub in `hub.json`'s `folders` block (`folders.design`, `folders.spec`); omit them and they keep the
 names above. Both halves resolve them through one accessor -- `hub_folder("design")` in the agent,
 `Get-P20HubFolder -Name design` in the CLI. The archive subfolder's name is the card's own, `consts.json`
-`folders.archive`.
+`folders.archive`. Under `-Hub`, a note that is a relative link to a file inside the hub is archived by making the link again in
+`design/archive/` aimed at the same file (`docs/hub/README.md`, "The hub's folders are read in place"), so it stays readable and the stamps write.
 
 They are hub-root folders, siblings of the Space folders, because a design that belongs to no product
 belongs to no Space either: it is the engineer's, the way the Studio that shows it is the engineer's view

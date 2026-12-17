@@ -480,6 +480,14 @@ function Move-P20DesignFile {
     $to = & $full $ToRel
     $toDir = Split-Path -Parent $to
     if (-not (Test-Path -LiteralPath $toDir -PathType Container)) { New-Item -ItemType Directory -Path $toDir -Force | Out-Null }
+    if ($Hub) {
+        # A note that is a relative link is made again in its new folder, aimed
+        # at the same file, so it still resolves and the stamps can write.
+        Move-P20HubFile -Source $from -Destination $to -Root $promptsRoot
+        $script:staged += $FromRel
+        $script:staged += $ToRel
+        return
+    }
     $tracked = $false
     if ($inRepo) {
         Push-Location -LiteralPath $base

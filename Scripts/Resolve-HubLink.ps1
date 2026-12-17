@@ -383,3 +383,94 @@ function Get-P20HubFiles {
     if (-not $Quiet) { foreach ($o in $out.Outside) { Write-Warning (Format-P20OutOfHubLine -Path $o) } }
     return $out
 }
+
+function Get-P20RelativePath {
+    <#
+        -Target written relative to the folder -FromDir, both absolute and
+        already real: `..` for each folder left, then what remains of the
+        target. Done by segments because GetRelativePath is not on 5.1.
+        $null when the two have no common root (another drive).
+    #>
+    param([string]$FromDir, [string]$Target)
+    $from = [System.IO.Path]::GetFullPath($FromDir)
+    $to = [System.IO.Path]::GetFullPath($Target)
+    $sep = [System.IO.Path]::DirectorySeparatorChar
+    $cmp = [System.StringComparison]::Ordinal
+    if ($sep -eq [char]92) { $cmp = [System.StringComparison]::OrdinalIgnoreCase }
+    if (-not [string]::Equals([System.IO.Path]::GetPathRoot($from), [System.IO.Path]::GetPathRoot($to), $cmp)) { return $null }
+    $a = @(Split-P20PathSegment -Path $from.Substring([System.IO.Path]::GetPathRoot($from).Length))
+    $b = @(Split-P20PathSegment -Path $to.Substring([System.IO.Path]::GetPathRoot($to).Length))
+    $i = 0
+    while ($i -lt $a.Count -and $i -lt $b.Count -and [string]::Equals($a[$i], $b[$i], $cmp)) { $i++ }
+    $parts = @()
+    for ($k = $i; $k -lt $a.Count; $k++) { $parts += '..' }
+    for ($k = $i; $k -lt $b.Count; $k++) { $parts += $b[$k] }
+    return ($parts -join [string]$sep)
+}
+
+function Get-P20RelinkTarget {
+    <#
+        What a hub file's link must say once it sits at -Destination, so it
+        still reaches the file it reaches now. '' when nothing has to change:
+        -Source is not a link, its target is absolute, or it leads out of the
+        hub (those are the hub rule's to refuse or leave). Otherwise the target
+        written relative to the destination folder's REAL path -- the archive
+        folder may itself be a link -- so the hub stays portable. $null when
+        that cannot be written (the two are on different drives). The
+        destination's folder must be there. Never throws.
+    #>
+    param([string]$Source, [string]$Destination, [string]$Root)
+    try {
+        if (-not $Root) { return '' }
+        $attrs = $null
+        try { $attrs = [System.IO.File]::GetAttributes($Source) } catch { return '' }
+        if (($attrs -band [System.IO.FileAttributes]::ReparsePoint) -eq 0) { return '' }
+        $target = Get-P20LinkTarget -Path $Source
+        if (-not $target -or [System.IO.Path]::IsPathRooted($target)) { return '' }
+        $realRoot = Resolve-P20RealPath -Path $Root
+        $srcDir = Resolve-P20RealPath -Path ([System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($Source)))
+        if (-not $realRoot -or -not $srcDir) { return '' }
+        $end = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($srcDir, $target))
+        if (-not (Test-P20PathWithin -Path $end -Root $realRoot)) { return '' }
+        $destDir = Resolve-P20RealPath -Path ([System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($Destination)))
+        if (-not $destDir) { return $null }
+        return (Get-P20RelativePath -FromDir $destDir -Target $end)
+    }
+    catch { return '' }
+}
+
+function Move-P20HubFile {
+    <#
+        Moves -Source to -Destination, the one way a verb moves a hub file into
+        an archive folder. An ordinary file, and a link with an absolute
+        target, move as Move-Item moves them. A link with a RELATIVE target
+        inside the hub is not moved: the link is made again at -Destination
+        with its target re-expressed from the destination folder's real path,
+        and the old one removed, so the file still resolves and can be stamped.
+        The new link is made before the old one is touched, so a host that
+        cannot make one (Windows without the symlink privilege) refuses with
+        nothing moved: Write-CliError, then exit 2 (the refusal contract).
+        The destination's folder must be there already.
+    #>
+    param([string]$Source, [string]$Destination, [string]$Root)
+    $rel = Get-P20RelinkTarget -Source $Source -Destination $Destination -Root $Root
+    if ($null -eq $rel -or $rel -ne '') {
+        $why = ''
+        if ($null -eq $rel) { $why = 'its target cannot be written relative to the archive folder' }
+        else {
+            $dir = Split-Path -Parent $Destination
+            Push-Location -LiteralPath $dir
+            try { New-Item -ItemType SymbolicLink -Path $Destination -Value $rel -ErrorAction Stop | Out-Null }
+            catch { $why = $_.Exception.Message }
+            finally { Pop-Location }
+        }
+        if ($why) {
+            Write-CliError -Message "$Source is a relative link, and a link to it could not be made in its new folder: $why" `
+                -Hint "Nothing was moved. Move the file by hand, and point its link at the same file from there."
+            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
+        (Get-Item -LiteralPath $Source -Force).Delete()
+        return
+    }
+    Move-Item -LiteralPath $Source -Destination $Destination -ErrorAction Stop
+}
