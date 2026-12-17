@@ -28,6 +28,7 @@ import {
   issueUrls,
   linkIssues,
   pageTitle,
+  proseLine,
   splitHeader,
 } from "./StandupPage";
 import { AGENDA_SENTENCE } from "./agenda";
@@ -302,7 +303,7 @@ describe("the standup page", () => {
     const brief = screen.getByTestId("standup-brief");
     expect((data.brief ?? "").length).toBeGreaterThan(0);
     expect(Array.from(brief.children).map((c) => c.textContent)).toEqual(
-      (data.brief ?? "").split("\n").filter(Boolean),
+      (data.brief ?? "").split("\n").filter(Boolean).map(proseLine),
     );
     // Above the prose: the brief precedes the text block in the document.
     expect(
@@ -884,6 +885,11 @@ describe("the page's three helpers", () => {
     // A line in any other shape is shown as given.
     expect(pageTitle("Something else -- here")).toBe("Something else -- here");
     expect(pageTitle("")).toBe("");
+    // A line drawn in the UI font: a spaced "--" is an em dash; nothing else changes.
+    expect(proseLine("Next: the walk -- 1 on you.")).toBe("Next: the walk — 1 on you.");
+    expect(proseLine("a -- b -- c")).toBe("a — b — c");
+    expect(proseLine("tkStartWork --launch")).toBe("tkStartWork --launch");
+    expect(proseLine("x--y")).toBe("x--y");
     expect(splitHeader("A\n  b\n\nc\n")).toEqual({ header: "A", body: "  b\n\nc\n" });
     expect(splitHeader("only")).toEqual({ header: "only", body: "" });
   });
@@ -1137,12 +1143,12 @@ describe("the chair's suggestion", () => {
     const brief = screen.getByTestId("standup-brief");
     const row = screen.getByTestId("standup-suggestion");
     expect(row.parentElement).toBe(brief);
-    // Every other line of the brief, as it came; the last is the row's.
+    // Every other line of the brief, as it came but for the em dash; the last is the row's.
     const drawn = Array.from(brief.children)
       .filter((c) => c !== row)
       .map((c) => c.textContent);
-    expect(drawn).toEqual(lines.slice(0, -1));
-    expect(row.textContent).toContain(first.line);
+    expect(drawn).toEqual(lines.slice(0, -1).map(proseLine));
+    expect(row.textContent).toContain(proseLine(first.line));
     expect(first.line).toBe(
       "Next: #141 is opus-sized and well defined -- send it to the crew? (tkStartWork 141)",
     );
@@ -1155,7 +1161,7 @@ describe("the chair's suggestion", () => {
     const sentence = screen.getByTestId("agenda-sentence");
     const row = screen.getByTestId("standup-suggestion");
     const lanes = screen.getByTestId("agenda");
-    expect(row.textContent).toContain(first.line);
+    expect(row.textContent).toContain(proseLine(first.line));
     const follows = (a: Element, b: Element) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(follows(sentence, row)).toBe(true);
@@ -1165,7 +1171,7 @@ describe("the chair's suggestion", () => {
     expect(screen.queryByTestId("standup-brief")).toBeNull();
     // An unrouted pick, which no lane carries, is named here with its own action.
     fireEvent.click(screen.getByRole("button", { name: "Dismiss the suggestion #141" }));
-    expect(screen.getByTestId("standup-suggestion").textContent).toContain(second.line);
+    expect(screen.getByTestId("standup-suggestion").textContent).toContain(proseLine(second.line));
     expect(screen.getByRole("button", { name: "Open Triage" })).toBeTruthy();
   });
 
@@ -1187,7 +1193,7 @@ describe("the chair's suggestion", () => {
     answer = { data: suggested() };
     const { unmount } = render(<StandupPage />);
     fireEvent.click(screen.getByRole("button", { name: "Dismiss the suggestion #141" }));
-    expect(screen.getByTestId("standup-suggestion").textContent).toContain(second.line);
+    expect(screen.getByTestId("standup-suggestion").textContent).toContain(proseLine(second.line));
     // A route's action is Triage, not the hand-off box.
     expect(screen.getByRole("button", { name: "Open Triage" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Work it now: #150" })).toBeNull();
@@ -1197,7 +1203,7 @@ describe("the chair's suggestion", () => {
     // The same session, a fresh draw: still dismissed.
     unmount();
     render(<StandupPage />);
-    expect(screen.getByTestId("standup-suggestion").textContent).toContain(second.line);
+    expect(screen.getByTestId("standup-suggestion").textContent).toContain(proseLine(second.line));
     fireEvent.click(screen.getByRole("button", { name: "Dismiss the suggestion #150" }));
     expect(screen.getByTestId("standup-suggestion").textContent).toBe(RITUALS.text.briefNextNone);
     expect(screen.queryByRole("button", { name: /Dismiss the suggestion/ })).toBeNull();
@@ -1211,7 +1217,7 @@ describe("the chair's suggestion", () => {
     sessionStorage.clear();
     resetDismissMemory();
     render(<StandupPage />);
-    expect(screen.getByTestId("standup-suggestion").textContent).toContain(first.line);
+    expect(screen.getByTestId("standup-suggestion").textContent).toContain(proseLine(first.line));
   });
 
   it("a browser that refuses storage still draws the line, and a dismiss holds on the page", () => {
@@ -1226,9 +1232,9 @@ describe("the chair's suggestion", () => {
       render(<StandupPage />);
       // Nothing stored can be read, so the page opens on the Agenda; the row is the text tabs'.
       fireEvent.click(screen.getByRole("tab", { name: "Detail" }));
-      expect(screen.getByTestId("standup-suggestion").textContent).toContain(first.line);
+      expect(screen.getByTestId("standup-suggestion").textContent).toContain(proseLine(first.line));
       fireEvent.click(screen.getByRole("button", { name: "Dismiss the suggestion #141" }));
-      expect(screen.getByTestId("standup-suggestion").textContent).toContain(second.line);
+      expect(screen.getByTestId("standup-suggestion").textContent).toContain(proseLine(second.line));
     } finally {
       get.mockRestore();
       set.mockRestore();

@@ -11,6 +11,7 @@ import type {
   WorkWorker,
 } from "../api.solitaireAgile";
 import { STANDUP_DECK_ID } from "../paths";
+import { pageTitle } from "../standupText";
 import { IssuePopover } from "../IssuePopover";
 import { itemFacts, itemKey, itemRef, itemSpoken } from "../itemRef";
 import {
@@ -103,10 +104,11 @@ export function standupDate(asOf: string): string {
   return asOf.slice(0, 10);
 }
 
-/** The ritual's title: the text's first line, the useful view's header too. */
+/** The ritual's title: the text's first line, the useful view's header too, written
+ *  as the Standup tab's header writes it (pageTitle), with an em dash for the "--". */
 export function standupTitle(data: StandupResponse): string {
   const at = data.text.indexOf("\n");
-  return at < 0 ? data.text : data.text.slice(0, at);
+  return pageTitle(at < 0 ? data.text : data.text.slice(0, at));
 }
 
 function queueScript(data: StandupResponse): Script {
