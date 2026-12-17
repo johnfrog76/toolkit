@@ -10,8 +10,10 @@ describe("sortMilestoneTitles", () => {
     [
       "digits and punctuation",
       ["Phase 6: b", "Phase 10", "Phase 6: a"],
-      ["Phase 10", "Phase 6: a", "Phase 6: b"],
+      ["Phase 6: a", "Phase 6: b", "Phase 10"],
     ],
+    ["numbers sort by value", ["v1.10.0", "v1.9.0", "v1.2.0"], ["v1.2.0", "v1.9.0", "v1.10.0"]],
+    ["sprints by number", ["Sprint 10", "Sprint 9"], ["Sprint 9", "Sprint 10"]],
   ];
   it.each(rows)("%s", (_name, input, expected) => {
     expect(sortMilestoneTitles(input)).toEqual(expected);
