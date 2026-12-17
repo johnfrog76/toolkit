@@ -21,7 +21,9 @@
         they are the only things that build them -- the writers call them, so a
         card and a refreshed card come out byte-identical.
       - `Repair-P20CardLinks` REWRITES both lines in a file that already exists,
-        from that file's current folder. `Archive` calls it on the card it just
+        from that file's current folder -- except a line whose link already
+        reaches the same file in another checkout of the package, which it keeps
+        (`Test-P20LinkInOtherCheckout`). `Archive` calls it on the card it just
         moved and `Sync` calls it over the org's folders after a pull, which is
         what makes a hub fix itself on the machine that pulled it.
 
@@ -235,6 +237,42 @@ function Get-P20PreviousRoundPath {
     return $null
 }
 
+function Test-P20LinkInOtherCheckout {
+    <#
+        Whether a package link line already reaches the same file in ANOTHER copy
+        of the package: a relative link, from the card's folder, to an existing
+        <Folder>/<FileName> that is not this package's own. Such a line is kept as
+        written. A refresh run from a second, temporary checkout otherwise aimed
+        every card at that checkout, and every link died when it was removed.
+
+        This package's own file is not "another checkout": a link that reaches it
+        by a roundabout path (one ../ too many, stopped at the filesystem root) is
+        rebuilt to the plain hop as before. A link that reaches nothing is rebuilt
+        from this package. A machine path is never kept -- a card names no machine.
+    #>
+    param(
+        [string]$Line,
+        [string]$CardDirectory,
+        [string]$Folder,
+        [string]$FileName
+    )
+    $m = [regex]::Match([string]$Line, '\]\(([^)]+)\)[ \t]*\r?$')
+    if (-not $m.Success -or -not $CardDirectory) { return $false }
+    $rel = $m.Groups[1].Value
+    if ($rel -match '^(?:[A-Za-z]:[\\/]|[\\/]|[A-Za-z][A-Za-z0-9+.-]*://)') { return $false }
+    try {
+        $full = [System.IO.Path]::GetFullPath((Join-Path $CardDirectory $rel))
+        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { return $false }
+        if (-not [string]::Equals((Split-Path $full -Leaf), $FileName, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
+        if (-not [string]::Equals((Split-Path (Split-Path $full -Parent) -Leaf), $Folder, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
+        $own = [System.IO.Path]::GetFullPath((Join-Path (Join-Path (Get-P20PackageRoot) $Folder) $FileName))
+        if ([string]::Equals($full, $own, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
+        if ((Test-Path -LiteralPath $own) -and [string]::Equals((Convert-Path -LiteralPath $full), (Convert-Path -LiteralPath $own), [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
+        return $true
+    }
+    catch { return $false }
+}
+
 function Repair-P20CardLinks {
     <#
         Rewrite a card's package links from where the card and the package are
@@ -264,14 +302,18 @@ function Repair-P20CardLinks {
             if (-not $tpl) { $tpl = $nameMatch.Groups[2].Value }
             # A line that held a bare absolute path instead of a name: keep the name.
             $tpl = (($tpl.Trim()) -split '[\\/]')[-1]
-            if ($tpl) {
+            $kept = Test-P20LinkInOtherCheckout -Line $nameMatch.Value -CardDirectory $cardDir `
+                -Folder $script:P20TemplatesFolder -FileName $tpl
+            if ($tpl -and -not $kept) {
                 $line = New-P20TemplateLine -TemplateName $tpl -CardDirectory $cardDir
                 $updated = [regex]::Replace($updated, $script:P20TemplateLinePattern,
                     [System.Text.RegularExpressions.MatchEvaluator] { $line })
             }
         }
 
-        if ($updated -match $script:P20WorkflowLinePattern) {
+        $wMatch = [regex]::Match($updated, $script:P20WorkflowLinePattern)
+        if ($wMatch.Success -and -not (Test-P20LinkInOtherCheckout -Line $wMatch.Value -CardDirectory $cardDir `
+                    -Folder $script:P20AgenticFolder -FileName $script:P20WorkflowFileName)) {
             $wline = New-P20WorkflowLine -CardDirectory $cardDir
             $updated = [regex]::Replace($updated, $script:P20WorkflowLinePattern,
                 [System.Text.RegularExpressions.MatchEvaluator] { $wline })

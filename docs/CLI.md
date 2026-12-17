@@ -1263,7 +1263,11 @@ that pulls a move is the machine that publishes the repair. `tkArchive -Relink` 
 hub at once, for a reorganisation that never goes through `Sync`. Both walk every org the hub and the
 config declare (`Get-P20CardFolders`), not only the active one, so an org nobody switches to -- an
 archived one -- is repaired too. A line the repair does not recognise as its own (a hand edit that added text after the link) is left
-exactly as it is. The pass is idempotent and does not write an
+exactly as it is. So is a link that already reaches the same file in **another checkout** of the
+Toolkit: run from a second, temporary checkout (a git worktree made to try a branch), `Sync` and
+`Archive` leave the hub's links pointing where they did, rather than aiming every card at a folder
+that is about to be removed. A link that reaches nothing is rebuilt from the package that is running,
+and so is one that reaches that package's own file by a roundabout path. The pass is idempotent and does not write an
 unchanged card, so it produces no diff and no line-ending churn. When the package cannot be found
 at all, the line carries the file's **name and no link** -- a `../../templates/` guess is the
 legacy single-repo layout and is wrong for every toolkit hub. The same holds when the hub and the

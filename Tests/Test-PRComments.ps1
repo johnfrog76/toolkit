@@ -1018,6 +1018,69 @@ else {
 }
 
 Write-Host ""
+Write-Host "-- A link that reaches its file in another checkout is kept --" -ForegroundColor Cyan
+# Sync and Archive ran from a second, temporary checkout of the package rewrote
+# every card's links to point into that checkout -- dead as soon as it was
+# removed, and a whole-hub diff each way. A link that already reaches the same
+# file in another copy of the package is left as written; one that reaches
+# nothing is rebuilt from the running package, as before.
+$otherHub = Join-Path ([System.IO.Path]::GetTempPath()) ("otherpkg-" + [guid]::NewGuid().ToString('N'))
+try {
+    $otherPkg = Join-Path $otherHub 'other-checkout'
+    $otherCards = Join-Path $otherHub 'hub/alpha/current'
+    foreach ($d in @((Join-Path $otherPkg 'templates'), (Join-Path $otherPkg 'agentic'), $otherCards, (Join-Path $otherHub 'hub/alpha/archive'))) {
+        New-Item -ItemType Directory -Path $d -Force | Out-Null
+    }
+    Write-CardText -Path (Join-Path $otherPkg 'templates/Bug.template.md') -Content "# Bug`n" -New
+    Write-CardText -Path (Join-Path $otherPkg 'agentic/ado-comments.prompt.md') -Content "# Workflow`n" -New
+    $tplRelOther = Resolve-P20PackageLink -TargetPath (Join-Path $otherPkg 'templates/Bug.template.md') -FromDirectory $otherCards
+    $wfRelOther = Resolve-P20PackageLink -TargetPath (Join-Path $otherPkg 'agentic/ado-comments.prompt.md') -FromDirectory $otherCards
+    $otherCard = Join-Path $otherCards '7-kept.prompt.md'
+    $otherText = "# Bug 7: kept`n`n> Template: [Bug.template.md]($tplRelOther)`n`n## Comments`n`nTriage these with the [ado-comments workflow]($wfRelOther)`n"
+    Write-CardText -Path $otherCard -Content $otherText -New
+    $otherBytes = [System.IO.File]::ReadAllBytes($otherCard)
+
+    Assert-True "a card whose links reach the files in another checkout is not rewritten" `
+        (-not (Repair-P20CardLinks -Path $otherCard))
+    Assert-True "and its bytes are unchanged" `
+        ([System.Convert]::ToBase64String([System.IO.File]::ReadAllBytes($otherCard)) -eq [System.Convert]::ToBase64String($otherBytes))
+
+    # Through the verb, in a fresh shell, from THIS package: the hub's links name
+    # the other checkout, which is still there, so nothing is rewritten.
+    $hubRoot = Join-Path $otherHub 'hub'
+    $hubJson = @{ orgs = @(@{ slug = 'alpha'; promptsFolder = 'alpha'; status = 'active' }) } | ConvertTo-Json -Depth 4
+    [System.IO.File]::WriteAllText((Join-Path $hubRoot 'hub.json'), $hubJson)
+    $pkg = Split-Path -Parent $PSScriptRoot
+    $prefix = (Get-Content (Join-Path $pkg 'config.default.json') -Raw | ConvertFrom-Json).commandPrefix
+    $cmd = "`$env:PSModulePath = '$pkg'; `$env:PROMPTS_ROOT = '$hubRoot'; " +
+        "Import-Module '$pkg/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null; " +
+        "${prefix}Archive -Relink; 'EXIT=' + `$LASTEXITCODE"
+    $out = (Invoke-P20TestHost -NonInteractive -Command $cmd | ForEach-Object { "$_" }) -join "`n"
+    Assert-True "Archive -Relink as a verb exits 0" ($out -match 'EXIT=0') $out
+    Assert-True "and says the links are already correct" ($out -match 'Package links are already correct') $out
+    Assert-True "and the card still links into the other checkout" `
+        ([System.Convert]::ToBase64String([System.IO.File]::ReadAllBytes($otherCard)) -eq [System.Convert]::ToBase64String($otherBytes))
+
+    # The other checkout is removed: now the links reach nothing, and the
+    # running package is where they are rebuilt from.
+    Remove-Item $otherPkg -Recurse -Force
+    Assert-Relative "once that checkout is gone, the card is rewritten" (Repair-P20CardLinks -Path $otherCard)
+    $goneText = Get-Content $otherCard -Raw -Encoding UTF8
+    $goneTpl = [regex]::Match($goneText, '(?m)^> Template: \[[^\]]+\]\(([^)]*)\)').Groups[1].Value
+    $goneWf = [regex]::Match($goneText, '\[ado-comments workflow\]\(([^)]*)\)').Groups[1].Value
+    Assert-Relative "and its template link reaches this package's file" `
+        ($goneTpl -and (Test-Path (Join-Path $otherCards $goneTpl)) -and ((Resolve-Path (Join-Path $otherCards $goneTpl)).Path -eq (Resolve-Path (Join-Path $pkgRoot 'templates/Bug.template.md')).Path))
+    Assert-Relative "and its workflow link reaches this package's file" `
+        ($goneWf -and (Test-Path (Join-Path $otherCards $goneWf)) -and ((Resolve-Path (Join-Path $otherCards $goneWf)).Path -eq (Resolve-Path (Join-Path $pkgRoot 'agentic/ado-comments.prompt.md')).Path))
+}
+catch {
+    Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally {
+    Remove-Item $otherHub -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+Write-Host ""
 Write-Host "-- Every org's cards are repaired, not only the active Space's --" -ForegroundColor Cyan
 # Sync and Archive -Relink walked the ACTIVE org's two folders, so an org nobody
 # switches to kept its links forever: every card of an archived Space.
