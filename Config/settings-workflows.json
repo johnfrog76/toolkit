@@ -72,7 +72,7 @@
     {
       "id": "sprint",
       "question": "Can it see my sprint?",
-      "sentence": "Sprint awareness shows a Sprint Velocity card from the sprint files recorded in the hub and the sprint name and dates set for this Space; it does not read the tracker's iterations. It is this Space's setting, not yours.",
+      "sentence": "Sprint awareness shows the Sprint Velocity card, from the sprint files in the hub and this Space's sprint name and dates. It does not read the tracker's iterations. It is this Space's setting, not yours.",
       "surfaces": [
         "sprintAwareness"
       ],
