@@ -67,7 +67,9 @@ export function roadsFor(d: Pick<Design, "state" | "note" | "spec">): MoveRoad[]
   const liveNote = !!d.note && !d.note.archived;
   const liveSpec = !!d.spec && !d.spec.archived;
   if (liveSpec) return ["complete", "dropped"];
-  if (liveNote) return ["spec", "shipped", "dropped"];
+  // A note whose spec is already archived is a half-completed design: the verb
+  // refuses to graduate it again but still archives the note.
+  if (liveNote) return d.spec ? ["shipped", "dropped"] : ["spec", "shipped", "dropped"];
   return [];
 }
 
