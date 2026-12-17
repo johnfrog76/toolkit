@@ -20,6 +20,17 @@ export const GITHUB_MILESTONES = "GitHub milestones";
  *  importing anything it should not. */
 export const MILESTONES_TAG = "Milestones";
 
+/** Milestone names in the order every picker lists them: A to Z, case ignored, so a
+ *  list reads the same wherever it is chosen from. Names that differ only in case
+ *  keep a fixed order (lower case first) rather than the order they arrived in.
+ *  Returns a new array and leaves the input alone. */
+export function sortMilestoneTitles(titles: readonly string[]): string[] {
+  return [...titles].sort(
+    (a, b) =>
+      a.localeCompare(b, undefined, { sensitivity: "base" }) || (a < b ? 1 : a > b ? -1 : 0),
+  );
+}
+
 /** Where a milestone stands: on its way, arrived, or holding nothing yet. */
 export type MilestoneStage = "in flight" | "reached" | "empty";
 

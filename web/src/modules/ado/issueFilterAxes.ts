@@ -12,6 +12,7 @@ import {
   STATE_CHIPS,
 } from "./issueAxes";
 import { issueKind } from "./issueAxes";
+import { sortMilestoneTitles } from "./milestones";
 
 interface IssueRow {
   type: string;
@@ -76,7 +77,7 @@ export function issueFilterAxes(
       label: "Milestone",
       choices: [
         { value: "all", label: "any milestone" },
-        ...milestones.map((m) => ({ value: m, label: m })),
+        ...sortMilestoneTitles(milestones).map((m) => ({ value: m, label: m })),
       ],
       default: ISSUE_DEFAULTS.milestone,
       count: (v) => (v === "all" ? all : n((i) => i.sprint === v)),

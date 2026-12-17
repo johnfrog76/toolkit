@@ -30,6 +30,7 @@ import type { CommandResponse } from "../ado/api.ado";
 import { buildCloseWorkItemParams, buildRouteParams, commandResultMessage } from "../ado/cliBridge";
 import type { RouteFields } from "../ado/cliBridge";
 import { noteRouted } from "../ado/triageReturn";
+import { sortMilestoneTitles } from "../ado/milestones";
 import {
   useGetOrgChartQuery,
   useGetTriageQuery,
@@ -556,7 +557,7 @@ export function TriagePage() {
     const titles = (milestoneData?.milestones ?? [])
       .filter((m) => m.state === "open")
       .map((m) => m.title);
-    return Array.from(new Set(titles));
+    return sortMilestoneTitles(Array.from(new Set(titles)));
   }, [milestoneData]);
 
   const targets: Target[] = useMemo(

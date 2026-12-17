@@ -181,7 +181,9 @@ jest.mock("../ado/api.ado", () => ({
       supported: true,
       milestones: [
         { title: "Phase 6: ledgers", state: "open" },
+        { title: "going public", state: "open" },
         { title: "Going public", state: "open" },
+        { title: "alpha", state: "open" },
         { title: "Shipped long ago", state: "closed" },
       ],
     },
@@ -1535,8 +1537,10 @@ describe("the Triage page", () => {
     const select = screen.getByRole("combobox", { name: "Target release" }) as HTMLSelectElement;
     expect(Array.from(select.options).map((o) => [o.value, o.textContent])).toEqual([
       ["", "Unscheduled"],
-      ["Phase 6: ledgers", "Phase 6: ledgers"],
+      ["alpha", "alpha"],
+      ["going public", "going public"],
       ["Going public", "Going public"],
+      ["Phase 6: ledgers", "Phase 6: ledgers"],
     ]);
     expect(select.value).toBe("");
     fireEvent.change(select, { target: { value: "Going public" } });
@@ -1571,8 +1575,10 @@ describe("the Triage page", () => {
     expect(Array.from(select.options).map((o) => o.value)).toEqual([
       "",
       "Shipped long ago",
-      "Phase 6: ledgers",
+      "alpha",
+      "going public",
       "Going public",
+      "Phase 6: ledgers",
     ]);
   });
 

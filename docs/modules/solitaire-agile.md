@@ -512,8 +512,8 @@ questions:
   `stampInkTint`, tilted two degrees), the issue's own pressed. `Route` takes no severity off, so pressing the pressed stamp
   sends the same label again and changes nothing.
 - **Target release** -- a plain select of the Space's OPEN milestones (disabled when the Space has
-  none), from `GET /api/milestones`, `Unscheduled`
-  first for none. The issue's own milestone is always among them, even closed or before the list has
+  none), from `GET /api/milestones`, `Unscheduled` first for none, then the milestones A to Z, case
+  ignored. The issue's own milestone is always among them, even closed or before the list has
   come, so the picker never reads `Unscheduled` for an issue that has one. `Route` takes no milestone
   off, so choosing `Unscheduled` writes nothing.
 

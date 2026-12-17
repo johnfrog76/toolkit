@@ -1,5 +1,6 @@
 import type { PromptInfo } from "./api.ado";
 import { laneFor } from "./legalMoves";
+import { sortMilestoneTitles } from "./milestones";
 
 // Which cards are SHOWN, decided once. The list (PromptStatus) and the board
 // (Board) are two pictures of the same cards under the same filters; if each
@@ -265,7 +266,7 @@ export function sprintsOf(prompts: readonly PlannedCard[]): string[] {
 export function milestonesOf(prompts: readonly PlannedCard[]): string[] {
   const names = new Set<string>();
   for (const p of prompts) if (p.milestone) names.add(p.milestone);
-  return [...names].sort();
+  return sortMilestoneTitles([...names]);
 }
 
 /** The tags these cards carry, for the board's filter: one option per tag, the
