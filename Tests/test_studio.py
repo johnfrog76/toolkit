@@ -1176,6 +1176,38 @@ class ThePromote(unittest.TestCase):
             text,
         )
 
+    def test_a_note_titled_under_a_second_level_heading_is_promoted(self):
+        # The title rule's second form: no `# ` heading, the title is the line under `## Title`.
+        self.note.write_bytes(
+            b'---\ndescription: "What the board could show next"\nspace: widgets\n---\n\n'
+            b"## Title\n\nBoard ideas\n\n## Problem\n\nLanes only.\n\n**Created:** 2026-10-01\n"
+        )
+        out, calls = self.promote("tkNewItem -FromDesign board-ideas.md")
+        self.assertIn("EXIT=0", out)
+        creates = [c for c in calls if c.startswith("gh issue | create")]
+        self.assertEqual(len(creates), 1, calls)
+        args = creates[0].split(" | ")
+        self.assertEqual(args[args.index("--title") + 1], "Board ideas")
+        text = self.note.read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("---\ndescription:"), "the frontmatter is kept")
+        self.assertEqual(text.count("> GitHub:"), 1)
+        self.assertIn(
+            "## Title\n\nBoard ideas\n\n> GitHub: https://github.com/acme/widgets/issues/41\n\n## Problem", text
+        )
+
+    def test_a_heading_deep_in_the_body_is_not_where_the_thread_goes(self):
+        # The title is the line under `## Title`; a later `# ` line is a sentence, not the title.
+        self.note.write_bytes(
+            b"---\ndescription: d\nspace: widgets\n---\n\n"
+            b"## Title\n\nBoard ideas\n\n## Problem\n\n```\n# a shell comment\n```\n"
+        )
+        out, _calls = self.promote("tkNewItem -FromDesign board-ideas.md")
+        self.assertIn("EXIT=0", out)
+        text = self.note.read_text(encoding="utf-8")
+        self.assertEqual(text.count("> GitHub:"), 1)
+        self.assertIn("Board ideas\n\n> GitHub: https://github.com/acme/widgets/issues/41\n\n## Problem", text)
+        self.assertNotIn("# a shell comment\n\n> GitHub", text)
+
     def test_a_crlf_note_keeps_its_endings(self):
         self.note.write_bytes(self.NOTE.replace("\n", "\r\n").encode("utf-8"))
         out, _calls = self.promote("tkNewItem -FromDesign board-ideas.md")

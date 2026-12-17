@@ -226,12 +226,26 @@ function Add-P20DocsLineText {
     $current = $Text -replace "`r`n", "`n"
     $stamp = [string](Get-P20Consts).design.docsLine
     if ($current -match ('(?m)^' + [regex]::Escape($stamp))) { return $current }
+    return (Add-P20LineUnderTitleText -Text $current -Line $DocsLine)
+}
+
+function Add-P20LineUnderTitleText {
+    <#
+      The text with one line added where the title rule puts a line, a blank
+      line either side: under the title Get-P20DesignTitleIndex finds, else as
+      the first line of the body after the frontmatter, and under the lead's
+      first paragraph when the lead section opens the body there
+      (Get-P20DesignLeadEnd). The one placement rule the Docs line and the
+      thread line share. The answer is LF.
+    #>
+    param([string]$Text, [string]$Line)
+    $current = $Text -replace "`r`n", "`n"
     $lines = [System.Collections.Generic.List[string]]::new()
     foreach ($l in ($current -split "`n")) { $lines.Add($l) }
     $at = Get-P20DesignTitleIndex -Lines ([string[]]$lines)
     if ($at -lt 0) { $at = Get-P20FrontEnd -Lines ([string[]]$lines) }
     $at = Get-P20DesignLeadEnd -Lines ([string[]]$lines) -After $at
-    $insert = @('', $DocsLine)
+    $insert = @('', $Line)
     if ($at + 1 -lt $lines.Count -and $lines[$at + 1].Trim() -ne '') { $insert += '' }
     $lines.InsertRange($at + 1, [string[]]$insert)
     return ($lines -join "`n")

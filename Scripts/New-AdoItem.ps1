@@ -582,21 +582,11 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
         # The thread line goes under the title, a blank line either side: the
         # place every design note and issue file in the corpus carries it. A note
         # that opens with its lead section gets it under the lead's paragraph, so
-        # the lead stays the first thing after the title (Get-P20DesignLeadEnd).
-        $current = ([System.IO.File]::ReadAllText($designPath)) -replace "`r`n", "`n"
-        $lines = [System.Collections.Generic.List[string]]::new()
-        foreach ($l in ($current -split "`n")) { $lines.Add($l) }
-        $at = -1
-        $inFront = ($lines.Count -gt 0 -and $lines[0].Trim() -eq '---')
-        for ($i = 0; $i -lt $lines.Count; $i++) {
-            if ($inFront) { if ($i -gt 0 -and $lines[$i].Trim() -eq '---') { $inFront = $false }; continue }
-            if ($lines[$i] -match '^# ') { $at = $i; break }
-        }
-        $at = Get-P20DesignLeadEnd -Lines ([string[]]$lines) -After $at
-        $insert = @('', "$($studio.threadLine) $issueUrl")
-        if ($at + 1 -lt $lines.Count -and $lines[$at + 1].Trim() -ne '') { $insert += '' }
-        $lines.InsertRange($at + 1, [string[]]$insert)
-        Write-CardText -Path $designPath -Content ($lines -join "`n")
+        # the lead stays the first thing after the title (Get-P20DesignLeadEnd). The
+        # place is the title rule's (Add-P20LineUnderTitleText), as the Docs line's.
+        $current = [System.IO.File]::ReadAllText($designPath)
+        $placed = Add-P20LineUnderTitleText -Text $current -Line "$($studio.threadLine) $issueUrl"
+        Write-CardText -Path $designPath -Content $placed
         Write-Host "    Wrote the thread into $designFolderName/$FromDesign" -ForegroundColor Green
     }
     if ($cardPath -and $issueUrl) {
