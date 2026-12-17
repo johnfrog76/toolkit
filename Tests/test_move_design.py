@@ -787,7 +787,9 @@ class TheMoveDesignVerb(unittest.TestCase):
         _git(self.repo, "commit", "-q", "-m", "outcome")
 
     def test_a_different_doc_than_the_spec_already_names_is_refused(self):
-        self.write(self.repo / "spec/the-pair.spec.md", self.PAIR_SPEC.replace("Contract.", f"{DOCS} docs/a.md\n\nContract."))
+        self.write(
+            self.repo / "spec/the-pair.spec.md", self.PAIR_SPEC.replace("Contract.", f"{DOCS} docs/a.md\n\nContract.")
+        )
         self.write(self.repo / "docs/a.md", "# A\n")
         self.write(self.repo / "docs/b.md", "# B\n")
         _git(self.repo, "add", "-A")
