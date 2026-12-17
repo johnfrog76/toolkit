@@ -503,7 +503,7 @@
       ],
       "notes": [
         "A Space's grain follows its tracker (D-W17): a GitHub Space is one repo (-Repo writes the address); an Azure DevOps Space is an organisation with projects inside it (-Projects); a Space with no address works from your cards alone.",
-        "The address is yours; we write it through Config, and an address implies active. Signing in (gh auth login / az login) is yours -- said and checked, never run for you. Discovery and sprint awareness are ours.",
+        "The address is yours; we write it through Config, and an address implies active. Signing in (gh auth login / az login) is yours -- said and checked, never run for you. Discovery is ours, and sprint awareness is one switch we set: it shows the Sprint Velocity card from the sprint files recorded in the hub and reads nothing from the tracker.",
         "With no step it reports where the Space stands. -As graduates a shipped demo Space (the Azure demo, the GitHub demo) into your own Space: declared from its settings, its folder moved, made active."
       ]
     },

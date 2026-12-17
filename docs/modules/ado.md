@@ -537,6 +537,12 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   /api/milestones?refresh=1`) and refetches the Releases tab with it (one store tag, `MILESTONES_TAG`);
   a Refresh that could not read shows the error with its reason, never the kept rows as new. Read only: a milestone is made and closed on GitHub. The words stay the
   tracker's: the panel is labelled as GitHub's and never as a release, the toolkit's own word.
+- **Sprint Velocity** -- a card on Home's **Sprint** tab, drawn only where sprint awareness is on for the
+  Space (`spaces[].features.sprintAwareness`, off by default and the Space's own). It shows what the hub's
+  recorded files hold -- `stress-log.json` at the hub root and `stress-history.<repo>.json` in the Space's
+  folder -- beside the sprint name and end date set in the Space's configuration. Nothing in the product
+  records those files yet: with none in the hub the card shows the configured sprint and no numbers, and
+  it never reads the tracker's iterations.
 - **Dashboard** -- a card on Home's **Sprint** tab (not a page of its own), drawn only at Tier 1 on an
   active Azure DevOps Space, so the board has to be answering: after Engagement Summary and Work Breakdown,
   and after Sprint Velocity where sprint awareness is on. It is the terminal's morning view --
