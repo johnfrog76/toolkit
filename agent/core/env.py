@@ -245,9 +245,10 @@ async def _probe(cfg: dict, refresh: int) -> _Probe:
     identity = await asyncio.to_thread(identity_block, bool(refresh))
 
     # Check 9: the sign-in strip's state -- whether az is installed and signed in, asked
-    # only on an active Azure DevOps Space (core/signin.py). Off the event loop for the
+    # only on an active Azure DevOps Space (core/signin.py); a refused probe makes a signed-in
+    # account an expired one. Off the event loop for the
     # same reason; behind the same TTL.
-    sign_in = await asyncio.to_thread(sign_in_block, org_url, cfg.get("status", ""), bool(refresh))
+    sign_in = await asyncio.to_thread(sign_in_block, org_url, cfg.get("status", ""), bool(refresh), refused)
 
     return _Probe(
         prompts_readable=prompts_readable,

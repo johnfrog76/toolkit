@@ -3,7 +3,8 @@
 The CLI answers the same question in ``Scripts/Test-TrackerSignIn.ps1`` (``az account show``,
 exit 0 with output) and this is its mirror. The strip is SHOWN only where it can
 be acted on, which is what ``needed`` says: an ACTIVE Space whose address names
-Azure DevOps, with ``az`` installed and not signed in. A local or archived Space
+Azure DevOps, with ``az`` installed and either not signed in or signed in with the tracker
+refusing the sign-in (``expired``). A local or archived Space
 never asks ``az`` for anything, a GitHub Space is ``gh``'s business, and a machine
 with no ``az`` has a different next step (install it), which the Environment card
 already says. The agent runs no sign-in: it reports the command and nothing more.
@@ -53,13 +54,26 @@ def _az_signed_in(refresh: bool) -> bool:
     return signed_in
 
 
-def sign_in_block(org_url: str, status: str, refresh: bool = False) -> dict:
-    """``{needed, installed, signedIn, command}``. ``installed`` and ``signedIn`` are
-    null where ``az`` is not asked (not an active Azure DevOps Space)."""
+def sign_in_block(org_url: str, status: str, refresh: bool = False, refused: str | None = None) -> dict:
+    """``{needed, expired, installed, signedIn, command}``. ``installed`` and ``signedIn`` are
+    null where ``az`` is not asked (not an active Azure DevOps Space).
+
+    ``needed`` is "the strip shows": az is not signed in, OR it is and the Azure DevOps probe
+    was REFUSED (``refused``, the code the tier probe was told, core/ado_refusal.py) -- a
+    lapsed token or a changed password, which ``az account show`` cannot see because it reads
+    the local cache. ``expired`` says which: true only for the second. A probe that did not
+    answer at all (no network) carries no refusal and changes nothing."""
     command = consts.az_login_command()
     if tracker(org_url) != "ado" or status != "active":
-        return {"needed": False, "installed": None, "signedIn": None, "command": command}
+        return {"needed": False, "expired": False, "installed": None, "signedIn": None, "command": command}
     if shutil.which("az") is None:
-        return {"needed": False, "installed": False, "signedIn": None, "command": command}
+        return {"needed": False, "expired": False, "installed": False, "signedIn": None, "command": command}
     signed_in = _az_signed_in(refresh)
-    return {"needed": not signed_in, "installed": True, "signedIn": signed_in, "command": command}
+    expired = signed_in and bool(refused)
+    return {
+        "needed": (not signed_in) or expired,
+        "expired": expired,
+        "installed": True,
+        "signedIn": signed_in,
+        "command": command,
+    }

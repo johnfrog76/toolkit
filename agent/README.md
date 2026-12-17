@@ -275,9 +275,9 @@ CLI is what "reachable" should mean.
 
 ### The sign-in strip's state
 
-`GET /env` carries `azSignIn` (the field's name is `consts.json` `signIn.envField`): `{needed, installed,
-signedIn, command}`, from `core/signin.py`. `needed` is true only on an `active` Space whose address names
-Azure DevOps, with `az` installed and `az account show` failing; a `local` or archived Space, a GitHub
+`GET /env` carries `azSignIn` (the field's name is `consts.json` `signIn.envField`): `{needed, expired, installed,
+signedIn, command}`, from `core/signin.py`. `needed` (the strip shows) is true only on an `active` Space whose address names
+Azure DevOps, with `az` installed and either `az account show` failing or the tracker probe REFUSED (`expired: true`, signed in but lapsed; an unreachable probe sets neither, `core/ado_refusal.py`); a `local` or archived Space, a GitHub
 Space and a machine with no `az` are all `needed: false`, and where `az` is not asked `installed` and
 `signedIn` are `null`. The probe is off the event loop, behind the same 45-second TTL as the reachability
 probe; `?refresh=1` and `POST /switch-mode` go past it. `command` is `consts.json` `signIn.azCommand`.

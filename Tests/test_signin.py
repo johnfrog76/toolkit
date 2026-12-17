@@ -78,7 +78,36 @@ class _Az:
             p.stop()
 
 
+# (what the row is, az signed in, what the Azure DevOps probe was refused with, needed, expired)
+# Only a REFUSAL turns a signed-in answer into an expired one; an unreachable probe says nothing.
+EXPIRED_ROWS = [
+    ("signed in, tracker reachable", True, None, False, False),
+    ("signed in, probe unreachable (no network)", True, None, False, False),
+    ("signed in, probe refused: expired", True, "TF400813", True, True),
+    ("signed in, probe refused with a status: expired", True, "HTTP 401", True, True),
+    ("signed out, probe refused: signed out, not expired", False, "TF400813", True, False),
+    ("signed out, probe unreachable: signed out", False, None, True, False),
+]
+
+
 class TheStripIsForOneState(unittest.TestCase):
+    def test_a_refused_probe_is_an_expired_sign_in(self):
+        for name, signed_in, refused, needed, expired in EXPIRED_ROWS:
+            with self.subTest(name), _Az(True, signed_in):
+                signin.signin_cache_clear()
+                block = signin.sign_in_block(ADO, "active", refused=refused)
+                self.assertEqual(block["needed"], needed)
+                self.assertEqual(block["expired"], expired)
+                self.assertEqual(block["command"], COMMAND)
+
+    def test_a_refusal_changes_nothing_where_az_is_not_asked(self):
+        for org, status, installed in [(ADO, "local", True), (GITHUB, "active", True), (ADO, "active", False)]:
+            with self.subTest(f"{org} {status} {installed}"), _Az(installed, True):
+                signin.signin_cache_clear()
+                block = signin.sign_in_block(org, status, refused="TF400813")
+                self.assertFalse(block["needed"])
+                self.assertFalse(block["expired"])
+
     def test_every_row(self):
         for name, org, status, installed, signed_in, needed in ROWS:
             with self.subTest(name), _Az(installed, signed_in):
@@ -156,14 +185,28 @@ class EnvCarriesIt(unittest.TestCase):
         body = self._env(ADO, "active", True, False)
         self.assertEqual(
             body["azSignIn"],
-            {"needed": True, "installed": True, "signedIn": False, "command": COMMAND},
+            {"needed": True, "expired": False, "installed": True, "signedIn": False, "command": COMMAND},
         )
+
+    def test_a_refused_probe_on_a_signed_in_account_says_expired(self):
+        with mock.patch.object(env_route, "probed_refusal", lambda *_a, **_k: "TF400813"):
+            body = self._env(ADO, "active", True, True)
+        self.assertEqual(
+            body["azSignIn"],
+            {"needed": True, "expired": True, "installed": True, "signedIn": True, "command": COMMAND},
+        )
+
+    def test_an_unreachable_probe_on_a_signed_in_account_says_nothing(self):
+        with mock.patch.object(env_route, "probed_refusal", lambda *_a, **_k: None):
+            body = self._env(ADO, "active", True, True)
+        self.assertFalse(body["azSignIn"]["needed"])
+        self.assertFalse(body["azSignIn"]["expired"])
 
     def test_a_local_space_says_not_needed_and_asks_nothing(self):
         body = self._env(ADO, "local", True, False)
         self.assertEqual(
             body["azSignIn"],
-            {"needed": False, "installed": None, "signedIn": None, "command": COMMAND},
+            {"needed": False, "expired": False, "installed": None, "signedIn": None, "command": COMMAND},
         )
 
     def test_the_field_is_the_contracts_name(self):

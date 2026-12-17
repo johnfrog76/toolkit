@@ -1826,13 +1826,23 @@ describe("the scenario grid: Home's first-run banner, by Space and flags", () =>
 describe("the scenario grid: the sign-in strip, by Space and sign-in state", () => {
   // The agent derives `needed` (Tests/test_signin.py holds the same rows); the web draws the
   // strip from it and the command is the contract's, never typed here.
-  const sign = (needed: boolean, installed: boolean | null, signedIn: boolean | null) =>
+  const sign = (
+    needed: boolean,
+    installed: boolean | null,
+    signedIn: boolean | null,
+    expired = false,
+  ) =>
     ({
-      azSignIn: { needed, installed, signedIn, command: SIGN_IN.azCommand },
+      azSignIn: { needed, expired, installed, signedIn, command: SIGN_IN.azCommand },
     }) as unknown as EnvStatus;
   it.each<[string, EnvStatus | undefined, boolean]>([
     ["Azure DevOps, active, az signed out", sign(true, true, false), true],
     ["Azure DevOps, active, az signed in", sign(false, true, true), false],
+    [
+      "Azure DevOps, active, signed in, sign-in refused (expired)",
+      sign(true, true, true, true),
+      true,
+    ],
     ["Azure DevOps, active, az not installed", sign(false, false, null), false],
     ["Azure DevOps, local or archived (az not asked)", sign(false, null, null), false],
     ["GitHub, any status (az not asked)", sign(false, null, null), false],

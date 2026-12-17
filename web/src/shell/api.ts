@@ -152,6 +152,9 @@ export interface EnvStatus {
    *  one place it is. Absent from an older agent, which reads as no strip. */
   azSignIn?: {
     needed: boolean;
+    /** True when az is signed in and Azure DevOps refused the sign-in: the strip says it
+     *  expired. Absent from an older agent, which reads as not expired. */
+    expired?: boolean;
     installed: boolean | null;
     signedIn: boolean | null;
     command: string;
@@ -251,7 +254,8 @@ export function justSignedIn(
   before: EnvStatus["azSignIn"] | undefined,
   now: EnvStatus["azSignIn"] | undefined,
 ): boolean {
-  return before?.needed === true && before.signedIn === false && now?.signedIn === true;
+  const wasOut = before?.needed === true && (before.signedIn === false || before.expired === true);
+  return wasOut && now?.signedIn === true && now.expired !== true;
 }
 
 export const api = createApi({
