@@ -12,10 +12,10 @@ import {
 import { PORTAL_MOUNT_ATTR, usePortalMount } from "./portalMount";
 
 function Shell({ open }: { open: boolean }) {
-  const mount = usePortalMount();
+  const [node, attach] = usePortalMount();
   return (
     <FluentProvider theme={webLightTheme}>
-      <PortalMountNodeProvider value={mount.node}>
+      <PortalMountNodeProvider value={node}>
         <header>
           <Menu open={open}>
             <MenuTrigger disableButtonEnhancement>
@@ -30,7 +30,7 @@ function Shell({ open }: { open: boolean }) {
         </header>
         <main>
           <p>Page</p>
-          <div ref={mount.ref} {...{ [PORTAL_MOUNT_ATTR]: "" }} />
+          <div ref={attach} {...{ [PORTAL_MOUNT_ATTR]: "" }} />
         </main>
       </PortalMountNodeProvider>
     </FluentProvider>

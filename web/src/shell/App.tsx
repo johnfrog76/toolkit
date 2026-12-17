@@ -328,7 +328,7 @@ export function App() {
   }, [pageName]);
 
   const whatsNew = useWhatsNew();
-  const portalMount = usePortalMount();
+  const [portalNode, attachPortalNode] = usePortalMount();
   const [settingsOpen, setSettingsOpen] = useState(false);
   // A door in the drawer may be a PAGE (the connect wizard): the drawer closes
   // when the address changes, so the page is what you see. Noticed while
@@ -450,7 +450,7 @@ export function App() {
         minHeight: "100vh",
       }}
     >
-      <PortalMountNodeProvider value={portalMount.node}>
+      <PortalMountNodeProvider value={portalNode}>
         {/* A skin the Lounge granted toolkit-wide (D-L11): worn as the first
           fixed layer, so it paints OVER the provider's theme background and
           UNDER everything after it -- the grain keeps its texture above the
@@ -609,7 +609,7 @@ export function App() {
                 </Routes>
               </ShellProvider>
             )}
-            <div ref={portalMount.ref} {...{ [PORTAL_MOUNT_ATTR]: "" }} />
+            <div ref={attachPortalNode} {...{ [PORTAL_MOUNT_ATTR]: "" }} />
           </main>
         </div>
 

@@ -11,16 +11,14 @@ export const PORTAL_MOUNT_ATTR = "data-portal-mount";
  * node is absolutely placed with its own z-index, and the shell's root makes no
  * stacking context, so a surface still paints above the page.
  *
- * `node` is undefined until the ref is attached; a surface opened before then
- * falls back to Fluent's default.
+ * It returns the node and the callback that attaches it. The node is undefined
+ * until the callback has run; a surface opened before then falls back to
+ * Fluent's default.
  */
-export function usePortalMount(): {
-  node: HTMLElement | undefined;
-  ref: (el: HTMLDivElement | null) => void;
-} {
+export function usePortalMount(): [HTMLElement | undefined, (el: HTMLDivElement | null) => void] {
   const [node, setNode] = useState<HTMLElement | undefined>(undefined);
-  const ref = useCallback((el: HTMLDivElement | null) => {
+  const attach = useCallback((el: HTMLDivElement | null) => {
     setNode(el ?? undefined);
   }, []);
-  return { node, ref };
+  return [node, attach];
 }
