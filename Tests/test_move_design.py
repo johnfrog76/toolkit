@@ -851,7 +851,7 @@ class TheMoveDesignVerb(unittest.TestCase):
     def test_a_half_completed_design_refuses_both_archives_and_points_at_complete(self):
         self.half_completed()
         for args in ("half -To Archive", 'half -To Archive -Dropped -Reason x', "half -To Archive -WhatIf"):
-            out = self.assert_refused(args, "its spec spec/archive/half.spec.md is already archived")
+            out = self.assert_refused(args, "followed its spec, which is already archived, so the note cannot be archived")
             self.assertIn("-To Complete", out)
 
     def test_a_half_completed_design_takes_a_doc_only_if_it_is_the_one_its_spec_names(self):

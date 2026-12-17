@@ -660,7 +660,7 @@ switch ($To) {
     }
     'Archive' {
         if ($halfCompleted) {
-            Write-CliError -Message "'$title' is $($design.State): its spec $($spec.Path) is already archived, so the note does not archive as shipped or dropped." `
+            Write-CliError -Message "'$title' followed its spec, which is already archived, so the note cannot be archived as shipped or dropped." `
                 -Hint "${prefix}MoveDesign $Name -To Complete moves the note after its spec."
             exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
         }
