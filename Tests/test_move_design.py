@@ -778,6 +778,68 @@ class TheMoveDesignVerb(unittest.TestCase):
         spec = self.read(self.repo / "spec/archive/the-pair.spec.md")
         self.assertRegex(spec, rf"Contract\.\n\n{re.escape(CLOSED)} {TODAY_RX}\n$")
 
+    # -- A line already in the file: the move and the file agree ----------------------
+
+    def with_outcome(self, rel: str, outcome: str):
+        path = self.repo / rel
+        self.write(path, self.read(path).rstrip("\n") + f"\n{OUTCOME} {outcome}\n")
+        _git(self.repo, "add", "-A")
+        _git(self.repo, "commit", "-q", "-m", "outcome")
+
+    def test_a_different_doc_than_the_spec_already_names_is_refused(self):
+        self.write(self.repo / "spec/the-pair.spec.md", self.PAIR_SPEC.replace("Contract.", f"{DOCS} docs/a.md\n\nContract."))
+        self.write(self.repo / "docs/a.md", "# A\n")
+        self.write(self.repo / "docs/b.md", "# B\n")
+        _git(self.repo, "add", "-A")
+        _git(self.repo, "commit", "-q", "-m", "docs")
+        sentence = f"spec/the-pair.spec.md already says `{DOCS} docs/a.md`, and -Doc names docs/b.md."
+        self.assert_refused("cccccccc -To Complete -Doc docs/b.md", sentence)
+        self.assert_refused("cccccccc -To Complete -Doc docs/b.md -WhatIf", sentence)
+        # The same path, spelled with a backslash: it agrees, and the line is kept once.
+        out = self.move("cccccccc -To Complete -Doc docs\\a.md")
+        self.assertIn("X=0", out)
+        spec = self.read(self.repo / "spec/archive/the-pair.spec.md")
+        self.assertEqual(spec.count(DOCS), 1, spec)
+        self.assertIn(f"{DOCS} docs/a.md\n", spec)
+        note = self.read(self.repo / "design/archive/the-pair.md")
+        self.assertIn("The docs are docs/a.md.", note)
+
+    def test_a_prewritten_outcome_that_contradicts_an_archive_is_refused(self):
+        self.with_outcome("design/board-ideas.md", "dropped")
+        sentence = f"design/board-ideas.md already says `{OUTCOME} dropped`, and this move would stamp shipped."
+        self.assert_refused("board-ideas -To Archive", sentence)
+        self.assert_refused("board-ideas -To Archive -WhatIf", sentence)
+        # The word it already says, moved the way it says: kept, one line, one word everywhere.
+        out = self.move('board-ideas -To Archive -Dropped -Reason "Not now"')
+        self.assertIn("X=0", out)
+        text = self.read(self.repo / "design/archive/board-ideas.md")
+        self.assertEqual(text.count(OUTCOME), 1, text)
+        self.assertIn(f"{OUTCOME} dropped\n", text)
+        self.assertRegex(text, r" Dropped: Not now\.")
+
+    def test_a_prewritten_shipped_outcome_that_contradicts_a_drop_is_refused(self):
+        self.with_outcome("design/board-ideas.md", "shipped")
+        sentence = f"design/board-ideas.md already says `{OUTCOME} shipped`, and this move would stamp dropped."
+        self.assert_refused('board-ideas -To Archive -Dropped -Reason "Not now"', sentence)
+        self.assert_refused('board-ideas -To Archive -Dropped -Reason "Not now" -WhatIf', sentence)
+
+    def test_a_prewritten_outcome_with_a_date_agrees_with_its_word(self):
+        self.with_outcome("design/board-ideas.md", "Shipped 2026-11-20")
+        out = self.move("board-ideas -To Archive -WhatIf")
+        self.assertIn("X=0", out)
+        out = self.move("board-ideas -To Archive")
+        self.assertIn("X=0", out)
+        text = self.read(self.repo / "design/archive/board-ideas.md")
+        self.assertEqual(text.count(OUTCOME), 1, text)
+        self.assertIn(f"{OUTCOME} Shipped 2026-11-20\n", text)
+        self.assertRegex(text, r" Shipped: shipped as written\.")
+
+    def test_dropping_a_spec_refuses_an_outcome_either_file_already_contradicts(self):
+        self.with_outcome("spec/the-pair.spec.md", "shipped")
+        sentence = f"spec/the-pair.spec.md already says `{OUTCOME} shipped`, and this move would stamp dropped."
+        self.assert_refused('the-pair -To Archive -Dropped -Reason "Not now"', sentence)
+        self.assert_refused('the-pair -To Archive -Dropped -Reason "Not now" -WhatIf', sentence)
+
     def test_outside_a_repository_it_refuses_and_points_at_hub(self):
         bare = self.hub.parent / "bare"
         bare.mkdir()

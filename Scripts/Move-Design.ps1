@@ -422,6 +422,38 @@ function Add-P20OutcomeLine {
     Write-CardText -Path $Path -Content $content
 }
 
+# -- A line already in the file must agree with the move ----------------------------
+# Add-P20OutcomeLine and Add-P20DocsLine leave a line the file already has, which
+# is right -- so a move that says something else would print, and journal, a write
+# it did not make. The move is refused before anything is moved or stamped.
+function Test-P20OutcomeAgrees {
+    # The stamp's leading word against the move's word, case-insensitively, so a
+    # pre-written dated `Shipped` agrees with shipped. No stamp agrees.
+    param([string]$FileRel, [string]$Word)
+    $text = [System.IO.File]::ReadAllText((& $full $FileRel)) -replace "`r`n", "`n"
+    $value = Get-P20StampValue -Text $text -Stamp $outcomeStamp
+    if ($value -eq '' -and $text -notmatch ('(?m)^' + [regex]::Escape($outcomeStamp))) { return }
+    $first = ($value -split '\s+')[0].TrimEnd('.', ',', ':', ';')
+    if ($first -ieq $Word) { return }
+    Write-CliError -Message "$FileRel already says ``$outcomeStamp $value``, and this move would stamp $Word." `
+        -Hint 'Change or remove that line by hand, or move the design the way it says.'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
+
+function Test-P20DocsAgree {
+    # The spec's `> Docs:` path against -Doc, after separators are normalised.
+    param([string]$FileRel, [string]$DocRel)
+    $text = [System.IO.File]::ReadAllText((& $full $FileRel)) -replace "`r`n", "`n"
+    if ($text -notmatch ('(?m)^' + [regex]::Escape($docsLine))) { return }
+    $value = Get-P20StampValue -Text $text -Stamp $docsLine
+    $have = ((& $rel $value).TrimStart('/'))
+    if ($have.StartsWith('./')) { $have = $have.Substring(2) }
+    if ($have -ceq $DocRel) { return }
+    Write-CliError -Message "$FileRel already says ``$docsLine $value``, and -Doc names $DocRel." `
+        -Hint 'Change or remove that line by hand, or name the document it says.'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
+
 function Add-P20DocsLine {
     # `> Docs: <path>` under the spec's title, a blank line either side -- the
     # place the thread line sits -- else first in the body after the
@@ -638,6 +670,8 @@ switch ($To) {
                     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
                 }
             }
+            Test-P20OutcomeAgrees -FileRel $spec.Path -Word $word
+            if ($noteDest) { Test-P20OutcomeAgrees -FileRel $note.Path -Word $word }
             $notePathAfter = ''
             if ($noteDest) { $notePathAfter = $noteDest } elseif ($note) { $notePathAfter = $note.Path }
             $line = "- $today $label`:$reasonTail"
@@ -691,6 +725,7 @@ switch ($To) {
             $word = [string]$outcomes[0]
             if ($Dropped) { $word = [string]$outcomes[1] }
             $label = $word.Substring(0, 1).ToUpperInvariant() + $word.Substring(1)
+            Test-P20OutcomeAgrees -FileRel $note.Path -Word $word
             if ($Dropped) { $line = "- $today $label`:$reasonTail This note is now $destRel in $repoName." }
             else { $line = "- $today $label`: shipped as written.$reasonTail This note is now $destRel in $repoName." }
             Assert-P20DesignMovesInHub -Moves @(, @($note.Path, $destRel))
@@ -761,6 +796,7 @@ switch ($To) {
                 exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
             }
         }
+        Test-P20DocsAgree -FileRel $spec.Path -DocRel $docRel
         $notePathAfter = ''
         if ($noteDest) { $notePathAfter = $noteDest } elseif ($note) { $notePathAfter = $note.Path }
         $line = "- $today $stateComplete`: built. The docs are $docRel.$reasonTail"
