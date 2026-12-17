@@ -29,8 +29,8 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     $owner = Get-P20TrackerOwner -OrgUrl $org
     # An owner/repo-grained address scopes the search to that one repo; an
     # owner-grained one spans everything of theirs, the WIQL org-wide shape.
-    $rest = ("$org".Trim() -replace '^[a-zA-Z][a-zA-Z0-9+.-]*://', '').Split('/')
-    $repoGrain = if ($rest.Count -ge 3 -and $rest[2]) { "$owner/$($rest[2])" } else { $null }
+    $repoGrain = Get-P20TrackerRepoName -OrgUrl $org
+    if (-not $repoGrain) { $repoGrain = $null }
 
     $ghState = switch -Regex ("$State") {
         '^(?i)closed$' { 'closed'; break }

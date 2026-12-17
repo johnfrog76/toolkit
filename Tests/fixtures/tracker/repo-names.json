@@ -1,0 +1,21 @@
+{
+  "_comment": "The repository a GitHub Space's address names, as owner/name -- or empty when it names an owner only. The table the CLI and the agent read alike: Tests/Test-Setup.ps1 runs Get-P20TrackerRepoName, Get-P20TrackerRepos and Resolve-P20TrackerRepo (Scripts/Resolve-Tracker.ps1) over it; Tests/test_tracker.py runs tracker_repo_name, tracker_repos and design.space_repo over it. A trailing .git (any case), a query and a fragment are not part of the name; case is otherwise kept. If the halves disagree about a row, one of them is wrong.",
+  "rows": [
+    { "org": "https://github.com/o/r",          "repo": "o/r", "why": "a repo-grained address" },
+    { "org": "https://github.com/o/r.git",      "repo": "o/r", "why": "a clone URL: the .git suffix is not part of the name" },
+    { "org": "https://github.com/o/R.GIT",      "repo": "o/R", "why": "the suffix is read in any case; the name keeps its own" },
+    { "org": "https://github.com/o/r/",         "repo": "o/r", "why": "a trailing slash" },
+    { "org": "https://github.com/o/r.git/",     "repo": "o/r", "why": "a clone URL with a trailing slash" },
+    { "org": "https://github.com/o/r?x=1",      "repo": "o/r", "why": "a query is not part of the name" },
+    { "org": "https://github.com/o/r.git#y",    "repo": "o/r", "why": "a suffix then a fragment" },
+    { "org": "https://github.com/o/r#y",        "repo": "o/r", "why": "a fragment is not part of the name" },
+    { "org": "https://github.com/o/r/issues/3", "repo": "o/r", "why": "deeper segments are not the name" },
+    { "org": "https://github.com/o/my.git.tools", "repo": "o/my.git.tools", "why": ".git inside a name is kept" },
+    { "org": "github.com/o/r.git",              "repo": "o/r", "why": "an address with no scheme" },
+    { "org": "https://github.com/o",            "repo": "",    "why": "an owner-grained address names no repository" },
+    { "org": "https://github.com/o/",           "repo": "",    "why": "an owner and a slash names no repository" },
+    { "org": "https://github.com/o/.git",       "repo": "",    "why": "a bare suffix is no name" },
+    { "org": "https://github.com/o/?x=1",       "repo": "",    "why": "a query with no name" },
+    { "org": "",                                "repo": "",    "why": "a blank address" }
+  ]
+}
