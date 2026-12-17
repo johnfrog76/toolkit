@@ -397,7 +397,10 @@ def _stress_log_path(repo: str | None) -> Path | None:
     return _stress_log_default()
 
 
-_NO_LOG = "view-only — no stress log in the hub; this shows the sprint files already there, and nothing in the product writes them yet"
+_NO_LOG = (
+    "view-only — no stress log in the hub; this shows the sprint files already there, "
+    "and nothing in the product writes them yet"
+)
 
 
 def _log_repo(log: dict) -> str | None:
