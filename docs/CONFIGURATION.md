@@ -1167,7 +1167,7 @@ signing in is yours, said with the exact command and checked, never run; discove
 is written as `spaces.<slug>.projects` on an Azure DevOps Space or as the repo-grained ADDRESS on a GitHub
 Space -- because a Space's grain follows its tracker (D-W17): an Azure DevOps Space is an organisation with
 projects inside it, a GitHub Space is one repo, and a Space with no address is your cards alone; sprint
-awareness is the last step. Step 1 is done when the Space has an address AND is connected to it: a
+awareness is the last step. A GitHub address names its repository by its third path part, less a trailing `.git` (a clone URL, in any case) and anything from `?` or `#` on; the CLI and the agent read it through the same rule, held by `Tests/fixtures/tracker/repo-names.json`. Step 1 is done when the Space has an address AND is connected to it: a
 Space that ships with an address and stays `local` (the GitHub demo) shows the address with "local until
 you connect it", and saving it -- the same `-Address`, or **Connect** on the page -- makes it active.
 `Connect azure-demo -As <slug>` graduates the shipped Azure demo -- or any demo Space -- into your own Space

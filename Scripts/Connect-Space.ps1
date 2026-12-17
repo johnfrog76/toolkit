@@ -211,9 +211,9 @@ if ($Discover) {
     }
     if ($tracker -eq 'github') {
         $owner = Get-P20TrackerOwner -OrgUrl $spaceAddress
-        $rest = (($spaceAddress -replace '^[a-z][a-z0-9+.-]*://', '') -split '/')
-        if ($rest.Count -ge 3 -and $rest[2]) {
-            $available += [PSCustomObject]@{ name = $rest[2]; repo = "$owner/$($rest[2])" }
+        $named = Get-P20TrackerRepoName -OrgUrl $spaceAddress
+        if ($named) {
+            $available += [PSCustomObject]@{ name = $named.Substring($owner.Length + 1); repo = $named }
         }
         else {
             $listed = Invoke-P20TrackerRead 'gh' @('repo', 'list', $owner, '--json', 'name,defaultBranchRef', '--limit', '100')
