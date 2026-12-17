@@ -38,6 +38,9 @@ did not come from Azure DevOps is a card with no link on it, and nothing else ab
   below). Work that comes back is a NEW card; `Archive` keeps every round as `-r1`, `-r2`
   (matched by the card's ID, so a retitled card is still the same card and each round keeps its own slug)
   (AGENTS.md, "`current/` is protected").
+  A card that is a relative link to a file inside the hub is linked again in `archive/`, its target re-written
+  relative to the archive folder's real path, so it still resolves and takes the `**Closed:**` stamp; an
+  absolute target is moved as it is (`docs/hub/README.md`, "The hub's folders are read in place").
 - **Where the file is decides whether it is open.** A card in `archive/` is Done whatever it says inside,
   and a card in `backlog/` is Backlog -- planned, not in play -- whatever it says inside.
 - **A card folder is read in place.** The board, a card's page, every other agent route and the terminal's

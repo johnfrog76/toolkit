@@ -469,6 +469,9 @@ function Assert-P20DesignMovesInHub {
                 -Hint 'Nothing was moved. Make it a folder in the hub, or move the design by hand.'
             exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
         }
+        # A note that is a relative link is made again in its new folder: ask the host
+        # before anything moves, so "nothing was moved" is true.
+        if ($c[0]) { Assert-P20HubFileMovable -Source $c[0] -Destination $c[1] -Root $promptsRoot }
     }
 }
 

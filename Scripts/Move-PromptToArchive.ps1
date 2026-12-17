@@ -325,6 +325,9 @@ if ((Get-P20HubLinkState -Path $archiveDir -Root $promptsRoot -Folder) -eq 'outs
 if (-not $WhatIfPreference -and -not (Test-Path -LiteralPath $archiveDir)) {
     New-Item -ItemType Directory -Path $archiveDir -Force | Out-Null
 }
+# A card that is a relative link is made again in archive/: ask the host before an
+# earlier round is renamed, so a refusal leaves nothing moved.
+Assert-P20HubFileMovable -Source $sourcePath -Destination (Join-Path $archiveDir $fileName) -Root (Get-P20HubLinkRoot)
 
 # Find existing rounds in archive for this card: the same stem (strip any -rN
 # suffix), OR the same card id under a different slug. A card whose title was
