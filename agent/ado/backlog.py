@@ -25,10 +25,11 @@ title to word, by the Releases read's own rule (``release_states`` in
 ``agent/core/parsers.py``, the mirror of ``Get-P20ReleaseStates`` in
 ``Scripts/Read-Releases.ps1``, held by ``Tests/fixtures/parsers/release-states.json``).
 Its inputs are the order files, every card's release line -- ``archive/`` too, as
-Releases reads them -- and the local tags of the Space's clone in the configured
-checkout (``space_checkout``, as the Design tab finds it). That is three local git
-reads a request, none fetching: the checkout's ``rev-parse --show-toplevel`` and
-``remote get-url origin``, then ``for-each-ref`` for the tags. No checkout, or a read that fails, is an empty
+Releases reads them -- and the local tags of the Space's clone on this machine
+(``space_checkout``, as the Design tab finds it: the configured checkout, then the
+nav shortcuts' paths, then ``<wsRoot>/<repo>``). Local git reads only, none
+fetching: each candidate's ``rev-parse --show-toplevel`` and ``remote get-url
+origin``, then ``for-each-ref`` for the tags. No checkout, or a read that fails, is an empty
 map: the line then carries no word, as it would for a release Releases does not
 know. Read whether or not Team Agile is on: the state is the release's, not a
 ritual's.
@@ -149,10 +150,10 @@ def _release_lines(folder, prefixes) -> list[str]:
 
 def _release_tags(cfg: dict, space: str) -> list[str] | None:
     """The tag names of the Space's clone on this machine; None when there is no
-    clone to read or git does not answer. Three local git reads, none fetching:
-    ``space_checkout``'s two, then one ``git for-each-ref``. A GitHub Space
-    naming one repository, and its configured checkout
-    (``spaceCheckouts.<slug>.path``), as the Releases read needs them."""
+    clone to read or git does not answer. Local git reads, none fetching:
+    ``space_checkout``'s two for each candidate, then one ``git for-each-ref``. A
+    GitHub Space naming one repository, and its clone here (``spaceCheckouts.<slug>.path``,
+    else a nav shortcut's path or ``<wsRoot>/<repo>``), as the Releases read needs them."""
     org, _status, projects = accounting.space_scope(cfg, space)
     repos = tracker_repos(org, projects)
     slug = space or str(cfg.get("activeSpace") or "")
