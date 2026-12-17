@@ -313,7 +313,7 @@ function global:gh {
     `$createdFile = '$(& $q (Join-Path $scratch 'created.txt'))'
     if (`$args[0] -eq 'label' -and `$args[1] -eq 'create') { [System.IO.File]::AppendAllText(`$createdFile, [string]`$args[2] + "``n"); return '' }
     if (`$args[0] -eq 'label' -and `$args[1] -eq 'list') {
-        `$all = @(Get-Content -Raw -LiteralPath '$(& $q (Join-Path $scratch 'labels.json'))' | ConvertFrom-Json)
+        `$all = @(foreach (`$x in (Get-Content -Raw -LiteralPath '$(& $q (Join-Path $scratch 'labels.json'))' | ConvertFrom-Json)) { `$x })
         `$made = @(); if (Test-Path -LiteralPath `$createdFile) { `$made = @(Get-Content -LiteralPath `$createdFile) }
         `$drop = @(); if (`$env:P20_TEST_GH_DROP_LABELS) { `$drop = @(`$env:P20_TEST_GH_DROP_LABELS -split ',') }
         `$kept = @(`$all | Where-Object { `$drop -notcontains [string]`$_.name -or `$made -contains [string]`$_.name })
@@ -536,6 +536,13 @@ try {
     Assert-True '-Severity removes only the severity labels the issue carries' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev2 --remove-label sev1") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
     $r = Invoke-Verb 'tkRoute 132 -Severity sev2' -IssueLabels 'bug'
     Assert-True 'an issue carrying no severity: no remove at all' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev2") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+
+    $r = Invoke-Verb 'tkRoute 132 -Severity sev3' -IssueLabels 'Sev2,bug'
+    Assert-True 'a carried severity in another case is removed, in the issue''s own spelling' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev3 --remove-label Sev2") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    $r = Invoke-Verb 'tkRoute 132 -Severity sev3' -IssueLabels 'SEV3'
+    Assert-True 'the chosen severity carried in another case is not removed' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev3") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    $r = Invoke-Verb 'tkRoute 132 -Size opus -Severity sev2' -IssueLabels 'sev1'
+    Assert-True '-Size with -Severity reads the repo''s labels once' ($r.Exit -eq '0' -and @($r.Calls | Where-Object { $_.StartsWith("label${sep}list${sep}") }).Count -eq 1) ($r.Calls -join ' / ')
 
     if (Test-Path -LiteralPath $createdFile) { Remove-Item -LiteralPath $createdFile -Force }
     $r = Invoke-Verb 'tkRoute 132 -Severity sev2' -DropLabels 'sev3' -IssueLabels 'sev1'

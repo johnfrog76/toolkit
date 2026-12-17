@@ -645,7 +645,7 @@ if ($sev) {
     $issueRead = Read-P20RouteJson -What "#$n's labels" -Arguments @('issue', 'view', $n, '--repo', $repo, '--json', 'labels')
     $carried = @()
     if ($issueRead.Count -gt 0 -and $null -ne $issueRead[0].labels) { $carried = @($issueRead[0].labels | ForEach-Object { [string]$_.name }) }
-    $issueSeverities = @($carried | Where-Object { $name = $_; $name -cne $sev -and @($severities | Where-Object { $_ -ceq $name }).Count -gt 0 })
+    $issueSeverities = @($carried | Where-Object { $name = $_; $name -ine $sev -and @($severities | Where-Object { $_ -ieq $name }).Count -gt 0 })
 }
 $creates = New-Object System.Collections.ArrayList
 function Add-P20LabelCreate {
