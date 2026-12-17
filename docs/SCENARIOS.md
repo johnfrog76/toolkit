@@ -326,11 +326,13 @@ The Decks launcher lists the poet deck under Growth in every row.
 
 ### The sign-in strip, by Space and sign-in state (`scenarios.test.tsx`; the render is `SignInStrip.test.tsx`, the agent's rule `Tests/test_signin.py`)
 
-"Sign in to Azure DevOps", with the one command (`az login --allow-no-subscriptions`, `consts.json` `signIn.azCommand`), **Copy** and **Check again**, above the page on every page you work from. The agent decides (`azSignIn.needed` in `GET /api/env`); the web reads it. Said and checked, never run -- the app never signs in for you -- and drawn in the neutral style, a status and never an alert.
+"Sign in to Azure DevOps" (or "Your Azure DevOps sign-in has expired" when az still reports the account and the tracker refuses it), with the one command (`az login --allow-no-subscriptions`, `consts.json` `signIn.azCommand`), **Copy** and **Check again**, above the page on every page you work from. The agent decides (`azSignIn.needed` in `GET /api/env`); the web reads it. Said and checked, never run -- the app never signs in for you -- and drawn in the neutral style, a status and never an alert.
 
 | The Space | `az` | The strip |
 | --- | --- | --- |
-| Azure DevOps, **active** | installed, **signed out** | **shown** |
+| Azure DevOps, **active** | installed, **signed out** | **shown** -- "Sign in to Azure DevOps." |
+| Azure DevOps, active | installed, signed in, the tracker **refuses** the sign-in in a way signing in fixes (`azSignIn.expired`) | **shown** -- "Your Azure DevOps sign-in has expired.", same command |
+| Azure DevOps, active | installed, signed in, the tracker unreachable, or refusing with `TF400813` / `AADSTS50020` | absent -- the tracker row gives the tenant or token next step |
 | Azure DevOps, active | installed, signed in | absent |
 | Azure DevOps, active | not installed | absent -- a different next step, which the Environment card says |
 | Azure DevOps, `local` or `archive` | any | absent -- `az` is not even asked |

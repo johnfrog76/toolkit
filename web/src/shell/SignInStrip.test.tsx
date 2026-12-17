@@ -17,7 +17,14 @@ const sign = (
   needed: boolean,
   installed: boolean | null,
   signedIn: boolean | null,
-): NonNullable<EnvStatus["azSignIn"]> => ({ needed, installed, signedIn, command: COMMAND });
+  expired = false,
+): NonNullable<EnvStatus["azSignIn"]> => ({
+  needed,
+  expired,
+  installed,
+  signedIn,
+  command: COMMAND,
+});
 const envWith = (azSignIn: EnvStatus["azSignIn"]) => ({ azSignIn }) as unknown as EnvStatus;
 
 beforeEach(() => {
@@ -30,6 +37,16 @@ describe("the sign-in strip, by the state the agent reports", () => {
     // The agent derives `needed`; each row is what it sends for that state.
     ["Azure DevOps, active, az signed out", envWith(sign(true, true, false)), true],
     ["Azure DevOps, active, az signed in", envWith(sign(false, true, true)), false],
+    [
+      "Azure DevOps, active, signed in, sign-in refused (expired)",
+      envWith(sign(true, true, true, true)),
+      true,
+    ],
+    [
+      "Azure DevOps, active, signed in, tracker unreachable",
+      envWith(sign(false, true, true)),
+      false,
+    ],
     ["Azure DevOps, active, az not installed", envWith(sign(false, false, null)), false],
     ["a local Space (az is not asked)", envWith(sign(false, null, null)), false],
     ["a GitHub Space (az is not asked)", envWith(sign(false, null, null)), false],
@@ -49,6 +66,19 @@ describe("the sign-in strip, drawn", () => {
     expect(screen.getByText(COMMAND)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith(COMMAND));
+  });
+
+  it("an expired sign-in says so, with the same command, Copy and Check again", async () => {
+    render(<SignInStrip env={envWith(sign(true, true, true, true))} />);
+    expect(screen.getByText("Your Azure DevOps sign-in has expired.")).toBeTruthy();
+    expect(screen.queryByText("Sign in to Azure DevOps.")).toBeNull();
+    expect(screen.getByText(COMMAND)).toBeTruthy();
+    expect(screen.getByText(/Run this in a terminal, then check again:/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith(COMMAND));
+    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
+    expect(screen.getByRole("status")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("Check again asks the agent to probe again, once, and does nothing else", () => {

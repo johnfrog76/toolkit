@@ -14,6 +14,12 @@ one sentence. ``Tests/fixtures/ado-refusal/table.json`` holds the two to one tab
 
 from . import consts
 
+# The refusals that signing in again does NOT fix: the identity is not authorised in the
+# organization, and a personal account in the wrong tenant. Their next step is the Space's
+# tenant or a personal access token (consts.json signIn.refusalNextStep), so the sign-in
+# strip stays away. Only the agent reads this list.
+NOT_FIXED_BY_SIGN_IN = frozenset({"TF400813", "AADSTS50020"})
+
 REACHABLE = "reachable"
 REFUSED = "refused"
 UNREACHABLE = "unreachable"

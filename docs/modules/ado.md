@@ -104,11 +104,16 @@ refuses is the next section's.
 The web says it in one short strip, **Sign in to Azure DevOps**, above the page on every page you work
 from (the shell's, not a module's; `web/src/shell/SignInStrip.tsx`): the command, **Copy**, and **Check
 again**, which asks for `GET /api/env?refresh=1` -- the System card's own refresh -- so the strip goes
-once you have signed in. It is shown in **one** state only: an `active` Space whose address names Azure
-DevOps, with `az` installed and not signed in. Not on a `local` or archived Space (nothing asks `az`), not
+once you have signed in. It is shown in **two** states only: an `active` Space whose address names Azure
+DevOps, with `az` installed and either not signed in or signed in with Azure DevOps refusing the sign-in in a way signing in again fixes (a
+lapsed token or a changed password, which `az account show` still reports from its cache: a 401, the sign-in
+page, an `AADSTS` code other than `AADSTS50020`; not `TF400813` or `AADSTS50020`, which the tenant or a token
+fixes and the tracker row already says); the second reads
+**Your Azure DevOps sign-in has expired.** with the same command. An unreachable tracker (no network) shows
+nothing. Not on a `local` or archived Space (nothing asks `az`), not
 on a GitHub Space, not when `az` is missing (the Environment card says install it), not when signed in.
 The agent decides, so the web re-derives nothing: `/env` carries `azSignIn` (the field's name is
-`consts.json` `signIn.envField`) as `{needed, installed, signedIn, command}`, probed by `az account show`
+`consts.json` `signIn.envField`) as `{needed, expired, installed, signedIn, command}` (`needed` covers both states, `expired` is the second), probed by `az account show`
 behind the same 45-second cache as the reachability probe (`agent/core/signin.py`). The strip is
 informational -- a neutral surface and a status role, never the error colour: being signed out is a next
 step, not a failure. The app never signs in for you.

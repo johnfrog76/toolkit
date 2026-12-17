@@ -145,13 +145,17 @@ export interface EnvStatus {
    *  asks GET /api/usage/burn, only when this is true; absent reads off. */
   claudeUsage?: boolean;
   /** The Azure DevOps sign-in strip's state, from the agent (agent/core/signin.py) and never
-   *  re-derived here: `needed` is true only on an active Azure DevOps Space where az is installed
-   *  and not signed in. `installed` and `signedIn` are null where az was not asked. `command` is
+   *  re-derived here: `needed` (the strip shows) is true only on an active Azure DevOps Space where az is
+   *  installed and either not signed in, or signed in with the sign-in refused in a way signing in
+   *  again fixes (`expired`). `installed` and `signedIn` are null where az was not asked. `command` is
    *  consts.json signIn.azCommand. The field's name is consts.json signIn.envField; an interface
    *  cannot take a computed name, so it is spelled here, and consts.test.ts holds this to be the
    *  one place it is. Absent from an older agent, which reads as no strip. */
   azSignIn?: {
     needed: boolean;
+    /** True when az is signed in and Azure DevOps refused the sign-in: the strip says it
+     *  expired. Absent from an older agent, which reads as not expired. */
+    expired?: boolean;
     installed: boolean | null;
     signedIn: boolean | null;
     command: string;
@@ -243,15 +247,16 @@ export interface SpaceVisibility {
  *  reading room serves through /docs/asset -- starts with. */
 export const API_BASE = AGENT.apiPrefix;
 
-/** Is this /env the first signed-in answer after a signed-out one? The sign-in
- *  strip's state (azSignIn): `needed` and `signedIn: false` before, `signedIn:
- *  true` now. Anything else -- the same state again, no tracker to sign in to,
+/** Is this /env the first signed-in answer after a signed-out or expired one? The sign-in
+ *  strip's state (azSignIn): `needed` with `signedIn: false` or `expired` before, `signedIn:
+ *  true and not expired` now. Anything else -- the same state again, no tracker to sign in to,
  *  an agent too old to say -- is not. */
 export function justSignedIn(
   before: EnvStatus["azSignIn"] | undefined,
   now: EnvStatus["azSignIn"] | undefined,
 ): boolean {
-  return before?.needed === true && before.signedIn === false && now?.signedIn === true;
+  const wasOut = before?.needed === true && (before.signedIn === false || before.expired === true);
+  return wasOut && now?.signedIn === true && now.expired !== true;
 }
 
 export const api = createApi({

@@ -88,5 +88,16 @@ describe("Check again after signing in", () => {
     expect(justSignedIn(NONE, IN)).toBe(false);
     expect(justSignedIn(undefined, IN)).toBe(false);
     expect(justSignedIn(OUT, undefined)).toBe(false);
+    // An expired sign-in that is signed in again is the same change; one still expired is not.
+    const EXPIRED = {
+      needed: true,
+      expired: true,
+      installed: true,
+      signedIn: true,
+      command: "az login",
+    };
+    expect(justSignedIn(EXPIRED, IN)).toBe(true);
+    expect(justSignedIn(EXPIRED, EXPIRED)).toBe(false);
+    expect(justSignedIn(IN, EXPIRED)).toBe(false);
   });
 });
