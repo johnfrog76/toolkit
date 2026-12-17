@@ -48,6 +48,9 @@ import { dealRoom, memberPlate } from "./stage/seats";
 import { SURFACE_CHAIR, dismissRef, dismissedRefs } from "./suggestDismiss";
 import { chairSuggestion, suggestionArg } from "./suggestion";
 import { briefSansCorner, cornerOf } from "./corner";
+import { pageTitle, proseLine } from "./standupText";
+
+export { pageTitle, proseLine };
 import { TextLink } from "../../shared/TextLink";
 
 // The hand-off block's copy box (AR-1): a chunk fetched the first time a row's
@@ -85,7 +88,9 @@ export const startWorkArg = (i: RitualItem): string =>
 // `text`, byte for byte.
 //
 // Above the prose sits the chair's reading, the response's `brief`, one
-// Caption1 per line, read as given. Copy still copies `text` and nothing else.
+// Caption1 per line, read as given but for the em dash the UI font writes in
+// place of " -- " (proseLine), as the suggestion row does. Copy still copies
+// `text` and nothing else.
 //
 // Each number opens a small surface (IssuePopover.tsx): the issue's title, worker,
 // severity, milestone and state, and Open on GitHub last.
@@ -308,17 +313,6 @@ export function issueFacts(
   return out;
 }
 
-/** The text's title line up to its date: `rituals.text.title` before `{date}`. */
-const TITLE_LEAD = RITUALS.text.title.split("{date}")[0];
-
-/** The page's own title, written as the other tabs write theirs ("Triage — <space>"):
- *  the text's title line is the terminal's, with its "--", and the page writes an
- *  em dash in its place. A line that does not start with the title is shown as given. */
-export function pageTitle(line: string): string {
-  if (!line.startsWith(TITLE_LEAD)) return line;
-  return `${TITLE_LEAD.replace(/\s*--\s*$/, "")} — ${line.slice(TITLE_LEAD.length)}`;
-}
-
 /** Split the text into its first line and the rest, at the first LF. */
 export function splitHeader(text: string): { header: string; body: string } {
   const at = text.indexOf("\n");
@@ -426,7 +420,7 @@ export function StandupPage() {
   const current = chair.current;
   const suggestionRow = chair.standing ? (
     <div className={styles.suggestion} data-testid="standup-suggestion">
-      <Caption1>{current ? current.line : RITUALS.text.briefNextNone}</Caption1>
+      <Caption1>{proseLine(current ? current.line : RITUALS.text.briefNextNone)}</Caption1>
       {current && RITUALS.suggestShapes.slice(0, 2).includes(current.shape) && (
         <Button
           appearance="subtle"
@@ -577,7 +571,7 @@ export function StandupPage() {
             {!onAgenda && briefLines.length > 0 && (
               <div className={styles.brief} data-testid="standup-brief">
                 {briefLines.map((line, i) => (
-                  <Caption1 key={i}>{line}</Caption1>
+                  <Caption1 key={i}>{proseLine(line)}</Caption1>
                 ))}
                 {suggestionRow}
               </div>

@@ -349,8 +349,9 @@ describe("the standup deck, from Friday's fixture", () => {
   it("is an audiobook deck with the ritual's id and the text's first line as its title", () => {
     expect(deck.id).toBe(STANDUP_DECK_ID);
     expect(deck.audiobook).toBe(true);
-    expect(deck.title).toBe("Standup -- Friday 2 October 2026");
-    expect(deck.title).toBe(friday.text.split("\n")[0]);
+    // The text's first line, written as the Standup tab's header writes it.
+    expect(deck.title).toBe("Standup — Friday 2 October 2026");
+    expect(friday.text.split("\n")[0]).toBe("Standup -- Friday 2 October 2026");
   });
 
   it("goes round the room: the board, the chair, each member called and answering in seat order, the chair's status, the close", () => {
@@ -564,9 +565,7 @@ describe("the standup deck, from Friday's fixture", () => {
     for (let i = 0; i < slides.length; i++) {
       const { view, tile } = drawStage(i);
       expect(screen.getByTestId("stage-grid").children).toHaveLength(ROOM_WINDOWS);
-      expect(screen.getByTestId("stage-plate").textContent).toBe(
-        "STANDUP -- FRIDAY 2 OCTOBER 2026",
-      );
+      expect(screen.getByTestId("stage-plate").textContent).toBe("STANDUP — FRIDAY 2 OCTOBER 2026");
       expect(screen.getByTestId("stage-register").textContent).toBe("REGISTER · REAL");
       expect(within(tile("pm")).getByText(CHAIR_PLATE)).toBeTruthy();
       expect(within(tile("dev-hero")).getByText("DEV-HERO (fable)")).toBeTruthy();

@@ -1023,6 +1023,8 @@ engine are one lazy chunk fetched when Play is pressed.
   member's window lit and speaking --, then **the chair's own status**, last, and the chair's phrasebook
   **close**. The call is a slide of its own because a slide has one speaker: the chair speaks it, and the
   member answers on the next. Every slide carries the ritual's plate and **`REGISTER · REAL`** (D-TA13).
+  The plate, and the deck's title, are the text's first line as the Standup tab's header writes it,
+  `Standup — <date>` (`standupTitle`, through `pageTitle`).
   The deck plays at the **work grain**, spoken as prose: a bubble is one line a SENTENCE, and the voice
   one `Say` line a sentence -- `Good morning.`, `Yesterday I closed two in Team Agile (#<n>, #<n>).`,
   `No blockers.`, `That's it for me.` -- read as written from the response's `work.queueProse`, each work
@@ -1070,7 +1072,9 @@ engine are one lazy chunk fetched when Play is pressed.
 
 `Standup -Brief` prints a few lines and nothing else, and the agent's response carries the same
 string as `brief`; the page shows it above the prose as small lines, and Copy still copies `text`
-only. No model: every sentence is a count or a derived fact, the fixed words are `consts.json`
+only. Those lines are in the UI's proportional font, so the page writes an em dash for each spaced
+`--` in them (`standupText.ts`, `proseLine`), as the header does; the monospace body and Copy keep
+the text as it came. No model: every sentence is a count or a derived fact, the fixed words are `consts.json`
 `rituals.text` (the `brief*` keys), and `Format-P20StandupBrief` / `render_brief` are held to the
 goldens `standup-<case>.brief.txt` (an `expected.brief` entry per case, in both fixtures).
 
@@ -1529,7 +1533,8 @@ first two say `release <m>` instead (`suggestWhyLastRelease`, `suggestWhyRelease
 line is `Next: <sentence> (<prefix><command>)`.
 
 **Where it shows.** `Standup -Brief` (and every brief the standup carries), and the Team Agile page's
-chair's reading, which draws the line as a row of its own: the line verbatim, its action -- **Work
+chair's reading, which draws the line as a row of its own: the line verbatim but for its em dash
+(`Next: #141 is opus-sized and well defined — send it to the crew? (tkStartWork 141)`), its action -- **Work
 it now**, the same words as the Agenda's tiles, opens [the hand-off box](#startwork-the-hand-off-block) for a start or a delegation, **Open
 Triage** for a route or a place -- and a dismiss. The dismiss is per surface, per item, per session: the page keeps
 the dismissed refs in `localStorage` (`p20.solitaireAgile.suggest.dismissed`, under a session id kept in
