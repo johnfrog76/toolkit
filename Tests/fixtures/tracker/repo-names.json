@@ -1,5 +1,5 @@
 {
-  "_comment": "The repository a GitHub Space's address names, as owner/name -- or empty when it names an owner only. ONE table, two readers: Tests/Test-Setup.ps1 runs Get-P20TrackerRepoName, Get-P20TrackerRepos and Resolve-P20TrackerRepo (Scripts/Resolve-Tracker.ps1) over it; Tests/test_tracker.py runs tracker_repo_name, tracker_repos and design.space_repo over it. A trailing .git (any case), a query and a fragment are not part of the name; case is otherwise kept. If the halves disagree about a row, one of them is wrong.",
+  "_comment": "The repository a GitHub Space's address names, as owner/name -- or empty when it names an owner only. The table the CLI and the agent read alike: Tests/Test-Setup.ps1 runs Get-P20TrackerRepoName, Get-P20TrackerRepos and Resolve-P20TrackerRepo (Scripts/Resolve-Tracker.ps1) over it; Tests/test_tracker.py runs tracker_repo_name, tracker_repos and design.space_repo over it. A trailing .git (any case), a query and a fragment are not part of the name; case is otherwise kept. If the halves disagree about a row, one of them is wrong.",
   "rows": [
     { "org": "https://github.com/o/r",          "repo": "o/r", "why": "a repo-grained address" },
     { "org": "https://github.com/o/r.git",      "repo": "o/r", "why": "a clone URL: the .git suffix is not part of the name" },
