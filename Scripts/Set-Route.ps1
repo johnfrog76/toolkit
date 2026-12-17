@@ -12,7 +12,7 @@
       -Size <label>        gh issue edit <n> --repo <repo> --add-label <size> --remove-label <the other sizes>
       -Assign me           gh issue edit <n> --repo <repo> --add-assignee @me
       -Milestone <title>   gh issue edit <n> --repo <repo> --milestone <title>
-      -Severity <sevN>     gh issue edit <n> --repo <repo> --add-label <sevN> --remove-label <the other severities>
+      -Severity <sevN>     gh issue edit <n> --repo <repo> --add-label <sevN> --remove-label <the other severities the issue carries>
       -DeepWater           gh issue edit <n> --repo <repo> --add-label deep-water
 
     -Seat <position>[.<seat>] says who takes an issue by its seat in the org chart
@@ -34,6 +34,11 @@
     Config/ceremonies.json's triage row. A milestone is one of the repo's OPEN
     milestones, by title (gh api repos/<repo>/milestones), matched ignoring case
     and written with the tracker's own spelling.
+
+    A severity or deep-water label the repo does not have is created first
+    (gh label create, with the colour and description in the triage row's
+    labels) and then applied; no other missing label is created. -Severity
+    removes only the other severities the issue carries.
 
     -DeepWater only adds the label. Deep water gets two moves (D-TA4) -- assign
     a worker or split -- and the verb prints them as its hint; it makes neither for
@@ -167,6 +172,8 @@ if ($Help) {
 $row = (Get-P20TriageRow -PackageRoot $repoRoot).Row
 $severities = @($row.severities | ForEach-Object { [string]$_ })
 $deepLabel = [string]$row.deepWaterLabel
+# Each triage label's colour and description, beside its name (ceremonies.json).
+$labelDefs = $row.labels
 
 # -- What was asked, before anything is read ------------------------------------
 $n = ([string]$Number).Trim().TrimStart('#')
@@ -620,6 +627,44 @@ if ($Milestone) {
     }
 }
 
+# -- The triage labels: which the repo lacks, which the issue carries -----------
+# A label that is not on the repo cannot be added to an issue, so a severity or
+# deep-water mark the repo lacks is created first -- from ceremonies.json's own
+# definition, and only those. One that the setting names without a definition is
+# refused. What is removed is only what the issue carries, so a label the repo
+# does not have is never asked of gh.
+$repoLabelNames = @()
+$issueSeverities = @()
+if ($sev -or $DeepWater) {
+    if ($null -eq $labels) {
+        $labels = Read-P20RouteJson -What 'its labels' -Arguments @('label', 'list', '--repo', $repo, '--limit', ([string](Get-P20Consts).ghReads.labels), '--json', 'name,description')
+    }
+    $repoLabelNames = @($labels | ForEach-Object { [string]$_.name })
+}
+if ($sev) {
+    $issueRead = Read-P20RouteJson -What "#$n's labels" -Arguments @('issue', 'view', $n, '--repo', $repo, '--json', 'labels')
+    $carried = @()
+    if ($issueRead.Count -gt 0 -and $null -ne $issueRead[0].labels) { $carried = @($issueRead[0].labels | ForEach-Object { [string]$_.name }) }
+    $issueSeverities = @($carried | Where-Object { $name = $_; $name -cne $sev -and @($severities | Where-Object { $_ -ceq $name }).Count -gt 0 })
+}
+$creates = New-Object System.Collections.ArrayList
+function Add-P20LabelCreate {
+    param([string]$Name)
+    if (@($repoLabelNames | Where-Object { $_ -ieq $Name }).Count -gt 0) { return }
+    $def = $null
+    if ($null -ne $labelDefs -and $labelDefs.PSObject.Properties[$Name]) { $def = $labelDefs.$Name }
+    if ($null -eq $def) {
+        Write-CliError -Message "The label '$Name' is not on $repo, and Route creates only the triage labels it has a definition for." `
+            -Hint "Nothing was written. Create '$Name' on $repo, or add its colour and description under triage.labels in Config/ceremonies.json."
+        exit 2
+    }
+    [void]$creates.Add(@{
+            What = "label $Name created"
+            Name = $Name
+            Args = [string[]]@('label', 'create', $Name, '--repo', $repo, '--color', [string]$def.color, '--description', [string]$def.description)
+        })
+}
+
 # -- The writes: one per switch -------------------------------------------------
 $writes = New-Object System.Collections.ArrayList
 $base = @('issue', 'edit', $n, '--repo', $repo)
@@ -641,14 +686,24 @@ if ($milestoneTitle) {
     [void]$writes.Add(@{ What = "milestone '$milestoneTitle'"; Args = [string[]]($base + @('--milestone', $milestoneTitle)) })
 }
 if ($sev) {
+    Add-P20LabelCreate -Name $sev
     $w = $base + @('--add-label', $sev)
-    $others = @($severities | Where-Object { $_ -cne $sev })
-    if ($others.Count -gt 0) { $w += @('--remove-label', ($others -join ',')) }
+    if ($issueSeverities.Count -gt 0) { $w += @('--remove-label', ($issueSeverities -join ',')) }
     [void]$writes.Add(@{ What = "severity $sev"; Args = [string[]]$w })
 }
 if ($DeepWater) {
+    Add-P20LabelCreate -Name $deepLabel
     [void]$writes.Add(@{ What = $deepLabel; Args = [string[]]($base + @('--add-label', $deepLabel)) })
 }
+# Each creation runs just before the first write that uses its label.
+$ordered = New-Object System.Collections.ArrayList
+foreach ($w in $writes) {
+    foreach ($c in @($creates | Where-Object { $w.Args -contains $_.Name })) {
+        if (-not $ordered.Contains($c)) { [void]$ordered.Add($c) }
+    }
+    [void]$ordered.Add($w)
+}
+$writes = $ordered
 
 function Format-P20GhLine {
     param([string[]]$Arguments)
@@ -695,7 +750,9 @@ foreach ($w in $writes) {
             $hint = "Written before it: $($done -join ', '). The rest was not tried."
             if ($seatCard) { $hint += " The $((Get-P20Consts).stamps.assigned) line on $($seatCard.Name) was not written." }
         }
-        Write-CliError -Message "gh did not write the $($w.What) on #${n}: $($got.reason)" -Hint $hint
+        $failed = "gh did not write the $($w.What) on #${n}: $($got.reason)"
+        if ($w.Name -and $w.Args[0] -eq 'label') { $failed = "gh could not create the label $($w.Name) on ${repo}: $($got.reason)" }
+        Write-CliError -Message $failed -Hint $hint
         exit 2
     }
     [void]$done.Add($w.What)
