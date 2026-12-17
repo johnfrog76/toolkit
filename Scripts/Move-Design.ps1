@@ -23,6 +23,10 @@
                     design/archive/ in one go, stamps **Closed:** on both and
                     writes `> Docs: <path>` into the spec. -Doc is the gate:
                     a spec is not complete until the durable part has a home.
+                    On a design whose spec is already archived and whose note
+                    is still live, it moves the note after its spec, with no
+                    -Doc, stamping **Closed:** with the spec's own date; the
+                    spec is not touched, and -To Archive refuses that design.
 
     Every move appends one dated, self-contained line to the NOTE's `## Journey`
     (D-DL18): what date, what repository, what file path -- the path after the
@@ -59,7 +63,7 @@
     Appended to the journey line of any move; required with -Dropped.
 
 .PARAMETER Doc
-    With -To Complete: where the durable part landed, a path in the same tree --
+    With -To Complete: where the durable part landed (not needed once the spec is archived: its `> Docs:` line says; if given, it must agree), a path in the same tree --
     or, with -Hub -Space, in the Space's own repository: checked in a clone of
     it on this machine (spaceCheckouts.<slug>.path, else the folder you stand
     in, else a nav shortcut's path, else <wsRoot>/<repo>), taken as written
@@ -127,7 +131,7 @@ if ($Help) {
     Write-Host ""
     Write-Host "  Spec scaffolds the spec beside the note; Archive moves the note to design/archive/ (shipped,"
     Write-Host "  or dropped with -Dropped -Reason, which on a Spec archives the spec and the note together); Complete archives the spec and the note together and"
-    Write-Host "  needs -Doc <path>. Every move writes one line into the note's ## Journey. In a repo it"
+    Write-Host "  needs -Doc <path> (a note left live after its spec was archived follows it, with no -Doc). Every move writes one line into the note's ## Journey. In a repo it"
     Write-Host "  stages and never commits; -Space <slug> stages in that Space's checkout on this machine"
     Write-Host "  (spaceCheckouts.<slug>.path); -Hub works on the hub's folders and follows storeSync."
     Write-Host ""
@@ -343,6 +347,9 @@ $design = $found[0]
 $title = $design.Title
 $note = $design.Note
 $spec = $design.Spec
+# Half completed: the spec is archived and the note is still live. The note
+# follows its spec; it is neither shipped nor dropped.
+$halfCompleted = [bool]($note -and -not $note.Archived -and $spec -and $spec.Archived)
 $today = Get-Date -Format 'yyyy-MM-dd'
 
 $rel = { param([string]$Path) return ($Path -replace '\\', '/') }
@@ -652,6 +659,11 @@ switch ($To) {
         }
     }
     'Archive' {
+        if ($halfCompleted) {
+            Write-CliError -Message "'$title' followed its spec, which is already archived, so the note cannot be archived as shipped or dropped." `
+                -Hint "${prefix}MoveDesign $Name -To Complete moves the note after its spec."
+            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
         if ($Dropped -and $spec -and -not $spec.Archived -and $design.State -eq $stateSpec) {
             # A dropped Spec: the spec and its note archive together, as -To Complete
             # does, with no -Doc -- nothing was built. Both carry Closed and Outcome.
@@ -743,87 +755,128 @@ switch ($To) {
         }
     }
     'Complete' {
-        if (-not $spec -or $spec.Archived -or $design.State -ne $stateSpec) {
-            Write-CliError -Message "'$title' is $($design.State), not $stateSpec`: only a design whose spec is live completes." `
-                -Hint 'A note alone archives with -To Archive; a Complete design is already in both archives.'
-            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
-        }
-        if ([string]::IsNullOrWhiteSpace($Doc)) {
-            Write-CliError -Message "'$title' is not complete until its durable part has a home: -Doc <path> names the document it landed in." `
-                -Hint "${prefix}MoveDesign $Name -To Complete -Doc docs/<file>.md"
-            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
-        }
-        $docRel = (& $rel $Doc.Trim()).TrimStart('/')
-        if ($spaceEntry -and $Hub) {
-            # -Hub -Space: the hub holds the design, the Space's own repository
-            # holds the docs it landed in (docs/hub/design.md, "The file", the
-            # `> Docs:` row).
-            # So -Doc is looked for in a clone of that repository on this
-            # machine; with no clone here there is nothing to check it against,
-            # and it is taken as written, said once.
-            $checkout = Resolve-P20SpaceCheckout -OrgUrl ([string]$spaceEntry.org) -Projects $spaceEntry.projects `
-                -Configured (Get-P20ConfiguredCheckout -Slug ([string]$spaceEntry.slug)) `
-                -ConfiguredKey (Get-P20SpaceCheckoutKey -Slug ([string]$spaceEntry.slug)) `
-                -Candidates (Get-P20SpaceCheckoutCandidates)
-            if ($checkout.Root) {
-                $docAt = Join-Path $checkout.Root ($docRel -replace '/', [IO.Path]::DirectorySeparatorChar)
-                if (-not (Test-Path -LiteralPath $docAt -PathType Leaf)) {
-                    Write-CliError -Message "-Doc $docRel does not exist in $($checkout.Repo), the $spaceLabel Space's repository, checked out at $($checkout.Root)." `
-                        -Hint 'The docs land first, in the Space''s repository; the spec completes after.'
+        if ($halfCompleted) {
+            # The spec was completed with its docs; only the note is left behind.
+            # Nothing is asked of -Doc, and the spec is not touched.
+            $specText = [System.IO.File]::ReadAllText((& $full $spec.Path)) -replace "`r`n", "`n"
+            if (-not [string]::IsNullOrWhiteSpace($Doc)) {
+                if ($specText -notmatch ('(?m)^' + [regex]::Escape($docsLine))) {
+                    Write-CliError -Message "$($spec.Path) is already archived and names no document, so -Doc has nowhere to go." `
+                        -Hint "${prefix}MoveDesign $Name -To Complete, with no -Doc, moves the note after its spec."
                     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
                 }
-                Write-Host "Doc: $docRel in $($checkout.Repo) at $($checkout.Root)"
+                Test-P20DocsAgree -FileRel $spec.Path -DocRel ((& $rel $Doc.Trim()).TrimStart('/'))
             }
-            else {
-                Write-Host "Note: -Doc $docRel is taken as written, not checked: for the $spaceLabel Space, $($checkout.Reason)." -ForegroundColor Yellow
-            }
-        }
-        elseif (-not (Test-Path -LiteralPath (& $full $docRel) -PathType Leaf)) {
-            Write-CliError -Message "-Doc $docRel does not exist in $where." `
-                -Hint 'The docs land first; the spec completes after.'
-            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
-        }
-        $specDest = "$(& $rel ((Split-Path -Leaf $specDir)))/$archiveName/$($spec.Name)"
-        if (Test-Path -LiteralPath (& $full $specDest)) {
-            Write-CliError -Message "$specDest already exists. Not overwriting it."
-            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
-        }
-        $noteDest = ''
-        if ($note -and -not $note.Archived) {
+            $closedMatch = [regex]::Match($specText, '(?m)^' + [regex]::Escape([string]$consts.stamps.closed) + '\s*(\d{4}-\d{2}-\d{2})')
+            $closedDay = ''
+            if ($closedMatch.Success) { $closedDay = $closedMatch.Groups[1].Value }
             $noteDest = "$(& $rel ((Split-Path -Leaf $designDir)))/$archiveName/$($note.Name)"
             if (Test-Path -LiteralPath (& $full $noteDest)) {
                 Write-CliError -Message "$noteDest already exists. Not overwriting it."
                 exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
             }
-        }
-        Test-P20DocsAgree -FileRel $spec.Path -DocRel $docRel
-        $notePathAfter = ''
-        if ($noteDest) { $notePathAfter = $noteDest } elseif ($note) { $notePathAfter = $note.Path }
-        $line = "- $today $stateComplete`: built. The docs are $docRel.$reasonTail"
-        if ($notePathAfter) { $line += " This note is now $notePathAfter and the spec is $specDest, in $repoName." }
-        else { $line += " The spec is now $specDest in $repoName." }
-        $noteMove = $null
-        if ($noteDest) { $noteMove = @($note.Path, $noteDest) }
-        Assert-P20DesignMovesInHub -Moves (@(, @($spec.Path, $specDest)) + @(, $noteMove))
-        Say 'move' "$($spec.Path) -> $specDest"
-        if ($noteDest) { Say 'move' "$($note.Path) -> $noteDest" }
-        Say 'write' "'$docsLine $docRel' into $specDest and stamp both with $($consts.stamps.closed) $today"
-        if ($notePathAfter) { Say 'append' "to $notePathAfter`: $line" }
-        if (-not $WhatIf) {
-            Move-P20DesignFile -FromRel $spec.Path -ToRel $specDest
-            Add-P20DocsLine -Path (& $full $specDest) -DocPath $docRel
-            Add-P20BlankBeforeStamp -Path (& $full $specDest)
-            Add-ClosedDate -Path (& $full $specDest)
-            if ($noteDest) {
+            if ($closedDay) { $followed = "followed its spec, which was completed on $closedDay." }
+            else { $followed = 'followed its spec, which has no Closed date.' }
+            $line = "- $today $stateComplete`: $followed$reasonTail This note is now $noteDest and the spec is $($spec.Path), in $repoName."
+            $stampDay = $closedDay
+            if (-not $stampDay) { $stampDay = $today }
+            Assert-P20DesignMovesInHub -Moves @(, @($note.Path, $noteDest))
+            if (-not $closedDay) {
+                Write-Host "Note: $($spec.Path) has no $($consts.stamps.closed) line, so the note is stamped with today, $today." -ForegroundColor Yellow
+            }
+            Say 'move' "$($note.Path) -> $noteDest"
+            Say 'stamp' "$noteDest with $($consts.stamps.closed) $stampDay"
+            Say 'append' "to $noteDest`: $line"
+            if (-not $WhatIf) {
                 Move-P20DesignFile -FromRel $note.Path -ToRel $noteDest
-                Add-ClosedDate -Path (& $full $noteDest)
+                Add-ClosedDate -Path (& $full $noteDest) -Date $closedDay
+                Add-P20JourneyLine -Path (& $full $noteDest) -NoteRel $note.Path -Line $line -Thread $design.Thread
+                Complete-P20Staging -Summary "$title complete; the note follows its spec"
             }
-            if ($notePathAfter) {
-                $noteOrigRel = $note.Path
-                Add-P20JourneyLine -Path (& $full $notePathAfter) -NoteRel $noteOrigRel -Line $line -Thread $design.Thread
-                $staged += $notePathAfter
+        }
+        else {
+            if (-not $spec -or $spec.Archived -or $design.State -ne $stateSpec) {
+                Write-CliError -Message "'$title' is $($design.State), not $stateSpec`: only a design whose spec is live completes." `
+                    -Hint 'A note alone archives with -To Archive; a Complete design is already in both archives.'
+                exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
             }
-            Complete-P20Staging -Summary "$title complete; docs in $docRel"
+            if ([string]::IsNullOrWhiteSpace($Doc)) {
+                Write-CliError -Message "'$title' is not complete until its durable part has a home: -Doc <path> names the document it landed in." `
+                    -Hint "${prefix}MoveDesign $Name -To Complete -Doc docs/<file>.md"
+                exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+            }
+            $docRel = (& $rel $Doc.Trim()).TrimStart('/')
+            if ($spaceEntry -and $Hub) {
+                # -Hub -Space: the hub holds the design, the Space's own repository
+                # holds the docs it landed in (docs/hub/design.md, "The file", the
+                # `> Docs:` row).
+                # So -Doc is looked for in a clone of that repository on this
+                # machine; with no clone here there is nothing to check it against,
+                # and it is taken as written, said once.
+                $checkout = Resolve-P20SpaceCheckout -OrgUrl ([string]$spaceEntry.org) -Projects $spaceEntry.projects `
+                    -Configured (Get-P20ConfiguredCheckout -Slug ([string]$spaceEntry.slug)) `
+                    -ConfiguredKey (Get-P20SpaceCheckoutKey -Slug ([string]$spaceEntry.slug)) `
+                    -Candidates (Get-P20SpaceCheckoutCandidates)
+                if ($checkout.Root) {
+                    $docAt = Join-Path $checkout.Root ($docRel -replace '/', [IO.Path]::DirectorySeparatorChar)
+                    if (-not (Test-Path -LiteralPath $docAt -PathType Leaf)) {
+                        Write-CliError -Message "-Doc $docRel does not exist in $($checkout.Repo), the $spaceLabel Space's repository, checked out at $($checkout.Root)." `
+                            -Hint 'The docs land first, in the Space''s repository; the spec completes after.'
+                        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+                    }
+                    Write-Host "Doc: $docRel in $($checkout.Repo) at $($checkout.Root)"
+                }
+                else {
+                    Write-Host "Note: -Doc $docRel is taken as written, not checked: for the $spaceLabel Space, $($checkout.Reason)." -ForegroundColor Yellow
+                }
+            }
+            elseif (-not (Test-Path -LiteralPath (& $full $docRel) -PathType Leaf)) {
+                Write-CliError -Message "-Doc $docRel does not exist in $where." `
+                    -Hint 'The docs land first; the spec completes after.'
+                exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+            }
+            $specDest = "$(& $rel ((Split-Path -Leaf $specDir)))/$archiveName/$($spec.Name)"
+            if (Test-Path -LiteralPath (& $full $specDest)) {
+                Write-CliError -Message "$specDest already exists. Not overwriting it."
+                exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+            }
+            $noteDest = ''
+            if ($note -and -not $note.Archived) {
+                $noteDest = "$(& $rel ((Split-Path -Leaf $designDir)))/$archiveName/$($note.Name)"
+                if (Test-Path -LiteralPath (& $full $noteDest)) {
+                    Write-CliError -Message "$noteDest already exists. Not overwriting it."
+                    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+                }
+            }
+            Test-P20DocsAgree -FileRel $spec.Path -DocRel $docRel
+            $notePathAfter = ''
+            if ($noteDest) { $notePathAfter = $noteDest } elseif ($note) { $notePathAfter = $note.Path }
+            $line = "- $today $stateComplete`: built. The docs are $docRel.$reasonTail"
+            if ($notePathAfter) { $line += " This note is now $notePathAfter and the spec is $specDest, in $repoName." }
+            else { $line += " The spec is now $specDest in $repoName." }
+            $noteMove = $null
+            if ($noteDest) { $noteMove = @($note.Path, $noteDest) }
+            Assert-P20DesignMovesInHub -Moves (@(, @($spec.Path, $specDest)) + @(, $noteMove))
+            Say 'move' "$($spec.Path) -> $specDest"
+            if ($noteDest) { Say 'move' "$($note.Path) -> $noteDest" }
+            Say 'write' "'$docsLine $docRel' into $specDest and stamp both with $($consts.stamps.closed) $today"
+            if ($notePathAfter) { Say 'append' "to $notePathAfter`: $line" }
+            if (-not $WhatIf) {
+                Move-P20DesignFile -FromRel $spec.Path -ToRel $specDest
+                Add-P20DocsLine -Path (& $full $specDest) -DocPath $docRel
+                Add-P20BlankBeforeStamp -Path (& $full $specDest)
+                Add-ClosedDate -Path (& $full $specDest)
+                if ($noteDest) {
+                    Move-P20DesignFile -FromRel $note.Path -ToRel $noteDest
+                    Add-ClosedDate -Path (& $full $noteDest)
+                }
+                if ($notePathAfter) {
+                    $noteOrigRel = $note.Path
+                    Add-P20JourneyLine -Path (& $full $notePathAfter) -NoteRel $noteOrigRel -Line $line -Thread $design.Thread
+                    $staged += $notePathAfter
+                }
+                Complete-P20Staging -Summary "$title complete; docs in $docRel"
+            }
         }
     }
 }

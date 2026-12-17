@@ -162,7 +162,7 @@ are, by one rule both halves implement (`design_state` in `agent/ado/design.py`;
 | `design/archive/` | in `spec/archive/` | **Complete** |
 | `design/archive/` | none | **Archived** |
 | `design/archive/` | in `spec/archive/` with `**Outcome:** dropped` | **Archived**, outcome dropped -- a spec dropped before it was built (`MoveDesign -To Archive -Dropped`); the spec's `**Closed:**` date is the design's |
-| `design/` | in `spec/archive/` | **Complete** -- the spec's folder wins; the row says the note was left behind |
+| `design/` | in `spec/archive/` | **Complete** -- the spec's folder wins; the row says the note was left behind, and `MoveDesign <id> -To Complete` (no `-Doc`) moves the note after its spec, stamped `**Closed:**` with the spec's date; `-To Archive` refuses it |
 | `design/archive/` | in `spec/` | **Spec** -- the same, the other way round |
 | none | in `spec/` or `spec/archive/` | **Spec** / **Complete** -- a spec may stand without a note |
 

@@ -46,6 +46,7 @@ ID_C = "cccccccc-0000-4000-8000-000000000003"
 ID_D = "dddddddd-0000-4000-8000-000000000004"
 ID_E = "eeeeeeee-0000-4000-8000-000000000005"
 ID_F = "ffffffff-0000-4000-8000-000000000006"
+ID_G = "99999999-0000-4000-8000-000000000007"
 TODAY_RX = r"\d{4}-\d{2}-\d{2}"
 
 
@@ -777,6 +778,95 @@ class TheMoveDesignVerb(unittest.TestCase):
         self.assertIn("X=0", out)
         spec = self.read(self.repo / "spec/archive/the-pair.spec.md")
         self.assertRegex(spec, rf"Contract\.\n\n{re.escape(CLOSED)} {TODAY_RX}\n$")
+
+    # -- A design half completed: its spec archived, its note still live ---------------
+
+    HALF_NOTE = f"---\nid: {ID_G}\ndescription: 'Half done'\n---\n\n# Half done\n\n**Created:** 2026-07-01\n"
+    HALF_SPEC = (
+        f"---\nid: {ID_G}\n---\n\n# Half done (spec)\n\n{DOCS} docs/board.md\n\nContract.\n\n{CLOSED} 2026-08-15\n"
+    )
+
+    def half_completed(self):
+        self.write(self.repo / "design/half.md", self.HALF_NOTE)
+        self.write(self.repo / "spec/archive/half.spec.md", self.HALF_SPEC)
+        self.commit(self.repo)
+
+    def tree_state(self) -> str:
+        """The state and mismatch the CLI's own tree reader gives the half-completed design."""
+        scripts = str(self.pkg / "Scripts").replace("'", "''")
+        repo = str(self.repo).replace("'", "''")
+        out = self.run_verbs(
+            f". (Join-Path '{scripts}' 'Read-DesignTree.ps1'); "
+            f"$t = Read-P20DesignTree -DesignDir '{repo}/design' -SpecDir '{repo}/spec' -Base '{repo}'; "
+            f"$d = @($t.Designs | Where-Object {{ $_.Id -eq '{ID_G}' }})[0]; "
+            "'STATE=' + $d.State + ';MISMATCH=' + $d.Mismatch"
+        )
+        m = re.search(r"STATE=(\S*?);MISMATCH=(\S*)", out)
+        self.assertTrue(m, out)
+        return f"{m.group(1)}/{m.group(2)}"
+
+    def test_a_half_completed_design_finishes_through_to_complete(self):
+        self.half_completed()
+        self.assertEqual(self.tree_state(), "Complete/True")
+        spec_before = self.read(self.repo / "spec/archive/half.spec.md")
+        out = self.move("half -To Complete")
+        self.assertIn("X=0", out)
+        self.assertNotIn("Error:", out)
+        self.assertFalse((self.repo / "design/half.md").exists())
+        self.assertEqual(self.read(self.repo / "spec/archive/half.spec.md"), spec_before, "the spec was touched")
+        note = self.read(self.repo / "design/archive/half.md")
+        # Closed is the spec's own date, not today's.
+        self.assertRegex(note, rf"\*\*Created:\*\* 2026-07-01\n{re.escape(CLOSED)} 2026-08-15\n$")
+        self.assertRegex(
+            note,
+            r"- " + TODAY_RX + r" Complete: followed its spec, which was completed on 2026-08-15\. "
+            r"This note is now design/archive/half\.md and the spec is spec/archive/half\.spec\.md, in o/r\.\n",
+        )
+        self.assertEqual(_staged(self.repo), ["A  design/archive/half.md", "D  design/half.md"])
+        self.commit(self.repo)
+        self.assertEqual(self.tree_state(), "Complete/False")
+
+    def test_a_half_completed_design_without_a_spec_closed_date_is_stamped_today_and_says_so(self):
+        self.write(self.repo / "design/half.md", self.HALF_NOTE)
+        self.write(self.repo / "spec/archive/half.spec.md", self.HALF_SPEC.replace(f"\n{CLOSED} 2026-08-15\n", ""))
+        self.commit(self.repo)
+        out = self.move("half -To Complete")
+        self.assertIn("X=0", out)
+        self.assertIn("has no", out)
+        note = self.read(self.repo / "design/archive/half.md")
+        self.assertRegex(note, rf"{re.escape(CLOSED)} {TODAY_RX}\n$")
+        self.assertIn("followed its spec, which has no Closed date.", note)
+
+    def test_what_if_on_a_half_completed_design_changes_nothing_and_prints_the_move(self):
+        self.half_completed()
+        before = self.snapshot(self.repo)
+        out = self.move("half -To Complete -WhatIf")
+        self.assertIn("X=0", out)
+        self.assertIn("Would move design/half.md -> design/archive/half.md", out)
+        self.assertIn(f"Would stamp design/archive/half.md with {CLOSED} 2026-08-15", out)
+        self.assertIn("Nothing was written (-WhatIf).", out)
+        self.assertEqual(self.snapshot(self.repo), before)
+        self.assertEqual(_staged(self.repo), [])
+
+    def test_a_half_completed_design_refuses_both_archives_and_points_at_complete(self):
+        self.half_completed()
+        for args in ("half -To Archive", "half -To Archive -Dropped -Reason x", "half -To Archive -WhatIf"):
+            out = self.assert_refused(
+                args, "followed its spec, which is already archived, so the note cannot be archived"
+            )
+            self.assertIn("-To Complete", out)
+
+    def test_a_half_completed_design_takes_a_doc_only_if_it_is_the_one_its_spec_names(self):
+        self.half_completed()
+        self.write(self.repo / "docs/other.md", "# Other\n")
+        self.commit(self.repo)
+        self.assert_refused(
+            "half -To Complete -Doc docs/other.md",
+            f"spec/archive/half.spec.md already says `{DOCS} docs/board.md`, and -Doc names docs/other.md.",
+        )
+        out = self.move("half -To Complete -Doc docs/board.md")
+        self.assertIn("X=0", out)
+        self.assertTrue((self.repo / "design/archive/half.md").exists())
 
     # -- A line already in the file: the move and the file agree ----------------------
 

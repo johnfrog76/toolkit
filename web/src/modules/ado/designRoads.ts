@@ -68,9 +68,32 @@ export function roadsFor(d: Pick<Design, "state" | "note" | "spec">): MoveRoad[]
   const liveSpec = !!d.spec && !d.spec.archived;
   if (liveSpec) return ["complete", "dropped"];
   // A note whose spec is already archived is a half-completed design: the verb
-  // refuses to graduate it again but still archives the note.
-  if (liveNote) return d.spec ? ["shipped", "dropped"] : ["spec", "shipped", "dropped"];
+  // refuses to graduate it or archive it as shipped or dropped, and completes it
+  // by moving the note after its spec.
+  if (liveNote) return d.spec ? ["complete"] : ["spec", "shipped", "dropped"];
   return [];
+}
+
+type Half = Pick<Design, "note" | "spec">;
+
+/** A live note whose spec is already archived: the note only follows it. */
+export function followsArchivedSpec(d: Half): boolean {
+  return !!d.note && !d.note.archived && !!d.spec?.archived;
+}
+
+/** What a road asks for on this design: the completion of a note that follows
+ *  its archived spec asks for no docs path, the spec already names it. */
+export function roadNeeds(road: MoveRoad, d: Half): "reason" | "doc" | undefined {
+  if (road === "complete" && followsArchivedSpec(d)) return undefined;
+  return ROADS[road].needs;
+}
+
+/** The sentence under the dialog's title, for this design. */
+export function roadWhat(road: MoveRoad, d: Half): string {
+  if (road === "complete" && followsArchivedSpec(d)) {
+    return "The spec is already complete. Move the note to design/archive/ and stamp it Closed with the spec's date.";
+  }
+  return ROADS[road].what;
 }
 
 /** The file name the verb is given: the note's, else the spec's. */
