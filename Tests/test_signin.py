@@ -81,12 +81,20 @@ class _Az:
 # (what the row is, az signed in, what the Azure DevOps probe was refused with, needed, expired)
 # Only a REFUSAL turns a signed-in answer into an expired one; an unreachable probe says nothing.
 EXPIRED_ROWS = [
-    ("signed in, tracker reachable", True, None, False, False),
-    ("signed in, probe unreachable (no network)", True, None, False, False),
-    ("signed in, probe refused: expired", True, "TF400813", True, True),
-    ("signed in, probe refused with a status: expired", True, "HTTP 401", True, True),
-    ("signed out, probe refused: signed out, not expired", False, "TF400813", True, False),
-    ("signed out, probe unreachable: signed out", False, None, True, False),
+    ("signed in, no refusal (reachable, or unreachable with no network)", True, None, False, False),
+    ("signed in, probe refused with a 401 status: expired", True, "HTTP 401", True, True),
+    ("signed in, probe refused with the sign-in page: expired", True, "the sign-in page", True, True),
+    ("signed in, probe refused with AADSTS50173 (lapsed token): expired", True, "AADSTS50173", True, True),
+    (
+        "signed in, TF400813 (not authorised in the organization): signing in does not fix it",
+        True,
+        "TF400813",
+        False,
+        False,
+    ),
+    ("signed in, AADSTS50020 (wrong tenant): signing in does not fix it", True, "AADSTS50020", False, False),
+    ("signed out, probe refused: signed out, not expired", False, "HTTP 401", True, False),
+    ("signed out, no refusal: signed out", False, None, True, False),
 ]
 
 
@@ -104,7 +112,7 @@ class TheStripIsForOneState(unittest.TestCase):
         for org, status, installed in [(ADO, "local", True), (GITHUB, "active", True), (ADO, "active", False)]:
             with self.subTest(f"{org} {status} {installed}"), _Az(installed, True):
                 signin.signin_cache_clear()
-                block = signin.sign_in_block(org, status, refused="TF400813")
+                block = signin.sign_in_block(org, status, refused="HTTP 401")
                 self.assertFalse(block["needed"])
                 self.assertFalse(block["expired"])
 
@@ -189,12 +197,19 @@ class EnvCarriesIt(unittest.TestCase):
         )
 
     def test_a_refused_probe_on_a_signed_in_account_says_expired(self):
-        with mock.patch.object(env_route, "probed_refusal", lambda *_a, **_k: "TF400813"):
+        with mock.patch.object(env_route, "probed_refusal", lambda *_a, **_k: "AADSTS50173"):
             body = self._env(ADO, "active", True, True)
         self.assertEqual(
             body["azSignIn"],
             {"needed": True, "expired": True, "installed": True, "signedIn": True, "command": COMMAND},
         )
+
+    def test_a_refusal_signing_in_does_not_fix_says_nothing(self):
+        for code in ("TF400813", "AADSTS50020"):
+            with self.subTest(code), mock.patch.object(env_route, "probed_refusal", lambda *_a, _c=code, **_k: _c):
+                body = self._env(ADO, "active", True, True)
+            self.assertFalse(body["azSignIn"]["needed"])
+            self.assertFalse(body["azSignIn"]["expired"])
 
     def test_an_unreachable_probe_on_a_signed_in_account_says_nothing(self):
         with mock.patch.object(env_route, "probed_refusal", lambda *_a, **_k: None):

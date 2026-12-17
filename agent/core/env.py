@@ -538,7 +538,7 @@ async def get_env(refresh: int = 0):
         # {email, source} -- source is "config", "branchUser", "az" or "" when
         # nothing answered. tkEnv prints the same two facts.
         "identity": identity,
-        # Whether the sign-in strip is shown: {needed, installed, signedIn, command}. The
+        # Whether the sign-in strip is shown: {needed, expired, installed, signedIn, command}. The
         # key is the contract's (consts.json signIn.envField) and the command is its
         # azCommand; the web draws the strip from `needed` and runs nothing.
         consts.sign_in_env_field(): probe.sign_in,

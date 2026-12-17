@@ -331,8 +331,8 @@ The Decks launcher lists the poet deck under Growth in every row.
 | The Space | `az` | The strip |
 | --- | --- | --- |
 | Azure DevOps, **active** | installed, **signed out** | **shown** -- "Sign in to Azure DevOps." |
-| Azure DevOps, active | installed, signed in, the tracker **refuses** the sign-in (`azSignIn.expired`) | **shown** -- "Your Azure DevOps sign-in has expired.", same command |
-| Azure DevOps, active | installed, signed in, the tracker unreachable | absent |
+| Azure DevOps, active | installed, signed in, the tracker **refuses** the sign-in in a way signing in fixes (`azSignIn.expired`) | **shown** -- "Your Azure DevOps sign-in has expired.", same command |
+| Azure DevOps, active | installed, signed in, the tracker unreachable, or refusing with `TF400813` / `AADSTS50020` | absent -- the tracker row gives the tenant or token next step |
 | Azure DevOps, active | installed, signed in | absent |
 | Azure DevOps, active | not installed | absent -- a different next step, which the Environment card says |
 | Azure DevOps, `local` or `archive` | any | absent -- `az` is not even asked |

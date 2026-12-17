@@ -21,6 +21,7 @@ import threading
 import time
 
 from . import consts
+from .ado_refusal import NOT_FIXED_BY_SIGN_IN
 from .child import run_read
 from .config import tracker
 from .tier import ADO_PROBE_TTL_SECONDS
@@ -61,7 +62,10 @@ def sign_in_block(org_url: str, status: str, refresh: bool = False, refused: str
     ``needed`` is "the strip shows": az is not signed in, OR it is and the Azure DevOps probe
     was REFUSED (``refused``, the code the tier probe was told, core/ado_refusal.py) -- a
     lapsed token or a changed password, which ``az account show`` cannot see because it reads
-    the local cache. ``expired`` says which: true only for the second. A probe that did not
+    the local cache. ``expired`` says which: true only for the second, and only for a refusal
+    that signing in again fixes -- not TF400813 (not authorised in the organization) or
+    AADSTS50020 (the wrong tenant), whose next step is the tenant or a token
+    (``NOT_FIXED_BY_SIGN_IN``). A probe that did not
     answer at all (no network) carries no refusal and changes nothing."""
     command = consts.az_login_command()
     if tracker(org_url) != "ado" or status != "active":
@@ -69,7 +73,7 @@ def sign_in_block(org_url: str, status: str, refresh: bool = False, refused: str
     if shutil.which("az") is None:
         return {"needed": False, "expired": False, "installed": False, "signedIn": None, "command": command}
     signed_in = _az_signed_in(refresh)
-    expired = signed_in and bool(refused)
+    expired = signed_in and bool(refused) and refused not in NOT_FIXED_BY_SIGN_IN
     return {
         "needed": (not signed_in) or expired,
         "expired": expired,

@@ -105,8 +105,10 @@ The web says it in one short strip, **Sign in to Azure DevOps**, above the page 
 from (the shell's, not a module's; `web/src/shell/SignInStrip.tsx`): the command, **Copy**, and **Check
 again**, which asks for `GET /api/env?refresh=1` -- the System card's own refresh -- so the strip goes
 once you have signed in. It is shown in **two** states only: an `active` Space whose address names Azure
-DevOps, with `az` installed and either not signed in or signed in with Azure DevOps refusing the sign-in (a
-lapsed token or a changed password, which `az account show` still reports from its cache); the second reads
+DevOps, with `az` installed and either not signed in or signed in with Azure DevOps refusing the sign-in in a way signing in again fixes (a
+lapsed token or a changed password, which `az account show` still reports from its cache: a 401, the sign-in
+page, an `AADSTS` code other than `AADSTS50020`; not `TF400813` or `AADSTS50020`, which the tenant or a token
+fixes and the tracker row already says); the second reads
 **Your Azure DevOps sign-in has expired.** with the same command. An unreachable tracker (no network) shows
 nothing. Not on a `local` or archived Space (nothing asks `az`), not
 on a GitHub Space, not when `az` is missing (the Environment card says install it), not when signed in.
