@@ -28,7 +28,8 @@ export const MILESTONES_TAG = "Milestones";
 export function sortMilestoneTitles(titles: readonly string[]): string[] {
   return [...titles].sort(
     (a, b) =>
-      a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }) || (a < b ? 1 : a > b ? -1 : 0),
+      a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }) ||
+      (a < b ? 1 : a > b ? -1 : 0),
   );
 }
 
