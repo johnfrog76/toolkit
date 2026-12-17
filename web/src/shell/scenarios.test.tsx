@@ -91,7 +91,13 @@ import { promptSets, spaceWorkflow } from "../modules/studio/prompts";
 import type { PromptRow, PromptWorkflow } from "../modules/studio/api.studio";
 import { itemFacts, itemRef, itemSpoken } from "../modules/solitaireAgile/itemRef";
 import { chairSuggestion } from "../modules/solitaireAgile/suggestion";
-import { briefSansCorner, cornerOf, hasChevron, isReached } from "../modules/solitaireAgile/corner";
+import {
+  briefSansCorner,
+  cornerOf,
+  cornerSentence,
+  hasChevron,
+  isReached,
+} from "../modules/solitaireAgile/corner";
 import { pendingAwards, awardStage, AWARD_SEEN_KEY } from "../modules/solitaireAgile/award";
 import { resetCelebrateMemory } from "../modules/solitaireAgile/celebrate";
 import { pageIndex, releasePages } from "../modules/solitaireAgile/releases";
@@ -885,6 +891,8 @@ describe("the scenario grid: what each configuration shows", () => {
     const corner = cornerOf(data)!;
     expect(corner.brief).toBe("Corner: milestone B reached");
     expect([isReached(corner), hasChevron(corner)]).toEqual([true, false]);
+    // The page writes it as a sentence, the link after it: "Milestone B reached: see Releases."
+    expect(cornerSentence(corner, false)).toBe("Milestone B reached");
     // The brief the page draws below the Corner stops above its line.
     expect(briefSansCorner(data).includes("Corner:")).toBe(false);
     // A release reached by cards alone: the same shape, so the same link; its line
@@ -895,6 +903,7 @@ describe("the scenario grid: what each configuration shows", () => {
     const byCards = table.rows.find((r) => r.name === "reached-by-a-card")!.expected;
     const release = { ...reachedCorner, ...byCards, brief: `Corner: ${String(byCards.line)}` };
     expect(release.line).toBe("release B reached");
+    expect(cornerSentence(release as typeof corner, false)).toBe("Release B reached");
     expect([isReached(release as typeof corner), hasChevron(release as typeof corner)]).toEqual([
       true,
       false,
@@ -903,6 +912,14 @@ describe("the scenario grid: what each configuration shows", () => {
     expect(last(brief("many-left"))).toBe(
       "Corner: 3 more issues to get milestone B - start #5 now > (tkStartWork 5)",
     );
+    // ...which the page writes as a sentence; the brief keeps the terminal's line.
+    expect(
+      cornerSentence({
+        ...corner,
+        shape: "manyLeft",
+        line: "3 more issues to get milestone B - start #5 now",
+      }),
+    ).toBe("3 more issues to get milestone B — start #5 now.");
     // The switch off -- or an Azure DevOps Space, where the agent attaches nothing --
     // no Corner, and the brief is today's.
     expect(

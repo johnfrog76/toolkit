@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { RITUALS } from "../../shell/consts";
 import type { Corner } from "./api.solitaireAgile";
 import { resetCelebrateMemory } from "./celebrate";
+import { cornerSentence } from "./corner";
 import { PmCorner, SEE_RELEASES } from "./PmCorner";
 import { ROUTES } from "./paths";
 
@@ -64,11 +65,48 @@ beforeEach(() => {
   bursts.length = 0;
 });
 
+describe("cornerSentence", () => {
+  const at = (shape: string, line: string): Corner => ({ ...many, shape, line });
+  const rows: [string, Corner, boolean, string][] = [
+    ["several left", many, true, "3 more issues to get milestone B — start #5 now."],
+    [
+      "a name with a hyphen keeps it",
+      at(MANY_LEFT, "2 more items to get release v2 - beta - start #9 now"),
+      true,
+      "2 more items to get release v2 - beta — start #9 now.",
+    ],
+    [
+      "nothing in reach",
+      at(NOTHING, RITUALS.text.cornerNothingInReach),
+      true,
+      "No milestone or release in reach — place an issue with Route or a card with Plan.",
+    ],
+    ["reached, a link after it", reached, false, "Milestone B reached"],
+    [
+      "reached, a hyphen in the name",
+      at(REACHED, "release Phase 6 - ledgers reached"),
+      true,
+      "Release Phase 6 - ledgers reached.",
+    ],
+    [
+      "a line already ending a sentence",
+      at(ONE_LEFT, "one more issue #4 to get milestone C - start it now."),
+      true,
+      "One more issue #4 to get milestone C — start it now.",
+    ],
+  ];
+  it.each(rows)("%s", (_name, corner, end, expected) => {
+    expect(cornerSentence(corner, end)).toBe(expected);
+  });
+});
+
 describe("PmCorner", () => {
-  it("shows the line verbatim, and the chevron opens the hand-off for the pick", () => {
+  it("shows the line as a sentence, and the chevron opens the hand-off for the pick", () => {
     const onStart = jest.fn();
     draw(many, onStart);
-    expect(screen.getByTestId("pm-corner").textContent).toContain(many.line);
+    expect(screen.getByTestId("pm-corner").textContent).toContain(
+      "3 more issues to get milestone B — start #5 now.",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Work it now: #5" }));
     expect(onStart).toHaveBeenCalledWith("5");
     expect(screen.getByRole("button", { name: "Work it now: #5" }).textContent).toBe(
@@ -101,6 +139,9 @@ describe("PmCorner", () => {
       line: RITUALS.text.cornerNothingInReach,
     };
     draw(nothing);
+    expect(screen.getByTestId("pm-corner").textContent).toBe(
+      "No milestone or release in reach — place an issue with Route or a card with Plan.",
+    );
     expect(screen.queryByRole("button", { name: /Start work/ })).toBeNull();
     expect(screen.queryByRole("link", { name: SEE_RELEASES })).toBeNull();
   });
@@ -108,7 +149,7 @@ describe("PmCorner", () => {
   it("reached: the line, then 'see Releases' linking the tab -- no chevron", () => {
     draw(reached);
     expect(screen.getByTestId("pm-corner").textContent).toBe(
-      `milestone B reached: ${SEE_RELEASES}`,
+      `Milestone B reached: ${SEE_RELEASES}.`,
     );
     expect(screen.queryByRole("button", { name: /Start work/ })).toBeNull();
     const link = screen.getByRole("link", { name: SEE_RELEASES });
@@ -124,7 +165,7 @@ describe("PmCorner", () => {
         <PmCorner corner={reached} onStart={() => undefined} />
       </MemoryRouter>,
     );
-    expect(screen.getByTestId("pm-corner").textContent).toContain("milestone B reached");
+    expect(screen.getByTestId("pm-corner").textContent).toContain("Milestone B reached");
     expect(screen.queryByTestId("confetti")).toBeNull();
     expect(bursts).toHaveLength(0);
     expect(localStorage.length).toBe(0);

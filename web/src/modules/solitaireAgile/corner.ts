@@ -21,6 +21,21 @@ export const hasChevron = (c: Corner): boolean =>
 /** Whether the line says the milestone is reached -- the line that links the Releases tab. */
 export const isReached = (c: Corner): boolean => c.shape === REACHED;
 
+/** The Corner's line as the page writes it, a sentence in the UI's proportional font:
+ *  a capital first letter, an em dash for the hyphen that joins its clauses, and a full
+ *  stop. The agent's line is the terminal's, and the brief and Copy keep it as it came.
+ *  Only the LAST " - " is the join: the clause after it is the verb's own words, and a
+ *  milestone name before it may hold a hyphen of its own. A reached line has no join,
+ *  so its hyphens are all the name's. `end` is false where something follows the line
+ *  on the page (the reached line's link), which takes the full stop instead. */
+export function cornerSentence(c: Corner, end = true): string {
+  let line = c.line;
+  const join = line.lastIndexOf(" - ");
+  if (join >= 0 && !isReached(c)) line = `${line.slice(0, join)} — ${line.slice(join + 3)}`;
+  line = line.charAt(0).toUpperCase() + line.slice(1);
+  return end && !/[.!?]$/.test(line) ? `${line}.` : line;
+}
+
 /** What `StartWork` is given for the chevron: the issue's number, else the card's id. */
 export const cornerArg = (c: Corner): string =>
   c.number != null ? String(c.number) : (c.id ?? "");
