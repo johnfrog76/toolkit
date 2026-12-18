@@ -82,6 +82,23 @@ function New-Link([string]$Link, [string]$Target) {
     catch { return $_.Exception.Message }
     finally { Pop-Location }
 }
+function New-RelativeFileLink([string]$Link, [string]$Target) {
+    # A file link at $Link whose target stays RELATIVE on every host, made with
+    # the shipped maker: Windows PowerShell 5.1's New-Item stores a relative
+    # -Value as an absolute path, and a fixture like that would never reach the
+    # relink path at all. The target takes this platform's separator. A link
+    # that still comes back rooted is a failure of the fixture, said as one.
+    New-Item -ItemType Directory -Path (Split-Path $Link -Parent) -Force | Out-Null
+    $t = $Target -replace '/', [string][System.IO.Path]::DirectorySeparatorChar
+    try { New-P20HubLink -Path $Link -Target $t }
+    catch { return $_.Exception.Message }
+    $back = Get-P20LinkTarget -Path $Link
+    if ([System.IO.Path]::IsPathRooted($back)) {
+        Assert-True "the fixture link $Link holds a relative target" $false "it came back as $back"
+        return "the fixture link came back rooted ($back)"
+    }
+    return ''
+}
 function New-RowLinks($Row, [string]$Base) {
     # The row's links, each made once its target is there: a chain is built
     # from its far end, and a broken link's target is made first and removed
@@ -731,7 +748,7 @@ $Snippet
                     if (-not $why) { $why = New-Link -Link $viaAt -Target ([string]$v[1]) }
                 }
             }
-            if (-not $why) { $why = New-Link -Link $linkAt -Target $targetText }
+            if (-not $why) { $why = New-RelativeFileLink -Link $linkAt -Target $targetText }
         }
         if ($why) { Write-Skip $row.case "a link could not be made: $why"; & $clearEntry $archiveAt; continue }
         if ($row.verb -eq 'moveDesign') { $call = 'tkMoveDesign 7a1d4c2e-3b5f-4e60-9a81-2b3c4d5e6f70 -To Archive -Hub' }
@@ -775,7 +792,7 @@ $Snippet
             $endAt = Join-Path (Split-Path $linkAt -Parent) $case.Target
             New-Item -ItemType Directory -Path (Split-Path $endAt -Parent), $archiveAt -Force | Out-Null
             [System.IO.File]::WriteAllText($endAt, $case.Text, $utf8)
-            $why = New-Link -Link $linkAt -Target $case.Target
+            $why = New-RelativeFileLink -Link $linkAt -Target $case.Target
             if ($why) { Write-Skip "$($case.What) into a read-only archive folder" "a link could not be made: $why"; continue }
             $targetBefore = Get-P20LinkTarget -Path $linkAt
             & chmod 0555 $archiveAt
@@ -793,7 +810,8 @@ $Snippet
     $helperDir = Join-Path $base 'helper'
     New-Item -ItemType Directory -Path (Join-Path $helperDir 'hub/cur'), (Join-Path $helperDir 'hub/arch'), (Join-Path $helperDir 'hub/else') -Force | Out-Null
     [System.IO.File]::WriteAllText((Join-Path $helperDir 'hub/else/f.md'), "x`n", $utf8)
-    $why = New-Link -Link (Join-Path $helperDir 'hub/cur/f.md') -Target '../else/f.md'
+    $why = New-RelativeFileLink -Link (Join-Path $helperDir 'hub/cur/f.md') -Target '../else/f.md'
+    $helperTargetBefore = Get-P20LinkTarget -Path (Join-Path $helperDir 'hub/cur/f.md')
     if ($why) { Write-Skip 'Move-P20HubFile with the link-making call refused by the host' "a link could not be made: $why" }
     else {
         $hubFile = Join-Path $pkgRoot 'Scripts/Resolve-HubLink.ps1'
@@ -812,7 +830,7 @@ Move-P20HubFile -Source '$((Join-Path $helperDir 'hub/cur/f.md') -replace "'", "
         $all = (($out | ForEach-Object { $_.ToString() }) -join "`n")
         Assert-True 'Move-P20HubFile with the host refusing the link: stated, and names the privilege error' ($all.Contains('REFUSED:') -and $all.Contains('could not be made in its new folder: A required privilege is not held by the client.') -and -not $all.Contains('NOT REFUSED')) $all
         Assert-Equal '  exit 2' '2' ([string]$code) $all
-        Assert-True '  the source link is intact and nothing is in the archive' ((Get-P20LinkTarget -Path (Join-Path $helperDir 'hub/cur/f.md')) -ceq '../else/f.md' -and @(Get-ChildItem -LiteralPath (Join-Path $helperDir 'hub/arch') -Force).Count -eq 0) $all
+        Assert-True '  the source link is intact and nothing is in the archive' ((Get-P20LinkTarget -Path (Join-Path $helperDir 'hub/cur/f.md')) -ceq $helperTargetBefore -and $helperTargetBefore -and @(Get-ChildItem -LiteralPath (Join-Path $helperDir 'hub/arch') -Force).Count -eq 0) $all
     }
 
     # The creates and the -DryRun close, each refused before anything is made
