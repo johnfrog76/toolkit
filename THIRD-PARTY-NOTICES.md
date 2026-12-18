@@ -73,7 +73,7 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `@fluentui/react-divider` | 9.7.7 |
 | `@fluentui/react-drawer` | 9.13.6 |
 | `@fluentui/react-field` | 9.5.7 |
-| `@fluentui/react-icons` | 2.0.347 |
+| `@fluentui/react-icons` | 2.0.348 |
 | `@fluentui/react-image` | 9.4.7 |
 | `@fluentui/react-infobutton` | 9.0.1-beta.1 |
 | `@fluentui/react-infolabel` | 9.4.29 |
@@ -143,7 +143,7 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `@types/hast` | 3.0.4 |
 | `@types/mdast` | 4.0.4 |
 | `@types/ms` | 2.1.0 |
-| `@types/react` | 19.3.3 |
+| `@types/react` | 19.3.4 |
 | `@types/react-dom` | 19.3.0 |
 | `@types/unist` | 2.0.11 |
 | `@types/unist` | 3.0.3 |
