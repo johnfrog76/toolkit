@@ -1004,6 +1004,14 @@ or Docker -- needs no Windows console, and is under "Walked on a Mac: the real-s
 The rows only a Windows console can prove stay open, and are a
 [known gap](docs/KNOWN-GAPS.md#windows-only-verification-rows-have-no-host).
 
+- [ ] **A relative link archived stays relative, and a host without the symlink privilege refuses first.** On Windows
+  PowerShell 5.1 with a scratch hub, make `design/idea.md` a RELATIVE symbolic link to `../elsewhere/idea.md` (a note with an
+  `id:`), run `tkMoveDesign idea -To Archive -Hub`, then `(Get-Item design/archive/idea.md).Target`: you should see
+  `..\elsewhere\idea.md` (a RELATIVE target, never `C:\...`), the note readable and carrying `**Closed:**`. Then, on an account
+  without the symlink privilege (Developer Mode off, not elevated), run the same move on a fresh relative link, and you
+  should see `<path> is a relative link, and a link to it could not be made in its new folder: ...`, exit 2, the link still
+  in `design/` and nothing in `design/archive/`; `tkArchive` of a card that is a relative link answers the same, with no
+  `-r1` rename made first. Closes #698.
 - [ ] **The agent's reads on Windows, gh and az.** On the Windows PC, with the agent up and a GitHub Space active,
   `python Tests/test_child_windows.py` passes all three (the Windows CI job runs the same file), then open the Design
   tab and search for `a&b` and for `"quoted"`, and you should see an ordinary result or none, with the tab still

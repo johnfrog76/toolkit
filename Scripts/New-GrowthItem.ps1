@@ -277,7 +277,7 @@ if ($target) {
         exit 0
     }
     if (-not (Test-Path -LiteralPath $growthArchive)) { New-Item -ItemType Directory -Path $growthArchive -Force | Out-Null }
-    Move-Item -LiteralPath $source -Destination $dest -ErrorAction Stop
+    Move-P20HubFile -Source $source -Destination $dest -Root $promptsRoot
     # Stamped AFTER the move, on the archived copy: the move is the promise and
     # the stamp is the record, so a stamp that fails must not leave the file in current/.
     . (Join-Path $PSScriptRoot 'Add-ClosedStamp.ps1')

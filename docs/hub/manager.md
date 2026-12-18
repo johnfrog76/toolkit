@@ -136,7 +136,7 @@ A session gets the same contract a card gets, through the same writer --
   session you edited on Windows stays CRLF.
 
 Asserted on first bytes by `tkTestToolkit -NewMeeting` and `-MeetingAgenda`, including that
-`-Close` changes exactly one line of the file. [The CLI](../CLI.md#the-bytes-a-card-is-written-with), "The bytes a card is written
+`-Close` changes exactly one line of the file. A session that is a relative link to a file inside the hub is linked again in `archive/`, aimed at the same file (even where `archive/` is itself a link inside the hub), so the stamp writes through it. [The CLI](../CLI.md#the-bytes-a-card-is-written-with), "The bytes a card is written
 with", is the general rule.
 
 ## Which session a record carries from

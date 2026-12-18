@@ -95,7 +95,17 @@ card does not write through one either: `Archive` refuses an `archive/` that lea
 hub, into a folder that leads out of it or through a broken link before they move anything
 (`Get-P20HubMoveState`), `MeetingAgenda -Plan`, `NewMeeting`, `NewGrowth` and `NewWorkReview` refuse to create a
 record there -- `NewMeeting` before it makes any folder -- and
-`Archive -Relink` and `Sync` skip a card folder that does, each naming it. So a Space's card folder that is a link
+`Archive -Relink` and `Sync` skip a card folder that does, each naming it. A file that is a RELATIVE link to a
+file inside the hub keeps resolving when it is moved into an archive folder: `Archive`, `MoveDesign -Hub`,
+`MeetingAgenda -Close`, `NewGrowth -Close` and `Reminders -Archive` make the link again there, its target re-written relative to
+the archive folder's real path (the folder may itself be a link inside the hub) by `Move-P20HubFile`, then remove the old one, so
+the stamp that follows writes through it. An absolute target is moved as it is, and a host that cannot make a link refuses
+before anything moves: `<path> is a relative link, and a link to it could not be made in its new folder: <why>`
+(exit 2), asked before the verb changes anything (`Assert-P20HubFileMovable`: `MoveDesign -Hub` before it stamps the spec, `Archive`
+before it renames an earlier round to `-r1`); the other reason it gives is `its target cannot be written relative to the archive
+folder` (the folder is on another drive), and a link whose old copy cannot be removed is taken away again and refused
+(`the old link could not be removed: <why>`). The link is made so its target stays relative on Windows PowerShell 5.1 as well
+(`New-P20HubLink`), and one that comes back absolute is refused. No agent route moves a hub file; the rows are `verbs.archiveRelinks` in the table, asserted by the CLI suite alone. So a Space's card folder that is a link
 to a folder elsewhere on the machine -- one Space's cards kept on another drive -- is read by neither half: keep
 the folder in the hub, or put the whole hub where the folder is. `Tests/fixtures/hub-links/table.json` is the
 one table of cases both suites assert.
