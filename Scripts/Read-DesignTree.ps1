@@ -53,6 +53,15 @@ function Get-P20FrontEnd {
     return -1
 }
 
+function Test-P20FrontAfterScalar {
+    <# What may follow a quoted scalar on its line: nothing, or a # comment set
+       off by a space or a tab (no other whitespace counts; the compare is ordinal). #>
+    param([string]$After)
+    $ws = [char[]]@(' ', "`t")
+    if ($After.Trim($ws).Length -eq 0) { return $true }
+    return (($After[0] -ceq ' ' -or $After[0] -ceq "`t") -and $After.TrimStart($ws).StartsWith('#', [System.StringComparison]::Ordinal))
+}
+
 function Get-P20FrontDoubleQuoted {
     <# A double-quoted YAML scalar's text, $null when unsure (no closing quote,
        an escape it does not know, anything after the quote). #>
@@ -73,7 +82,7 @@ function Get-P20FrontDoubleQuoted {
         $ch = [string]$Raw[$i]
         if ($ch -ceq '"') {
             $after = $Raw.Substring($i + 1)
-            if ($after.Trim() -eq '' -or ($after[0] -match '[ \t]' -and $after.Trim().StartsWith('#'))) { return $out.ToString() }
+            if (Test-P20FrontAfterScalar $after) { return $out.ToString() }
             return $null
         }
         if ($ch -cne '\') { [void]$out.Append($ch); $i++; continue }
@@ -107,7 +116,7 @@ function Get-P20FrontSingleQuoted {
         elseif ($i + 1 -lt $Raw.Length -and $Raw[$i + 1] -eq "'") { [void]$out.Append("'"); $i += 2 }
         else {
             $after = $Raw.Substring($i + 1)
-            if ($after.Trim() -eq '' -or ($after[0] -match '[ \t]' -and $after.Trim().StartsWith('#'))) { return $out.ToString() }
+            if (Test-P20FrontAfterScalar $after) { return $out.ToString() }
             return $null
         }
     }
@@ -133,6 +142,9 @@ function Get-P20FrontBlockScalar {
     if ($null -eq $first) { if ($chomp -eq '+') { return ("`n" * $trailing) } else { return '' } }
     if ($first[0] -eq "`t") { return $null }
     $indent = $first.Length - $first.TrimStart(' ').Length
+    # A blank line holding more than the block's indent has spaces of its own:
+    # content in a literal block, a more-indented line in a folded one.
+    foreach ($ln in @($Rest)) { if ([string]::IsNullOrWhiteSpace($ln) -and $ln.Length -gt $indent) { return $null } }
     $lines = New-Object System.Collections.Generic.List[string]
     foreach ($ln in $body) {
         if ([string]::IsNullOrWhiteSpace($ln)) { $lines.Add(''); continue }
@@ -146,7 +158,9 @@ function Get-P20FrontBlockScalar {
         $pending = 0
         for ($n = 0; $n -lt $lines.Count; $n++) {
             if ($lines[$n].Length -eq 0) { $pending++; continue }
-            if ($n -gt 0 -and $text.Length -gt 0) { if ($pending -gt 0) { $text += ("`n" * $pending) } else { $text += ' ' } }
+            if ($text.Length -eq 0) { $text += ("`n" * $pending) }
+            elseif ($pending -gt 0) { $text += ("`n" * $pending) }
+            else { $text += ' ' }
             $text += $lines[$n]
             $pending = 0
         }
@@ -165,22 +179,25 @@ function Get-P20FrontScalar {
        Tests/fixtures/front-matter/table.json. #>
     param([string]$Raw, [string[]]$Rest)
     $Raw = $Raw.TrimEnd()
-    $header = [regex]::Match($Raw, '^([>|])([+-]?)([0-9]?)([+-]?)\s*(?:#.*)?$')
+    $header = [regex]::Match($Raw, '^([>|])([+-]?)([0-9]?)([+-]?)(?:[ \t]+#.*)?[ \t]*$')
     if ($header.Success) {
         $v = Get-P20FrontBlockScalar -Header $header -Rest $Rest
         if ($null -eq $v) { return '' }
         return $v
     }
     $continued = $false
-    foreach ($ln in @($Rest)) { if (-not [string]::IsNullOrWhiteSpace($ln)) { $continued = $true; break } }
-    if ($Raw.StartsWith('#')) { return '' }
-    if ($Raw.StartsWith('"') -or $Raw.StartsWith("'")) {
-        if ($Raw[0] -eq '"') { $v = Get-P20FrontDoubleQuoted -Raw $Raw } else { $v = Get-P20FrontSingleQuoted -Raw $Raw }
+    # An indented comment line is no continuation of the value above it.
+    foreach ($ln in @($Rest)) {
+        if (-not [string]::IsNullOrWhiteSpace($ln) -and -not $ln.TrimStart([char[]]@(' ', "`t")).StartsWith('#', [System.StringComparison]::Ordinal)) { $continued = $true; break }
+    }
+    if ($Raw.Length -gt 0 -and $Raw[0] -ceq '#') { return '' }
+    if ($Raw.Length -gt 0 -and ($Raw[0] -ceq '"' -or $Raw[0] -ceq "'")) {
+        if ($Raw[0] -ceq '"') { $v = Get-P20FrontDoubleQuoted -Raw $Raw } else { $v = Get-P20FrontSingleQuoted -Raw $Raw }
         if ($null -eq $v -or $continued) { return '' }
         return $v
     }
     if ($continued -and $Raw) { return '' }
-    $cut = [regex]::Match($Raw, '\s#')
+    $cut = [regex]::Match($Raw, '[ \t]#')
     if ($cut.Success) { return $Raw.Substring(0, $cut.Index).TrimEnd() }
     return $Raw
 }
@@ -698,6 +715,7 @@ function Read-P20DesignTree {
         $title = Get-P20DesignTitle -Text $lead.Text -Name $lead.Name
         $description = Get-P20FrontValue -Text $lead.Text -Key 'description'
         if ($null -eq $description) { $description = '' }
+        $description = ([string]$description).Trim()
         $thread = ''
         foreach ($t in @($noteText, $specText)) {
             if ($thread) { break }

@@ -406,7 +406,7 @@ OWNER_GRAINED_REASON = (
 
 
 _FRONT_KEY = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$")
-_BLOCK_HEADER = re.compile(r"^([>|])([+-]?)([0-9]?)([+-]?)\s*(?:#.*)?$")
+_BLOCK_HEADER = re.compile(r"^([>|])([+-]?)([0-9]?)([+-]?)(?:[ \t]+#.*)?[ \t]*$")
 _DQ_ESCAPES = {
     "0": "\0", "a": "\a", "b": "\b", "t": "\t", "\t": "\t", "n": "\n", "v": "\v",
     "f": "\f", "r": "\r", "e": "\x1b", " ": " ", '"': '"', "/": "/", "\\": "\\",
@@ -451,11 +451,11 @@ def _double_quoted(raw: str) -> str | None:
 
 
 def _after_scalar_comment(rest: str) -> bool:
-    """What may follow a quoted scalar on its line: nothing, or ``# comment``
-    set off by a space."""
-    if not rest.strip():
+    """What may follow a quoted scalar on its line: nothing, or a ``# comment``
+    set off by a space or a tab (no other whitespace counts)."""
+    if not rest.strip(" \t"):
         return True
-    return rest[0] in " \t" and rest.strip().startswith("#")
+    return rest[0] in " \t" and rest.lstrip(" \t").startswith("#")
 
 
 def _single_quoted(raw: str) -> str | None:
@@ -493,6 +493,10 @@ def _block_scalar(header: re.Match[str], rest: list[str]) -> str | None:
     if first[0] == "\t":
         return None
     indent = len(first) - len(first.lstrip(" "))
+    # A blank line holding more than the block's indent has spaces of its own:
+    # content in a literal block, a more-indented line in a folded one.
+    if any(not ln.strip() and len(ln) > indent for ln in rest):
+        return None
     lines: list[str] = []
     for ln in body:
         if not ln.strip():
@@ -507,11 +511,13 @@ def _block_scalar(header: re.Match[str], rest: list[str]) -> str | None:
         if any(ln[:1] in (" ", "\t") for ln in lines):
             return None
         text, pending = "", 0
-        for n, ln in enumerate(lines):
+        for ln in lines:
             if not ln:
                 pending += 1
                 continue
-            if n and text:
+            if not text:
+                text += "\n" * pending
+            else:
                 text += "\n" * pending if pending else " "
             text += ln
             pending = 0
@@ -529,7 +535,8 @@ def _front_value(raw: str, rest: list[str]) -> str:
     header = _BLOCK_HEADER.match(raw)
     if header:
         return _block_scalar(header, rest) or ""
-    continued = any(ln.strip() for ln in rest)
+    # An indented comment line is no continuation of the value above it.
+    continued = any(ln.strip() and not ln.lstrip(" \t").startswith("#") for ln in rest)
     if raw.startswith("#"):
         return ""
     if raw[:1] in ('"', "'"):
@@ -537,7 +544,7 @@ def _front_value(raw: str, rest: list[str]) -> str:
         return "" if value is None or continued else value
     if continued and raw:
         return ""
-    return re.split(r"\s#", raw, maxsplit=1)[0].rstrip()
+    return re.split(r"[ \t]#", raw, maxsplit=1)[0].rstrip()
 
 
 def _front(text: str) -> tuple[dict[str, str], int]:

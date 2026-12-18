@@ -174,7 +174,7 @@ def record(text: str, name: str) -> tuple[str, str, str]:
     reader every group goes through."""
     front, _ = _front(text)
     title, description, *_ = parse_doc(text, name)
-    return front.get("title") or title, description, front.get("category", "").strip().lower()
+    return front.get("title", "").strip() or title, description, front.get("category", "").strip().lower()
 
 
 def read_index() -> dict[str, dict]:

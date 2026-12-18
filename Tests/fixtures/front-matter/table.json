@@ -434,6 +434,111 @@
     "description": ""
    },
    "start": 4
+  },
+  {
+   "name": "indented comment under a plain value is not a continuation",
+   "text": "---\ndescription: A role\n  # note\n---\n",
+   "front": {
+    "description": "A role"
+   },
+   "start": 4
+  },
+  {
+   "name": "indented comment under a quoted value is not a continuation",
+   "text": "---\ndescription: \"a # b\"\n  # c\n---\n",
+   "front": {
+    "description": "a # b"
+   },
+   "start": 4
+  },
+  {
+   "name": "indented comment under an id",
+   "text": "---\nid: ABC-1\n  # note\ntitle: T\n---\n",
+   "front": {
+    "id": "ABC-1",
+    "title": "T"
+   },
+   "start": 5
+  },
+  {
+   "name": "indented comment inside a block scalar is content",
+   "text": "---\ndescription: |-\n  one\n  # two\n---\n",
+   "front": {
+    "description": "one\n# two"
+   },
+   "start": 5
+  },
+  {
+   "name": "indented comment then text under a plain value reads as no text",
+   "text": "---\ndescription: A\n  # note\n  more\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 5
+  },
+  {
+   "name": "zero-width space before a quote is part of a plain value",
+   "text": "---\ndescription: \u200b\"x\"\n---\n",
+   "front": {
+    "description": "\u200b\"x\""
+   },
+   "start": 3
+  },
+  {
+   "name": "soft hyphen before a hash is part of a plain value",
+   "text": "---\ndescription: \u00ad# c\n---\n",
+   "front": {
+    "description": "\u00ad# c"
+   },
+   "start": 3
+  },
+  {
+   "name": "folded block scalar keeps a leading blank line",
+   "text": "---\ndescription: >\n\n  one\n---\n",
+   "front": {
+    "description": "\none\n"
+   },
+   "start": 5
+  },
+  {
+   "name": "literal block scalar with a blank line of extra spaces reads as no text",
+   "text": "---\ndescription: |-\n  one\n     \n  two\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 6
+  },
+  {
+   "name": "folded block scalar with a blank line of extra spaces reads as no text",
+   "text": "---\ndescription: >-\n  one\n     \n  two\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 6
+  },
+  {
+   "name": "no-break space before a hash is not a comment",
+   "text": "---\ndescription: x\u00a0#c\n---\n",
+   "front": {
+    "description": "x\u00a0#c"
+   },
+   "start": 3
+  },
+  {
+   "name": "no-break space between a closing quote and a hash reads as no text",
+   "text": "---\ndescription: \"a\"\u00a0# c\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 3
+  },
+  {
+   "name": "blank line of the block's own indent is a blank line",
+   "text": "---\ndescription: |-\n  one\n  \n  two\n---\n",
+   "front": {
+    "description": "one\n\ntwo"
+   },
+   "start": 6
   }
  ]
 }

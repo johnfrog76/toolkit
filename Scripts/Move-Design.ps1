@@ -644,7 +644,8 @@ switch ($To) {
             exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
         }
         $text = Get-Content -LiteralPath $templatePath -Raw -Encoding UTF8
-        $desc = ([string]$design.Description).Replace('"', "'")
+        # One line: a block-scalar description carries line breaks, and the spec's frontmatter line is quoted on one.
+        $desc = (([string]$design.Description) -replace '\s*\r?\n\s*', ' ').Trim().Replace('"', "'")
         # The thread line sits under the lead section with a blank line either side,
         # the place the note carries it; with no thread the slot goes, blank line and all.
         $text = $text -replace "`r`n", "`n"

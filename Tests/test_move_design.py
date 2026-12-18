@@ -250,6 +250,22 @@ class TheMoveDesignVerb(unittest.TestCase):
         self.assertIn("Staged, not committed", out)
         self.assertIn('git commit -m "design: Board ideas graduates to spec/board-ideas.spec.md"', out)
 
+    def test_a_block_scalar_description_reaches_the_spec_as_one_line(self):
+        for name, head in (("folded", ">"), ("literal", "|")):
+            with self.subTest(name):
+                self.write(
+                    self.repo / f"design/{name}-note.md",
+                    f"---\nid: aaaaaaaa-0000-4000-8000-0000000000{'a1' if name == 'folded' else 'a2'}\n"
+                    f"description: {head}\n  The board shows\n  what is next.\n---\n\n# {name} note\n",
+                )
+                self.commit(self.repo)
+                out = self.move(f"{name}-note -To Spec")
+                self.assertIn("X=0", out)
+                text = self.read(self.repo / f"spec/{name}-note.spec.md")
+                front = text.split("\n---\n", 1)[0].split("\n")
+                self.assertEqual(len(front), 3, front)
+                self.assertEqual(front[2], 'description: "The board shows what is next."')
+
     def test_a_note_with_no_thread_gets_a_spec_without_the_line(self):
         self.move("a-second-room -To Spec")
         text = self.read(self.repo / "spec/a-second-room.spec.md")
