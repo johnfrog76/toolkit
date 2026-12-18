@@ -394,6 +394,8 @@ export const SKIN_THEMES: Record<"temple" | "tank", ToolkitTheme> = {
       foreground2: "#e8d9b0",
     },
     link: { rest: "#d37777", hover: "#d37d7d", pressed: "#d57474" },
+    // The gilt, and a step deeper: 7.26:1 on the hover surface, 6.88:1 pressed.
+    icon: { hover: "#e9c87a", pressed: "#d9b45e" },
     tabColors: ["#e8786a", "#6fcf97", "#8fb4e8"],
   }),
   tank: defineTheme({

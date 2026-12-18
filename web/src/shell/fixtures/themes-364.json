@@ -3038,6 +3038,10 @@
         "hover": "#d37d7d",
         "pressed": "#d57474"
       },
+      "icon": {
+        "hover": "#e9c87a",
+        "pressed": "#d9b45e"
+      },
       "chips": {
         "tabColorOne": "#e9c87a",
         "tabColorTwo": "#e8786a",
@@ -3135,8 +3139,8 @@
       "colorNeutralForeground2Hover": "#ffffff",
       "colorNeutralForeground2Pressed": "#ffffff",
       "colorNeutralForeground2Selected": "#ffffff",
-      "colorNeutralForeground2BrandHover": "hsl(0 51% 49%)",
-      "colorNeutralForeground2BrandPressed": "hsl(0 54% 43%)",
+      "colorNeutralForeground2BrandHover": "#e9c87a",
+      "colorNeutralForeground2BrandPressed": "#d9b45e",
       "colorNeutralForeground2BrandSelected": "hsl(0 51% 49%)",
       "colorNeutralForeground3": "#adadad",
       "colorNeutralForeground3Hover": "#d6d6d6",

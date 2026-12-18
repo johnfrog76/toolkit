@@ -864,10 +864,7 @@ describe("a subtle button's icon", () => {
     ["hover", "colorNeutralForeground2BrandHover", "colorSubtleBackgroundHover"],
     ["pressed", "colorNeutralForeground2BrandPressed", "colorSubtleBackgroundPressed"],
   ] as const;
-  const KNOWN_FAILING: { id: string; state: string; issue: string }[] = [
-    { id: "skin-temple", state: "hover", issue: "#1097" },
-    { id: "skin-temple", state: "pressed", issue: "#1097" },
-  ];
+  const KNOWN_FAILING: { id: string; state: string; issue: string }[] = [];
   const ratio = (t: ToolkitTheme, state: (typeof STATES)[number]): number => {
     const f = fluentThemeFor(t) as unknown as Record<string, string>;
     const lum = (c: string) => (c.startsWith("hsl") ? hslLuminance(c) : luminance(c));
