@@ -1106,6 +1106,12 @@ wordmark's default blob, and by no theme.
   `defineTheme` takes slot one from `brand.foreground1`, so the default chip is the theme's
   interactive colour and cannot drift from its links and tab strip. The test holds a fifth thing by
   number: each slot clears 4.5:1 on the theme's page and card, and the four stay well apart.
+- **A theme's `icon`** overrides the dots of a subtle button -- a row menu's trigger -- while it is
+  hovered or held open (`colorNeutralForeground2BrandHover` and `colorNeutralForeground2BrandPressed`)
+  where the brand ramp's step sits on the button's own fill. `themeList.test.ts` holds every theme to
+  3:1 against `colorSubtleBackgroundHover` and `colorSubtleBackgroundPressed`; a state still under it
+  is listed in the test by theme and issue, and fails once it passes, so the list only shrinks. A
+  theme without `icon` keeps Fluent's derived colours.
 - **A theme's `link`** overrides Fluent's link colour (`colorBrandForegroundLink`, its hover and
   pressed; selected follows rest) where the brand ramp's step misses AA on the theme's own page or
   on its card face. `themeList.test.ts` measures every link state on every point of the page -- its

@@ -97,6 +97,9 @@ export function fluentThemeFor(t: ToolkitTheme): ToolkitFluentTheme {
     colorBrandForegroundLinkHover: t.link?.hover ?? base.colorBrandForegroundLinkHover,
     colorBrandForegroundLinkPressed: t.link?.pressed ?? base.colorBrandForegroundLinkPressed,
     colorBrandForegroundLinkSelected: t.link?.rest ?? base.colorBrandForegroundLinkSelected,
+    colorNeutralForeground2BrandHover: t.icon?.hover ?? base.colorNeutralForeground2BrandHover,
+    colorNeutralForeground2BrandPressed:
+      t.icon?.pressed ?? base.colorNeutralForeground2BrandPressed,
     colorBrandBackground: t.brand.background,
     colorBrandBackgroundHover: t.brand.hover,
     colorBrandBackgroundPressed: t.brand.pressed,

@@ -172,6 +172,11 @@ export interface ToolkitTheme {
    *  colorBrandForegroundLink and its hover and pressed; selected follows rest). Absent, or a
    *  state left out: the ramp's step, which already passes. See "A LINK" above. */
   link?: { rest?: string; hover?: string; pressed?: string };
+  /** A subtle button's icon -- a row menu's three dots -- while hovered or held open, where the
+   *  brand ramp's own step sits on the button's fill (Fluent's colorNeutralForeground2BrandHover
+   *  and colorNeutralForeground2BrandPressed). Absent, or a state left out: the ramp's step.
+   *  themeList.test.ts holds every theme to 3:1 against the fill. */
+  icon?: { hover?: string; pressed?: string };
   /** What each chip slot is, in this theme: the selected chip's border. Built by `defineTheme`. */
   chips: ChipColours;
 }
@@ -247,6 +252,7 @@ export const THEMES: ToolkitTheme[] = [
       foreground2: "#A5B4FC",
     },
     link: { rest: "#a4a0ee", hover: "#a9a6ed", pressed: "#9d99f0" },
+    icon: { hover: "#a4a0ee", pressed: "#9d99f0" },
     tabColors: ["#34d399", "#f472b6", "#38bdf8"],
   }),
   defineTheme({
@@ -276,6 +282,7 @@ export const THEMES: ToolkitTheme[] = [
       foreground2: "#e68bb8",
     },
     link: { rest: "#f2b3d3", hover: "#f6cae0", pressed: "#e68bb8" },
+    icon: { hover: "#f2b3d3", pressed: "#e68bb8" },
     tabColors: ["#fb7185", "#86efac", "#7dd3fc"],
   }),
   defineTheme({
@@ -298,6 +305,7 @@ export const THEMES: ToolkitTheme[] = [
       foreground2: "#115E59",
     },
     link: { rest: "#0b423d", hover: "#0b3c38", pressed: "#0d3532" },
+    icon: { hover: "#0F766E", pressed: "#115E59" },
     tabColors: ["#6d28d9", "#be185d", "#a16207"],
   }),
   defineTheme({
@@ -340,6 +348,7 @@ export const THEMES: ToolkitTheme[] = [
       foreground2: "#115E59",
     },
     link: { rest: "#147b72" },
+    icon: { hover: "#0F766E", pressed: "#115E59" },
     tabColors: ["#1d4ed8", "#6d28d9", "#b43c0b"],
   }),
 ];
@@ -385,6 +394,8 @@ export const SKIN_THEMES: Record<"temple" | "tank", ToolkitTheme> = {
       foreground2: "#e8d9b0",
     },
     link: { rest: "#d37777", hover: "#d37d7d", pressed: "#d57474" },
+    // The gilt, and a step deeper: 7.26:1 on the hover surface, 6.88:1 pressed.
+    icon: { hover: "#e9c87a", pressed: "#d9b45e" },
     tabColors: ["#e8786a", "#6fcf97", "#8fb4e8"],
   }),
   tank: defineTheme({
