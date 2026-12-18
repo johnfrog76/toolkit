@@ -2684,6 +2684,7 @@ held by `Tests/fixtures/rituals/triage.json`:
 | worker, size | the issue's FIRST worker label (the standup's rule); the label is the size, the name is the worker |
 | severity | the first of the issue's labels, in its own order, that `ceremonies.json` names a severity |
 | deep water | the issue carries `deepWaterLabel` |
+| case | every label above is matched ignoring case, as GitHub's label names are, and answered as the configured name: `Sev2` reads as `sev2`, `Opus` as the size `opus`, `Deep-Water` as deep water; a label that only contains a name (`sev22`) matches nothing. Both halves hold it to the `label-case` case of the shared table |
 | routed | carries a worker label; `unrouted` is `open - routed` |
 
 ```text

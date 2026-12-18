@@ -50,6 +50,17 @@ function Get-P20TriageRow {
     }
 }
 
+function Get-P20TriageLabel {
+    <# The first of an issue's labels that names one of Wanted, ignoring case
+       (GitHub's label names are), answered as the configured name -- "Sev2" is
+       "sev2". '' for none. The agent's _configured() is the same rule. #>
+    param([string[]]$Names, [string[]]$Wanted)
+    foreach ($n in @($Names)) {
+        foreach ($w in @($Wanted)) { if ($n -ieq $w) { return $w } }
+    }
+    return ''
+}
+
 function Get-P20TriageMilestone {
     <# An issue's milestone title: gh gives an object with .title or null. #>
     param($Issue)
@@ -140,10 +151,8 @@ function Invoke-P20TriageFill {
             if ($issue.PSObject.Properties['state'] -and $issue.state) { $state = ([string]$issue.state).ToUpperInvariant() }
             if ($state -ne 'OPEN') { continue }
             $names = @(Get-P20IssueLabelNames $issue)
-            $size = ''
-            foreach ($n in $names) { if ($byLabel.ContainsKey($n)) { $size = $n; break } }
-            $severity = ''
-            foreach ($n in $names) { if ($severities -contains $n) { $severity = $n; break } }
+            $size = Get-P20TriageLabel -Names $names -Wanted @($byLabel.Keys)
+            $severity = Get-P20TriageLabel -Names $names -Wanted $severities
             $worker = ''
             if ($size) { $worker = [string]$byLabel[$size].name }
             $assignee = [string](@(Get-P20IssueAssignees $issue) | Select-Object -First 1)
@@ -156,7 +165,7 @@ function Invoke-P20TriageFill {
                 assignee  = $assignee
                 who       = (Get-P20TriageWho -Assignee $assignee -Size $size -Viewer $Viewer)
                 severity  = $severity
-                deepWater = [bool]($names -contains $deep)
+                deepWater = [bool](Get-P20TriageLabel -Names $names -Wanted @($deep))
             }
             $title = Get-P20TriageMilestone $issue
             if (-not $groups.ContainsKey($title)) { $groups[$title] = New-Object System.Collections.ArrayList }
