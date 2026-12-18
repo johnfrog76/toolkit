@@ -852,3 +852,48 @@ describe("the brand stroke in a dark theme", () => {
     },
   );
 });
+
+// A subtle button's icon -- a row menu's three dots -- is Fluent's colorNeutralForeground2BrandHover
+// on colorSubtleBackgroundHover while hovered, and its Pressed pair while held open (the rules on
+// Button's `subtle` appearance in @fluentui/react-button). A theme that does not state them gets a
+// colour derived from the brand ramp, which can sit on its own fill. A listed state still fails,
+// and the table says so: a state that starts passing fails here until its row is taken off.
+describe("a subtle button's icon", () => {
+  const MIN = 3;
+  const STATES = [
+    ["hover", "colorNeutralForeground2BrandHover", "colorSubtleBackgroundHover"],
+    ["pressed", "colorNeutralForeground2BrandPressed", "colorSubtleBackgroundPressed"],
+  ] as const;
+  const KNOWN_FAILING: { id: string; state: string; issue: string }[] = [
+    { id: "skin-temple", state: "hover", issue: "#1097" },
+    { id: "skin-temple", state: "pressed", issue: "#1097" },
+  ];
+  const ratio = (t: ToolkitTheme, state: (typeof STATES)[number]): number => {
+    const f = fluentThemeFor(t) as unknown as Record<string, string>;
+    const lum = (c: string) => (c.startsWith("hsl") ? hslLuminance(c) : luminance(c));
+    const [hi, lo] = [lum(f[state[1]]), lum(f[state[2]])].sort((a, b) => b - a);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  it("names only themes and states that exist", () => {
+    for (const k of KNOWN_FAILING) {
+      expect(EVERY_THEME.some((t) => t.id === k.id)).toBe(true);
+      expect(STATES.some((s) => s[0] === k.state)).toBe(true);
+    }
+  });
+
+  for (const t of EVERY_THEME) {
+    for (const s of STATES) {
+      const known = KNOWN_FAILING.find((k) => k.id === t.id && k.state === s[0]);
+      if (known) {
+        it(`${t.id} ${s[0]}: below ${MIN}:1, as ${known.issue} says`, () => {
+          expect(ratio(t, s)).toBeLessThan(MIN);
+        });
+      } else {
+        it(`${t.id} ${s[0]}: at least ${MIN}:1`, () => {
+          expect(ratio(t, s)).toBeGreaterThanOrEqual(MIN);
+        });
+      }
+    }
+  }
+});
