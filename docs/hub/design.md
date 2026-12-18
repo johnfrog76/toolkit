@@ -142,10 +142,10 @@ reads these forms of a value:
 
 | Form | Read as |
 | --- | --- |
-| plain, `description: A role` | the text, without a trailing ` # comment` (a `#` needs a space or a tab before it; `x#y` and a no-break space before it stay) |
+| plain, `description: A role` | the text, with a trailing comment dropped: a `#` with a space or a tab before it, and what follows (`x#y`, and a `#` after a no-break space, stay) |
 | double-quoted | the text, unescaped by YAML's rules (`\"`, `\\`, `\n`, `\t`, `\xNN`, `\uNNNN` and the rest of the YAML set); a comment may follow the closing quote |
 | single-quoted | the text, with `''` as one quote and no other escape; a comment may follow |
-| block scalar, `>` or `|`, with `-` or `+` | the indented lines under it: `>` folds them to one line (a blank line is a line break, a leading one kept), `|` keeps the line breaks; `-` strips the final line break, `+` keeps it and the blank lines after, with neither exactly one line break is kept. An indented `#` line inside the block is text |
+| block scalar, `>` or `\|`, with `-` or `+` | the indented lines under it: `>` folds them to one line (a blank line is a line break, a leading one kept), `\|` keeps the line breaks; `-` strips the final line break, `+` keeps it and the blank lines after, with neither exactly one line break is kept. An indented `#` line inside the block is text |
 | empty, or only a comment | empty |
 
 **Where the reader cannot be sure, the value is empty**, never wrong text: a quote that is not closed, a quoted
