@@ -162,7 +162,7 @@ if ($Relink) {
         -CurrentName (Split-Path $currentDir -Leaf) -ArchiveName (Split-Path $archiveDir -Leaf) `
         -BacklogName (Split-Path $backlogDir -Leaf) -Also @($currentDir, $archiveDir, $backlogDir)
     foreach ($folder in $cardFolders) {
-        $total += Repair-P20FolderLinks -Folder $folder
+        $total += Repair-P20FolderLinks -Folder $folder -Rebuild
     }
     if ($total -eq 0) {
         Write-Host "Package links are already correct -- nothing rewritten." -ForegroundColor Gray

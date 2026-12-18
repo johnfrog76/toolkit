@@ -229,6 +229,15 @@ The sizes are the repo's worker labels, read with `gh label list` before a `-Siz
 one of the repo's OPEN milestones (`gh api repos/<repo>/milestones -f state=open`), matched ignoring case
 and written with the tracker's spelling; the severities and `deep-water` are `Config/ceremonies.json`'s.
 **Deep water gets two moves** (D-TA4) -- assign Fable or split into sized children, the parent kept open.
+**A missing triage label is created first.** A repository that has never had `sev1`, `sev2`, `sev3` or `deep-water`
+cannot take them from `gh issue edit`, so `Route -Severity` and `-DeepWater` read the repo's labels and, for one it
+lacks, run `gh label create <name> --repo <repo> --color <hex> --description <text>` just before the write that
+uses it, then apply it; a second call creates nothing. The colour and description sit beside the name in
+`Config/ceremonies.json`, `triage.labels` (a map name -> `{color, description}`, additive to `severities` and
+`deepWaterLabel`, which stay the names), and only a label named there is ever created: a severity the setting names
+with no definition, missing on the repo, is refused by name with nothing written. `-WhatIf` prints the
+`gh label create` line it would run and runs none. `-Severity` removes only the other severities the issue
+carries (read with `gh issue view <n> --json labels`), so a label the repo does not have is never asked of `gh`.
 `-DeepWater` adds the label and nothing more; Route prints the two moves as its hint
 (`Route <n> -Size fable`, or split: `NewItem -Parent <n> -Title <text>` once per piece), and makes neither.
 A split piece is a **sub-issue** of the deep-water issue: `NewItem -Parent <n>` on a GitHub Space creates

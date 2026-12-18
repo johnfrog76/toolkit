@@ -22,7 +22,7 @@ import {
   commandResultMessage,
   suggestedCommitLine,
 } from "../ado/cliBridge";
-import { ROADS, moveName } from "../ado/designRoads";
+import { ROADS, moveName, roadNeeds, roadWhat } from "../ado/designRoads";
 import type { MoveRoad, ProductCheckout } from "../ado/designRoads";
 import type { Design } from "../ado/api.ado";
 import { useRunMoveDesignMutation } from "./api.studio";
@@ -104,12 +104,9 @@ export function MoveDesignDialog({
   // A product move's result: what the verb staged, shown until Done.
   const [staged, setStaged] = useState<string | null>(null);
   const spec = ROADS[road];
+  const needs = roadNeeds(road, design);
   const ready =
-    spec.needs === "reason"
-      ? reason.trim().length > 0
-      : spec.needs === "doc"
-        ? doc.trim().length > 0
-        : true;
+    needs === "reason" ? reason.trim().length > 0 : needs === "doc" ? doc.trim().length > 0 : true;
 
   const reset = () => {
     setReason("");
@@ -126,7 +123,7 @@ export function MoveDesignDialog({
         to: spec.to,
         dropped: spec.dropped,
         reason,
-        doc: spec.needs === "doc" ? doc : undefined,
+        doc: needs === "doc" ? doc : undefined,
       };
       const params = checkout
         ? buildCheckoutMoveDesignParams({ ...fields, space: checkout.space })
@@ -171,14 +168,14 @@ export function MoveDesignDialog({
               <StagedResult output={staged} checkout={checkout} />
             ) : (
               <div className={styles.fields}>
-                <Caption1 className={styles.what}>{spec.what}</Caption1>
+                <Caption1 className={styles.what}>{roadWhat(road, design)}</Caption1>
                 {checkout ? (
                   <Caption1 className={styles.what}>
                     In {checkout.root}, the {checkout.repo} checkout on this machine: staged there,
                     never committed.
                   </Caption1>
                 ) : null}
-                {spec.needs === "doc" ? (
+                {needs === "doc" ? (
                   <Field
                     label="Where the docs landed"
                     required
