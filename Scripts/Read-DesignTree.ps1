@@ -177,7 +177,7 @@ function Get-P20FrontScalar {
        the reader cannot be sure of it -- no text rather than wrong text. The
        agent's _front (agent/ado/design.py) is the same rule; both are held to
        Tests/fixtures/front-matter/table.json. #>
-    param([string]$Raw, [string[]]$Rest)
+    param([string]$Raw, [string[]]$Rest, [string]$Gap = ' ')
     $Raw = $Raw.TrimEnd()
     $header = [regex]::Match($Raw, '^([>|])([+-]?)([0-9]?)([+-]?)(?:[ \t]+#.*)?[ \t]*$')
     if ($header.Success) {
@@ -190,7 +190,8 @@ function Get-P20FrontScalar {
     foreach ($ln in @($Rest)) {
         if (-not [string]::IsNullOrWhiteSpace($ln) -and -not $ln.TrimStart([char[]]@(' ', "`t")).StartsWith('#', [System.StringComparison]::Ordinal)) { $continued = $true; break }
     }
-    if ($Raw.Length -gt 0 -and $Raw[0] -ceq '#') { return '' }
+    # A # is a comment only after a space or a tab; straight after the colon it is text.
+    if ($Raw.Length -gt 0 -and $Raw[0] -ceq '#' -and $Gap.IndexOfAny([char[]]@(' ', "`t")) -ge 0) { return '' }
     if ($Raw.Length -gt 0 -and ($Raw[0] -ceq '"' -or $Raw[0] -ceq "'")) {
         if ($Raw[0] -ceq '"') { $v = Get-P20FrontDoubleQuoted -Raw $Raw } else { $v = Get-P20FrontSingleQuoted -Raw $Raw }
         if ($null -eq $v -or $continued) { return '' }
@@ -218,14 +219,14 @@ function Get-P20FrontValue {
     for ($i = 1; $i -lt $end; $i++) { $block += , ([string]$lines[$i]).TrimEnd("`r") }
     $j = 0
     while ($j -lt $block.Count) {
-        $m = [regex]::Match($block[$j], '^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$')
+        $m = [regex]::Match($block[$j], '^([A-Za-z_][A-Za-z0-9_-]*):(\s*)(.*)$')
         $j++
         $under = New-Object System.Collections.Generic.List[string]
         while ($j -lt $block.Count -and ([string]::IsNullOrWhiteSpace($block[$j]) -or $block[$j][0] -eq ' ' -or $block[$j][0] -eq "`t")) {
             $under.Add($block[$j]); $j++
         }
         if ($m.Success -and $m.Groups[1].Value -ceq $Key) {
-            return (Get-P20FrontScalar -Raw $m.Groups[2].Value -Rest $under.ToArray())
+            return (Get-P20FrontScalar -Raw $m.Groups[3].Value -Rest $under.ToArray() -Gap $m.Groups[2].Value)
         }
     }
     return $null

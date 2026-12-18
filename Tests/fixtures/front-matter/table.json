@@ -539,6 +539,14 @@
     "description": "one\n\ntwo"
    },
    "start": 6
+  },
+  {
+   "name": "hash straight after the colon is text",
+   "text": "---\ndescription:#x\n---\n",
+   "front": {
+    "description": "#x"
+   },
+   "start": 3
   }
  ]
 }

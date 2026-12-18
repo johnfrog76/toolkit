@@ -405,7 +405,7 @@ OWNER_GRAINED_REASON = (
 )
 
 
-_FRONT_KEY = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$")
+_FRONT_KEY = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):(\s*)(.*)$")
 _BLOCK_HEADER = re.compile(r"^([>|])([+-]?)([0-9]?)([+-]?)(?:[ \t]+#.*)?[ \t]*$")
 _DQ_ESCAPES = {
     "0": "\0", "a": "\a", "b": "\b", "t": "\t", "\t": "\t", "n": "\n", "v": "\v",
@@ -526,7 +526,7 @@ def _block_scalar(header: re.Match[str], rest: list[str]) -> str | None:
     return text + "\n" + "\n" * trailing if chomp == "+" else text + "\n"
 
 
-def _front_value(raw: str, rest: list[str]) -> str:
+def _front_value(raw: str, rest: list[str], gap: str = " ") -> str:
     """One key's value from the text after its colon and the indented lines
     under it: a block scalar folded or kept, a quoted scalar unescaped by its
     style, a plain one without its trailing comment. "" when the value is empty
@@ -537,7 +537,8 @@ def _front_value(raw: str, rest: list[str]) -> str:
         return _block_scalar(header, rest) or ""
     # An indented comment line is no continuation of the value above it.
     continued = any(ln.strip() and not ln.lstrip(" \t").startswith("#") for ln in rest)
-    if raw.startswith("#"):
+    # A # is a comment only after a space or a tab; straight after the colon it is text.
+    if raw.startswith("#") and any(c in " \t" for c in gap):
         return ""
     if raw[:1] in ('"', "'"):
         value = _double_quoted(raw) if raw[0] == '"' else _single_quoted(raw)
@@ -569,7 +570,7 @@ def _front(text: str) -> tuple[dict[str, str], int]:
                     under.append(block[j])
                     j += 1
                 if m and m.group(1) not in found:
-                    found[m.group(1)] = _front_value(m.group(2), under)
+                    found[m.group(1)] = _front_value(m.group(3), under, m.group(2))
             return found, i + 1
     return {}, 0
 
