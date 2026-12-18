@@ -134,6 +134,28 @@ try {
         Assert-Equal "title: $($row.name)" ([string]$row.expected) (Get-P20DesignTitle -Text $text -Name ([string]$row.file))
     }
 
+    # -- 1c. The front-matter value rule over the shared table ----------------
+    # Get-P20FrontValue over the ONE table the agent's _front asserts too
+    # (Tests/fixtures/front-matter/table.json; Tests/test_front_matter.py is its side).
+    Write-Host ""
+    Write-Host "-- Get-P20FrontValue: the shared table ------------------" -ForegroundColor Cyan
+
+    $frontTable = Get-Content (Join-Path $pkgRoot 'Tests/fixtures/front-matter/table.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    Assert-True 'the front-matter table has its rows' (@($frontTable.rows).Count -ge 30)
+    foreach ($row in @($frontTable.rows)) {
+        $expectedFront = @{}
+        foreach ($prop in $row.front.PSObject.Properties) { $expectedFront[$prop.Name] = [string]$prop.Value }
+        foreach ($key in @('description', 'title', 'id', 'category', 'name', 'some-key', 'other_key', 'positions')) {
+            $got = Get-P20FrontValue -Text ([string]$row.text) -Key $key
+            if ($expectedFront.ContainsKey($key)) {
+                Assert-True "front: $($row.name) [$key]" (($null -ne $got) -and ([string]$got -ceq $expectedFront[$key])) "expected '$($expectedFront[$key])', got '$got'"
+            }
+            else {
+                Assert-True "front: $($row.name) [$key] is null" ($null -eq $got)
+            }
+        }
+    }
+
     # The lead section: both templates open with it under the title, and the
     # writers fill it from the description (docs/hub/design.md, "The file").
     Write-Host ""

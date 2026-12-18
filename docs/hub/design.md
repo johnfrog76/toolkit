@@ -133,6 +133,29 @@ read for a title. Both halves implement the rule -- `Get-P20DesignTitle` in
 hub drawer and a repo's Design tab both read through -- and `Tests/fixtures/design/titles.json` pins it
 row for row from both suites (`tkTestToolkit -Design`, `Tests/test_design.py`).
 
+### How a frontmatter value is read
+
+A frontmatter block is `---` on the first line, closed by the next `---`; a leading byte-order mark is not part
+of it. A key is a line that starts at the margin (`name:` and then a value); indented lines belong to the key
+above them. The first of a repeated key wins. The reader is a small subset of YAML, not a YAML library, and
+reads these forms of a value:
+
+| Form | Read as |
+| --- | --- |
+| plain, `description: A role` | the text, without a trailing ` # comment` (a `#` with no space before it stays) |
+| double-quoted | the text, unescaped by YAML's rules (`\"`, `\\`, `\n`, `\t`, `\xNN`, `\uNNNN` and the rest of the YAML set); a comment may follow the closing quote |
+| single-quoted | the text, with `''` as one quote and no other escape; a comment may follow |
+| block scalar, `>` or `|`, with `-` or `+` | the indented lines under it: `>` folds them to one line (a blank line is a line break), `|` keeps the line breaks; `-` strips the final line break, `+` keeps the blank lines after, neither keeps one |
+| empty, or only a comment | empty |
+
+**Where the reader cannot be sure, the value is empty**, never wrong text: a quote that is not closed, an
+escape YAML does not define, text after the closing quote, a plain value that carries on over indented lines, a
+block scalar with an explicit indentation digit, a line dedented inside it, or a `>` block with a more-indented
+line. A caller that shows a description then shows none. Both halves implement the rule -- `Get-P20FrontValue`
+in `Scripts/Read-DesignTree.ps1` and `_front` in `agent/ado/design.py` -- and
+`Tests/fixtures/front-matter/table.json` pins it row for row from both suites (`tkTestToolkit -Design`,
+`Tests/test_front_matter.py`).
+
 ## What a promote posts
 
 A design note is a private working document: it can hold links to private mock-ups, paths on the author's

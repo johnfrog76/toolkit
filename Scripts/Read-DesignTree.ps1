@@ -53,20 +53,163 @@ function Get-P20FrontEnd {
     return -1
 }
 
+function Get-P20FrontDoubleQuoted {
+    <# A double-quoted YAML scalar's text, $null when unsure (no closing quote,
+       an escape it does not know, anything after the quote). #>
+    param([string]$Raw)
+    # Ordinal keys: a PowerShell hashtable ignores case, and \N and \n are two escapes.
+    $esc = New-Object System.Collections.Hashtable ([StringComparer]::Ordinal)
+    $pairs = @(
+        @('0', "`0"), @('a', "`a"), @('b', "`b"), @('t', "`t"), @("`t", "`t"), @('n', "`n"), @('v', "`v"),
+        @('f', "`f"), @('r', "`r"), @('e', [string][char]27), @(' ', ' '), @('"', '"'), @('/', '/'), @('\', '\'),
+        @('N', [string][char]0x85), @('_', [string][char]0xA0), @('L', [string][char]0x2028), @('P', [string][char]0x2029)
+    )
+    foreach ($p in $pairs) { $esc.Add($p[0], $p[1]) }
+    $hex = New-Object System.Collections.Hashtable ([StringComparer]::Ordinal)
+    $hex.Add('x', 2); $hex.Add('u', 4); $hex.Add('U', 8)
+    $out = New-Object System.Text.StringBuilder
+    $i = 1
+    while ($i -lt $Raw.Length) {
+        $ch = [string]$Raw[$i]
+        if ($ch -ceq '"') {
+            $after = $Raw.Substring($i + 1)
+            if ($after.Trim() -eq '' -or ($after[0] -match '[ \t]' -and $after.Trim().StartsWith('#'))) { return $out.ToString() }
+            return $null
+        }
+        if ($ch -cne '\') { [void]$out.Append($ch); $i++; continue }
+        $i++
+        if ($i -ge $Raw.Length) { return $null }
+        $e = [string]$Raw[$i]
+        if ($hex.ContainsKey($e)) {
+            $width = $hex[$e]
+            if ($i + 1 + $width -gt $Raw.Length) { return $null }
+            $digits = $Raw.Substring($i + 1, $width)
+            if ($digits -notmatch '^[0-9A-Fa-f]+$') { return $null }
+            $code = [Convert]::ToInt64($digits, 16)
+            if ($code -gt 0x10FFFF -or ($code -ge 0xD800 -and $code -le 0xDFFF)) { return $null }
+            [void]$out.Append([char]::ConvertFromUtf32([int]$code))
+            $i += 1 + $width
+        }
+        elseif ($esc.ContainsKey($e)) { [void]$out.Append($esc[$e]); $i++ }
+        else { return $null }
+    }
+    return $null
+}
+
+function Get-P20FrontSingleQuoted {
+    <# A single-quoted YAML scalar's text ('' is one quote), $null when unsure. #>
+    param([string]$Raw)
+    $out = New-Object System.Text.StringBuilder
+    $i = 1
+    while ($i -lt $Raw.Length) {
+        $ch = $Raw[$i]
+        if ($ch -ne "'") { [void]$out.Append($ch); $i++ }
+        elseif ($i + 1 -lt $Raw.Length -and $Raw[$i + 1] -eq "'") { [void]$out.Append("'"); $i += 2 }
+        else {
+            $after = $Raw.Substring($i + 1)
+            if ($after.Trim() -eq '' -or ($after[0] -match '[ \t]' -and $after.Trim().StartsWith('#'))) { return $out.ToString() }
+            return $null
+        }
+    }
+    return $null
+}
+
+function Get-P20FrontBlockScalar {
+    <# A > or | block scalar's text from the lines under its key, by YAML's rules
+       for folding, keeping and chomping. $null when unsure: an explicit
+       indentation digit, a tab for indent, a line dedented inside the block, or
+       a folded block with more-indented lines. #>
+    param($Header, [string[]]$Rest)
+    $style = $Header.Groups[1].Value
+    $chomp = $Header.Groups[2].Value
+    if (-not $chomp) { $chomp = $Header.Groups[4].Value }
+    if ($Header.Groups[3].Value -or ($Header.Groups[2].Value -and $Header.Groups[4].Value)) { return $null }
+    $body = New-Object System.Collections.Generic.List[string]
+    foreach ($r in @($Rest)) { $body.Add([string]$r) }
+    while ($body.Count -gt 0 -and [string]::IsNullOrWhiteSpace($body[$body.Count - 1])) { $body.RemoveAt($body.Count - 1) }
+    $trailing = @($Rest).Count - $body.Count
+    $first = $null
+    foreach ($ln in $body) { if (-not [string]::IsNullOrWhiteSpace($ln)) { $first = $ln; break } }
+    if ($null -eq $first) { if ($chomp -eq '+') { return ("`n" * $trailing) } else { return '' } }
+    if ($first[0] -eq "`t") { return $null }
+    $indent = $first.Length - $first.TrimStart(' ').Length
+    $lines = New-Object System.Collections.Generic.List[string]
+    foreach ($ln in $body) {
+        if ([string]::IsNullOrWhiteSpace($ln)) { $lines.Add(''); continue }
+        if (($ln.Length - $ln.TrimStart(' ').Length) -lt $indent -or $ln.Substring(0, $indent).Trim() -ne '') { return $null }
+        $lines.Add($ln.Substring($indent))
+    }
+    if ($style -eq '|') { $text = ($lines -join "`n") }
+    else {
+        foreach ($ln in $lines) { if ($ln.Length -gt 0 -and ($ln[0] -eq ' ' -or $ln[0] -eq "`t")) { return $null } }
+        $text = ''
+        $pending = 0
+        for ($n = 0; $n -lt $lines.Count; $n++) {
+            if ($lines[$n].Length -eq 0) { $pending++; continue }
+            if ($n -gt 0 -and $text.Length -gt 0) { if ($pending -gt 0) { $text += ("`n" * $pending) } else { $text += ' ' } }
+            $text += $lines[$n]
+            $pending = 0
+        }
+    }
+    if ($chomp -eq '-') { return $text }
+    if ($chomp -eq '+') { return ($text + "`n" + ("`n" * $trailing)) }
+    return ($text + "`n")
+}
+
+function Get-P20FrontScalar {
+    <# One key's value from the text after its colon and the indented lines under
+       it: a block scalar folded or kept, a quoted scalar unescaped by its style,
+       a plain one without its trailing comment. '' when the value is empty or
+       the reader cannot be sure of it -- no text rather than wrong text. The
+       agent's _front (agent/ado/design.py) is the same rule; both are held to
+       Tests/fixtures/front-matter/table.json. #>
+    param([string]$Raw, [string[]]$Rest)
+    $Raw = $Raw.TrimEnd()
+    $header = [regex]::Match($Raw, '^([>|])([+-]?)([0-9]?)([+-]?)\s*(?:#.*)?$')
+    if ($header.Success) {
+        $v = Get-P20FrontBlockScalar -Header $header -Rest $Rest
+        if ($null -eq $v) { return '' }
+        return $v
+    }
+    $continued = $false
+    foreach ($ln in @($Rest)) { if (-not [string]::IsNullOrWhiteSpace($ln)) { $continued = $true; break } }
+    if ($Raw.StartsWith('#')) { return '' }
+    if ($Raw.StartsWith('"') -or $Raw.StartsWith("'")) {
+        if ($Raw[0] -eq '"') { $v = Get-P20FrontDoubleQuoted -Raw $Raw } else { $v = Get-P20FrontSingleQuoted -Raw $Raw }
+        if ($null -eq $v -or $continued) { return '' }
+        return $v
+    }
+    if ($continued -and $Raw) { return '' }
+    $cut = [regex]::Match($Raw, '\s#')
+    if ($cut.Success) { return $Raw.Substring(0, $cut.Index).TrimEnd() }
+    return $Raw
+}
+
 function Get-P20FrontValue {
     <#
       One frontmatter key's value -- $null when the file has no block or the
-      block has no such line. Quotes around the value are stripped, the way
-      the agent's parse_doc strips them.
+      block has no such line. The value is read by YAML's rules for the forms a
+      hand-written file uses (see Get-P20FrontScalar), and is '' when the reader
+      cannot be sure; the first of a repeated key wins. The agent's _front reads
+      the same table, Tests/fixtures/front-matter/table.json.
     #>
     param([string]$Text, [string]$Key)
-    $lines = $Text -split "`n"
+    $lines = $Text.TrimStart([char]0xFEFF) -split "`n"
     $end = Get-P20FrontEnd -Lines $lines
     if ($end -lt 0) { return $null }
-    $rx = '^' + [regex]::Escape($Key) + ':\s*(.*)$'
-    for ($i = 1; $i -lt $end; $i++) {
-        $m = [regex]::Match($lines[$i].TrimEnd("`r"), $rx)
-        if ($m.Success) { return $m.Groups[1].Value.Trim().Trim('"').Trim("'") }
+    $block = @()
+    for ($i = 1; $i -lt $end; $i++) { $block += , ([string]$lines[$i]).TrimEnd("`r") }
+    $j = 0
+    while ($j -lt $block.Count) {
+        $m = [regex]::Match($block[$j], '^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$')
+        $j++
+        $under = New-Object System.Collections.Generic.List[string]
+        while ($j -lt $block.Count -and ([string]::IsNullOrWhiteSpace($block[$j]) -or $block[$j][0] -eq ' ' -or $block[$j][0] -eq "`t")) {
+            $under.Add($block[$j]); $j++
+        }
+        if ($m.Success -and $m.Groups[1].Value -ceq $Key) {
+            return (Get-P20FrontScalar -Raw $m.Groups[2].Value -Rest $under.ToArray())
+        }
     }
     return $null
 }
