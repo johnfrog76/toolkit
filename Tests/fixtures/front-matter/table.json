@@ -1,0 +1,552 @@
+{
+ "comment": "One row per shape the front-matter reader distinguishes. text is the whole file; front is the keys read; start is the index of the first body line. The agent's _front and Get-P20FrontValue in Scripts/Read-DesignTree.ps1 both assert it (the CLI reads one key, so it asserts the value, and that a key not in front is null).",
+ "rows": [
+  {
+   "name": "plain value",
+   "text": "---\ndescription: A role\n---\nBody\n",
+   "front": {
+    "description": "A role"
+   },
+   "start": 3
+  },
+  {
+   "name": "double-quoted value",
+   "text": "---\ndescription: \"A role\"\n---\nBody\n",
+   "front": {
+    "description": "A role"
+   },
+   "start": 3
+  },
+  {
+   "name": "single-quoted value",
+   "text": "---\ndescription: 'A role'\n---\nBody\n",
+   "front": {
+    "description": "A role"
+   },
+   "start": 3
+  },
+  {
+   "name": "empty value",
+   "text": "---\ndescription:\n---\nBody\n",
+   "front": {
+    "description": ""
+   },
+   "start": 3
+  },
+  {
+   "name": "empty quoted value",
+   "text": "---\ndescription: \"\"\n---\nBody\n",
+   "front": {
+    "description": ""
+   },
+   "start": 3
+  },
+  {
+   "name": "missing key",
+   "text": "---\ntitle: T\n---\nBody\n",
+   "front": {
+    "title": "T"
+   },
+   "start": 3
+  },
+  {
+   "name": "colon inside a value",
+   "text": "---\ndescription: Design contract: the room\n---\n",
+   "front": {
+    "description": "Design contract: the room"
+   },
+   "start": 3
+  },
+  {
+   "name": "colon inside a quoted value",
+   "text": "---\ndescription: \"a: b\"\n---\n",
+   "front": {
+    "description": "a: b"
+   },
+   "start": 3
+  },
+  {
+   "name": "key repeated keeps the first",
+   "text": "---\ndescription: first\ndescription: second\n---\n",
+   "front": {
+    "description": "first"
+   },
+   "start": 4
+  },
+  {
+   "name": "other keys",
+   "text": "---\ntitle: T\nid: ABC-1\nname: n\ncategory: Review\n---\nBody\n",
+   "front": {
+    "title": "T",
+    "id": "ABC-1",
+    "name": "n",
+    "category": "Review"
+   },
+   "start": 6
+  },
+  {
+   "name": "key with dash and underscore",
+   "text": "---\nsome-key: a\nother_key: b\n---\n",
+   "front": {
+    "some-key": "a",
+    "other_key": "b"
+   },
+   "start": 4
+  },
+  {
+   "name": "CRLF line endings",
+   "text": "---\r\ndescription: A role\r\ntitle: T\r\n---\r\nBody\r\n",
+   "front": {
+    "description": "A role",
+    "title": "T"
+   },
+   "start": 4
+  },
+  {
+   "name": "BOM before the opening line is not part of the block",
+   "text": "\ufeff---\ndescription: A role\n---\nBody\n",
+   "front": {
+    "description": "A role"
+   },
+   "start": 3
+  },
+  {
+   "name": "no front matter",
+   "text": "# Title\n\nBody\n",
+   "front": {},
+   "start": 0
+  },
+  {
+   "name": "empty text",
+   "text": "",
+   "front": {},
+   "start": 0
+  },
+  {
+   "name": "opening line only, never closed",
+   "text": "---\ndescription: A role\nBody\n",
+   "front": {},
+   "start": 0
+  },
+  {
+   "name": "empty block",
+   "text": "---\n---\nBody\n",
+   "front": {},
+   "start": 2
+  },
+  {
+   "name": "closing line with trailing spaces",
+   "text": "---\ndescription: A\n---  \nBody\n",
+   "front": {
+    "description": "A"
+   },
+   "start": 3
+  },
+  {
+   "name": "opening line with trailing spaces",
+   "text": "---  \ndescription: A\n---\n",
+   "front": {
+    "description": "A"
+   },
+   "start": 3
+  },
+  {
+   "name": "second --- is not read as a block",
+   "text": "---\ndescription: A\n---\ntitle: B\n---\n",
+   "front": {
+    "description": "A"
+   },
+   "start": 3
+  },
+  {
+   "name": "value outer whitespace trimmed",
+   "text": "---\ndescription:    spaced   \n---\n",
+   "front": {
+    "description": "spaced"
+   },
+   "start": 3
+  },
+  {
+   "name": "indented key line is not a key",
+   "text": "---\n  description: A\ntitle: T\n---\n",
+   "front": {
+    "title": "T"
+   },
+   "start": 4
+  },
+  {
+   "name": "plain value with an apostrophe inside",
+   "text": "---\ndescription: it's fine\n---\n",
+   "front": {
+    "description": "it's fine"
+   },
+   "start": 3
+  },
+  {
+   "name": "single-quoted doubled apostrophe",
+   "text": "---\ndescription: 'it''s'\n---\n",
+   "front": {
+    "description": "it's"
+   },
+   "start": 3
+  },
+  {
+   "name": "double-quoted escaped quote",
+   "text": "---\ndescription: \"say \\\"x\\\"\"\n---\n",
+   "front": {
+    "description": "say \"x\""
+   },
+   "start": 3
+  },
+  {
+   "name": "plain value with a trailing comment",
+   "text": "---\ndescription: plain # a comment\n---\n",
+   "front": {
+    "description": "plain"
+   },
+   "start": 3
+  },
+  {
+   "name": "unbalanced quote reads as no text",
+   "text": "---\ndescription: \"unbalanced\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 3
+  },
+  {
+   "name": "folded block scalar, stripped",
+   "text": "---\ndescription: >-\n  one\n  two\ntitle: T\n---\n",
+   "front": {
+    "description": "one two",
+    "title": "T"
+   },
+   "start": 6
+  },
+  {
+   "name": "literal block scalar, clipped",
+   "text": "---\ndescription: |\n  one\n  two\n---\n",
+   "front": {
+    "description": "one\ntwo\n"
+   },
+   "start": 5
+  },
+  {
+   "name": "folded block scalar, clipped",
+   "text": "---\ndescription: >\n  one\n  two\n---\n",
+   "front": {
+    "description": "one two\n"
+   },
+   "start": 5
+  },
+  {
+   "name": "folded block scalar, kept",
+   "text": "---\ndescription: >+\n  one\n\n\ntitle: T\n---\n",
+   "front": {
+    "description": "one\n\n\n",
+    "title": "T"
+   },
+   "start": 7
+  },
+  {
+   "name": "folded block scalar, paragraphs",
+   "text": "---\ndescription: >-\n  one\n  two\n\n  three\n---\n",
+   "front": {
+    "description": "one two\nthree"
+   },
+   "start": 7
+  },
+  {
+   "name": "literal block scalar, stripped",
+   "text": "---\ndescription: |-\n  one\n  two\n---\n",
+   "front": {
+    "description": "one\ntwo"
+   },
+   "start": 5
+  },
+  {
+   "name": "literal block scalar keeps deeper indent",
+   "text": "---\ndescription: |-\n  one\n    two\n---\n",
+   "front": {
+    "description": "one\n  two"
+   },
+   "start": 5
+  },
+  {
+   "name": "literal block scalar, kept",
+   "text": "---\ndescription: |+\n  one\n\n---\n",
+   "front": {
+    "description": "one\n\n"
+   },
+   "start": 5
+  },
+  {
+   "name": "block scalar with a comment on its header",
+   "text": "---\ndescription: >- # why\n  one\n---\n",
+   "front": {
+    "description": "one"
+   },
+   "start": 4
+  },
+  {
+   "name": "block scalar that is empty",
+   "text": "---\ndescription: >-\ntitle: T\n---\n",
+   "front": {
+    "description": "",
+    "title": "T"
+   },
+   "start": 4
+  },
+  {
+   "name": "block scalar under CRLF",
+   "text": "---\r\ndescription: >-\r\n  one\r\n  two\r\n---\r\n",
+   "front": {
+    "description": "one two"
+   },
+   "start": 5
+  },
+  {
+   "name": "block scalar with an indentation digit reads as no text",
+   "text": "---\ndescription: |2\n  one\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 4
+  },
+  {
+   "name": "folded block scalar with a more-indented line reads as no text",
+   "text": "---\ndescription: >-\n  one\n    two\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 5
+  },
+  {
+   "name": "block scalar with a dedented line reads as no text",
+   "text": "---\ndescription: |-\n    one\n  two\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 5
+  },
+  {
+   "name": "key after a block scalar is read",
+   "text": "---\ndescription: |-\n  a: b\nid: X1\n---\n",
+   "front": {
+    "description": "a: b",
+    "id": "X1"
+   },
+   "start": 5
+  },
+  {
+   "name": "double-quoted escapes",
+   "text": "---\ndescription: \"a\\tb\\\\c\\u00e9\\x41\"\n---\n",
+   "front": {
+    "description": "a\tb\\c\u00e9A"
+   },
+   "start": 3
+  },
+  {
+   "name": "double-quoted unknown escape reads as no text",
+   "text": "---\ndescription: \"a\\qb\"\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 3
+  },
+  {
+   "name": "double-quoted with a comment after",
+   "text": "---\ndescription: \"a # b\" # c\n---\n",
+   "front": {
+    "description": "a # b"
+   },
+   "start": 3
+  },
+  {
+   "name": "double-quoted with text after the quote reads as no text",
+   "text": "---\ndescription: \"a\" b\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 3
+  },
+  {
+   "name": "single-quoted keeps a backslash and a hash",
+   "text": "---\ndescription: 'a\\b # c'\n---\n",
+   "front": {
+    "description": "a\\b # c"
+   },
+   "start": 3
+  },
+  {
+   "name": "single-quoted with a comment after",
+   "text": "---\ndescription: 'a' # c\n---\n",
+   "front": {
+    "description": "a"
+   },
+   "start": 3
+  },
+  {
+   "name": "single-quoted unbalanced reads as no text",
+   "text": "---\ndescription: 'open\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 3
+  },
+  {
+   "name": "plain hash without a space before it is kept",
+   "text": "---\ndescription: C# and F#\n---\n",
+   "front": {
+    "description": "C# and F#"
+   },
+   "start": 3
+  },
+  {
+   "name": "value that is only a comment is empty",
+   "text": "---\ndescription: # nothing\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 3
+  },
+  {
+   "name": "plain value continued on indented lines reads as no text",
+   "text": "---\ndescription: one\n  two\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 4
+  },
+  {
+   "name": "indented lines under an empty key are skipped",
+   "text": "---\npositions:\n  description: inner\ndescription: outer\n---\n",
+   "front": {
+    "positions": "",
+    "description": "outer"
+   },
+   "start": 5
+  },
+  {
+   "name": "first of a repeated key wins even when it reads as no text",
+   "text": "---\ndescription: \"open\ndescription: later\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 4
+  },
+  {
+   "name": "indented comment under a plain value is not a continuation",
+   "text": "---\ndescription: A role\n  # note\n---\n",
+   "front": {
+    "description": "A role"
+   },
+   "start": 4
+  },
+  {
+   "name": "indented comment under a quoted value is not a continuation",
+   "text": "---\ndescription: \"a # b\"\n  # c\n---\n",
+   "front": {
+    "description": "a # b"
+   },
+   "start": 4
+  },
+  {
+   "name": "indented comment under an id",
+   "text": "---\nid: ABC-1\n  # note\ntitle: T\n---\n",
+   "front": {
+    "id": "ABC-1",
+    "title": "T"
+   },
+   "start": 5
+  },
+  {
+   "name": "indented comment inside a block scalar is content",
+   "text": "---\ndescription: |-\n  one\n  # two\n---\n",
+   "front": {
+    "description": "one\n# two"
+   },
+   "start": 5
+  },
+  {
+   "name": "indented comment then text under a plain value reads as no text",
+   "text": "---\ndescription: A\n  # note\n  more\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 5
+  },
+  {
+   "name": "zero-width space before a quote is part of a plain value",
+   "text": "---\ndescription: \u200b\"x\"\n---\n",
+   "front": {
+    "description": "\u200b\"x\""
+   },
+   "start": 3
+  },
+  {
+   "name": "soft hyphen before a hash is part of a plain value",
+   "text": "---\ndescription: \u00ad# c\n---\n",
+   "front": {
+    "description": "\u00ad# c"
+   },
+   "start": 3
+  },
+  {
+   "name": "folded block scalar keeps a leading blank line",
+   "text": "---\ndescription: >\n\n  one\n---\n",
+   "front": {
+    "description": "\none\n"
+   },
+   "start": 5
+  },
+  {
+   "name": "literal block scalar with a blank line of extra spaces reads as no text",
+   "text": "---\ndescription: |-\n  one\n     \n  two\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 6
+  },
+  {
+   "name": "folded block scalar with a blank line of extra spaces reads as no text",
+   "text": "---\ndescription: >-\n  one\n     \n  two\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 6
+  },
+  {
+   "name": "no-break space before a hash is not a comment",
+   "text": "---\ndescription: x\u00a0#c\n---\n",
+   "front": {
+    "description": "x\u00a0#c"
+   },
+   "start": 3
+  },
+  {
+   "name": "no-break space between a closing quote and a hash reads as no text",
+   "text": "---\ndescription: \"a\"\u00a0# c\n---\n",
+   "front": {
+    "description": ""
+   },
+   "start": 3
+  },
+  {
+   "name": "blank line of the block's own indent is a blank line",
+   "text": "---\ndescription: |-\n  one\n  \n  two\n---\n",
+   "front": {
+    "description": "one\n\ntwo"
+   },
+   "start": 6
+  },
+  {
+   "name": "hash straight after the colon is text",
+   "text": "---\ndescription:#x\n---\n",
+   "front": {
+    "description": "#x"
+   },
+   "start": 3
+  }
+ ]
+}
