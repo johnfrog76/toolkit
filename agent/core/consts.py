@@ -699,6 +699,12 @@ def rituals_release_states() -> tuple[str, ...]:
     return tuple(consts()["rituals"]["releaseStates"])
 
 
+def rituals_release_carried() -> str:
+    """The mark on a card carried from a plan whose tag was cut without it, ``{tag}``
+    the plan it came from: the Releases read's ``carriedLine`` and the Backlog row's."""
+    return str(consts()["rituals"]["releaseCarried"])
+
+
 def rituals_suggest_shapes() -> tuple[str, ...]:
     """The suggestion's shapes, by index: start, delegate, route -- what its action is."""
     return tuple(consts()["rituals"]["suggestShapes"])

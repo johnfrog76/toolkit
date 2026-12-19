@@ -382,7 +382,10 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   (its number and title, then its state and age at the end, and its `⋯` menu); then **Issues
   with no card**, newest first and paged, ten to a page -- `GET /api/backlog`, the CLI's `Backlog -AsJson`
   ([releases](../hub/milestones.md#the-backlog-list)). A row placed by its issue's GitHub milestone, through an
-  order file's `**GitHub milestone:**` line, wears a dashed `from GitHub milestone` mark. A release's line says
+  order file's `**GitHub milestone:**` line, wears a dashed `from GitHub milestone` mark. A card whose release
+  line names a release already tagged is carried, as the Releases tab carries it: it sits in the release in
+  progress, unranked and first, with the Releases tab's own `Carried from <tag>` badge, its file untouched
+  ([a card carried](../hub/milestones.md#a-card-carried-from-a-tagged-release)). A release's line says
   its state before `ranked` where the read knows one -- `v1.12.0 · in progress · ranked`, `planned`, `shipped` --
   in the same muted hint (`releases` on the read, from the clone's local tags by the Releases rule, whether or
   not Team Agile is on; [the release's state](../hub/milestones.md#the-releases-state-on-the-group-line)). The header carries the

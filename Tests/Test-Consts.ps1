@@ -284,6 +284,8 @@ $expected = [ordered]@{
     'rituals.motions'            = 'closed,started,inProgress'
     # A release title's state (Get-P20ReleaseStates, release_states).
     'rituals.releaseStates'      = 'inProgress,planned,shipped'
+    # The mark on a card a tag was cut without (Releases' carriedLine, the Backlog's row).
+    'rituals.releaseCarried'     = 'Carried from {tag}'
     'rituals.suggestShapes'      = 'start,delegate,route,place'
     'rituals.suggestOwnerSeat'   = 'fable'
     'rituals.cornerShapes'       = 'oneLeft,manyLeft,reached,nothingInReach'

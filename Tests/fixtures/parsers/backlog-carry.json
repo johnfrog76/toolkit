@@ -46,7 +46,7 @@
       ],
       "files": {},
       "issues": [],
-      "expected": { "131": "v1.1.0", "132": "v1.2.0" },
+      "expected": { "131": "v1.2.0", "132": "v1.2.0" },
       "carried": { "131": "v1.1.0" },
       "plan": "v1.2.0"
     },
@@ -60,7 +60,7 @@
       ],
       "files": {},
       "issues": [],
-      "expected": { "141": "v1.1.0", "142": "v1.1.0", "143": "v1.2.0" },
+      "expected": { "141": "v1.2.0", "142": "v1.2.0", "143": "v1.2.0" },
       "carried": { "141": "v1.1.0", "142": "v1.1.0" },
       "plan": "v1.2.0"
     },
@@ -73,7 +73,7 @@
       ],
       "files": {},
       "issues": [],
-      "expected": { "151": "v1.0.5", "152": "v1.2.0" },
+      "expected": { "151": "v1.2.0", "152": "v1.2.0" },
       "carried": { "151": "v1.0.5" },
       "plan": "v1.2.0"
     },
@@ -141,7 +141,7 @@
       ],
       "files": { "releases/v1-1-0.md": "# v1.1.0\n\n**GitHub milestone:** Sprint A\n" },
       "issues": [{ "number": 23, "title": "Wrapped and named", "milestone": "Sprint A" }],
-      "expected": { "191": "v1.1.0", "192": "v1.2.0" },
+      "expected": { "191": "v1.2.0", "192": "v1.2.0" },
       "carried": { "191": "v1.1.0" },
       "plan": "v1.2.0"
     },
@@ -164,7 +164,7 @@
       ],
       "files": {},
       "issues": [],
-      "expected": { "211": "v1.1.0" },
+      "expected": { "211": "v1.2.0" },
       "carried": { "211": "v1.1.0" },
       "plan": "v1.2.0"
     },
@@ -174,7 +174,7 @@
       "cards": [{ "id": "221", "folder": "backlog", "release": "v1.1.0" }],
       "files": { "releases/v1-2-0.md": "# v1.2.0\n" },
       "issues": [],
-      "expected": { "221": "v1.1.0" },
+      "expected": { "221": "v1.2.0" },
       "carried": { "221": "v1.1.0" },
       "plan": "v1.2.0"
     }

@@ -147,14 +147,24 @@ class TheRoute(unittest.TestCase):
     def test_each_group_title_carries_its_state(self):
         r = self._get(["v1.0.0", "v1.1.0"])
         self.assertEqual(r.status_code, 200)
-        # v1.2.0 is the next release by an archived card's line, so v1.3.0 is planned.
-        self.assertEqual(r.json()["releases"], {"v1.0.0": "shipped", "v1.1.0": "shipped", "v1.3.0": "planned"})
+        # v1.2.0 is the next release by an archived card's line, so v1.3.0 is planned; the cards
+        # of the two tagged releases are carried into v1.2.0, so no group is left to say shipped.
+        self.assertEqual(r.json()["releases"], {"v1.2.0": "inProgress", "v1.3.0": "planned"})
+        by_id = {row["id"]: row for row in r.json()["rows"]}
+        self.assertEqual(by_id["141"]["release"], "v1.2.0")
+        self.assertEqual(by_id["141"]["carried_from"], "v1.1.0")
+        self.assertEqual(by_id["141"]["carried_line"], "Carried from v1.1.0")
+        self.assertEqual(by_id["143"]["carried_from"], "v1.0.0")
+        self.assertEqual(by_id["142"]["release"], "v1.3.0")
+        self.assertEqual(by_id["142"]["carried_from"], "")
 
     def test_no_clone_to_read_is_no_state_at_all(self):
         r = self._get(None)
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["releases"], {})
         self.assertEqual(len(r.json()["rows"]), 3)
+        # No tag is known, so no card is carried: each stays in the release its line names.
+        self.assertEqual({row["release"] for row in r.json()["rows"]}, {"v1.0.0", "v1.1.0", "v1.3.0"})
 
 
 if __name__ == "__main__":

@@ -33,6 +33,7 @@ from .consts import (
     re_tag_separator,
     release_folders,
     rituals_assign_me,
+    rituals_release_carried,
     rituals_release_states,
     stamp_agent,
     stamp_assigned,
@@ -674,6 +675,22 @@ def _plan_titles(files: dict[str, str], card_releases: list[str]) -> list[tuple[
     return sorted(rows, key=lambda r: r[0])
 
 
+_Version = tuple[int, int, int]
+
+
+def _release_horizon(
+    files: dict[str, str], card_releases: list[str], tags: list[str]
+) -> tuple[_Version | None, tuple[_Version, str] | None, list[tuple[_Version, str]]]:
+    """(the newest release tag's version, the next release as (version, title), every
+    plan): the next release is the plan with the lowest version above the newest tag,
+    the lowest plan with no tag. None where there is no tag, or no plan above it.
+    Mirror: ``Select-P20NextPlan`` in ``Scripts/Read-Releases.ps1``."""
+    newest = max((v for t in tags or [] if (v := release_version(t)) is not None), default=None)
+    plans = _plan_titles(files, card_releases)
+    nxt = next(((v, t) for v, t in plans if newest is None or v > newest), None)
+    return newest, nxt, plans
+
+
 def release_states(
     titles: list[str], files: dict[str, str], card_releases: list[str], tags: list[str]
 ) -> dict[str, str]:
@@ -699,9 +716,7 @@ def release_states(
     and states the row where that step answers differently."""
     in_progress, planned, shipped = rituals_release_states()
     tagged = [t for t in tags or [] if release_version(t) is not None]
-    newest = max((release_version(t) for t in tagged), default=None)
-    plans = _plan_titles(files, card_releases)
-    nxt = next(((v, t) for v, t in plans if newest is None or v > newest), None)
+    _newest, nxt, plans = _release_horizon(files, card_releases, tags)
     later = {t for v, t in plans if nxt is not None and v > nxt[0]}
     out: dict[str, str] = {}
     for title in titles or []:
@@ -714,6 +729,62 @@ def release_states(
         elif title in later:
             out[title] = planned
     return out
+
+
+def release_plan_carried(
+    rows: list[dict], files: dict[str, str], card_releases: list[str], tags: list[str]
+) -> list[dict]:
+    """The Backlog's rows with the cards a release tag was cut without carried into the
+    release in progress, as the Releases read carries them (docs/modules/solitaire-agile.md,
+    "Releases: what shipped, read from git"; docs/hub/milestones.md, "The Backlog: the
+    order as a table").
+
+    ``rows`` are ``backlog_issues``' rows, each card open (current/ or backlog/). A row
+    whose own release line names a release tag at or below the newest tag -- shipped,
+    tagged itself or not -- is carried: its ``release`` becomes the release in progress
+    (``_release_horizon``), its ``rank`` None (it is not in that release's order file),
+    ``carried_from`` the plan it came from and ``carried_line`` that plan in the words of
+    consts.json ``rituals.releaseCarried``. The card file is not touched. A row whose
+    release came from a wrapped GitHub milestone (``from_milestone``) has no line of its
+    own, and Releases carries by the line: it stays. With no tag, or no release in progress
+    (Releases carries then under no tag, a group the Backlog does not have), every row
+    stays where it was. The carried rows are a block, by the plan they came from, oldest
+    first, then by file name, set where the release in progress's own rows begin (else where
+    the first of them was); the rest keep their order.
+
+    Mirror: the CARRIED step of ``Invoke-P20ReleasePlan`` in ``Scripts/Read-Releases.ps1``;
+    ``Tests/fixtures/parsers/backlog-carry.json`` holds both to one table."""
+    newest, nxt, _plans = _release_horizon(files, card_releases, tags)
+    words = rituals_release_carried()
+    carried: list[tuple[tuple[int, int, int], str, dict]] = []
+    kept: list[dict] = []
+    at: int | None = None
+    for r in rows:
+        v = release_version(r.get("release", ""))
+        if newest is None or nxt is None or r.get("from_milestone") or v is None or v > newest:
+            kept.append({**r, "carried_from": "", "carried_line": ""})
+            continue
+        if at is None:
+            at = len(kept)
+        carried.append(
+            (
+                v,
+                r.get("file", ""),
+                {
+                    **r,
+                    "release": nxt[1],
+                    "rank": None,
+                    "carried_from": r["release"],
+                    "carried_line": words.replace("{tag}", r["release"]),
+                },
+            )
+        )
+    if nxt is not None:
+        own = next((i for i, r in enumerate(kept) if r.get("release") == nxt[1]), None)
+        at = own if own is not None else at
+    carried.sort(key=lambda c: (c[0], c[1]))
+    block = [c[2] for c in carried]
+    return kept if at is None else kept[:at] + block + kept[at:]
 
 
 def backlog_card(name: str, folder: str, content: str, type_names, prefixes) -> dict | None:
