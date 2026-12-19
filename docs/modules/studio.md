@@ -499,7 +499,7 @@ tab reads a repo's documents with:
 | Field | Rule |
 | --- | --- |
 | title | a leading `#` heading, else the line under `## Title`, else the file name -- [the hub's design document](../hub/design.md#how-the-title-is-read), "How the title is read" |
-| description | the frontmatter's `description:`, quotes stripped; none, `""` |
+| description | the frontmatter's `description:`, read by YAML's rules for a plain, quoted or block-scalar value ([the hub's design document](../hub/design.md#how-a-frontmatter-value-is-read), "How a frontmatter value is read"); none, `""` |
 | space | the frontmatter's `space:`; none, `""` |
 | thread | the first line matching `consts.json` `studio.threadRegex`; none, not promoted. Promote writes it, under the title (under the lead section when there is one) |
 
