@@ -68,7 +68,7 @@ $row = (Get-P20TriageRow -PackageRoot $pkgRoot).Row
 $fixtureDir = Join-Path $scriptDir 'fixtures/rituals'
 $fixture = [System.IO.File]::ReadAllText((Join-Path $fixtureDir 'triage.json')) | ConvertFrom-Json
 $cases = @($fixture.cases)
-Assert-True 'the table is read: five cases' ($cases.Count -eq 5) "$($cases.Count) cases"
+Assert-True 'the table is read: six cases' ($cases.Count -eq 6) "$($cases.Count) cases"
 Assert-True 'ceremonies.json declares triage''s three questions' ((@($row.slots) -join ',') -eq 'milestone,severity,size')
 Assert-True 'and its severities and the deep-water label' ((@($row.severities) -join ',') -eq 'sev1,sev2,sev3' -and [string]$row.deepWaterLabel -eq 'deep-water')
 
