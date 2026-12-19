@@ -70,6 +70,10 @@
                       A release title's state: the shared table
                       (fixtures/parsers/release-states.json) through
                       Get-P20ReleaseStates -- shipped, in progress, planned, or none.
+                      Where an open card sits among the Backlog's groups: the shared table
+                      (fixtures/parsers/backlog-carry.json) through Invoke-P20ReleasePlan --
+                      the cards it carries, the plan they come from and the release in
+                      progress they go into.
 #>
 param([switch]$Help)
 $ErrorActionPreference = 'Stop'
@@ -343,6 +347,25 @@ foreach ($row in @($stTable.rows)) {
 }
 Assert-True 'release states: the table answers every word of rituals.releaseStates, and only those' ((@($stSeen.Keys | Sort-Object) -join ',') -ceq (@($stWords | Sort-Object) -join ','))
 Assert-True 'release states: a tag test reads consts.json regex.releaseTag' ((Test-P20ReleaseTag 'v1.10.0') -and -not (Test-P20ReleaseTag 'v1.10.0-rc.1') -and -not (Test-P20ReleaseTag 'V1.10.0'))
+
+# -- Where an open card sits: the carry, the shared table ---------------------------------
+# Tests/fixtures/parsers/backlog-carry.json, which Tests/test_backlog_carry.py asserts from
+# the Backlog's half. The table's carried and plan columns are this read's answer: the cards
+# it carries (an id and the plan it came from) and the release in progress it carries them into.
+$bcTable = Get-Content -LiteralPath (Join-Path $pkgRoot 'Tests/fixtures/parsers/backlog-carry.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+foreach ($row in @($bcTable.rows)) {
+    $bcFiles = @{}
+    foreach ($f in @($row.files.PSObject.Properties)) { $bcFiles[$f.Name] = [string]$f.Value }
+    # No clone is no tag to this read.
+    $bcTags = @(ConvertFrom-P20TagRefs -Lines @(@($row.tags) | Where-Object { $null -ne $_ } | ForEach-Object { "$_`t2026-01-01" }))
+    $bcCards = @(foreach ($c in @($row.cards)) {
+            @{ id = [string]$c.id; file = "$($c.id)-card.prompt.md"; folder = [string]$c.folder; title = "Card $($c.id)"; release = [string]$c.release; created = ''; status = 'Active'; state = 'noCommit'; shippedIn = '' }
+        })
+    $bcOut = Invoke-P20ReleasePlan -Cards $bcCards -Files $bcFiles -Tags $bcTags -Prefix 'tk'
+    $got = (@($bcOut.cards | Where-Object { $_.carriedFrom } | ForEach-Object { "$($_.id)=$($_.carriedFrom)" } | Sort-Object -CaseSensitive) -join ',')
+    $want = (@($row.carried.PSObject.Properties | ForEach-Object { "$($_.Name)=$([string]$_.Value)" } | Sort-Object -CaseSensitive) -join ',')
+    Assert-True "the carry: $($row.name)" ($got -ceq $want -and [string]$bcOut.tag -ceq [string]$row.plan) "carried '$got' into '$($bcOut.tag)', want '$want' into '$($row.plan)'"
+}
 
 # -- The shared Releases table's counts agree with its notes ----------------------------
 # Tests/fixtures/rituals/releases.json is what the verb prints, so every row in it that
