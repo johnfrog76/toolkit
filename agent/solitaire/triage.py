@@ -185,6 +185,14 @@ def _assignees(issue: dict) -> list[str]:
     return out
 
 
+def _configured(tags: list[str], wanted) -> str:
+    """The first of an issue's labels that names one of ``wanted``, ignoring case
+    (GitHub's label names are), answered as the configured name -- ``Sev2`` is ``sev2``.
+    "" for none. The CLI's ``Get-P20TriageLabel`` is the same rule."""
+    by_lower = {str(w).lower(): str(w) for w in wanted}
+    return next((by_lower[t.lower()] for t in tags if t.lower() in by_lower), "")
+
+
 def who(assignee: str, size: str, viewer: str = "") -> str:
     """Who has an item (D-AR10), one rule: the first assignee -- ``rituals.assignMe``
     ("me") when it is the viewer (ignoring case, as GitHub's logins are),
@@ -241,7 +249,7 @@ def fill_triage(
         if str(issue.get("state", "OPEN")).upper() != "OPEN":
             continue
         tags = _label_names(issue.get("labels"))
-        size = next((t for t in tags if t in names), "")
+        size = _configured(tags, names)
         assignee = next(iter(_assignees(issue)), "")
         item = TriageIssue(
             number=int(issue.get("number", 0)),
@@ -251,9 +259,9 @@ def fill_triage(
             size=size,
             assignee=assignee,
             who=who(assignee, size, viewer),
-            severity=next((t for t in tags if t in severities), ""),
-            deepWater=deep in tags,
-            type=next((t for t in tags if t in accounting._LABEL_TO_TYPE), ""),
+            severity=_configured(tags, severities),
+            deepWater=bool(_configured(tags, [deep])),
+            type=_configured(tags, accounting._LABEL_TO_TYPE),
             opened=str(issue.get("createdAt") or ""),
             excerpt=excerpt(issue.get("body")),
         )
