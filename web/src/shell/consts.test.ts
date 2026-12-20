@@ -349,6 +349,7 @@ describe("consts.json", () => {
       // A release title's state: the Backlog's group line says it.
       releaseStates: ["inProgress", "planned", "shipped"],
       releaseCarried: "Carried from {tag}",
+      releaseCardShipped: "shipped",
       suggestShapes: ["start", "delegate", "route", "place"],
       suggestOwnerSeat: "fable",
       cornerShapes: ["oneLeft", "manyLeft", "reached", "nothingInReach"],

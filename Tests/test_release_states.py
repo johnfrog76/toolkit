@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -43,6 +44,7 @@ except Exception as exc:  # pragma: no cover
     skip_module(f"the agent's dependencies are not installed: {exc}")
 
 TABLE = json.loads((PKG_ROOT / "Tests/fixtures/parsers/release-states.json").read_text(encoding="utf-8"))
+SHIPPED = json.loads((PKG_ROOT / "Tests/fixtures/parsers/card-shipped.json").read_text(encoding="utf-8"))
 HASHES = json.loads((PKG_ROOT / "Tests/fixtures/parsers/card-commit-hashes.json").read_text(encoding="utf-8"))
 GH_ORG = "https://github.com/someone/product"
 
@@ -82,6 +84,12 @@ class TheCardsHashes(unittest.TestCase):
             for text in texts:
                 with self.subTest(row=row["name"], crlf=text != row["content"]):
                     self.assertEqual(card_commit_hashes(text), (row["squash"], row["bullets"]))
+
+    def test_every_shipped_row(self):
+        for row in SHIPPED["rows"]:
+            with self.subTest(row=row["name"]):
+                got = card_shipped(row["squash"], row["bullets"], row["known"], set(row["released"]))
+                self.assertEqual(got, row["expected"])
 
     def test_the_squash_bullets_the_clone_has_decide_else_the_other_bullets(self):
         known = {"aaa": "aaa1", "bbb": "bbb1", "ccc": "ccc1"}
@@ -283,7 +291,7 @@ class TheClonesCommits(unittest.TestCase):
         return walks, mock.patch.object(git_history, "git_read", side_effect=read)
 
     def test_what_the_clone_has_and_what_the_release_tags_reach(self):
-        known, released, failed = release_hash_read(
+        known, released, failed, _unread = release_hash_read(
             self.repo,
             [("v1.1.0", self._oid("v1.1.0"))],
             [self.commits["one"][:7], self.commits["three"][:7], "feedbee"],
@@ -295,8 +303,9 @@ class TheClonesCommits(unittest.TestCase):
         self.assertEqual(failed, [])
 
     def test_a_clone_that_does_not_answer_walks_fail_and_name_every_tag(self):
-        known, released, failed = release_hash_read(self.root / "nowhere", [("v1.1.0", "abc")], ["abc1234"])
+        known, released, failed, _unread = release_hash_read(self.root / "nowhere", [("v1.1.0", "abc")], ["abc1234"])
         self.assertEqual((known, released, failed), ({}, set(), ["v1.1.0"]))
+        self.assertEqual(_unread, 1)
 
     def test_a_release_is_walked_once_and_a_new_one_walks_once(self):
         walks, patch = self._counted()
@@ -309,7 +318,7 @@ class TheClonesCommits(unittest.TestCase):
             self.assertEqual(len(walks), 1)
             _git(self.repo, "tag", "v1.3.0", self.commits["three"])
             both = first + [("v1.3.0", self._oid("v1.3.0"))]
-            _, released, _ = release_hash_read(self.repo, both, [])
+            _, released, _, _ = release_hash_read(self.repo, both, [])
             # One new release, one new walk: only what it adds over the release before it.
             self.assertEqual(len(walks), 2)
             self.assertEqual(walks[1], ["rev-list", "refs/tags/v1.3.0", "^refs/tags/v1.1.0"])
@@ -318,7 +327,7 @@ class TheClonesCommits(unittest.TestCase):
             self.assertEqual(len(walks), 2)
             # A tag deleted and made again is a new object, so a new key: it walks again.
             _git(self.repo, "tag", "-f", "v1.3.0", self.commits["two"])
-            _, released, _ = release_hash_read(self.repo, first + [("v1.3.0", self._oid("v1.3.0"))], [])
+            _, released, _, _ = release_hash_read(self.repo, first + [("v1.3.0", self._oid("v1.3.0"))], [])
             self.assertEqual(len(walks), 3)
             self.assertEqual(released, {self.commits[n] for n in ("one", "two")})
 
@@ -327,14 +336,14 @@ class TheClonesCommits(unittest.TestCase):
         refs = [("v1.1.0", self._oid("v1.1.0")), ("v1.3.0", self._oid("v1.3.0"))]
         walks, patch = self._counted(fail=["v1.3.0"])
         with patch:
-            _, released, failed = release_hash_read(self.repo, refs, [])
+            _, released, failed, _ = release_hash_read(self.repo, refs, [])
             # The release before it still decides; the failed one is named and holds nothing known.
             self.assertEqual((released, failed), ({self.commits["one"]}, ["v1.3.0"]))
             self.assertEqual(len(walks), 2)
             # Not kept: the next read walks it again, and the release that answered is not walked.
             release_hash_read(self.repo, refs, [])
             self.assertEqual(len(walks), 3)
-        _, released, failed = release_hash_read(self.repo, refs, [])
+        _, released, failed, _ = release_hash_read(self.repo, refs, [])
         self.assertEqual(failed, [])
         self.assertEqual(released, {self.commits[n] for n in ("one", "two", "three")})
 
@@ -381,6 +390,77 @@ class TheClonesCommits(unittest.TestCase):
         self.assertNotIn("v1.1.0", r["releases_reason"])
         # Unfailed, the reason is gone.
         self.assertEqual(self._get().json()["releases_reason"], "")
+
+    def test_more_release_tags_than_the_bound_still_read_the_second_request_from_the_cache(self):
+        _git(self.repo, "tag", "v1.2.0", self.commits["two"])
+        _git(self.repo, "tag", "v1.3.0", self.commits["three"])
+        _git(self.repo, "tag", "v1.4.0", self.commits["three"])
+        refs = [(t, self._oid(t)) for t in ("v1.1.0", "v1.2.0", "v1.3.0", "v1.4.0")]
+        walks, patch = self._counted()
+        with patch, mock.patch.object(git_history, "_WALKS_PER_ROOT", 2):
+            release_hash_read(self.repo, refs, [])
+            self.assertEqual(len(walks), 4)
+            # Four releases, room for two: the oldest-first read must not evict what it reads next.
+            release_hash_read(self.repo, refs, [])
+            self.assertEqual(len(walks), 4)
+
+    def test_threads_reading_at_once_never_trip_over_the_cache(self):
+        _git(self.repo, "tag", "v1.2.0", self.commits["two"])
+        _git(self.repo, "tag", "v1.3.0", self.commits["three"])
+        refs = [(t, self._oid(t)) for t in ("v1.1.0", "v1.2.0", "v1.3.0")]
+        errors: list[BaseException] = []
+
+        def read():
+            try:
+                for _ in range(20):
+                    release_hash_read(self.repo, refs, [])
+                    clear_release_walks()
+            except BaseException as exc:
+                errors.append(exc)
+
+        with mock.patch.object(git_history, "_WALKS_PER_ROOT", 1):
+            threads = [threading.Thread(target=read) for _ in range(8)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(errors, [])
+
+    def test_a_shallow_clone_stores_no_walk(self):
+        refs = [("v1.1.0", self._oid("v1.1.0"))]
+        walks, patch = self._counted()
+        with patch:
+            (self.repo / ".git" / "shallow").write_text(self.commits["one"] + "\n", encoding="utf-8")
+            release_hash_read(self.repo, refs, [])
+            release_hash_read(self.repo, refs, [])
+            # Its history stops at its boundary: each read walks again, and nothing is kept.
+            self.assertEqual(len(walks), 2)
+            (self.repo / ".git" / "shallow").unlink()
+            release_hash_read(self.repo, refs, [])
+            release_hash_read(self.repo, refs, [])
+            self.assertEqual(len(walks), 3)
+
+    def test_a_worktrees_shallow_file_is_found_in_the_common_directory(self):
+        work = self.root / "work"
+        _git(self.repo, "worktree", "add", "-q", "--detach", str(work))
+        self.assertFalse(git_history._is_shallow(work))
+        (self.repo / ".git" / "shallow").write_text(self.commits["one"] + "\n", encoding="utf-8")
+        self.assertTrue(git_history._is_shallow(work))
+        self.assertTrue(git_history._is_shallow(self.root / "nowhere"))
+
+    def test_a_failed_read_of_the_hashes_is_counted_and_said(self):
+        real = git_history.git_read
+
+        def read(args, cwd):
+            return None if "--no-walk" in args else real(args, cwd)
+
+        with mock.patch.object(git_history, "git_read", side_effect=read):
+            got = release_hash_read(self.repo, [("v1.1.0", self._oid("v1.1.0"))], [self.commits["one"][:7]])
+            self.assertEqual((got.known, got.unread), ({}, 1))
+            _git(self.repo, "tag", "v1.3.0", self.commits["three"])
+            r = self._get().json()
+        self.assertIn("could not be asked", r["releases_reason"])
+        self.assertNotIn("could not be read", r["releases_reason"])
 
 
 if __name__ == "__main__":

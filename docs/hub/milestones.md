@@ -237,10 +237,10 @@ is the checkout's `rev-parse --show-toplevel` and `remote get-url origin`, then 
 commits are asked of the same clone by one `rev-list <tag> ^<the release before it>` per release tag -- the CLI's
 own range read -- and one `rev-list --no-walk --ignore-missing` per hundred hashes the cards of `current/` and
 `archive/` name -- none fetching. The agent keeps each walk in memory, keyed on the tag's object id and the previous
-release's (read in the same `for-each-ref`; nothing is written, and it is bounded per clone), so after the first
+release's (read in the same `for-each-ref`; nothing is written, and it is bounded per clone, never evicting a walk the request in hand reads, guarded for the worker threads, and not kept at all in a shallow clone, whose `shallow` file in the git directory says its history stops short), so after the first
 request a read walks nothing and a new release walks once. A walk that fails is never kept and never read as
 "not shipped": that release is read by its tag name alone, as before, and `releases_reason` on the response says
-which ones, in a sentence (also logged); nothing draws it. With no clone found, or one git cannot read, `releases` is empty and no line carries a
+which ones, in a sentence (also logged), and so does a read of the cards' hashes that failed -- those cards are then not recognised as shipped; nothing draws it. A squash bullet is read in any case, as the CLI reads it, so a hand-written `Squash-Merged to` counts. With no clone found, or one git cannot read, `releases` is empty and no line carries a
 word -- what it says for a release the Releases read does not know. It is read whether or not Team Agile is
 on: the state is the release's. A closed GitHub milestone has no word of its own.
 

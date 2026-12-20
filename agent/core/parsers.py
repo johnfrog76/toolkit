@@ -33,6 +33,7 @@ from .consts import (
     re_tag_separator,
     release_folders,
     rituals_assign_me,
+    rituals_release_card_shipped,
     rituals_release_carried,
     rituals_release_states,
     stamp_agent,
@@ -664,7 +665,7 @@ def _plan_titles(files: dict[str, str], cards: list[dict]) -> list[tuple[tuple[i
     titles: list[str] = []
     for card in cards or []:
         release = card.get("release", "")
-        if not release or card.get("state") == _SHIPPED_CARD or release in titles:
+        if not release or card.get("state") == rituals_release_card_shipped() or release in titles:
             continue
         titles.append(release)
     for key, text in (files or {}).items():
@@ -679,10 +680,6 @@ def _plan_titles(files: dict[str, str], cards: list[dict]) -> list[tuple[tuple[i
 
 
 _Version = tuple[int, int, int]
-
-# A card's state when every commit of it the clone has is in a release tag
-# (``Invoke-P20ReleasesFill``'s ``shipped``): its release line names no plan.
-_SHIPPED_CARD = "shipped"
 
 
 def _release_horizon(
@@ -739,11 +736,11 @@ def card_commit_hashes(content: str) -> tuple[list[str], list[str]]:
     """(the squash bullets' hashes, every commit bullet's hash) of a card, lowercase, in
     file order: the hashes that stand for it in the Releases read. A commit bullet is
     ``regex.commitBullet`` anywhere in the card; a squash bullet is one whose text after
-    the hash is `` #<n> <tokens.squashPhrase> <base>``.
+    the hash is `` #<n> <tokens.squashPhrase> <base>``, in any case (the CLI reads it so).
     Mirror: ``Get-P20CardSquashHashes`` and ``Get-P20CardBulletHashes`` in
     ``Scripts/Add-CommitBullet.ps1``."""
     bullet = re_commit_bullet()
-    tail = re.compile(r"^\s+#\d+\s+" + re.escape(token_squash_phrase()) + r"\s+\S")
+    tail = re.compile(r"^\s+#\d+\s+" + re.escape(token_squash_phrase()) + r"\s+\S", re.IGNORECASE)
     squash: list[str] = []
     every: list[str] = []
     for line in (content or "").replace("\r\n", "\n").split("\n"):

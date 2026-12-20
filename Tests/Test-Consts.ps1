@@ -288,6 +288,8 @@ $expected = [ordered]@{
     'rituals.releaseStates'      = 'inProgress,planned,shipped'
     # The mark on a card a tag was cut without (Releases' carriedLine, the Backlog's row).
     'rituals.releaseCarried'     = 'Carried from {tag}'
+    # A card's state once a release tag holds its commits: it names no plan.
+    'rituals.releaseCardShipped' = 'shipped'
     'rituals.suggestShapes'      = 'start,delegate,route,place'
     'rituals.suggestOwnerSeat'   = 'fable'
     'rituals.cornerShapes'       = 'oneLeft,manyLeft,reached,nothingInReach'

@@ -608,7 +608,7 @@ function Get-P20BacklogPlanCards {
         $state = ''
         if ($known.Count -gt 0) {
             $pick = Get-P20CardRelease -Squash @($p.squash) -Bullets @($p.bullets) -Known $known -FirstIn $firstIn -Tags $Tags
-            if ([string]$pick.tag) { $state = 'shipped' }
+            if ([string]$pick.tag) { $state = [string](Get-P20Consts).rituals.releaseCardShipped }
         }
         $out += , @{ release = [string]$p.release; state = $state }
     }

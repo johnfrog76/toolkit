@@ -132,6 +132,21 @@ foreach ($row in @($chTable.rows)) {
     }
 }
 
+# From a card's hashes to whether a release tag holds it: Tests/fixtures/parsers/card-shipped.json,
+# which Tests/test_release_states.py asserts from the agent's half (card_shipped). Shipped is
+# Get-P20CardRelease naming a tag.
+$csTable = Get-Content -LiteralPath (Join-Path $pkgRoot 'Tests/fixtures/parsers/card-shipped.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$csTags = @(ConvertFrom-P20TagRefs -Lines @("v1.0.0`t2026-01-01"))
+foreach ($row in @($csTable.rows)) {
+    $csKnown = @{}
+    foreach ($p in @($row.known.PSObject.Properties)) { $csKnown[[string]$p.Name] = [string]$p.Value }
+    $csFirstIn = @{}
+    foreach ($full in @($row.released)) { $csFirstIn[[string]$full] = 'v1.0.0' }
+    $pick = Get-P20CardRelease -Squash @($row.squash) -Bullets @($row.bullets) -Known $csKnown -FirstIn $csFirstIn -Tags $csTags
+    $shippedGot = [bool]([string]$pick.tag)
+    Assert-True "card shipped: $($row.name)" ($shippedGot -eq [bool]$row.expected) "got $shippedGot, want $($row.expected)"
+}
+
 foreach ($row in @(@('v1.7.0', '1.7.0'), @('v2147483647.0.0', '2147483647.0.0'), @('v3000000000.0.0', ''), @('v1.99999999999.0', ''))) {
     $v = Get-P20ReleaseVersion $row[0]
     Assert-True "a version: '$($row[0])' reads $(if ($row[1]) { $row[1] } else { 'as none, never an overflow' })" ("$v" -ceq $row[1]) "$v"

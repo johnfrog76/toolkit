@@ -20,6 +20,12 @@
       "bullets": ["1111111", "2222222", "3333333"]
     },
     {
+      "name": "a hand-written squash bullet in any case still reads as one, as the CLI's reader does",
+      "content": "- 3333333 #13 Squash-Merged to main 2026-01-01\n- 4444444 #14 SQUASH-MERGED TO main 2026-01-02\n",
+      "squash": ["3333333", "4444444"],
+      "bullets": ["3333333", "4444444"]
+    },
+    {
       "name": "a hash in backticks, upper case ignored, fewer than seven characters ignored, a hash in prose ignored",
       "content": "- `abcdef1` first\n- ABCDEF2 shouted\n- abcde3 short\nFixed in abcdef4 by hand.\n  - abcdef5 indented\n",
       "squash": [],

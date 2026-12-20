@@ -704,6 +704,12 @@ def rituals_release_states() -> tuple[str, ...]:
     return tuple(consts()["rituals"]["releaseStates"])
 
 
+def rituals_release_card_shipped() -> str:
+    """A card's state when every commit of it the clone has is in a release tag: the Releases
+    read's own word, and the one that drops its release line from the plan titles."""
+    return str(consts()["rituals"]["releaseCardShipped"])
+
+
 def rituals_release_carried() -> str:
     """The mark on a card carried from a plan whose tag was cut without it, ``{tag}``
     the plan it came from: the Releases read's ``carriedLine`` and the Backlog row's."""

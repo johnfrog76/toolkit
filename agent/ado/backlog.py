@@ -71,7 +71,13 @@ from ..core.config import (
     tracker,
     tracker_repos,
 )
-from ..core.consts import folder_archive, folder_backlog, folder_current, release_folders
+from ..core.consts import (
+    folder_archive,
+    folder_backlog,
+    folder_current,
+    release_folders,
+    rituals_release_card_shipped,
+)
 from ..core.git_history import git_read, release_hash_read
 from ..core.parsers import (
     backlog_card,
@@ -239,22 +245,29 @@ def _with_state(rows: list[dict], root: Path, refs: list[tuple[str, str]]) -> tu
         ((n, o) for n, o in refs if release_version(n) is not None), key=lambda r: release_version(r[0])
     )
     asked = [h for r in rows for h in (*r["squash"], *r["bullets"])]
-    known, released, failed = (
-        release_hash_read(root, release_refs, asked) if release_refs and asked else ({}, set(), [])
-    )
+    read = release_hash_read(root, release_refs, asked) if release_refs and asked else None
+    known, released = (read.known, read.released) if read else ({}, set())
     out = [
         {
             "release": r["release"],
-            "state": "shipped" if known and card_shipped(r["squash"], r["bullets"], known, released) else "",
+            "state": rituals_release_card_shipped()
+            if known and card_shipped(r["squash"], r["bullets"], known, released)
+            else "",
         }
         for r in rows
     ]
-    why = ""
-    if failed:
-        why = (
-            f"The commits of {', '.join(failed)} could not be read, so a card that shipped there is not "
+    said = []
+    if read and read.failed:
+        said.append(
+            f"The commits of {', '.join(read.failed)} could not be read, so a card that shipped there is not "
             "recognised; those releases are read by their tag names alone."
         )
+    if read and read.unread:
+        said.append(
+            "The clone could not be asked about some cards' commits, so those cards are not recognised as shipped."
+        )
+    why = " ".join(said)
+    if why:
         log.warning("backlog: %s", why)
     return out, why
 

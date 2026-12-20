@@ -255,6 +255,7 @@ EXPECTED = {
     ("rituals", "motions"): ["closed", "started", "inProgress"],
     ("rituals", "releaseStates"): ["inProgress", "planned", "shipped"],
     ("rituals", "releaseCarried"): "Carried from {tag}",
+    ("rituals", "releaseCardShipped"): "shipped",
     ("rituals", "suggestShapes"): ["start", "delegate", "route", "place"],
     ("rituals", "suggestOwnerSeat"): "fable",
     ("rituals", "cornerShapes"): ["oneLeft", "manyLeft", "reached", "nothingInReach"],
@@ -717,6 +718,7 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.rituals_motions(), tuple(EXPECTED[("rituals", "motions")]))
         self.assertEqual(C.rituals_release_states(), tuple(EXPECTED[("rituals", "releaseStates")]))
         self.assertEqual(C.rituals_release_carried(), EXPECTED[("rituals", "releaseCarried")])
+        self.assertEqual(C.rituals_release_card_shipped(), EXPECTED[("rituals", "releaseCardShipped")])
         self.assertEqual(C.rituals_suggest_shapes(), tuple(EXPECTED[("rituals", "suggestShapes")]))
         self.assertEqual(C.rituals_suggest_exclusions(), tuple(EXPECTED[("rituals", "suggestExclusions")]))
         self.assertEqual(C.rituals_suggest_owner_seat(), EXPECTED[("rituals", "suggestOwnerSeat")])
