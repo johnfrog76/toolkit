@@ -186,6 +186,9 @@ foreach ($row in @($carry.rows)) {
     $gotText = (@($got.Keys | Sort-Object -CaseSensitive | ForEach-Object { "$_=$($got[$_])" })) -join ' ; '
     $wantText = (@($row.expected.PSObject.Properties | Sort-Object Name -CaseSensitive | ForEach-Object { "$($_.Name)=$($_.Value)" })) -join ' ; '
     Assert-True "the carry, rows: $($row.name)" ($gotText -ceq $wantText) "got [$gotText] want [$wantText]"
+    $gotOrder = (@(@($read.Rows) | ForEach-Object { [string]$_.Id })) -join ','
+    $wantOrder = (@(@($row.order) | ForEach-Object { [string]$_ })) -join ','
+    Assert-True "the carry, row order: $($row.name)" ($gotOrder -ceq $wantOrder) "got [$gotOrder] want [$wantOrder]"
     # The carried cards are the ones Releases carries, only where a release is in progress.
     $marked = (@(@($read.Rows) | Where-Object { $_.CarriedFrom } | ForEach-Object { "$($_.Id)=$($_.CarriedFrom)" } | Sort-Object -CaseSensitive)) -join ' ; '
     $want = ''
