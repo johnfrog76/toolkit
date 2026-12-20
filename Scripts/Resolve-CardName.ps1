@@ -168,7 +168,7 @@ function Test-P20CardFileName {
         Is this file name a card? Any name that does not start with a dot and
         carries a card id by Get-P20CardId. The extension does not decide: a
         card kept as .txt, or with none, is as much a card as an .md one. The
-        one rule behind what Releases, the Backlog and the card ledger list;
+        one rule behind the cards Releases and the Backlog read;
         its agent twin is is_card_file in agent/core/parsers.py, held to it by
         Tests/fixtures/parsers/card-files.json.
     #>
@@ -176,7 +176,7 @@ function Test-P20CardFileName {
         [Parameter(Mandatory = $true)][string]$Name,
         [Parameter(Mandatory = $true)][string]$Pattern
     )
-    if ($Name.StartsWith('.')) { return $false }
+    if ($Name.StartsWith('.', [System.StringComparison]::Ordinal)) { return $false }
     return [bool](Get-P20CardId -Name $Name -Pattern $Pattern)
 }
 

@@ -413,13 +413,12 @@ try {
             @('current/.103-hidden.md', "# Bug 103: Hidden`n`n**Release:** v1.9.0`n`n---`n`n**Created:** 2026-01-03`n"))) {
         [System.IO.File]::WriteAllText((Join-Path $tHub "widgets/$($card[0])"), $card[1], (New-Object System.Text.UTF8Encoding($false)))
     }
-    $tRun = { param([string]$Commands) (@(Invoke-P20TestHost -NonInteractive -Command (($gPre -replace [regex]::Escape("'$gHub'"), "'$tHub'") + $Commands)) | ForEach-Object { "$_" }) -join "`
-" }
+    $tRun = { param([string]$Commands) (@(Invoke-P20TestHost -NonInteractive -Command (($gPre -replace [regex]::Escape("'$gHub'"), "'$tHub'") + $Commands)) | ForEach-Object { "$_" }) -join "`n" }
     $out = & $tRun "${prefix}Backlog"
-    $keptLine = @($out -split "`
-" | Where-Object { $_ -match '\b101\b' })
+    $keptLine = @($out -split "`n" | Where-Object { $_ -match '\b101\b' })
     # 102 names v1.2.0 whatever its extension, so v1.2.0 is the release in progress, as Releases reads it.
     Assert-True 'a card kept as .txt names the release in progress, and the waiting card is carried into it' ($keptLine.Count -eq 1 -and $keptLine[0] -match 'v1\.2\.0 \(Carried from v1\.1\.0\)') $out
+    Assert-True 'the card kept as .txt is a row of the release in progress, marked in play' (@($out -split "`n" | Where-Object { $_ -match '\b102\b' -and $_ -match 'Kept as text' }).Count -eq 1) $out
     Assert-True 'a dot-file is no card to the Backlog, whatever its release line' ($out -notmatch 'v1\.9\.0' -and $out -notmatch '\b103\b') $out
 
     # -- On an Azure DevOps Space ---------------------------------------------------
