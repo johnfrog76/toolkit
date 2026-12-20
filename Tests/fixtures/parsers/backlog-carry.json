@@ -1,5 +1,5 @@
 {
-  "_": "ONE table, read by both readers of where an open card sits among the Backlog's release groups (docs/hub/milestones.md, \"The Backlog: the order as a table\"): the agent's Backlog read (backlog_rows then backlog_issues, then the carry, in Tests/test_backlog_carry.py) and the Releases read's carry rule (Invoke-P20ReleasePlan in Scripts/Read-Releases.ps1, in Tests/Test-Releases.ps1). A row gives the Space: cards (id, folder -- current, backlog or archive -- the release line, and an issue number where the card's link is that issue), files (order files keyed <folder>/<name>), issues (the open issues the tracker holds: number, title, GitHub milestone) and tags (the clone's local tag names; null for no clone on this machine, which the CLI reads as no tag). expected is the group each row of the Backlog sits in, by the card's id or by #<number> for an open issue no card holds: the release's title, or \"\" for the cards with no release. carried is the Releases read's answer, card id to the plan it was carried from, and plan the release in progress it carries them into (\"\" for none): the CLI asserts both. filtered, where a row has it, maps a milestone filter (ignoring case) to the ids it keeps: it matches the group a row ends in, so a carried card answers to the release in progress and not to the release it was carried from.",
+  "_": "ONE table, read by both readers of where an open card sits among the Backlog's release groups (docs/hub/milestones.md, \"The Backlog: the order as a table\"): the agent's Backlog read (backlog_rows then backlog_issues, then the carry, in Tests/test_backlog_carry.py) and the Releases read's carry rule (Invoke-P20ReleasePlan in Scripts/Read-Releases.ps1, in Tests/Test-Releases.ps1). A row gives the Space: cards (id, folder -- current, backlog or archive -- the release line, and an issue number where the card's link is that issue), files (order files keyed <folder>/<name>), issues (the open issues the tracker holds: number, title, GitHub milestone) and tags (the clone's local tag names; null for no clone on this machine, which the CLI reads as no tag). expected is the group each row of the Backlog sits in, by the card's id or by #<number> for an open issue no card holds: the release's title, or \"\" for the cards with no release. carried is the Releases read's answer, card id to the plan it was carried from, order is the card rows of the Backlog in the order they are printed (the issues no card holds are not in it), asserted by the agent and the Backlog read; and plan the release in progress it carries them into (\"\" for none): the CLI asserts both. filtered, where a row has it, maps a milestone filter (ignoring case) to the ids it keeps: it matches the group a row ends in, so a carried card answers to the release in progress and not to the release it was carried from.",
   "rows": [
     {
       "name": "no release line: the card has no group, whatever the tags say",
@@ -11,6 +11,7 @@
       "files": {},
       "issues": [],
       "expected": { "101": "", "102": "v1.2.0" },
+      "order": ["102", "101"],
       "carried": {},
       "plan": "v1.2.0"
     },
@@ -24,6 +25,7 @@
       "files": {},
       "issues": [],
       "expected": { "111": "v1.2.0", "112": "v1.3.0" },
+      "order": ["111", "112"],
       "carried": {},
       "plan": "v1.2.0"
     },
@@ -34,6 +36,7 @@
       "files": {},
       "issues": [],
       "expected": { "121": "v1.2.0" },
+      "order": ["121"],
       "carried": {},
       "plan": "v1.2.0"
     },
@@ -47,6 +50,7 @@
       "files": {},
       "issues": [],
       "expected": { "131": "v1.2.0", "132": "v1.2.0" },
+      "order": ["131", "132"],
       "carried": { "131": "v1.1.0" },
       "plan": "v1.2.0",
       "filtered": { "v1.2.0": ["131", "132"], "V1.1.0": [] }
@@ -62,6 +66,7 @@
       "files": {},
       "issues": [],
       "expected": { "141": "v1.2.0", "142": "v1.2.0", "143": "v1.2.0" },
+      "order": ["141", "142", "143"],
       "carried": { "141": "v1.1.0", "142": "v1.1.0" },
       "plan": "v1.2.0"
     },
@@ -75,6 +80,7 @@
       "files": {},
       "issues": [],
       "expected": { "151": "v1.2.0", "152": "v1.2.0" },
+      "order": ["151", "152"],
       "carried": { "151": "v1.0.5" },
       "plan": "v1.2.0"
     },
@@ -88,6 +94,7 @@
       "files": {},
       "issues": [],
       "expected": { "161": "Sprint 4", "162": "v1.2.0" },
+      "order": ["161", "162"],
       "carried": {},
       "plan": "v1.2.0"
     },
@@ -101,6 +108,7 @@
       "files": {},
       "issues": [],
       "expected": { "171": "v1.1.0", "172": "v1.2.0" },
+      "order": ["171", "172"],
       "carried": {},
       "plan": "v1.1.0",
       "filtered": { "v1.1.0": ["171"], "v1.2.0": ["172"] }
@@ -115,6 +123,7 @@
       "files": {},
       "issues": [],
       "expected": { "171": "v1.1.0", "172": "v1.2.0" },
+      "order": ["171", "172"],
       "carried": {},
       "plan": "v1.1.0"
     },
@@ -131,6 +140,7 @@
         { "number": 22, "title": "Wrapped, no card", "milestone": "Sprint A" }
       ],
       "expected": { "181": "v1.1.0", "182": "v1.2.0", "#22": "v1.1.0" },
+      "order": ["182", "181"],
       "carried": {},
       "plan": "v1.2.0"
     },
@@ -144,6 +154,7 @@
       "files": { "releases/v1-1-0.md": "# v1.1.0\n\n**GitHub milestone:** Sprint A\n" },
       "issues": [{ "number": 23, "title": "Wrapped and named", "milestone": "Sprint A" }],
       "expected": { "191": "v1.2.0", "192": "v1.2.0" },
+      "order": ["191", "192"],
       "carried": { "191": "v1.1.0" },
       "plan": "v1.2.0"
     },
@@ -154,6 +165,7 @@
       "files": {},
       "issues": [],
       "expected": { "201": "v1.1.0" },
+      "order": ["201"],
       "carried": { "201": "v1.1.0" },
       "plan": ""
     },
@@ -167,6 +179,7 @@
       "files": {},
       "issues": [],
       "expected": { "211": "v1.2.0" },
+      "order": ["211"],
       "carried": { "211": "v1.1.0" },
       "plan": "v1.2.0"
     },
@@ -177,7 +190,22 @@
       "files": { "releases/v1-2-0.md": "# v1.2.0\n" },
       "issues": [],
       "expected": { "221": "v1.2.0" },
+      "order": ["221"],
       "carried": { "221": "v1.1.0" },
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "the release in progress holds a ranked card and a card is carried into it: the carried block sits after the ranked rows",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "301", "folder": "backlog", "release": "v1.1.0" },
+        { "id": "302", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": { "releases/v1-2-0.md": "# v1.2.0\n\n## Order\n\n- 302\n" },
+      "issues": [],
+      "expected": { "301": "v1.2.0", "302": "v1.2.0" },
+      "order": ["302", "301"],
+      "carried": { "301": "v1.1.0" },
       "plan": "v1.2.0"
     }
   ]

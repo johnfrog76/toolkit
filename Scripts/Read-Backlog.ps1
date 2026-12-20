@@ -413,8 +413,9 @@ function Get-P20BacklogCarried {
       consts.json rituals.releaseCarried; every row carries both keys, '' for none. A row
       whose release came from a wrapped GitHub milestone (FromMilestone) has no line of
       its own and stays. With no tag, or no release in progress, every row stays. The
-      carried are a block, the oldest plan first and then by file name, set where the
-      release in progress's own rows begin (else where the first of them was).
+      carried are a block, the oldest plan first and then by file name, set after the
+      release in progress's ranked rows, first among its unranked ones (else where its own
+      rows begin, else where the first of them was).
       agent/core/parsers.py release_plan_carried() is the same rule, and
       Tests/fixtures/parsers/backlog-carry.json holds the two to one table.
     #>
@@ -448,9 +449,14 @@ function Get-P20BacklogCarried {
         [void]$carried.Add(@{ Version = $v; File = [string]$r.File; Index = $carried.Count; Row = $row })
     }
     if ($carried.Count -eq 0) { return , $kept.ToArray() }
+    $first = -1
+    $afterRanked = -1
     for ($i = 0; $i -lt $kept.Count; $i++) {
-        if ([string]$kept[$i].Release -ceq $next) { $at = $i; break }
+        if ([string]$kept[$i].Release -cne $next) { continue }
+        if ($first -lt 0) { $first = $i }
+        if ($null -ne $kept[$i].Rank -and -not [bool]$kept[$i].FromMilestone) { $afterRanked = $i + 1 }
     }
+    if ($afterRanked -ge 0) { $at = $afterRanked } elseif ($first -ge 0) { $at = $first }
     $carried.Sort([System.Comparison[object]] {
             param($a, $b)
             $byVersion = $a.Version.CompareTo($b.Version)
