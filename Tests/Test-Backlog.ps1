@@ -153,6 +153,58 @@ foreach ($shape in @("a card's link joins its issue", "wrapping its issue's mile
 }
 Write-Host ""
 
+# -- Where an open card sits: the carry, over its shared table ---------------------------
+# Tests/fixtures/parsers/backlog-carry.json, which Tests/test_backlog_carry.py asserts from the
+# agent's half and Tests/Test-Releases.ps1 from the Releases read's. This runs Get-P20BacklogRead,
+# the read the verb calls: the rows, the tracker join, the carry, then the milestone filter.
+Write-Host "-- Where an open card sits: the shared table (carry) ---" -ForegroundColor Cyan
+$carry = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'fixtures/parsers/backlog-carry.json'), (New-Object System.Text.UTF8Encoding($false))) | ConvertFrom-Json
+foreach ($row in @($carry.rows)) {
+    $cards = @()
+    $lines = @()
+    foreach ($k in @($row.cards)) {
+        $lines += [string]$k.release
+        if ([string]$k.folder -ceq 'archive') { continue }
+        $text = "# Bug $($k.id): Card $($k.id)`n`n"
+        if ([string]$k.release) { $text += "**Release:** $($k.release)`n`n" }
+        if ($k.issue) { $text += "**ADO Link:** https://github.com/someone/product/issues/$($k.issue)`n" }
+        $card = ConvertTo-P20BacklogCard -Name "$($k.id)-card.prompt.md" -Folder ([string]$k.folder) -Content $text -TypeNames $jNames -Pattern $jPattern
+        if ($card) { $cards += $card }
+    }
+    $files = @{}
+    foreach ($prop in $row.files.PSObject.Properties) { $files[[string]$prop.Name] = [string]$prop.Value }
+    $issues = @(foreach ($i in @($row.issues)) {
+            @{ number = [int]$i.number; title = [string]$i.title; url = "https://github.com/someone/product/issues/$($i.number)"; state = 'OPEN'; createdAt = '2026-01-01T00:00:00Z'; milestone = @{ title = [string]$i.milestone }; labels = @() }
+        })
+    $tags = $null
+    if ($null -ne $row.tags) { $tags = @(ConvertFrom-P20TagRefs -Lines @(@($row.tags) | ForEach-Object { "$_`t2026-01-01" })) }
+    $read = Get-P20BacklogRead -Cards $cards -Files $files -Today '2026-02-01' -Issues $issues -CardReleases $lines -Tags $tags
+    $got = @{}
+    foreach ($r in @($read.Rows)) { $got[[string]$r.Id] = [string]$r.Release }
+    foreach ($i in @($read.Issues)) { $got["#$($i.Number)"] = [string]$i.Release }
+    $gotText = (@($got.Keys | Sort-Object -CaseSensitive | ForEach-Object { "$_=$($got[$_])" })) -join ' ; '
+    $wantText = (@($row.expected.PSObject.Properties | Sort-Object Name -CaseSensitive | ForEach-Object { "$($_.Name)=$($_.Value)" })) -join ' ; '
+    Assert-True "the carry, rows: $($row.name)" ($gotText -ceq $wantText) "got [$gotText] want [$wantText]"
+    # The carried cards are the ones Releases carries, only where a release is in progress.
+    $marked = (@(@($read.Rows) | Where-Object { $_.CarriedFrom } | ForEach-Object { "$($_.Id)=$($_.CarriedFrom)" } | Sort-Object -CaseSensitive)) -join ' ; '
+    $want = ''
+    if ([string]$row.plan) { $want = (@($row.carried.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" } | Sort-Object -CaseSensitive)) -join ' ; ' }
+    Assert-True "the carry, marks: $($row.name)" ($marked -ceq $want) "got [$marked] want [$want]"
+    $badMark = @(@($read.Rows) | Where-Object { $_.CarriedFrom -and ($_.CarriedLine -cne "Carried from $($_.CarriedFrom)" -or $null -ne $_.Rank -or $_.Release -cne [string]$row.plan) })
+    Assert-True "the carry, mark and place: $($row.name)" ($badMark.Count -eq 0) (($badMark | ForEach-Object { $_.Id }) -join ',')
+    if ($row.filtered) {
+        foreach ($prop in $row.filtered.PSObject.Properties) {
+            $f = Get-P20BacklogRead -Cards $cards -Files $files -Today '2026-02-01' -Issues $issues -CardReleases $lines -Tags $tags -Milestone ([string]$prop.Name)
+            $ids = (@(@($f.Rows) | ForEach-Object { [string]$_.Id } | Sort-Object -CaseSensitive)) -join ','
+            $wantIds = (@(@($prop.Value) | ForEach-Object { [string]$_ } | Sort-Object -CaseSensitive)) -join ','
+            Assert-True "the carry, -Milestone $($prop.Name) matches the group a row ends in: $($row.name)" ($ids -ceq $wantIds) "got [$ids] want [$wantIds]"
+        }
+    }
+}
+$carryWords = [string](Get-P20Consts).rituals.releaseCarried
+Assert-True 'the mark is consts.json rituals.releaseCarried, as Releases says it' ((Format-P20ReleasesWord 'carried' @{ tag = 'v1.1.0' }) -ceq $carryWords.Replace('{tag}', 'v1.1.0'))
+Write-Host ""
+
 $base = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-backlog-" + [System.Guid]::NewGuid().Guid.Substring(0, 8))
 New-Item -ItemType Directory -Path $base -Force | Out-Null
 
@@ -233,7 +285,7 @@ try {
         # The route's keys, in its order, less its last: releases, the group line's
         # state words, which the page alone draws (Tests/test_backlog.py holds the route's).
         Assert-Equal "-AsJson's keys are the route's, in its order" 'space,count,rows,issues,severities,tracker' ((@($doc.PSObject.Properties | ForEach-Object { $_.Name })) -join ',')
-        Assert-Equal "a row's keys are BacklogRow's, in its order" 'rank,id,title,type,milestone,tags,age,created,file,in_play,number,url,severity,opened,state,release,from_milestone' ((@($doc.rows[0].PSObject.Properties | ForEach-Object { $_.Name })) -join ',')
+        Assert-Equal "a row's keys are BacklogRow's, in its order" 'rank,id,title,type,milestone,tags,age,created,file,in_play,number,url,severity,opened,state,release,from_milestone,carried_from,carried_line' ((@($doc.rows[0].PSObject.Properties | ForEach-Object { $_.Name })) -join ',')
         Assert-Equal '-AsJson has the same rows, in order' 'K7M2,H3RE,Q4R9,P7NX' ((@($doc.rows | ForEach-Object { $_.id })) -join ',')
         Assert-Equal "each row carries its card's state" 'Backlog,Active,Backlog,Backlog' ((@($doc.rows | ForEach-Object { $_.state })) -join ',')
         Assert-Equal "each row's release is its card's line" 'M2,M2,M2,' ((@($doc.rows | ForEach-Object { $_.release })) -join ',')
@@ -247,6 +299,52 @@ try {
 
     $out = Invoke-Verbs ("${prefix}Backlog -Help; 'HELP-EXIT=' + `$LASTEXITCODE")
     Assert-True '-Help shows the switches and names Plan -Rank' ($out -match "${prefix}Backlog -Milestone" -and $out -match "${prefix}Plan <id> -Rank" -and $out -match 'HELP-EXIT=0') $out
+
+    # -- A connected GitHub Space with a clone: the carry, typed as a verb -----------------
+    Write-Host "-- A card a tag was cut without, typed as a verb -------" -ForegroundColor Cyan
+    $gHub = Join-Path $base 'gh-hub'
+    $clone = Join-Path $base 'widgets'
+    foreach ($d in @("$gHub/widgets/backlog", $clone)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+    [System.IO.File]::WriteAllText((Join-Path $gHub 'hub.json'),
+        '{ "hub": 1, "spaces": [ { "slug": "widgets", "name": "Widgets", "status": "active", "org": "https://github.com/acme/widgets", "promptsFolder": "widgets" } ] }',
+        (New-Object System.Text.UTF8Encoding($false)))
+    foreach ($card in @(
+            @('101-shipped-without-it.prompt.md', "# Bug 101: Shipped without it`n`n**Release:** v1.1.0`n`n---`n`n**Created:** 2026-01-01`n"),
+            @('102-planned.prompt.md', "# Bug 102: Planned`n`n**Release:** v1.2.0`n`n---`n`n**Created:** 2026-01-02`n"))) {
+        [System.IO.File]::WriteAllText((Join-Path $gHub "widgets/backlog/$($card[0])"), $card[1], (New-Object System.Text.UTF8Encoding($false)))
+    }
+    foreach ($gitArgs in @(
+            @('-C', $clone, 'init', '-q'), @('-C', $clone, 'symbolic-ref', 'HEAD', 'refs/heads/main'),
+            @('-C', $clone, 'config', 'user.name', 'Backlog Test'), @('-C', $clone, 'config', 'user.email', 'backlog-test@example.com'),
+            @('-C', $clone, 'config', 'commit.gpgsign', 'false'), @('-C', $clone, 'config', 'tag.gpgsign', 'false'),
+            @('-C', $clone, 'remote', 'add', 'origin', 'https://github.com/acme/widgets.git'),
+            @('-C', $clone, 'commit', '-q', '--allow-empty', '-m', 'one'), @('-C', $clone, 'tag', 'v1.0.0'),
+            @('-C', $clone, 'commit', '-q', '--allow-empty', '-m', 'two'), @('-C', $clone, 'tag', 'v1.1.0'))) {
+        $null = Invoke-P20TestGit @gitArgs
+    }
+    $gPre = "`$env:PSModulePath = '$pkgRoot'; `$env:PROMPTS_ROOT = '$gHub'; `$env:P20_ACTIVE_SPACE = 'widgets'; `$env:P20_USAGE_LOG_DIR = '$log'; `$env:WS_ROOT = ''; " +
+        "function global:gh { `$global:LASTEXITCODE = 1; return '' }; Set-Location -LiteralPath '$clone'; " +
+        "Import-Module '$pkgRoot/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null; "
+    $gRun = { param([string]$Commands) (@(Invoke-P20TestHost -NonInteractive -Command ($gPre + $Commands)) | ForEach-Object { "$_" }) -join "`n" }
+    $out = & $gRun "${prefix}Backlog"
+    $carriedLine = @($out -split "`n" | Where-Object { $_ -match '\b101\b' })
+    Assert-True 'the table shows the shipped card in the release in progress, the mark beside it' ($carriedLine.Count -eq 1 -and $carriedLine[0] -match 'v1\.2\.0 \(Carried from v1\.1\.0\)') $out
+    Assert-True 'the card whose line is the release in progress carries nothing' (@($out -split "`n" | Where-Object { $_ -match '\b102\b' -and $_ -match 'v1\.2\.0' -and $_ -notmatch 'Carried' }).Count -eq 1) $out
+    Assert-True 'the carried card has no rank, and leads the release' ($carriedLine[0] -notmatch '^\s+\d+\s+101' -and $out.IndexOf('101') -lt $out.IndexOf('102')) $out
+    $out = & $gRun "${prefix}Backlog -Milestone v1.1.0; 'EXIT=' + `$LASTEXITCODE"
+    Assert-True '-Milestone of the shipped release no longer returns the carried card' ($out -match 'No card in backlog/ matches' -and $out -notmatch '\b101\b') $out
+    $out = & $gRun "${prefix}Backlog -Milestone V1.2.0"
+    Assert-True '-Milestone of the release in progress, ignoring case, returns it and its own card' ($out -match 'Backlog -- 2 cards waiting' -and $out -match '\b101\b' -and $out -match '\b102\b') $out
+    $out = & $gRun "${prefix}Backlog -AsJson; 'JSON-EXIT=' + `$LASTEXITCODE"
+    $jdoc = $null
+    try { $jdoc = $out.Substring(0, $out.LastIndexOf('JSON-EXIT=')) | ConvertFrom-Json } catch { $jdoc = $null }
+    Assert-True '-AsJson carries the same keys the route does: carried_from and carried_line' ($null -ne $jdoc -and $out -match 'JSON-EXIT=0') $out
+    if ($jdoc) {
+        $r101 = @($jdoc.rows | Where-Object { $_.id -ceq '101' })[0]
+        Assert-True '-AsJson: the carried row is in the release in progress, unranked, with the plan and the mark' ($r101.release -ceq 'v1.2.0' -and $null -eq $r101.rank -and $r101.carried_from -ceq 'v1.1.0' -and $r101.carried_line -ceq 'Carried from v1.1.0' -and $r101.milestone -ceq 'v1.1.0') ($r101 | ConvertTo-Json -Compress)
+    }
+    $out = & $gRun "Set-Location -LiteralPath '$base'; ${prefix}Backlog"
+    Assert-True 'with no clone to read (no tag known) nothing is carried' ($out -match '\b101\b' -and $out -match 'v1\.1\.0' -and $out -notmatch 'Carried from') $out
 
     # -- On an Azure DevOps Space ---------------------------------------------------
     Write-Host "-- On an Azure DevOps Space it refuses ----------------" -ForegroundColor Cyan

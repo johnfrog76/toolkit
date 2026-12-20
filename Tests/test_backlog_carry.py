@@ -21,7 +21,7 @@ from _skipguard import skip_module  # noqa: E402
 
 try:
     from agent.core.consts import rituals_release_carried
-    from agent.core.parsers import backlog_issues, backlog_rows, release_plan_carried
+    from agent.core.parsers import backlog_group_filter, backlog_issues, backlog_rows, release_plan_carried
 except Exception as exc:  # pragma: no cover
     skip_module(f"the agent's dependencies are not installed: {exc}")
 
@@ -105,6 +105,13 @@ class TheSharedTable(unittest.TestCase):
                         )
                     else:
                         self.assertEqual(r.get("carried_line", ""), "")
+
+    def test_a_milestone_filter_matches_the_group_a_row_ends_in(self):
+        for row in TABLE["rows"]:
+            for milestone, ids in row.get("filtered", {}).items():
+                with self.subTest(row=row["name"], milestone=milestone):
+                    kept = backlog_group_filter(read(row)["rows"], milestone)
+                    self.assertEqual(sorted(r["id"] for r in kept), sorted(ids))
 
     def test_the_mark_is_the_releases_words(self):
         self.assertEqual(rituals_release_carried().replace("{tag}", "v1.1.0"), "Carried from v1.1.0")

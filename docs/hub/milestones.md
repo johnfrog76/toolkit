@@ -204,7 +204,7 @@ and `backlog_wraps()` (`agent/core/parsers.py`) are held to one table, `Tests/fi
 Beside them the read carries `severities`, Triage's labels in the ceremony's order, which is the order the
 page's Severity sort follows.
 
-`Backlog -AsJson` prints the route's keys, in the route's order, from the same rules -- all but the last,
+`Backlog -AsJson` prints the route's keys, in the route's order, from the same rules -- `carried_from` and `carried_line` on each row included -- all but the last,
 `releases` ([The release's state on the group line](#the-releases-state-on-the-group-line)), which only the
 page draws. Two things follow Triage's
 existing split between the CLI and the agent rather than the route: its `tracker.reason` is the CLI's sentence
@@ -220,7 +220,7 @@ git](../modules/solitaire-agile.md#releases-what-shipped-read-from-git)):
 
 | State | When |
 | --- | --- |
-| `shipped` | the title is a release tag the Space's clone has -- a tagged release that still holds an item not Done, which the list shows only for an issue a wrapped milestone placed there: an open card whose line names it is [carried](#a-card-carried-from-a-tagged-release) |
+| `shipped` | the title is a release tag the Space's clone has -- a tagged release that still holds an item not Done. The list draws a shipped group only for what is not [carried](#a-card-carried-from-a-tagged-release): an issue a wrapped milestone placed there, a card placed there only by a wrap, and -- where no release is in progress, so there is nowhere to carry it -- an open card whose line names it |
 | `inProgress` | the release in progress: the plan with the lowest version above the newest release tag (with no tag, the lowest plan) |
 | `planned` | every plan after it |
 | none -- the title is absent | anything else: a title that is not a release tag (`v<major>.<minor>.<patch>`, `regex.releaseTag`), a version below the newest tag that was never tagged, a GitHub milestone's title |
@@ -239,7 +239,7 @@ The rule is the CLI's `Get-P20ReleaseStates` (`Scripts/Read-Releases.ps1`) and t
 (`agent/core/parsers.py`), held to one table, `Tests/fixtures/parsers/release-states.json`. The agent leaves
 out one step: the CLI drops the release line of a card whose commits a release tag already holds, which needs
 a git read of every card's hashes, so a card that names a release it has already shipped in still names a
-plan on the Backlog. The table states that row. `Backlog -AsJson` prints the route's keys but this one.
+plan on the Backlog. The table states that row. `Backlog -AsJson` prints the route's keys but this one; it carries `carried_from` and `carried_line` as the route does.
 
 ### A card carried from a tagged release
 
@@ -255,10 +255,14 @@ its release line still names the release it was planned for.
 - **Where it sits.** In the release in progress's group -- the plan with the lowest version above the newest tag,
   by the same rule as [the group line's state](#the-releases-state-on-the-group-line) -- not ranked there (it is not
   in that release's order file), first among that group's unranked rows, the oldest plan first and then by file
-  name, as Releases lists it. The row's `release` is that group; `carried_from` is the plan its line names and
+  name. That is the one difference from Releases, which lists the carried before every other card of the release;
+  here the ranked rows stay at the top, so ranks read 1..n. The row's `release` is that group; `carried_from` is the plan its line names and
   `carried_line` the mark, `Carried from <tag>`, in the words of `consts.json` `rituals.releaseCarried` (one string
   for the Releases read's `carriedLine` and this row). The page draws it as the Releases tab does, an outline,
-  rounded, informative badge. The Reorder controls skip it.
+  rounded, informative badge. The Reorder controls skip it. The CLI's `Backlog` does the same (`Get-P20BacklogCarried`,
+  `Scripts/Read-Backlog.ps1`): its table shows `v1.2.0 (Carried from v1.1.0)` in the Release column, and `-AsJson`
+  carries `carried_from` and `carried_line`. `-Milestone` (and the route's `?milestone=`) matches the group a row ends
+  in -- `v1.2.0` keeps a card carried into it and `v1.1.0` does not return it -- and is applied after the carry.
 - **What does not move.** A card whose line is empty, names a release not yet tagged (planned, or the release in
   progress itself), or names a title that is no release tag; a row placed only by a wrapped GitHub milestone, and
   an open issue no card holds -- Releases carries by a card's own line and fills a plan from its own wrapped
@@ -268,8 +272,9 @@ its release line still names the release it was planned for.
   sentence ("No plan for the next release yet..."). The Backlog has no group of that kind, so the card stays in
   the release its line names, as before; `Plan <id> -Milestone v<next>` starts the plan and the card moves.
 
-`Tests/fixtures/parsers/backlog-carry.json` holds both halves to one table: the Backlog's group for each row
-(`Tests/test_backlog_carry.py`), and Releases' carried cards and the release they go into (`Tests/Test-Releases.ps1`).
+`Tests/fixtures/parsers/backlog-carry.json` holds the halves to one table: the agent's group for each row
+(`Tests/test_backlog_carry.py`), the CLI Backlog's (`Tests/Test-Backlog.ps1`), and Releases' carried cards and the
+release they go into (`Tests/Test-Releases.ps1`).
 
 ### The Backlog list
 

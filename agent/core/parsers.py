@@ -787,6 +787,16 @@ def release_plan_carried(
     return kept if at is None else kept[:at] + block + kept[at:]
 
 
+def backlog_group_filter(rows: list[dict], milestone: str) -> list[dict]:
+    """The rows whose group is ``milestone``, ignoring case: the group a row ends in --
+    the release a carried card was carried into (``release_plan_carried``), else its
+    card's own release line. Applied after the carry, so ``v1.2.0`` keeps a card carried
+    into it and ``v1.1.0`` does not return it. Mirror: ``Get-P20BacklogRead``'s filter in
+    ``Scripts/Read-Backlog.ps1``."""
+    want = _fold(milestone)
+    return [r for r in rows if _fold(r["release"] if r.get("carried_from") else r["milestone"]) == want]
+
+
 def backlog_card(name: str, folder: str, content: str, type_names, prefixes) -> dict | None:
     """One open card as the Backlog reads it: ``{id, title, type, milestone, tags,
     created, folder, file, state, link}``, or None for a file with no id. ``title`` is the

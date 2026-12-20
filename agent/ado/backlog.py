@@ -69,6 +69,7 @@ from ..core.consts import folder_archive, folder_backlog, folder_current, releas
 from ..core.git_history import git_read
 from ..core.parsers import (
     backlog_card,
+    backlog_group_filter,
     backlog_issues,
     backlog_rows,
     card_id,
@@ -235,7 +236,8 @@ def backlog_for(space: str, milestone: str, tag: str, card_type: str, refresh: b
                 if f.name.endswith(".md"):
                     files[f"{name}/{f.name}"] = f.read_text(encoding="utf-8-sig", errors="replace")
 
-    rows = backlog_rows(cards, files, date.today().isoformat(), milestone, tag, card_type)
+    # The milestone filter waits for the carry: it matches the group a row ends in.
+    rows = backlog_rows(cards, files, date.today().isoformat(), "", tag, card_type)
     scope = space if space != active else ""
     issues, severities, state = _tracker_read(cfg, scope, refresh)
     joined = backlog_issues(rows, cards, issues, files, severities, milestone, tag, card_type)
@@ -247,9 +249,11 @@ def backlog_for(space: str, milestone: str, tag: str, card_type: str, refresh: b
         joined["rows"] = release_plan_carried(joined["rows"], files, lines, tags)
         titles = [r.get("release", "") for r in joined["rows"]] + [i.get("release", "") for i in joined["issues"]]
         releases = release_states(titles, files, lines, tags)
+    if milestone:
+        joined["rows"] = backlog_group_filter(joined["rows"], milestone)
     return BacklogResponse(
         space=space or active,
-        count=len(rows),
+        count=len(joined["rows"]),
         rows=[BacklogRow(**r) for r in joined["rows"]],
         issues=[BacklogIssue(**i) for i in joined["issues"]],
         severities=severities,
