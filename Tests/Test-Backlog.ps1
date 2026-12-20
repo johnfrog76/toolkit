@@ -402,6 +402,62 @@ try {
     $out = & $gRun "Set-Location -LiteralPath '$base'; ${prefix}Backlog"
     Assert-True 'with no clone to read (no tag known) nothing is carried' ($out -match '\b101\b' -and $out -match 'v1\.1\.0' -and $out -notmatch 'Carried from') $out
 
+    # -- A release whose commits could not be read -----------------------------------------
+    # A clone that answers for its tags but not for one release's range: v1.2.0's parent commit
+    # is missing from the object store, so `rev-list v1.2.0 ^v1.1.0` fails while v1.1.0's own
+    # read, and the question of which hashes the clone has, still answer.
+    Write-Host "-- A release whose commits could not be read -----------" -ForegroundColor Cyan
+    $wHub = Join-Path $base 'walk-hub'
+    $wClone = Join-Path $base 'walkers'
+    foreach ($d in @("$wHub/walkers/backlog", "$wHub/walkers/archive", $wClone)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+    [System.IO.File]::WriteAllText((Join-Path $wHub 'hub.json'),
+        '{ "hub": 1, "spaces": [ { "slug": "walkers", "name": "Walkers", "status": "active", "org": "https://github.com/acme/walkers", "promptsFolder": "walkers" } ] }',
+        (New-Object System.Text.UTF8Encoding($false)))
+    foreach ($gitArgs in @(
+            @('-C', $wClone, 'init', '-q'), @('-C', $wClone, 'symbolic-ref', 'HEAD', 'refs/heads/main'),
+            @('-C', $wClone, 'config', 'user.name', 'Backlog Test'), @('-C', $wClone, 'config', 'user.email', 'backlog-test@example.com'),
+            @('-C', $wClone, 'config', 'commit.gpgsign', 'false'), @('-C', $wClone, 'config', 'tag.gpgsign', 'false'),
+            @('-C', $wClone, 'remote', 'add', 'origin', 'https://github.com/acme/walkers.git'),
+            @('-C', $wClone, 'commit', '-q', '--allow-empty', '-m', 'one'), @('-C', $wClone, 'tag', 'v1.1.0'),
+            @('-C', $wClone, 'commit', '-q', '--allow-empty', '-m', 'two'),
+            @('-C', $wClone, 'commit', '-q', '--allow-empty', '-m', 'three'), @('-C', $wClone, 'tag', 'v1.2.0'))) {
+        $null = Invoke-P20TestGit @gitArgs
+    }
+    $wFull = @{}
+    foreach ($pair in @(@('one', 'v1.1.0'), @('two', 'v1.2.0~1'), @('three', 'v1.2.0'))) { $wFull[$pair[0]] = ([string](Invoke-P20TestGit '-C' $wClone 'rev-parse' $pair[1]).Out[0]).Trim() }
+    $wShort = @{}
+    foreach ($k in $wFull.Keys) { $wShort[$k] = $wFull[$k].Substring(0, 7) }
+    $lostObject = Join-Path $wClone (".git/objects/{0}/{1}" -f $wFull.two.Substring(0, 2), $wFull.two.Substring(2))
+    Remove-Item -LiteralPath $lostObject -Force
+    foreach ($card in @(
+            @('archive/201-shipped-early.prompt.md', "# Bug 201: Shipped early`n`n**Release:** v1.0.0`n`n- $($wShort.one) the fix`n`n---`n`n**Created:** 2026-01-01`n"),
+            @('archive/202-in-the-lost-range.prompt.md', "# Bug 202: In the lost range`n`n**Release:** v1.2.0`n`n- $($wShort.three) the fix`n`n---`n`n**Created:** 2026-01-02`n"),
+            @('backlog/203-waiting.prompt.md', "# Bug 203: Waiting`n`n**Release:** v1.3.0`n`n---`n`n**Created:** 2026-01-03`n"))) {
+        [System.IO.File]::WriteAllText((Join-Path $wHub "walkers/$($card[0])"), $card[1], (New-Object System.Text.UTF8Encoding($false)))
+    }
+    $wTags = Read-P20BacklogTags -Root $wClone
+    Assert-True 'a clone with a lost parent commit still answers for its release tags' (@($wTags).Count -eq 2) (@($wTags | ForEach-Object { $_.tag }) -join ',')
+    $wPlans = @(
+        @{ release = 'v1.0.0'; squash = @(); bullets = @($wShort.one) },
+        @{ release = 'v1.2.0'; squash = @(); bullets = @($wShort.three) }
+    )
+    $wCards = @(Get-P20BacklogPlanCards -Plans $wPlans -Root $wClone -Tags $wTags)
+    Assert-Equal 'the release whose range was read still holds its card; the one whose range failed holds nothing known, so its card is not shipped' 'v1.0.0=shipped ; v1.2.0=' ((@($wCards | ForEach-Object { "$($_.release)=$($_.state)" })) -join ' ; ')
+    $wPre = "`$env:PSModulePath = '$pkgRoot'; `$env:PROMPTS_ROOT = '$wHub'; `$env:P20_ACTIVE_SPACE = 'walkers'; `$env:P20_USAGE_LOG_DIR = '$log'; `$env:WS_ROOT = ''; " +
+        "function global:gh { `$global:LASTEXITCODE = 1; return '' }; Set-Location -LiteralPath '$wClone'; " +
+        "Import-Module '$pkgRoot/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null; "
+    $wRun = { param([string]$Commands) (@(Invoke-P20TestHost -NonInteractive -Command ($wPre + $Commands)) | ForEach-Object { "$_" }) -join "`n" }
+    $out = & $wRun "${prefix}Backlog; 'WALK-EXIT=' + `$LASTEXITCODE"
+    Assert-True 'the table lists the waiting card, exit 0' ($out -match 'WALK-EXIT=0' -and $out -match '\b203\b') $out
+    Assert-True 'the table says nothing of the release whose commits could not be read' ($out -notmatch 'could not be read') $out
+    $out = & $wRun "${prefix}Backlog -AsJson; 'WALK-JSON-EXIT=' + `$LASTEXITCODE"
+    $wDoc = $null
+    try { $wDoc = $out.Substring(0, $out.LastIndexOf('WALK-JSON-EXIT=')) | ConvertFrom-Json } catch { $wDoc = $null }
+    Assert-True '-AsJson prints one object, exit 0' ($null -ne $wDoc -and $out -match 'WALK-JSON-EXIT=0') $out
+    if ($wDoc) {
+        Assert-True '-AsJson has no field for it' (@($wDoc.PSObject.Properties | Where-Object { $_.Name -eq 'releases_reason' }).Count -eq 0) (@($wDoc.PSObject.Properties | ForEach-Object { $_.Name }) -join ',')
+    }
+
     # -- On an Azure DevOps Space ---------------------------------------------------
     Write-Host "-- On an Azure DevOps Space it refuses ----------------" -ForegroundColor Cyan
     $aHub = Join-Path $base 'ado-hub'

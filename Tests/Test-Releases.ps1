@@ -618,6 +618,7 @@ $behind = Join-Path $scratch 'behind'
 $nobranch = Join-Path $scratch 'nobranch'
 $planned = Join-Path $scratch 'planned'
 $wrapped = Join-Path $scratch 'wrapped'
+$walks = Join-Path $scratch 'walks'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
 function New-Clone {
@@ -695,7 +696,7 @@ function Invoke-Verb {
     if ($On) { $features = '{ "solitaireAgile": true }' }
     $local = "{ `"promptsRoot`": `"$($hub -replace '\\', '/')`", `"activeSpace`": `"widgets`", `"quietStart`": true, `"features`": $features, " +
     "`"spaceCheckouts`": { `"widgets`": { `"path`": `"$($clone -replace '\\', '/')`" }, `"plain`": { `"path`": `"$($plain -replace '\\', '/')`" }, `"trunk`": { `"path`": `"$($trunk -replace '\\', '/')`" }, " +
-    "`"mastered`": { `"path`": `"$($mastered -replace '\\', '/')`" }, `"behind`": { `"path`": `"$($behind -replace '\\', '/')`" }, `"nobranch`": { `"path`": `"$($nobranch -replace '\\', '/')`" }, `"planned`": { `"path`": `"$($planned -replace '\\', '/')`" }, `"wrapped`": { `"path`": `"$($wrapped -replace '\\', '/')`" } } }"
+    "`"mastered`": { `"path`": `"$($mastered -replace '\\', '/')`" }, `"behind`": { `"path`": `"$($behind -replace '\\', '/')`" }, `"nobranch`": { `"path`": `"$($nobranch -replace '\\', '/')`" }, `"planned`": { `"path`": `"$($planned -replace '\\', '/')`" }, `"wrapped`": { `"path`": `"$($wrapped -replace '\\', '/')`" }, `"walks`": { `"path`": `"$($walks -replace '\\', '/')`" } } }"
     [System.IO.File]::WriteAllText((Join-Path $pkg 'config.local.json'), $local, $utf8)
     $q = { param($p) $p -replace "'", "''" }
     $body = @"
@@ -747,6 +748,7 @@ try {
     { "slug": "nobranch", "name": "No branch", "status": "active", "promptsFolder": "nobranch", "org": "https://github.com/acme/nobranch" },
     { "slug": "planned", "name": "Planned", "status": "active", "promptsFolder": "planned", "org": "https://github.com/acme/planned" },
     { "slug": "wrapped", "name": "Wrapped", "status": "active", "promptsFolder": "wrapped", "org": "https://github.com/acme/wrapped" },
+    { "slug": "walks", "name": "Walks", "status": "active", "promptsFolder": "walks", "org": "https://github.com/acme/walks" },
     { "slug": "gadgets", "name": "Gadgets", "status": "active", "promptsFolder": "gadgets", "org": "https://github.com/acme/gadgets" },
     { "slug": "board", "name": "Board", "status": "active", "promptsFolder": "board", "org": "https://dev.azure.com/acme-org" }
   ]
@@ -793,6 +795,37 @@ try {
     $null = Add-Commit $mastered 'm4'
     $null = Invoke-P20TestGit '-C' $mastered 'update-ref' 'refs/remotes/origin/master' 'refs/heads/master'
     $null = Invoke-P20TestGit '-C' $mastered 'symbolic-ref' 'refs/remotes/origin/HEAD' 'refs/remotes/origin/master'
+
+    # A clone that answers for its tags but not for one release's range: v1.2.0's parent commit is
+    # missing from the object store, so its range read fails while v1.1.0's answers.
+    New-Clone -Path $walks -Origin 'https://github.com/acme/walks.git'
+    $w1 = Add-Commit $walks 'w1'
+    $null = Invoke-P20TestGit '-C' $walks 'tag' 'v1.1.0'
+    $null = Add-Commit $walks 'w2'
+    $w3 = Add-Commit $walks 'w3'
+    $null = Invoke-P20TestGit '-C' $walks 'tag' 'v1.2.0'
+    $lostFull = ([string](Invoke-P20TestGit '-C' $walks 'rev-parse' 'v1.2.0~1').Out[0]).Trim()
+    Remove-Item -LiteralPath (Join-Path $walks (".git/objects/{0}/{1}" -f $lostFull.Substring(0, 2), $lostFull.Substring(2))) -Force
+    foreach ($card in @(
+            @('201-early', "# Bug 201: Early`
+`
+- $w1 fix`
+`
+---`
+`
+**Created:** 2026-01-01`
+"),
+            @('202-in-the-lost-range', "# Bug 202: In the lost range`
+`
+- $w3 fix`
+`
+---`
+`
+**Created:** 2026-01-02`
+"))) {
+        New-Item -ItemType Directory -Path (Join-Path $hub 'walks/archive') -Force | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $hub "walks/archive/$($card[0]).prompt.md"), $card[1], $utf8)
+    }
 
     # A tag fetched that main does not have yet: tagged on a commit main lacks.
     New-Clone -Path $behind -Origin 'https://github.com/acme/behind.git'
@@ -1000,6 +1033,16 @@ try {
     Assert-True '-Card <file> -AsJson: cards is that card alone, No commit' ($j -and @($j.cards).Count -eq 1 -and $j.cards[0].line -ceq 'No commit' -and @($j.tags).Count -eq 2) $r.All
     $r = Invoke-Verb 'tkReleases -Card 10'
     Assert-True '-Card 10: an id is never a partial name -- exit 2, one Error' ($r.Exit -eq '2' -and @([regex]::Matches($r.All, '(?m)^Error: ')).Count -eq 1 -and $r.All -match 'No card 10 in Widgets''s current/, backlog/ or archive/\.' -and $r.All -notmatch 'exit code') $r.All
+
+    # -- A release whose commits could not be read -----------------------------------------
+    $r = Invoke-Verb 'tkReleases -Space walks -AsJson'
+    $j = ConvertFrom-RunJson $r
+    Assert-True 'a range that fails: the verb still answers, exit 0, with both tags' ($r.Exit -eq '0' -and $j -and $j.ok -and @($j.tags).Count -eq 2) $r.All
+    if ($j) {
+        $walkStates = (@($j.cards | ForEach-Object { "$($_.id)=$($_.state)" }) | Sort-Object) -join ','
+        Assert-True 'a card of the release whose range was read is shipped; one in the range that failed is read as in no release' ($walkStates -ceq '201=shipped,202=unreleased') $walkStates
+        Assert-True 'nothing says that a range could not be read' (-not ($j.PSObject.Properties.Name -contains 'releasesReason') -and $j.text -notmatch 'could not be read') $j.text
+    }
 
     # -- Missing parts are sentences, exit 0 --------------------------------------------
     $r = Invoke-Verb 'tkReleases -Space gadgets'
