@@ -64,6 +64,7 @@ from ..core.consts import (
     visibility_unknown,
 )
 from ..core.identity import IDENTITY_MISSING_REASON, resolve_identity, warn_no_identity
+from ..core.parsers import configured_label
 from ..core.tier import _resolve_tier, resolve_tier_refusal
 from .design import LIST_TTL_SECONDS
 from .pr_comments import open_threads_by_pr
@@ -408,6 +409,27 @@ def _az_wiql(org: str, project: str, wiql: str) -> tuple[list[dict], AzFailure |
 # label folds to the house's type words so the card's badges keep working.
 _LABEL_TO_TYPE = {"bug": "Bug", "enhancement": "Feature"}
 
+
+def label_type(labels: list[str], default: str | None = None) -> str | None:
+    """An issue's type from its labels, ignoring case: ``Bug`` is ``bug``'s type."""
+    name = configured_label(labels, _LABEL_TO_TYPE)
+    return _LABEL_TO_TYPE[name] if name else default
+
+
+def triage_severities() -> list[str]:
+    """The severity names a Space's issues are counted by -- Triage's, the ceremony's
+    own list (``Config/ceremonies.json``). Imported here: the ceremonies import this module."""
+    from ..solitaire.standup import ceremonies
+
+    return list(ceremonies()["triage"]["severities"])
+
+
+def severity_counts(labels: list[str], severities: list[str]) -> list[str]:
+    """The configured severity names an issue's labels carry, each once, ignoring case."""
+    carried = {configured_label([lab], severities) for lab in labels}
+    return [s for s in severities if s in carried]
+
+
 # The ledger's STATE axis: open is the default and the everyday view;
 # closed and all are the opt-in that pulls the closed ones -- "read the old
 # issues before filing a new one". gh's own words, so they pass straight
@@ -547,7 +569,7 @@ def _github_work_items(org: str, projects: list[dict], all_items: bool, state: s
         short = repo.split("/", 1)[1]
         for r in rows:
             labels = [lab.get("name", "") for lab in (r.get("labels") or [])]
-            kind = next((_LABEL_TO_TYPE[lab] for lab in labels if lab in _LABEL_TO_TYPE), "Issue")
+            kind = label_type(labels, "Issue")
             milestone = (r.get("milestone") or {}).get("title", "") if r.get("milestone") else ""
             raw = str(r.get("updatedAt", ""))
             is_closed = str(r.get("state", "open")).lower() == "closed"
@@ -608,6 +630,7 @@ def _github_issue_report(org: str, projects: list[dict]) -> IssueReport:
     entry -- it stays as the rule the ledger's GraphQL counting is held to
     (``Tests/test_ledger.py`` feeds both the same backlog and asserts one report)."""
     repos = tracker_repos(org, projects)
+    severities = triage_severities()
     if not repos:
         return IssueReport(reason="This GitHub space names no repository.")
     from datetime import datetime, timedelta
@@ -658,10 +681,9 @@ def _github_issue_report(org: str, projects: list[dict]) -> IssueReport:
                         pass
                 continue
             rep.open += 1
-            for lab in labels:
-                if lab in ("sev1", "sev2", "sev3"):
-                    rep.sev[lab] = rep.sev.get(lab, 0) + 1
-            k = next((_LABEL_TO_TYPE[lab] for lab in labels if lab in _LABEL_TO_TYPE), None)
+            for sev in severity_counts(labels, severities):
+                rep.sev[sev] = rep.sev.get(sev, 0) + 1
+            k = label_type(labels)
             if k:
                 key = "feat" if k == "Feature" else "bug"
                 rep.kind[key] = rep.kind.get(key, 0) + 1
@@ -910,7 +932,7 @@ def _github_issue_detail(org: str, projects: list[dict], number: int, short: str
         closed=str(row.get("closedAt") or "")[:10],
         url=row.get("url", ""),
         labels=labels,
-        kind=next((_LABEL_TO_TYPE[lab] for lab in labels if lab in _LABEL_TO_TYPE), "Issue"),
+        kind=label_type(labels, "Issue"),
         milestone=(row.get("milestone") or {}).get("title", "") if row.get("milestone") else "",
         assignee=", ".join(a.get("login", "") for a in (row.get("assignees") or [])),
         repo=repo.split("/", 1)[1],

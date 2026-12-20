@@ -42,6 +42,7 @@ from ..core.consts import (
     rituals_triage_route,
     rituals_worker_label_prefix,
 )
+from ..core.parsers import configured_label
 from .standup import _label_names, api, ceremonies, worker_name
 from .tracker import read_tracker, remember
 
@@ -185,14 +186,6 @@ def _assignees(issue: dict) -> list[str]:
     return out
 
 
-def _configured(tags: list[str], wanted) -> str:
-    """The first of an issue's labels that names one of ``wanted``, ignoring case
-    (GitHub's label names are), answered as the configured name -- ``Sev2`` is ``sev2``.
-    "" for none. The CLI's ``Get-P20TriageLabel`` is the same rule."""
-    by_lower = {str(w).lower(): str(w) for w in wanted}
-    return next((by_lower[t.lower()] for t in tags if t.lower() in by_lower), "")
-
-
 def who(assignee: str, size: str, viewer: str = "") -> str:
     """Who has an item (D-AR10), one rule: the first assignee -- ``rituals.assignMe``
     ("me") when it is the viewer (ignoring case, as GitHub's logins are),
@@ -249,7 +242,7 @@ def fill_triage(
         if str(issue.get("state", "OPEN")).upper() != "OPEN":
             continue
         tags = _label_names(issue.get("labels"))
-        size = _configured(tags, names)
+        size = configured_label(tags, names)
         assignee = next(iter(_assignees(issue)), "")
         item = TriageIssue(
             number=int(issue.get("number", 0)),
@@ -259,9 +252,9 @@ def fill_triage(
             size=size,
             assignee=assignee,
             who=who(assignee, size, viewer),
-            severity=_configured(tags, severities),
-            deepWater=bool(_configured(tags, [deep])),
-            type=_configured(tags, accounting._LABEL_TO_TYPE),
+            severity=configured_label(tags, severities),
+            deepWater=bool(configured_label(tags, [deep])),
+            type=configured_label(tags, accounting._LABEL_TO_TYPE),
             opened=str(issue.get("createdAt") or ""),
             excerpt=excerpt(issue.get("body")),
         )

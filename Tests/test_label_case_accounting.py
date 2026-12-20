@@ -96,14 +96,14 @@ class TheReports(unittest.TestCase):
     def test_a_label_in_another_case_counts_as_the_configured_one(self):
         for name, rep in self._both().items():
             with self.subTest(reader=name):
-                self.assertEqual(rep.sev, {"sev1": 1})
-                self.assertEqual(rep.kind, {"bug": 1, "feat": 1})
+                self.assertEqual(rep.sev, {"sev1": 1, "sev2": 1, "sev3": 1})
+                self.assertEqual(rep.kind, {"bug": 2, "feat": 2})
 
     def test_a_space_with_its_own_severity_names_counts_them(self):
         with mock.patch("agent.solitaire.standup.ceremonies", return_value=OWN_SEVERITIES):
             for name, rep in self._both().items():
                 with self.subTest(reader=name):
-                    self.assertEqual(rep.sev, {"sev1": 1})
+                    self.assertEqual(rep.sev, {"p1": 1, "p2": 1})
 
 
 class TheKinds(unittest.TestCase):
@@ -115,7 +115,7 @@ class TheKinds(unittest.TestCase):
 
         with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
             resp = accounting._github_work_items(ORG, [], True)
-        self.assertEqual({i.id: i.type for i in resp.items}, {1: "Bug", 2: "Issue", 3: "Issue", 4: "Issue"})
+        self.assertEqual({i.id: i.type for i in resp.items}, {1: "Bug", 2: "Bug", 3: "Feature", 4: "Issue"})
 
     def test_the_issue_detail_reads_the_type_label_in_any_case(self):
         got = {}
@@ -128,7 +128,7 @@ class TheKinds(unittest.TestCase):
 
             with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
                 got[number] = accounting._github_issue_detail(ORG, [], number, "").kind
-        self.assertEqual(got, {1: "Bug", 2: "Issue", 3: "Issue"})
+        self.assertEqual(got, {1: "Bug", 2: "Bug", 3: "Feature"})
 
 
 if __name__ == "__main__":

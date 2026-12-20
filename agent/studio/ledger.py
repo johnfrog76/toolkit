@@ -76,7 +76,6 @@ from pydantic import BaseModel
 from ..ado import accounting, repo_read
 from ..ado import design as design_tab
 from ..ado.accounting import (
-    _LABEL_TO_TYPE,
     DeploysResponse,
     IssueReport,
     MilestoneCount,
@@ -84,6 +83,9 @@ from ..ado.accounting import (
     SpaceVisibility,
     fold_visibility,
     gh_repo_reason,
+    label_type,
+    severity_counts,
+    triage_severities,
     visibility_word,
 )
 from ..core import disk_cache, log_writer
@@ -104,7 +106,6 @@ MAX_PAGES = 10
 # the counting changes, and every Space is read again.
 LEDGER_DIR = "ledger-2"
 DEPLOY_WORKERS = 8
-SEV_LABELS = ("sev1", "sev2", "sev3")
 
 _fetch_lock = threading.Lock()
 # slug -> when a verb last wrote an issue in that Space (this process): an entry
@@ -305,6 +306,7 @@ def issue_report(repos: list[str], answers: dict[str, dict], errors: dict[str, s
     if not repos:
         return IssueReport(reason="This GitHub space names no repository.")
     week_ago = _week_ago()
+    severities = triage_severities()
     rep = IssueReport()
     mil: dict[str, int] = {}
     failures: list[str] = []
@@ -321,10 +323,9 @@ def issue_report(repos: list[str], answers: dict[str, dict], errors: dict[str, s
                 rep.closed_recent += 1
         for row in (node.get("openRows") or {}).get("nodes") or []:
             labels = [lab.get("name", "") for lab in ((row.get("labels") or {}).get("nodes") or [])]
-            for lab in labels:
-                if lab in SEV_LABELS:
-                    rep.sev[lab] = rep.sev.get(lab, 0) + 1
-            k = next((_LABEL_TO_TYPE[lab] for lab in labels if lab in _LABEL_TO_TYPE), None)
+            for sev in severity_counts(labels, severities):
+                rep.sev[sev] = rep.sev.get(sev, 0) + 1
+            k = label_type(labels)
             if k:
                 key = "feat" if k == "Feature" else "bug"
                 rep.kind[key] = rep.kind.get(key, 0) + 1
