@@ -402,6 +402,25 @@ try {
     $out = & $gRun "Set-Location -LiteralPath '$base'; ${prefix}Backlog"
     Assert-True 'with no clone to read (no tag known) nothing is carried' ($out -match '\b101\b' -and $out -match 'v1\.1\.0' -and $out -notmatch 'Carried from') $out
 
+    # -- A card kept as .txt: the release in progress, as Releases reads it ----------------
+    Write-Host "-- A card kept under another extension ----------------" -ForegroundColor Cyan
+    $tHub = Join-Path $base 'txt-hub'
+    foreach ($d in @("$tHub/widgets/backlog", "$tHub/widgets/current")) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+    Copy-Item -LiteralPath (Join-Path $gHub 'hub.json') -Destination (Join-Path $tHub 'hub.json')
+    foreach ($card in @(
+            @('backlog/101-shipped-without-it.prompt.md', "# Bug 101: Shipped without it`n`n**Release:** v1.1.0`n`n---`n`n**Created:** 2026-01-01`n"),
+            @('current/102-kept.txt', "# Bug 102: Kept as text`n`n**Release:** v1.2.0`n`n---`n`n**Created:** 2026-01-02`n"),
+            @('current/.103-hidden.md', "# Bug 103: Hidden`n`n**Release:** v1.9.0`n`n---`n`n**Created:** 2026-01-03`n"))) {
+        [System.IO.File]::WriteAllText((Join-Path $tHub "widgets/$($card[0])"), $card[1], (New-Object System.Text.UTF8Encoding($false)))
+    }
+    $tRun = { param([string]$Commands) (@(Invoke-P20TestHost -NonInteractive -Command (($gPre -replace [regex]::Escape("'$gHub'"), "'$tHub'") + $Commands)) | ForEach-Object { "$_" }) -join "`
+" }
+    $out = & $tRun "${prefix}Backlog"
+    $keptLine = @($out -split "`
+" | Where-Object { $_ -match '\b101\b' })
+    # Pinned to the read before the fix: the .txt card is not read, so nothing is carried.
+    Assert-True 'a card kept as .txt names no plan to the Backlog, so nothing is carried' ($keptLine.Count -eq 1 -and $keptLine[0] -notmatch 'Carried') $out
+
     # -- On an Azure DevOps Space ---------------------------------------------------
     Write-Host "-- On an Azure DevOps Space it refuses ----------------" -ForegroundColor Cyan
     $aHub = Join-Path $base 'ado-hub'
