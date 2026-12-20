@@ -426,6 +426,10 @@ describe("BacklogList: the page", () => {
     const own = screen.getAllByRole("row").find((r) => r.textContent?.includes("Card OWN2"))!;
     expect(own.getAttribute("data-carried")).toBeNull();
     expect(screen.getAllByText(/^Carried from /)).toHaveLength(2);
+    // A screen reader hears the title and the mark apart: a comma between, as the plan row has it.
+    const cell = within(line).getAllByRole("cell")[1];
+    expect(cell.querySelector("span[title]")?.textContent).toBe("Card OLD1");
+    expect(cell.querySelector("div")?.textContent).toBe("OLD1Card OLD1, Carried from v1.0.0");
   });
 
   it("the panel's tip says what the list is, and points nowhere it cannot go", () => {

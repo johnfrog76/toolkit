@@ -78,7 +78,9 @@ export function backlogGroups(data: BacklogResponse | undefined): BacklogGroup[]
     else if (row.rank !== null && !row.from_milestone) release(row.release).ranked.push(row);
     else release(row.release).rest.push(row);
   }
-  // A card carried from a tagged release leads the unranked ones, as Releases lists it first.
+  // A card carried from a tagged release leads the group's UNRANKED rows, after the ranked ones so
+  // ranks read 1..n from the top. Releases lists the carried before every other card: the one
+  // difference from its order.
   for (const g of releases.values()) {
     g.rest = [...g.rest.filter((r) => r.carried_from), ...g.rest.filter((r) => !r.carried_from)];
   }

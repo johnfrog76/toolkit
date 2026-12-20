@@ -840,14 +840,17 @@ function ItemRow({
             ) : null}
             {/* Carried from a release already tagged: drawn as the Releases tab draws it. */}
             {card?.carried_line ? (
-              <Badge
-                className={styles.carried}
-                appearance="outline"
-                shape="rounded"
-                color="informative"
-              >
-                {card.carried_line}
-              </Badge>
+              <>
+                <span className={styles.srOnly}>, </span>
+                <Badge
+                  className={styles.carried}
+                  appearance="outline"
+                  shape="rounded"
+                  color="informative"
+                >
+                  {card.carried_line}
+                </Badge>
+              </>
             ) : null}
           </div>
           <div className={styles.fold} data-fold="">
