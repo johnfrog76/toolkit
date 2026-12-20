@@ -65,6 +65,15 @@ from .models import model_by_co_author, read_model_current, read_model_map
 _DATED_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}-")
 
 
+def configured_label(tags: list[str], wanted) -> str:
+    """The first of an issue's labels that names one of ``wanted``, ignoring case
+    (GitHub's label names are), answered as the configured name -- ``Sev2`` is
+    ``sev2``. "" for none. The CLI's ``Get-P20TriageLabel`` is the same rule, and
+    the standup and Triage both read an issue's labels through it."""
+    by_lower = {str(w).lower(): str(w) for w in wanted}
+    return next((by_lower[t.lower()] for t in tags if t.lower() in by_lower), "")
+
+
 def card_id(name: str, prefixes: list[str] | tuple[str, ...] = ()) -> str | None:
     """The id a card's FILENAME carries, as a string, or None.
 

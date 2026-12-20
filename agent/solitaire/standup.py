@@ -115,6 +115,7 @@ from ..core.parsers import (
     card_milestone,
     card_milestone_from_github,
     card_tags,
+    configured_label,
     resolve_card_agent,
 )
 from .tracker import read_tracker
@@ -592,7 +593,7 @@ def issue_started(nodes: list, worker_labels: list[str]) -> str | None:
             continue
         kind = node.get("__typename")
         if kind == "LabeledEvent":
-            if str((node.get("label") or {}).get("name") or "") not in names:
+            if not configured_label([str((node.get("label") or {}).get("name") or "")], names):
                 continue
         elif kind != "AssignedEvent":
             continue
@@ -957,9 +958,9 @@ def fill_standup(
     for issue in sorted(issues or [], key=lambda i: int(i.get("number", 0))):
         tags = _label_names(issue.get("labels"))
         out._marks[f"#{int(issue.get('number', 0))}"] = tags
-        owner = next((t for t in tags if t in names), "")
+        owner = configured_label(tags, names)
         is_open = str(issue.get("state", "")).upper() == "OPEN"
-        on_walk = walk_label in tags
+        on_walk = bool(configured_label(tags, [walk_label]))
         if is_open and on_walk:
             walk.append(WalkItem(**_item(issue).model_dump(), worker=names.get(owner, "")))
         # What you walked: a walk item closed inside the window, worker or none.
