@@ -206,9 +206,9 @@ and `backlog_wraps()` (`agent/core/parsers.py`) are held to one table, `Tests/fi
 Beside them the read carries `severities`, Triage's labels in the ceremony's order, which is the order the
 page's Severity sort follows.
 
-`Backlog -AsJson` prints the route's keys, in the route's order, from the same rules -- `carried_from` and `carried_line` on each row included -- all but the last,
+`Backlog -AsJson` prints the route's keys, in the route's order, from the same rules -- `carried_from` and `carried_line` on each row included -- all but
 `releases` ([The release's state on the group line](#the-releases-state-on-the-group-line)), which only the
-page draws. Two things follow Triage's
+page draws; the last, `releases_reason`, is printed under the route's own name. Two things follow Triage's
 existing split between the CLI and the agent rather than the route: its `tracker.reason` is the CLI's sentence
 for why the tracker was not asked (the CLI names a local Space's status, a missing `gh` and an address it cannot
 read in its own words), and it reads one repository, as the CLI's `Triage` does, where the agent reads every
@@ -242,7 +242,7 @@ own range read -- and one `rev-list --no-walk --ignore-missing` per hundred hash
 release's (read in the same `for-each-ref`; nothing is written, and it is bounded per clone, never evicting a walk the request in hand reads, guarded for the worker threads, and not kept at all in a shallow clone, whose `shallow` file in the git directory says its history stops short), so after the first
 request a read walks nothing and a new release walks once. A walk that fails is never kept and never read as
 "not shipped": that release is read by its tag name alone, as before, and `releases_reason` on the response says
-which ones, in a sentence (also logged), and so does a read of the cards' hashes that failed -- those cards are then not recognised as shipped; nothing draws it. A squash bullet is read in any case, as the CLI reads it, so a hand-written `Squash-Merged to` counts. With no clone found, or one git cannot read, `releases` is empty and no line carries a
+which ones, in a sentence (also logged), and so does a read of the cards' hashes that failed -- those cards are then not recognised as shipped; nothing on the page draws it. The CLI says the same words (`consts.json` `rituals.releaseWalkFailed` and `releaseHashesUnread`, `{tags}` the failed tags joined with a comma and a space, the two joined with one space, `""` when every read answered): `Backlog` prints them as a plain note under its table, `Backlog -AsJson` carries them as `releases_reason`, and `Releases` prints them under its header and carries them as `releasesReason`. The CLI reads such a release as the agent does -- it holds nothing known, so a card that shipped only there reads as in no release -- and now says so. A squash bullet is read in any case, as the CLI reads it, so a hand-written `Squash-Merged to` counts. With no clone found, or one git cannot read, `releases` is empty and no line carries a
 word -- what it says for a release the Releases read does not know. It is read whether or not Team Agile is
 on: the state is the release's. A closed GitHub milestone has no word of its own.
 
@@ -252,7 +252,7 @@ the Releases read's `shipped`. The agent reads that state from the clone (`card_
 `release_hash_read`), the CLI Backlog through Releases' own helpers (`Get-P20BacklogPlanCards`), and the hashes a
 card names are held to `Tests/fixtures/parsers/card-commit-hashes.json` from both halves, so a card named for a
 later release that an earlier tag already holds no longer makes that release the one in progress on the Backlog,
-and a waiting card carried into it stays where its own line puts it. `Backlog -AsJson` prints the route's keys but `releases` and `releases_reason`; it carries `carried_from` and `carried_line` as the route does.
+and a waiting card carried into it stays where its own line puts it. `Backlog -AsJson` prints the route's keys but `releases`; it carries `carried_from` and `carried_line` as the route does.
 
 ### A card carried from a tagged release
 

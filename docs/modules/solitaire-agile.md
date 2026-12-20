@@ -2171,7 +2171,7 @@ progress, where the checkpoints come after the plan.
 
 `-AsJson` (what the route serves) carries `space`, `repo`, `ok`, `reason` and `hint` (a missing part's
 sentence and the key that fixes it), `checkout` and `checkoutSource` (`configured` or `found`), `fetchedAt`
-(local time with its offset, or null), `stale` (the line above), `next` (the release in progress, below; null
+(local time with its offset, or null), `stale` (the line above), `releasesReason` (a release whose commits could not be read -- its range read failed, or the clone could not be asked about some cards' hashes -- said in `consts.json`'s `rituals.releaseWalkFailed` and `releaseHashesUnread` words, also printed under the header; `""` when every read answered; the release is read by its tag name alone, as the Backlog route's `releases_reason` says it), `next` (the release in progress, below; null
 where the read could not happen), `later` (the plans after it, in version order, each `tag`, `theme`,
 `planFile`, `planLine`, `cards`, `done`, `total`, `progressLine`, `milestones` and `milestonesLine`, as `next`
 carries its plan, and its own `checkpoints`; empty with none), `tags` (each `tag`, `date`, its `cards` by `id`, `file`, `folder` and

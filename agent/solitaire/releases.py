@@ -236,6 +236,7 @@ class Releases(BaseModel):
     checkoutSource: str = ""
     fetchedAt: str | None = None  # the clone's FETCH_HEAD, local time with its offset
     stale: str = ""  # the tags may be behind the remote, and when they were last fetched
+    releasesReason: str = ""  # a release whose commits could not be read, read by its tag name alone; "" when none
     next: ReleaseNext | None = None  # the release in progress; None where the read could not happen
     later: list[ReleaseLaterPlan] = []  # the plans after the next release, in version order
     tags: list[ReleaseTag] = []

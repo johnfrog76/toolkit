@@ -256,6 +256,13 @@ EXPECTED = {
     ("rituals", "releaseStates"): ["inProgress", "planned", "shipped"],
     ("rituals", "releaseCarried"): "Carried from {tag}",
     ("rituals", "releaseCardShipped"): "shipped",
+    ("rituals", "releaseWalkFailed"): (
+        "The commits of {tags} could not be read, so a card that shipped there is not recognised; "
+        "those releases are read by their tag names alone."
+    ),
+    ("rituals", "releaseHashesUnread"): (
+        "The clone could not be asked about some cards' commits, so those cards are not recognised as shipped."
+    ),
     ("rituals", "suggestShapes"): ["start", "delegate", "route", "place"],
     ("rituals", "suggestOwnerSeat"): "fable",
     ("rituals", "cornerShapes"): ["oneLeft", "manyLeft", "reached", "nothingInReach"],
@@ -719,6 +726,8 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.rituals_release_states(), tuple(EXPECTED[("rituals", "releaseStates")]))
         self.assertEqual(C.rituals_release_carried(), EXPECTED[("rituals", "releaseCarried")])
         self.assertEqual(C.rituals_release_card_shipped(), EXPECTED[("rituals", "releaseCardShipped")])
+        self.assertEqual(C.rituals_release_walk_failed(), EXPECTED[("rituals", "releaseWalkFailed")])
+        self.assertEqual(C.rituals_release_hashes_unread(), EXPECTED[("rituals", "releaseHashesUnread")])
         self.assertEqual(C.rituals_suggest_shapes(), tuple(EXPECTED[("rituals", "suggestShapes")]))
         self.assertEqual(C.rituals_suggest_exclusions(), tuple(EXPECTED[("rituals", "suggestExclusions")]))
         self.assertEqual(C.rituals_suggest_owner_seat(), EXPECTED[("rituals", "suggestOwnerSeat")])

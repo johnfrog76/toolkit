@@ -1037,11 +1037,14 @@ try {
     # -- A release whose commits could not be read -----------------------------------------
     $r = Invoke-Verb 'tkReleases -Space walks -AsJson'
     $j = ConvertFrom-RunJson $r
+    Assert-True 'a read where every range answered says nothing' ($r.Exit -eq '0' -and (ConvertFrom-RunJson (Invoke-Verb 'tkReleases -Space mastered -AsJson')).releasesReason -ceq '') $r.All
     Assert-True 'a range that fails: the verb still answers, exit 0, with both tags' ($r.Exit -eq '0' -and $j -and $j.ok -and @($j.tags).Count -eq 2) $r.All
     if ($j) {
         $walkStates = (@($j.cards | ForEach-Object { "$($_.id)=$($_.state)" }) | Sort-Object) -join ','
         Assert-True 'a card of the release whose range was read is shipped; one in the range that failed is read as in no release' ($walkStates -ceq '201=shipped,202=unreleased') $walkStates
-        Assert-True 'nothing says that a range could not be read' (-not ($j.PSObject.Properties.Name -contains 'releasesReason') -and $j.text -notmatch 'could not be read') $j.text
+        $wantWalk = ([string](Get-P20Consts).rituals.releaseWalkFailed).Replace('{tags}', 'v1.2.0')
+        Assert-True '-AsJson: releasesReason names the release whose range could not be read, by consts.json''s words' ([string]$j.releasesReason -ceq $wantWalk) ([string]$j.releasesReason)
+        Assert-True 'the text says it once, under the clone''s lines and before the first release' (([regex]::Matches([string]$j.text, [regex]::Escape($wantWalk))).Count -eq 1 -and ([string]$j.text).IndexOf($wantWalk) -gt ([string]$j.text).IndexOf([string]$j.stale) -and ([string]$j.text).IndexOf($wantWalk) -lt ([string]$j.text).IndexOf('v1.2.0  ')) ([string]$j.text)
     }
 
     # -- Missing parts are sentences, exit 0 --------------------------------------------

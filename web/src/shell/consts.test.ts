@@ -350,6 +350,10 @@ describe("consts.json", () => {
       releaseStates: ["inProgress", "planned", "shipped"],
       releaseCarried: "Carried from {tag}",
       releaseCardShipped: "shipped",
+      releaseWalkFailed:
+        "The commits of {tags} could not be read, so a card that shipped there is not recognised; those releases are read by their tag names alone.",
+      releaseHashesUnread:
+        "The clone could not be asked about some cards' commits, so those cards are not recognised as shipped.",
       suggestShapes: ["start", "delegate", "route", "place"],
       suggestOwnerSeat: "fable",
       cornerShapes: ["oneLeft", "manyLeft", "reached", "nothingInReach"],

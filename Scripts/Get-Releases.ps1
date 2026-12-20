@@ -125,6 +125,7 @@ $read = [ordered]@{
     checkoutSource = ''
     fetchedAt      = $null
     stale          = ''
+    releasesReason = ''
     next           = $null
     later          = @()
     tags           = @()
@@ -257,10 +258,13 @@ foreach ($pair in $cardFolders) {
 $refs = Read-P20TagRefs -Root $root
 $tags = @($refs.tags)
 $checkpoints = @($refs.checkpoints)
-$firstIn = Read-P20ReleaseFirstIn -Root $root -Tags $tags
+$readStatus = New-P20ReleaseReadStatus
+$firstIn = Read-P20ReleaseFirstIn -Root $root -Tags $tags -Status $readStatus
 $asked = @()
 foreach ($c in $cards) { $asked += @($c.squash) + @($c.bullets) }
-$known = Find-P20RepoHashes -Root $root -Hashes $asked
+$known = Find-P20RepoHashes -Root $root -Hashes $asked -Status $readStatus
+# A range or a hash read that failed is said, never a quiet "not shipped": the release is read by its tag name alone.
+$read.releasesReason = Format-P20ReleaseReadReason -Status $readStatus
 
 $fill = Invoke-P20ReleasesFill -Cards $cards -Tags $tags -FirstIn $firstIn -Known $known
 

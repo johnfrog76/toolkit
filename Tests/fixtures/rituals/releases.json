@@ -11,6 +11,7 @@
       "checkoutSource": "configured",
       "fetchedAt": "2026-12-01T09:15:00-08:00",
       "stale": "Tags are this clone's own and may be behind the remote: last fetched 2026-12-01 09:15.",
+      "releasesReason": "",
       "next": {
         "label": "Unreleased",
         "since": "v1.10.0",
@@ -132,6 +133,7 @@
       "checkoutSource": "configured",
       "fetchedAt": "2026-12-01T09:15:00-08:00",
       "stale": "Tags are this clone's own and may be behind the remote: last fetched 2026-12-01 09:15.",
+      "releasesReason": "",
       "next": {
         "label": "v1.11.0",
         "since": "v1.10.0",
@@ -318,6 +320,7 @@
       "checkoutSource": "configured",
       "fetchedAt": "2026-12-01T09:15:00-08:00",
       "stale": "Tags are this clone's own and may be behind the remote: last fetched 2026-12-01 09:15.",
+      "releasesReason": "",
       "next": {
         "label": "Unreleased",
         "since": "v1.10.0",
@@ -423,6 +426,7 @@
       "checkoutSource": "configured",
       "fetchedAt": null,
       "stale": "Tags are this clone's own and may be behind the remote: never fetched.",
+      "releasesReason": "",
       "next": {
         "label": "Unreleased",
         "since": null,
@@ -468,6 +472,7 @@
       "checkoutSource": "configured",
       "fetchedAt": null,
       "stale": "Tags are this clone's own and may be behind the remote: never fetched.",
+      "releasesReason": "",
       "next": {
         "label": "Unreleased",
         "since": "v0.1.0",
@@ -524,6 +529,7 @@
       "checkoutSource": "configured",
       "fetchedAt": "2026-12-01T09:15:00-08:00",
       "stale": "Tags are this clone's own and may be behind the remote: last fetched 2026-12-01 09:15.",
+      "releasesReason": "",
       "next": {
         "label": "Unreleased",
         "since": "v1.11.0",
@@ -650,6 +656,7 @@
       "checkoutSource": "",
       "fetchedAt": null,
       "stale": "",
+      "releasesReason": "",
       "next": null,
       "later": [],
       "tags": [],
@@ -666,6 +673,7 @@
       "checkoutSource": "configured",
       "fetchedAt": "2026-12-01T09:15:00-08:00",
       "stale": "Tags are this clone's own and may be behind the remote: last fetched 2026-12-01 09:15.",
+      "releasesReason": "",
       "next": {
         "label": "v1.11.0",
         "since": "v1.10.0",
@@ -960,6 +968,7 @@
       "checkoutSource": "configured",
       "fetchedAt": "2026-12-01T09:15:00-08:00",
       "stale": "Tags are this clone's own and may be behind the remote: last fetched 2026-12-01 09:15.",
+      "releasesReason": "",
       "next": {
         "label": "v1.11.0",
         "since": "v1.10.0",
@@ -1146,6 +1155,7 @@
       "checkoutSource": "configured",
       "fetchedAt": "2026-12-01T09:15:00-08:00",
       "stale": "Tags are this clone's own and may be behind the remote: last fetched 2026-12-01 09:15.",
+      "releasesReason": "",
       "next": {
         "label": "v1.11.0",
         "since": "v1.10.0",

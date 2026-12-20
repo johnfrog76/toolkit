@@ -37,7 +37,7 @@ try:
     from agent.ado import backlog
     from agent.core import git_history
     from agent.core.checkout import SpaceCheckout
-    from agent.core.consts import rituals_release_states
+    from agent.core.consts import rituals_release_states, rituals_release_walk_failed
     from agent.core.git_history import clear_release_walks, release_hash_read
     from agent.core.parsers import card_commit_hashes, card_shipped, release_states, release_version
 except Exception as exc:  # pragma: no cover
@@ -387,6 +387,7 @@ class TheClonesCommits(unittest.TestCase):
         self.assertEqual(r["releases"], {"v1.1.0": "shipped"})
         # What v1.3.0 holds is unknown, and the response says so.
         self.assertIn("v1.3.0", r["releases_reason"])
+        self.assertEqual(r["releases_reason"], rituals_release_walk_failed().replace("{tags}", "v1.3.0"))
         self.assertNotIn("v1.1.0", r["releases_reason"])
         # Unfailed, the reason is gone.
         self.assertEqual(self._get().json()["releases_reason"], "")
