@@ -94,6 +94,17 @@ class TheSharedTable(unittest.TestCase):
             with self.subTest(row=row["name"]):
                 self.assertEqual([r["id"] for r in read(row)["rows"]], row["order"])
 
+    def test_a_group_shows_the_rows_the_table_names_in_its_order(self):
+        for row in TABLE["rows"]:
+            for title, want in row.get("shown", {}).items():
+                with self.subTest(row=row["name"], group=title):
+                    got = [
+                        {"id": r["id"], "rank": r["rank"], "in_play": r["in_play"]}
+                        for r in read(row)["rows"]
+                        if r["release"] == title
+                    ]
+                    self.assertEqual(got, want)
+
     def test_a_card_is_carried_when_releases_carries_it_and_a_release_is_in_progress(self):
         for row in TABLE["rows"]:
             with self.subTest(row=row["name"]):

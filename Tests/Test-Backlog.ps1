@@ -196,6 +196,13 @@ foreach ($row in @($carry.rows)) {
     Assert-True "the carry, marks: $($row.name)" ($marked -ceq $want) "got [$marked] want [$want]"
     $badMark = @(@($read.Rows) | Where-Object { $_.CarriedFrom -and ($_.CarriedLine -cne "Carried from $($_.CarriedFrom)" -or $null -ne $_.Rank -or $_.Release -cne [string]$row.plan) })
     Assert-True "the carry, mark and place: $($row.name)" ($badMark.Count -eq 0) (($badMark | ForEach-Object { $_.Id }) -join ',')
+    if ($row.shown) {
+        foreach ($prop in $row.shown.PSObject.Properties) {
+            $gotShown = (@(@($read.Rows) | Where-Object { [string]$_.Release -ceq [string]$prop.Name } | ForEach-Object { "$($_.Id):$($_.Rank):$([bool]$_.InPlay)" })) -join ' ; '
+            $wantShown = (@(@($prop.Value) | ForEach-Object { "$($_.id):$($_.rank):$([bool]$_.in_play)" })) -join ' ; '
+            Assert-True "the carry, group $($prop.Name) shows its rows in order: $($row.name)" ($gotShown -ceq $wantShown) "got [$gotShown] want [$wantShown]"
+        }
+    }
     if ($row.filtered) {
         foreach ($prop in $row.filtered.PSObject.Properties) {
             $f = Get-P20BacklogRead -Cards $cards -Files $files -Today '2026-02-01' -Issues $issues -CardPlans $plans -Tags $tags -Milestone ([string]$prop.Name)
