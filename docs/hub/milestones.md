@@ -234,8 +234,13 @@ clone's own, read in the Space's checkout: `spaceCheckouts.<slug>.path` first, t
 `<wsRoot>/<repo>`, as the CLI searches less the folder you stand in
 ([configuration](../CONFIGURATION.md#spacecheckoutsslugpath----a-spaces-checkout-on-this-machine)). Each candidate
 is the checkout's `rev-parse --show-toplevel` and `remote get-url origin`, then the clone's `for-each-ref`; a card's
-commits are asked of the same clone by one `rev-list` over the release tags and one `rev-list --no-walk
---ignore-missing` per hundred hashes the cards of `current/` and `archive/` name -- none fetching. With no clone found, or one git cannot read, `releases` is empty and no line carries a
+commits are asked of the same clone by one `rev-list <tag> ^<the release before it>` per release tag -- the CLI's
+own range read -- and one `rev-list --no-walk --ignore-missing` per hundred hashes the cards of `current/` and
+`archive/` name -- none fetching. The agent keeps each walk in memory, keyed on the tag's object id and the previous
+release's (read in the same `for-each-ref`; nothing is written, and it is bounded per clone), so after the first
+request a read walks nothing and a new release walks once. A walk that fails is never kept and never read as
+"not shipped": that release is read by its tag name alone, as before, and `releases_reason` on the response says
+which ones, in a sentence (also logged); nothing draws it. With no clone found, or one git cannot read, `releases` is empty and no line carries a
 word -- what it says for a release the Releases read does not know. It is read whether or not Team Agile is
 on: the state is the release's. A closed GitHub milestone has no word of its own.
 
@@ -245,7 +250,7 @@ the Releases read's `shipped`. The agent reads that state from the clone (`card_
 `release_hash_read`), the CLI Backlog through Releases' own helpers (`Get-P20BacklogPlanCards`), and the hashes a
 card names are held to `Tests/fixtures/parsers/card-commit-hashes.json` from both halves, so a card named for a
 later release that an earlier tag already holds no longer makes that release the one in progress on the Backlog,
-and a waiting card carried into it stays where its own line puts it. `Backlog -AsJson` prints the route's keys but this one; it carries `carried_from` and `carried_line` as the route does.
+and a waiting card carried into it stays where its own line puts it. `Backlog -AsJson` prints the route's keys but `releases` and `releases_reason`; it carries `carried_from` and `carried_line` as the route does.
 
 ### A card carried from a tagged release
 

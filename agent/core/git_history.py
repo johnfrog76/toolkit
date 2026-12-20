@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+from collections import OrderedDict
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -53,22 +54,68 @@ def git_read(args: list[str], cwd: Path) -> str | None:
 _HASH_CHUNK = 100
 
 
-def release_hash_read(root: Path, tags: list[str], asked: list[str]) -> tuple[dict[str, str], set[str]] | None:
-    """(the full hash of each of ``asked`` the clone has, every full hash the release
-    ``tags`` reach), or None when git does not answer the tags.
+# Each clone's release walks, kept in this process only: nothing is written. A tag
+# object never changes, so the commits a release adds over the release before it, read
+# once, are right for as long as that pair of tag objects stands; a tag deleted and
+# made again is a new object and so a new key. Bounded per clone root, and in the
+# number of roots, oldest out first.
+_WALK_ROOTS = 8
+_WALKS_PER_ROOT = 512
+_walks: OrderedDict[str, OrderedDict[tuple[str, str], frozenset[str]]] = OrderedDict()
 
-    ``asked`` are the short or full lowercase hashes a card names; one ``git rev-list
-    --no-walk --ignore-missing`` per hundred names the ones the clone has, and one
-    ``git rev-list`` over every tag lists what a release holds -- the union of the
-    ranges the CLI's ``Read-P20ReleaseFirstIn`` reads release by release, which is all
-    "held by a release" asks. Local reads, none fetching. Mirror: ``Find-P20RepoHashes``
-    and ``Read-P20ReleaseFirstIn`` in ``Scripts/Read-Releases.ps1``."""
+
+def clear_release_walks() -> None:
+    """Forget every kept walk (a test's clean start)."""
+    _walks.clear()
+
+
+def _kept_walks(root: Path) -> OrderedDict[tuple[str, str], frozenset[str]]:
+    kept = _walks.setdefault(str(root), OrderedDict())
+    _walks.move_to_end(str(root))
+    while len(_walks) > _WALK_ROOTS:
+        _walks.popitem(last=False)
+    return kept
+
+
+def release_hash_read(
+    root: Path, tags: list[tuple[str, str]], asked: list[str]
+) -> tuple[dict[str, str], set[str], list[str]]:
+    """(the full hash of each of ``asked`` the clone has, every full hash the release
+    ``tags`` reach, the tags whose walk failed).
+
+    ``tags`` are the release tags as ``(name, object id)``, oldest version first. Each
+    is walked as the commits it adds over the release before it -- ``git rev-list
+    <tag> ^<previous>``, the CLI's ``Read-P20ReleaseFirstIn`` -- so a release costs
+    its own commits, and the union of the ranges is what the releases hold. A walk is
+    kept under (the tag's object id, the previous tag's object id): the second read of
+    the same tags walks nothing, and a new release walks once. A walk that fails or
+    times out is not kept, adds nothing, and its tag is named in the third part; the
+    caller says so rather than treat what the tag holds as known. One ``git rev-list
+    --no-walk --ignore-missing`` per hundred ``asked`` names the ones the clone has.
+    Local reads, none fetching. Mirror: ``Find-P20RepoHashes`` and
+    ``Read-P20ReleaseFirstIn`` in ``Scripts/Read-Releases.ps1``."""
+    kept = _kept_walks(root)
     released: set[str] = set()
-    if tags:
-        out = git_read(["rev-list", *[f"refs/tags/{t}" for t in tags]], root)
-        if out is None:
-            return None
-        released = {line.strip().lower() for line in out.splitlines() if line.strip()}
+    failed: list[str] = []
+    prev_name, prev_oid = "", ""
+    for name, oid in tags:
+        key = (oid, prev_oid)
+        walk = kept.get(key)
+        if walk is None:
+            args = ["rev-list", f"refs/tags/{name}"] + ([f"^refs/tags/{prev_name}"] if prev_name else [])
+            out = git_read(args, root)
+            if out is None:
+                failed.append(name)
+            else:
+                walk = frozenset(line.strip().lower() for line in out.splitlines() if line.strip())
+                kept[key] = walk
+                while len(kept) > _WALKS_PER_ROOT:
+                    kept.popitem(last=False)
+        else:
+            kept.move_to_end(key)
+        if walk:
+            released |= walk
+        prev_name, prev_oid = name, oid
     known: dict[str, str] = {}
     unique = list(dict.fromkeys(h for h in asked if h))
     for at in range(0, len(unique), _HASH_CHUNK):
@@ -83,7 +130,7 @@ def release_hash_read(root: Path, tags: list[str], asked: list[str]) -> tuple[di
             for h in chunk:
                 if full.startswith(h):
                     known[h] = full
-    return known, released
+    return known, released, failed
 
 
 def folder_changes(folder: Path, paths: Sequence[str] = (".",)) -> dict[str, tuple[str, str]] | None:

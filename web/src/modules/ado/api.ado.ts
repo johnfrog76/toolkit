@@ -978,6 +978,9 @@ export interface BacklogResponse {
    *  read's rule from the clone's local tags; a title with none is absent, and the
    *  map is empty where there is no clone to read. An older agent sends none. */
   releases?: Record<string, string>;
+  /** Why a release's commits were not read, when one's walk failed and it was read by its tag
+   *  name alone; empty when every read answered. Nothing draws it. */
+  releases_reason?: string;
 }
 
 /** What the Backlog list reads of Team Agile's triage: how many issues wait for it.

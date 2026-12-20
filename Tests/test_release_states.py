@@ -34,9 +34,10 @@ try:
     from fastapi.testclient import TestClient
 
     from agent.ado import backlog
+    from agent.core import git_history
     from agent.core.checkout import SpaceCheckout
     from agent.core.consts import rituals_release_states
-    from agent.core.git_history import release_hash_read
+    from agent.core.git_history import clear_release_walks, release_hash_read
     from agent.core.parsers import card_commit_hashes, card_shipped, release_states, release_version
 except Exception as exc:  # pragma: no cover
     skip_module(f"the agent's dependencies are not installed: {exc}")
@@ -116,7 +117,7 @@ class TheTagRead(unittest.TestCase):
 
         def read(args, cwd):
             calls.append(list(args))
-            return "v1.0.0\nv1.1.0-rc.1\n\n"
+            return "v1.0.0 aaa\nv1.1.0-rc.1 bbb\n\n"
 
         ready = SpaceCheckout(space="home", root="/clone", ready=True)
         with (
@@ -170,7 +171,11 @@ class TheRoute(unittest.TestCase):
             mock.patch.object(backlog, "hub_root", return_value=self.root),
             mock.patch.object(backlog, "_tracker_read", return_value=([], [], {"ok": True, "reason": ""})),
             mock.patch.object(backlog, "_release_clone", return_value=None if tags is None else Path("/clone")),
-            mock.patch.object(backlog, "_release_tags_at", return_value=tags),
+            mock.patch.object(
+                backlog,
+                "_release_tag_refs",
+                return_value=None if tags is None else [(t, f"oid-{t}") for t in tags],
+            ),
         ):
             return self.client.get("/api/backlog" + query)
 
@@ -222,6 +227,8 @@ class TheClonesCommits(unittest.TestCase):
     Releases read's own rule, through ``release_hash_read`` and ``card_shipped``."""
 
     def setUp(self):
+        clear_release_walks()
+        self.addCleanup(clear_release_walks)
         self.root = Path(tempfile.mkdtemp(prefix="p20-release-ship-"))
         self.addCleanup(shutil.rmtree, self.root, True)
         self.repo = self.root / "repo"
@@ -257,17 +264,79 @@ class TheClonesCommits(unittest.TestCase):
         app.include_router(backlog.api, prefix="/api")
         self.client = TestClient(app)
 
+    def _oid(self, tag):
+        return _git(self.repo, "rev-parse", f"refs/tags/{tag}")
+
+    def _counted(self, fail=()):
+        """git_read wrapped to count the history walks (``rev-list`` of a tag, not the ``--no-walk``
+        read of hashes) and to fail a walk that names one of ``fail``."""
+        real = git_history.git_read
+        walks: list[list[str]] = []
+
+        def read(args, cwd):
+            if args[0] == "rev-list" and "--no-walk" not in args:
+                walks.append(list(args))
+                if any(f"refs/tags/{t}" in args[1:2] for t in fail):
+                    return None
+            return real(args, cwd)
+
+        return walks, mock.patch.object(git_history, "git_read", side_effect=read)
+
     def test_what_the_clone_has_and_what_the_release_tags_reach(self):
-        known, released = release_hash_read(
-            self.repo, ["v1.1.0"], [self.commits["one"][:7], self.commits["three"][:7], "feedbee"]
+        known, released, failed = release_hash_read(
+            self.repo,
+            [("v1.1.0", self._oid("v1.1.0"))],
+            [self.commits["one"][:7], self.commits["three"][:7], "feedbee"],
         )
         self.assertEqual(
             known, {self.commits["one"][:7]: self.commits["one"], self.commits["three"][:7]: self.commits["three"]}
         )
         self.assertEqual(released, {self.commits["one"]})
+        self.assertEqual(failed, [])
 
-    def test_no_clone_to_answer_is_none(self):
-        self.assertIsNone(release_hash_read(self.root / "nowhere", ["v1.1.0"], ["abc1234"]))
+    def test_a_clone_that_does_not_answer_walks_fail_and_name_every_tag(self):
+        known, released, failed = release_hash_read(self.root / "nowhere", [("v1.1.0", "abc")], ["abc1234"])
+        self.assertEqual((known, released, failed), ({}, set(), ["v1.1.0"]))
+
+    def test_a_release_is_walked_once_and_a_new_one_walks_once(self):
+        walks, patch = self._counted()
+        with patch:
+            first = [("v1.1.0", self._oid("v1.1.0"))]
+            release_hash_read(self.repo, first, [])
+            self.assertEqual(len(walks), 1)
+            release_hash_read(self.repo, first, [])
+            # The second read of the same tags walks nothing.
+            self.assertEqual(len(walks), 1)
+            _git(self.repo, "tag", "v1.3.0", self.commits["three"])
+            both = first + [("v1.3.0", self._oid("v1.3.0"))]
+            _, released, _ = release_hash_read(self.repo, both, [])
+            # One new release, one new walk: only what it adds over the release before it.
+            self.assertEqual(len(walks), 2)
+            self.assertEqual(walks[1], ["rev-list", "refs/tags/v1.3.0", "^refs/tags/v1.1.0"])
+            self.assertEqual(released, {self.commits[n] for n in ("one", "two", "three")})
+            release_hash_read(self.repo, both, [])
+            self.assertEqual(len(walks), 2)
+            # A tag deleted and made again is a new object, so a new key: it walks again.
+            _git(self.repo, "tag", "-f", "v1.3.0", self.commits["two"])
+            _, released, _ = release_hash_read(self.repo, first + [("v1.3.0", self._oid("v1.3.0"))], [])
+            self.assertEqual(len(walks), 3)
+            self.assertEqual(released, {self.commits[n] for n in ("one", "two")})
+
+    def test_a_walk_that_fails_adds_nothing_is_named_and_is_never_kept(self):
+        _git(self.repo, "tag", "v1.3.0", self.commits["three"])
+        refs = [("v1.1.0", self._oid("v1.1.0")), ("v1.3.0", self._oid("v1.3.0"))]
+        walks, patch = self._counted(fail=["v1.3.0"])
+        with patch:
+            _, released, failed = release_hash_read(self.repo, refs, [])
+            # The release before it still decides; the failed one is named and holds nothing known.
+            self.assertEqual((released, failed), ({self.commits["one"]}, ["v1.3.0"]))
+            self.assertEqual(len(walks), 2)
+            # Not kept: the next read walks it again, and the release that answered is not walked.
+            release_hash_read(self.repo, refs, [])
+            self.assertEqual(len(walks), 3)
+        _, released, failed = release_hash_read(self.repo, refs, [])
+        self.assertEqual(failed, [])
+        self.assertEqual(released, {self.commits[n] for n in ("one", "two", "three")})
 
     def _get(self):
         cfg = {"org": GH_ORG, "activeSpace": "home", "spaces": [{"slug": "home", "org": GH_ORG}]}
@@ -298,6 +367,20 @@ class TheClonesCommits(unittest.TestCase):
         r = self._get().json()
         self.assertEqual(r["releases"], {"v1.1.0": "shipped"})
         self.assertEqual((r["rows"][0]["release"], r["rows"][0]["carried_from"]), ("v1.1.0", ""))
+
+    def test_a_release_whose_walk_failed_is_read_by_its_name_and_the_reason_is_in_the_payload(self):
+        _git(self.repo, "tag", "v1.3.0", self.commits["three"])
+        _walks, patch = self._counted(fail=["v1.3.0"])
+        with patch:
+            r = self._get().json()
+        # v1.1.0's walk answered, so 140 (named for v1.2.0, its commit in v1.1.0) still names no plan.
+        self.assertNotIn("v1.2.0", r["releases"])
+        self.assertEqual(r["releases"], {"v1.1.0": "shipped"})
+        # What v1.3.0 holds is unknown, and the response says so.
+        self.assertIn("v1.3.0", r["releases_reason"])
+        self.assertNotIn("v1.1.0", r["releases_reason"])
+        # Unfailed, the reason is gone.
+        self.assertEqual(self._get().json()["releases_reason"], "")
 
 
 if __name__ == "__main__":
