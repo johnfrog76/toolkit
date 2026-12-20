@@ -20,6 +20,13 @@ The route waits on it -- the folder rows come with the join, not before it. A
 tracker that does not answer is ``tracker.ok`` false and its sentence, and the
 rows still come.
 
+A card whose release line names a release already tagged is not left in that
+group: it sits in the release in progress, marked ``carried_line`` ("Carried from
+v1.1.0"), by the Releases read's own carry rule (``release_plan_carried`` in
+``agent/core/parsers.py``, the mirror of the CARRIED step of ``Invoke-P20ReleasePlan``,
+held by ``Tests/fixtures/parsers/backlog-carry.json``). Derived on read: the card file is
+not touched. Where no release is in progress, or no tag is known, it stays where its line puts it.
+
 Each release group's state -- in progress, planned or shipped -- is ``releases``,
 title to word, by the Releases read's own rule (``release_states`` in
 ``agent/core/parsers.py``, the mirror of ``Get-P20ReleaseStates`` in
@@ -60,7 +67,16 @@ from ..core.config import (
 )
 from ..core.consts import folder_archive, folder_backlog, folder_current, release_folders
 from ..core.git_history import git_read
-from ..core.parsers import backlog_card, backlog_issues, backlog_rows, card_id, card_milestone, release_states
+from ..core.parsers import (
+    backlog_card,
+    backlog_group_filter,
+    backlog_issues,
+    backlog_rows,
+    card_id,
+    card_milestone,
+    release_plan_carried,
+    release_states,
+)
 from . import accounting
 from .accounting import space_entry
 
@@ -86,8 +102,12 @@ class BacklogRow(BaseModel):
     severity: str = ""  # the issue's first severity label, "" for none
     opened: str = ""  # the day its issue was opened, else the card's created day
     state: str = ""  # the card's derived state
-    release: str = ""  # its card's release line, else the release wrapping its issue's milestone
+    # Its card's release line, else the release wrapping its issue's milestone; for a card a
+    # tag was cut without, the release in progress it is carried into (carried_from names the line).
+    release: str = ""
     from_milestone: bool = False  # the release came from the wrap, not the card
+    carried_from: str = ""  # the shipped release the card's line names, "" for a card not carried
+    carried_line: str = ""  # "Carried from v1.1.0": the Releases read's own words, "" for none
 
 
 class BacklogIssue(BaseModel):
@@ -216,19 +236,24 @@ def backlog_for(space: str, milestone: str, tag: str, card_type: str, refresh: b
                 if f.name.endswith(".md"):
                     files[f"{name}/{f.name}"] = f.read_text(encoding="utf-8-sig", errors="replace")
 
-    rows = backlog_rows(cards, files, date.today().isoformat(), milestone, tag, card_type)
+    # The milestone filter waits for the carry: it matches the group a row ends in.
+    rows = backlog_rows(cards, files, date.today().isoformat(), "", tag, card_type)
     scope = space if space != active else ""
     issues, severities, state = _tracker_read(cfg, scope, refresh)
     joined = backlog_issues(rows, cards, issues, files, severities, milestone, tag, card_type)
     releases: dict[str, str] = {}
     tags = _release_tags(cfg, scope)
     if tags is not None:
-        titles = [r.get("release", "") for r in joined["rows"]] + [i.get("release", "") for i in joined["issues"]]
         lines = [c.get("milestone", "") for c in cards] + _release_lines(space_dir / folder_archive(), prefixes)
+        # A card a tag was cut without sits in the release in progress, as Releases carries it.
+        joined["rows"] = release_plan_carried(joined["rows"], files, lines, tags)
+        titles = [r.get("release", "") for r in joined["rows"]] + [i.get("release", "") for i in joined["issues"]]
         releases = release_states(titles, files, lines, tags)
+    if milestone:
+        joined["rows"] = backlog_group_filter(joined["rows"], milestone)
     return BacklogResponse(
         space=space or active,
-        count=len(rows),
+        count=len(joined["rows"]),
         rows=[BacklogRow(**r) for r in joined["rows"]],
         issues=[BacklogIssue(**i) for i in joined["issues"]],
         severities=severities,

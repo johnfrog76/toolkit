@@ -133,7 +133,7 @@ class TheRoute(unittest.TestCase):
         app.include_router(backlog.api, prefix="/api")
         self.client = TestClient(app)
 
-    def _get(self, tags):
+    def _get(self, tags, query=""):
         cfg = {"org": GH_ORG, "activeSpace": "home", "spaces": [{"slug": "home", "org": GH_ORG}]}
         with (
             mock.patch.object(backlog, "load_config", return_value=cfg),
@@ -142,19 +142,39 @@ class TheRoute(unittest.TestCase):
             mock.patch.object(backlog, "_tracker_read", return_value=([], [], {"ok": True, "reason": ""})),
             mock.patch.object(backlog, "_release_tags", return_value=tags),
         ):
-            return self.client.get("/api/backlog")
+            return self.client.get("/api/backlog" + query)
 
     def test_each_group_title_carries_its_state(self):
         r = self._get(["v1.0.0", "v1.1.0"])
         self.assertEqual(r.status_code, 200)
-        # v1.2.0 is the next release by an archived card's line, so v1.3.0 is planned.
-        self.assertEqual(r.json()["releases"], {"v1.0.0": "shipped", "v1.1.0": "shipped", "v1.3.0": "planned"})
+        # v1.2.0 is the next release by an archived card's line, so v1.3.0 is planned; the cards
+        # of the two tagged releases are carried into v1.2.0, so no group is left to say shipped.
+        self.assertEqual(r.json()["releases"], {"v1.2.0": "inProgress", "v1.3.0": "planned"})
+        by_id = {row["id"]: row for row in r.json()["rows"]}
+        self.assertEqual(by_id["141"]["release"], "v1.2.0")
+        self.assertEqual(by_id["141"]["carried_from"], "v1.1.0")
+        self.assertEqual(by_id["141"]["carried_line"], "Carried from v1.1.0")
+        self.assertEqual(by_id["143"]["carried_from"], "v1.0.0")
+        self.assertEqual(by_id["142"]["release"], "v1.3.0")
+        self.assertEqual(by_id["142"]["carried_from"], "")
+
+    def test_the_milestone_filter_follows_the_group_a_card_ends_in(self):
+        ids = lambda r: sorted(row["id"] for row in r.json()["rows"])  # noqa: E731
+        # 141 (v1.1.0) and 143 (v1.0.0) are carried into v1.2.0, where no card's own line names it.
+        self.assertEqual(ids(self._get(["v1.0.0", "v1.1.0"], "?milestone=V1.2.0")), ["141", "143"])
+        self.assertEqual(ids(self._get(["v1.0.0", "v1.1.0"], "?milestone=v1.1.0")), [])
+        self.assertEqual(ids(self._get(["v1.0.0", "v1.1.0"], "?milestone=v1.3.0")), ["142"])
+        self.assertEqual(self._get(["v1.0.0", "v1.1.0"], "?milestone=v1.2.0").json()["count"], 2)
+        # With no tag known nothing is carried, so a card answers to its own line.
+        self.assertEqual(ids(self._get(None, "?milestone=v1.1.0")), ["141"])
 
     def test_no_clone_to_read_is_no_state_at_all(self):
         r = self._get(None)
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["releases"], {})
         self.assertEqual(len(r.json()["rows"]), 3)
+        # No tag is known, so no card is carried: each stays in the release its line names.
+        self.assertEqual({row["release"] for row in r.json()["rows"]}, {"v1.0.0", "v1.1.0", "v1.3.0"})
 
 
 if __name__ == "__main__":

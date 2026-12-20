@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { Badge } from "@fluentui/react-components";
 import { MemoryRouter } from "react-router";
 import {
   ageLabel,
@@ -376,6 +377,59 @@ describe("BacklogList: the page", () => {
     expect(screen.getAllByText(FROM_MILESTONE)).toHaveLength(2);
     const own = screen.getAllByRole("row").find((r) => r.textContent?.includes("Card K7M2"))!;
     expect(within(own).queryByText(FROM_MILESTONE)).toBeNull();
+  });
+
+  it("a card carried from a tagged release sits in the release in progress, first among the unranked, marked as the Releases tab marks it", () => {
+    const carried = (id: string, from: string) =>
+      row(id, {
+        milestone: from,
+        release: "v1.2.0",
+        carried_from: from,
+        carried_line: `Carried from ${from}`,
+      });
+    const data: BacklogResponse = {
+      ...DATA,
+      rows: [
+        row("OWN1", { rank: 1, milestone: "v1.2.0", release: "v1.2.0" }),
+        row("OWN2", { milestone: "v1.2.0", release: "v1.2.0" }),
+        carried("OLD1", "v1.0.0"),
+        carried("OLD2", "v1.1.0"),
+      ],
+      issues: [],
+      releases: { "v1.2.0": "inProgress" },
+    };
+    const groups = backlogGroups(data);
+    expect(groups.map((g) => g.title)).toEqual(["v1.2.0"]);
+    expect(groups[0].items.map((i) => i.key)).toEqual([
+      "card:OWN1",
+      "card:OLD1",
+      "card:OLD2",
+      "card:OWN2",
+    ]);
+    expect(groups[0].ranked).toBe(1);
+    answer(data);
+    draw();
+    const mark = screen.getByText("Carried from v1.0.0");
+    // The Releases tab's own badge -- outline, rounded, informative -- wears the same classes.
+    const ref = render(
+      <Badge appearance="outline" shape="rounded" color="informative">
+        reference
+      </Badge>,
+    ).getByText("reference");
+    // (A merged class hash, ___..., is the one that changes with a className passed in.)
+    for (const name of ref.className.split(" ").filter((n) => !n.startsWith("___"))) {
+      expect(mark.classList.contains(name)).toBe(true);
+    }
+    const line = screen.getAllByRole("row").find((r) => r.textContent?.includes("Card OLD1"))!;
+    expect(line.getAttribute("data-carried")).toBe("v1.0.0");
+    expect(within(line).queryByText(FROM_MILESTONE)).toBeNull();
+    const own = screen.getAllByRole("row").find((r) => r.textContent?.includes("Card OWN2"))!;
+    expect(own.getAttribute("data-carried")).toBeNull();
+    expect(screen.getAllByText(/^Carried from /)).toHaveLength(2);
+    // A screen reader hears the title and the mark apart: a comma between, as the plan row has it.
+    const cell = within(line).getAllByRole("cell")[1];
+    expect(cell.querySelector("span[title]")?.textContent).toBe("Card OLD1");
+    expect(cell.querySelector("div")?.textContent).toBe("OLD1Card OLD1, Carried from v1.0.0");
   });
 
   it("the panel's tip says what the list is, and points nowhere it cannot go", () => {

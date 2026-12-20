@@ -284,6 +284,9 @@ export const RITUALS = consts.rituals as {
   /** A release title's state -- inProgress, planned, shipped: what GET /api/backlog's
    *  `releases` answers with, and the Releases tab's pill names. */
   releaseStates: string[];
+  /** The mark on a card a release tag was cut without, `{tag}` the plan it came from:
+   *  the Releases read's and the Backlog row's own words, which the agent sends. */
+  releaseCarried: string;
   /** The suggestion's shapes (start, delegate, route, place): what its action is --
    *  the Team Agile page opens the hand-off box for the first two and Triage for the rest. */
   suggestShapes: string[];

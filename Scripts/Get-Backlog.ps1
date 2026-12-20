@@ -10,6 +10,12 @@
     -Milestone (the release), -Tag and -Type filter (AND, ignoring case); a filtered row keeps its
     rank, because the rank is the release's, not the table's.
 
+    A card whose release line names a release already tagged in the Space's clone on this machine
+    (its local tags, never fetched) is carried, as the Releases verb carries it: it sits in the release in
+    progress, unranked and first among that release's unranked cards, with 'Carried from <tag>'
+    beside the release, and -Milestone matches the release it sits in. Its file is not touched.
+    With no clone, no tag or no release in progress, nothing is carried.
+
     Read-only, and a folder read: it works offline and with no tracker. Plan -Rank
     moves a card in its release's order; Move <id> -To Active puts it in play.
 
@@ -21,7 +27,8 @@
     Backlog list: the same rows, joined to the Space's open GitHub issues by
     Get-P20BacklogIssues -- each row's issue number, severity, the day it was opened,
     the card's state and its release (the card's line, else the release whose order
-    file wraps the issue's GitHub milestone) -- and the open issues no card holds.
+    file wraps the issue's GitHub milestone; a carried card's, the release in progress, with
+    carried_from and carried_line) -- and the open issues no card holds.
     That one asks the tracker: one gh read, on a connected GitHub Space
         gh issue list --repo <repo> --state open --limit <n> --json number,title,state,labels,milestone,createdAt,url
     and where it cannot, `tracker` says why and the rows still come.
@@ -93,6 +100,9 @@ if (-not (Test-P20HubRoot $promptsRoot)) {
 . (Join-Path $PSScriptRoot 'Resolve-CardName.ps1')
 . (Join-Path $PSScriptRoot 'Resolve-Tracker.ps1')
 . (Join-Path $PSScriptRoot 'Move-CardFolder.ps1')
+. (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
+. (Join-Path $PSScriptRoot 'Resolve-SpaceCheckout.ps1')
+. (Join-Path $PSScriptRoot 'Ritual-Common.ps1')
 . (Join-Path $PSScriptRoot 'Read-Backlog.ps1')
 
 $p = Get-CliPrefix
@@ -112,7 +122,7 @@ if ($AsJson) {
     . (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
     . (Join-Path $PSScriptRoot 'Ritual-Common.ps1')
     . (Join-Path $PSScriptRoot 'Triage-Rules.ps1')
-    $parts = Read-P20SpaceBacklog -SpaceDir $spaceDir -Today $today -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg) -Milestone $Milestone -Tag $Tag -Type $Type -Parts
+    $parts = Read-P20SpaceBacklog -SpaceDir $spaceDir -Today $today -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg) -Parts
     $resolvedSpace = Resolve-P20RitualSpace -Space '' -Config $cfg
     $tracker = [ordered]@{ ok = $false; reason = '' }
     $issues = @()
@@ -139,8 +149,8 @@ if ($AsJson) {
         }
     }
     $severities = @((Get-P20TriageRow).Row.severities | ForEach-Object { [string]$_ })
-    $joined = Get-P20BacklogIssues -Rows $parts.Rows -Cards $parts.Cards -Issues $issues -Files $parts.Files `
-        -Severities $severities -Milestone $Milestone -Tag $Tag -Type $Type
+    $joined = Get-P20BacklogRead -Cards $parts.Cards -Files $parts.Files -Today $today -Issues $issues -Severities $severities `
+        -CardReleases $parts.CardReleases -Tags (Read-P20BacklogTags -Space $resolvedSpace -CliPrefix $p) -Milestone $Milestone -Tag $Tag -Type $Type
     $out = [ordered]@{
         space      = [string]$resolvedSpace.slug
         count      = @($joined.Rows).Count
@@ -152,8 +162,13 @@ if ($AsJson) {
     Write-Output (ConvertTo-Json -InputObject $out -Depth 6)
     exit 0
 }
-# Not wrapped in @(): the reader returns its array whole, an empty one included.
-$rows = Read-P20SpaceBacklog -SpaceDir $spaceDir -Today $today -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg) -Milestone $Milestone -Tag $Tag -Type $Type
+# The cards a release tag was cut without sit in the release in progress, marked, as Releases
+# carries them: the clone's tags are read when the Space has one (none fetched), and are unknown
+# otherwise, so nothing is carried.
+$parts = Read-P20SpaceBacklog -SpaceDir $spaceDir -Today $today -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg) -Parts
+$shownSpace = Resolve-P20RitualSpace -Space '' -Config $cfg
+$rows = @((Get-P20BacklogRead -Cards $parts.Cards -Files $parts.Files -Today $today -CardReleases $parts.CardReleases `
+            -Tags (Read-P20BacklogTags -Space $shownSpace -CliPrefix $p) -Milestone $Milestone -Tag $Tag -Type $Type).Rows)
 
 $filters = @()
 if ($Milestone) { $filters += "release '$Milestone'" }
@@ -202,7 +217,7 @@ $cells = @($rows | ForEach-Object {
             State     = $state
             Id        = [string]$_.Id
             Type      = Format-Cell ([string]$_.Type) 12
-            Release   = Format-Cell ([string]$_.Milestone) 24
+            Release   = (Format-Cell ([string]$_.Release) 24) + $(if ($_.CarriedLine) { " ($($_.CarriedLine))" } else { '' })
             Tags      = Format-Cell (@($_.Tags) -join ', ') 20
             Age       = $age
             Title     = [string]$_.Title

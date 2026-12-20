@@ -347,6 +347,7 @@ describe("consts.json", () => {
       motions: ["closed", "started", "inProgress"],
       // A release title's state: the Backlog's group line says it.
       releaseStates: ["inProgress", "planned", "shipped"],
+      releaseCarried: "Carried from {tag}",
       suggestShapes: ["start", "delegate", "route", "place"],
       suggestOwnerSeat: "fable",
       cornerShapes: ["oneLeft", "manyLeft", "reached", "nothingInReach"],

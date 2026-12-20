@@ -140,7 +140,7 @@ function Get-P20ReleasesWords {
         # cards a tag already cut did not contain, carried into it.
         theme        = 'Theme: {theme}'
         progress     = '{done} of {total} cards done'
-        carried      = 'Carried from {tag}'
+        carried      = [string](Get-P20Consts).rituals.releaseCarried
         noPlan       = 'No plan for the next release yet: {prefix}Plan <id> -Milestone v<major>.<minor>.<patch> starts one.'
         emptyPlan    = 'No card names {tag} yet.'
         noPlanCarried = 'No plan for the next release yet. The cards below were carried from releases already tagged; {prefix}Plan <id> -Milestone v<major>.<minor>.<patch> starts a plan.'

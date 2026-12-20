@@ -11,6 +11,7 @@ import {
 import type { DragEvent, KeyboardEvent, MouseEvent } from "react";
 import { useNavigate } from "react-router";
 import {
+  Badge,
   Button,
   Caption1,
   Label,
@@ -395,6 +396,8 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
     whiteSpace: "nowrap",
   },
+  // The mark on a card carried from a release already tagged: the Releases tab's own badge.
+  carried: { flexShrink: 0 },
   // The row a GitHub milestone placed, not its card: a small dashed mark.
   mark: {
     flexShrink: 0,
@@ -794,6 +797,7 @@ function ItemRow({
         data-item={key}
         data-place={place ?? undefined}
         data-held={held ? "" : undefined}
+        data-carried={card?.carried_from || undefined}
         data-line={line ?? undefined}
         className={mergeClasses(
           held && styles.held,
@@ -833,6 +837,20 @@ function ItemRow({
               <span className={styles.newMark}>{NEW_MARK}</span>
             ) : fromMilestone ? (
               <span className={styles.mark}>{FROM_MILESTONE}</span>
+            ) : null}
+            {/* Carried from a release already tagged: drawn as the Releases tab draws it. */}
+            {card?.carried_line ? (
+              <>
+                <span className={styles.srOnly}>, </span>
+                <Badge
+                  className={styles.carried}
+                  appearance="outline"
+                  shape="rounded"
+                  color="informative"
+                >
+                  {card.carried_line}
+                </Badge>
+              </>
             ) : null}
           </div>
           <div className={styles.fold} data-fold="">

@@ -940,10 +940,17 @@ export interface BacklogRow {
   opened: string;
   /** The card's derived state. */
   state: string;
-  /** The card's release line, else the release that wraps its issue's GitHub milestone. */
+  /** The card's release line, else the release that wraps its issue's GitHub milestone;
+   *  for a card carried from a release already tagged, the release in progress it sits in. */
   release: string;
   /** The release came from the GitHub milestone, not the card. */
   from_milestone: boolean;
+  /** The tagged release the card's line names, "" for a card that is not carried
+   *  (agent/core/parsers.py release_plan_carried). Optional: an older agent sends none. */
+  carried_from?: string;
+  /** "Carried from <tag>", in the Releases read's own words (consts.json
+   *  `rituals.releaseCarried`); "" or absent for a card that is not carried. */
+  carried_line?: string;
 }
 
 /** An open GitHub issue no card holds. */

@@ -1,0 +1,184 @@
+{
+  "_": "ONE table, read by both readers of where an open card sits among the Backlog's release groups (docs/hub/milestones.md, \"The Backlog: the order as a table\"): the agent's Backlog read (backlog_rows then backlog_issues, then the carry, in Tests/test_backlog_carry.py) and the Releases read's carry rule (Invoke-P20ReleasePlan in Scripts/Read-Releases.ps1, in Tests/Test-Releases.ps1). A row gives the Space: cards (id, folder -- current, backlog or archive -- the release line, and an issue number where the card's link is that issue), files (order files keyed <folder>/<name>), issues (the open issues the tracker holds: number, title, GitHub milestone) and tags (the clone's local tag names; null for no clone on this machine, which the CLI reads as no tag). expected is the group each row of the Backlog sits in, by the card's id or by #<number> for an open issue no card holds: the release's title, or \"\" for the cards with no release. carried is the Releases read's answer, card id to the plan it was carried from, and plan the release in progress it carries them into (\"\" for none): the CLI asserts both. filtered, where a row has it, maps a milestone filter (ignoring case) to the ids it keeps: it matches the group a row ends in, so a carried card answers to the release in progress and not to the release it was carried from.",
+  "rows": [
+    {
+      "name": "no release line: the card has no group, whatever the tags say",
+      "tags": ["v1.0.0", "v1.1.0"],
+      "cards": [
+        { "id": "101", "folder": "backlog", "release": "" },
+        { "id": "102", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "101": "", "102": "v1.2.0" },
+      "carried": {},
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "a planned release (a plan after the release in progress) holds its cards where they are",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "111", "folder": "backlog", "release": "v1.2.0" },
+        { "id": "112", "folder": "backlog", "release": "v1.3.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "111": "v1.2.0", "112": "v1.3.0" },
+      "carried": {},
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "the release in progress holds its own card",
+      "tags": ["v1.1.0"],
+      "cards": [{ "id": "121", "folder": "backlog", "release": "v1.2.0" }],
+      "files": {},
+      "issues": [],
+      "expected": { "121": "v1.2.0" },
+      "carried": {},
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "a shipped release with the card still open: the one row that moves, into the release in progress",
+      "tags": ["v1.0.0", "v1.1.0"],
+      "cards": [
+        { "id": "131", "folder": "backlog", "release": "v1.1.0" },
+        { "id": "132", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "131": "v1.2.0", "132": "v1.2.0" },
+      "carried": { "131": "v1.1.0" },
+      "plan": "v1.2.0",
+      "filtered": { "v1.2.0": ["131", "132"], "V1.1.0": [] }
+    },
+    {
+      "name": "a shipped release shown with a card in play beside a waiting one: both are open, both move",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "141", "folder": "current", "release": "v1.1.0" },
+        { "id": "142", "folder": "backlog", "release": "v1.1.0" },
+        { "id": "143", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "141": "v1.2.0", "142": "v1.2.0", "143": "v1.2.0" },
+      "carried": { "141": "v1.1.0", "142": "v1.1.0" },
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "a version below the newest tag that was never tagged is carried too: at or below the newest tag is shipped",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "151", "folder": "backlog", "release": "v1.0.5" },
+        { "id": "152", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "151": "v1.2.0", "152": "v1.2.0" },
+      "carried": { "151": "v1.0.5" },
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "a title that is no release tag, with no order file Releases knows, stays where it is",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "161", "folder": "backlog", "release": "Sprint 4" },
+        { "id": "162", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "161": "Sprint 4", "162": "v1.2.0" },
+      "carried": {},
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "no release tag at all: nothing is shipped, so nothing is carried",
+      "tags": [],
+      "cards": [
+        { "id": "171", "folder": "backlog", "release": "v1.1.0" },
+        { "id": "172", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "171": "v1.1.0", "172": "v1.2.0" },
+      "carried": {},
+      "plan": "v1.1.0",
+      "filtered": { "v1.1.0": ["171"], "v1.2.0": ["172"] }
+    },
+    {
+      "name": "no clone on this machine (the Backlog's tags are unknown): nothing is carried",
+      "tags": null,
+      "cards": [
+        { "id": "171", "folder": "backlog", "release": "v1.1.0" },
+        { "id": "172", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "171": "v1.1.0", "172": "v1.2.0" },
+      "carried": {},
+      "plan": "v1.1.0"
+    },
+    {
+      "name": "a card and an issue placed in a shipped release only by a wrapped GitHub milestone: Releases carries by a card's own line, so neither moves",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "181", "folder": "backlog", "release": "", "issue": 21 },
+        { "id": "182", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": { "releases/v1-1-0.md": "# v1.1.0\n\n**GitHub milestone:** Sprint A\n" },
+      "issues": [
+        { "number": 21, "title": "Wrapped, held by a card", "milestone": "Sprint A" },
+        { "number": 22, "title": "Wrapped, no card", "milestone": "Sprint A" }
+      ],
+      "expected": { "181": "v1.1.0", "182": "v1.2.0", "#22": "v1.1.0" },
+      "carried": {},
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "a card whose own line names the shipped release and whose issue is in its wrapped milestone: the line decides, so it moves",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "191", "folder": "backlog", "release": "v1.1.0", "issue": 23 },
+        { "id": "192", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": { "releases/v1-1-0.md": "# v1.1.0\n\n**GitHub milestone:** Sprint A\n" },
+      "issues": [{ "number": 23, "title": "Wrapped and named", "milestone": "Sprint A" }],
+      "expected": { "191": "v1.2.0", "192": "v1.2.0" },
+      "carried": { "191": "v1.1.0" },
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "a shipped release and no release in progress at all: Releases carries the card under no tag, and the Backlog has no group of that kind, so it stays",
+      "tags": ["v1.1.0"],
+      "cards": [{ "id": "201", "folder": "backlog", "release": "v1.1.0" }],
+      "files": {},
+      "issues": [],
+      "expected": { "201": "v1.1.0" },
+      "carried": { "201": "v1.1.0" },
+      "plan": ""
+    },
+    {
+      "name": "the release in progress is named by an archived card's line alone: it is still the next release",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "211", "folder": "backlog", "release": "v1.1.0" },
+        { "id": "212", "folder": "archive", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "211": "v1.2.0" },
+      "carried": { "211": "v1.1.0" },
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "the release in progress is named by an order file alone, holding no card of its own",
+      "tags": ["v1.1.0"],
+      "cards": [{ "id": "221", "folder": "backlog", "release": "v1.1.0" }],
+      "files": { "releases/v1-2-0.md": "# v1.2.0\n" },
+      "issues": [],
+      "expected": { "221": "v1.2.0" },
+      "carried": { "221": "v1.1.0" },
+      "plan": "v1.2.0"
+    }
+  ]
+}
