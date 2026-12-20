@@ -324,6 +324,34 @@
           "c0c3333": "Full"
         }
       }
+    },
+    {
+      "name": "worker-label-other-case",
+      "hashes": [],
+      "numbers": [
+        172
+      ],
+      "answer": {
+        "i172": {
+          "timelineItems": {
+            "nodes": [
+              {
+                "__typename": "LabeledEvent",
+                "createdAt": "2026-10-01T14:00:00Z",
+                "label": {
+                  "name": "Opus"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "commitDates": {},
+        "issueStarts": {
+          "172": "2026-10-01T14:00:00Z"
+        }
+      }
     }
   ]
 }

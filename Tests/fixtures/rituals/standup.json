@@ -112,6 +112,32 @@
         "text": "standup-no-worker-labels.txt",
         "brief": "standup-no-worker-labels.brief.txt"
       }
+    },
+    {
+      "name": "label-case",
+      "_": "Labels in another case than the configured ones: GitHub label names are case-insensitive, so Opus is opus and Verify-Close is the walk label, and the standup prints the configured names.",
+      "asOf": "2026-10-02T09:00:00-04:00",
+      "tracker": { "ok": true, "reason": "" },
+      "labels": "workerLabels",
+      "issues": [
+        { "number": 101, "title": "Build the foyer counts", "state": "OPEN", "labels": ["Opus"], "closedAt": null, "url": "https://github.com/johnfrog76/toolkit/issues/101" },
+        { "number": 102, "title": "Rename the slug", "state": "CLOSED", "labels": ["OPUS"], "closedAt": "2026-10-01T19:00:00Z", "url": "https://github.com/johnfrog76/toolkit/issues/102" },
+        { "number": 104, "title": "Verify the Studio tab draws on the PC", "state": "OPEN", "labels": ["Fable", "Verify-Close"], "closedAt": null, "url": "https://github.com/johnfrog76/toolkit/issues/104" },
+        { "number": 105, "title": "Verify the clock fix on Windows", "state": "OPEN", "labels": ["VERIFY-CLOSE"], "closedAt": null, "url": "https://github.com/johnfrog76/toolkit/issues/105" }
+      ],
+      "expected": {
+        "since": "2026-10-01T00:00:00-04:00",
+        "dayOfYear": 275,
+        "chair": {"openIndex": 3, "closeIndex": 4},
+        "queue": {"walk": [104, 105], "decide": [], "look": []},
+        "workers": [
+          {"label": "fable", "name": "Fable", "yesterday": [], "today": [], "blockers": [104], "empty": false, "nothingIndex": null, "nothingTodayIndex": null},
+          {"label": "opus", "name": "Opus", "yesterday": [102], "today": [101], "blockers": [], "empty": false, "nothingIndex": null, "nothingTodayIndex": null},
+          {"label": "sonnet", "name": "Sonnet", "yesterday": [], "today": [], "blockers": [], "empty": true, "nothingIndex": 17, "nothingTodayIndex": 11}
+        ],
+        "text": "standup-label-case.txt",
+        "brief": "standup-label-case.brief.txt"
+      }
     }
   ]
 }
