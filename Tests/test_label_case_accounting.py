@@ -35,7 +35,7 @@ ORG = "https://github.com/johnfrog76/toolkit"
 OWN_SEVERITIES = {"triage": {"severities": ["p1", "p2"]}}
 
 # Open issues, labels as typed: the shipped lower case, then the same names in
-# another case, then a Space's own severity names, in both cases.
+# another case, then other severity names in the triage ceremony, in both cases.
 OPEN = [
     ["bug", "sev1"],
     ["Bug", "Sev2"],
@@ -99,7 +99,7 @@ class TheReports(unittest.TestCase):
                 self.assertEqual(rep.sev, {"sev1": 1, "sev2": 1, "sev3": 1})
                 self.assertEqual(rep.kind, {"bug": 2, "feat": 2})
 
-    def test_a_space_with_its_own_severity_names_counts_them(self):
+    def test_other_severity_names_in_the_ceremony_are_counted(self):
         with mock.patch("agent.solitaire.standup.ceremonies", return_value=OWN_SEVERITIES):
             for name, rep in self._both().items():
                 with self.subTest(reader=name):

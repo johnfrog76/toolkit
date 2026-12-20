@@ -1047,8 +1047,7 @@ def _issue_day(issue: dict) -> str:
 def configured_label(tags: list[str], wanted) -> str:
     """The first of an issue's labels that names one of ``wanted``, ignoring case
     (GitHub's label names are), answered as the configured name -- ``Sev2`` is
-    ``sev2``. "" for none. The CLI's ``Get-P20TriageLabel`` is the same rule; the
-    Triage page, the Backlog and the tracker accounting all read labels through it."""
+    ``sev2``. "" for none. The CLI's ``Get-P20TriageLabel`` is the same rule."""
     by_lower = {str(w).lower(): str(w) for w in wanted}
     return next((by_lower[t.lower()] for t in tags if t.lower() in by_lower), "")
 

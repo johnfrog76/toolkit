@@ -417,7 +417,7 @@ def label_type(labels: list[str], default: str | None = None) -> str | None:
 
 
 def triage_severities() -> list[str]:
-    """The severity names a Space's issues are counted by -- Triage's, the ceremony's
+    """The severity names issues are counted by -- Triage's, the triage ceremony's
     own list (``Config/ceremonies.json``). Imported here: the ceremonies import this module."""
     from ..solitaire.standup import ceremonies
 

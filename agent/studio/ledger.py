@@ -104,7 +104,7 @@ PAGE = 100
 MAX_PAGES = 10
 # The disk namespace, with a version in it: bump it when SpaceLedger's shape or
 # the counting changes, and every Space is read again.
-LEDGER_DIR = "ledger-2"
+LEDGER_DIR = "ledger-3"
 DEPLOY_WORKERS = 8
 
 _fetch_lock = threading.Lock()
