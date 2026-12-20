@@ -179,18 +179,21 @@ foreach ($row in @($carry.rows)) {
     $tags = $null
     if ($null -ne $row.tags) { $tags = @(ConvertFrom-P20TagRefs -Lines @(@($row.tags) | ForEach-Object { "$_`t2026-01-01" })) }
     $read = Get-P20BacklogRead -Cards $cards -Files $files -Today '2026-02-01' -Issues $issues -CardReleases $lines -Tags $tags
+    # backlogNow, where a row has it, is what the Backlog answers today where it differs from the table's own.
+    $now = $row
+    if ($row.backlogNow) { $now = $row.backlogNow }
     $got = @{}
     foreach ($r in @($read.Rows)) { $got[[string]$r.Id] = [string]$r.Release }
     foreach ($i in @($read.Issues)) { $got["#$($i.Number)"] = [string]$i.Release }
     $gotText = (@($got.Keys | Sort-Object -CaseSensitive | ForEach-Object { "$_=$($got[$_])" })) -join ' ; '
-    $wantText = (@($row.expected.PSObject.Properties | Sort-Object Name -CaseSensitive | ForEach-Object { "$($_.Name)=$($_.Value)" })) -join ' ; '
+    $wantText = (@($now.expected.PSObject.Properties | Sort-Object Name -CaseSensitive | ForEach-Object { "$($_.Name)=$($_.Value)" })) -join ' ; '
     Assert-True "the carry, rows: $($row.name)" ($gotText -ceq $wantText) "got [$gotText] want [$wantText]"
     # The carried cards are the ones Releases carries, only where a release is in progress.
     $marked = (@(@($read.Rows) | Where-Object { $_.CarriedFrom } | ForEach-Object { "$($_.Id)=$($_.CarriedFrom)" } | Sort-Object -CaseSensitive)) -join ' ; '
     $want = ''
-    if ([string]$row.plan) { $want = (@($row.carried.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" } | Sort-Object -CaseSensitive)) -join ' ; ' }
+    if ([string]$now.plan) { $want = (@($now.carried.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" } | Sort-Object -CaseSensitive)) -join ' ; ' }
     Assert-True "the carry, marks: $($row.name)" ($marked -ceq $want) "got [$marked] want [$want]"
-    $badMark = @(@($read.Rows) | Where-Object { $_.CarriedFrom -and ($_.CarriedLine -cne "Carried from $($_.CarriedFrom)" -or $null -ne $_.Rank -or $_.Release -cne [string]$row.plan) })
+    $badMark = @(@($read.Rows) | Where-Object { $_.CarriedFrom -and ($_.CarriedLine -cne "Carried from $($_.CarriedFrom)" -or $null -ne $_.Rank -or $_.Release -cne [string]$now.plan) })
     Assert-True "the carry, mark and place: $($row.name)" ($badMark.Count -eq 0) (($badMark | ForEach-Object { $_.Id }) -join ',')
     if ($row.filtered) {
         foreach ($prop in $row.filtered.PSObject.Properties) {

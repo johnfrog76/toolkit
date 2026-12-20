@@ -62,8 +62,8 @@ class TheSharedTable(unittest.TestCase):
         self.assertEqual(seen, set(rituals_release_states()))
         self.assertTrue(any(row["expected"] == {} for row in TABLE["rows"]))
         differ = [row for row in TABLE["rows"] if "agentExpected" in row]
-        self.assertEqual(len(differ), 1)
-        self.assertTrue(differ[0]["why"])
+        self.assertTrue(differ)
+        self.assertTrue(all(row["why"] for row in differ))
 
     def test_a_version_sorts_by_number_not_by_name(self):
         self.assertLess(release_version("v1.9.0"), release_version("v1.10.0"))

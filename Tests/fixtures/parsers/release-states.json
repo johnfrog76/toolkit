@@ -112,6 +112,32 @@
       "expected": { "v1.4.0": "inProgress" },
       "agentExpected": { "v1.3.0": "inProgress", "v1.4.0": "planned" },
       "why": "Its only card names v1.3.0 but shipped in v1.2.0 by its commits. The CLI's git read knows it and v1.3.0 is no plan; the agent reads no card hashes, so the line still names a plan there."
+    },
+    {
+      "name": "a card named for the next release whose commits the newest tag holds: its line names no plan, so that release has no state",
+      "titles": ["v1.1.0", "v1.2.0"],
+      "cards": [{ "release": "v1.2.0", "state": "shipped" }],
+      "files": {},
+      "tags": ["v1.1.0"],
+      "expected": { "v1.1.0": "shipped" },
+      "agentExpected": { "v1.1.0": "shipped", "v1.2.0": "inProgress" },
+      "why": "As the row above: the CLI's git read drops the shipped card's line and the agent reads no card hashes."
+    },
+    {
+      "name": "a card named for the next release whose commit no tag holds yet still names that plan",
+      "titles": ["v1.1.0", "v1.2.0"],
+      "cards": [{ "release": "v1.2.0", "state": "unreleased" }],
+      "files": {},
+      "tags": ["v1.1.0"],
+      "expected": { "v1.1.0": "shipped", "v1.2.0": "inProgress" }
+    },
+    {
+      "name": "a shipped card and a waiting one name the same release: the waiting card keeps the plan",
+      "titles": ["v1.1.0", "v1.2.0"],
+      "cards": [{ "release": "v1.2.0", "state": "shipped" }, { "release": "v1.2.0" }],
+      "files": {},
+      "tags": ["v1.1.0"],
+      "expected": { "v1.1.0": "shipped", "v1.2.0": "inProgress" }
     }
   ]
 }

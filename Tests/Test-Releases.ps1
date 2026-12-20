@@ -359,7 +359,7 @@ foreach ($row in @($bcTable.rows)) {
     # No clone is no tag to this read.
     $bcTags = @(ConvertFrom-P20TagRefs -Lines @(@($row.tags) | Where-Object { $null -ne $_ } | ForEach-Object { "$_`t2026-01-01" }))
     $bcCards = @(foreach ($c in @($row.cards)) {
-            @{ id = [string]$c.id; file = "$($c.id)-card.prompt.md"; folder = [string]$c.folder; title = "Card $($c.id)"; release = [string]$c.release; created = ''; status = 'Active'; state = 'noCommit'; shippedIn = '' }
+            @{ id = [string]$c.id; file = "$($c.id)-card.prompt.md"; folder = [string]$c.folder; title = "Card $($c.id)"; release = [string]$c.release; created = ''; status = 'Active'; state = $(if ($c.state) { [string]$c.state } else { 'noCommit' }); shippedIn = '' }
         })
     $bcOut = Invoke-P20ReleasePlan -Cards $bcCards -Files $bcFiles -Tags $bcTags -Prefix 'tk'
     $got = (@($bcOut.cards | Where-Object { $_.carriedFrom } | ForEach-Object { "$($_.id)=$($_.carriedFrom)" } | Sort-Object -CaseSensitive) -join ',')
