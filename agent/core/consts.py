@@ -69,6 +69,11 @@ def token_previous_round() -> str:
     return consts()["tokens"]["previousRound"]
 
 
+def token_squash_phrase() -> str:
+    """The words between the pull request's number and the base branch in the bullet Land writes."""
+    return consts()["tokens"]["squashPhrase"]
+
+
 def status_backlog() -> str:
     """``Backlog`` -- a card in ``backlog/``: planned, not in play (a folder state)."""
     return consts()["status"]["backlog"]
@@ -697,6 +702,12 @@ def rituals_release_states() -> tuple[str, ...]:
     """A release title's state, by index: inProgress, planned, shipped -- the
     words ``release_states`` answers with and the Backlog's group line reads."""
     return tuple(consts()["rituals"]["releaseStates"])
+
+
+def rituals_release_card_shipped() -> str:
+    """A card's state when every commit of it the clone has is in a release tag: the Releases
+    read's own word, and the one that drops its release line from the plan titles."""
+    return str(consts()["rituals"]["releaseCardShipped"])
 
 
 def rituals_release_carried() -> str:

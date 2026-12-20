@@ -1,0 +1,93 @@
+{
+  "_": "ONE table, read by both readers of the step from a card's hashes to whether a release tag holds it: Get-P20CardRelease (Scripts/Read-Releases.ps1, whose answer is shipped when it names a tag; Tests/Test-Releases.ps1) and card_shipped in agent/core/parsers.py (Tests/test_release_states.py). A row gives what a card names -- squash (the hashes of its squash bullets) and bullets (every commit bullet's hash) -- known (each hash the clone has, to its full hash; a hash not in it is a commit the clone lacks) and released (the full hashes the release tags reach). expected is whether the card is shipped. The squash bullets the clone has stand for the card; with none of them here, its other bullets the clone has do; the card is shipped when every one of those is released, and not when one is not, or when the clone has none of its hashes.",
+  "rows": [
+    {
+      "name": "every bullet the clone has is released",
+      "squash": [],
+      "bullets": ["aaaaaaa", "bbbbbbb"],
+      "known": { "aaaaaaa": "aaaaaaa1", "bbbbbbb": "bbbbbbb1" },
+      "released": ["aaaaaaa1", "bbbbbbb1"],
+      "expected": true
+    },
+    {
+      "name": "one bullet the clone has is not released: the card is not",
+      "squash": [],
+      "bullets": ["aaaaaaa", "ccccccc"],
+      "known": { "aaaaaaa": "aaaaaaa1", "ccccccc": "ccccccc1" },
+      "released": ["aaaaaaa1"],
+      "expected": false
+    },
+    {
+      "name": "a hash the clone lacks is skipped, the rest released",
+      "squash": [],
+      "bullets": ["aaaaaaa", "ddddddd"],
+      "known": { "aaaaaaa": "aaaaaaa1" },
+      "released": ["aaaaaaa1"],
+      "expected": true
+    },
+    {
+      "name": "the clone has none of the hashes: nothing is known, so not shipped",
+      "squash": [],
+      "bullets": ["ddddddd"],
+      "known": {},
+      "released": ["aaaaaaa1"],
+      "expected": false
+    },
+    {
+      "name": "no commit bullet at all",
+      "squash": [],
+      "bullets": [],
+      "known": {},
+      "released": ["aaaaaaa1"],
+      "expected": false
+    },
+    {
+      "name": "the squash bullet is released and a branch bullet is not: the squash bullet stands for the card",
+      "squash": ["aaaaaaa"],
+      "bullets": ["bbbbbbb", "aaaaaaa"],
+      "known": { "aaaaaaa": "aaaaaaa1", "bbbbbbb": "bbbbbbb1" },
+      "released": ["aaaaaaa1"],
+      "expected": true
+    },
+    {
+      "name": "the squash bullet is not released and the branch bullets are: not shipped",
+      "squash": ["aaaaaaa"],
+      "bullets": ["bbbbbbb", "aaaaaaa"],
+      "known": { "aaaaaaa": "aaaaaaa1", "bbbbbbb": "bbbbbbb1" },
+      "released": ["bbbbbbb1"],
+      "expected": false
+    },
+    {
+      "name": "two squash bullets, one not released: not shipped",
+      "squash": ["aaaaaaa", "bbbbbbb"],
+      "bullets": ["aaaaaaa", "bbbbbbb"],
+      "known": { "aaaaaaa": "aaaaaaa1", "bbbbbbb": "bbbbbbb1" },
+      "released": ["aaaaaaa1"],
+      "expected": false
+    },
+    {
+      "name": "the clone lacks the squash bullet's commit: the other bullets it has decide",
+      "squash": ["ddddddd"],
+      "bullets": ["bbbbbbb", "ddddddd"],
+      "known": { "bbbbbbb": "bbbbbbb1" },
+      "released": ["bbbbbbb1"],
+      "expected": true
+    },
+    {
+      "name": "the clone lacks the squash bullet's commit and the other bullet is not released",
+      "squash": ["ddddddd"],
+      "bullets": ["bbbbbbb", "ddddddd"],
+      "known": { "bbbbbbb": "bbbbbbb1" },
+      "released": [],
+      "expected": false
+    },
+    {
+      "name": "no release tag reaches anything",
+      "squash": [],
+      "bullets": ["aaaaaaa"],
+      "known": { "aaaaaaa": "aaaaaaa1" },
+      "released": [],
+      "expected": false
+    }
+  ]
+}

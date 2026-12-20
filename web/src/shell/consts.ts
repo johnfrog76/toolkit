@@ -116,6 +116,8 @@ export const TOKENS = consts.tokens as {
   spec: string;
   /** The card's `Tags:` line, which Tag writes. */
   tags: string;
+  /** The words in the bullet Land writes between the pull request's number and the base branch. */
+  squashPhrase: string;
 };
 
 /** The folders a card lives in -- in play, done, planned -- the Space's folder for its pictures, and its folder of release orders
@@ -287,6 +289,8 @@ export const RITUALS = consts.rituals as {
   /** The mark on a card a release tag was cut without, `{tag}` the plan it came from:
    *  the Releases read's and the Backlog row's own words, which the agent sends. */
   releaseCarried: string;
+  /** A card's state when a release tag holds every commit of it the clone has (the agent's alone). */
+  releaseCardShipped: string;
   /** The suggestion's shapes (start, delegate, route, place): what its action is --
    *  the Team Agile page opens the hand-off box for the first two and Triage for the rest. */
   suggestShapes: string[];

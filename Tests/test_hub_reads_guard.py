@@ -73,6 +73,9 @@ ALLOW = {
     ("agent/core/disk_cache.py", "get_json"): "the agent's cache folder on this machine",
     ("agent/core/disk_cache.py", "get_text"): "the agent's cache folder on this machine",
     ("agent/core/disk_cache.py", "prune_folder"): "the agent's cache folder on this machine",
+    ("agent/core/git_history.py", "_is_shallow"): (
+        "a clone's own git directory (its .git file and commondir), which holds no hub file"
+    ),
     ("agent/core/log.py", "get_log_entries"): "the machine's own log folder",
     ("agent/core/log.py", "_parse_test_log"): "the machine's own test log",
     ("agent/core/log.py", "_load_machine_summaries"): "the machine's test-history folder, never the hub",

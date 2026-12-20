@@ -42,6 +42,10 @@ if (-not (Test-Path Function:\Get-P20HubFiles)) {
 if (-not (Test-Path Function:\Select-P20NextPlan)) {
     . (Join-Path $PSScriptRoot 'Read-Releases.ps1')
 }
+# What stands for a card in a release is the Releases read's too: its commit bullets.
+if (-not (Test-Path Function:\Get-P20CardSquashHashes)) {
+    . (Join-Path $PSScriptRoot 'Add-CommitBullet.ps1')
+}
 
 function Get-P20CardHeading {
     # A card's # heading, whole and trimmed, a leading emoji dropped; '' for none.
@@ -404,8 +408,9 @@ function Get-P20BacklogCarried {
       The Backlog's rows with the cards a release tag was cut without carried into
       the release in progress, as the Releases read carries them (Invoke-P20ReleasePlan's
       CARRIED step). Pure. -Rows are Get-P20BacklogIssues' joined rows, each card open
-      (current/ or backlog/); -Files the order files; -CardReleases every card's release
-      line, archive/ included ('' for none); -Tags ConvertFrom-P20TagRefs's, or $null
+      (current/ or backlog/); -Files the order files; -CardPlans every card's @{ release; state },
+      archive/ included (Get-P20BacklogPlanCards: state 'shipped' for a card a release tag
+      already holds, whose line then names no plan, as Releases drops it); -Tags ConvertFrom-P20TagRefs's, or $null
       where the clone's tags are not known (nothing is carried then). A row whose own
       release line names a release tag at or below the newest tag -- tagged itself or
       not -- gets Release = the release in progress (Select-P20NextPlan), Rank $null,
@@ -419,14 +424,13 @@ function Get-P20BacklogCarried {
       agent/core/parsers.py release_plan_carried() is the same rule, and
       Tests/fixtures/parsers/backlog-carry.json holds the two to one table.
     #>
-    param([object[]]$Rows = @(), [hashtable]$Files = @{}, [string[]]$CardReleases = @(), $Tags = $null)
+    param([object[]]$Rows = @(), [hashtable]$Files = @{}, [object[]]$CardPlans = @(), $Tags = $null)
     $newest = $null
     $next = ''
     if ($null -ne $Tags) {
         $sorted = @(@($Tags) | Where-Object { $_ -and $null -ne $_.version } | Sort-Object -Property @{ Expression = { $_.version }; Descending = $true })
         if ($sorted.Count -gt 0) { $newest = $sorted[0].version }
-        $plans = @($CardReleases | ForEach-Object { @{ release = [string]$_ } })
-        $next = Select-P20NextPlan -Cards $plans -Files $Files -Tags $sorted
+        $next = Select-P20NextPlan -Cards @($CardPlans | Where-Object { $_ }) -Files $Files -Tags $sorted
     }
     $kept = New-Object System.Collections.Generic.List[object]
     $carried = New-Object System.Collections.Generic.List[object]
@@ -487,7 +491,7 @@ function Get-P20BacklogRead {
         [string]$Today = '',
         [object[]]$Issues = @(),
         [string[]]$Severities = @(),
-        [string[]]$CardReleases = @(),
+        [object[]]$CardPlans = @(),
         $Tags = $null,
         [string]$Milestone = '',
         [string]$Tag = '',
@@ -496,7 +500,7 @@ function Get-P20BacklogRead {
     $rows = Get-P20BacklogRows -Cards $Cards -MilestoneFiles $Files -Today $Today -Tag $Tag -Type $Type
     $joined = Get-P20BacklogIssues -Rows $rows -Cards $Cards -Issues $Issues -Files $Files -Severities $Severities -Milestone $Milestone -Tag $Tag -Type $Type
     # Not wrapped in @(): the carry returns its array whole, an empty one included.
-    $out = Get-P20BacklogCarried -Rows $joined.Rows -Files $Files -CardReleases $CardReleases -Tags $Tags
+    $out = Get-P20BacklogCarried -Rows $joined.Rows -Files $Files -CardPlans $CardPlans -Tags $Tags
     if ($Milestone) {
         $want = $Milestone.ToLowerInvariant()
         $out = @($out | Where-Object {
@@ -550,26 +554,71 @@ function ConvertTo-P20BacklogJsonIssue {
     }
 }
 
-function Read-P20BacklogTags {
+function Get-P20BacklogClone {
     <#
-      The local release tags of the Space's clone on this machine, as ConvertFrom-P20TagRefs
-      gives them, or $null where there is none to read: a Space that does not name one
-      GitHub repository, no clone, or a read that fails. Local git reads, none fetching,
-      as the Releases verb finds its clone (Resolve-P20SpaceCheckout). The agent's
-      _release_tags is the same read. -Space is Resolve-P20RitualSpace's.
+      The root of the Space's clone on this machine, or '' where there is none to read: a
+      Space that does not name one GitHub repository, or no clone. Local git reads, none
+      fetching, as the Releases verb finds its clone (Resolve-P20SpaceCheckout). The agent's
+      _release_clone is the same read. -Space is Resolve-P20RitualSpace's.
     #>
     param($Space, [string]$CliPrefix = '')
-    if ((Resolve-P20Tracker -OrgUrl ([string]$Space.org)) -ne 'github') { return $null }
+    if ((Resolve-P20Tracker -OrgUrl ([string]$Space.org)) -ne 'github') { return '' }
     $target = Resolve-P20TrackerRepo -OrgUrl ([string]$Space.org) -Projects $Space.projects -CliPrefix $CliPrefix
-    if (-not $target.Repo) { return $null }
+    if (-not $target.Repo) { return '' }
     $slug = [string]$Space.slug
     $checkout = Resolve-P20SpaceCheckout -OrgUrl ([string]$Space.org) -Projects $Space.projects `
         -Configured (Get-P20ConfiguredCheckout -Slug $slug) -ConfiguredKey (Get-P20SpaceCheckoutKey -Slug $slug) `
         -Candidates (Get-P20SpaceCheckoutCandidates)
-    if (-not $checkout.Root) { return $null }
-    $read = Invoke-P20TrackerRead 'git' @('-C', [string]$checkout.Root, 'for-each-ref', '--format=%(refname:strip=2)%09%(creatordate:short)', 'refs/tags')
+    if (-not $checkout.Root) { return '' }
+    return [string]$checkout.Root
+}
+
+function Read-P20BacklogTags {
+    <#
+      The local release tags of the clone at -Root (Get-P20BacklogClone), as
+      ConvertFrom-P20TagRefs gives them, or $null where there is none to read: no clone, or
+      a read that fails. One local git read, nothing fetched. The agent's _release_tags_at
+      is the same read.
+    #>
+    param([string]$Root = '')
+    if (-not $Root) { return $null }
+    $read = Invoke-P20TrackerRead 'git' @('-C', $Root, 'for-each-ref', '--format=%(refname:strip=2)%09%(creatordate:short)', 'refs/tags')
     if ($read.Code -ne 0) { return $null }
     return , @(ConvertFrom-P20TagRefs -Lines @($read.Out))
+}
+
+function Get-P20BacklogPlanCards {
+    <#
+      The cards' @{ release; state } rows, as the plan rule reads them. -Plans are
+      Read-P20SpaceBacklog's CardPlans, @{ release; squash; bullets }; -Root the clone
+      (Get-P20BacklogClone); -Tags Read-P20BacklogTags's. A card whose commits a release tag
+      holds is state 'shipped', by the Releases read's own helpers (Read-P20ReleaseFirstIn,
+      Find-P20RepoHashes, Get-P20CardRelease): the squash bullets the clone has, else the
+      other bullets it has, every one of them in a release. Any other card is state ''.
+      Local git reads, none fetching: one rev-list a release, and one per hundred hashes.
+      With no clone, no tag, or no hash, nothing is shipped.
+      agent/ado/backlog.py _with_state is the same read.
+    #>
+    param([object[]]$Plans = @(), [string]$Root = '', $Tags = $null)
+    $out = @()
+    $asked = @()
+    foreach ($p in @($Plans | Where-Object { $_ })) { $asked += @($p.squash) + @($p.bullets) }
+    $asked = @($asked | Where-Object { $_ })
+    $firstIn = @{}
+    $known = @{}
+    if ($Root -and $null -ne $Tags -and @($Tags).Count -gt 0 -and $asked.Count -gt 0) {
+        $firstIn = Read-P20ReleaseFirstIn -Root $Root -Tags $Tags
+        $known = Find-P20RepoHashes -Root $Root -Hashes $asked
+    }
+    foreach ($p in @($Plans | Where-Object { $_ })) {
+        $state = ''
+        if ($known.Count -gt 0) {
+            $pick = Get-P20CardRelease -Squash @($p.squash) -Bullets @($p.bullets) -Known $known -FirstIn $firstIn -Tags $Tags
+            if ([string]$pick.tag) { $state = [string](Get-P20Consts).rituals.releaseCardShipped }
+        }
+        $out += , @{ release = [string]$p.release; state = $state }
+    }
+    return $out
 }
 
 function Read-P20SpaceBacklog {
@@ -577,8 +626,10 @@ function Read-P20SpaceBacklog {
       The rows for a Space, read from disk: current/ and backlog/ as cards (through
       Read-CardText, so a BOM-less UTF-8 card reads right on 5.1), releases/ and the
       older milestones/ as files (Read-P20ReleaseOrderFiles). Read-only. -Parts
-      returns @{ Rows; Cards; Files } -- what Get-P20BacklogIssues joins -- rather
-      than the rows alone.
+      returns @{ Rows; Cards; Files; CardPlans } -- what Get-P20BacklogIssues joins, and
+      every card's release line with the hashes of its commit bullets (current/ and
+      archive/ only, as Releases reads them: backlog/ has no commit) -- rather than the
+      rows alone.
     #>
     param(
         [Parameter(Mandatory = $true)][string]$SpaceDir,
@@ -594,6 +645,7 @@ function Read-P20SpaceBacklog {
     $pattern = Get-P20CardIdPattern -WorkItemTypes $WorkItemTypes
     $typeNames = @($WorkItemTypes.Keys | ForEach-Object { [string]$_ })
     $cards = @()
+    $plans = @()
     # The hub's link rule (Scripts/Resolve-HubLink.ps1), as the agent's backlog
     # route lists: a folder or a card that is a link leading out of the hub is
     # named and not read.
@@ -602,23 +654,34 @@ function Read-P20SpaceBacklog {
         $dir = Join-Path $SpaceDir $name
         if (-not (Test-Path -LiteralPath $dir)) { continue }
         foreach ($f in @((Get-P20HubFiles -Folder $dir -Root $hubRoot -Filter '*.md').Files | Sort-Object Name)) {
-            $card = ConvertTo-P20BacklogCard -Name $f.Name -Folder $name -Content (Read-CardText -Path $f.FullName) -TypeNames $typeNames -Pattern $pattern
-            if ($card) { $cards += $card }
+            $text = Read-CardText -Path $f.FullName
+            $card = ConvertTo-P20BacklogCard -Name $f.Name -Folder $name -Content $text -TypeNames $typeNames -Pattern $pattern
+            if ($card) {
+                $cards += $card
+                $plan = @{ release = [string]$card.Milestone; squash = @(); bullets = @() }
+                if ($name -ne [string]$c.folders.backlog) {
+                    $plan.squash = @(Get-P20CardSquashHashes -Content $text)
+                    $plan.bullets = @(Get-P20CardBulletHashes -Content $text)
+                }
+                $plans += , $plan
+            }
         }
     }
     $files = Read-P20ReleaseOrderFiles -SpaceDir $SpaceDir
     $rows = Get-P20BacklogRows -Cards $cards -MilestoneFiles $files -Today $Today -Milestone $Milestone -Tag $Tag -Type $Type
     if ($Parts) {
         # Every card's release line, archive/ too, as Releases reads them: what the carry's plan rule reads.
-        $lines = @($cards | ForEach-Object { [string]$_.Milestone })
         $archiveDir = Join-Path $SpaceDir ([string]$c.folders.archive)
         if (Test-Path -LiteralPath $archiveDir) {
             foreach ($f in @((Get-P20HubFiles -Folder $archiveDir -Root $hubRoot -Filter '*.md').Files | Sort-Object Name)) {
-                $card = ConvertTo-P20BacklogCard -Name $f.Name -Folder ([string]$c.folders.archive) -Content (Read-CardText -Path $f.FullName) -TypeNames $typeNames -Pattern $pattern
-                if ($card) { $lines += [string]$card.Milestone }
+                $text = Read-CardText -Path $f.FullName
+                $card = ConvertTo-P20BacklogCard -Name $f.Name -Folder ([string]$c.folders.archive) -Content $text -TypeNames $typeNames -Pattern $pattern
+                if ($card) {
+                    $plans += , @{ release = [string]$card.Milestone; squash = @(Get-P20CardSquashHashes -Content $text); bullets = @(Get-P20CardBulletHashes -Content $text) }
+                }
             }
         }
-        return @{ Rows = $rows; Cards = $cards; Files = $files; CardReleases = $lines }
+        return @{ Rows = $rows; Cards = $cards; Files = $files; CardPlans = $plans }
     }
     return , $rows
 }

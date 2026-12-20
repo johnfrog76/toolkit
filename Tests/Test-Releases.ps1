@@ -118,6 +118,35 @@ $card = "# Task 9: x`n`n## Git`nCommits:`n- 1111111 branch work`n$bullet`n- 2222
 Assert-True 'its reader finds what the writer wrote, a note after the day too, in card order' ((@(Get-P20CardSquashHashes -Content $card) -join ',') -ceq 'c84c6e3,3333333') (@(Get-P20CardSquashHashes -Content $card) -join ',')
 Assert-True 'a plain bullet is not a squash bullet' (@(Get-P20CardSquashHashes -Content "- 1111111 squash-merged to main`n- 2222222 #12 merged to main 2026-01-01`n").Count -eq 0)
 
+# The hashes that stand for a card: Tests/fixtures/parsers/card-commit-hashes.json, which
+# Tests/test_release_states.py asserts from the agent's half (card_commit_hashes).
+$chTable = Get-Content -LiteralPath (Join-Path $pkgRoot 'Tests/fixtures/parsers/card-commit-hashes.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+foreach ($row in @($chTable.rows)) {
+    $texts = @([string]$row.content)
+    if ($row.crlf) { $texts += ([string]$row.content).Replace("`n", "`r`n") }
+    foreach ($text in $texts) {
+        $kind = if ($text.Contains("`r")) { 'CRLF' } else { 'LF' }
+        $gotSquash = @(Get-P20CardSquashHashes -Content $text) -join ','
+        $gotBullets = @(Get-P20CardBulletHashes -Content $text) -join ','
+        Assert-True "card hashes ($kind): $($row.name)" ($gotSquash -ceq (@($row.squash) -join ',') -and $gotBullets -ceq (@($row.bullets) -join ',')) "squash '$gotSquash', bullets '$gotBullets'"
+    }
+}
+
+# From a card's hashes to whether a release tag holds it: Tests/fixtures/parsers/card-shipped.json,
+# which Tests/test_release_states.py asserts from the agent's half (card_shipped). Shipped is
+# Get-P20CardRelease naming a tag.
+$csTable = Get-Content -LiteralPath (Join-Path $pkgRoot 'Tests/fixtures/parsers/card-shipped.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$csTags = @(ConvertFrom-P20TagRefs -Lines @("v1.0.0`t2026-01-01"))
+foreach ($row in @($csTable.rows)) {
+    $csKnown = @{}
+    foreach ($p in @($row.known.PSObject.Properties)) { $csKnown[[string]$p.Name] = [string]$p.Value }
+    $csFirstIn = @{}
+    foreach ($full in @($row.released)) { $csFirstIn[[string]$full] = 'v1.0.0' }
+    $pick = Get-P20CardRelease -Squash @($row.squash) -Bullets @($row.bullets) -Known $csKnown -FirstIn $csFirstIn -Tags $csTags
+    $shippedGot = [bool]([string]$pick.tag)
+    Assert-True "card shipped: $($row.name)" ($shippedGot -eq [bool]$row.expected) "got $shippedGot, want $($row.expected)"
+}
+
 foreach ($row in @(@('v1.7.0', '1.7.0'), @('v2147483647.0.0', '2147483647.0.0'), @('v3000000000.0.0', ''), @('v1.99999999999.0', ''))) {
     $v = Get-P20ReleaseVersion $row[0]
     Assert-True "a version: '$($row[0])' reads $(if ($row[1]) { $row[1] } else { 'as none, never an overflow' })" ("$v" -ceq $row[1]) "$v"
@@ -359,7 +388,7 @@ foreach ($row in @($bcTable.rows)) {
     # No clone is no tag to this read.
     $bcTags = @(ConvertFrom-P20TagRefs -Lines @(@($row.tags) | Where-Object { $null -ne $_ } | ForEach-Object { "$_`t2026-01-01" }))
     $bcCards = @(foreach ($c in @($row.cards)) {
-            @{ id = [string]$c.id; file = "$($c.id)-card.prompt.md"; folder = [string]$c.folder; title = "Card $($c.id)"; release = [string]$c.release; created = ''; status = 'Active'; state = 'noCommit'; shippedIn = '' }
+            @{ id = [string]$c.id; file = "$($c.id)-card.prompt.md"; folder = [string]$c.folder; title = "Card $($c.id)"; release = [string]$c.release; created = ''; status = 'Active'; state = $(if ($c.state) { [string]$c.state } else { 'noCommit' }); shippedIn = '' }
         })
     $bcOut = Invoke-P20ReleasePlan -Cards $bcCards -Files $bcFiles -Tags $bcTags -Prefix 'tk'
     $got = (@($bcOut.cards | Where-Object { $_.carriedFrom } | ForEach-Object { "$($_.id)=$($_.carriedFrom)" } | Sort-Object -CaseSensitive) -join ',')

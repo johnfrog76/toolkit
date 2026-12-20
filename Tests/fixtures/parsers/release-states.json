@@ -1,5 +1,5 @@
 {
-  "_": "ONE table, read by both readers of a release title's state (docs/modules/solitaire-agile.md, \"Releases: what shipped, read from git\"; docs/hub/milestones.md, \"The Backlog: the order as a table\"): Get-P20ReleaseStates in Scripts/Read-Releases.ps1 (Tests/Test-Releases.ps1) and release_states in agent/core/parsers.py (Tests/test_release_states.py). Each row asks about titles and gives the inputs: cards (each card's release line, and for the CLI its state from the git read -- noCommit when unstated), files (order files keyed <folder>/<name>) and tags (the clone's local tag names, in any order -- each reader finds the newest by version itself -- anything not a release tag ignored). expected maps a title to inProgress, planned or shipped (consts.json rituals.releaseStates); a title with no state is absent. shipped: the title is a release tag the clone has. inProgress: the plan with the lowest version above the newest release tag (with no tag, the lowest plan). planned: every plan above that one. A plan is a release-tag title named by a card's release line, or by an order file whose heading names it and which the one order-file rule resolves that title to. The ONE step the agent leaves out: the CLI drops the release line of a card whose state is shipped (its commits are in a release tag already), and the agent reads no card hashes, so it passes no state. A row where that answers differently carries agentExpected, the agent's answer, and why.",
+  "_": "ONE table, read by both readers of a release title's state (docs/modules/solitaire-agile.md, \"Releases: what shipped, read from git\"; docs/hub/milestones.md, \"The Backlog: the order as a table\"): Get-P20ReleaseStates in Scripts/Read-Releases.ps1 (Tests/Test-Releases.ps1) and release_states in agent/core/parsers.py (Tests/test_release_states.py). Each row asks about titles and gives the inputs: cards (each card's release line and its state, unstated is no commit), files (order files keyed <folder>/<name>) and tags (the clone's local tag names, in any order -- each reader finds the newest by version itself -- anything not a release tag ignored). expected maps a title to inProgress, planned or shipped (consts.json rituals.releaseStates); a title with no state is absent. shipped: the title is a release tag the clone has. inProgress: the plan with the lowest version above the newest release tag (with no tag, the lowest plan). planned: every plan above that one. A plan is a release-tag title named by a card's release line, or by an order file whose heading names it and which the one order-file rule resolves that title to. A card whose state is shipped (every commit of it the clone has is in a release tag: the Releases read's own state, given here as a row's state and read by the agent from the clone's commits) names no plan: its release line is dropped from the plan titles, whatever folder it is in. A card with any other state, or none, keeps its line.",
   "rows": [
     {
       "name": "no release tag yet: the lowest plan is in progress, the rest planned",
@@ -109,9 +109,31 @@
       "cards": [{ "release": "v1.3.0", "state": "shipped" }],
       "files": { "releases/v1-4-0.md": "# v1.4.0\n" },
       "tags": ["v1.2.0"],
-      "expected": { "v1.4.0": "inProgress" },
-      "agentExpected": { "v1.3.0": "inProgress", "v1.4.0": "planned" },
-      "why": "Its only card names v1.3.0 but shipped in v1.2.0 by its commits. The CLI's git read knows it and v1.3.0 is no plan; the agent reads no card hashes, so the line still names a plan there."
+      "expected": { "v1.4.0": "inProgress" }
+    },
+    {
+      "name": "a card named for the next release whose commits the newest tag holds names no plan, so that release has no state",
+      "titles": ["v1.1.0", "v1.2.0"],
+      "cards": [{ "release": "v1.2.0", "state": "shipped" }],
+      "files": {},
+      "tags": ["v1.1.0"],
+      "expected": { "v1.1.0": "shipped" }
+    },
+    {
+      "name": "a card named for the next release whose commit no tag holds yet still names that plan",
+      "titles": ["v1.1.0", "v1.2.0"],
+      "cards": [{ "release": "v1.2.0", "state": "unreleased" }],
+      "files": {},
+      "tags": ["v1.1.0"],
+      "expected": { "v1.1.0": "shipped", "v1.2.0": "inProgress" }
+    },
+    {
+      "name": "a shipped card and a waiting one name the same release: the waiting card keeps the plan",
+      "titles": ["v1.1.0", "v1.2.0"],
+      "cards": [{ "release": "v1.2.0", "state": "shipped" }, { "release": "v1.2.0" }],
+      "files": {},
+      "tags": ["v1.1.0"],
+      "expected": { "v1.1.0": "shipped", "v1.2.0": "inProgress" }
     }
   ]
 }

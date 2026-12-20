@@ -77,8 +77,8 @@ function Format-P20SquashBullet {
 }
 
 function Get-P20SquashPhrase {
-    # The words between the pull request's number and the base branch.
-    return 'squash-merged to'
+    # The words between the pull request's number and the base branch: the contract's.
+    return [string](Get-P20Consts).tokens.squashPhrase
 }
 
 function Get-P20CardSquashHashes {

@@ -71,8 +71,7 @@ def read(row: dict) -> dict:
     rows = backlog_rows(cards, row["files"], "2026-02-01")
     joined = backlog_issues(rows, cards, tracker_issues(row), row["files"], [])
     if row["tags"] is not None:
-        lines = [c["release"] for c in row["cards"]]
-        joined["rows"] = release_plan_carried(joined["rows"], row["files"], lines, row["tags"])
+        joined["rows"] = release_plan_carried(joined["rows"], row["files"], row["cards"], row["tags"])
     return joined
 
 
@@ -132,7 +131,9 @@ class TheSharedTable(unittest.TestCase):
             row("4", "v1.3.0", "c.md"),
             row("5", "v1.1.0", "z.md"),
         ]
-        out = release_plan_carried(rows, {}, ["v1.0.5", "v1.1.0", "v1.2.0", "v1.3.0"], ["v1.1.0"])
+        out = release_plan_carried(
+            rows, {}, [{"release": r} for r in ("v1.0.5", "v1.1.0", "v1.2.0", "v1.3.0")], ["v1.1.0"]
+        )
         # The block sits after v1.2.0's ranked rows; the carried are oldest plan first, then by file.
         self.assertEqual([r["id"] for r in out], ["2", "3", "1", "5", "4"])
         self.assertEqual([r["carried_from"] for r in out], ["", "v1.0.5", "v1.0.5", "v1.1.0", ""])

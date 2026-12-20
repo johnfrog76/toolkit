@@ -482,7 +482,7 @@ function Invoke-P20ReleasesFill {
         $tag = [string]$pick.tag
         $state = 'noCommit'
         $line = Format-P20ReleasesWord 'noCommit'
-        if ($tag) { $state = 'shipped'; $line = Format-P20ReleasesWord 'shipped' @{ tag = $tag } }
+        if ($tag) { $state = [string](Get-P20Consts).rituals.releaseCardShipped; $line = Format-P20ReleasesWord 'shipped' @{ tag = $tag } }
         elseif ($pick.hash) { $state = 'unreleased'; $line = Format-P20ReleasesWord 'unreleased' }
         elseif ((@($c.squash) + @($c.bullets) | Where-Object { $_ }).Count -gt 0) {
             # It had commits; the clone has none of them. Not "No commit", which
@@ -559,7 +559,7 @@ function Get-P20PlanTitles {
     param($Cards = @(), [hashtable]$Files = @{})
     $titles = New-Object System.Collections.Generic.List[string]
     foreach ($row in @($Cards)) {
-        if (-not $row -or -not [string]$row.release -or [string]$row.state -eq 'shipped') { continue }
+        if (-not $row -or -not [string]$row.release -or [string]$row.state -ceq [string](Get-P20Consts).rituals.releaseCardShipped) { continue }
         if (-not $titles.Contains([string]$row.release)) { [void]$titles.Add([string]$row.release) }
     }
     foreach ($key in @($Files.Keys)) {

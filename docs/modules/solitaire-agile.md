@@ -1790,8 +1790,11 @@ both halves: `Get-P20ReleaseStates` in `Read-Releases.ps1`, over `Select-P20Next
 and the release tags, and `release_states` in `agent/core/parsers.py`, its words `rituals.releaseStates` and
 the tag's shape `regex.releaseTag` in `consts.json`. One table holds the two,
 `Tests/fixtures/parsers/release-states.json`, asserted by `tkTestToolkit -Releases` and
-`Tests/test_release_states.py`. The agent's copy reads no card hashes, so it leaves out the one step that
-needs them -- dropping the release line of a card a tag already shipped -- and the table states that row.
+`Tests/test_release_states.py`. The step that drops the release line of a card a tag already shipped is in both:
+the CLI has its state from the git read above, and the agent reads each card's commit bullets and asks the clone
+(`release_hash_read`: one `rev-list <tag> ^<previous release>` per release, kept in the agent's memory by the tags'
+object ids so a request walks only a release it has not seen, and one `rev-list --no-walk --ignore-missing` per hundred
+hashes; a walk that fails is named in the response's `releases_reason` and read by its tag name alone), by the same rule (`card_shipped`); the bullets are held to `Tests/fixtures/parsers/card-commit-hashes.json`.
 It reads the tags in the clone the same resolver order finds, less the folder you stand in:
 `spaceCheckouts.<slug>.path`, the nav shortcuts' paths, then `<wsRoot>/<repo>`; with no clone found the Backlog
 says no state ([milestones](../hub/milestones.md#the-releases-state-on-the-group-line)).

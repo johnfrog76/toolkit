@@ -63,6 +63,7 @@ EXPECTED = {
     ("tokens", "spec"): "> Spec:",
     # The card's Tags: line: Tag writes it, the suggestion and the board's filter read it.
     ("tokens", "tags"): "Tags:",
+    ("tokens", "squashPhrase"): "squash-merged to",
     ("regex", "prUrlLine"): r"(?m)^PR URL:\s*https://",
     ("regex", "prReviewHeading"): r"(?m)^##\s+PR Review Comments",
     ("regex", "commitBullet"): r"(?m)^\s*-\s+`?([0-9a-f]{7,})`?",
@@ -254,6 +255,7 @@ EXPECTED = {
     ("rituals", "motions"): ["closed", "started", "inProgress"],
     ("rituals", "releaseStates"): ["inProgress", "planned", "shipped"],
     ("rituals", "releaseCarried"): "Carried from {tag}",
+    ("rituals", "releaseCardShipped"): "shipped",
     ("rituals", "suggestShapes"): ["start", "delegate", "route", "place"],
     ("rituals", "suggestOwnerSeat"): "fable",
     ("rituals", "cornerShapes"): ["oneLeft", "manyLeft", "reached", "nothingInReach"],
@@ -628,6 +630,7 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.token_pr_url(), EXPECTED[("tokens", "prUrl")])
         self.assertEqual(C.token_pr_review_heading(), EXPECTED[("tokens", "prReviewHeading")])
         self.assertEqual(C.token_previous_round(), EXPECTED[("tokens", "previousRound")])
+        self.assertEqual(C.token_squash_phrase(), EXPECTED[("tokens", "squashPhrase")])
         self.assertEqual(C.status_active(), EXPECTED[("status", "active")])
         self.assertEqual(C.status_in_progress(), EXPECTED[("status", "inProgress")])
         self.assertEqual(C.status_code_review(), EXPECTED[("status", "codeReview")])
@@ -715,6 +718,7 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.rituals_motions(), tuple(EXPECTED[("rituals", "motions")]))
         self.assertEqual(C.rituals_release_states(), tuple(EXPECTED[("rituals", "releaseStates")]))
         self.assertEqual(C.rituals_release_carried(), EXPECTED[("rituals", "releaseCarried")])
+        self.assertEqual(C.rituals_release_card_shipped(), EXPECTED[("rituals", "releaseCardShipped")])
         self.assertEqual(C.rituals_suggest_shapes(), tuple(EXPECTED[("rituals", "suggestShapes")]))
         self.assertEqual(C.rituals_suggest_exclusions(), tuple(EXPECTED[("rituals", "suggestExclusions")]))
         self.assertEqual(C.rituals_suggest_owner_seat(), EXPECTED[("rituals", "suggestOwnerSeat")])
