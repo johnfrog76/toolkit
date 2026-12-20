@@ -253,10 +253,12 @@ class TheKeptCard(unittest.TestCase):
 
     def test_a_txt_card_decides_the_release_in_progress(self):
         r = self._get()
-        # Pinned to the read before the fix: the .txt card is not read, so no release is in progress.
-        self.assertEqual(r["releases"], {"v1.1.0": "shipped"})
-        row = r["rows"][0]
-        self.assertEqual((row["id"], row["release"], row["carried_from"]), ("141", "v1.1.0", ""))
+        # 142 names v1.2.0 whatever its extension, so v1.2.0 is in progress and the waiting card, named
+        # for the tagged v1.1.0, moves into it; the dot-file's v1.9.0 names no plan.
+        self.assertEqual(r["releases"], {"v1.2.0": "inProgress"})
+        by_id = {row["id"]: row for row in r["rows"]}
+        self.assertEqual(sorted(by_id), ["141", "142"])  # the dot-file is no row
+        self.assertEqual((by_id["141"]["release"], by_id["141"]["carried_from"]), ("v1.2.0", "v1.1.0"))
 
 
 def _git(cwd: Path, *args: str) -> str:

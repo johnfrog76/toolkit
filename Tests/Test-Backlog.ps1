@@ -418,8 +418,9 @@ try {
     $out = & $tRun "${prefix}Backlog"
     $keptLine = @($out -split "`
 " | Where-Object { $_ -match '\b101\b' })
-    # Pinned to the read before the fix: the .txt card is not read, so nothing is carried.
-    Assert-True 'a card kept as .txt names no plan to the Backlog, so nothing is carried' ($keptLine.Count -eq 1 -and $keptLine[0] -notmatch 'Carried') $out
+    # 102 names v1.2.0 whatever its extension, so v1.2.0 is the release in progress, as Releases reads it.
+    Assert-True 'a card kept as .txt names the release in progress, and the waiting card is carried into it' ($keptLine.Count -eq 1 -and $keptLine[0] -match 'v1\.2\.0 \(Carried from v1\.1\.0\)') $out
+    Assert-True 'a dot-file is no card to the Backlog, whatever its release line' ($out -notmatch 'v1\.9\.0' -and $out -notmatch '\b103\b') $out
 
     # -- On an Azure DevOps Space ---------------------------------------------------
     Write-Host "-- On an Azure DevOps Space it refuses ----------------" -ForegroundColor Cyan

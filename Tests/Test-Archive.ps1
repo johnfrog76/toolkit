@@ -637,7 +637,7 @@ $fileTypes = @{}
 foreach ($prefix in $fileTable.prefixes) { $fileTypes["type$prefix"] = @{ FilePrefix = [string]$prefix } }
 $filePattern = Get-P20CardIdPattern -WorkItemTypes $fileTypes
 foreach ($row in $fileTable.rows) {
-    $got = ([string]$row[0] -notlike '.*') -and [bool](Get-P20CardId -Name ([string]$row[0]) -Pattern $filePattern)
+    $got = Test-P20CardFileName -Name ([string]$row[0]) -Pattern $filePattern
     Assert-True "card file: '$($row[0])' is $(if ($row[1]) { '' } else { 'not ' })one" ($got -eq [bool]$row[1])
 }
 Assert-True 'Get-P20CardId returns a string, not a number' ((Get-P20CardId -Name '141-x.prompt.md' -Pattern $tablePattern) -is [string])

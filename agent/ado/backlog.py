@@ -85,9 +85,9 @@ from ..core.parsers import (
     backlog_issues,
     backlog_rows,
     card_commit_hashes,
-    card_id,
     card_milestone,
     card_shipped,
+    is_card_file,
     release_carry_into,
     release_plan_carried,
     release_states,
@@ -167,7 +167,7 @@ def _read_folder(folder, name: str, type_names, prefixes) -> list[dict]:
         return []
     cards = []
     for f in hub_files(folder, hub_root()):
-        if not f.name.endswith(".md") or f.name.startswith("."):
+        if not is_card_file(f.name, prefixes):
             continue
         card = backlog_card(f.name, name, f.read_text(encoding="utf-8-sig", errors="replace"), type_names, prefixes)
         if card:
@@ -183,7 +183,7 @@ def _plan_rows(folder, prefixes) -> list[dict]:
         return []
     rows = []
     for f in hub_files(folder, hub_root()):
-        if not f.name.endswith(".md") or f.name.startswith(".") or not card_id(f.name, prefixes):
+        if not is_card_file(f.name, prefixes):
             continue
         content = f.read_text(encoding="utf-8-sig", errors="replace")
         squash, bullets = card_commit_hashes(content)
