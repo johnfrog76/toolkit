@@ -88,6 +88,7 @@ from ..core.parsers import (
     card_id,
     card_milestone,
     card_shipped,
+    release_carry_into,
     release_plan_carried,
     release_states,
     release_version,
@@ -320,15 +321,15 @@ def backlog_for(space: str, milestone: str, tag: str, card_type: str, refresh: b
                 if f.name.endswith(".md"):
                     files[f"{name}/{f.name}"] = f.read_text(encoding="utf-8-sig", errors="replace")
 
-    # The milestone filter waits for the carry: it matches the group a row ends in.
-    rows = backlog_rows(cards, files, date.today().isoformat(), "", tag, card_type)
     scope = space if space != active else ""
     issues, severities, state = _tracker_read(cfg, scope, refresh)
-    joined = backlog_issues(rows, cards, issues, files, severities, milestone, tag, card_type)
     releases: dict[str, str] = {}
     releases_reason = ""
     clone = _release_clone(cfg, scope)
     refs = None if clone is None else _release_tag_refs(clone)
+    tags: list[str] | None = None
+    plan_cards: list[dict] = []
+    into = ""
     if clone is not None and refs is not None:
         tags = [name for name, _oid in refs]
         # Every card's line, as Releases reads them: a card of current/ or archive/ whose
@@ -339,6 +340,12 @@ def backlog_for(space: str, milestone: str, tag: str, card_type: str, refresh: b
         read = _plan_rows(current_dir, prefixes) + _plan_rows(space_dir / folder_archive(), prefixes)
         shipped, releases_reason = _with_state(read, clone, refs)
         plan_cards = waiting + shipped
+        # The release a carry makes a group of is known before the rows, so its cards in play are in it.
+        into = release_carry_into(cards, files, plan_cards, tags)
+    # The milestone filter waits for the carry: it matches the group a row ends in.
+    rows = backlog_rows(cards, files, date.today().isoformat(), "", tag, card_type, into)
+    joined = backlog_issues(rows, cards, issues, files, severities, milestone, tag, card_type)
+    if tags is not None:
         # A card a tag was cut without sits in the release in progress, as Releases carries it.
         joined["rows"] = release_plan_carried(joined["rows"], files, plan_cards, tags)
         titles = [r.get("release", "") for r in joined["rows"]] + [i.get("release", "") for i in joined["issues"]]

@@ -266,7 +266,7 @@
       "plan": "v1.2.0"
     },
     {
-      "name": "a release made by a carry alone, with a card in play naming it: the group shows the carried card and not the one in play",
+      "name": "a release made by a carry alone, with a card in play naming it: the group shows the carried card first and the card in play in its place",
       "tags": ["v1.1.0"],
       "cards": [
         { "id": "300", "folder": "current", "release": "v1.2.0" },
@@ -274,14 +274,19 @@
       ],
       "files": {},
       "issues": [],
-      "expected": { "301": "v1.2.0" },
-      "order": ["301"],
+      "expected": { "300": "v1.2.0", "301": "v1.2.0" },
+      "order": ["301", "300"],
       "carried": { "301": "v1.1.0" },
       "plan": "v1.2.0",
-      "shown": { "v1.2.0": [{ "id": "301", "rank": null, "in_play": false }] }
+      "shown": {
+        "v1.2.0": [
+          { "id": "301", "rank": null, "in_play": false },
+          { "id": "300", "rank": null, "in_play": true }
+        ]
+      }
     },
     {
-      "name": "the same with the card in play ranked in the release's order file: its rank is not shown either",
+      "name": "the same with the card in play ranked in the release's order file: it shows its rank, and the carried card follows it, after the ranked rows",
       "tags": ["v1.1.0"],
       "cards": [
         { "id": "300", "folder": "current", "release": "v1.2.0" },
@@ -289,11 +294,16 @@
       ],
       "files": { "releases/v1-2-0.md": "# v1.2.0\n\n## Order\n\n- 300\n" },
       "issues": [],
-      "expected": { "301": "v1.2.0" },
-      "order": ["301"],
+      "expected": { "300": "v1.2.0", "301": "v1.2.0" },
+      "order": ["300", "301"],
       "carried": { "301": "v1.1.0" },
       "plan": "v1.2.0",
-      "shown": { "v1.2.0": [{ "id": "301", "rank": null, "in_play": false }] }
+      "shown": {
+        "v1.2.0": [
+          { "id": "300", "rank": 1, "in_play": true },
+          { "id": "301", "rank": null, "in_play": false }
+        ]
+      }
     },
     {
       "name": "the release in progress already made by a waiting card: the carried card first, then the card in play and the waiting one",

@@ -126,7 +126,8 @@ title -- and its order is the releases' order. A release's cards already in play
 their ranked place and marked **in play**, so a release reads 1, 2, 3 from its top. `Backlog` prints it and `GET /api/backlog` serves it, from
 the same rule:
 
-1. **Release by release.** A release is in the table when a card in `backlog/` names it. Releases that have a file go first, by the file's `**Created:**` day (a
+1. **Release by release.** A release is in the table when a card in `backlog/` names it, or when a card is
+   [carried](#a-card-carried-from-a-tagged-release) into it. Releases that have a file go first, by the file's `**Created:**` day (a
    file with none after the dated ones), a tie by title. Then the releases that have no file yet, by
    title. A release has a file when the rule finds one ([Where the order file is](#where-the-order-file-is)):
    `releases/<slug>.md`, else `milestones/<slug>.md`, whose `#` heading names the title exactly -- the same
@@ -264,7 +265,12 @@ its release line still names the release it was planned for.
   never cut counts). What it is carried into is the release in progress, which a card a release tag already holds
   does not name ([the state](#the-releases-state-on-the-group-line)). That is Releases' CARRIED rule, `Invoke-P20ReleasePlan` (`Scripts/Read-Releases.ps1`), and the
   agent's `release_plan_carried` (`agent/core/parsers.py`).
-- **Where it sits.** In the release in progress's group -- the plan with the lowest version above the newest tag,
+- **Where it sits.** A group is a group however it came to exist: where the carry puts a card into a release in
+  progress that no card in `backlog/` names, the group exists all the same, and holds every member it would hold
+  if a waiting card named it -- the cards in `current/` whose release line names it, in their ranked place from
+  its order file or unranked, marked in play, as in any other group. The carry alone changes nothing about which
+  cards a group holds (`release_carry_into` in `agent/core/parsers.py` and `Get-P20BacklogCarryInto`, read
+  before the rows are). In the release in progress's group -- the plan with the lowest version above the newest tag,
   by the same rule as [the group line's state](#the-releases-state-on-the-group-line) -- not ranked there (it is not
   in that release's order file), first among that group's unranked rows, the oldest plan first and then by file
   name. That is the one difference from Releases, which lists the carried before every other card of the release;

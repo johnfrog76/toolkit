@@ -385,7 +385,7 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   order file's `**GitHub milestone:**` line, wears a dashed `from GitHub milestone` mark. A card whose release
   line names a release already tagged is carried, as the Releases tab carries it: it sits in the release in
   progress, unranked and first among that release's unranked cards (ranks still read 1..n from the top; the one
-  difference from the Releases tab, which lists the carried before all), with the Releases tab's own `Carried from <tag>` badge, its file untouched
+  difference from the Releases tab, which lists the carried before all), with the Releases tab's own `Carried from <tag>` badge, its file untouched, and a group a carry alone made holds the cards in play that name it, as any group does
   ([a card carried](../hub/milestones.md#a-card-carried-from-a-tagged-release)). A release's line says
   its state before `ranked` where the read knows one -- `v1.12.0 · in progress · ranked`, `planned`, `shipped` --
   in the same muted hint (`releases` on the read, from the clone's local tags by the Releases rule, whether or
