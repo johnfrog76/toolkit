@@ -350,6 +350,10 @@ describe("consts.json", () => {
       releaseStates: ["inProgress", "planned", "shipped"],
       releaseCarried: "Carried from {tag}",
       releaseCardShipped: "shipped",
+      releaseWalkFailed:
+        "The commits of {tags} could not be read, so a card that shipped there is not recognised; those releases are read by their tag names alone.",
+      releaseHashesUnread:
+        "The clone could not be asked about some cards' commits, so those cards are not recognised as shipped.",
       suggestShapes: ["start", "delegate", "route", "place"],
       suggestOwnerSeat: "fable",
       cornerShapes: ["oneLeft", "manyLeft", "reached", "nothingInReach"],
@@ -876,6 +880,12 @@ describe("no half retypes a contract literal", () => {
     ["rituals.text.queueEmpty", RITUALS.text.queueEmpty],
     ["rituals.text.todayEmpty", RITUALS.text.todayEmpty],
     ["rituals.text.noWorkers", RITUALS.text.noWorkers],
+    // The release read's two sentences: the agent sends the reason, and the page never says it.
+    [
+      "rituals.releaseWalkFailed",
+      "could not be read, so a card that shipped there is not recognised",
+    ],
+    ["rituals.releaseHashesUnread", "could not be asked about some cards' commits"],
     // The hand-off block: the CLI builds it; the copy box shows it verbatim.
     ["startWork.text.head", STARTWORK.text.head],
     ["startWork.text.howWeWork", STARTWORK.text.howWeWork],

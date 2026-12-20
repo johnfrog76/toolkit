@@ -710,6 +710,19 @@ def rituals_release_card_shipped() -> str:
     return str(consts()["rituals"]["releaseCardShipped"])
 
 
+def rituals_release_walk_failed() -> str:
+    """The sentence for release tags whose commit walk failed, ``{tags}`` those tags joined
+    with ``, ``: they are read by their tag names alone. The Backlog's ``releases_reason`` and
+    the CLI's Releases and Backlog say it."""
+    return str(consts()["rituals"]["releaseWalkFailed"])
+
+
+def rituals_release_hashes_unread() -> str:
+    """The sentence for cards' hashes the clone could not be asked about: those cards are not
+    recognised as shipped. Joined to ``rituals_release_walk_failed`` with one space."""
+    return str(consts()["rituals"]["releaseHashesUnread"])
+
+
 def rituals_release_carried() -> str:
     """The mark on a card carried from a plan whose tag was cut without it, ``{tag}``
     the plan it came from: the Releases read's ``carriedLine`` and the Backlog row's."""

@@ -338,13 +338,14 @@ try {
     try { $doc = $jsonText | ConvertFrom-Json } catch { $doc = $null }
     Assert-True '-AsJson prints one JSON object' ($null -ne $doc) $jsonText
     if ($doc) {
-        # The route's keys, in its order, less its last two: releases and releases_reason, the group line's
-        # state words, which the page alone draws (Tests/test_backlog.py holds the route's).
-        Assert-Equal "-AsJson's keys are the route's, in its order" 'space,count,rows,issues,severities,tracker' ((@($doc.PSObject.Properties | ForEach-Object { $_.Name })) -join ',')
+        # The route's keys, in its order, less releases, the group line's state words, which the page
+        # alone draws (Tests/test_backlog.py holds the route's).
+        Assert-Equal "-AsJson's keys are the route's, in its order" 'space,count,rows,issues,severities,tracker,releases_reason' ((@($doc.PSObject.Properties | ForEach-Object { $_.Name })) -join ',')
         Assert-Equal "a row's keys are BacklogRow's, in its order" 'rank,id,title,type,milestone,tags,age,created,file,in_play,number,url,severity,opened,state,release,from_milestone,carried_from,carried_line' ((@($doc.rows[0].PSObject.Properties | ForEach-Object { $_.Name })) -join ',')
         Assert-Equal '-AsJson has the same rows, in order' 'K7M2,H3RE,Q4R9,P7NX' ((@($doc.rows | ForEach-Object { $_.id })) -join ',')
         Assert-Equal "each row carries its card's state" 'Backlog,Active,Backlog,Backlog' ((@($doc.rows | ForEach-Object { $_.state })) -join ',')
         Assert-Equal "each row's release is its card's line" 'M2,M2,M2,' ((@($doc.rows | ForEach-Object { $_.release })) -join ',')
+        Assert-True 'every read answered: releases_reason is empty' ($doc.releases_reason -is [string] -and [string]$doc.releases_reason -ceq '') ([string]$doc.releases_reason)
         Assert-True 'a local Space asks no tracker, and says so' ((-not $doc.tracker.ok) -and [string]$doc.tracker.reason -and @($doc.issues).Count -eq 0) ($doc.tracker | ConvertTo-Json -Compress)
         Assert-Equal 'the space is named' 'home' ([string]$doc.space)
         Assert-True "the severities are Triage's labels, in the ceremony's order" (@($doc.severities).Count -gt 0 -and [string]@($doc.severities)[0] -match '1') (($doc.severities) -join ',')
@@ -401,6 +402,69 @@ try {
     }
     $out = & $gRun "Set-Location -LiteralPath '$base'; ${prefix}Backlog"
     Assert-True 'with no clone to read (no tag known) nothing is carried' ($out -match '\b101\b' -and $out -match 'v1\.1\.0' -and $out -notmatch 'Carried from') $out
+
+    # -- A release whose commits could not be read -----------------------------------------
+    # A clone that answers for its tags but not for one release's range: v1.2.0's parent commit
+    # is missing from the object store, so `rev-list v1.2.0 ^v1.1.0` fails while v1.1.0's own
+    # read, and the question of which hashes the clone has, still answer.
+    Write-Host "-- A release whose commits could not be read -----------" -ForegroundColor Cyan
+    $wHub = Join-Path $base 'walk-hub'
+    $wClone = Join-Path $base 'walkers'
+    foreach ($d in @("$wHub/walkers/backlog", "$wHub/walkers/archive", $wClone)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+    [System.IO.File]::WriteAllText((Join-Path $wHub 'hub.json'),
+        '{ "hub": 1, "spaces": [ { "slug": "walkers", "name": "Walkers", "status": "active", "org": "https://github.com/acme/walkers", "promptsFolder": "walkers" } ] }',
+        (New-Object System.Text.UTF8Encoding($false)))
+    foreach ($gitArgs in @(
+            @('-C', $wClone, 'init', '-q'), @('-C', $wClone, 'symbolic-ref', 'HEAD', 'refs/heads/main'),
+            @('-C', $wClone, 'config', 'user.name', 'Backlog Test'), @('-C', $wClone, 'config', 'user.email', 'backlog-test@example.com'),
+            @('-C', $wClone, 'config', 'commit.gpgsign', 'false'), @('-C', $wClone, 'config', 'tag.gpgsign', 'false'),
+            @('-C', $wClone, 'remote', 'add', 'origin', 'https://github.com/acme/walkers.git'),
+            @('-C', $wClone, 'commit', '-q', '--allow-empty', '-m', 'one'), @('-C', $wClone, 'tag', 'v1.1.0'),
+            @('-C', $wClone, 'commit', '-q', '--allow-empty', '-m', 'two'),
+            @('-C', $wClone, 'commit', '-q', '--allow-empty', '-m', 'three'), @('-C', $wClone, 'tag', 'v1.2.0'))) {
+        $null = Invoke-P20TestGit @gitArgs
+    }
+    $wFull = @{}
+    foreach ($pair in @(@('one', 'v1.1.0'), @('two', 'v1.2.0~1'), @('three', 'v1.2.0'))) { $wFull[$pair[0]] = ([string](Invoke-P20TestGit '-C' $wClone 'rev-parse' $pair[1]).Out[0]).Trim() }
+    $wShort = @{}
+    foreach ($k in $wFull.Keys) { $wShort[$k] = $wFull[$k].Substring(0, 7) }
+    $lostObject = Join-Path $wClone (".git/objects/{0}/{1}" -f $wFull.two.Substring(0, 2), $wFull.two.Substring(2))
+    Remove-Item -LiteralPath $lostObject -Force
+    foreach ($card in @(
+            @('archive/201-shipped-early.prompt.md', "# Bug 201: Shipped early`n`n**Release:** v1.0.0`n`n- $($wShort.one) the fix`n`n---`n`n**Created:** 2026-01-01`n"),
+            @('archive/202-in-the-lost-range.prompt.md', "# Bug 202: In the lost range`n`n**Release:** v1.2.0`n`n- $($wShort.three) the fix`n`n---`n`n**Created:** 2026-01-02`n"),
+            @('backlog/203-waiting.prompt.md', "# Bug 203: Waiting`n`n**Release:** v1.3.0`n`n---`n`n**Created:** 2026-01-03`n"))) {
+        [System.IO.File]::WriteAllText((Join-Path $wHub "walkers/$($card[0])"), $card[1], (New-Object System.Text.UTF8Encoding($false)))
+    }
+    $wTags = Read-P20BacklogTags -Root $wClone
+    Assert-True 'a clone with a lost parent commit still answers for its release tags' (@($wTags).Count -eq 2) (@($wTags | ForEach-Object { $_.tag }) -join ',')
+    $wPlans = @(
+        @{ release = 'v1.0.0'; squash = @(); bullets = @($wShort.one) },
+        @{ release = 'v1.2.0'; squash = @(); bullets = @($wShort.three) }
+    )
+    $wCards = @(Get-P20BacklogPlanCards -Plans $wPlans -Root $wClone -Tags $wTags)
+    $wantWalkWords = ([string](Get-P20Consts).rituals.releaseWalkFailed).Replace('{tags}', 'v1.2.0')
+    $wSay = (Get-P20BacklogShipRead -Plans $wPlans -Root $wClone -Tags $wTags).reason
+    Assert-True 'the expected sentence exists and names v1.2.0 (a missing or renamed key fails here)' ($wantWalkWords.StartsWith('The commits of v1.2.0 ') -and $wantWalkWords.Length -gt 40) $wantWalkWords
+    Assert-True 'the read says which release could not be read, by consts.json''s words' ($wSay -ceq ([string](Get-P20Consts).rituals.releaseWalkFailed).Replace('{tags}', 'v1.2.0')) $wSay
+    Assert-True 'a read that answered says nothing' ([string](Get-P20BacklogShipRead -Plans $wPlans -Root $wClone -Tags @($wTags | Where-Object { $_.tag -ceq 'v1.1.0' })).reason -ceq '')
+    Assert-Equal 'the release whose range was read still holds its card; the one whose range failed holds nothing known, so its card is not shipped' 'v1.0.0=shipped ; v1.2.0=' ((@($wCards | ForEach-Object { "$($_.release)=$($_.state)" })) -join ' ; ')
+    $wPre = "`$env:PSModulePath = '$pkgRoot'; `$env:PROMPTS_ROOT = '$wHub'; `$env:P20_ACTIVE_SPACE = 'walkers'; `$env:P20_USAGE_LOG_DIR = '$log'; `$env:WS_ROOT = ''; " +
+        "function global:gh { `$global:LASTEXITCODE = 1; return '' }; Set-Location -LiteralPath '$wClone'; " +
+        "Import-Module '$pkgRoot/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null; "
+    $wRun = { param([string]$Commands) (@(Invoke-P20TestHost -NonInteractive -Command ($wPre + $Commands)) | ForEach-Object { "$_" }) -join "`n" }
+    $out = & $wRun "${prefix}Backlog; 'WALK-EXIT=' + `$LASTEXITCODE"
+    Assert-True 'the table lists the waiting card, exit 0' ($out -match 'WALK-EXIT=0' -and $out -match '\b203\b') $out
+    $wantWalk = $wantWalkWords
+    Assert-True 'the table says which release could not be read, once, under the table, as consts.json words it' (([regex]::Matches($out, [regex]::Escape($wantWalk))).Count -eq 1 -and $out.IndexOf($wantWalk) -gt $out.IndexOf('203')) $out
+    Assert-True 'and the release that was read is not named' ($out -notmatch 'commits of v1\.1\.0') $out
+    $out = & $wRun "${prefix}Backlog -AsJson; 'WALK-JSON-EXIT=' + `$LASTEXITCODE"
+    $wDoc = $null
+    try { $wDoc = $out.Substring(0, $out.LastIndexOf('WALK-JSON-EXIT=')) | ConvertFrom-Json } catch { $wDoc = $null }
+    Assert-True '-AsJson prints one object, exit 0' ($null -ne $wDoc -and $out -match 'WALK-JSON-EXIT=0') $out
+    if ($wDoc) {
+        Assert-True '-AsJson says it in releases_reason, the route''s key, last' ([string]$wDoc.releases_reason -ceq $wantWalk -and @($wDoc.PSObject.Properties)[-1].Name -ceq 'releases_reason') (@($wDoc.PSObject.Properties | ForEach-Object { $_.Name }) -join ',')
+    }
 
     # -- A card kept as .txt: the release in progress, as Releases reads it ----------------
     Write-Host "-- A card kept under another extension ----------------" -ForegroundColor Cyan

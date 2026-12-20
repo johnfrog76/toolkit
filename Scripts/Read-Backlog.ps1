@@ -619,6 +619,35 @@ function Read-P20BacklogTags {
     return , @(ConvertFrom-P20TagRefs -Lines @($read.Out))
 }
 
+function Get-P20BacklogShipRead {
+    <#
+      Get-P20BacklogPlanCards's rows and the sentence for what could not be read:
+      @{ cards; reason }, the reason "" when every range and hash read answered
+      (Format-P20ReleaseReadReason), the agent's releases_reason. See Get-P20BacklogPlanCards.
+    #>
+    param([object[]]$Plans = @(), [string]$Root = '', $Tags = $null)
+    $out = @()
+    $asked = @()
+    foreach ($p in @($Plans | Where-Object { $_ })) { $asked += @($p.squash) + @($p.bullets) }
+    $asked = @($asked | Where-Object { $_ })
+    $firstIn = @{}
+    $known = @{}
+    $status = New-P20ReleaseReadStatus
+    if ($Root -and $null -ne $Tags -and @($Tags).Count -gt 0 -and $asked.Count -gt 0) {
+        $firstIn = Read-P20ReleaseFirstIn -Root $Root -Tags $Tags -Status $status
+        $known = Find-P20RepoHashes -Root $Root -Hashes $asked -Status $status
+    }
+    foreach ($p in @($Plans | Where-Object { $_ })) {
+        $state = ''
+        if ($known.Count -gt 0) {
+            $pick = Get-P20CardRelease -Squash @($p.squash) -Bullets @($p.bullets) -Known $known -FirstIn $firstIn -Tags $Tags
+            if ([string]$pick.tag) { $state = [string](Get-P20Consts).rituals.releaseCardShipped }
+        }
+        $out += , @{ release = [string]$p.release; state = $state }
+    }
+    return @{ cards = $out; reason = (Format-P20ReleaseReadReason -Status $status) }
+}
+
 function Get-P20BacklogPlanCards {
     <#
       The cards' @{ release; state } rows, as the plan rule reads them. -Plans are
@@ -632,25 +661,7 @@ function Get-P20BacklogPlanCards {
       agent/ado/backlog.py _with_state is the same read.
     #>
     param([object[]]$Plans = @(), [string]$Root = '', $Tags = $null)
-    $out = @()
-    $asked = @()
-    foreach ($p in @($Plans | Where-Object { $_ })) { $asked += @($p.squash) + @($p.bullets) }
-    $asked = @($asked | Where-Object { $_ })
-    $firstIn = @{}
-    $known = @{}
-    if ($Root -and $null -ne $Tags -and @($Tags).Count -gt 0 -and $asked.Count -gt 0) {
-        $firstIn = Read-P20ReleaseFirstIn -Root $Root -Tags $Tags
-        $known = Find-P20RepoHashes -Root $Root -Hashes $asked
-    }
-    foreach ($p in @($Plans | Where-Object { $_ })) {
-        $state = ''
-        if ($known.Count -gt 0) {
-            $pick = Get-P20CardRelease -Squash @($p.squash) -Bullets @($p.bullets) -Known $known -FirstIn $firstIn -Tags $Tags
-            if ([string]$pick.tag) { $state = [string](Get-P20Consts).rituals.releaseCardShipped }
-        }
-        $out += , @{ release = [string]$p.release; state = $state }
-    }
-    return $out
+    return (Get-P20BacklogShipRead -Plans $Plans -Root $Root -Tags $Tags).cards
 }
 
 function Read-P20SpaceBacklog {

@@ -1097,6 +1097,33 @@ function Read-P20TagRefs {
     return @{ tags = @(ConvertFrom-P20TagRefs -Lines @($read.Out)); checkpoints = @(ConvertFrom-P20CheckpointRefs -Lines @($read.Out)) }
 }
 
+function New-P20ReleaseReadStatus {
+    <#
+      What a release read could not finish, filled in by Read-P20ReleaseFirstIn and
+      Find-P20RepoHashes when they are passed it: @{ failed; unread } -- the release tags
+      whose range read failed, in version order, and how many groups of hashes the clone
+      could not be asked about. The agent's ReleaseRead (release_hash_read) holds the same two.
+    #>
+    return @{ failed = (New-Object 'System.Collections.Generic.List[string]'); unread = 0 }
+}
+
+function Format-P20ReleaseReadReason {
+    <#
+      The sentence for a read's -Status (New-P20ReleaseReadStatus): "" when every read
+      answered, else consts.json rituals.releaseWalkFailed ({tags} the failed tags joined
+      with ", ") and rituals.releaseHashesUnread, each when it applies, joined with one
+      space. A release whose range failed holds nothing known, so it is read by its tag
+      name alone; agent/ado/backlog.py _with_state says the same words.
+    #>
+    param($Status = $null)
+    if ($null -eq $Status) { return '' }
+    $r = (Get-P20Consts).rituals
+    $said = @()
+    if (@($Status.failed).Count -gt 0) { $said += ([string]$r.releaseWalkFailed).Replace('{tags}', (@($Status.failed) -join ', ')) }
+    if ([int]$Status.unread -gt 0) { $said += [string]$r.releaseHashesUnread }
+    return ($said -join ' ')
+}
+
 function Read-P20ReleaseFirstIn {
     <#
       Each commit a release tag holds, mapped to the EARLIEST release (by
@@ -1105,9 +1132,11 @@ function Read-P20ReleaseFirstIn {
       a commit is listed once on a straight history. A commit listed again --
       a release cut from a branch -- keeps the release it was first seen in,
       which is the earliest: a commit in a release and not in the one before it
-      is listed by that release's range. One rev-list per release.
+      is listed by that release's range. One rev-list per release. A range that fails
+      adds nothing and its tag is added to -Status's failed list (New-P20ReleaseReadStatus),
+      as the agent's walk does: the release holds nothing known.
     #>
-    param([string]$Root, $Tags = @())
+    param([string]$Root, $Tags = @(), $Status = $null)
     $first = New-Object 'System.Collections.Generic.Dictionary[string,string]'
     $oldestFirst = @(@($Tags) | Sort-Object -Property @{ Expression = { $_.version } })
     $prev = ''
@@ -1122,6 +1151,7 @@ function Read-P20ReleaseFirstIn {
                 if ($h -and -not $first.ContainsKey($h)) { $first[$h] = $tag }
             }
         }
+        elseif ($null -ne $Status) { $Status.failed.Add($tag) }
         $prev = $tag
     }
     return $first
@@ -1133,15 +1163,19 @@ function Find-P20RepoHashes {
       a map of each one it has to its full hash. `git rev-list --no-walk
       --ignore-missing` names the ones it has and passes over the rest, a
       hundred at a time; its order is not the asked order, so each answer is
-      matched back by prefix.
+      matched back by prefix. A group the clone could not be asked about counts in
+      -Status's unread (New-P20ReleaseReadStatus).
     #>
-    param([string]$Root, [string[]]$Hashes = @())
+    param([string]$Root, [string[]]$Hashes = @(), $Status = $null)
     $known = @{}
     $asked = @($Hashes | Where-Object { $_ } | Select-Object -Unique)
     for ($at = 0; $at -lt $asked.Count; $at += 100) {
         $chunk = @($asked[$at..([Math]::Min($at + 100, $asked.Count) - 1)])
         $read = Invoke-P20TrackerRead 'git' (@('-C', $Root, 'rev-list', '--no-walk', '--ignore-missing') + $chunk)
-        if ($read.Code -ne 0) { continue }
+        if ($read.Code -ne 0) {
+            if ($null -ne $Status) { $Status.unread = [int]$Status.unread + 1 }
+            continue
+        }
         foreach ($line in @($read.Out)) {
             $full = "$line".Trim().ToLowerInvariant()
             if (-not $full) { continue }
@@ -1648,6 +1682,7 @@ function Format-P20ReleasesText {
     }
     $lines.Add((Format-P20ReleasesWord 'readFrom' @{ root = $Read.checkout; repo = $Read.repo }))
     $lines.Add([string]$Read.stale)
+    if ([string]$Read.releasesReason) { $lines.Add([string]$Read.releasesReason) }
     $lines.Add('')
     if ($Card) {
         foreach ($c in @($Read.cards)) { $lines.Add(('{0}  {1} -- {2}' -f $c.id, $c.title, $c.line)) }

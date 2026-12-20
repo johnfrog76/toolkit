@@ -290,6 +290,9 @@ $expected = [ordered]@{
     'rituals.releaseCarried'     = 'Carried from {tag}'
     # A card's state once a release tag holds its commits: it names no plan.
     'rituals.releaseCardShipped' = 'shipped'
+    # What a release read says when a range or a hash read failed (Releases, Backlog, the agent's releases_reason).
+    'rituals.releaseWalkFailed'  = 'The commits of {tags} could not be read, so a card that shipped there is not recognised; those releases are read by their tag names alone.'
+    'rituals.releaseHashesUnread' = 'The clone could not be asked about some cards'' commits, so those cards are not recognised as shipped.'
     'rituals.suggestShapes'      = 'start,delegate,route,place'
     'rituals.suggestOwnerSeat'   = 'fable'
     'rituals.cornerShapes'       = 'oneLeft,manyLeft,reached,nothingInReach'
@@ -667,6 +670,9 @@ $guarded = [ordered]@{
     'signIn.unreachableDetail'   = 'unreachable ('
     # The cost line's unpriced phrase: Write-BurnLog.ps1 reads (Get-P20Consts).usage.unpricedPhrase.
     'usage.unpricedPhrase'       = 'not counting'
+    # A release read's two sentences: Format-P20ReleaseReadReason reads them from (Get-P20Consts).rituals.
+    'rituals.releaseWalkFailed'   = 'could not be read, so a card that shipped there is not recognised'
+    'rituals.releaseHashesUnread' = 'could not be asked about some cards'' commits'
     # The org chart's file name: Scripts read (Get-P20Consts).org.file.
     'org.file'                   = 'org.json'
     # Daily's window sentence: Resolve-BillingWindow.ps1 reads it from

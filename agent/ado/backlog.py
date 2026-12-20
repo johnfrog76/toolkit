@@ -77,6 +77,8 @@ from ..core.consts import (
     folder_current,
     release_folders,
     rituals_release_card_shipped,
+    rituals_release_hashes_unread,
+    rituals_release_walk_failed,
 )
 from ..core.git_history import git_read, release_hash_read
 from ..core.parsers import (
@@ -259,14 +261,9 @@ def _with_state(rows: list[dict], root: Path, refs: list[tuple[str, str]]) -> tu
     ]
     said = []
     if read and read.failed:
-        said.append(
-            f"The commits of {', '.join(read.failed)} could not be read, so a card that shipped there is not "
-            "recognised; those releases are read by their tag names alone."
-        )
+        said.append(rituals_release_walk_failed().replace("{tags}", ", ".join(read.failed)))
     if read and read.unread:
-        said.append(
-            "The clone could not be asked about some cards' commits, so those cards are not recognised as shipped."
-        )
+        said.append(rituals_release_hashes_unread())
     why = " ".join(said)
     if why:
         log.warning("backlog: %s", why)
