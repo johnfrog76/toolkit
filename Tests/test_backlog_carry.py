@@ -133,9 +133,9 @@ class TheSharedTable(unittest.TestCase):
             row("5", "v1.1.0", "z.md"),
         ]
         out = release_plan_carried(rows, {}, ["v1.0.5", "v1.1.0", "v1.2.0", "v1.3.0"], ["v1.1.0"])
-        # The block sits where v1.2.0's own rows begin; the carried are oldest plan first, then by file.
-        self.assertEqual([r["id"] for r in out], ["3", "1", "5", "2", "4"])
-        self.assertEqual([r["carried_from"] for r in out], ["v1.0.5", "v1.0.5", "v1.1.0", "", ""])
+        # The block sits after v1.2.0's ranked rows; the carried are oldest plan first, then by file.
+        self.assertEqual([r["id"] for r in out], ["2", "3", "1", "5", "4"])
+        self.assertEqual([r["carried_from"] for r in out], ["", "v1.0.5", "v1.0.5", "v1.1.0", ""])
 
     def test_the_table_has_the_rows_the_ruling_names(self):
         names = " | ".join(r["name"] for r in TABLE["rows"])

@@ -749,8 +749,9 @@ def release_plan_carried(
     own, and Releases carries by the line: it stays. With no tag, or no release in progress
     (Releases carries then under no tag, a group the Backlog does not have), every row
     stays where it was. The carried rows are a block, by the plan they came from, oldest
-    first, then by file name, set where the release in progress's own rows begin (else where
-    the first of them was); the rest keep their order.
+    first, then by file name, set after the release in progress's ranked rows -- first among its
+    unranked ones -- (else where its own rows begin, else where the first of them was); the rest
+    keep their order.
 
     Mirror: the CARRIED step of ``Invoke-P20ReleasePlan`` in ``Scripts/Read-Releases.ps1``;
     ``Tests/fixtures/parsers/backlog-carry.json`` holds both to one table."""
@@ -780,8 +781,12 @@ def release_plan_carried(
             )
         )
     if nxt is not None:
-        own = next((i for i, r in enumerate(kept) if r.get("release") == nxt[1]), None)
-        at = own if own is not None else at
+        own = [i for i, r in enumerate(kept) if r.get("release") == nxt[1]]
+        ranked = [i for i in own if kept[i].get("rank") is not None and not kept[i].get("from_milestone")]
+        if ranked:
+            at = ranked[-1] + 1
+        elif own:
+            at = own[0]
     carried.sort(key=lambda c: (c[0], c[1]))
     block = [c[2] for c in carried]
     return kept if at is None else kept[:at] + block + kept[at:]

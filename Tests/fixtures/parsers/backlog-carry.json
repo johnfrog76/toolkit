@@ -195,7 +195,7 @@
       "plan": "v1.2.0"
     },
     {
-      "name": "the release in progress holds a ranked card and a card is carried into it: today the carried block sits before the ranked rows",
+      "name": "the release in progress holds a ranked card and a card is carried into it: the carried block sits after the ranked rows",
       "tags": ["v1.1.0"],
       "cards": [
         { "id": "301", "folder": "backlog", "release": "v1.1.0" },
@@ -204,7 +204,7 @@
       "files": { "releases/v1-2-0.md": "# v1.2.0\n\n## Order\n\n- 302\n" },
       "issues": [],
       "expected": { "301": "v1.2.0", "302": "v1.2.0" },
-      "order": ["301", "302"],
+      "order": ["302", "301"],
       "carried": { "301": "v1.1.0" },
       "plan": "v1.2.0"
     }
