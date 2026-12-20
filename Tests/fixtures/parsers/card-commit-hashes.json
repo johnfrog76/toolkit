@@ -1,0 +1,36 @@
+{
+  "_": "ONE table, read by both readers of the hashes that stand for a card in the Releases read: Get-P20CardSquashHashes and Get-P20CardBulletHashes (Scripts/Add-CommitBullet.ps1, in Tests/Test-Releases.ps1) and card_commit_hashes in agent/core/parsers.py (Tests/test_release_states.py), which the Backlog reads to tell a card a release tag already holds. A row gives a card's text and the hashes read from it, lowercase, in file order: squash is the bullets Land writes (`- <hash> #<n> squash-merged to <base> <day>`, the words consts.json tokens.squashPhrase, a note after the day allowed), bullets every commit bullet (consts.json regex.commitBullet), the squash ones among them. The text is LF; a row with crlf true is read with its line endings CRLF as well, to the same answer.",
+  "rows": [
+    {
+      "name": "no bullet at all",
+      "content": "# Task 9: x\n\n## Git\nCommits:\n- (pending)\n",
+      "squash": [],
+      "bullets": []
+    },
+    {
+      "name": "branch commits, a squash bullet and a note after its day, in card order",
+      "content": "## Git\nCommits:\n- 1111111 branch work\n- c84c6e3 #175 squash-merged to main 2026-10-30\n- 2222222 a fix after\n- 3333333 #176 squash-merged to main 2026-11-02 (the second half)\n",
+      "squash": ["c84c6e3", "3333333"],
+      "bullets": ["1111111", "c84c6e3", "2222222", "3333333"]
+    },
+    {
+      "name": "a bullet that is not a squash one: no pull request number, or other words",
+      "content": "- 1111111 squash-merged to main\n- 2222222 #12 merged to main 2026-01-01\n- 3333333 #13 squash-merged to\n",
+      "squash": [],
+      "bullets": ["1111111", "2222222", "3333333"]
+    },
+    {
+      "name": "a hash in backticks, upper case ignored, fewer than seven characters ignored, a hash in prose ignored",
+      "content": "- `abcdef1` first\n- ABCDEF2 shouted\n- abcde3 short\nFixed in abcdef4 by hand.\n  - abcdef5 indented\n",
+      "squash": [],
+      "bullets": ["abcdef1", "abcdef5"]
+    },
+    {
+      "name": "a full-length hash, and the same hash twice",
+      "content": "- 0123456789abcdef0123456789abcdef01234567 #1 squash-merged to main 2026-01-01\n- 0123456789abcdef0123456789abcdef01234567 again\n",
+      "squash": ["0123456789abcdef0123456789abcdef01234567"],
+      "bullets": ["0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
+      "crlf": true
+    }
+  ]
+}

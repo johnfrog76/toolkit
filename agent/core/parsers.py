@@ -51,6 +51,7 @@ from .consts import (
     status_in_progress,
     token_pr_url,
     token_previous_round,
+    token_squash_phrase,
     token_tags,
 )
 from .models import model_by_co_author, read_model_current, read_model_map
@@ -655,15 +656,17 @@ def release_version(name: str) -> tuple[int, int, int] | None:
     return parts[0], parts[1], parts[2]
 
 
-def _plan_titles(files: dict[str, str], card_releases: list[str]) -> list[tuple[tuple[int, int, int], str]]:
-    """Every plan's (version, title), lowest version first: a release line a card
-    names, then each order file's title that ``release_order_file`` resolves to that
-    file; only a title that is a release tag. Mirror: ``Get-P20PlanTitles``, less
-    its card-shipped step (see ``release_states``)."""
+def _plan_titles(files: dict[str, str], cards: list[dict]) -> list[tuple[tuple[int, int, int], str]]:
+    """Every plan's (version, title), lowest version first: the release line of a card
+    that has not shipped (``state`` not ``shipped``), then each order file's title that
+    ``release_order_file`` resolves to that file; only a title that is a release tag.
+    Mirror: ``Get-P20PlanTitles`` in ``Scripts/Read-Releases.ps1``."""
     titles: list[str] = []
-    for release in card_releases or []:
-        if release and release not in titles:
-            titles.append(release)
+    for card in cards or []:
+        release = card.get("release", "")
+        if not release or card.get("state") == _SHIPPED_CARD or release in titles:
+            continue
+        titles.append(release)
     for key, text in (files or {}).items():
         title = milestone_file_title(text)
         if not title or title in titles:
@@ -677,23 +680,25 @@ def _plan_titles(files: dict[str, str], card_releases: list[str]) -> list[tuple[
 
 _Version = tuple[int, int, int]
 
+# A card's state when every commit of it the clone has is in a release tag
+# (``Invoke-P20ReleasesFill``'s ``shipped``): its release line names no plan.
+_SHIPPED_CARD = "shipped"
+
 
 def _release_horizon(
-    files: dict[str, str], card_releases: list[str], tags: list[str]
+    files: dict[str, str], cards: list[dict], tags: list[str]
 ) -> tuple[_Version | None, tuple[_Version, str] | None, list[tuple[_Version, str]]]:
     """(the newest release tag's version, the next release as (version, title), every
     plan): the next release is the plan with the lowest version above the newest tag,
     the lowest plan with no tag. None where there is no tag, or no plan above it.
     Mirror: ``Select-P20NextPlan`` in ``Scripts/Read-Releases.ps1``."""
     newest = max((v for t in tags or [] if (v := release_version(t)) is not None), default=None)
-    plans = _plan_titles(files, card_releases)
+    plans = _plan_titles(files, cards)
     nxt = next(((v, t) for v, t in plans if newest is None or v > newest), None)
     return newest, nxt, plans
 
 
-def release_states(
-    titles: list[str], files: dict[str, str], card_releases: list[str], tags: list[str]
-) -> dict[str, str]:
+def release_states(titles: list[str], files: dict[str, str], cards: list[dict], tags: list[str]) -> dict[str, str]:
     """Each title's release state, by the Releases read's rule (docs/modules/
     solitaire-agile.md, "Releases: what shipped, read from git"), in the words of
     consts.json ``rituals.releaseStates``:
@@ -704,19 +709,18 @@ def release_states(
     - planned: a plan above the next release.
 
     A title none of the three knows is left out. A plan is a release-tag title
-    named by a card's release line (``card_releases``, every folder's) or by an
+    named by a card's release line (``cards``, every folder's) or by an
     order file (``files``, keyed ``<folder>/<name>``) that ``release_order_file``
-    resolves to.
+    resolves to. ``cards`` are ``{release, state}`` rows, every folder's: a card whose
+    ``state`` is ``shipped`` -- every commit of it the clone has is in a release tag
+    (``card_shipped``) -- names no plan, as Releases drops it; any other state, or none,
+    keeps its line.
 
-    Mirror: ``Get-P20ReleaseStates`` in ``Scripts/Read-Releases.ps1``, with one
-    step left out: the CLI drops the release line of a card whose commits a release
-    tag already holds, which needs a git read of every card's hashes. This reads
-    no hash, so such a card still names its release here.
-    ``Tests/fixtures/parsers/release-states.json`` holds both halves to one table
-    and states the row where that step answers differently."""
+    Mirror: ``Get-P20ReleaseStates`` in ``Scripts/Read-Releases.ps1``;
+    ``Tests/fixtures/parsers/release-states.json`` holds both halves to one table."""
     in_progress, planned, shipped = rituals_release_states()
     tagged = [t for t in tags or [] if release_version(t) is not None]
-    _newest, nxt, plans = _release_horizon(files, card_releases, tags)
+    _newest, nxt, plans = _release_horizon(files, cards, tags)
     later = {t for v, t in plans if nxt is not None and v > nxt[0]}
     out: dict[str, str] = {}
     for title in titles or []:
@@ -731,9 +735,43 @@ def release_states(
     return out
 
 
-def release_plan_carried(
-    rows: list[dict], files: dict[str, str], card_releases: list[str], tags: list[str]
-) -> list[dict]:
+def card_commit_hashes(content: str) -> tuple[list[str], list[str]]:
+    """(the squash bullets' hashes, every commit bullet's hash) of a card, lowercase, in
+    file order: the hashes that stand for it in the Releases read. A commit bullet is
+    ``regex.commitBullet`` anywhere in the card; a squash bullet is one whose text after
+    the hash is `` #<n> <tokens.squashPhrase> <base>``.
+    Mirror: ``Get-P20CardSquashHashes`` and ``Get-P20CardBulletHashes`` in
+    ``Scripts/Add-CommitBullet.ps1``."""
+    bullet = re_commit_bullet()
+    tail = re.compile(r"^\s+#\d+\s+" + re.escape(token_squash_phrase()) + r"\s+\S")
+    squash: list[str] = []
+    every: list[str] = []
+    for line in (content or "").replace("\r\n", "\n").split("\n"):
+        m = bullet.search(line)
+        if not m:
+            continue
+        h = m.group(1).lower()
+        every.append(h)
+        if tail.match(line[m.end() :]):
+            squash.append(h)
+    return squash, every
+
+
+def card_shipped(squash: list[str], bullets: list[str], known: dict[str, str], released: set[str]) -> bool:
+    """Whether a release tag holds the card: the squash bullets the clone has, else the
+    other bullets it has -- ``known`` maps a hash the card names to the clone's full one,
+    and a hash not in it is skipped -- and every one of those is in ``released`` (the full
+    hashes the release tags reach). A card is in a release when its last commit is, so one
+    held by none is none; a card whose hashes the clone has none of has not shipped.
+    Mirror: ``Get-P20CardRelease`` in ``Scripts/Read-Releases.ps1`` (its tag non-empty)."""
+    for group in (squash, bullets):
+        here = [h for h in group if h in known]
+        if here:
+            return all(known[h] in released for h in here)
+    return False
+
+
+def release_plan_carried(rows: list[dict], files: dict[str, str], cards: list[dict], tags: list[str]) -> list[dict]:
     """The Backlog's rows with the cards a release tag was cut without carried into the
     release in progress, as the Releases read carries them (docs/modules/solitaire-agile.md,
     "Releases: what shipped, read from git"; docs/hub/milestones.md, "The Backlog: the
@@ -750,11 +788,13 @@ def release_plan_carried(
     (Releases carries then under no tag, a group the Backlog does not have), every row
     stays where it was. The carried rows are a block, by the plan they came from, oldest
     first, then by file name, set where the release in progress's own rows begin (else where
-    the first of them was); the rest keep their order.
+    the first of them was); the rest keep their order. ``cards`` are ``{release, state}``
+    rows, every folder's, which decide the release in progress as ``release_states`` reads
+    them: a card whose commits a release tag holds names no plan.
 
     Mirror: the CARRIED step of ``Invoke-P20ReleasePlan`` in ``Scripts/Read-Releases.ps1``;
     ``Tests/fixtures/parsers/backlog-carry.json`` holds both to one table."""
-    newest, nxt, _plans = _release_horizon(files, card_releases, tags)
+    newest, nxt, _plans = _release_horizon(files, cards, tags)
     words = rituals_release_carried()
     carried: list[tuple[tuple[int, int, int], str, dict]] = []
     kept: list[dict] = []

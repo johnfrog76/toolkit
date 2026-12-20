@@ -225,21 +225,27 @@ git](../modules/solitaire-agile.md#releases-what-shipped-read-from-git)):
 | `planned` | every plan after it |
 | none -- the title is absent | anything else: a title that is not a release tag (`v<major>.<minor>.<patch>`, `regex.releaseTag`), a version below the newest tag that was never tagged, a GitHub milestone's title |
 
-A plan is a release-tag title named by a card's release line -- in `current/`, `backlog/` or `archive/`, as
-Releases reads them -- or by an order file the order-file rule resolves that title to. The tags are the
+A plan is a release-tag title named by the release line of a card that has not shipped -- in `current/`,
+`backlog/` or `archive/`, as Releases reads them -- or by an order file the order-file rule resolves that title
+to. A card has shipped when every commit of it the clone has is in a release tag (the squash bullets the clone has
+stand for it, else its other commit bullets; a hash the clone lacks is skipped; a card with none has not shipped),
+whatever folder it is in, and its line then names no plan: a release named only by such cards is no plan. The tags are the
 clone's own, read in the Space's checkout: `spaceCheckouts.<slug>.path` first, then the nav shortcuts' paths and
 `<wsRoot>/<repo>`, as the CLI searches less the folder you stand in
 ([configuration](../CONFIGURATION.md#spacecheckoutsslugpath----a-spaces-checkout-on-this-machine)). Each candidate
-is the checkout's `rev-parse --show-toplevel` and `remote get-url origin`, then the clone's `for-each-ref` --
-none fetching. With no clone found, or one git cannot read, `releases` is empty and no line carries a
+is the checkout's `rev-parse --show-toplevel` and `remote get-url origin`, then the clone's `for-each-ref`; a card's
+commits are asked of the same clone by one `rev-list` over the release tags and one `rev-list --no-walk
+--ignore-missing` per hundred hashes the cards of `current/` and `archive/` name -- none fetching. With no clone found, or one git cannot read, `releases` is empty and no line carries a
 word -- what it says for a release the Releases read does not know. It is read whether or not Team Agile is
 on: the state is the release's. A closed GitHub milestone has no word of its own.
 
 The rule is the CLI's `Get-P20ReleaseStates` (`Scripts/Read-Releases.ps1`) and the agent's `release_states`
-(`agent/core/parsers.py`), held to one table, `Tests/fixtures/parsers/release-states.json`. The agent leaves
-out one step: the CLI drops the release line of a card whose commits a release tag already holds, which needs
-a git read of every card's hashes, so a card that names a release it has already shipped in still names a
-plan on the Backlog. The table states that row. `Backlog -AsJson` prints the route's keys but this one; it carries `carried_from` and `carried_line` as the route does.
+(`agent/core/parsers.py`), held to one table, `Tests/fixtures/parsers/release-states.json`, whose cards state
+the Releases read's `shipped`. The agent reads that state from the clone (`card_commit_hashes`, `card_shipped`,
+`release_hash_read`), the CLI Backlog through Releases' own helpers (`Get-P20BacklogPlanCards`), and the hashes a
+card names are held to `Tests/fixtures/parsers/card-commit-hashes.json` from both halves, so a card named for a
+later release that an earlier tag already holds no longer makes that release the one in progress on the Backlog,
+and a waiting card carried into it stays where its own line puts it. `Backlog -AsJson` prints the route's keys but this one; it carries `carried_from` and `carried_line` as the route does.
 
 ### A card carried from a tagged release
 
@@ -250,7 +256,8 @@ its release line still names the release it was planned for.
 
 - **Which cards.** A card in `current/` or `backlog/` -- always open -- whose own release line names a release tag
   at or below the newest tag in the Space's clone, tagged itself or not (a `v1.0.5` below a newest `v1.1.0` that was
-  never cut counts). That is Releases' CARRIED rule, `Invoke-P20ReleasePlan` (`Scripts/Read-Releases.ps1`), and the
+  never cut counts). What it is carried into is the release in progress, which a card a release tag already holds
+  does not name ([the state](#the-releases-state-on-the-group-line)). That is Releases' CARRIED rule, `Invoke-P20ReleasePlan` (`Scripts/Read-Releases.ps1`), and the
   agent's `release_plan_carried` (`agent/core/parsers.py`).
 - **Where it sits.** In the release in progress's group -- the plan with the lowest version above the newest tag,
   by the same rule as [the group line's state](#the-releases-state-on-the-group-line) -- not ranked there (it is not

@@ -90,6 +90,7 @@ describe("consts.json", () => {
     expect(TOKENS.design).toBe("> Design:");
     expect(TOKENS.spec).toBe("> Spec:");
     expect(TOKENS.tags).toBe("Tags:");
+    expect(TOKENS.squashPhrase).toBe("squash-merged to");
     expect(FOLDERS.current).toBe("current");
     expect(FOLDERS.archive).toBe("archive");
     expect(FOLDERS.backlog).toBe("backlog");

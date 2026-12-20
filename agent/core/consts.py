@@ -69,6 +69,11 @@ def token_previous_round() -> str:
     return consts()["tokens"]["previousRound"]
 
 
+def token_squash_phrase() -> str:
+    """The words between the pull request's number and the base branch in the bullet Land writes."""
+    return consts()["tokens"]["squashPhrase"]
+
+
 def status_backlog() -> str:
     """``Backlog`` -- a card in ``backlog/``: planned, not in play (a folder state)."""
     return consts()["status"]["backlog"]

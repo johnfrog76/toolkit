@@ -116,6 +116,8 @@ export const TOKENS = consts.tokens as {
   spec: string;
   /** The card's `Tags:` line, which Tag writes. */
   tags: string;
+  /** The words in the bullet Land writes between the pull request's number and the base branch. */
+  squashPhrase: string;
 };
 
 /** The folders a card lives in -- in play, done, planned -- the Space's folder for its pictures, and its folder of release orders

@@ -118,6 +118,20 @@ $card = "# Task 9: x`n`n## Git`nCommits:`n- 1111111 branch work`n$bullet`n- 2222
 Assert-True 'its reader finds what the writer wrote, a note after the day too, in card order' ((@(Get-P20CardSquashHashes -Content $card) -join ',') -ceq 'c84c6e3,3333333') (@(Get-P20CardSquashHashes -Content $card) -join ',')
 Assert-True 'a plain bullet is not a squash bullet' (@(Get-P20CardSquashHashes -Content "- 1111111 squash-merged to main`n- 2222222 #12 merged to main 2026-01-01`n").Count -eq 0)
 
+# The hashes that stand for a card: Tests/fixtures/parsers/card-commit-hashes.json, which
+# Tests/test_release_states.py asserts from the agent's half (card_commit_hashes).
+$chTable = Get-Content -LiteralPath (Join-Path $pkgRoot 'Tests/fixtures/parsers/card-commit-hashes.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+foreach ($row in @($chTable.rows)) {
+    $texts = @([string]$row.content)
+    if ($row.crlf) { $texts += ([string]$row.content).Replace("`n", "`r`n") }
+    foreach ($text in $texts) {
+        $kind = if ($text.Contains("`r")) { 'CRLF' } else { 'LF' }
+        $gotSquash = @(Get-P20CardSquashHashes -Content $text) -join ','
+        $gotBullets = @(Get-P20CardBulletHashes -Content $text) -join ','
+        Assert-True "card hashes ($kind): $($row.name)" ($gotSquash -ceq (@($row.squash) -join ',') -and $gotBullets -ceq (@($row.bullets) -join ',')) "squash '$gotSquash', bullets '$gotBullets'"
+    }
+}
+
 foreach ($row in @(@('v1.7.0', '1.7.0'), @('v2147483647.0.0', '2147483647.0.0'), @('v3000000000.0.0', ''), @('v1.99999999999.0', ''))) {
     $v = Get-P20ReleaseVersion $row[0]
     Assert-True "a version: '$($row[0])' reads $(if ($row[1]) { $row[1] } else { 'as none, never an overflow' })" ("$v" -ceq $row[1]) "$v"

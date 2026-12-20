@@ -48,6 +48,44 @@ def git_read(args: list[str], cwd: Path) -> str | None:
     return result.stdout if result.returncode == 0 else None
 
 
+# Hashes asked of one ``git rev-list`` at a time, as the CLI's ``Find-P20RepoHashes``
+# asks: the command line stays short on every platform.
+_HASH_CHUNK = 100
+
+
+def release_hash_read(root: Path, tags: list[str], asked: list[str]) -> tuple[dict[str, str], set[str]] | None:
+    """(the full hash of each of ``asked`` the clone has, every full hash the release
+    ``tags`` reach), or None when git does not answer the tags.
+
+    ``asked`` are the short or full lowercase hashes a card names; one ``git rev-list
+    --no-walk --ignore-missing`` per hundred names the ones the clone has, and one
+    ``git rev-list`` over every tag lists what a release holds -- the union of the
+    ranges the CLI's ``Read-P20ReleaseFirstIn`` reads release by release, which is all
+    "held by a release" asks. Local reads, none fetching. Mirror: ``Find-P20RepoHashes``
+    and ``Read-P20ReleaseFirstIn`` in ``Scripts/Read-Releases.ps1``."""
+    released: set[str] = set()
+    if tags:
+        out = git_read(["rev-list", *[f"refs/tags/{t}" for t in tags]], root)
+        if out is None:
+            return None
+        released = {line.strip().lower() for line in out.splitlines() if line.strip()}
+    known: dict[str, str] = {}
+    unique = list(dict.fromkeys(h for h in asked if h))
+    for at in range(0, len(unique), _HASH_CHUNK):
+        chunk = unique[at : at + _HASH_CHUNK]
+        out = git_read(["rev-list", "--no-walk", "--ignore-missing", *chunk], root)
+        if out is None:
+            continue
+        for line in out.splitlines():
+            full = line.strip().lower()
+            if not full:
+                continue
+            for h in chunk:
+                if full.startswith(h):
+                    known[h] = full
+    return known, released
+
+
 def folder_changes(folder: Path, paths: Sequence[str] = (".",)) -> dict[str, tuple[str, str]] | None:
     """{path relative to ``folder``: (local day, sha)} from ONE ``git log``.
 

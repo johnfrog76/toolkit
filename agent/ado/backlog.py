@@ -34,10 +34,14 @@ title to word, by the Releases read's own rule (``release_states`` in
 Its inputs are the order files, every card's release line -- ``archive/`` too, as
 Releases reads them -- and the local tags of the Space's clone on this machine
 (``space_checkout``, as the Design tab finds it: the configured checkout, then the
-nav shortcuts' paths, then ``<wsRoot>/<repo>``). Local git reads only, none
-fetching: each candidate's ``rev-parse --show-toplevel`` and ``remote get-url
-origin``, then ``for-each-ref`` for the tags. No checkout, or a read that fails, is an empty
-map: the line then carries no word, as it would for a release Releases does not
+nav shortcuts' paths, then ``<wsRoot>/<repo>``). A card in ``current/`` or ``archive/``
+whose commits a release tag already holds names no plan, as Releases drops it: its
+commit bullets are read from the card, and ``release_hash_read`` asks the clone which of
+them it has and what the release tags reach. Local git reads only, none fetching: each
+candidate's ``rev-parse --show-toplevel`` and ``remote get-url origin``, then
+``for-each-ref`` for the tags, one ``rev-list`` over them, and one ``rev-list --no-walk``
+for every hundred commit hashes the cards name. No checkout, or a read that fails, is an
+empty map: the line then carries no word, as it would for a release Releases does not
 know. Read whether or not Team Agile is on: the state is the release's, not a
 ritual's.
 
@@ -66,16 +70,19 @@ from ..core.config import (
     tracker_repos,
 )
 from ..core.consts import folder_archive, folder_backlog, folder_current, release_folders
-from ..core.git_history import git_read
+from ..core.git_history import git_read, release_hash_read
 from ..core.parsers import (
     backlog_card,
     backlog_group_filter,
     backlog_issues,
     backlog_rows,
+    card_commit_hashes,
     card_id,
     card_milestone,
+    card_shipped,
     release_plan_carried,
     release_states,
+    release_version,
 )
 from . import accounting
 from .accounting import space_entry
@@ -155,25 +162,27 @@ def _read_folder(folder, name: str, type_names, prefixes) -> list[dict]:
     return cards
 
 
-def _release_lines(folder, prefixes) -> list[str]:
-    """The release line of every card in ``folder``, "" for none: what the plan
-    rule reads from a folder the Backlog does not list (``archive/``)."""
+def _plan_rows(folder, prefixes) -> list[dict]:
+    """A folder's cards as the plan rule reads them: ``{release, squash, bullets}`` for each,
+    the release line ("" for none) and the hashes of its commit bullets. What Releases reads
+    from ``current/`` and ``archive/``, folders the Backlog does not list whole."""
     if not folder.is_dir():
         return []
-    lines = []
+    rows = []
     for f in hub_files(folder, hub_root()):
         if not f.name.endswith(".md") or f.name.startswith(".") or not card_id(f.name, prefixes):
             continue
-        lines.append(card_milestone(f.read_text(encoding="utf-8-sig", errors="replace")))
-    return lines
+        content = f.read_text(encoding="utf-8-sig", errors="replace")
+        squash, bullets = card_commit_hashes(content)
+        rows.append({"release": card_milestone(content), "squash": squash, "bullets": bullets})
+    return rows
 
 
-def _release_tags(cfg: dict, space: str) -> list[str] | None:
-    """The tag names of the Space's clone on this machine; None when there is no
-    clone to read or git does not answer. Local git reads, none fetching:
-    ``space_checkout``'s two for each candidate, then one ``git for-each-ref``. A
-    GitHub Space naming one repository, and its clone here (``spaceCheckouts.<slug>.path``,
-    else a nav shortcut's path or ``<wsRoot>/<repo>``), as the Releases read needs them."""
+def _release_clone(cfg: dict, space: str) -> Path | None:
+    """The Space's clone on this machine; None when there is no clone to read. Local git
+    reads, none fetching: ``space_checkout``'s two for each candidate. A GitHub Space naming
+    one repository, and its clone here (``spaceCheckouts.<slug>.path``, else a nav shortcut's
+    path or ``<wsRoot>/<repo>``), as the Releases read needs them."""
     org, _status, projects = accounting.space_scope(cfg, space)
     repos = tracker_repos(org, projects)
     slug = space or str(cfg.get("activeSpace") or "")
@@ -182,10 +191,40 @@ def _release_tags(cfg: dict, space: str) -> list[str] | None:
     checkout = space_checkout(slug, repos[0], cfg)
     if not checkout.ready or not checkout.root:
         return None
-    out = git_read(["for-each-ref", "--format=%(refname:strip=2)", "refs/tags"], Path(checkout.root))
+    return Path(checkout.root)
+
+
+def _release_tags_at(root: Path) -> list[str] | None:
+    """The tag names of the clone at ``root``, from one ``git for-each-ref``; None when git
+    does not answer."""
+    out = git_read(["for-each-ref", "--format=%(refname:strip=2)", "refs/tags"], root)
     if out is None:
         return None
     return [line.strip() for line in out.splitlines() if line.strip()]
+
+
+def _release_tags(cfg: dict, space: str) -> list[str] | None:
+    """The tag names of the Space's clone on this machine; None when there is no clone to
+    read or git does not answer: ``_release_clone``, then ``_release_tags_at``."""
+    root = _release_clone(cfg, space)
+    return None if root is None else _release_tags_at(root)
+
+
+def _with_state(rows: list[dict], root: Path, tags: list[str]) -> list[dict]:
+    """``rows`` (``_plan_rows``) as ``{release, state}``, ``state`` ``shipped`` for a card a
+    release tag already holds (``card_shipped``) and "" for any other. Nothing is shipped
+    where there is no release tag or git does not answer: nothing known, nothing dropped."""
+    release_tags = [t for t in tags if release_version(t) is not None]
+    asked = [h for r in rows for h in (*r["squash"], *r["bullets"])]
+    read = release_hash_read(root, release_tags, asked) if release_tags and asked else None
+    known, released = read if read else ({}, set())
+    return [
+        {
+            "release": r["release"],
+            "state": "shipped" if read and card_shipped(r["squash"], r["bullets"], known, released) else "",
+        }
+        for r in rows
+    ]
 
 
 def _tracker_read(cfg: dict, space: str, refresh: bool) -> tuple[list[dict], list[str], dict]:
@@ -242,13 +281,20 @@ def backlog_for(space: str, milestone: str, tag: str, card_type: str, refresh: b
     issues, severities, state = _tracker_read(cfg, scope, refresh)
     joined = backlog_issues(rows, cards, issues, files, severities, milestone, tag, card_type)
     releases: dict[str, str] = {}
-    tags = _release_tags(cfg, scope)
-    if tags is not None:
-        lines = [c.get("milestone", "") for c in cards] + _release_lines(space_dir / folder_archive(), prefixes)
+    clone = _release_clone(cfg, scope)
+    tags = None if clone is None else _release_tags_at(clone)
+    if clone is not None and tags is not None:
+        # Every card's line, as Releases reads them: a card of current/ or archive/ whose
+        # commits a tag holds is marked shipped and names no plan; backlog/ has no commit.
+        waiting = [
+            {"release": c.get("milestone", ""), "state": ""} for c in cards if c.get("folder") == folder_backlog()
+        ]
+        read = _plan_rows(current_dir, prefixes) + _plan_rows(space_dir / folder_archive(), prefixes)
+        plan_cards = waiting + _with_state(read, clone, tags)
         # A card a tag was cut without sits in the release in progress, as Releases carries it.
-        joined["rows"] = release_plan_carried(joined["rows"], files, lines, tags)
+        joined["rows"] = release_plan_carried(joined["rows"], files, plan_cards, tags)
         titles = [r.get("release", "") for r in joined["rows"]] + [i.get("release", "") for i in joined["issues"]]
-        releases = release_states(titles, files, lines, tags)
+        releases = release_states(titles, files, plan_cards, tags)
     if milestone:
         joined["rows"] = backlog_group_filter(joined["rows"], milestone)
     return BacklogResponse(

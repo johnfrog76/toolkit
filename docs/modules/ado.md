@@ -389,7 +389,7 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   ([a card carried](../hub/milestones.md#a-card-carried-from-a-tagged-release)). A release's line says
   its state before `ranked` where the read knows one -- `v1.12.0 · in progress · ranked`, `planned`, `shipped` --
   in the same muted hint (`releases` on the read, from the clone's local tags by the Releases rule, whether or
-  not Team Agile is on; [the release's state](../hub/milestones.md#the-releases-state-on-the-group-line)). The header carries the
+  not Team Agile is on, and a release named only by cards whose commits a tag already holds is no plan; [the release's state](../hub/milestones.md#the-releases-state-on-the-group-line)). The header carries the
   purpose behind its info icon, the count line, a Sort select (any sort but Rank shows the dashed "a view"
   line and **Back to rank order**, and "Ranking works in rank order only."), the Triage link with its count
   only where Team Agile is on -- Team Agile's triage read is not asked for otherwise -- and Refresh (outlined,

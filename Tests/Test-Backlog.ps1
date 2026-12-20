@@ -35,6 +35,7 @@ $ErrorActionPreference = 'Stop'
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $pkgRoot = Split-Path $scriptDir -Parent
 . (Join-Path $scriptDir 'Get-TestHost.ps1')
+. (Join-Path $pkgRoot 'Scripts/Invoke-TrackerRead.ps1')
 
 # -- Test harness ---------------------------------------------------------------
 
@@ -161,9 +162,9 @@ Write-Host "-- Where an open card sits: the shared table (carry) ---" -Foregroun
 $carry = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'fixtures/parsers/backlog-carry.json'), (New-Object System.Text.UTF8Encoding($false))) | ConvertFrom-Json
 foreach ($row in @($carry.rows)) {
     $cards = @()
-    $lines = @()
+    $plans = @()
     foreach ($k in @($row.cards)) {
-        $lines += [string]$k.release
+        $plans += , @{ release = [string]$k.release; state = [string]$k.state }
         if ([string]$k.folder -ceq 'archive') { continue }
         $text = "# Bug $($k.id): Card $($k.id)`n`n"
         if ([string]$k.release) { $text += "**Release:** $($k.release)`n`n" }
@@ -178,10 +179,8 @@ foreach ($row in @($carry.rows)) {
         })
     $tags = $null
     if ($null -ne $row.tags) { $tags = @(ConvertFrom-P20TagRefs -Lines @(@($row.tags) | ForEach-Object { "$_`t2026-01-01" })) }
-    $read = Get-P20BacklogRead -Cards $cards -Files $files -Today '2026-02-01' -Issues $issues -CardReleases $lines -Tags $tags
-    # backlogNow, where a row has it, is what the Backlog answers today where it differs from the table's own.
+    $read = Get-P20BacklogRead -Cards $cards -Files $files -Today '2026-02-01' -Issues $issues -CardPlans $plans -Tags $tags
     $now = $row
-    if ($row.backlogNow) { $now = $row.backlogNow }
     $got = @{}
     foreach ($r in @($read.Rows)) { $got[[string]$r.Id] = [string]$r.Release }
     foreach ($i in @($read.Issues)) { $got["#$($i.Number)"] = [string]$i.Release }
@@ -197,7 +196,7 @@ foreach ($row in @($carry.rows)) {
     Assert-True "the carry, mark and place: $($row.name)" ($badMark.Count -eq 0) (($badMark | ForEach-Object { $_.Id }) -join ',')
     if ($row.filtered) {
         foreach ($prop in $row.filtered.PSObject.Properties) {
-            $f = Get-P20BacklogRead -Cards $cards -Files $files -Today '2026-02-01' -Issues $issues -CardReleases $lines -Tags $tags -Milestone ([string]$prop.Name)
+            $f = Get-P20BacklogRead -Cards $cards -Files $files -Today '2026-02-01' -Issues $issues -CardPlans $plans -Tags $tags -Milestone ([string]$prop.Name)
             $ids = (@(@($f.Rows) | ForEach-Object { [string]$_.Id } | Sort-Object -CaseSensitive)) -join ','
             $wantIds = (@(@($prop.Value) | ForEach-Object { [string]$_ } | Sort-Object -CaseSensitive)) -join ','
             Assert-True "the carry, -Milestone $($prop.Name) matches the group a row ends in: $($row.name)" ($ids -ceq $wantIds) "got [$ids] want [$wantIds]"
@@ -206,6 +205,51 @@ foreach ($row in @($carry.rows)) {
 }
 $carryWords = [string](Get-P20Consts).rituals.releaseCarried
 Assert-True 'the mark is consts.json rituals.releaseCarried, as Releases says it' ((Format-P20ReleasesWord 'carried' @{ tag = 'v1.1.0' }) -ceq $carryWords.Replace('{tag}', 'v1.1.0'))
+Write-Host ""
+
+# -- A card a release tag already holds, read from a real clone ---------------------------
+# Get-P20BacklogPlanCards is Releases' own read of a card's commits (Read-P20ReleaseFirstIn,
+# Find-P20RepoHashes, Get-P20CardRelease): shipped when every commit the clone has is in a
+# release tag, and the checkpoint's commit is in none.
+Write-Host "-- A card a release tag already holds (the clone) ---------" -ForegroundColor Cyan
+$gitBase = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-backlog-ship-" + [System.Guid]::NewGuid().Guid.Substring(0, 8))
+New-Item -ItemType Directory -Path $gitBase -Force | Out-Null
+foreach ($gitArgs in @(
+        @('-C', $gitBase, 'init', '-q'),
+        @('-C', $gitBase, 'symbolic-ref', 'HEAD', 'refs/heads/main'),
+        @('-C', $gitBase, 'config', 'user.name', 'Backlog Test'),
+        @('-C', $gitBase, 'config', 'user.email', 'backlog-test@example.com'),
+        @('-C', $gitBase, 'config', 'core.autocrlf', 'false'),
+        @('-C', $gitBase, 'config', 'commit.gpgsign', 'false'),
+        @('-C', $gitBase, 'config', 'tag.gpgsign', 'false'))) {
+    $null = Invoke-P20TestGit @gitArgs
+}
+$shas = @{}
+foreach ($name in @('one', 'two', 'three')) {
+    [System.IO.File]::WriteAllText((Join-Path $gitBase "$name.txt"), "$name`n", (New-Object System.Text.UTF8Encoding($false)))
+    $null = Invoke-P20TestGit '-C' $gitBase 'add' '-A'
+    $null = Invoke-P20TestGit '-C' $gitBase 'commit' '-q' '-m' $name
+    $shas[$name] = ([string](Invoke-P20TestGit '-C' $gitBase 'rev-parse' '--short=7' 'HEAD').Out[0]).Trim()
+    if ($name -eq 'one') { $null = Invoke-P20TestGit '-C' $gitBase 'tag' 'v1.1.0' }
+    if ($name -eq 'two') { $null = Invoke-P20TestGit '-C' $gitBase 'tag' 'v1.2.0-rc.1' }
+}
+$shipTags = Read-P20BacklogTags -Root $gitBase
+Assert-True 'the clone''s tags are its release tags only' (@($shipTags).Count -eq 1 -and [string]@($shipTags)[0].tag -ceq 'v1.1.0')
+Assert-True 'no clone is no tags' ($null -eq (Read-P20BacklogTags -Root ''))
+$planRows = @(
+    @{ release = 'v1.2.0'; squash = @($shas.one); bullets = @($shas.one) },
+    @{ release = 'v1.3.0'; squash = @(); bullets = @($shas.three) },
+    @{ release = 'v1.3.0'; squash = @(); bullets = @($shas.two) },
+    @{ release = 'v1.4.0'; squash = @(); bullets = @($shas.one, $shas.three) },
+    @{ release = 'v1.5.0'; squash = @(); bullets = @($shas.one, 'feedbee') },
+    @{ release = 'v1.6.0'; squash = @(); bullets = @() }
+)
+$planCards = @(Get-P20BacklogPlanCards -Plans $planRows -Root $gitBase -Tags $shipTags)
+$gotStates = (@($planCards | ForEach-Object { "$($_.release)=$($_.state)" }) -join ' ; ')
+Assert-Equal 'a card whose commits a release holds is shipped; one past it, one in a checkpoint only, or one half past it is not; a commit the clone lacks is skipped; no commit is not shipped' 'v1.2.0=shipped ; v1.3.0= ; v1.3.0= ; v1.4.0= ; v1.5.0=shipped ; v1.6.0=' $gotStates
+$none = @(Get-P20BacklogPlanCards -Plans $planRows -Root '' -Tags $null)
+Assert-True 'with no clone nothing is shipped' (@($none | Where-Object { $_.state }).Count -eq 0 -and $none.Count -eq $planRows.Count)
+Remove-Item -LiteralPath $gitBase -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ""
 
 $base = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-backlog-" + [System.Guid]::NewGuid().Guid.Substring(0, 8))

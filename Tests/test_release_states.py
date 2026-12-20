@@ -4,8 +4,8 @@ The rule is one shared table, ``Tests/fixtures/parsers/release-states.json``,
 which ``tkTestToolkit -Releases`` asserts from the CLI's half
 (``Get-P20ReleaseStates``): shipped for a tag the clone has, in progress for the
 next release, planned for a plan after it, and no state otherwise. The agent
-reads no card hashes, so the one row where the CLI's git read answers
-differently carries the agent's answer and says why.
+reads a card's state from the clone's commits (``card_shipped``), as Releases does,
+so a card a release tag already holds names no plan in either half.
 
 The Backlog serves the states as ``releases``, from the clone's local tags --
 three local git reads, none fetching: the configured checkout's two, then
@@ -16,6 +16,7 @@ Run:  python3 -m pytest Tests/test_release_states.py
 
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -35,11 +36,13 @@ try:
     from agent.ado import backlog
     from agent.core.checkout import SpaceCheckout
     from agent.core.consts import rituals_release_states
-    from agent.core.parsers import release_states, release_version
+    from agent.core.git_history import release_hash_read
+    from agent.core.parsers import card_commit_hashes, card_shipped, release_states, release_version
 except Exception as exc:  # pragma: no cover
     skip_module(f"the agent's dependencies are not installed: {exc}")
 
 TABLE = json.loads((PKG_ROOT / "Tests/fixtures/parsers/release-states.json").read_text(encoding="utf-8"))
+HASHES = json.loads((PKG_ROOT / "Tests/fixtures/parsers/card-commit-hashes.json").read_text(encoding="utf-8"))
 GH_ORG = "https://github.com/someone/product"
 
 
@@ -47,29 +50,55 @@ class TheSharedTable(unittest.TestCase):
     def test_every_row(self):
         for row in TABLE["rows"]:
             with self.subTest(row=row["name"]):
-                lines = [c.get("release", "") for c in row["cards"]]
-                got = release_states(row["titles"], row["files"], lines, row["tags"])
-                self.assertEqual(got, row.get("agentExpected", row["expected"]))
+                got = release_states(row["titles"], row["files"], row["cards"], row["tags"])
+                self.assertEqual(got, row["expected"])
 
     def test_the_words_are_the_contracts(self):
         words = set(rituals_release_states())
         for row in TABLE["rows"]:
-            for answer in (row["expected"], row.get("agentExpected", {})):
-                self.assertLessEqual(set(answer.values()), words, row["name"])
+            self.assertLessEqual(set(row["expected"].values()), words, row["name"])
 
-    def test_the_table_has_a_row_for_every_state_and_the_stated_difference(self):
+    def test_the_table_has_a_row_for_every_state_and_the_shipped_card(self):
         seen = {s for row in TABLE["rows"] for s in row["expected"].values()}
         self.assertEqual(seen, set(rituals_release_states()))
         self.assertTrue(any(row["expected"] == {} for row in TABLE["rows"]))
-        differ = [row for row in TABLE["rows"] if "agentExpected" in row]
-        self.assertTrue(differ)
-        self.assertTrue(all(row["why"] for row in differ))
+        self.assertTrue(any(c.get("state") == "shipped" for row in TABLE["rows"] for c in row["cards"]))
+        self.assertTrue(any(c.get("state") == "unreleased" for row in TABLE["rows"] for c in row["cards"]))
 
     def test_a_version_sorts_by_number_not_by_name(self):
         self.assertLess(release_version("v1.9.0"), release_version("v1.10.0"))
         self.assertIsNone(release_version("v1.2.0-rc.1"))
         self.assertIsNone(release_version("v2147483648.0.0"))
         self.assertEqual(release_version("v2147483647.0.0"), (2147483647, 0, 0))
+
+
+class TheCardsHashes(unittest.TestCase):
+    """``card_commit_hashes`` over the shared table, and ``card_shipped``'s rule."""
+
+    def test_every_row(self):
+        for row in HASHES["rows"]:
+            texts = [row["content"]] + ([row["content"].replace("\n", "\r\n")] if row.get("crlf") else [])
+            for text in texts:
+                with self.subTest(row=row["name"], crlf=text != row["content"]):
+                    self.assertEqual(card_commit_hashes(text), (row["squash"], row["bullets"]))
+
+    def test_the_squash_bullets_the_clone_has_decide_else_the_other_bullets(self):
+        known = {"aaa": "aaa1", "bbb": "bbb1", "ccc": "ccc1"}
+        released = {"aaa1", "bbb1"}
+        # Every hash it has is in a release.
+        self.assertTrue(card_shipped([], ["aaa", "bbb"], known, released))
+        # One it has is in none: the card has not shipped, however early the other was.
+        self.assertFalse(card_shipped([], ["aaa", "ccc"], known, released))
+        # A hash the clone has not is skipped: its branch commit is gone.
+        self.assertTrue(card_shipped([], ["aaa", "gone"], known, released))
+        # The squash bullets the clone has stand for the card; the bullets then decide nothing.
+        self.assertTrue(card_shipped(["aaa"], ["aaa", "ccc"], known, released))
+        self.assertFalse(card_shipped(["ccc"], ["aaa"], known, released))
+        # Squash bullets the clone has none of fall back to the other bullets.
+        self.assertTrue(card_shipped(["gone"], ["aaa"], known, released))
+        # No hash the clone has, no commit at all: not shipped.
+        self.assertFalse(card_shipped([], ["gone"], known, released))
+        self.assertFalse(card_shipped([], [], known, released))
 
 
 def _write(path: Path, lines: list[str]) -> None:
@@ -140,7 +169,8 @@ class TheRoute(unittest.TestCase):
             mock.patch.object(backlog, "resolve_dirs", return_value=(self.space / "current", self.space / "archive")),
             mock.patch.object(backlog, "hub_root", return_value=self.root),
             mock.patch.object(backlog, "_tracker_read", return_value=([], [], {"ok": True, "reason": ""})),
-            mock.patch.object(backlog, "_release_tags", return_value=tags),
+            mock.patch.object(backlog, "_release_clone", return_value=None if tags is None else Path("/clone")),
+            mock.patch.object(backlog, "_release_tags_at", return_value=tags),
         ):
             return self.client.get("/api/backlog" + query)
 
@@ -175,6 +205,99 @@ class TheRoute(unittest.TestCase):
         self.assertEqual(len(r.json()["rows"]), 3)
         # No tag is known, so no card is carried: each stays in the release its line names.
         self.assertEqual({row["release"] for row in r.json()["rows"]}, {"v1.0.0", "v1.1.0", "v1.3.0"})
+
+
+def _git(cwd: Path, *args: str) -> str:
+    result = subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C", str(cwd), *args],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout.strip()
+
+
+class TheClonesCommits(unittest.TestCase):
+    """A card a release tag already holds names no plan, read from a real clone: the
+    Releases read's own rule, through ``release_hash_read`` and ``card_shipped``."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="p20-release-ship-"))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+        _git(self.repo, "init", "-q", "-b", "main")
+        self.commits = {}
+        for name in ("one", "two", "three"):
+            (self.repo / f"{name}.txt").write_text(name, encoding="utf-8")
+            _git(self.repo, "add", "-A")
+            _git(self.repo, "commit", "-q", "-m", name)
+            self.commits[name] = _git(self.repo, "rev-parse", "HEAD")
+            if name == "one":
+                _git(self.repo, "tag", "v1.1.0")
+            if name == "two":
+                _git(self.repo, "tag", "v1.2.0-rc.1")
+        self.space = self.root / "home"
+        # 140: archived, named for v1.2.0, its commit in v1.1.0. 150: the same, its commit past the tag.
+        _write(
+            self.space / "archive" / "140-done.prompt.md",
+            [
+                "# Bug 140: done",
+                "",
+                "**Release:** v1.2.0",
+                f"- {self.commits['one'][:7]} #1 squash-merged to main 2026-01-01",
+            ],
+        )
+        _write(
+            self.space / "archive" / "150-later.prompt.md",
+            ["# Bug 150: later", "", "**Release:** v1.3.0", f"- {self.commits['three'][:7]} fix"],
+        )
+        _write(self.space / "backlog" / "141-first.prompt.md", ["# Bug 141: first", "", "**Release:** v1.1.0"])
+        app = FastAPI()
+        app.include_router(backlog.api, prefix="/api")
+        self.client = TestClient(app)
+
+    def test_what_the_clone_has_and_what_the_release_tags_reach(self):
+        known, released = release_hash_read(
+            self.repo, ["v1.1.0"], [self.commits["one"][:7], self.commits["three"][:7], "feedbee"]
+        )
+        self.assertEqual(
+            known, {self.commits["one"][:7]: self.commits["one"], self.commits["three"][:7]: self.commits["three"]}
+        )
+        self.assertEqual(released, {self.commits["one"]})
+
+    def test_no_clone_to_answer_is_none(self):
+        self.assertIsNone(release_hash_read(self.root / "nowhere", ["v1.1.0"], ["abc1234"]))
+
+    def _get(self):
+        cfg = {"org": GH_ORG, "activeSpace": "home", "spaces": [{"slug": "home", "org": GH_ORG}]}
+        with (
+            mock.patch.object(backlog, "load_config", return_value=cfg),
+            mock.patch.object(backlog, "resolve_dirs", return_value=(self.space / "current", self.space / "archive")),
+            mock.patch.object(backlog, "hub_root", return_value=self.root),
+            mock.patch.object(backlog, "_tracker_read", return_value=([], [], {"ok": True, "reason": ""})),
+            mock.patch.object(backlog, "_release_clone", return_value=self.repo),
+        ):
+            return self.client.get("/api/backlog")
+
+    def test_a_shipped_archived_card_names_no_plan_and_one_past_the_tag_still_does(self):
+        r = self._get().json()
+        # 140's line, v1.2.0, names no plan: its commit is in v1.1.0. 150's commit is in no tag, so
+        # v1.3.0 is the release in progress and the waiting card, named for the tagged v1.1.0, moves there.
+        self.assertEqual(r["releases"], {"v1.3.0": "inProgress"})
+        row = r["rows"][0]
+        self.assertEqual((row["id"], row["release"], row["carried_from"]), ("141", "v1.3.0", "v1.1.0"))
+        # Only the release tags count: the checkpoint's commit is held by no release.
+        (self.space / "archive" / "150-later.prompt.md").write_text(
+            f"# Bug 150: later\n\n**Release:** v1.3.0\n- {self.commits['two'][:7]} fix\n", encoding="utf-8"
+        )
+        self.assertEqual(self._get().json()["releases"], {"v1.3.0": "inProgress"})
+        # With 150 gone, v1.2.0 is named by nothing: no release is in progress, so the waiting
+        # card stays in v1.1.0, which is a tagged release.
+        (self.space / "archive" / "150-later.prompt.md").unlink()
+        r = self._get().json()
+        self.assertEqual(r["releases"], {"v1.1.0": "shipped"})
+        self.assertEqual((r["rows"][0]["release"], r["rows"][0]["carried_from"]), ("v1.1.0", ""))
 
 
 if __name__ == "__main__":

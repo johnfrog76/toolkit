@@ -149,8 +149,10 @@ if ($AsJson) {
         }
     }
     $severities = @((Get-P20TriageRow).Row.severities | ForEach-Object { [string]$_ })
+    $clone = Get-P20BacklogClone -Space $resolvedSpace -CliPrefix $p
+    $cloneTags = Read-P20BacklogTags -Root $clone
     $joined = Get-P20BacklogRead -Cards $parts.Cards -Files $parts.Files -Today $today -Issues $issues -Severities $severities `
-        -CardReleases $parts.CardReleases -Tags (Read-P20BacklogTags -Space $resolvedSpace -CliPrefix $p) -Milestone $Milestone -Tag $Tag -Type $Type
+        -CardPlans (Get-P20BacklogPlanCards -Plans $parts.CardPlans -Root $clone -Tags $cloneTags) -Tags $cloneTags -Milestone $Milestone -Tag $Tag -Type $Type
     $out = [ordered]@{
         space      = [string]$resolvedSpace.slug
         count      = @($joined.Rows).Count
@@ -167,8 +169,11 @@ if ($AsJson) {
 # otherwise, so nothing is carried.
 $parts = Read-P20SpaceBacklog -SpaceDir $spaceDir -Today $today -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg) -Parts
 $shownSpace = Resolve-P20RitualSpace -Space '' -Config $cfg
-$rows = @((Get-P20BacklogRead -Cards $parts.Cards -Files $parts.Files -Today $today -CardReleases $parts.CardReleases `
-            -Tags (Read-P20BacklogTags -Space $shownSpace -CliPrefix $p) -Milestone $Milestone -Tag $Tag -Type $Type).Rows)
+$clone = Get-P20BacklogClone -Space $shownSpace -CliPrefix $p
+$cloneTags = Read-P20BacklogTags -Root $clone
+$rows = @((Get-P20BacklogRead -Cards $parts.Cards -Files $parts.Files -Today $today `
+            -CardPlans (Get-P20BacklogPlanCards -Plans $parts.CardPlans -Root $clone -Tags $cloneTags) `
+            -Tags $cloneTags -Milestone $Milestone -Tag $Tag -Type $Type).Rows)
 
 $filters = @()
 if ($Milestone) { $filters += "release '$Milestone'" }

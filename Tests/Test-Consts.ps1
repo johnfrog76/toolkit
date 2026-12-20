@@ -118,6 +118,8 @@ $expected = [ordered]@{
     'tokens.spec'             = '> Spec:'
     # The card's Tags: line: Tag writes it, the suggestion and the board's filter read it.
     'tokens.tags'             = 'Tags:'
+    # Land writes the bullet, the CLI's Releases read and the agent's Backlog read it back.
+    'tokens.squashPhrase'     = 'squash-merged to'
     'regex.prUrlLine'        = '(?m)^PR URL:\s*https://'
     'regex.prReviewHeading'   = '(?m)^##\s+PR Review Comments'
     'regex.commitBullet'      = '(?m)^\s*-\s+`?([0-9a-f]{7,})`?'

@@ -71,15 +71,8 @@ def read(row: dict) -> dict:
     rows = backlog_rows(cards, row["files"], "2026-02-01")
     joined = backlog_issues(rows, cards, tracker_issues(row), row["files"], [])
     if row["tags"] is not None:
-        lines = [c["release"] for c in row["cards"]]
-        joined["rows"] = release_plan_carried(joined["rows"], row["files"], lines, row["tags"])
+        joined["rows"] = release_plan_carried(joined["rows"], row["files"], row["cards"], row["tags"])
     return joined
-
-
-def now(row: dict) -> dict:
-    """What the Backlog answers for ``row``: the table's own, unless the row carries
-    ``backlogNow``, the answer the Backlog's two readers give today where it differs."""
-    return {**row, **row.get("backlogNow", {})}
 
 
 def groups(row: dict) -> dict[str, str]:
@@ -94,17 +87,17 @@ class TheSharedTable(unittest.TestCase):
     def test_every_row(self):
         for row in TABLE["rows"]:
             with self.subTest(row=row["name"]):
-                self.assertEqual(groups(row), now(row)["expected"])
+                self.assertEqual(groups(row), row["expected"])
 
     def test_a_card_is_carried_when_releases_carries_it_and_a_release_is_in_progress(self):
         for row in TABLE["rows"]:
             with self.subTest(row=row["name"]):
                 marked = {r["id"]: r["carried_from"] for r in read(row)["rows"] if r.get("carried_from")}
-                want = now(row)["carried"] if now(row)["plan"] else {}
+                want = row["carried"] if row["plan"] else {}
                 self.assertEqual(marked, want)
                 for r in read(row)["rows"]:
                     if r.get("carried_from"):
-                        self.assertEqual(r["release"], now(row)["plan"])
+                        self.assertEqual(r["release"], row["plan"])
                         self.assertIsNone(r["rank"])
                         self.assertEqual(
                             r["carried_line"], rituals_release_carried().replace("{tag}", r["carried_from"])
@@ -133,7 +126,9 @@ class TheSharedTable(unittest.TestCase):
             row("4", "v1.3.0", "c.md"),
             row("5", "v1.1.0", "z.md"),
         ]
-        out = release_plan_carried(rows, {}, ["v1.0.5", "v1.1.0", "v1.2.0", "v1.3.0"], ["v1.1.0"])
+        out = release_plan_carried(
+            rows, {}, [{"release": r} for r in ("v1.0.5", "v1.1.0", "v1.2.0", "v1.3.0")], ["v1.1.0"]
+        )
         # The block sits where v1.2.0's own rows begin; the carried are oldest plan first, then by file.
         self.assertEqual([r["id"] for r in out], ["3", "1", "5", "2", "4"])
         self.assertEqual([r["carried_from"] for r in out], ["v1.0.5", "v1.0.5", "v1.1.0", "", ""])
