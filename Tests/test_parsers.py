@@ -10,6 +10,7 @@ Run directly:  python3 Tests/test_parsers.py
 Under pytest:  python3 -m pytest Tests/
 """
 
+import json
 import os
 import sys
 import tempfile
@@ -918,6 +919,15 @@ class CardIdTests(unittest.TestCase):
         for name, expected in self.table["names"]:
             with self.subTest(name=name):
                 self.assertEqual(card_id(name, self.table["prefixes"]), expected)
+
+    def test_every_file_name_in_the_card_files_table(self):
+        """``fixtures/parsers/card-files.json``, read by ``Tests/Test-Archive.ps1`` too."""
+        from agent.core.parsers import is_card_file
+
+        table = json.loads((FIXTURES / "card-files.json").read_text(encoding="utf-8"))
+        for name, expected in table["rows"]:
+            with self.subTest(name=name):
+                self.assertEqual(is_card_file(name, table["prefixes"]), expected)
 
     def test_an_id_is_a_string_even_when_it_is_a_number(self):
         from agent.core.parsers import card_id

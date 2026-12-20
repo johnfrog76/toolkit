@@ -222,9 +222,8 @@ $cards = @()
 $planCards = @()
 foreach ($pair in $cardFolders) {
     if (-not $pair[1] -or -not (Test-Path -LiteralPath $pair[1])) { continue }
-    foreach ($f in @((Get-P20HubFiles -Folder $pair[1] -Root $linkRoot).Files | Where-Object { $_.Name -notlike '.*' })) {
+    foreach ($f in @((Get-P20HubFiles -Folder $pair[1] -Root $linkRoot).Files | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern $pattern })) {
         $id = Get-P20CardId -Name $f.Name -Pattern $pattern
-        if (-not $id) { continue }
         $content = Read-CardText -Path $f.FullName
         $heading = Get-P20CardHeading $content
         $title = [string](Split-P20CardHeading -Heading $heading -TypeNames $typeNames).Name

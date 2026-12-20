@@ -1,0 +1,16 @@
+{
+  "_": "ONE table, read by both readers of which files in a Space's folders are cards: Scripts/Resolve-CardName.ps1 (tkTestToolkit -Archive) and agent/core/parsers.py (Tests/test_parsers.py). A card file is any file whose name does not start with a dot and carries a card id by the one id rule (card-ids.json); its extension does not decide. expected is true for a card file, false for anything else.",
+  "prefixes": ["US-", "Task", "Feat-", "Spike-"],
+  "rows": [
+    ["141-x.md", true],
+    ["Task139-x.md", true],
+    ["K7M2-x.md", true],
+    ["141-x.prompt.md", true],
+    ["141-x.txt", true],
+    ["141-x", true],
+    [".141-x.md", false],
+    ["notes.md", false],
+    ["README.md", false],
+    ["2026-01-02-PR141415.prompt.md", false]
+  ]
+}

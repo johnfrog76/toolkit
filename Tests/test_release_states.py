@@ -220,6 +220,47 @@ class TheRoute(unittest.TestCase):
         self.assertEqual({row["release"] for row in r.json()["rows"]}, {"v1.0.0", "v1.1.0", "v1.3.0"})
 
 
+class TheKeptCard(unittest.TestCase):
+    """A card kept under another extension: the release in progress, as the Backlog reads it.
+
+    Releases reads every card file whose name carries an id, whatever its extension
+    (``Tests/fixtures/parsers/card-files.json``). The waiting card here names a shipped
+    release, and the only card naming the next one is a ``.txt`` in ``current/``."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="p20-kept-card-"))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.space = self.root / "home"
+        _write(self.space / "backlog" / "141-first.prompt.md", ["# Bug 141: first", "", "**Release:** v1.1.0"])
+        _write(self.space / "current" / "142-kept.txt", ["# Bug 142: kept", "", "**Release:** v1.2.0"])
+        _write(self.space / "current" / ".143-hidden.md", ["# Bug 143: hidden", "", "**Release:** v1.9.0"])
+        app = FastAPI()
+        app.include_router(backlog.api, prefix="/api")
+        self.client = TestClient(app)
+
+    def _get(self):
+        cfg = {"org": GH_ORG, "activeSpace": "home", "spaces": [{"slug": "home", "org": GH_ORG}]}
+        refs = [(t, f"oid-{t}") for t in ("v1.0.0", "v1.1.0")]
+        with (
+            mock.patch.object(backlog, "load_config", return_value=cfg),
+            mock.patch.object(backlog, "resolve_dirs", return_value=(self.space / "current", self.space / "archive")),
+            mock.patch.object(backlog, "hub_root", return_value=self.root),
+            mock.patch.object(backlog, "_tracker_read", return_value=([], [], {"ok": True, "reason": ""})),
+            mock.patch.object(backlog, "_release_clone", return_value=Path("/clone")),
+            mock.patch.object(backlog, "_release_tag_refs", return_value=refs),
+        ):
+            return self.client.get("/api/backlog").json()
+
+    def test_a_txt_card_decides_the_release_in_progress(self):
+        r = self._get()
+        # 142 names v1.2.0 whatever its extension, so v1.2.0 is in progress and the waiting card, named
+        # for the tagged v1.1.0, moves into it; the dot-file's v1.9.0 names no plan.
+        self.assertEqual(r["releases"], {"v1.2.0": "inProgress"})
+        by_id = {row["id"]: row for row in r["rows"]}
+        self.assertEqual(sorted(by_id), ["141", "142"])  # the dot-file is no row
+        self.assertEqual((by_id["141"]["release"], by_id["141"]["carried_from"]), ("v1.2.0", "v1.1.0"))
+
+
 def _git(cwd: Path, *args: str) -> str:
     result = subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C", str(cwd), *args],

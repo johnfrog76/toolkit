@@ -696,7 +696,7 @@ function Read-P20SpaceBacklog {
     foreach ($name in @([string]$c.folders.current, [string]$c.folders.backlog)) {
         $dir = Join-Path $SpaceDir $name
         if (-not (Test-Path -LiteralPath $dir)) { continue }
-        foreach ($f in @((Get-P20HubFiles -Folder $dir -Root $hubRoot -Filter '*.md').Files | Sort-Object Name)) {
+        foreach ($f in @((Get-P20HubFiles -Folder $dir -Root $hubRoot).Files | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern $pattern } | Sort-Object Name)) {
             $text = Read-CardText -Path $f.FullName
             $card = ConvertTo-P20BacklogCard -Name $f.Name -Folder $name -Content $text -TypeNames $typeNames -Pattern $pattern
             if ($card) {
@@ -716,7 +716,7 @@ function Read-P20SpaceBacklog {
         # Every card's release line, archive/ too, as Releases reads them: what the carry's plan rule reads.
         $archiveDir = Join-Path $SpaceDir ([string]$c.folders.archive)
         if (Test-Path -LiteralPath $archiveDir) {
-            foreach ($f in @((Get-P20HubFiles -Folder $archiveDir -Root $hubRoot -Filter '*.md').Files | Sort-Object Name)) {
+            foreach ($f in @((Get-P20HubFiles -Folder $archiveDir -Root $hubRoot).Files | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern $pattern } | Sort-Object Name)) {
                 $text = Read-CardText -Path $f.FullName
                 $card = ConvertTo-P20BacklogCard -Name $f.Name -Folder ([string]$c.folders.archive) -Content $text -TypeNames $typeNames -Pattern $pattern
                 if ($card) {

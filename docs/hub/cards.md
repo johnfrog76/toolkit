@@ -72,6 +72,13 @@ billed, and the status route serves it with `id: null` and no `type` -- it is st
 folder read does not hide a person's file from them. An id is never a substring: `39` does
 not match `Task139` (AGENTS.md, "An id is not a substring").
 
+**A card file is one rule too.** For the Backlog and for Releases alike (the CLI and the agent), a card file is
+any file in a Space's folder whose name does not start with `.` and carries an id by the rule above:
+the extension does not decide, so a card kept as `.txt`, or with none, is read like an `.md` one. The rule is
+`Test-P20CardFileName` (`Scripts/Resolve-CardName.ps1`), mirrored by `is_card_file()` in
+`agent/core/parsers.py` and held to it by one shared table, `Tests/fixtures/parsers/card-files.json`. The
+order files in `releases/` and `milestones/` are not cards and stay `.md`.
+
 ## Inside the file
 
 Three parts, in this order. Only the first and the last are parsed; the middle is for people and agents.
