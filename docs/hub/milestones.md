@@ -154,7 +154,8 @@ a view: nothing about the table ever writes a file, and only `Plan` changes the 
 | --- | --- |
 | a card in `backlog/` | a row |
 | a card in `current/` naming a release that a waiting card names | a row in its place, marked in play |
-| a card in `current/` whose release no waiting card names, or with no release | not a row |
+| a card in `current/` naming the release a card is [carried](#a-card-carried-from-a-tagged-release) into | a row in its place, marked in play |
+| a card in `current/` whose release no waiting card names and no card is carried into, or with no release | not a row |
 | a release's file at the title's slug whose heading names the title | the release has a file: sorted by its `**Created:**` |
 | a file elsewhere, or whose heading names another title | no file for that release |
 | a release's file with no `**Created:**` | after the dated files, before the releases with no file |
@@ -268,8 +269,8 @@ its release line still names the release it was planned for.
 - **Where it sits.** A group is a group however it came to exist: where the carry puts a card into a release in
   progress that no card in `backlog/` names, the group exists all the same, and holds every member it would hold
   if a waiting card named it -- the cards in `current/` whose release line names it, in their ranked place from
-  its order file or unranked, marked in play, as in any other group. The carry alone changes nothing about which
-  cards a group holds (`release_carry_into` in `agent/core/parsers.py` and `Get-P20BacklogCarryInto`, read
+  its order file or unranked, marked in play, as in any other group. How a group came to exist changes nothing
+  about which cards it holds (`release_carry_into` in `agent/core/parsers.py` and `Get-P20BacklogCarryInto`, read
   before the rows are). In the release in progress's group -- the plan with the lowest version above the newest tag,
   by the same rule as [the group line's state](#the-releases-state-on-the-group-line) -- not ranked there (it is not
   in that release's order file), first among that group's unranked rows, the oldest plan first and then by file

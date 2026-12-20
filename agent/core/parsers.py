@@ -918,7 +918,7 @@ def backlog_rows(
     it, the release a carry puts cards into (``release_carry_into``) -- and every member of
     a group is a row in its place -- a card in play too, ``in_play`` True -- so
     the ranks read 1, 2, 3. A card in play with no milestone, or in a milestone
-    with no waiting card, is no row. ``milestone_files`` maps a file's
+    with no waiting card that ``into`` does not name, is no row. ``milestone_files`` maps a file's
     ``<folder>/<name>`` in ``releases/`` or ``milestones/`` to its text, and
     ``release_order_file`` picks a title's. Milestones with a file -- at the
     title's slug, its heading the title exactly -- go first, by the file's created day (none after the

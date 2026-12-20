@@ -5,10 +5,10 @@
     Not a command -- no alias, no menu row, no help entry of its own. The verb is
     Backlog (Scripts/Get-Backlog.ps1); this is the rule it prints.
 
-    A milestone is a group when a card in the Space's backlog/ names it, and every
-    member of a group is a row in its place -- a card in current/ too, marked InPlay
+    A milestone is a group when a card in the Space's backlog/ names it, or -Into
+    names it (the release a carry puts cards into), and every member of a group is a row in its place -- a card in current/ too, marked InPlay
     -- so the ranks read 1, 2, 3. A card in play with no milestone, or in a milestone
-    with no waiting card, is no row. Groups go milestone by milestone: milestones with a file -- releases/<slug>.md, else the older
+    with no waiting card that -Into does not name, is no row. Groups go milestone by milestone: milestones with a file -- releases/<slug>.md, else the older
     milestones/<slug>.md (Select-P20ReleaseOrderFile), whose # heading names the title exactly -- by the file's **Created:** day (a file with none after the
     dated ones), ties by title; then milestones with no file, by title. Inside a
     milestone, its order's ranked ids, then its unranked ones (Get-P20MilestoneOrder).
