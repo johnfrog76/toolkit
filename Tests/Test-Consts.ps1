@@ -670,6 +670,9 @@ $guarded = [ordered]@{
     'signIn.unreachableDetail'   = 'unreachable ('
     # The cost line's unpriced phrase: Write-BurnLog.ps1 reads (Get-P20Consts).usage.unpricedPhrase.
     'usage.unpricedPhrase'       = 'not counting'
+    # A release read's two sentences: Format-P20ReleaseReadReason reads them from (Get-P20Consts).rituals.
+    'rituals.releaseWalkFailed'   = 'could not be read, so a card that shipped there is not recognised'
+    'rituals.releaseHashesUnread' = 'could not be asked about some cards'' commits'
     # The org chart's file name: Scripts read (Get-P20Consts).org.file.
     'org.file'                   = 'org.json'
     # Daily's window sentence: Resolve-BillingWindow.ps1 reads it from

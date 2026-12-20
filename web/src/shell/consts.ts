@@ -291,9 +291,9 @@ export const RITUALS = consts.rituals as {
   releaseCarried: string;
   /** A card's state when a release tag holds every commit of it the clone has (the agent's alone). */
   releaseCardShipped: string;
-  /** The sentence for release tags whose commit walk failed, `{tags}` joined with ", " (the agent's alone). */
+  /** The sentence for release tags whose commit walk failed, `{tags}` joined with ", " (both halves read it). */
   releaseWalkFailed: string;
-  /** The sentence for cards' hashes the clone could not be asked about (the agent's alone). */
+  /** The sentence for cards' hashes the clone could not be asked about (both halves read it). */
   releaseHashesUnread: string;
   /** The suggestion's shapes (start, delegate, route, place): what its action is --
    *  the Team Agile page opens the hand-off box for the first two and Triage for the rest. */

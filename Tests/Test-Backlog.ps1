@@ -443,7 +443,9 @@ try {
         @{ release = 'v1.2.0'; squash = @(); bullets = @($wShort.three) }
     )
     $wCards = @(Get-P20BacklogPlanCards -Plans $wPlans -Root $wClone -Tags $wTags)
+    $wantWalkWords = ([string](Get-P20Consts).rituals.releaseWalkFailed).Replace('{tags}', 'v1.2.0')
     $wSay = (Get-P20BacklogShipRead -Plans $wPlans -Root $wClone -Tags $wTags).reason
+    Assert-True 'the expected sentence exists and names v1.2.0 (a missing or renamed key fails here)' ($wantWalkWords.StartsWith('The commits of v1.2.0 ') -and $wantWalkWords.Length -gt 40) $wantWalkWords
     Assert-True 'the read says which release could not be read, by consts.json''s words' ($wSay -ceq ([string](Get-P20Consts).rituals.releaseWalkFailed).Replace('{tags}', 'v1.2.0')) $wSay
     Assert-True 'a read that answered says nothing' ([string](Get-P20BacklogShipRead -Plans $wPlans -Root $wClone -Tags @($wTags | Where-Object { $_.tag -ceq 'v1.1.0' })).reason -ceq '')
     Assert-Equal 'the release whose range was read still holds its card; the one whose range failed holds nothing known, so its card is not shipped' 'v1.0.0=shipped ; v1.2.0=' ((@($wCards | ForEach-Object { "$($_.release)=$($_.state)" })) -join ' ; ')
@@ -453,7 +455,7 @@ try {
     $wRun = { param([string]$Commands) (@(Invoke-P20TestHost -NonInteractive -Command ($wPre + $Commands)) | ForEach-Object { "$_" }) -join "`n" }
     $out = & $wRun "${prefix}Backlog; 'WALK-EXIT=' + `$LASTEXITCODE"
     Assert-True 'the table lists the waiting card, exit 0' ($out -match 'WALK-EXIT=0' -and $out -match '\b203\b') $out
-    $wantWalk = ([string](Get-P20Consts).rituals.releaseWalkFailed).Replace('{tags}', 'v1.2.0')
+    $wantWalk = $wantWalkWords
     Assert-True 'the table says which release could not be read, once, under the table, as consts.json words it' (([regex]::Matches($out, [regex]::Escape($wantWalk))).Count -eq 1 -and $out.IndexOf($wantWalk) -gt $out.IndexOf('203')) $out
     Assert-True 'and the release that was read is not named' ($out -notmatch 'commits of v1\.1\.0') $out
     $out = & $wRun "${prefix}Backlog -AsJson; 'WALK-JSON-EXIT=' + `$LASTEXITCODE"

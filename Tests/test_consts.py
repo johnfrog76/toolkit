@@ -921,6 +921,9 @@ class NoPythonSourceRetypesIt(unittest.TestCase):
         ("startWork.howWeWorkNote", "agentic/how-we-work.md"),
         # Claude Code usage: served through usage_env_flag() and usage_burn_route().
         ("usage.envFlag", "claudeUsage"),
+        # A release read's two sentences: read through rituals_release_walk_failed() and its twin.
+        ("rituals.releaseWalkFailed", "could not be read, so a card that shipped there is not recognised"),
+        ("rituals.releaseHashesUnread", "could not be asked about some cards' commits"),
         # The org chart's file name: served through org_file(), never typed.
         ("org.file", "org.json"),
         # The model map's path: served through models_file(), never typed.
