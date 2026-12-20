@@ -5,10 +5,10 @@
     Not a command -- no alias, no menu row, no help entry of its own. The verb is
     Backlog (Scripts/Get-Backlog.ps1); this is the rule it prints.
 
-    A milestone is a group when a card in the Space's backlog/ names it, and every
-    member of a group is a row in its place -- a card in current/ too, marked InPlay
+    A milestone is a group when a card in the Space's backlog/ names it, or -Into
+    names it (the release a carry puts cards into), and every member of a group is a row in its place -- a card in current/ too, marked InPlay
     -- so the ranks read 1, 2, 3. A card in play with no milestone, or in a milestone
-    with no waiting card, is no row. Groups go milestone by milestone: milestones with a file -- releases/<slug>.md, else the older
+    with no waiting card that -Into does not name, is no row. Groups go milestone by milestone: milestones with a file -- releases/<slug>.md, else the older
     milestones/<slug>.md (Select-P20ReleaseOrderFile), whose # heading names the title exactly -- by the file's **Created:** day (a file with none after the
     dated ones), ties by title; then milestones with no file, by title. Inside a
     milestone, its order's ranked ids, then its unranked ones (Get-P20MilestoneOrder).
@@ -133,7 +133,10 @@ function Get-P20BacklogRows {
       current/ and backlog/); -MilestoneFiles maps an order file's '<folder>/<name>',
       in releases/ or the older milestones/, to its text, and Select-P20ReleaseOrderFile
       picks a title's; -Today is yyyy-MM-dd. Returns @{ Rank; Id; Title; Type; Milestone; Tags;
-      Age; Created; File; InPlay } in order, Rank and Age $null when there is none.
+      Age; Created; File; InPlay } in order, Rank and Age $null when there is none. A
+      milestone is a group when a card in backlog/ names it, or when -Into does -- the
+      release a carry puts cards into (Get-P20BacklogCarryInto) -- so the cards in play
+      that name it are its rows, as in a group a waiting card made.
     #>
     param(
         [object[]]$Cards = @(),
@@ -141,7 +144,8 @@ function Get-P20BacklogRows {
         [Parameter(Mandatory = $true)][string]$Today,
         [string]$Milestone = '',
         [string]$Tag = '',
-        [string]$Type = ''
+        [string]$Type = '',
+        [string]$Into = ''
     )
     $backlogName = [string](Get-P20Consts).folders.backlog
     $waiting = @($Cards | Where-Object { $_ -and [string]$_.Folder -eq $backlogName })
@@ -153,6 +157,7 @@ function Get-P20BacklogRows {
         $t = [string]$c.Milestone
         if ($t -and -not $titles.Contains($t)) { [void]$titles.Add($t) }
     }
+    if ($Into -and -not $titles.Contains($Into)) { [void]$titles.Add($Into) }
 
     $groups = New-Object System.Collections.Generic.List[object]
     foreach ($t in $titles) {
@@ -403,6 +408,32 @@ function Get-P20BacklogIssues {
     return @{ Rows = $outRows.ToArray(); Issues = $outIssues.ToArray() }
 }
 
+function Get-P20BacklogCarryInto {
+    <#
+      The release a carry puts cards into, or '' where none is: the release in progress
+      (Select-P20NextPlan), when a card in backlog/ names a release tag at or below the
+      newest tag, which is what Get-P20BacklogCarried carries. -Cards are the Space's open
+      cards (ConvertTo-P20BacklogCard), -CardPlans the @{ release; state } rows that decide
+      the release in progress, -Tags ConvertFrom-P20TagRefs's or $null. Get-P20BacklogRows
+      takes it as -Into. A row whose release came from a wrapped GitHub milestone has no
+      line of its own and is not carried, so only a card's line counts. agent/core/parsers.py
+      release_carry_into() is the same rule.
+    #>
+    param([object[]]$Cards = @(), [hashtable]$Files = @{}, [object[]]$CardPlans = @(), $Tags = $null)
+    if ($null -eq $Tags) { return '' }
+    $sorted = @(@($Tags) | Where-Object { $_ -and $null -ne $_.version } | Sort-Object -Property @{ Expression = { $_.version }; Descending = $true })
+    if ($sorted.Count -eq 0) { return '' }
+    $newest = $sorted[0].version
+    $next = Select-P20NextPlan -Cards @($CardPlans | Where-Object { $_ }) -Files $Files -Tags $sorted
+    if (-not $next) { return '' }
+    $backlogName = [string](Get-P20Consts).folders.backlog
+    foreach ($c in @($Cards | Where-Object { $_ -and [string]$_.Folder -eq $backlogName })) {
+        $v = Get-P20ReleaseVersion ([string]$c.Milestone)
+        if ($null -ne $v -and $v -le $newest) { return [string]$next }
+    }
+    return ''
+}
+
 function Get-P20BacklogCarried {
     <#
       The Backlog's rows with the cards a release tag was cut without carried into
@@ -497,7 +528,8 @@ function Get-P20BacklogRead {
         [string]$Tag = '',
         [string]$Type = ''
     )
-    $rows = Get-P20BacklogRows -Cards $Cards -MilestoneFiles $Files -Today $Today -Tag $Tag -Type $Type
+    $into = Get-P20BacklogCarryInto -Cards $Cards -Files $Files -CardPlans $CardPlans -Tags $Tags
+    $rows = Get-P20BacklogRows -Cards $Cards -MilestoneFiles $Files -Today $Today -Tag $Tag -Type $Type -Into $into
     $joined = Get-P20BacklogIssues -Rows $rows -Cards $Cards -Issues $Issues -Files $Files -Severities $Severities -Milestone $Milestone -Tag $Tag -Type $Type
     # Not wrapped in @(): the carry returns its array whole, an empty one included.
     $out = Get-P20BacklogCarried -Rows $joined.Rows -Files $Files -CardPlans $CardPlans -Tags $Tags

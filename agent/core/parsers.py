@@ -768,6 +768,29 @@ def card_shipped(squash: list[str], bullets: list[str], known: dict[str, str], r
     return False
 
 
+def release_carry_into(cards: list[dict], files: dict[str, str], plan_cards: list[dict], tags: list[str]) -> str:
+    """The release a carry puts cards into, or "" where none is: the release in progress
+    (``_release_horizon``), when a card in backlog/ names a release tag at or below the
+    newest tag, which is what ``release_plan_carried`` carries. ``cards`` are the Space's
+    open cards (``backlog_card``), ``plan_cards`` the ``{release, state}`` rows that decide
+    the release in progress. ``backlog_rows`` takes it as ``into``, so the group a carry
+    makes holds the cards in play that name it, as one a waiting card made does. A row
+    whose release came from a wrapped GitHub milestone has no line of its own and is not
+    carried, so only a card's line counts here.
+
+    Mirror: ``Get-P20BacklogCarryInto`` in ``Scripts/Read-Backlog.ps1``."""
+    newest, nxt, _plans = _release_horizon(files, plan_cards, tags)
+    if newest is None or nxt is None:
+        return ""
+    for c in cards:
+        if c.get("folder") != folder_backlog():
+            continue
+        v = release_version(c.get("milestone", ""))
+        if v is not None and v <= newest:
+            return nxt[1]
+    return ""
+
+
 def release_plan_carried(rows: list[dict], files: dict[str, str], cards: list[dict], tags: list[str]) -> list[dict]:
     """The Backlog's rows with the cards a release tag was cut without carried into the
     release in progress, as the Releases read carries them (docs/modules/solitaire-agile.md,
@@ -885,15 +908,17 @@ def backlog_rows(
     milestone: str = "",
     tag: str = "",
     card_type: str = "",
+    into: str = "",
 ) -> list[dict]:
     """The Backlog: the cards in ``backlog/`` as ranked rows (docs/hub/milestones.md,
     "The Backlog: the order as a table"). The one reader in this half.
 
     ``cards`` are the Space's open cards (``backlog_card``; current/ and backlog/).
-    A milestone is a group when a card in backlog/ names it, and every member of
+    A milestone is a group when a card in backlog/ names it -- or when ``into`` names
+    it, the release a carry puts cards into (``release_carry_into``) -- and every member of
     a group is a row in its place -- a card in play too, ``in_play`` True -- so
     the ranks read 1, 2, 3. A card in play with no milestone, or in a milestone
-    with no waiting card, is no row. ``milestone_files`` maps a file's
+    with no waiting card that ``into`` does not name, is no row. ``milestone_files`` maps a file's
     ``<folder>/<name>`` in ``releases/`` or ``milestones/`` to its text, and
     ``release_order_file`` picks a title's. Milestones with a file -- at the
     title's slug, its heading the title exactly -- go first, by the file's created day (none after the
@@ -913,6 +938,8 @@ def backlog_rows(
     for c in waiting:
         if c["milestone"] and c["milestone"] not in titles:
             titles.append(c["milestone"])
+    if into and into not in titles:
+        titles.append(into)
 
     groups = []
     for t in titles:

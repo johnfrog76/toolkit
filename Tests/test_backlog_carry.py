@@ -21,7 +21,13 @@ from _skipguard import skip_module  # noqa: E402
 
 try:
     from agent.core.consts import rituals_release_carried
-    from agent.core.parsers import backlog_group_filter, backlog_issues, backlog_rows, release_plan_carried
+    from agent.core.parsers import (
+        backlog_group_filter,
+        backlog_issues,
+        backlog_rows,
+        release_carry_into,
+        release_plan_carried,
+    )
 except Exception as exc:  # pragma: no cover
     skip_module(f"the agent's dependencies are not installed: {exc}")
 
@@ -68,7 +74,8 @@ def read(row: dict) -> dict:
     """The Backlog's read, as ``backlog_for`` composes it: the folder rows, the tracker
     join, then -- where the clone's tags are known -- the carry."""
     cards = open_cards(row)
-    rows = backlog_rows(cards, row["files"], "2026-02-01")
+    into = "" if row["tags"] is None else release_carry_into(cards, row["files"], row["cards"], row["tags"])
+    rows = backlog_rows(cards, row["files"], "2026-02-01", into=into)
     joined = backlog_issues(rows, cards, tracker_issues(row), row["files"], [])
     if row["tags"] is not None:
         joined["rows"] = release_plan_carried(joined["rows"], row["files"], row["cards"], row["tags"])
@@ -93,6 +100,17 @@ class TheSharedTable(unittest.TestCase):
         for row in TABLE["rows"]:
             with self.subTest(row=row["name"]):
                 self.assertEqual([r["id"] for r in read(row)["rows"]], row["order"])
+
+    def test_a_group_shows_the_rows_the_table_names_in_its_order(self):
+        for row in TABLE["rows"]:
+            for title, want in row.get("shown", {}).items():
+                with self.subTest(row=row["name"], group=title):
+                    got = [
+                        {"id": r["id"], "rank": r["rank"], "in_play": r["in_play"]}
+                        for r in read(row)["rows"]
+                        if r["release"] == title
+                    ]
+                    self.assertEqual(got, want)
 
     def test_a_card_is_carried_when_releases_carries_it_and_a_release_is_in_progress(self):
         for row in TABLE["rows"]:
