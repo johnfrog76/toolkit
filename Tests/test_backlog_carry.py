@@ -90,6 +90,11 @@ class TheSharedTable(unittest.TestCase):
             with self.subTest(row=row["name"]):
                 self.assertEqual(groups(row), row["expected"])
 
+    def test_the_rows_are_printed_in_the_table_order(self):
+        for row in TABLE["rows"]:
+            with self.subTest(row=row["name"]):
+                self.assertEqual([r["id"] for r in read(row)["rows"]], row["order"])
+
     def test_a_card_is_carried_when_releases_carries_it_and_a_release_is_in_progress(self):
         for row in TABLE["rows"]:
             with self.subTest(row=row["name"]):
