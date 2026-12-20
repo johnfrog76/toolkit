@@ -90,6 +90,14 @@ def card_id(name: str, prefixes: list[str] | tuple[str, ...] = ()) -> str | None
     return str(int(found)) if found.isdigit() else found
 
 
+def is_card_file(name: str, prefixes: list[str] | tuple[str, ...] = ()) -> bool:
+    """Is this file name a card? Any name that does not start with a dot and carries a
+    card id (``card_id``); the extension does not decide. The one rule behind what
+    Releases and the Backlog list, held to ``Test-P20CardFileName`` in
+    ``Scripts/Resolve-CardName.ps1`` by ``Tests/fixtures/parsers/card-files.json``."""
+    return not name.startswith(".") and card_id(name, prefixes) is not None
+
+
 def card_design(content: str) -> dict | None:
     """The design a card names, or None (docs/hub/cards.md, "Inside the file").
 

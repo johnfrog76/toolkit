@@ -163,6 +163,23 @@ function Get-P20CardId {
     return $id
 }
 
+function Test-P20CardFileName {
+    <#
+        Is this file name a card? Any name that does not start with a dot and
+        carries a card id by Get-P20CardId. The extension does not decide: a
+        card kept as .txt, or with none, is as much a card as an .md one. The
+        one rule behind the cards Releases and the Backlog read;
+        its agent twin is is_card_file in agent/core/parsers.py, held to it by
+        Tests/fixtures/parsers/card-files.json.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][string]$Pattern
+    )
+    if ($Name.StartsWith('.', [System.StringComparison]::Ordinal)) { return $false }
+    return [bool](Get-P20CardId -Name $Name -Pattern $Pattern)
+}
+
 function Test-P20IsWorkItemId {
     # All digits: the id of a card that has a work item behind it.
     param([AllowNull()][AllowEmptyString()][string]$Id)
