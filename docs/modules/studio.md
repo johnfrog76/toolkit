@@ -206,7 +206,7 @@ and `design`, the product's design counts:
   with `gh` not asked, as before; only when the call does not answer at all is the tier probed the old way, so
   a signed-out `gh` still reads "not connected yet".
 - **Kept on disk per Space** ([the agent's cache](../CONFIGURATION.md#the-agents-cache),
-  `ledger-2/<slug>.json`) for 600 s -- the visibility cache's own TTL, read from it -- keyed by the Space's
+  `ledger-3/<slug>.json`) for 600 s -- the visibility cache's own TTL, read from it -- keyed by the Space's
   repositories and status, so a changed address is a miss. A foyer mounted twice in ten minutes, or after an
   agent restart, reads GitHub once; a Space whose read did not fully answer is not kept. `?refresh=1`, the
   card's Refresh, asks again -- and so does a verb that writes an issue (`NewItem`, `EditItem`, `CloseItem`,
