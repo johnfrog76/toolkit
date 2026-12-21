@@ -166,7 +166,7 @@ $cases = @($fixture.cases)
 # order: one asOf per case, one expected since per case.
 $asOfTexts = @([regex]::Matches($fixtureRaw, '"asOf"\s*:\s*"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
 $sinceTexts = @([regex]::Matches($fixtureRaw, '"since"\s*:\s*"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
-Assert-True 'the table is read: five cases, an asOf and a since each' ($cases.Count -eq 5 -and $asOfTexts.Count -eq $cases.Count -and $sinceTexts.Count -eq $cases.Count) "$($cases.Count) cases, $($asOfTexts.Count) asOf, $($sinceTexts.Count) since"
+Assert-True 'the table is read: six cases, an asOf and a since each' ($cases.Count -eq 6 -and $asOfTexts.Count -eq $cases.Count -and $sinceTexts.Count -eq $cases.Count) "$($cases.Count) cases, $($asOfTexts.Count) asOf, $($sinceTexts.Count) since"
 
 # -- 1. The table, 2. the goldens, 3. no fake work ------------------------------
 $rendered = @{}
