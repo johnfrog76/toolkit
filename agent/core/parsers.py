@@ -1247,7 +1247,7 @@ def backlog_issues(
                 continue
             title = gh_milestone(i)
             release = wraps.get(title, "")
-            if milestone and _fold(release) != _fold(milestone):
+            if milestone and not _same_release(release, milestone):
                 continue
             out_issues.append(
                 {

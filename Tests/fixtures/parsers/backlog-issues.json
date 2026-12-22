@@ -696,6 +696,132 @@
           "from_milestone": true
         }
       ]
+    },
+    {
+      "name": "filter by milestone matches a release by version: 1.2.0 keeps the issue a v1.2.0 file wraps",
+      "today": "2026-11-09",
+      "crlf": false,
+      "filter": {
+        "milestone": "1.2.0",
+        "tag": "",
+        "type": ""
+      },
+      "milestones": [
+        {
+          "folder": "releases",
+          "file": "v1-2-0.md",
+          "lines": [
+            "# v1.2.0",
+            "",
+            "**Theme:** (not set)",
+            "**GitHub milestone:** Sprint 4",
+            "**Created:** 2026-10-01",
+            "",
+            "## Order",
+            "",
+            ""
+          ]
+        }
+      ],
+      "cards": [],
+      "issues": [
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": {
+            "title": "Sprint 4"
+          },
+          "createdAt": "2026-11-01T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/41"
+        },
+        {
+          "number": 42,
+          "title": "Issue 42",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": null,
+          "createdAt": "2026-11-02T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/42"
+        }
+      ],
+      "rows": [],
+      "openIssues": [
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "url": "https://github.com/someone/product/issues/41",
+          "severity": "",
+          "opened": "2026-11-01",
+          "milestone": "Sprint 4",
+          "release": "v1.2.0",
+          "from_milestone": true
+        }
+      ]
+    },
+    {
+      "name": "filter by milestone matches a release by version: v1.2.0 keeps the issue a 1.2.0 file wraps",
+      "today": "2026-11-09",
+      "crlf": false,
+      "filter": {
+        "milestone": "v1.2.0",
+        "tag": "",
+        "type": ""
+      },
+      "milestones": [
+        {
+          "folder": "releases",
+          "file": "1-2-0.md",
+          "lines": [
+            "# 1.2.0",
+            "",
+            "**Theme:** (not set)",
+            "**GitHub milestone:** Sprint 4",
+            "**Created:** 2026-10-01",
+            "",
+            "## Order",
+            "",
+            ""
+          ]
+        }
+      ],
+      "cards": [],
+      "issues": [
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": {
+            "title": "Sprint 4"
+          },
+          "createdAt": "2026-11-01T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/41"
+        },
+        {
+          "number": 42,
+          "title": "Issue 42",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": null,
+          "createdAt": "2026-11-02T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/42"
+        }
+      ],
+      "rows": [],
+      "openIssues": [
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "url": "https://github.com/someone/product/issues/41",
+          "severity": "",
+          "opened": "2026-11-01",
+          "milestone": "Sprint 4",
+          "release": "1.2.0",
+          "from_milestone": true
+        }
+      ]
     }
   ]
 }

@@ -431,7 +431,7 @@ function Get-P20BacklogIssues {
             $t = & $ghMilestone $i
             $release = ''
             if ($t -and $wraps.ContainsKey($t)) { $release = [string]$wraps[$t] }
-            if ($Milestone -and $release.ToLowerInvariant() -cne $Milestone.ToLowerInvariant()) { continue }
+            if ($Milestone -and -not (Test-P20SameRelease $release $Milestone)) { continue }
             [void]$outIssues.Add(@{
                     Number        = [int](& $field $i 'number')
                     Title         = [string](& $field $i 'title')
