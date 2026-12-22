@@ -49,6 +49,7 @@ EXPECTED = {
     ("stamps", "milestone"): "**Milestone:**",
     # An order file's line naming a GitHub milestone the release wraps.
     ("stamps", "githubMilestone"): "**GitHub milestone:**",
+    ("stamps", "maintenance"): "**Maintenance:**",
     ("stamps", "sprint"): "**Sprint:**",
     # Who did the work on a card an agent worked: its model id, beside the Assigned line.
     ("stamps", "agent"): "**Agent:**",

@@ -249,6 +249,14 @@ def stamp_github_milestone() -> str:
     return consts()["stamps"]["githubMilestone"]
 
 
+def stamp_maintenance() -> str:
+    """``**Maintenance:**`` -- a release plan file's line marking it a maintenance plan
+    (``yes``, ignoring case): judged within its own major.minor line only, where an
+    ordinary plan is judged within its major. Written by hand; read by Releases and the
+    Backlog's carry in both halves."""
+    return consts()["stamps"]["maintenance"]
+
+
 def stamp_sprint() -> str:
     """``**Sprint:**`` -- the sprint a card is in, and for a card with no milestone line (every
     card written before the two were separate) its milestone too. Plan -Sprint writes it."""

@@ -1929,7 +1929,7 @@ is a local branch; null when none is. It has no tag yet, so its `label` is the c
 
 **The plan: the next release, named for its tag** (#324). Before its tag, a release is a plan: the cards aimed
 at one target tag, in order. A plan is a release -- the order file and the card's `**Release:**` line
-([Releases -- the order file](../hub/milestones.md)) -- whose title is a release tag, `v<major>.<minor>.<patch>`
+([Releases -- the order file](../hub/milestones.md)) -- whose title is a release tag, `[v]<major>.<minor>.<patch>`
 by the same rule as a tag (`Test-P20ReleaseTag`). `Plan <id> -Milestone v1.11.0` makes one: the card's line
 says `v1.11.0`, and its order file is `releases/v1-11-0.md` with `# v1.11.0` as its heading -- the file and its
 `## Order` keep their shape, and nothing is migrated. Any other release (`M2 -- 1.2.0`) reads as it always has,
@@ -1940,16 +1940,21 @@ verb printed, so it exists once.
   title ([Where the order file is](../hub/milestones.md#where-the-order-file-is) -- a file headed `# v1.11.0` at
   another title's slug is no plan), or from the release line of a card that has not shipped. A card that shipped
   in an earlier tag does not, alone, make its plan.
-- **A release line** is `major.minor`, and a plan is **passed** (`Test-P20PlanSuperseded`) when a release tag on
-  its own line has its version or a higher one: it was tagged, or a later patch of its line was. A plan on a
-  line with no such tag is not passed, whatever tags other lines hold. A pre-release tag (`v1.9.0-rc.1`) is no
-  release tag and passes nothing, so a checkpoint never closes out the plan it is on the way to.
+- **A plan is passed** (`Test-P20PlanPassed`; `release_passed` in the agent) when a release tag of its own
+  **major version** at or above it exists, on any line: `v1.0.5`, never cut, is passed by `v1.1.0`. A tag of
+  another major passes nothing, so a stray far-ahead tag (`v10.0.0` typed for `v1.10.0`) moves no `1.x` plan. A
+  pre-release tag (`v1.9.0-rc.1`, `1.9.0-rc.1`) is no release tag and passes nothing, so a checkpoint never closes
+  out the plan it is on the way to. **Maintenance, opt in:** a plan file (`releases/<slug>.md`, or the older
+  `milestones/<slug>.md`) that carries the line `**Maintenance:** yes` (`consts.json` `stamps.maintenance`, the
+  value compared ignoring case; any other value, or no line, is an ordinary plan) is judged within its own
+  `major.minor` line only: it is passed when a release tag on that line is at or above it, so a `v1.7.1` so
+  marked stays in progress after `v1.8.0` is tagged. The line is written by hand: `Plan` does not write it and
+  has no switch for it.
 - **The next release** is the lowest plan that is not passed (with no tag, the lowest plan), and the Releases tab
-  opens on it. A maintenance plan on an older line (`v1.7.1` after `v1.8.0` is tagged) is therefore a release
-  of its own, the next one when it is the lowest, and its cards are not carried; a stray far-ahead tag
-  (`v10.0.0` typed for `v1.10.0`) moves no plan on another line, so the tab still opens on the lowest plan and
-  carries nothing from it. Where every earlier plan is tagged and the rest lie above the newest tag, this is the
-  rule as it always read: the plan with the lowest version above the newest tag.
+  opens on it. A plan above every tag of its major is therefore the plan with the lowest version above the
+  newest tag, as it always read; a stray tag of a later major moves nothing. A stray tag in the **same** major
+  (`v1.100.0` typed for `v1.10.0`) still passes every untagged plan below it
+  ([Known gaps](../KNOWN-GAPS.md#a-stray-tag-in-the-same-major-version-passes-the-plans-below-it)).
 - **The plans after it** (`later`) are every plan above the next release that is not passed, in version order
   (`Invoke-P20LaterPlans`), each filled by the next release's own rule: its cards whose release line names it,
   in its order file's order, each with its state and its `Shipped in` line where it has one, its progress, and
@@ -1965,13 +1970,13 @@ verb printed, so it exists once.
   `Done` ([State is derived](../hub/cards.md#state-is-derived-never-stored)) -- and **the progress** is the
   `Done` cards of all of them: `1 of 4 cards done`. A card that has shipped also carries its `Shipped in <tag>`
   line beside its state, so a member that shipped in an earlier tag never reads as plain `Done`.
-- **Carried is derived, never written.** A card whose line names a plan that is passed -- a release tag on its
-  own line at or above it -- is carried
-  into the next release when it is still open in `current/` or `backlog/`, whatever it shipped in, or when it is
+- **Carried is derived, never written.** The cards naming a passed plan are carried: a card whose line names a
+  plan with a release tag of its own major at or above it (a marked maintenance plan: on its own `major.minor`
+  line) is carried into the next release when it is still open in `current/` or `backlog/`, whatever it shipped in, or when it is
   archived and a commit of it is in no release yet. An archived card that shipped, or that has no commit here,
   is not carried. A carried card shows first, marked `Carried from <the plan's tag>`, oldest plan first. Its own
   line is not touched: nothing writes when a tag is cut, and the next read sees it. A plan passed over --
-  `v0.9.0` never cut when `v1.0.0` was -- carries its cards the same way.
+  `v1.0.5` never cut when `v1.1.0` was -- carries its cards the same way.
 - **The notes so far** are the entries waiting to be folded, read at the same branch as their count, with no
   checkout: one `git grep -e ^ <branch> -- changelog.d/` for the folder's lines, each `*.md` file the fold does
   not skip an entry file, its kind the `<id>.<kind>.md` name's read by the fold's own file-name rule
@@ -1996,8 +2001,8 @@ where nothing waits or the count could not be read), `suggested` (the suggested 
 
 | The next release | `planLine` |
 | --- | --- |
-| no plan, nothing carried | `No plan for the next release yet: <prefix>Plan <id> -Milestone v<major>.<minor>.<patch> starts one.` |
-| no plan, cards carried | `No plan for the next release yet. The cards below were carried from releases already tagged; <prefix>Plan <id> -Milestone v<major>.<minor>.<patch> starts a plan.` |
+| no plan, nothing carried | `No plan for the next release yet: <prefix>Plan <id> -Milestone <major>.<minor>.<patch>, with or without a leading v, starts one.` |
+| no plan, cards carried | `No plan for the next release yet. The cards below were carried from releases already tagged; <prefix>Plan <id> -Milestone <major>.<minor>.<patch>, with or without a leading v, starts a plan.` |
 | a plan no card names, nothing carried | `No card names v1.11.0 yet.` |
 | a plan no card names, cards carried | `No card names v1.11.0 yet. The cards below were carried from releases already tagged.` |
 | a plan with cards | `""` |
@@ -2205,7 +2210,7 @@ exit 2. `?card=` on the route filters that whole read, so it does not find a bac
 | no clone of the Space's repository here | `No release can be read here: <the resolver's reason>.` and `Name the clone with <prefix>Config -Set spaceCheckouts.<slug>.path=<the folder of your clone>.` |
 | a Space on Azure DevOps | `Releases are read for a GitHub Space, and <Space>'s tracker is Azure DevOps, so there is no repository to read.` |
 | a Space with no tracker address, or one naming no single repository | `<Space> has no tracker address ...` / `<Space>'s address names no single repository (...) ...` |
-| a clone with no release tag | `No release tags yet: the clone has no tag named v<major>.<minor>.<patch>.` -- and its cards still listed |
+| a clone with no release tag | `No release tags yet: the clone has no tag named <major>.<minor>.<patch>, with or without a leading v.` -- and its cards still listed |
 
 **On a card's page** -- only where Team Agile is on -- the header's file line carries it, beside **Copy the
 file path**: `Copy the file path · Shipped in v1.1.0`, a separator and a tag icon (both hidden from a screen

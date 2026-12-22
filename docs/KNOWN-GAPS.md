@@ -139,6 +139,21 @@ tracker read the list is joined to does not carry an issue's type.
 **Issue:** [#301](https://github.com/johnfrog76/toolkit/issues/301), with [#1015](https://github.com/johnfrog76/toolkit/issues/1015) for
 the Backlog list's release picker and the releases it offers
 
+### A stray tag in the same major version passes the plans below it
+
+**What you see:** Team Agile's Releases tab reads a plan as passed when a release tag of its own major version is
+at or above it. A tag of a later major (`v10.0.0` typed for `v1.10.0`) passes nothing on `1.x`, but a stray tag in
+the same major does: with `v1.100.0` typed for `v1.10.0`, every untagged `1.x` plan below it reads as passed, so
+the release in progress has no plan and the open cards of those plans read as carried. Deleting the stray tag in
+the clone puts it right. A plan marked `**Maintenance:** yes` is judged on its own `major.minor` line and is not
+moved by it.
+
+**Where you meet it:** [Team Agile](modules/solitaire-agile.md#releases-what-shipped-read-from-git), "Releases:
+what shipped, read from git"; [Releases](hub/milestones.md#a-plan-a-release-named-for-its-tag), "A plan: a release
+named for its tag"
+
+**Issue:** [#785](https://github.com/johnfrog76/toolkit/issues/785)
+
 ### A shipped release's GitHub milestones frame is empty
 
 **What you see:** On Team Agile's Releases tab the release in progress lists the GitHub milestones its plan

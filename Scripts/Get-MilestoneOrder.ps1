@@ -314,6 +314,24 @@ function Get-P20ReleaseGitHubMilestoneStamp {
     return [string](Get-P20Consts).stamps.githubMilestone
 }
 
+function Get-P20ReleaseMaintenanceStamp {
+    # The plan file's line that marks it a maintenance plan, written by hand --
+    # consts.json's stamps.maintenance. Read by Test-P20ReleaseMaintenance.
+    return [string](Get-P20Consts).stamps.maintenance
+}
+
+function Test-P20ReleaseMaintenance {
+    # Whether a plan file is marked a maintenance plan: a `**Maintenance:** yes`
+    # line, the value compared ignoring case. Any other value, or no line, is an
+    # ordinary plan. Mirror: release_maintenance in agent/core/parsers.py.
+    param([AllowEmptyString()][AllowNull()][string]$Text)
+    $stamp = Get-P20ReleaseMaintenanceStamp
+    foreach ($m in [regex]::Matches("$Text", '(?m)^' + [regex]::Escape($stamp) + '[ \t]*([^\r\n]*?)[ \t]*\r?$')) {
+        if ($m.Groups[1].Value -ieq 'yes') { return $true }
+    }
+    return $false
+}
+
 function Get-P20ReleaseGitHubMilestones {
     <#
       The GitHub milestones an order file names: the value of EVERY

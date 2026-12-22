@@ -90,7 +90,7 @@ if ($Help) {
     Write-Host "  Usage:" -ForegroundColor Yellow
     Write-Host "    ${p}Releases [-Space <slug>] [-Card <id>] [-AsJson]"
     Write-Host ""
-    Write-Host "  Each release tag (v<major>.<minor>.<patch>) with the cards it shipped, from the Space's clone on this machine. Never fetches; writes nothing."
+    Write-Host "  Each release tag (<major>.<minor>.<patch>, with or without a leading v) with the cards it shipped, from the Space's clone on this machine. Never fetches; writes nothing."
     Write-Host ""
     return
 }

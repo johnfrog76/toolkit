@@ -85,6 +85,75 @@
       "plan": "v1.2.0"
     },
     {
+      "name": "a forgotten patch is carried: v1.0.5 was never tagged, and v1.1.0 of its own major is above it",
+      "tags": ["v1.0.0", "v1.1.0"],
+      "cards": [
+        { "id": "201", "folder": "backlog", "release": "v1.0.5" },
+        { "id": "202", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "201": "v1.2.0", "202": "v1.2.0" },
+      "order": ["201", "202"],
+      "carried": { "201": "v1.0.5" },
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "a plan marked Maintenance: yes on an older line stays its own release after a newer tag: its card is not carried",
+      "tags": ["v1.7.0", "v1.8.0"],
+      "cards": [
+        { "id": "211", "folder": "backlog", "release": "v1.7.1" },
+        { "id": "212", "folder": "backlog", "release": "v1.9.0" }
+      ],
+      "files": {"releases/v1-7-1.md": "# v1.7.1\n\n**Maintenance:** yes\n"},
+      "issues": [],
+      "expected": { "211": "v1.7.1", "212": "v1.9.0" },
+      "order": ["211", "212"],
+      "carried": {  },
+      "plan": "v1.7.1"
+    },
+    {
+      "name": "the same plan unmarked is passed by the higher line, and its card is carried into the release in progress",
+      "tags": ["v1.7.0", "v1.8.0"],
+      "cards": [
+        { "id": "221", "folder": "backlog", "release": "v1.7.1" },
+        { "id": "222", "folder": "backlog", "release": "v1.9.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "221": "v1.9.0", "222": "v1.9.0" },
+      "order": ["221", "222"],
+      "carried": { "221": "v1.7.1" },
+      "plan": "v1.9.0"
+    },
+    {
+      "name": "the major boundary: a stray v10.0.0 passes no 1.x plan, so nothing is carried and the lowest plan is the release in progress",
+      "tags": ["v1.8.0", "v10.0.0"],
+      "cards": [
+        { "id": "231", "folder": "backlog", "release": "v1.9.0" },
+        { "id": "232", "folder": "backlog", "release": "v1.10.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "231": "v1.9.0", "232": "v1.10.0" },
+      "order": ["232", "231"],
+      "carried": {  },
+      "plan": "v1.9.0"
+    },
+    {
+      "name": "a checkpoint passes no plan, with or without the v: nothing is carried and the plan stays in progress",
+      "tags": ["v1.8.0", "1.9.0-rc.1", "v1.9.0-rc.2"],
+      "cards": [
+        { "id": "241", "folder": "backlog", "release": "v1.9.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "241": "v1.9.0" },
+      "order": ["241"],
+      "carried": {  },
+      "plan": "v1.9.0"
+    },
+    {
       "name": "a title that is no release tag, with no order file Releases knows, stays where it is",
       "tags": ["v1.1.0"],
       "cards": [

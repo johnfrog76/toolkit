@@ -411,8 +411,9 @@ function Get-P20BacklogIssues {
 function Get-P20BacklogCarryInto {
     <#
       The release a carry puts cards into, or '' where none is: the release in progress
-      (Select-P20NextPlan), when a card in backlog/ names a release tag its own line has moved
-      past (Test-P20PlanSuperseded), which is what Get-P20BacklogCarried carries. -Cards are the Space's open
+      (Select-P20NextPlan), when a card in backlog/ names a passed plan (Test-P20PlanPassed: a release tag of its own
+      major at or above it; a plan marked `**Maintenance:** yes`, one on its own major.minor
+      line), which is what Get-P20BacklogCarried carries. -Cards are the Space's open
       cards (ConvertTo-P20BacklogCard), -CardPlans the @{ release; state } rows that decide
       the release in progress, -Tags ConvertFrom-P20TagRefs's or $null. Get-P20BacklogRows
       takes it as -Into. A row whose release came from a wrapped GitHub milestone has no
@@ -428,7 +429,7 @@ function Get-P20BacklogCarryInto {
     $backlogName = [string](Get-P20Consts).folders.backlog
     foreach ($c in @($Cards | Where-Object { $_ -and [string]$_.Folder -eq $backlogName })) {
         $v = Get-P20ReleaseVersion ([string]$c.Milestone)
-        if ($null -ne $v -and (Test-P20PlanSuperseded -Version $v -Tags $sorted)) { return [string]$next }
+        if ($null -ne $v -and (Test-P20PlanPassed -Title ([string]$c.Milestone) -Files $Files -Tags $sorted)) { return [string]$next }
     }
     return ''
 }
@@ -442,8 +443,8 @@ function Get-P20BacklogCarried {
       archive/ included (Get-P20BacklogPlanCards: state 'shipped' for a card a release tag
       already holds, whose line then names no plan, as Releases drops it); -Tags ConvertFrom-P20TagRefs's, or $null
       where the clone's tags are not known (nothing is carried then). A row whose own
-      release line names a release tag at or below the newest tag -- tagged itself or
-      not -- gets Release = the release in progress (Select-P20NextPlan), Rank $null,
+      release line names a passed plan (Test-P20PlanPassed: a release tag of its own
+      major at or above it, tagged itself or not) gets Release = the release in progress (Select-P20NextPlan), Rank $null,
       CarriedFrom the plan its line names and CarriedLine that plan in the words of
       consts.json rituals.releaseCarried; every row carries both keys, '' for none. A row
       whose release came from a wrapped GitHub milestone (FromMilestone) has no line of
@@ -470,7 +471,7 @@ function Get-P20BacklogCarried {
         $row.CarriedFrom = ''
         $row.CarriedLine = ''
         $v = Get-P20ReleaseVersion ([string]$r.Release)
-        if ($sorted.Count -eq 0 -or -not $next -or [bool]$r.FromMilestone -or $null -eq $v -or -not (Test-P20PlanSuperseded -Version $v -Tags $sorted)) {
+        if ($sorted.Count -eq 0 -or -not $next -or [bool]$r.FromMilestone -or $null -eq $v -or -not (Test-P20PlanPassed -Title ([string]$r.Release) -Files $Files -Tags $sorted)) {
             [void]$kept.Add($row)
             continue
         }

@@ -81,6 +81,8 @@ describe("consts.json", () => {
     expect(STAMPS.milestone).toBe("**Milestone:**");
     // An order file's line naming a GitHub milestone the release wraps.
     expect(STAMPS.githubMilestone).toBe("**GitHub milestone:**");
+    // A plan file's line marking it a maintenance plan, judged on its own line only.
+    expect(STAMPS.maintenance).toBe("**Maintenance:**");
     expect(STAMPS.sprint).toBe("**Sprint:**");
     // Who did the work on a card an agent worked: its model id, beside the Assigned line.
     expect(STAMPS.agent).toBe("**Agent:**");

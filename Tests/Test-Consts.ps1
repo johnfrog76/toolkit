@@ -103,6 +103,7 @@ $expected = [ordered]@{
     'stamps.milestone'        = '**Milestone:**'
     # An order file's line naming a GitHub milestone the release wraps.
     'stamps.githubMilestone'  = '**GitHub milestone:**'
+    'stamps.maintenance'      = '**Maintenance:**'
     'stamps.sprint'           = '**Sprint:**'
     # Who did the work on a card an agent worked: its model id, beside the Assigned line.
     'stamps.agent'            = '**Agent:**'
@@ -183,7 +184,7 @@ $expected = [ordered]@{
     'regex.landClose'              = '(?m)^\[RESULT\] close=(closed|skipped)(?: reason=([^\r\n]*))?\r?$'
     # A card's Assigned value that ends in a seat (Route -Seat): group 1 who, group 2 the seat.
     'regex.assignedSeat'           = '^(.*?)[ \t]*\(seat[ \t]+([^()\r\n]+?)[ \t]*\)$'
-    # A release tag (Releases, and the Backlog's group line): v<major>.<minor>.<patch> alone.
+    # A release tag (Releases, and the Backlog's group line): [v]<major>.<minor>.<patch> alone.
     'regex.releaseTag'             = '^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
     'reminders.buckets'       = 'overdue,today,upcoming'
     'reminders.snooze'        = '1h,tomorrow,nextweek'
