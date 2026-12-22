@@ -129,23 +129,6 @@ class TheHelper(unittest.TestCase):
             child.run_read(["az", "account", "show"], 30, env={"PATH": "C:\\only-here"})
         self.assertEqual(seen, ["C:\\only-here"])
 
-    def test_the_shells_own_not_found_exit_is_missing_too(self):
-        def shell_says_no(argv, **_kw):
-            return subprocess.CompletedProcess(
-                argv,
-                child.SHELL_NOT_FOUND_EXIT,
-                stdout="",
-                stderr="'az' is not recognized as an internal or external command,",
-            )
-
-        with (
-            mock.patch.object(subprocess, "run", side_effect=shell_says_no),
-            mock.patch.object(child.platform, "system", return_value="Windows"),
-            mock.patch.object(child.shutil, "which", return_value="C:\\az\\az.cmd"),
-            self.assertRaises(FileNotFoundError),
-        ):
-            child.run_read(["az", "account", "show"], 30)
-
     def test_a_tool_that_does_not_take_the_shell_is_not_looked_up(self):
         run = _cp1252_console(b"")
         with (

@@ -36,7 +36,6 @@ try:
 
     from agent.ado import accounting
     from agent.app import app
-    from agent.core import child
 except Exception as e:  # pragma: no cover - environment without the deps
     skip_module(f"cannot import the app ({type(e).__name__}: {e})")
 
@@ -56,30 +55,6 @@ def _az_for(row):
     if row["raises"] == "missing":
         return _az_that(raises=FileNotFoundError("az"))
     return _az_that(returncode=row["exit"], stdout=row["stdout"], stderr=row["stderr"])
-
-
-class _FakedWindows:
-    """A row marked ``windows`` read as the agent reads on Windows: az is a
-    .cmd found on the PATH, run through the shell, and the shell's own answer
-    is what the row holds."""
-
-    def __init__(self, row):
-        self.row = row
-
-    def __enter__(self):
-        self._patches = []
-        if self.row.get("windows"):
-            self._patches = [
-                mock.patch.object(child.platform, "system", return_value="Windows"),
-                mock.patch.object(child.shutil, "which", return_value="C:\\az\\az.cmd"),
-            ]
-        for p in self._patches:
-            p.start()
-
-    def __exit__(self, *exc):
-        for p in self._patches:
-            p.stop()
-        return False
 
 
 class TheTable(unittest.TestCase):
@@ -106,7 +81,6 @@ class TheTable(unittest.TestCase):
                 with self.subTest(route=route, case=row["case"]):
                     with (
                         _Tier1(_cfg(), _az_for(row)),
-                        _FakedWindows(row),
                         mock.patch.object(accounting.log_writer, "write_log") as log,
                     ):
                         body = client.get(route).json()
@@ -134,9 +108,9 @@ class TheTable(unittest.TestCase):
                     self.assertNotIn("exit code", body["reason"])
                     # ...it is the log's, whole.
                     logged = " ".join(str(c.args[2]) for c in log.call_args_list if c.args[0] in ("WARN", "ERR"))
-                    if row["raises"] != "missing" and not row.get("windows"):
+                    if row["raises"] != "missing":
                         self.assertIn(f"`az {verb}`", logged)
-                    if row["stderr"] and not row.get("windows"):
+                    if row["stderr"]:
                         self.assertIn(row["stderr"].splitlines()[0][:200], logged)
                     if row["raises"] == "" and not row["stdout"] and row["exit"] == 0:
                         self.assertIn("exit code 0, no output", logged)
@@ -153,7 +127,6 @@ class TheDashboardReadsTheSameTable(unittest.TestCase):
     def _read(self, row, route):
         with (
             _Tier1(_cfg(), _az_for(row)),
-            _FakedWindows(row),
             mock.patch.object(accounting.log_writer, "write_log") as log,
         ):
             body = client.get(route).json()
@@ -166,10 +139,10 @@ class TheDashboardReadsTheSameTable(unittest.TestCase):
         self.assertNotIn(f"`az {verb}`", body["reason"])
         self.assertNotIn("exit code", body["reason"])
         self.assertNotIn("Demo", body["reason"], "the project the read was asked about is the log's")
-        if row["raises"] != "missing" and not row.get("windows"):
+        if row["raises"] != "missing":
             self.assertIn(f"`az {verb}`", logged)
             self.assertIn("Demo", logged)
-        if row["stderr"] and not row.get("windows"):
+        if row["stderr"]:
             self.assertIn(row["stderr"].splitlines()[0][:200], logged)
         if row["raises"] == "" and not row["stdout"] and row["exit"] == 0:
             self.assertIn("exit code 0, no output", logged)

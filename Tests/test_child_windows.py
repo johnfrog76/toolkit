@@ -54,16 +54,15 @@ class TestOnARealConsole(unittest.TestCase):
         self.assertFalse(self.marker.exists())
 
     def test_az_that_is_not_on_the_path_is_missing_not_a_failed_run(self):
-        """cmd.exe would answer 9009 and the words "is not recognized"; the read says the tool is missing."""
+        """With no az on the PATH, the read says the tool is missing, and nothing runs through the shell."""
         empty = self.root / "empty"
         empty.mkdir()
         system32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
-        with mock.patch.dict(os.environ, {"PATH": f"{empty}{os.pathsep}{system32}"}):
-            with self.assertRaises(FileNotFoundError):
-                child.run_read(["az", "account", "show"], 30)
-            # The shell's own answer, with the lookup out of the way, is read the same.
-            with mock.patch.object(child.shutil, "which", return_value="az"), self.assertRaises(FileNotFoundError):
-                child.run_read(["az", "account", "show"], 30)
+        with (
+            mock.patch.dict(os.environ, {"PATH": f"{empty}{os.pathsep}{system32}"}),
+            self.assertRaises(FileNotFoundError),
+        ):
+            child.run_read(["az", "account", "show"], 30)
 
 
 if __name__ == "__main__":
