@@ -5,6 +5,7 @@ import {
   PRCommentsDetail,
   REPLY_STATUSES,
   replyStatusesFor,
+  resolveStatusFor,
   statusFor,
 } from "./PRCommentsDetail";
 import type { DetailResponse } from "./api.ado";
@@ -63,7 +64,10 @@ const TRIAGED = {
   reply: "Renamed in 1234567.",
 };
 
-function mount(opts: { hideGuide?: boolean } = { hideGuide: true }) {
+function mount(
+  opts: { hideGuide?: boolean } = { hideGuide: true },
+  comments: DetailResponse["comments"] = [OPEN, TRIAGED],
+) {
   answer.data = {
     file: "Task1-card.prompt.md",
     title: "The card",
@@ -71,7 +75,7 @@ function mount(opts: { hideGuide?: boolean } = { hideGuide: true }) {
     round_num: 1,
     open_count: 2,
     total_count: 2,
-    comments: [OPEN, TRIAGED],
+    comments,
   };
   return render(
     <MemoryRouter initialEntries={["/pr-comments/Task1-card.prompt.md"]}>
@@ -275,9 +279,9 @@ describe("the reply box", () => {
       expect(guide).toContain(control);
       expect(screen.getByRole("button", { name: new RegExp(control, "i") })).toBeTruthy();
     }
-    // Resolve is never drawn for a card read from real data, so the how-to does not name it.
-    expect(guide).not.toMatch(/click \*\*Resolve|click Resolve/);
-    expect(guide).toContain('ReplyPR <pr> <thread> -Reply "..." [-Status <status>]');
+    // Resolve is drawn for a triaged thread whose reply is not posted, and the how-to says so.
+    expect(guide).toContain("click **Resolve**");
+    expect(guide).toContain('ReplyPR <pr> <thread> [-Reply "..."] [-Status <status>]');
   });
 
   it("the agent's typed decline is shown as its own sentence", async () => {
@@ -370,5 +374,49 @@ describe("the page heading", () => {
   it("the card's title is the level-one heading", () => {
     mount();
     expect(screen.getByRole("heading", { level: 1, name: "The card" })).toBeTruthy();
+  });
+});
+
+describe("Resolve posts a reply triaged in the file", () => {
+  it.each([
+    ["take", "fixed"],
+    ["reject", "wontFix"],
+    ["modify", "fixed"],
+  ])("a %s thread posts its drafted reply with status %s", async (decision, status) => {
+    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+    mount({ hideGuide: true }, [{ ...TRIAGED, decision }]);
+    fireEvent.click(screen.getByRole("button", { name: /resolve/i }));
+    await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
+    expect(runCommand).toHaveBeenCalledWith({
+      name: "ReplyPR",
+      params: ["77", "5000003", "-Reply", "Renamed in 1234567.", "-Status", status],
+    });
+  });
+
+  it("on GitHub a reject posts the page's own mapping, which reopens the thread", async () => {
+    env.tracker = "github";
+    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+    mount({ hideGuide: true }, [{ ...TRIAGED, decision: "reject" }]);
+    fireEvent.click(screen.getByRole("button", { name: /resolve/i }));
+    await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
+    expect(runCommand.mock.calls[0][0].params.slice(-2)).toEqual(["-Status", "active"]);
+  });
+
+  it("the status by decision is the suggestion's mapping, with modify read as fixed", () => {
+    expect(resolveStatusFor("take", "ado")).toBe(statusFor("take", "ado"));
+    expect(resolveStatusFor("reject", "ado")).toBe(statusFor("reject", "ado"));
+    expect(resolveStatusFor("modify", "ado")).toBe("fixed");
+  });
+
+  it("a triaged thread whose reply was posted is resolved and offers no Resolve", () => {
+    mount({ hideGuide: true }, [{ ...TRIAGED, is_open: false }]);
+    expect(screen.queryByRole("button", { name: /resolve/i })).toBeNull();
+    expect(screen.getByText("Resolved")).toBeTruthy();
+  });
+
+  it("a triaged thread not yet posted reads Triaged, with Resolve", () => {
+    mount({ hideGuide: true }, [TRIAGED]);
+    expect(screen.getByText("Triaged")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /resolve/i })).toBeTruthy();
   });
 });

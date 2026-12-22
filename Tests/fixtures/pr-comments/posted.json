@@ -1,0 +1,208 @@
+{
+  "_": "ONE table of a review comment's Posted: line, read by both halves. rules: a block's lines (under its `### Comment` heading) and whether the agent serves the comment open (agent/ado/pr_comments.py, Tests/test_pr_comments_posted.py) -- a block WITH a Posted: line is resolved iff the line has a value, a block WITHOUT one reads as it always did. replies: what ReplyPR's one card writer does with a block (Scripts/Set-CardReply.ps1, tkTestToolkit -PRComments) -- state is what Get-P20CardReplyState reports before anything is posted (open, posted, none), result is filled (the writer wrote), posted (refused: already posted, naming the day) or none (no unposted block), and after is the block's lines once filled with replyIn on 2026-12-22. The writer keeps the file's own line endings.",
+  "rules": [
+    {
+      "name": "older card, placeholder decision, no reply",
+      "lines": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take / reject / modify",
+        "Reply: "
+      ],
+      "isOpen": true
+    },
+    {
+      "name": "older card, decision and reply: resolved as it always read",
+      "lines": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take",
+        "Reply: Done."
+      ],
+      "isOpen": false
+    },
+    {
+      "name": "older card, decision but no reply",
+      "lines": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take",
+        "Reply: "
+      ],
+      "isOpen": true
+    },
+    {
+      "name": "older card, reply but the placeholder decision",
+      "lines": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take / reject / modify",
+        "Reply: Done."
+      ],
+      "isOpen": true
+    },
+    {
+      "name": "posted line empty, decision and reply drafted in the file: triaged, not resolved",
+      "lines": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take",
+        "Reply: Done.",
+        "Posted: "
+      ],
+      "isOpen": true
+    },
+    {
+      "name": "posted line empty, reject drafted in the file",
+      "lines": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: reject",
+        "Reply: Not changing it.",
+        "Posted: "
+      ],
+      "isOpen": true
+    },
+    {
+      "name": "posted line with a day: resolved",
+      "lines": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take",
+        "Reply: Done.",
+        "Posted: 2026-12-22"
+      ],
+      "isOpen": false
+    },
+    {
+      "name": "posted line with a day, placeholder decision (replied from the page's box)",
+      "lines": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take / reject / modify",
+        "Reply: Thanks.",
+        "Posted: 2026-12-22"
+      ],
+      "isOpen": false
+    },
+    {
+      "name": "posted line with a day, no reply text",
+      "lines": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take",
+        "Reply: ",
+        "Posted: 2026-12-22"
+      ],
+      "isOpen": false
+    },
+    {
+      "name": "posted line empty, nothing triaged",
+      "lines": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take / reject / modify",
+        "Reply: ",
+        "Posted: "
+      ],
+      "isOpen": true
+    },
+    {
+      "name": "posted line holding only spaces",
+      "lines": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take",
+        "Reply: Done.",
+        "Posted:"
+      ],
+      "isOpen": true
+    }
+  ],
+  "replies": [
+    {
+      "name": "an empty slot and an empty posted line are both filled",
+      "lines": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take / reject / modify",
+        "Reply: ",
+        "Posted: "
+      ],
+      "replyIn": "Posted reply.",
+      "state": "open",
+      "result": "filled",
+      "after": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take / reject / modify",
+        "Reply: Posted reply.",
+        "Posted: 2026-12-22"
+      ]
+    },
+    {
+      "name": "a drafted reply, posted line empty: the reply and the day are filled",
+      "lines": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take",
+        "Reply: Draft.",
+        "Posted: "
+      ],
+      "replyIn": "Posted reply.",
+      "state": "open",
+      "result": "filled",
+      "after": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take",
+        "Reply: Posted reply.",
+        "Posted: 2026-12-22"
+      ]
+    },
+    {
+      "name": "an older card with an empty slot gets the posted line inserted under it",
+      "lines": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take / reject / modify",
+        "Reply: "
+      ],
+      "replyIn": "Posted reply.",
+      "state": "open",
+      "result": "filled",
+      "after": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take / reject / modify",
+        "Reply: Posted reply.",
+        "Posted: 2026-12-22"
+      ]
+    },
+    {
+      "name": "an older card whose reply is already there is answered: nothing to fill",
+      "lines": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take",
+        "Reply: Done."
+      ],
+      "replyIn": "Posted reply.",
+      "state": "none",
+      "result": "none"
+    },
+    {
+      "name": "a posted line with a day is refused, naming it",
+      "lines": [
+        "Status: active",
+        "Comment: rename this",
+        "Decision: take",
+        "Reply: Done.",
+        "Posted: 2026-12-01"
+      ],
+      "replyIn": "Posted reply.",
+      "state": "posted",
+      "result": "posted"
+    }
+  ]
+}

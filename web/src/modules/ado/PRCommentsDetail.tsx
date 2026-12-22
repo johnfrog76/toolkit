@@ -251,6 +251,18 @@ export function statusFor(recommendation: string, tracker?: string): StatusChoic
   return NO_STATUS_CHANGE;
 }
 
+// The status Resolve posts with a drafted reply, by the thread's decision: the
+// suggestion's mapping above, except that a modified comment was changed and
+// so reads as fixed.
+export function resolveStatusFor(decision: string, tracker?: string): StatusChoice {
+  return decision === "modify" ? "fixed" : statusFor(decision, tracker);
+}
+
+// ReplyPR's -Status pair for a choice; "no change" sends none.
+function statusParams(status: StatusChoice): string[] {
+  return status === NO_STATUS_CHANGE ? [] : ["-Status", status];
+}
+
 // Said in a draft whose status leaves the thread open on GitHub.
 const LEFT_OPEN_NOTE = "Leaving this thread open.";
 
@@ -275,7 +287,7 @@ export function workflowSteps(prefix?: string): string[] {
     "**Review each comment** — confirm or edit the decision (`take` / `reject` / `modify`) and reply text",
     "**Make code changes** for `take` and `modify` decisions",
     "**Commit and push** — the commit hash gets added to the prompt file",
-    `**Post a reply you triaged in the file** from the terminal: \`${reply} <pr> <thread> -Reply "..." [-Status <status>]\``,
+    `**Post a reply you triaged in the file** — click **Resolve** on the thread: it posts the drafted reply with the status its decision calls for. From the terminal, \`${reply} <pr> <thread> [-Reply "..."] [-Status <status>]\` posts the reply already in the card when \`-Reply\` is left off`,
   ];
 }
 
@@ -530,8 +542,7 @@ export function PRCommentsDetail({
           String(threadId),
           "-Reply",
           comment.reply,
-          "-Status",
-          "fixed",
+          ...statusParams(resolveStatusFor(comment.decision, env?.tracker)),
         ],
       }).unwrap();
       setResolvedThreads((prev: Set<number>) => new Set(prev).add(threadId));

@@ -632,6 +632,48 @@ catch {
 finally { Remove-Item $replyCard -Force -ErrorAction SilentlyContinue }
 
 Write-Host ""
+Write-Host "-- The Posted: line: the shared table, through the one writer --" -ForegroundColor Cyan
+
+# Tests/fixtures/pr-comments/posted.json is also asserted by Tests/test_pr_comments_posted.py
+# (the agent serves a comment open or resolved by it). Here: the writer, row by row,
+# on a card with LF endings and again on one with CRLF.
+$postedTable = Get-Content -LiteralPath (Join-Path $scriptDir 'fixtures/pr-comments/posted.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$postedToken = (Get-P20Consts).tokens.posted
+Assert-True "the Posted: token is the contract's" ($postedToken -eq 'Posted:')
+Assert-True "GetPRComments writes the Posted: line under Reply:, from the contract's token" `
+    ($sourceText -match '\$md \+= "Reply: "\s+\$md \+= "\$\(\$script:Consts\.tokens\.posted\) "')
+foreach ($eol in @("`n", "`r`n")) {
+    $eolName = if ($eol -eq "`n") { 'LF' } else { 'CRLF' }
+    foreach ($row in @($postedTable.replies)) {
+        $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("posted-" + [guid]::NewGuid().ToString('N') + '.prompt.md')
+        try {
+            $head = @('# Bug 1: a card', '', '## PR Review Comments (PR 9)', '', '### Comment 1 (Thread 77)')
+            $tail = @('', '---', '', '### Comment 2 (Thread 78)', 'Decision: take / reject / modify', 'Reply: ', 'Posted: ', '', '---', '')
+            $text = (@($head) + @($row.lines) + @($tail)) -join $eol
+            [System.IO.File]::WriteAllText($tmp, $text, (New-Object System.Text.UTF8Encoding($false)))
+            $state = Get-P20CardReplyState -Path $tmp -ThreadId 77
+            Assert-True "[$eolName] $($row.name): the state before a post is $($row.state)" ($state.State -eq $row.state) ($state | Out-String)
+            $wrote = Set-P20CardReply -Path $tmp -ThreadId 77 -Reply $row.replyIn -PostedDate '2026-12-22'
+            $after = [System.IO.File]::ReadAllText($tmp)
+            if ($row.result -eq 'filled') {
+                Assert-True "[$eolName] $($row.name): the writer wrote" $wrote
+                $want = (@($head) + @($row.after) + @($tail)) -join $eol
+                Assert-True "[$eolName] $($row.name): the block is exactly the table's, endings kept" ($after -ceq $want) $after
+            }
+            else {
+                Assert-True "[$eolName] $($row.name): nothing written" (-not $wrote -and $after -ceq $text) $after
+            }
+            if ($row.result -eq 'posted') {
+                Assert-True "[$eolName] $($row.name): the state names the day" ($state.PostedDate -eq '2026-12-01') ($state | Out-String)
+            }
+        }
+        finally { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+    }
+}
+Assert-True "ReplyPR refuses a posted thread before it posts, naming the day, exit 2" `
+    ((Get-Content (Join-Path $pkgRoot 'Scripts/Send-PRReply.ps1') -Raw) -match 'was already posted on \$\(\$state\.PostedDate\)')
+
+Write-Host ""
 Write-Host "-- The extension folder: a tuned prompt wins here, the package stays generic --" -ForegroundColor Cyan
 
 # One resolver (Scripts/Resolve-AgenticPrompt.ps1): the configured folder's copy
@@ -1984,6 +2026,17 @@ try {
     $r = Invoke-GhVerb "${cfgPrefix}ReplyPR 12 2412345700 -Reply 'Reopening: the import is used after all.' -Status active"
     $gql = @(Get-GqlCalls $r)
     Assert-True '-Status active on a resolved thread: unresolveReviewThread on its node' ($r.Text -match 'EXIT=0' -and $gql.Count -eq 3 -and (($gql[2] -join ' ') -match 'unresolveReviewThread\(') -and $gql[2] -contains 'threadId=PRRT_y') (Format-Calls $r)
+    # The slot is filled and Posted: holds the day: a second post to it is refused, nothing sent.
+    $afterR3 = [System.IO.File]::ReadAllText($wCard)
+    $todayStamp = (Get-Date).ToString('yyyy-MM-dd')
+    Assert-True 'the card''s Posted: line for that thread holds today, in the card''s own CRLF endings' ($afterR3 -match "\(Thread 2412345700\)[\s\S]*?Reply: Reopening: the import is used after all\.\r\nPosted: $todayStamp\r\n") $afterR3
+    $r = Invoke-GhVerb "${cfgPrefix}ReplyPR 12 2412345700 -Reply 'Again.' -Status fixed"
+    Assert-True 'ReplyPR on a thread already posted: refused, exit 2, naming the day, once' `
+        ($r.Text -match "Error: Thread 2412345700 was already posted on $todayStamp\." -and $r.Text -match 'EXIT=2' -and ([regex]::Matches($r.Text, '(?m)^Error: ')).Count -eq 1) $r.Text
+    Assert-True '...and nothing was posted or resolved: no write call, the card untouched' `
+        (@(Get-GhCalls $r | Where-Object { $_ -contains 'POST' -or $_ -contains 'graphql' }).Count -eq 0 -and [System.IO.File]::ReadAllText($wCard) -eq $afterR3) (Format-Calls $r)
+    # Cleared by hand, as the hint says, the thread can be answered again.
+    [System.IO.File]::WriteAllText($wCard, ($afterR3 -replace "(?<=Reply: Reopening: the import is used after all\.\r\n)Posted: $todayStamp", 'Posted: '), $utf8NoBom)
     $r = Invoke-GhVerb "${cfgPrefix}ReplyPR 12 2412345700 -Reply 'Done.' -Status fixed"
     $gql = @(Get-GqlCalls $r)
     Assert-True '-Status fixed on a thread already resolved: said, and no mutation sent' ($r.Text -match 'EXIT=0' -and $r.Text -match 'Thread 2412345700 is already resolved' -and $gql.Count -eq 2) (Format-Calls $r)
@@ -2023,6 +2076,21 @@ try {
     $once = [System.IO.File]::ReadAllText($wCard)
     $r = Invoke-GhVerb "${cfgPrefix}GetPRComments 12"
     Assert-True 're-run after the fold: no new comments, and the card is byte-for-byte as it was' ($r.Text -match 'No new comments' -and $r.Text -match 'EXIT=0' -and [System.IO.File]::ReadAllText($wCard) -eq $once) $r.Text
+
+    # A reply drafted in the file: with no -Reply, ReplyPR posts it and records the day.
+    $draftCard = [System.IO.File]::ReadAllText($wCard)
+    $draftRx = '(?s)(### Comment \d+ \(Thread 3300000001\)\r\nFollow-up: \(Thread 3300000001 / Comment 3300000099\).*?\r\nReply: )(\r\nPosted: \r\n)'
+    Assert-True 'the follow-up block holds an empty Reply: and an empty Posted: for the draft' ($draftCard -match $draftRx) $draftCard
+    [System.IO.File]::WriteAllText($wCard, ([regex]::Replace($draftCard, $draftRx, '${1}Drafted in the file.${2}')), $utf8NoBom)
+    $r = Invoke-GhVerb "${cfgPrefix}ReplyPR 12 3300000001"
+    Assert-True 'ReplyPR with no -Reply posts the reply drafted in the card' ($r.Text -match 'EXIT=0' -and @($r.Inputs).Count -eq 1 -and $r.Inputs[0].body -match 'Drafted in the file\.$') $r.Text
+    $after = [System.IO.File]::ReadAllText($wCard)
+    Assert-True '...and records the day under that Reply:, nowhere else' (([regex]::Matches($after, "Reply: Drafted in the file\.\r\nPosted: $todayStamp\r\n")).Count -eq 1) $after
+    $r = Invoke-GhVerb "${cfgPrefix}ReplyPR 12 3300000001"
+    Assert-True 'run again, the draft is posted: refused, nothing sent' ($r.Text -match 'EXIT=2' -and $r.Text -match "already posted on $todayStamp" -and @($r.Inputs).Count -eq 0) $r.Text
+    $r = Invoke-GhVerb "${cfgPrefix}ReplyPR 12 2900000001"
+    Assert-True 'no -Reply and nothing drafted: refused as before, -Reply is required' ($r.Text -match 'Error: -Reply is required' -and $r.Text -match 'EXIT=2' -and @($r.Inputs).Count -eq 0) $r.Text
+    [System.IO.File]::WriteAllText($wCard, $once, $utf8NoBom)
 
     # A card written before the fold holds each answer as a thread of its own: it keeps them, once.
     $legacyCard = Join-Path $ghRoot 'legacy-fold.md'

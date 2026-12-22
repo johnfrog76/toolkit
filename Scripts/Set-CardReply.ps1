@@ -9,10 +9,18 @@
     empty and the reply lived only in the tracker -- the card stopped being the
     record from the other end.
 
-    Set-P20CardReply fills the FIRST empty `Reply:` slot in the thread's blocks
-    (a thread can have several comments; the reply answers the latest unanswered
-    one) and, when asked, rewrites the block's `Status:` line. Through
+    GetPRComments also writes an empty `Posted:` line under each `Reply:`. A
+    block is UNPOSTED while that line is empty -- its `Reply:` may already hold
+    a reply drafted in the file -- and a block with no `Posted:` line (a card
+    from before) is unposted only while its `Reply:` is empty.
+
+    Set-P20CardReply fills the FIRST unposted block of the thread (a thread can
+    have several comments; the reply answers the latest unanswered one): the
+    `Reply:` slot, the `Posted:` line -- inserted under the slot when an older
+    card has none -- and, when asked, the block's `Status:` line. Through
     Write-CardText: the file keeps its line endings, no BOM.
+    Get-P20CardReplyState says, before anything is posted, which block that
+    would be, what it already holds, or the day an earlier post was recorded.
 
 .NOTES
     PowerShell 5.1 compatible (ASCII dashes only).
@@ -20,37 +28,99 @@
 
 . (Join-Path $PSScriptRoot 'Write-CardText.ps1')
 
+. (Join-Path $PSScriptRoot 'Get-Consts.ps1')
+
+function Get-P20CardThreadBlocks {
+    <#
+        Each block of the thread, as an object over the card's LF-normalised
+        lines: its heading index, its end (the next heading or rule), the
+        `Reply:` and `Posted:` line indexes (-1 when absent) and their values.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][AllowEmptyString()][AllowEmptyCollection()][System.Collections.Generic.List[string]]$Lines,
+        [Parameter(Mandatory = $true)][long]$ThreadId
+    )
+    $postedToken = [regex]::Escape((Get-P20Consts).tokens.posted)
+    $heading = '^###\s+Comment\s+\d+\s+\(Thread\s+' + [regex]::Escape([string]$ThreadId) + '\)\s*$'
+    $found = @()
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        if ($Lines[$i] -notmatch $heading) { continue }
+        # The block runs to the next heading or rule.
+        $end = $Lines.Count
+        for ($j = $i + 1; $j -lt $Lines.Count; $j++) { if ($Lines[$j] -match '^(###\s|---\s*$|## )') { $end = $j; break } }
+        $reply = -1
+        $posted = -1
+        for ($j = $i + 1; $j -lt $end; $j++) {
+            if ($reply -lt 0 -and $Lines[$j] -match '^Reply:') { $reply = $j }
+            elseif ($posted -lt 0 -and $Lines[$j] -match ('^' + $postedToken)) { $posted = $j }
+        }
+        $replyText = ''
+        $postedText = ''
+        if ($reply -ge 0) { $replyText = ($Lines[$reply] -replace '^Reply:', '').Trim() }
+        if ($posted -ge 0) { $postedText = ($Lines[$posted] -replace ('^' + $postedToken), '').Trim() }
+        $found += [pscustomobject]@{
+            Heading = $i; End = $end; Reply = $reply; Posted = $posted
+            ReplyText = $replyText; PostedText = $postedText
+            # Unposted: a Posted: line decides alone; without one, an empty Reply: slot.
+            Open = ($reply -ge 0) -and $(if ($posted -ge 0) { $postedText -eq '' } else { $replyText -eq '' })
+        }
+        $i = $end - 1
+    }
+    return $found
+}
+
+function Get-P20CardReplyState {
+    <#
+        What a post to this thread would meet, before anything is sent:
+        State 'open' (Reply is the draft the block already holds, '' when none),
+        'posted' (PostedDate is what an earlier post recorded) or 'none' (no
+        block, or no unposted one, and nothing recorded).
+    #>
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][long]$ThreadId
+    )
+    $none = [pscustomobject]@{ State = 'none'; Reply = ''; PostedDate = '' }
+    if (-not (Test-Path -LiteralPath $Path)) { return $none }
+    $text = [System.IO.File]::ReadAllText($Path) -replace "`r`n", "`n"
+    $lines = [System.Collections.Generic.List[string]]($text -split "`n")
+    $blocks = @(Get-P20CardThreadBlocks -Lines $lines -ThreadId $ThreadId)
+    $open = @($blocks | Where-Object { $_.Open })
+    if ($open.Count -gt 0) { return [pscustomobject]@{ State = 'open'; Reply = $open[0].ReplyText; PostedDate = '' } }
+    $done = @($blocks | Where-Object { $_.Posted -ge 0 -and $_.PostedText -ne '' })
+    if ($done.Count -gt 0) { return [pscustomobject]@{ State = 'posted'; Reply = ''; PostedDate = $done[$done.Count - 1].PostedText } }
+    return $none
+}
+
 function Set-P20CardReply {
     <#
         Returns $true when the card was written, $false when the thread has no
-        block or no empty slot (the caller says so; it is not a failure).
+        block or no unposted one (the caller says so; it is not a failure).
+        -PostedDate is the day to record, yyyy-MM-dd, as the card's other
+        stamps are dated; unset, it is today.
     #>
     param(
         [Parameter(Mandatory = $true)][string]$Path,
         # A [long]: a GitHub thread id is past the 32-bit range.
         [Parameter(Mandatory = $true)][long]$ThreadId,
         [Parameter(Mandatory = $true)][string]$Reply,
-        [string]$Status = ''
+        [string]$Status = '',
+        [string]$PostedDate = ''
     )
     if (-not (Test-Path -LiteralPath $Path)) { return $false }
+    if (-not $PostedDate) { $PostedDate = (Get-Date).ToString('yyyy-MM-dd') }
+    $postedToken = (Get-P20Consts).tokens.posted
     $text = [System.IO.File]::ReadAllText($Path) -replace "`r`n", "`n"
     $lines = [System.Collections.Generic.List[string]]($text -split "`n")
-    $heading = '^###\s+Comment\s+\d+\s+\(Thread\s+' + [regex]::Escape([string]$ThreadId) + '\)\s*$'
     $oneLine = ($Reply -replace "\r?\n", ' ').Trim()
-    for ($i = 0; $i -lt $lines.Count; $i++) {
-        if ($lines[$i] -notmatch $heading) { continue }
-        # The block runs to the next heading or rule.
-        $end = $lines.Count
-        for ($j = $i + 1; $j -lt $lines.Count; $j++) { if ($lines[$j] -match '^(###\s|---\s*$|## )') { $end = $j; break } }
-        $slot = -1
-        for ($j = $i + 1; $j -lt $end; $j++) { if ($lines[$j] -match '^Reply:\s*$') { $slot = $j; break } }
-        if ($slot -lt 0) { continue }   # answered already; try the thread's next block
-        $lines[$slot] = "Reply: $oneLine"
-        if ($Status) {
-            for ($j = $i + 1; $j -lt $end; $j++) { if ($lines[$j] -match '^Status:\s') { $lines[$j] = "Status: $Status"; break } }
-        }
-        Write-CardText -Path $Path -Content (($lines -join "`n"))
-        return $true
+    $block = @(@(Get-P20CardThreadBlocks -Lines $lines -ThreadId $ThreadId) | Where-Object { $_.Open }) | Select-Object -First 1
+    if (-not $block) { return $false }   # answered already, or no such thread
+    if ($Status) {
+        for ($j = $block.Heading + 1; $j -lt $block.End; $j++) { if ($lines[$j] -match '^Status:\s') { $lines[$j] = "Status: $Status"; break } }
     }
-    return $false
+    $lines[$block.Reply] = "Reply: $oneLine"
+    if ($block.Posted -ge 0) { $lines[$block.Posted] = "$postedToken $PostedDate" }
+    else { $lines.Insert($block.Reply + 1, "$postedToken $PostedDate") }
+    Write-CardText -Path $Path -Content (($lines -join "`n"))
+    return $true
 }
