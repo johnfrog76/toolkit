@@ -12,7 +12,7 @@
     A release is a tag on main. Its record is derived from git each time and
     never stored:
 
-      - A RELEASE TAG is a local tag named v<major>.<minor>.<patch> and nothing
+      - A RELEASE TAG is a local tag named [v]<major>.<minor>.<patch> and nothing
         else (Test-P20ReleaseTag). A prerelease tag (v1.7.0-rc.1) is not a
         release. Tags are ordered by version, never by date or name.
       - A CHECKPOINT is a tag v<major>.<minor>.<patch>-rc.<n> (Test-P20CheckpointTag):
@@ -198,8 +198,8 @@ function Format-P20ReleasesWord {
 }
 
 function Test-P20ReleaseTag {
-    # v<major>.<minor>.<patch> and nothing after it: v1.7.0 is a release,
-    # v1.7.0-rc.1 and 1.7.0 are not. The shape is consts.json regex.releaseTag,
+    # [v]<major>.<minor>.<patch> and nothing after it: v1.7.0 and 1.7.0 are
+    # releases, v1.7.0-rc.1 is not. The shape is consts.json regex.releaseTag,
     # which agent/core/parsers.py release_version reads too.
     param([AllowEmptyString()][AllowNull()][string]$Name)
     return ("$Name" -cmatch [string](Get-P20Consts).regex.releaseTag)
@@ -211,7 +211,7 @@ function Get-P20ReleaseVersion {
     if (-not (Test-P20ReleaseTag $Name)) { return $null }
     # Each part must fit an Int32 (System.Version's own limit): a tag that does
     # not -- v3000000000.0.0 -- is no release, rather than an overflow.
-    $parts = "$Name".Substring(1).Split('.')
+    $parts = ("$Name" -replace '^v', '').Split('.')
     $n = @(0, 0, 0)
     for ($i = 0; $i -lt 3; $i++) {
         $v = 0
@@ -702,7 +702,7 @@ function ConvertTo-P20PlanMilestoneRow {
 function Invoke-P20ReleasePlan {
     <#
       PURE: the release in progress's plan. A PLAN is a release whose title is a
-      release tag, v<major>.<minor>.<patch> (Test-P20ReleaseTag): its cards are the
+      release tag, [v]<major>.<minor>.<patch> (Test-P20ReleaseTag): its cards are the
       cards whose release line names that title, and its order the order file the
       one rule finds for it (Select-P20ReleaseOrderFile, Get-P20MilestoneOrder). Any
       other release reads as it always has, and is no plan.
@@ -1479,7 +1479,10 @@ function Get-P20SuggestedVersion {
     if ($row.counts['removed'] -gt 0) { $row.bump = 'major'; $v = New-Object System.Version(($newest.Major + 1), 0, 0) }
     elseif ($row.counts['added'] -gt 0) { $row.bump = 'minor'; $v = New-Object System.Version($newest.Major, ($newest.Minor + 1), 0) }
     else { $row.bump = 'patch'; $v = New-Object System.Version($newest.Major, $newest.Minor, ($newest.Build + 1)) }
-    $row.version = 'v' + $v.ToString(3)
+    # The suggestion is spelled as the newest tag is: a repository that tags 1.7.0 is told 1.8.0.
+    $spell = ''
+    if ("$(@($Tags)[0].tag)" -cmatch '^v') { $spell = 'v' }
+    $row.version = $spell + $v.ToString(3)
     # "2 added", "1 added and 2 fixed", "1 added, 1 changed and 2 fixed", in the fold's order.
     $parts = @()
     foreach ($k in @($kinds.Keys)) {
@@ -1513,7 +1516,7 @@ function Read-P20ReleaseNotes {
       state, never an error.
     #>
     param([string]$Root, [string]$Tag)
-    $version = "$Tag".Substring(1)
+    $version = "$Tag" -replace '^v', ''
     $read = Invoke-P20TrackerRead 'git' @('-C', $Root, 'show', ('refs/tags/' + $Tag + ':CHANGELOG.md'))
     if ($read.Code -ne 0) { return @{ entries = $null; line = (Format-P20ReleasesWord 'noChangelog' @{ tag = $Tag }); notes = [object[]]@() } }
     $text = (@($read.Out) -join "`n")

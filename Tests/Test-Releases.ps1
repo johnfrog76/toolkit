@@ -103,7 +103,7 @@ Write-Host "  ---------------------------------------" -ForegroundColor DarkGray
 Write-Host "-- the rule -------------------------------------------------" -ForegroundColor Cyan
 foreach ($row in @(
         @('v1.7.0', $true), @('v0.0.1', $true), @('v10.20.30', $true),
-        @('v1.7.0-rc.1', $false), @('v1.7.0-rc1', $false), @('1.7.0', $false), @('v1.7', $false),
+        @('v1.7.0-rc.1', $false), @('v1.7.0-rc1', $false), @('1.7.0', $true), @('0.0.1', $true), @('1.7.0-rc.1', $false), @('1.7', $false), @('v1.7', $false),
         @('V1.7.0', $false), @('v01.7.0', $false), @('v1.7.0.1', $false), @('nightly', $false), @('', $false))) {
     Assert-True "a release tag: '$($row[0])' is $(if ($row[1]) { '' } else { 'not ' })one" ((Test-P20ReleaseTag $row[0]) -eq $row[1])
 }
@@ -147,12 +147,15 @@ foreach ($row in @($csTable.rows)) {
     Assert-True "card shipped: $($row.name)" ($shippedGot -eq [bool]$row.expected) "got $shippedGot, want $($row.expected)"
 }
 
-foreach ($row in @(@('v1.7.0', '1.7.0'), @('v2147483647.0.0', '2147483647.0.0'), @('v3000000000.0.0', ''), @('v1.99999999999.0', ''))) {
+foreach ($row in @(@('v1.7.0', '1.7.0'), @('1.7.0', '1.7.0'), @('v2147483647.0.0', '2147483647.0.0'), @('v3000000000.0.0', ''), @('v1.99999999999.0', ''))) {
     $v = Get-P20ReleaseVersion $row[0]
     Assert-True "a version: '$($row[0])' reads $(if ($row[1]) { $row[1] } else { 'as none, never an overflow' })" ("$v" -ceq $row[1]) "$v"
 }
 $big = @(ConvertFrom-P20TagRefs -Lines @("v3000000000.0.0`t2026-12-01", "v1.0.0`t2026-01-01"))
 Assert-True 'tags: one whose version does not fit is skipped, the rest kept' ((@($big | ForEach-Object { $_.tag }) -join ',') -ceq 'v1.0.0')
+
+$bare = @(ConvertFrom-P20TagRefs -Lines @("1.7.0`t2026-12-01", "v1.8.0`t2026-12-02", "1.9.0-rc.1`t2026-12-03", "1.6.0`t2026-01-01"))
+Assert-True 'tags: a tag with no v is a release, ordered by version beside one with it, a prerelease left out' ((@($bare | ForEach-Object { $_.tag }) -join ',') -ceq 'v1.8.0,1.7.0,1.6.0')
 
 # Each hash's earliest release, as Read-P20ReleaseFirstIn maps it.
 $tagRows = @(ConvertFrom-P20TagRefs -Lines @("v1.0.0`t2026-01-01", "v1.1.0`t2026-02-01", "v2.0.0`t2026-03-01"))
@@ -375,7 +378,7 @@ foreach ($row in @($stTable.rows)) {
     foreach ($v in @($states.Values)) { $stSeen[[string]$v] = $true }
 }
 Assert-True 'release states: the table answers every word of rituals.releaseStates, and only those' ((@($stSeen.Keys | Sort-Object) -join ',') -ceq (@($stWords | Sort-Object) -join ','))
-Assert-True 'release states: a tag test reads consts.json regex.releaseTag' ((Test-P20ReleaseTag 'v1.10.0') -and -not (Test-P20ReleaseTag 'v1.10.0-rc.1') -and -not (Test-P20ReleaseTag 'V1.10.0'))
+Assert-True 'release states: a tag test reads consts.json regex.releaseTag' ((Test-P20ReleaseTag 'v1.10.0') -and (Test-P20ReleaseTag '1.10.0') -and -not (Test-P20ReleaseTag 'v1.10.0-rc.1') -and -not (Test-P20ReleaseTag '1.10.0-rc.1') -and -not (Test-P20ReleaseTag 'V1.10.0'))
 
 # -- Where an open card sits: the carry, the shared table ---------------------------------
 # Tests/fixtures/parsers/backlog-carry.json, which Tests/test_backlog_carry.py asserts from

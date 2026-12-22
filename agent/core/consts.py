@@ -367,8 +367,8 @@ def re_assigned_seat() -> re.Pattern:
 
 
 def re_release_tag() -> re.Pattern:
-    """A release tag: ``v<major>.<minor>.<patch>`` and nothing after it, matched
-    case-sensitively. ``v1.7.0-rc.1`` and ``1.7.0`` are not."""
+    """A release tag: ``[v]<major>.<minor>.<patch>`` and nothing after it, matched
+    case-sensitively. ``v1.7.0-rc.1`` and ``1.7.0-rc.1`` are not."""
     return pattern("regex", "releaseTag")
 
 

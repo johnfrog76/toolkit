@@ -1817,9 +1817,10 @@ Tags are this clone's own and may be behind the remote: last fetched 2026-12-03 
 
 **The rules** (`Read-Releases.ps1`; the suite holds each with a row):
 
-- **A release tag** is a local tag named `v<major>.<minor>.<patch>` and nothing more (`consts.json`
-  `regex.releaseTag`). A prerelease tag
-  (`v1.7.0-rc.1`) and any other tag are not releases. Releases are ordered by version, never by name or date,
+- **A release tag** is a local tag named `v<major>.<minor>.<patch>` or `<major>.<minor>.<patch>` and nothing
+  more (`consts.json` `regex.releaseTag`; the `v` is optional, so a repository that tags `1.7.0` is read as one
+  that tags `v1.7.0`, and a plan named `1.8.0` is a plan). A prerelease tag
+  (`v1.7.0-rc.1`, `1.7.0-rc.1`) and any other tag are not releases. Releases are ordered by version, never by name or date,
   so `v1.10.0` is newer than `v1.9.0`.
 - **A checkpoint** is a tag named `v<major>.<minor>.<patch>-rc.<n>` and nothing more (`Test-P20CheckpointTag`):
   `v1.7.0-rc.1` is one, `v1.7.0-rc1` and `v1.7.0-beta.1` are not. It is never a release and never the base the
@@ -2097,8 +2098,8 @@ from, so an `-rc` checkpoint never is -- and the bump is set by the largest kind
   not counted toward the suggestion, on purpose: a hand-written breaking or removed entry is the owner's to
   weigh.
 - **A 0.x tag follows the same rule.** An added entry after `v0.4.2` suggests `v0.5.0`, and a removed entry
-  suggests `v1.0.0`. A tag with no `v` (`1.2.3`) is no release, so it is never the base, and the tags are
-  sorted by version before the newest is taken.
+  suggests `v1.0.0`. A tag with no `v` (`1.2.3`) is a release like any other and is the base, the suggestion
+  spelled as the tag is (`1.2.3` suggests `1.3.0`), and the tags are sorted by version before the newest is taken.
 - **A breaking change is the owner's call.** Nothing marks an entry as breaking, so a `changed` entry that
   breaks something still suggests a patch; the number is the owner's to raise, and nothing on the tab or in the
   terminal asks.

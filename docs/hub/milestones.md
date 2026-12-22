@@ -225,7 +225,7 @@ git](../modules/solitaire-agile.md#releases-what-shipped-read-from-git)):
 | `shipped` | the title is a release tag the Space's clone has -- a tagged release that still holds an item not Done. The list draws a shipped group only for what is not [carried](#a-card-carried-from-a-tagged-release): an issue a wrapped milestone placed there, a card placed there only by a wrap, and -- where no release is in progress, so there is nowhere to carry it -- an open card whose line names it |
 | `inProgress` | the release in progress: the plan with the lowest version above the newest release tag (with no tag, the lowest plan) |
 | `planned` | every plan after it |
-| none -- the title is absent | anything else: a title that is not a release tag (`v<major>.<minor>.<patch>`, `regex.releaseTag`), a version below the newest tag that was never tagged, a GitHub milestone's title |
+| none -- the title is absent | anything else: a title that is not a release tag (`[v]<major>.<minor>.<patch>`, `regex.releaseTag`), a version below the newest tag that was never tagged, a GitHub milestone's title |
 
 A plan is a release-tag title named by the release line of a card that has not shipped -- in `current/`,
 `backlog/` or `archive/`, as Releases reads them -- or by an order file the order-file rule resolves that title
@@ -391,7 +391,7 @@ On a GitHub Space with a few cards in `backlog/`:
 ## A plan: a release named for its tag
 
 Before its tag, a release is a **plan**: the cards aimed at one target tag, in order. A release whose title is a
-release tag -- `v` and a version, `v<major>.<minor>.<patch>`, nothing after it, the rule a git tag is read by --
+release tag -- a version with or without its `v`, `[v]<major>.<minor>.<patch>`, nothing after it, the rule a git tag is read by --
 is a plan; any other title reads exactly as it does above, and is no plan. Nothing new is written for it:
 `Plan <id> -Milestone v1.7.0` writes the card's `**Release:** v1.7.0` line and appends it to
 `releases/v1-7-0.md` (the title slugged as every title is), headed `# v1.7.0`, with its `**Theme:**`,
