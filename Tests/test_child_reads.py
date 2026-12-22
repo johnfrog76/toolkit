@@ -113,6 +113,22 @@ class TheHelper(unittest.TestCase):
             child.run_read(["az", "account", "show"], 30)
         self.assertEqual(run.seen, [])
 
+    def test_the_tool_is_looked_up_on_the_path_the_child_will_get(self):
+        run = _cp1252_console(b"[]")
+        seen = []
+
+        def which(name, path=None):
+            seen.append(path)
+            return "C:\\az\\az.cmd"
+
+        with (
+            mock.patch.object(subprocess, "run", side_effect=run),
+            mock.patch.object(child.platform, "system", return_value="Windows"),
+            mock.patch.object(child.shutil, "which", side_effect=which),
+        ):
+            child.run_read(["az", "account", "show"], 30, env={"PATH": "C:\\only-here"})
+        self.assertEqual(seen, ["C:\\only-here"])
+
     def test_the_shells_own_not_found_exit_is_missing_too(self):
         def shell_says_no(argv, **_kw):
             return subprocess.CompletedProcess(

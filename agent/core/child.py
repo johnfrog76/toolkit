@@ -93,7 +93,8 @@ def run_read(
         if ch is not None:
             tool = cmd[0] if cmd else "the child"
             raise ChildReadError(f"{tool} was not run: an argument holds {ch!r}, which the shell would read")
-        if cmd and shutil.which(cmd[0]) is None:
+        # Looked up on the PATH the child will get, which is env's when one is given.
+        if cmd and shutil.which(cmd[0], path=(env if env is not None else os.environ).get("PATH")) is None:
             raise FileNotFoundError(f"{cmd[0]} is not on the PATH")
     result = subprocess.run(
         cmd,
