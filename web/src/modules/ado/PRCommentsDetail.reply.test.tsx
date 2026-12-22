@@ -5,7 +5,6 @@ import {
   PRCommentsDetail,
   REPLY_STATUSES,
   replyStatusesFor,
-  resolveStatusFor,
   statusFor,
 } from "./PRCommentsDetail";
 import type { DetailResponse } from "./api.ado";
@@ -379,34 +378,26 @@ describe("the page heading", () => {
 
 describe("Resolve posts a reply triaged in the file", () => {
   it.each([
-    ["take", "fixed"],
-    ["reject", "wontFix"],
-    ["modify", "fixed"],
-  ])("a %s thread posts its drafted reply with status %s", async (decision, status) => {
-    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
-    mount({ hideGuide: true }, [{ ...TRIAGED, decision }]);
-    fireEvent.click(screen.getByRole("button", { name: /resolve/i }));
-    await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
-    expect(runCommand).toHaveBeenCalledWith({
-      name: "ReplyPR",
-      params: ["77", "5000003", "-Reply", "Renamed in 1234567.", "-Status", status],
-    });
-  });
-
-  it("on GitHub a reject posts the page's own mapping, which reopens the thread", async () => {
-    env.tracker = "github";
-    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
-    mount({ hideGuide: true }, [{ ...TRIAGED, decision: "reject" }]);
-    fireEvent.click(screen.getByRole("button", { name: /resolve/i }));
-    await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
-    expect(runCommand.mock.calls[0][0].params.slice(-2)).toEqual(["-Status", "active"]);
-  });
-
-  it("the status by decision is the suggestion's mapping, with modify read as fixed", () => {
-    expect(resolveStatusFor("take", "ado")).toBe(statusFor("take", "ado"));
-    expect(resolveStatusFor("reject", "ado")).toBe(statusFor("reject", "ado"));
-    expect(resolveStatusFor("modify", "ado")).toBe("fixed");
-  });
+    ["ado", "take", "fixed"],
+    ["ado", "reject", "wontFix"],
+    ["ado", "modify", "fixed"],
+    ["github", "take", "fixed"],
+    ["github", "reject", "closed"],
+    ["github", "modify", "fixed"],
+  ] as const)(
+    "on %s a %s thread posts its drafted reply with status %s",
+    async (tracker, decision, status) => {
+      env.tracker = tracker;
+      runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+      mount({ hideGuide: true }, [{ ...TRIAGED, decision }]);
+      fireEvent.click(screen.getByRole("button", { name: /resolve/i }));
+      await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
+      expect(runCommand).toHaveBeenCalledWith({
+        name: "ReplyPR",
+        params: ["77", "5000003", "-Reply", "Renamed in 1234567.", "-Status", status],
+      });
+    },
+  );
 
   it("a triaged thread whose reply was posted is resolved and offers no Resolve", () => {
     mount({ hideGuide: true }, [{ ...TRIAGED, is_open: false }]);

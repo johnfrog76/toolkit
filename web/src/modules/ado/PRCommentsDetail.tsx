@@ -251,11 +251,13 @@ export function statusFor(recommendation: string, tracker?: string): StatusChoic
   return NO_STATUS_CHANGE;
 }
 
-// The status Resolve posts with a drafted reply, by the thread's decision: the
-// suggestion's mapping above, except that a modified comment was changed and
-// so reads as fixed.
+// The status Resolve posts with a drafted reply, by the thread's decision. It
+// always resolves the thread: take and modify are fixed; reject is won't fix on
+// Azure DevOps and closed on GitHub, which has no word for won't fix.
 export function resolveStatusFor(decision: string, tracker?: string): StatusChoice {
-  return decision === "modify" ? "fixed" : statusFor(decision, tracker);
+  if (decision === "take" || decision === "modify") return "fixed";
+  if (decision === "reject") return tracker === "github" ? "closed" : "wontFix";
+  return NO_STATUS_CHANGE;
 }
 
 // ReplyPR's -Status pair for a choice; "no change" sends none.

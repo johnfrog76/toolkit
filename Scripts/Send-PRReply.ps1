@@ -486,7 +486,7 @@ try {
     $card = & $findCard
     if ($card) {
         if (Set-P20CardReply -Path $card -ThreadId $cardThreadId -Reply $Reply -Status $cardStatus) {
-            Write-Host "Recorded in $(Split-Path $card -Leaf): the reply is in the thread's Reply: slot, and the day it was posted is recorded under it." -ForegroundColor Green
+            Write-Host "Recorded in $(Split-Path $card -Leaf): the reply, and the date it was posted." -ForegroundColor Green
         }
         else {
             Write-Host "Not recorded: $(Split-Path $card -Leaf) has no open Reply: slot for thread $cardThreadId -- run $(Get-CliPrefix)GetPRComments $PullRequestId to fetch the thread, and it will carry this reply." -ForegroundColor Yellow

@@ -323,7 +323,7 @@
     "ReplyPR": {
       "category": "pr",
       "description": "Reply to a PR thread and set its status",
-      "usage": "{cliPrefix}ReplyPR <PrId> <ThreadId> [-Reply <Message>] [-Status <state>] [-Repository <r>] [-Project <p>] [-Help]",
+      "usage": "{cliPrefix}ReplyPR <PrId> <ThreadId> [-Reply \"...\"] [-Status <state>] [-Repository <r>] [-Project <p>] [-Help]",
       "examples": [
         "{cliPrefix}ReplyPR 6789 12 'Fixed, please re-review'"
       ],
