@@ -1,5 +1,6 @@
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
+import { LANES, laneHint } from "./legalMoves";
 import { Board, LANE_MIN_WIDTH, LANE_MIN_WIDTH_FIVE } from "./Board";
 
 // Five lanes (Backlog first) take the narrower minimum so Done fits whole in the
@@ -60,4 +61,31 @@ describe("the board's lane width", () => {
     expect(LANE_MIN_WIDTH).toBe("240px");
     expect(LANE_MIN_WIDTH_FIVE).toBe("230px");
   });
+});
+
+describe("a lane's hint sentence", () => {
+  it.each(["github", "ado"])(
+    "on a %s Space keeps every `--` dash whole, with no break between its hyphens",
+    (kind) => {
+      tracker = kind;
+      const { container } = render(
+        <MemoryRouter>
+          <Board />
+        </MemoryRouter>,
+      );
+      const hints = Array.from(container.querySelectorAll<HTMLElement>("[data-lane-hint]"))
+        .map((h) => h.textContent ?? "")
+        .filter((t) => t.includes("-"));
+      expect(hints.length).toBeGreaterThanOrEqual(3);
+      const dashes = Array.from(container.querySelectorAll<HTMLElement>("[data-lane-hint] span"));
+      expect(dashes.length).toBe(hints.length);
+      for (const dash of dashes) {
+        expect(dash.textContent).toBe("--");
+        expect(getComputedStyle(dash).whiteSpace).toBe("nowrap");
+      }
+      const sentences = LANES.map((lane) => laneHint(lane, kind));
+      for (const text of hints) expect(sentences).toContain(text);
+      expect(hints.join("")).not.toContain("\u2060");
+    },
+  );
 });
