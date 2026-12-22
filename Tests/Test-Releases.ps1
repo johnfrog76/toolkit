@@ -414,6 +414,11 @@ $mtLine = @(Select-P20NextLineTags -Cards $mtCards -Files $mtFiles -Tags $mtTags
 Assert-True 'a maintenance plan in progress counts from the newest tag of its own line (v1.7.0), not the newest overall (v1.8.0)' ($mtLine.Count -eq 1 -and [string]$mtLine[0].tag -ceq 'v1.7.0') (($mtLine | ForEach-Object { $_.tag }) -join ',')
 $mtSuggest = Get-P20SuggestedVersion -Tags $mtLine -Counts ([ordered]@{ added = 0; changed = 0; fixed = 2; removed = 0 })
 Assert-True 'a maintenance plan suggests its patch from its own line: v1.7.1, not v1.8.1' ([string]$mtSuggest.version -ceq 'v1.7.1') ([string]$mtSuggest.version)
+$mtBelow = @(ConvertFrom-P20TagRefs -Lines @("v1.6.0`t2026-01-01", "v1.8.0`t2026-02-01"))
+$mtBelowLine = @(Select-P20NextLineTags -Cards $mtCards -Files $mtFiles -Tags $mtBelow)
+Assert-True 'a maintenance plan whose own line has no tag counts from the newest tag below the plan (v1.7.1, tags v1.6.0 and v1.8.0: from v1.6.0)' ($mtBelowLine.Count -ge 1 -and [string]$mtBelowLine[0].tag -ceq 'v1.6.0' -and @($mtBelowLine | Where-Object { [string]$_.tag -ceq 'v1.8.0' }).Count -eq 0) (($mtBelowLine | ForEach-Object { $_.tag }) -join ',')
+$mtNone = @(Select-P20NextLineTags -Cards $mtCards -Files $mtFiles -Tags @(ConvertFrom-P20TagRefs -Lines @("v1.8.0`t2026-02-01")))
+Assert-True 'a maintenance plan with no tag below it counts from the start of the branch: no tag' ($mtNone.Count -eq 0)
 $mtOrdinary = @(Select-P20NextLineTags -Cards $mtCards -Files @{} -Tags $mtTags)
 Assert-True 'an ordinary plan in progress counts from the newest tag overall' ($mtOrdinary.Count -eq 2 -and [string]$mtOrdinary[0].tag -ceq 'v1.8.0')
 $spCards = @(
@@ -535,7 +540,9 @@ foreach ($row in @($suggestTable.rows)) {
         foreach ($f in @($row.files.PSObject.Properties)) { foreach ($l in @($f.Value)) { $rowLines += ('refs/heads/main:changelog.d/' + $f.Name + ':' + $l) } }
         $rowCounts = Get-P20EntryKindCounts -EntryLines $rowLines
     }
-    $got = Get-P20SuggestedVersion -Tags $rowTags -Counts $rowCounts
+    $rowMaintenance = ''
+    if ($null -ne $row.PSObject.Properties['maintenance']) { $rowMaintenance = [string]$row.maintenance }
+    $got = Get-P20SuggestedVersion -Tags $rowTags -Counts $rowCounts -Maintenance $rowMaintenance
     $want = $row.expect
     $gotCounts = 'null'
     if ($null -ne $got.counts) { $gotCounts = (@($got.counts.Keys | ForEach-Object { "$_=$($got.counts[$_])" }) -join ',') }
@@ -545,7 +552,7 @@ foreach ($row in @($suggestTable.rows)) {
     $wantRow = "$($want.version)|$($want.bump)|$wantCounts|$($want.line)"
     Assert-True "the suggested version: $($row.name) reads '$($want.line)'" ($gotRow -ceq $wantRow -and ($null -eq $got.version) -eq ($null -eq $want.version)) $gotRow
 }
-Assert-True 'the suggested version: the table has a row for each input the rule distinguishes' ((@($suggestTable.rows | ForEach-Object { $_.name }) -join ',') -ceq 'removed,added,fixedOnly,changedOnly,mixed,noEntries,noTag,rcNewer,notRead,noVTag,zeroAdded,zeroRemoved,outOfOrder')
+Assert-True 'the suggested version: the table has a row for each input the rule distinguishes' ((@($suggestTable.rows | ForEach-Object { $_.name }) -join ',') -ceq 'removed,added,fixedOnly,changedOnly,mixed,noEntries,noTag,rcNewer,notRead,noVTag,zeroAdded,zeroRemoved,outOfOrder,maintenanceFixed,maintenanceAdded,maintenanceNoLineTag')
 
 # A release's notes: its CHANGELOG.md section's entries, and changelog.d/'s.
 $changelog = "# Changelog`n`n## [Unreleased]`n`n- waiting, not 1.1.0's`n`n## [1.10.0] - 2026-11-30`n`n- not 1.1.0's either`n`n## [1.1.0] - 2026-11-20`n`n### Added`n`n- one`n  wrapped onto a second line`n- two`n`n### Fixed`n`n- three`n-not a dash and a space`n`n## [1.0.0] - 2026-10-01`n`n- the first`n"

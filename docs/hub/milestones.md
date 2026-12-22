@@ -428,7 +428,7 @@ A stray far-ahead tag two majors up (`v10.0.0` typed for `v1.10.0`) passes no `1
 next major does ([Known gaps](../KNOWN-GAPS.md#a-stray-tag-in-the-same-major-version-passes-the-plans-below-it)).
 A maintenance plan -- its file carries `**Maintenance:** yes` -- is judged within its own `major.minor`
 line only, so a `v1.7.1` so marked stays in progress after `v1.8.0` is tagged or `v2.0.0` is cut, and its page counts
-commits, notes and the suggested version from its own line's newest tag (`v1.7.0`). A plan is its version: `1.9.0`
+commits, notes and the suggested version from its own line's newest tag (`v1.7.0`; the newest tag below the plan where the line has none), suggesting patch releases only. A plan is its version: `1.9.0`
 and `v1.9.0` are one plan, shown under its plan file's spelling, else the spelling of the first card that names it -- "first" being the first by card file name, compared ordinally, ties in the order read, over every card of `current/`, `backlog/` and `archive/` that has not shipped. The Backlog groups its rows by the same rule over the same cards: cards naming `1.9.0` and `v1.9.0` are one group, titled the same way. Where one version has several plan files, `releases/` is read before `milestones/`, then by file name, ordinal, and `Plan` writes into the one that exists. A checkpoint (`-rc`,
 with or without the `v`) is no release tag and passes nothing.
 

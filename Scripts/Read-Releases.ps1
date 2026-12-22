@@ -185,6 +185,7 @@ function Get-P20ReleasesWords {
         suggestedFromOne  = '{parts} entry'
         suggestedFromMany = '{parts} entries'
         suggestedKind = '{n} {kind}'
+        suggestedMaintenance = 'Suggested version: {version} (patch, from {from}; a maintenance line takes patch releases only)'
         noSuggestTag = 'No suggested version: there is no release tag to count from.'
         noSuggestEntries = 'No suggested version: nothing is waiting in changelog.d/.'
     }
@@ -704,15 +705,21 @@ function Select-P20CarryPlan {
 
 function Select-P20NextLineTags {
     <#
-      PURE: the tags the release in progress is counted from: the newest tag overall,
-      or -- where the next plan is marked `**Maintenance:** yes` -- the tags of its own
-      major.minor line (v1.7.1 counts from v1.7.0, not from v1.8.0). -Tags newest first.
+      PURE: the tags the release in progress is counted from -- its commits, compare link and
+      notes -- newest first: every tag, so the newest overall, for an ordinary plan; for a plan
+      marked `**Maintenance:** yes`, the tags of its own major.minor line (v1.7.1 counts from
+      v1.7.0, not v1.8.0), else -- the line having no tag -- the tags below the plan (plan
+      v1.7.1, tags v1.6.0 and v1.8.0: from v1.6.0), else none, which counts from the start of
+      the branch as an ordinary plan with no tag does. -Tags newest first.
     #>
     param($Cards = @(), [hashtable]$Files = @{}, $Tags = @())
     $next = Select-P20NextPlan -Cards $Cards -Files $Files -Tags $Tags
     if (-not $next -or -not (Test-P20PlanMaintenance -Title $next -Files $Files)) { return @($Tags) }
     $v = Get-P20ReleaseVersion $next
-    return @(@($Tags) | Where-Object { $_ -and $null -ne $_.version -and $_.version.Major -eq $v.Major -and $_.version.Minor -eq $v.Minor })
+    $all = @(@($Tags) | Where-Object { $_ -and $null -ne $_.version })
+    $line = @($all | Where-Object { $_.version.Major -eq $v.Major -and $_.version.Minor -eq $v.Minor })
+    if ($line.Count -gt 0) { return $line }
+    return @($all | Where-Object { $_.version -lt $v })
 }
 
 function Select-P20LaterPlans {
@@ -1591,7 +1598,7 @@ function Get-P20SuggestedVersion {
       says why, and this line is ''. A suggestion only: nothing tags, folds or
       publishes.
     #>
-    param($Tags = @(), $Counts = $null)
+    param($Tags = @(), $Counts = $null, [string]$Maintenance = '')
     $row = [ordered]@{ version = $null; bump = $null; counts = $null; line = '' }
     $kinds = Get-P20ChangelogKinds
     $total = 0
@@ -1609,12 +1616,30 @@ function Get-P20SuggestedVersion {
     if ($null -eq $newest) { $row.line = Format-P20ReleasesWord 'noSuggestTag'; return $row }
     if ($null -eq $row.counts) { return $row }
     if ($total -eq 0) { $row.line = Format-P20ReleasesWord 'noSuggestEntries'; return $row }
-    if ($row.counts['removed'] -gt 0) { $row.bump = 'major'; $v = New-Object System.Version(($newest.Major + 1), 0, 0) }
+    $spell = ''
+    if ("$(@($Tags)[0].tag)" -cmatch '^v') { $spell = 'v' }
+    $overridden = $false
+    $mv = $null
+    if ($Maintenance) { $mv = Get-P20ReleaseVersion $Maintenance }
+    if ($null -ne $mv) {
+        # A maintenance line takes patch releases only: the next patch after the newest tag on the
+        # line, or x.y.0 where the line has none; a bigger kind waiting is said, not obeyed.
+        $onLine = @(@($Tags) | Where-Object { $_ -and $null -ne $_.version -and $_.version.Major -eq $mv.Major -and $_.version.Minor -eq $mv.Minor } | Select-Object -First 1)
+        $row.bump = 'patch'
+        if ($onLine.Count -gt 0) {
+            $v = New-Object System.Version($mv.Major, $mv.Minor, ($onLine[0].version.Build + 1))
+            $spell = ''; if ("$($onLine[0].tag)" -cmatch '^v') { $spell = 'v' }
+        }
+        else {
+            $v = New-Object System.Version($mv.Major, $mv.Minor, 0)
+            $spell = ''; if ($Maintenance -cmatch '^v') { $spell = 'v' }
+        }
+        $overridden = ($row.counts['removed'] -gt 0 -or $row.counts['added'] -gt 0)
+    }
+    elseif ($row.counts['removed'] -gt 0) { $row.bump = 'major'; $v = New-Object System.Version(($newest.Major + 1), 0, 0) }
     elseif ($row.counts['added'] -gt 0) { $row.bump = 'minor'; $v = New-Object System.Version($newest.Major, ($newest.Minor + 1), 0) }
     else { $row.bump = 'patch'; $v = New-Object System.Version($newest.Major, $newest.Minor, ($newest.Build + 1)) }
     # The suggestion is spelled as the newest tag is: a repository that tags 1.7.0 is told 1.8.0.
-    $spell = ''
-    if ("$(@($Tags)[0].tag)" -cmatch '^v') { $spell = 'v' }
     $row.version = $spell + $v.ToString(3)
     # "2 added", "1 added and 2 fixed", "1 added, 1 changed and 2 fixed", in the fold's order.
     $parts = @()
@@ -1626,6 +1651,7 @@ function Get-P20SuggestedVersion {
     $from = Format-P20ReleasesWord 'suggestedFromMany' @{ parts = $joined }
     if ($total -eq 1) { $from = Format-P20ReleasesWord 'suggestedFromOne' @{ parts = $joined } }
     $row.line = Format-P20ReleasesWord 'suggested' @{ version = $row.version; bump = $row.bump; from = $from }
+    if ($overridden) { $row.line = Format-P20ReleasesWord 'suggestedMaintenance' @{ version = $row.version; from = $from } }
     return $row
 }
 
@@ -1676,7 +1702,8 @@ function Read-P20NextRelease {
       suggested version (Get-P20SuggestedVersion). Returns the ordered row the
       JSON carries as `next`.
     #>
-    param([string]$Root, [string]$Repo, $Tags = @())
+    param([string]$Root, [string]$Repo, $Tags = @(), $AllTags = $null, [string]$Maintenance = '')
+    if ($null -eq $AllTags) { $AllTags = $Tags }
     $since = ''
     if (@($Tags).Count -gt 0) { $since = [string]@($Tags)[0].tag }
     $found = Resolve-P20ReleaseBranch -Root $Root
@@ -1699,7 +1726,7 @@ function Read-P20NextRelease {
         url         = (Get-P20NextReleaseUrl -Repo $Repo -Since $since -Branch $shown)
         closing     = (Format-P20ReleasesWord 'closingAll' @{ branch = $shown })
         # Until the entries are counted by kind: no tag's sentence, or none.
-        suggested   = (Get-P20SuggestedVersion -Tags $Tags -Counts $null)
+        suggested   = (Get-P20SuggestedVersion -Tags $AllTags -Counts $null -Maintenance $Maintenance)
     }
     if ($since) {
         $row.since = $since
@@ -1786,7 +1813,7 @@ function Read-P20NextRelease {
         $row.entriesLine = Format-P20ReleasesWord 'noEntryCount'
         return $row
     }
-    $row.suggested = Get-P20SuggestedVersion -Tags $Tags -Counts $kindCounts
+    $row.suggested = Get-P20SuggestedVersion -Tags $AllTags -Counts $kindCounts -Maintenance $Maintenance
     if ($null -eq $waiting) {
         $row.entriesLine = Format-P20ReleasesWord 'noEntryDir' @{ branch = $branch }
         return $row

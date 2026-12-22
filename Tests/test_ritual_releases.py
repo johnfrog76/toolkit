@@ -400,6 +400,9 @@ class TheRoute(unittest.TestCase):
                 "zeroAdded",
                 "zeroRemoved",
                 "outOfOrder",
+                "maintenanceFixed",
+                "maintenanceAdded",
+                "maintenanceNoLineTag",
             ],
         )
         for row in rows:

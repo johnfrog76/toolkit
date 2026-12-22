@@ -1961,8 +1961,7 @@ verb printed, so it exists once.
   stray tag in the **same** major (`v1.100.0` typed for `v1.10.0`) still passes every untagged plan below it, and
   one in the **next** major (`v2.0.0` typed for `v1.20.0`) passes every `1.x` plan below it
   ([Known gaps](../KNOWN-GAPS.md#a-stray-tag-in-the-same-major-version-passes-the-plans-below-it)).
-  A maintenance plan in progress counts its page from the newest tag of its **own** `major.minor` line: a `v1.7.1`
-  reads its commits, notes and suggested version from `v1.7.0` even where `v1.8.0` is tagged.
+  A maintenance plan counts its page -- commits, compare link, notes -- from the newest tag of its own `major.minor` line; where that line has no tag yet, from the newest release tag below the plan (a `v1.7.1` with tags `v1.6.0` and `v1.8.0` counts from `v1.6.0`), and with no tag below it, from the start of the branch, as an ordinary plan does. Its suggested version only ever bumps the patch of its own line: the next `x.y.(z+1)` after the newest tag on the line, or `x.y.0` where the line has none; where the waiting entries would call for more (an added or removed entry) the line says `a maintenance line takes patch releases only`.
 - **The plans after it** (`later`) are every plan above the next release that is not passed, in version order
   (`Invoke-P20LaterPlans`), each filled by the next release's own rule: its cards whose release line names it,
   in its order file's order, each with its state and its `Shipped in` line where it has one, its progress, and
