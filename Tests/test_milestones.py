@@ -97,13 +97,53 @@ class TheRead(_Fresh):
             resp = accounting._github_milestones(ORG, [])
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0][:2], ["gh", "api"])
-        self.assertEqual(calls[0][2:5], ["--method", "GET", "repos/johnfrog76/toolkit/milestones"])
+        self.assertEqual(calls[0][2:6], ["--method", "GET", "--paginate", "repos/johnfrog76/toolkit/milestones"])
         self.assertIn("state=all", calls[0])
         self.assertIn("per_page=100", calls[0])
         # No argument may put a query in the URL: gh takes query parameters as fields.
         self.assertTrue(all(not any(ch in a for ch in "&|<>") for a in calls[0]), calls[0])
         self.assertEqual(resp.milestones, [])
         self.assertIsNone(resp.reason)  # an empty list is a fine answer
+
+    def test_the_read_is_paginated(self):
+        calls: list[list[str]] = []
+
+        def fake_run(argv, **_kw):
+            calls.append(list(argv))
+            return subprocess.CompletedProcess(argv, 0, stdout="[]", stderr="")
+
+        with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
+            accounting._github_milestones(ORG, [])
+        self.assertIn("--paginate", calls[0])
+
+    def test_every_page_is_read_whether_gh_joins_them_or_not(self):
+        first = [gh_row(i, f"M{i}", 0, 1) for i in range(1, 101)]
+        second = [gh_row(101, "Past the first page", 0, 2)]
+        for sep in ("", "\n", " "):
+            with self.subTest(separator=repr(sep)):
+                accounting.forget_milestones()
+                out = json.dumps(first) + sep + json.dumps(second)
+
+                done = subprocess.CompletedProcess([], 0, stdout=out, stderr="")
+                with mock.patch.object(accounting.subprocess, "run", return_value=done):
+                    resp = accounting._github_milestones(ORG, [])
+                self.assertEqual(len(resp.milestones), 101)
+                self.assertEqual(resp.milestones[-1].title, "Past the first page")
+
+        accounting.forget_milestones()
+        merged = json.dumps(first + second)
+        with mock.patch.object(
+            accounting.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout=merged, stderr="")
+        ):
+            self.assertEqual(len(accounting._github_milestones(ORG, []).milestones), 101)
+
+    def test_text_that_is_not_json_is_a_reason(self):
+        with mock.patch.object(
+            accounting.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout="[{", stderr="")
+        ):
+            resp = accounting._github_milestones(ORG, [])
+        self.assertEqual(resp.milestones, [])
+        self.assertIn("not JSON", resp.reason)
 
     def test_the_fields(self):
         rows = [

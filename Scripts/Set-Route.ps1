@@ -430,6 +430,30 @@ function Read-P20RouteJson {
     return , $list.ToArray()
 }
 
+function Read-P20RouteJsonLines {
+    # A paginated read, one JSON object a line (`gh api --paginate ... --jq
+    # 'map(tojson)[]'`): every page, so a repository past one page is read to its
+    # last. Same refusals as Read-P20RouteJson.
+    param([string[]]$Arguments, [string]$What)
+    $got = Invoke-P20RouteGh -Arguments $Arguments
+    if (-not $got.ok) {
+        Write-CliError -Message "gh could not read $What for ${repo}: $($got.reason)" -Hint 'Nothing was written. gh auth status says whether gh is signed in.'
+        exit 2
+    }
+    $list = New-Object System.Collections.ArrayList
+    foreach ($line in @($got.out -split "`r?`n")) {
+        $text = ([string]$line).Trim()
+        if (-not $text) { continue }
+        try { $one = ConvertFrom-Json -InputObject $text }
+        catch {
+            Write-CliError -Message "gh answered with something that is not JSON when asked for $What." -Hint 'Nothing was written.'
+            exit 2
+        }
+        if ($null -ne $one) { [void]$list.Add($one) }
+    }
+    return , $list.ToArray()
+}
+
 # -- A seat of the org chart: who takes it, and the issue's card ----------------
 # -Seat names a seat as Staff -Seat does (Resolve-P20OrgSeatAddress, one rule),
 # in the tree in use. A model's seat routes to its family -- the -Size write; the
@@ -616,7 +640,7 @@ if ($seatAddress -and $assignMe) {
 
 $milestoneTitle = ''
 if ($Milestone) {
-    $rows = Read-P20RouteJson -What 'its milestones' -Arguments @('api', '--method', 'GET', "repos/$repo/milestones", '-f', 'state=open', '-F', 'per_page=100')
+    $rows = Read-P20RouteJsonLines -What 'its milestones' -Arguments @('api', '--method', 'GET', '--paginate', "repos/$repo/milestones", '-f', 'state=open', '-F', 'per_page=100', '--jq', 'map(tojson)[]')
     $titles = @($rows | ForEach-Object { [string]$_.title } | Where-Object { $_ })
     $milestoneTitle = @($titles | Where-Object { $_ -ieq $Milestone.Trim() }) | Select-Object -First 1
     if (-not $milestoneTitle) {

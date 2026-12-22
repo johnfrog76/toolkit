@@ -733,14 +733,27 @@ def milestone_reached(open_count: int, closed_count: int) -> bool:
 
 
 def github_milestone_rows(repo: str) -> tuple[list[Milestone], str | None]:
-    """One repo's milestones, every state, in ONE ``gh api`` call: (rows, None),
+    """One repo's milestones, every state, in ONE paginated ``gh api`` read: (rows, None),
     or ([], the reason). Unkept: every caller goes through ``kept_milestone_rows``,
     the one kept read both ``GET /api/milestones`` and Team Agile's ``GET
     /api/ritual/milestones`` (agent/solitaire/milestones.py) use."""
     # Query parameters go as flags, never in the URL. _gh_json refuses such an
     # argument before it runs.
+    # --paginate: a repository past one page of milestones is read to its last.
     rows, why = _gh_json(
-        ["gh", "api", "--method", "GET", f"repos/{repo}/milestones", "-f", "state=all", "-F", "per_page=100"]
+        [
+            "gh",
+            "api",
+            "--method",
+            "GET",
+            "--paginate",
+            f"repos/{repo}/milestones",
+            "-f",
+            "state=all",
+            "-F",
+            "per_page=100",
+        ],
+        paged=True,
     )
     if why:
         return [], gh_repo_reason(repo, why)
@@ -878,9 +891,30 @@ def unsafe_for_shell(cmd: list[str]) -> str | None:
     return None
 
 
-def _gh_json(cmd: list[str], timeout: int = 30):
+def _json_pages(text: str) -> list:
+    """Every page ``gh api --paginate`` printed, as one list. gh writes each page's
+    array one after the other (some versions merge them), so the text is read
+    value by value and the arrays are joined; a value that is not an array is
+    kept as it is. Raises ValueError for text that is not JSON."""
+    decoder = json.JSONDecoder()
+    pos, end = 0, len(text)
+    out: list = []
+    while True:
+        while pos < end and text[pos].isspace():
+            pos += 1
+        if pos >= end:
+            return out
+        value, pos = decoder.raw_decode(text, pos)
+        if isinstance(value, list):
+            out.extend(value)
+        else:
+            out.append(value)
+
+
+def _gh_json(cmd: list[str], timeout: int = 30, paged: bool = False):
     """One gh call, answered as (parsed JSON, why-not). The same three
-    failure sentences every gh read in this file speaks."""
+    failure sentences every gh read in this file speaks. ``paged`` is for a
+    call made with ``--paginate``: every page's rows come back as one list."""
     bad = unsafe_for_shell(cmd)
     if bad is not None:
         return None, f"refused before running: argument {bad!r} belongs in a -f field, not the URL"
@@ -892,6 +926,8 @@ def _gh_json(cmd: list[str], timeout: int = 30):
         why = (result.stderr or "").strip().splitlines()
         return None, why[0] if why else "gh returned an error"
     try:
+        if paged:
+            return _json_pages(result.stdout or ""), None
         return json.loads(result.stdout or "null"), None
     except ValueError:
         return None, "gh answered with something that is not JSON"
