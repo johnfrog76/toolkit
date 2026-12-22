@@ -794,6 +794,47 @@ Assert-True "#9: Dashboard completes and exits 0 when a project does not answer 
 Assert-True "#9: ...with no generic 'exit code' block after it" ($r.Output -notmatch 'exit code \d')
 Assert-True "#9: ...and the pipeline section names the project it could not read" ($r.Output -match 'YourProject -- did not answer')
 
+# -- Dashboard reads a pipeline-runs answer by what it is, not by its exit code alone --
+# One row per answer az can give with exit 0: nothing, text that is not JSON, a JSON
+# object (an error body), an empty list, a list of runs. The first three are a read that
+# failed and say so; the last two are a project with no runs and one with runs. A bad
+# project is followed by a good one, so each row also proves the run goes on.
+$runsStub = @'
+function global:az {
+    $global:LASTEXITCODE = 0
+    if ($args -contains 'pipelines') {
+        if ($args -contains 'BadProject') {
+            switch ($env:P20_TEST_RUNS) {
+                'empty'  { return }
+                'text'   { return 'ERROR: not json at all' }
+                'object' { return '{"message":"TF400813: not authorized"}' }
+                'none'   { return '[]' }
+                'runs'   { return '[{"id":7,"definition":{"name":"build-main"},"result":"succeeded","status":"completed","sourceBranch":"refs/heads/main","finishTime":"2026-10-01T10:00:00Z"}]' }
+            }
+        }
+        return '[]'
+    }
+    '[]'
+}
+function global:Resolve-P20Identity { return 'me@example.com' }
+$global:P20Config.Org = 'https://dev.azure.com/SomeOrg'
+$global:P20Config.Projects = @(@{ name = 'BadProject'; repo = 'bad-repo' }, @{ name = 'GoodProject'; repo = 'good-repo' })
+'@
+$runRows = @(
+    @{ Answer = 'empty';  Warns = $true;  Shows = $false }
+    @{ Answer = 'text';   Warns = $true;  Shows = $false }
+    @{ Answer = 'object'; Warns = $true;  Shows = $false }
+    @{ Answer = 'none';   Warns = $false; Shows = $false }
+    @{ Answer = 'runs';   Warns = $false; Shows = $true }
+)
+foreach ($row in $runRows) {
+    $r = Invoke-ChildRun "$tier1Env`n$runsStub`n${cfgPrefix}Dashboard`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE" -Environment @{ P20_TEST_RUNS = $row.Answer }
+    $warned = $r.Output -match 'BadProject -- did not answer in https://dev.azure.com/SomeOrg; its pipeline runs are not shown\.'
+    Assert-True "Dashboard, runs answer '$($row.Answer)': the project is $(if ($row.Warns) { 'named as not answering' } else { 'not named as failing' })" ($warned -eq $row.Warns)
+    Assert-True "Dashboard, runs answer '$($row.Answer)': runs $(if ($row.Shows) { 'are' } else { 'are not' }) shown" (($r.Output -match 'build-main') -eq $row.Shows)
+    Assert-True "Dashboard, runs answer '$($row.Answer)': no terminating error, completes, exit 0 (got $($r.ExitCode))" ($r.Output -match 'Dashboard complete' -and $r.Output -notmatch 'ConvertFrom-Json|Exception' -and $r.ExitCode -eq 0)
+}
+
 # Below Tier 1 the dashboard is the local view, and it asks no tracker: the tier
 # is the one $global:P20Env holds. Its error count reads the log the toolkit
 # writes, usage.<machine>.log in the log directory.
