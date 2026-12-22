@@ -1,4 +1,4 @@
-import { LANES, laneHint, legalMoves, whyNotAMove } from "./legalMoves";
+import { LANES, laneHint, legalMoves, unbreakableDash, whyNotAMove } from "./legalMoves";
 
 describe("legalMoves", () => {
   it("the lanes are the state vocabulary, in order, Backlog first, and nothing the board invented", () => {
@@ -45,5 +45,15 @@ describe("legalMoves", () => {
     expect(laneHint("In Progress")).toMatch(/drop one/);
     expect(laneHint("Code Review")).toMatch(/pull request/);
     expect(laneHint("Done")).toBe("");
+  });
+});
+
+describe("unbreakableDash", () => {
+  it("holds the two hyphens of a dash with a word joiner and changes no word", () => {
+    expect(unbreakableDash("here -- or")).toBe("here -\u2060- or");
+    expect(unbreakableDash("no dash")).toBe("no dash");
+    for (const lane of LANES) {
+      expect(unbreakableDash(laneHint(lane)).replace(/\u2060/g, "")).toBe(laneHint(lane));
+    }
   });
 });

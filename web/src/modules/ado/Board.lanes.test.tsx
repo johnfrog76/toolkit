@@ -61,3 +61,26 @@ describe("the board's lane width", () => {
     expect(LANE_MIN_WIDTH_FIVE).toBe("230px");
   });
 });
+
+describe("a lane's hint sentence", () => {
+  it.each(["github", "ado"])(
+    "on a %s Space keeps every `--` dash whole, with no break between its hyphens",
+    (kind) => {
+      tracker = kind;
+      const { container } = render(
+        <MemoryRouter>
+          <Board />
+        </MemoryRouter>,
+      );
+      const hints = Array.from(container.querySelectorAll<HTMLElement>("[data-lane-hint]"))
+        .map((h) => h.textContent ?? "")
+        .filter((t) => t.includes("-"));
+      expect(hints.length).toBeGreaterThanOrEqual(3);
+      for (const text of hints) {
+        expect(text).not.toMatch(/-{2}/);
+        expect(text).toMatch(/ -\u2060- /);
+        expect(text.replace(/\u2060/g, "")).toMatch(/ -- /);
+      }
+    },
+  );
+});

@@ -35,7 +35,7 @@ import type { CardActionContext } from "./cardActions";
 import { billableOutcomeMessage, useBillableToggle } from "./useBillableToggle";
 import type { CommandResponse, PromptInfo } from "./api.ado";
 import { commandResultMessage } from "./cliBridge";
-import { laneFor, laneHint, lanesFor, legalMoves } from "./legalMoves";
+import { laneFor, laneHint, lanesFor, legalMoves, unbreakableDash } from "./legalMoves";
 import { laneConfigKey, useEmptyLaneTitle, useLaneLabel } from "./laneNames";
 import { LaneLabelEditor } from "./LaneLabelEditor";
 import { TrackerBadge, trackerName } from "./TrackerBadge";
@@ -547,10 +547,10 @@ export function Board() {
               ) : (
                 <Caption1
                   className={mergeClasses(styles.quiet, styles.laneHint)}
-                  title={laneHint(lane, env?.tracker)}
+                  title={unbreakableDash(laneHint(lane, env?.tracker))}
                   data-lane-hint=""
                 >
-                  {laneHint(lane, env?.tracker)}
+                  {unbreakableDash(laneHint(lane, env?.tracker))}
                 </Caption1>
               )}
               {isDone ? (
