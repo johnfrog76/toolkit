@@ -232,7 +232,8 @@ function Get-P20SpaceRepositories {
         'owner/repo'[] }. Github is false on Azure DevOps and on a local Space, and
         then the <repo>#<n> form is not an id at all. A repo-grained address names one
         repository; otherwise the Space's projects[] entries each name one under the
-        address's owner (the rule Resolve-P20TrackerRepo reads). -Config is a seam.
+        address's owner -- Get-P20TrackerRepos, the rule Resolve-P20TrackerRepo
+        reads, so there is no second answer. -Config is a seam.
     #>
     param($Config)
     if (-not $Config) { $Config = $global:P20Config }
@@ -240,11 +241,7 @@ function Get-P20SpaceRepositories {
     if (-not $Config) { return $none }
     $org = [string]$Config.Org
     if ((Resolve-P20Tracker -OrgUrl $org) -ne 'github') { return $none }
-    $named = Get-P20TrackerRepoName -OrgUrl $org
-    if ($named) { return @{ Github = $true; Repos = @($named) } }
-    $owner = Get-P20TrackerOwner -OrgUrl $org
-    $repos = @(@($Config.Projects) | ForEach-Object { $_.repo } | Where-Object { $_ } | ForEach-Object { "$owner/$_" })
-    return @{ Github = $true; Repos = $repos }
+    return @{ Github = $true; Repos = @(Get-P20TrackerRepos -OrgUrl $org -Projects $Config.Projects) }
 }
 
 function Get-P20CardRepository {
@@ -469,6 +466,62 @@ function Resolve-P20CardArgument {
         if ($partial.Count -gt 0) { $result.Match = $partial; $result.Fuzzy = $true }
     }
     return $result
+}
+
+function Resolve-P20CardInFolders {
+    <#
+        Resolve-P20CardArgument over folders searched IN TURN -- current/ before
+        backlog/ before archive/ -- for the verbs that take the first folder
+        holding the card: a card in play outranks an archived round of itself.
+
+        Returns @{ Resolved = <the resolver's result for the folder that answered,
+        else the first folder's>; Found = <FileInfo[]>; Folder = <that folder, or ''> }.
+
+        One exception to "the first folder wins". A bare number, on a GitHub Space
+        reading more than one repository, may name cards of different repositories,
+        and those may sit in different folders. A later folder's card whose
+        repository is not among the first folder's is a SECOND card, not a later
+        round of the first, so it is added to Found and the caller's "matches N
+        cards" refusal names them all.
+
+        -Filter keeps the files a verb treats as cards ('*.md' by default).
+    #>
+    param(
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Argument,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][AllowNull()][string[]]$Folders,
+        [hashtable]$WorkItemTypes,
+        [switch]$AllowPath,
+        [string]$PromptsRoot = '',
+        [string]$Filter = '*.md',
+        [hashtable]$Space
+    )
+    $answer = @{ Resolved = $null; Found = @(); Folder = '' }
+    $repos = @()
+    $bareOnMany = $false
+    foreach ($one in @(@($Folders) | Where-Object { $_ })) {
+        $r = Resolve-P20CardArgument -Argument $Argument -Folder @($one) -WorkItemTypes $WorkItemTypes -AllowPath:$AllowPath -PromptsRoot $PromptsRoot -Space $Space
+        if (-not $Space) { $Space = $r.Space }
+        $hits = @(@($r.Match) | Where-Object { $_.Name -like $Filter })
+        if (-not $answer.Folder) {
+            if (-not $answer.Resolved -or $hits.Count -gt 0) { $answer.Resolved = $r }
+            if ($hits.Count -eq 0) { continue }
+            $answer.Found = $hits
+            $answer.Folder = $one
+            $bareOnMany = $r.IsId -and -not $r.RepoForm -and $r.Space.Github -and @($r.Space.Repos).Count -gt 1
+            if (-not $bareOnMany) { break }
+            $repos = @($hits | ForEach-Object { Get-P20CardRepository -Path $_.FullName })
+            continue
+        }
+        $others = @($hits | Where-Object { $repos -notcontains (Get-P20CardRepository -Path $_.FullName) })
+        if ($others.Count -gt 0) {
+            $answer.Found = @($answer.Found) + $others
+            $repos += @($others | ForEach-Object { Get-P20CardRepository -Path $_.FullName })
+        }
+    }
+    if (-not $answer.Resolved) {
+        $answer.Resolved = Resolve-P20CardArgument -Argument $Argument -Folder @() -WorkItemTypes $WorkItemTypes -AllowPath:$AllowPath -PromptsRoot $PromptsRoot -Space $Space
+    }
+    return $answer
 }
 
 # The alphabet a generated id is drawn from. No 0 O 1 I L B 8 S 5 Z: every one of

@@ -1208,6 +1208,36 @@ function global:gh {
     Assert-True "with the hint that shows the form" ($r.Text -match [regex]::Escape("Name the repository: ${rpPrefix}NewPrompt <repo>#<n>, where <repo> is one of: a, b.")) $r.Text
     Assert-True "and acts on neither" (@($r.Calls | Where-Object { $_ -match '^gh issue' }).Count -eq 0) ($r.Calls -join ' | ')
 
+    # The two cards in DIFFERENT folders: a's planned in backlog/, b's in play in current/.
+    # The first folder holding the number does not end the search: another repository's
+    # card further on is a second card, and a bare number is still asked about.
+    $multiCurrent = Join-Path $rpHub "multi/$($rpFolders.current)"
+    New-Item -ItemType Directory -Path $multiCurrent -Force | Out-Null
+    $cardB = Join-Path $multiCurrent $bCards[0].Name
+    Move-Item -LiteralPath $bCards[0].FullName -Destination $cardB
+    $r = Invoke-RepoIdVerb 'multi' "${rpPrefix}NewPrompt 12"
+    Assert-True "the two cards in current/ and backlog/: a bare 12 is still refused, naming both" ($r.Text -match 'EXIT=2' -and $r.Text -match 'matches 2 cards' -and $r.Text -match '\(acme/a\)' -and $r.Text -match '\(acme/b\)') $r.Text
+    $r = Invoke-RepoIdVerb 'multi' "${rpPrefix}Billable 12 -No"
+    Assert-True "and 'Billable 12' refuses the same way" ($r.Text -match 'EXIT=2' -and $r.Text -match 'matches 2 cards') $r.Text
+    Assert-True "writing into neither card" (-not ((Get-Content -LiteralPath $cardB -Raw) -match 'Billable') -and -not ((Get-Content -LiteralPath $cardA -Raw) -match 'Billable')) $r.Text
+    $r = Invoke-RepoIdVerb 'multi' "${rpPrefix}Billable b#12 -No"
+    Assert-True "while 'Billable b#12' names b's card and writes it" ($r.Text -match 'EXIT=0' -and (Get-Content -LiteralPath $cardB -Raw) -match 'Billable') $r.Text
+
+    # An archived round of the SAME repository's card is that card's history, not a
+    # second card: the card in play answers, as it does on a Space with one repository.
+    Remove-Item -LiteralPath $cardB
+    $multiArchive = Join-Path $rpHub "multi/$($rpFolders.archive)"
+    New-Item -ItemType Directory -Path $multiArchive -Force | Out-Null
+    $multiCurrentA = Join-Path $multiCurrent 'Task12-issue-from-a.prompt.md'
+    Move-Item -LiteralPath $cardA -Destination $multiCurrentA
+    $cardA = $multiCurrentA
+    Write-FixtureText (Join-Path $multiArchive 'Task12-issue-from-a-r1.prompt.md') "# a`n`n**ADO Link:** https://github.com/acme/a/issues/12`n"
+    $r = Invoke-RepoIdVerb 'multi' "${rpPrefix}Billable 12 -No"
+    Assert-True "a's card in current/ and its archived round: a bare 12 is a's card in play" ($r.Text -match 'EXIT=0' -and (Get-Content -LiteralPath $cardA -Raw) -match 'Billable') $r.Text
+
+    $r = Invoke-RepoIdVerb 'multi' "${rpPrefix}NewPrompt a#0"
+    Assert-True "'NewPrompt a#0' names a repository the Space reads, and is refused for its number" ($r.Text -match 'EXIT=2' -and $r.Text -match 'names no issue' -and $r.Text -notmatch 'does not read') $r.Text
+
     $r = Invoke-RepoIdVerb 'multi' "${rpPrefix}NewPrompt 99"
     Assert-True "a bare number nothing carries, on two repositories, refuses with the form in its hint" ($r.Text -match 'EXIT=2' -and $r.Text -match [regex]::Escape("Name the repository: ${rpPrefix}NewPrompt <repo>#<n>, where <repo> is one of: a, b.")) $r.Text
     Assert-True "and fetches nothing" (@($r.Calls | Where-Object { $_ -match 'issue view' }).Count -eq 0) ($r.Calls -join ' | ')

@@ -262,8 +262,14 @@ $script:NamedRepo = ''
 if ($WorkItemId) {
     $typedRead = Resolve-P20CardArgument -Argument $WorkItemId -Folder @() -WorkItemTypes @{}
     if ($typedRead.RepoForm) {
-        if ($typedRead.UnknownRepo -or -not $typedRead.Number) {
+        if ($typedRead.UnknownRepo) {
             Write-P20UnknownRepositoryRefusal -Result $typedRead -Argument $WorkItemId -Command 'NewPrompt'
+            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
+        if (-not $typedRead.Number) {
+            # The repository is read; the number names no issue (an issue number starts at 1).
+            Write-CliError -Message "'$WorkItemId' names no issue: an issue number starts at 1." `
+                -Hint "Pass the issue's own number: $(Get-CliPrefix)NewPrompt <repo>#<n>."
             exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
         }
         $script:NamedRepo = $typedRead.Repo
@@ -909,17 +915,19 @@ function Get-NextLocalId {
 # came back, and scaffolding it again is the reopen flow, not an overwrite.
 $existingFolders = @($OutputFolder) + @($script:SpaceCardFolders) | Select-Object -Unique
 if ($WorkItemId) {
-    $existingCards = @()
-    $existingIn = $OutputFolder
-    $existingRead = $null
+    # The one id rule, with the repository the typed argument named (if it did),
+    # through the one folder walk: the first folder holding the card answers, and
+    # a bare number's card of ANOTHER repository in a later folder is counted too.
+    $existingByPath = [ordered]@{}
     foreach ($relFolder in $existingFolders) {
         $existingFolder = Resolve-TargetFolder $relFolder
-        if (-not (Test-Path -LiteralPath $existingFolder)) { continue }
-        # The one id rule, with the repository the typed argument named (if it did).
-        $existingRead = Resolve-P20CardArgument -Argument $script:TypedId -Folder @($existingFolder) -WorkItemTypes $script:WorkItemTypes -PromptsRoot $promptsRoot
-        $existingCards = @(@($existingRead.Match) | Where-Object { $_.Name -like '*.prompt.md' } | Sort-Object Name)
-        if ($existingCards.Count -gt 0) { $existingIn = $relFolder; break }
+        if (Test-Path -LiteralPath $existingFolder) { $existingByPath[$existingFolder] = $relFolder }
     }
+    $existingWalk = Resolve-P20CardInFolders -Argument $script:TypedId -Folders @($existingByPath.Keys) -WorkItemTypes $script:WorkItemTypes -PromptsRoot $promptsRoot -Filter '*.prompt.md'
+    $existingRead = $existingWalk.Resolved
+    $existingCards = @(@($existingWalk.Found) | Sort-Object Name)
+    $existingIn = $OutputFolder
+    if ($existingWalk.Folder) { $existingIn = $existingByPath[$existingWalk.Folder] }
     # A bare number that several cards carry, on a Space reading several repositories,
     # is not a card that already exists: it is asked about, not guessed.
     if ($existingCards.Count -gt 1 -and -not $script:NamedRepo -and $existingRead.Space.Github -and @($existingRead.Space.Repos).Count -gt 1) {
@@ -1086,7 +1094,7 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     if (-not $repoAnswer.Repo) {
         $repoHint = $repoAnswer.Hint
         if ($repoAnswer.Kind -eq 'manyRepos') {
-            $repoHint = "Name the repository: $(Get-CliPrefix)NewPrompt <repo>#<n>, where <repo> is one of: $((@($repoAnswer.Repos)) -join ', ')."
+            $repoHint = Get-P20RepositoryHint -Command 'NewPrompt' -Result @{ IsId = $true; Space = @{ Github = $true; Repos = @($repoAnswer.Repos) } }
         }
         Write-CliError -Message "$($repoAnswer.Reason) Issue $WorkItemId cannot be found." -Hint $repoHint
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
