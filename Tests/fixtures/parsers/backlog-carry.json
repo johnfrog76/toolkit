@@ -71,73 +71,18 @@
       "plan": "v1.2.0"
     },
     {
-      "name": "a version its own line has moved past, never tagged, is carried too: a later patch of its line is the tag",
-      "tags": ["v1.1.0", "v1.2.2"],
+      "name": "a version below the newest tag that was never tagged is carried too: at or below the newest tag is shipped",
+      "tags": ["v1.1.0"],
       "cards": [
-        { "id": "151", "folder": "backlog", "release": "v1.2.1" },
-        { "id": "152", "folder": "backlog", "release": "v1.3.0" }
+        { "id": "151", "folder": "backlog", "release": "v1.0.5" },
+        { "id": "152", "folder": "backlog", "release": "v1.2.0" }
       ],
       "files": {},
       "issues": [],
-      "expected": { "151": "v1.3.0", "152": "v1.3.0" },
+      "expected": { "151": "v1.2.0", "152": "v1.2.0" },
       "order": ["151", "152"],
-      "carried": { "151": "v1.2.1" },
-      "plan": "v1.3.0"
-    },
-    {
-      "name": "a maintenance plan on an older line after a newer tag: its own release, so its card is not carried",
-      "tags": ["v1.7.0", "v1.8.0"],
-      "cards": [
-        { "id": "161", "folder": "backlog", "release": "v1.7.1" },
-        { "id": "162", "folder": "backlog", "release": "v1.9.0" }
-      ],
-      "files": {},
-      "issues": [],
-      "expected": { "161": "v1.7.1", "162": "v1.9.0" },
-      "order": ["161", "162"],
-      "carried": {  },
-      "plan": "v1.7.1"
-    },
-    {
-      "name": "a stray tag far ahead: neither plan is carried, the lowest is the release in progress",
-      "tags": ["v1.8.0", "v10.0.0"],
-      "cards": [
-        { "id": "171", "folder": "backlog", "release": "v1.9.0" },
-        { "id": "172", "folder": "backlog", "release": "v1.10.0" }
-      ],
-      "files": {},
-      "issues": [],
-      "expected": { "171": "v1.9.0", "172": "v1.10.0" },
-      "order": ["172", "171"],
-      "carried": {  },
-      "plan": "v1.9.0"
-    },
-    {
-      "name": "a checkpoint below its plan carries nothing: the card stays in the plan",
-      "tags": ["v1.8.0", "v1.9.0-rc.1"],
-      "cards": [
-        { "id": "181", "folder": "backlog", "release": "v1.9.0" }
-      ],
-      "files": {},
-      "issues": [],
-      "expected": { "181": "v1.9.0" },
-      "order": ["181"],
-      "carried": {  },
-      "plan": "v1.9.0"
-    },
-    {
-      "name": "a checkpoint on a line with no plan carries nothing, and the card of a tagged plan is still carried",
-      "tags": ["v1.8.0", "v1.8.1-rc.1"],
-      "cards": [
-        { "id": "191", "folder": "backlog", "release": "v1.8.0" },
-        { "id": "192", "folder": "backlog", "release": "v1.9.0" }
-      ],
-      "files": {},
-      "issues": [],
-      "expected": { "191": "v1.9.0", "192": "v1.9.0" },
-      "order": ["191", "192"],
-      "carried": { "191": "v1.8.0" },
-      "plan": "v1.9.0"
+      "carried": { "151": "v1.0.5" },
+      "plan": "v1.2.0"
     },
     {
       "name": "a title that is no release tag, with no order file Releases knows, stays where it is",

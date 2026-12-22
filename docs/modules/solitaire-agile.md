@@ -1687,7 +1687,9 @@ is. **The counts are issues, and pull requests are not counted.** GitHub's own `
 `closed_issues` include a milestone's pull requests, so the read counts for itself: one paginated read of
 the repository's issues that have a milestone (`gh api --method GET --paginate repos/{owner}/{repo}/issues
 -f milestone=* -f state=all -F per_page=100`), a pull request left out, grouped by milestone -- the way a
-plan's wrapped milestone is counted below. A milestone with two issues and one pull request reads 2 of 2 on
+plan's wrapped milestone is counted below. That read has a 120 s timeout; a repository with issues turned
+off (HTTP 410) has none to count, so each of its milestones reads 0 of 0 and none is reached, and a read that
+times out or fails shows the not-read sentence rather than an empty card. A milestone with two issues and one pull request reads 2 of 2 on
 the Stats card, on this tab and in a plan, and is reached in all of them or in none. The tab reads no card: a card's release line feeds the suggestion and the PM Corner above, through
 the one card reader, and never these counts, which are the tracker's own issues. What the route adds is Team Agile's shape around it: the module's gate, `?space=`, the tracker state
 the ceremonies answer with (any repo that fails fails the read, with its reason, never a raise). The read

@@ -140,6 +140,44 @@ class TheRead(_Fresh):
         self.assertEqual(resp.milestones, [])
         self.assertIn("rate limited", resp.reason)
 
+    def test_the_issues_read_has_a_longer_timeout(self):
+        timeouts: list[float] = []
+
+        def fake_run(argv, timeout=None, **_kw):
+            if any(a.endswith("/issues") for a in argv):
+                timeouts.append(timeout)
+            return subprocess.CompletedProcess(argv, 0, stdout="[]", stderr="")
+
+        with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
+            accounting._github_milestones(ORG, [])
+        self.assertEqual(timeouts, [120])
+
+    def test_issues_disabled_reads_as_no_issues_not_a_failure(self):
+        def fake_run(argv, **_kw):
+            if any(a.endswith("/issues") for a in argv):
+                return subprocess.CompletedProcess(
+                    argv, 1, stdout="", stderr="gh: Issues are disabled for this repo (HTTP 410)"
+                )
+            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps([gh_row(1, "M", 0, 3)]), stderr="")
+
+        with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
+            resp = accounting._github_milestones(ORG, [])
+        self.assertIsNone(resp.reason)
+        (m,) = resp.milestones
+        self.assertEqual((m.open, m.closed, m.reached), (0, 0, False))
+
+    def test_an_issues_read_that_times_out_is_the_not_read_sentence_and_no_empty_card(self):
+        def fake_run(argv, **_kw):
+            if any(a.endswith("/issues") for a in argv):
+                raise subprocess.TimeoutExpired(argv, 120)
+            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps([gh_row(1, "M", 0, 3)]), stderr="")
+
+        with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
+            resp = accounting._github_milestones(ORG, [])
+        self.assertEqual(resp.milestones, [])
+        self.assertTrue(resp.reason)
+        self.assertIn("did not answer", resp.reason)
+
     def test_the_read_is_paginated(self):
         calls: list[list[str]] = []
 

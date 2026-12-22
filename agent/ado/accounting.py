@@ -732,6 +732,12 @@ def milestone_reached(open_count: int, closed_count: int) -> bool:
     return closed_count > 0 and open_count == 0
 
 
+# A repository's milestoned issues are read page after page, so the read gets longer than one call's 30 s.
+MILESTONE_ISSUES_TIMEOUT_SECONDS = 120
+# What gh says when the repository has issues turned off: HTTP 410.
+_ISSUES_DISABLED = "HTTP 410"
+
+
 def _milestone_issue_counts(repo: str) -> tuple[dict[int, tuple[int, int]], str | None]:
     """Each milestone's (open, closed) issue counts, pull requests left out, from ONE
     paginated read of the repository's issues that have a milestone: ({number:
@@ -739,8 +745,12 @@ def _milestone_issue_counts(repo: str) -> tuple[dict[int, tuple[int, int]], str 
     items, why = _gh_json(
         ["gh", "api", "--method", "GET", "--paginate", f"repos/{repo}/issues", "-f", "milestone=*", "-f", "state=all"]
         + ["-F", "per_page=100"],
+        timeout=MILESTONE_ISSUES_TIMEOUT_SECONDS,
         paged=True,
     )
+    if why and _ISSUES_DISABLED in why:
+        # A repository with issues turned off has none to count: every milestone reads 0 of 0.
+        return {}, None
     if why:
         return {}, why
     counts: dict[int, list[int]] = {}

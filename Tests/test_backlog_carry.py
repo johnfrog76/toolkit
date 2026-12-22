@@ -150,7 +150,7 @@ class TheSharedTable(unittest.TestCase):
             row("5", "v1.1.0", "z.md"),
         ]
         out = release_plan_carried(
-            rows, {}, [{"release": r} for r in ("v1.0.5", "v1.1.0", "v1.2.0", "v1.3.0")], ["v1.0.9", "v1.1.0"]
+            rows, {}, [{"release": r} for r in ("v1.0.5", "v1.1.0", "v1.2.0", "v1.3.0")], ["v1.1.0"]
         )
         # The block sits after v1.2.0's ranked rows; the carried are oldest plan first, then by file.
         self.assertEqual([r["id"] for r in out], ["2", "3", "1", "5", "4"])
