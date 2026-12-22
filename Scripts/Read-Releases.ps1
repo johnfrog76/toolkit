@@ -582,7 +582,7 @@ function Get-P20PlanTitles {
         if ($null -ne $v -and -not $byCard.ContainsKey([string]$v)) { $byCard[[string]$v] = [string]$row.release }
     }
     $byFile = @{}
-    foreach ($key in @($Files.Keys | Sort-Object)) {
+    foreach ($key in @(Get-P20ReleaseFileKeys -Files $Files)) {
         $t = Get-P20MilestoneTitle ([string]$Files[$key])
         if (-not $t) { continue }
         # Only the file the one rule finds for its own title is that title's.
@@ -599,27 +599,37 @@ function Get-P20PlanTitles {
     return @($rows | Sort-Object -Property @{ Expression = { $_.version } })
 }
 
+function Test-P20SameRelease {
+    # Whether two release titles are one group: equal ignoring case, or the same version
+    # (1.9.0 and v1.9.0). Mirror: _same_release in agent/core/parsers.py.
+    param([string]$A, [string]$B)
+    if ($A.ToLowerInvariant() -ceq $B.ToLowerInvariant()) { return $true }
+    $va = Get-P20ReleaseVersion $A; $vb = Get-P20ReleaseVersion $B
+    return ($null -ne $va -and $null -ne $vb -and $va -eq $vb)
+}
+
 function Select-P20PlanOrderFile {
     <#
-      PURE: the order file of the PLAN a title names, matched by version: the file the one
-      rule finds for the title (Select-P20ReleaseOrderFile), else the file whose own heading is
-      the same version in the other spelling (`# v1.7.1` for a card that names 1.7.1), the
-      first by key. The shape Select-P20ReleaseOrderFile returns.
+      PURE: the order file of the PLAN a title names, matched by version: of the files whose
+      own heading is that version in either spelling (and is the file the one rule finds for
+      that heading), the first in Get-P20ReleaseFileKeys order -- releases/ before
+      milestones/, then by name. A title that is no release tag, or a plan with no such file,
+      is Select-P20ReleaseOrderFile's answer. The shape it returns.
       Mirror: release_plan_file in agent/core/parsers.py.
     #>
     param([hashtable]$Files = @{}, [AllowEmptyString()][string]$Title)
-    $found = Select-P20ReleaseOrderFile -Files $Files -Title $Title
     $v = Get-P20ReleaseVersion $Title
-    if ($found.Exists -or $null -eq $v) { return $found }
-    foreach ($key in @($Files.Keys | Sort-Object)) {
-        $heading = Get-P20MilestoneTitle ([string]$Files[$key])
-        if (-not $heading) { continue }
-        $hv = Get-P20ReleaseVersion $heading
-        if ($null -eq $hv -or $hv -ne $v) { continue }
-        if ((Select-P20ReleaseOrderFile -Files $Files -Title $heading).Key -cne [string]$key) { continue }
-        return @{ Key = [string]$key; Text = [string]$Files[$key]; Exists = $true; Other = ''; OtherKey = '' }
+    if ($null -ne $v) {
+        foreach ($key in @(Get-P20ReleaseFileKeys -Files $Files)) {
+            $heading = Get-P20MilestoneTitle ([string]$Files[$key])
+            if (-not $heading) { continue }
+            $hv = Get-P20ReleaseVersion $heading
+            if ($null -eq $hv -or $hv -ne $v) { continue }
+            if ((Select-P20ReleaseOrderFile -Files $Files -Title $heading).Key -cne [string]$key) { continue }
+            return @{ Key = [string]$key; Text = [string]$Files[$key]; Exists = $true; Other = ''; OtherKey = '' }
+        }
     }
-    return $found
+    return (Select-P20ReleaseOrderFile -Files $Files -Title $Title)
 }
 
 function Test-P20PlanMaintenance {
@@ -1062,13 +1072,13 @@ function Invoke-P20ReleasePlan {
                 $line = [string]$card.release
                 if ($line) {
                     $said = Format-P20ReleasesWord 'sourceRelease'
-                    if ($line -cne $next) { $said = Format-P20ReleasesWord 'sourceReleaseOther' @{ tag = $line } }
+                    if (-not (Test-P20SameRelease $line $next)) { $said = Format-P20ReleasesWord 'sourceReleaseOther' @{ tag = $line } }
                     $sources += , ([ordered]@{ kind = 'release'; text = $said; name = (Format-P20ReleasesWord 'sourceReleaseName' @{ tag = $line }) })
                 }
             }
             $out.sources = [object[]]$sources
             $rows += , $out
-            if ([string]$card.release -ceq $next) { [void]$counted.Add($out) }
+            if (Test-P20SameRelease ([string]$card.release) $next) { [void]$counted.Add($out) }
             continue
         }
         $i = $hit.issue

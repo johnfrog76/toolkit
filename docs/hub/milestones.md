@@ -258,7 +258,7 @@ and a waiting card carried into it stays where its own line puts it. `Backlog -A
 ### A card carried from a tagged release
 
 A card is planned for a release by its release line, and a release can be tagged without it. The Releases tab
-carries such a card into the release in progress, marked `Carried from <tag>`; the Backlog does the same, by the
+carries such a card into the lowest ordinary plan in progress, marked `Carried from <tag>`; the Backlog does the same, by the
 same rule, so the two tabs agree. It is derived on every read and never written: the card file is not touched, and
 its release line still names the release it was planned for.
 
@@ -418,8 +418,8 @@ What the plan is worked out to be, each time it is read, by `Releases` from the 
 | **the next release** | the lowest plan not passed (no release tag of its own major at or above it and none in the next major; with no tag, the lowest plan), named by a card's line or by an order file's heading; the Releases tab opens on it, named for its tag |
 | **its cards** | every card in `current/`, `backlog/` and `archive/` whose release line names it, in the order this file gives and then unranked by `**Created:**` -- the order rule above, read over the archive too, because a finished card is part of the release |
 | **each card's state, and the progress** | the one state rule ([the card](cards.md#state-is-derived-never-stored)), and the `Done` cards of all of them |
-| **carried** | a card whose line names a passed plan shows first in the next release, marked `Carried from <tag>`, when it is still open in `current/` or `backlog/`, whatever it shipped in, or archived with a commit in no release yet |
-| **the plans after it** | every plan above the next release, in version order, each its own page on the Releases tab after the next one's, `Planned`: its cards and the GitHub milestones it wraps read by the same rule, its own `-rc` tags as its checkpoints (`v2.0.0-rc.1` is `v2.0.0`'s), nothing carried in, and no notes, suggested version or dates |
+| **carried** | a card whose line names a passed plan shows first in the lowest ordinary plan in progress (never a maintenance plan), marked `Carried from <tag>`, when it is still open in `current/` or `backlog/`, whatever it shipped in, or archived with a commit in no release yet |
+| **the plans after it** | every plan above the next release, in version order, each its own page on the Releases tab after the next one's, `Planned`: its cards and the GitHub milestones it wraps read by the same rule, its own `-rc` tags as its checkpoints (`v2.0.0-rc.1` is `v2.0.0`'s), nothing carried in unless it is the lowest ordinary plan in progress -- where the next release is a maintenance plan the carried sit on the ordinary plan after it -- and no notes, suggested version or dates |
 
 A plan's title is read from an order file only where the rule above finds that file for that title, and from a
 card's line only where the card has not shipped. A plan is **passed** when a release tag of its own major version is at or above it, on any line, or any release
@@ -429,7 +429,7 @@ next major does ([Known gaps](../KNOWN-GAPS.md#a-stray-tag-in-the-same-major-ver
 A maintenance plan -- its file carries `**Maintenance:** yes` -- is judged within its own `major.minor`
 line only, so a `v1.7.1` so marked stays in progress after `v1.8.0` is tagged or `v2.0.0` is cut, and its page counts
 commits, notes and the suggested version from its own line's newest tag (`v1.7.0`). A plan is its version: `1.9.0`
-and `v1.9.0` are one plan, shown under its plan file's spelling, else the spelling of the first card that names it -- "first" being the first by card file name, compared ordinally, ties in the order read. The Backlog groups its rows by the same rule: cards naming `1.9.0` and `v1.9.0` are one group, titled the same way. A checkpoint (`-rc`,
+and `v1.9.0` are one plan, shown under its plan file's spelling, else the spelling of the first card that names it -- "first" being the first by card file name, compared ordinally, ties in the order read, over every card of `current/`, `backlog/` and `archive/` that has not shipped. The Backlog groups its rows by the same rule over the same cards: cards naming `1.9.0` and `v1.9.0` are one group, titled the same way. Where one version has several plan files, `releases/` is read before `milestones/`, then by file name, ordinal, and `Plan` writes into the one that exists. A checkpoint (`-rc`,
 with or without the `v`) is no release tag and passes nothing.
 
 **Carried is derived, and never written.** When a tag is cut nothing runs: the next read sees the tag, the plan

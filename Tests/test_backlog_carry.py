@@ -81,7 +81,7 @@ def read(row: dict) -> dict:
     join, then -- where the clone's tags are known -- the carry."""
     cards = open_cards(row)
     into = "" if row["tags"] is None else release_carry_into(cards, row["files"], plan_cards(row), row["tags"])
-    rows = backlog_rows(cards, row["files"], "2026-02-01", into=into)
+    rows = backlog_rows(cards, row["files"], "2026-02-01", into=into, plan_cards=plan_cards(row))
     joined = backlog_issues(rows, cards, tracker_issues(row), row["files"], [])
     if row["tags"] is not None:
         joined["rows"] = release_plan_carried(joined["rows"], row["files"], plan_cards(row), row["tags"])

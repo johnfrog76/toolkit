@@ -194,6 +194,28 @@ function Select-P20ReleaseOrderFile {
     return @{ Key = "$($names[0])/$slug.md"; Text = ''; Exists = $false; Other = $other; OtherKey = $otherKey }
 }
 
+function Get-P20ReleaseFileKeys {
+    <#
+      The order files' keys in the one order any pick among them is made in: releases/
+      before the older milestones/ (Get-P20ReleaseFolderNames), then by file name,
+      ordinal -- an explicit sort, never Sort-Object, which is culture-aware.
+      Mirror: release_file_keys in agent/core/parsers.py.
+    #>
+    param([hashtable]$Files = @{})
+    $folders = @(Get-P20ReleaseFolderNames)
+    $keys = New-Object System.Collections.Generic.List[string]
+    foreach ($k in @($Files.Keys)) { [void]$keys.Add([string]$k) }
+    $keys.Sort([System.Comparison[string]] {
+            param($a, $b)
+            $fa = [array]::IndexOf($folders, $a.Split('/')[0]); if ($fa -lt 0) { $fa = $folders.Count }
+            $fb = [array]::IndexOf($folders, $b.Split('/')[0]); if ($fb -lt 0) { $fb = $folders.Count }
+            if ($fa -ne $fb) { return $fa.CompareTo($fb) }
+            $ia = $a.IndexOf('/'); $ib = $b.IndexOf('/')
+            return [string]::CompareOrdinal($a.Substring($ia + 1), $b.Substring($ib + 1))
+        })
+    return $keys.ToArray()
+}
+
 function Read-P20ReleaseOrderFiles {
     <#
       A Space's order files from disk, for Select-P20ReleaseOrderFile: every *.md in
@@ -227,6 +249,19 @@ function Get-P20ReleaseOrderCandidates {
     foreach ($name in (Get-P20ReleaseFolderNames)) {
         $path = Join-Path (Join-Path $SpaceDir $name) "$slug.md"
         if (Test-Path -LiteralPath $path -PathType Leaf) { $files["$name/$slug.md"] = [System.IO.File]::ReadAllText($path) }
+    }
+    # A release tag is its version: the files of the same version in the other spelling too
+    # (1.9.0 reads releases/v1-9-0.md), for Select-P20PlanOrderFile to pick among.
+    if ((Test-Path Function:\Get-P20ReleaseVersion) -and $null -ne (Get-P20ReleaseVersion $Title)) {
+        foreach ($name in (Get-P20ReleaseFolderNames)) {
+            $dir = Join-Path $SpaceDir $name
+            if (-not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
+            foreach ($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.md' -File)) {
+                $heading = Get-P20MilestoneTitle ([System.IO.File]::ReadAllText($f.FullName))
+                $hv = Get-P20ReleaseVersion $heading
+                if ($null -ne $hv -and $hv -eq (Get-P20ReleaseVersion $Title)) { $files["$name/$($f.Name)"] = [System.IO.File]::ReadAllText($f.FullName) }
+            }
+        }
     }
     return $files
 }

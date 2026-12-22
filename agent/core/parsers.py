@@ -666,6 +666,19 @@ def release_version(name: str) -> tuple[int, int, int] | None:
     return parts[0], parts[1], parts[2]
 
 
+def release_file_keys(files: dict[str, str]) -> list[str]:
+    """The order files' keys in the one order any pick among them is made in: ``releases/``
+    before the older ``milestones/`` (``release_folders()``), then by file name, ordinal.
+    Mirror: ``Get-P20ReleaseFileKeys``."""
+    order = {name: i for i, name in enumerate(release_folders())}
+
+    def key(k: str) -> tuple:
+        folder, _, name = k.partition("/")
+        return (order.get(folder, len(order)), name)
+
+    return sorted(files or {}, key=key)
+
+
 def _plan_titles(files: dict[str, str], cards: list[dict]) -> list[tuple[tuple[int, int, int], str]]:
     """Every plan's (version, title), lowest version first: the release line of a card
     that has not shipped (``state`` not ``shipped``), then each order file's title that
@@ -686,7 +699,8 @@ def _plan_titles(files: dict[str, str], cards: list[dict]) -> list[tuple[tuple[i
         if v is not None and v not in by_card:
             by_card[v] = release
     by_file: dict[tuple[int, int, int], str] = {}
-    for key, text in (files or {}).items():
+    for key in release_file_keys(files):
+        text = files[key]
         title = milestone_file_title(text)
         if not title or release_order_file(files, title)["key"] != key:
             continue
@@ -701,19 +715,18 @@ _Version = tuple[int, int, int]
 
 
 def release_plan_file(files: dict[str, str], title: str) -> dict:
-    """The order file of the PLAN a title names, matched by version: the file the one rule
-    finds for the title (``release_order_file``), else the file whose own heading is the same
-    version in the other spelling (``# v1.7.1`` for a card that names ``1.7.1``), the first by
-    key. Same shape as ``release_order_file``. Mirror: ``Select-P20PlanOrderFile``."""
-    found = release_order_file(files, title)
+    """The order file of the PLAN a title names, matched by version: of the files whose own
+    heading is that version in either spelling (and is the file the one rule finds for
+    that heading), the first in ``release_file_keys`` order -- ``releases/`` before
+    ``milestones/``, then by name. A title that is no release tag, or a plan with no such
+    file, is ``release_order_file``'s answer. Same shape. Mirror: ``Select-P20PlanOrderFile``."""
     version = release_version(title)
-    if found.get("exists") or version is None:
-        return found
-    for key in sorted(files or {}):
-        heading = milestone_file_title(files[key])
-        if heading and release_version(heading) == version and release_order_file(files, heading)["key"] == key:
-            return {"key": key, "text": files[key], "exists": True, "other": "", "other_key": ""}
-    return found
+    if version is not None:
+        for key in release_file_keys(files):
+            heading = milestone_file_title(files[key])
+            if heading and release_version(heading) == version and release_order_file(files, heading)["key"] == key:
+                return {"key": key, "text": files[key], "exists": True, "other": "", "other_key": ""}
+    return release_order_file(files, title)
 
 
 def release_maintenance(files: dict[str, str], title: str) -> bool:
@@ -1014,6 +1027,7 @@ def backlog_rows(
     tag: str = "",
     card_type: str = "",
     into: str = "",
+    plan_cards: list[dict] | None = None,
 ) -> list[dict]:
     """The Backlog: the cards in ``backlog/`` as ranked rows (docs/hub/milestones.md,
     "The Backlog: the order as a table"). The one reader in this half.
@@ -1039,29 +1053,21 @@ def backlog_rows(
     waiting = [c for c in cards if c.get("folder") == folder_backlog()]
     # Every open card by id: a group's rows are its members, in play or waiting.
     by_id = {c["id"]: c for c in cards}
-    # A release is its VERSION: 1.9.0 and v1.9.0 are one group, titled by its order file's
-    # spelling where it has a file, else the first card's, a card in play included -- first by file name,
-    # ordinal, ties in the input's order -- else ``into``'s. Any other title is its own group.
-    spelled: dict = {}
+    # A release is its VERSION: 1.9.0 and v1.9.0 are one group, titled as the Releases read
+    # titles the plan (``_plan_titles``): the plan file's spelling where it has a file, else the
+    # first card's by file name, ordinal -- over ``plan_cards`` (every card, archive/ included;
+    # the open cards where none are given). Any other title is its own group.
+    if not plan_cards:
+        plan_cards = [{"release": c.get("milestone", ""), "file": c.get("file", ""), "state": ""} for c in cards]
+    spelled = {v: t for v, t in _plan_titles(milestone_files, plan_cards)}
 
     def group_of(title: str) -> str:
         v = release_version(title)
         return title if v is None else spelled.setdefault(v, title)
 
     titles: list[str] = []
-    by_name = sorted(enumerate(cards), key=lambda ic: (ic[1].get("file", ""), ic[0]))
-    for _, c in by_name:
+    for c in sorted(waiting, key=lambda c: c.get("file", "")):
         if c["milestone"]:
-            group_of(c["milestone"])
-    if into:
-        group_of(into)
-    for key_file in sorted(milestone_files or {}):
-        title = milestone_file_title(milestone_files[key_file])
-        v = release_version(title) if title else None
-        if v is not None and v in spelled and release_order_file(milestone_files, title)["key"] == key_file:
-            spelled[v] = title
-    for _, c in by_name:
-        if c["milestone"] and c.get("folder") == folder_backlog():
             t = group_of(c["milestone"])
             if t not in titles:
                 titles.append(t)

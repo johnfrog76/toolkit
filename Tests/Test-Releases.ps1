@@ -400,6 +400,9 @@ foreach ($row in @($bcTable.rows)) {
     else { $bcOut = Invoke-P20ReleasePlan -Cards $bcCards -Files $bcFiles -Tags $bcTags -Prefix 'tk' }
     $got = (@($bcOut.cards | Where-Object { $_.carriedFrom } | ForEach-Object { "$($_.id)=$($_.carriedFrom)" } | Sort-Object -CaseSensitive) -join ',')
     $want = (@($row.carried.PSObject.Properties | ForEach-Object { "$($_.Name)=$([string]$_.Value)" } | Sort-Object -CaseSensitive) -join ',')
+    if ($null -ne $row.PSObject.Properties['planTotal']) {
+        Assert-True "the carry, the plan's total: $($row.name)" ([int]$bcOut.total -eq [int]$row.planTotal) "total $($bcOut.total), want $($row.planTotal)"
+    }
     Assert-True "the carry: $($row.name)" ($got -ceq $want -and [string]$bcOut.tag -ceq $bcInto) "carried '$got' into '$($bcOut.tag)', want '$want' into '$bcInto'"
 }
 
@@ -418,6 +421,13 @@ $spCards = @(
     @{ id = '2'; file = 'b.prompt.md'; folder = 'backlog'; title = 'B'; release = 'v1.9.0'; created = ''; status = 'Active'; state = 'noCommit'; shippedIn = '' })
 $spOut = Invoke-P20ReleasePlan -Cards $spCards -Files @{} -Tags $mtTags -Prefix 'tk'
 Assert-True 'plans by version: cards naming 1.9.0 and v1.9.0 are one plan, under the first card''s spelling' ([string]$spOut.tag -ceq '1.9.0' -and (@($spOut.cards | ForEach-Object { $_.id }) -join ',') -ceq '1,2') "$($spOut.tag) $(@($spOut.cards | ForEach-Object { $_.id }) -join ',')"
+# A card joined to a wrapped GitHub milestone names its release in the plan's other spelling: the same release.
+$jnFiles = @{ 'releases/v1-9-0.md' = "# v1.9.0`n`n**GitHub milestone:** Sprint 4`n" }
+$jnTracker = @{ ok = $true; why = ''; milestones = @(@{ title = 'Sprint 4'; number = 1; url = 'u'; issues = @(@{ number = 5; title = 'Issue'; state = 'open'; url = 'https://x/5' }) }) }
+$jnCards = @(@{ id = '5'; file = '5-a.prompt.md'; folder = 'backlog'; title = 'Five'; release = '1.9.0'; created = ''; status = 'Active'; state = 'noCommit'; shippedIn = '' })
+$jnOut = Invoke-P20ReleasePlan -Cards $jnCards -Files $jnFiles -Tags $mtTags -Prefix 'tk' -Tracker $jnTracker -Repo 'a/b'
+$jnRelease = @(@($jnOut.cards)[0].sources | Where-Object { $_.kind -ceq 'release' })
+Assert-True 'plans by version: a card joined to a milestone and naming 1.9.0 in a v1.9.0 plan reads the plain release line, not another release' ($jnRelease.Count -eq 1 -and [string]$jnRelease[0].text -ceq (Format-P20ReleasesWord 'sourceRelease') -and $jnOut.total -eq 1) (($jnRelease | ForEach-Object { $_.text }) -join '|')
 $spFile = @{ 'releases/v1-9-0.md' = "# v1.9.0`n" }
 $spTitles = @(Get-P20PlanTitles -Cards $spCards -Files $spFile)
 Assert-True 'plans by version: one title a version, in the plan file''s spelling where there is a file' ($spTitles.Count -eq 1 -and [string]$spTitles[0].title -ceq 'v1.9.0') (($spTitles | ForEach-Object { $_.title }) -join ',')

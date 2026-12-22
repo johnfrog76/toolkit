@@ -342,8 +342,18 @@ def backlog_for(space: str, milestone: str, tag: str, card_type: str, refresh: b
         plan_cards = waiting + shipped
         # The release a carry makes a group of is known before the rows, so its cards in play are in it.
         into = release_carry_into(cards, files, plan_cards, tags)
+    else:
+        # No tags to read: the plans are still titled from the same cards, none of them shipped.
+        plan_cards = [
+            {"release": c.get("milestone", ""), "file": c.get("file", ""), "state": ""}
+            for c in cards
+            if c.get("folder") == folder_backlog()
+        ] + [
+            {"release": r["release"], "file": r.get("file", ""), "state": ""}
+            for r in _plan_rows(current_dir, prefixes) + _plan_rows(space_dir / folder_archive(), prefixes)
+        ]
     # The milestone filter waits for the carry: it matches the group a row ends in.
-    rows = backlog_rows(cards, files, date.today().isoformat(), "", tag, card_type, into)
+    rows = backlog_rows(cards, files, date.today().isoformat(), "", tag, card_type, into, plan_cards)
     joined = backlog_issues(rows, cards, issues, files, severities, milestone, tag, card_type)
     if tags is not None:
         # A card a tag was cut without sits in the release in progress, as Releases carries it.
