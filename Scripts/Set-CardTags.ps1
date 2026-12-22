@@ -115,6 +115,10 @@ $types = Get-P20WorkItemTypes -Config $cfg
 # -AllowPath: a card's full path is that card, whichever Space is active.
 $resolved = Resolve-P20CardArgument -Argument $Card -Folder @($folders.Current, $backlogDir) -WorkItemTypes $types -AllowPath -PromptsRoot $promptsRoot
 $found = @($resolved.Match | Where-Object { $_.Name -like '*.md' })
+if ($resolved.UnknownRepo) {
+    Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $Card -Command 'Tag'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 if ($found.Count -eq 0) {
     if ($resolved.IsId) {
         Write-CliError -Message "No card with id '$Card' in current/ or backlog/." `

@@ -220,6 +220,10 @@ else {
     $resolved = Resolve-P20CardArgument -Argument $typed -Folder @($typedFolders.Current, (Get-P20BacklogFolder -Folders $typedFolders)) `
         -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg)
     $match = @($resolved.Match | Where-Object { $_.Name -like '*.md' })
+    if ($resolved.UnknownRepo) {
+        Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $typed -Command 'ThreadHash'
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
     if ($match.Count -eq 0) {
         if ($resolved.IsId) {
             Write-CliError -Message "No card with id '$typed' in current/ or backlog/." `

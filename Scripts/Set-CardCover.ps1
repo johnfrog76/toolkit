@@ -184,6 +184,10 @@ foreach ($folder in $cardFolders) {
     if ($found.Count -gt 0) { break }
 }
 
+if ($resolved.UnknownRepo) {
+    Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $Card -Command 'Cover'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 if ($found.Count -eq 0) {
     if ($isId) {
         Write-CliError -Message "No card with id '$Card' in current/, backlog/ or archive/." `

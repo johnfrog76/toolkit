@@ -304,6 +304,21 @@ function Get-P20RepositoryHint {
     return "Name the repository: $p$Command <repo>#<n>, where <repo> is one of: $($names -join ', ')."
 }
 
+function Write-P20UnknownRepositoryRefusal {
+    <#
+        The one refusal for <repo>#<n> naming a repository the Space does not read, said
+        by every verb that takes an id when Resolve-P20CardArgument's result has
+        UnknownRepo set. It writes the Error and Hint; the caller exits 2.
+    #>
+    param(
+        [Parameter(Mandatory = $true)]$Result,
+        [Parameter(Mandatory = $true)][string]$Argument,
+        [Parameter(Mandatory = $true)][string]$Command
+    )
+    Write-CliError -Message "'$Argument' names a repository this Space does not read." `
+        -Hint (Get-P20RepositoryHint -Result $Result -Command $Command -Default "Run 'Status' to see the cards.")
+}
+
 function Resolve-P20CardArgument {
     <#
         The one way a verb turns what a person typed into a card.

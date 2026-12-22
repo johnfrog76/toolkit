@@ -263,9 +263,7 @@ if ($WorkItemId) {
     $typedRead = Resolve-P20CardArgument -Argument $WorkItemId -Folder @() -WorkItemTypes @{}
     if ($typedRead.RepoForm) {
         if ($typedRead.UnknownRepo -or -not $typedRead.Number) {
-            $known = @(@($typedRead.Space.Repos) | ForEach-Object { ($_ -split '/')[-1] })
-            Write-CliError -Message "'$WorkItemId' names a repository this Space does not read." `
-                -Hint "Name the repository: $(Get-CliPrefix)NewPrompt <repo>#<n>, where <repo> is one of: $($known -join ', ')."
+            Write-P20UnknownRepositoryRefusal -Result $typedRead -Argument $WorkItemId -Command 'NewPrompt'
             exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
         }
         $script:NamedRepo = $typedRead.Repo

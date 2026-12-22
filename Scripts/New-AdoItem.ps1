@@ -254,6 +254,10 @@ if ($PSBoundParameters.ContainsKey('FromCard')) {
         $found = @($resolved.Match | Where-Object { $_.Name -like '*.md' })
         if ($found.Count -gt 0) { break }
     }
+    if ($resolved.UnknownRepo) {
+        Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $FromCard -Command 'NewItem'
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
     if ($found.Count -eq 0) {
         $said = "No card matching '$FromCard' in current/, backlog/ or archive/."
         if ($isId) { $said = "No card with id '$FromCard' in current/, backlog/ or archive/." }

@@ -1319,6 +1319,9 @@ try {
     $r = Resolve-P20CardArgument -Argument '12' -Folder @($repoCur) -WorkItemTypes $repoTypes -Space $ado
     Assert-True "on Azure DevOps the list is bare file names" ((Format-P20CardMatchList -Result $r) -notmatch '\(')
     $r = Resolve-P20CardArgument -Argument '12' -Folder @($repoCur) -WorkItemTypes $repoTypes -Space $two
+    function Get-CliPrefix { 'zz' }
+    Assert-Equal "the hint's prefix comes from Get-CliPrefix, so a non-default one is used" 'Name the repository: zzArchive <repo>#<n>, where <repo> is one of: a, b.' (Get-P20RepositoryHint -Result $r -Command 'Archive' -Default 'x')
+    Remove-Item Function:\Get-CliPrefix
     Assert-True "the hint shows the form and lists the Space's repositories" ((Get-P20RepositoryHint -Result $r -Command 'Archive' -Default 'x') -match '^Name the repository: \S*Archive <repo>#<n>, where <repo> is one of: a, b\.$')
 }
 catch {
@@ -1352,6 +1355,25 @@ try {
     Assert-True "'Archive 12' with two cards carrying 12 is a stated refusal" ($out -match 'EXIT=2') $out
     Assert-True "and names each card with its repository" ($out -match 'Task12-from-a\.prompt\.md \(acme/a\)' -and $out -match 'Task12-from-b\.prompt\.md \(acme/b\)') $out
     Assert-True "and the hint names the form and the Space's repositories" ($out -match [regex]::Escape("Name the repository: ${rvPrefix}Archive <repo>#<n>, where <repo> is one of: a, b.")) $out
+    # An unknown repository: one sentence, one hint, in every shape of verb. Archive, Move and
+    # Plan and Tag and ThreadHash resolve in current/ and backlog/; Cover and Billable also in
+    # archive/ (a loop); Land asks current/, backlog/ then archive/.
+    $unknownRows = @(
+        @{ Cmd = 'Archive c#12'; Verb = 'Archive' }
+        @{ Cmd = 'Move c#12 -To Active'; Verb = 'Move' }
+        @{ Cmd = 'Plan c#12 -Sprint x'; Verb = 'Plan' }
+        @{ Cmd = 'Tag c#12 -Add x'; Verb = 'Tag' }
+        @{ Cmd = 'ThreadHash c#12 -Hash abc1234'; Verb = 'ThreadHash' }
+        @{ Cmd = 'Billable c#12 -No'; Verb = 'Billable' }
+        @{ Cmd = 'Cover c#12 nothing.png'; Verb = 'Cover' }
+        @{ Cmd = 'Land c#12'; Verb = 'Land' }
+    )
+    foreach ($row in $unknownRows) {
+        $out = & $rvRun ($rvPrefix + $row.Cmd)
+        Assert-True "$($row.Verb) c#12: a stated refusal, exit 2" ($out -match 'EXIT=2') $out
+        Assert-True "$($row.Verb) c#12: says the Space does not read the repository" ($out -match [regex]::Escape("'c#12' names a repository this Space does not read.")) $out
+        Assert-True "$($row.Verb) c#12: and the hint names the form and the repositories" ($out -match [regex]::Escape("Name the repository: $rvPrefix$($row.Verb) <repo>#<n>, where <repo> is one of: a, b.")) $out
+    }
     Assert-True "and neither card moved" ((Test-Path (Join-Path $rvCur 'Task12-from-a.prompt.md')) -and (Test-Path (Join-Path $rvCur 'Task12-from-b.prompt.md'))) $out
     # Typed unquoted: a # inside a word is read literally, not as the start of a comment.
     $out = & $rvRun "${rvPrefix}Archive b#12"

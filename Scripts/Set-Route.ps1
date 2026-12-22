@@ -266,6 +266,10 @@ if ($cardMode) {
     $types = Get-P20WorkItemTypes -Config $cfg
     $resolved = Resolve-P20CardArgument -Argument ([string]$Number).Trim() -Folder $currentDir -WorkItemTypes $types
     $found = @($resolved.Match | Where-Object { $_.Name -like '*.md' })
+    if ($resolved.UnknownRepo) {
+        Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $Number -Command 'Route'
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
     if ($found.Count -eq 0) {
         if ($resolved.IsId) {
             Write-CliError -Message "No card with id '$Number' in current/." `

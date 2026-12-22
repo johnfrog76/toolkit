@@ -234,6 +234,10 @@ if (-not $match) {
     }
 }
 
+if ($resolved.UnknownRepo) {
+    Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $File -Command 'Archive'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 if ($isId -and -not $match) {
     Write-CliError -Message "No card with id '$File' in current/ or backlog/." `
         -Hint "'$File' has the shape of an ID, and an ID is not a partial name. Run '$(Get-CliPrefix)Archive -List' to see the candidates."

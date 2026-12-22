@@ -118,6 +118,10 @@ $inPlay = Resolve-P20CardArgument -Argument $Card -Folder @($folders.Current, $b
     -WorkItemTypes $types
 $found = @($inPlay.Match | Where-Object { $_.Name -like '*.prompt.md' })
 $resolved = $inPlay
+if ($inPlay.UnknownRepo) {
+    Write-P20UnknownRepositoryRefusal -Result $inPlay -Argument $Card -Command 'Land'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 if ($found.Count -eq 0) {
     $resolved = Resolve-P20CardArgument -Argument $Card -Folder @($archiveDir) `
         -WorkItemTypes $types
