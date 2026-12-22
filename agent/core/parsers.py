@@ -675,7 +675,10 @@ def _plan_titles(files: dict[str, str], cards: list[dict]) -> list[tuple[tuple[i
     so the order of the result needs no tie-break.
     Mirror: ``Get-P20PlanTitles`` in ``Scripts/Read-Releases.ps1``."""
     by_card: dict[tuple[int, int, int], str] = {}
-    for card in cards or []:
+    # "The first card" is the first by file name, compared ordinally; a card with no file
+    # (a row with none to give) keeps its place in the input, after those that have one.
+    ordered = sorted(enumerate(cards or []), key=lambda ic: (ic[1].get("file", "") == "", ic[1].get("file", ""), ic[0]))
+    for _, card in ordered:
         release = card.get("release", "")
         if not release or card.get("state") == rituals_release_card_shipped():
             continue
@@ -948,14 +951,20 @@ def release_plan_carried(rows: list[dict], files: dict[str, str], cards: list[di
     return kept if at is None else kept[:at] + block + kept[at:]
 
 
+def _same_release(a: str, b: str) -> bool:
+    """Whether two release titles are one group: equal ignoring case, or the same version
+    (``1.9.0`` and ``v1.9.0``). Mirror: ``Test-P20SameRelease``."""
+    va, vb = release_version(a), release_version(b)
+    return _fold(a) == _fold(b) or (va is not None and va == vb)
+
+
 def backlog_group_filter(rows: list[dict], milestone: str) -> list[dict]:
     """The rows whose group is ``milestone``, ignoring case: the group a row ends in --
     the release a carried card was carried into (``release_plan_carried``), else its
     card's own release line. Applied after the carry, so ``v1.2.0`` keeps a card carried
     into it and ``v1.1.0`` does not return it. Mirror: ``Get-P20BacklogRead``'s filter in
     ``Scripts/Read-Backlog.ps1``."""
-    want = _fold(milestone)
-    return [r for r in rows if _fold(r["release"] if r.get("carried_from") else r["milestone"]) == want]
+    return [r for r in rows if _same_release(r["release"] if r.get("carried_from") else r["milestone"], milestone)]
 
 
 def backlog_card(name: str, folder: str, content: str, type_names, prefixes) -> dict | None:
@@ -1030,12 +1039,37 @@ def backlog_rows(
     waiting = [c for c in cards if c.get("folder") == folder_backlog()]
     # Every open card by id: a group's rows are its members, in play or waiting.
     by_id = {c["id"]: c for c in cards}
+    # A release is its VERSION: 1.9.0 and v1.9.0 are one group, titled by its order file's
+    # spelling where it has a file, else the first card's, a card in play included -- first by file name,
+    # ordinal, ties in the input's order -- else ``into``'s. Any other title is its own group.
+    spelled: dict = {}
+
+    def group_of(title: str) -> str:
+        v = release_version(title)
+        return title if v is None else spelled.setdefault(v, title)
+
     titles: list[str] = []
-    for c in waiting:
-        if c["milestone"] and c["milestone"] not in titles:
-            titles.append(c["milestone"])
-    if into and into not in titles:
-        titles.append(into)
+    by_name = sorted(enumerate(cards), key=lambda ic: (ic[1].get("file", ""), ic[0]))
+    for _, c in by_name:
+        if c["milestone"]:
+            group_of(c["milestone"])
+    if into:
+        group_of(into)
+    for key_file in sorted(milestone_files or {}):
+        title = milestone_file_title(milestone_files[key_file])
+        v = release_version(title) if title else None
+        if v is not None and v in spelled and release_order_file(milestone_files, title)["key"] == key_file:
+            spelled[v] = title
+    for _, c in by_name:
+        if c["milestone"] and c.get("folder") == folder_backlog():
+            t = group_of(c["milestone"])
+            if t not in titles:
+                titles.append(t)
+    if into and group_of(into) not in titles:
+        titles.append(group_of(into))
+    cards = [{**c, "milestone": group_of(c["milestone"]) if c.get("milestone") else ""} for c in cards]
+    by_id = {c["id"]: c for c in cards}
+    waiting = [c for c in cards if c.get("folder") == folder_backlog()]
 
     groups = []
     for t in titles:
@@ -1077,7 +1111,7 @@ def backlog_rows(
         add(c, None)
 
     if milestone:
-        rows = [r for r in rows if _fold(r["milestone"]) == _fold(milestone)]
+        rows = [r for r in rows if _same_release(r["milestone"], milestone)]
     if tag:
         rows = [r for r in rows if any(_fold(t) == _fold(tag) for t in r["tags"])]
     if card_type:

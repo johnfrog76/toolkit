@@ -189,7 +189,7 @@ def _plan_rows(folder, prefixes) -> list[dict]:
             continue
         content = f.read_text(encoding="utf-8-sig", errors="replace")
         squash, bullets = card_commit_hashes(content)
-        rows.append({"release": card_milestone(content), "squash": squash, "bullets": bullets})
+        rows.append({"release": card_milestone(content), "squash": squash, "bullets": bullets, "file": f.name})
     return rows
 
 
@@ -253,6 +253,7 @@ def _with_state(rows: list[dict], root: Path, refs: list[tuple[str, str]]) -> tu
     out = [
         {
             "release": r["release"],
+            "file": r.get("file", ""),
             "state": rituals_release_card_shipped()
             if known and card_shipped(r["squash"], r["bullets"], known, released)
             else "",
@@ -332,7 +333,9 @@ def backlog_for(space: str, milestone: str, tag: str, card_type: str, refresh: b
         # Every card's line, as Releases reads them: a card of current/ or archive/ whose
         # commits a tag holds is marked shipped and names no plan; backlog/ has no commit.
         waiting = [
-            {"release": c.get("milestone", ""), "state": ""} for c in cards if c.get("folder") == folder_backlog()
+            {"release": c.get("milestone", ""), "file": c.get("file", ""), "state": ""}
+            for c in cards
+            if c.get("folder") == folder_backlog()
         ]
         read = _plan_rows(current_dir, prefixes) + _plan_rows(space_dir / folder_archive(), prefixes)
         shipped, releases_reason = _with_state(read, clone, refs)

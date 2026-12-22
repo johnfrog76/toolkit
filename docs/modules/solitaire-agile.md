@@ -1953,7 +1953,7 @@ verb printed, so it exists once.
   marked stays in progress after `v1.8.0` is tagged, and the next major does not pass it. The line is written by
   hand: `Plan` does not write it and has no switch for it. **A plan is its version:** `1.9.0` and `v1.9.0` are
   one plan wherever a plan is compared -- in progress, carried, the plan file's marker -- shown under the
-  spelling of its plan file where it has one, else of the first card that names it, so a `# v1.7.1` file marked
+  spelling of its plan file where it has one, else of the first card that names it -- "first" being the first by card file name, compared ordinally (a card with no file name after those that have one, ties in the order read) -- so a `# v1.7.1` file marked
   maintenance covers a card that names `1.7.1`.
 - **The next release** is the lowest plan that is not passed (with no tag, the lowest plan), and the Releases tab
   opens on it. A plan above every tag of its own major, with no tag in the next major, is therefore the

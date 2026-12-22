@@ -164,7 +164,7 @@ foreach ($row in @($carry.rows)) {
     $cards = @()
     $plans = @()
     foreach ($k in @($row.cards)) {
-        $plans += , @{ release = [string]$k.release; state = [string]$k.state }
+        $plans += , @{ release = [string]$k.release; file = "$($k.id)-card.prompt.md"; state = [string]$k.state }
         if ([string]$k.folder -ceq 'archive') { continue }
         $text = "# Bug $($k.id): Card $($k.id)`n`n"
         if ([string]$k.release) { $text += "**Release:** $($k.release)`n`n" }

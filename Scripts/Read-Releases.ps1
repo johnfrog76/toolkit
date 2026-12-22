@@ -557,13 +557,26 @@ function Get-P20PlanTitles {
       not shipped; only a title that is a release tag (Get-P20ReleaseVersion) is a
       plan. A plan is its VERSION: 1.9.0 and v1.9.0 are one plan, shown under the
       spelling of its order file where it has one, else of the first card that
-      names it. Returns @{ title; version } rows, lowest version first -- one row
+      names it (first by file name, ordinal). Returns @{ title; version } rows, lowest version first -- one row
       a version, so the order needs no tie-break (Windows PowerShell 5.1's
       Sort-Object is not stable). Mirror: _plan_titles in agent/core/parsers.py.
     #>
     param($Cards = @(), [hashtable]$Files = @{})
     $byCard = @{}
-    foreach ($row in @($Cards)) {
+    # "The first card" is the first by file name, compared ordinally; a card with no file keeps
+    # its place in the input, after those that have one. Explicit: Sort-Object is not stable on 5.1.
+    $ordered = New-Object System.Collections.Generic.List[object]
+    $at = 0
+    foreach ($row in @($Cards)) { if ($row) { [void]$ordered.Add(@{ Row = $row; Index = $at; File = [string]$row.file }) }; $at++ }
+    $ordered.Sort([System.Comparison[object]] {
+            param($a, $b)
+            if (($a.File -eq '') -ne ($b.File -eq '')) { if ($a.File -eq '') { return 1 } else { return -1 } }
+            $byFile = [string]::CompareOrdinal($a.File, $b.File)
+            if ($byFile -ne 0) { return $byFile }
+            return $a.Index.CompareTo($b.Index)
+        })
+    foreach ($entry in $ordered) {
+        $row = $entry.Row
         if (-not $row -or -not [string]$row.release -or [string]$row.state -ceq [string](Get-P20Consts).rituals.releaseCardShipped) { continue }
         $v = Get-P20ReleaseVersion ([string]$row.release)
         if ($null -ne $v -and -not $byCard.ContainsKey([string]$v)) { $byCard[[string]$v] = [string]$row.release }
