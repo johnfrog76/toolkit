@@ -224,7 +224,7 @@ git](../modules/solitaire-agile.md#releases-what-shipped-read-from-git)):
 | State | When |
 | --- | --- |
 | `shipped` | the title is a release tag the Space's clone has -- a tagged release that still holds an item not Done. The list draws a shipped group only for what is not [carried](#a-card-carried-from-a-tagged-release): an issue a wrapped milestone placed there, a card placed there only by a wrap, and -- where no release is in progress, so there is nowhere to carry it -- an open card whose line names it |
-| `inProgress` | the release in progress: the lowest plan not passed -- no release tag of its own major at or above it (a plan marked `**Maintenance:** yes`: none on its own `major.minor` line); with no tag, the lowest plan |
+| `inProgress` | the release in progress: the lowest plan not passed -- no release tag of its own major at or above it (a plan marked `**Maintenance:** yes`: none on its own `major.minor` line); with no tag, the lowest plan. Plans are matched by version, `1.9.0` and `v1.9.0` being one |
 | `planned` | every plan after it |
 | none -- the title is absent | anything else: a title that is not a release tag (`[v]<major>.<minor>.<patch>`, `regex.releaseTag`), a version that was never tagged and has been passed (a release tag of its own major is above it), a GitHub milestone's title |
 
@@ -264,7 +264,7 @@ its release line still names the release it was planned for.
 
 - **Which cards.** A card in `current/` or `backlog/` -- always open -- whose own release line names a release tag
   passed: a release tag of its own major at or above it, on any line, tagged itself or not (a `v1.0.5` below a newest
-  `v1.1.0` that was never cut counts; a tag of another major version never passes it). A plan marked `**Maintenance:** yes` is passed only by a release tag on its own `major.minor` line. What it is carried into is the release in progress, which a card a release tag already holds
+  `v1.1.0` that was never cut counts), or any release tag in the next major (`v2.0.0` passes every `1.x` plan; a tag two majors up passes nothing). A plan marked `**Maintenance:** yes` is passed only by a release tag on its own `major.minor` line. What it is carried into is the lowest ordinary plan in progress -- never a plan marked `**Maintenance:** yes`, so where the next release is such a plan the carried go to the plan after it, and where no ordinary plan is in progress they stay where their line puts them -- which a card a release tag already holds
   does not name ([the state](#the-releases-state-on-the-group-line)). That is Releases' CARRIED rule, `Invoke-P20ReleasePlan` (`Scripts/Read-Releases.ps1`), and the
   agent's `release_plan_carried` (`agent/core/parsers.py`).
 - **Where it sits.** A group is a group however it came to exist: where the carry puts a card into a release in
@@ -415,18 +415,22 @@ What the plan is worked out to be, each time it is read, by `Releases` from the 
 
 | Read | From |
 | --- | --- |
-| **the next release** | the lowest plan not passed (no release tag of its own major at or above it; with no tag, the lowest plan), named by a card's line or by an order file's heading; the Releases tab opens on it, named for its tag |
+| **the next release** | the lowest plan not passed (no release tag of its own major at or above it and none in the next major; with no tag, the lowest plan), named by a card's line or by an order file's heading; the Releases tab opens on it, named for its tag |
 | **its cards** | every card in `current/`, `backlog/` and `archive/` whose release line names it, in the order this file gives and then unranked by `**Created:**` -- the order rule above, read over the archive too, because a finished card is part of the release |
 | **each card's state, and the progress** | the one state rule ([the card](cards.md#state-is-derived-never-stored)), and the `Done` cards of all of them |
 | **carried** | a card whose line names a passed plan shows first in the next release, marked `Carried from <tag>`, when it is still open in `current/` or `backlog/`, whatever it shipped in, or archived with a commit in no release yet |
 | **the plans after it** | every plan above the next release, in version order, each its own page on the Releases tab after the next one's, `Planned`: its cards and the GitHub milestones it wraps read by the same rule, its own `-rc` tags as its checkpoints (`v2.0.0-rc.1` is `v2.0.0`'s), nothing carried in, and no notes, suggested version or dates |
 
 A plan's title is read from an order file only where the rule above finds that file for that title, and from a
-card's line only where the card has not shipped. A plan is **passed** when a release tag of its own major version is at or above it, on any line, and the cards
-naming a passed plan are carried. A stray far-ahead tag of another major (`v10.0.0` typed for `v1.10.0`) passes no
-`1.x` plan. A maintenance plan -- its file carries `**Maintenance:** yes` -- is judged within its own `major.minor`
-line only, so a `v1.7.1` so marked stays in progress after `v1.8.0` is tagged. A checkpoint (`-rc`, with or without
-the `v`) is no release tag and passes nothing ([Known gaps](../KNOWN-GAPS.md#a-stray-tag-in-the-same-major-version-passes-the-plans-below-it)).
+card's line only where the card has not shipped. A plan is **passed** when a release tag of its own major version is at or above it, on any line, or any release
+tag exists in the next major (`v2.0.0` passes every `1.x` plan), and the cards naming a passed plan are carried.
+A stray far-ahead tag two majors up (`v10.0.0` typed for `v1.10.0`) passes no `1.x` plan; one in the same or the
+next major does ([Known gaps](../KNOWN-GAPS.md#a-stray-tag-in-the-same-major-version-passes-the-plans-below-it)).
+A maintenance plan -- its file carries `**Maintenance:** yes` -- is judged within its own `major.minor`
+line only, so a `v1.7.1` so marked stays in progress after `v1.8.0` is tagged or `v2.0.0` is cut, and its page counts
+commits, notes and the suggested version from its own line's newest tag (`v1.7.0`). A plan is its version: `1.9.0`
+and `v1.9.0` are one plan, shown under its plan file's spelling, else the first card's. A checkpoint (`-rc`,
+with or without the `v`) is no release tag and passes nothing.
 
 **Carried is derived, and never written.** When a tag is cut nothing runs: the next read sees the tag, the plan
 it named becomes the record of what shipped, and the cards the tag did not contain read as carried. A carried

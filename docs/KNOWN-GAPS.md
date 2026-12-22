@@ -142,11 +142,15 @@ the Backlog list's release picker and the releases it offers
 ### A stray tag in the same major version passes the plans below it
 
 **What you see:** Team Agile's Releases tab reads a plan as passed when a release tag of its own major version is
-at or above it. A tag of a later major (`v10.0.0` typed for `v1.10.0`) passes nothing on `1.x`, but a stray tag in
+at or above it. A tag two or more majors up (`v10.0.0` typed for `v1.10.0`) passes nothing on `1.x`, but a stray tag in
 the same major does: with `v1.100.0` typed for `v1.10.0`, every untagged `1.x` plan below it reads as passed, so
-the release in progress has no plan and the open cards of those plans read as carried. Deleting the stray tag in
-the clone puts it right. A plan marked `**Maintenance:** yes` is judged on its own `major.minor` line and is not
-moved by it.
+the release in progress is the first plan above the stray tag, or none where no later plan exists, and the open cards
+of the passed plans read as carried. Deleting the stray tag in the clone puts it right. A plan marked
+`**Maintenance:** yes` is judged on its own `major.minor` line and is not moved by it.
+
+The same happens one major up: with `v2.0.0` typed for `v1.20.0`, every untagged `1.x` plan below it reads as
+passed, because a tag in the next major passes the plans of the major before it. A tag two or more majors up passes
+nothing. Deleting the stray tag in the clone puts that right too.
 
 **Where you meet it:** [Team Agile](modules/solitaire-agile.md#releases-what-shipped-read-from-git), "Releases:
 what shipped, read from git"; [Releases](hub/milestones.md#a-plan-a-release-named-for-its-tag), "A plan: a release

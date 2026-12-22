@@ -669,33 +669,55 @@ def release_version(name: str) -> tuple[int, int, int] | None:
 def _plan_titles(files: dict[str, str], cards: list[dict]) -> list[tuple[tuple[int, int, int], str]]:
     """Every plan's (version, title), lowest version first: the release line of a card
     that has not shipped (``state`` not ``shipped``), then each order file's title that
-    ``release_order_file`` resolves to that file; only a title that is a release tag.
+    ``release_order_file`` resolves to that file; only a title that is a release tag. A plan
+    is its VERSION: ``1.9.0`` and ``v1.9.0`` are one plan, shown under the spelling of its
+    order file where it has one, else of the first card that names it; a version is listed once,
+    so the order of the result needs no tie-break.
     Mirror: ``Get-P20PlanTitles`` in ``Scripts/Read-Releases.ps1``."""
-    titles: list[str] = []
+    by_card: dict[tuple[int, int, int], str] = {}
     for card in cards or []:
         release = card.get("release", "")
-        if not release or card.get("state") == rituals_release_card_shipped() or release in titles:
+        if not release or card.get("state") == rituals_release_card_shipped():
             continue
-        titles.append(release)
+        v = release_version(release)
+        if v is not None and v not in by_card:
+            by_card[v] = release
+    by_file: dict[tuple[int, int, int], str] = {}
     for key, text in (files or {}).items():
         title = milestone_file_title(text)
-        if not title or title in titles:
+        if not title or release_order_file(files, title)["key"] != key:
             continue
-        if release_order_file(files, title)["key"] != key:
-            continue
-        titles.append(title)
-    rows = [(v, t) for t in titles if (v := release_version(t)) is not None]
+        v = release_version(title)
+        if v is not None and v not in by_file:
+            by_file[v] = title
+    rows = [(v, by_file.get(v) or by_card[v]) for v in set(by_card) | set(by_file)]
     return sorted(rows, key=lambda r: r[0])
 
 
 _Version = tuple[int, int, int]
 
 
+def release_plan_file(files: dict[str, str], title: str) -> dict:
+    """The order file of the PLAN a title names, matched by version: the file the one rule
+    finds for the title (``release_order_file``), else the file whose own heading is the same
+    version in the other spelling (``# v1.7.1`` for a card that names ``1.7.1``), the first by
+    key. Same shape as ``release_order_file``. Mirror: ``Select-P20PlanOrderFile``."""
+    found = release_order_file(files, title)
+    version = release_version(title)
+    if found.get("exists") or version is None:
+        return found
+    for key in sorted(files or {}):
+        heading = milestone_file_title(files[key])
+        if heading and release_version(heading) == version and release_order_file(files, heading)["key"] == key:
+            return {"key": key, "text": files[key], "exists": True, "other": "", "other_key": ""}
+    return found
+
+
 def release_maintenance(files: dict[str, str], title: str) -> bool:
     """Whether a release's plan file is marked a maintenance plan: a ``**Maintenance:** yes``
     line (``stamps.maintenance``), the value compared ignoring case; any other value, no
     line or no file is an ordinary plan. Mirror: ``Test-P20ReleaseMaintenance``."""
-    found = release_order_file(files, title)
+    found = release_plan_file(files, title)
     if not found.get("exists"):
         return False
     pattern = r"(?m)^" + re.escape(stamp_maintenance()) + r"[ \t]*([^\r\n]*?)[ \t]*\r?$"
@@ -703,8 +725,9 @@ def release_maintenance(files: dict[str, str], title: str) -> bool:
 
 
 def release_passed(title: str, files: dict[str, str], tags: list[str]) -> bool:
-    """Whether a plan has been passed: a release tag at or above its version exists, of the
-    SAME MAJOR on any line -- a tag of another major passes nothing, so a stray far-ahead tag
+    """Whether a plan has been passed: a release tag at or above its version exists in its
+    own major on any line, or any release tag exists in the NEXT major (``v2.0.0`` passes every
+    1.x plan left behind). A tag two or more majors up passes nothing, so a stray far-ahead tag
     (``v10.0.0``) moves no 1.x plan. A plan whose file is marked ``**Maintenance:** yes``
     is judged on its own major.minor line only. A pre-release tag is no release tag
     (``release_version``) and passes nothing. The cards naming a passed plan are carried.
@@ -715,9 +738,15 @@ def release_passed(title: str, files: dict[str, str], tags: list[str]) -> bool:
     maintenance = release_maintenance(files, title)
     for t in tags or []:
         v = release_version(t)
-        if v is None or v[0] != version[0] or v < version:
+        if v is None:
             continue
-        if maintenance and v[1] != version[1]:
+        if maintenance:
+            if v[0] != version[0] or v < version or v[1] != version[1]:
+                continue
+            return True
+        if v[0] == version[0] + 1:
+            return True
+        if v[0] != version[0] or v < version:
             continue
         return True
     return False
@@ -734,6 +763,20 @@ def _release_horizon(
     plans = _plan_titles(files, cards)
     nxt = next(((v, t) for v, t in plans if not release_passed(t, files, tags)), None)
     return newest, nxt, plans
+
+
+def _carry_plan(files: dict[str, str], cards: list[dict], tags: list[str]) -> tuple[_Version, str] | None:
+    """The plan a carry puts cards into: the lowest plan not passed that is ORDINARY -- a plan
+    marked ``**Maintenance:** yes`` is a line of its own and takes no card another release left
+    behind. None where there is no such plan, and where there is no plan at all.
+    Mirror: ``Select-P20CarryPlan`` in ``Scripts/Read-Releases.ps1``."""
+    _newest, nxt, plans = _release_horizon(files, cards, tags)
+    if nxt is None:
+        return None
+    for v, t in plans:
+        if not release_passed(t, files, tags) and not release_maintenance(files, t):
+            return v, t
+    return None
 
 
 def release_states(titles: list[str], files: dict[str, str], cards: list[dict], tags: list[str]) -> dict[str, str]:
@@ -760,16 +803,17 @@ def release_states(titles: list[str], files: dict[str, str], cards: list[dict], 
     in_progress, planned, shipped = rituals_release_states()
     tagged = {v for t in tags or [] if (v := release_version(t)) is not None}
     _newest, nxt, plans = _release_horizon(files, cards, tags)
-    later = {t for v, t in plans if nxt is not None and v > nxt[0] and not release_passed(t, files, tags)}
+    later = {v for v, t in plans if nxt is not None and v > nxt[0] and not release_passed(t, files, tags)}
     out: dict[str, str] = {}
     for title in titles or []:
         if not title or title in out:
             continue
-        if release_version(title) in tagged:
+        version = release_version(title)
+        if version in tagged:
             out[title] = shipped
-        elif nxt is not None and title == nxt[1]:
+        elif nxt is not None and version == nxt[0]:
             out[title] = in_progress
-        elif title in later:
+        elif version in later:
             out[title] = planned
     return out
 
@@ -811,8 +855,9 @@ def card_shipped(squash: list[str], bullets: list[str], known: dict[str, str], r
 
 
 def release_carry_into(cards: list[dict], files: dict[str, str], plan_cards: list[dict], tags: list[str]) -> str:
-    """The release a carry puts cards into, or "" where none is: the release in progress
-    (``_release_horizon``), when a card in backlog/ names a passed plan (``release_passed``),
+    """The release a carry puts cards into, or "" where none is: the lowest ordinary plan in
+    progress (``_carry_plan`` -- never a plan marked
+    ``**Maintenance:** yes``), when a card in backlog/ names a passed plan (``release_passed``),
     which is what ``release_plan_carried`` carries. ``cards`` are the Space's
     open cards (``backlog_card``), ``plan_cards`` the ``{release, state}`` rows that decide
     the release in progress. ``backlog_rows`` takes it as ``into``, so the group a carry
@@ -821,7 +866,8 @@ def release_carry_into(cards: list[dict], files: dict[str, str], plan_cards: lis
     carried, so only a card's line counts here.
 
     Mirror: ``Get-P20BacklogCarryInto`` in ``Scripts/Read-Backlog.ps1``."""
-    newest, nxt, _plans = _release_horizon(files, plan_cards, tags)
+    newest, _nxt, _plans = _release_horizon(files, plan_cards, tags)
+    nxt = _carry_plan(files, plan_cards, tags)
     if newest is None or nxt is None:
         return ""
     for c in cards:
@@ -843,7 +889,7 @@ def release_plan_carried(rows: list[dict], files: dict[str, str], cards: list[di
     whose own release line names a passed plan
     (``release_passed``: a release tag of its own major at or above it, or on its own major.minor
     line for a plan marked ``**Maintenance:** yes``) is carried: its ``release`` becomes the release
-    in progress (``_release_horizon``), its ``rank`` None (it is not in that release's order file),
+    in progress (``_carry_plan``: the lowest ordinary one), its ``rank`` None (it is not in that release's order file),
     ``carried_from`` the plan it came from and ``carried_line`` that plan in the words of
     consts.json ``rituals.releaseCarried``. The card file is not touched. A row whose
     release came from a wrapped GitHub milestone (``from_milestone``) has no line of its
@@ -858,7 +904,8 @@ def release_plan_carried(rows: list[dict], files: dict[str, str], cards: list[di
 
     Mirror: the CARRIED step of ``Invoke-P20ReleasePlan`` in ``Scripts/Read-Releases.ps1``;
     ``Tests/fixtures/parsers/backlog-carry.json`` holds both to one table."""
-    newest, nxt, _plans = _release_horizon(files, cards, tags)
+    newest, _nxt, _plans = _release_horizon(files, cards, tags)
+    nxt = _carry_plan(files, cards, tags)
     words = rituals_release_carried()
     carried: list[tuple[tuple[int, int, int], str, dict]] = []
     kept: list[dict] = []
@@ -890,7 +937,7 @@ def release_plan_carried(rows: list[dict], files: dict[str, str], cards: list[di
             )
         )
     if nxt is not None:
-        own = [i for i, r in enumerate(kept) if r.get("release") == nxt[1]]
+        own = [i for i, r in enumerate(kept) if release_version(r.get("release", "")) == nxt[0]]
         ranked = [i for i in own if kept[i].get("rank") is not None and not kept[i].get("from_milestone")]
         if ranked:
             at = ranked[-1] + 1

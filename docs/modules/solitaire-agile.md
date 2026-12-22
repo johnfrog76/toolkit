@@ -1941,25 +1941,34 @@ verb printed, so it exists once.
   another title's slug is no plan), or from the release line of a card that has not shipped. A card that shipped
   in an earlier tag does not, alone, make its plan.
 - **A plan is passed** (`Test-P20PlanPassed`; `release_passed` in the agent) when a release tag of its own
-  **major version** at or above it exists, on any line: `v1.0.5`, never cut, is passed by `v1.1.0`. A tag of
-  another major passes nothing, so a stray far-ahead tag (`v10.0.0` typed for `v1.10.0`) moves no `1.x` plan. A
+  **major version** at or above it exists, on any line (`v1.0.5`, never cut, is passed by `v1.1.0`), or when
+  any release tag exists in the **next** major (`v2.0.0` passes every `1.x` plan left behind, and `v1.0.0`
+  passes a `v0.9.0` plan). A tag two or more majors up passes nothing, so a stray far-ahead tag (`v10.0.0` typed
+  for `v1.10.0`) moves no `1.x` plan. A
   pre-release tag (`v1.9.0-rc.1`, `1.9.0-rc.1`) is no release tag and passes nothing, so a checkpoint never closes
   out the plan it is on the way to. **Maintenance, opt in:** a plan file (`releases/<slug>.md`, or the older
   `milestones/<slug>.md`) that carries the line `**Maintenance:** yes` (`consts.json` `stamps.maintenance`, the
   value compared ignoring case; any other value, or no line, is an ordinary plan) is judged within its own
   `major.minor` line only: it is passed when a release tag on that line is at or above it, so a `v1.7.1` so
-  marked stays in progress after `v1.8.0` is tagged. The line is written by hand: `Plan` does not write it and
-  has no switch for it.
+  marked stays in progress after `v1.8.0` is tagged, and the next major does not pass it. The line is written by
+  hand: `Plan` does not write it and has no switch for it. **A plan is its version:** `1.9.0` and `v1.9.0` are
+  one plan wherever a plan is compared -- in progress, carried, the plan file's marker -- shown under the
+  spelling of its plan file where it has one, else of the first card that names it, so a `# v1.7.1` file marked
+  maintenance covers a card that names `1.7.1`.
 - **The next release** is the lowest plan that is not passed (with no tag, the lowest plan), and the Releases tab
-  opens on it. A plan above every tag of its major is therefore the plan with the lowest version above the
-  newest tag, as it always read; a stray tag of a later major moves nothing. A stray tag in the **same** major
-  (`v1.100.0` typed for `v1.10.0`) still passes every untagged plan below it
+  opens on it. A plan above every tag of its own major, with no tag in the next major, is therefore the
+  plan with the lowest version above the newest tag, as it always read; a stray tag two majors up moves nothing. A
+  stray tag in the **same** major (`v1.100.0` typed for `v1.10.0`) still passes every untagged plan below it, and
+  one in the **next** major (`v2.0.0` typed for `v1.20.0`) passes every `1.x` plan below it
   ([Known gaps](../KNOWN-GAPS.md#a-stray-tag-in-the-same-major-version-passes-the-plans-below-it)).
+  A maintenance plan in progress counts its page from the newest tag of its **own** `major.minor` line: a `v1.7.1`
+  reads its commits, notes and suggested version from `v1.7.0` even where `v1.8.0` is tagged.
 - **The plans after it** (`later`) are every plan above the next release that is not passed, in version order
   (`Invoke-P20LaterPlans`), each filled by the next release's own rule: its cards whose release line names it,
   in its order file's order, each with its state and its `Shipped in` line where it has one, its progress, and
-  the GitHub milestones it wraps, read the way the next release's are. A later plan carries nothing in -- the
-  carried go to the release in progress -- and has no notes so far, no suggested version and no dates: nothing
+  the GitHub milestones it wraps, read the way the next release's are. Only the lowest **ordinary** plan in progress
+  (not marked `**Maintenance:** yes`) takes the carried in -- a maintenance plan takes none, so where the next
+  release is a `v1.7.1` so marked the carried go to the `v1.9.0` after it -- and a later plan has no notes so far, no suggested version and no dates: nothing
   of it is tagged. A plan no card names says `No card names v2.0.0 yet.`
 - **Its cards** are the cards of `current/`, `backlog/` and `archive/` whose release line names it, in the order
   file's order and then the unranked by `**Created:**` -- the one order rule (`Get-P20MilestoneOrder`), read over
@@ -1972,7 +1981,7 @@ verb printed, so it exists once.
   line beside its state, so a member that shipped in an earlier tag never reads as plain `Done`.
 - **Carried is derived, never written.** The cards naming a passed plan are carried: a card whose line names a
   plan with a release tag of its own major at or above it (a marked maintenance plan: on its own `major.minor`
-  line) is carried into the next release when it is still open in `current/` or `backlog/`, whatever it shipped in, or when it is
+  line) is carried into the lowest ordinary plan in progress (never a maintenance plan) when it is still open in `current/` or `backlog/`, whatever it shipped in, or when it is
   archived and a commit of it is in no release yet. An archived card that shipped, or that has no commit here,
   is not carried. A carried card shows first, marked `Carried from <the plan's tag>`, oldest plan first. Its own
   line is not touched: nothing writes when a tag is cut, and the next read sees it. A plan passed over --

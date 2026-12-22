@@ -194,7 +194,7 @@ foreach ($row in @($carry.rows)) {
     $want = ''
     if ([string]$row.plan) { $want = (@($row.carried.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" } | Sort-Object -CaseSensitive)) -join ' ; ' }
     Assert-True "the carry, marks: $($row.name)" ($marked -ceq $want) "got [$marked] want [$want]"
-    $badMark = @(@($read.Rows) | Where-Object { $_.CarriedFrom -and ($_.CarriedLine -cne "Carried from $($_.CarriedFrom)" -or $null -ne $_.Rank -or $_.Release -cne [string]$row.plan) })
+    $badMark = @(@($read.Rows) | Where-Object { $_.CarriedFrom -and ($_.CarriedLine -cne "Carried from $($_.CarriedFrom)" -or $null -ne $_.Rank -or $_.Release -cne $(if ($row.carriedInto) { [string]$row.carriedInto } else { [string]$row.plan })) })
     Assert-True "the carry, mark and place: $($row.name)" ($badMark.Count -eq 0) (($badMark | ForEach-Object { $_.Id }) -join ',')
     if ($row.shown) {
         foreach ($prop in $row.shown.PSObject.Properties) {

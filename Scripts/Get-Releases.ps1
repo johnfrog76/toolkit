@@ -275,7 +275,6 @@ foreach ($t in @($fill.tags)) {
     $t['entriesLine'] = [string]$notes.line
     $t['notes'] = [object[]]@($notes.notes)
 }
-$read.next = Read-P20NextRelease -Root $root -Repo $read.repo -Tags $tags
 
 # -- The plan: the next release's order file and cards, and the cards carried into it --
 $stateOf = @{}
@@ -299,6 +298,9 @@ if ($wraps.Count -gt 0) {
     }
     else { $tracker = Read-P20PlanMilestones -Repo $read.repo -Titles $wraps }
 }
+# The release in progress is counted from the newest tag of its own line where it is a
+# maintenance plan (v1.7.1 from v1.7.0, though v1.8.0 is tagged), else from the newest tag.
+$read.next = Read-P20NextRelease -Root $root -Repo $read.repo -Tags @(Select-P20NextLineTags -Cards $planCards -Files $orderFiles -Tags $tags)
 $plan = Invoke-P20ReleasePlan -Cards $planCards -Files $orderFiles -Tags $tags -Prefix $p -Tracker $tracker -Repo $read.repo
 foreach ($key in @($plan.Keys)) { $read.next[$key] = $plan[$key] }
 # A planned release goes by its tag; with none it keeps the changelog's word.

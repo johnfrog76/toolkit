@@ -393,11 +393,34 @@ foreach ($row in @($bcTable.rows)) {
     $bcCards = @(foreach ($c in @($row.cards)) {
             @{ id = [string]$c.id; file = "$($c.id)-card.prompt.md"; folder = [string]$c.folder; title = "Card $($c.id)"; release = [string]$c.release; created = ''; status = 'Active'; state = $(if ($c.state) { [string]$c.state } else { 'noCommit' }); shippedIn = '' }
         })
-    $bcOut = Invoke-P20ReleasePlan -Cards $bcCards -Files $bcFiles -Tags $bcTags -Prefix 'tk'
+    # carriedInto, where a row has it, is the plan the carried go to when that is not the release in progress.
+    $bcInto = [string]$row.plan
+    $bcOut = $null
+    if ($row.carriedInto) { $bcInto = [string]$row.carriedInto; $bcOut = Invoke-P20ReleasePlan -Cards $bcCards -Files $bcFiles -Tags $bcTags -Prefix 'tk' -Title $bcInto }
+    else { $bcOut = Invoke-P20ReleasePlan -Cards $bcCards -Files $bcFiles -Tags $bcTags -Prefix 'tk' }
     $got = (@($bcOut.cards | Where-Object { $_.carriedFrom } | ForEach-Object { "$($_.id)=$($_.carriedFrom)" } | Sort-Object -CaseSensitive) -join ',')
     $want = (@($row.carried.PSObject.Properties | ForEach-Object { "$($_.Name)=$([string]$_.Value)" } | Sort-Object -CaseSensitive) -join ',')
-    Assert-True "the carry: $($row.name)" ($got -ceq $want -and [string]$bcOut.tag -ceq [string]$row.plan) "carried '$got' into '$($bcOut.tag)', want '$want' into '$($row.plan)'"
+    Assert-True "the carry: $($row.name)" ($got -ceq $want -and [string]$bcOut.tag -ceq $bcInto) "carried '$got' into '$($bcOut.tag)', want '$want' into '$bcInto'"
 }
+
+# -- A maintenance plan counts from its own line; a plan is its version ---------------------
+$mtTags = @(ConvertFrom-P20TagRefs -Lines @("v1.7.0`t2026-01-01", "v1.8.0`t2026-02-01"))
+$mtFiles = @{ 'releases/v1-7-1.md' = "# v1.7.1`n`n**Maintenance:** yes`n" }
+$mtCards = @(@{ id = '1'; file = 'a.prompt.md'; folder = 'backlog'; title = 'A'; release = 'v1.7.1'; created = ''; status = 'Active'; state = 'noCommit'; shippedIn = '' })
+$mtLine = @(Select-P20NextLineTags -Cards $mtCards -Files $mtFiles -Tags $mtTags)
+Assert-True 'a maintenance plan in progress counts from the newest tag of its own line (v1.7.0), not the newest overall (v1.8.0)' ($mtLine.Count -eq 1 -and [string]$mtLine[0].tag -ceq 'v1.7.0') (($mtLine | ForEach-Object { $_.tag }) -join ',')
+$mtSuggest = Get-P20SuggestedVersion -Tags $mtLine -Counts ([ordered]@{ added = 0; changed = 0; fixed = 2; removed = 0 })
+Assert-True 'a maintenance plan suggests its patch from its own line: v1.7.1, not v1.8.1' ([string]$mtSuggest.version -ceq 'v1.7.1') ([string]$mtSuggest.version)
+$mtOrdinary = @(Select-P20NextLineTags -Cards $mtCards -Files @{} -Tags $mtTags)
+Assert-True 'an ordinary plan in progress counts from the newest tag overall' ($mtOrdinary.Count -eq 2 -and [string]$mtOrdinary[0].tag -ceq 'v1.8.0')
+$spCards = @(
+    @{ id = '1'; file = 'a.prompt.md'; folder = 'backlog'; title = 'A'; release = '1.9.0'; created = ''; status = 'Active'; state = 'noCommit'; shippedIn = '' },
+    @{ id = '2'; file = 'b.prompt.md'; folder = 'backlog'; title = 'B'; release = 'v1.9.0'; created = ''; status = 'Active'; state = 'noCommit'; shippedIn = '' })
+$spOut = Invoke-P20ReleasePlan -Cards $spCards -Files @{} -Tags $mtTags -Prefix 'tk'
+Assert-True 'plans by version: cards naming 1.9.0 and v1.9.0 are one plan, under the first card''s spelling' ([string]$spOut.tag -ceq '1.9.0' -and (@($spOut.cards | ForEach-Object { $_.id }) -join ',') -ceq '1,2') "$($spOut.tag) $(@($spOut.cards | ForEach-Object { $_.id }) -join ',')"
+$spFile = @{ 'releases/v1-9-0.md' = "# v1.9.0`n" }
+$spTitles = @(Get-P20PlanTitles -Cards $spCards -Files $spFile)
+Assert-True 'plans by version: one title a version, in the plan file''s spelling where there is a file' ($spTitles.Count -eq 1 -and [string]$spTitles[0].title -ceq 'v1.9.0') (($spTitles | ForEach-Object { $_.title }) -join ',')
 
 # -- The shared Releases table's counts agree with its notes ----------------------------
 # Tests/fixtures/rituals/releases.json is what the verb prints, so every row in it that
@@ -833,12 +856,9 @@ try {
 
     # A Space with plans: v1.0.0 and v1.1.0 cut, a commit after them. The next
     # release is v1.2.0, the lowest plan above the newest tag; v1.3.0 is later, M2
-    # no plan at all, and v0.9.0 a plan passed over when v0.9.1 was cut.
+    # no plan at all, and v0.9.0 a plan passed over when v1.0.0 was cut.
     New-Clone -Path $planned -Origin 'https://github.com/acme/planned.git'
     $q1 = Add-Commit $planned 'q1'
-    # v0.9.0 was never cut and its line moved on to v0.9.1: a tag of another major
-    # (v1.0.0) passes no 0.x plan, so its own major's tag is what passes it.
-    $null = Invoke-P20TestGit '-C' $planned 'tag' 'v0.9.1'
     $null = Invoke-P20TestGit '-C' $planned 'tag' 'v1.0.0'
     $q2 = Add-Commit $planned 'q2'
     $null = Invoke-P20TestGit '-C' $planned 'tag' 'v1.1.0'

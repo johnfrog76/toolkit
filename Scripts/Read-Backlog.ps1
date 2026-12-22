@@ -410,8 +410,8 @@ function Get-P20BacklogIssues {
 
 function Get-P20BacklogCarryInto {
     <#
-      The release a carry puts cards into, or '' where none is: the release in progress
-      (Select-P20NextPlan), when a card in backlog/ names a passed plan (Test-P20PlanPassed: a release tag of its own
+      The release a carry puts cards into, or '' where none is: the lowest ordinary plan in
+      progress (Select-P20CarryPlan, never a plan marked `**Maintenance:** yes`), when a card in backlog/ names a passed plan (Test-P20PlanPassed: a release tag of its own
       major at or above it; a plan marked `**Maintenance:** yes`, one on its own major.minor
       line), which is what Get-P20BacklogCarried carries. -Cards are the Space's open
       cards (ConvertTo-P20BacklogCard), -CardPlans the @{ release; state } rows that decide
@@ -424,7 +424,7 @@ function Get-P20BacklogCarryInto {
     if ($null -eq $Tags) { return '' }
     $sorted = @(@($Tags) | Where-Object { $_ -and $null -ne $_.version } | Sort-Object -Property @{ Expression = { $_.version }; Descending = $true })
     if ($sorted.Count -eq 0) { return '' }
-    $next = Select-P20NextPlan -Cards @($CardPlans | Where-Object { $_ }) -Files $Files -Tags $sorted
+    $next = Select-P20CarryPlan -Cards @($CardPlans | Where-Object { $_ }) -Files $Files -Tags $sorted
     if (-not $next) { return '' }
     $backlogName = [string](Get-P20Consts).folders.backlog
     foreach ($c in @($Cards | Where-Object { $_ -and [string]$_.Folder -eq $backlogName })) {
@@ -444,7 +444,7 @@ function Get-P20BacklogCarried {
       already holds, whose line then names no plan, as Releases drops it); -Tags ConvertFrom-P20TagRefs's, or $null
       where the clone's tags are not known (nothing is carried then). A row whose own
       release line names a passed plan (Test-P20PlanPassed: a release tag of its own
-      major at or above it, tagged itself or not) gets Release = the release in progress (Select-P20NextPlan), Rank $null,
+      major at or above it, tagged itself or not) gets Release = the lowest ordinary plan in progress (Select-P20CarryPlan), Rank $null,
       CarriedFrom the plan its line names and CarriedLine that plan in the words of
       consts.json rituals.releaseCarried; every row carries both keys, '' for none. A row
       whose release came from a wrapped GitHub milestone (FromMilestone) has no line of
@@ -460,7 +460,7 @@ function Get-P20BacklogCarried {
     $next = ''
     if ($null -ne $Tags) {
         $sorted = @(@($Tags) | Where-Object { $_ -and $null -ne $_.version } | Sort-Object -Property @{ Expression = { $_.version }; Descending = $true })
-        $next = Select-P20NextPlan -Cards @($CardPlans | Where-Object { $_ }) -Files $Files -Tags $sorted
+        $next = Select-P20CarryPlan -Cards @($CardPlans | Where-Object { $_ }) -Files $Files -Tags $sorted
     }
     $kept = New-Object System.Collections.Generic.List[object]
     $carried = New-Object System.Collections.Generic.List[object]
@@ -486,7 +486,7 @@ function Get-P20BacklogCarried {
     $first = -1
     $afterRanked = -1
     for ($i = 0; $i -lt $kept.Count; $i++) {
-        if ([string]$kept[$i].Release -cne $next) { continue }
+        if ($null -eq (Get-P20ReleaseVersion ([string]$kept[$i].Release)) -or (Get-P20ReleaseVersion ([string]$kept[$i].Release)) -ne (Get-P20ReleaseVersion $next)) { continue }
         if ($first -lt 0) { $first = $i }
         if ($null -ne $kept[$i].Rank -and -not [bool]$kept[$i].FromMilestone) { $afterRanked = $i + 1 }
     }

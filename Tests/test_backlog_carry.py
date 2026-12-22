@@ -120,7 +120,7 @@ class TheSharedTable(unittest.TestCase):
                 self.assertEqual(marked, want)
                 for r in read(row)["rows"]:
                     if r.get("carried_from"):
-                        self.assertEqual(r["release"], row["plan"])
+                        self.assertEqual(r["release"], row.get("carriedInto", row["plan"]))
                         self.assertIsNone(r["rank"])
                         self.assertEqual(
                             r["carried_line"], rituals_release_carried().replace("{tag}", r["carried_from"])
