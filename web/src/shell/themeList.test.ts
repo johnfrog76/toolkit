@@ -894,3 +894,34 @@ describe("a subtle button's icon", () => {
     }
   }
 });
+
+describe("a release row's outline badge", () => {
+  // ReleaseFieldset draws "Carried from", "Shipped in" and the source chips as outline badges
+  // with one border (its `outlineBadge` class). The border is a mark a person looks for, so it
+  // is held to 3:1 against the release's surface at its worst point: the card (Fluent's
+  // translucent alpha, or the theme's own) painted over the page and each gradient stop.
+  const source = fs.readFileSync(
+    path.join(__dirname, "../modules/solitaireAgile/ReleaseFieldset.tsx"),
+    "utf8",
+  );
+  const token = /outlineBadge:\s*\{\s*\.\.\.shorthands\.borderColor\(tokens\.(\w+)\)/.exec(
+    source,
+  )?.[1] as keyof ReturnType<typeof fluentThemeFor>;
+
+  it("names a Fluent token, not a colour", () => {
+    expect(token).toMatch(/^colorNeutralStroke/);
+  });
+
+  it.each(EVERY_THEME.map((t) => [t.id, t] as const))(
+    "%s: its border clears 3:1 on the worst point of the card",
+    (_id, t) => {
+      const stroke = fluentThemeFor(t)[token] as string;
+      const worst = worstOnTile(t, stroke);
+      expect({ stroke, ...worst, ok: worst.ratio >= NON_TEXT }).toEqual({
+        stroke,
+        ...worst,
+        ok: true,
+      });
+    },
+  );
+});
