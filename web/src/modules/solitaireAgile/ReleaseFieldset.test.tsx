@@ -20,6 +20,7 @@ import {
   shippedCardsName,
 } from "./releases";
 import type { ReleasePage } from "./releases";
+import type { ReleasePlanCard } from "./api.solitaireAgile";
 
 // The state's name is the board's (useLaneLabel, from /env): a stand-in here, an
 // org that names its lanes when a test sets one.
@@ -638,5 +639,37 @@ describe("the timeline", () => {
     expect(pages.map((p) => p.state)).toEqual(["shipped", "shipped", "shipped", "inProgress"]);
     expect(pages.flatMap((p) => p.checkpoints)).toEqual([]);
     expect(pages.filter((p) => p.state === "shipped").flatMap((p) => p.notes)).toEqual([]);
+  });
+});
+
+describe("a plan row's outline badges", () => {
+  // "Carried from", "Shipped in" and the source chips are one family: neutral information, drawn
+  // with one shared border class, and the row's state badge is not among them.
+  it("share one class, which the state badge does not carry", () => {
+    const card: ReleasePlanCard = {
+      id: "K7M2",
+      file: "K7M2-x.md",
+      folder: "current",
+      title: "A card",
+      status: "In Progress",
+      carriedFrom: "v1.10.0",
+      carriedLine: "Carried from v1.10.0",
+      shippedLine: "Shipped in v1.10.0",
+      sources: [{ kind: "milestone", name: "GitHub milestone: M3", text: "M3" }],
+    };
+    const { container } = render(<ReleasePlanRow card={card} />);
+    const badges = Array.from(container.querySelectorAll(".fui-Badge"));
+    const classes = (el: Element) => new Set(Array.from(el.classList));
+    const outline = badges.slice(0, 3);
+    const state = badges[3];
+    expect(outline.map((b) => text(b))).toEqual([
+      "Carried from v1.10.0",
+      "Shipped in v1.10.0",
+      "M3",
+    ]);
+    const shared = Array.from(classes(outline[0])).filter((c) =>
+      outline.every((b) => classes(b).has(c)),
+    );
+    expect(shared.filter((c) => !classes(state).has(c))).not.toHaveLength(0);
   });
 });
