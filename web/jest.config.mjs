@@ -84,6 +84,8 @@ export default {
         "zwitch",
         "longest-streak",
         "parse5",
+        // parse5 8.1 reads entities 9, which ships ESM only too.
+        "entities",
         "web-namespaces",
         "stringify-entities",
         "estree-util-[^/]+",
