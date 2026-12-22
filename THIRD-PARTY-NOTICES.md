@@ -165,7 +165,7 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `embla-carousel` | 8.6.0 |
 | `embla-carousel-autoplay` | 8.6.0 |
 | `embla-carousel-fade` | 8.6.0 |
-| `es-toolkit` | 1.46.1 |
+| `es-toolkit` | 1.54.0 |
 | `escape-string-regexp` | 5.0.0 |
 | `estree-util-is-identifier-name` | 3.0.0 |
 | `eventemitter3` | 5.0.4 |
