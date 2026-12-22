@@ -1357,7 +1357,9 @@ try {
     Assert-True "and the hint names the form and the Space's repositories" ($out -match [regex]::Escape("Name the repository: ${rvPrefix}Archive <repo>#<n>, where <repo> is one of: a, b.")) $out
     # An unknown repository: one sentence, one hint, in every shape of verb. Archive, Move and
     # Plan and Tag and ThreadHash resolve in current/ and backlog/; Cover and Billable also in
-    # archive/ (a loop); Land asks current/, backlog/ then archive/; PublishPR asks current/ alone.
+    # archive/ (a loop); Land asks current/, backlog/ then archive/; PublishPR asks current/ alone,
+    # under -WhatIf, because its wrapper asks for GitHub first and a runner with no signed-in gh
+    # would refuse on the tier before the argument is read.
     $unknownRows = @(
         @{ Cmd = 'Archive c#12'; Verb = 'Archive' }
         @{ Cmd = 'Move c#12 -To Active'; Verb = 'Move' }
@@ -1367,7 +1369,7 @@ try {
         @{ Cmd = 'Billable c#12 -No'; Verb = 'Billable' }
         @{ Cmd = 'Cover c#12 nothing.png'; Verb = 'Cover' }
         @{ Cmd = 'Land c#12'; Verb = 'Land' }
-        @{ Cmd = 'PublishPR c#12'; Verb = 'PublishPR' }
+        @{ Cmd = 'PublishPR c#12 -WhatIf'; Verb = 'PublishPR' }
     )
     foreach ($row in $unknownRows) {
         $out = & $rvRun ($rvPrefix + $row.Cmd)
