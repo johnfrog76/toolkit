@@ -732,6 +732,29 @@ def milestone_reached(open_count: int, closed_count: int) -> bool:
     return closed_count > 0 and open_count == 0
 
 
+def _milestone_issue_counts(repo: str) -> tuple[dict[int, tuple[int, int]], str | None]:
+    """Each milestone's (open, closed) issue counts, pull requests left out, from ONE
+    paginated read of the repository's issues that have a milestone: ({number:
+    (open, closed)}, None), or ({}, the reason)."""
+    items, why = _gh_json(
+        ["gh", "api", "--method", "GET", "--paginate", f"repos/{repo}/issues", "-f", "milestone=*", "-f", "state=all"]
+        + ["-F", "per_page=100"],
+        paged=True,
+    )
+    if why:
+        return {}, why
+    counts: dict[int, list[int]] = {}
+    for item in items or []:
+        if not isinstance(item, dict) or "pull_request" in item:
+            continue
+        number = int((item.get("milestone") or {}).get("number") or 0)
+        if not number:
+            continue
+        slot = counts.setdefault(number, [0, 0])
+        slot[1 if str(item.get("state", "")).lower() == "closed" else 0] += 1
+    return {n: (c[0], c[1]) for n, c in counts.items()}, None
+
+
 def github_milestone_rows(repo: str) -> tuple[list[Milestone], str | None]:
     """One repo's milestones, every state, in ONE paginated ``gh api`` read: (rows, None),
     or ([], the reason). Unkept: every caller goes through ``kept_milestone_rows``,
@@ -757,11 +780,16 @@ def github_milestone_rows(repo: str) -> tuple[list[Milestone], str | None]:
     )
     if why:
         return [], gh_repo_reason(repo, why)
+    # GitHub's own open_issues and closed_issues count pull requests too. A plan is
+    # about the work items, so the counts here are the issues alone -- what the
+    # Releases read counts for a wrapped milestone.
+    counts, why = _milestone_issue_counts(repo)
+    if why:
+        return [], gh_repo_reason(repo, why)
     short = repo.split("/", 1)[1]
     out: list[Milestone] = []
     for r in rows or []:
-        n_open = int(r.get("open_issues") or 0)
-        n_closed = int(r.get("closed_issues") or 0)
+        n_open, n_closed = counts.get(int(r.get("number") or 0), (0, 0))
         out.append(
             Milestone(
                 title=str(r.get("title", "")),

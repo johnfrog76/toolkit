@@ -19,6 +19,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from _milestone_stub import answer
 from _skipguard import skip_module
 
 try:
@@ -78,7 +79,7 @@ class TheReachedRule(_Fresh):
         rows = [gh_row(i + 1, why, o, c, state=s) for i, (why, o, c, s, _w) in enumerate(self.ROWS)]
 
         def fake_run(argv, **_kw):
-            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(rows), stderr="")
+            return subprocess.CompletedProcess(argv, 0, stdout=answer(argv, rows), stderr="")
 
         with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
             resp = accounting._github_milestones(ORG, [])
@@ -95,7 +96,7 @@ class TheRead(_Fresh):
 
         with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
             resp = accounting._github_milestones(ORG, [])
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(calls), 2)  # the milestones, then the issues that have one
         self.assertEqual(calls[0][:2], ["gh", "api"])
         self.assertEqual(calls[0][2:6], ["--method", "GET", "--paginate", "repos/johnfrog76/toolkit/milestones"])
         self.assertIn("state=all", calls[0])
@@ -104,6 +105,40 @@ class TheRead(_Fresh):
         self.assertTrue(all(not any(ch in a for ch in "&|<>") for a in calls[0]), calls[0])
         self.assertEqual(resp.milestones, [])
         self.assertIsNone(resp.reason)  # an empty list is a fine answer
+
+    def test_the_issues_read_is_paginated_and_counts_issues_not_pull_requests(self):
+        rows = [gh_row(1, "Plan", 1, 2)]  # GitHub's counts include the pull request below
+        page_one = [{"number": 11, "state": "closed", "milestone": {"number": 1}}]
+        page_two = [
+            {"number": 12, "state": "closed", "milestone": {"number": 1}},
+            {"number": 13, "state": "open", "milestone": {"number": 1}, "pull_request": {"url": "x"}},
+        ]
+        calls: list[list[str]] = []
+
+        def fake_run(argv, **_kw):
+            calls.append(list(argv))
+            if any(a.endswith("/issues") for a in argv):
+                out = json.dumps(page_one) + json.dumps(page_two)
+            else:
+                out = json.dumps(rows)
+            return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
+
+        with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
+            resp = accounting._github_milestones(ORG, [])
+        (m,) = resp.milestones
+        self.assertEqual((m.open, m.closed, m.reached), (0, 2, True))  # "2 of 2": the pull request is not counted
+        self.assertIn("--paginate", calls[1])
+
+    def test_a_failed_issues_read_fails_the_read(self):
+        def fake_run(argv, **_kw):
+            if any(a.endswith("/issues") for a in argv):
+                return subprocess.CompletedProcess(argv, 1, stdout="", stderr="gh: rate limited")
+            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps([gh_row(1, "M", 0, 1)]), stderr="")
+
+        with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
+            resp = accounting._github_milestones(ORG, [])
+        self.assertEqual(resp.milestones, [])
+        self.assertIn("rate limited", resp.reason)
 
     def test_the_read_is_paginated(self):
         calls: list[list[str]] = []
@@ -152,7 +187,7 @@ class TheRead(_Fresh):
         ]
 
         def fake_run(argv, **_kw):
-            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(rows), stderr="")
+            return subprocess.CompletedProcess(argv, 0, stdout=answer(argv, rows), stderr="")
 
         with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
             resp = accounting._github_milestones(ORG, [])
@@ -177,21 +212,21 @@ class TheRead(_Fresh):
 
         def fake_run(argv, **_kw):
             calls.append(list(argv))
-            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps([gh_row(1, "M", 0, 1)]), stderr="")
+            return subprocess.CompletedProcess(argv, 0, stdout=answer(argv, [gh_row(1, "M", 0, 1)]), stderr="")
 
         with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
             first = accounting._github_milestones(ORG, [])
             again = accounting._github_milestones(ORG, [])
-            self.assertEqual(len(calls), 1)
+            self.assertEqual(len(calls), 2)  # the milestones, then their issues
             self.assertEqual(again.milestones, first.milestones)
             accounting._github_milestones(ORG, [], refresh=True)
-            self.assertEqual(len(calls), 2)
+            self.assertEqual(len(calls), 4)
             accounting.forget_milestones()
             accounting._github_milestones(ORG, [])
-            self.assertEqual(len(calls), 3)
+            self.assertEqual(len(calls), 6)
 
     def test_a_failed_read_is_not_kept(self):
-        answers = iter([(1, "", "gh: Not logged in"), (0, "[]", "")])
+        answers = iter([(1, "", "gh: Not logged in"), (0, "[]", ""), (0, "[]", "")])
 
         def fake_run(argv, **_kw):
             code, out, err = next(answers)
@@ -203,7 +238,7 @@ class TheRead(_Fresh):
 
     def test_a_caller_never_edits_what_is_kept(self):
         def fake_run(argv, **_kw):
-            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps([gh_row(1, "M", 0, 1)]), stderr="")
+            return subprocess.CompletedProcess(argv, 0, stdout=answer(argv, [gh_row(1, "M", 0, 1)]), stderr="")
 
         with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
             rows, _ = accounting.kept_milestone_rows("johnfrog76/toolkit")
@@ -228,7 +263,7 @@ class TheGate(_Fresh):
 
         def fake_run(argv, **_kw):
             calls.append(list(argv))
-            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps([gh_row(1, "M", 0, 1)]), stderr="")
+            return subprocess.CompletedProcess(argv, 0, stdout=answer(argv, [gh_row(1, "M", 0, 1)]), stderr="")
 
         with (
             mock.patch.object(accounting, "load_config", return_value={"org": org, "status": "active"}),
@@ -241,7 +276,7 @@ class TheGate(_Fresh):
         body, calls = self._get(ORG)
         self.assertTrue(body["supported"])
         self.assertEqual(body["milestones"][0]["reached"], True)
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(calls), 2)
 
     def test_an_ado_space_no_tracker_or_tier_2_is_not_supported(self):
         for org, tier in (("https://dev.azure.com/acme", 1), ("", 1), (ORG, 2)):
