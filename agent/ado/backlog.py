@@ -337,21 +337,30 @@ def backlog_for(space: str, milestone: str, tag: str, card_type: str, refresh: b
             for c in cards
             if c.get("folder") == folder_backlog()
         ]
-        read = _plan_rows(current_dir, prefixes) + _plan_rows(space_dir / folder_archive(), prefixes)
-        shipped, releases_reason = _with_state(read, clone, refs)
-        plan_cards = waiting + shipped
+        in_play = _plan_rows(current_dir, prefixes)
+        shipped, releases_reason = _with_state(
+            in_play + _plan_rows(space_dir / folder_archive(), prefixes), clone, refs
+        )
+        # In the order the CLI reads them -- current/, backlog/, archive/ -- which is what "the first
+        # card" of a plan breaks its ties by.
+        plan_cards = shipped[: len(in_play)] + waiting + shipped[len(in_play) :]
         # The release a carry makes a group of is known before the rows, so its cards in play are in it.
         into = release_carry_into(cards, files, plan_cards, tags)
     else:
         # No tags to read: the plans are still titled from the same cards, none of them shipped.
-        plan_cards = [
+        in_play = [
+            {"release": r["release"], "file": r.get("file", ""), "state": ""} for r in _plan_rows(current_dir, prefixes)
+        ]
+        waiting = [
             {"release": c.get("milestone", ""), "file": c.get("file", ""), "state": ""}
             for c in cards
             if c.get("folder") == folder_backlog()
-        ] + [
-            {"release": r["release"], "file": r.get("file", ""), "state": ""}
-            for r in _plan_rows(current_dir, prefixes) + _plan_rows(space_dir / folder_archive(), prefixes)
         ]
+        archived = [
+            {"release": r["release"], "file": r.get("file", ""), "state": ""}
+            for r in _plan_rows(space_dir / folder_archive(), prefixes)
+        ]
+        plan_cards = in_play + waiting + archived
     # The milestone filter waits for the carry: it matches the group a row ends in.
     rows = backlog_rows(cards, files, date.today().isoformat(), "", tag, card_type, into, plan_cards)
     joined = backlog_issues(rows, cards, issues, files, severities, milestone, tag, card_type)

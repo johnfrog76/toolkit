@@ -345,12 +345,14 @@ function Sync-Order {
     # a card that already named the milestone, so an unranked card joins its order.
     if (-not $keepsOrder -or -not $cardId) { return }
     $now = (Read-PlanState $file.FullName).Milestone
-    if ($milestoneBefore -and $milestoneBefore -cne $now) {
+    # The same plan in the other spelling (1.9.0 for v1.9.0) leaves the order alone: the id keeps its rank.
+    $samePlan = ($milestoneBefore -and $now -and (Test-P20OrderMember -Line $now -Title $milestoneBefore))
+    if ($milestoneBefore -and $milestoneBefore -cne $now -and -not $samePlan) {
         if (Update-Order -Title $milestoneBefore -Action Remove) {
             Write-Host "[+] $label left $milestoneBefore's order. ($((Get-OrderPath $milestoneBefore).Key))" -ForegroundColor Green
         }
     }
-    if ($now -and ($now -cne $milestoneBefore -or $Milestone)) {
+    if ($now -and (($now -cne $milestoneBefore -and -not $samePlan) -or $Milestone)) {
         if (Update-Order -Title $now -Action Add) {
             Write-Host "[+] $label is at the bottom of $now's order. ($((Get-OrderPath $now).Key))" -ForegroundColor Green
         }

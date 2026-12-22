@@ -822,6 +822,182 @@
           "from_milestone": true
         }
       ]
+    },
+    {
+      "name": "two plan files for one version: only the file the pick rule chooses wraps -- releases/ before milestones/, so Sprint A is v1.9.0's and Sprint B (in milestones/1-9-0.md) wraps nothing",
+      "today": "2026-11-09",
+      "crlf": false,
+      "filter": {
+        "milestone": "",
+        "tag": "",
+        "type": ""
+      },
+      "milestones": [
+        {
+          "folder": "releases",
+          "file": "v1-9-0.md",
+          "lines": [
+            "# v1.9.0",
+            "",
+            "**Theme:** (not set)",
+            "**GitHub milestone:** Sprint A",
+            "**Created:** 2026-10-01",
+            "",
+            "## Order",
+            ""
+          ]
+        },
+        {
+          "folder": "milestones",
+          "file": "1-9-0.md",
+          "lines": [
+            "# 1.9.0",
+            "",
+            "**Theme:** (not set)",
+            "**GitHub milestone:** Sprint B",
+            "**Created:** 2026-10-01",
+            "",
+            "## Order",
+            ""
+          ]
+        }
+      ],
+      "cards": [],
+      "issues": [
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": {
+            "title": "Sprint A"
+          },
+          "createdAt": "2026-11-01T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/41"
+        },
+        {
+          "number": 42,
+          "title": "Issue 42",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": {
+            "title": "Sprint B"
+          },
+          "createdAt": "2026-11-02T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/42"
+        }
+      ],
+      "rows": [],
+      "openIssues": [
+        {
+          "number": 42,
+          "title": "Issue 42",
+          "url": "https://github.com/someone/product/issues/42",
+          "severity": "",
+          "opened": "2026-11-02",
+          "milestone": "Sprint B",
+          "release": "",
+          "from_milestone": false
+        },
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "url": "https://github.com/someone/product/issues/41",
+          "severity": "",
+          "opened": "2026-11-01",
+          "milestone": "Sprint A",
+          "release": "v1.9.0",
+          "from_milestone": true
+        }
+      ]
+    },
+    {
+      "name": "two plan files for one version in releases/: the first by ordinal file name wraps and names its heading as the release -- 1-9-0.md before v1-9-0.md, so Sprint B is 1.9.0's and Sprint A wraps nothing",
+      "today": "2026-11-09",
+      "crlf": false,
+      "filter": {
+        "milestone": "",
+        "tag": "",
+        "type": ""
+      },
+      "milestones": [
+        {
+          "folder": "releases",
+          "file": "v1-9-0.md",
+          "lines": [
+            "# v1.9.0",
+            "",
+            "**Theme:** (not set)",
+            "**GitHub milestone:** Sprint A",
+            "**Created:** 2026-10-01",
+            "",
+            "## Order",
+            ""
+          ]
+        },
+        {
+          "folder": "releases",
+          "file": "1-9-0.md",
+          "lines": [
+            "# 1.9.0",
+            "",
+            "**Theme:** (not set)",
+            "**GitHub milestone:** Sprint B",
+            "**Created:** 2026-10-01",
+            "",
+            "## Order",
+            ""
+          ]
+        }
+      ],
+      "cards": [],
+      "issues": [
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": {
+            "title": "Sprint A"
+          },
+          "createdAt": "2026-11-01T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/41"
+        },
+        {
+          "number": 42,
+          "title": "Issue 42",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": {
+            "title": "Sprint B"
+          },
+          "createdAt": "2026-11-02T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/42"
+        }
+      ],
+      "rows": [],
+      "openIssues": [
+        {
+          "number": 42,
+          "title": "Issue 42",
+          "url": "https://github.com/someone/product/issues/42",
+          "severity": "",
+          "opened": "2026-11-02",
+          "milestone": "Sprint B",
+          "release": "1.9.0",
+          "from_milestone": true
+        },
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "url": "https://github.com/someone/product/issues/41",
+          "severity": "",
+          "opened": "2026-11-01",
+          "milestone": "Sprint A",
+          "release": "",
+          "from_milestone": false
+        }
+      ]
     }
   ]
 }

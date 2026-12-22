@@ -433,6 +433,11 @@ $jnCards = @(@{ id = '5'; file = '5-a.prompt.md'; folder = 'backlog'; title = 'F
 $jnOut = Invoke-P20ReleasePlan -Cards $jnCards -Files $jnFiles -Tags $mtTags -Prefix 'tk' -Tracker $jnTracker -Repo 'a/b'
 $jnRelease = @(@($jnOut.cards)[0].sources | Where-Object { $_.kind -ceq 'release' })
 Assert-True 'plans by version: a card joined to a milestone and naming 1.9.0 in a v1.9.0 plan reads the plain release line, not another release' ($jnRelease.Count -eq 1 -and [string]$jnRelease[0].text -ceq (Format-P20ReleasesWord 'sourceRelease') -and $jnOut.total -eq 1) (($jnRelease | ForEach-Object { $_.text }) -join '|')
+# A line that is no release tag is its own text: V1.9.0 is not the plan v1.9.0, so it is not counted and its chip says so.
+$nmCards = @(@{ id = '5'; file = '5-a.prompt.md'; folder = 'backlog'; title = 'Five'; release = 'V1.9.0'; created = ''; status = 'Active'; state = 'noCommit'; shippedIn = '' })
+$nmOut = Invoke-P20ReleasePlan -Cards $nmCards -Files $jnFiles -Tags $mtTags -Prefix 'tk' -Tracker $jnTracker -Repo 'a/b'
+$nmRelease = @(@($nmOut.cards)[0].sources | Where-Object { $_.kind -ceq 'release' })
+Assert-True 'plans by version: a card whose line is V1.9.0, no release tag, is not counted in plan v1.9.0 and its chip shows its own line' ($nmOut.total -eq 0 -and $nmRelease.Count -eq 1 -and [string]$nmRelease[0].text -ceq (Format-P20ReleasesWord 'sourceReleaseOther' @{ tag = 'V1.9.0' })) "$($nmOut.total) $(($nmRelease | ForEach-Object { $_.text }) -join '|')"
 $spFile = @{ 'releases/v1-9-0.md' = "# v1.9.0`n" }
 $spTitles = @(Get-P20PlanTitles -Cards $spCards -Files $spFile)
 Assert-True 'plans by version: one title a version, in the plan file''s spelling where there is a file' ($spTitles.Count -eq 1 -and [string]$spTitles[0].title -ceq 'v1.9.0') (($spTitles | ForEach-Object { $_.title }) -join ',')
@@ -552,7 +557,7 @@ foreach ($row in @($suggestTable.rows)) {
     $wantRow = "$($want.version)|$($want.bump)|$wantCounts|$($want.line)"
     Assert-True "the suggested version: $($row.name) reads '$($want.line)'" ($gotRow -ceq $wantRow -and ($null -eq $got.version) -eq ($null -eq $want.version)) $gotRow
 }
-Assert-True 'the suggested version: the table has a row for each input the rule distinguishes' ((@($suggestTable.rows | ForEach-Object { $_.name }) -join ',') -ceq 'removed,added,fixedOnly,changedOnly,mixed,noEntries,noTag,rcNewer,notRead,noVTag,zeroAdded,zeroRemoved,outOfOrder,maintenanceFixed,maintenanceAdded,maintenanceNoLineTag')
+Assert-True 'the suggested version: the table has a row for each input the rule distinguishes' ((@($suggestTable.rows | ForEach-Object { $_.name }) -join ',') -ceq 'removed,added,fixedOnly,changedOnly,mixed,noEntries,noTag,rcNewer,notRead,noVTag,zeroAdded,zeroRemoved,outOfOrder,maintenanceFixed,maintenanceAdded,maintenanceNoLineTag,maintenanceNoTag')
 
 # A release's notes: its CHANGELOG.md section's entries, and changelog.d/'s.
 $changelog = "# Changelog`n`n## [Unreleased]`n`n- waiting, not 1.1.0's`n`n## [1.10.0] - 2026-11-30`n`n- not 1.1.0's either`n`n## [1.1.0] - 2026-11-20`n`n### Added`n`n- one`n  wrapped onto a second line`n- two`n`n### Fixed`n`n- three`n-not a dash and a space`n`n## [1.0.0] - 2026-10-01`n`n- the first`n"

@@ -273,26 +273,25 @@ function Get-P20BacklogWraps {
       # heading), from its **GitHub milestone:** lines (Get-P20ReleaseGitHubMilestones).
       -Files is keyed '<folder>/<name>' as Get-P20BacklogRows takes them; releases/
       is read before the older milestones/, each by name (ordinal), and a milestone
-      two files wrap is the first's. A file with no heading wraps nothing.
+      two files wrap is the first's. A file with no heading wraps nothing, and of several
+      files for one release version only the one Select-P20PlanOrderFile picks wraps.
       agent/core/parsers.py backlog_wraps().
     #>
     param([hashtable]$Files = @{})
-    $folders = @(Get-P20ReleaseFolderNames)
-    $keys = New-Object System.Collections.Generic.List[string]
-    foreach ($k in $Files.Keys) { [void]$keys.Add([string]$k) }
-    $keys.Sort([System.Comparison[string]] {
-            param($a, $b)
-            $fa = [array]::IndexOf($folders, $a.Split('/')[0]); if ($fa -lt 0) { $fa = $folders.Count }
-            $fb = [array]::IndexOf($folders, $b.Split('/')[0]); if ($fb -lt 0) { $fb = $folders.Count }
-            if ($fa -ne $fb) { return $fa.CompareTo($fb) }
-            $na = $a.Substring($a.IndexOf('/') + 1); $nb = $b.Substring($b.IndexOf('/') + 1)
-            return [string]::CompareOrdinal($na, $nb)
-        })
     $wraps = @{}
-    foreach ($k in $keys) {
+    $picked = @{}
+    foreach ($k in @(Get-P20ReleaseFileKeys -Files $Files)) {
         $text = [string]$Files[$k]
         $release = Get-P20MilestoneTitle $text
         if (-not $release) { continue }
+        # A release tag is its version: of the files for one version only the one
+        # Select-P20PlanOrderFile picks (the first in Get-P20ReleaseFileKeys order, at its
+        # own slug) wraps, and the release it names is the plan's shown title -- that file's heading.
+        $v = Get-P20ReleaseVersion $release
+        if ($null -ne $v) {
+            if ($picked.ContainsKey([string]$v) -or (Select-P20ReleaseOrderFile -Files $Files -Title $release).Key -cne [string]$k) { continue }
+            $picked[[string]$v] = $true
+        }
         foreach ($title in @(Get-P20ReleaseGitHubMilestones $text)) {
             if (-not $wraps.ContainsKey([string]$title)) { $wraps[[string]$title] = $release }
         }

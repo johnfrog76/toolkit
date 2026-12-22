@@ -443,6 +443,9 @@ try {
     [System.IO.File]::WriteAllText((Join-Path $oldDir '1-9-0.md'), "# 1.9.0`n`n## Order`n`n- 999`n")
     $out = Invoke-Verbs ("${prefix}Plan W4CY -Milestone '1.9.0'; 'BOTH-EXIT=' + `$LASTEXITCODE")
     Assert-True 'with both spellings on disk, releases/v1-9-0.md is the order written, milestones/1-9-0.md untouched' ($out -match 'BOTH-EXIT=0' -and (Get-Order $vPath) -ceq 'T3MX,H6PN,W4CY' -and (Get-Order (Join-Path $oldDir '1-9-0.md')) -ceq '999') "$out $(Get-Order $vPath)"
+    # The same plan in the other spelling keeps the card's rank: its line is rewritten, the order is not touched.
+    $out = Invoke-Verbs ("${prefix}Plan H6PN -Milestone 'v1.9.0'; 'SAME-EXIT=' + `$LASTEXITCODE")
+    Assert-True "'Plan H6PN -Milestone v1.9.0' on a card planned into 1.9.0 rewrites its line, keeps its rank, and says nothing of leaving the order" ($out -match 'SAME-EXIT=0' -and (Get-Order $vPath) -ceq 'T3MX,H6PN,W4CY' -and $out -notmatch "left" -and $out -notmatch 'at the bottom') $out
     Remove-Item -LiteralPath $oldDir -Recurse -Force
     Remove-Item -LiteralPath $vPath -Force
 

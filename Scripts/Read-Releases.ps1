@@ -1079,13 +1079,13 @@ function Invoke-P20ReleasePlan {
                 $line = [string]$card.release
                 if ($line) {
                     $said = Format-P20ReleasesWord 'sourceRelease'
-                    if (-not (Test-P20SameRelease $line $next)) { $said = Format-P20ReleasesWord 'sourceReleaseOther' @{ tag = $line } }
+                    if (-not (Test-P20OrderMember -Line $line -Title $next)) { $said = Format-P20ReleasesWord 'sourceReleaseOther' @{ tag = $line } }
                     $sources += , ([ordered]@{ kind = 'release'; text = $said; name = (Format-P20ReleasesWord 'sourceReleaseName' @{ tag = $line }) })
                 }
             }
             $out.sources = [object[]]$sources
             $rows += , $out
-            if (Test-P20SameRelease ([string]$card.release) $next) { [void]$counted.Add($out) }
+            if (Test-P20OrderMember -Line ([string]$card.release) -Title $next) { [void]$counted.Add($out) }
             continue
         }
         $i = $hit.issue
@@ -1613,14 +1613,15 @@ function Get-P20SuggestedVersion {
     }
     $newest = $null
     if (@($Tags).Count -gt 0) { $newest = @($Tags)[0].version }
-    if ($null -eq $newest) { $row.line = Format-P20ReleasesWord 'noSuggestTag'; return $row }
+    $mv = $null
+    if ($Maintenance) { $mv = Get-P20ReleaseVersion $Maintenance }
+    # A maintenance plan needs no tag to count from: with none on its line the suggestion is x.y.0.
+    if ($null -eq $newest -and $null -eq $mv) { $row.line = Format-P20ReleasesWord 'noSuggestTag'; return $row }
     if ($null -eq $row.counts) { return $row }
     if ($total -eq 0) { $row.line = Format-P20ReleasesWord 'noSuggestEntries'; return $row }
     $spell = ''
-    if ("$(@($Tags)[0].tag)" -cmatch '^v') { $spell = 'v' }
+    if ($null -ne $newest -and "$(@($Tags)[0].tag)" -cmatch '^v') { $spell = 'v' }
     $overridden = $false
-    $mv = $null
-    if ($Maintenance) { $mv = Get-P20ReleaseVersion $Maintenance }
     if ($null -ne $mv) {
         # A maintenance line takes patch releases only: the next patch after the newest tag on the
         # line, or x.y.0 where the line has none; a bigger kind waiting is said, not obeyed.

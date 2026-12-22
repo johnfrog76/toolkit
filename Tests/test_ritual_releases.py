@@ -403,6 +403,7 @@ class TheRoute(unittest.TestCase):
                 "maintenanceFixed",
                 "maintenanceAdded",
                 "maintenanceNoLineTag",
+                "maintenanceNoTag",
             ],
         )
         for row in rows:

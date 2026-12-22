@@ -1159,17 +1159,20 @@ def backlog_wraps(files: dict[str, str]) -> dict[str, str]:
     takes them; read ``releases/`` before the older ``milestones/``, each by name
     (ordinal), and a milestone two files wrap is the first's. A file with no
     heading wraps nothing. Mirror: ``Get-P20BacklogWraps``."""
-    order = {name: i for i, name in enumerate(release_folders())}
-
-    def key(k: str) -> tuple:
-        folder, _, name = k.partition("/")
-        return (order.get(folder, len(order)), name)
-
     wraps: dict[str, str] = {}
-    for k in sorted(files, key=key):
+    picked: set = set()
+    for k in release_file_keys(files):
         release = milestone_file_title(files[k])
         if not release:
             continue
+        # A release tag is its version: of the files for one version only the one
+        # ``release_plan_file`` picks (first in ``release_file_keys`` order, at its own slug)
+        # wraps, and the release it names is the plan's shown title, that file's heading.
+        v = release_version(release)
+        if v is not None:
+            if v in picked or release_order_file(files, release)["key"] != k:
+                continue
+            picked.add(v)
         for title in release_github_milestones(files[k]):
             wraps.setdefault(title, release)
     return wraps
