@@ -256,7 +256,7 @@ function Get-P20ReleaseOrderCandidates {
         foreach ($name in (Get-P20ReleaseFolderNames)) {
             $dir = Join-Path $SpaceDir $name
             if (-not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
-            foreach ($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.md' -File)) {
+            foreach ($f in @((Get-P20HubFiles -Folder $dir -Root (Get-P20HubLinkRoot) -Filter '*.md' -Quiet).Files)) {
                 $heading = Get-P20MilestoneTitle ([System.IO.File]::ReadAllText($f.FullName))
                 $hv = Get-P20ReleaseVersion $heading
                 if ($null -ne $hv -and $hv -eq (Get-P20ReleaseVersion $Title)) { $files["$name/$($f.Name)"] = [System.IO.File]::ReadAllText($f.FullName) }
