@@ -565,6 +565,18 @@ def milestone_order_ids(text: str) -> list[str]:
     return ids
 
 
+def _order_member(line: str, title: str) -> bool:
+    """Whether a card's release line makes it a member of a title's order: the same text,
+    case and all, or, for a release tag, the same version (``1.9.0`` and ``v1.9.0`` are one
+    plan). Mirror: ``Test-P20OrderMember`` in ``Scripts/Get-MilestoneOrder.ps1``."""
+    if not title:
+        return False
+    if line == title:
+        return True
+    a, b = release_version(line), release_version(title)
+    return a is not None and a == b
+
+
 def milestone_order(text: str, title: str, cards: list[dict]) -> dict:
     """A milestone's order, the one reader in this half (docs/hub/milestones.md).
 
@@ -578,7 +590,7 @@ def milestone_order(text: str, title: str, cards: list[dict]) -> dict:
 
     Mirror: ``Get-P20MilestoneOrder`` in ``Scripts/Get-MilestoneOrder.ps1``;
     ``Tests/fixtures/parsers/milestone-order.json`` holds the two to one table."""
-    members = {str(c.get("id", "")): c for c in cards or [] if title and str(c.get("milestone") or "") == title}
+    members = {str(c.get("id", "")): c for c in cards or [] if _order_member(str(c.get("milestone") or ""), title)}
     ranked: list[str] = []
     stale = 0
     for cid in milestone_order_ids(text):

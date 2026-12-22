@@ -428,7 +428,7 @@ if ($Rank) {
     # Positions count the cards the order ranks; the members are the Space's open
     # cards that name this milestone -- a stale line is never a step.
     $title = (Read-PlanState $file.FullName).Milestone
-    $members = @(Get-P20SpaceOpenCards -SpaceDir $spaceDir -WorkItemTypes $types | Where-Object { [string]$_.Milestone -ceq $title } | ForEach-Object { [string]$_.Id })
+    $members = @(Get-P20SpaceOpenCards -SpaceDir $spaceDir -WorkItemTypes $types | Where-Object { Test-P20OrderMember ([string]$_.Milestone) $title } | ForEach-Object { [string]$_.Id })
     $o = Get-OrderPath $title
     $moved = Update-Order -Title $title -Action Move -To $Rank.Trim() -Live $members
     $text = ''

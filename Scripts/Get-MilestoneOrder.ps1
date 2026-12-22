@@ -114,6 +114,22 @@ function Get-P20MilestoneTitle {
     return ''
 }
 
+function Test-P20OrderMember {
+    <#
+      Whether a card's release line makes it a member of a title's order: the same text,
+      case and all, or -- for a release tag -- the same version (1.9.0 and v1.9.0 are one
+      plan). Mirror: _order_member in agent/core/parsers.py. The version rule is
+      Get-P20ReleaseVersion (Read-Releases.ps1), which every caller loads.
+    #>
+    param([AllowEmptyString()][string]$Line, [AllowEmptyString()][string]$Title)
+    if ($Title -eq '') { return $false }
+    if ($Line -ceq $Title) { return $true }
+    if (-not (Test-Path Function:\Get-P20ReleaseVersion)) { return $false }
+    $a = Get-P20ReleaseVersion $Line
+    $b = Get-P20ReleaseVersion $Title
+    return ($null -ne $a -and $null -ne $b -and $a -eq $b)
+}
+
 function Get-P20MilestoneOrder {
     <#
       The one reader. -Text is the milestone file ('' when there is none), -Title
@@ -130,7 +146,7 @@ function Get-P20MilestoneOrder {
     $members = @{}
     foreach ($card in @($Cards)) {
         if (-not $card) { continue }
-        if ([string]$card.Milestone -ceq $Title -and $Title -ne '') { $members[[string]$card.Id] = $card }
+        if (Test-P20OrderMember ([string]$card.Milestone) $Title) { $members[[string]$card.Id] = $card }
     }
     $ranked = @()
     $stale = 0

@@ -2,7 +2,7 @@
 
 A **release** is the toolkit's own plan: the cards a Space means to ship together, in order. It is two
 things, and they live in two places. Its **membership** is on each card: the card's `**Release:**` line,
-or on an older card its `**Milestone:**` line ([the card](cards.md#milestone-and-sprint-two-lines)). Its **order** -- which card comes first -- is one
+or on an older card its `**Milestone:**` line ([the card](cards.md#milestone-and-sprint-two-lines)), naming the release as written -- or, for a release tag, in either spelling: a card naming `1.9.0` is a member of `v1.9.0`. Its **order** -- which card comes first -- is one
 small file per release. The file holds only the order, so moving a card edits one line of one file and
 never touches a card: no rank line on every card, nothing for two machines to conflict over when the hub
 syncs.

@@ -85,6 +85,8 @@ $release = [string]$consts.stamps.release
 $created = $consts.stamps.created
 
 . (Join-Path $pkgRoot 'Scripts/Get-MilestoneOrder.ps1')
+# The version rule a release order's membership reads (Test-P20OrderMember), as every caller loads it.
+. (Join-Path $pkgRoot 'Scripts/Read-Releases.ps1')
 
 # -- The one reader, over the shared table ---------------------------------------
 Write-Host "-- A release's order: the shared table -----------------" -ForegroundColor Cyan
