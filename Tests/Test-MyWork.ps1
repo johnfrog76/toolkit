@@ -112,7 +112,7 @@ try {
 
     foreach ($row in $table.rows) {
         if ($row.PSObject.Properties['cli'] -and $row.cli) {
-            Assert-True "'$($row.case)' is the agent's alone, and the row says why" ($row.read -eq 'failed' -and $row.cli -match 'no clock') $row.cli
+            Assert-True "'$($row.case)' is the agent's alone, and the row says why" ($row.read -eq 'failed' -and $row.cli -match 'no (clock|shell)') $row.cli
             continue
         }
 

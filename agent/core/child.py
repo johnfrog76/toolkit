@@ -20,12 +20,21 @@ shell; ``gh`` and ``git`` are real executables and do not, so they run without
 one, on every host. An argv that is still bound for the shell may not carry a
 character the shell reads as syntax: :func:`run_read` refuses it, for every
 caller, as a reason and never a run.
+
+A tool the shell cannot find is "missing", not "failed". A shell reports it as a
+non-zero exit (cmd.exe's 9009) rather than as a missing file, so a caller that
+keeps ``FileNotFoundError`` for the install sentence would show the sign-in one.
+:func:`run_read` therefore looks a shell-bound tool up on the PATH first
+(``shutil.which`` honours PATHEXT) and raises ``FileNotFoundError`` when it is
+absent, and reads cmd.exe's 9009 the same way, so every ``az`` reader gets the
+one answer on every host.
 """
 
 from __future__ import annotations
 
 import os
 import platform
+import shutil
 import signal
 import subprocess
 
@@ -37,6 +46,8 @@ TREE_KILL_SECONDS = 5
 SHELL_TOOLS = frozenset({"az"})
 # What cmd.exe reads as syntax, inside quotes or out.
 SHELL_SYNTAX = '"&|<>^%\r\n'
+# What cmd.exe exits with when it cannot find the command it was asked to run.
+SHELL_NOT_FOUND_EXIT = 9009
 
 
 class ChildReadError(RuntimeError):
@@ -71,7 +82,8 @@ def run_read(
     ``shell`` defaults to :func:`needs_shell`. A shell-bound argv holding shell
     syntax is refused with :class:`ChildReadError`, and nothing runs. ``env`` is the child's whole environment when
     given (the agent's own otherwise). Raises what ``subprocess.run`` raises (a
-    missing CLI, ``TimeoutExpired``) and :class:`ChildReadError` when the output
+    missing CLI -- ``FileNotFoundError`` on every host, including a shell-bound
+    tool the shell could not find, ``TimeoutExpired``) and :class:`ChildReadError` when the output
     did not arrive -- never an empty success.
     """
     if shell is None:
@@ -81,6 +93,8 @@ def run_read(
         if ch is not None:
             tool = cmd[0] if cmd else "the child"
             raise ChildReadError(f"{tool} was not run: an argument holds {ch!r}, which the shell would read")
+        if cmd and shutil.which(cmd[0]) is None:
+            raise FileNotFoundError(f"{cmd[0]} is not on the PATH")
     result = subprocess.run(
         cmd,
         capture_output=True,
@@ -93,6 +107,8 @@ def run_read(
         env=env,
         check=False,
     )
+    if shell and result.returncode == SHELL_NOT_FOUND_EXIT:
+        raise FileNotFoundError(f"{cmd[0] if cmd else 'the tool'} was not found by the shell")
     if result.stdout is None:
         tool = cmd[0] if cmd else "the child"
         raise ChildReadError(f"{tool}'s output could not be read (exit code {result.returncode})")
