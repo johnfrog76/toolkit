@@ -172,7 +172,7 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `extend` | 3.0.2 |
 | `hast-util-from-parse5` | 8.0.3 |
 | `hast-util-parse-selector` | 4.0.0 |
-| `hast-util-raw` | 9.1.0 |
+| `hast-util-raw` | 9.2.2 |
 | `hast-util-sanitize` | 5.0.2 |
 | `hast-util-to-jsx-runtime` | 2.3.6 |
 | `hast-util-to-parse5` | 8.0.1 |
@@ -237,7 +237,7 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `micromark-util-types` | 2.0.3 |
 | `ms` | 2.1.3 |
 | `parse-entities` | 4.0.2 |
-| `parse5` | 7.3.0 |
+| `parse5` | 8.1.1 |
 | `property-information` | 7.1.0 |
 | `react` | 19.3.1 |
 | `react-confetti` | 6.4.0 |
@@ -319,7 +319,7 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 
 | Package | Version |
 | --- | --- |
-| `entities` | 6.0.1 |
+| `entities` | 9.0.0 |
 
 #### BSD-3-Clause (1)
 
