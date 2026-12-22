@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import {
   NO_STATUS_CHANGE_LABEL,
   PRCommentsDetail,
+  resolveStatusFor,
   REPLY_STATUSES,
   replyStatusesFor,
   statusFor,
@@ -398,6 +399,37 @@ describe("Resolve posts a reply triaged in the file", () => {
       });
     },
   );
+
+  it.each([
+    ["take \u2014 rename and simplify", "fixed"],
+    ["take (deferred to the next round)", "fixed"],
+    ["**take** (engineer accepted the change)", "fixed"],
+    ["Taking it", "fixed"],
+    ["modified, kept the old name", "fixed"],
+    ["reject (build noise, not ours)", "wontFix"],
+    ["_Rejected_ as noise", "wontFix"],
+    ["rejecting", "wontFix"],
+    ["something else entirely", "fixed"],
+  ])("an annotated decision %j resolves with %s on Azure DevOps", (decision, status) => {
+    expect(resolveStatusFor(decision, "ado")).toBe(status);
+  });
+
+  it("an annotated reject is closed on GitHub, and no decision ever sends active or no status", () => {
+    expect(resolveStatusFor("reject (build noise)", "github")).toBe("closed");
+    for (const d of ["take (x)", "**reject** (x)", "modify - x", "taking", "", "?"]) {
+      for (const t of ["ado", "github"]) {
+        expect(["fixed", "wontFix", "closed"]).toContain(resolveStatusFor(d, t));
+      }
+    }
+  });
+
+  it("an annotated decision posts through Resolve with its status", async () => {
+    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+    mount({ hideGuide: true }, [{ ...TRIAGED, decision: "**reject** (build noise)" }]);
+    fireEvent.click(screen.getByRole("button", { name: /resolve/i }));
+    await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
+    expect(runCommand.mock.calls[0][0].params.slice(-2)).toEqual(["-Status", "wontFix"]);
+  });
 
   it("a triaged thread whose reply was posted is resolved and offers no Resolve", () => {
     mount({ hideGuide: true }, [{ ...TRIAGED, is_open: false }]);

@@ -670,6 +670,44 @@ foreach ($eol in @("`n", "`r`n")) {
         finally { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
     }
 }
+# A thread with two unposted blocks (a later round): the reply goes to the block that drafted it.
+foreach ($eol in @("`n", "`r`n")) {
+    $eolName = if ($eol -eq "`n") { 'LF' } else { 'CRLF' }
+    $mkCard = {
+        param($blocks)
+        $out = @('# Bug 1: a card', '', '## PR Review Comments (PR 9)', '')
+        $n = 1
+        foreach ($b in $blocks) { $out += @("### Comment $n (Thread 77)") + @($b) + @('', '---', ''); $n += 2 }
+        ($out -join $eol)
+    }
+    foreach ($row in @($postedTable.twoBlocks)) {
+        $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("posted2-" + [guid]::NewGuid().ToString('N') + '.prompt.md')
+        try {
+            $before = & $mkCard @($row.blocks | ForEach-Object { , @($_) })
+            [System.IO.File]::WriteAllText($tmp, $before, (New-Object System.Text.UTF8Encoding($false)))
+            $wrote = Set-P20CardReply -Path $tmp -ThreadId 77 -Reply $row.replyIn -PostedDate '2026-12-22'
+            $want = & $mkCard @($row.after | ForEach-Object { , @($_) })
+            $got = [System.IO.File]::ReadAllText($tmp)
+            Assert-True "[$eolName] two blocks: $($row.name)" ($wrote -and $got -ceq $want) $got
+        }
+        finally { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+    }
+    # Resolve on the later comment, then on the earlier one: both end posted, each with its own reply.
+    $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("posted3-" + [guid]::NewGuid().ToString('N') + '.prompt.md')
+    try {
+        $row = $postedTable.twoBlocks[0]
+        [System.IO.File]::WriteAllText($tmp, (& $mkCard @($row.blocks | ForEach-Object { , @($_) })), (New-Object System.Text.UTF8Encoding($false)))
+        $w1 = Set-P20CardReply -Path $tmp -ThreadId 77 -Reply 'B' -PostedDate '2026-12-22'
+        $w2 = Set-P20CardReply -Path $tmp -ThreadId 77 -Reply 'A' -PostedDate '2026-12-22'
+        $final = [System.IO.File]::ReadAllText($tmp)
+        $b1 = @('Status: active', 'Comment: rename this', 'Decision: take', 'Reply: A', 'Posted: 2026-12-22')
+        $b2 = @('Status: active', 'Comment: rename this', 'Decision: reject', 'Reply: B', 'Posted: 2026-12-22')
+        $wantBoth = & $mkCard @($b1, $b2 | ForEach-Object { , @($_) })
+        Assert-True "[$eolName] two blocks: Resolve on Comment 3 and then on Comment 1 posts each its own reply" ($w1 -and $w2 -and $final -ceq $wantBoth) $final
+        Assert-True "[$eolName] two blocks: nothing unposted is left, so a third post is refused" ((Get-P20CardReplyState -Path $tmp -ThreadId 77).State -eq 'posted')
+    }
+    finally { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+}
 Assert-True "ReplyPR refuses a posted thread before it posts, naming the day, exit 2" `
     ((Get-Content (Join-Path $pkgRoot 'Scripts/Send-PRReply.ps1') -Raw) -match 'was already posted on \$\(\$state\.PostedDate\)')
 

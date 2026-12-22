@@ -225,7 +225,12 @@ def _parse_pr_comments(content: str) -> tuple[int, int, list[dict]]:
         # A block with a Posted: line is resolved once that line has a value --
         # a reply drafted in the file is not yet with the tracker. A block
         # without one (a card from before) reads as it always did.
-        posted = re.search(r"^" + re.escape(token_posted()) + r"(.*)$", block, re.MULTILINE)
+        # The block ends where the CLI's writer says it does: the next heading,
+        # a rule or a section heading -- a later section's Posted: is not its.
+        body = block.partition("\n")[2]
+        end = re.search(r"^(?:###\s|---\s*$|## )", body, re.MULTILINE)
+        own = body[: end.start()] if end else body
+        posted = re.search(r"^" + re.escape(token_posted()) + r"(.*)$", own, re.MULTILINE)
         if posted:
             is_open = not posted.group(1).strip()
         else:

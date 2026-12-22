@@ -29,7 +29,7 @@ except Exception as e:  # pragma: no cover - environment without the deps
 TABLE = json.loads((REPO_ROOT / "Tests" / "fixtures" / "pr-comments" / "posted.json").read_text(encoding="utf-8"))
 
 
-def _card(lines: list[str]) -> str:
+def _card(lines: list[str], after: list[str] | None = None) -> str:
     return "\n".join(
         [
             "# Bug 1: a card",
@@ -40,8 +40,7 @@ def _card(lines: list[str]) -> str:
             "",
             "### Comment 1 (Thread 77)",
             *lines,
-            "",
-            "---",
+            *(after if after is not None else ["", "---", ""]),
             "",
         ]
     )
@@ -51,7 +50,7 @@ class PostedLineRule(unittest.TestCase):
     def test_every_row_of_the_shared_table(self):
         for row in TABLE["rules"]:
             with self.subTest(row["name"]):
-                _, _, comments = pr_comments._parse_pr_comments(_card(row["lines"]))
+                _, _, comments = pr_comments._parse_pr_comments(_card(row["lines"], row.get("after")))
                 self.assertEqual(len(comments), 1)
                 self.assertEqual(comments[0]["is_open"], row["isOpen"])
 

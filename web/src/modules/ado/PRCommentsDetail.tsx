@@ -251,13 +251,24 @@ export function statusFor(recommendation: string, tracker?: string): StatusChoic
   return NO_STATUS_CHANGE;
 }
 
-// The status Resolve posts with a drafted reply, by the thread's decision. It
-// always resolves the thread: take and modify are fixed; reject is won't fix on
-// Azure DevOps and closed on GitHub, which has no word for won't fix.
+// What a decision says, read from its leading word: a card's decision carries
+// notes after it (`take -- rename and simplify`, `**take** (deferred)`), and
+// the verb may be inflected. Anything else is not read as a verdict.
+export function decisionWord(decision: string): "take" | "reject" | "modify" | null {
+  const word = (/^[\s*_]*([A-Za-z]+)/.exec(decision)?.[1] ?? "").toLowerCase();
+  if (["take", "taking", "taken"].includes(word)) return "take";
+  if (["reject", "rejected", "rejecting"].includes(word)) return "reject";
+  if (["modify", "modified", "modifying"].includes(word)) return "modify";
+  return null;
+}
+
+// The status Resolve posts with a drafted reply, by the thread's decision's
+// leading word. It always resolves the thread: reject is won't fix on Azure
+// DevOps and closed on GitHub, which has no word for won't fix; take, modify and
+// any decision not recognised are fixed.
 export function resolveStatusFor(decision: string, tracker?: string): StatusChoice {
-  if (decision === "take" || decision === "modify") return "fixed";
-  if (decision === "reject") return tracker === "github" ? "closed" : "wontFix";
-  return NO_STATUS_CHANGE;
+  if (decisionWord(decision) === "reject") return tracker === "github" ? "closed" : "wontFix";
+  return "fixed";
 }
 
 // ReplyPR's -Status pair for a choice; "no change" sends none.
