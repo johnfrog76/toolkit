@@ -232,10 +232,8 @@ else {
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     if ($match.Count -gt 1) {
-        Write-Host "Matches for '$typed':" -ForegroundColor Yellow
-        $match | ForEach-Object { Write-Host "  $($_.Name)" }
-        Write-CliError -Message "'$typed' matches $($match.Count) files in current/ or backlog/." `
-            -Hint "Be more specific, or pass the card's ID."
+        Write-CliError -Message "'$typed' matches $($match.Count) files in current/ or backlog/: $(Format-P20CardMatchList -Result $resolved -Match $match)." `
+            -Hint (Get-P20RepositoryHint -Result $resolved -Command 'ThreadHash' -Default "Be more specific, or pass the card's ID.")
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     # A partial name is named before anything is written; with nobody to read it

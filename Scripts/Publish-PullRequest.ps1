@@ -140,8 +140,8 @@ if ($Card) {
             exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
         }
         if ($found.Count -gt 1) {
-            Write-CliError -Message "'$Card' matches $($found.Count) cards in current/: $(($found | ForEach-Object { $_.Name }) -join ', ')" `
-                -Hint 'Name the card by its id or its full filename.'
+            Write-CliError -Message "'$Card' matches $($found.Count) cards in current/: $(Format-P20CardMatchList -Result $hit -Match $found)." `
+                -Hint (Get-P20RepositoryHint -Result $hit -Command 'PublishPR' -Default 'Name the card by its id or its full filename.')
             exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
         }
         if ($hit.Fuzzy -and $env:TOOLKIT_QUIET_STARTUP) {

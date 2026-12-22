@@ -1127,6 +1127,107 @@ finally {
     Remove-Item -LiteralPath $accentRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# -- <repo>#<n>: the issue is fetched from the repository named -----------------------
+# On a Space reading two repositories a bare number says nothing about which issue is
+# meant, and a card already carrying that number in either could be the wrong one. The
+# form <repo>#<n> names it. Typed as the verb, UNQUOTED, in a fresh child shell in the
+# host this suite runs in -- so on the ps51 job it is Windows PowerShell 5.1 -- with gh
+# stubbed in the child: what is asserted is what the verb received and what it asked gh.
+
+Write-Host ""
+Write-Host "-- NewPrompt <repo>#<n>, typed unquoted as the verb ---" -ForegroundColor Cyan
+
+$rpBase = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-np-repoid-" + [System.Guid]::NewGuid().Guid.Substring(0, 8))
+try {
+    . (Join-Path $pkgRoot 'Scripts/Get-Consts.ps1')
+    $rpHub = Join-Path $rpBase 'hub'
+    $rpLog = Join-Path $rpBase 'log'
+    $rpCalls = Join-Path $rpBase 'calls.log'
+    New-Item -ItemType Directory -Path $rpHub, $rpLog -Force | Out-Null
+    Write-FixtureText (Join-Path $rpHub 'hub.json') (@'
+{ "hub": 1, "spaces": [
+  { "slug": "multi", "name": "Multi", "status": "active", "promptsFolder": "multi", "org": "https://github.com/acme", "projects": [ { "name": "A", "repo": "a" }, { "name": "B", "repo": "b" } ] },
+  { "slug": "solo", "name": "Solo", "status": "active", "promptsFolder": "solo", "org": "https://github.com/acme/widgets" }
+] }
+'@)
+    $rpPrefix = (Get-Content (Join-Path $pkgRoot 'config.default.json') -Raw | ConvertFrom-Json).commandPrefix
+    $rpFolders = (Get-P20Consts).folders
+    $rpGh = @'
+function global:gh {
+    Add-Content -LiteralPath '@@CALLS@@' -Value ("gh " + ($args -join ' '))
+    $global:LASTEXITCODE = 0
+    if ($args[0] -eq 'issue' -and $args[1] -eq 'view') {
+        $repo = $args[[array]::IndexOf($args, '--repo') + 1]
+        $name = $repo.Split('/')[1]
+        return ('{"number":12,"title":"Issue from ' + $name + '","body":"x","state":"OPEN","assignees":[],"labels":[],"url":"https://github.com/' + $repo + '/issues/12","comments":[],"milestone":null}')
+    }
+    if ($args[0] -eq 'api') { return 'you' }
+}
+'@
+    $rpGh = $rpGh.Replace('@@CALLS@@', ($rpCalls -replace "'", "''"))
+    function Invoke-RepoIdVerb {
+        param([string]$Space, [string]$Commands)
+        $ErrorActionPreference = 'Continue'
+        Remove-Item -LiteralPath $rpCalls -ErrorAction SilentlyContinue
+        $q = { param([string]$s) $s -replace "'", "''" }
+        $pre = "`$env:PSModulePath = '$(& $q $pkgRoot)'; `$env:PROMPTS_ROOT = '$(& $q $rpHub)'; `$env:P20_ACTIVE_SPACE = '$Space'; " +
+            "`$env:P20_USAGE_LOG_DIR = '$(& $q $rpLog)'; Set-Location '$(& $q $rpBase)'; $rpGh " +
+            "Import-Module '$(& $q $pkgRoot)/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null; "
+        $text = ((Invoke-P20TestHost -NonInteractive -Command ($pre + $Commands + "; 'EXIT=' + `$LASTEXITCODE") | ForEach-Object { "$_" }) -join "`n")
+        $calls = @()
+        if (Test-Path -LiteralPath $rpCalls) { $calls = @(Get-Content -LiteralPath $rpCalls) }
+        return [pscustomobject]@{ Text = $text; Calls = $calls }
+    }
+    function Get-RepoIdCards([string]$Space, [string]$Folder) {
+        return @(Get-ChildItem (Join-Path $rpHub "$Space/$Folder") -Filter '*.prompt.md' -File -ErrorAction SilentlyContinue | Sort-Object Name)
+    }
+    $multiBacklog = Join-Path $rpHub "multi/$($rpFolders.backlog)"
+    New-Item -ItemType Directory -Path $multiBacklog -Force | Out-Null
+    $cardA = Join-Path $multiBacklog 'Task12-issue-from-a.prompt.md'
+    Write-FixtureText $cardA "# a`n`n**ADO Link:** https://github.com/acme/a/issues/12`n"
+
+    # The # is literal mid-token: run unquoted, the shell hands the verb the whole word.
+    $probe = Invoke-RepoIdVerb 'multi' "function Show-Arg { `$args[0] }; Show-Arg toolkit#12"
+    Assert-True "an UNQUOTED word with # inside it reaches a command whole, not as a comment (PowerShell $($PSVersionTable.PSVersion.Major))" ($probe.Text -match '(?m)^toolkit#12$') $probe.Text
+
+    $r = Invoke-RepoIdVerb 'multi' "${rpPrefix}NewPrompt b#12"
+    $bCards = @(Get-RepoIdCards 'multi' $rpFolders.backlog | Where-Object { $_.Name -like '*from-b*' })
+    Assert-True "unquoted 'NewPrompt b#12' received b#12: it asked b for issue 12" (@($r.Calls | Where-Object { $_ -match 'issue view 12 --repo acme/b ' }).Count -eq 1) ($r.Calls -join ' | ')
+    Assert-True "and never asked a" (@($r.Calls | Where-Object { $_ -match '--repo acme/a' }).Count -eq 0) ($r.Calls -join ' | ')
+    Assert-True "and wrote b's card" ($bCards.Count -eq 1 -and $r.Text -match 'EXIT=0') $r.Text
+    Assert-True "and read the card it wrote as b's: its link names acme/b" ($bCards.Count -eq 1 -and ([System.IO.File]::ReadAllText($bCards[0].FullName) -match 'github\.com/acme/b/issues/12')) $r.Text
+    Assert-True "and left a's card as it was" ((Get-Content -LiteralPath $cardA -Raw) -match 'acme/a/issues/12') $r.Text
+
+    $r = Invoke-RepoIdVerb 'multi' "${rpPrefix}NewPrompt a#12"
+    Assert-True "'NewPrompt a#12' returns a's card" ($r.Text -match 'Task12-issue-from-a\.prompt\.md' -and $r.Text -match 'already in' -and $r.Text -match 'EXIT=0') $r.Text
+    Assert-True "and does not read an issue" (@($r.Calls | Where-Object { $_ -match '^gh issue' }).Count -eq 0) ($r.Calls -join ' | ')
+
+    $r = Invoke-RepoIdVerb 'multi' "${rpPrefix}NewPrompt 12"
+    Assert-True "a bare 12 with two cards carrying it is a stated refusal" ($r.Text -match 'EXIT=2' -and $r.Text -match 'matches 2 cards') $r.Text
+    Assert-True "naming each card with its repository" ($r.Text -match 'Task12-issue-from-a\.prompt\.md \(acme/a\)' -and $r.Text -match 'Task12-issue-from-b\.prompt\.md \(acme/b\)') $r.Text
+    Assert-True "with the hint that shows the form" ($r.Text -match [regex]::Escape("Name the repository: ${rpPrefix}NewPrompt <repo>#<n>, where <repo> is one of: a, b.")) $r.Text
+    Assert-True "and acts on neither" (@($r.Calls | Where-Object { $_ -match '^gh issue' }).Count -eq 0) ($r.Calls -join ' | ')
+
+    $r = Invoke-RepoIdVerb 'multi' "${rpPrefix}NewPrompt 99"
+    Assert-True "a bare number nothing carries, on two repositories, refuses with the form in its hint" ($r.Text -match 'EXIT=2' -and $r.Text -match [regex]::Escape("Name the repository: ${rpPrefix}NewPrompt <repo>#<n>, where <repo> is one of: a, b.")) $r.Text
+    Assert-True "and fetches nothing" (@($r.Calls | Where-Object { $_ -match 'issue view' }).Count -eq 0) ($r.Calls -join ' | ')
+
+    $r = Invoke-RepoIdVerb 'multi' "${rpPrefix}NewPrompt c#12"
+    Assert-True "a repository the Space does not read is a stated refusal naming the ones it does" ($r.Text -match 'EXIT=2' -and $r.Text -match 'does not read' -and $r.Text -match 'one of: a, b\.') $r.Text
+    Assert-True "and fetches nothing from it" (@($r.Calls | Where-Object { $_ -match '^gh issue' }).Count -eq 0) ($r.Calls -join ' | ')
+
+    $r = Invoke-RepoIdVerb 'solo' "${rpPrefix}NewPrompt 12"
+    Assert-True "a Space with one repository fetches a bare number from it, as before" (@($r.Calls | Where-Object { $_ -match 'issue view 12 --repo acme/widgets ' }).Count -eq 1 -and $r.Text -match 'EXIT=0') ($r.Text + ' ' + ($r.Calls -join ' | '))
+    $r = Invoke-RepoIdVerb 'solo' "${rpPrefix}NewPrompt widgets#12"
+    Assert-True "and takes the form naming that repository" ($r.Text -match 'EXIT=0' -and $r.Text -match 'already in') $r.Text
+    $r = Invoke-RepoIdVerb 'solo' "${rpPrefix}NewPrompt other#12"
+    Assert-True "and refuses one naming another" ($r.Text -match 'EXIT=2' -and $r.Text -match 'does not read') $r.Text
+}
+catch {
+    Assert-True 'the <repo>#<n> cases ran to the end without a terminating error' $false $_.Exception.Message
+}
+finally { if (Test-Path $rpBase) { Remove-Item -Path $rpBase -Recurse -Force -ErrorAction SilentlyContinue } }
+
 Write-Host ""
 Write-Host "=======================================================" -ForegroundColor Cyan
 $total = $script:passed + $script:failed

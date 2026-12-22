@@ -261,8 +261,8 @@ if ($PSBoundParameters.ContainsKey('FromCard')) {
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     if ($found.Count -gt 1) {
-        Write-CliError -Message "'$FromCard' matches $($found.Count) cards: $((@($found | ForEach-Object { $_.Name })) -join ', ')." `
-            -Hint 'Pass the full file name of the one you mean.'
+        Write-CliError -Message "'$FromCard' matches $($found.Count) cards: $(Format-P20CardMatchList -Result $resolved -Match $found)." `
+            -Hint (Get-P20RepositoryHint -Result $resolved -Command 'NewItem' -Default 'Pass the full file name of the one you mean.')
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     $cardPath = $found[0].FullName

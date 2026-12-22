@@ -277,9 +277,8 @@ if ($cardMode) {
         exit 2
     }
     if ($found.Count -gt 1) {
-        Write-Host "Matches for '$Number':" -ForegroundColor Yellow
-        $found | ForEach-Object { Write-Host "  $($_.Name)" }
-        Write-CliError -Message "'$Number' matches $($found.Count) cards in current/." -Hint 'Pass the full filename of the one you mean.'
+        Write-CliError -Message "'$Number' matches $($found.Count) cards in current/: $(Format-P20CardMatchList -Result $resolved -Match $found)." `
+            -Hint (Get-P20RepositoryHint -Result $resolved -Command 'Route' -Default 'Pass the full filename of the one you mean.')
         exit 2
     }
     if ($resolved.Fuzzy) {

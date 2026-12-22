@@ -255,6 +255,23 @@ $script:LocalMode = -not [string]::IsNullOrWhiteSpace($Title)
 # mean "none given", which is what the old [int] default meant.
 $WorkItemId = "$WorkItemId".Trim()
 if ($WorkItemId -match '^0+$') { $WorkItemId = '' }
+# <repo>#<n> on a GitHub Space (read by Resolve-P20CardArgument, nowhere else): the
+# number is the id, and the repository it names is the one the issue is fetched from.
+$script:TypedId = $WorkItemId
+$script:NamedRepo = ''
+if ($WorkItemId) {
+    $typedRead = Resolve-P20CardArgument -Argument $WorkItemId -Folder @() -WorkItemTypes @{}
+    if ($typedRead.RepoForm) {
+        if ($typedRead.UnknownRepo -or -not $typedRead.Number) {
+            $known = @(@($typedRead.Space.Repos) | ForEach-Object { ($_ -split '/')[-1] })
+            Write-CliError -Message "'$WorkItemId' names a repository this Space does not read." `
+                -Hint "Name the repository: $(Get-CliPrefix)NewPrompt <repo>#<n>, where <repo> is one of: $($known -join ', ')."
+            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
+        $script:NamedRepo = $typedRead.Repo
+        $WorkItemId = $typedRead.Number
+    }
+}
 if ($WorkItemId) {
     if (-not (Test-P20IsCardId $WorkItemId)) {
         Write-CliError -Message "'$WorkItemId' is not a card id." `
@@ -894,16 +911,23 @@ function Get-NextLocalId {
 # came back, and scaffolding it again is the reopen flow, not an overwrite.
 $existingFolders = @($OutputFolder) + @($script:SpaceCardFolders) | Select-Object -Unique
 if ($WorkItemId) {
-    $idPattern = Get-P20CardIdPattern -WorkItemTypes $script:WorkItemTypes
     $existingCards = @()
     $existingIn = $OutputFolder
+    $existingRead = $null
     foreach ($relFolder in $existingFolders) {
         $existingFolder = Resolve-TargetFolder $relFolder
         if (-not (Test-Path -LiteralPath $existingFolder)) { continue }
-        $existingCards = @((Get-P20HubFiles -Folder $existingFolder -Root $promptsRoot -Filter '*.prompt.md').Files |
-            Where-Object { (Get-P20CardId -Name $_.Name -Pattern $idPattern) -eq [string]$WorkItemId } |
-            Sort-Object Name)
+        # The one id rule, with the repository the typed argument named (if it did).
+        $existingRead = Resolve-P20CardArgument -Argument $script:TypedId -Folder @($existingFolder) -WorkItemTypes $script:WorkItemTypes -PromptsRoot $promptsRoot
+        $existingCards = @(@($existingRead.Match) | Where-Object { $_.Name -like '*.prompt.md' } | Sort-Object Name)
         if ($existingCards.Count -gt 0) { $existingIn = $relFolder; break }
+    }
+    # A bare number that several cards carry, on a Space reading several repositories,
+    # is not a card that already exists: it is asked about, not guessed.
+    if ($existingCards.Count -gt 1 -and -not $script:NamedRepo -and $existingRead.Space.Github -and @($existingRead.Space.Repos).Count -gt 1) {
+        Write-CliError -Message "'$script:TypedId' matches $($existingCards.Count) cards: $(Format-P20CardMatchList -Result $existingRead -Match $existingCards)." `
+            -Hint (Get-P20RepositoryHint -Result $existingRead -Command 'NewPrompt' -Default 'Pass the full filename of the one you mean.')
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     if ($existingCards.Count -gt 0) {
         Write-Host ""
@@ -1060,8 +1084,13 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     # projects[] entry, else a stated refusal (issue numbers are per-repo, and
     # a guess that fetched the wrong repo's issue of that number would write a WRONG CARD).
     $repoAnswer = Resolve-P20TrackerRepo -OrgUrl $org -Projects $cfg.Projects -CliPrefix (Get-CliPrefix)
+    if ($script:NamedRepo) { $repoAnswer = @{ Repo = $script:NamedRepo } }
     if (-not $repoAnswer.Repo) {
-        Write-CliError -Message "$($repoAnswer.Reason) Issue $WorkItemId cannot be found." -Hint $repoAnswer.Hint
+        $repoHint = $repoAnswer.Hint
+        if ($repoAnswer.Kind -eq 'manyRepos') {
+            $repoHint = "Name the repository: $(Get-CliPrefix)NewPrompt <repo>#<n>, where <repo> is one of: $((@($repoAnswer.Repos)) -join ', ')."
+        }
+        Write-CliError -Message "$($repoAnswer.Reason) Issue $WorkItemId cannot be found." -Hint $repoHint
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     $repoFull = $repoAnswer.Repo

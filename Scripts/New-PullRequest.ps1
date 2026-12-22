@@ -166,8 +166,8 @@ if ($File -and -not (Test-Path -LiteralPath $File)) {
         $cardMatches = @($cardHit.Match | Where-Object { $_.Name -like '*.prompt.md' })
         if ($cardMatches.Count -eq 1) { $File = $cardMatches[0].FullName }
         elseif ($cardMatches.Count -gt 1) {
-            Write-CliError -Message "'$File' matches $($cardMatches.Count) cards in current/ and backlog/: $(($cardMatches | ForEach-Object { $_.Name }) -join ', ')" `
-                -Hint 'Name the card by its filename.'
+            Write-CliError -Message "'$File' matches $($cardMatches.Count) cards in current/ and backlog/: $(Format-P20CardMatchList -Result $cardHit -Match $cardMatches)." `
+                -Hint (Get-P20RepositoryHint -Result $cardHit -Command 'NewPR' -Default 'Name the card by its filename.')
             exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
         }
         else {

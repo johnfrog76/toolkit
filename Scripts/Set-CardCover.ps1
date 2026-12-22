@@ -196,10 +196,8 @@ if ($found.Count -eq 0) {
     exit 2  # stated refusal
 }
 if ($found.Count -gt 1) {
-    Write-Host "Matches for '$Card':" -ForegroundColor Yellow
-    $found | ForEach-Object { Write-Host "  $($_.Name)" }
-    Write-CliError -Message "'$Card' matches $($found.Count) cards." `
-        -Hint "Pass the full filename of the one you mean."
+    Write-CliError -Message "'$Card' matches $($found.Count) cards: $(Format-P20CardMatchList -Result $resolved -Match $found)." `
+        -Hint (Get-P20RepositoryHint -Result $resolved -Command 'Cover' -Default "Pass the full filename of the one you mean.")
     exit 2  # stated refusal
 }
 
