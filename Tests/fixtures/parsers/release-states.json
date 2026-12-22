@@ -62,19 +62,19 @@
     },
     {
       "name": "the newest tag is found by version, whatever order the tags come in: newest first",
-      "titles": ["v1.9.5", "v1.11.0"],
-      "cards": [{ "release": "v1.9.5" }, { "release": "v1.11.0" }],
+      "titles": ["v1.9.0", "v1.11.0"],
+      "cards": [{ "release": "v1.9.0" }, { "release": "v1.11.0" }],
       "files": {},
       "tags": ["v1.10.0", "v1.9.0"],
-      "expected": { "v1.11.0": "inProgress" }
+      "expected": { "v1.9.0": "shipped", "v1.11.0": "inProgress" }
     },
     {
       "name": "the newest tag is found by version, whatever order the tags come in: oldest first",
-      "titles": ["v1.9.5", "v1.11.0"],
-      "cards": [{ "release": "v1.9.5" }, { "release": "v1.11.0" }],
+      "titles": ["v1.9.0", "v1.11.0"],
+      "cards": [{ "release": "v1.9.0" }, { "release": "v1.11.0" }],
       "files": {},
       "tags": ["v1.9.0", "v1.10.0"],
-      "expected": { "v1.11.0": "inProgress" }
+      "expected": { "v1.9.0": "shipped", "v1.11.0": "inProgress" }
     },
     {
       "name": "a tagged release still holding an open item is shipped",
@@ -85,12 +85,60 @@
       "expected": { "v1.1.0": "shipped", "v1.2.0": "inProgress" }
     },
     {
-      "name": "a version below the newest tag that was never tagged has no state",
+      "name": "a version its own line has moved past, never tagged, has no state: a later patch of the line is tagged",
+      "titles": ["v1.0.5"],
+      "cards": [{ "release": "v1.0.5" }],
+      "files": {},
+      "tags": ["v1.0.9", "v1.1.0"],
+      "expected": {}
+    },
+    {
+      "name": "a plan on a line with no tag is a release of its own, whatever tags other lines hold",
       "titles": ["v1.0.5"],
       "cards": [{ "release": "v1.0.5" }],
       "files": {},
       "tags": ["v1.1.0"],
-      "expected": {}
+      "expected": { "v1.0.5": "inProgress" }
+    },
+    {
+      "name": "a maintenance plan on an older line after a newer tag: its own release, the lowest, and the next plan is planned",
+      "titles": ["v1.7.1", "v1.9.0"],
+      "cards": [{ "release": "v1.7.1" }, { "release": "v1.9.0" }],
+      "files": {},
+      "tags": ["v1.7.0", "v1.8.0"],
+      "expected": { "v1.7.1": "inProgress", "v1.9.0": "planned" }
+    },
+    {
+      "name": "a maintenance plan whose line has a later patch tagged is passed: no state, the plan above it is in progress",
+      "titles": ["v1.7.1", "v1.9.0"],
+      "cards": [{ "release": "v1.7.1" }, { "release": "v1.9.0" }],
+      "files": {},
+      "tags": ["v1.7.0", "v1.7.2", "v1.8.0"],
+      "expected": { "v1.9.0": "inProgress" }
+    },
+    {
+      "name": "a stray tag far ahead moves no plan on another line: the lowest plan is in progress, the next planned",
+      "titles": ["v1.9.0", "v1.10.0"],
+      "cards": [{ "release": "v1.9.0" }, { "release": "v1.10.0" }],
+      "files": {},
+      "tags": ["v1.8.0", "v10.0.0"],
+      "expected": { "v1.9.0": "inProgress", "v1.10.0": "planned" }
+    },
+    {
+      "name": "a checkpoint below its plan never closes it out: the plan stays in progress, the checkpoint is no release tag",
+      "titles": ["v1.9.0"],
+      "cards": [{ "release": "v1.9.0" }],
+      "files": {},
+      "tags": ["v1.8.0", "v1.9.0-rc.1"],
+      "expected": { "v1.9.0": "inProgress" }
+    },
+    {
+      "name": "a checkpoint on a line with no plan moves no plan: the plans stay where they were",
+      "titles": ["v1.9.0", "v1.10.0"],
+      "cards": [{ "release": "v1.9.0" }, { "release": "v1.10.0" }],
+      "files": {},
+      "tags": ["v1.8.0", "v1.10.1-rc.1", "v2.0.0-rc.1"],
+      "expected": { "v1.9.0": "inProgress", "v1.10.0": "planned" }
     },
     {
       "name": "a title that is not a release tag has no state",

@@ -411,8 +411,8 @@ function Get-P20BacklogIssues {
 function Get-P20BacklogCarryInto {
     <#
       The release a carry puts cards into, or '' where none is: the release in progress
-      (Select-P20NextPlan), when a card in backlog/ names a release tag at or below the
-      newest tag, which is what Get-P20BacklogCarried carries. -Cards are the Space's open
+      (Select-P20NextPlan), when a card in backlog/ names a release tag its own line has moved
+      past (Test-P20PlanSuperseded), which is what Get-P20BacklogCarried carries. -Cards are the Space's open
       cards (ConvertTo-P20BacklogCard), -CardPlans the @{ release; state } rows that decide
       the release in progress, -Tags ConvertFrom-P20TagRefs's or $null. Get-P20BacklogRows
       takes it as -Into. A row whose release came from a wrapped GitHub milestone has no
@@ -423,13 +423,12 @@ function Get-P20BacklogCarryInto {
     if ($null -eq $Tags) { return '' }
     $sorted = @(@($Tags) | Where-Object { $_ -and $null -ne $_.version } | Sort-Object -Property @{ Expression = { $_.version }; Descending = $true })
     if ($sorted.Count -eq 0) { return '' }
-    $newest = $sorted[0].version
     $next = Select-P20NextPlan -Cards @($CardPlans | Where-Object { $_ }) -Files $Files -Tags $sorted
     if (-not $next) { return '' }
     $backlogName = [string](Get-P20Consts).folders.backlog
     foreach ($c in @($Cards | Where-Object { $_ -and [string]$_.Folder -eq $backlogName })) {
         $v = Get-P20ReleaseVersion ([string]$c.Milestone)
-        if ($null -ne $v -and $v -le $newest) { return [string]$next }
+        if ($null -ne $v -and (Test-P20PlanSuperseded -Version $v -Tags $sorted)) { return [string]$next }
     }
     return ''
 }
@@ -456,11 +455,10 @@ function Get-P20BacklogCarried {
       Tests/fixtures/parsers/backlog-carry.json holds the two to one table.
     #>
     param([object[]]$Rows = @(), [hashtable]$Files = @{}, [object[]]$CardPlans = @(), $Tags = $null)
-    $newest = $null
+    $sorted = @()
     $next = ''
     if ($null -ne $Tags) {
         $sorted = @(@($Tags) | Where-Object { $_ -and $null -ne $_.version } | Sort-Object -Property @{ Expression = { $_.version }; Descending = $true })
-        if ($sorted.Count -gt 0) { $newest = $sorted[0].version }
         $next = Select-P20NextPlan -Cards @($CardPlans | Where-Object { $_ }) -Files $Files -Tags $sorted
     }
     $kept = New-Object System.Collections.Generic.List[object]
@@ -472,7 +470,7 @@ function Get-P20BacklogCarried {
         $row.CarriedFrom = ''
         $row.CarriedLine = ''
         $v = Get-P20ReleaseVersion ([string]$r.Release)
-        if ($null -eq $newest -or -not $next -or [bool]$r.FromMilestone -or $null -eq $v -or $v -gt $newest) {
+        if ($sorted.Count -eq 0 -or -not $next -or [bool]$r.FromMilestone -or $null -eq $v -or -not (Test-P20PlanSuperseded -Version $v -Tags $sorted)) {
             [void]$kept.Add($row)
             continue
         }

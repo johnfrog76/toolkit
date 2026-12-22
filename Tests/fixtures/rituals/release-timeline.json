@@ -559,6 +559,7 @@
   "later": {
     "_": "The plans after the next release: v1.1.0 is tagged, v1.2.0 is next, v1.3.0 and v2.0.0 are later -- in version order, each with its cards in its order file's order, a wrapped GitHub milestone read the way the next release's is, nothing carried in. v1.0.0 is a plan passed over (its open card is carried into the next release, never a later plan), and M2 is no plan.",
     "tags": [
+      "v1.0.0\t2026-10-20",
       "v1.1.0\t2026-11-20"
     ],
     "files": {

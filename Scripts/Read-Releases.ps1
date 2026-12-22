@@ -578,17 +578,36 @@ function Get-P20PlanTitles {
     return @($rows | Sort-Object -Property @{ Expression = { $_.version } })
 }
 
+function Test-P20PlanSuperseded {
+    <#
+      PURE: whether a release's own line has moved past it. A RELEASE LINE is
+      major.minor; a version is SUPERSEDED when a release tag on its line has that
+      version or a higher one -- it is tagged, or a later patch of its line is. A
+      plan on a line with no tag at or above it is not superseded, whatever tags
+      other lines hold, so a stray far-ahead tag moves no plan, and a maintenance
+      plan on an older line stays a release of its own. -Tags are @{ tag; version }
+      rows (ConvertFrom-P20TagRefs's); a pre-release tag is none of them.
+      Mirror: release_superseded in agent/core/parsers.py.
+    #>
+    param([System.Version]$Version, $Tags = @())
+    if ($null -eq $Version) { return $false }
+    foreach ($t in @($Tags)) {
+        if (-not $t -or $null -eq $t.version) { continue }
+        if ($t.version.Major -eq $Version.Major -and $t.version.Minor -eq $Version.Minor -and $t.version -ge $Version) { return $true }
+    }
+    return $false
+}
+
 function Select-P20NextPlan {
     <#
-      PURE: which plan is next. THE NEXT RELEASE is the plan (Get-P20PlanTitles)
-      with the lowest version above the newest release tag (with no tag, the
-      lowest plan). '' for none.
+      PURE: which plan is next. THE NEXT RELEASE is the lowest plan
+      (Get-P20PlanTitles) that is not superseded on its own line
+      (Test-P20PlanSuperseded): an untagged plan with no tag at or above it on
+      its major.minor line. With no tag, the lowest plan. '' for none.
     #>
     param($Cards = @(), [hashtable]$Files = @{}, $Tags = @())
-    $newest = $null
-    if (@($Tags).Count -gt 0) { $newest = @($Tags)[0].version }
     foreach ($p in @(Get-P20PlanTitles -Cards $Cards -Files $Files)) {
-        if ($null -ne $newest -and $p.version -le $newest) { continue }
+        if (Test-P20PlanSuperseded -Version $p.version -Tags $Tags) { continue }
         return [string]$p.title
     }
     return ''
@@ -597,14 +616,14 @@ function Select-P20NextPlan {
 function Select-P20LaterPlans {
     <#
       PURE: the plans after the next release, lowest version first -- every plan
-      (Get-P20PlanTitles) above the next one. None where there is no next release:
-      then no plan is above the newest tag.
+      (Get-P20PlanTitles) above the next one that is not superseded on its own line
+      (Test-P20PlanSuperseded). None where there is no next release.
     #>
     param($Cards = @(), [hashtable]$Files = @{}, $Tags = @())
     $next = Select-P20NextPlan -Cards $Cards -Files $Files -Tags $Tags
     if (-not $next) { return @() }
     $nextVersion = Get-P20ReleaseVersion $next
-    return @(@(Get-P20PlanTitles -Cards $Cards -Files $Files) | Where-Object { $_.version -gt $nextVersion } | ForEach-Object { [string]$_.title })
+    return @(@(Get-P20PlanTitles -Cards $Cards -Files $Files) | Where-Object { $_.version -gt $nextVersion -and -not (Test-P20PlanSuperseded -Version $_.version -Tags $Tags) } | ForEach-Object { [string]$_.title })
 }
 
 function Get-P20ReleaseStates {
@@ -709,8 +728,9 @@ function Invoke-P20ReleasePlan {
 
         - THE NEXT RELEASE is Select-P20NextPlan's. A card that shipped in an
           earlier tag does not, alone, make its plan.
-        - CARRIED is derived, never written: a card whose line names a plan at or
-          below the newest tag, and which is still open in current/ or backlog/
+        - CARRIED is derived, never written: a card whose line names a plan its own
+          line has moved past -- a tag on its major.minor line at or above it
+          (Test-P20PlanSuperseded) -- and which is still open in current/ or backlog/
           (whatever git says it shipped in), or archived with a commit no release
           holds yet. It shows first in the release in progress, marked with the
           plan it came from; its own line is not touched. An archived card that
@@ -842,11 +862,11 @@ function Invoke-P20ReleasePlan {
 
     # -- The cards carried from a plan whose tag was cut ------------------------------
     $carriedById = @{}
-    if ($null -ne $newest -and -not $NoCarried) {
+    if (@($Tags).Count -gt 0 -and -not $NoCarried) {
         foreach ($row in @($Cards)) {
             if (-not $row) { continue }
             $v = Get-P20ReleaseVersion ([string]$row.release)
-            if ($null -eq $v -or $v -gt $newest) { continue }
+            if ($null -eq $v -or -not (Test-P20PlanSuperseded -Version $v -Tags $Tags)) { continue }
             # Open work never disappears; an archived card only while a commit of
             # it waits for a release.
             if ([string]$row.folder -eq $archive -and [string]$row.state -ne 'unreleased') { continue }

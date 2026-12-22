@@ -1938,13 +1938,17 @@ verb printed, so it exists once.
   title ([Where the order file is](../hub/milestones.md#where-the-order-file-is) -- a file headed `# v1.11.0` at
   another title's slug is no plan), or from the release line of a card that has not shipped. A card that shipped
   in an earlier tag does not, alone, make its plan.
-- **The next release** is the plan with the lowest version above the newest release tag (with no tag, the
-  lowest plan). A plan at or below the newest tag is not next: its tag was cut, or a later one was. Two shapes
-  this rule reads wrong: a maintenance plan on an older line (`v1.7.1` after `v1.8.0` is tagged) reads as
-  carried into the next plan, and a stray far-ahead tag (`v10.0.0` typed for `v1.10.0`) leaves no plan above
-  it, so there is no next release, and no later plan either
-  ([Known gaps](../KNOWN-GAPS.md#the-next-release-is-read-from-the-newest-tag-alone)).
-- **The plans after it** (`later`) are every plan above the next release, in version order
+- **A release line** is `major.minor`, and a plan is **passed** (`Test-P20PlanSuperseded`) when a release tag on
+  its own line has its version or a higher one: it was tagged, or a later patch of its line was. A plan on a
+  line with no such tag is not passed, whatever tags other lines hold. A pre-release tag (`v1.9.0-rc.1`) is no
+  release tag and passes nothing, so a checkpoint never closes out the plan it is on the way to.
+- **The next release** is the lowest plan that is not passed (with no tag, the lowest plan), and the Releases tab
+  opens on it. A maintenance plan on an older line (`v1.7.1` after `v1.8.0` is tagged) is therefore a release
+  of its own, the next one when it is the lowest, and its cards are not carried; a stray far-ahead tag
+  (`v10.0.0` typed for `v1.10.0`) moves no plan on another line, so the tab still opens on the lowest plan and
+  carries nothing from it. Where every earlier plan is tagged and the rest lie above the newest tag, this is the
+  rule as it always read: the plan with the lowest version above the newest tag.
+- **The plans after it** (`later`) are every plan above the next release that is not passed, in version order
   (`Invoke-P20LaterPlans`), each filled by the next release's own rule: its cards whose release line names it,
   in its order file's order, each with its state and its `Shipped in` line where it has one, its progress, and
   the GitHub milestones it wraps, read the way the next release's are. A later plan carries nothing in -- the
@@ -1959,7 +1963,8 @@ verb printed, so it exists once.
   `Done` ([State is derived](../hub/cards.md#state-is-derived-never-stored)) -- and **the progress** is the
   `Done` cards of all of them: `1 of 4 cards done`. A card that has shipped also carries its `Shipped in <tag>`
   line beside its state, so a member that shipped in an earlier tag never reads as plain `Done`.
-- **Carried is derived, never written.** A card whose line names a plan at or below the newest tag is carried
+- **Carried is derived, never written.** A card whose line names a plan that is passed -- a release tag on its
+  own line at or above it -- is carried
   into the next release when it is still open in `current/` or `backlog/`, whatever it shipped in, or when it is
   archived and a commit of it is in no release yet. An archived card that shipped, or that has no commit here,
   is not carried. A carried card shows first, marked `Carried from <the plan's tag>`, oldest plan first. Its own

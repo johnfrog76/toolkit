@@ -690,16 +690,31 @@ def _plan_titles(files: dict[str, str], cards: list[dict]) -> list[tuple[tuple[i
 _Version = tuple[int, int, int]
 
 
+def release_superseded(version: _Version, tags: list[str]) -> bool:
+    """Whether a release's own line has moved past it. A release line is major.minor; a
+    version is superseded when a release tag on its line has that version or a higher
+    one -- it is tagged, or a later patch of its line is. A plan on a line with no tag at
+    or above it is not superseded, whatever other lines hold, so a stray far-ahead tag
+    moves no plan and a maintenance plan on an older line is a release of its own. A
+    pre-release tag is no release tag (``release_version``), so it moves nothing.
+    Mirror: ``Test-P20PlanSuperseded`` in ``Scripts/Read-Releases.ps1``."""
+    for t in tags or []:
+        v = release_version(t)
+        if v is not None and v[:2] == version[:2] and v >= version:
+            return True
+    return False
+
+
 def _release_horizon(
     files: dict[str, str], cards: list[dict], tags: list[str]
 ) -> tuple[_Version | None, tuple[_Version, str] | None, list[tuple[_Version, str]]]:
     """(the newest release tag's version, the next release as (version, title), every
-    plan): the next release is the plan with the lowest version above the newest tag,
-    the lowest plan with no tag. None where there is no tag, or no plan above it.
-    Mirror: ``Select-P20NextPlan`` in ``Scripts/Read-Releases.ps1``."""
+    plan): the next release is the lowest plan not superseded on its own line
+    (``release_superseded``), the lowest plan with no tag. None where there is no plan
+    to be next. Mirror: ``Select-P20NextPlan`` in ``Scripts/Read-Releases.ps1``."""
     newest = max((v for t in tags or [] if (v := release_version(t)) is not None), default=None)
     plans = _plan_titles(files, cards)
-    nxt = next(((v, t) for v, t in plans if newest is None or v > newest), None)
+    nxt = next(((v, t) for v, t in plans if not release_superseded(v, tags)), None)
     return newest, nxt, plans
 
 
@@ -709,9 +724,9 @@ def release_states(titles: list[str], files: dict[str, str], cards: list[dict], 
     consts.json ``rituals.releaseStates``:
 
     - shipped: the title is a release tag in ``tags`` (the clone's local tag names);
-    - inProgress: the title is the next release -- the plan with the lowest version
-      above the newest release tag (with no tag, the lowest plan);
-    - planned: a plan above the next release.
+    - inProgress: the title is the next release -- the lowest plan its own line
+      has not moved past (``release_superseded``; with no tag, the lowest plan);
+    - planned: a plan above the next release that is not passed either.
 
     A title none of the three knows is left out. A plan is a release-tag title
     named by a card's release line (``cards``, every folder's) or by an
@@ -726,7 +741,7 @@ def release_states(titles: list[str], files: dict[str, str], cards: list[dict], 
     in_progress, planned, shipped = rituals_release_states()
     tagged = [t for t in tags or [] if release_version(t) is not None]
     _newest, nxt, plans = _release_horizon(files, cards, tags)
-    later = {t for v, t in plans if nxt is not None and v > nxt[0]}
+    later = {t for v, t in plans if nxt is not None and v > nxt[0] and not release_superseded(v, tags)}
     out: dict[str, str] = {}
     for title in titles or []:
         if not title or title in out:
@@ -778,8 +793,8 @@ def card_shipped(squash: list[str], bullets: list[str], known: dict[str, str], r
 
 def release_carry_into(cards: list[dict], files: dict[str, str], plan_cards: list[dict], tags: list[str]) -> str:
     """The release a carry puts cards into, or "" where none is: the release in progress
-    (``_release_horizon``), when a card in backlog/ names a release tag at or below the
-    newest tag, which is what ``release_plan_carried`` carries. ``cards`` are the Space's
+    (``_release_horizon``), when a card in backlog/ names a release its own line has moved
+    past (``release_superseded``), which is what ``release_plan_carried`` carries. ``cards`` are the Space's
     open cards (``backlog_card``), ``plan_cards`` the ``{release, state}`` rows that decide
     the release in progress. ``backlog_rows`` takes it as ``into``, so the group a carry
     makes holds the cards in play that name it, as one a waiting card made does. A row
@@ -794,7 +809,7 @@ def release_carry_into(cards: list[dict], files: dict[str, str], plan_cards: lis
         if c.get("folder") != folder_backlog():
             continue
         v = release_version(c.get("milestone", ""))
-        if v is not None and v <= newest:
+        if v is not None and release_superseded(v, tags):
             return nxt[1]
     return ""
 
@@ -806,9 +821,10 @@ def release_plan_carried(rows: list[dict], files: dict[str, str], cards: list[di
     order as a table").
 
     ``rows`` are ``backlog_issues``' rows, each card open (current/ or backlog/). A row
-    whose own release line names a release tag at or below the newest tag -- shipped,
-    tagged itself or not -- is carried: its ``release`` becomes the release in progress
-    (``_release_horizon``), its ``rank`` None (it is not in that release's order file),
+    whose own release line names a release its own line has moved past
+    (``release_superseded``: a tag on its major.minor line at or above it, itself or a later
+    patch) is carried: its ``release`` becomes the release in progress (``_release_horizon``),
+    its ``rank`` None (it is not in that release's order file),
     ``carried_from`` the plan it came from and ``carried_line`` that plan in the words of
     consts.json ``rituals.releaseCarried``. The card file is not touched. A row whose
     release came from a wrapped GitHub milestone (``from_milestone``) has no line of its
@@ -830,7 +846,7 @@ def release_plan_carried(rows: list[dict], files: dict[str, str], cards: list[di
     at: int | None = None
     for r in rows:
         v = release_version(r.get("release", ""))
-        if newest is None or nxt is None or r.get("from_milestone") or v is None or v > newest:
+        if newest is None or nxt is None or r.get("from_milestone") or v is None or not release_superseded(v, tags):
             kept.append({**r, "carried_from": "", "carried_line": ""})
             continue
         if at is None:

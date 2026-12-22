@@ -349,7 +349,7 @@ $lc = $tl.later
 $lcFiles = @{}
 foreach ($f in @($lc.files.PSObject.Properties)) { $lcFiles[$f.Name] = [string]$f.Value }
 $lcTags = @(ConvertFrom-P20TagRefs -Lines @($lc.tags))
-Assert-True 'later plans: the next release is still the lowest plan above the newest tag' ((Select-P20NextPlan -Cards @($lc.cards) -Files $lcFiles -Tags $lcTags) -ceq [string]$lc.expect.next)
+Assert-True 'later plans: the next release is still the lowest plan its own line has not moved past' ((Select-P20NextPlan -Cards @($lc.cards) -Files $lcFiles -Tags $lcTags) -ceq [string]$lc.expect.next)
 $got = & $asJson @(Get-P20PlanMilestones -Cards @($lc.cards) -Files $lcFiles -Tags $lcTags)
 Assert-True 'later plans: the tracker is asked once for every drawn plan''s GitHub milestones' ($got -ceq (& $asJson @($lc.expect.asked))) $got
 $got = & $asJson @(Invoke-P20LaterPlans -Cards @($lc.cards) -Files $lcFiles -Tags $lcTags -Prefix 'tk' -Tracker $lc.tracker -Repo ([string]$tl.repo))
@@ -833,9 +833,11 @@ try {
 
     # A Space with plans: v1.0.0 and v1.1.0 cut, a commit after them. The next
     # release is v1.2.0, the lowest plan above the newest tag; v1.3.0 is later, M2
-    # no plan at all, and v0.9.0 a plan passed over when v1.0.0 was cut.
+    # no plan at all, and v0.9.0 a plan passed over when its line was cut at v0.9.1.
     New-Clone -Path $planned -Origin 'https://github.com/acme/planned.git'
     $q1 = Add-Commit $planned 'q1'
+    # v0.9.0 was never cut: its line moved on to v0.9.1, so its plan is passed over.
+    $null = Invoke-P20TestGit '-C' $planned 'tag' 'v0.9.1'
     $null = Invoke-P20TestGit '-C' $planned 'tag' 'v1.0.0'
     $q2 = Add-Commit $planned 'q2'
     $null = Invoke-P20TestGit '-C' $planned 'tag' 'v1.1.0'
