@@ -1,5 +1,6 @@
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
+import { LANES, laneHint } from "./legalMoves";
 import { Board, LANE_MIN_WIDTH, LANE_MIN_WIDTH_FIVE } from "./Board";
 
 // Five lanes (Backlog first) take the narrower minimum so Done fits whole in the
@@ -76,11 +77,15 @@ describe("a lane's hint sentence", () => {
         .map((h) => h.textContent ?? "")
         .filter((t) => t.includes("-"));
       expect(hints.length).toBeGreaterThanOrEqual(3);
-      for (const text of hints) {
-        expect(text).not.toMatch(/-{2}/);
-        expect(text).toMatch(/ -\u2060- /);
-        expect(text.replace(/\u2060/g, "")).toMatch(/ -- /);
+      const dashes = Array.from(container.querySelectorAll<HTMLElement>("[data-lane-hint] span"));
+      expect(dashes.length).toBe(hints.length);
+      for (const dash of dashes) {
+        expect(dash.textContent).toBe("--");
+        expect(getComputedStyle(dash).whiteSpace).toBe("nowrap");
       }
+      const sentences = LANES.map((lane) => laneHint(lane, kind));
+      for (const text of hints) expect(sentences).toContain(text);
+      expect(hints.join("")).not.toContain("\u2060");
     },
   );
 });

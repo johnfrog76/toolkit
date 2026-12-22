@@ -80,17 +80,6 @@ export function laneFor(status: string, tracker?: string): string {
   return tracker === "ado" && status === STATUS.backlog ? STATUS.active : status;
 }
 
-/** The word joiner: no line break either side of it, and no width. */
-const WORD_JOINER = "\u2060";
-
-/** A sentence as it is DRAWN: each `--` dash is held together by a word joiner between its
- *  hyphens, so a wrapping line never ends on one hyphen and starts on the other. The glyphs
- *  and the words are the same; `laneHint` itself stays plain text, the one the tests, the
- *  docs and a tooltip quote. */
-export function unbreakableDash(text: string): string {
-  return text.replace(/--/g, `-${WORD_JOINER}-`);
-}
-
 /** The one-line rule under a lane's heading: who puts a card here. */
 export function laneHint(lane: Lane, tracker?: string): string {
   switch (lane) {

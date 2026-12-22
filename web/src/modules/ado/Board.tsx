@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { Fragment, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router";
 import {
   Badge,
@@ -35,7 +35,7 @@ import type { CardActionContext } from "./cardActions";
 import { billableOutcomeMessage, useBillableToggle } from "./useBillableToggle";
 import type { CommandResponse, PromptInfo } from "./api.ado";
 import { commandResultMessage } from "./cliBridge";
-import { laneFor, laneHint, lanesFor, legalMoves, unbreakableDash } from "./legalMoves";
+import { laneFor, laneHint, lanesFor, legalMoves } from "./legalMoves";
 import { laneConfigKey, useEmptyLaneTitle, useLaneLabel } from "./laneNames";
 import { LaneLabelEditor } from "./LaneLabelEditor";
 import { TrackerBadge, trackerName } from "./TrackerBadge";
@@ -81,6 +81,22 @@ export function laneMinWidth(laneCount: number): string {
   return laneCount >= 5 ? LANE_MIN_WIDTH_FIVE : LANE_MIN_WIDTH;
 }
 const DRAG_TYPE = "application/x-toolkit-card";
+/** A sentence with each `--` dash in its own nowrap span. The text content is the sentence
+ *  exactly, so what is copied or searched is unchanged. */
+export function HintText({ text, className }: { text: string; className: string }) {
+  const parts = text.split("--");
+  return (
+    <>
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && <span className={className}>--</span>}
+          {part}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 /** The lines a lane's sentence may take, and the room every lane keeps for it. */
 export const LANE_HINT_LINES = 3;
 
@@ -94,6 +110,9 @@ const useStyles = makeStyles({
   },
   barSpacer: { flex: "1 1 auto" },
   quiet: { color: tokens.colorNeutralForeground3 },
+  // A `--` dash in a sentence stays one unit: a wrapping line never ends on one hyphen and
+  // starts on the other.
+  noBreak: { whiteSpace: "nowrap" },
   // The explain text gives way: it wraps inside itself so the sprint filter and
   // New card stay on its row, rather than the row wrapping New card under it.
   // Body1 (14px), not Caption1 (12px) -- the owner's rule: "12px is a bit
@@ -547,10 +566,10 @@ export function Board() {
               ) : (
                 <Caption1
                   className={mergeClasses(styles.quiet, styles.laneHint)}
-                  title={unbreakableDash(laneHint(lane, env?.tracker))}
+                  title={laneHint(lane, env?.tracker)}
                   data-lane-hint=""
                 >
-                  {unbreakableDash(laneHint(lane, env?.tracker))}
+                  <HintText text={laneHint(lane, env?.tracker)} className={styles.noBreak} />
                 </Caption1>
               )}
               {isDone ? (
