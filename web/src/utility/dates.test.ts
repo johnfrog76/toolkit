@@ -1,6 +1,7 @@
 import { DateTime } from "luxon";
 import * as fs from "fs";
 import * as path from "path";
+import { TOKENS } from "../shell/consts";
 import {
   dueLabel,
   hasTime,
@@ -129,7 +130,7 @@ describe("timeAgo over the shared Published table", () => {
   it.each(table.rows.map((r) => [r.name, r] as const))(
     "%s: the raw line never prints NaN",
     (_name, row) => {
-      const raw = row.line.slice("Published:".length).trim();
+      const raw = row.line.slice(TOKENS.publishedLabel.length).trim();
       expect(timeAgo(raw, now)).not.toMatch(/NaN/);
       expect(formatDate(raw)).not.toMatch(/NaN|Invalid/);
     },

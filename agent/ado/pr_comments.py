@@ -29,7 +29,7 @@ from pydantic import BaseModel
 
 from ..core import log_writer, model
 from ..core.config import AGENTIC_DIR, PROMPT_SUFFIX, file_in_folder, hub_files, hub_root, resolve_dirs
-from ..core.consts import token_posted, token_pr_review_heading
+from ..core.consts import token_posted, token_pr_review_heading, token_published_label
 from .design import _inside
 
 api = APIRouter()
@@ -192,7 +192,7 @@ def _parse_pr_comments(content: str) -> tuple[int, int, list[dict]]:
                 category = cm.group(1).strip()
 
         published_date = None
-        pdm = re.search(r"^Published:(.*)$", block, re.MULTILINE)
+        pdm = re.search(r"^" + re.escape(token_published_label()) + r"(.*)$", block, re.MULTILINE)
         if pdm:
             published_date = published_iso(pdm.group(1))
 
