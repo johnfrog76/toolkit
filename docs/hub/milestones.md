@@ -205,7 +205,7 @@ or signed out -- `tracker.ok` is false with the sentence why, every row keeps it
 is listed. `Get-P20BacklogIssues` and `Get-P20BacklogWraps` (`Scripts/Read-Backlog.ps1`) and `backlog_issues()`
 and `backlog_wraps()` (`agent/core/parsers.py`) are held to one table, `Tests/fixtures/parsers/backlog-issues.json`.
 Beside them the read carries `severities`, Triage's labels in the ceremony's order, which is the order the
-page's Severity sort follows.
+page's Priority sort follows.
 
 `Backlog -AsJson` prints the route's keys, in the route's order, from the same rules -- `carried_from` and `carried_line` on each row included -- all but
 `releases` ([The release's state on the group line](#the-releases-state-on-the-group-line)), which only the
@@ -303,9 +303,9 @@ On a connected GitHub Space, Home has a **Backlog** tab after the Board (`/ranke
 cards it does not rank and the issues its milestone placed; then **Cards with no release**, oldest first, as
 lines -- the card's number and title, its state and age (`Active · 9 days ago`) at the end, and its `⋯` menu; then
 **Issues with no card**, newest first, ten to a page (the pager with the eleventh, centred under the table as every list page centres its own). A row shows its rank, `#n` (or the card's id) and title,
-the type, the severity or `—`, the card's state or `No card yet`, the day it was opened, and **Open on GitHub**.
+the type, the priority (the column headed `Pri`) or `—`, the card's state or `No card yet`, the day it was opened, and **Open on GitHub**.
 The header counts what is ranked, what waits for a release and the issues with no card, and offers a Sort (Rank,
-then Opened newest, Type, Severity and Title) -- any sort but Rank is a view, says so in a dashed line, and has
+then Opened newest, Type, Priority and Title) -- any sort but Rank is a view, says so in a dashed line, and has
 **Back to rank order**. Where Team Agile is on, it links to Triage with the count of issues nobody has yet.
 A card whose release was tagged without it sits in the release in progress with a `Carried from <tag>` badge
 ([a card carried](#a-card-carried-from-a-tagged-release)).

@@ -3,14 +3,14 @@
  * GitHub's OWN vocabulary -- open, closed, closed this week, severities,
  * kinds, milestones. Never an ADO word in a gh costume, and no dual-entry
  * ceremony: this card counts the ledger, it asks for nothing (the owner: "how
- * many closed, open, sev1 2 etc").
+ * many closed, open, p1 2 etc").
  *
  * Mounted only on a GitHub space (the caller gates on env.tracker); renders
  * nothing when the route says unsupported -- absent, not disabled.
  *
  * The severity and kind counts draw in the SAME tile as open/closed/closed
  * this week -- a second `StatTiles` row, the identical
- * `StatTile` component, GitHub's own words (`sev1`, `bug`, `feat`) as the
+ * `StatTile` component, GitHub's own words (`p1`, `bug`, `feat`) as the
  * label. They used to be small monospace captions and a tinted `Badge`, a
  * different costume from the row above them for no reason the data gives:
  * "these items should match style of the other top three stats" (the owner). The

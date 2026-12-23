@@ -802,7 +802,7 @@ ADO already answers with its tier sentence.
 **`GET /env` serves `cardTypes`** -- the configured card type names, in config's order, with a team's own
 included -- which is what the web's "New card" dialog offers.
 
-**`GET /env` serves `triageSeverities`** -- the triage ceremony's severity names in rank order (`Config/ceremonies.json`, `triage.severities`, read through `triage_severities()` as the issue report and the ledger read it). The web's Issues filter, issue page and My Work name and colour severities from it; an older agent sends none and they read as `p1` to `p4`. The labels the agent serves (`/work-items`, an issue's page) say a severity as the configured name, so the web never matches an earlier spelling (`triage.formerly`, `sev2` for `p2`).
+**`GET /env` serves `triageSeverities`** -- the triage ceremony's severity names in rank order (`Config/ceremonies.json`, `triage.severities`, read through `triage_severities()` as the issue report and the ledger read it). The web's Issues filter, issue page and My Work name and colour severities from it; an agent from before the rename sends none, the web then asks for `p1` to `p4`, and that agent still counts `sev1` to `sev3`, so those counts read empty until it is updated. The labels the agent serves (`/work-items`, an issue's page) say a severity as the configured name, so the web never matches an earlier spelling (`triage.formerly`, `sev2` for `p2`).
 
 **`GET /status` serves the Card model** ([`../docs/hub/cards.md`](../docs/hub/cards.md), "The model, as the agent serves it"), not a list of titles. Each
 prompt carries `id` (from the FILENAME, by the one id rule -- `card_id()` in `core/parsers.py`, held to

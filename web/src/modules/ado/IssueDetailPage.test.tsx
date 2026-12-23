@@ -109,7 +109,7 @@ describe("the reading room", () => {
     expect(await fileLineValue()).toContain(DETAIL.url);
     expect(screen.getByRole("button", { name: "Copy the file link" })).toBeTruthy();
     expect(screen.getByTitle("Back")).toBeTruthy();
-    expect(screen.getByLabelText("Severity")).toBeTruthy();
+    expect(screen.getByLabelText("Priority")).toBeTruthy();
   });
 
   it("an unsupported space says so instead of pretending", () => {
@@ -171,7 +171,7 @@ describe("the reading room", () => {
     const badgeClass = (text: string) =>
       screen.getAllByText(text).find((el) => el.tagName !== "OPTION")?.className;
     const pickerOptions = () =>
-      Array.from(screen.getByLabelText("Severity").querySelectorAll("option")).map(
+      Array.from(screen.getByLabelText("Priority").querySelectorAll("option")).map(
         (o) => o.textContent,
       );
 
@@ -179,18 +179,18 @@ describe("the reading room", () => {
       triageSeverities = undefined;
     });
 
-    it("shipped names: the picker offers no sev, p1 to p4 and p2 wears its rank colour", () => {
+    it("shipped names: the picker offers no priority, p1 to p4 and p2 wears its rank colour", () => {
       triageSeverities = ["p1", "p2", "p3", "p4"];
       answer.data = DETAIL;
       mount();
-      expect(pickerOptions()).toEqual(["no sev", "p1", "p2", "p3", "p4"]);
+      expect(pickerOptions()).toEqual(["no priority", "p1", "p2", "p3", "p4"]);
       const shipped = badgeClass("p2");
       expect(shipped).toBeTruthy();
       cleanup();
       // an older agent sends nothing: the same page
       triageSeverities = undefined;
       mount();
-      expect(pickerOptions()).toEqual(["no sev", "p1", "p2", "p3", "p4"]);
+      expect(pickerOptions()).toEqual(["no priority", "p1", "p2", "p3", "p4"]);
       expect(badgeClass("p2")).toBe(shipped);
     });
 
@@ -203,8 +203,8 @@ describe("the reading room", () => {
       triageSeverities = ["crit", "high", "med", "low"];
       answer.data = { ...DETAIL, labels: ["high"] };
       mount();
-      expect(pickerOptions()).toEqual(["no sev", "crit", "high", "med", "low"]);
-      expect((screen.getByLabelText("Severity") as HTMLSelectElement).value).toBe("high");
+      expect(pickerOptions()).toEqual(["no priority", "crit", "high", "med", "low"]);
+      expect((screen.getByLabelText("Priority") as HTMLSelectElement).value).toBe("high");
       expect(badgeClass("high")).toBe(rankTwo);
     });
   });

@@ -601,7 +601,7 @@ describe("the Triage page", () => {
   it("the severity stamps say which is pressed", () => {
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
-    const group = screen.getByRole("group", { name: "Severity" });
+    const group = screen.getByRole("group", { name: "Priority" });
     const pressed = Array.from(group.querySelectorAll("button")).map((b) => [
       b.textContent,
       b.getAttribute("aria-pressed"),
@@ -1448,7 +1448,7 @@ describe("the Triage page", () => {
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
     fireEvent.click(screen.getByRole("button", { name: "p1" }));
-    expect(posted).toEqual([["140", "-Severity", "p1"]]);
+    expect(posted).toEqual([["140", "-Priority", "p1"]]);
     // The page says what was saved, not the verb's line, which is about routing.
     expect(await screen.findByText("p1 saved.")).toBeTruthy();
     expect(screen.queryByText("Routed.")).toBeNull();

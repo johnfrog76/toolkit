@@ -199,7 +199,7 @@ export function IssueDetailPage() {
                   same verb the CLI types. */}
                   <Select
                     size="small"
-                    aria-label="Severity"
+                    aria-label="Priority"
                     value={sev ?? ""}
                     disabled={editing}
                     onChange={async (_e, d) => {
@@ -213,7 +213,7 @@ export function IssueDetailPage() {
                       });
                     }}
                   >
-                    <option value="">no sev</option>
+                    <option value="">no priority</option>
                     {sevNames.map((n) => (
                       <option key={n} value={n}>
                         {n}

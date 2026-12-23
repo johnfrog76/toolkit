@@ -69,7 +69,7 @@ write.
   - **A severity for each bug,** with its reason: who is hit, how often, and whether there is a way around it,
     in the tracker's own words (`tkRoute` sets `p1`, `p2`, `p3` or `p4`). Where the Space has no severity words,
     you say so rather than invent a scale. You can also hand one list over the whole open bug backlog, the
-    uncertain ones marked; that seat applies each with `tkRoute <n> -Severity <p1-p4>`.
+    uncertain ones marked; that seat applies each with `tkRoute <n> -Priority <p1-p4>`.
 - **When a milestone is reached:** the pizza, and a line in your next hand-off: the milestone, what it delivered
   and whose work closed it, people and agents alike, warmly and briefly.
 
