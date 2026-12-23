@@ -60,7 +60,10 @@ _NO_PLAN = {
     "tag": None,
     "theme": "",
     "planFile": "",
-    "planLine": "No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.",
+    "planLine": (
+        "No plan for the next release yet: tkPlan <id> -Milestone "
+        "<major>.<minor>.<patch>, with or without a leading v, starts one."
+    ),
     "cards": [],
     "done": 0,
     "total": 0,
@@ -397,6 +400,10 @@ class TheRoute(unittest.TestCase):
                 "zeroAdded",
                 "zeroRemoved",
                 "outOfOrder",
+                "maintenanceFixed",
+                "maintenanceAdded",
+                "maintenanceNoLineTag",
+                "maintenanceNoTag",
             ],
         )
         for row in rows:

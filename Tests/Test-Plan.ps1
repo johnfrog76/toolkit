@@ -85,6 +85,8 @@ $release = [string]$consts.stamps.release
 $created = $consts.stamps.created
 
 . (Join-Path $pkgRoot 'Scripts/Get-MilestoneOrder.ps1')
+# The version rule a release order's membership reads (Test-P20OrderMember), as every caller loads it.
+. (Join-Path $pkgRoot 'Scripts/Read-Releases.ps1')
 
 # -- The one reader, over the shared table ---------------------------------------
 Write-Host "-- A release's order: the shared table -----------------" -ForegroundColor Cyan
@@ -428,6 +430,24 @@ try {
     Assert-True 'the disk reader reads the order back: one ranked, the stale line counted' ($m2Read.Count -eq 1 -and (@($m2Read[0].Ranked) -join ',') -ceq 'T3MX' -and $m2Read[0].Stale -eq 1) ''
     Assert-Equal 'and on an Azure DevOps Space it reads nothing' 0 @(Get-P20SpaceMilestoneOrders -SpaceDir $space -TrackerKind 'ado').Count
     Assert-True 'nothing was written in the older milestones/ folder' (-not (Test-Path -LiteralPath (Join-Path $space ([string]$consts.folders.milestones))))
+
+    # A release is its version: the second spelling writes into the file that exists, never a twin beside it.
+    $vPath = Join-Path $msDir 'v1-9-0.md'
+    $bare = Join-Path $msDir '1-9-0.md'
+    $oldDir = Join-Path $space ([string]$consts.folders.milestones)
+    [System.IO.File]::WriteAllText($vPath, "# v1.9.0`n`n## Order`n`n- T3MX`n")
+    $out = Invoke-Verbs ("${prefix}Plan H6PN -Milestone '1.9.0'; 'VER-EXIT=' + `$LASTEXITCODE")
+    Assert-True "'Plan H6PN -Milestone 1.9.0' writes into the existing releases/v1-9-0.md and makes no releases/1-9-0.md beside it" ($out -match 'VER-EXIT=0' -and (Get-Order $vPath) -ceq 'T3MX,H6PN' -and -not (Test-Path -LiteralPath $bare)) "$out $(Get-Order $vPath)"
+    # Both spellings in files already: releases/ is picked before milestones/, in the one order.
+    New-Item -ItemType Directory -Path $oldDir -Force | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $oldDir '1-9-0.md'), "# 1.9.0`n`n## Order`n`n- 999`n")
+    $out = Invoke-Verbs ("${prefix}Plan W4CY -Milestone '1.9.0'; 'BOTH-EXIT=' + `$LASTEXITCODE")
+    Assert-True 'with both spellings on disk, releases/v1-9-0.md is the order written, milestones/1-9-0.md untouched' ($out -match 'BOTH-EXIT=0' -and (Get-Order $vPath) -ceq 'T3MX,H6PN,W4CY' -and (Get-Order (Join-Path $oldDir '1-9-0.md')) -ceq '999') "$out $(Get-Order $vPath)"
+    # The same plan in the other spelling keeps the card's rank: its line is rewritten, the order is not touched.
+    $out = Invoke-Verbs ("${prefix}Plan H6PN -Milestone 'v1.9.0'; 'SAME-EXIT=' + `$LASTEXITCODE")
+    Assert-True "'Plan H6PN -Milestone v1.9.0' on a card planned into 1.9.0 rewrites its line, keeps its rank, and says nothing of leaving the order" ($out -match 'SAME-EXIT=0' -and (Get-Order $vPath) -ceq 'T3MX,H6PN,W4CY' -and $out -notmatch "left" -and $out -notmatch 'at the bottom') $out
+    Remove-Item -LiteralPath $oldDir -Recurse -Force
+    Remove-Item -LiteralPath $vPath -Force
 
     Write-Host ""
     Write-Host "-- The new names and the old: Plan over the shared table" -ForegroundColor Cyan

@@ -12,10 +12,10 @@
     A release is a tag on main. Its record is derived from git each time and
     never stored:
 
-      - A RELEASE TAG is a local tag named v<major>.<minor>.<patch> and nothing
+      - A RELEASE TAG is a local tag named [v]<major>.<minor>.<patch> and nothing
         else (Test-P20ReleaseTag). A prerelease tag (v1.7.0-rc.1) is not a
         release. Tags are ordered by version, never by date or name.
-      - A CHECKPOINT is a tag v<major>.<minor>.<patch>-rc.<n> (Test-P20CheckpointTag):
+      - A CHECKPOINT is a tag [v]<major>.<minor>.<patch>-rc.<n> (Test-P20CheckpointTag):
         never a release, and never the base the next version counts from, but a
         point inside one. vX.Y.Z-rc.N belongs to X.Y.Z: the release where vX.Y.Z
         is tagged, else the plan for X.Y.Z (the next release or a later one), else
@@ -43,8 +43,9 @@
     Before its tag a release is a PLAN: a release whose title is a release tag,
     its cards the ones whose release line names it, in its order file's order
     (Invoke-P20ReleasePlan). The release in progress is named for the lowest plan
-    above the newest tag, and the cards a cut tag did not contain are carried into
-    it -- derived on every read, never written. A plan may WRAP GitHub milestones,
+    not yet passed -- no release tag of its own major at or above it (a plan marked
+    `**Maintenance:** yes`: none on its own major.minor line) -- and the cards that
+    name a passed plan are carried into it -- derived on every read, never written. A plan may WRAP GitHub milestones,
     named by its order file's `**GitHub milestone:**` lines: their issues, open and
     closed, join its cards in one ordered list, an issue a card is joined to on its
     id shown once as that card (Read-P20PlanMilestones reads the tracker, read-only;
@@ -105,7 +106,7 @@ function Get-P20ReleasesWords {
         noRepo       = '{space}''s address names no single repository ({why}), so there is no clone to read releases from.'
         noCheckout   = 'No release can be read here: {reason}.'
         noCheckoutHint = 'Name the clone with {prefix}Config -Set {key}=<the folder of your clone>.'
-        noTags       = 'No release tags yet: the clone has no tag named v<major>.<minor>.<patch>.'
+        noTags       = 'No release tags yet: the clone has no tag named <major>.<minor>.<patch>, with or without a leading v.'
         tagCards     = '{n} cards'
         tagOneCard   = '1 card'
         tagNoCards   = 'no cards'
@@ -141,9 +142,9 @@ function Get-P20ReleasesWords {
         theme        = 'Theme: {theme}'
         progress     = '{done} of {total} cards done'
         carried      = [string](Get-P20Consts).rituals.releaseCarried
-        noPlan       = 'No plan for the next release yet: {prefix}Plan <id> -Milestone v<major>.<minor>.<patch> starts one.'
+        noPlan       = 'No plan for the next release yet: {prefix}Plan <id> -Milestone <major>.<minor>.<patch>, with or without a leading v, starts one.'
         emptyPlan    = 'No card names {tag} yet.'
-        noPlanCarried = 'No plan for the next release yet. The cards below were carried from releases already tagged; {prefix}Plan <id> -Milestone v<major>.<minor>.<patch> starts a plan.'
+        noPlanCarried = 'No plan for the next release yet. The cards below were carried from releases already tagged; {prefix}Plan <id> -Milestone <major>.<minor>.<patch>, with or without a leading v, starts a plan.'
         emptyPlanCarried = 'No card names {tag} yet. The cards below were carried from releases already tagged.'
         notes        = 'Release notes so far'
         # The timeline: a shipped release's own notes (its CHANGELOG.md section at
@@ -184,6 +185,7 @@ function Get-P20ReleasesWords {
         suggestedFromOne  = '{parts} entry'
         suggestedFromMany = '{parts} entries'
         suggestedKind = '{n} {kind}'
+        suggestedMaintenance = 'Suggested version: {version} (patch, from {from}; a maintenance line takes patch releases only)'
         noSuggestTag = 'No suggested version: there is no release tag to count from.'
         noSuggestEntries = 'No suggested version: nothing is waiting in changelog.d/.'
     }
@@ -198,8 +200,8 @@ function Format-P20ReleasesWord {
 }
 
 function Test-P20ReleaseTag {
-    # v<major>.<minor>.<patch> and nothing after it: v1.7.0 is a release,
-    # v1.7.0-rc.1 and 1.7.0 are not. The shape is consts.json regex.releaseTag,
+    # [v]<major>.<minor>.<patch> and nothing after it: v1.7.0 and 1.7.0 are
+    # releases, v1.7.0-rc.1 is not. The shape is consts.json regex.releaseTag,
     # which agent/core/parsers.py release_version reads too.
     param([AllowEmptyString()][AllowNull()][string]$Name)
     return ("$Name" -cmatch [string](Get-P20Consts).regex.releaseTag)
@@ -211,7 +213,7 @@ function Get-P20ReleaseVersion {
     if (-not (Test-P20ReleaseTag $Name)) { return $null }
     # Each part must fit an Int32 (System.Version's own limit): a tag that does
     # not -- v3000000000.0.0 -- is no release, rather than an overflow.
-    $parts = "$Name".Substring(1).Split('.')
+    $parts = ("$Name" -replace '^v', '').Split('.')
     $n = @(0, 0, 0)
     for ($i = 0; $i -lt 3; $i++) {
         $v = 0
@@ -223,10 +225,10 @@ function Get-P20ReleaseVersion {
 
 function Test-P20CheckpointTag {
     # A CHECKPOINT is a pre-release tag on the way to a release:
-    # v<major>.<minor>.<patch>-rc.<n> and nothing after it. v1.7.0-rc.1 is one;
-    # v1.7.0-rc1, v1.7.0-beta.1 and v1.7.0 are not.
+    # [v]<major>.<minor>.<patch>-rc.<n> and nothing after it. v1.7.0-rc.1 and
+    # 1.7.0-rc.1 are checkpoints; v1.7.0-rc1, v1.7.0-beta.1 and v1.7.0 are not.
     param([AllowEmptyString()][AllowNull()][string]$Name)
-    return ("$Name" -cmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.(0|[1-9][0-9]*)$')
+    return ("$Name" -cmatch '^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.(0|[1-9][0-9]*)$')
 }
 
 function Get-P20TagOrder {
@@ -554,65 +556,191 @@ function Get-P20PlanTitles {
       heading names it and which the one rule resolves that title to (a file at
       another slug does not count), or from the release line of a card that has
       not shipped; only a title that is a release tag (Get-P20ReleaseVersion) is a
-      plan. Returns @{ title; version } rows, lowest version first.
+      plan. A plan is its VERSION: 1.9.0 and v1.9.0 are one plan, shown under the
+      spelling of its order file where it has one, else of the first card that
+      names it (first by file name, ordinal). Returns @{ title; version } rows, lowest version first -- one row
+      a version, so the order needs no tie-break (Windows PowerShell 5.1's
+      Sort-Object is not stable). Mirror: _plan_titles in agent/core/parsers.py.
     #>
     param($Cards = @(), [hashtable]$Files = @{})
-    $titles = New-Object System.Collections.Generic.List[string]
-    foreach ($row in @($Cards)) {
+    $byCard = @{}
+    # "The first card" is the first by file name, compared ordinally; a card with no file keeps
+    # its place in the input, after those that have one. Explicit: Sort-Object is not stable on 5.1.
+    $ordered = New-Object System.Collections.Generic.List[object]
+    $at = 0
+    foreach ($row in @($Cards)) { if ($row) { [void]$ordered.Add(@{ Row = $row; Index = $at; File = [string]$row.file }) }; $at++ }
+    $ordered.Sort([System.Comparison[object]] {
+            param($a, $b)
+            if (($a.File -eq '') -ne ($b.File -eq '')) { if ($a.File -eq '') { return 1 } else { return -1 } }
+            $byFile = [string]::CompareOrdinal($a.File, $b.File)
+            if ($byFile -ne 0) { return $byFile }
+            return $a.Index.CompareTo($b.Index)
+        })
+    foreach ($entry in $ordered) {
+        $row = $entry.Row
         if (-not $row -or -not [string]$row.release -or [string]$row.state -ceq [string](Get-P20Consts).rituals.releaseCardShipped) { continue }
-        if (-not $titles.Contains([string]$row.release)) { [void]$titles.Add([string]$row.release) }
+        $v = Get-P20ReleaseVersion ([string]$row.release)
+        if ($null -ne $v -and -not $byCard.ContainsKey([string]$v)) { $byCard[[string]$v] = [string]$row.release }
     }
-    foreach ($key in @($Files.Keys)) {
+    $byFile = @{}
+    foreach ($key in @(Get-P20ReleaseFileKeys -Files $Files)) {
         $t = Get-P20MilestoneTitle ([string]$Files[$key])
-        if (-not $t -or $titles.Contains($t)) { continue }
+        if (-not $t) { continue }
         # Only the file the one rule finds for its own title is that title's.
         if ((Select-P20ReleaseOrderFile -Files $Files -Title $t).Key -cne [string]$key) { continue }
-        [void]$titles.Add($t)
+        $v = Get-P20ReleaseVersion $t
+        if ($null -ne $v -and -not $byFile.ContainsKey([string]$v)) { $byFile[[string]$v] = $t }
     }
     $rows = @()
-    foreach ($t in $titles) {
-        $v = Get-P20ReleaseVersion $t
-        if ($null -eq $v) { continue }
-        $rows += , @{ title = $t; version = $v }
+    foreach ($k in @(@($byCard.Keys) + @($byFile.Keys) | Select-Object -Unique)) {
+        $title = $byCard[$k]
+        if ($byFile.ContainsKey($k)) { $title = $byFile[$k] }
+        $rows += , @{ title = [string]$title; version = [System.Version]$k }
     }
     return @($rows | Sort-Object -Property @{ Expression = { $_.version } })
 }
 
+function Test-P20SameRelease {
+    # Whether two release titles are one group: equal ignoring case, or the same version
+    # (1.9.0 and v1.9.0). Mirror: _same_release in agent/core/parsers.py.
+    param([string]$A, [string]$B)
+    if ($A.ToLowerInvariant() -ceq $B.ToLowerInvariant()) { return $true }
+    $va = Get-P20ReleaseVersion $A; $vb = Get-P20ReleaseVersion $B
+    return ($null -ne $va -and $null -ne $vb -and $va -eq $vb)
+}
+
+function Select-P20PlanOrderFile {
+    <#
+      PURE: the order file of the PLAN a title names, matched by version: of the files whose
+      own heading is that version in either spelling (and is the file the one rule finds for
+      that heading), the first in Get-P20ReleaseFileKeys order -- releases/ before
+      milestones/, then by name. A title that is no release tag, or a plan with no such file,
+      is Select-P20ReleaseOrderFile's answer. The shape it returns.
+      Mirror: release_plan_file in agent/core/parsers.py.
+    #>
+    param([hashtable]$Files = @{}, [AllowEmptyString()][string]$Title)
+    $v = Get-P20ReleaseVersion $Title
+    if ($null -ne $v) {
+        foreach ($key in @(Get-P20ReleaseFileKeys -Files $Files)) {
+            $heading = Get-P20MilestoneTitle ([string]$Files[$key])
+            if (-not $heading) { continue }
+            $hv = Get-P20ReleaseVersion $heading
+            if ($null -eq $hv -or $hv -ne $v) { continue }
+            if ((Select-P20ReleaseOrderFile -Files $Files -Title $heading).Key -cne [string]$key) { continue }
+            return @{ Key = [string]$key; Text = [string]$Files[$key]; Exists = $true; Other = ''; OtherKey = '' }
+        }
+    }
+    return (Select-P20ReleaseOrderFile -Files $Files -Title $Title)
+}
+
+function Test-P20PlanMaintenance {
+    # PURE: whether the plan a title names has an order file marked `**Maintenance:** yes`,
+    # the file found by version (Select-P20PlanOrderFile). Mirror: release_maintenance.
+    param([string]$Title, [hashtable]$Files = @{})
+    $found = Select-P20PlanOrderFile -Files $Files -Title $Title
+    return [bool]($found -and $found.Exists -and (Test-P20ReleaseMaintenance ([string]$found.Text)))
+}
+
+function Test-P20PlanPassed {
+    <#
+      PURE: whether a plan has been passed. A plan (a release title, -Title) is
+      PASSED when a release tag at or above its version exists in its own major,
+      on any line, or when any release tag exists in the NEXT major (v2.0.0 passes
+      every 1.x plan left behind). A tag two or more majors up passes nothing, so a
+      stray far-ahead tag (v10.0.0) moves no 1.x plan. A plan whose order file
+      carries `**Maintenance:** yes` (Test-P20ReleaseMaintenance) is judged within
+      its own major.minor line only, so a v1.7.1 so marked stays in progress after
+      v1.8.0 is tagged. The cards that name a passed plan are carried. -Tags are
+      @{ tag; version } rows (ConvertFrom-P20TagRefs's); a pre-release tag is
+      none of them. Mirror: release_passed in agent/core/parsers.py.
+    #>
+    param([string]$Title, [hashtable]$Files = @{}, $Tags = @())
+    $v = Get-P20ReleaseVersion $Title
+    if ($null -eq $v) { return $false }
+    $maintenance = Test-P20PlanMaintenance -Title $Title -Files $Files
+    foreach ($t in @($Tags)) {
+        if (-not $t -or $null -eq $t.version) { continue }
+        if ($maintenance) {
+            if ($t.version.Major -ne $v.Major -or $t.version -lt $v -or $t.version.Minor -ne $v.Minor) { continue }
+            return $true
+        }
+        if ($t.version.Major -eq $v.Major + 1) { return $true }
+        if ($t.version.Major -ne $v.Major -or $t.version -lt $v) { continue }
+        return $true
+    }
+    return $false
+}
+
 function Select-P20NextPlan {
     <#
-      PURE: which plan is next. THE NEXT RELEASE is the plan (Get-P20PlanTitles)
-      with the lowest version above the newest release tag (with no tag, the
-      lowest plan). '' for none.
+      PURE: which plan is next. THE NEXT RELEASE is the lowest plan
+      (Get-P20PlanTitles) that is not passed (Test-P20PlanPassed): no release tag
+      of its own major at or above it, or -- for a plan marked
+      `**Maintenance:** yes` -- none on its own major.minor line. With no tag, the
+      lowest plan. '' for none.
     #>
     param($Cards = @(), [hashtable]$Files = @{}, $Tags = @())
-    $newest = $null
-    if (@($Tags).Count -gt 0) { $newest = @($Tags)[0].version }
     foreach ($p in @(Get-P20PlanTitles -Cards $Cards -Files $Files)) {
-        if ($null -ne $newest -and $p.version -le $newest) { continue }
+        if (Test-P20PlanPassed -Title ([string]$p.title) -Files $Files -Tags $Tags) { continue }
         return [string]$p.title
     }
     return ''
 }
 
+function Select-P20CarryPlan {
+    <#
+      PURE: the plan a carry puts cards into: the lowest plan not passed that is ORDINARY
+      -- a plan marked `**Maintenance:** yes` is a line of its own and takes no card another
+      release left behind (Test-P20PlanMaintenance). '' for none, and where there is no
+      plan at all. Mirror: _carry_plan in agent/core/parsers.py.
+    #>
+    param($Cards = @(), [hashtable]$Files = @{}, $Tags = @())
+    foreach ($p in @(Get-P20PlanTitles -Cards $Cards -Files $Files)) {
+        if (Test-P20PlanPassed -Title ([string]$p.title) -Files $Files -Tags $Tags) { continue }
+        if (Test-P20PlanMaintenance -Title ([string]$p.title) -Files $Files) { continue }
+        return [string]$p.title
+    }
+    return ''
+}
+
+function Select-P20NextLineTags {
+    <#
+      PURE: the tags the release in progress is counted from -- its commits, compare link and
+      notes -- newest first: every tag, so the newest overall, for an ordinary plan; for a plan
+      marked `**Maintenance:** yes`, the tags of its own major.minor line (v1.7.1 counts from
+      v1.7.0, not v1.8.0), else -- the line having no tag -- the tags below the plan (plan
+      v1.7.1, tags v1.6.0 and v1.8.0: from v1.6.0), else none, which counts from the start of
+      the branch as an ordinary plan with no tag does. -Tags newest first.
+    #>
+    param($Cards = @(), [hashtable]$Files = @{}, $Tags = @())
+    $next = Select-P20NextPlan -Cards $Cards -Files $Files -Tags $Tags
+    if (-not $next -or -not (Test-P20PlanMaintenance -Title $next -Files $Files)) { return @($Tags) }
+    $v = Get-P20ReleaseVersion $next
+    $all = @(@($Tags) | Where-Object { $_ -and $null -ne $_.version })
+    $line = @($all | Where-Object { $_.version.Major -eq $v.Major -and $_.version.Minor -eq $v.Minor })
+    if ($line.Count -gt 0) { return $line }
+    return @($all | Where-Object { $_.version -lt $v })
+}
+
 function Select-P20LaterPlans {
     <#
       PURE: the plans after the next release, lowest version first -- every plan
-      (Get-P20PlanTitles) above the next one. None where there is no next release:
-      then no plan is above the newest tag.
+      (Get-P20PlanTitles) above the next one that is not passed (Test-P20PlanPassed).
+      None where there is no next release.
     #>
     param($Cards = @(), [hashtable]$Files = @{}, $Tags = @())
     $next = Select-P20NextPlan -Cards $Cards -Files $Files -Tags $Tags
     if (-not $next) { return @() }
     $nextVersion = Get-P20ReleaseVersion $next
-    return @(@(Get-P20PlanTitles -Cards $Cards -Files $Files) | Where-Object { $_.version -gt $nextVersion } | ForEach-Object { [string]$_.title })
+    return @(@(Get-P20PlanTitles -Cards $Cards -Files $Files) | Where-Object { $_.version -gt $nextVersion -and -not (Test-P20PlanPassed -Title ([string]$_.title) -Files $Files -Tags $Tags) } | ForEach-Object { [string]$_.title })
 }
 
 function Get-P20ReleaseStates {
     <#
       PURE: the state of each release title in -Titles, by the rule the Releases
       read draws its pages by -- the words are consts.json rituals.releaseStates:
-        - shipped: the title is a release tag the clone has (-Tags, the rows
-          ConvertFrom-P20TagRefs gives);
+        - shipped: the title's version is a release tag's the clone has (-Tags, the rows
+          ConvertFrom-P20TagRefs gives), whichever of v1.8.0 and 1.8.0 each is spelled;
         - inProgress: the title is the next release (Select-P20NextPlan);
         - planned: the title is a later plan (Select-P20LaterPlans).
       A title none of the three knows is left out: it has no state. -Cards are
@@ -632,15 +760,17 @@ function Get-P20ReleaseStates {
     $Tags = @(@($Tags) | Where-Object { $_ -and $null -ne $_.version } | Sort-Object -Property @{ Expression = { $_.version }; Descending = $true })
     $out = New-Object System.Collections.Hashtable ([System.StringComparer]::Ordinal)
     $tagged = New-Object System.Collections.Hashtable ([System.StringComparer]::Ordinal)
-    foreach ($t in @($Tags)) { if ($t) { $tagged[[string]$t.tag] = $true } }
+    # Shipped by VERSION, not by name: a plan spelled v1.8.0 is shipped by a tag spelled 1.8.0, and the reverse.
+    foreach ($t in @($Tags)) { if ($t -and $null -ne $t.version) { $tagged[[string]$t.version] = $true } }
     $next = Select-P20NextPlan -Cards $Cards -Files $Files -Tags $Tags
     $later = @(Select-P20LaterPlans -Cards $Cards -Files $Files -Tags $Tags)
     foreach ($title in @($Titles)) {
         $name = [string]$title
         if (-not $name -or $out.ContainsKey($name)) { continue }
-        if ($tagged.ContainsKey($name)) { $out[$name] = [string]$words[2] }
-        elseif ($next -and $name -ceq $next) { $out[$name] = [string]$words[0] }
-        elseif ($later -ccontains $name) { $out[$name] = [string]$words[1] }
+        $titleVersion = Get-P20ReleaseVersion $name
+        if ($null -ne $titleVersion -and $tagged.ContainsKey([string]$titleVersion)) { $out[$name] = [string]$words[2] }
+        elseif ($next -and $null -ne $titleVersion -and $titleVersion -eq (Get-P20ReleaseVersion $next)) { $out[$name] = [string]$words[0] }
+        elseif ($null -ne $titleVersion -and @($later | Where-Object { (Get-P20ReleaseVersion $_) -eq $titleVersion }).Count -gt 0) { $out[$name] = [string]$words[1] }
     }
     return $out
 }
@@ -702,15 +832,17 @@ function ConvertTo-P20PlanMilestoneRow {
 function Invoke-P20ReleasePlan {
     <#
       PURE: the release in progress's plan. A PLAN is a release whose title is a
-      release tag, v<major>.<minor>.<patch> (Test-P20ReleaseTag): its cards are the
+      release tag, [v]<major>.<minor>.<patch> (Test-P20ReleaseTag): its cards are the
       cards whose release line names that title, and its order the order file the
       one rule finds for it (Select-P20ReleaseOrderFile, Get-P20MilestoneOrder). Any
       other release reads as it always has, and is no plan.
 
         - THE NEXT RELEASE is Select-P20NextPlan's. A card that shipped in an
           earlier tag does not, alone, make its plan.
-        - CARRIED is derived, never written: a card whose line names a plan at or
-          below the newest tag, and which is still open in current/ or backlog/
+        - CARRIED is derived, never written: a card whose line names a PASSED plan
+          -- a release tag of its own major at or above it, or on its own
+          major.minor line for a plan marked `**Maintenance:** yes`
+          (Test-P20PlanPassed) -- and which is still open in current/ or backlog/
           (whatever git says it shipped in), or archived with a commit no release
           holds yet. It shows first in the release in progress, marked with the
           plan it came from; its own line is not touched. An archived card that
@@ -741,7 +873,7 @@ function Invoke-P20ReleasePlan {
       (Select-P20ReleaseCardOfId). -Files is Read-P20ReleaseOrderFiles's; -Tags
       ConvertFrom-P20TagRefs's, newest first; -Repo the repository a missing
       milestone is said of. -Title names the plan to fill instead of the next one,
-      and -NoCarried leaves the carried out: a later plan (Invoke-P20LaterPlans).
+      and only the lowest ordinary plan in progress (Select-P20CarryPlan) takes the carried in.
       Returns the ordered fields the JSON's `next` carries: tag, theme, planFile,
       planLine, cards (id, file, folder, title, status, shippedIn, shippedLine,
       carriedFrom, carriedLine, kind, issue, url, sources), done, total,
@@ -749,18 +881,15 @@ function Invoke-P20ReleasePlan {
       line) and milestonesLine.
     #>
     param($Cards = @(), [hashtable]$Files = @{}, $Tags = @(), [string]$Prefix = '', $Tracker = $null, [string]$Repo = '',
-        [string]$Title = '', [switch]$NoCarried)
+        [string]$Title = '')
     $c = Get-P20Consts
     $archive = [string]$c.folders.archive
     $doneWord = [string]$c.status.done
-    $newest = $null
-    if (@($Tags).Count -gt 0) { $newest = @($Tags)[0].version }
-    # -Title fills a later plan (Invoke-P20LaterPlans) by the same rule; -NoCarried
-    # leaves out the carried, which only the release in progress takes in.
+    # -Title fills a later plan (Invoke-P20LaterPlans) by the same rule.
     $next = $Title
     if (-not $next) { $next = Select-P20NextPlan -Cards $Cards -Files $Files -Tags $Tags }
     $found = $null
-    if ($next) { $found = Select-P20ReleaseOrderFile -Files $Files -Title $next }
+    if ($next) { $found = Select-P20PlanOrderFile -Files $Files -Title $next }
 
     # -- The milestones the plan wraps, and their issues -----------------------------
     $wrapped = @()
@@ -806,8 +935,13 @@ function Invoke-P20ReleasePlan {
     $entries = @()   # @{ card; issueKey } in the plan's order
     if ($next) {
         $named = @{}
+        $nextVersion = Get-P20ReleaseVersion $next
         foreach ($row in @($Cards)) {
-            if (-not $row -or [string]$row.release -cne $next) { continue }
+            if (-not $row) { continue }
+            # A plan is its version: a card naming 1.9.0 is in the plan v1.9.0 is.
+            $rv = Get-P20ReleaseVersion ([string]$row.release)
+            if ($null -ne $nextVersion) { if ($null -eq $rv -or $rv -ne $nextVersion) { continue } }
+            elseif ([string]$row.release -cne $next) { continue }
             $id = [string]$row.id
             if (-not $named.ContainsKey($id)) { $named[$id] = @() }
             $named[$id] += , $row
@@ -842,11 +976,18 @@ function Invoke-P20ReleasePlan {
 
     # -- The cards carried from a plan whose tag was cut ------------------------------
     $carriedById = @{}
-    if ($null -ne $newest -and -not $NoCarried) {
+    # Only the lowest ORDINARY plan in progress takes the carried in (Select-P20CarryPlan);
+    # with no plan at all they show under the sentence that says so.
+    $takesCarried = $true
+    if ($next) {
+        $carryTo = Select-P20CarryPlan -Cards $Cards -Files $Files -Tags $Tags
+        $takesCarried = [bool]$carryTo -and ((Get-P20ReleaseVersion $carryTo) -eq (Get-P20ReleaseVersion $next))
+    }
+    if (@($Tags).Count -gt 0 -and $takesCarried) {
         foreach ($row in @($Cards)) {
             if (-not $row) { continue }
             $v = Get-P20ReleaseVersion ([string]$row.release)
-            if ($null -eq $v -or $v -gt $newest) { continue }
+            if ($null -eq $v -or -not (Test-P20PlanPassed -Title ([string]$row.release) -Files $Files -Tags $Tags)) { continue }
             # Open work never disappears; an archived card only while a commit of
             # it waits for a release.
             if ([string]$row.folder -eq $archive -and [string]$row.state -ne 'unreleased') { continue }
@@ -938,13 +1079,13 @@ function Invoke-P20ReleasePlan {
                 $line = [string]$card.release
                 if ($line) {
                     $said = Format-P20ReleasesWord 'sourceRelease'
-                    if ($line -cne $next) { $said = Format-P20ReleasesWord 'sourceReleaseOther' @{ tag = $line } }
+                    if (-not (Test-P20OrderMember -Line $line -Title $next)) { $said = Format-P20ReleasesWord 'sourceReleaseOther' @{ tag = $line } }
                     $sources += , ([ordered]@{ kind = 'release'; text = $said; name = (Format-P20ReleasesWord 'sourceReleaseName' @{ tag = $line }) })
                 }
             }
             $out.sources = [object[]]$sources
             $rows += , $out
-            if ([string]$card.release -ceq $next) { [void]$counted.Add($out) }
+            if (Test-P20OrderMember -Line ([string]$card.release) -Title $next) { [void]$counted.Add($out) }
             continue
         }
         $i = $hit.issue
@@ -1006,12 +1147,11 @@ function Invoke-P20ReleasePlan {
 function Invoke-P20LaterPlans {
     <#
       PURE: every plan after the next release (Select-P20LaterPlans), lowest
-      version first, each filled by Invoke-P20ReleasePlan's own rule with -Title
-      and -NoCarried: its cards whose release line names it, in its order file's
+      version first, each filled by Invoke-P20ReleasePlan's own rule with -Title: its cards whose release line names it, in its order file's
       order, each with its state; the GitHub milestones it wraps, read the way the
       next release's are (-Tracker is the one read for every drawn plan,
-      Get-P20PlanMilestones); its progress. A later plan carries nothing in -- the
-      carried go to the release in progress -- and has no notes, no suggested
+      Get-P20PlanMilestones); its progress. Only the lowest ordinary plan
+      in progress takes the carried in (Select-P20CarryPlan), and a later plan has no notes, no suggested
       version and no dates: nothing about it is tagged yet. Returns the rows the
       JSON's `later` carries, each the fields `next` carries for its plan (tag,
       theme, planFile, planLine, cards, done, total, progressLine, milestones,
@@ -1020,7 +1160,7 @@ function Invoke-P20LaterPlans {
     param($Cards = @(), [hashtable]$Files = @{}, $Tags = @(), [string]$Prefix = '', $Tracker = $null, [string]$Repo = '')
     $out = @()
     foreach ($title in @(Select-P20LaterPlans -Cards $Cards -Files $Files -Tags $Tags)) {
-        $out += , (Invoke-P20ReleasePlan -Cards $Cards -Files $Files -Tags $Tags -Prefix $Prefix -Tracker $Tracker -Repo $Repo -Title $title -NoCarried)
+        $out += , (Invoke-P20ReleasePlan -Cards $Cards -Files $Files -Tags $Tags -Prefix $Prefix -Tracker $Tracker -Repo $Repo -Title $title)
     }
     return [object[]]$out
 }
@@ -1458,7 +1598,7 @@ function Get-P20SuggestedVersion {
       says why, and this line is ''. A suggestion only: nothing tags, folds or
       publishes.
     #>
-    param($Tags = @(), $Counts = $null)
+    param($Tags = @(), $Counts = $null, [string]$Maintenance = '')
     $row = [ordered]@{ version = $null; bump = $null; counts = $null; line = '' }
     $kinds = Get-P20ChangelogKinds
     $total = 0
@@ -1473,13 +1613,35 @@ function Get-P20SuggestedVersion {
     }
     $newest = $null
     if (@($Tags).Count -gt 0) { $newest = @($Tags)[0].version }
-    if ($null -eq $newest) { $row.line = Format-P20ReleasesWord 'noSuggestTag'; return $row }
+    $mv = $null
+    if ($Maintenance) { $mv = Get-P20ReleaseVersion $Maintenance }
+    # A maintenance plan needs no tag to count from: with none on its line the suggestion is x.y.0.
+    if ($null -eq $newest -and $null -eq $mv) { $row.line = Format-P20ReleasesWord 'noSuggestTag'; return $row }
     if ($null -eq $row.counts) { return $row }
     if ($total -eq 0) { $row.line = Format-P20ReleasesWord 'noSuggestEntries'; return $row }
-    if ($row.counts['removed'] -gt 0) { $row.bump = 'major'; $v = New-Object System.Version(($newest.Major + 1), 0, 0) }
+    $spell = ''
+    if ($null -ne $newest -and "$(@($Tags)[0].tag)" -cmatch '^v') { $spell = 'v' }
+    $overridden = $false
+    if ($null -ne $mv) {
+        # A maintenance line takes patch releases only: the next patch after the newest tag on the
+        # line, or x.y.0 where the line has none; a bigger kind waiting is said, not obeyed.
+        $onLine = @(@($Tags) | Where-Object { $_ -and $null -ne $_.version -and $_.version.Major -eq $mv.Major -and $_.version.Minor -eq $mv.Minor } | Select-Object -First 1)
+        $row.bump = 'patch'
+        if ($onLine.Count -gt 0) {
+            $v = New-Object System.Version($mv.Major, $mv.Minor, ($onLine[0].version.Build + 1))
+            $spell = ''; if ("$($onLine[0].tag)" -cmatch '^v') { $spell = 'v' }
+        }
+        else {
+            $v = New-Object System.Version($mv.Major, $mv.Minor, 0)
+            $spell = ''; if ($Maintenance -cmatch '^v') { $spell = 'v' }
+        }
+        $overridden = ($row.counts['removed'] -gt 0 -or $row.counts['added'] -gt 0)
+    }
+    elseif ($row.counts['removed'] -gt 0) { $row.bump = 'major'; $v = New-Object System.Version(($newest.Major + 1), 0, 0) }
     elseif ($row.counts['added'] -gt 0) { $row.bump = 'minor'; $v = New-Object System.Version($newest.Major, ($newest.Minor + 1), 0) }
     else { $row.bump = 'patch'; $v = New-Object System.Version($newest.Major, $newest.Minor, ($newest.Build + 1)) }
-    $row.version = 'v' + $v.ToString(3)
+    # The suggestion is spelled as the newest tag is: a repository that tags 1.7.0 is told 1.8.0.
+    $row.version = $spell + $v.ToString(3)
     # "2 added", "1 added and 2 fixed", "1 added, 1 changed and 2 fixed", in the fold's order.
     $parts = @()
     foreach ($k in @($kinds.Keys)) {
@@ -1490,6 +1652,7 @@ function Get-P20SuggestedVersion {
     $from = Format-P20ReleasesWord 'suggestedFromMany' @{ parts = $joined }
     if ($total -eq 1) { $from = Format-P20ReleasesWord 'suggestedFromOne' @{ parts = $joined } }
     $row.line = Format-P20ReleasesWord 'suggested' @{ version = $row.version; bump = $row.bump; from = $from }
+    if ($overridden) { $row.line = Format-P20ReleasesWord 'suggestedMaintenance' @{ version = $row.version; from = $from } }
     return $row
 }
 
@@ -1513,7 +1676,7 @@ function Read-P20ReleaseNotes {
       state, never an error.
     #>
     param([string]$Root, [string]$Tag)
-    $version = "$Tag".Substring(1)
+    $version = "$Tag" -replace '^v', ''
     $read = Invoke-P20TrackerRead 'git' @('-C', $Root, 'show', ('refs/tags/' + $Tag + ':CHANGELOG.md'))
     if ($read.Code -ne 0) { return @{ entries = $null; line = (Format-P20ReleasesWord 'noChangelog' @{ tag = $Tag }); notes = [object[]]@() } }
     $text = (@($read.Out) -join "`n")
@@ -1540,7 +1703,8 @@ function Read-P20NextRelease {
       suggested version (Get-P20SuggestedVersion). Returns the ordered row the
       JSON carries as `next`.
     #>
-    param([string]$Root, [string]$Repo, $Tags = @())
+    param([string]$Root, [string]$Repo, $Tags = @(), $AllTags = $null, [string]$Maintenance = '')
+    if ($null -eq $AllTags) { $AllTags = $Tags }
     $since = ''
     if (@($Tags).Count -gt 0) { $since = [string]@($Tags)[0].tag }
     $found = Resolve-P20ReleaseBranch -Root $Root
@@ -1563,7 +1727,7 @@ function Read-P20NextRelease {
         url         = (Get-P20NextReleaseUrl -Repo $Repo -Since $since -Branch $shown)
         closing     = (Format-P20ReleasesWord 'closingAll' @{ branch = $shown })
         # Until the entries are counted by kind: no tag's sentence, or none.
-        suggested   = (Get-P20SuggestedVersion -Tags $Tags -Counts $null)
+        suggested   = (Get-P20SuggestedVersion -Tags $AllTags -Counts $null -Maintenance $Maintenance)
     }
     if ($since) {
         $row.since = $since
@@ -1650,7 +1814,7 @@ function Read-P20NextRelease {
         $row.entriesLine = Format-P20ReleasesWord 'noEntryCount'
         return $row
     }
-    $row.suggested = Get-P20SuggestedVersion -Tags $Tags -Counts $kindCounts
+    $row.suggested = Get-P20SuggestedVersion -Tags $AllTags -Counts $kindCounts -Maintenance $Maintenance
     if ($null -eq $waiting) {
         $row.entriesLine = Format-P20ReleasesWord 'noEntryDir' @{ branch = $branch }
         return $row

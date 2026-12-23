@@ -71,6 +71,11 @@ class TheSharedTable(unittest.TestCase):
     def test_a_version_sorts_by_number_not_by_name(self):
         self.assertLess(release_version("v1.9.0"), release_version("v1.10.0"))
         self.assertIsNone(release_version("v1.2.0-rc.1"))
+        self.assertIsNone(release_version("1.2.0-rc.1"))
+        self.assertIsNone(release_version("V1.2.0"))
+        # A tag with no v is the same version as one with it.
+        self.assertEqual(release_version("1.10.0"), release_version("v1.10.0"))
+        self.assertLess(release_version("1.9.0"), release_version("v1.10.0"))
         self.assertIsNone(release_version("v2147483648.0.0"))
         self.assertEqual(release_version("v2147483647.0.0"), (2147483647, 0, 0))
 

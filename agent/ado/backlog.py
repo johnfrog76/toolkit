@@ -189,7 +189,7 @@ def _plan_rows(folder, prefixes) -> list[dict]:
             continue
         content = f.read_text(encoding="utf-8-sig", errors="replace")
         squash, bullets = card_commit_hashes(content)
-        rows.append({"release": card_milestone(content), "squash": squash, "bullets": bullets})
+        rows.append({"release": card_milestone(content), "squash": squash, "bullets": bullets, "file": f.name})
     return rows
 
 
@@ -253,6 +253,7 @@ def _with_state(rows: list[dict], root: Path, refs: list[tuple[str, str]]) -> tu
     out = [
         {
             "release": r["release"],
+            "file": r.get("file", ""),
             "state": rituals_release_card_shipped()
             if known and card_shipped(r["squash"], r["bullets"], known, released)
             else "",
@@ -332,15 +333,36 @@ def backlog_for(space: str, milestone: str, tag: str, card_type: str, refresh: b
         # Every card's line, as Releases reads them: a card of current/ or archive/ whose
         # commits a tag holds is marked shipped and names no plan; backlog/ has no commit.
         waiting = [
-            {"release": c.get("milestone", ""), "state": ""} for c in cards if c.get("folder") == folder_backlog()
+            {"release": c.get("milestone", ""), "file": c.get("file", ""), "state": ""}
+            for c in cards
+            if c.get("folder") == folder_backlog()
         ]
-        read = _plan_rows(current_dir, prefixes) + _plan_rows(space_dir / folder_archive(), prefixes)
-        shipped, releases_reason = _with_state(read, clone, refs)
-        plan_cards = waiting + shipped
+        in_play = _plan_rows(current_dir, prefixes)
+        shipped, releases_reason = _with_state(
+            in_play + _plan_rows(space_dir / folder_archive(), prefixes), clone, refs
+        )
+        # In the order the CLI reads them -- current/, backlog/, archive/ -- which is what "the first
+        # card" of a plan breaks its ties by.
+        plan_cards = shipped[: len(in_play)] + waiting + shipped[len(in_play) :]
         # The release a carry makes a group of is known before the rows, so its cards in play are in it.
         into = release_carry_into(cards, files, plan_cards, tags)
+    else:
+        # No tags to read: the plans are still titled from the same cards, none of them shipped.
+        in_play = [
+            {"release": r["release"], "file": r.get("file", ""), "state": ""} for r in _plan_rows(current_dir, prefixes)
+        ]
+        waiting = [
+            {"release": c.get("milestone", ""), "file": c.get("file", ""), "state": ""}
+            for c in cards
+            if c.get("folder") == folder_backlog()
+        ]
+        archived = [
+            {"release": r["release"], "file": r.get("file", ""), "state": ""}
+            for r in _plan_rows(space_dir / folder_archive(), prefixes)
+        ]
+        plan_cards = in_play + waiting + archived
     # The milestone filter waits for the carry: it matches the group a row ends in.
-    rows = backlog_rows(cards, files, date.today().isoformat(), "", tag, card_type, into)
+    rows = backlog_rows(cards, files, date.today().isoformat(), "", tag, card_type, into, plan_cards)
     joined = backlog_issues(rows, cards, issues, files, severities, milestone, tag, card_type)
     if tags is not None:
         # A card a tag was cut without sits in the release in progress, as Releases carries it.

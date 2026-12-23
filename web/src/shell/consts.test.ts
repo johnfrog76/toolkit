@@ -81,6 +81,8 @@ describe("consts.json", () => {
     expect(STAMPS.milestone).toBe("**Milestone:**");
     // An order file's line naming a GitHub milestone the release wraps.
     expect(STAMPS.githubMilestone).toBe("**GitHub milestone:**");
+    // A plan file's line marking it a maintenance plan, judged on its own line only.
+    expect(STAMPS.maintenance).toBe("**Maintenance:**");
     expect(STAMPS.sprint).toBe("**Sprint:**");
     // Who did the work on a card an agent worked: its model id, beside the Assigned line.
     expect(STAMPS.agent).toBe("**Agent:**");
@@ -181,12 +183,15 @@ describe("consts.json", () => {
     expect(
       new RegExp(consts.regex.assignedSeat).exec("opus (seat team-lead.alpha)")?.slice(1, 3),
     ).toEqual(["opus", "team-lead.alpha"]);
-    // A release tag: v<major>.<minor>.<patch> alone (Releases, and the Backlog's group line).
+    // A release tag: [v]<major>.<minor>.<patch> alone (Releases, and the Backlog's group line).
     expect(consts.regex.releaseTag).toBe(
-      String.raw`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`,
+      String.raw`^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`,
     );
     expect(new RegExp(consts.regex.releaseTag).test("v1.10.0")).toBe(true);
+    expect(new RegExp(consts.regex.releaseTag).test("1.10.0")).toBe(true);
     expect(new RegExp(consts.regex.releaseTag).test("v1.10.0-rc.1")).toBe(false);
+    expect(new RegExp(consts.regex.releaseTag).test("1.10.0-rc.1")).toBe(false);
+    expect(new RegExp(consts.regex.releaseTag).test("V1.10.0")).toBe(false);
     expect(REMINDERS.buckets).toEqual(["overdue", "today", "upcoming"]);
     expect(REMINDERS.snooze).toEqual(["1h", "tomorrow", "nextweek"]);
     // A Teams recipient's type: channel and chat post through their webhook, person never posts.

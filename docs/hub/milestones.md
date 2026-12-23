@@ -2,7 +2,7 @@
 
 A **release** is the toolkit's own plan: the cards a Space means to ship together, in order. It is two
 things, and they live in two places. Its **membership** is on each card: the card's `**Release:**` line,
-or on an older card its `**Milestone:**` line ([the card](cards.md#milestone-and-sprint-two-lines)). Its **order** -- which card comes first -- is one
+or on an older card its `**Milestone:**` line ([the card](cards.md#milestone-and-sprint-two-lines)), naming the release as written -- or, for a release tag, in either spelling: a card naming `1.9.0` is a member of `v1.9.0`. Its **order** -- which card comes first -- is one
 small file per release. The file holds only the order, so moving a card edits one line of one file and
 never touches a card: no rank line on every card, nothing for two machines to conflict over when the hub
 syncs.
@@ -67,6 +67,7 @@ disk read all go through it.
 | `# <title>` | the exact string a card's release line names, case and all. A file whose heading names a different release is not this release's |
 | `**Theme:**` | one line on what the release is for. `Plan` writes `(not set)`, and the line is a person's to fill in |
 | `**Created:**` | the day the file was made |
+| `**Maintenance:**` | `yes` (any case) marks the release a maintenance plan, judged within its own `major.minor` line only ([the rule](#a-plan-a-release-named-for-its-tag)); any other value, or no line, is an ordinary plan. Written by hand: `Plan` does not write it and has no switch for it |
 | `## Order` | one bullet per card, `- <cardId>`, with an optional note after the id. **The line order is the rank**: there are no numbers, so a move is one line removed and one inserted |
 
 Anything outside `## Order` -- a paragraph under the title, a `## Notes` section -- is free text a person
@@ -223,9 +224,9 @@ git](../modules/solitaire-agile.md#releases-what-shipped-read-from-git)):
 | State | When |
 | --- | --- |
 | `shipped` | the title is a release tag the Space's clone has -- a tagged release that still holds an item not Done. The list draws a shipped group only for what is not [carried](#a-card-carried-from-a-tagged-release): an issue a wrapped milestone placed there, a card placed there only by a wrap, and -- where no release is in progress, so there is nowhere to carry it -- an open card whose line names it |
-| `inProgress` | the release in progress: the plan with the lowest version above the newest release tag (with no tag, the lowest plan) |
+| `inProgress` | the release in progress: the lowest plan not passed -- no release tag of its own major at or above it, and none in the next major (a plan marked `**Maintenance:** yes`: none on its own `major.minor` line); with no tag, the lowest plan. Plans are matched by version, `1.9.0` and `v1.9.0` being one |
 | `planned` | every plan after it |
-| none -- the title is absent | anything else: a title that is not a release tag (`v<major>.<minor>.<patch>`, `regex.releaseTag`), a version below the newest tag that was never tagged, a GitHub milestone's title |
+| none -- the title is absent | anything else: a title that is not a release tag (`[v]<major>.<minor>.<patch>`, `regex.releaseTag`), a version that was never tagged and has been passed (a release tag of its own major is above it), a GitHub milestone's title |
 
 A plan is a release-tag title named by the release line of a card that has not shipped -- in `current/`,
 `backlog/` or `archive/`, as Releases reads them -- or by an order file the order-file rule resolves that title
@@ -257,13 +258,13 @@ and a waiting card carried into it stays where its own line puts it. `Backlog -A
 ### A card carried from a tagged release
 
 A card is planned for a release by its release line, and a release can be tagged without it. The Releases tab
-carries such a card into the release in progress, marked `Carried from <tag>`; the Backlog does the same, by the
+carries such a card into the lowest ordinary plan in progress, marked `Carried from <tag>`; the Backlog does the same, by the
 same rule, so the two tabs agree. It is derived on every read and never written: the card file is not touched, and
 its release line still names the release it was planned for.
 
 - **Which cards.** A card in `current/` or `backlog/` -- always open -- whose own release line names a release tag
-  at or below the newest tag in the Space's clone, tagged itself or not (a `v1.0.5` below a newest `v1.1.0` that was
-  never cut counts). What it is carried into is the release in progress, which a card a release tag already holds
+  passed: a release tag of its own major at or above it, on any line, tagged itself or not (a `v1.0.5` below a newest
+  `v1.1.0` that was never cut counts), or any release tag in the next major (`v2.0.0` passes every `1.x` plan; a tag two majors up passes nothing). A plan marked `**Maintenance:** yes` is passed only by a release tag on its own `major.minor` line. What it is carried into is the lowest ordinary plan in progress -- never a plan marked `**Maintenance:** yes`, so where the next release is such a plan the carried go to the plan after it, and where no ordinary plan is in progress they stay where their line puts them -- which a card a release tag already holds
   does not name ([the state](#the-releases-state-on-the-group-line)). That is Releases' CARRIED rule, `Invoke-P20ReleasePlan` (`Scripts/Read-Releases.ps1`), and the
   agent's `release_plan_carried` (`agent/core/parsers.py`).
 - **Where it sits.** A group is a group however it came to exist: where the carry puts a card into a release in
@@ -271,7 +272,7 @@ its release line still names the release it was planned for.
   if a waiting card named it -- the cards in `current/` whose release line names it, in their ranked place from
   its order file or unranked, marked in play, as in any other group. How a group came to exist changes nothing
   about which cards it holds (`release_carry_into` in `agent/core/parsers.py` and `Get-P20BacklogCarryInto`, read
-  before the rows are). In the release in progress's group -- the plan with the lowest version above the newest tag,
+  before the rows are). In the release in progress's group -- the lowest plan not passed,
   by the same rule as [the group line's state](#the-releases-state-on-the-group-line) -- not ranked there (it is not
   in that release's order file), first among that group's unranked rows, the oldest plan first and then by file
   name. That is the one difference from Releases, which lists the carried before every other card of the release;
@@ -391,7 +392,7 @@ On a GitHub Space with a few cards in `backlog/`:
 ## A plan: a release named for its tag
 
 Before its tag, a release is a **plan**: the cards aimed at one target tag, in order. A release whose title is a
-release tag -- `v` and a version, `v<major>.<minor>.<patch>`, nothing after it, the rule a git tag is read by --
+release tag -- a version with or without its `v`, `[v]<major>.<minor>.<patch>`, nothing after it, the rule a git tag is read by --
 is a plan; any other title reads exactly as it does above, and is no plan. Nothing new is written for it:
 `Plan <id> -Milestone v1.7.0` writes the card's `**Release:** v1.7.0` line and appends it to
 `releases/v1-7-0.md` (the title slugged as every title is), headed `# v1.7.0`, with its `**Theme:**`,
@@ -414,17 +415,22 @@ What the plan is worked out to be, each time it is read, by `Releases` from the 
 
 | Read | From |
 | --- | --- |
-| **the next release** | the plan with the lowest version above the newest release tag in the clone (with no tag, the lowest plan), named by a card's line or by an order file's heading; the Releases tab opens on it, named for its tag |
+| **the next release** | the lowest plan not passed (no release tag of its own major at or above it and none in the next major; with no tag, the lowest plan), named by a card's line or by an order file's heading; the Releases tab opens on it, named for its tag |
 | **its cards** | every card in `current/`, `backlog/` and `archive/` whose release line names it, in the order this file gives and then unranked by `**Created:**` -- the order rule above, read over the archive too, because a finished card is part of the release |
 | **each card's state, and the progress** | the one state rule ([the card](cards.md#state-is-derived-never-stored)), and the `Done` cards of all of them |
-| **carried** | a card whose line names a plan at or below the newest tag shows first in the next release, marked `Carried from <tag>`, when it is still open in `current/` or `backlog/`, whatever it shipped in, or archived with a commit in no release yet |
-| **the plans after it** | every plan above the next release, in version order, each its own page on the Releases tab after the next one's, `Planned`: its cards and the GitHub milestones it wraps read by the same rule, its own `-rc` tags as its checkpoints (`v2.0.0-rc.1` is `v2.0.0`'s), nothing carried in, and no notes, suggested version or dates |
+| **carried** | a card whose line names a passed plan shows first in the lowest ordinary plan in progress (never a maintenance plan), marked `Carried from <tag>`, when it is still open in `current/` or `backlog/`, whatever it shipped in, or archived with a commit in no release yet |
+| **the plans after it** | every plan above the next release, in version order, each its own page on the Releases tab after the next one's, `Planned`: its cards and the GitHub milestones it wraps read by the same rule, its own `-rc` tags as its checkpoints (`v2.0.0-rc.1` is `v2.0.0`'s), nothing carried in unless it is the lowest ordinary plan in progress -- where the next release is a maintenance plan the carried sit on the ordinary plan after it -- and no notes, suggested version or dates |
 
 A plan's title is read from an order file only where the rule above finds that file for that title, and from a
-card's line only where the card has not shipped. The next release is read against the newest tag alone, so two
-shapes read wrong: a maintenance plan on an older line (`v1.7.1` after `v1.8.0` is tagged) reads as carried
-into the next plan, and a stray far-ahead tag (`v10.0.0` typed for `v1.10.0`) leaves no next release, and so no
-later plan ([Known gaps](../KNOWN-GAPS.md#the-next-release-is-read-from-the-newest-tag-alone)).
+card's line only where the card has not shipped. A plan is **passed** when a release tag of its own major version is at or above it, on any line, or any release
+tag exists in the next major (`v2.0.0` passes every `1.x` plan), and the cards naming a passed plan are carried.
+A stray far-ahead tag two majors up (`v10.0.0` typed for `v1.10.0`) passes no `1.x` plan; one in the same or the
+next major does ([Known gaps](../KNOWN-GAPS.md#a-stray-tag-in-the-same-major-version-passes-the-plans-below-it)).
+A maintenance plan -- its file carries `**Maintenance:** yes` -- is judged within its own `major.minor`
+line only, so a `v1.7.1` so marked stays in progress after `v1.8.0` is tagged or `v2.0.0` is cut, and its page counts
+commits, notes and the suggested version from its own line's newest tag (`v1.7.0`; the newest tag below the plan where the line has none), suggesting patch releases only. A plan is its version: `1.9.0`
+and `v1.9.0` are one plan, shown under its plan file's spelling, else the spelling of the first card that names it -- "first" being the first by card file name, compared ordinally, ties in the order read (`current/`, then `backlog/`, then `archive/`), over every card of `current/`, `backlog/` and `archive/` that has not shipped. The Backlog groups its rows by the same rule over the same cards: cards naming `1.9.0` and `v1.9.0` are one group, titled the same way. Where one version has several plan files, `releases/` is read before `milestones/`, then by file name, ordinal, and `Plan` writes into the one that exists; only that file wraps GitHub milestones, and the release it names is the plan's shown title. A card whose line is not a release tag is a member of a plan only by its exact text, and `Plan <id> -Milestone 1.9.0` on a card already planned into `v1.9.0` rewrites the line and keeps its rank. A checkpoint (`-rc`,
+with or without the `v`) is no release tag and passes nothing.
 
 **Carried is derived, and never written.** When a tag is cut nothing runs: the next read sees the tag, the plan
 it named becomes the record of what shipped, and the cards the tag did not contain read as carried. A carried

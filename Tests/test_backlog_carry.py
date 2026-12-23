@@ -55,6 +55,12 @@ def open_cards(row: dict) -> list[dict]:
     ]
 
 
+def plan_cards(row: dict) -> list[dict]:
+    """Every card's line as the plan rule reads it, with its file name -- the order the first
+    card that names a plan is found in."""
+    return [{**c, "file": f"{c['id']}-card.prompt.md"} for c in row["cards"]]
+
+
 def tracker_issues(row: dict) -> list[dict]:
     return [
         {
@@ -74,11 +80,11 @@ def read(row: dict) -> dict:
     """The Backlog's read, as ``backlog_for`` composes it: the folder rows, the tracker
     join, then -- where the clone's tags are known -- the carry."""
     cards = open_cards(row)
-    into = "" if row["tags"] is None else release_carry_into(cards, row["files"], row["cards"], row["tags"])
-    rows = backlog_rows(cards, row["files"], "2026-02-01", into=into)
+    into = "" if row["tags"] is None else release_carry_into(cards, row["files"], plan_cards(row), row["tags"])
+    rows = backlog_rows(cards, row["files"], "2026-02-01", into=into, plan_cards=plan_cards(row))
     joined = backlog_issues(rows, cards, tracker_issues(row), row["files"], [])
     if row["tags"] is not None:
-        joined["rows"] = release_plan_carried(joined["rows"], row["files"], row["cards"], row["tags"])
+        joined["rows"] = release_plan_carried(joined["rows"], row["files"], plan_cards(row), row["tags"])
     return joined
 
 
@@ -120,7 +126,7 @@ class TheSharedTable(unittest.TestCase):
                 self.assertEqual(marked, want)
                 for r in read(row)["rows"]:
                     if r.get("carried_from"):
-                        self.assertEqual(r["release"], row["plan"])
+                        self.assertEqual(r["release"], row.get("carriedInto", row["plan"]))
                         self.assertIsNone(r["rank"])
                         self.assertEqual(
                             r["carried_line"], rituals_release_carried().replace("{tag}", r["carried_from"])
