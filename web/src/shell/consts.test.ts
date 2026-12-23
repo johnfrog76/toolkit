@@ -94,6 +94,7 @@ describe("consts.json", () => {
     expect(TOKENS.tags).toBe("Tags:");
     expect(TOKENS.squashPhrase).toBe("squash-merged to");
     expect(TOKENS.posted).toBe("Posted:");
+    expect(TOKENS.publishedLabel).toBe("Published:");
     expect(FOLDERS.current).toBe("current");
     expect(FOLDERS.archive).toBe("archive");
     expect(FOLDERS.backlog).toBe("backlog");
@@ -860,6 +861,7 @@ describe("no half retypes a contract literal", () => {
     ["tokens.prUrl", TOKENS.prUrl],
     ["tokens.prReviewHeading", TOKENS.prReviewHeading],
     ["tokens.posted", TOKENS.posted],
+    ["tokens.publishedLabel", TOKENS.publishedLabel],
     ["tokens.previousRound", TOKENS.previousRound],
     // The agent serves a card's design line parsed; the page never reads the line itself.
     ["tokens.design", TOKENS.design],
