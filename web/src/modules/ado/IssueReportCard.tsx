@@ -14,7 +14,7 @@
  * label. They used to be small monospace captions and a tinted `Badge`, a
  * different costume from the row above them for no reason the data gives:
  * "these items should match style of the other top three stats" (the owner). The
- * severity colour signal survives the move -- `SEV_COLOR` now names the same
+ * severity colour signal survives the move -- `SEV_RANK_COLOR` names the same
  * three tokens `Badge`'s own `tint-danger`/`tint-severe`/`tint-warning`
  * presets draw their text in, passed through `StatTile`'s own `color` prop
  * rather than a semantic Badge colour name, since a tile has no such prop.
@@ -26,6 +26,7 @@ import { CardSpinner } from "../../shared/CardSpinner";
 import { RefreshButton } from "../../shared/RefreshButton";
 import { StatTile, StatTiles } from "../../shared/StatTile";
 import { useGetIssueReportQuery } from "./api.ado";
+import { reportSeverities } from "./reportSeverities";
 
 const useStyles = makeStyles({
   milestone: {
@@ -41,16 +42,20 @@ const useStyles = makeStyles({
 // The same three foreground tokens Badge's tint-danger/severe/warning
 // presets draw their text in (`@fluentui/react-badge`'s useBadgeStyles) --
 // the severity signal, carried over rather than reinvented.
-const SEV_COLOR: Record<string, string> = {
-  sev1: tokens.colorPaletteRedForeground1,
-  sev2: tokens.colorPaletteDarkOrangeForeground1,
-  sev3: tokens.colorPaletteYellowForeground1,
-};
+// By RANK in the ceremony's list, not by name: the first severity is the red one,
+// the second the orange, the third and every one past it the yellow.
+const SEV_RANK_COLOR: string[] = [
+  tokens.colorPaletteRedForeground1,
+  tokens.colorPaletteDarkOrangeForeground1,
+  tokens.colorPaletteYellowForeground1,
+];
+const sevColor = (rank: number) => SEV_RANK_COLOR[Math.min(rank, SEV_RANK_COLOR.length - 1)];
 
 export function IssueReportCard() {
   const styles = useStyles();
   const { data, isLoading, isFetching, refetch } = useGetIssueReportQuery();
   if (data && !data.supported) return null;
+  const severities = data ? reportSeverities(data) : [];
   return (
     <PanelFrame
       headerLeft={
@@ -70,11 +75,11 @@ export function IssueReportCard() {
             <StatTile count={data.closed} label="closed" />
             <StatTile count={data.closed_recent} label="closed this week" />
           </StatTiles>
-          {data.sev.sev1 || data.sev.sev2 || data.sev.sev3 || data.kind.bug || data.kind.feat ? (
+          {severities.some((sv) => data.sev[sv]) || data.kind.bug || data.kind.feat ? (
             <StatTiles>
-              {(["sev1", "sev2", "sev3"] as const).map((sv) =>
+              {severities.map((sv, rank) =>
                 data.sev[sv] ? (
-                  <StatTile key={sv} count={data.sev[sv]} label={sv} color={SEV_COLOR[sv]} />
+                  <StatTile key={sv} count={data.sev[sv]} label={sv} color={sevColor(rank)} />
                 ) : null,
               )}
               {data.kind.bug ? <StatTile count={data.kind.bug} label="bug" /> : null}
