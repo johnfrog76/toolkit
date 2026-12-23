@@ -141,6 +141,8 @@ if (-not (Test-P20HubRoot $promptsRoot)) {
 . (Join-Path $PSScriptRoot 'Set-CardLine.ps1')
 . (Join-Path $PSScriptRoot 'Move-CardFolder.ps1')
 . (Join-Path $PSScriptRoot 'Get-MilestoneOrder.ps1')
+# A release is its version: the order file of 1.9.0 is v1.9.0's (Select-P20PlanOrderFile).
+if (-not (Test-Path Function:\Select-P20PlanOrderFile)) { . (Join-Path $PSScriptRoot 'Read-Releases.ps1') }
 
 $p = Get-CliPrefix
 
@@ -251,13 +253,14 @@ if ($Rank -and -not $keepsOrder) {
 $cardId = Get-P20CardId -Name $file.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes $types)
 
 function Get-OrderPath {
-    # The release's order file by the one rule (Select-P20ReleaseOrderFile): the one
-    # in releases/ or the older milestones/ whose heading names it, edited where it
-    # is; else where a new one goes, releases/<slug>.md -- and whether a file at the
+    # The release's order file by the one rule (Select-P20ReleaseOrderFile), matched by
+    # version where the title is a release tag (Select-P20PlanOrderFile: 1.9.0 finds
+    # releases/v1-9-0.md): the one in releases/ or the older milestones/ whose heading names
+    # it, edited where it is; else where a new one goes, releases/<slug>.md -- and whether a file at the
     # slug names a DIFFERENT release.
     param([string]$Title)
     $slug = ConvertTo-P20MilestoneSlug $Title
-    $found = Select-P20ReleaseOrderFile -Files (Get-P20ReleaseOrderCandidates -SpaceDir $spaceDir -Title $Title) -Title $Title
+    $found = Select-P20PlanOrderFile -Files (Get-P20ReleaseOrderCandidates -SpaceDir $spaceDir -Title $Title) -Title $Title
     $path = if ($found.Key) { Join-Path $spaceDir $found.Key } else { '' }
     return @{ Slug = $slug; Key = [string]$found.Key; Path = $path; Exists = $found.Exists; Other = $found.Other; OtherKey = $found.OtherKey }
 }
@@ -345,12 +348,14 @@ function Sync-Order {
     # a card that already named the milestone, so an unranked card joins its order.
     if (-not $keepsOrder -or -not $cardId) { return }
     $now = (Read-PlanState $file.FullName).Milestone
-    if ($milestoneBefore -and $milestoneBefore -cne $now) {
+    # The same plan in the other spelling (1.9.0 for v1.9.0) leaves the order alone: the id keeps its rank.
+    $samePlan = ($milestoneBefore -and $now -and (Test-P20OrderMember -Line $now -Title $milestoneBefore))
+    if ($milestoneBefore -and $milestoneBefore -cne $now -and -not $samePlan) {
         if (Update-Order -Title $milestoneBefore -Action Remove) {
             Write-Host "[+] $label left $milestoneBefore's order. ($((Get-OrderPath $milestoneBefore).Key))" -ForegroundColor Green
         }
     }
-    if ($now -and ($now -cne $milestoneBefore -or $Milestone)) {
+    if ($now -and (($now -cne $milestoneBefore -and -not $samePlan) -or $Milestone)) {
         if (Update-Order -Title $now -Action Add) {
             Write-Host "[+] $label is at the bottom of $now's order. ($((Get-OrderPath $now).Key))" -ForegroundColor Green
         }
@@ -428,7 +433,7 @@ if ($Rank) {
     # Positions count the cards the order ranks; the members are the Space's open
     # cards that name this milestone -- a stale line is never a step.
     $title = (Read-PlanState $file.FullName).Milestone
-    $members = @(Get-P20SpaceOpenCards -SpaceDir $spaceDir -WorkItemTypes $types | Where-Object { [string]$_.Milestone -ceq $title } | ForEach-Object { [string]$_.Id })
+    $members = @(Get-P20SpaceOpenCards -SpaceDir $spaceDir -WorkItemTypes $types | Where-Object { Test-P20OrderMember ([string]$_.Milestone) $title } | ForEach-Object { [string]$_.Id })
     $o = Get-OrderPath $title
     $moved = Update-Order -Title $title -Action Move -To $Rank.Trim() -Live $members
     $text = ''

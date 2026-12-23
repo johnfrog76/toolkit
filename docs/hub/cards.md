@@ -564,7 +564,7 @@ writes nothing either.
 Derived from git, never stored: no card gains a line for it, and nothing is written when a tag appears.
 Team Agile's `Releases` ([Team Agile](../modules/solitaire-agile.md#releases-what-shipped-read-from-git))
 reads a card in `current/` or `archive/` -- one with an id, by the one id rule -- and the Space's clone on this
-machine, and answers which release tag (`v<major>.<minor>.<patch>`, no prerelease) shipped it.
+machine, and answers which release tag (`[v]<major>.<minor>.<patch>`, no prerelease) shipped it.
 
 | What | Read from | Rule |
 | --- | --- | --- |

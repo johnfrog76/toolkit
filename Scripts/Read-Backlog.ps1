@@ -145,19 +145,52 @@ function Get-P20BacklogRows {
         [string]$Milestone = '',
         [string]$Tag = '',
         [string]$Type = '',
-        [string]$Into = ''
+        [string]$Into = '',
+        [object[]]$PlanCards = $null
     )
     $backlogName = [string](Get-P20Consts).folders.backlog
     $waiting = @($Cards | Where-Object { $_ -and [string]$_.Folder -eq $backlogName })
     # Every open card by id: a group's rows are its members, in play or waiting.
-    $byId = @{}
-    foreach ($c in @($Cards | Where-Object { $_ })) { $byId[[string]$c.Id] = $c }
-    $titles = New-Object System.Collections.Generic.List[string]
-    foreach ($c in $waiting) {
-        $t = [string]$c.Milestone
-        if ($t -and -not $titles.Contains($t)) { [void]$titles.Add($t) }
+    # A release is its VERSION: 1.9.0 and v1.9.0 are one group, titled as the Releases read
+    # titles the plan (Get-P20PlanTitles): the plan file's spelling where it has a file, else the
+    # first card's by file name, ordinal -- over -PlanCards (every card, archive/ included; the
+    # open cards where none are given). Any other title is its own group.
+    $spelled = @{}
+    if ($null -eq $PlanCards -or @($PlanCards).Count -eq 0) {
+        $PlanCards = @($Cards | Where-Object { $_ } | ForEach-Object { @{ release = [string]$_.Milestone; file = [string]$_.File; state = '' } })
     }
-    if ($Into -and -not $titles.Contains($Into)) { [void]$titles.Add($Into) }
+    foreach ($pt in @(Get-P20PlanTitles -Cards @($PlanCards | Where-Object { $_ }) -Files $MilestoneFiles)) { $spelled[[string]$pt.version] = [string]$pt.title }
+    $groupOf = {
+        param([string]$Title)
+        $v = Get-P20ReleaseVersion $Title
+        if ($null -eq $v) { return $Title }
+        if (-not $spelled.ContainsKey([string]$v)) { $spelled[[string]$v] = $Title }
+        return [string]$spelled[[string]$v]
+    }
+    $titles = New-Object System.Collections.Generic.List[string]
+    $byFile = New-Object System.Collections.Generic.List[object]
+    for ($i = 0; $i -lt $waiting.Count; $i++) { [void]$byFile.Add(@{ Card = $waiting[$i]; Index = $i }) }
+    $byFile.Sort([System.Comparison[object]] {
+            param($a, $b)
+            $c = [string]::CompareOrdinal([string]$a.Card.File, [string]$b.Card.File)
+            if ($c -ne 0) { return $c }
+            return $a.Index.CompareTo($b.Index)
+        })
+    foreach ($e in $byFile) {
+        if (-not [string]$e.Card.Milestone) { continue }
+        $t = [string](& $groupOf ([string]$e.Card.Milestone))
+        if (-not $titles.Contains($t)) { [void]$titles.Add($t) }
+    }
+    if ($Into) { $t = [string](& $groupOf $Into); if (-not $titles.Contains($t)) { [void]$titles.Add($t) } }
+    # Every card names its group by the group's spelling from here on.
+    $Cards = @($Cards | Where-Object { $_ } | ForEach-Object {
+            $copy = @{}
+            foreach ($k in $_.Keys) { $copy[$k] = $_[$k] }
+            if ([string]$copy.Milestone) { $copy.Milestone = [string](& $groupOf ([string]$copy.Milestone)) }
+            $copy
+        })
+    $byId = @{}
+    foreach ($c in $Cards) { $byId[[string]$c.Id] = $c }
 
     $groups = New-Object System.Collections.Generic.List[object]
     foreach ($t in $titles) {
@@ -221,8 +254,7 @@ function Get-P20BacklogRows {
     $fold = { param([string]$v, [bool]$spaces) $v = "$v".ToLowerInvariant(); if ($spaces) { $v = $v -replace '\s+', '' }; $v }
     $out = $rows.ToArray()
     if ($Milestone) {
-        $want = & $fold $Milestone $false
-        $out = @($out | Where-Object { (& $fold $_.Milestone $false) -ceq $want })
+        $out = @($out | Where-Object { Test-P20SameRelease ([string]$_.Milestone) $Milestone })
     }
     if ($Tag) {
         $want = & $fold $Tag $false
@@ -241,26 +273,25 @@ function Get-P20BacklogWraps {
       # heading), from its **GitHub milestone:** lines (Get-P20ReleaseGitHubMilestones).
       -Files is keyed '<folder>/<name>' as Get-P20BacklogRows takes them; releases/
       is read before the older milestones/, each by name (ordinal), and a milestone
-      two files wrap is the first's. A file with no heading wraps nothing.
+      two files wrap is the first's. A file with no heading wraps nothing, and of several
+      files for one release version only the one Select-P20PlanOrderFile picks wraps.
       agent/core/parsers.py backlog_wraps().
     #>
     param([hashtable]$Files = @{})
-    $folders = @(Get-P20ReleaseFolderNames)
-    $keys = New-Object System.Collections.Generic.List[string]
-    foreach ($k in $Files.Keys) { [void]$keys.Add([string]$k) }
-    $keys.Sort([System.Comparison[string]] {
-            param($a, $b)
-            $fa = [array]::IndexOf($folders, $a.Split('/')[0]); if ($fa -lt 0) { $fa = $folders.Count }
-            $fb = [array]::IndexOf($folders, $b.Split('/')[0]); if ($fb -lt 0) { $fb = $folders.Count }
-            if ($fa -ne $fb) { return $fa.CompareTo($fb) }
-            $na = $a.Substring($a.IndexOf('/') + 1); $nb = $b.Substring($b.IndexOf('/') + 1)
-            return [string]::CompareOrdinal($na, $nb)
-        })
     $wraps = @{}
-    foreach ($k in $keys) {
+    $picked = @{}
+    foreach ($k in @(Get-P20ReleaseFileKeys -Files $Files)) {
         $text = [string]$Files[$k]
         $release = Get-P20MilestoneTitle $text
         if (-not $release) { continue }
+        # A release tag is its version: of the files for one version only the one
+        # Select-P20PlanOrderFile picks (the first in Get-P20ReleaseFileKeys order, at its
+        # own slug) wraps, and the release it names is the plan's shown title -- that file's heading.
+        $v = Get-P20ReleaseVersion $release
+        if ($null -ne $v) {
+            if ($picked.ContainsKey([string]$v) -or (Select-P20ReleaseOrderFile -Files $Files -Title $release).Key -cne [string]$k) { continue }
+            $picked[[string]$v] = $true
+        }
         foreach ($title in @(Get-P20ReleaseGitHubMilestones $text)) {
             if (-not $wraps.ContainsKey([string]$title)) { $wraps[[string]$title] = $release }
         }
@@ -386,7 +417,7 @@ function Get-P20BacklogIssues {
             $t = & $ghMilestone $i
             $release = ''
             if ($t -and $wraps.ContainsKey($t)) { $release = [string]$wraps[$t] }
-            if ($Milestone -and $release.ToLowerInvariant() -cne $Milestone.ToLowerInvariant()) { continue }
+            if ($Milestone -and -not (Test-P20SameRelease $release $Milestone)) { continue }
             [void]$outIssues.Add(@{
                     Number        = [int](& $field $i 'number')
                     Title         = [string](& $field $i 'title')
@@ -410,9 +441,10 @@ function Get-P20BacklogIssues {
 
 function Get-P20BacklogCarryInto {
     <#
-      The release a carry puts cards into, or '' where none is: the release in progress
-      (Select-P20NextPlan), when a card in backlog/ names a release tag at or below the
-      newest tag, which is what Get-P20BacklogCarried carries. -Cards are the Space's open
+      The release a carry puts cards into, or '' where none is: the lowest ordinary plan in
+      progress (Select-P20CarryPlan, never a plan marked `**Maintenance:** yes`), when a card in backlog/ names a passed plan (Test-P20PlanPassed: a release tag of its own
+      major at or above it; a plan marked `**Maintenance:** yes`, one on its own major.minor
+      line), which is what Get-P20BacklogCarried carries. -Cards are the Space's open
       cards (ConvertTo-P20BacklogCard), -CardPlans the @{ release; state } rows that decide
       the release in progress, -Tags ConvertFrom-P20TagRefs's or $null. Get-P20BacklogRows
       takes it as -Into. A row whose release came from a wrapped GitHub milestone has no
@@ -423,13 +455,12 @@ function Get-P20BacklogCarryInto {
     if ($null -eq $Tags) { return '' }
     $sorted = @(@($Tags) | Where-Object { $_ -and $null -ne $_.version } | Sort-Object -Property @{ Expression = { $_.version }; Descending = $true })
     if ($sorted.Count -eq 0) { return '' }
-    $newest = $sorted[0].version
-    $next = Select-P20NextPlan -Cards @($CardPlans | Where-Object { $_ }) -Files $Files -Tags $sorted
+    $next = Select-P20CarryPlan -Cards @($CardPlans | Where-Object { $_ }) -Files $Files -Tags $sorted
     if (-not $next) { return '' }
     $backlogName = [string](Get-P20Consts).folders.backlog
     foreach ($c in @($Cards | Where-Object { $_ -and [string]$_.Folder -eq $backlogName })) {
         $v = Get-P20ReleaseVersion ([string]$c.Milestone)
-        if ($null -ne $v -and $v -le $newest) { return [string]$next }
+        if ($null -ne $v -and (Test-P20PlanPassed -Title ([string]$c.Milestone) -Files $Files -Tags $sorted)) { return [string]$next }
     }
     return ''
 }
@@ -443,8 +474,8 @@ function Get-P20BacklogCarried {
       archive/ included (Get-P20BacklogPlanCards: state 'shipped' for a card a release tag
       already holds, whose line then names no plan, as Releases drops it); -Tags ConvertFrom-P20TagRefs's, or $null
       where the clone's tags are not known (nothing is carried then). A row whose own
-      release line names a release tag at or below the newest tag -- tagged itself or
-      not -- gets Release = the release in progress (Select-P20NextPlan), Rank $null,
+      release line names a passed plan (Test-P20PlanPassed: a release tag of its own
+      major at or above it, tagged itself or not) gets Release = the lowest ordinary plan in progress (Select-P20CarryPlan), Rank $null,
       CarriedFrom the plan its line names and CarriedLine that plan in the words of
       consts.json rituals.releaseCarried; every row carries both keys, '' for none. A row
       whose release came from a wrapped GitHub milestone (FromMilestone) has no line of
@@ -456,12 +487,11 @@ function Get-P20BacklogCarried {
       Tests/fixtures/parsers/backlog-carry.json holds the two to one table.
     #>
     param([object[]]$Rows = @(), [hashtable]$Files = @{}, [object[]]$CardPlans = @(), $Tags = $null)
-    $newest = $null
+    $sorted = @()
     $next = ''
     if ($null -ne $Tags) {
         $sorted = @(@($Tags) | Where-Object { $_ -and $null -ne $_.version } | Sort-Object -Property @{ Expression = { $_.version }; Descending = $true })
-        if ($sorted.Count -gt 0) { $newest = $sorted[0].version }
-        $next = Select-P20NextPlan -Cards @($CardPlans | Where-Object { $_ }) -Files $Files -Tags $sorted
+        $next = Select-P20CarryPlan -Cards @($CardPlans | Where-Object { $_ }) -Files $Files -Tags $sorted
     }
     $kept = New-Object System.Collections.Generic.List[object]
     $carried = New-Object System.Collections.Generic.List[object]
@@ -472,7 +502,7 @@ function Get-P20BacklogCarried {
         $row.CarriedFrom = ''
         $row.CarriedLine = ''
         $v = Get-P20ReleaseVersion ([string]$r.Release)
-        if ($null -eq $newest -or -not $next -or [bool]$r.FromMilestone -or $null -eq $v -or $v -gt $newest) {
+        if ($sorted.Count -eq 0 -or -not $next -or [bool]$r.FromMilestone -or $null -eq $v -or -not (Test-P20PlanPassed -Title ([string]$r.Release) -Files $Files -Tags $sorted)) {
             [void]$kept.Add($row)
             continue
         }
@@ -487,7 +517,7 @@ function Get-P20BacklogCarried {
     $first = -1
     $afterRanked = -1
     for ($i = 0; $i -lt $kept.Count; $i++) {
-        if ([string]$kept[$i].Release -cne $next) { continue }
+        if ($null -eq (Get-P20ReleaseVersion ([string]$kept[$i].Release)) -or (Get-P20ReleaseVersion ([string]$kept[$i].Release)) -ne (Get-P20ReleaseVersion $next)) { continue }
         if ($first -lt 0) { $first = $i }
         if ($null -ne $kept[$i].Rank -and -not [bool]$kept[$i].FromMilestone) { $afterRanked = $i + 1 }
     }
@@ -529,16 +559,15 @@ function Get-P20BacklogRead {
         [string]$Type = ''
     )
     $into = Get-P20BacklogCarryInto -Cards $Cards -Files $Files -CardPlans $CardPlans -Tags $Tags
-    $rows = Get-P20BacklogRows -Cards $Cards -MilestoneFiles $Files -Today $Today -Tag $Tag -Type $Type -Into $into
+    $rows = Get-P20BacklogRows -Cards $Cards -MilestoneFiles $Files -Today $Today -Tag $Tag -Type $Type -Into $into -PlanCards @($CardPlans | Where-Object { $_ })
     $joined = Get-P20BacklogIssues -Rows $rows -Cards $Cards -Issues $Issues -Files $Files -Severities $Severities -Milestone $Milestone -Tag $Tag -Type $Type
     # Not wrapped in @(): the carry returns its array whole, an empty one included.
     $out = Get-P20BacklogCarried -Rows $joined.Rows -Files $Files -CardPlans $CardPlans -Tags $Tags
     if ($Milestone) {
-        $want = $Milestone.ToLowerInvariant()
         $out = @($out | Where-Object {
                 $group = [string]$_.Milestone
                 if ($_.CarriedFrom) { $group = [string]$_.Release }
-                $group.ToLowerInvariant() -ceq $want
+                Test-P20SameRelease $group $Milestone
             })
     }
     return @{ Rows = $out; Issues = $joined.Issues }
@@ -643,7 +672,7 @@ function Get-P20BacklogShipRead {
             $pick = Get-P20CardRelease -Squash @($p.squash) -Bullets @($p.bullets) -Known $known -FirstIn $firstIn -Tags $Tags
             if ([string]$pick.tag) { $state = [string](Get-P20Consts).rituals.releaseCardShipped }
         }
-        $out += , @{ release = [string]$p.release; state = $state }
+        $out += , @{ release = [string]$p.release; file = [string]$p.file; state = $state }
     }
     return @{ cards = $out; reason = (Format-P20ReleaseReadReason -Status $status) }
 }
@@ -701,7 +730,7 @@ function Read-P20SpaceBacklog {
             $card = ConvertTo-P20BacklogCard -Name $f.Name -Folder $name -Content $text -TypeNames $typeNames -Pattern $pattern
             if ($card) {
                 $cards += $card
-                $plan = @{ release = [string]$card.Milestone; squash = @(); bullets = @() }
+                $plan = @{ release = [string]$card.Milestone; file = [string]$f.Name; squash = @(); bullets = @() }
                 if ($name -ne [string]$c.folders.backlog) {
                     $plan.squash = @(Get-P20CardSquashHashes -Content $text)
                     $plan.bullets = @(Get-P20CardBulletHashes -Content $text)
@@ -720,7 +749,7 @@ function Read-P20SpaceBacklog {
                 $text = Read-CardText -Path $f.FullName
                 $card = ConvertTo-P20BacklogCard -Name $f.Name -Folder ([string]$c.folders.archive) -Content $text -TypeNames $typeNames -Pattern $pattern
                 if ($card) {
-                    $plans += , @{ release = [string]$card.Milestone; squash = @(Get-P20CardSquashHashes -Content $text); bullets = @(Get-P20CardBulletHashes -Content $text) }
+                    $plans += , @{ release = [string]$card.Milestone; file = [string]$f.Name; squash = @(Get-P20CardSquashHashes -Content $text); bullets = @(Get-P20CardBulletHashes -Content $text) }
                 }
             }
         }

@@ -254,6 +254,14 @@ def stamp_github_milestone() -> str:
     return consts()["stamps"]["githubMilestone"]
 
 
+def stamp_maintenance() -> str:
+    """``**Maintenance:**`` -- a release plan file's line marking it a maintenance plan
+    (``yes``, ignoring case): judged within its own major.minor line only, where an
+    ordinary plan is judged within its major. Written by hand; read by Releases and the
+    Backlog's carry in both halves."""
+    return consts()["stamps"]["maintenance"]
+
+
 def stamp_sprint() -> str:
     """``**Sprint:**`` -- the sprint a card is in, and for a card with no milestone line (every
     card written before the two were separate) its milestone too. Plan -Sprint writes it."""
@@ -372,8 +380,8 @@ def re_assigned_seat() -> re.Pattern:
 
 
 def re_release_tag() -> re.Pattern:
-    """A release tag: ``v<major>.<minor>.<patch>`` and nothing after it, matched
-    case-sensitively. ``v1.7.0-rc.1`` and ``1.7.0`` are not."""
+    """A release tag: ``[v]<major>.<minor>.<patch>`` and nothing after it, matched
+    case-sensitively. ``v1.7.0-rc.1`` and ``1.7.0-rc.1`` are not."""
     return pattern("regex", "releaseTag")
 
 

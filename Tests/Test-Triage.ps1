@@ -404,11 +404,12 @@ try {
     $ghLabels = @($fixture.labels | ForEach-Object { [ordered]@{ name = [string]$_.name; description = [string]$_.description } })
     $ghMilestones = @(
         [ordered]@{ title = 'Phase 6: ledgers'; number = 6; state = 'open' },
-        [ordered]@{ title = 'Going public'; number = 7; state = 'open' }
+        [ordered]@{ title = 'Going public'; number = 7; state = 'open' },
+        [ordered]@{ title = 'Past the first page'; number = 8; state = 'open' }
     )
     [System.IO.File]::WriteAllText((Join-Path $scratch 'labels.json'), (ConvertTo-Json -InputObject ([object[]]$ghLabels) -Depth 4), $utf8)
     [System.IO.File]::WriteAllText((Join-Path $scratch 'issues.json'), (ConvertTo-Json -InputObject ([object[]]$ghIssues) -Depth 5), $utf8)
-    [System.IO.File]::WriteAllText((Join-Path $scratch 'milestones.json'), (ConvertTo-Json -InputObject ([object[]]$ghMilestones) -Depth 3), $utf8)
+    [System.IO.File]::WriteAllText((Join-Path $scratch 'milestones.json'), ((@($ghMilestones | ForEach-Object { ConvertTo-Json -InputObject $_ -Depth 3 -Compress })) -join "`n"), $utf8)
 
     # -- 3. Off means absent -----------------------------------------------------
     Write-Host ""
@@ -463,7 +464,13 @@ try {
 
     $r = Invoke-Verb "tkRoute 132 -Milestone 'phase 6: LEDGERS'"
     Assert-True '-Milestone: one write, the tracker''s spelling, one argv element' ($r.Exit -eq '0' -and @($r.Calls | Where-Object { $_ -ceq "issue${sep}edit${sep}132${sep}--repo${sep}acme/widgets${sep}--milestone${sep}Phase 6: ledgers" }).Count -eq 1 -and (Get-Edits $r).Count -eq 1) (($r.Calls -join ' / ') + "`n" + $r.All)
-    Assert-True '-Milestone: the open milestones are read first' (@($r.Calls | Where-Object { $_ -ceq "api${sep}--method${sep}GET${sep}repos/acme/widgets/milestones${sep}-f${sep}state=open${sep}-F${sep}per_page=100" }).Count -eq 1) ($r.Calls -join ' / ')
+    Assert-True '-Milestone: the open milestones are read first' (@($r.Calls | Where-Object { $_ -ceq "api${sep}--method${sep}GET${sep}--paginate${sep}repos/acme/widgets/milestones${sep}-f${sep}state=open${sep}-F${sep}per_page=100${sep}--jq${sep}map(tojson)[]" }).Count -eq 1) ($r.Calls -join ' / ')
+
+    # Every page is read: the gh stub answers one object a line, as `--jq 'map(tojson)[]'` does
+    # over several pages, and a title from the last of them is accepted.
+    $r = Invoke-Verb "tkRoute 132 -Milestone 'past the first PAGE'"
+    Assert-True '-Milestone: a title from a later page is accepted, in the tracker''s spelling' ($r.Exit -eq '0' -and @($r.Calls | Where-Object { $_ -ceq "issue${sep}edit${sep}132${sep}--repo${sep}acme/widgets${sep}--milestone${sep}Past the first page" }).Count -eq 1) (($r.Calls -join ' / ') + "`n" + $r.All)
+    Assert-True '-Milestone: the read is paginated' (@($r.Calls | Where-Object { $_.Contains("${sep}--paginate${sep}repos/acme/widgets/milestones") }).Count -eq 1) ($r.Calls -join ' / ')
 
     $r = Invoke-Verb 'tkRoute 132 -Severity SEV2' -IssueLabels 'sev1,sev3'
     Assert-True '-Severity: adds that one and removes the other two the issue carries, one write' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev2 --remove-label sev1,sev3") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
@@ -506,7 +513,7 @@ try {
         'no switch'                         = @{ Snippet = 'tkRoute 132'; Says = 'Nothing to route' }
         'a severity that is not one'        = @{ Snippet = 'tkRoute 132 -Severity sev9'; Says = "'sev9' is not a severity" }
         'a size that is not a worker label' = @{ Snippet = 'tkRoute 132 -Size haiku'; Says = "'haiku' is not a worker label on acme/widgets"; Hint = 'Sizes on acme/widgets: fable, opus, sonnet' }
-        'an unknown milestone'              = @{ Snippet = "tkRoute 132 -Milestone 'Phase 9'"; Says = "No open milestone 'Phase 9'"; Hint = 'Open milestones on acme/widgets: Phase 6: ledgers; Going public' }
+        'an unknown milestone'              = @{ Snippet = "tkRoute 132 -Milestone 'Phase 9'"; Says = "No open milestone 'Phase 9'"; Hint = 'Open milestones on acme/widgets: Phase 6: ledgers; Going public; Past the first page' }
         'an undeclared -Space'              = @{ Snippet = 'tkRoute 132 -Size opus -Space nowhere'; Says = "No Space 'nowhere' is declared" }
         'an Azure DevOps Space'             = @{ Snippet = 'tkRoute 132 -Size opus -Space board'; Says = 'tracker is not GitHub' }
         'a local Space'                     = @{ Snippet = 'tkRoute 132 -Size opus -Space sandbox'; Says = 'This Space is local' }

@@ -1,5 +1,5 @@
 {
-  "_": "ONE table, read by both readers of a milestone's order (docs/hub/milestones.md). A milestone's membership is each card's **Milestone:** line; its ORDER is <Space>/milestones/<slug>.md, whose ## Order bullets, in line order, are the rank. ranked: the file's ids (a bullet's first word, each once, up to the next heading) that a card carrying that milestone still answers, in file order. unranked: the members the file does not list, by created oldest first, a card with no date last, ties by id (ordinal). stale: how many of the file's ids answered no member -- no card, or a card naming another milestone; a reader never deletes one. A milestone matches a card's line exactly, case and all. Each row's lines are the file, joined with LF, or CRLF when crlf is true; no lines is no file. cards are the Space's open cards (current/ and backlog/) as id, milestone, created. slugs: the file's name, the title slugged the way a card slug is (lowercase, runs of anything but a-z0-9 one hyphen, trimmed, at most 60). Scripts/Get-MilestoneOrder.ps1 Get-P20MilestoneOrder and ConvertTo-P20MilestoneSlug (tkTestToolkit -Plan) and agent/core/parsers.py milestone_order() and milestone_slug() (Tests/test_parsers.py).",
+  "_": "ONE table, read by both readers of a milestone's order (docs/hub/milestones.md). A milestone's membership is each card's **Milestone:** line; its ORDER is <Space>/milestones/<slug>.md, whose ## Order bullets, in line order, are the rank. ranked: the file's ids (a bullet's first word, each once, up to the next heading) that a card carrying that milestone still answers, in file order. unranked: the members the file does not list, by created oldest first, a card with no date last, ties by id (ordinal). stale: how many of the file's ids answered no member -- no card, or a card naming another milestone; a reader never deletes one. A milestone matches a card's line exactly, case and all -- or, where the title is a release tag, by version: 1.9.0 and v1.9.0 are one plan. Each row's lines are the file, joined with LF, or CRLF when crlf is true; no lines is no file. cards are the Space's open cards (current/ and backlog/) as id, milestone, created. slugs: the file's name, the title slugged the way a card slug is (lowercase, runs of anything but a-z0-9 one hyphen, trimmed, at most 60). Scripts/Get-MilestoneOrder.ps1 Get-P20MilestoneOrder and ConvertTo-P20MilestoneSlug (tkTestToolkit -Plan) and agent/core/parsers.py milestone_order() and milestone_slug() (Tests/test_parsers.py).",
   "slugs": [
     { "title": "M2 -- 1.2.0", "slug": "m2-1-2-0" },
     { "title": "Phase 6: the long milestone", "slug": "phase-6-the-long-milestone" },
@@ -168,6 +168,20 @@
       "ranked": [],
       "unranked": ["Q4R9"],
       "stale": 1
+    },
+    {
+      "name": "a release order takes a card naming the same version in the other spelling",
+      "title": "v1.9.0",
+      "crlf": false,
+      "lines": ["# v1.9.0", "", "## Order", "", "- K7M2", ""],
+      "cards": [
+        { "id": "K7M2", "milestone": "1.9.0", "created": "2026-10-01" },
+        { "id": "Q4R9", "milestone": "v1.9.0", "created": "2026-10-02" },
+        { "id": "W3X8", "milestone": "1.9.1", "created": "2026-10-03" }
+      ],
+      "ranked": ["K7M2"],
+      "unranked": ["Q4R9"],
+      "stale": 0
     }
   ]
 }

@@ -246,7 +246,7 @@ describe("the release in progress's plan", () => {
     render(<ReleaseFieldset page={byKey(NEXT_RELEASE_KEY)} />);
     const group = screen.getByRole("group", { name: /Unreleased/ });
     expect(text(group.querySelector("[data-release-plan]"))).toBe(
-      "No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.",
+      "No plan for the next release yet: tkPlan <id> -Milestone <major>.<minor>.<patch>, with or without a leading v, starts one.",
     );
     expect(within(group).queryByRole("progressbar")).toBeNull();
     // No list of cards: the only lists are the notes so far, one per kind.
