@@ -554,7 +554,9 @@ class TheRoute(unittest.TestCase):
                 "a late patch lists its own cards",
                 "a late patch marked maintenance keeps its own groups",
                 "a patch tagged after a later minor",
+                "a tag spelled with and without its v is one version",
                 "a tag with no readable date falls back to version order",
+                "the next patch on a minor line builds on that minor",
                 "two tags cut at one moment fall back to version order",
             ],
         )

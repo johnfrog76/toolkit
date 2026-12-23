@@ -442,7 +442,7 @@ card's own line still names the plan it was aimed at, and its order file still l
 lives in the hub, not in the repository the tag is in, so there is no copy of the plan "as it was" to read.
 What a shipped release was planned to hold is read from the cards' release lines as they stand -- which is
 exactly what the plan was, because no verb moves a line when a tag is cut. A card is **planned for** a release
-`T` when its line names a version above the release tag cut before `T` -- the newest tag cut before `T` whose version is below `T`'s, by when it was tagged -- and at or below `T` (`T` itself, or a plan
+`T` when its line names a version above the release tag cut before `T` -- the highest version below `T`'s among the tags cut before `T`, by when it was tagged -- and at or below `T` (`T` itself, or a plan
 the tags up to `T` pass, the tags cut at or before `T`, a maintenance plan only on its own line; `1.9.0` and `v1.9.0` are one version), or when it was **carried into** `T` (never a maintenance release): its line names a plan at or below the release
 before `T`, and it was carried past that release by the carried rule and had shipped in none. Those are the cards
 the Releases tab listed while `T` was being built. A patch tagged after a later release (`v1.7.1` after `v1.8.0`) is never

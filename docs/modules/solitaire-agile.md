@@ -2111,8 +2111,8 @@ issue is wrapped -- asserted by
 **A shipped release, by what was planned for it** (`Invoke-P20ShippedGroups`). Each release tag's cards are
 also read in three groups, from the cards' release lines as they stand and git's answer -- nothing is stored,
 and no verb moves a line when a tag is cut, so the lines are the plan as it was (the order file is the hub's,
-not the repository's, so there is no copy of it at the tag to read). For a release `T`, with `P` the newest release
-tag cut before it **in time** whose version is below `T`'s (a tag's own moment: an annotated tag's time, a lightweight tag's commit; tags at
+not the repository's, so there is no copy of it at the tag to read). For a release `T`, with `P` the highest-versioned release
+tag below `T`'s among those cut before it **in time** (a tag's own moment: an annotated tag's time, a lightweight tag's commit; tags at
 one moment, or a set where any tag has no readable date, fall back to version order) and "the tags up to `T`"
 the ones cut at or before it:
 
