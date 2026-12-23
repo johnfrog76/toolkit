@@ -25,6 +25,7 @@ import { activeFilterCount } from "./filterCount";
 import type { FocusFilterBarProps } from "./FocusFilterBar";
 import type { DrawerSection } from "./homeTabs";
 import { issueFilterAxes } from "./issueFilterAxes";
+import { useSeverityNames } from "./severityNames";
 import { effectiveIssueChoice, useIssueChoices } from "./useIssueChoices";
 import type { IssueFilterChoice } from "./issueAxes";
 
@@ -109,8 +110,9 @@ function IssuesBar({ sections }: { sections: DrawerSection[] }) {
   // The same cache entry the list reads -- no second fetch.
   const { data } = useGetWorkItemsQuery(c.queryArg);
   const items = data?.items ?? [];
-  const { choice, workers, milestones } = effectiveIssueChoice(c.stored, items);
-  const axes = issueFilterAxes(items, workers, milestones);
+  const severities = useSeverityNames();
+  const { choice, workers, milestones } = effectiveIssueChoice(c.stored, items, severities);
+  const axes = issueFilterAxes(items, workers, milestones, severities);
 
   // The box is local state; each keystroke replaces the address's `q`, so typing a
   // word is one history entry, not one per letter (useSearchInput).

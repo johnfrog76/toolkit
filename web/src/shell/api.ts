@@ -168,6 +168,10 @@ export interface EnvStatus {
   /** The configured card types -- Bug, User Story, Task, Feature, Spike, or a
    *  team's own -- in config's order. What "New card" offers. */
   cardTypes?: string[];
+  /** The severity names an issue's labels are read by, in rank order -- the triage
+   *  ceremony's own list, served by the agent. Absent from an older agent, which reads
+   *  as the shipped names (modules/ado/severityNames.ts). */
+  triageSeverities?: string[];
   /** Who the ADO routes filter by, and where it came from. */
   identity?: Identity;
   checks: Record<string, EnvCheck>;
