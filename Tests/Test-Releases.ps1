@@ -417,6 +417,28 @@ foreach ($t in $rmTags) {
 $rmGot = Select-P20ReachedMilestones -Tracker $null -Tags $rmTags
 Assert-True 'reached milestones, nothing asked: none, and no sentence' (@($rmTags | Where-Object { @($rmGot[[string]$_.tag].milestones).Count -gt 0 -or [string]$rmGot[[string]$_.tag].line }).Count -eq 0)
 
+# Where a window ends: a lightweight tag's dated changelog heading, its commit's time
+# without one, an annotated tag's own time. Tests/test_ritual_releases.py asserts the
+# same table from the agent's half.
+foreach ($case in @($rm.windowEnds.cases)) {
+    $weTags = @(ConvertFrom-P20TagRefs -Lines @($case.refs))
+    $weLogs = @{}
+    foreach ($prop in $case.changelogs.PSObject.Properties) { if ($null -ne $prop.Value) { $weLogs[[string]$prop.Name] = [string]$prop.Value } }
+    $weTags = @(Set-P20TagWindowEnds -Tags $weTags -Changelogs $weLogs)
+    $weGot = Select-P20ReachedMilestones -Tracker $case.tracker -Tags $weTags -Repo ([string]$tl.repo)
+    foreach ($t in $weTags) {
+        $got = & $asJson $weGot[[string]$t.tag]
+        Assert-True "window ends, $($case.name): $($t.tag) lists what the table says" ($got -ceq (& $asJson $case.expect.([string]$t.tag))) $got
+    }
+}
+$weCase = @($rm.windowEnds.cases | Where-Object { $_.name -like 'two tags on one commit with dated*' })[0]
+$weTwo = @(Set-P20TagWindowEnds -Tags @(ConvertFrom-P20TagRefs -Lines @($weCase.refs)) -Changelogs @{ 'v1.1.0' = "## [1.1.0] - 2026-11-20`n"; 'v1.1.1' = "## [1.1.1] - 2026-11-22`n" })
+Assert-True 'window ends: two lightweight tags on one commit with dated headings end at a day each' ((@($weTwo | Where-Object { $_.tag -ne 'v1.0.0' } | Sort-Object { $_.version } | ForEach-Object { $_.windowEnd }) -join ',') -ceq '2026-11-20T23:59:59Z,2026-11-22T23:59:59Z') (($weTwo | ForEach-Object { "$($_.tag)=$($_.windowEnd)" }) -join ' ')
+$weAnn = @(Set-P20TagWindowEnds -Tags @(ConvertFrom-P20TagRefs -Lines @("v1.0.0`t2026-10-01`t2026-10-01T12:00:00Z`ttag")) -Changelogs @{ 'v1.0.0' = "## [1.0.0] - 2026-10-05`n" })
+Assert-True 'window ends: an annotated tag has no window end of its own to set' ($weAnn[0].windowEnd -ceq '' -and $weAnn[0].annotated)
+$weNone = @(ConvertFrom-P20TagRefs -Lines @("v1.0.0`t2026-10-01"))
+Assert-True 'window ends: a line with no object type reads as lightweight' (-not $weNone[0].annotated)
+
 # -- A release title's state: the shared table ------------------------------------------
 # Tests/fixtures/parsers/release-states.json, which Tests/test_release_states.py asserts
 # from the agent's half (release_states, the Backlog's group line). A row carrying
@@ -751,6 +773,7 @@ $trunk = Join-Path $scratch 'trunk'
 $mastered = Join-Path $scratch 'mastered'
 $behind = Join-Path $scratch 'behind'
 $nobranch = Join-Path $scratch 'nobranch'
+$dated = Join-Path $scratch 'dated'
 $planned = Join-Path $scratch 'planned'
 $wrapped = Join-Path $scratch 'wrapped'
 $walks = Join-Path $scratch 'walks'
@@ -962,6 +985,24 @@ try {
     $null = Invoke-P20TestGit '-C' $nobranch 'symbolic-ref' 'HEAD' 'refs/heads/develop'
     $null = Add-Commit $nobranch 'd1'
     $null = Invoke-P20TestGit '-C' $nobranch 'tag' 'v0.1.0'
+
+    # A clone read for its windows: a lightweight tag whose commit carries a dated heading
+    # (one with CRLF endings), a lightweight tag with no changelog, an annotated tag with a
+    # heading it must not read. The read is typed through Read-P20TagRefs, the git half.
+    New-Clone -Path $dated -Origin 'https://github.com/acme/dated.git'
+    $env:GIT_COMMITTER_DATE = '2026-10-01T12:00:00Z'
+    $null = Add-Commit $dated 'd1'
+    $null = Invoke-P20TestGit '-C' $dated 'tag' 'v1.0.0'
+    $env:GIT_COMMITTER_DATE = '2026-11-20T12:00:00Z'
+    $null = Add-Commit $dated 'd2' @{ 'CHANGELOG.md' = "# Changelog`r`n`r`n## [1.1.0] - 2026-11-22`r`n`r`n- two`r`n" }
+    $null = Invoke-P20TestGit '-C' $dated 'tag' 'v1.1.0'
+    $env:GIT_COMMITTER_DATE = '2026-12-01T12:00:00Z'
+    $null = Add-Commit $dated 'd3' @{ 'CHANGELOG.md' = "## [1.2.0] - 2026-12-05`n" }
+    $null = Invoke-P20TestGit '-C' $dated 'tag' '-a' 'v1.2.0' '-m' 'Release 1.2.0'
+    Remove-Item Env:\GIT_COMMITTER_DATE
+    $dRead = (Read-P20TagRefs -Root $dated).tags
+    $dEnds = @($dRead | Sort-Object { $_.version } | ForEach-Object { "$($_.tag)=$($_.annotated)/$($_.windowEnd)" }) -join ' '
+    Assert-True 'a clone read: a lightweight tag with a dated heading ends at its day, one with no changelog at its commit, an annotated tag keeps its own time' ($dEnds -ceq 'v1.0.0=False/ v1.1.0=False/2026-11-22T23:59:59Z v1.2.0=True/') $dEnds
 
     # A Space with plans: v1.0.0 and v1.1.0 cut, a commit after them. The next
     # release is v1.2.0, the lowest plan above the newest tag; v1.3.0 is later, M2

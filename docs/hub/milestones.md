@@ -501,7 +501,8 @@ the id -- is [Team Agile's Releases read](../modules/solitaire-agile.md#releases
 **A shipped release lists the milestones it reached**, whether or not a plan wrapped them: every GitHub
 milestone whose last issue closed in the release's window, by the reached rule the Milestones panel uses --
 every issue closed, and at least one. The window runs from the moment the release tag before it, in time, was
-cut to its own moment, so a milestone reached earlier than its plan said shows under the release where it was
+cut to its own moment -- for a lightweight tag, the end of the day its `CHANGELOG.md` heading dates the
+release, else its commit's time; an annotated tag keeps its own time -- so a milestone reached earlier than its plan said shows under the release where it was
 actually reached, and under no other. A milestone with no issues is never reached; one reached since the newest
 tag is under no shipped release yet. The read and its rule are
 [Team Agile's](../modules/solitaire-agile.md#releases-what-shipped-read-from-git).

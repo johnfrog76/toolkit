@@ -612,6 +612,54 @@ class TheRoute(unittest.TestCase):
                 },
                 expect,
             )
+        # Where a window ends (Set-P20TagWindowEnds, the CLI's): each case's milestones
+        # pass through under the tags the rule placed them in, the lightweight tag's
+        # dated heading, an annotated tag's own time and a tie included.
+        ends = {c["name"]: c for c in reached["windowEnds"]["cases"]}
+        self.assertEqual(
+            sorted(ends),
+            [
+                "a heading dated before the commit ends at the commit",
+                "a heading in the other spelling of the tag's version counts",
+                "a heading whose date is not a day ends at the commit",
+                "a lightweight tag whose commit has no changelog ends at its commit",
+                "a lightweight tag with a dated heading ends at the end of that day",
+                "a lightweight tag with no heading ends at its commit",
+                "an annotated tag keeps its own time and ignores the heading",
+                "two tags on one commit with dated headings get an end each",
+                "two tags on one commit with no headings share one moment, and the lower version takes it",
+            ],
+        )
+        for case in ends.values():
+            answer = _answer()
+            template = answer["tags"][0]
+            answer["tags"] = [
+                {
+                    **template,
+                    "tag": tag,
+                    "milestones": want["milestones"],
+                    "milestonesLine": want["line"],
+                    "milestonesWhy": want["why"],
+                }
+                for tag, want in case["expect"].items()
+            ]
+            self.reply = answer
+            body = self.client.get(self.path).json()
+            self.assertEqual(
+                {
+                    t["tag"]: {"milestones": t["milestones"], "line": t["milestonesLine"], "why": t["milestonesWhy"]}
+                    for t in body["tags"]
+                },
+                case["expect"],
+                case["name"],
+            )
+        # The closed-just-after-the-commit row is the one the rule exists for: the
+        # milestone is the release's it was closed for, and the first release's is empty.
+        dated = ends["a lightweight tag with a dated heading ends at the end of that day"]["expect"]
+        self.assertEqual(
+            [m["title"] for m in dated["v1.1.0"]["milestones"]], ["Closed after the commit", "Closed on the day"]
+        )
+        self.assertEqual(dated["v1.0.0"]["milestones"], [])
         # Each reached milestone is listed under one release and no other; one reached
         # earlier than planned is under the release it was reached in.
         listed = [m["title"] for want in reached["expect"].values() for m in want["milestones"]]
