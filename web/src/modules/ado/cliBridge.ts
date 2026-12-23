@@ -469,7 +469,7 @@ export function buildStandupRemindParams(fields: { time: string; days: string[] 
   return params;
 }
 
-/** `Route <n|id> [-Size <label>] [-Assign <me|size>] [-Milestone <title>] [-Severity <sev>]
+/** `Route <n|id> [-Size <label>] [-Assign <me|size>] [-Milestone <title>] [-Severity <p1|p2|p3|p4>]
  *  [-DeepWater] [-Space <slug>]` (Team Agile triage; Scripts/Set-Route.ps1). The issue
  *  number is the positional argument; each answer given is its own switch, and
  *  the verb makes one `gh issue edit` per switch. A milestone title with spaces

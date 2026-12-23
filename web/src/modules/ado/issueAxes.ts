@@ -21,7 +21,10 @@ export const ASSIGNEE_CHIPS: { value: AssigneeChoice; label: string }[] = [
 ];
 /** GitHub's kinds -- `bug`, `enhancement` (feat), no label (issue). */
 export const KIND_CHOICES = ["bug", "feat", "issue"] as const;
-export const SEV_CHOICES = ["sev1", "sev2", "sev3"] as const;
+export const SEV_CHOICES = ["p1", "p2", "p3", "p4"] as const;
+/** What the severity axis is called where a person reads it: the drawer's heading and its
+ *  "any" chip. The axis's key, `?sev=` and the API's fields keep their names. */
+export const SEV_AXIS_LABEL = "Priority";
 
 /** What the list is asked to show, all six axes. "all" is off. Each key is also the
  *  axis's query parameter in the address (useIssueChoices). */
