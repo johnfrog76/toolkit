@@ -338,14 +338,33 @@ if ($trackerKind -eq 'github') {
     $ghRepoFull = "$ghOwner/$Repository"
 }
 
+# The project an ADO Link names: the path segment before _workitems, percent-decoded,
+# for either address (dev.azure.com/<org>/<project>/... or <org>.visualstudio.com/
+# <project>/...), with a collection segment allowed before the project. Same rule as
+# the web's Project filter; Tests/fixtures/ado-link/table.json holds the shared rows.
+function Get-AdoLinkProject {
+    param([string]$Line)
+    $m = [regex]::Match($Line, 'https?://\S+')
+    if (-not $m.Success) { return $null }
+    try { $linkUri = [Uri]$m.Value } catch { return $null }
+    $parts = @($linkUri.AbsolutePath -split '/' | Where-Object { $_ })
+    $at = [Array]::IndexOf($parts, '_workitems')
+    if ($at -lt 1) { return $null }
+    return [Uri]::UnescapeDataString($parts[$at - 1])
+}
+
 # When -File is passed, the prompt's ADO Link is the authoritative signal for
 # which project we're shipping to -- the shell's cwd (and thus its git remote)
 # may be a different repo entirely, e.g. the prompts orchestration repo.
 if ($trackerKind -ne 'github' -and $File -and (Test-Path -LiteralPath $File) -and
     (-not $PSBoundParameters.ContainsKey('Project') -or -not $PSBoundParameters.ContainsKey('Repository'))) {
-    $adoLinkLine = Select-String -LiteralPath $File -Pattern 'ADO Link.*dev\.azure\.com/[^/]+/([^/]+)/_workitems' | Select-Object -First 1
+    $adoLinkLine = $null
+    $linkProject = $null
+    foreach ($candidate in @(Select-String -LiteralPath $File -Pattern 'ADO Link.*_workitems')) {
+        $linkProject = Get-AdoLinkProject -Line $candidate.Line
+        if ($linkProject) { $adoLinkLine = $candidate; break }
+    }
     if ($adoLinkLine) {
-        $linkProject = [Uri]::UnescapeDataString($adoLinkLine.Matches[0].Groups[1].Value)
         $linkEntries = @($allProjects | Where-Object { $_.Name -eq $linkProject })
         if ($linkEntries.Count -gt 0) {
             if (-not $PSBoundParameters.ContainsKey('Project')) { $Project = $linkProject }
