@@ -107,7 +107,10 @@ function ConvertTo-P20AsciiCaselessPattern {
     param([Parameter(Mandatory = $true)][string]$Text)
     $out = New-Object System.Text.StringBuilder
     foreach ($ch in $Text.ToCharArray()) {
-        if (($ch -ge 'a' -and $ch -le 'z') -or ($ch -ge 'A' -and $ch -le 'Z')) {
+        # Code points, not -ge on characters: PowerShell compares characters
+        # ignoring case, which is the folding this function exists to avoid.
+        $c = [int]$ch
+        if (($c -ge 0x61 -and $c -le 0x7A) -or ($c -ge 0x41 -and $c -le 0x5A)) {
             [void]$out.Append('[' + [char]::ToUpperInvariant($ch) + [char]::ToLowerInvariant($ch) + ']')
         }
         else { [void]$out.Append([regex]::Escape([string]$ch)) }
