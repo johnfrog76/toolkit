@@ -124,6 +124,18 @@ $org = $cfg.Org
 $esc = [char]27
 $bel = [char]7
 
+# A runs answer is a read only when it is a JSON list. Exit 0 with nothing, text that
+# is not JSON, or a JSON object (an error body) is a read that failed; an empty list
+# is a project with no runs. Returns $null for a failed read, else the runs as an array.
+$readRuns = {
+    param($Read)
+    if ($Read.Code -ne 0) { return $null }
+    $text = ($Read.Out -join "`n").Trim()
+    if (-not $text -or -not $text.StartsWith('[')) { return $null }
+    try { $parsed = $text | ConvertFrom-Json } catch { return $null }
+    return , @($parsed)
+}
+
 # On a GitHub board the pipelines are Actions runs, per repo, through gh --
 # the same five-row table.
 . (Join-Path $PSScriptRoot 'Resolve-Tracker.ps1')
@@ -132,13 +144,12 @@ Write-P20TrackerHeader -Name $cfg.ActiveOrgName -OrgUrl $org
 if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     foreach ($repoFull in (Get-P20TrackerRepos -OrgUrl $org -Projects $cfg.Projects)) {
         $runRead = Invoke-P20TrackerRead 'gh' @('run', 'list', '--repo', $repoFull, '--limit', '5', '--json', 'workflowName,conclusion,status,headBranch,updatedAt,url')
-        $runs = $null
-        if ($runRead.Code -eq 0 -and ($runRead.Out -join '').Trim()) { $runs = ($runRead.Out -join "`n") | ConvertFrom-Json }
-        if ($runRead.Code -ne 0) {
+        $runs = & $readRuns $runRead
+        if ($null -eq $runs) {
             Write-Host "`n  $repoFull -- GitHub did not answer for its runs." -ForegroundColor Yellow
             continue
         }
-        if (-not $runs) { continue }
+        if ($runs.Count -eq 0) { continue }
         Write-Host "`n  $repoFull" -ForegroundColor Yellow
         $runs | Format-Table @(
             @{ Label = "Pipeline"; Expression = { $_.workflowName.Substring(0, [Math]::Min(25, $_.workflowName.Length)) }; Width = 27 }
@@ -173,14 +184,13 @@ $projects = @($cfg.Projects | ForEach-Object { $_.name } | Select-Object -Unique
 
 foreach ($proj in $projects) {
     $runRead = Invoke-P20TrackerRead 'az' @('pipelines', 'runs', 'list', '--org', $org, '--project', $proj, '--top', '5', '--output', 'json')
-    $runs = $null
-    if ($runRead.Code -eq 0 -and ($runRead.Out -join '').Trim()) { $runs = ($runRead.Out -join "`n") | ConvertFrom-Json }
-    if ($runRead.Code -ne 0) {
+    $runs = & $readRuns $runRead
+    if ($null -eq $runs) {
         Write-Host "`n  $proj -- did not answer in $org; its pipeline runs are not shown." -ForegroundColor Yellow
         continue
     }
 
-    if ($runs) {
+    if ($runs.Count -gt 0) {
         Write-Host "`n  $proj" -ForegroundColor Yellow
         $runs | Format-Table @(
             @{ Label = "Pipeline";  Expression = { $_.definition.name.Substring(0, [Math]::Min(25, $_.definition.name.Length)) }; Width = 27 }
