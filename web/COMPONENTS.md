@@ -550,7 +550,7 @@ Props (`PageLoadingProps`):
 | `label`  | `string`            | What is loading, ending in `...`; default `Loading...`.                                                                    |
 | `ground` | `"panel" \| "room"` | `panel`: the shell's page panel, one panel tall. `room`: a chromeless page's dark ground, in every theme. Default `panel`. |
 
-**Used by:** the deck module's four routes. **Pattern:** a `role="status"` wrapper, tokens only.
+**Used by:** the deck module's four routes and the played standup. **Pattern:** a `role="status"` wrapper, tokens only.
 **Test:** [`lazy.test.tsx`](src/shell/lazy.test.tsx), and
 [`loading.test.tsx`](src/modules/deck/loading.test.tsx).
 
@@ -567,8 +567,9 @@ Props (its parameters):
 | `label`  | `string`            | As `PageLoading`'s; default as there. |
 | `ground` | `"panel" \| "room"` | As `PageLoading`'s; default as there. |
 
-**Used by:** the deck module's descriptor. **Pattern:** a function returning one element. **Test:**
-[`loading.test.tsx`](src/modules/deck/loading.test.tsx).
+**Used by:** the deck module's descriptor, and Team Agile's for its played standup. **Pattern:** a
+function returning one element. **Tests:** [`loading.test.tsx`](src/modules/deck/loading.test.tsx),
+[`loading.test.tsx`](src/modules/solitaireAgile/loading.test.tsx).
 
 ## `EmptyState`
 
