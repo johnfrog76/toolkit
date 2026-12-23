@@ -343,6 +343,9 @@ $expected = [ordered]@{
     # The statuses a reply may set, per tracker: ReplyPR's GitHub refusal and the PR Comments status box read them.
     'replyStatuses.ado'         = 'fixed,active,pending,byDesign,wontFix,closed'
     'replyStatuses.github'      = 'fixed,closed,active'
+    # The role words on a pull request in GET /api/prs: accounting.py writes them, the My Pull Requests code reads them.
+    'prRoles.author'            = 'Author'
+    'prRoles.reviewer'          = 'Reviewer'
     'usage.readingsFolder'      = 'readings'
     # The words a cost line puts before the models it leaves out: Write-BurnLog.ps1 and the burn tile read them.
     'usage.unpricedPhrase'      = 'not counting'
