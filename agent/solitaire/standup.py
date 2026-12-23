@@ -117,6 +117,7 @@ from ..core.parsers import (
     card_milestone_from_github,
     card_tags,
     configured_label,
+    is_card_file,
     join_cards_to_issues,
     resolve_card_agent,
 )
@@ -1043,8 +1044,8 @@ def read_cards(space_dir: Path, type_names: list[str], prefixes: list[str]) -> l
     """The thin layer: a Space's ``current/`` and ``archive/`` as card rows --
     ``{file, folder, status, closed, title, id, path, type, body, billable, begun, commits,
     sprint, milestoneFromGitHub, created, tags, assigned}``. A file with no id by the
-    one id rule is not a card and is skipped. State is the parser's rule; a card
-    in ``archive/`` is Done and carries its Closed stamp's day."""
+    one id rule, a dot file or a backup copy is not a card (``is_card_file``) and is skipped.
+    State is the parser's rule; a card in ``archive/`` is Done and carries its Closed stamp's day."""
     rows: list[dict] = []
     closed_rx = re_closed_stamp_date()
     # The model map and its current block, read once for every card.
@@ -1054,11 +1055,9 @@ def read_cards(space_dir: Path, type_names: list[str], prefixes: list[str]) -> l
         if not d.is_dir():
             continue
         for f in hub_files(d, hub_root()):
-            if f.name.startswith("."):
+            if not is_card_file(f.name, prefixes):
                 continue
             cid = card_id(f.name, prefixes)
-            if not cid:
-                continue
             content = f.read_text(encoding="utf-8-sig", errors="replace")
             closed = None
             if folder == folder_current():

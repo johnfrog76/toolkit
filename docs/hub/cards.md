@@ -88,7 +88,8 @@ any file in a Space's folder whose name does not start with `.`, is not a backup
 rule above: the extension does not decide, so a card kept as `.txt`, or with none, is read like an `.md` one.
 **A backup copy is never a card.** A name that ends, ignoring case, in one of `consts.json` `cardFiles.backupSuffixes`
 (`~`, `.orig`, `.bak`, `.rej`, `.swp`, `.tmp`) is what a merge tool or an editor leaves beside the original --
-`141-x.md.orig` carries the card's id and is not the card -- so Status, the Backlog, Releases and the card-argument
+`141-x.md.orig` carries the card's id and is not the card -- so Status, Dashboard's current list, the standup
+(`Standup` and `GET /api/ritual/standup`, in `current/` and in `archive/`), the Backlog, Releases and the card-argument
 resolver (`Archive 141` and every verb that takes an id) skip it. The tests are `Test-P20BackupFileName`
 and `is_backup_file()`. The rule is `Test-P20CardFileName` (`Scripts/Resolve-CardName.ps1`), mirrored by `is_card_file()` in
 `agent/core/parsers.py` and held to it by one shared table, `Tests/fixtures/parsers/card-files.json`. The

@@ -2092,6 +2092,10 @@ class TheCardReader(_TempIsTheHub):
                 "archive/160-off-the-clock.prompt.md": (
                     "# Bug 160: Off the clock\n\n**Billable:** no\n**Closed:** 2026-10-01\n"
                 ),
+                # A backup copy beside a card carries its id and is not a second card.
+                "current/Task139-write-the-docs.prompt.md.orig": "# Task 139: Write the docs\n\n- a41c2e9 first\n",
+                "current/K7M2-wire-the-board.prompt.md~": "# Task K7M2: Wire the board\n",
+                "archive/198-fix-the-export.prompt.md.bak": "# Bug 198: Fix the export\n\n**Closed:** 2026-10-01\n",
             }
             for rel, text in files.items():
                 (space / rel).write_bytes(text.encode("utf-8"))
