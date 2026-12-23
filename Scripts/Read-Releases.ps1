@@ -449,22 +449,24 @@ function ConvertFrom-P20TagRefs {
     return @($rows | Sort-Object -Property @{ Expression = { $_.version }; Descending = $true })
 }
 
-function Get-P20ChangelogReleaseDay {
+function Get-P20ChangelogProseLines {
     <#
-      PURE. The day a CHANGELOG.md dates a release: the date, as a DateTime with no
-      zone, of the `## [x.y.z] - yyyy-MM-dd` heading whose version is -Tag's by
-      Test-P20SameRelease (a tag with or without its v, a heading either way). The
-      first such heading counts, and a line inside a fenced block (``` or ~~~, closed
-      by a fence of the same character, as long and with no text after it) is not a heading. $null when the text has none, or when its date is not a day --
-      the caller then reads the commit's own time. Either line ending reads.
+      PURE. The lines of a CHANGELOG.md that are not inside a fenced code block, in
+      order: the one place the fence rule lives, so every reader of a release's
+      section (its day, its count, its notes) skips what a heading or an entry
+      only looks like. A fence is a line of three or more backticks or tildes
+      (up to three spaces in); it is closed by a fence of the same character, at
+      least as long, with no text after it, and one never closed runs to the end
+      of the text. The fence lines themselves are not returned. Either line ending
+      reads.
     #>
-    param([AllowEmptyString()][AllowNull()][string]$Text, [string]$Tag)
+    param([AllowEmptyString()][AllowNull()][string]$Text)
     $mark = ''
     $width = 0
+    $out = New-Object System.Collections.Generic.List[string]
     foreach ($line in @("$Text" -split "\r?\n")) {
         $f = [regex]::Match($line, '^\s{0,3}(`{3,}|~{3,})(.*)$')
         if ($mark) {
-            # A closing fence: the opener's character, at least as long, and nothing after it.
             if ($f.Success -and $f.Groups[1].Value.Substring(0, 1) -ceq $mark -and $f.Groups[1].Value.Length -ge $width -and -not $f.Groups[2].Value.Trim()) { $mark = '' }
             continue
         }
@@ -473,6 +475,22 @@ function Get-P20ChangelogReleaseDay {
             $width = $f.Groups[1].Value.Length
             continue
         }
+        [void]$out.Add($line)
+    }
+    return $out.ToArray()
+}
+
+function Get-P20ChangelogReleaseDay {
+    <#
+      PURE. The day a CHANGELOG.md dates a release: the date, as a DateTime with no
+      zone, of the `## [x.y.z] - yyyy-MM-dd` heading whose version is -Tag's by
+      Test-P20SameRelease (a tag with or without its v, a heading either way). The
+      first such heading counts, and a line inside a fenced block
+      (Get-P20ChangelogProseLines) is not a heading. $null when the text has none, or when its date is not a day --
+      the caller then reads the commit's own time. Either line ending reads.
+    #>
+    param([AllowEmptyString()][AllowNull()][string]$Text, [string]$Tag)
+    foreach ($line in @(Get-P20ChangelogProseLines -Text $Text)) {
         $m = [regex]::Match($line, '^##\s+\[([^\]]+)\]\s+-\s+(\S+)\s*$')
         if (-not $m.Success) { continue }
         if (-not (Test-P20SameRelease -A $m.Groups[1].Value -B $Tag)) { continue }
@@ -1914,7 +1932,8 @@ function Get-P20ChangelogEntryCount {
     <#
       PURE. How many entries a release's section of CHANGELOG.md holds: the
       lines that start with a dash and a space under its `## [<version>]`
-      heading (any date after it), up to the next `## ` heading. A wrapped
+      heading (any date after it), up to the next `## ` heading; nothing inside
+      a fenced block is read (Get-P20ChangelogProseLines). A wrapped
       entry's indented lines and the `### Added` headings are not entries.
       $null when the text has no such section. Either line ending reads.
     #>
@@ -1922,7 +1941,7 @@ function Get-P20ChangelogEntryCount {
     $head = '^##\s+\[' + [regex]::Escape($Version) + '\]'
     $inside = $false
     $n = 0
-    foreach ($line in @("$Text" -split "\r?\n")) {
+    foreach ($line in @(Get-P20ChangelogProseLines -Text $Text)) {
         if ($line -match '^##\s') {
             if ($inside) { break }
             if ($line -match $head) { $inside = $true }
@@ -1978,7 +1997,8 @@ function ConvertTo-P20ReleaseNotes {
 
       -Section names the CHANGELOG.md section read instead of `Unreleased`: a
       shipped release's notes are its own `## [x.y.z]` section at its tag, read by
-      the same rule with no -EntryLines (Read-P20ReleaseNotes).
+      the same rule with no -EntryLines (Read-P20ReleaseNotes). Nothing inside a
+      fenced block is read (Get-P20ChangelogProseLines).
 
       -EntryLines is `git grep -e ^ <rev> -- changelog.d/` output,
       `<rev>:changelog.d/<file>:<line>`: an entry file (Test-P20WaitingEntryFile)
@@ -2021,7 +2041,7 @@ function ConvertTo-P20ReleaseNotes {
     $inside = $false
     $kind = 'other'
     $heading = 'Other'
-    foreach ($line in @("$Changelog" -split "\r?\n")) {
+    foreach ($line in @(Get-P20ChangelogProseLines -Text $Changelog)) {
         if ($line -match '^##\s') {
             if ($inside) { break }
             if ($line -match $sectionHead) { $inside = $true }
