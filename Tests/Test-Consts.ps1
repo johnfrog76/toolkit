@@ -344,6 +344,8 @@ $expected = [ordered]@{
     'replyStatuses.ado'         = 'fixed,active,pending,byDesign,wontFix,closed'
     'replyStatuses.github'      = 'fixed,closed,active'
     'usage.readingsFolder'      = 'readings'
+    # The endings of a backup copy of a card file, never a card: Test-P20BackupFileName reads them.
+    'cardFiles.backupSuffixes'  = '~,.orig,.bak,.rej,.swp,.tmp'
     # The words a cost line puts before the models it leaves out: Write-BurnLog.ps1 and the burn tile read them.
     'usage.unpricedPhrase'      = 'not counting'
     # The org chart's hub file: Read-OrgChart.ps1 reads (Get-P20Consts).org.file.

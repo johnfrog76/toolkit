@@ -284,6 +284,13 @@ def token_tags() -> str:
     return consts()["tokens"]["tags"]
 
 
+def card_backup_suffixes() -> tuple[str, ...]:
+    """The endings that mark a backup copy of a card file (``cardFiles.backupSuffixes``):
+    ``~`` and the extensions a merge tool or an editor leaves beside the original. Lower
+    case; a name is matched ignoring case."""
+    return tuple(s.lower() for s in consts()["cardFiles"]["backupSuffixes"])
+
+
 def card_id_shape() -> str:
     """The shape of a card's id, WITHOUT anchors: a work item number, or the
     four-character id of a card with no work item. A string, not a pattern --

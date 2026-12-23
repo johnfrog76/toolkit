@@ -130,6 +130,45 @@ function Get-P20CardIdPattern {
     return '^(?i:' + ($alts -join '|') + ")?($id)-"
 }
 
+function Get-P20BackupSuffixes {
+    <#
+        The endings that mark a backup copy of a file, from consts.json
+        (cardFiles.backupSuffixes): `~` and the extensions a merge tool or an
+        editor leaves beside the original. A cross-half literal -- the agent
+        reads the same list -- so it is not typed here. The fallback is for a
+        script run from a tree with no consts.json beside it.
+    #>
+    if ($script:P20BackupSuffixes) { return $script:P20BackupSuffixes }
+    $suffixes = @('~', '.orig', '.bak', '.rej', '.swp', '.tmp')
+    try {
+        if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
+            $constsScript = Join-Path $PSScriptRoot 'Get-Consts.ps1'
+            if (Test-Path -LiteralPath $constsScript) { . $constsScript }
+        }
+        if (Get-Command Get-P20Consts -ErrorAction SilentlyContinue) {
+            $fromFile = @((Get-P20Consts).cardFiles.backupSuffixes | ForEach-Object { [string]$_ } | Where-Object { $_ })
+            if ($fromFile.Count -gt 0) { $suffixes = $fromFile }
+        }
+    }
+    catch { $suffixes = @('~', '.orig', '.bak', '.rej', '.swp', '.tmp') }
+    $script:P20BackupSuffixes = $suffixes
+    return $suffixes
+}
+
+function Test-P20BackupFileName {
+    <#
+        Is this file name a backup copy of another file: it ends, ignoring case,
+        in one of the backup suffixes? `141-x.md.orig` and `141-x.md~` carry the
+        card's id and are not the card. Its agent twin is is_backup_file in
+        agent/core/parsers.py.
+    #>
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Name)
+    foreach ($suffix in @(Get-P20BackupSuffixes)) {
+        if ($Name.EndsWith($suffix, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
+}
+
 function Get-P20CardId {
     <#
         The id this filename carries, as a STRING, or $null if it carries none.
@@ -167,8 +206,8 @@ function Test-P20CardFileName {
     <#
         Is this file name a card? Any name that does not start with a dot and
         carries a card id by Get-P20CardId. The extension does not decide: a
-        card kept as .txt, or with none, is as much a card as an .md one. The
-        one rule behind the cards Releases and the Backlog read;
+        card kept as .txt, or with none, is as much a card as an .md one. A
+        backup copy (Test-P20BackupFileName) is never a card. The one rule behind the cards Releases and the Backlog read;
         its agent twin is is_card_file in agent/core/parsers.py, held to it by
         Tests/fixtures/parsers/card-files.json.
     #>
@@ -177,6 +216,7 @@ function Test-P20CardFileName {
         [Parameter(Mandatory = $true)][string]$Pattern
     )
     if ($Name.StartsWith('.', [System.StringComparison]::Ordinal)) { return $false }
+    if (Test-P20BackupFileName -Name $Name) { return $false }
     return [bool](Get-P20CardId -Name $Name -Pattern $Pattern)
 }
 
@@ -399,7 +439,8 @@ function Resolve-P20CardArgument {
     $candidates = @()
     foreach ($one in @($Folder)) {
         if ($one -and (Test-Path -LiteralPath $one)) {
-            $candidates += @((Get-P20HubFiles -Folder $one -Root $hub).Files)
+            # A backup copy of a card is not a candidate: it carries the card's id.
+            $candidates += @((Get-P20HubFiles -Folder $one -Root $hub).Files | Where-Object { -not (Test-P20BackupFileName -Name $_.Name) })
         }
     }
     $repoForm = $null

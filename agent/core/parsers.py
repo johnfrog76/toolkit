@@ -16,6 +16,7 @@ from datetime import date
 # function of an address, shared with the Space's own derivation.
 from .config import tracker
 from .consts import (
+    card_backup_suffixes,
     card_id_shape,
     folder_archive,
     folder_backlog,
@@ -91,12 +92,22 @@ def card_id(name: str, prefixes: list[str] | tuple[str, ...] = ()) -> str | None
     return str(int(found)) if found.isdigit() else found
 
 
+def is_backup_file(name: str) -> bool:
+    """Is this file name a backup copy of another file: it ends, ignoring case, in one
+    of ``consts.json`` ``cardFiles.backupSuffixes`` (``~``, ``.orig``, ``.bak``, ...)?
+    ``141-x.md.orig`` carries the card's id and is not the card. The mirror of
+    ``Test-P20BackupFileName`` in ``Scripts/Resolve-CardName.ps1``."""
+    lowered = name.lower()
+    return any(lowered.endswith(suffix) for suffix in card_backup_suffixes())
+
+
 def is_card_file(name: str, prefixes: list[str] | tuple[str, ...] = ()) -> bool:
     """Is this file name a card? Any name that does not start with a dot and carries a
-    card id (``card_id``); the extension does not decide. The one rule behind what
+    card id (``card_id``) and is not a backup copy (``is_backup_file``); the extension
+    does not decide. The one rule behind what
     Releases and the Backlog list, held to ``Test-P20CardFileName`` in
     ``Scripts/Resolve-CardName.ps1`` by ``Tests/fixtures/parsers/card-files.json``."""
-    return not name.startswith(".") and card_id(name, prefixes) is not None
+    return not name.startswith(".") and not is_backup_file(name) and card_id(name, prefixes) is not None
 
 
 def card_design(content: str) -> dict | None:
