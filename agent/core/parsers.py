@@ -186,6 +186,51 @@ def card_billable(content: str) -> bool:
     return not re.search(r"(?mi)^" + re.escape(stamp_billable()) + r"\s*no\b", content or "")
 
 
+def billable_cards(cards: list[dict] | tuple[dict, ...]) -> list[dict]:
+    """The BILLING FILTER, as a step of its own: the card rows that are not marked
+    ``**Billable:** no`` (a row with no ``billable`` key is billable), in the order
+    given. The readers about billable work call it -- the standup, the suggestion's
+    lanes -- and a reader about what happened does not (the Corner's join, Releases);
+    the table is in ``docs/modules/solitaire-agile.md``, "The join". The mirror of
+    ``Select-P20BillableCards`` in ``Scripts/Get-PromptFileStatus.ps1``."""
+    return [c for c in cards or [] if c.get("billable", True) is not False]
+
+
+_ISSUE_NUMBER = re.compile(r"(?:0|[1-9][0-9]*)", re.ASCII)
+
+
+def card_issue_number(card_id_text: object) -> int | None:
+    """The issue number a card's id names, or None: ASCII digits only, written as
+    the number is (no leading zero), so a short id (``K7M2``) names no issue. The
+    ONE rule a card joins its GitHub issue by; the mirror of
+    ``Get-P20CardIssueNumber`` in ``Scripts/Resolve-CardName.ps1``, held to it by
+    ``Tests/fixtures/rituals/card-issue-join.json``. Billing is not asked here."""
+    text = str(card_id_text or "")
+    if not _ISSUE_NUMBER.fullmatch(text):
+        return None
+    number = int(text)
+    return number if number <= 2147483647 else None
+
+
+def join_cards_to_issues(cards: list[dict], numbers) -> tuple[dict[int, list[dict]], list[dict]]:
+    """Cards joined to the issues of a read, by id, in the order given: ``(joined,
+    alone)`` -- ``joined`` is issue number -> the cards naming it, ``alone`` the cards
+    that name none. Blind to billing: a not-billable card joins like any other; a
+    reader that must not count one calls ``billable_cards``. The mirror of
+    ``Join-P20CardsToIssues``. It lives here, beside ``card_id``, because the
+    standup, the suggestion and the Corner all import the parsers already."""
+    known = {int(n) for n in numbers or []}
+    joined: dict[int, list[dict]] = {}
+    alone: list[dict] = []
+    for card in cards or []:
+        number = card_issue_number(card.get("id"))
+        if number is not None and number in known:
+            joined.setdefault(number, []).append(card)
+        else:
+            alone.append(card)
+    return joined, alone
+
+
 def card_status(content: str, folder: str = "") -> str:
     """A card's derived state: where the file is, then what it says.
 

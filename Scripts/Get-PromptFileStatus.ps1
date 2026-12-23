@@ -83,6 +83,30 @@ function Test-P20CardBillable {
     return -not ([regex]::IsMatch("$Content", '(?mi)^' + [regex]::Escape($stamp) + '\s*no\b'))
 }
 
+function Select-P20BillableCards {
+    <#
+      The BILLING FILTER, as a step of its own: the card rows that are not marked
+      `**Billable:** no` (a row with no billable key is billable, as
+      Test-P20CardBillable reads it), in the order given. The readers about
+      billable work call it -- the standup, the suggestion's lanes -- and a
+      reader that is about what happened does not (Releases, the Corner's join);
+      the table is in docs/modules/solitaire-agile.md, "The join". billable_cards in
+      agent/core/parsers.py is the mirror.
+    #>
+    param($Cards)
+    $rows = New-Object System.Collections.ArrayList
+    foreach ($card in @($Cards)) {
+        if ($null -eq $card) { continue }
+        $billable = $true
+        if ($card -is [System.Collections.IDictionary]) { if ($card.Contains('billable')) { $billable = $card['billable'] } }
+        elseif ($card.PSObject.Properties['billable']) { $billable = $card.billable }
+        if ($billable -is [bool] -and -not $billable) { continue }
+        [void]$rows.Add($card)
+    }
+    # Unrolled: every caller wraps the answer in @().
+    return $rows.ToArray()
+}
+
 function Get-P20CardAssignedParts {
     <#
       The first `**Assigned:**` line (stamps.assigned) split in two:
