@@ -338,19 +338,20 @@ if ($trackerKind -eq 'github') {
     $ghRepoFull = "$ghOwner/$Repository"
 }
 
-# The project an ADO Link names: the path segment before _workitems, percent-decoded,
+# The project an ADO Link footer line names (the line is anchored at its label, so prose elsewhere in a card never counts): the path segment before _workitems, percent-decoded,
 # for either address (dev.azure.com/<org>/<project>/... or <org>.visualstudio.com/
 # <project>/...), with a collection segment allowed before the project. Same rule as
 # the web's Project filter; Tests/fixtures/ado-link/table.json holds the shared rows.
 function Get-AdoLinkProject {
     param([string]$Line)
-    $m = [regex]::Match($Line, 'https?://\S+')
-    if (-not $m.Success) { return $null }
-    try { $linkUri = [Uri]$m.Value } catch { return $null }
-    $parts = @($linkUri.AbsolutePath -split '/' | Where-Object { $_ })
-    $at = [Array]::IndexOf($parts, '_workitems')
-    if ($at -lt 1) { return $null }
-    return [Uri]::UnescapeDataString($parts[$at - 1])
+    foreach ($m in [regex]::Matches($Line, 'https?://[^\s)>\]]+')) {
+        try { $linkUri = [Uri]$m.Value } catch { continue }
+        $parts = @($linkUri.AbsolutePath -split '/' | Where-Object { $_ })
+        $at = -1
+        for ($i = 0; $i -lt $parts.Count; $i++) { if ($parts[$i] -ieq '_workitems') { $at = $i; break } }
+        if ($at -ge 1) { return [Uri]::UnescapeDataString($parts[$at - 1]) }
+    }
+    return $null
 }
 
 # When -File is passed, the prompt's ADO Link is the authoritative signal for
@@ -358,13 +359,14 @@ function Get-AdoLinkProject {
 # may be a different repo entirely, e.g. the prompts orchestration repo.
 if ($trackerKind -ne 'github' -and $File -and (Test-Path -LiteralPath $File) -and
     (-not $PSBoundParameters.ContainsKey('Project') -or -not $PSBoundParameters.ContainsKey('Repository'))) {
-    $adoLinkLine = $null
+    # The footer line, the same one the work item id is read from below.
     $linkProject = $null
-    foreach ($candidate in @(Select-String -LiteralPath $File -Pattern 'ADO Link.*_workitems')) {
-        $linkProject = Get-AdoLinkProject -Line $candidate.Line
-        if ($linkProject) { $adoLinkLine = $candidate; break }
+    $footerText = Read-CardText -Path $File
+    foreach ($footer in [regex]::Matches($footerText, '(?im)^[ \t]*\*{0,2}ADO Link\b[^\r\n]*')) {
+        $linkProject = Get-AdoLinkProject -Line $footer.Value
+        if ($linkProject) { break }
     }
-    if ($adoLinkLine) {
+    if ($linkProject) {
         $linkEntries = @($allProjects | Where-Object { $_.Name -eq $linkProject })
         if ($linkEntries.Count -gt 0) {
             if (-not $PSBoundParameters.ContainsKey('Project')) { $Project = $linkProject }

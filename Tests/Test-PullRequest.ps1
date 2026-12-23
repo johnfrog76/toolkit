@@ -177,6 +177,12 @@ $haveLinkReader = [bool](Get-Command Get-AdoLinkProject -ErrorAction SilentlyCon
 Assert-True "the script reads an ADO Link through Get-AdoLinkProject" $haveLinkReader 'the function is not in the script'
 Assert-True "the verb reads the link line through it, not through a dev.azure.com-only pattern" `
     ($sourceText -match 'Get-AdoLinkProject' -and $sourceText -notmatch "Pattern 'ADO Link\.\*dev") 'the old pattern is still in use'
+Assert-True "the project is read from the ADO Link footer line, anchored at its label" `
+    ($sourceText -match [regex]::Escape("'(?im)^[ \t]*\*{0,2}ADO Link\b[^\r\n]*'")) 'the footer read is not anchored'
+Assert-True "ADO Link, _workitems in another case (the CLI has always read it so)" `
+    ($haveLinkReader -and (Get-AdoLinkProject -Line '**ADO Link:** https://dev.azure.com/acme/AppX/_WorkItems/edit/2') -eq 'AppX')
+Assert-True "ADO Link, the link in a markdown link, after other text" `
+    ($haveLinkReader -and (Get-AdoLinkProject -Line 'ADO Link (see https://wiki.example.com/x): [#2](https://dev.azure.com/acme/AppX/_workitems/edit/2)') -eq 'AppX')
 foreach ($row in $linkTable) {
     $got = if ($haveLinkReader) { Get-AdoLinkProject -Line "**ADO Link:** $($row.url)" } else { 'n/a' }
     Assert-True "ADO Link, $($row.why)" ($got -eq $row.project) "expected '$($row.project)', got '$got' for $($row.url)"
