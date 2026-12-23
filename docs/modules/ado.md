@@ -277,7 +277,7 @@ neither the card shows no countdown. [The agent's README](../../agent/README.md)
 A Tier-1 route on a machine below Tier 1 answers with an empty list and a `reason` when the gap is one
 the reader can close (no identity), and with the honest empty otherwise. At Tier 1 the same field says
 why an empty list is empty when something failed: an org with no `projects` (the reason names the slug
-and `hub.json`), or the first `az` call that failed -- a timeout, a missing `az`, stderr, output that is
+and `hub.json`), or the first `az` call that failed -- a timeout, a missing `az` (on Windows, where `az` runs through the shell, one the PATH lookup does not find is just as missing, and gets the install sentence rather than the sign-in one), stderr, output that is
 not JSON or is JSON but not a list (an error object), or exit 0 with no output at all, which is a read that
 did not happen and never an empty answer (an empty answer is `[]`). A list with rows in it carries no reason;
 a row in it with no id (`id` on a work item, `pullRequestId` on a pull request) is skipped, with a `WARN` line
