@@ -124,8 +124,23 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     if ($PSBoundParameters.ContainsKey('Description')) { $ghArgs += @('--body', $Description);   $planned += "body     -> (rewritten, $($Description.Length) chars)" }
     if ($PSBoundParameters.ContainsKey('Sprint'))      { $ghArgs += @('--milestone', $Sprint);   $planned += "milestone-> $Sprint" }
     if ($PSBoundParameters.ContainsKey('AssignTo'))    { $ghArgs += @('--add-assignee', $AssignTo); $planned += "assignee += $AssignTo" }
-    foreach ($t in (& $splitTags $AddTag))    { $ghArgs += @('--add-label', $t);    $planned += "label    += $t" }
-    foreach ($t in (& $splitTags $RemoveTag)) { $ghArgs += @('--remove-label', $t); $planned += "label    -= $t" }
+    # A triage severity is written as the configured name (p2, not its earlier spelling sev2), and
+    # taken off in either spelling, since an issue may still carry the earlier one.
+    if (-not (Test-Path Function:\Get-P20TriageLabel)) { . (Join-Path $PSScriptRoot 'Triage-Rules.ps1') }
+    $triageRow = (Get-P20TriageRow -PackageRoot (Split-Path -Parent $PSScriptRoot)).Row
+    $triageSeverities = @($triageRow.severities | ForEach-Object { [string]$_ })
+    foreach ($t in (& $splitTags $AddTag)) {
+        $named = Get-P20TriageLabel -Names @($t) -Wanted $triageSeverities -Formerly $triageRow.formerly
+        if ($named) { $t = $named }
+        $ghArgs += @('--add-label', $t); $planned += "label    += $t"
+    }
+    foreach ($t in (& $splitTags $RemoveTag)) {
+        $ghArgs += @('--remove-label', $t); $planned += "label    -= $t"
+        $named = Get-P20TriageLabel -Names @($t) -Wanted $triageSeverities -Formerly $triageRow.formerly
+        $old = ''
+        if ($named -and $triageRow.formerly.PSObject.Properties[$named]) { $old = [string]$triageRow.formerly.$named }
+        if ($old -and $old -ine $t) { $ghArgs += @('--remove-label', $old); $planned += "label    -= $old" }
+    }
     if ($Pin)   { $planned += "pin      -> pinned on GitHub" }
     if ($Unpin) { $planned += "pin      -> unpinned" }
     # On stage: one line before a write to a public repository, and in -WhatIf.

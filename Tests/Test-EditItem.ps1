@@ -146,8 +146,14 @@ try {
     Assert-True '-Unpin runs gh issue unpin' (@($r.Calls) -contains 'gh issue unpin 12 --repo acme/widgets') ($r.Calls -join ' | ')
     Assert-True '-Unpin exits 0' ($r.Text -match 'EXIT=0') $r.Text
 
-    $r = Invoke-Edit 'tkEditItem 12 -Pin -AddTag sev2'
-    Assert-True 'a pin beside an edit runs both: the edit, then the pin' ((@($r.Calls) -match '^gh issue edit 12 --repo acme/widgets --add-label sev2').Count -eq 1 -and (@($r.Calls) -contains 'gh issue pin 12 --repo acme/widgets')) ($r.Calls -join ' | ')
+    $r = Invoke-Edit 'tkEditItem 12 -Pin -AddTag p2'
+    Assert-True 'a pin beside an edit runs both: the edit, then the pin' ((@($r.Calls) -match '^gh issue edit 12 --repo acme/widgets --add-label p2').Count -eq 1 -and (@($r.Calls) -contains 'gh issue pin 12 --repo acme/widgets')) ($r.Calls -join ' | ')
+
+    # A severity is written as the configured name and taken off in either spelling.
+    $r = Invoke-Edit 'tkEditItem 12 -AddTag SEV2 -RemoveTag p3'
+    Assert-True '-AddTag in the earlier spelling writes the configured name; -RemoveTag takes both spellings off' (@($r.Calls) -contains 'gh issue edit 12 --repo acme/widgets --add-label p2 --remove-label p3 --remove-label sev3') ($r.Calls -join ' | ')
+    $r = Invoke-Edit 'tkEditItem 12 -AddTag docs -RemoveTag bug'
+    Assert-True 'a tag that is no severity is written and removed as typed' (@($r.Calls) -contains 'gh issue edit 12 --repo acme/widgets --add-label docs --remove-label bug') ($r.Calls -join ' | ')
 
     $r = Invoke-Edit 'tkEditItem 12 -Pin -WhatIf'
     Assert-True '-WhatIf prints the transition' ($r.Text -match 'WHATIF' -and $r.Text -match 'pinned on GitHub') $r.Text
