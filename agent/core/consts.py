@@ -74,6 +74,11 @@ def token_posted() -> str:
     return consts()["tokens"]["posted"]
 
 
+def token_published_label() -> str:
+    """The label of a review comment's published-date line."""
+    return consts()["tokens"]["publishedLabel"]
+
+
 def token_squash_phrase() -> str:
     """The words between the pull request's number and the base branch in the bullet Land writes."""
     return consts()["tokens"]["squashPhrase"]
