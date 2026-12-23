@@ -2186,7 +2186,11 @@ milestone read is made, and the plans' and the releases' milestones come back em
   (`%(objecttype)` is `tag`), and its heading is not read. The GitHub Release's publish time is not used: it
   is GitHub's alone and can lag the cut. Two tags on one commit share one moment, so the lower version's
   window ends there and the other's runs on to its own end; with no headings the lower version takes every
-  milestone and the other's window is empty ([Known gaps](../KNOWN-GAPS.md#two-release-tags-on-one-commit-share-one-moment)).
+  milestone and the other's window is empty. So does a later tag cut the same day as a capped lightweight
+  release, when it is annotated or has no heading of its own: the release before it keeps the milestones
+  closed up to the later tag's moment, and the later one lists none. Two windows with the same end keep the
+  tags' own time order, so a patch tagged later the same day keeps a window of its own
+  ([Known gaps](../KNOWN-GAPS.md#two-release-tags-on-one-commit-share-one-moment)).
   Each tag's `CHANGELOG.md` is one `git show` however many readers want it (the window and the release's
   notes share it), and `-Card` and `-CardsOnly`, which compute no milestone, read none for a window.
 

@@ -454,20 +454,25 @@ function Get-P20ChangelogReleaseDay {
       PURE. The day a CHANGELOG.md dates a release: the date, as a DateTime with no
       zone, of the `## [x.y.z] - yyyy-MM-dd` heading whose version is -Tag's by
       Test-P20SameRelease (a tag with or without its v, a heading either way). The
-      first such heading counts, and a line inside a fenced block (``` or ~~~) is
-      not a heading. $null when the text has none, or when its date is not a day --
+      first such heading counts, and a line inside a fenced block (``` or ~~~, closed
+      by a fence of the same character, as long and with no text after it) is not a heading. $null when the text has none, or when its date is not a day --
       the caller then reads the commit's own time. Either line ending reads.
     #>
     param([AllowEmptyString()][AllowNull()][string]$Text, [string]$Tag)
-    $fence = ''
+    $mark = ''
+    $width = 0
     foreach ($line in @("$Text" -split "\r?\n")) {
-        $f = [regex]::Match($line, '^\s{0,3}(`{3,}|~{3,})')
-        if ($f.Success) {
-            $mark = $f.Groups[1].Value.Substring(0, 1)
-            if (-not $fence) { $fence = $mark } elseif ($fence -ceq $mark) { $fence = '' }
+        $f = [regex]::Match($line, '^\s{0,3}(`{3,}|~{3,})(.*)$')
+        if ($mark) {
+            # A closing fence: the opener's character, at least as long, and nothing after it.
+            if ($f.Success -and $f.Groups[1].Value.Substring(0, 1) -ceq $mark -and $f.Groups[1].Value.Length -ge $width -and -not $f.Groups[2].Value.Trim()) { $mark = '' }
             continue
         }
-        if ($fence) { continue }
+        if ($f.Success) {
+            $mark = $f.Groups[1].Value.Substring(0, 1)
+            $width = $f.Groups[1].Value.Length
+            continue
+        }
         $m = [regex]::Match($line, '^##\s+\[([^\]]+)\]\s+-\s+(\S+)\s*$')
         if (-not $m.Success) { continue }
         if (-not (Test-P20SameRelease -A $m.Groups[1].Value -B $Tag)) { continue }
@@ -511,7 +516,7 @@ function Set-P20TagWindowEnds {
       next tag's own moment in time order -- its commit's time, or an annotated
       tag's own -- and never before its own commit. With no usable heading it stays
       '' and the commit's time stands. The end is an ISO 8601 UTC moment. Returns the
-      same tags, filled.
+      same tags, filled, each with its place in time order (order).
     #>
     param($Tags = @(), [hashtable]$Changelogs = @{})
     $timed = @()
@@ -526,6 +531,8 @@ function Set-P20TagWindowEnds {
     $timed = @($timed | Sort-Object -Property @{ Expression = { $_.m } }, @{ Expression = { $_.row.version } })
     for ($i = 0; $i -lt $timed.Count; $i++) {
         $t = $timed[$i].row
+        # The tags' own time order, which Select-P20ReachedMilestones keeps when two ends tie.
+        $t['order'] = $i
         if ($t.annotated) { continue }
         $day = Get-P20ChangelogReleaseDay -Text ([string]$Changelogs[[string]$t.tag]) -Tag ([string]$t.tag)
         if ($null -eq $day) { continue }
@@ -1222,14 +1229,15 @@ function Select-P20ReachedMilestones {
         $at = ConvertTo-P20Moment $t.windowEnd
         if ($null -eq $at) { $at = ConvertTo-P20Moment $t.at }
         if ($null -eq $at) { $at = ConvertTo-P20Moment $t.date }
-        if ($null -ne $at) { $timed += , @{ tag = [string]$t.tag; at = $at; version = $t.version } }
+        if ($null -ne $at) { $timed += , @{ tag = [string]$t.tag; at = $at; version = $t.version; order = $t.order } }
     }
     if ($null -eq $Tracker) { return $out }
     if (-not $Tracker.ok) {
         foreach ($key in @($out.Keys)) { $out[$key].line = Format-P20ReleasesWord 'reachedUnread'; $out[$key].why = [string]$Tracker.why }
         return $out
     }
-    $timed = @($timed | Sort-Object -Property @{ Expression = { $_.at } }, @{ Expression = { $_.version } })
+    # Ties on the end keep the tags' own time order (Set-P20TagWindowEnds's), else version.
+    $timed = @($timed | Sort-Object -Property @{ Expression = { $_.at } }, @{ Expression = { $_.order } }, @{ Expression = { $_.version } })
     $found = @()
     foreach ($m in @($Tracker.milestones)) {
         if ($null -eq $m) { continue }

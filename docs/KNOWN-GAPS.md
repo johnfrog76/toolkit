@@ -189,7 +189,9 @@ wraps GitHub milestones"
 
 **What you see:** On Team Agile's Releases tab, and in `Releases`, two release tags on one commit share one
 moment. With no dated `CHANGELOG.md` headings to tell them apart, the lower version takes the milestones
-reached in that window and the other shows none.
+reached in that window and the other shows none. The same happens when a later release is cut the same day as
+a lightweight one that has a dated heading: that release's day ends at the later tag's moment, so the later
+release lists no milestones, and the ones closed up to its commit sit under the release before it.
 
 **Where you meet it:** [Team Agile](modules/solitaire-agile.md#releases-what-shipped-read-from-git), "Releases:
 what shipped, read from git"
