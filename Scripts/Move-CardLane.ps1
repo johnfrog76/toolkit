@@ -118,8 +118,9 @@ $types = Get-P20WorkItemTypes -Config $cfg
 # current/ and backlog/: the two folders a card can be moved FROM, named on purpose.
 # -AllowPath: a card's full path is that card, whichever Space is active -- the
 # path names its Space, so the folders it moves between are that Space's (below).
+$cardPattern = Get-P20CardIdPattern -WorkItemTypes $types
 $resolved = Resolve-P20CardArgument -Argument $Card -Folder @($folders.Current, $backlogDir) -WorkItemTypes $types -AllowPath -PromptsRoot $promptsRoot
-$found = @($resolved.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes $types) })
+$found = @($resolved.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern $cardPattern })
 if ($resolved.UnknownRepo) {
     Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $Card -Command 'Move'
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
@@ -146,11 +147,16 @@ if ($resolved.IsPath) {
     # active Space's, which a path into another Space has nothing to do with.
     $backlogDir = Get-P20SiblingCardFolder -Folder $file.DirectoryName -Name (Split-Path ($backlogDir.TrimEnd('/', '\')) -Leaf)
 }
-$label = Get-P20CardId -Name $file.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes $types)
+$label = Get-P20CardId -Name $file.Name -Pattern $cardPattern
 if (-not $label) { $label = $file.Name }
 
 # Done is Archive, exactly -- one implementation, and its refusals are its own.
 if ($target -eq $c.status.done) {
+    if (-not $file.Name.EndsWith('.prompt.md', [System.StringComparison]::OrdinalIgnoreCase)) {
+        Write-CliError -Message "$label is kept as '$($file.Name)', and Archive moves only .prompt.md cards for now, so it cannot be moved to Done." `
+            -Hint "Move it to another lane, or rename it to .prompt.md, then run '${p}Move $label -To Done'."
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
     # A card named by its path is handed on by its path, so Archive finds it in its own Space.
     $handOn = if ($resolved.IsPath) { $file.FullName } else { $file.Name }
     & (Join-Path $PSScriptRoot 'Move-PromptToArchive.ps1') -File $handOn

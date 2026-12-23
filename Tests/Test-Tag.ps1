@@ -220,6 +220,14 @@ try {
     Assert-Equal 'the ~ copy is untouched' $keptBody ([System.IO.File]::ReadAllText($kept + '~'))
     Remove-Item -LiteralPath $kept, ($kept + '.orig'), ($kept + '~') -Force
 
+    $crlfCard = Join-Path (Split-Path $spike[0].FullName -Parent) 'TaskT9CD-crlf-kept.txt'
+    [System.IO.File]::WriteAllText($crlfCard, "# Task T9CD: Crlf kept`r`n`r`n---`r`n`r`n$tagsToken (None)`r`n", (New-Object System.Text.UTF8Encoding($false)))
+    $out = Invoke-Verbs ("${prefix}Tag T9CD docs; 'CRLF-EXIT=' + `$LASTEXITCODE")
+    $crlfText = [System.IO.File]::ReadAllText($crlfCard)
+    Assert-True 'a CRLF .txt card is tagged, exit 0' ($out -match 'CRLF-EXIT=0' -and @(Get-TagLines $crlfText)[0].TrimEnd("`r") -ceq "$tagsToken docs") $out
+    Assert-True 'and it stays CRLF with no bare LF' ($crlfText.Contains("`r`n") -and -not ($crlfText -replace "`r`n", '').Contains("`n")) $crlfText
+    Remove-Item -LiteralPath $crlfCard -Force
+
     $out = Invoke-Verbs ("${prefix}Archive Q4R9 | Out-Null; ${prefix}Tag Q4R9 opus; 'ARCHIVED-EXIT=' + `$LASTEXITCODE")
     Assert-True "an archived card is not found, exit 2" ($out -match "No card with id 'Q4R9' in current/ or backlog/" -and $out -match 'ARCHIVED-EXIT=2') $out
 }

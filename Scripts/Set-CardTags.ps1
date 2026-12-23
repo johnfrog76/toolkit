@@ -113,8 +113,9 @@ $backlogDir = Get-P20BacklogFolder -Folders $folders
 $types = Get-P20WorkItemTypes -Config $cfg
 
 # -AllowPath: a card's full path is that card, whichever Space is active.
+$cardPattern = Get-P20CardIdPattern -WorkItemTypes $types
 $resolved = Resolve-P20CardArgument -Argument $Card -Folder @($folders.Current, $backlogDir) -WorkItemTypes $types -AllowPath -PromptsRoot $promptsRoot
-$found = @($resolved.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes $types) })
+$found = @($resolved.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern $cardPattern })
 if ($resolved.UnknownRepo) {
     Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $Card -Command 'Tag'
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
@@ -136,7 +137,7 @@ if ($found.Count -gt 1) {
 }
 
 $file = $found[0]
-$label = Get-P20CardId -Name $file.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes $types)
+$label = Get-P20CardId -Name $file.Name -Pattern $cardPattern
 if (-not $label) { $label = $file.Name }
 
 $have = @(Get-P20CardTags ([System.IO.File]::ReadAllText($file.FullName)))

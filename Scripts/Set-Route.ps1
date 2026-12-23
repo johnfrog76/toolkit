@@ -264,8 +264,9 @@ if ($cardMode) {
     if ($resolvedSpace.promptsFolder) { $spaceRoot = Join-Path $hubRoot ([string]$resolvedSpace.promptsFolder) }
     $currentDir = Join-Path $spaceRoot ([string](Get-P20Consts).folders.current)
     $types = Get-P20WorkItemTypes -Config $cfg
+    $cardPattern = Get-P20CardIdPattern -WorkItemTypes $types
     $resolved = Resolve-P20CardArgument -Argument ([string]$Number).Trim() -Folder $currentDir -WorkItemTypes $types
-    $found = @($resolved.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes $types) })
+    $found = @($resolved.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern $cardPattern })
     if ($resolved.UnknownRepo) {
         Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $Number -Command 'Route'
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
@@ -367,7 +368,7 @@ if ($cardMode) {
         $stamp = [string](Get-P20Consts).stamps.agent
         $insertAfter = @('^' + [regex]::Escape($assignedStamp))
     }
-    $label = Get-P20CardId -Name $file.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes $types)
+    $label = Get-P20CardId -Name $file.Name -Pattern $cardPattern
     if (-not $label) { $label = $file.Name }
     if ($WhatIf) {
         Write-Output "  [WhatIf] $($file.Name): $stamp $lineValue"
@@ -593,8 +594,9 @@ if ($Seat) {
         (Join-Path $seatSpaceRoot ([string](Get-P20Consts).folders.backlog))
     )
     $seatTypes = Get-P20WorkItemTypes -Config $cfg
+    $seatPattern = Get-P20CardIdPattern -WorkItemTypes $seatTypes
     $seatMatch = Resolve-P20CardArgument -Argument $n -Folder $seatFolders -WorkItemTypes $seatTypes
-    $seatCards = @($seatMatch.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes $seatTypes) })
+    $seatCards = @($seatMatch.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern $seatPattern })
     if ($seatCards.Count -gt 1) {
         Write-Host "Cards carrying #${n}:" -ForegroundColor Yellow
         $seatCards | ForEach-Object { Write-Host "  $($_.Name)" }

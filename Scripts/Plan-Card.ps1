@@ -195,8 +195,9 @@ $types = Get-P20WorkItemTypes -Config $cfg
 # backlog card is never pulled into play by this verb, because being planned before being
 # pulled into play is the whole point (AGENTS.md: a backlog card's value is being planned).
 # -AllowPath: a card's full path is that card, whichever Space is active.
+$cardPattern = Get-P20CardIdPattern -WorkItemTypes $types
 $resolved = Resolve-P20CardArgument -Argument $Card -Folder @($folders.Current, $backlogDir) -WorkItemTypes $types -AllowPath -PromptsRoot $promptsRoot
-$found = @($resolved.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes $types) })
+$found = @($resolved.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern $cardPattern })
 if ($resolved.UnknownRepo) {
     Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $Card -Command 'Plan'
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
@@ -223,7 +224,7 @@ $sprintStamp = [string]$c.stamps.sprint
 # What a milestone line says when the card is in no milestone and its sprint line must
 # not be read as one -- a placeholder, which every reader reads as none.
 $noMilestone = '(none)'
-$label = Get-P20CardId -Name $file.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes $types)
+$label = Get-P20CardId -Name $file.Name -Pattern $cardPattern
 if (-not $label) { $label = $file.Name }
 
 # A milestone's order lives beside the card folders of the card's own Space.
@@ -250,7 +251,7 @@ if ($Rank -and -not $keepsOrder) {
         -Hint "On an Azure DevOps Space the board keeps a release's order. '${p}Plan <id> -Milestone' still writes the card's line."
     exit 2  # stated refusal
 }
-$cardId = Get-P20CardId -Name $file.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes $types)
+$cardId = Get-P20CardId -Name $file.Name -Pattern $cardPattern
 
 function Get-OrderPath {
     # The release's order file by the one rule (Select-P20ReleaseOrderFile), matched by
