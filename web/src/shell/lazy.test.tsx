@@ -3,7 +3,10 @@
  * once the chunk arrives, props intact; a null fallback draws nothing while
  * waiting (the header bell's case).
  */
+import fs from "fs";
+import path from "path";
 import { render, screen } from "@testing-library/react";
+import { PANEL_GRID_MIN_WIDTH_PX, PANEL_HEIGHT_PX, SHORT_PANEL_HEIGHT_PX } from "./panelHeight";
 import { PageLoading, lazyPart } from "./lazy";
 
 function Greeting({ name }: { name: string }) {
@@ -47,5 +50,17 @@ describe("PageLoading", () => {
     const { container } = render(<PageLoading label="Loading the deck..." ground="room" />);
     expect(screen.getByRole("status").textContent).toBe("Loading the deck...");
     expect(container.querySelector("main")).not.toBeNull();
+  });
+
+  it("draws the short panel height where panels stack, and the page height from the grid's breakpoint", () => {
+    // Griffel's rules are not computed in jsdom, so the source is read, as the grid's own breakpoint is.
+    const text = fs.readFileSync(path.join(__dirname, "lazy.tsx"), "utf8");
+    const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    expect(SHORT_PANEL_HEIGHT_PX).toBeLessThan(PANEL_HEIGHT_PX);
+    expect(code).toContain("height: `${SHORT_PANEL_HEIGHT_PX}px`");
+    expect(code).toMatch(
+      /\[`@media \(min-width: \$\{PANEL_GRID_MIN_WIDTH_PX\}px\)`\]: \{ height: `\$\{PANEL_HEIGHT_PX\}px` \}/,
+    );
+    expect(PANEL_GRID_MIN_WIDTH_PX).toBe(900);
   });
 });

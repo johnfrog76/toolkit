@@ -207,8 +207,10 @@ entry, and none is drawn disabled in its place.
 Each page's code arrives on first use, and until it does the route draws the shell's page-level loading
 state (`PageLoading` in `web/src/shell/lazy.tsx`, beside `lazyFallback`): a medium spinner with its label
 after it, centred on the ground the page will draw on. The decks list and a deck's page draw it on the
-shell's page panel (**Loading decks...**, **Loading the deck...**), at the panel's page height: the list
-fills that height when it arrives, and a deck's page, whose card is shorter, gives some of it up. The player and the speaker notes are chromeless, so they draw it on the room's dark ground, in
+shell's page panel (**Loading decks...**, **Loading the deck...**), at the panel's page height from 900 px wide, and at the short panel height (292 px) below that, where
+panels stack and take their items' height, so the arriving list or page only ever grows downward.
+On a wide window the list fills the page height when it arrives, and a deck's page, whose card is
+shorter, gives some of it up. The player and the speaker notes are chromeless, so they draw it on the room's dark ground, in
 every theme (**Loading the deck...**, **Loading the speaker notes...**). The Decks launcher card in a
 Growth slot keeps the card-sized `lazyFallback`.
 

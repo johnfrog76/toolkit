@@ -545,10 +545,10 @@ card loading: a medium spinner, its label after it, centred on the ground the pa
 
 Props (`PageLoadingProps`):
 
-| Prop     | Type                | Notes                                                                                                                      |
-| -------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `label`  | `string`            | What is loading, ending in `...`; default `Loading...`.                                                                    |
-| `ground` | `"panel" \| "room"` | `panel`: the shell's page panel, one panel tall. `room`: a chromeless page's dark ground, in every theme. Default `panel`. |
+| Prop     | Type                | Notes                                                                                                                                                                                               |
+| -------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`  | `string`            | What is loading, ending in `...`; default `Loading...`.                                                                                                                                             |
+| `ground` | `"panel" \| "room"` | `panel`: the shell's page panel, one panel tall from 900 px wide and a short panel (292 px) below it, where panels stack. `room`: a chromeless page's dark ground, in every theme. Default `panel`. |
 
 **Used by:** the deck module's four routes. **Pattern:** a `role="status"` wrapper, tokens only.
 **Test:** [`lazy.test.tsx`](src/shell/lazy.test.tsx), and
