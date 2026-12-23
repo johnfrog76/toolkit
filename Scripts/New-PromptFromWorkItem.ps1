@@ -877,9 +877,7 @@ function Get-NextLocalId {
     if ($parent) { $roots += (Join-Path $parent $folderNames.archive), (Join-Path $parent $folderNames.current), (Join-Path $parent $folderNames.backlog) }
     foreach ($r in ($roots | Select-Object -Unique)) {
         if (-not (Test-Path -LiteralPath $r)) { continue }
-        foreach ($f in @((Get-P20HubFiles -Folder $r -Root $promptsRoot).Files)) {
-            # A card is a file the card-file rule takes, whatever its extension.
-            if (-not (Test-P20CardFileName -Name $f.Name -Pattern $pattern)) { continue }
+        foreach ($f in @((Get-P20HubFiles -Folder $r -Root $promptsRoot -Filter '*.prompt.md').Files)) {
             # Get-P20CardId returns a STRING. Only a number takes
             # part in highest-plus-one: "99" -gt "100" is true for strings.
             $n = Get-P20CardId -Name $f.Name -Pattern $pattern
@@ -927,9 +925,7 @@ if ($WorkItemId) {
     }
     $existingWalk = Resolve-P20CardInFolders -Argument $script:TypedId -Folders @($existingByPath.Keys) -WorkItemTypes $script:WorkItemTypes -PromptsRoot $promptsRoot -Filter '*'
     $existingRead = $existingWalk.Resolved
-    # The resolver already leaves backup copies out; a card is also never a dot file.
-    $existingCardPattern = Get-P20CardIdPattern -WorkItemTypes $script:WorkItemTypes
-    $existingCards = @(@($existingWalk.Found) | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern $existingCardPattern } | Sort-Object Name)
+    $existingCards = @(@($existingWalk.Found) | Sort-Object Name)
     $existingIn = $OutputFolder
     if ($existingWalk.Folder) { $existingIn = $existingByPath[$existingWalk.Folder] }
     # A bare number that several cards carry, on a Space reading several repositories,
