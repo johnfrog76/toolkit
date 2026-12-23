@@ -162,7 +162,7 @@ try {
     Assert-True 'one token from az, for the Azure DevOps resource' ($tokens.Count -eq 1 -and $tokens[0] -match '--resource 499b84ac-1321-427f-aa17-267ca6975798') ($r.Calls -join ' | ')
     Assert-True 'it reads the pull request first' ($rest.Count -ge 1 -and $rest[0] -eq "REST Get $adoApi") ($rest -join ' | ')
     Assert-True 'and PATCHes it once, with isDraft false, at the card''s address' ($patches.Count -eq 1 -and $patches[0] -eq "REST Patch $adoApi {`"isDraft`":false}") ($rest -join ' | ')
-    Assert-True 'it says Published: <url>' ($r.Text.Contains("Published: $adoPrUrl")) $r.Text
+    Assert-True 'it says Pull request published: <url>' ($r.Text.Contains("Pull request published: $adoPrUrl")) $r.Text
     $after = [System.IO.File]::ReadAllText($shipped)
     $lineCount = ([regex]::Matches($after, '(?m)^PR published: ' + [regex]::Escape($adoPrUrl) + '\r?$')).Count
     Assert-True 'the card carries the line once' ($lineCount -eq 1) $after

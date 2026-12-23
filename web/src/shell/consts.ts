@@ -122,6 +122,8 @@ export const TOKENS = consts.tokens as {
   squashPhrase: string;
   /** The line under a review thread's `Reply:` that ReplyPR fills with the day it posted the reply. */
   posted: string;
+  /** The line in a review comment's block carrying the date it was published. */
+  publishedLabel: string;
 };
 
 /** The folders a card lives in -- in play, done, planned -- the Space's folder for its pictures, and its folder of release orders

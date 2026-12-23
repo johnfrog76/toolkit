@@ -90,6 +90,31 @@ function onLine(m: ToolkitModule, name: string, env: EnvStatus | undefined): str
 const WAITS_SHORT = "Waits on how you work";
 const WAITS_FULL = "Waits on how you work in this Space";
 
+/** Team Agile where the Space's answer is `team` or `alone`: the line, and the whole sentence by answer. */
+const HELD_SHORT = "Off in this Space";
+const HELD_FULL: Record<string, string> = {
+  alone: "Off in this Space, where you work alone",
+  team: "Off in this Space, where you work as a team",
+};
+
+/** The card tooltip's addition while Team Agile is held off, by the Space's answer. */
+const HELD_TIP_LEAD = "Team Agile runs only in a Space where you work with agents.";
+const HELD_TIP_WHY: Record<string, string> = {
+  alone: "You work alone in this Space, so it is off here.",
+  team: "You work as a team in this Space, so it is off here.",
+};
+
+/**
+ * Whether the Space's answer holds Team Agile off for good: anything but `agents`,
+ * once it is an answer. A GitHub Space nobody has answered (`default`) is not held:
+ * the switch is live and the module waits for the answer.
+ */
+export function heldOff(m: ToolkitModule, env: EnvStatus | undefined): boolean {
+  const how = env?.howIWork;
+  if (m.id !== "solitaireAgile" || !how || how.answer === "agents") return false;
+  return !(how.tracker === "github" && how.source === "default");
+}
+
 /** What the card says while a switch's write runs and /env reads it back. */
 export const RELOADING_LABEL = "Reloading the settings...";
 
@@ -133,7 +158,8 @@ function ModuleTile({
   const name = tileName(m);
   const state = surfaceState(env, feature);
   const on = state === "on";
-  const set = switchValue(m, env);
+  const held = heldOff(m, env);
+  const set = !held && switchValue(m, env);
   const mine = inflight?.id === m.id ? inflight : null;
   const tileId = `module-${m.id}`;
 
@@ -141,15 +167,22 @@ function ModuleTile({
     refusal ??
     (on
       ? onLine(m, name, env)
-      : set
-        ? WAITS_SHORT
-        : state === "off"
-          ? NO_VERBS.has(m.id)
-            ? "No tab"
-            : "No tab, no verbs"
-          : "Not configured · off until set");
+      : held
+        ? HELD_SHORT
+        : set
+          ? WAITS_SHORT
+          : state === "off"
+            ? NO_VERBS.has(m.id)
+              ? "No tab"
+              : "No tab, no verbs"
+            : "Not configured · off until set");
   // What a screen reader hears and the tooltip shows: the subtitle, whole where the line is short.
-  const described = subtitle === WAITS_SHORT ? WAITS_FULL : subtitle;
+  const described =
+    subtitle === WAITS_SHORT
+      ? WAITS_FULL
+      : subtitle === HELD_SHORT
+        ? (HELD_FULL[env?.howIWork?.answer ?? ""] ?? HELD_SHORT)
+        : subtitle;
   return (
     <Tile
       id={tileId}
@@ -168,8 +201,10 @@ function ModuleTile({
           aria-label={name}
           aria-describedby={tileSubId(tileId)}
           checked={mine ? mine.value : set}
-          disabled={inflight !== null}
-          onChange={(_e, d) => onChange(m, d.checked)}
+          disabled={inflight !== null || held}
+          onChange={(_e, d) => {
+            if (!held) onChange(m, d.checked);
+          }}
         />
       }
     />
@@ -236,6 +271,8 @@ export function ModulesCard({ className }: { className?: string }) {
     setInflight(null);
   }
 
+  const heldAnswer = opt.some((m) => heldOff(m, env)) ? (env?.howIWork?.answer ?? "") : "";
+  const tip = "Add-ons for ToolKit. Off means absent: no tab, no verb, nothing fetched.";
   const onCount = opt.filter((m) => surfaceState(env, m.feature as string) === "on").length;
   return (
     <PanelFrame
@@ -250,7 +287,11 @@ export function ModulesCard({ className }: { className?: string }) {
           {/* What the panel holds is said behind the info icon, never in its body or foot. */}
           <InfoTip
             label="About Modules"
-            content="Add-ons for ToolKit. Off means absent: no tab, no verb, nothing fetched."
+            content={
+              heldAnswer
+                ? [tip, HELD_TIP_LEAD, HELD_TIP_WHY[heldAnswer]].filter(Boolean).join(" ")
+                : tip
+            }
           />
         </>
       }

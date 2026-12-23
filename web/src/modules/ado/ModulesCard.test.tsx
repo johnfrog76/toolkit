@@ -244,4 +244,82 @@ describe("the Modules panel", () => {
     expect(surfaceState(undefined, "x")).toBe("not configured");
     expect(surfaceState({ features: { x: true } } as never, "x")).toBe("on");
   });
+
+  describe("Team Agile where the Space's answer holds it off", () => {
+    const base = { growth: true, communication: true, deck: true, lounge: true };
+    const cases: Array<[string, Record<string, unknown>, string, string]> = [
+      [
+        "an Azure DevOps Space",
+        { answer: "team", source: "derived", tracker: "ado", locked: true, switch: true },
+        "Off in this Space, where you work as a team",
+        "You work as a team in this Space, so it is off here.",
+      ],
+      [
+        "a Space with no tracker",
+        { answer: "alone", source: "derived", tracker: "none", locked: true, switch: true },
+        "Off in this Space, where you work alone",
+        "You work alone in this Space, so it is off here.",
+      ],
+      [
+        "a GitHub Space answered alone",
+        { answer: "alone", source: "chosen", tracker: "github", locked: false, switch: true },
+        "Off in this Space, where you work alone",
+        "You work alone in this Space, so it is off here.",
+      ],
+    ];
+    it.each(cases)(
+      "%s: disabled, drawn off, the reason described, the counter leaves it out",
+      (_n, how, full, why) => {
+        envState = {
+          data: { features: { ...base, solitaireAgile: false }, howIWork: how },
+          isLoading: false,
+        };
+        render(<ModulesCard />);
+        const sw = screen.getByRole("switch", { name: "Team Agile" }) as HTMLInputElement;
+        expect(sw.disabled).toBe(true);
+        expect(sw.checked).toBe(false);
+        const drawn = tile("solitaireAgile").querySelector(
+          "[aria-hidden='true'][title]",
+        ) as HTMLElement;
+        expect(drawn.textContent).toBe("Off in this Space");
+        expect(drawn.getAttribute("title")).toBe(full);
+        const described = tile("solitaireAgile").querySelector(
+          "[aria-live='polite']",
+        ) as HTMLElement;
+        expect(described.textContent).toBe(full);
+        expect(sw.getAttribute("aria-describedby")).toBe(described.id);
+        // The four others are on, the sixth tile is still drawn: the count is of this Space.
+        expect(screen.getByLabelText("4 of 5 modules on")).toBeTruthy();
+        expect(document.body.textContent).toContain("4 of 5 on");
+        fireEvent.click(sw);
+        expect(writeConfig).not.toHaveBeenCalled();
+        const icon = screen.getByRole("img", { name: "About Modules" });
+        const tip = document.getElementById(icon.getAttribute("aria-describedby") as string);
+        expect(tip?.textContent).toBe(
+          `Add-ons for ToolKit. Off means absent: no tab, no verb, nothing fetched. Team Agile runs only in a Space where you work with agents. ${why}`,
+        );
+      },
+    );
+
+    it("a GitHub Space answered agents is as it was: live, on, counted", () => {
+      envState = {
+        data: {
+          features: { ...base, solitaireAgile: true },
+          howIWork: {
+            answer: "agents",
+            source: "chosen",
+            tracker: "github",
+            locked: false,
+            switch: true,
+          },
+        },
+        isLoading: false,
+      };
+      render(<ModulesCard />);
+      const sw = screen.getByRole("switch", { name: "Team Agile" }) as HTMLInputElement;
+      expect(sw.disabled).toBe(false);
+      expect(sw.checked).toBe(true);
+      expect(screen.getByLabelText("5 of 5 modules on")).toBeTruthy();
+    });
+  });
 });
