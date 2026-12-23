@@ -90,9 +90,11 @@ the extension does not decide, so a card kept as `.txt`, or with none, is read l
 `agent/core/parsers.py` and held to it by one shared table, `Tests/fixtures/parsers/card-files.json`. The
 order files in `releases/` and `milestones/` are not cards and stay `.md`.
 
-The verbs that act on a card read every card file by the same rule: `Plan`, `Route`, `StartWork`, `Tag`, `Move`,
-`ThreadHash` and the card-image verbs find a card kept as `.txt`, or with no extension, as the Backlog does, and
-`Plan`'s order reads (ranked, unranked, stale) list it. A verb that writes a new card still writes `.md`.
+The verbs that act on a card you name read every card file by the same rule: `Plan`, `Route`, `StartWork`, `Tag`,
+`Move`, `ThreadHash` (given the card) and the card-image verbs find a card kept as `.txt`, or with no extension, as the
+Backlog does, and `Plan`'s order reads (ranked, unranked, stale) list it. A verb that writes a new card still writes
+`.md`. The pull-request and closing verbs (`NewPR`, `PublishPR`, `GetPRComments`, `ReplyPR`, `CloseItem`, `Land`,
+`Archive`), and `ThreadHash` finding a card from the branch, still read `.prompt.md` cards only.
 
 ## Inside the file
 
