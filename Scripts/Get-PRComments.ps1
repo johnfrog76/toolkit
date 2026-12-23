@@ -992,7 +992,7 @@ try {
             if ($category) { $reviewerLine += " -- Category: $category" }
             $md += "Line: ``$file`` L$line"
             $md += "Reviewer/Bot: $reviewerLine"
-            if ($publishedDate) { $md += "Published: $publishedDate" }
+            if ($publishedDate) { $md += "$($script:Consts.tokens.publishedLabel) $publishedDate" }
             $md += "Status: $status"
             $md += "Comment: $commentText"
             if ($codeSuggestion) {

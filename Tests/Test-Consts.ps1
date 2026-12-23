@@ -122,6 +122,7 @@ $expected = [ordered]@{
     # Land writes the bullet, the CLI's Releases read and the agent's Backlog read it back.
     'tokens.squashPhrase'     = 'squash-merged to'
     'tokens.posted'           = 'Posted:'
+    'tokens.publishedLabel'   = 'Published:'
     'regex.prUrlLine'        = '(?m)^PR URL:\s*https://'
     'regex.prReviewHeading'   = '(?m)^##\s+PR Review Comments'
     'regex.commitBullet'      = '(?m)^\s*-\s+`?([0-9a-f]{7,})`?'
@@ -601,6 +602,7 @@ $guarded = [ordered]@{
     'tokens.prUrl'           = 'PR URL:'
     'tokens.prReviewHeading' = '## PR Review Comments'
     'tokens.posted'          = 'Posted:'
+    'tokens.publishedLabel'  = 'Published:'
     'tokens.previousRound'   = '> Previous round:'
     # Read-DesignTree.ps1 builds and reads the line from tokens.design and
     # design.cardLineRegex, and nothing types it.

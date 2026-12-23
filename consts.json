@@ -63,7 +63,7 @@
   },
 
   "tokens": {
-    "_": "Lines in a card whose exact text is a state gate or a section anchor more than one half looks for. design and spec name the design a card was worked against (design.cardLineRegex reads them). tags is the card's Tags: line under ## Work Item Info, split on regex.tagSeparator (a comma or a semicolon): Tag writes it with commas, the suggestion and the board's tag filter read it. squashPhrase is the words between the pull request's number and the base branch in the bullet Land writes, `- <hash> #<n> squash-merged to <base> <day>`: Land and the CLI's Releases read write and read it (Format-P20SquashBullet, Get-P20CardSquashHashes), and the agent's Backlog reads a card's squash bullets by it (card_commit_hashes in agent/core/parsers.py) to tell a card whose commits a release tag holds. -- posted: the line under a review thread's `Reply:` in a card's PR Review Comments section. GetPRComments writes it empty, ReplyPR fills it with the day (yyyy-MM-dd) it posted the reply, and a thread whose block carries the line is resolved only once it has a value; a block with no such line (a card from before) reads as it always did.",
+    "_": "Lines in a card whose exact text is a state gate or a section anchor more than one half looks for. design and spec name the design a card was worked against (design.cardLineRegex reads them). tags is the card's Tags: line under ## Work Item Info, split on regex.tagSeparator (a comma or a semicolon): Tag writes it with commas, the suggestion and the board's tag filter read it. squashPhrase is the words between the pull request's number and the base branch in the bullet Land writes, `- <hash> #<n> squash-merged to <base> <day>`: Land and the CLI's Releases read write and read it (Format-P20SquashBullet, Get-P20CardSquashHashes), and the agent's Backlog reads a card's squash bullets by it (card_commit_hashes in agent/core/parsers.py) to tell a card whose commits a release tag holds. -- posted: the line under a review thread's `Reply:` in a card's PR Review Comments section. GetPRComments writes it empty, ReplyPR fills it with the day (yyyy-MM-dd) it posted the reply, and a thread whose block carries the line is resolved only once it has a value; a block with no such line (a card from before) reads as it always did. -- publishedLabel: the line in a review comment's block carrying the date the tracker published it, `Published: <ISO 8601 in UTC>`: GetPRComments writes it and the agent's PR Comments reader reads it.",
     "prUrl": "PR URL:",
     "prReviewHeading": "## PR Review Comments",
     "previousRound": "> Previous round:",
@@ -71,7 +71,8 @@
     "spec": "> Spec:",
     "tags": "Tags:",
     "squashPhrase": "squash-merged to",
-    "posted": "Posted:"
+    "posted": "Posted:",
+    "publishedLabel": "Published:"
   },
 
   "regex": {

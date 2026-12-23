@@ -283,7 +283,7 @@ catch {
     Write-CliError -Message "Publishing pull request $prId failed -- $(& $adoSentence $_)" -Hint "Check ${p}Log -Errors."
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
-Write-Host "[+] Published: $prUrl" -ForegroundColor Green
+Write-Host "[+] $($c.tokens.publishedLabel) $prUrl" -ForegroundColor Green
 Write-ToolkitLog -Type INFO -Source "${p}PublishPR" -Detail "published $prUrl ($cardName)"
 
 # -- The card: one line under its PR URL: line, once ------------------------------
