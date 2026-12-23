@@ -1279,7 +1279,7 @@ wordmark's default blob, and by no theme.
   one control -- **Status** `[all issues] [open] [closed]`, **Assignee** `[assigned to all] [me]`,
   **Model** `[all] [opus] [fable] [sonnet]`, **Type**, **Severity** and **Milestone**. Status and
   assignee are asked of the agent (`GET /api/work-items?state=&all=`, the path from `issueAxes.ts`); the
-  other four and the search filter the answered list in the browser, so they never refetch. The default
+  other four and the search filter the answered list in the browser, so they never refetch. The Severity choices are the ceremony's names in its order (`/env`'s `triageSeverities`, through `useSeverityNames()` in `severityNames.ts`; the shipped `sev1` to `sev3` for an older agent), the issue page's badge and picker and My Work's badges read the same list, and each is coloured by rank (`severityNames.ts`, the one rule the Issue Report's tiles draw by too). An address naming a severity the list lacks reads as any sev. The default
   is open, assigned to all -- and **closed or all issues is the opt-in** that pulls the closed ones. The
   Model chips are the worker labels the list carries -- the agent reads a worker from a label whose
   description starts `Routed to`, so a fourth is a label away -- with opus, fable, sonnet first in that

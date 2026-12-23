@@ -78,13 +78,13 @@ from ..ado import design as design_tab
 from ..ado.accounting import (
     DeploysResponse,
     IssueReport,
-    MilestoneCount,
     RepoVisibility,
     SpaceVisibility,
+    closed_within,
+    finish_issue_report,
     fold_visibility,
     gh_repo_reason,
-    label_type,
-    severity_counts,
+    tally_open_issue,
     triage_severities,
     visibility_word,
 )
@@ -318,22 +318,13 @@ def issue_report(repos: list[str], answers: dict[str, dict], errors: dict[str, s
         rep.open += int((node.get("open") or {}).get("totalCount") or 0)
         rep.closed += int((node.get("closed") or {}).get("totalCount") or 0)
         for row in (node.get("recentRows") or {}).get("nodes") or []:
-            when = _parse_when(row.get("closedAt"))
-            if when is not None and when >= week_ago:
+            if closed_within(row.get("closedAt"), week_ago):
                 rep.closed_recent += 1
         for row in (node.get("openRows") or {}).get("nodes") or []:
             labels = [lab.get("name", "") for lab in ((row.get("labels") or {}).get("nodes") or [])]
-            for sev in severity_counts(labels, severities):
-                rep.sev[sev] = rep.sev.get(sev, 0) + 1
-            k = label_type(labels)
-            if k:
-                key = "feat" if k == "Feature" else "bug"
-                rep.kind[key] = rep.kind.get(key, 0) + 1
-            m = (row.get("milestone") or {}).get("title", "") if row.get("milestone") else ""
-            if m:
-                mil[m] = mil.get(m, 0) + 1
-    rep.milestones = [MilestoneCount(title=t, open=n) for t, n in sorted(mil.items(), key=lambda x: -x[1])]
-    rep.reason = failures[0] if (failures and rep.open == 0 and rep.closed == 0) else None
+            milestone = (row.get("milestone") or {}).get("title", "") if row.get("milestone") else ""
+            tally_open_issue(rep, mil, labels, milestone, severities)
+    finish_issue_report(rep, mil, failures)
     return rep
 
 
