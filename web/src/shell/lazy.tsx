@@ -19,7 +19,7 @@
 import { Suspense, lazy } from "react";
 import type { ComponentType, ReactElement } from "react";
 import { FluentProvider, Spinner, makeStyles, tokens } from "@fluentui/react-components";
-import { PANEL_HEIGHT_PX } from "./panelHeight";
+import { PANEL_GRID_MIN_WIDTH_PX, PANEL_HEIGHT_PX, SHORT_PANEL_HEIGHT_PX } from "./panelHeight";
 import { darkTheme } from "./theme";
 
 /** The house's "still loading" for a module part: small, quiet, in place, and
@@ -28,12 +28,15 @@ import { darkTheme } from "./theme";
 export const lazyFallback: ReactElement = <Spinner size="tiny" label="Loading..." />;
 
 const usePageStyles = makeStyles({
-  // The page's own panel: PanelFrame's surface, full content width, the one panel height, in the
-  // box where the page's panel will draw, so nothing moves when the page arrives.
+  // The page's own panel: PanelFrame's surface, full content width, in the box where the page's
+  // panel will draw. On a wide page that is the one panel height; where the panels stack and take
+  // their items' height, the short panel height, which is under what a list or a deck usually
+  // brings, so the page grows downward. A short empty state can still arrive under it.
   panel: {
     boxSizing: "border-box",
     width: "100%",
-    height: `${PANEL_HEIGHT_PX}px`,
+    height: `${SHORT_PANEL_HEIGHT_PX}px`,
+    [`@media (min-width: ${PANEL_GRID_MIN_WIDTH_PX}px)`]: { height: `${PANEL_HEIGHT_PX}px` },
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
