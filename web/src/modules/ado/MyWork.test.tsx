@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { MyWork } from "./MyWork";
 import { buttonClassFor } from "./fluentAppearance.testUtil";
@@ -29,8 +29,9 @@ jest.mock("./ActionDialog", () => {
 });
 
 let tracker = "github";
+let triageSeverities: string[] | undefined;
 jest.mock("../../shell/api", () => ({
-  useGetEnvQuery: () => ({ data: { tracker } }),
+  useGetEnvQuery: () => ({ data: { tracker, triageSeverities } }),
   useGetSpaceVisibilityQuery: () => ({ data: undefined }),
   useRefreshSpaceVisibilityMutation: () => [jest.fn(), { isLoading: false }],
 }));
@@ -558,6 +559,45 @@ describe("the Issues filters, in the bar", () => {
     within(screen.getByRole("radiogroup", { name: g })).getByRole("radio", {
       name: chipName(name),
     });
+
+  // A severity badge wears its rank's colour, whatever the name: the ceremony's list
+  // is /env's triageSeverities, the shipped names when an older agent sends none.
+  describe("the severity badges", () => {
+    const sevBadge = (name: string) =>
+      screen.getAllByText(name).find((el) => el.classList.contains("fui-Badge"))?.className;
+    const withLabel = (label: string): WorkItemInfo[] => [{ ...rows[0], labels: ["bug", label] }];
+
+    afterEach(() => {
+      triageSeverities = undefined;
+    });
+
+    it.each<[string, string[] | undefined]>([
+      ["the shipped ceremony", ["sev1", "sev2", "sev3"]],
+      ["an older agent", undefined],
+    ])("%s: sev2 is the second rank, as it always was", (_n, sent) => {
+      tracker = "github";
+      triageSeverities = sent;
+      workAnswer = { data: { count: 1, items: withLabel("sev2") } };
+      mount();
+      const shipped = sevBadge("sev2");
+      expect(shipped).toBeTruthy();
+      cleanup();
+      triageSeverities = ["p1", "p2", "p3", "p4"];
+      workAnswer = { data: { count: 1, items: withLabel("p2") } };
+      mount();
+      expect(sevBadge("p2")).toBe(shipped);
+    });
+
+    it("a label the list does not name wears no severity badge", () => {
+      tracker = "github";
+      triageSeverities = ["p1", "p2", "p3", "p4"];
+      workAnswer = { data: { count: 1, items: withLabel("sev2") } };
+      mount();
+      expect(
+        screen.queryAllByText("sev2").filter((el) => el.classList.contains("fui-Badge")),
+      ).toEqual([]);
+    });
+  });
 
   it("the list itself holds no chip: one summary line says what the drawer shows", () => {
     tracker = "github";

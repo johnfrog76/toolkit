@@ -35,12 +35,19 @@ const ITEMS: WorkItemInfo[] = [
 
 const queryArgs: unknown[] = [];
 const fetching = { now: false };
+// /env's triageSeverities: absent is an older agent, which reads as the shipped names.
+const env: { triageSeverities?: string[] } = {};
 let prompts: PromptInfo[] = [];
 jest.mock("../../shell/api", () => ({
   // A GitHub Space may declare projects (its repository list); the Board offers no Project
   // axis for them all the same.
   useGetEnvQuery: () => ({
-    data: { tracker: "github", cardTypes: [], config: { projects: [{ name: "web" }] } },
+    data: {
+      tracker: "github",
+      cardTypes: [],
+      config: { projects: [{ name: "web" }] },
+      ...env,
+    },
   }),
 }));
 jest.mock("./api.ado", () => ({
@@ -102,8 +109,78 @@ const radio = (group: string, name: string) =>
 beforeEach(() => {
   fetching.now = false;
   queryArgs.length = 0;
+  env.triageSeverities = undefined;
   prompts = [];
   window.localStorage.clear();
+});
+
+// Severity names are the ceremony's list (/env's triageSeverities); an older agent sends
+// none and the shipped names stand.
+describe("the Issues bar's severity names", () => {
+  // The choices the group offers, in order: each name found as a radio, and no other.
+  const offers = (names: string[]) => {
+    const group = within(screen.getByRole("radiogroup", { name: "Severity" }));
+    expect(group.getAllByRole("radio")).toHaveLength(names.length + 1);
+    const found = ["any sev", ...names].map((n) => radio("Severity", n));
+    const all = group.getAllByRole("radio");
+    expect(found).toEqual(all);
+  };
+
+  it.each<[string, string[] | undefined]>([
+    ["the shipped ceremony", ["sev1", "sev2", "sev3"]],
+    ["an older agent", undefined],
+  ])("%s: any sev, sev1, sev2, sev3, and the default is any sev", (_name, sent) => {
+    env.triageSeverities = sent;
+    mount("/backlog");
+    open();
+    offers(["sev1", "sev2", "sev3"]);
+    expect(radio("Severity", "any sev").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("a ceremony naming p1 to p4 offers them and takes ?sev=p1", () => {
+    env.triageSeverities = ["p1", "p2", "p3", "p4"];
+    mount("/backlog?sev=p1");
+    expect(chips()).toEqual(["p1"]);
+    open();
+    offers(["p1", "p2", "p3", "p4"]);
+    expect(radio("Severity", "p1").getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(radio("Severity", "p3"));
+    expect(whereNow()).toBe("?sev=p3");
+  });
+
+  // The address does not keep a severity that is not a choice: once /env is read it is
+  // written back to the default in place, so the next click's address has no sev.
+  it("?sev=bogus on the shipped list is dropped from the address, and the next click leaves it out", () => {
+    env.triageSeverities = ["sev1", "sev2", "sev3"];
+    mount("/backlog?sev=bogus");
+    expect(whereNow()).toBe("");
+    open();
+    fireEvent.click(radio("Type", "bug"));
+    expect(whereNow()).toBe("?kind=bug");
+  });
+
+  it("a custom list keeps ?sev=p1 in the address through the next click", () => {
+    env.triageSeverities = ["p1", "p2", "p3", "p4"];
+    mount("/backlog?sev=p1");
+    expect(whereNow()).toBe("?sev=p1");
+    open();
+    fireEvent.click(radio("Type", "bug"));
+    expect(whereNow()).toBe("?sev=p1&kind=bug");
+  });
+
+  it("?sev=sev1 on a list naming p1 to p4 is removed from the address", () => {
+    env.triageSeverities = ["p1", "p2", "p3", "p4"];
+    mount("/backlog?sev=sev1");
+    expect(whereNow()).toBe("");
+  });
+
+  it("a name the list does not carry reads as any sev, on either list", () => {
+    env.triageSeverities = ["p1", "p2"];
+    mount("/backlog?sev=sev1");
+    expect(chips()).toEqual([]);
+    open();
+    expect(radio("Severity", "any sev").getAttribute("aria-checked")).toBe("true");
+  });
 });
 
 describe("the Issues bar", () => {
