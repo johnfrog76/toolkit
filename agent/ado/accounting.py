@@ -621,6 +621,8 @@ class IssueReport(BaseModel):
     closed: int = 0
     closed_recent: int = 0
     sev: dict[str, int] = {}
+    # The ceremony's severity names, in its order: the order the counts in ``sev`` are drawn in.
+    severities: list[str] = []
     kind: dict[str, int] = {}
     milestones: list[MilestoneCount] = []
     reason: str | None = None
@@ -638,7 +640,7 @@ def _github_issue_report(org: str, projects: list[dict]) -> IssueReport:
     from datetime import datetime, timedelta
 
     week_ago = datetime.now(UTC) - timedelta(days=7)
-    rep = IssueReport()
+    rep = IssueReport(severities=list(severities))
     mil: dict[str, int] = {}
     failures: list[str] = []
     for repo in repos:

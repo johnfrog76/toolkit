@@ -14,6 +14,17 @@ import { IssueReportCard } from "./IssueReportCard";
 // whatever a browser goes on to paint with it.
 type Call = { label: ReactNode; color?: string };
 const calls: Call[] = [];
+// `mock`-prefixed so the hoisted factory below may read it.
+const mockReport: Record<string, unknown> = {
+  supported: true,
+  open: 1,
+  closed: 0,
+  closed_recent: 0,
+  sev: { sev1: 1, sev2: 0, sev3: 4 },
+  kind: { bug: 2, feat: 1 },
+  milestones: [],
+  reason: null,
+};
 jest.mock("../../shared/StatTile", () => ({
   StatTiles: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   StatTile: (props: Call) => {
@@ -23,16 +34,7 @@ jest.mock("../../shared/StatTile", () => ({
 }));
 jest.mock("./api.ado", () => ({
   useGetIssueReportQuery: () => ({
-    data: {
-      supported: true,
-      open: 1,
-      closed: 0,
-      closed_recent: 0,
-      sev: { sev1: 1, sev2: 0, sev3: 4 },
-      kind: { bug: 2, feat: 1 },
-      milestones: [],
-      reason: null,
-    },
+    data: mockReport,
     isLoading: false,
     isFetching: false,
     refetch: jest.fn(),
@@ -48,4 +50,26 @@ test("passes the severity colour token to sev tiles, and none to a kind tile", (
   expect(byLabel.get("feat")).toBeUndefined();
   // sev2 is zero -- absent, same rule as before.
   expect(byLabel.has("sev2")).toBe(false);
+});
+
+test("colours by rank in the report's list, the third colour for every rank past the third", () => {
+  calls.length = 0;
+  mockReport.sev = { p1: 1, p2: 1, p3: 1, p4: 1 };
+  mockReport.severities = ["p1", "p2", "p3", "p4"];
+  render(<IssueReportCard />);
+  const byLabel = new Map(calls.map((c) => [c.label, c.color]));
+  expect(byLabel.get("p1")).toBe(tokens.colorPaletteRedForeground1);
+  expect(byLabel.get("p2")).toBe(tokens.colorPaletteDarkOrangeForeground1);
+  expect(byLabel.get("p3")).toBe(tokens.colorPaletteYellowForeground1);
+  expect(byLabel.get("p4")).toBe(tokens.colorPaletteYellowForeground1);
+});
+
+test("an older agent's report, with no list, colours the shipped names as it always did", () => {
+  calls.length = 0;
+  mockReport.sev = { sev2: 3, sev3: 1 };
+  mockReport.severities = undefined;
+  render(<IssueReportCard />);
+  const byLabel = new Map(calls.map((c) => [c.label, c.color]));
+  expect(byLabel.get("sev2")).toBe(tokens.colorPaletteDarkOrangeForeground1);
+  expect(byLabel.get("sev3")).toBe(tokens.colorPaletteYellowForeground1);
 });
