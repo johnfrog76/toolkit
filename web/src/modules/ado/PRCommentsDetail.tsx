@@ -251,6 +251,31 @@ export function statusFor(recommendation: string, tracker?: string): StatusChoic
   return NO_STATUS_CHANGE;
 }
 
+// What a decision says, read from its leading word: a card's decision carries
+// notes after it (`take -- rename and simplify`, `**take** (deferred)`), and
+// the verb may be inflected. Anything else is not read as a verdict.
+export function decisionWord(decision: string): "take" | "reject" | "modify" | null {
+  const word = (/^[\s*_]*([A-Za-z]+)/.exec(decision)?.[1] ?? "").toLowerCase();
+  if (["take", "taking", "taken"].includes(word)) return "take";
+  if (["reject", "rejected", "rejecting"].includes(word)) return "reject";
+  if (["modify", "modified", "modifying"].includes(word)) return "modify";
+  return null;
+}
+
+// The status Resolve posts with a drafted reply, by the thread's decision's
+// leading word. It always resolves the thread: reject is won't fix on Azure
+// DevOps and closed on GitHub, which has no word for won't fix; take, modify and
+// any decision not recognised are fixed.
+export function resolveStatusFor(decision: string, tracker?: string): StatusChoice {
+  if (decisionWord(decision) === "reject") return tracker === "github" ? "closed" : "wontFix";
+  return "fixed";
+}
+
+// ReplyPR's -Status pair for a choice; "no change" sends none.
+function statusParams(status: StatusChoice): string[] {
+  return status === NO_STATUS_CHANGE ? [] : ["-Status", status];
+}
+
 // Said in a draft whose status leaves the thread open on GitHub.
 const LEFT_OPEN_NOTE = "Leaving this thread open.";
 
@@ -275,7 +300,7 @@ export function workflowSteps(prefix?: string): string[] {
     "**Review each comment** — confirm or edit the decision (`take` / `reject` / `modify`) and reply text",
     "**Make code changes** for `take` and `modify` decisions",
     "**Commit and push** — the commit hash gets added to the prompt file",
-    `**Post a reply you triaged in the file** from the terminal: \`${reply} <pr> <thread> -Reply "..." [-Status <status>]\``,
+    `**Post a reply you triaged in the file** — click **Resolve** on the thread: it posts the drafted reply with the status its decision calls for. From the terminal, \`${reply} <pr> <thread> [-Reply "..."] [-Status <status>]\` posts the reply already in the card when \`-Reply\` is left off`,
   ];
 }
 
@@ -530,8 +555,7 @@ export function PRCommentsDetail({
           String(threadId),
           "-Reply",
           comment.reply,
-          "-Status",
-          "fixed",
+          ...statusParams(resolveStatusFor(comment.decision, env?.tracker)),
         ],
       }).unwrap();
       setResolvedThreads((prev: Set<number>) => new Set(prev).add(threadId));

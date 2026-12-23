@@ -69,6 +69,11 @@ def token_previous_round() -> str:
     return consts()["tokens"]["previousRound"]
 
 
+def token_posted() -> str:
+    """The line under a thread's Reply: that ReplyPR fills with the day it posted."""
+    return consts()["tokens"]["posted"]
+
+
 def token_squash_phrase() -> str:
     """The words between the pull request's number and the base branch in the bullet Land writes."""
     return consts()["tokens"]["squashPhrase"]

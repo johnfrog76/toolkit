@@ -65,6 +65,7 @@ EXPECTED = {
     # The card's Tags: line: Tag writes it, the suggestion and the board's filter read it.
     ("tokens", "tags"): "Tags:",
     ("tokens", "squashPhrase"): "squash-merged to",
+    ("tokens", "posted"): "Posted:",
     ("regex", "prUrlLine"): r"(?m)^PR URL:\s*https://",
     ("regex", "prReviewHeading"): r"(?m)^##\s+PR Review Comments",
     ("regex", "commitBullet"): r"(?m)^\s*-\s+`?([0-9a-f]{7,})`?",
@@ -639,6 +640,7 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.token_pr_review_heading(), EXPECTED[("tokens", "prReviewHeading")])
         self.assertEqual(C.token_previous_round(), EXPECTED[("tokens", "previousRound")])
         self.assertEqual(C.token_squash_phrase(), EXPECTED[("tokens", "squashPhrase")])
+        self.assertEqual(C.token_posted(), EXPECTED[("tokens", "posted")])
         self.assertEqual(C.status_active(), EXPECTED[("status", "active")])
         self.assertEqual(C.status_in_progress(), EXPECTED[("status", "inProgress")])
         self.assertEqual(C.status_code_review(), EXPECTED[("status", "codeReview")])
@@ -878,6 +880,7 @@ class NoPythonSourceRetypesIt(unittest.TestCase):
         ("stamps.created", "**Created:**"),
         ("tokens.prUrl", "PR URL:"),
         ("tokens.prReviewHeading", "## PR Review Comments"),
+        ("tokens.posted", "Posted:"),
         ("tokens.previousRound", "> Previous round:"),
         ("regex.commitBullet", r"[0-9a-f]{7,}"),
         ("reviews.fileName", "review.md"),

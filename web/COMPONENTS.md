@@ -535,6 +535,42 @@ that reads `Loading...`, the word the smoke test waits to clear.
 **Used by:** `lazyPart`. **Pattern:** one shared constant. **Test:**
 [`lazy.test.tsx`](src/shell/lazy.test.tsx).
 
+## `PageLoading`
+
+**What it is for:** the "still loading" of a whole-page route, where `lazyFallback` is card-sized.
+
+**Use it** as the Suspense fallback of a route's page, so the page's code arriving does not look like a
+card loading: a medium spinner, its label after it, centred on the ground the page will draw on.
+**Do not use it** for a card or a header item; that is `lazyFallback`.
+
+Props (`PageLoadingProps`):
+
+| Prop     | Type                | Notes                                                                                                                                                                                               |
+| -------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`  | `string`            | What is loading, ending in `...`; default `Loading...`.                                                                                                                                             |
+| `ground` | `"panel" \| "room"` | `panel`: the shell's page panel, one panel tall from 900 px wide and a short panel (292 px) below it, where panels stack. `room`: a chromeless page's dark ground, in every theme. Default `panel`. |
+
+**Used by:** the deck module's four routes and the played standup. **Pattern:** a `role="status"` wrapper, tokens only.
+**Test:** [`lazy.test.tsx`](src/shell/lazy.test.tsx), and
+[`loading.test.tsx`](src/modules/deck/loading.test.tsx).
+
+## `pageFallback`
+
+**What it is for:** `PageLoading` as an element, for a Suspense `fallback`.
+
+**Use it** as `pageFallback("Loading the deck...")`, or with a ground as the second argument.
+
+Props (its parameters):
+
+| Prop     | Type                | Notes                                 |
+| -------- | ------------------- | ------------------------------------- |
+| `label`  | `string`            | As `PageLoading`'s; default as there. |
+| `ground` | `"panel" \| "room"` | As `PageLoading`'s; default as there. |
+
+**Used by:** the deck module's descriptor, and Team Agile's for its played standup. **Pattern:** a
+function returning one element. **Tests:** [`loading.test.tsx`](src/modules/deck/loading.test.tsx),
+[`loading.test.tsx`](src/modules/solitaireAgile/loading.test.tsx).
+
 ## `EmptyState`
 
 **What it is for:** how a panel says it has nothing to show. Its props are the exported

@@ -154,6 +154,7 @@ function global:Get-P20Releases {
     param(
         [string]$Space,
         [string]$Card,
+        [switch]$CardsOnly,
         [switch]$AsJson,
         [switch]$Help
     )

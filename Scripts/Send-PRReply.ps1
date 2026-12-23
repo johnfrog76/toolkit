@@ -33,7 +33,10 @@
     The thread ID to reply to (positional). A [long]: GitHub's ids are past 32 bits.
 
 .PARAMETER Reply
-    The reply text (supports markdown).
+    The reply text (supports markdown). Left off, the reply already drafted in the
+    card's Reply: slot for the thread is posted. Once posted, the card's Posted: line
+    holds the day (yyyy-MM-dd); a thread whose Posted: line has a value is refused,
+    so a reply is never posted twice.
 
 .PARAMETER Status
     Optional. Set thread status after replying: active, fixed, closed, byDesign, pending, wontFix.
@@ -99,13 +102,14 @@ function Show-Help {
 Send-P20PRReply - Post a reply to a PR thread (Azure DevOps, or GitHub through gh)
 
 USAGE:
-    $(Get-CliPrefix)ReplyPR <PullRequestId> <ThreadId> -Reply "text" [-Status fixed]
+    $(Get-CliPrefix)ReplyPR <PullRequestId> <ThreadId> [-Reply "text"] [-Status fixed]
 
 PARAMETERS:
     -PullRequestId <int>   PR number (positional, required).
     -ThreadId <long>       Thread ID to reply to (positional, required) -- the
                            (Thread N) GetPRComments wrote on the card.
-    -Reply <string>        Reply text -- supports markdown (required).
+    -Reply <string>        Reply text -- supports markdown. Left off, the reply is the
+                           one drafted in the thread's Reply: slot on the card.
     -Status <string>       Set thread status: $($replyStatuses -join ', ').
     -Repository <string>   ADO repo name. Default: from toolkit config.
                            On GitHub: <owner>/<name>, or <name> under the Space's owner.
@@ -173,10 +177,6 @@ if (-not $ThreadId) {
     Write-CliError -Message "-ThreadId is required." -Hint "Usage: $(Get-CliPrefix)ReplyPR <PullRequestId> <ThreadId> -Reply ""text""  or  $(Get-CliPrefix)ReplyPR -Help"
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
-if (-not $Reply) {
-    Write-CliError -Message "-Reply is required." -Hint "Usage: $(Get-CliPrefix)ReplyPR <PullRequestId> <ThreadId> -Reply ""text""  or  $(Get-CliPrefix)ReplyPR -Help"
-    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
-}
 # -Status is one of the contract's words (matched ignoring case, as the
 # ValidateSet this replaces did), on either tracker, before anything is asked
 # or posted.
@@ -193,6 +193,64 @@ $ErrorActionPreference = 'Stop'
 $cardThreadId = $ThreadId
 $cardStatus = $Status
 $ghRepoFull = ''
+
+# The card this pull request is on: the one in current/ whose `PR URL:` names it
+# (or, failing that, the one the current branch names). $null when there is none.
+# A scriptblock, not a function: a function a script defines does not survive the
+# module being re-imported mid-run.
+$findCard = {
+    $found = $null
+    $currentDir = $null
+    if (Get-Command Get-PromptFolders -ErrorAction SilentlyContinue) { $currentDir = (Get-PromptFolders).Current }
+    if ($currentDir -and (Test-Path -LiteralPath $currentDir)) {
+        # The PR URL line's shape is the contract's (consts.json regex.prUrlLine), not retyped here.
+        . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
+        if ($trackerKind -eq 'github') {
+            # A GitHub URL names its repository: only a card naming THIS one.
+            $hits = @(Find-P20CardsForGitHubPR -Folder @($currentDir) -Number $PullRequestId -Repo $ghRepoFull -Token (Get-P20Consts).tokens.prUrl |
+                ForEach-Object { Get-Item -LiteralPath $_.Path })
+        }
+        else {
+            $prNeedle = "pullrequest/$PullRequestId"
+            $prLineRx = (Get-P20Consts).regex.prUrlLine + '\S*' + [regex]::Escape($prNeedle) + '\b'
+            # By the hub's link rule (Scripts/Resolve-HubLink.ps1), as the board lists: a card, or
+            # current/, that is a link leading out of the hub is named and is not the card.
+            if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
+            $hits = @((Get-P20HubFiles -Folder $currentDir -Root (Get-P20HubLinkRoot) -Filter '*.prompt.md').Files | Where-Object {
+                ([System.IO.File]::ReadAllText($_.FullName)) -match $prLineRx
+            })
+        }
+        if ($hits.Count -eq 1) { $found = $hits[0].FullName }
+        elseif ($hits.Count -eq 0) {
+            . (Join-Path $PSScriptRoot 'Resolve-CardForBranch.ps1')
+            $branch = "$((Invoke-P20TrackerRead 'git' @('rev-parse', '--abbrev-ref', 'HEAD')).Out)".Trim()
+            if ($branch) { $found = Resolve-P20CardForBranch -Branch $branch -CurrentDir $currentDir }
+        }
+    }
+    $found
+}
+
+# Before anything is posted: what the card says about this thread. A reply
+# already recorded as posted is refused (no second post), and a -Reply left off
+# is the one the card holds, drafted in the file. Returns the reply to post.
+$gateOnCard = {
+    param([long]$CardThread)
+    . (Join-Path $PSScriptRoot 'Set-CardReply.ps1')
+    $state = $null
+    try {
+        $cardPath = & $findCard
+        if ($cardPath) { $state = Get-P20CardReplyState -Path $cardPath -ThreadId $CardThread }
+    }
+    catch { $state = $null }
+    if ($state -and $state.State -eq 'posted') {
+        Write-CliError -Message "Thread $CardThread was already posted on $($state.PostedDate)." -Hint "Nothing was posted. The card's $((Get-P20Consts).tokens.posted) line records it; clear that line on the card to post again."
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
+    if ($Reply) { return $Reply }
+    if ($state -and $state.State -eq 'open' -and $state.Reply) { return $state.Reply }
+    Write-CliError -Message "-Reply is required." -Hint "Usage: $(Get-CliPrefix)ReplyPR <PullRequestId> <ThreadId> -Reply ""text""  or  $(Get-CliPrefix)ReplyPR -Help -- or draft the Reply: in the card first."
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 
 # -- A GitHub Space: gh answers, then the SHARED tail (the card's Reply: slot).
 if ($trackerKind -eq 'github') {
@@ -247,6 +305,9 @@ if ($trackerKind -eq 'github') {
                 -Hint "Nothing was posted. The id is the (Thread N) $(Get-CliPrefix)GetPRComments $PullRequestId wrote on the card."
             exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
         }
+
+        # The card's word on this thread, before the write.
+        $Reply = & $gateOnCard $kind.Root
 
         # On stage: a public repository's reply is read by strangers. One line
         # after the reads and before the write; nothing is asked.
@@ -333,6 +394,9 @@ else {
 
 # ── Main ─────────────────────────────────────────────────────────────────────
 try {
+    # The card's word on this thread, before the write.
+    $Reply = & $gateOnCard $ThreadId
+
     # Auth
     . (Join-Path $PSScriptRoot 'Get-AdoToken.ps1')
     $tokenRead = Get-P20AdoToken -Tenant $global:P20Config.Tenant
@@ -419,37 +483,10 @@ try {
 # branch names). Not finding one is said, not failed: the reply IS posted.
 try {
     . (Join-Path $PSScriptRoot 'Set-CardReply.ps1')
-    $card = $null
-    $currentDir = $null
-    if (Get-Command Get-PromptFolders -ErrorAction SilentlyContinue) { $currentDir = (Get-PromptFolders).Current }
-    if ($currentDir -and (Test-Path -LiteralPath $currentDir)) {
-        # The PR URL line's shape is the contract's (consts.json regex.prUrlLine), not retyped here.
-        . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
-        if ($trackerKind -eq 'github') {
-            # A GitHub URL names its repository: only a card naming THIS one.
-            $hits = @(Find-P20CardsForGitHubPR -Folder @($currentDir) -Number $PullRequestId -Repo $ghRepoFull -Token (Get-P20Consts).tokens.prUrl |
-                ForEach-Object { Get-Item -LiteralPath $_.Path })
-        }
-        else {
-            $prNeedle = "pullrequest/$PullRequestId"
-            $prLineRx = (Get-P20Consts).regex.prUrlLine + '\S*' + [regex]::Escape($prNeedle) + '\b'
-            # By the hub's link rule (Scripts/Resolve-HubLink.ps1), as the board lists: a card, or
-            # current/, that is a link leading out of the hub is named and is not the card.
-            if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
-            $hits = @((Get-P20HubFiles -Folder $currentDir -Root (Get-P20HubLinkRoot) -Filter '*.prompt.md').Files | Where-Object {
-                ([System.IO.File]::ReadAllText($_.FullName)) -match $prLineRx
-            })
-        }
-        if ($hits.Count -eq 1) { $card = $hits[0].FullName }
-        elseif ($hits.Count -eq 0) {
-            . (Join-Path $PSScriptRoot 'Resolve-CardForBranch.ps1')
-            $branch = "$((Invoke-P20TrackerRead 'git' @('rev-parse', '--abbrev-ref', 'HEAD')).Out)".Trim()
-            if ($branch) { $card = Resolve-P20CardForBranch -Branch $branch -CurrentDir $currentDir }
-        }
-    }
+    $card = & $findCard
     if ($card) {
         if (Set-P20CardReply -Path $card -ThreadId $cardThreadId -Reply $Reply -Status $cardStatus) {
-            Write-Host "Recorded in $(Split-Path $card -Leaf): the reply is in the thread's Reply: slot." -ForegroundColor Green
+            Write-Host "Recorded in $(Split-Path $card -Leaf): the reply, and the date it was posted." -ForegroundColor Green
         }
         else {
             Write-Host "Not recorded: $(Split-Path $card -Leaf) has no open Reply: slot for thread $cardThreadId -- run $(Get-CliPrefix)GetPRComments $PullRequestId to fetch the thread, and it will carry this reply." -ForegroundColor Yellow

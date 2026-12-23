@@ -202,6 +202,19 @@ deck has none: the `Deck` type carries no address of its own (`project` picks th
 repository, which is the engine's and not the deck's), so neither shipped deck has an **Open on**
 entry, and none is drawn disabled in its place.
 
+### While a page loads
+
+Each page's code arrives on first use, and until it does the route draws the shell's page-level loading
+state (`PageLoading` in `web/src/shell/lazy.tsx`, beside `lazyFallback`): a medium spinner with its label
+after it, centred on the ground the page will draw on. The decks list and a deck's page draw it on the
+shell's page panel (**Loading decks...**, **Loading the deck...**), at the panel's page height from 900 px wide, and at the short panel height (292 px) below that, where
+panels stack and take their items' height, so the arriving list or page grows downward from it; an empty state, such as an unknown deck or no decks, can still be shorter.
+On a wide window the list fills the page height when it arrives, and a deck's page, whose card is
+shorter, gives some of it up. The player and the speaker notes are chromeless, so they draw it on the room's dark ground, in
+every theme (**Loading the deck...**, **Loading the speaker notes...**). Team Agile's played standup,
+also a room, draws the same room state with **Loading the deck...**. The Decks launcher card in a
+Growth slot keeps the card-sized `lazyFallback`.
+
 ## Where the decks are made
 
 Not here. The Toolkit's decks are **built, reviewed, fixed and baked in the Wasteland studio**

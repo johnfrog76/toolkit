@@ -139,6 +139,20 @@ tracker read the list is joined to does not carry an issue's type.
 **Issue:** [#301](https://github.com/johnfrog76/toolkit/issues/301), with [#1015](https://github.com/johnfrog76/toolkit/issues/1015) for
 the Backlog list's release picker and the releases it offers
 
+### A shipped release's carried-in cards are read by version, not by date
+
+**What you see:** A shipped release's groups on Team Agile's Releases tab, and in `Releases`, take the
+release before it by version, not by the date it was tagged. Where a patch is tagged after a later release
+-- `v1.7.0`, then `v1.8.0`, then a maintenance `v1.7.1` -- a card still open with the line `v1.7.1` shows
+under `v1.8.0` as `Carried from v1.7.1`, although `v1.8.0` was cut before `v1.7.1` existed. The release in
+progress is not affected.
+
+**Where you meet it:** [Team Agile](modules/solitaire-agile.md#releases-what-shipped-read-from-git), "Releases:
+what shipped, read from git"; [Releases](hub/milestones.md#a-plan-a-release-named-for-its-tag), "A plan: a release
+named for its tag"
+
+**Issue:** [#1144](https://github.com/johnfrog76/toolkit/issues/1144)
+
 ### A stray tag in the same major version passes the plans below it
 
 **What you see:** Team Agile's Releases tab reads a plan as passed when a release tag of its own major version is
@@ -158,20 +172,31 @@ named for its tag"
 
 **Issue:** [#785](https://github.com/johnfrog76/toolkit/issues/785)
 
-### A shipped release's GitHub milestones frame is empty
+### No verb writes a plan's GitHub milestone line
 
-**What you see:** On Team Agile's Releases tab the release in progress lists the GitHub milestones its plan
-wraps (its order file's `**GitHub milestone:**` lines), each with its progress. A shipped release's frame
-still says `No GitHub milestone was attached to this release.`: the milestones reached between its tag and
-the one before it are not read, and planned-and-shipped, carried and shipped-without-a-plan are not shown
-side by side. A plan that wraps no milestone says `No GitHub milestone is attached to this release yet.`, as
-before. No verb writes the `**GitHub milestone:**` line either: it is written by hand. Where the repository
-has GitHub milestones, they are still listed under the releases, in the panel the Stats tab draws too.
+**What you see:** On Team Agile's Releases tab a plan lists the GitHub milestones its order file names
+(`**GitHub milestone:** <title>`, one line each), with their issues beside its cards, and each shipped release
+lists the milestones reached in its window. A plan that names none says `No GitHub milestone is attached to
+this release yet.` The `**GitHub milestone:**` line is written by hand: `Plan` does not write it.
 
 **Where you meet it:** [Team Agile](modules/solitaire-agile.md#the-releases-tab-one-release-per-page), "The
-Releases tab: one release per page"
+Releases tab: one release per page"; [Releases](hub/milestones.md#a-plan-wraps-github-milestones), "A plan
+wraps GitHub milestones"
 
-**Issue:** [#776](https://github.com/johnfrog76/toolkit/issues/776)
+**Issue:** [#781](https://github.com/johnfrog76/toolkit/issues/781)
+
+### Two release tags on one commit share one moment
+
+**What you see:** On Team Agile's Releases tab, and in `Releases`, two release tags on one commit share one
+moment. With no dated `CHANGELOG.md` headings to tell them apart, the lower version takes the milestones
+reached in that window and the other shows none. The same happens when a later release is cut the same day as
+a lightweight one that has a dated heading: that release's day ends at the later tag's moment, so the later
+release lists no milestones, and the ones closed up to its commit sit under the release before it.
+
+**Where you meet it:** [Team Agile](modules/solitaire-agile.md#releases-what-shipped-read-from-git), "Releases:
+what shipped, read from git"
+
+**Issue:** [#791](https://github.com/johnfrog76/toolkit/issues/791)
 
 ### A webhook set after the agent started is not seen
 
