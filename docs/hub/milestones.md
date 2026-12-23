@@ -442,11 +442,13 @@ card's own line still names the plan it was aimed at, and its order file still l
 lives in the hub, not in the repository the tag is in, so there is no copy of the plan "as it was" to read.
 What a shipped release was planned to hold is read from the cards' release lines as they stand -- which is
 exactly what the plan was, because no verb moves a line when a tag is cut. A card is **planned for** a release
-`T` when its line names a version above the release tag before `T` and at or below `T` (`T` itself, or a plan
-the tags up to `T` pass, a maintenance plan only on its own line; `1.9.0` and `v1.9.0` are one version), or when it was **carried into** `T` (never a maintenance release): its line names a plan at or below the release
+`T` when its line names a version above the release tag cut before `T` -- by when it was tagged, not by version -- and at or below `T` (`T` itself, or a plan
+the tags up to `T` pass, the tags cut at or before `T`, a maintenance plan only on its own line; `1.9.0` and `v1.9.0` are one version), or when it was **carried into** `T` (never a maintenance release): its line names a plan at or below the release
 before `T`, and it was carried past that release by the carried rule and had shipped in none. Those are the cards
-the Releases tab listed while `T` was being built, except where a patch was tagged after a later release
-([Known gaps](../KNOWN-GAPS.md#a-shipped-releases-carried-in-cards-are-read-by-version-not-by-date)). Then:
+the Releases tab listed while `T` was being built. A patch tagged after a later release (`v1.7.1` after `v1.8.0`) is never
+the release before that later one, so a card open on its line is planned for the later release and not marked carried from the
+patch. A tag's time is its own moment -- an annotated tag's time, a lightweight tag's commit -- and tags at one moment, or a
+set where any tag has no readable date, are read in version order. Then:
 
 | Group | A card that |
 | --- | --- |

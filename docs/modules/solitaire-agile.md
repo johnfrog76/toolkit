@@ -2112,15 +2112,17 @@ issue is wrapped -- asserted by
 also read in three groups, from the cards' release lines as they stand and git's answer -- nothing is stored,
 and no verb moves a line when a tag is cut, so the lines are the plan as it was (the order file is the hub's,
 not the repository's, so there is no copy of it at the tag to read). For a release `T`, with `P` the release
-tag below it by version:
+tag cut before it **in time** (a tag's own moment: an annotated tag's time, a lightweight tag's commit; tags at
+one moment, or a set where any tag has no readable date, fall back to version order) and "the tags up to `T`"
+the ones cut at or before it:
 
 - **Planned for `T`**: a card whose release line names a version above `P` and at or below `T` -- `T`, or a plan
   the tags up to `T` pass (a plan marked `**Maintenance:** yes` is not planned for a release above its own
   `major.minor` line) -- versions compared by number, so a line `1.9.0` is planned for the tag `v1.9.0` -- and a card **carried into `T`**: its line at or below `P`, carried past `P` by
   the one carried rule, where `T` is not a maintenance release (nothing is carried into a maintenance plan) (`Test-P20CardCarried`, the rule the release in progress uses) and in no release by
-  `P`. These are the cards the release in progress listed while `T` was being built -- except where a patch was
-  tagged after a later release ([Known gaps](../KNOWN-GAPS.md#a-shipped-releases-carried-in-cards-are-read-by-version-not-by-date))
-  -- with one difference, on purpose: an open card that already shipped by `P` is not planned for `T`, though the release in progress
+  `P`. These are the cards the release in progress listed while `T` was being built -- a patch tagged after a later
+  release (`v1.7.1` after `v1.8.0`) is never the release before it, so a card open on its line is planned for the
+  later release, not marked carried from the patch -- with one difference, on purpose: an open card that already shipped by `P` is not planned for `T`, though the release in progress
   still lists it (below). The first release has no `P`: every line at or below it that the tags up to it pass is its plan.
 - **Planned and shipped** (`plannedShipped`): planned for `T`, and shipped in `T`. A card carried into `T`
   keeps its `Carried from <tag>`.
@@ -3201,9 +3203,6 @@ Each of these is a block on [Known gaps](../KNOWN-GAPS.md), with its issue:
   ([No verb writes a plan's GitHub milestone line](../KNOWN-GAPS.md#no-verb-writes-a-plans-github-milestone-line)).
 - **Two release tags on one commit share one moment.** The lower version takes the milestones and the other
   shows none ([Two release tags on one commit share one moment](../KNOWN-GAPS.md#two-release-tags-on-one-commit-share-one-moment)).
-- **A shipped release's previous release is read by version.** With a patch tagged after a later release
-  (`v1.7.1` after `v1.8.0`), the later release's groups can show a card as carried from the patch
-  ([A shipped release's carried-in cards are read by version, not by date](../KNOWN-GAPS.md#a-shipped-releases-carried-in-cards-are-read-by-version-not-by-date)).
 - **The celebration's mark is per browser.** Another browser, or one whose site data was cleared, celebrates a
   reached milestone once more on first sight
   ([A reached milestone celebrates once per browser](../KNOWN-GAPS.md#a-reached-milestone-celebrates-once-per-browser)).
