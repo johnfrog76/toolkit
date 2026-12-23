@@ -92,6 +92,7 @@ if (-not (Test-Path Function:\Get-P20CardSquashHashes)) { . (Join-Path $PSScript
 # The order files and the one state rule's helpers: the plan reads releases/ by them.
 if (-not (Test-Path Function:\Get-P20MilestoneOrder)) { . (Join-Path $PSScriptRoot 'Get-MilestoneOrder.ps1') }
 # The changelog kinds and their headings, the fold's own table: the notes so far group by it.
+if (-not (Test-Path Function:\Get-P20CardIssueNumber)) { . (Join-Path $PSScriptRoot 'Resolve-CardName.ps1') }
 if (-not (Test-Path Function:\Get-P20ChangelogFileName)) { . (Join-Path $PSScriptRoot 'Get-ChangelogKinds.ps1') }
 
 function Get-P20ReleasesWords {
@@ -1363,6 +1364,15 @@ function Invoke-P20ReleasePlan {
         }
     }
 
+    # The key an id has in $issueOf, or $null: the one id rule (Get-P20CardIssueNumber),
+    # and no billing filter -- this reads what shipped, not what is billable.
+    $issueKeyOf = {
+        param($Id)
+        $n = Get-P20CardIssueNumber ([string]$Id)
+        if ($null -ne $n -and $issueOf.ContainsKey([string]$n)) { return [string]$n }
+        return $null
+    }
+
     # -- Every card of the Space by id, for the join -----------------------------------
     $allById = @{}
     foreach ($row in @($Cards)) {
@@ -1403,7 +1413,7 @@ function Invoke-P20ReleasePlan {
             $id = [string]$id
             if ($placed.ContainsKey($id)) { continue }
             if ($ranked.ContainsKey($id)) { $entries += , @{ card = $byId[$id]; issueKey = $id }; $placed[$id] = $true }
-            elseif ($issueOf.ContainsKey($id)) { $entries += , @{ card = $null; issueKey = $id }; $placed[$id] = $true }
+            elseif ($null -ne (& $issueKeyOf $id)) { $entries += , @{ card = $null; issueKey = $id }; $placed[$id] = $true }
         }
         # The cards it does not list, by Created.
         foreach ($id in @($order.Unranked)) {
@@ -1469,10 +1479,11 @@ function Invoke-P20ReleasePlan {
         $cid = [string]$row.id
         # Carried, and its issue in a wrapped milestone: its mark and its place stay,
         # and the milestone's chip says where else it is. Its line is the mark's tag.
-        if ($issueOf.ContainsKey($cid)) {
-            $out.issue = [int]$issueOf[$cid].issue.number
-            $out.url = [string]$issueOf[$cid].issue.url
-            $out.sources = [object[]]@(, (& $milestoneSource $issueOf[$cid].title))
+        $cidKey = & $issueKeyOf $cid
+        if ($null -ne $cidKey) {
+            $out.issue = [int]$issueOf[$cidKey].issue.number
+            $out.url = [string]$issueOf[$cidKey].issue.url
+            $out.sources = [object[]]@(, (& $milestoneSource $issueOf[$cidKey].title))
         }
         $rows += , $out
         [void]$counted.Add($out)
@@ -1480,7 +1491,8 @@ function Invoke-P20ReleasePlan {
     foreach ($e in $entries) {
         $key = [string]$e.issueKey
         $hit = $null
-        if ($issueOf.ContainsKey($key)) { $hit = $issueOf[$key] }
+        $hitKey = & $issueKeyOf $key
+        if ($null -ne $hitKey) { $hit = $issueOf[$hitKey] }
         $card = $e.card
         # An issue a card is joined to: the card's row, whoever's line names what.
         if ($null -eq $card -and $null -ne $hit -and $allById.ContainsKey($key)) { $card = Select-P20ReleaseCardOfId -Rows $allById[$key] -Archive $archive }

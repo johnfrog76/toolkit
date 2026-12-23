@@ -173,8 +173,9 @@ function Get-P20CornerClosed {
     $to = ConvertTo-P20RitualTime $AsOf
     $first = $from.ToString('yyyy-MM-dd', $inv)
     $last = $to.ToString('yyyy-MM-dd', $inv)
-    $numbers = @{}
-    foreach ($i in @($Issues)) { if ($null -ne $i) { $numbers[[string][int](Get-P20SuggestField $i 'number')] = $true } }
+    # The join, blind to billing: a card that names an issue of the read is that issue's row.
+    $issueNumbers = @(@($Issues) | Where-Object { $null -ne $_ } | ForEach-Object { [int](Get-P20SuggestField $_ 'number') })
+    $unjoined = (Join-P20CardsToIssues -Cards $Cards -Numbers $issueNumbers).Alone
     $seen = @{}
     $out = New-Object System.Collections.ArrayList
     foreach ($issue in @($Issues | Where-Object { $null -ne $_ } | Sort-Object { [int](Get-P20SuggestField $_ 'number') })) {
@@ -190,14 +191,14 @@ function Get-P20CornerClosed {
         [void]$out.Add([ordered]@{ ref = $ref; kind = 'issue'; milestone = $title; day = (ConvertTo-P20SuggestDay $closedAt); billable = $true; github = $true })
     }
     $sorted = New-Object 'System.Collections.Generic.List[object]'
-    foreach ($card in @($Cards)) { if ($null -ne $card) { $sorted.Add($card) } }
+    foreach ($card in $unjoined) { $sorted.Add($card) }
     $sorted.Sort([System.Comparison[object]] { param($a, $b) [string]::CompareOrdinal([string](Get-P20SuggestField $a 'file'), [string](Get-P20SuggestField $b 'file')) })
     foreach ($card in $sorted) {
         $cid = [string](Get-P20SuggestField $card 'id')
         $title = [string](Get-P20SuggestField $card 'sprint')
         $day = ConvertTo-P20SuggestDay (Get-P20SuggestField $card 'closed')
         if ([string](Get-P20SuggestField $card 'folder') -ne [string]$c.folders.archive) { continue }
-        if (-not $cid -or $numbers.ContainsKey($cid) -or $seen.ContainsKey($cid) -or -not $title) { continue }
+        if (-not $cid -or $seen.ContainsKey($cid) -or -not $title) { continue }
         if (-not $day -or [string]::CompareOrdinal($day, $first) -lt 0 -or [string]::CompareOrdinal($day, $last) -gt 0) { continue }
         $seen[$cid] = $true
         $billable = Get-P20SuggestField $card 'billable'

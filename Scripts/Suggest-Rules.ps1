@@ -306,15 +306,15 @@ function Get-P20SuggestionItems {
         if ($desc.StartsWith($prefix) -and $desc.Substring($prefix.Length).Trim()) { $sizes[[string](Get-P20SuggestField $lab 'name')] = $true }
     }
     $sev = @(Get-P20SuggestSeverities -PackageRoot $PackageRoot)
-    $numbers = @{}
-    foreach ($i in @($Issues)) { if ($null -ne $i) { $numbers[[string][int](Get-P20SuggestField $i 'number')] = $true } }
+    $issueNumbers = @(@($Issues) | Where-Object { $null -ne $_ } | ForEach-Object { [int](Get-P20SuggestField $_ 'number') })
     $currentName = [string]$c.folders.current
     $current = @($Cards | Where-Object { $null -ne $_ -and [string](Get-P20SuggestField $_ 'folder') -eq $currentName })
+    # The join is blind to billing: a card that names an issue is that issue's, and
+    # so is never its own item. Only the lane the issue takes passes the billing filter.
+    $join = Join-P20CardsToIssues -Cards $current -Numbers $issueNumbers
     $laneOf = @{}
-    foreach ($card in $current) {
-        $cid = [string](Get-P20SuggestField $card 'id')
-        $billable = Get-P20SuggestField $card 'billable'
-        if ($numbers.ContainsKey($cid) -and -not ($billable -is [bool] -and -not $billable)) { $laneOf[$cid] = [string](Get-P20SuggestField $card 'status') }
+    foreach ($number in @($join.Joined.Keys)) {
+        foreach ($card in @(Select-P20BillableCards -Cards $join.Joined[$number])) { $laneOf[[string]$number] = [string](Get-P20SuggestField $card 'status') }
     }
     $items = New-Object System.Collections.ArrayList
     $sortedIssues = @($Issues | Where-Object { $null -ne $_ } | Sort-Object { [int](Get-P20SuggestField $_ 'number') })
@@ -358,11 +358,11 @@ function Get-P20SuggestionItems {
             })
     }
     $sortedCards = New-Object 'System.Collections.Generic.List[object]'
-    foreach ($card in $current) { $sortedCards.Add($card) }
+    foreach ($card in $join.Alone) { $sortedCards.Add($card) }
     $sortedCards.Sort([System.Comparison[object]] { param($a, $b) [string]::CompareOrdinal([string](Get-P20SuggestField $a 'file'), [string](Get-P20SuggestField $b 'file')) })
     foreach ($card in $sortedCards) {
         $cid = [string](Get-P20SuggestField $card 'id')
-        if (-not $cid -or $numbers.ContainsKey($cid)) { continue }
+        if (-not $cid) { continue }
         $tags = @(Get-P20SuggestField $card 'tags' | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ })
         $size = ''
         foreach ($tg in $tags) { if ($sizes.ContainsKey($tg)) { $size = $tg; break } }

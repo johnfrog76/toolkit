@@ -2579,6 +2579,98 @@ def _cp1252_console(payload):
     return run
 
 
+class TheCardIssueJoinTable(unittest.TestCase):
+    """Tests/fixtures/rituals/card-issue-join.json -- the same rows tkTestToolkit -Rituals
+    asserts against the CLI's rules. Releases has no Python half, so its row is asserted
+    from the CLI suite only."""
+
+    TABLE = json.loads((FIXTURES / "card-issue-join.json").read_text(encoding="utf-8"))
+    AS_OF = datetime.fromisoformat("2026-12-02T09:00:00-08:00")
+
+    def setUp(self):
+        from agent.core import parsers
+        from agent.solitaire import corner, suggest
+
+        self.parsers, self.corner, self.suggest = parsers, corner, suggest
+        self.issues = self.TABLE["issues"]
+        self.cards = [
+            {**c, "folder": "current", "created": "2026-11-20", "tags": [], "milestoneFromGitHub": False}
+            for c in self.TABLE["cards"]
+        ]
+        self.numbers = [i["number"] for i in self.issues]
+
+    @staticmethod
+    def _shape(joined: dict, alone: list) -> dict:
+        return {
+            "joined": {str(n): [c["id"] for c in rows] for n, rows in sorted(joined.items())},
+            "alone": sorted(c["id"] for c in alone),
+        }
+
+    def _want(self, reader: str) -> dict:
+        got = self.TABLE["readers"][reader]
+        return {"joined": got["joined"], "alone": sorted(got["alone"])}
+
+    def test_the_helper_joins_blind_to_billing(self):
+        joined, alone = self.parsers.join_cards_to_issues(self.cards, self.numbers)
+        want = self.TABLE["helper"]
+        self.assertEqual(self._shape(joined, alone), {"joined": want["joined"], "alone": sorted(want["alone"])})
+
+    def test_the_id_rule_is_one_rule(self):
+        for row in self.TABLE["idRule"]:
+            with self.subTest(id=row["id"]):
+                self.assertEqual(self.parsers.card_issue_number(row["id"]), row["number"])
+
+    def test_the_billing_filter_drops_what_says_it_is_not_billable(self):
+        kept = [c["id"] for c in self.parsers.billable_cards(self.cards)]
+        self.assertEqual(kept, ["141", "143", "160", "K7M2"])
+        self.assertEqual(self.parsers.billable_cards([{"id": "1"}]), [{"id": "1"}])
+
+    def test_the_standup_filters_then_joins(self):
+        self.assertTrue(self.TABLE["readers"]["standup"]["billingFilter"])
+        labels = [{"name": "opus", "description": "Routed to Opus"}]
+        filled = standup.fill_joined_standup(
+            self.AS_OF,
+            labels,
+            self.issues,
+            {"ok": True, "reason": ""},
+            self.cards,
+            space="widgets",
+            space_name="Widgets",
+        )
+        joined = {}
+        for link in filled.links:
+            joined.setdefault(link.number, []).append({"id": link.id})
+        want = self._want("standup")
+        self.assertEqual({str(n): [c["id"] for c in rows] for n, rows in sorted(joined.items())}, want["joined"])
+        # What the fill joins is the cards in play, joined: the alone ones take no row of their own here.
+        in_play_joined, in_play_alone = self.parsers.join_cards_to_issues(
+            standup.cards_in_play(self.cards), self.numbers
+        )
+        self.assertEqual(self._shape(in_play_joined, in_play_alone), want)
+
+    def test_the_suggestion_joins_a_not_billable_card_and_takes_its_lane_from_the_billable(self):
+        self.assertTrue(self.TABLE["readers"]["suggestion"]["billingFilter"])
+        items = self.suggest.suggest_items([], self.issues, self.cards, set())
+        want = self.TABLE["readers"]["suggestion"]
+        own = sorted(i["id"] for i in items if i["kind"] == "card")
+        self.assertEqual(own, sorted(want["alone"]))
+        lanes = {str(i["number"]): i["lane"] for i in items if i["kind"] == "issue"}
+        self.assertEqual(lanes, want["lanes"])
+
+    def test_the_corners_closed_list_joins_blind_to_billing(self):
+        self.assertFalse(self.TABLE["readers"]["cornerClosed"]["billingFilter"])
+        issues = [{**i, "state": "CLOSED"} for i in self.issues]
+        cards = [{**c, "folder": "archive"} for c in self.cards]
+        since, as_of = (
+            datetime.fromisoformat("2026-12-01T00:00:00+00:00"),
+            datetime.fromisoformat("2026-12-02T00:00:00+00:00"),
+        )
+        rows = self.corner.corner_closed(issues, cards, since, as_of)
+        own = sorted(r["ref"] for r in rows if r["kind"] == "card")
+        self.assertEqual(own, sorted(self.TABLE["readers"]["cornerClosed"]["alone"]))
+        self.assertEqual(sorted(r["ref"] for r in rows if r["kind"] == "issue"), ["#141", "#142", "#143", "#150"])
+
+
 class TheRoute(unittest.TestCase):
     features = {"solitaireAgile": True}
     # The toolkit Space's own features block (spaces[].features): the suggestion's switch lives there.

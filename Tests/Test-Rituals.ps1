@@ -523,6 +523,64 @@ finally {
     Remove-Item $readerDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# -- 1a''. How a card joins its issue: the helper, the billing filter, and who applies it ---
+# Tests/fixtures/rituals/card-issue-join.json, the SAME rows Tests/test_rituals.py asserts
+# against join_cards_to_issues and the three readers; Tests/Test-Releases.ps1 holds Releases' row.
+$cijTable = [System.IO.File]::ReadAllText((Join-Path $fixtureDir 'card-issue-join.json')) | ConvertFrom-Json
+if (-not (Test-Path Function:\Join-P20CardsToIssues)) { . (Join-Path $pkgRoot 'Scripts/Resolve-CardName.ps1') }
+if (-not (Test-Path Function:\Get-P20CornerClosed)) { . (Join-Path $pkgRoot 'Scripts/Corner-Rules.ps1') }
+function ConvertTo-JoinShape {
+    # A join's answer as one comparable string: "141=141;142=142|alone:160,K7M2".
+    param($Joined, $Alone)
+    $parts = @(@($Joined.Keys | Sort-Object) | ForEach-Object { "$_=" + ((@($Joined[$_] | ForEach-Object { [string]$_.id }) | Sort-Object) -join ',') })
+    return ($parts -join ';') + '|alone:' + ((@($Alone | ForEach-Object { [string]$_.id }) | Sort-Object) -join ',')
+}
+function ConvertTo-WantShape {
+    param($Want)
+    $parts = @(@($Want.joined.PSObject.Properties | Sort-Object { [int]$_.Name }) | ForEach-Object { "$($_.Name)=" + ((@($_.Value | ForEach-Object { [string]$_ }) | Sort-Object) -join ',') })
+    return ($parts -join ';') + '|alone:' + ((@($Want.alone | ForEach-Object { [string]$_ }) | Sort-Object) -join ',')
+}
+$cijCards = @($cijTable.cards | ForEach-Object {
+        [ordered]@{ id = [string]$_.id; file = [string]$_.file; title = [string]$_.title; billable = [bool]$_.billable; status = [string]$_.status
+            sprint = [string]$_.sprint; closed = [string]$_.closed; release = [string]$_.release; folder = 'current'; created = '2026-11-20'
+            tags = [object[]]@(); milestoneFromGitHub = $false }
+    })
+$cijIssues = @($cijTable.issues | ForEach-Object { [ordered]@{ number = [int]$_.number; title = [string]$_.title; state = 'OPEN'; labels = @(); milestone = [string]$_.milestone; closedAt = '2026-12-01T10:00:00Z'; assignees = @() } })
+$cijNumbers = @($cijIssues | ForEach-Object { [int]$_.number })
+$cijHelper = Join-P20CardsToIssues -Cards $cijCards -Numbers $cijNumbers
+Assert-True 'the join helper joins blind to billing: a not-billable card whose id is an issue joins' ((ConvertTo-JoinShape $cijHelper.Joined $cijHelper.Alone) -ceq (ConvertTo-WantShape $cijTable.helper)) ((ConvertTo-JoinShape $cijHelper.Joined $cijHelper.Alone) + ' want ' + (ConvertTo-WantShape $cijTable.helper))
+foreach ($row in @($cijTable.idRule)) {
+    $gotNumber = Get-P20CardIssueNumber ([string]$row.id)
+    $wantNumber = $row.number
+    Assert-True ("the one id rule: '$($row.id)' names " + $(if ($null -eq $wantNumber) { 'no issue' } else { "issue $wantNumber" })) (($null -eq $wantNumber -and $null -eq $gotNumber) -or ($null -ne $wantNumber -and $null -ne $gotNumber -and [int]$gotNumber -eq [int]$wantNumber)) "got '$gotNumber'"
+}
+$cijBillable = @(Select-P20BillableCards -Cards $cijCards)
+Assert-True 'the billing filter drops what says it is not billable and keeps the rest in order' ((@($cijBillable | ForEach-Object { $_.id }) -join ',') -ceq '141,143,160,K7M2') (@($cijBillable | ForEach-Object { $_.id }) -join ',')
+Assert-True 'the billing filter reads a row with no billable key as billable' (@(Select-P20BillableCards -Cards @(@{ id = '1' })).Count -eq 1)
+# The standup: filter, then join.
+Assert-True 'the table says the standup applies the billing filter' ([bool]$cijTable.readers.standup.billingFilter)
+$cijStand = Join-P20CardsToIssues -Cards (Get-P20StandupCardsInPlay -Cards $cijCards) -Numbers $cijNumbers
+Assert-True 'the standup joins the cards in play: a not-billable card is neither joined nor alone' ((ConvertTo-JoinShape $cijStand.Joined $cijStand.Alone) -ceq (ConvertTo-WantShape $cijTable.readers.standup)) (ConvertTo-JoinShape $cijStand.Joined $cijStand.Alone)
+$cijFill = Invoke-P20StandupJoinedFill -AsOf ([datetime]'2026-12-02T09:00:00-08:00') -Labels @([pscustomobject]@{ name = 'opus'; description = 'Routed to Opus' }) -Issues @($cijIssues) -Tracker @{ ok = $true; reason = '' } -Cards @($cijCards) -Space 'widgets' -SpaceName 'Widgets' -PackageRoot $pkgRoot
+$cijLinks = @($cijFill.links | Sort-Object { [int]$_.number } | ForEach-Object { "$($_.number)=$($_.id)" }) -join ';'
+Assert-True 'the standup fill links the billable joined cards and no other' ($cijLinks -ceq '141=141;143=143') $cijLinks
+# The suggestion: the join is blind, the lane takes the filter.
+Assert-True 'the table says the suggestion applies the billing filter, for the lane' ([bool]$cijTable.readers.suggestion.billingFilter)
+$cijItems = @(Get-P20SuggestionItems -Labels @() -Issues @($cijIssues) -Cards $cijCards -PackageRoot $pkgRoot)
+$cijOwn = (@($cijItems | Where-Object { [string]$_.kind -ceq 'card' } | ForEach-Object { [string]$_.id } | Sort-Object) -join ',')
+Assert-True 'the suggestion makes an item of a card that names no issue and of no card that names one, billable or not' ($cijOwn -ceq ((@($cijTable.readers.suggestion.alone | ForEach-Object { [string]$_ }) | Sort-Object) -join ',')) $cijOwn
+$cijLanes = (@($cijItems | Where-Object { [string]$_.kind -ceq 'issue' } | Sort-Object { [int]$_.number } | ForEach-Object { "$($_.number)=$($_.lane)" }) -join ';')
+$cijWantLanes = (@($cijTable.readers.suggestion.lanes.PSObject.Properties | Sort-Object { [int]$_.Name } | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ';')
+Assert-True 'the suggestion takes an issue''s lane from its billable card alone' ($cijLanes -ceq $cijWantLanes) "$cijLanes want $cijWantLanes"
+# The Corner's closed list: archived cards, the issues closed.
+Assert-True 'the table says the Corner''s closed list does not filter the join' (-not [bool]$cijTable.readers.cornerClosed.billingFilter)
+$cijArchived = @($cijCards | ForEach-Object { $c = [ordered]@{}; foreach ($k in $_.Keys) { $c[$k] = $_[$k] }; $c['folder'] = 'archive'; $c })
+$cijClosedIssues = @($cijIssues | ForEach-Object { $i = [ordered]@{}; foreach ($k in $_.Keys) { $i[$k] = $_[$k] }; $i['state'] = 'CLOSED'; $i })
+$cijClosed = @(Get-P20CornerClosed -Issues $cijClosedIssues -Cards $cijArchived -Since '2026-12-01T00:00:00+00:00' -AsOf '2026-12-02T00:00:00+00:00')
+$cijClosedCards = (@($cijClosed | Where-Object { [string]$_.kind -ceq 'card' } | ForEach-Object { [string]$_.ref } | Sort-Object) -join ',')
+Assert-True 'the Corner''s closed list skips a card whose id is an issue, billable or not' ($cijClosedCards -ceq ((@($cijTable.readers.cornerClosed.alone | ForEach-Object { [string]$_ }) | Sort-Object) -join ',')) $cijClosedCards
+Assert-True 'and lists the four closed issues' ((@($cijClosed | Where-Object { [string]$_.kind -ceq 'issue' } | ForEach-Object { [string]$_.ref } | Sort-Object) -join ',') -ceq '#141,#142,#143,#150')
+
 # -- 1b'. Both: issues and cards, joined on the id ----------------------------
 # Tests/fixtures/rituals/standup-joined.json, every case, the SAME rows
 # Tests/test_rituals.py asserts against fill_joined_standup.

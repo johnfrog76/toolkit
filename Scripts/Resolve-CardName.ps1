@@ -163,6 +163,53 @@ function Get-P20CardId {
     return $id
 }
 
+function Get-P20CardIssueNumber {
+    <#
+        The issue number a card's id names, or $null. The ONE rule a card joins
+        its GitHub issue by: the id is a work item number -- ASCII digits only,
+        written as the number is (no leading zero, which Get-P20CardId has
+        already taken off a card's name) -- and the issue has that number. A short
+        id (K7M2) names no issue. Billing is not asked here: see
+        Select-P20BillableCards. card_issue_number in agent/core/parsers.py is the
+        mirror, held to it by Tests/fixtures/rituals/card-issue-join.json.
+    #>
+    param([AllowNull()][AllowEmptyString()][string]$Id)
+    if (-not $Id -or $Id -cnotmatch '^(?:0|[1-9][0-9]*)$') { return $null }
+    $n = 0
+    if ([int]::TryParse($Id, [System.Globalization.NumberStyles]::None, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$n)) { return $n }
+    return $null
+}
+
+function Join-P20CardsToIssues {
+    <#
+        Cards joined to the issues of a read, by id, in the order given. -Numbers
+        is the issue numbers the read holds. Returns @{ Joined; Alone }: Joined is
+        issue number -> the cards that name it (an issue may have several rounds),
+        Alone the cards that name none. Blind to billing -- a not-billable card
+        joins like any other; a reader that must not count one calls
+        Select-P20BillableCards first, or on what it takes from the join. join_cards_to_issues
+        in agent/core/parsers.py is the mirror.
+    #>
+    param($Cards, [int[]]$Numbers = @())
+    $known = @{}
+    foreach ($n in @($Numbers)) { $known[[int]$n] = $true }
+    $joined = @{}
+    $alone = New-Object System.Collections.ArrayList
+    foreach ($card in @($Cards)) {
+        if ($null -eq $card) { continue }
+        $id = ''
+        if ($card -is [System.Collections.IDictionary]) { if ($card.Contains('id')) { $id = [string]$card['id'] } }
+        elseif ($card.PSObject.Properties['id']) { $id = [string]$card.id }
+        $number = Get-P20CardIssueNumber $id
+        if ($null -ne $number -and $known.ContainsKey($number)) {
+            if (-not $joined.ContainsKey($number)) { $joined[$number] = New-Object System.Collections.ArrayList }
+            [void]$joined[$number].Add($card)
+        }
+        else { [void]$alone.Add($card) }
+    }
+    return @{ Joined = $joined; Alone = $alone }
+}
+
 function Test-P20CardFileName {
     <#
         Is this file name a card? Any name that does not start with a dot and

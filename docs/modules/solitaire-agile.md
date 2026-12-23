@@ -1482,7 +1482,8 @@ work?" is `team`, derived and locked, and the module is on only where the answer
 
 **The input** is the open work of the Space as the standup joins it: an open issue is one item, and a
 card in `current/` whose id is that issue's number adds its lane (Active without one); a card with an id
-of its own is its own item; a not-billable card is an item that is excluded first. An issue's severity and
+of its own is its own item; a not-billable card is an item that is excluded first, and one whose id is an
+issue's number still joins it -- only its lane is left out ([who applies the billing filter](#the-join)). An issue's severity and
 size are its labels (the triage ceremony's `sev1`-`sev3`, the worker labels), who has it is the triage rule
 ([who](#who-takes-it): its first assignee -- `me` when that is the signed-in `gh` user, `@<login>` otherwise
 -- else its size; the standup asks `gh api user` once per call, the read Triage makes, and only while the
@@ -2040,8 +2041,8 @@ GitHub's; the release is the plan. The rule is `Invoke-P20ReleasePlan` again, an
   (`GitHub milestone: Sprint 4`). A card joined to a milestone's issue has that chip and a second, `release line`
   (named `Release line: <tag>`), which says its tag only when the line names another release than the plan's:
   `release line v2.0.0`. Every word is the verb's (`Get-P20ReleasesWords`); the terminal prints the same chips.
-- **Joined on the id.** An issue whose number is a card's id -- the join the standup, Triage and the suggestion
-  already use ([The join](#the-join)) -- is **that card's row, once**: the card's title and state, the issue's
+- **Joined on the id.** An issue whose number is a card's id -- the join the standup, the suggestion and the
+  Corner use, from the one helper, and with no billing filter here ([The join](#the-join)) -- is **that card's row, once**: the card's title and state, the issue's
   number and page, the milestone's chip and the `release line` chip. The card's release line and the issue's
   GitHub milestone are two owners with no mirror: when they disagree -- the card's line names `v1.3.0`, its
   issue sits in a milestone the `v1.2.0` plan wraps -- the row shows, its chip says `release line v1.3.0`, it is
@@ -2706,6 +2707,25 @@ billable.
 
 The join is keyed on the card's id, by the one id rule (`Resolve-CardName.ps1`, `card_id()`): a tracker
 number, or an id of the card's own.
+
+**One join, one billing filter, and who applies it.** Every reader that joins a card to its GitHub issue does
+it through ONE helper, and the helper does not ask about billing: `Join-P20CardsToIssues`
+(`Scripts/Resolve-CardName.ps1`) and `join_cards_to_issues` (`agent/core/parsers.py`), over the one id rule,
+`Get-P20CardIssueNumber` / `card_issue_number` -- an id of ASCII digits, written as the number is, that an
+issue of the read has; a short id (`K7M2`) names no issue. Whether a not-billable card counts is a separate,
+named step, the billing filter -- `Select-P20BillableCards` (`Scripts/Get-PromptFileStatus.ps1`, beside
+`Test-P20CardBillable`) and `billable_cards` (`agent/core/parsers.py`) -- which a reader calls, or does not,
+on purpose:
+
+| Reader | Applies the billing filter | Why |
+| --- | --- | --- |
+| The standup (`Get-P20StandupCardsInPlay`, `cards_in_play`) | yes, before the join | A not-billable card is not a standup row and adds nothing to one -- Daily's rule |
+| The suggestion (`Get-P20SuggestionItems`, `suggest_items`) | yes, for the issue's lane only | A not-billable card still joins, so it is never an item of its own beside its issue; the issue's lane comes from the billable cards that name it |
+| The Corner's closed list (`Get-P20CornerClosed`, `corner_closed`) | no, on the join | The issue stands for the card, billable or not; the closed list's own billable checks are on the items no issue stands for |
+| Releases (`Invoke-P20ReleasePlan`, CLI only) | no | It reads what shipped: "not billable" is about cost and time, not about what a release held |
+
+`Tests/fixtures/rituals/card-issue-join.json` pins the table, from both halves for the first three and from
+`tkTestToolkit -Releases` for the last (Releases has no Python half).
 
 | The card | In the standup |
 | --- | --- |

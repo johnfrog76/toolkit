@@ -47,6 +47,7 @@ from ..core.consts import (
     status_code_review,
     status_in_progress,
 )
+from ..core.parsers import billable_cards, join_cards_to_issues
 from .standup import Standup, Suggestion, _label_names, ceremonies, worker_name
 from .triage import who
 
@@ -252,13 +253,12 @@ def suggest_items(
         if str(lab.get("description") or "").startswith(prefix) and worker_name(str(lab.get("description") or ""))
     }
     sev = severities()
-    numbers = {str(int(i.get("number", 0))) for i in issues or []}
+    numbers = [int(i.get("number", 0)) for i in issues or []]
     current = [c for c in cards or [] if str(c.get("folder", "")) == folder_current()]
-    lane_of = {
-        str(c.get("id") or ""): str(c.get("status") or "")
-        for c in current
-        if c.get("billable", True) is not False and str(c.get("id") or "") in numbers
-    }
+    # The join is blind to billing: a card that names an issue is that issue's, and so is
+    # never its own item. Only the lane the issue takes passes the billing filter.
+    joined, unjoined = join_cards_to_issues(current, numbers)
+    lane_of = {str(number): str(c.get("status") or "") for number, rows in joined.items() for c in billable_cards(rows)}
     items: list[dict] = []
     for issue in sorted(issues or [], key=lambda i: int(i.get("number", 0))):
         if str(issue.get("state", "")).upper() != "OPEN":
@@ -287,9 +287,9 @@ def suggest_items(
                 "waiting": f"#{n}" in waiting,
             }
         )
-    for card in sorted(current, key=lambda c: str(c.get("file", ""))):
+    for card in sorted(unjoined, key=lambda c: str(c.get("file", ""))):
         cid = str(card.get("id") or "")
-        if not cid or cid in numbers:
+        if not cid:
             continue
         tags = [str(t) for t in card.get("tags") or []]
         size = next((t for t in tags if t in sizes), "")
