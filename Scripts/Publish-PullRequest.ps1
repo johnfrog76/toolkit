@@ -129,6 +129,10 @@ if ($Card) {
     else {
         $hit = Resolve-P20CardArgument -Argument $Card -Folder $folders.Current -WorkItemTypes $types
         $found = @($hit.Match | Where-Object { $_.Name -like '*.prompt.md' })
+        if ($hit.UnknownRepo) {
+            Write-P20UnknownRepositoryRefusal -Result $hit -Argument $Card -Command 'PublishPR'
+            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
         if ($found.Count -eq 0) {
             if ($hit.IsId) {
                 Write-CliError -Message "No card with id '$Card' in current/." `
@@ -140,8 +144,8 @@ if ($Card) {
             exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
         }
         if ($found.Count -gt 1) {
-            Write-CliError -Message "'$Card' matches $($found.Count) cards in current/: $(($found | ForEach-Object { $_.Name }) -join ', ')" `
-                -Hint 'Name the card by its id or its full filename.'
+            Write-CliError -Message "'$Card' matches $($found.Count) cards in current/: $(Format-P20CardMatchList -Result $hit -Match $found)." `
+                -Hint (Get-P20RepositoryHint -Result $hit -Command 'PublishPR' -Default 'Name the card by its id or its full filename.')
             exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
         }
         if ($hit.Fuzzy -and $env:TOOLKIT_QUIET_STARTUP) {
