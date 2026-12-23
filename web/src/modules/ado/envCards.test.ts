@@ -377,7 +377,7 @@ describe("the cards' lines", () => {
     ).toBe("Not set · only Azure DevOps uses it");
   });
 
-  it("the Space information: Spaces and active prompts, zero included", () => {
+  it("the Space information: Spaces and active cards, zero and one included", () => {
     const spaces = Array.from({ length: 16 }, (_, i) => ({ slug: `s${i}` }));
     expect(
       spaceInfoLine({
@@ -386,12 +386,20 @@ describe("the cards' lines", () => {
         }),
         config: { spaces } as unknown as EnvStatus["config"],
       }),
-    ).toBe("16 Spaces · 3 active prompts");
+    ).toBe("16 Spaces · 3 active cards");
     expect(
       spaceInfoLine({
         checks: checks(),
         config: { spaces: spaces.slice(0, 1) } as unknown as EnvStatus["config"],
       }),
-    ).toBe("1 Space · 0 active prompts");
+    ).toBe("1 Space · 0 active cards");
+    expect(
+      spaceInfoLine({
+        checks: checks({
+          activePrompts: { ok: true, info: true, count: 1, detail: "1 active prompt" },
+        }),
+        config: { spaces: spaces.slice(0, 2) } as unknown as EnvStatus["config"],
+      }),
+    ).toBe("2 Spaces · 1 active card");
   });
 });
