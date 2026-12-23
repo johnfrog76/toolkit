@@ -302,10 +302,13 @@ $pattern = Get-P20CardIdPattern -WorkItemTypes $types
 $item = $null
 $resolved = Resolve-P20CardArgument -Argument $wanted -Folder $currentDir -WorkItemTypes $types
 $found = @($resolved.Match | Where-Object { $_.Name -like '*.md' })
+if ($resolved.UnknownRepo) {
+    Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $wanted -Command 'StartWork'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 if ($found.Count -gt 1) {
-    Write-Host "Matches for '$wanted':" -ForegroundColor Yellow
-    $found | ForEach-Object { Write-Host "  $($_.Name)" }
-    Write-CliError -Message "'$wanted' matches $($found.Count) cards in current/." -Hint 'Pass the full filename of the one you mean.'
+    Write-CliError -Message "'$wanted' matches $($found.Count) cards in current/: $(Format-P20CardMatchList -Result $resolved -Match $found)." `
+        -Hint (Get-P20RepositoryHint -Result $resolved -Command 'StartWork' -Default 'Pass the full filename of the one you mean.')
     exit 2  # stated refusal
 }
 if ($found.Count -eq 1 -and $resolved.Fuzzy) {
