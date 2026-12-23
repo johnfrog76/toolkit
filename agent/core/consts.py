@@ -313,6 +313,16 @@ def deferred_recipient_types() -> tuple[str, ...]:
     return tuple(consts()["communication"]["deferredRecipientTypes"])
 
 
+def pr_role_author() -> str:
+    """The role of a pull request the signed-in engineer opened, as ``GET /api/prs`` carries it."""
+    return consts()["prRoles"]["author"]
+
+
+def pr_role_reviewer() -> str:
+    """The role of a pull request the signed-in engineer was asked to review."""
+    return consts()["prRoles"]["reviewer"]
+
+
 def env_test_run_marker() -> str:
     """Set by every test runner; while it is set, nothing posts to a real webhook."""
     return consts()["env"]["testRunMarker"]

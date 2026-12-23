@@ -480,6 +480,9 @@ EXPECTED = {
     # The statuses a reply may set, per tracker.
     ("replyStatuses", "ado"): ["fixed", "active", "pending", "byDesign", "wontFix", "closed"],
     ("replyStatuses", "github"): ["fixed", "closed", "active"],
+    # The pull request role words: the agent writes them, the web compares against them.
+    ("prRoles", "author"): "Author",
+    ("prRoles", "reviewer"): "Reviewer",
     # The typed plan readings' subfolder of usage/: the CLI writes it, the agent fingerprints it.
     ("usage", "readingsFolder"): "readings",
     # The words a cost line puts before the models it leaves out: the CLI and the web read them.
@@ -827,6 +830,8 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.billing_text(), EXPECTED[("billing", "text")])
         self.assertEqual(C.webhook_recipient_types(), tuple(EXPECTED[("communication", "webhookRecipientTypes")]))
         self.assertEqual(C.deferred_recipient_types(), tuple(EXPECTED[("communication", "deferredRecipientTypes")]))
+        self.assertEqual(C.pr_role_author(), EXPECTED[("prRoles", "author")])
+        self.assertEqual(C.pr_role_reviewer(), EXPECTED[("prRoles", "reviewer")])
 
     def test_the_worker_rule_reads_the_contract(self):
         """The pane's worker chips and the standup read one prefix, not two."""
