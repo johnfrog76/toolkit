@@ -81,11 +81,11 @@ function Get-P20CardIdShape {
         work item number, or the four-character id of a card with no work item.
         It is a cross-half literal -- the agent reads the same string -- so it is
         not typed here. The fallback is for a script run from a tree with no
-        consts.json beside it (a test's scratch folder), and is digits only:
+        consts.json beside it (a test's scratch folder), and is ASCII digits only:
         the shape every card had before ids could be strings.
     #>
     if ($script:P20CardIdShape) { return $script:P20CardIdShape }
-    $shape = '\d+'
+    $shape = '[0-9]+'
     try {
         if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
             $constsScript = Join-Path $PSScriptRoot 'Get-Consts.ps1'
@@ -96,7 +96,7 @@ function Get-P20CardIdShape {
             if ($fromFile) { $shape = [string]$fromFile }
         }
     }
-    catch { $shape = '\d+' }
+    catch { $shape = '[0-9]+' }
     $script:P20CardIdShape = $shape
     return $shape
 }
@@ -189,13 +189,13 @@ function Get-P20CardId {
         [Parameter(Mandatory = $true)][string]$Pattern
     )
 
-    if ($Name -match '^\d{4}-\d{2}-\d{2}-') { return $null }
+    if ($Name -match '^[0-9]{4}-[0-9]{2}-[0-9]{2}-') { return $null }
     $m = [regex]::Match($Name, $Pattern)
     if (-not $m.Success) { return $null }
     $id = $m.Groups[1].Value
     # A number is normalised ("0141" and "141" are one work item); anything else
     # is returned as written.
-    if ($id -match '^\d+$') {
+    if ($id -match '^[0-9]+$') {
         $n = 0L
         if ([long]::TryParse($id, [ref]$n)) { return [string]$n }
         return $null

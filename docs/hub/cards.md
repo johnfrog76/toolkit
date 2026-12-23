@@ -62,7 +62,7 @@ did not come from Azure DevOps is a card with no link on it, and nothing else ab
 | Part | Rule |
 | --- | --- |
 | type prefix | From `workItemTypes.<Type>.filePrefix` in config, matched ignoring case: `US-`, `Task`, `Feat-`, `Spike-`, and **nothing** for a Bug. House style, from ~180 archived cards -- config, not code |
-| id | **A string.** A work item number (`214`), or the four-character id of a card with no work item (`K7M2`: uppercase, at least one letter and one digit, from an alphabet with no look-alikes). `consts.json` `regex.cardId` |
+| id | **A string.** A work item number (`214`: ASCII digits only, and within the signed 64-bit range -- digits of another script, or a number past it, make the file no card), or the four-character id of a card with no work item (`K7M2`: uppercase, at least one letter and one digit, from an alphabet with no look-alikes). `consts.json` `regex.cardId` |
 | slug | The title, lower-cased and dashed. Decoration: nothing parses it |
 
 **One rule reads an id out of a filename** -- `Scripts/Resolve-CardName.ps1` (`Get-P20CardId`), mirrored by
