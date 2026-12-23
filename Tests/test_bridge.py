@@ -753,6 +753,27 @@ class ParametersTravelAsArgv(unittest.TestCase):
         self.assertIsNone(bridge.reject_reason(["x" * bridge.MAX_PARAM_LENGTH]))
         self.assertIsNotNone(bridge.reject_reason(["x"] * (bridge.MAX_PARAMS + 1)))
 
+    def test_a_repository_qualified_card_id_reaches_the_child_as_one_argument(self):
+        """``b#12`` is one argv element, after the function name, whole."""
+        seen: list[list[str]] = []
+
+        def fake_run_tree(argv, *args, **kwargs):
+            seen.append(list(argv))
+            return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+        host = hosts.PowerShellHost("pwsh", "/fake/pwsh")
+        with (
+            mock.patch.object(bridge, "resolve_host", return_value=host),
+            mock.patch.object(hosts, "resolve_host", return_value=host),
+            mock.patch.object(bridge, "command_map", return_value={"Archive": "Move-P20Archive"}),
+            mock.patch.object(bridge, "run_tree", fake_run_tree),
+        ):
+            body = client.post("/api/cmd/Archive", json={"params": ["b#12"]}).json()
+        self.assertEqual(body["status"], "success")
+        self.assertEqual(len(seen), 1)
+        argv = seen[0]
+        self.assertEqual(argv[argv.index("Move-P20Archive") + 1 :], ["b#12"])
+
     @unittest.skipUnless(HAVE_PWSH, "needs pwsh to read the command table")
     def test_a_rejected_parameter_stops_the_command_running(self):
         body = client.post("/api/cmd/Archive", json={"params": ["bad\x00param"]}).json()
