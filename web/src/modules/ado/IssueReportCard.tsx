@@ -14,7 +14,7 @@
  * label. They used to be small monospace captions and a tinted `Badge`, a
  * different costume from the row above them for no reason the data gives:
  * "these items should match style of the other top three stats" (the owner). The
- * severity colour signal survives the move -- `SEV_RANK_COLOR` names the same
+ * severity colour signal survives the move -- `sevColor` (severityNames.ts) names the same
  * three tokens `Badge`'s own `tint-danger`/`tint-severe`/`tint-warning`
  * presets draw their text in, passed through `StatTile`'s own `color` prop
  * rather than a semantic Badge colour name, since a tile has no such prop.
@@ -27,6 +27,7 @@ import { RefreshButton } from "../../shared/RefreshButton";
 import { StatTile, StatTiles } from "../../shared/StatTile";
 import { useGetIssueReportQuery } from "./api.ado";
 import { reportSeverities } from "./reportSeverities";
+import { sevColor } from "./severityNames";
 
 const useStyles = makeStyles({
   milestone: {
@@ -38,18 +39,6 @@ const useStyles = makeStyles({
     borderBottom: `1px solid ${tokens.colorNeutralStroke3}`,
   },
 });
-
-// The same three foreground tokens Badge's tint-danger/severe/warning
-// presets draw their text in (`@fluentui/react-badge`'s useBadgeStyles) --
-// the severity signal, carried over rather than reinvented.
-// By RANK in the ceremony's list, not by name: the first severity is the red one,
-// the second the orange, the third and every one past it the yellow.
-const SEV_RANK_COLOR: string[] = [
-  tokens.colorPaletteRedForeground1,
-  tokens.colorPaletteDarkOrangeForeground1,
-  tokens.colorPaletteYellowForeground1,
-];
-const sevColor = (rank: number) => SEV_RANK_COLOR[Math.min(rank, SEV_RANK_COLOR.length - 1)];
 
 export function IssueReportCard() {
   const styles = useStyles();
