@@ -185,6 +185,17 @@ wraps GitHub milestones"
 
 **Issue:** [#781](https://github.com/johnfrog76/toolkit/issues/781)
 
+### Two release tags on one commit share one moment
+
+**What you see:** On Team Agile's Releases tab, and in `Releases`, two release tags on one commit share one
+moment. With no dated `CHANGELOG.md` headings to tell them apart, the lower version takes the milestones
+reached in that window and the other shows none.
+
+**Where you meet it:** [Team Agile](modules/solitaire-agile.md#releases-what-shipped-read-from-git), "Releases:
+what shipped, read from git"
+
+**Issue:** [#791](https://github.com/johnfrog76/toolkit/issues/791)
+
 ### A webhook set after the agent started is not seen
 
 **What you see:** `SendTeams` posts through the running agent, and the agent reads `TEAMS_WEBHOOK_*` from

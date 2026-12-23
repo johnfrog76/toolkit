@@ -2296,7 +2296,7 @@
       }
     },
     "windowEnds": {
-      "_": "Where a shipped release's window ends (Set-P20TagWindowEnds, with Get-P20ChangelogReleaseEnd). Each ref is name, day, moment and object type (commit: lightweight, tag: annotated) as the one for-each-ref prints them; changelogs is each tag's CHANGELOG.md as it stood at the tagged commit, null where the commit has none. A lightweight tag's window ends at the last second, UTC, of the day its `## [x.y.z] - yyyy-MM-dd` heading dates the release, and never before its commit's own time; with no heading, or one whose date is not a day, it ends at the commit's time. An annotated tag keeps its own time and its heading is not read. The tracker is Read-P20RepoMilestones's shape; each case expects the same rows the reachedMilestones table does.",
+      "_": "Where a shipped release's window ends (Set-P20TagWindowEnds, with Get-P20ChangelogReleaseEnd). Each ref is name, day, moment and object type (commit: lightweight, tag: annotated) as the one for-each-ref prints them; changelogs is each tag's CHANGELOG.md as it stood at the tagged commit, null where the commit has none. A lightweight tag's window ends at 23:59:59 on the day its `## [x.y.z] - yyyy-MM-dd` heading dates the release, in the offset its commit carries, taking the earlier of that and the next tag's own moment in time order and never before its own commit; with no heading (one inside a code fence is none), or one whose date is not a day, it ends at the commit's time. An annotated tag keeps its own time and its heading is not read. The tracker is Read-P20RepoMilestones's shape; each case expects the same rows the reachedMilestones table does.",
       "cases": [
         {
           "name": "a lightweight tag with a dated heading ends at the end of that day",
@@ -2800,7 +2800,7 @@
           }
         },
         {
-          "name": "two tags on one commit with dated headings get an end each",
+          "name": "two tags on one commit with dated headings: the lower ends at the commit, the higher at its day",
           "refs": [
             "v1.0.0\t2026-10-01\t2026-10-01T12:00:00Z\tcommit",
             "v1.1.0\t2026-11-20\t2026-11-20T12:00:00Z\tcommit",
@@ -2816,7 +2816,7 @@
             "why": "",
             "milestones": [
               {
-                "title": "Closed on the first release's day",
+                "title": "Closed before the commit",
                 "number": 1,
                 "url": "https://github.com/acme/widgets/milestone/1",
                 "issues": [
@@ -2825,12 +2825,12 @@
                     "title": "Closed",
                     "state": "closed",
                     "url": "https://github.com/acme/widgets/issues/11",
-                    "closedAt": "2026-11-20T18:00:00Z"
+                    "closedAt": "2026-11-20T10:00:00Z"
                   }
                 ]
               },
               {
-                "title": "Closed for the second",
+                "title": "Closed on the first release's day",
                 "number": 2,
                 "url": "https://github.com/acme/widgets/milestone/2",
                 "issues": [
@@ -2839,6 +2839,20 @@
                     "title": "Closed",
                     "state": "closed",
                     "url": "https://github.com/acme/widgets/issues/21",
+                    "closedAt": "2026-11-20T18:00:00Z"
+                  }
+                ]
+              },
+              {
+                "title": "Closed for the second",
+                "number": 3,
+                "url": "https://github.com/acme/widgets/milestone/3",
+                "issues": [
+                  {
+                    "number": 31,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/31",
                     "closedAt": "2026-11-21T09:00:00Z"
                   }
                 ]
@@ -2854,7 +2868,7 @@
             "v1.1.0": {
               "milestones": [
                 {
-                  "title": "Closed on the first release's day",
+                  "title": "Closed before the commit",
                   "found": true,
                   "number": 1,
                   "url": "https://github.com/acme/widgets/milestone/1",
@@ -2862,7 +2876,7 @@
                   "total": 1,
                   "reached": true,
                   "line": "1 of 1 issue closed",
-                  "reachedAt": "2026-11-20T18:00:00Z",
+                  "reachedAt": "2026-11-20T10:00:00Z",
                   "reachedLine": "reached 2026-11-20"
                 }
               ],
@@ -2872,10 +2886,22 @@
             "v1.1.1": {
               "milestones": [
                 {
-                  "title": "Closed for the second",
+                  "title": "Closed on the first release's day",
                   "found": true,
                   "number": 2,
                   "url": "https://github.com/acme/widgets/milestone/2",
+                  "done": 1,
+                  "total": 1,
+                  "reached": true,
+                  "line": "1 of 1 issue closed",
+                  "reachedAt": "2026-11-20T18:00:00Z",
+                  "reachedLine": "reached 2026-11-20"
+                },
+                {
+                  "title": "Closed for the second",
+                  "found": true,
+                  "number": 3,
+                  "url": "https://github.com/acme/widgets/milestone/3",
                   "done": 1,
                   "total": 1,
                   "reached": true,
@@ -2947,6 +2973,640 @@
             },
             "v1.1.1": {
               "milestones": [],
+              "line": "",
+              "why": ""
+            }
+          }
+        },
+        {
+          "name": "a same-day pair on different commits each keeps its own milestones",
+          "refs": [
+            "v1.7.0\t2026-12-01\t2026-12-01T09:00:00Z\tcommit",
+            "v1.7.1\t2026-12-01\t2026-12-01T15:00:00Z\tcommit"
+          ],
+          "changelogs": {
+            "v1.7.0": "## [1.7.0] - 2026-12-01\n",
+            "v1.7.1": "## [1.7.1] - 2026-12-01\n"
+          },
+          "tracker": {
+            "ok": true,
+            "why": "",
+            "milestones": [
+              {
+                "title": "Closed between the two commits",
+                "number": 1,
+                "url": "https://github.com/acme/widgets/milestone/1",
+                "issues": [
+                  {
+                    "number": 11,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/11",
+                    "closedAt": "2026-12-01T11:00:00Z"
+                  }
+                ]
+              },
+              {
+                "title": "Closed after the second commit",
+                "number": 2,
+                "url": "https://github.com/acme/widgets/milestone/2",
+                "issues": [
+                  {
+                    "number": 21,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/21",
+                    "closedAt": "2026-12-01T17:00:00Z"
+                  }
+                ]
+              },
+              {
+                "title": "Closed the next day",
+                "number": 3,
+                "url": "https://github.com/acme/widgets/milestone/3",
+                "issues": [
+                  {
+                    "number": 31,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/31",
+                    "closedAt": "2026-12-02T09:00:00Z"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "v1.7.0": {
+              "milestones": [
+                {
+                  "title": "Closed between the two commits",
+                  "found": true,
+                  "number": 1,
+                  "url": "https://github.com/acme/widgets/milestone/1",
+                  "done": 1,
+                  "total": 1,
+                  "reached": true,
+                  "line": "1 of 1 issue closed",
+                  "reachedAt": "2026-12-01T11:00:00Z",
+                  "reachedLine": "reached 2026-12-01"
+                }
+              ],
+              "line": "",
+              "why": ""
+            },
+            "v1.7.1": {
+              "milestones": [
+                {
+                  "title": "Closed after the second commit",
+                  "found": true,
+                  "number": 2,
+                  "url": "https://github.com/acme/widgets/milestone/2",
+                  "done": 1,
+                  "total": 1,
+                  "reached": true,
+                  "line": "1 of 1 issue closed",
+                  "reachedAt": "2026-12-01T17:00:00Z",
+                  "reachedLine": "reached 2026-12-01"
+                }
+              ],
+              "line": "",
+              "why": ""
+            }
+          }
+        },
+        {
+          "name": "a milestone closed after the day's last release commit lands in that release",
+          "refs": [
+            "v1.7.0\t2026-12-01\t2026-12-01T09:00:00Z\tcommit",
+            "v1.7.1\t2026-12-01\t2026-12-01T20:00:00Z\tcommit"
+          ],
+          "changelogs": {
+            "v1.7.0": "## [1.7.0] - 2026-12-01\n",
+            "v1.7.1": "## [1.7.1] - 2026-12-01\n"
+          },
+          "tracker": {
+            "ok": true,
+            "why": "",
+            "milestones": [
+              {
+                "title": "Closed after the last commit",
+                "number": 1,
+                "url": "https://github.com/acme/widgets/milestone/1",
+                "issues": [
+                  {
+                    "number": 11,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/11",
+                    "closedAt": "2026-12-01T22:00:00Z"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "v1.7.0": {
+              "milestones": [],
+              "line": "",
+              "why": ""
+            },
+            "v1.7.1": {
+              "milestones": [
+                {
+                  "title": "Closed after the last commit",
+                  "found": true,
+                  "number": 1,
+                  "url": "https://github.com/acme/widgets/milestone/1",
+                  "done": 1,
+                  "total": 1,
+                  "reached": true,
+                  "line": "1 of 1 issue closed",
+                  "reachedAt": "2026-12-01T22:00:00Z",
+                  "reachedLine": "reached 2026-12-01"
+                }
+              ],
+              "line": "",
+              "why": ""
+            }
+          }
+        },
+        {
+          "name": "a lightweight day-end never passes the next tag's own moment",
+          "refs": [
+            "v1.1.0\t2026-11-20\t2026-11-20T10:00:00Z\tcommit",
+            "v1.1.1\t2026-11-20\t2026-11-20T18:00:00Z\ttag"
+          ],
+          "changelogs": {
+            "v1.1.0": "## [1.1.0] - 2026-11-20\n",
+            "v1.1.1": "## [1.1.1] - 2026-11-20\n"
+          },
+          "tracker": {
+            "ok": true,
+            "why": "",
+            "milestones": [
+              {
+                "title": "Closed before the annotated tag",
+                "number": 1,
+                "url": "https://github.com/acme/widgets/milestone/1",
+                "issues": [
+                  {
+                    "number": 11,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/11",
+                    "closedAt": "2026-11-20T14:00:00Z"
+                  }
+                ]
+              },
+              {
+                "title": "Closed after the annotated tag",
+                "number": 2,
+                "url": "https://github.com/acme/widgets/milestone/2",
+                "issues": [
+                  {
+                    "number": 21,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/21",
+                    "closedAt": "2026-11-20T19:00:00Z"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "v1.1.0": {
+              "milestones": [
+                {
+                  "title": "Closed before the annotated tag",
+                  "found": true,
+                  "number": 1,
+                  "url": "https://github.com/acme/widgets/milestone/1",
+                  "done": 1,
+                  "total": 1,
+                  "reached": true,
+                  "line": "1 of 1 issue closed",
+                  "reachedAt": "2026-11-20T14:00:00Z",
+                  "reachedLine": "reached 2026-11-20"
+                }
+              ],
+              "line": "",
+              "why": ""
+            },
+            "v1.1.1": {
+              "milestones": [],
+              "line": "",
+              "why": ""
+            }
+          }
+        },
+        {
+          "name": "a heading inside a code fence is not read",
+          "refs": [
+            "v1.1.0\t2026-11-20\t2026-11-20T12:00:00Z\tcommit"
+          ],
+          "changelogs": {
+            "v1.1.0": "# Changelog\n\n```markdown\n## [1.1.0] - 2026-11-30\n```\n\n## [1.1.0] - 2026-11-22\n"
+          },
+          "tracker": {
+            "ok": true,
+            "why": "",
+            "milestones": [
+              {
+                "title": "Closed under the real heading",
+                "number": 1,
+                "url": "https://github.com/acme/widgets/milestone/1",
+                "issues": [
+                  {
+                    "number": 11,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/11",
+                    "closedAt": "2026-11-21T09:00:00Z"
+                  }
+                ]
+              },
+              {
+                "title": "Closed under the fenced one",
+                "number": 2,
+                "url": "https://github.com/acme/widgets/milestone/2",
+                "issues": [
+                  {
+                    "number": 21,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/21",
+                    "closedAt": "2026-11-25T09:00:00Z"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "v1.1.0": {
+              "milestones": [
+                {
+                  "title": "Closed under the real heading",
+                  "found": true,
+                  "number": 1,
+                  "url": "https://github.com/acme/widgets/milestone/1",
+                  "done": 1,
+                  "total": 1,
+                  "reached": true,
+                  "line": "1 of 1 issue closed",
+                  "reachedAt": "2026-11-21T09:00:00Z",
+                  "reachedLine": "reached 2026-11-21"
+                }
+              ],
+              "line": "",
+              "why": ""
+            }
+          }
+        },
+        {
+          "name": "a fenced heading alone leaves the commit's time",
+          "refs": [
+            "v1.1.0\t2026-11-20\t2026-11-20T12:00:00Z\tcommit"
+          ],
+          "changelogs": {
+            "v1.1.0": "~~~\n## [1.1.0] - 2026-11-30\n~~~\n"
+          },
+          "tracker": {
+            "ok": true,
+            "why": "",
+            "milestones": [
+              {
+                "title": "Closed after the commit",
+                "number": 1,
+                "url": "https://github.com/acme/widgets/milestone/1",
+                "issues": [
+                  {
+                    "number": 11,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/11",
+                    "closedAt": "2026-11-25T09:00:00Z"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "v1.1.0": {
+              "milestones": [],
+              "line": "",
+              "why": ""
+            }
+          }
+        },
+        {
+          "name": "a commit at -08:00 ends its heading's day at 23:59:59 there",
+          "refs": [
+            "v1.1.0\t2026-11-20\t2026-11-20T20:00:00-08:00\tcommit"
+          ],
+          "changelogs": {
+            "v1.1.0": "## [1.1.0] - 2026-11-20\n"
+          },
+          "tracker": {
+            "ok": true,
+            "why": "",
+            "milestones": [
+              {
+                "title": "Closed before the local midnight",
+                "number": 1,
+                "url": "https://github.com/acme/widgets/milestone/1",
+                "issues": [
+                  {
+                    "number": 11,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/11",
+                    "closedAt": "2026-11-21T06:00:00Z"
+                  }
+                ]
+              },
+              {
+                "title": "Closed after the local midnight",
+                "number": 2,
+                "url": "https://github.com/acme/widgets/milestone/2",
+                "issues": [
+                  {
+                    "number": 21,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/21",
+                    "closedAt": "2026-11-21T08:00:00Z"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "v1.1.0": {
+              "milestones": [
+                {
+                  "title": "Closed before the local midnight",
+                  "found": true,
+                  "number": 1,
+                  "url": "https://github.com/acme/widgets/milestone/1",
+                  "done": 1,
+                  "total": 1,
+                  "reached": true,
+                  "line": "1 of 1 issue closed",
+                  "reachedAt": "2026-11-21T06:00:00Z",
+                  "reachedLine": "reached 2026-11-21"
+                }
+              ],
+              "line": "",
+              "why": ""
+            }
+          }
+        },
+        {
+          "name": "a commit at +02:00 ends its heading's day at 23:59:59 there",
+          "refs": [
+            "v1.1.0\t2026-11-20\t2026-11-20T01:00:00+02:00\tcommit"
+          ],
+          "changelogs": {
+            "v1.1.0": "## [1.1.0] - 2026-11-20\n"
+          },
+          "tracker": {
+            "ok": true,
+            "why": "",
+            "milestones": [
+              {
+                "title": "Closed before the local midnight",
+                "number": 1,
+                "url": "https://github.com/acme/widgets/milestone/1",
+                "issues": [
+                  {
+                    "number": 11,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/11",
+                    "closedAt": "2026-11-20T21:00:00Z"
+                  }
+                ]
+              },
+              {
+                "title": "Closed after the local midnight",
+                "number": 2,
+                "url": "https://github.com/acme/widgets/milestone/2",
+                "issues": [
+                  {
+                    "number": 21,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/21",
+                    "closedAt": "2026-11-20T23:00:00Z"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "v1.1.0": {
+              "milestones": [
+                {
+                  "title": "Closed before the local midnight",
+                  "found": true,
+                  "number": 1,
+                  "url": "https://github.com/acme/widgets/milestone/1",
+                  "done": 1,
+                  "total": 1,
+                  "reached": true,
+                  "line": "1 of 1 issue closed",
+                  "reachedAt": "2026-11-20T21:00:00Z",
+                  "reachedLine": "reached 2026-11-20"
+                }
+              ],
+              "line": "",
+              "why": ""
+            }
+          }
+        },
+        {
+          "name": "a commit at +05:30 ends its heading's day at 23:59:59 there",
+          "refs": [
+            "v1.1.0\t2026-11-20\t2026-11-20T08:00:00+05:30\tcommit"
+          ],
+          "changelogs": {
+            "v1.1.0": "## [1.1.0] - 2026-11-20\n"
+          },
+          "tracker": {
+            "ok": true,
+            "why": "",
+            "milestones": [
+              {
+                "title": "Closed before the local midnight",
+                "number": 1,
+                "url": "https://github.com/acme/widgets/milestone/1",
+                "issues": [
+                  {
+                    "number": 11,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/11",
+                    "closedAt": "2026-11-20T18:00:00Z"
+                  }
+                ]
+              },
+              {
+                "title": "Closed after the local midnight",
+                "number": 2,
+                "url": "https://github.com/acme/widgets/milestone/2",
+                "issues": [
+                  {
+                    "number": 21,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/21",
+                    "closedAt": "2026-11-20T18:30:00Z"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "v1.1.0": {
+              "milestones": [
+                {
+                  "title": "Closed before the local midnight",
+                  "found": true,
+                  "number": 1,
+                  "url": "https://github.com/acme/widgets/milestone/1",
+                  "done": 1,
+                  "total": 1,
+                  "reached": true,
+                  "line": "1 of 1 issue closed",
+                  "reachedAt": "2026-11-20T18:00:00Z",
+                  "reachedLine": "reached 2026-11-20"
+                }
+              ],
+              "line": "",
+              "why": ""
+            }
+          }
+        },
+        {
+          "name": "a commit on a daylight-saving change day takes the offset it carries",
+          "refs": [
+            "v1.0.0\t2026-03-07\t2026-03-07T10:00:00-08:00\tcommit",
+            "v1.1.0\t2026-03-08\t2026-03-08T15:00:00-07:00\tcommit"
+          ],
+          "changelogs": {
+            "v1.0.0": "## [1.0.0] - 2026-03-07\n",
+            "v1.1.0": "## [1.1.0] - 2026-03-08\n"
+          },
+          "tracker": {
+            "ok": true,
+            "why": "",
+            "milestones": [
+              {
+                "title": "Closed before the first local midnight",
+                "number": 1,
+                "url": "https://github.com/acme/widgets/milestone/1",
+                "issues": [
+                  {
+                    "number": 11,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/11",
+                    "closedAt": "2026-03-08T07:00:00Z"
+                  }
+                ]
+              },
+              {
+                "title": "Closed after the first local midnight",
+                "number": 2,
+                "url": "https://github.com/acme/widgets/milestone/2",
+                "issues": [
+                  {
+                    "number": 21,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/21",
+                    "closedAt": "2026-03-08T08:30:00Z"
+                  }
+                ]
+              },
+              {
+                "title": "Closed before the second local midnight",
+                "number": 3,
+                "url": "https://github.com/acme/widgets/milestone/3",
+                "issues": [
+                  {
+                    "number": 31,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/31",
+                    "closedAt": "2026-03-09T06:00:00Z"
+                  }
+                ]
+              },
+              {
+                "title": "Closed after the second local midnight",
+                "number": 4,
+                "url": "https://github.com/acme/widgets/milestone/4",
+                "issues": [
+                  {
+                    "number": 41,
+                    "title": "Closed",
+                    "state": "closed",
+                    "url": "https://github.com/acme/widgets/issues/41",
+                    "closedAt": "2026-03-09T07:00:00Z"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "v1.0.0": {
+              "milestones": [
+                {
+                  "title": "Closed before the first local midnight",
+                  "found": true,
+                  "number": 1,
+                  "url": "https://github.com/acme/widgets/milestone/1",
+                  "done": 1,
+                  "total": 1,
+                  "reached": true,
+                  "line": "1 of 1 issue closed",
+                  "reachedAt": "2026-03-08T07:00:00Z",
+                  "reachedLine": "reached 2026-03-08"
+                }
+              ],
+              "line": "",
+              "why": ""
+            },
+            "v1.1.0": {
+              "milestones": [
+                {
+                  "title": "Closed after the first local midnight",
+                  "found": true,
+                  "number": 2,
+                  "url": "https://github.com/acme/widgets/milestone/2",
+                  "done": 1,
+                  "total": 1,
+                  "reached": true,
+                  "line": "1 of 1 issue closed",
+                  "reachedAt": "2026-03-08T08:30:00Z",
+                  "reachedLine": "reached 2026-03-08"
+                },
+                {
+                  "title": "Closed before the second local midnight",
+                  "found": true,
+                  "number": 3,
+                  "url": "https://github.com/acme/widgets/milestone/3",
+                  "done": 1,
+                  "total": 1,
+                  "reached": true,
+                  "line": "1 of 1 issue closed",
+                  "reachedAt": "2026-03-09T06:00:00Z",
+                  "reachedLine": "reached 2026-03-09"
+                }
+              ],
               "line": "",
               "why": ""
             }

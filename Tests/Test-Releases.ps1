@@ -433,7 +433,7 @@ foreach ($case in @($rm.windowEnds.cases)) {
 }
 $weCase = @($rm.windowEnds.cases | Where-Object { $_.name -like 'two tags on one commit with dated*' })[0]
 $weTwo = @(Set-P20TagWindowEnds -Tags @(ConvertFrom-P20TagRefs -Lines @($weCase.refs)) -Changelogs @{ 'v1.1.0' = "## [1.1.0] - 2026-11-20`n"; 'v1.1.1' = "## [1.1.1] - 2026-11-22`n" })
-Assert-True 'window ends: two lightweight tags on one commit with dated headings end at a day each' ((@($weTwo | Where-Object { $_.tag -ne 'v1.0.0' } | Sort-Object { $_.version } | ForEach-Object { $_.windowEnd }) -join ',') -ceq '2026-11-20T23:59:59Z,2026-11-22T23:59:59Z') (($weTwo | ForEach-Object { "$($_.tag)=$($_.windowEnd)" }) -join ' ')
+Assert-True 'window ends: two lightweight tags on one commit with dated headings: the lower ends at the commit, the higher at its day' ((@($weTwo | Where-Object { $_.tag -ne 'v1.0.0' } | Sort-Object { $_.version } | ForEach-Object { $_.windowEnd }) -join ',') -ceq '2026-11-20T12:00:00Z,2026-11-22T23:59:59Z') (($weTwo | ForEach-Object { "$($_.tag)=$($_.windowEnd)" }) -join ' ')
 $weAnn = @(Set-P20TagWindowEnds -Tags @(ConvertFrom-P20TagRefs -Lines @("v1.0.0`t2026-10-01`t2026-10-01T12:00:00Z`ttag")) -Changelogs @{ 'v1.0.0' = "## [1.0.0] - 2026-10-05`n" })
 Assert-True 'window ends: an annotated tag has no window end of its own to set' ($weAnn[0].windowEnd -ceq '' -and $weAnn[0].annotated)
 $weNone = @(ConvertFrom-P20TagRefs -Lines @("v1.0.0`t2026-10-01"))
@@ -1000,7 +1000,7 @@ try {
     $null = Add-Commit $dated 'd3' @{ 'CHANGELOG.md' = "## [1.2.0] - 2026-12-05`n" }
     $null = Invoke-P20TestGit '-C' $dated 'tag' '-a' 'v1.2.0' '-m' 'Release 1.2.0'
     Remove-Item Env:\GIT_COMMITTER_DATE
-    $dRead = (Read-P20TagRefs -Root $dated).tags
+    $dRead = (Read-P20TagRefs -Root $dated -Windows).tags
     $dEnds = @($dRead | Sort-Object { $_.version } | ForEach-Object { "$($_.tag)=$($_.annotated)/$($_.windowEnd)" }) -join ' '
     Assert-True 'a clone read: a lightweight tag with a dated heading ends at its day, one with no changelog at its commit, an annotated tag keeps its own time' ($dEnds -ceq 'v1.0.0=False/ v1.1.0=False/2026-11-22T23:59:59Z v1.2.0=True/') $dEnds
 
@@ -1378,6 +1378,23 @@ return ''
     $r = Invoke-Verb 'tkReleases -Space planned -CardsOnly -AsJson' -Gh $ghReached
     $j = ConvertFrom-RunJson $r
     Assert-True '-CardsOnly asks the tracker nothing, and its read carries the cards and no milestone' ($r.Exit -eq '0' -and $r.All -notmatch 'GH-CALLED' -and $j -and @($j.cards).Count -gt 0 -and @($j.tags | Where-Object { @($_.milestones).Count -gt 0 -or $_.milestonesLine }).Count -eq 0 -and @($j.next.milestones).Count -eq 0) $r.All
+    # Each tag's CHANGELOG.md is one `git show` however many callers want it: the notes
+    # and the window share the read, and -Card or -CardsOnly, which compute no milestone,
+    # read none for a window (the notes' own read is the one that remains). git's trace
+    # file counts the calls.
+    $traceFile = Join-Path $scratch 'git-trace.txt'
+    $showCount = {
+        param([string]$verb)
+        if (Test-Path -LiteralPath $traceFile) { Remove-Item -LiteralPath $traceFile -Force }
+        $env:GIT_TRACE = $traceFile
+        try { $null = Invoke-Verb $verb -Gh $ghReached } finally { Remove-Item Env:\GIT_TRACE -ErrorAction SilentlyContinue }
+        if (-not (Test-Path -LiteralPath $traceFile)) { return -1 }
+        return @(Get-Content -LiteralPath $traceFile -Encoding UTF8 | Where-Object { $_ -match 'refs/tags/\S+:CHANGELOG\.md' }).Count
+    }
+    $tagCount = @($j.tags).Count
+    Assert-True 'a Releases read shows each tag''s CHANGELOG.md once, the notes and the window sharing it' ((& $showCount 'tkReleases -Space planned -AsJson') -eq $tagCount) "tags $tagCount"
+    Assert-True '-CardsOnly reads no CHANGELOG.md for a window: one show per tag, the notes'' own' ((& $showCount 'tkReleases -Space planned -CardsOnly -AsJson') -eq $tagCount)
+    Assert-True '-Card reads no CHANGELOG.md for a window: one show per tag, the notes'' own' ((& $showCount 'tkReleases -Space planned -Card 307') -eq $tagCount)
     $r = Invoke-Verb 'tkReleases -Space planned' -Gh $ghReached
     Assert-True 'a shipped release by what was planned, the text: each group with its count, the carried with their state, then the milestones it reached' ($r.Inner -match '(?s)\nv1\.1\.0  [^\n]*\n  Theme: what shipped first\n  Planned and shipped  2 cards\n    307  Shipped on time\n    309  Shipped a release late  -- Carried from v1\.0\.0\n  Planned and carried forward  3 cards\n    312  Active  A plan passed over  -- Carried from v0\.9\.0\n    306  Done  Merged after the tag  -- Carried from v1\.0\.0\n    305  Active  Still open\n  GitHub milestones\n    Sprint B  1 of 1 issue closed  -- reached 2026-11-01\nv1\.0\.0 ') $r.Inner
     $r = Invoke-Verb 'tkReleases -Space planned -AsJson'
