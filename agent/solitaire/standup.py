@@ -108,6 +108,7 @@ from ..core.consts import (
 from ..core.models import read_model_current, read_model_map
 from ..core.parsers import (
     _parse_status_metadata,
+    billable_cards,
     card_agent,
     card_assigned,
     card_billable,
@@ -116,6 +117,7 @@ from ..core.parsers import (
     card_milestone_from_github,
     card_tags,
     configured_label,
+    join_cards_to_issues,
     resolve_card_agent,
 )
 from .tracker import read_tracker
@@ -1106,16 +1108,15 @@ def cards_in_play(cards: list[dict]) -> list[dict]:
     billable -- no line means billable, the rule Daily reads). The mirror of
     ``Get-P20StandupCardsInPlay``."""
     seen: set[str] = set()
-    out: list[dict] = []
+    ordered: list[dict] = []
     for card in sorted(cards or [], key=lambda c: str(c.get("file", ""))):
         file = str(card.get("file", ""))
         if file in seen:
             continue
         seen.add(file)
-        if card.get("billable", True) is False:
-            continue
-        out.append(card)
-    return out
+        ordered.append(card)
+    # The billing filter is its own step (``billable_cards``).
+    return billable_cards(ordered)
 
 
 def _cards_tile(
@@ -1376,14 +1377,7 @@ def fill_joined_standup(
     issue_items = [i for w in out.workers for slot in ceremonies()[CEREMONY]["slots"] for i in getattr(w, slot)]
     issue_items += list(out.queue.walk)
     by_number = {int(i.get("number", 0)): i for i in issues or []}
-    joined: dict[int, list[dict]] = {}
-    alone: list[dict] = []
-    for card in cards_in_play(cards):
-        cid = str(card.get("id") or "")
-        if cid.isdigit() and int(cid) in by_number:
-            joined.setdefault(int(cid), []).append(card)
-        else:
-            alone.append(card)
+    joined, alone = join_cards_to_issues(cards_in_play(cards), by_number)
     unrouted: list[dict] = []
     chosen: list[tuple[int, dict]] = []
     for number in sorted(joined):

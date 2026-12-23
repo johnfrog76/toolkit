@@ -529,6 +529,20 @@ $nmCards = @(@{ id = '5'; file = '5-a.prompt.md'; folder = 'backlog'; title = 'F
 $nmOut = Invoke-P20ReleasePlan -Cards $nmCards -Files $jnFiles -Tags $mtTags -Prefix 'tk' -Tracker $jnTracker -Repo 'a/b'
 $nmRelease = @(@($nmOut.cards)[0].sources | Where-Object { $_.kind -ceq 'release' })
 Assert-True 'plans by version: a card whose line is V1.9.0, no release tag, is not counted in plan v1.9.0 and its chip shows its own line' ($nmOut.total -eq 0 -and $nmRelease.Count -eq 1 -and [string]$nmRelease[0].text -ceq (Format-P20ReleasesWord 'sourceReleaseOther' @{ tag = 'V1.9.0' })) "$($nmOut.total) $(($nmRelease | ForEach-Object { $_.text }) -join '|')"
+# How a card joins its issue, and that Releases applies no billing filter: the shared table
+# (fixtures/rituals/card-issue-join.json; Tests/test_rituals.py holds the three readers that
+# have a Python half, and Releases has none). A not-billable card joins like any other.
+$cijTable = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'fixtures/rituals/card-issue-join.json')) | ConvertFrom-Json
+Assert-True 'the join table says Releases applies no billing filter' (-not [bool]$cijTable.readers.releases.billingFilter)
+$cijCards = @($cijTable.cards | ForEach-Object { @{ id = [string]$_.id; file = [string]$_.file; folder = 'current'; title = [string]$_.title; release = [string]$_.release; created = ''; status = 'Active'; state = 'noCommit'; shippedIn = ''; billable = [bool]$_.billable } })
+$cijTracker = @{ ok = $true; why = ''; milestones = @(@{ title = 'Sprint 4'; number = 1; url = 'u'; issues = @($cijTable.issues | ForEach-Object { @{ number = [int]$_.number; title = [string]$_.title; state = 'open'; url = "https://x/$($_.number)" } }) }) }
+$cijOut = Invoke-P20ReleasePlan -Cards $cijCards -Files $jnFiles -Tags $mtTags -Prefix 'tk' -Tracker $cijTracker -Repo 'a/b'
+$cijJoined = @($cijOut.cards | Where-Object { $_.file -and $null -ne $_.issue } | ForEach-Object { "$($_.issue)=$($_.id)" } | Sort-Object) -join ';'
+$cijAlone = @($cijOut.cards | Where-Object { $_.file -and $null -eq $_.issue } | ForEach-Object { [string]$_.id } | Sort-Object) -join ','
+$cijWantJoined = @($cijTable.readers.releases.joined.PSObject.Properties | Sort-Object { [int]$_.Name } | ForEach-Object { "$($_.Name)=$($_.Value -join ',')" }) -join ';'
+$cijWantAlone = @($cijTable.readers.releases.alone | ForEach-Object { [string]$_ } | Sort-Object) -join ','
+Assert-True 'Releases joins a card to its issue on the id, a not-billable card included' ($cijJoined -ceq $cijWantJoined) "$cijJoined want $cijWantJoined"
+Assert-True 'and a card with no issue, a short id and a not-billable one with no issue are cards alone' ($cijAlone -ceq $cijWantAlone) "$cijAlone want $cijWantAlone"
 $spFile = @{ 'releases/v1-9-0.md' = "# v1.9.0`n" }
 $spTitles = @(Get-P20PlanTitles -Cards $spCards -Files $spFile)
 Assert-True 'plans by version: one title a version, in the plan file''s spelling where there is a file' ($spTitles.Count -eq 1 -and [string]$spTitles[0].title -ceq 'v1.9.0') (($spTitles | ForEach-Object { $_.title }) -join ',')

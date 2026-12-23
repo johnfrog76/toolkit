@@ -58,6 +58,8 @@ from ..core.config import (
 from ..core.consts import (
     az_login_command,
     gh_repo_missing_markers,
+    pr_role_author,
+    pr_role_reviewer,
     rituals_worker_label_prefix,
     visibility_private,
     visibility_public,
@@ -179,7 +181,7 @@ class PRReviewer(BaseModel):
 class PRInfo(BaseModel):
     pull_request_id: int
     title: str
-    role: str  # Author | Reviewer
+    role: str  # pr_role_author() | pr_role_reviewer()
     project: str
     repo: str
     created: str
@@ -328,7 +330,7 @@ async def get_prs(creator_only: bool = False):
             unanswered.append(proj_name)
         for pr in created:
             author_ids.add(pr.get("pullRequestId", 0))
-            all_prs.append(_pr_info(pr, "Author", org, proj_name, repo_name, email, threads))
+            all_prs.append(_pr_info(pr, pr_role_author(), org, proj_name, repo_name, email, threads))
 
         # PRs where I'm a reviewer
         if not creator_only:
@@ -339,10 +341,10 @@ async def get_prs(creator_only: bool = False):
             for pr in reviewing:
                 if pr.get("pullRequestId", 0) in author_ids:
                     continue  # already listed as author
-                all_prs.append(_pr_info(pr, "Reviewer", org, proj_name, repo_name, email, threads))
+                all_prs.append(_pr_info(pr, pr_role_reviewer(), org, proj_name, repo_name, email, threads))
 
     # Sort: Authors first, then by created date descending
-    all_prs.sort(key=lambda p: (0 if p.role == "Author" else 1, p.created), reverse=False)
+    all_prs.sort(key=lambda p: (0 if p.role == pr_role_author() else 1, p.created), reverse=False)
 
     log_writer.write_log("CMD", "agent/prs", f"{len(all_prs)} PRs")
     # The first failure, and only beside an empty list -- see the module docstring.
@@ -619,6 +621,8 @@ class IssueReport(BaseModel):
     closed: int = 0
     closed_recent: int = 0
     sev: dict[str, int] = {}
+    # The ceremony's severity names, in its order: the order the counts in ``sev`` are drawn in.
+    severities: list[str] = []
     kind: dict[str, int] = {}
     milestones: list[MilestoneCount] = []
     reason: str | None = None
@@ -636,7 +640,7 @@ def _github_issue_report(org: str, projects: list[dict]) -> IssueReport:
     from datetime import datetime, timedelta
 
     week_ago = datetime.now(UTC) - timedelta(days=7)
-    rep = IssueReport()
+    rep = IssueReport(severities=list(severities))
     mil: dict[str, int] = {}
     failures: list[str] = []
     for repo in repos:

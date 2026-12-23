@@ -744,6 +744,8 @@ and edited in place ([the card](hub/cards.md#milestone-and-sprint-two-lines)), t
 card's state, **the shape of a card's id** (`regex.cardId`: a work item number, or the
 four-character id of a card with no work item -- at least one letter and one digit, no look-alike
 characters, uppercase; see [The workflow](CLI.md#the-workflow) and [the card](hub/cards.md), "The filename"),
+**which files are never cards** (`cardFiles.backupSuffixes`: `~`, `.orig`, `.bak`, `.rej`, `.swp` and `.tmp`,
+the endings of a backup copy a merge tool or an editor leaves beside a card -- [the card](hub/cards.md), "The filename"),
 and **which feature flags are the org's** (`features.spaceScoped`, today `["sprintAwareness", "trainingHoursPerQuarter", "suggestions", "teamSize"]`: the
 flags read from `spaces[].features` rather than the top-level block -- `SpaceScopedFeatures` in
 `utilities.psm1`, `SPACE_FEATURES` in `agent/core/config.py` and `FEATURES.spaceScoped` in
@@ -1087,14 +1089,14 @@ past its burndown's `renewsAt` ([usage](hub/usage.md#today-and-this-week)).
 Never the hub -- it is your record, and it may be synced between machines -- and never the package, whose
 tree `Update` refuses to move while it is dirty. Under it, `rows/<reader>.json` holds the parsed rows (the
 reader's name carries a version, bumped when what it parses changes), `bodies/<sha>` the opened bodies, and
-`ledger-3/<slug>.json` each GitHub Space's ledger with the time it was read (the folder's version is bumped
+`ledger-4/<slug>.json` each GitHub Space's ledger with the time it was read (the folder's version is bumped
 when the ledger's shape changes), and `standup-dress-1/<hash>.json` the dressed replies.
 `rows/`, `bodies/` and `standup-dress-1/` are **capped by one rule**, applied when something is written: a record or file unseen for
 30 days goes, and past 3000 records the oldest-unseen go first (`AGENT_CACHE_MAX_AGE_DAYS` and
 `AGENT_CACHE_MAX_RECORDS` in `agent/core/config.py`; not settings -- nothing to configure). "Seen" is when it
 was last written or served. In `rows/` a row carries a stamp in its file's `seen` map, refreshed by a warm
 read at most once a day; in `bodies/` and `standup-dress-1/` it is the file's modification time, set by the
-write and touched on a disk hit. `ledger-3/` is held to the Spaces instead: on a write, the file of any
+write and touched on a disk hit. `ledger-4/` is held to the Spaces instead: on a write, the file of any
 Space no longer in the config is dropped. `burn-1/` is one file, replaced on every read, so it needs no cap.
 A prune that cannot run leaves the cache as it was.
 Delete the folder whenever you like: the next read fetches what it needs again. `Config` does not know the

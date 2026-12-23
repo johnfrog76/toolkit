@@ -284,6 +284,13 @@ def token_tags() -> str:
     return consts()["tokens"]["tags"]
 
 
+def card_backup_suffixes() -> tuple[str, ...]:
+    """The endings that mark a backup copy of a card file (``cardFiles.backupSuffixes``):
+    ``~`` and the extensions a merge tool or an editor leaves beside the original. Lower
+    case; a name is matched ignoring case."""
+    return tuple(s.lower() for s in consts()["cardFiles"]["backupSuffixes"])
+
+
 def card_id_shape() -> str:
     """The shape of a card's id, WITHOUT anchors: a work item number, or the
     four-character id of a card with no work item. A string, not a pattern --
@@ -316,6 +323,16 @@ def deferred_recipient_types() -> tuple[str, ...]:
     """The recipient types config may name that never post (``person``: a direct
     message, not built)."""
     return tuple(consts()["communication"]["deferredRecipientTypes"])
+
+
+def pr_role_author() -> str:
+    """The role of a pull request the signed-in engineer opened, as ``GET /api/prs`` carries it."""
+    return consts()["prRoles"]["author"]
+
+
+def pr_role_reviewer() -> str:
+    """The role of a pull request the signed-in engineer was asked to review."""
+    return consts()["prRoles"]["reviewer"]
 
 
 def env_test_run_marker() -> str:

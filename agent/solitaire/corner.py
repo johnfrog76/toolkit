@@ -34,6 +34,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from ..core.consts import folder_archive, rituals_corner_shapes, rituals_suggest_shapes, rituals_text
+from ..core.parsers import join_cards_to_issues
 from .standup import Corner, Standup
 from .suggest import _day, _fill, nearest_milestones, queue_refs, suggest, suggest_items
 
@@ -165,7 +166,8 @@ def corner_closed(issues: list[dict], cards: list[dict], since: datetime, as_of:
     is ``{ref, kind, milestone, day, billable, github}``: ``github`` is true for an
     issue, and for a card whose title came from its issue's GitHub milestone (the
     row's ``milestoneFromGitHub``)."""
-    numbers = {str(int(i.get("number", 0))) for i in issues or []}
+    # The join, blind to billing: a card that names an issue of the read is that issue's row.
+    _joined, unjoined = join_cards_to_issues(cards, [int(i.get("number", 0)) for i in issues or []])
     first, last = since.date().isoformat(), as_of.date().isoformat()
     out: list[dict] = []
     seen: set[str] = set()
@@ -189,11 +191,11 @@ def corner_closed(issues: list[dict], cards: list[dict], since: datetime, as_of:
                 "github": True,
             }
         )
-    for card in sorted(cards or [], key=lambda c: str(c.get("file", ""))):
+    for card in sorted(unjoined, key=lambda c: str(c.get("file", ""))):
         cid = str(card.get("id") or "")
         title = str(card.get("sprint") or "")
         day = str(card.get("closed") or "")[:10]
-        if str(card.get("folder", "")) != folder_archive() or not cid or cid in numbers or cid in seen or not title:
+        if str(card.get("folder", "")) != folder_archive() or not cid or cid in seen or not title:
             continue
         if not (day and first <= day <= last):
             continue

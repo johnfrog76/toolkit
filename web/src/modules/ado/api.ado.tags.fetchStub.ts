@@ -6,6 +6,8 @@
  * ignores it.
  */
 export const fetched: string[] = [];
+/** The body each request carried, in step with `fetched`. */
+export const bodies: unknown[] = [];
 
 class StubRequest {
   readonly url: string;
@@ -44,5 +46,6 @@ g.Request = StubRequest;
 g.Response = StubResponse;
 g.fetch = async (req: StubRequest) => {
   fetched.push(req.url);
+  bodies.push(req.body);
   return new StubResponse(JSON.stringify({ count: 0, items: [], status: "success", prompts: [] }));
 };

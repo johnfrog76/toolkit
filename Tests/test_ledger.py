@@ -380,6 +380,28 @@ class TheReport(LedgerCase):
         self.assertEqual(new.kind, {"bug": 1, "feat": 2})
         self.assertEqual([m.title for m in new.milestones], ["M2", "M1"])
 
+    def test_the_report_carries_the_ceremonys_severities_in_its_order_from_both_builders(self):
+        names = ["p2", "p1", "p3"]
+        rows = [
+            {"state": "OPEN", "labels": ["p3"], "milestone": None, "closedAt": None},
+            {"state": "OPEN", "labels": ["p1"], "milestone": None, "closedAt": None},
+        ]
+
+        def old_gh(argv, **_kw):
+            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(gh_issue_list_rows(rows)), stderr="")
+
+        with (
+            mock.patch.object(accounting, "triage_severities", return_value=names),
+            mock.patch.object(ledger, "triage_severities", return_value=names),
+        ):
+            with mock.patch.object(accounting.subprocess, "run", side_effect=old_gh):
+                old = accounting._github_issue_report("https://github.com/johnfrog76/toolkit", [])
+            new = ledger.issue_report(["johnfrog76/toolkit"], {"johnfrog76/toolkit": repo_node(rows)}, {})
+        self.assertEqual(new.severities, names)
+        self.assertEqual(old.severities, names)
+        self.assertEqual(new.model_dump(), old.model_dump())
+        self.assertEqual(new.sev, {"p3": 1, "p1": 1})
+
     def test_the_deploys_are_the_pane_deploys(self):
         gh = FakeGh({"johnfrog76/toolkit": repo_node(ISSUES)})
         out = self.read(self.cfg(space("toolkit")), gh)

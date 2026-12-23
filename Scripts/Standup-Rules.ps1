@@ -1112,17 +1112,11 @@ function Get-P20StandupCardsInPlay {
         $names.Add($file)
     }
     $names.Sort([System.StringComparer]::Ordinal)
-    $rows = New-Object System.Collections.ArrayList
-    foreach ($file in $names) {
-        $card = $byFile[$file]
-        $billable = $true
-        if ($card -is [System.Collections.IDictionary]) { if ($card.Contains('billable')) { $billable = $card['billable'] } }
-        elseif ($card.PSObject.Properties['billable']) { $billable = $card.billable }
-        if ($billable -is [bool] -and -not $billable) { continue }
-        [void]$rows.Add($card)
-    }
-    # Unrolled: every caller wraps the answer in @().
-    return $rows.ToArray()
+    $ordered = New-Object System.Collections.ArrayList
+    foreach ($file in $names) { [void]$ordered.Add($byFile[$file]) }
+    # The billing filter is its own step (Select-P20BillableCards); unrolled: every
+    # caller wraps the answer in @().
+    return @(Select-P20BillableCards -Cards $ordered.ToArray())
 }
 
 function Get-P20StandupCardTile {
@@ -1484,20 +1478,12 @@ function Invoke-P20StandupJoinedFill {
     $hashesOf = @{}
     $undatedOf = @{}
 
+    $issueNumbers = @(@($Issues) | Where-Object { $null -ne $_ } | ForEach-Object { [int]$_.number })
+    $join = Join-P20CardsToIssues -Cards (Get-P20StandupCardsInPlay -Cards $Cards) -Numbers $issueNumbers
+    $joined = $join.Joined
+    $alone = $join.Alone
     $byNumber = @{}
     foreach ($issue in @($Issues)) { if ($null -ne $issue) { $byNumber[[int]$issue.number] = $issue } }
-    $joined = @{}
-    $alone = New-Object System.Collections.ArrayList
-    foreach ($card in @(Get-P20StandupCardsInPlay -Cards $Cards)) {
-        if ($null -eq $card) { continue }
-        $cid = [string]$card.id
-        $n = 0
-        if ($cid -match '^\d+$' -and [int]::TryParse($cid, [ref]$n) -and $byNumber.ContainsKey($n)) {
-            if (-not $joined.ContainsKey($n)) { $joined[$n] = New-Object System.Collections.ArrayList }
-            [void]$joined[$n].Add($card)
-        }
-        else { [void]$alone.Add($card) }
-    }
 
     $checks = New-Object System.Collections.ArrayList
     $links = New-Object System.Collections.ArrayList
