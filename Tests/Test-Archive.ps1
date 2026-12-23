@@ -546,7 +546,8 @@ try {
         "${verbPrefix}NewPrompt -Title 'Made to be archived' -Type Task -Id K7M2 -Now | Out-Null; " +
         "'LIST-BEGIN'; ${verbPrefix}Archive -List; 'LIST-END'; " +
         "${verbPrefix}Archive k7m2; 'ARCHIVE-EXIT=' + `$LASTEXITCODE; " +
-        "${verbPrefix}Archive k7m2; 'AGAIN-EXIT=' + `$LASTEXITCODE"
+        "${verbPrefix}Archive k7m2; 'AGAIN-EXIT=' + `$LASTEXITCODE; " +
+        "${verbPrefix}Archive 9223372036854775808; 'RANGE-EXIT=' + `$LASTEXITCODE"
     $verbOut = (& pwsh -NoProfile -NonInteractive -Command $verbScript 2>&1 | ForEach-Object { "$_" }) -join "`n"
     $listed = [regex]::Match($verbOut, '(?s)LIST-BEGIN(.*)LIST-END').Groups[1].Value
     Assert-True "'Archive -List' as a verb lists the card Status would" ($listed -match 'TaskK7M2-made-to-be-archived\.prompt\.md') $listed
@@ -560,6 +561,10 @@ try {
     Assert-True "'Archive k7m2' a second time exits 0" ($verbOut -match 'AGAIN-EXIT=0') $verbOut
     Assert-True "and says the card is already archived, naming where" ($verbOut -match '\[=\] Already archived: .*archive/TaskK7M2-made-to-be-archived\.prompt\.md') $verbOut
     Assert-True "and states no refusal" ($verbOut -notmatch '(?m)^Error: ') $verbOut
+    # An id past the 64-bit range is an id no card carries: the stated refusal, not a cast error.
+    Assert-True "'Archive 9223372036854775808' as a verb exits 2" ($verbOut -match 'RANGE-EXIT=2') $verbOut
+    Assert-True "and states that no card carries that id" ($verbOut -match "No card with id '9223372036854775808'") $verbOut
+    Assert-True "and is no conversion error" ($verbOut -notmatch 'Cannot convert') $verbOut
 }
 catch {
     Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
