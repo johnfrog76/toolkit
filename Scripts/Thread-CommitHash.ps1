@@ -220,6 +220,10 @@ else {
     $resolved = Resolve-P20CardArgument -Argument $typed -Folder @($typedFolders.Current, (Get-P20BacklogFolder -Folders $typedFolders)) `
         -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg)
     $match = @($resolved.Match | Where-Object { $_.Name -like '*.md' })
+    if ($resolved.UnknownRepo) {
+        Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $typed -Command 'ThreadHash'
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
     if ($match.Count -eq 0) {
         if ($resolved.IsId) {
             Write-CliError -Message "No card with id '$typed' in current/ or backlog/." `
@@ -232,10 +236,8 @@ else {
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     if ($match.Count -gt 1) {
-        Write-Host "Matches for '$typed':" -ForegroundColor Yellow
-        $match | ForEach-Object { Write-Host "  $($_.Name)" }
-        Write-CliError -Message "'$typed' matches $($match.Count) files in current/ or backlog/." `
-            -Hint "Be more specific, or pass the card's ID."
+        Write-CliError -Message "'$typed' matches $($match.Count) files in current/ or backlog/: $(Format-P20CardMatchList -Result $resolved -Match $match)." `
+            -Hint (Get-P20RepositoryHint -Result $resolved -Command 'ThreadHash' -Default "Be more specific, or pass the card's ID.")
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     # A partial name is named before anything is written; with nobody to read it

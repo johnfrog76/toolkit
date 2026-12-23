@@ -118,6 +118,10 @@ $inPlay = Resolve-P20CardArgument -Argument $Card -Folder @($folders.Current, $b
     -WorkItemTypes $types
 $found = @($inPlay.Match | Where-Object { $_.Name -like '*.prompt.md' })
 $resolved = $inPlay
+if ($inPlay.UnknownRepo) {
+    Write-P20UnknownRepositoryRefusal -Result $inPlay -Argument $Card -Command 'Land'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 if ($found.Count -eq 0) {
     $resolved = Resolve-P20CardArgument -Argument $Card -Folder @($archiveDir) `
         -WorkItemTypes $types
@@ -135,9 +139,8 @@ if ($found.Count -eq 0) {
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
 if ($found.Count -gt 1) {
-    Write-Host "Matches for '$Card':" -ForegroundColor Yellow
-    $found | ForEach-Object { Write-Host "  $($_.Name)" }
-    Write-CliError -Message "'$Card' matches $($found.Count) cards." -Hint "Pass the full filename of the one you mean."
+    Write-CliError -Message "'$Card' matches $($found.Count) cards: $(Format-P20CardMatchList -Result $resolved -Match $found)." `
+        -Hint (Get-P20RepositoryHint -Result $resolved -Command 'Land' -Default "Pass the full filename of the one you mean.")
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
 if ($resolved.Fuzzy) {
