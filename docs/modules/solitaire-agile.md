@@ -1890,7 +1890,9 @@ with no section for it, has `entries` null and says so in `entriesLine` -- a sta
 (`notes`) are the same section's entries, read from the same `git show`, grouped as the notes so far are (below):
 each under its `###` heading, in the fold's order -- `Added`, `Changed`, `Removed`, `Fixed`, then a heading
 written by hand, then `Other` -- a wrapped entry joined into one (`ConvertTo-P20ReleaseNotes -Section <x.y.z>`).
-No section, no notes.
+No section, no notes. A heading or an entry inside a fenced code block (three or more backticks or tildes, closed by
+a fence of the same character at least as long) is never read, for the count, the notes and a lightweight tag's
+window end alike: one rule, `Get-P20ChangelogProseLines`.
 
 **The release in progress** (`next`) is everything after the newest release tag on the clone's **local
 default branch** -- nothing is fetched -- and with no tag at all the whole branch (`Read-P20NextRelease`).

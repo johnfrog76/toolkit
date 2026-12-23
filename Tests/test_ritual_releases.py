@@ -498,6 +498,13 @@ class TheRoute(unittest.TestCase):
             got = self.client.get(self.path).json()["tags"][0]["notes"]
             self.assertEqual(got, row["expect"], row["name"])
 
+        for row in table["notes"]["fenced"]["rows"]:
+            answer = _answer()
+            answer["tags"][0]["notes"] = row["expect"]
+            self.reply = answer
+            got = self.client.get(self.path).json()["tags"][0]["notes"]
+            self.assertEqual(got, row["expect"], row["name"])
+
         later = table["later"]["expect"]["later"]
         self.assertEqual([p["tag"] for p in later], ["v1.3.0", "v2.0.0"])
         answer = _answer()

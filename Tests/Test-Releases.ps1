@@ -355,6 +355,13 @@ foreach ($row in @($tl.notes.rows)) {
     $got = & $asJson @(ConvertTo-P20ReleaseNotes -Changelog ([string]$tl.notes.changelog) -Section ([string]$row.version))
     Assert-True "a shipped release's notes: $($row.name) -- its [$($row.version)] section, grouped as the notes so far are" ($got -ceq (& $asJson @($row.expect))) $got
 }
+foreach ($row in @($tl.notes.fenced.rows)) {
+    $got = & $asJson @(ConvertTo-P20ReleaseNotes -Changelog ([string]$row.changelog) -Section ([string]$row.version))
+    Assert-True "a shipped release's notes, fenced: $($row.name)" ($got -ceq (& $asJson @($row.expect))) $got
+    $count = Get-P20ChangelogEntryCount -Text ([string]$row.changelog) -Version ([string]$row.version)
+    $wantCount = if ($null -eq $row.count) { '' } else { [string]$row.count }
+    Assert-True "the CHANGELOG.md count, fenced: $($row.name)" ("$count" -ceq $wantCount) "$count"
+}
 $lc = $tl.later
 $lcFiles = @{}
 foreach ($f in @($lc.files.PSObject.Properties)) { $lcFiles[$f.Name] = [string]$f.Value }
