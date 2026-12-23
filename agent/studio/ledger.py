@@ -85,6 +85,7 @@ from ..ado.accounting import (
     gh_repo_reason,
     label_type,
     severity_counts,
+    triage_formerly,
     triage_severities,
     visibility_word,
 )
@@ -306,7 +307,7 @@ def issue_report(repos: list[str], answers: dict[str, dict], errors: dict[str, s
     if not repos:
         return IssueReport(reason="This GitHub space names no repository.")
     week_ago = _week_ago()
-    severities = triage_severities()
+    severities, former = triage_severities(), triage_formerly()
     rep = IssueReport(severities=list(severities))
     mil: dict[str, int] = {}
     failures: list[str] = []
@@ -323,7 +324,7 @@ def issue_report(repos: list[str], answers: dict[str, dict], errors: dict[str, s
                 rep.closed_recent += 1
         for row in (node.get("openRows") or {}).get("nodes") or []:
             labels = [lab.get("name", "") for lab in ((row.get("labels") or {}).get("nodes") or [])]
-            for sev in severity_counts(labels, severities):
+            for sev in severity_counts(labels, severities, former):
                 rep.sev[sev] = rep.sev.get(sev, 0) + 1
             k = label_type(labels)
             if k:

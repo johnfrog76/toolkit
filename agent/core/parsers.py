@@ -1243,11 +1243,18 @@ def _issue_day(issue: dict) -> str:
     return m.group(0) if m else ""
 
 
-def configured_label(tags: list[str], wanted) -> str:
+def configured_label(tags: list[str], wanted, formerly: dict | None = None) -> str:
     """The first of an issue's labels that names one of ``wanted``, ignoring case
-    (GitHub's label names are), answered as the configured name -- ``Sev2`` is
-    ``sev2``. "" for none. The CLI's ``Get-P20TriageLabel`` is the same rule."""
+    (GitHub's label names are), answered as the configured name -- ``P2`` is
+    ``p2``. ``formerly`` maps a configured name to its earlier spelling (the triage
+    row's ``formerly``): a label in the earlier spelling is answered as the
+    configured name too, ``sev2`` as ``p2``. "" for none. The CLI's
+    ``Get-P20TriageLabel`` is the same rule; ``Tests/fixtures/rituals/severity-names.json``
+    holds the two to one table."""
     by_lower = {str(w).lower(): str(w) for w in wanted}
+    for new, old in (formerly or {}).items():
+        if str(new) in by_lower.values():
+            by_lower.setdefault(str(old).lower(), str(new))
     return next((by_lower[t.lower()] for t in tags if t.lower() in by_lower), "")
 
 
@@ -1260,6 +1267,7 @@ def backlog_issues(
     milestone: str = "",
     tag: str = "",
     card_type: str = "",
+    formerly: dict | None = None,
 ) -> dict:
     """The Backlog's tracker half (docs/hub/milestones.md, "The Backlog: the order
     as a table"): ``backlog_rows``' rows joined to the Space's open issues, and the
@@ -1268,7 +1276,8 @@ def backlog_issues(
     A card holds an issue when its own link (``backlog_card``'s ``link``) is the
     issue's address, ignoring case and a trailing slash. Each row gains ``number``
     and ``url`` (its issue's, else None and ""), ``severity`` (the issue's first
-    label in ``severities``, "" for none), ``opened`` (the day the issue was opened,
+    label in ``severities`` or its earlier spelling in ``formerly``, answered as the
+    configured name, "" for none), ``opened`` (the day the issue was opened,
     else the card's created day), ``state`` (the card's) and its ``release``: the
     card's own line (``milestone``), else the release whose order file wraps the
     issue's GitHub milestone (``backlog_wraps``), else "" -- ``from_milestone``
@@ -1282,7 +1291,6 @@ def backlog_issues(
     Mirror: ``Get-P20BacklogIssues`` in ``Scripts/Read-Backlog.ps1``;
     ``Tests/fixtures/parsers/backlog-issues.json`` holds the two to one table."""
     wraps = backlog_wraps(files)
-    wanted = {s for s in severities or []}
     open_issues = [i for i in issues or [] if str(i.get("state", "OPEN")).upper() == "OPEN"]
     by_url = {_issue_key(i.get("url", "")): i for i in open_issues if i.get("url")}
     by_id = {c["id"]: c for c in cards or []}
@@ -1290,7 +1298,7 @@ def backlog_issues(
 
     def severity(issue: dict) -> str:
         labels = [lab.get("name", "") if isinstance(lab, dict) else str(lab) for lab in issue.get("labels") or []]
-        return next((n for n in labels if n in wanted), "")
+        return configured_label(labels, severities or [], formerly)
 
     def gh_milestone(issue: dict) -> str:
         m = issue.get("milestone")

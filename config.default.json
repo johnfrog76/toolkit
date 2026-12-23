@@ -288,8 +288,8 @@
       "description": "Tag a card, or take a tag off it",
       "usage": "{cliPrefix}Tag <id|file> <tag>[,<tag>] [-Remove] [-Help]",
       "examples": [
-        "{cliPrefix}Tag K7M2 docs,sev3",
-        "{cliPrefix}Tag K7M2 sev3 -Remove"
+        "{cliPrefix}Tag K7M2 docs,p3",
+        "{cliPrefix}Tag K7M2 p3 -Remove"
       ],
       "notes": [
         "Writes the card's Tags: line under ## Work Item Info, through Set-P20CardLine -- never a tracker call (a label on a GitHub issue is Route's write). Tags are added after the ones already there, joined by a comma; one the card already carries, in any case, is not added twice; the last one off leaves the template's Tags: (None). A call that changes no tag writes nothing.",
@@ -667,7 +667,7 @@
       ],
       "notes": [
         "-Type UserStory, Task, Bug or Feature; the rest of the fields are switches.",
-        "On a GitHub space the same verb creates an issue: Bug/Feature fold to labels, -Tags become labels (sev1..3 land here), -Sprint is the milestone, AC and repro steps join the body; -Parent <n> makes the new issue a sub-issue of #n (a '- [ ] #<new>' line in #n's body where GitHub refuses the sub-issue, and the output says which); -Priority and -Points are refused by name.",
+        "On a GitHub space the same verb creates an issue: Bug/Feature fold to labels, -Tags become labels (p1..p4 land here), -Sprint is the milestone, AC and repro steps join the body; -Parent <n> makes the new issue a sub-issue of #n (a '- [ ] #<new>' line in #n's body where GitHub refuses the sub-issue, and the output says which); -Priority and -Points are refused by name.",
         "-FromDesign <note> promotes a hub design note (the Studio): the issue's title is the note's, it is labelled design where the repository has that label (filed without it, and said, where it does not), and its URL is written back into the note as its > GitHub: line. Its body is the whole note only where the repository is private; to a public repository, or one whose visibility gh cannot answer, it is the note's lead paragraph and a line naming the design's short id, and nothing else. -WhatIf prints the body in full. GitHub Spaces only; a note that names another Space is refused until you switch to it.",
         "-FromCard <id> publishes a card made with no tracker: the issue's title is the card's name, its body the card's Summary ending with the line 'Toolkit card: <id>', a Bug or Feature card folds to its label, and the issue's URL is written into the card's **ADO Link:** line -- the card is linked from then on and keeps its id. GitHub Spaces only; a card already linked is refused, and so is a Space with no tracker.",
         "-WhatIf is the same dry run as -ReadOnly: what would be filed, and nothing created or written."
@@ -814,7 +814,7 @@
       "description": "Change what a work item says or wears",
       "usage": "{cliPrefix}EditItem <id> [-Title <text>] [-Description <text>] [-Sprint <name>] [-AssignTo <who>] [-AddTag <a;b>] [-RemoveTag <a;b>] [-Pin] [-Unpin] [-WhatIf] [-Help]",
       "examples": [
-        "{cliPrefix}EditItem 67 -AddTag sev2 -Sprint 'Milestone P'",
+        "{cliPrefix}EditItem 67 -AddTag p2 -Sprint 'Milestone P'",
         "{cliPrefix}EditItem 100 -Pin -WhatIf"
       ],
       "switches": {
@@ -830,7 +830,7 @@
         "-Help": "This"
       },
       "notes": [
-        "On a GitHub space the words translate: tags are labels (sev1..3 live here), -Sprint is the milestone, -Description is the body, -AssignTo a login or @me.",
+        "On a GitHub space the words translate: tags are labels (p1..p4 live here), -Sprint is the milestone, -Description is the body, -AssignTo a login or @me.",
         "On ADO, tags merge read-modify-write -- the tags someone else set survive. -WhatIf prints the exact edit and changes nothing.",
         "A fourth pin is refused by GitHub, and the verb says so: GitHub pins three issues per repository; unpin one first."
       ]

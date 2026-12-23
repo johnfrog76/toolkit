@@ -55,7 +55,7 @@ function Show-Help {
     Write-Host "    $(Get-CliPrefix)EditItem <id> [-Title <text>] [-Description <text>] [-Sprint <name>]" -ForegroundColor Gray
     Write-Host "                        [-AssignTo <who>] [-AddTag <a;b>] [-RemoveTag <a;b>] [-Pin | -Unpin] [-WhatIf]" -ForegroundColor Gray
     Write-Host ""
-    Write-Host "  On a GitHub space the words translate: tags are labels (sev1..3 live" -ForegroundColor Gray
+    Write-Host "  On a GitHub space the words translate: tags are labels (p1..p4 live" -ForegroundColor Gray
     Write-Host "  here), -Sprint is the milestone, -Description is the body, -AssignTo" -ForegroundColor Gray
     Write-Host "  is a login (or @me). On ADO, tags merge read-modify-write." -ForegroundColor Gray
     Write-Host ""

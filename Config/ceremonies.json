@@ -13,12 +13,14 @@
   "triage": {
     "title": "Triage",
     "slots": ["milestone", "severity", "size"],
-    "severities": ["sev1", "sev2", "sev3"],
+    "severities": ["p1", "p2", "p3", "p4"],
+    "formerly": { "p1": "sev1", "p2": "sev2", "p3": "sev3", "p4": "sev4" },
     "deepWaterLabel": "deep-water",
     "labels": {
-      "sev1": { "color": "b60205", "description": "Severity 1: blocks work, fix first" },
-      "sev2": { "color": "d93f0b", "description": "Severity 2: serious, fix soon" },
-      "sev3": { "color": "fbca04", "description": "Severity 3: minor, fix when convenient" },
+      "p1": { "color": "b60205", "description": "Priority 1: blocks work, fix first" },
+      "p2": { "color": "d93f0b", "description": "Priority 2: fix soon" },
+      "p3": { "color": "fbca04", "description": "Priority 3: fix when convenient" },
+      "p4": { "color": "fbca04", "description": "Priority 4: someday" },
       "deep-water": { "color": "5319e7", "description": "Deep water: too large to do as one issue" }
     },
     "text": {

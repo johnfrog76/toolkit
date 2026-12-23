@@ -47,7 +47,7 @@ from ..core.consts import (
     status_code_review,
     status_in_progress,
 )
-from ..core.parsers import billable_cards, join_cards_to_issues
+from ..core.parsers import billable_cards, configured_label, join_cards_to_issues
 from .standup import Standup, Suggestion, _label_names, ceremonies, worker_name
 from .triage import who
 
@@ -70,6 +70,12 @@ def _day(value) -> str:
 def severities() -> list[str]:
     """The triage ceremony's severities, most severe first (Config/ceremonies.json)."""
     return list(ceremonies()["triage"]["severities"])
+
+
+def severity_of(tags: list[str], sev: list[str]) -> str:
+    """The first tag that names a triage severity, either spelling, ignoring case, as
+    the configured name. The mirror of ``Get-P20SuggestSeverity``."""
+    return configured_label(tags, sev, ceremonies()["triage"].get("formerly"))
 
 
 # -- The nearest milestone -----------------------------------------------------
@@ -277,7 +283,7 @@ def suggest_items(
                 "id": None,
                 "kind": "issue",
                 "title": str(issue.get("title") or ""),
-                "severity": next((t for t in tags if t in sev), ""),
+                "severity": severity_of(tags, sev),
                 "milestone": {"title": title, "open": 0, "due": due or None, "github": True} if title else None,
                 "created": _day(issue.get("createdAt")) or None,
                 "size": size,
@@ -301,7 +307,7 @@ def suggest_items(
                 "id": cid,
                 "kind": "card",
                 "title": str(card.get("title") or ""),
-                "severity": next((t for t in tags if t in sev), ""),
+                "severity": severity_of(tags, sev),
                 "milestone": {
                     "title": title,
                     "open": 0,

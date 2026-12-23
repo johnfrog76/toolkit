@@ -12,7 +12,7 @@
       -Size <label>        gh issue edit <n> --repo <repo> --add-label <size> --remove-label <the other sizes>
       -Assign me           gh issue edit <n> --repo <repo> --add-assignee @me
       -Milestone <title>   gh issue edit <n> --repo <repo> --milestone <title>
-      -Severity <sevN>     gh issue edit <n> --repo <repo> --add-label <sevN> --remove-label <the other severities the issue carries>
+      -Severity <pN>       gh issue edit <n> --repo <repo> --add-label <pN> --remove-label <the other severities the issue carries>
       -DeepWater           gh issue edit <n> --repo <repo> --add-label deep-water
 
     -Seat <position>[.<seat>] says who takes an issue by its seat in the org chart
@@ -94,7 +94,8 @@
 .PARAMETER Milestone
     An open milestone's title.
 .PARAMETER Severity
-    sev1, sev2 or sev3 -- one at a time; the others are removed.
+    p1, p2, p3 or p4 -- one at a time; the others are removed. The earlier
+    spelling (sev1 to sev4) is read as the same priority; only the new name is written.
 .PARAMETER DeepWater
     Add the deep-water label.
 .PARAMETER Space
@@ -103,7 +104,7 @@
     Print the gh writes and make none.
 
 .EXAMPLE
-    {cliPrefix}Route 132 -Size opus -Milestone "Team Agile V1" -Severity sev3
+    {cliPrefix}Route 132 -Size opus -Milestone "Team Agile V1" -Severity p3
 .EXAMPLE
     {cliPrefix}Route 140 -DeepWater -WhatIf
 .EXAMPLE
@@ -111,7 +112,7 @@
 .EXAMPLE
     {cliPrefix}Route K7M2 -Assign sonnet
 .EXAMPLE
-    {cliPrefix}Route 132 -Seat team-lead -Severity sev2 -Milestone "Team Agile V1"
+    {cliPrefix}Route 132 -Seat team-lead -Severity p2 -Milestone "Team Agile V1"
 
 .NOTES
     PowerShell 5.1 compatible (ASCII dashes only).
@@ -145,7 +146,7 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'Initialize-CliFallbacks.ps1')
 
 $p = Get-CliPrefix
-$usage = "${p}Route <n|id> [-Size <label>] [-Assign me|<size>] [-Seat <position>[.<seat>]] [-Milestone <title>] [-Severity sev1|sev2|sev3] [-DeepWater] [-Space <slug>] [-WhatIf]"
+$usage = "${p}Route <n|id> [-Size <label>] [-Assign me|<size>] [-Seat <position>[.<seat>]] [-Milestone <title>] [-Severity p1|p2|p3|p4] [-DeepWater] [-Space <slug>] [-WhatIf]"
 
 if ($Help) {
     Write-Host ""
@@ -210,7 +211,9 @@ if ($Seat -and $Assign) {
 }
 $sev = ''
 if ($Severity) {
-    $sev = @($severities | Where-Object { $_ -ieq $Severity.Trim() }) | Select-Object -First 1
+    # The earlier spelling (sev2) names the same severity as the configured one (p2);
+    # either way only the configured name is written.
+    $sev = Get-P20TriageLabel -Names @($Severity.Trim()) -Wanted $severities -Formerly $row.formerly
     if (-not $sev) {
         Write-CliError -Message "'$Severity' is not a severity." -Hint "One of: $($severities -join ', ')."
         exit 2
@@ -672,7 +675,8 @@ if ($sev) {
     $issueRead = Read-P20RouteJson -What "#$n's labels" -Arguments @('issue', 'view', $n, '--repo', $repo, '--json', 'labels')
     $carried = @()
     if ($issueRead.Count -gt 0 -and $null -ne $issueRead[0].labels) { $carried = @($issueRead[0].labels | ForEach-Object { [string]$_.name }) }
-    $issueSeverities = @($carried | Where-Object { $name = $_; $name -ine $sev -and @($severities | Where-Object { $_ -ieq $name }).Count -gt 0 })
+    # Every severity the issue carries in either spelling goes, but the one being added.
+    $issueSeverities = @($carried | Where-Object { $name = $_; $name -ine $sev -and (Get-P20TriageLabel -Names @($name) -Wanted $severities -Formerly $row.formerly) })
 }
 $creates = New-Object System.Collections.ArrayList
 function Add-P20LabelCreate {

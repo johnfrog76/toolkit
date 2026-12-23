@@ -52,11 +52,27 @@ function Get-P20TriageRow {
 
 function Get-P20TriageLabel {
     <# The first of an issue's labels that names one of Wanted, ignoring case
-       (GitHub's label names are), answered as the configured name -- "Sev2" is
-       "sev2". '' for none. The agent's _configured() is the same rule. #>
-    param([string[]]$Names, [string[]]$Wanted)
+       (GitHub's label names are), answered as the configured name -- "P2" is
+       "p2". Formerly is the triage row's own `formerly` (the configured name ->
+       its earlier spelling, a hashtable or the parsed JSON object): a label in
+       the earlier spelling is answered as the configured name too, "sev2" as
+       "p2". '' for none. The agent's configured_label() is the same rule;
+       Tests/fixtures/rituals/severity-names.json holds the two to one table. #>
+    param([string[]]$Names, [string[]]$Wanted, $Formerly = $null)
+    $map = [ordered]@{}
+    foreach ($w in @($Wanted)) { $map[([string]$w).ToLowerInvariant()] = [string]$w }
+    if ($null -ne $Formerly) {
+        $pairs = @()
+        if ($Formerly -is [System.Collections.IDictionary]) { $pairs = @($Formerly.Keys | ForEach-Object { @{ New = [string]$_; Old = [string]$Formerly[$_] } }) }
+        else { $pairs = @($Formerly.PSObject.Properties | ForEach-Object { @{ New = [string]$_.Name; Old = [string]$_.Value } }) }
+        foreach ($pair in $pairs) {
+            $key = $pair.Old.ToLowerInvariant()
+            if (@($Wanted) -contains $pair.New -and -not $map.Contains($key)) { $map[$key] = $pair.New }
+        }
+    }
     foreach ($n in @($Names)) {
-        foreach ($w in @($Wanted)) { if ($n -ieq $w) { return $w } }
+        $k = ([string]$n).ToLowerInvariant()
+        if ($map.Contains($k)) { return [string]$map[$k] }
     }
     return ''
 }
@@ -152,7 +168,7 @@ function Invoke-P20TriageFill {
             if ($state -ne 'OPEN') { continue }
             $names = @(Get-P20IssueLabelNames $issue)
             $size = Get-P20TriageLabel -Names $names -Wanted @($byLabel.Keys)
-            $severity = Get-P20TriageLabel -Names $names -Wanted $severities
+            $severity = Get-P20TriageLabel -Names $names -Wanted $severities -Formerly $row.formerly
             $worker = ''
             if ($size) { $worker = [string]$byLabel[$size].name }
             $assignee = [string](@(Get-P20IssueAssignees $issue) | Select-Object -First 1)

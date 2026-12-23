@@ -426,10 +426,25 @@ def triage_severities() -> list[str]:
     return list(ceremonies()["triage"]["severities"])
 
 
-def severity_counts(labels: list[str], severities: list[str]) -> list[str]:
-    """The configured severity names an issue's labels carry, each once, ignoring case."""
-    carried = {configured_label([lab], severities) for lab in labels}
+def triage_formerly() -> dict[str, str]:
+    """Each triage severity's earlier spelling (the triage row's ``formerly``), name -> old name."""
+    from ..solitaire.standup import ceremonies
+
+    return dict(ceremonies()["triage"].get("formerly") or {})
+
+
+def severity_counts(labels: list[str], severities: list[str], formerly: dict | None = None) -> list[str]:
+    """The configured severity names an issue's labels carry, each once, ignoring case
+    and reading an earlier spelling as the configured name."""
+    carried = {configured_label([lab], severities, formerly) for lab in labels}
     return [s for s in severities if s in carried]
+
+
+def severity_labels(labels: list[str]) -> list[str]:
+    """``labels`` with each severity label said as the configured name -- ``sev2`` and
+    ``P2`` are ``p2`` -- in place, so the web matches one spelling. Others are untouched."""
+    sev, former = triage_severities(), triage_formerly()
+    return [configured_label([lab], sev, former) or lab for lab in labels]
 
 
 # The ledger's STATE axis: open is the default and the everyday view;
@@ -570,7 +585,7 @@ def _github_work_items(org: str, projects: list[dict], all_items: bool, state: s
             continue
         short = repo.split("/", 1)[1]
         for r in rows:
-            labels = [lab.get("name", "") for lab in (r.get("labels") or [])]
+            labels = severity_labels([lab.get("name", "") for lab in (r.get("labels") or [])])
             kind = label_type(labels, "Issue")
             milestone = (r.get("milestone") or {}).get("title", "") if r.get("milestone") else ""
             raw = str(r.get("updatedAt", ""))
@@ -634,7 +649,7 @@ def _github_issue_report(org: str, projects: list[dict]) -> IssueReport:
     entry -- it stays as the rule the ledger's GraphQL counting is held to
     (``Tests/test_ledger.py`` feeds both the same backlog and asserts one report)."""
     repos = tracker_repos(org, projects)
-    severities = triage_severities()
+    severities, former = triage_severities(), triage_formerly()
     if not repos:
         return IssueReport(reason="This GitHub space names no repository.")
     from datetime import datetime, timedelta
@@ -685,7 +700,7 @@ def _github_issue_report(org: str, projects: list[dict]) -> IssueReport:
                         pass
                 continue
             rep.open += 1
-            for sev in severity_counts(labels, severities):
+            for sev in severity_counts(labels, severities, former):
                 rep.sev[sev] = rep.sev.get(sev, 0) + 1
             k = label_type(labels)
             if k:
@@ -999,7 +1014,7 @@ def _github_issue_detail(org: str, projects: list[dict], number: int, short: str
     )
     if why:
         return IssueDetail(reason=f"{repo}: {why}")
-    labels = [lab.get("name", "") for lab in (row.get("labels") or [])]
+    labels = severity_labels([lab.get("name", "") for lab in (row.get("labels") or [])])
     detail = IssueDetail(
         number=int(row.get("number", 0)),
         title=row.get("title", ""),

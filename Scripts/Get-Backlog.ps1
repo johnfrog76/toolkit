@@ -155,11 +155,12 @@ if ($AsJson) {
             else { $tracker.reason = $got.reason }
         }
     }
-    $severities = @((Get-P20TriageRow).Row.severities | ForEach-Object { [string]$_ })
+    $triageRow = (Get-P20TriageRow).Row
+    $severities = @($triageRow.severities | ForEach-Object { [string]$_ })
     $clone = Get-P20BacklogClone -Space $resolvedSpace -CliPrefix $p
     $cloneTags = Read-P20BacklogTags -Root $clone
     $shipRead = Get-P20BacklogShipRead -Plans $parts.CardPlans -Root $clone -Tags $cloneTags
-    $joined = Get-P20BacklogRead -Cards $parts.Cards -Files $parts.Files -Today $today -Issues $issues -Severities $severities `
+    $joined = Get-P20BacklogRead -Cards $parts.Cards -Files $parts.Files -Today $today -Issues $issues -Severities $severities -Formerly $triageRow.formerly `
         -CardPlans $shipRead.cards -Tags $cloneTags -Milestone $Milestone -Tag $Tag -Type $Type
     # releases_reason is the route's key and words: "" when every release read answered. The route's
     # other state key, releases, is the page's group-line words, which only the page draws.
