@@ -18,8 +18,8 @@ import { ReleasesPager } from "./ReleasesPager";
 import { releasePages } from "./releases";
 
 // The Releases tab (docs/modules/solitaire-agile.md, "The Releases tab: one release
-// per page", and "Milestones: the tab and the award"): Team Agile's second page,
-// after Standup and before Triage. It opens with the releases, one per page
+// per page", and "Milestones: the tab and the award"): Team Agile's third page,
+// after Triage and before Org. It opens with the releases, one per page
 // (ReleasesPager.tsx, over GET /api/ritual/releases). Below them it draws the
 // core's GitHub milestones panel (ado/MilestonesPanel.tsx) -- the one the Stats tab's
 // card draws (#321) -- over GET /api/ritual/milestones, which reads through the same

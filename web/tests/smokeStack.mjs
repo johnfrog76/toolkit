@@ -203,7 +203,11 @@ export async function startStack({ repoRoot, hub, space, seedFile, agentPort, we
  * Answers the verb's CommandResponse.
  */
 export async function setFlags(base, flags) {
-  const set = Object.fromEntries(Object.entries(flags).map(([k, v]) => [`features.${k}`, v]));
+  return setConfig(base, Object.fromEntries(Object.entries(flags).map(([k, v]) => [`features.${k}`, v])));
+}
+
+/** Set machine keys through PUT /api/config, the one writer, into the scratch package's local patch. */
+export async function setConfig(base, set) {
   const r = await fetch(`${base}/api/config`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
@@ -305,6 +309,160 @@ export async function boardLanesCheck({ page, base, open, check, label = "", exp
   }
   if (required) check(`${label}the board draws ${shape}`, false, "no board at /board or /");
   return false;
+}
+
+/**
+ * The Board's lane sentences, at the narrowest a lane is drawn: no sentence is clamped
+ * (each fits the room every lane keeps for it), and what follows each lane's sentence --
+ * its cards, its empty state, Done's drop target -- starts at the same height in every
+ * lane (Board.tsx, `laneHint`). The window is narrowed until the lanes scroll sideways,
+ * so each sits at its minimum width, then put back.
+ */
+export async function laneHintsCheck({ page, check, label = "" }) {
+  const was = page.viewportSize();
+  await page.setViewportSize({ width: 900, height: was?.height ?? 900 });
+  await page.waitForTimeout(300);
+  const read = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('section[aria-label="Board"] [role="group"]')).map((g) => {
+      const hint = g.querySelector("[data-lane-hint]");
+      const next = hint?.nextElementSibling;
+      return {
+        lane: g.getAttribute("aria-label") ?? "",
+        width: Math.round(g.getBoundingClientRect().width),
+        text: hint?.textContent ?? null,
+        clamped: hint ? hint.scrollHeight > hint.clientHeight + 1 : null,
+        below: next ? Math.round(next.getBoundingClientRect().top) : null,
+      };
+    }),
+  );
+  if (was) await page.setViewportSize(was);
+  const shown = JSON.stringify(read);
+  check(
+    `${label}every lane keeps a sentence's room, and no sentence is clamped at the narrowest lane`,
+    read.length > 0 && read.every((r) => r.text !== null && r.clamped === false),
+    shown,
+  );
+  const tops = new Set(read.map((r) => r.below));
+  check(
+    `${label}what follows each lane's sentence starts at the same height in every lane`,
+    read.length > 0 && tops.size === 1 && !tops.has(null),
+    shown,
+  );
+}
+
+/**
+ * An Azure DevOps tab's search-and-filters bar, with two choices in force. Every tab of an
+ * Azure DevOps Space leads with the shared bar (CardFilterBar.tsx on the Board): no drawer,
+ * no top-right toggle. Two choices are set the way a person sets them -- Filters, then the
+ * first choice off its default in each of the panel's first two groups, then Filters
+ * again to close the panel -- and both go to the address, so a reload opens on them.
+ * The Board is Home's only tab on the fixture's local Azure DevOps Space, and /board
+ * beside Focus on a connected one. Shared by the plain modes (smoke.mjs) and the
+ * accessibility pass (smokeA11y.mjs).
+ */
+export const ADO_BAR_ROUTE = "/board";
+export const TWO_ACTIVE = /^Filters 2 active$/;
+export async function setTwoBarChoices(page) {
+  const bar = page.locator("[data-filter-bar]").first();
+  const toggle = bar.locator("[data-filter-button]");
+  await toggle.click();
+  const groups = bar.getByRole("radiogroup");
+  const n = await groups.count();
+  if (n < 2) throw new Error(`the Board's bar offers ${n} filter group(s), so two choices cannot be set`);
+  // Each choice waits for its own evidence -- Filters naming one more active -- before the
+  // next click and before the panel closes, so a slow runner cannot race the page.
+  for (const i of [0, 1]) {
+    await groups.nth(i).locator('[role="radio"][aria-checked="false"]').first().click();
+    await waitForActive(page, i + 1);
+  }
+  await toggle.click();
+  await page.waitForFunction(() => {
+    const button = document.querySelector("[data-filter-bar] [data-filter-button]");
+    const panel = button ? document.getElementById(button.getAttribute("aria-controls") ?? "") : null;
+    return !!panel && panel.hidden;
+  });
+}
+
+/** Wait until the bar's Filters button names `n` choices active; throws with what it reads.
+ *  A choice is written to the address, which the page reads a beat later, so a check that
+ *  counts at once can run before the button has redrawn. */
+export async function waitForActive(page, n) {
+  const want = `Filters ${n} active`;
+  try {
+    await page.waitForFunction(
+      (w) =>
+        (document.querySelector("[data-filter-bar] [data-filter-button]")?.textContent ?? "")
+          .replace(/\s+/g, " ")
+          .trim() === w,
+      want,
+      { timeout: 10_000 },
+    );
+  } catch {
+    const { name, search } = await adoBarState(page);
+    throw new Error(`Filters read "${name}" (address ${search || "(bare)"}), not "${want}", after a choice`);
+  }
+}
+
+/** What an Azure DevOps tab's filter control is drawn as, read from the page. */
+export async function adoBarState(page) {
+  return page.evaluate(() => {
+    const bar = document.querySelectorAll("[data-filter-bar]");
+    const button = document.querySelector("[data-filter-bar] [data-filter-button]");
+    const panel = button ? document.getElementById(button.getAttribute("aria-controls") ?? "") : null;
+    return {
+      bars: bar.length,
+      // Every button named Filters on the page: the bar's alone, never a second toggle.
+      filterButtons: Array.from(document.querySelectorAll("button")).filter((b) =>
+        /^Filters\b/.test((b.textContent ?? "").trim()),
+      ).length,
+      name: (button?.textContent ?? "").replace(/\s+/g, " ").trim(),
+      panelOpen: !!panel && !panel.hidden,
+      search: location.search,
+    };
+  });
+}
+
+/**
+ * The browser half of "a Board filters through the shared bar": the bar and no drawer, two
+ * choices set and named on Filters, both in the address, and both still in force after a
+ * reload. `label` prefixes each check, so a second width can run it too. `expect` is the
+ * tracker the caller set up -- an Azure DevOps Space by default, a GitHub one from the
+ * matrix -- so a run meant to cover one cannot pass on the other.
+ */
+export async function adoBarCheck({ page, base, open, check, label = "", expect = "ado" }) {
+  const tracker = await fetch(`${base}/api/env`)
+    .then((r) => (r.ok ? r.json() : {}))
+    .then((e) => e?.tracker ?? "")
+    .catch(() => "");
+  await open(ADO_BAR_ROUTE);
+  const before = await adoBarState(page);
+  const space = expect === "github" ? "a GitHub" : "an Azure DevOps";
+  check(
+    `${label}${ADO_BAR_ROUTE} on ${space} Space leads with the shared bar, its one filter control`,
+    tracker === expect && before.bars === 1 && before.filterButtons === 1,
+    `tracker ${tracker || "(none)"}, bars ${before.bars}, Filters buttons ${before.filterButtons}`,
+  );
+  if (before.bars !== 1) return;
+  try {
+    await setTwoBarChoices(page);
+  } catch (err) {
+    check(`${label}two choices can be set on the Board's bar`, false, String(err.message ?? err));
+    return;
+  }
+  const set = await adoBarState(page);
+  const keys = [...new URLSearchParams(set.search).keys()];
+  check(
+    `${label}two choices on the Board's bar are named on Filters and held in the address`,
+    TWO_ACTIVE.test(set.name) && !set.panelOpen && keys.length === 2,
+    `Filters reads "${set.name}", panel open ${set.panelOpen}, address ${set.search || "(bare)"}`,
+  );
+  await open(ADO_BAR_ROUTE + set.search);
+  const reloaded = await adoBarState(page);
+  check(
+    `${label}the two choices survive a reload through the address`,
+    TWO_ACTIVE.test(reloaded.name) && reloaded.search === set.search,
+    `Filters reads "${reloaded.name}", address ${reloaded.search || "(bare)"}`,
+  );
 }
 
 /** The nav's entries -- the text of the links and buttons in the header's nav. */

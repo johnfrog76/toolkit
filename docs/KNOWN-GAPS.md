@@ -38,7 +38,7 @@ Azure DevOps routes still exist.
 
 ### The Docs tab reads one repository, and only reads
 
-**What you see:** The filter drawer narrows the `docs/` tree by title and path; there is no search inside
+**What you see:** The page's search and Filters panel narrow the `docs/` tree by title and path; there is no search inside
 the documents' text, and none across other repositories' docs. A document is not edited in the room: a
 change is a commit in its repository. An image past the 10 MB the asset route serves is a broken image in
 the room (the agent answers 413 and says so); it opens on GitHub.
@@ -125,24 +125,32 @@ so the container cannot reach the agent -- by Docker's own networking model. On 
 ### A release's order is not drawn
 
 **What you see:** `Plan <id> -Rank` keeps a release's order in `releases/<slug>.md` (an older hub's `milestones/<slug>.md`), the CLI and the agent read
-it the same way, and `Backlog` and `GET /api/backlog` serve it as a table, but a page draws only the plans:
-Team Agile's Releases tab draws the next release's plan and each plan after it -- an order file titled with a
-tag -- and a release that is no plan (`M2 -- 1.2.0`) is drawn nowhere; and the
-order is not mirrored into a GitHub milestone's description. A card that is archived leaves a stale line in
-the file until a person deletes it.
+it the same way, and `Backlog` and `GET /api/backlog` serve it as a table. On a GitHub Space, Home's Backlog tab
+draws every release's order, ranks a release's cards in Reorder, and places an item with no release at the
+bottom of one. Its release picker offers the releases the list already shows, so
+a release whose order file no waiting card names yet is not among them; `Plan <id> -Milestone "<title>"` reaches it. On a
+local Space no page draws a release that is no plan (`M2 -- 1.2.0`): Team Agile's Releases tab draws only the plans,
+an order file titled with a tag. And the order is not mirrored into a GitHub milestone's description. A card that is archived leaves a stale line in
+the file until a person deletes it. On the Backlog tab an issue with no card shows `—` for its type: the
+tracker read the list is joined to does not carry an issue's type.
 
 **Where you meet it:** [Releases](hub/milestones.md#not-yet), "Not yet"
 
-**Issue:** [#301](https://github.com/johnfrog76/toolkit/issues/301)
+**Issue:** [#301](https://github.com/johnfrog76/toolkit/issues/301), with [#1015](https://github.com/johnfrog76/toolkit/issues/1015) for
+the Backlog list's release picker and the releases it offers
 
-### The next release is read from the newest tag alone
+### A stray tag in the same major version passes the plans below it
 
-**What you see:** Team Agile's Releases tab opens on the plan with the lowest version above the newest release
-tag, and carries in the open cards of every plan at or below it. Two shapes read wrong. A maintenance plan on an
-older line -- a `v1.7.1` plan after `v1.8.0` is tagged -- is never the next release: its cards show as carried
-into the next plan instead. A stray far-ahead tag -- `v10.0.0` typed for `v1.10.0` -- leaves no plan above it, so
-the release in progress has no plan, and every plan's open cards read as carried. Deleting the stray tag in the
-clone puts it right.
+**What you see:** Team Agile's Releases tab reads a plan as passed when a release tag of its own major version is
+at or above it. A tag two or more majors up (`v10.0.0` typed for `v1.10.0`) passes nothing on `1.x`, but a stray tag in
+the same major does: with `v1.100.0` typed for `v1.10.0`, every untagged `1.x` plan below it reads as passed, so
+the release in progress is the first plan above the stray tag, or none where no later plan exists, and the open cards
+of the passed plans read as carried. Deleting the stray tag in the clone puts it right. A plan marked
+`**Maintenance:** yes` is judged on its own `major.minor` line and is not moved by it.
+
+The same happens one major up: with `v2.0.0` typed for `v1.20.0`, every untagged `1.x` plan below it reads as
+passed, because a tag in the next major passes the plans of the major before it. A tag two or more majors up passes
+nothing. Deleting the stray tag in the clone puts that right too.
 
 **Where you meet it:** [Team Agile](modules/solitaire-agile.md#releases-what-shipped-read-from-git), "Releases:
 what shipped, read from git"; [Releases](hub/milestones.md#a-plan-a-release-named-for-its-tag), "A plan: a release
@@ -204,6 +212,21 @@ suite in 5.1, so it proves every suite's own code there and the verbs of those 1
 **Where you meet it:** [Testing](TESTING.md#in-ci), "In CI"
 
 **Issue:** [#271](https://github.com/johnfrog76/toolkit/issues/271)
+
+### Windows-only verification rows have no host
+
+**What you see:** Since 12-2026 no Windows machine walks the verification rows only a Windows console can prove,
+so they stay unticked: the ten-minute walk to your own board, gh and az output on a console's default code page,
+StartWork `-Launch` returning through a pipe and leaving nothing in the repository, the File line's Windows path,
+a product design moved from a Windows checkout, `EditItem` through `az.cmd`, and every other open row there that
+names the Windows PC; and Gate 12's own rows, Docker on Windows among them. A row whose Windows proof is a suite both Windows CI jobs run is ticked on that
+run instead, and a row's real-service half is walked on a Mac.
+
+**Where you meet it:** [Verifying an install](../VERIFY.md#rows-added-by-a-fix), "Rows added by a fix"
+
+**Issue:** each row's own, where it has one: [#146](https://github.com/johnfrog76/toolkit/issues/146),
+[#529](https://github.com/johnfrog76/toolkit/issues/529); the CI steps that would close more of them are
+[#891](https://github.com/johnfrog76/toolkit/issues/891)
 
 ### The web UI is on TypeScript 6
 
@@ -418,6 +441,29 @@ portrait picker does not offer that face as taken and `Staff -Portrait` does not
 **Where you meet it:** [Team Agile](modules/solitaire-agile.md#known-gaps), "Known gaps"
 
 **Issue:** [#626](https://github.com/johnfrog76/toolkit/issues/626)
+
+### My Work opens on Active even where the process has no Active state
+
+**What you see:** On an Azure DevOps Space, Focus's My Work opens on the Active state. The Agile and CMMI
+processes name their in-progress state Active; Scrum and Basic do not, so there My Work opens on a state no
+item has and reads "Nothing active right now", one click from All states. The panel knows only the states of
+the items it was handed, not the process's own list, so it cannot tell "this process has no Active" from
+"nothing is Active today" without a read it does not make.
+
+**Where you meet it:** [Azure DevOps](modules/ado.md#the-web-ui), "The web UI"
+
+**Issue:** [#818](https://github.com/johnfrog76/toolkit/issues/818)
+
+### Needs you knows your vote only when your sign-in is the reviewer's unique name
+
+**What you see:** My Pull Requests' Needs you finds your own vote by matching the identity My Pull Requests
+asks Azure DevOps with (`email`, else `az`'s signed-in user) against each reviewer's unique name. Where they
+differ -- an alias, or Azure DevOps Server's `DOMAIN\user` -- no reviewer is you, so a pull request you
+review stays under Needs you after you vote. Nothing guesses at a looser match.
+
+**Where you meet it:** [Azure DevOps](modules/ado.md#the-web-ui), "The web UI"
+
+**Issue:** [#820](https://github.com/johnfrog76/toolkit/issues/820)
 
 ## True by design
 

@@ -38,15 +38,21 @@ writes. The suite runs in `cd web && npm test`.
 
 | Space | Tracker | Tier | Home reads | Why |
 | --- | --- | --- | --- | --- |
-| active | github | 1 | **Issues \| Board \| Stats \| Design \| Docs** | the gh strip; no Focus, no Actions on gh soil. The Board's cards wear "Pinned on GitHub" and sort first in their lane when their issue is pinned. Design (Studio S2, D-S11; the lifecycle's reader L2) reads the repo's `design/`, `design/archive/`, `spec/` and `spec/archive/` through `gh` and draws one list grouped by state -- Design, Spec, Complete, Archived, the last two collapsed to a count -- a repo with none of the folders taught what they give, files with no id counted under the list; Docs (D-S12), last, lands on the repo's `README.md` with its `docs/` tree folded above it, through the same seam and gate. An ADO or local Space has neither tab |
-| active | github | 2 | Board alone | `gh` signed out: the files, nothing asked -- no Design, no Docs |
+| active | github | 1 | **Issues \| Board \| Backlog \| Stats \| Design \| Docs** | the gh strip; no Focus, no Actions on gh soil. The Board's cards wear "Pinned on GitHub" and sort first in their lane when their issue is pinned. Backlog (`/ranked`) is the ranked list: each release's cards in rank order, the cards with no release, then the open issues no card holds (`GET /api/backlog`); it opens read-only, and Reorder ranks a release's cards (`Plan -Rank`, each move held five seconds with Undo); a row with no release has a menu that places it in a release (`Plan`, after `NewPrompt` for an issue with no card); its "waiting for triage" link, and the line back from Triage, only where Team Agile is on. Design (Studio S2, D-S11; the lifecycle's reader L2) reads the repo's `design/`, `design/archive/`, `spec/` and `spec/archive/` through `gh` and draws one list grouped by state -- Design, Spec, Complete, Archived, the last two collapsed to a count -- a repo with none of the folders taught what they give, files with no id counted under the list; Docs (D-S12), last, lands on the repo's `README.md` with its `docs/` tree folded above it, through the same seam and gate. An ADO or local Space has neither tab |
+| active | github | 2 | Board \| Backlog | `gh` signed out: the files, and the Backlog list of them -- its cards are a folder read, and in place of the open issues it says why the tracker was not read; no Issues, no Design, no Docs |
 | active | ado | 1 | **Focus \| Board \| Sprint \| Actions** | the full Home |
 | active | ado | 2 | Focus \| Board | no Actions without ADO answering; Sprint only with sprint awareness on |
 | active | ado | 2, sprint awareness on | Focus \| Board \| Sprint | Sprint Velocity reads the file cache |
 | active | ado | 3 | Focus \| Board | no `az` at all: the files, and the board of them |
-| local (Demo) | none | any | **Board** alone -- one tab, no strip | the list is the ADO worklist; without ADO it is the same cards drawn worse (the owner's call). The demo Spaces' tips are at the foot (below) |
+| local (Demo) | none | any | **Board** alone -- one tab, no strip | the list is the ADO worklist; without ADO it is the same cards drawn worse (the owner's call). No Backlog list either: it is a connected GitHub Space's. The demo Spaces' tips are at the foot (below) |
 | archive | any | any | Focus alone, the retrospective cards; **no Daily** in the nav | nothing is in flight, so no board and no timesheet |
 | env not loaded | -- | -- | Focus alone | nothing guessed |
+
+**Moving between Home tabs keeps the address's query, on every Space.** The tab you land on reads the
+keys it has and ignores the rest, and an ignored key is still in the address when you come back: choosing PR
+role "Author" on Focus, opening Board and returning to Focus still shows "Author". A Space switch is the one
+reset, and it does not come through the strip (`web/src/modules/ado/routes.slot.test.tsx`). System's tab strip
+is a different page and carries nothing.
 
 The plan behind it, cell by cell, is `web/src/modules/ado/homeTabs.test.ts` (which card is on which
 tab); the strip's order and addresses are `web/src/shell/registry.test.tsx`.
@@ -63,33 +69,62 @@ tab); the strip's order and addresses are `web/src/shell/registry.test.tsx`.
 `web/src/modules/ado/MilestonesCard.test.tsx`, the rule `Tests/test_milestones.py`, and the one panel
 both places draw `web/src/modules/solitaireAgile/MilestonesPanel.shared.test.tsx`.
 
-### The filter drawer, by tab
+### The filters, by tab
 
-| Space | Tab | The drawer holds | Why |
+Every Space's page leads with the **search-and-filters bar**: a search box and a Filters button
+above the tab strip, on every tab, the panel a card under them -- a GitHub Space's, an Azure DevOps
+Space's and a local Space's alike. There is no drawer and no toggle at the top right. `filterControl` in
+`homeTabs.ts` says `bar` once `/env` has answered, and nothing before; what the bar holds is the tab's.
+
+| Space | Tab | The bar holds | Why |
 | --- | --- | --- | --- |
-| ado | Focus, Board | search; ToolKit's card rows (type, tracker link, lane); the repo row (a card with no ADO repository stays in view under it) | as it always was: every row reaches a card or My Work there. The type row reaches Active Cards, My Work (the work item's own type, through `workItemTypes`) and PR Comments (each row's card), and not My Pull Requests, which has no type |
-| github | **Issues** | search ("Issue number, title or label"); **the issue filters** -- state, assignee, worked by, kind, severity, milestone | the chips live in ONE place; the list says what they are set to in one line under its header |
-| github | Board | search; ToolKit's card rows -- **no repo row** | the repo row matches a card's ADO link, so it is ADO furniture on gh soil |
-| local | Board | search; ToolKit's card rows | the files, and the board of them |
-| github | **Design** | search over the title, description, id and the note's and spec's file names; **kind** (design note, spec) (L2); with words in the box, **Search inside** on the tab's header runs them over the documents' text -- on disk in the Space's checkout where this machine names one, else through the tracker's code search -- on the button only (L2b) -- and the Archived group's **outcome** chips, shipped / dropped / nothing said | the list grows with every design; the kind is what a design HAS -- a spec, or a note alone -- and a search opens the collapsed Complete and Archived groups that have a match; search inside says its reason in a row when it cannot run, and which source it searched: the clone and its branch, or GitHub's default branch only |
-| github | **Docs** | search over titles and paths; **folder** -- the folders the tree actually has (`docs/`, `docs/hub/`, ...) | narrows the FOLDED `docs/` tree only; the README and its Documentation table are untouched, so the landing page's index is unchanged |
-| github | Stats | **the slot, disabled** -- tooltip `No filters on this tab` | filters nothing, by design: a reader of Stats wants the whole picture |
-| ado | Sprint, Actions | **the slot, disabled** -- the same tooltip | no section reaches a card there -- yet: a section is one name in `drawerSections` |
+| ado | **Focus** | **the bar**: search ("Card id, title or file"); the panel's groups **Type, Tracker link** (a mixed Space only), **Project, Card lane, Work state, PR role**, each default drawn selected -- Work state opens on **Active**, PR role on **Needs you** -- a chip per choice off its default, with Clear all; the count on Active Cards, My Work and My Pull Requests reads "2 of 9" while narrowed (PR Comments keeps its "N open"); every choice in the address (`?type=`, `?link=`, `?project=`, `?lane=`, `?workState=`, `?prRole=`), never written at its default; no dropdown in any panel | one control for every Focus panel: Type reaches Active Cards, My Work (the work item's own type, through `workItemTypes`) and PR Comments, not My Pull Requests, which has no type; Project reaches all four (a card with no ADO repository stays in view under it); Card lane reaches Active Cards; Work state My Work; PR role My Pull Requests |
+| ado | Board | **the bar**: search ("Card id, title or file"); the panel's groups **Type, Tracker link** (a mixed Space only), **Project, Card lane** -- the axes the drawer's rows were -- then the Board's own **Release, Sprint, Tag**, each where a card carries one; each default drawn selected, a chip per choice off its default with Clear all, every choice in the address, so it survives a reload | the same frame and the same axes as Focus's card filters: a type, link, project or lane chosen on the Board is in force on Focus, and the other way round; a release, sprint or tag is the Board's alone -- Focus neither shows, counts nor clears it, and it is still there on the way back |
+| github | **Issues** | **the bar**: search ("Issue number, title or label"); the panel's groups **Status, Assignee, Model, Type, Severity, Milestone**; a removable chip on the toolbar per choice off its default, with Clear all; the list's count reads "11 of 154" while narrowed; every choice in the address | the choices live in ONE place -- the address -- and a chip says a filter is on even with the panel closed; the list still says what they are set to in one line under its header |
+| github | Board | **the bar**: search ("Card id, title or file"); the panel's groups **Type, Tracker link** (a mixed Space only), **Card lane**, then **Release, Sprint, Tag** where a card carries one -- the Azure DevOps Board's axes -- each default drawn selected, a chip per choice off its default with Clear all, every choice in the address, so it survives a reload -- **no Project** | the same frame and the same axes as every other Board; the Project axis matches a card's ADO link, so it is ADO furniture on gh soil |
+| local | Board | **the bar**: search; **Type, Tracker link** (a mixed Space only), **Card lane**, and **Project** where the Space declares projects, then **Release, Sprint, Tag** where a card carries one; every choice in the address | the files, and the board of them |
+| github | **Design** | **the bar**: search over the title, description, id and the note's and spec's file names; **kind** (design note, spec) (L2); with words in the box, **Search inside** on the tab's header runs them over the documents' text -- on disk in the Space's checkout where this machine names one, else through the tracker's code search -- on the button only (L2b) -- and the Archived group's **outcome** chips, shipped / dropped / nothing said | the list grows with every design; the kind is what a design HAS -- a spec, or a note alone -- and a search opens the collapsed Complete and Archived groups that have a match; search inside says its reason in a row when it cannot run, and which source it searched: the clone and its branch, or GitHub's default branch only |
+| github | **Docs** | **the bar**: search over titles and paths; **folder** -- the folders the tree actually has (`docs/`, `docs/hub/`, ...) | narrows the FOLDED `docs/` tree only; the README and its Documentation table are untouched, so the landing page's index is unchanged |
+| github | Stats | **the bar**, its Filters button disabled -- tooltip `No filters on this tab` -- and its search box disabled, with the same words as its placeholder | filters nothing, by design: a reader of Stats wants the whole picture |
+| ado | Sprint, Actions | **the bar**, its Filters button disabled -- the same tooltip -- and its search box disabled | no section reaches a card there -- yet: a section is one name in `drawerSections` |
 
-The strip's **toolbar slot is on every tab** of a strip: the same filter control, in the same place
-and at the same height, enabled where the tab has sections and disabled (still a tab stop, with its tooltip)
-where it has none, so nothing on the page moves when a tab is switched. A Space with no strip -- the
-local Demo's Board, an archived Space -- has no slot to keep level, and draws it only where a drawer has
-something in it. `web/src/modules/ado/routes.slot.test.tsx` renders the GitHub strip on all five tabs.
+The **bar is on every tab** of a strip: the same filter control, in the same place
+and at the same height, enabled where the tab has something to filter and disabled (still a tab stop, with
+its tooltip) where it has nothing -- a tab with no sections, or a Board with no cards, whose axes are
+counted from its cards -- so nothing on the page moves when a tab is switched. A Space with no strip -- the
+local Demo's Board, an archived Space -- has nothing to keep level, and draws the bar only where it has
+something in it. `web/src/modules/ado/routes.slot.test.tsx` renders the GitHub strip on all five tabs and
+the Azure DevOps strip on Focus, Board, Sprint and Actions.
 
-`scenarios.test.tsx`, "the filter drawer holds what reaches the tab"; the table itself is
+**The choices are the address's** on every Space but a GitHub one's Design and Docs, which keep their
+own per browser (`docFilters.ts`): the card filters are `?type=`, `?link=` and `?lane=` on every Space, a
+GitHub Board's included, the Board's own `?release=`, `?sprint=` and `?tag=` likewise -- a Board keeps no
+filter control of its own -- and `?project=` on an Azure DevOps or local Space only (`web/src/shell/cardFilters.ts`)
+-- Project matches a card's ADO link, so on a GitHub Space a `?project=` reads as All even where the Space
+declares projects. Focus's own are
+`?workState=` and `?prRole=`, the Issues' theirs. A default is never written, they travel with you from
+tab to tab, and a reload opens on them. The search words are the shell's, not the address's. A value
+the Space cannot name -- `?lane=Bogus`, `?lane=Backlog` on Azure DevOps (whose
+Board has no Backlog lane and draws a Backlog-state card in Active), a type nobody configured or carries, a project the Space does
+not declare (any project, on a Space that declares none), a release, sprint or tag no card carries -- reads
+as All and hides no card. Focus ignores the Board's release, sprint and tag, and leaves them in the address. **Clear
+all clears the tab's own choices**: on the Board, Sprint or Actions it empties the search and the card
+filters and leaves Focus's `?workState=` and `?prRole=` in the address, so Focus opens on them again;
+on Focus it clears the type, link, project and lane and Focus's two, and leaves the Board's `?release=`,
+`?sprint=` and `?tag=`, which Focus does not read.
+
+`scenarios.test.tsx`, "the filters hold what reaches the tab", "the Board's release, sprint and tag are
+the bar's axes, in the address" and "every Space's page has the search-and-filters bar on every tab, and
+no drawer"; `web/src/modules/ado/Board.planFilters.test.tsx` holds the Board's three on the real page; the table itself is
 `web/src/modules/ado/homeTabs.test.ts` ("drawerSections"); Design's and Docs' filters are
 `web/src/modules/ado/docFilters.test.tsx`.
 
-**After a Space switch the drawer is clear**: search, repo, state, type, link and skill tag are back
-at their defaults, and Design's and Docs' remembered filters are cleared with them -- a filter chosen in one
+**After a Space switch the filters are clear**: search, repo, state, type, link and skill tag are back
+at their defaults, Design's and Docs' remembered filters are cleared with them, and every choice the
+address holds -- the Issues', the card filters, Focus's -- is taken out of it in place -- a filter chosen in one
 Space never narrows the next. The Spaces card's filter and Reminders' are not about one Space and
-stay. The reset is the filters slice answering the successful switch (`web/src/shell/filtersSlice.test.tsx`).
+stay. The reset is the filters slice answering the successful switch (`web/src/shell/filtersSlice.test.tsx`),
+and Home taking its choices out of the address when the Space changes (`routes.slot.test.tsx`).
 
 ### System's cards
 
@@ -104,7 +139,7 @@ with Claude Code shows five cards and a Tier 3 one four
 (`web/src/shell/scenarios.test.tsx`, "System's Claude Code burn tile").
 
 **System's cards sit under in-page tabs**, the same tab row Home and Team Agile use, each tab an address:
-**Overview** (`/system`) holds Environment, Modules, Log and Test Health, and **Agents** (`/system/agents`)
+**Overview** (`/system`) holds Environment, Log and Test Health, with Modules, a short panel, last: half height beside Test Health, or alone at half width without it (`web/src/shell/shortPanels.test.tsx`), and **Agents** (`/system/agents`)
 holds the Claude Code burn. A tab with no cards is absent, and with fewer than two tabs there is no strip,
 so a machine without Claude Code sees System exactly as before, with no pager (`web/src/shell/scenarios.test.tsx`,
 "System's tabs").
@@ -174,16 +209,17 @@ that tile follows the flag; the agent counts 0 for it with growth off either way
 | off, or not configured | **Items closed**, then **PRs reviewed** and **Repos** where each is above 0; no Reviews tile |
 | on | **Items closed**, **Reviews** (0 included), then **PRs reviewed** and **Repos** where each is above 0 |
 
-### A card's menu, by its pull request (`scenarios.test.tsx`; the dialog is `useLandCard.test.tsx`)
+### A card's menu, by its pull request (`scenarios.test.tsx`; the dialog is `useArchiveCard.test.tsx`)
 
-The same one action model, by the card's lane alone. The board's data is the files and asks no
-tracker, so nothing here knows whether the pull request merged: `Land` asks, and an unmerged pull
-request is its stated refusal, shown in the confirm.
+The same one action model, by the card's lane alone. No item says **Land** on any lane: `Land` is the
+CLI's verb, and a card is finished by **Archive (move to Done)**, in the list and on the board alike.
+The board's data is the files and asks no tracker, so nothing here knows whether the pull request
+merged: it is asked after the confirm's **Archive** is pressed, as the board's drop on Done asks it.
 
-| The card | **Land** in its `...` |
+| The card | **Archive (move to Done)** in its `...` |
 | --- | --- |
-| Code Review -- a GitHub pull request, an Azure DevOps one, or a person's `**Review:**` line | present, first of what you do with the card: it asks, then runs `Land` -- the merge recorded, the issue closed, the card archived -- or shows `Land`'s refusal (not merged yet, no pull request named) in the confirm |
-| any other lane | absent |
+| Code Review -- a GitHub pull request, an Azure DevOps one, or a person's `**Review:**` line | present: **Are you sure?** `Archive card "<title>"?`, with **Cancel** and **Archive**; on **Archive** a merged pull request runs `Land` -- the merge recorded, the issue closed, the card archived -- and anything else runs `Archive`. The result line says it: `Archived "<title>". Work item #<n> closed.` (or `... stays open.`), or the verb's refusal |
+| any other lane but Done | present, the same question; with no pull request it runs `Archive` |
 
 ### The board's lanes, by a card's status (`scenarios.test.tsx`; the rule is `legalMoves.ts`)
 
@@ -192,13 +228,23 @@ no Backlog lane** (`/env`'s `tracker` is `ado`; the team's backlog lives in Azur
 writes `current/` there and an Active card has no Backlog to be parked in). A card is drawn in the lane
 its served `status` names, with one exception: on an Azure DevOps Space a card that already sits in `backlog/`
 (written before `NewPrompt` started cards in play there) is drawn in **Active**, its file left where it is --
-files outlive their templates (`laneFor`). There the Active lane's hint reads `A new card starts here, in play
+files outlive their templates (`laneFor`). Focus's Active Cards names each card's lane on its badge by the
+same rule, so there that card's badge reads Active (or the Space's own name for the lane), and on a GitHub
+or local Space Backlog. There the Active lane's hint reads `A new card starts here, in play
 -- its first commit moves it on.`; elsewhere it still names dropping a planned card. Where Backlog exists it is first: a new card is planned there (`NewPrompt`
 writes `backlog/` unless told `-Now`), and `/api/status` reads `backlog/` beside `current/`. The board's
 footer sentence names the first lane the Space really has (`a new card is Backlog` / `a new card is Active`).
 Done is a drop target, not a list. A drop, or the card's **Move to** item,
 runs `Move` through the bridge -- the same verb for every lane (`docs/hub/cards.md`, "State is derived,
-never stored"). The table is the five-lane board; on an Azure DevOps Space drop its Backlog row and
+never stored"). The Done drop -- and the card's **Move to Done** item, which is the same move -- asks every
+card one question, **Are you sure?** `Archive card "<title>"?`, with **Cancel** and **Archive**. On **Archive**,
+a card with a pull request asks `Land -WhatIf` whether it merged: merged, `Land` runs (the merge recorded, the
+issue or work item closed with a comment, the card archived); not merged, a tracker that does not answer, or
+no pull request at all, `Archive` runs and the card keeps its `PR URL:` line, so `Land` can run later. The
+result line says what became of the item: `Work item #<n> closed.` or `... stays open.`, in the tracker's own
+word -- closed only when `Land` closed it; where `Land` skipped the close (the item already closed, a Space
+with no tracker) the line gives `Land`'s own reason, `This Space has no tracker, so there is no issue to
+close.`; an unlinked card says only that it was archived. The table is the five-lane board; on an Azure DevOps Space drop its Backlog row and
 column entries:
 
 | A card's status | Its lane | It may be moved to | Refused, and why |
@@ -411,9 +457,10 @@ tips (a module not configured) follow. The old "switch to Example" tip is gone: 
 
 | Machine | Tips the demo Spaces add | Retired by |
 | --- | --- | --- |
-| `tkStart`, in Demo | `connect-github` (Try it: `/connect/github-demo`), `connect-azure` (Try it: `/connect/azure-demo`), then the Demo's own: "This is the Demo Space: cards with no tracker." | connecting each demo; leaving Demo |
-| in the GitHub demo or the Azure demo, still `local` | its own connect tip (and the other's); the generic "connect a board" tip stands aside there | connecting it |
-| a demo connected (`active`) | none from it | -- |
+| `tkStart`, in Demo | `connect-github` (Try it: `/connect/github-demo`), `connect-azure` (Try it: `/connect/azure-demo`), then the Demo's own: "This is the Demo Space: cards with no tracker." | connecting each demo, or any declared Space `active` on that tracker (Azure DevOps for `connect-azure`, GitHub for `connect-github`); leaving Demo |
+| in the GitHub demo or the Azure demo, still `local` | its own connect tip (and the other's); the generic "connect a board" tip stands aside there | connecting it, or any declared Space `active` on Azure DevOps (the Azure tip) or GitHub (the GitHub tip) |
+| a demo connected (`active`), or another Space `active` on its tracker | none from it | -- |
+| another Space on that tracker that is `local` or `archive`, or an `active` one with no address | the tip stays: only an `active` Space on the tracker meets the goal | connecting it |
 | **Hide Demo** on | none: a Space the list leaves out is not declared | turning it off |
 | a hub without the demos | none; the drawer's "How do I connect…" questions walk the Space you are in | -- |
 | a local Space of your own | the generic "connect a board to a GitHub repo or an Azure DevOps organization" (Try it: `/connect/<slug>`) | connecting it |
@@ -494,13 +541,13 @@ Team Agile section (the reminder: a time and the days), saved through `POST /api
 | The route answers | The page shows |
 | --- | --- |
 | the tracker read (`tracker.ok` true), a fresh browser | **the Agenda**, the first tab of **Agenda \| Detail \| Work \| Brief**: its one sentence (`Here you can see the work items you can in fact kick off now, with the Work it now button.`), a **Cards \| List** toggle (cards; remembered), the chair's suggestion row when it has one (the Agenda's first line, above the lanes; an unrouted pick, which no lane carries, is named only there, with **Open Triage**), and two lanes from the response's `agenda` -- **Since `<day>`** (`Since Friday 23 October`: the issues closed and the cards archived in the window, no action) and **Waiting on you** (Active and Code Review cards and routed open issues, the top tile the pick when the pick can be started, each with ONE button: **Work it now**, the hand-off box, or **Review it** on what waits on a review). No In Progress card, no `backlog/` card, no lane badge, no Yesterday or Today: each tile is the board's cover, title and progress and one fact with a long date (`Active since Friday 23 October`, `In review since ...`, `Closed Saturday 24 October`, `Archived ...`). No text and no brief on it; **Copy** carries the text it carried before (the last grain read, `text` in a fresh browser), **Play** plays the same standup, and **Team size** opens the settings drawer at the team-size entry (`scenarios.test.tsx`, "the Agenda") |
-| the same, on Detail, Work or Brief | the standup's first line as the card's header, every line after it verbatim in a monospace block; each `#<n>` the response names links to its issue, and each item says what moved after its number where it adds to the slot (`(started)`, `(started, 2 commits)`, `(2 commits)`). Above it, the chair's reading -- the `brief`, one small line each -- opens on the counts line, `Since <day>: ...`, so the velocity is at the top of the page. Besides the numbers: **Copy** (the grain on screen, exactly; "Copied!" for a moment), **Play** and **Team size**, quiet, in the header. The Agenda's **Work it now** opens the hand-off block in a copy box -- one `POST /api/cmd/StartWork`, the block verbatim, one **Copy**; a refusal shows the verb's sentence |
+| the same, on Detail, Work or Brief | the standup's first line as the card's header, written `Standup — <date>` with an em dash as the other tabs write theirs, every line after it verbatim in a monospace block; each `#<n>` the response names links to its issue, and each item says what moved after its number where it adds to the slot (`(started)`, `(started, 2 commits)`, `(2 commits)`). Above it, the chair's reading -- the `brief`, one small line each, an em dash for each spaced `--` -- opens on the counts line, `Since <day>: ...`, so the velocity is at the top of the page. Besides the numbers: **Copy** (the grain on screen, exactly; "Copied!" for a moment), **Play** and **Team size**, quiet, in the header. The Agenda's **Work it now** opens the hand-off block in a copy box -- one `POST /api/cmd/StartWork`, the block verbatim, one **Copy**; a refusal shows the verb's sentence |
 | the tracker and the cards read, joined (`source: both`, a GitHub Space) | the same page: each `#<n>` links to its issue, a card of its own shows its id with no link, and a `Check` line (a card and its issue disagreeing) is text like any other line |
-| a suggestion, the Space's switch on (unset or true), and nothing waiting on you | the chair's reading's last line is the suggestion, drawn as its own row -- under the brief on Detail and Work, under the body on Brief, and on the Agenda as its first line above the lanes: the line verbatim (`Next: #141 is opus-sized and well defined -- send it to the crew? (tkStartWork 141)`), its action -- **Work it now** (the hand-off box, the Agenda tiles' words) for a start or a delegation, **Open Triage** for a route -- and a dismiss. A dismiss shows the next candidate's line, and with none left today's `Next: nothing is waiting on you.`; it holds for the session, per item, in this browser only (`scenarios.test.tsx`, "the chair's suggestion") |
+| a suggestion, the Space's switch on (unset or true), and nothing waiting on you | the chair's reading's last line is the suggestion, drawn as its own row -- under the brief on Detail and Work, under the body on Brief, and on the Agenda as its first line above the lanes: the line verbatim but for its em dash (`Next: #141 is opus-sized and well defined — send it to the crew? (tkStartWork 141)`), its action -- **Work it now** (the hand-off box, the Agenda tiles' words) for a start or a delegation, **Open Triage** for a route -- and a dismiss. A dismiss shows the next candidate's line, and with none left today's `Next: nothing is waiting on you.`; it holds for the session, per item, in this browser only (`scenarios.test.tsx`, "the chair's suggestion") |
 | something waiting on you, or `spaces.<slug>.features.suggestions=false` | no suggestion row: the brief as it came, its Next line the queue's (`Next: the walk -- 1 on the PC.`) or today's |
-| the suggestion on (the PM Corner) | at the head of the page, above the card, the Corner's line verbatim (`3 more issues to get milestone B - start #5 now`) and its chevron, which opens the same hand-off box as **Work it now**; the brief below stops above the Corner's line; with the switch off, on an Azure DevOps Space or with the tracker down, no Corner (`scenarios.test.tsx`, "the PM Corner") |
-| a milestone reached in the window | the Corner reads `milestone B reached: see Releases`, no chevron; the link opens the Releases tab. The standup never throws confetti |
-| a release reached in the window, by cards alone | the Corner reads `release B reached: see Releases`, the same shape and the same link -- the Releases tab shows GitHub milestones, so it has no row for it |
+| the suggestion on (the PM Corner) | at the head of the page, above the card, the Corner's line written as a sentence (`3 more issues to get milestone B — start #5 now.`) and its chevron, which opens the same hand-off box as **Work it now**; the brief below stops above the Corner's line; with the switch off, on an Azure DevOps Space or with the tracker down, no Corner (`scenarios.test.tsx`, "the PM Corner") |
+| a milestone reached in the window | the Corner reads `Milestone B reached: see Releases.`, no chevron; the link opens the Releases tab. The standup never throws confetti |
+| a release reached in the window, by cards alone | the Corner reads `Release B reached: see Releases.`, the same shape and the same link -- the Releases tab shows GitHub milestones, so it has no row for it |
 | no tracker (`tracker.ok` false) | the same page: the chair's two lines and the `Tracker` line with the reason -- the ritual happens anyway; no links; Play and Team size |
 | nothing (the agent is away) | `Could not read today's standup` -- an error, never an empty standup; no Play |
 
@@ -536,26 +583,39 @@ The text is the shared fixture's golden (`Tests/fixtures/rituals/`), the same by
 
 ### Team Agile's triage (on; `web/src/modules/solitaireAgile/TriagePage.test.tsx`)
 
-The tab carries a **Standup | Releases | Triage | Org** strip, each an address (`/solitaire-agile`, `/solitaire-agile/releases`, `/solitaire-agile/triage`, `/solitaire-agile/org`);
+The tab carries a **Standup | Triage | Releases | Org** strip, each an address (`/solitaire-agile`, `/solitaire-agile/releases`, `/solitaire-agile/triage`, `/solitaire-agile/org`);
 the nav keeps ONE Team Agile entry, lit on both, and Triage has the chrome (`scenarios.test.tsx`, "Triage
 is a page under Team Agile's one nav entry"; `RitualPage.test.tsx`).
 
 | `GET /api/ritual/triage` answers | The page shows |
 | --- | --- |
-| open issues (`tracker.ok` true) | ONE issue, the group with no milestone first; above it its milestone's context line ("No milestone -- 2 open, 2 routed, 0 unrouted" -- routed is someone has it); under its title who has it, then its severity ("me · sev2", "@octo-crew · no severity", "Sonnet · no severity", "nobody · sev3"); under it the three questions -- Milestone (the OPEN milestones from `/api/milestones`), Severity (`sev1`-`sev3`), Size (**me** first -- `Route <n> -Assign me`, pressed when the issue is yours -- then the repo's worker labels, then `deep-water`). Each answer is one `POST /api/cmd/Route`; **Next** skips; "n of N" in the header |
-| `deep-water` chosen | its two moves, in a row that was always there: **Assign Fable** (`Route <n> -Size fable -DeepWater`) and **Split**, which opens the new-issue dialog with the issue as its parent (`NewItem -Parent <n>`: each piece a sub-issue) |
-| the verb refuses | its sentence, in the status line under the questions; nothing moved |
-| past the last issue | `That was every open issue`, with Start again |
+| open issues (`tracker.ok` true) | ONE issue, the group with no milestone first, as an index card on a stack (two edges while two or more wait, one for one, none for the last); the header `Triage — <space>` with the card's group line muted beside it ("No milestone · 0 unrouted, 2 routed" -- routed is someone has it), and on its right **Undo** (always drawn, disabled while nothing is held) and Refresh, no count of cards left; on its face the number, the type pill, the `deep-water` pill when it carries it, `opened <age>`, who has it when someone does ("me", "@octo-crew", or a worker size as "size: Sonnet"; `nobody` not drawn), the grip, the title, the excerpt and **Open on GitHub** -- a field the read lacks left out; on the card the Severity stamps (`sev1`-`sev3`, the issue's own pressed) and the Target release (`Unscheduled`, the issue's own milestone even when closed, then the OPEN milestones from `/api/milestones`; `Unscheduled` writes nothing), each one `POST /api/cmd/Route`. Around the card, **Skip** on its left the stage's full height (`Back of the deck.` `Nothing changes on GitHub.` `or press ←`; once a severity or a release is saved on the card in front, **Next**, `Keeps what you chose. Back of the deck.`, and sending it on says `#377 sorted: sev2 · Small fixes ✓` where Skip says `#377 skipped.`), **Close** under it (`a duplicate, or won't do · or press ↓`), every target a 2px dashed zone over a faint wash, and on its right `Hand off to a seat`: one button per position of the org chart in use (`GET /api/ritual/org`), in tree order, each its portrait, title, who sits there and its key (`1`-`6`, none past the sixth) -- a position with a seat per Space its active Space's seat -- then **Builder pool** (`Sonnet by default`) last. A seat is `Route <n> -Seat <position>.<seat>`; the keys are `1`-`6`, `←` (Skip), `↓` (Close) and ⌘Z or Ctrl+Z (Undo), on this page only and never in a field, named on the line under the card (`Drag the card to a seat, or press 1–N · ← skip · ↓ close · ⌘Z undo`, `← next` for a sorted card); **Split** under that line opens the new-issue dialog with the issue as its parent (`NewItem -Parent <n>`: each piece a sub-issue). No size chips, no Assign Fable, no **Next** button of its own, no InfoTips or key caps on Skip and Close |
+| a vacant seat, or a person's other than the owner's | drawn all the same, disabled but focusable, its second line in the third neutral colour and its reason in a tooltip; its key does nothing |
+| **Builder pool** pressed | `Build with` **Sonnet**, **Opus**, **Fable · deep water** and Cancel, in the pool's own box -- `Route <n> -Size sonnet`, `-Size opus`, `-Size fable -DeepWater`; the keys off while it asks |
+| **Close** pressed | `Close #<n> as` **Duplicate**, **Won't do**, Cancel -- `CloseItem <n> -Comment <words> -Reason NotPlanned` |
+| a stamp or a release sending | every target -- seats, pool, Skip and Close -- disabled and drawn disabled, its key cap still shown |
+| a seat, a pool answer or a Close choice | held: the next card at once, with the focus; the header's pending pill `#<n> → <seat> · <sev> · <release> · sends in 5s` (then `· 2 more held` with several), heard once as it starts; **Undo** enabled. Nothing is sent for five seconds; Skip writes nothing and sends the card to the back of the deck |
+| Undo (or ⌘Z / Ctrl+Z) inside the hold | the newest held card back on top with its stamps, the focus on it; nothing sent; `Undone. #<n> is back on top.` heard |
+| the hold ends | the `Route` or `CloseItem` sent; the pill goes, `Sent.` heard; Undo disabled, its tooltip `#<n> has gone to GitHub.` |
+| leaving the page with cards held | each held card sent at once -- on a tab close or reload with `keepalive` |
+| the card dragged | the card lifted and tilted; every target that can take it 2px dashed brand over a stronger wash; the one under it solid brand with the brand tint, a seat's portrait ringed and larger, its hint as a third line of two at most (the role's description, else the position's `defaultModel` line, else none; the pool's by the same rule) and the whole hint its description at rest; a vacant seat grey, refusing the drop; a drop does what a press does |
+| the org chart still being read | a small spinner labelled `Reading the org chart…` where the seats go, their keys off (Skip and Close still work); the seats numbered once the read lands |
+| a chart that reads with no seated position | `The org chart in use has no seats to route to.`, empty; the builder pool alone on key `1` |
+| no org chart in use (`/api/ritual/org` 404, `missing` or `no-hub`) | `No org chart is in use.` `Choose one on the Org tab.`, empty, not announced; the builder pool alone on key `1`, Skip and Close |
+| the org read fails any other way | `Couldn't read the org chart, so the seats aren't shown.`, the failed-read tone (announced, grey, not red); the builder pool alone on key `1`, Skip and Close |
+| a held send refused | the card back on top with the focus; the pending pill in the error form, `#<n> not sent: <the verb's sentence>`, with Dismiss |
+| a stamp or a release refused | the card stays; its sentence in an error message under it, with Dismiss |
+| every card handed off | `The deck is empty.`, `Every card in the deck is routed or closed.`; no targets; the focus on Refresh; Undo still there while a card is held |
 | no open issue | `Nothing is open to triage` |
 | no tracker (`tracker.ok` false) | `Triage reads a GitHub Space`, with the reason; no questions |
 | nothing (the agent is away) | `Could not read the open issues` -- an error |
 
-Nothing moves between issues: the title is one line, the deep-water row is always laid out, and the
-status line is a fixed three lines.
+Nothing moves between issues: the card is one height (its title two lines, its excerpt four, either
+box kept when empty), and the status line is a fixed two lines.
 
 ### Team Agile's releases (on; `web/src/modules/solitaireAgile/MilestonesPage.test.tsx`)
 
-The strip reads **Standup | Releases | Triage | Org**; Releases is `/solitaire-agile/releases`, under the ONE
+The strip reads **Standup | Triage | Releases | Org**; Releases is `/solitaire-agile/releases`, under the ONE
 Team Agile entry, with the chrome, and absent with the flag off (`scenarios.test.tsx`, "Releases: a page
 under Team Agile's one entry"). The old `/solitaire-agile/milestones` address redirects to it. The tab opens
 with the releases, one per page, each a fieldset (`ReleasesPager.test.tsx`, `ReleaseFieldset.test.tsx`, over
@@ -565,9 +625,9 @@ hidden, as Standup, Triage and Org each draw theirs.
 
 | `GET /api/ritual/releases` answers | The releases show |
 | --- | --- |
-| release tags and the release in progress | one release per page, opening on the release in progress, the last of `n`: a fieldset in the brand border, its legend `Unreleased` and an `In progress` pill, the line `<n> commits since <last tag>` · `<n> changelog entries` and Open on GitHub (named `Open on GitHub: Unreleased`) to the compare view, under it the verb's suggested version -- `Suggested version: v1.11.0 (minor, from 12 added, 4 changed and 5 fixed entries)`, the newest tag bumped by the largest kind waiting in `changelog.d/` (removed major, added minor, changed or fixed patch) -- the GitHub milestones frame, and `From <last tag> to the tip of main. The tag moves this release to Shipped.` Under it the pager -- `Previous: <the newest tag>`, `<i> of <n>`, `Next` (disabled) -- and the read's line that the tags may be behind the remote, `last fetched <when>` |
+| release tags and the release in progress | one release per page, opening on the release in progress, the last of `n`: a fieldset in the brand border, its legend `Unreleased` and an `In progress` pill, the line `<n> commits since <last tag>` · `<n> changelog entries` and Open on GitHub (named `Open on GitHub: Unreleased`) to the compare view, under it the verb's suggested version -- `Suggested version: v1.11.0 (minor, from 1 added and 2 fixed entries)`, the newest tag bumped by the largest kind waiting in `changelog.d/` (removed major, added minor, changed or fixed patch) -- the GitHub milestones frame, and `From <last tag> to the tip of main. The tag moves this release to Shipped.` Under it the pager -- `Previous: <the newest tag>`, `<i> of <n>`, `Next` (disabled) -- and the read's line that the tags may be behind the remote, `last fetched <when>` |
 | a plan: an order file titled with the next tag (`v1.11.0`) | the same page named for its plan: its legend `v1.11.0` and `In progress`, Open on GitHub named `Open on GitHub: v1.11.0`, and under the line the plan -- `Theme: <theme>`, a bar with `1 of 4 cards done` beside it, then the list `Cards in v1.11.0`, one row a card in the plan's order: the id, the title, the state in a badge (`Backlog`, `Active`, `In Progress`, `Code Review`, `Done`), the state named as the board names it for the Space, a card that shipped with `Shipped in <tag>` beside it, and the carried first, with `Carried from v1.10.0`. Under them `Release notes so far`, the waiting entries under `Added`, `Changed`, `Removed` and `Fixed` (in that order, each only where it has entries). The pager's buttons name it, `Next: v1.11.0` |
-| no plan for the next release | the legend stays `Unreleased`, and where the plan would be the verb's sentence, `No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.`, with no bar and no list; a plan no card names says `No card names <tag> yet.` With cards carried, the sentence says the cards below it were carried from releases already tagged, and the list follows it |
+| no plan for the next release | the legend stays `Unreleased`, and where the plan would be the verb's sentence, `No plan for the next release yet: tkPlan <id> -Milestone <major>.<minor>.<patch>, with or without a leading v, starts one.`, with no bar and no list; a plan no card names says `No card names <tag> yet.` With cards carried, the sentence says the cards below it were carried from releases already tagged, and the list follows it |
 | the same, paged back | a shipped release in a quiet neutral border, its legend the tag and a `Shipped` pill, the line `Tagged <day>` · `<n> changelog entries` and Open on GitHub (named `Open on GitHub: <tag>`) to its GitHub Release; then `Theme: <theme>` where the plan it had names one (`timeline`'s `v1.10.0`); then its cards by what was planned (the shared table's `timeline` read), each group only where it has a card, a large gap between one group and the next (the first at the section's own spacing), headed with its name and count -- `Planned and shipped · 2 cards`, `Planned and carried forward · 1 card`, `Shipped without being planned · 1 card` -- over a list named `<group> in <tag>`, each row the id, the title, `Carried from <tag>` or `Shipped in <tag>` where they apply, and the state; where every card planned for it is in no group, the verb's muted line above them (`Every card planned for <tag> shipped in an earlier release.`), `No card shipped in <tag>.` where it shipped none; a release no card was planned for (`timeline`'s `v1.0.0`), the one flat list `Cards shipped in <tag>`, with no heading and no sentence, each row the groups' row with its state badge (from an agent that predates the groups, the id and title alone); then its notes, `Release notes`, its CHANGELOG.md section's entries under `Added`, `Changed`, `Removed` and `Fixed`; no suggested version, no plan and no last line. Each button names its neighbour (`Previous: v1.9.0`, `Next: Unreleased`); at the oldest, `Previous` is disabled |
 | a timeline: `-rc` tags and plans after the next (the shared table's `timeline` read) | a checkpoint is never a page: inside its release, between the cards (or the plan) and the notes, a `Checkpoints` region with one row each, oldest first -- the `-rc` tag, `Tagged <day>`, `1 card`/`<n> cards`, and the cards first shipped at it; each `vX.Y.Z-rc.N` on `X.Y.Z`'s own page -- its release where tagged, else its plan (next or later, so a `Planned` page holds `v2.0.0-rc.1`), else the lowest release above it, else the release in progress -- listing only cards that page shipped; two columns every row shares, the tag, day and count, then the cards wrapping in their own column. After the release in progress, each plan above it, in version order, its own page: its tag and a `Planned` pill in a dashed neutral border, no line, no date and no link, its theme, its bar and its cards in order (none carried), and its GitHub milestones frame; a plan no card names says `No card names <tag> yet.` The tab still opens on the release in progress, its `Next` button named for the first later plan (`Next: v1.12.0`) |
 | a plan that wraps GitHub milestones (its order file's `**GitHub milestone:** <title>` lines; the shared table's `wrapped` read) | the plan's one list holds each milestone's issues, open and closed, beside its cards: an issue no card is joined to is `#<n>`, its title as a link to the issue in a new tab (named `<title> (opens issue #<n> on GitHub in a new tab)`) and `Open` or `Closed`; a row a milestone brought wears one outline chip, the milestone's title (cut with an ellipsis past a width; only a chip cut off is a tab stop with the whole in its tooltip, named `GitHub milestone: <title>`); a card joined to an issue on its id is there once, as the card, with that chip and a `release line` chip (`release line <tag>` where its line names another release); a card held by its release line alone wears none. The GitHub milestones frame lists each one with its trophy tile, `<n> of <m> issues closed`, its bar and Open on GitHub; a title the repository has no milestone for shows `No GitHub milestone titled <title> in <repo>.`, with an empty tile (its place kept, hidden, no trophy and no `Locked`), no bar and no link |
@@ -582,7 +642,7 @@ hidden, as Standup, Triage and Org each draw theirs.
 | paged to an end | the end button reads `Previous` or `Next`, disabled and still focusable: the keyboard stays on it |
 | a missing part (`ok` false: no clone here, a Space not on GitHub) | the verb's sentence and its hint, plain -- no release, no pager |
 | the agent answers that the read failed (502, 503) | `Could not read the releases` with the agent's detail, else `The agent answered <status>, and nothing was read.` -- plain, not an error |
-| nothing (the agent is away) | `Could not read the releases`, `The agent did not answer. Nothing was read.` -- an error |
+| nothing (the agent is away) | `Could not read the releases`, `The agent did not answer. Nothing was read.` -- a failed read: the error icon and announced, in the neutral colour, not red |
 
 | `GET /api/ritual/milestones` answers | The page shows |
 | --- | --- |
@@ -597,7 +657,7 @@ hidden, as Standup, Triage and Org each draw theirs.
 
 ### Team Agile's org chart (on; `web/src/modules/solitaireAgile/OrgPage.test.tsx`)
 
-The strip reads **Standup | Releases | Triage | Org**; Org is `/solitaire-agile/org`, under the ONE Team Agile
+The strip reads **Standup | Triage | Releases | Org**; Org is `/solitaire-agile/org`, under the ONE Team Agile
 entry, with the chrome, and absent with the flag off whatever `org.json` says (`scenarios.test.tsx`, "Org: a
 page under Team Agile's one entry"). Two dropdowns sit at the header's right: **View** picks the org shown -- the
 saved orgs, then the presets (`GET /api/ritual/org/presets`) as previews -- and **Active**, once an org is saved,
@@ -669,7 +729,7 @@ it takes five minutes and needs no data:
 
 1. On an ADO Space, Tier 1: the anchor at the left reads the Space's name and is lit; Home reads Focus | Board | Sprint | Actions; System has four cards, and the anchor takes you back.
 2. Switch to Demo from the avatar menu: the anchor's face changes with it; Home is the Board alone, no strip; the demo Spaces' tips at the foot.
-3. Switch to a GitHub Space: Issues | Board | Stats | Design | Docs; Home lands on the Issues, Design lists the repo's designs grouped by state, and Docs opens on the README -- a link in it to `docs/` opens that document in the same room.
+3. Switch to a GitHub Space: Issues | Board | Backlog | Stats | Design | Docs; Home lands on the Issues, Backlog lists the cards release by release in rank order with the open issues no card holds after them, Design lists the repo's designs grouped by state, and Docs opens on the README -- a link in it to `docs/` opens that document in the same room.
 4. Settings, Modules: turn each add-on off and on. The nav entry leaves and returns at once, with no
    reload; the Modules panel on System, a tile per add-on with its own switch, says `on` / `off` as you go (a switch there turns an add-on on or off without the drawer); Lounge on shows four cards.
 5. With the Lounge on, wear a skin from its dialog: every page, the face picker and the charts take

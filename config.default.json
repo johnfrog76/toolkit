@@ -299,15 +299,17 @@
     "Backlog": {
       "category": "prompt",
       "description": "The Space's waiting cards as one ranked table",
-      "usage": "{cliPrefix}Backlog [-Milestone <title>] [-Tag <tag>] [-Type <type>] [-Help]",
+      "usage": "{cliPrefix}Backlog [-Milestone <title>] [-Tag <tag>] [-Type <type>] [-AsJson] [-Help]",
       "examples": [
         "{cliPrefix}Backlog",
         "{cliPrefix}Backlog -Milestone \"M2 -- 1.2.0\"",
-        "{cliPrefix}Backlog -Tag docs -Type Bug"
+        "{cliPrefix}Backlog -Tag docs -Type Bug",
+        "{cliPrefix}Backlog -AsJson"
       ],
       "notes": [
         "Prints the cards in backlog/ -- rank, id, type, release, tags, age and title -- release by release: releases with an order file (releases/<slug>.md, or an older hub's milestones/<slug>.md) first, by the day the file was made, then the rest by title; inside each, its order, then the cards it does not list yet, oldest first; then the cards with no release, oldest first. Rank is the card's place in its release's order, the count Plan -Rank uses. docs/hub/milestones.md, \"The Backlog: the order as a table\".",
-        "-Milestone (the release), -Tag and -Type go together and match ignoring case (-Type ignoring spaces too, so UserStory is User Story); a filtered row keeps its rank. Read-only and a folder read: it works offline and with no tracker. On an Azure DevOps Space it refuses and names MyWork: the backlog is the board's there."
+        "-Milestone (the release), -Tag and -Type go together and match ignoring case (-Type ignoring spaces too, so UserStory is User Story); a filtered row keeps its rank. Read-only and a folder read: it works offline and with no tracker. On an Azure DevOps Space it refuses and names MyWork: the backlog is the board's there.",
+        "-AsJson prints what GET /api/backlog serves, for the web's Backlog list: the rows, each joined to its card's GitHub issue (number, severity, the day it was opened), the card's state and its release -- the card's own line, else the release whose order file wraps the issue's GitHub milestone (a **GitHub milestone:** line) -- and the open issues no card holds, newest first. That one asks the tracker (gh, on a connected GitHub Space); with no answer it says why under tracker and the rows still come."
       ]
     },
     "GetPRComments": {
@@ -501,7 +503,7 @@
       ],
       "notes": [
         "A Space's grain follows its tracker (D-W17): a GitHub Space is one repo (-Repo writes the address); an Azure DevOps Space is an organisation with projects inside it (-Projects); a Space with no address works from your cards alone.",
-        "The address is yours; we write it through Config, and an address implies active. Signing in (gh auth login / az login) is yours -- said and checked, never run for you. Discovery and sprint awareness are ours.",
+        "The address is yours; we write it through Config, and an address implies active. Signing in (gh auth login / az login) is yours -- said and checked, never run for you. Discovery is ours, and sprint awareness is one switch we set: it shows the Sprint Velocity card from the sprint files recorded in the hub and reads nothing from the tracker.",
         "With no step it reports where the Space stands. -As graduates a shipped demo Space (the Azure demo, the GitHub demo) into your own Space: declared from its settings, its folder moved, made active."
       ]
     },

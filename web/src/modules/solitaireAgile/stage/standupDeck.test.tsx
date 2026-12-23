@@ -7,7 +7,12 @@ import type { RitualItem, StandupResponse, StandupWorker, WorkWorker } from "../
 import { STANDUP_DECK_ID } from "../paths";
 import { fluentThemeFor } from "../../../shell/theme";
 import { themeById } from "../../../shell/themeList";
+import { webDarkTheme, webLightTheme } from "@fluentui/react-components";
+import { AA_TEXT, contrastRatio } from "../../../shared/accent";
 import {
+  BUBBLE_FOCUS_TOKENS,
+  BUBBLE_LINK_TOKENS,
+  BUBBLE_SURFACE,
   BUBBLE_Z_INDEX,
   CAST,
   castById,
@@ -344,8 +349,9 @@ describe("the standup deck, from Friday's fixture", () => {
   it("is an audiobook deck with the ritual's id and the text's first line as its title", () => {
     expect(deck.id).toBe(STANDUP_DECK_ID);
     expect(deck.audiobook).toBe(true);
-    expect(deck.title).toBe("Standup -- Friday 2 October 2026");
-    expect(deck.title).toBe(friday.text.split("\n")[0]);
+    // The text's first line, written as the Standup tab's header writes it.
+    expect(deck.title).toBe("Standup — Friday 2 October 2026");
+    expect(friday.text.split("\n")[0]).toBe("Standup -- Friday 2 October 2026");
   });
 
   it("goes round the room: the board, the chair, each member called and answering in seat order, the chair's status, the close", () => {
@@ -559,9 +565,7 @@ describe("the standup deck, from Friday's fixture", () => {
     for (let i = 0; i < slides.length; i++) {
       const { view, tile } = drawStage(i);
       expect(screen.getByTestId("stage-grid").children).toHaveLength(ROOM_WINDOWS);
-      expect(screen.getByTestId("stage-plate").textContent).toBe(
-        "STANDUP -- FRIDAY 2 OCTOBER 2026",
-      );
+      expect(screen.getByTestId("stage-plate").textContent).toBe("STANDUP — FRIDAY 2 OCTOBER 2026");
       expect(screen.getByTestId("stage-register").textContent).toBe("REGISTER · REAL");
       expect(within(tile("pm")).getByText(CHAIR_PLATE)).toBeTruthy();
       expect(within(tile("dev-hero")).getByText("DEV-HERO (fable)")).toBeTruthy();
@@ -693,6 +697,58 @@ describe("the stage's bubbles", () => {
     expect(
       screen.getByTestId("stage-thought").closest('[data-testid="tile-dev-hero"]'),
     ).not.toBeNull();
+  });
+
+  it("a link in the thought bubble wears the light theme's link colours, each at AA on the bubble", () => {
+    const { tile } = drawStage(FABLE);
+    fireEvent.click(within(tile("dev-hero")).getByTestId("stage-thought-trigger"));
+    const thought = screen.getByTestId("stage-thought");
+    // The surface is the bubble's paper, and an issue number inside it is a link
+    // that reads its colour from the variables the surface sets.
+    expect(thought.style.background).toBe("rgb(255, 255, 255)");
+    expect(BUBBLE_SURFACE).toBe("#ffffff");
+    const link = within(thought).getByText("#107");
+    expect(link.closest('[data-testid="stage-thought"]')).toBe(thought);
+    // Rest, hover, pressed and selected, and the brand foregrounds a link may be
+    // drawn with: each as the surface sets it, from Fluent's light theme, and at
+    // 4.5:1 or more on the white it sits on.
+    expect(BUBBLE_LINK_TOKENS).toEqual(
+      expect.arrayContaining([
+        "colorBrandForegroundLink",
+        "colorBrandForegroundLinkHover",
+        "colorBrandForegroundLinkPressed",
+      ]),
+    );
+    const measured = BUBBLE_LINK_TOKENS.map((t) => {
+      const value = thought.style.getPropertyValue(`--${t}`);
+      return {
+        token: t,
+        fromLightTheme: value === webLightTheme[t],
+        aa: value !== "" && contrastRatio(value, BUBBLE_SURFACE) >= AA_TEXT,
+      };
+    });
+    expect(measured).toEqual(
+      BUBBLE_LINK_TOKENS.map((t) => ({ token: t, fromLightTheme: true, aa: true })),
+    );
+  });
+
+  it("a focused link in the thought bubble draws Fluent's focus in the light theme's focus colours", () => {
+    const { tile } = drawStage(FABLE);
+    fireEvent.click(within(tile("dev-hero")).getByTestId("stage-thought-trigger"));
+    const thought = screen.getByTestId("stage-thought");
+    // Fluent's focused link is underlined in colorStrokeFocus2; under the deck's
+    // dark theme that is white, on white. The surface sets both focus strokes
+    // from the light theme, so the underline is the light theme's dark stroke.
+    expect(BUBBLE_FOCUS_TOKENS).toEqual(["colorStrokeFocus1", "colorStrokeFocus2"]);
+    const set = BUBBLE_FOCUS_TOKENS.map((t) => ({
+      token: t,
+      value: thought.style.getPropertyValue(`--${t}`),
+    }));
+    expect(set).toEqual(BUBBLE_FOCUS_TOKENS.map((t) => ({ token: t, value: webLightTheme[t] })));
+    expect(webDarkTheme.colorStrokeFocus2).not.toBe(webLightTheme.colorStrokeFocus2);
+    expect(
+      contrastRatio(thought.style.getPropertyValue("--colorStrokeFocus2"), BUBBLE_SURFACE),
+    ).toBeGreaterThanOrEqual(3);
   });
 
   it("Escape closes it", () => {

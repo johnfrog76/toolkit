@@ -25,7 +25,7 @@ import {
   useCreateAdoItemMutation,
 } from "./api.ado";
 import type { CommandResponse } from "./api.ado";
-import { commandResultMessage } from "./cliBridge";
+import { BRIDGE_NETWORK_ERROR, commandResultMessage } from "./cliBridge";
 
 const assignOptions = [
   { key: "force", label: "Force reassign to me" },
@@ -179,7 +179,7 @@ export function PromptActions() {
         status: "error",
         exit_code: -1,
         output: null,
-        error: "Network error",
+        error: BRIDGE_NETWORK_ERROR,
         duration: 0,
       });
     } finally {
@@ -211,7 +211,7 @@ export function PromptActions() {
         status: "error",
         exit_code: -1,
         output: null,
-        error: "Network error",
+        error: BRIDGE_NETWORK_ERROR,
         duration: 0,
       });
     } finally {
@@ -251,7 +251,7 @@ export function PromptActions() {
         status: "error",
         exit_code: -1,
         output: null,
-        error: "Network error",
+        error: BRIDGE_NETWORK_ERROR,
         duration: 0,
       });
     } finally {
@@ -291,7 +291,7 @@ export function PromptActions() {
         status: "error",
         exit_code: -1,
         output: null,
-        error: "Network error",
+        error: BRIDGE_NETWORK_ERROR,
         duration: 0,
       });
     } finally {
@@ -356,7 +356,7 @@ export function PromptActions() {
         status: "error",
         exit_code: -1,
         output: null,
-        error: "Network error",
+        error: BRIDGE_NETWORK_ERROR,
         duration: 0,
       });
     } finally {
@@ -368,35 +368,30 @@ export function PromptActions() {
     <div className={styles.tabBar}>
       <FilterBadge
         label="Create from Work Item"
-        appearance="tabColorOne"
         count={null}
         active={activeTab === "create"}
         onClick={() => setActiveTab("create")}
       />
       <FilterBadge
         label="Fetch PR Comments"
-        appearance="tabColorOne"
         count={null}
         active={activeTab === "fetch"}
         onClick={() => setActiveTab("fetch")}
       />
       <FilterBadge
         label="Resolve Work Item"
-        appearance="tabColorOne"
         count={null}
         active={activeTab === "resolve"}
         onClick={() => setActiveTab("resolve")}
       />
       <FilterBadge
         label="Create PR"
-        appearance="tabColorOne"
         count={null}
         active={activeTab === "pr"}
         onClick={() => setActiveTab("pr")}
       />
       <FilterBadge
         label="New ADO Item"
-        appearance="tabColorOne"
         count={null}
         active={activeTab === "new-item"}
         onClick={() => setActiveTab("new-item")}

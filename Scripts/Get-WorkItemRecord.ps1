@@ -21,6 +21,8 @@
       State  fields.'System.State', or '' when there is none
       Raw    what az printed on stdout (for a caller that shows it)
       Error  one line saying what went wrong, '' when Ok
+      Lines  every line az printed, for a caller that reads a refused
+             sign-in from them (Get-P20AzReadRefusal, Get-AdoToken.ps1)
 
     Test-P20BoardStateClosed and Get-P20BoardMismatch are the rule Status -Board
     flags by, and they flag only the two DEFINITE mismatches: an archived card
@@ -46,9 +48,10 @@ function Get-P20WorkItemRecord {
         [Parameter(Mandatory = $true)][string]$Id,
         [Parameter(Mandatory = $true)][string]$Org
     )
-    $result = [pscustomobject]@{ Ok = $false; Item = $null; State = ''; Raw = ''; Error = '' }
+    $result = [pscustomobject]@{ Ok = $false; Item = $null; State = ''; Raw = ''; Error = ''; Lines = @() }
     $read = Invoke-P20TrackerRead 'az' @('boards', 'work-item', 'show', '--id', $Id, '--org', $Org, '--output', 'json')
     $code = $read.Code
+    $result.Lines = @($read.Lines)
     # stdout and stderr are told apart: a WARNING on stderr must not reach the
     # JSON parser, and an error's text is what the caller's hint quotes.
     $errText = @($read.Err)

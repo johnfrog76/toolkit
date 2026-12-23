@@ -27,8 +27,11 @@ from __future__ import annotations
 
 import re
 import subprocess
+import threading
+from collections import OrderedDict
 from collections.abc import Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 from .child import ChildReadError, run_read
 from .clock import local_day
@@ -46,6 +49,134 @@ def git_read(args: list[str], cwd: Path) -> str | None:
     except (OSError, subprocess.SubprocessError, ValueError, ChildReadError):
         return None
     return result.stdout if result.returncode == 0 else None
+
+
+# Hashes asked of one ``git rev-list`` at a time, as the CLI's ``Find-P20RepoHashes``
+# asks: the command line stays short on every platform.
+_HASH_CHUNK = 100
+
+
+# Each clone's release walks, kept in this process only: nothing is written. A tag
+# object never changes, so the commits a release adds over the release before it,
+# read once, are right for as long as that pair of tag objects stands; a tag deleted
+# and made again is a new object and so a new key. Bounded per clone root, and in the
+# number of roots, oldest out first -- but never a walk the request in hand is using,
+# so a clone with more release tags than the bound still reads its second request
+# from the cache. A shallow clone's walks are not kept (see ``_is_shallow``).
+# ``backlog_for`` runs on worker threads, so every touch of the table holds the lock;
+# the slow ``git`` reads do not.
+_WALK_ROOTS = 8
+_WALKS_PER_ROOT = 512
+_walks: OrderedDict[str, OrderedDict[tuple[str, str], frozenset[str]]] = OrderedDict()
+_walks_lock = threading.Lock()
+
+
+class ReleaseRead(NamedTuple):
+    """What ``release_hash_read`` found."""
+
+    known: dict[str, str]  # each hash asked that the clone has, to its full hash
+    released: set[str]  # every full hash the release tags reach
+    failed: list[str]  # the release tags whose walk failed
+    unread: int  # the groups of hashes the clone could not be asked about
+
+
+def clear_release_walks() -> None:
+    """Forget every kept walk (a test's clean start)."""
+    with _walks_lock:
+        _walks.clear()
+
+
+def _is_shallow(root: Path) -> bool:
+    """Whether the clone at ``root`` is shallow, or cannot be told to be a whole one: a
+    shallow clone's history stops at its boundary, so a walk read there is not a fact
+    about the tag and is wrong again once the clone is deepened. Read from the ``shallow``
+    file in the git directory (a worktree's or submodule's ``.git`` file names it; the
+    file lives in the common directory) -- no ``git`` call. True where there is no git
+    directory to look in: nothing is then stored."""
+    dot = root / ".git"
+    try:
+        if dot.is_file():
+            gitdir = Path(dot.read_text(encoding="utf-8", errors="replace").split(":", 1)[1].strip())
+            gitdir = gitdir if gitdir.is_absolute() else (root / gitdir)
+            common = gitdir / "commondir"
+            if common.is_file():
+                gitdir = gitdir / common.read_text(encoding="utf-8", errors="replace").strip()
+            return (gitdir / "shallow").exists()
+        if dot.is_dir():
+            return (dot / "shallow").exists()
+    except (OSError, IndexError):
+        return True
+    return True
+
+
+def release_hash_read(root: Path, tags: list[tuple[str, str]], asked: list[str]) -> ReleaseRead:
+    """The full hash of each of ``asked`` the clone has, every full hash the release
+    ``tags`` reach, the tags whose walk failed, and how many groups of hashes could not
+    be asked about.
+
+    ``tags`` are the release tags as ``(name, object id)``, oldest version first. Each
+    is walked as the commits it adds over the release before it -- ``git rev-list
+    <tag> ^<previous>``, the CLI's ``Read-P20ReleaseFirstIn`` -- so a release costs
+    its own commits, and the union of the ranges is what the releases hold. A walk is
+    kept under (the tag's object id, the previous tag's object id) unless the clone is
+    shallow: the second read of the same tags walks nothing, and a new release walks
+    once. A walk that fails or times out is not kept, adds nothing, and its tag is
+    named in ``failed``; the caller says so rather than treat what the tag holds as
+    known. One ``git rev-list --no-walk --ignore-missing`` per hundred ``asked`` names
+    the ones the clone has; one that fails counts in ``unread``. Local reads, none
+    fetching. Mirror: ``Find-P20RepoHashes`` and ``Read-P20ReleaseFirstIn`` in
+    ``Scripts/Read-Releases.ps1``."""
+    store = not _is_shallow(root)
+    released: set[str] = set()
+    failed: list[str] = []
+    # Every key this request reads, so a walk stored part-way never evicts one it is about to hit.
+    used = {(oid, prev_oid) for (_n, oid), (_pn, prev_oid) in zip(tags, [("", ""), *tags], strict=False)}
+    prev_name, prev_oid = "", ""
+    for name, oid in tags:
+        key = (oid, prev_oid)
+        with _walks_lock:
+            kept = _walks.setdefault(str(root), OrderedDict())
+            _walks.move_to_end(str(root))
+            while len(_walks) > _WALK_ROOTS:
+                _walks.popitem(last=False)
+            walk = kept.get(key)
+            if walk is not None:
+                kept.move_to_end(key)
+        if walk is None:
+            args = ["rev-list", f"refs/tags/{name}"] + ([f"^refs/tags/{prev_name}"] if prev_name else [])
+            out = git_read(args, root)
+            if out is None:
+                failed.append(name)
+            else:
+                walk = frozenset(line.strip().lower() for line in out.splitlines() if line.strip())
+                if store:
+                    with _walks_lock:
+                        kept = _walks.setdefault(str(root), OrderedDict())
+                        kept[key] = walk
+                        for old in [k for k in kept if k not in used]:
+                            if len(kept) <= _WALKS_PER_ROOT:
+                                break
+                            del kept[old]
+        if walk:
+            released |= walk
+        prev_name, prev_oid = name, oid
+    known: dict[str, str] = {}
+    unread = 0
+    unique = list(dict.fromkeys(h for h in asked if h))
+    for at in range(0, len(unique), _HASH_CHUNK):
+        chunk = unique[at : at + _HASH_CHUNK]
+        out = git_read(["rev-list", "--no-walk", "--ignore-missing", *chunk], root)
+        if out is None:
+            unread += 1
+            continue
+        for line in out.splitlines():
+            full = line.strip().lower()
+            if not full:
+                continue
+            for h in chunk:
+                if full.startswith(h):
+                    known[h] = full
+    return ReleaseRead(known, released, failed, unread)
 
 
 def folder_changes(folder: Path, paths: Sequence[str] = (".",)) -> dict[str, tuple[str, str]] | None:

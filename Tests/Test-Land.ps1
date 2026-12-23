@@ -19,12 +19,23 @@
     the state, with the card and the tracker untouched; a merged Azure DevOps
     pull request lands through az and the work item REST calls CloseItem
     makes; a -Title card (with -Pr) and a Space with no tracker record and
-    archive with the issue step skipped and said; -WhatIf prints the three
+    archive with the issue step skipped and said; every run that lands ends
+    with the line consts.json regex.landClose reads -- close=closed, or
+    close=skipped with the reason the step printed; -WhatIf prints the three
     writes and makes none; a card a person archived by hand is landed where it
     is; an id is never a partial name.
 #>
 $ErrorActionPreference = 'Stop'
 $pkgRoot = Split-Path $PSScriptRoot -Parent
+. (Join-Path (Join-Path $pkgRoot 'Scripts') 'Get-Consts.ps1')
+$landClose = [string](Get-P20Consts).regex.landClose
+# Land's last line, as the web UI reads it: 'closed', or 'skipped|<reason>'; '' with none.
+function Get-LandClose([string]$Text) {
+    $m = [regex]::Match($Text, $landClose)
+    if (-not $m.Success) { return '' }
+    if ($m.Groups[1].Value -eq 'closed') { return 'closed' }
+    return "skipped|$($m.Groups[2].Value)"
+}
 $script:passed = 0
 $script:failed = 0
 
@@ -103,6 +114,7 @@ function global:gh {
     `$global:LASTEXITCODE = 0
     if (`$args[0] -eq 'pr' -and `$args[1] -eq 'view') {
         `$s = if (`$env:P20_TEST_PR_STATE) { `$env:P20_TEST_PR_STATE } else { 'MERGED' }
+        if (`$s -eq 'UNREAD') { `$global:LASTEXITCODE = 1; return 'GraphQL: Could not resolve to a PullRequest with the number of 176.' }
         if (`$s -eq 'MERGED') { return '{"state":"MERGED","mergeCommit":{"oid":"c84c6e3f00dbeef1234567890abcdef12345678"},"mergedAt":"2026-10-30T12:00:00Z","baseRefName":"main"}' }
         return ('{"state":"' + `$s + '","mergeCommit":null,"mergedAt":null,"baseRefName":"main"}')
     }
@@ -123,7 +135,7 @@ function global:az {
         return ('{"pullRequestId":901,"status":"' + `$s + '","lastMergeCommit":{"commitId":"0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"},"closedDate":"2026-10-29T12:00:00Z","targetRefName":"refs/heads/main"}')
     }
     if (`$args[0] -eq 'boards' -and `$args[1] -eq 'work-item' -and `$args[2] -eq 'show') {
-        `$st = if (Test-Path (Join-Path '$state' 'wi-closed')) { 'Closed' } else { 'Active' }
+        `$st = if (Test-Path (Join-Path '$state' 'wi-closed')) { `$w = (Get-Content -Raw -Encoding UTF8 (Join-Path '$state' 'wi-closed')); if (`$w) { `$w.Trim() } else { 'Closed' } } else { 'Active' }
         return ('{"id":4242,"fields":{"System.State":"' + `$st + '","System.Title":"A scratch item"}}')
     }
 }
@@ -134,7 +146,7 @@ function global:Invoke-RestMethod {
     if (`$Body) { `$line += " " + (`$text -replace '\s+', ' ') }
     Add-Content -Path '$calls' -Value `$line
     if ("`$Method" -eq 'Get') {
-        `$st = if (Test-Path (Join-Path '$state' 'wi-closed')) { 'Closed' } else { 'Active' }
+        `$st = if (Test-Path (Join-Path '$state' 'wi-closed')) { `$w = (Get-Content -Raw -Encoding UTF8 (Join-Path '$state' 'wi-closed')); if (`$w) { `$w.Trim() } else { 'Closed' } } else { 'Active' }
         return [pscustomobject]@{ fields = [pscustomobject]@{ 'System.State' = `$st; 'System.Title' = 'A scratch item'; 'System.WorkItemType' = 'Task'; 'System.TeamProject' = 'Acme Project' } }
     }
     if ("`$Method" -eq 'Patch') { New-Item -ItemType File -Force -Path (Join-Path '$state' 'wi-closed') | Out-Null }
@@ -199,6 +211,7 @@ try {
     Assert-True 'the merged check comes before the close' ($iPr -ge 0 -and $iClose -gt $iPr) ($r.Calls -join ' | ')
     Assert-True 'the output walks the three steps in order' ($r.Text -match '(?s)\[1/3\] Recorded.*\[2/3\] Closing issue #146.*\[3/3\] Archiving') $r.Text
     Assert-True 'and says it landed' ($r.Text -match 'Landed Task146') $r.Text
+    Assert-True 'and its last line says the issue closed (regex.landClose)' ((Get-LandClose $r.Text) -eq 'closed') $r.Text
 
     # -- A re-run changes nothing --------------------------------------------
     $before = Get-Bytes64 $archived146
@@ -210,6 +223,7 @@ try {
     Assert-True 're-run: no close and no second comment' (-not (@($r.Calls) -match '^gh issue (close|comment)')) ($r.Calls -join ' | ')
     Assert-True 're-run: each step says it was skipped' ($r.Text -match '\[1/3\] Skipped: .*already carries c84c6e3' -and $r.Text -match '\[2/3\] Skipped: issue #146 is already closed' -and $r.Text -match '\[3/3\] Skipped: .*already in archive/') $r.Text
     Assert-True 're-run: and says nothing changed' ($r.Text -match 'already landed' -and $r.Text -match 'Nothing changed') $r.Text
+    Assert-True 're-run: its last line says the close was skipped, in the step''s words' ((Get-LandClose $r.Text) -eq 'skipped|issue #146 is already closed') $r.Text
 
     # -- An id is not a substring ---------------------------------------------
     # (The import itself asks who is signed in -- gh auth status, gh api user --
@@ -230,6 +244,18 @@ try {
     $r = Invoke-Land 'tkLand 147' -PrState 'CLOSED'
     Assert-True 'a pull request closed unmerged is refused (exit 2) and says so' ($r.Text -match 'is closed without merging, not merged' -and $r.Text -match 'EXIT=2') $r.Text
     Assert-True 'the card is not written, and no issue is touched' ((Get-Bytes64 $p147) -eq $b147 -and -not (@($r.Calls) -match '^gh issue')) ($r.Calls -join ' | ')
+
+    # -- -WhatIf asks the same question ------------------------------------------
+    # The board's drop on Done asks Land -WhatIf before it lands a card, and lands
+    # only on a clean answer: any refusal there means the card is archived instead.
+    $r = Invoke-Land 'tkLand 147 -WhatIf' -PrState 'OPEN'
+    Assert-True '-WhatIf on an open pull request is the same stated refusal (exit 2)' ($r.Text -match 'is open, not merged' -and $r.Text -match 'EXIT=2') $r.Text
+    Assert-True 'and writes nothing' ((Get-Bytes64 $p147) -eq $b147 -and -not (@($r.Calls) -match '^gh issue')) ($r.Calls -join ' | ')
+
+    # -- A pull request the tracker cannot answer for ----------------------------
+    $r = Invoke-Land 'tkLand 147 -WhatIf' -PrState 'UNREAD'
+    Assert-True 'a pull request gh cannot read is a stated refusal under -WhatIf too (exit 2), naming it' ($r.Text -match 'Could not read pull request #176' -and $r.Text -match 'EXIT=2') $r.Text
+    Assert-True 'and writes nothing' ((Get-Bytes64 $p147) -eq $b147) ($r.Calls -join ' | ')
 
     # -- No PR URL and no -Pr ---------------------------------------------------
     New-Card -Space 'widgets' -FileName 'Task149-no-pull-request-yet.prompt.md' -Heading 'Task 149: No pull request yet' | Out-Null
@@ -275,6 +301,7 @@ try {
     $r = Invoke-Land 'tkLand H7KP'
     Assert-True 'no tracker on the Space: exit 0, the PR read from the card''s own URL' ($r.Text -match 'EXIT=0' -and (@($r.Calls) -contains 'gh pr view 178 --repo acme/widgets --json state,mergeCommit,mergedAt,baseRefName')) $r.Text
     Assert-True 'the issue step is skipped, and said' ($r.Text -match '\[2/3\] Skipped: this Space has no tracker') $r.Text
+    Assert-True 'and its last line says the close was skipped, and why' ((Get-LandClose $r.Text) -eq 'skipped|this Space has no tracker, so there is no issue to close') $r.Text
     Assert-True 'and the card is recorded and archived' ((Test-Path (Join-Path $hubDir "solo/archive/$nameS")) -and ([System.IO.File]::ReadAllText((Join-Path $hubDir "solo/archive/$nameS")) -match '- c84c6e3 #178 squash-merged to main 2026-10-30')) $r.Text
 
     # -- The card's line names the pull request, never where to go -------------
@@ -378,7 +405,12 @@ try {
 
     $r = Invoke-Land 'tkLand 4242'
     Assert-True 'ADO re-run: exit 0, no PATCH, no comment' ($r.Text -match 'EXIT=0' -and -not (@($r.Calls) -match '^REST (Patch|Post)')) ($r.Text + ' || ' + ($r.Calls -join ' | '))
-    Assert-True 'ADO re-run: the work item reads closed and is skipped' ($r.Text -match '\[2/3\] Skipped: work item 4242 is already Closed') $r.Text
+    Assert-True 'ADO re-run: the work item reads closed and is skipped' ($r.Text -match '\[2/3\] Skipped: work item #4242 is already closed\.') $r.Text
+    Assert-True 'ADO re-run: its last line says the close was skipped, the state lowercased' ((Get-LandClose $r.Text) -eq 'skipped|work item #4242 is already closed') $r.Text
+    # A done state that is not Closed is named, lowercased: Resolved reads resolved.
+    [System.IO.File]::WriteAllText((Join-Path $stateDir 'wi-closed'), 'Resolved', $utf8)
+    $r = Invoke-Land 'tkLand 4242'
+    Assert-True 'ADO re-run on a Resolved item: skipped, the state named and lowercased, nothing posted' ($r.Text -match 'EXIT=0' -and $r.Text -match '\[2/3\] Skipped: work item #4242 is already resolved\.' -and (Get-LandClose $r.Text) -eq 'skipped|work item #4242 is already resolved' -and -not (@($r.Calls) -match '^REST (Patch|Post)')) ($r.Text + ' || ' + ($r.Calls -join ' | '))
 
     $nameB = '4243-abandoned.prompt.md'
     $pB = New-Card -Space 'board' -FileName $nameB -Heading 'Bug 4243: Abandoned' -PrUrl 'https://dev.azure.com/acme-org/Acme%20Project/_git/widgets/pullrequest/902'

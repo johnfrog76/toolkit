@@ -52,7 +52,7 @@ async function createTraining() {
   fireEvent.change(dates[0], { target: { value: "2026-03-02" } });
   fireEvent.change(dates[1], { target: { value: "2026-04-30" } });
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create training" }));
   });
 }
 
@@ -108,5 +108,26 @@ describe("creating a growth item from the browser", () => {
     await createTraining();
     expect(screen.getByRole("alert").textContent).toContain("Already there");
     expect(navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("the dialog's primary button", () => {
+  it("names the act and the kind chosen, never Submit", () => {
+    render(
+      <MemoryRouter>
+        <Goals />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /New Growth Item/ }));
+    expect(screen.getByRole("button", { name: "Create training" })).toBeTruthy();
+    for (const [option, button] of [
+      ["Goal", "Create goal"],
+      ["Presentation", "Create presentation"],
+    ]) {
+      fireEvent.click(screen.getByRole("combobox"));
+      fireEvent.click(screen.getByRole("option", { name: option }));
+      expect(screen.getByRole("button", { name: button })).toBeTruthy();
+    }
+    expect(screen.queryByRole("button", { name: "Submit" })).toBeNull();
   });
 });

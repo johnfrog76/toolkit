@@ -70,7 +70,7 @@ export function PromptPage() {
   const empty = readable ? undefined : (
     <EmptyState
       icon={<SparkleRegular />}
-      tone="error"
+      tone="unread"
       title={missing ? `No prompt ${ref}` : "Could not open this prompt"}
       detail={
         missing

@@ -22,6 +22,7 @@ import {
   themeWords,
 } from "./releases";
 import type { ReleasePage } from "./releases";
+import type { ReleasePlanCard } from "./api.solitaireAgile";
 
 // The state's name is the board's (useLaneLabel, from /env): a stand-in here, an
 // org that names its lanes when a test sets one.
@@ -52,7 +53,7 @@ describe("a release, as a fieldset", () => {
     const legend = group.querySelector("legend")!;
     expect(text(legend)).toContain("UnreleasedIn progress");
     const line = group.querySelector("[data-release-line]")!;
-    expect(text(line)).toContain("32 commits since v1.10.0·21 changelog entries");
+    expect(text(line)).toContain("32 commits since v1.10.0·3 changelog entries");
     const link = within(group).getByRole("link", { name: "Open on GitHub: Unreleased" });
     expect(link.getAttribute("href")).toBe(
       "https://github.com/acme/widgets/compare/v1.10.0...main",
@@ -68,7 +69,7 @@ describe("a release, as a fieldset", () => {
     expect(group.getAttribute("data-release-state")).toBe("shipped");
     expect(text(group.querySelector("legend"))).toContain("v1.10.0Shipped");
     expect(text(group.querySelector("[data-release-line]"))).toContain(
-      "Tagged 30 November 2026·14 changelog entries",
+      "Tagged 30 November 2026·3 changelog entries",
     );
     expect(
       within(group).getByRole("link", { name: "Open on GitHub: v1.10.0" }).getAttribute("href"),
@@ -105,6 +106,9 @@ describe("a release, as a fieldset", () => {
     render(<ReleaseFieldset page={page} />);
     const list = screen.getByRole("list", { name: `${RELEASE_MILESTONES_LABEL} in v1.9.0` });
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    // Said on the element, not left to the tag: Safari drops the role of a list drawn
+    // without markers, and jsdom would find an unmarked <ul> by its role either way.
+    expect(list.getAttribute("role")).toBe("list");
     expect(screen.queryByText(NO_RELEASE_MILESTONE)).toBeNull();
     expect(screen.queryByText(NO_SHIPPED_RELEASE_MILESTONE)).toBeNull();
   });
@@ -227,7 +231,10 @@ describe("the release in progress's plan", () => {
   });
 
   it("no notes waiting: no notes section", () => {
-    render(<ReleaseFieldset page={byKey(NEXT_RELEASE_KEY)} />);
+    const waiting = releasePages(RELEASE_READS.nothingWaiting).find(
+      (p) => p.key === NEXT_RELEASE_KEY,
+    )!;
+    render(<ReleaseFieldset page={waiting} />);
     expect(screen.queryByRole("region", { name: RELEASE_NOTES_LABEL })).toBeNull();
   });
 
@@ -241,10 +248,15 @@ describe("the release in progress's plan", () => {
     render(<ReleaseFieldset page={byKey(NEXT_RELEASE_KEY)} />);
     const group = screen.getByRole("group", { name: /Unreleased/ });
     expect(text(group.querySelector("[data-release-plan]"))).toBe(
-      "No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.",
+      "No plan for the next release yet: tkPlan <id> -Milestone <major>.<minor>.<patch>, with or without a leading v, starts one.",
     );
     expect(within(group).queryByRole("progressbar")).toBeNull();
-    expect(within(group).queryByRole("list")).toBeNull();
+    // No list of cards: the only lists are the notes so far, one per kind.
+    expect(
+      within(group)
+        .queryAllByRole("list")
+        .filter((l) => !l.hasAttribute("data-note-kind")),
+    ).toEqual([]);
   });
 
   it("a shipped release draws no plan", () => {
@@ -743,5 +755,37 @@ describe("the timeline", () => {
     expect(pages.map((p) => p.state)).toEqual(["shipped", "shipped", "shipped", "inProgress"]);
     expect(pages.flatMap((p) => p.checkpoints)).toEqual([]);
     expect(pages.filter((p) => p.state === "shipped").flatMap((p) => p.notes)).toEqual([]);
+  });
+});
+
+describe("a plan row's outline badges", () => {
+  // "Carried from", "Shipped in" and the source chips are one family: neutral information, drawn
+  // with one shared border class, and the row's state badge is not among them.
+  it("share one class, which the state badge does not carry", () => {
+    const card: ReleasePlanCard = {
+      id: "K7M2",
+      file: "K7M2-x.md",
+      folder: "current",
+      title: "A card",
+      status: "In Progress",
+      carriedFrom: "v1.10.0",
+      carriedLine: "Carried from v1.10.0",
+      shippedLine: "Shipped in v1.10.0",
+      sources: [{ kind: "milestone", name: "GitHub milestone: M3", text: "M3" }],
+    };
+    const { container } = render(<ReleasePlanRow card={card} />);
+    const badges = Array.from(container.querySelectorAll(".fui-Badge"));
+    const classes = (el: Element) => new Set(Array.from(el.classList));
+    const outline = badges.slice(0, 3);
+    const state = badges[3];
+    expect(outline.map((b) => text(b))).toEqual([
+      "Carried from v1.10.0",
+      "Shipped in v1.10.0",
+      "M3",
+    ]);
+    const shared = Array.from(classes(outline[0])).filter((c) =>
+      outline.every((b) => classes(b).has(c)),
+    );
+    expect(shared.filter((c) => !classes(state).has(c))).not.toHaveLength(0);
   });
 });

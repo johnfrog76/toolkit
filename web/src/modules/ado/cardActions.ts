@@ -1,5 +1,4 @@
 import {
-  AirplaneLandingRegular,
   AlertRegular,
   ArrowUploadRegular,
   CalendarLtrRegular,
@@ -49,12 +48,13 @@ import type { Lane } from "./legalMoves";
 //   - enabled otherwise. It opens the Create PR dialog, and the dialog asks
 //     for the work item id: typing it is the deliberate step.
 //
-// Land, decided here: present on every Code Review card, on either tracker,
-// and absent on every other lane. Nothing here knows whether the pull request
-// merged -- the board's data is the files, and asks no tracker. The VERB is the
-// gate: it asks the tracker, and an unmerged pull request comes back as Land's
-// own stated refusal, shown in the confirm like any refusal. It is the first of
-// what you do with the card, and the view asks before it runs.
+// Land, decided here: no item says it. Land is the CLI's verb; on a card the one
+// way to finish is Archive (move to Done), on every lane, in the list and on the
+// board alike. It asks `Archive card "<title>"?` (DoneConfirm), and only after
+// Archive is pressed does the view ask the tracker whether the pull request
+// merged -- the board's data is the files, and asks no tracker. Merged, the card
+// is landed (the merge recorded, the item closed, the archive); otherwise, or
+// with no pull request at all, it is only archived.
 //
 // Remind me about this, decided here: present only while the organize module
 // is on (`/env` features.organize) -- off means absent, so with the flag off
@@ -77,7 +77,6 @@ export type CardActionId =
   | "open-ado"
   | "open-card"
   | "move"
-  | "land"
   | "billable"
   | "create-pr"
   | "milestone"
@@ -89,7 +88,6 @@ export type CardActionId =
  *  shared vocabulary (shared/CardActions ROW): Open the card, Move to <lane>,
  *  Archive (move to Done), and Open on <tracker>. */
 export const CARD_MOVES = defineRowMoves("card", {
-  land: { word: "Land", icon: AirplaneLandingRegular },
   createPr: { word: "Create PR", icon: ArrowUploadRegular },
   markNotBillable: { word: "Mark not billable", icon: MoneyRegular },
   makeBillable: { word: "Make billable again", icon: MoneyRegular },
@@ -200,9 +198,6 @@ export function cardActions(card: ActionCard, ctx: CardActionContext): CardActio
 
   const secondary: CardActionSpec[] = [...lanes];
 
-  if (card.status === STATUS.codeReview) {
-    secondary.push(spec("land", CARD_MOVES.land));
-  }
   if (ado && card.status !== STATUS.done) {
     const whyNot = whyNotCreatePR(card, ctx);
     secondary.push(

@@ -39,7 +39,10 @@ import {
 } from "./registry";
 import type { CardContext } from "./registry";
 import type { EnvStatus, HowIWork, SpaceInfo } from "./api";
-import { drawerSections } from "../modules/ado/homeTabs";
+import { drawerSections, filterControl } from "../modules/ado/homeTabs";
+import { CARD_URL_AXES, cardFiltersInAddress } from "./cardFilters";
+import { boardPlanAxes } from "../modules/ado/focusFilterAxes";
+import { FOCUS_BAR_URL_AXES } from "../modules/ado/focusChoices";
 import { cardActions } from "../modules/ado/cardActions";
 import { summaryTiles } from "../modules/ado/summaryTiles";
 import {
@@ -58,6 +61,8 @@ import { AZURE_DEMO_SPACE } from "./consts";
 import { CARD_LINE_SLOT, HOME_BANNER_SLOT } from "./slots";
 import type { StatusResponse } from "../modules/ado/api.ado";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { PageGrid } from "./cards";
+import { isShortPanel } from "./panelHeight";
 import { AvatarMenu } from "./AvatarMenu";
 import { menuReleases, onLoadReleases } from "./releaseNotes";
 import { signInCommand } from "./SignInStrip";
@@ -86,7 +91,13 @@ import { promptSets, spaceWorkflow } from "../modules/studio/prompts";
 import type { PromptRow, PromptWorkflow } from "../modules/studio/api.studio";
 import { itemFacts, itemRef, itemSpoken } from "../modules/solitaireAgile/itemRef";
 import { chairSuggestion } from "../modules/solitaireAgile/suggestion";
-import { briefSansCorner, cornerOf, hasChevron, isReached } from "../modules/solitaireAgile/corner";
+import {
+  briefSansCorner,
+  cornerOf,
+  cornerSentence,
+  hasChevron,
+  isReached,
+} from "../modules/solitaireAgile/corner";
 import { pendingAwards, awardStage, AWARD_SEEN_KEY } from "../modules/solitaireAgile/award";
 import { resetCelebrateMemory } from "../modules/solitaireAgile/celebrate";
 import { pageIndex, releasePages } from "../modules/solitaireAgile/releases";
@@ -162,6 +173,14 @@ function see(e: EnvStatus | undefined) {
     system: moduleCards(active, ctx, "system").map((c) => String(c.key)),
   };
 }
+
+function TallStub({ id }: { id: string }) {
+  return <b data-stub={id} />;
+}
+function ShortStub({ id }: { id: string }) {
+  return <i data-short-stub={id} />;
+}
+ShortStub.shortPanel = true;
 
 const ALL_ON = {
   growth: true,
@@ -249,24 +268,24 @@ const rows: [string, EnvStatus | undefined, ReturnType<typeof see>][] = [
     },
   ],
   [
-    "GitHub space, Tier 1: Issues | Board | Stats | Design | Docs -- Design reads the repo's design/ and spec/ (Studio S2), Docs its README and docs/",
+    "GitHub space, Tier 1: Issues | Board | Backlog | Stats | Design | Docs -- Design reads the repo's design/ and spec/ (Studio S2), Docs its README and docs/",
     env({ status: "active", tier: 1, tracker: "github" }),
     {
       anchor: "Home",
       modules: CORE,
       nav: [...CORE_NAV, "Studio"],
-      home: ["Issues", "Board", "Stats", "Design", "Docs"],
+      home: ["Issues", "Board", "Backlog", "Stats", "Design", "Docs"],
       system: [...SYSTEM, "test-health"],
     },
   ],
   [
-    "GitHub space, Tier 2 (gh signed out): the Board alone",
+    "GitHub space, Tier 2 (gh signed out): the Board and the Backlog list -- its cards are a folder read",
     env({ status: "active", tier: 2, tracker: "github" }),
     {
       anchor: "Home",
       modules: CORE,
       nav: [...CORE_NAV, "Studio"],
-      home: ["Board"],
+      home: ["Board", "Backlog"],
       system: [...SYSTEM, "test-health"],
     },
   ],
@@ -359,7 +378,7 @@ const rows: [string, EnvStatus | undefined, ReturnType<typeof see>][] = [
       anchor: "Home",
       modules: CORE,
       nav: [...CORE_NAV, "Studio"],
-      home: ["Issues", "Board", "Stats", "Design", "Docs"],
+      home: ["Issues", "Board", "Backlog", "Stats", "Design", "Docs"],
       system: [...SYSTEM, "test-health"],
     },
   ],
@@ -381,7 +400,7 @@ const rows: [string, EnvStatus | undefined, ReturnType<typeof see>][] = [
       anchor: "Home",
       modules: ["ado", "studio", "solitaireAgile"],
       nav: [...CORE_NAV, "Studio", "Team Agile"],
-      home: ["Issues", "Board", "Stats", "Design", "Docs"],
+      home: ["Issues", "Board", "Backlog", "Stats", "Design", "Docs"],
       system: [...SYSTEM, "test-health"],
     },
   ],
@@ -451,7 +470,7 @@ const rows: [string, EnvStatus | undefined, ReturnType<typeof see>][] = [
         "lounge",
       ],
       nav: [...CORE_NAV, "Growth", "Organize", "Studio", "Team Agile", "Lounge"],
-      home: ["Issues", "Board", "Stats", "Design", "Docs"],
+      home: ["Issues", "Board", "Backlog", "Stats", "Design", "Docs"],
       system: [...SYSTEM, "test-health"],
     },
   ],
@@ -500,6 +519,57 @@ describe("the scenario grid: what each configuration shows", () => {
     expect(seeSystemTabs(withUsage(ado1, false))).toEqual(["Overview:env+modules+log+test-health"]);
   });
 
+  // The real cards' own declarations, laid out by the real grid: each card the
+  // module returns is stood in for by a stub that keeps only whether the card
+  // declares itself short, so the rows are the page's without a store.
+  it("System's layout at 900px and up: Modules last, beside Test Health or alone; the burn on its own tab", () => {
+    const win = window as unknown as { matchMedia: unknown };
+    const before = win.matchMedia;
+    win.matchMedia = (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    });
+    try {
+      const rowsOf = (e: EnvStatus, tab: string) => {
+        const cards = moduleSystemTabs(activeModules(modules, e), ctxFor(e)).find(
+          (t) => t.label === tab,
+        )!.cards;
+        const { container } = render(
+          <PageGrid>
+            {cards.map((c) =>
+              isShortPanel(c) ? (
+                <ShortStub key={String(c.key)} id={String(c.key)} />
+              ) : (
+                <TallStub key={String(c.key)} id={String(c.key)} />
+              ),
+            )}
+          </PageGrid>,
+        );
+        return Array.from(container.querySelectorAll("[data-panel-row]")).map((row) =>
+          Array.from(row.children).map(
+            (el) =>
+              el.getAttribute("data-stub") ??
+              el.getAttribute("data-short-stub") ??
+              Array.from(el.children).map((c) => c.getAttribute("data-short-stub")),
+          ),
+        );
+      };
+      const withUsage = (e: EnvStatus) => ({ ...e, [USAGE.envFlag]: true }) as EnvStatus;
+      const tier2 = withUsage(env({ status: "active", tier: 2, tracker: "ado" }));
+      const tier3 = withUsage(env({ status: "local", tier: 3, tracker: "none" }));
+      expect(rowsOf(tier2, "Overview")).toEqual([
+        ["env", "log"],
+        ["test-health", ["modules"]],
+      ]);
+      expect(rowsOf(tier3, "Overview")).toEqual([["env", "log"], [["modules"]]]);
+      expect(rowsOf(tier2, "Agents")).toEqual([[["burn"]]]);
+    } finally {
+      win.matchMedia = before;
+    }
+  });
+
   it("System's Claude Code burn tile is there where the usage flag is on, and absent where not", () => {
     const withUsage = (e: EnvStatus, on: boolean | undefined) =>
       ({ ...e, [USAGE.envFlag]: on }) as EnvStatus;
@@ -541,10 +611,38 @@ describe("the scenario grid: what each configuration shows", () => {
     expect(stats(env({ status: "active", tier: 1, tracker: "ado" }))).not.toContain("milestones");
   });
 
-  // The filter drawer, by tab: ToolKit's card filters wherever cards are
+  // The Backlog cell: a GitHub Space's ranked list, its own tab after the Board at
+  // every tier (its cards are a folder read). A local Space and an Azure DevOps
+  // one have no such tab -- no strip entry, no card, so nothing reads GET /api/backlog.
+  it("the Backlog list is a GitHub Space's alone: absent on a local Space and on Azure DevOps", () => {
+    const ranked = (e: EnvStatus) => {
+      const ctx: CardContext = {
+        env: e,
+        filterValue: "",
+        stateFilter: "All",
+        stateOptions: ["All"],
+        activeRepo: null,
+        typeFilter: "All",
+        linkFilter: "All",
+        activeSkillTag: null,
+        setActiveSkillTag: () => {},
+      };
+      const tab = moduleHomeTabs(activeModules(modules, e), ctx).find((t) => t.id === "ranked");
+      return tab ? [tab.label, tab.path, ...tab.cards.map((c) => String(c.key))] : [];
+    };
+    const want = ["Backlog", "/ranked", "backlog-list"];
+    expect(ranked(env({ status: "active", tier: 1, tracker: "github" }))).toEqual(want);
+    expect(ranked(env({ status: "active", tier: 2, tracker: "github" }))).toEqual(want);
+    expect(ranked(env({ status: "local", tier: 3, tracker: "github" }))).toEqual([]);
+    expect(ranked(env({ status: "local", tier: 3, tracker: "none" }))).toEqual([]);
+    expect(ranked(env({ status: "active", tier: 1, tracker: "ado" }))).toEqual([]);
+    expect(ranked(env({ status: "archive", tier: 1, tracker: "github" }))).toEqual([]);
+  });
+
+  // The filters, by tab: ToolKit's card filters wherever cards are
   // drawn, the ADO repo row on an Azure DevOps Space, the GitHub issue filters
-  // on a GitHub Space's Issues tab -- and no drawer where no section reaches a card.
-  it("the filter drawer holds what reaches the tab: cards, ADO's repos, or the Issues", () => {
+  // on a GitHub Space's Issues tab -- and nothing where no section reaches a card.
+  it("the filters hold what reaches the tab: cards, ADO's repos, or the Issues", () => {
     const ado = env({ status: "active", tier: 1, tracker: "ado" });
     const gh = env({ status: "active", tier: 1, tracker: "github" });
     expect(drawerSections(ado, "cards")).toEqual(["search", "cards", "ado"]);
@@ -556,6 +654,52 @@ describe("the scenario grid: what each configuration shows", () => {
     expect(drawerSections(gh, "docs")).toEqual(["search", "folder"]);
     expect(drawerSections(gh, "sprint")).toEqual([]);
     expect(drawerSections(ado, "sprint")).toEqual([]);
+  });
+
+  // "The choices are the address's": the card filters on every Space, a GitHub Board's
+  // included, once /env has answered.
+  it("the card choices are the address's on every Space", () => {
+    for (const tracker of ["ado", "github", "none"] as const) {
+      expect(cardFiltersInAddress(env({ status: "active", tier: 1, tracker }))).toBe(true);
+    }
+    expect(cardFiltersInAddress(undefined)).toBe(false);
+  });
+
+  // The Board's cells: its Release, Sprint and Tag are the bar's axes on every Space, in
+  // the address beside the other card choices, each drawn only where a card carries one.
+  it("the Board's release, sprint and tag are the bar's axes, in the address", () => {
+    expect(CARD_URL_AXES.map((a) => a.key)).toEqual(
+      expect.arrayContaining(["release", "sprint", "tag"]),
+    );
+    const card = (sprint: string, milestone: string, tags: string[]) =>
+      ({ file: "Task1-a.prompt.md", status: STATUS.active, sprint, milestone, tags }) as never;
+    expect(boardPlanAxes([card("Sprint 9", "M2", ["docs"])]).map((a) => a.label)).toEqual([
+      "Release",
+      "Sprint",
+      "Tag",
+    ]);
+    expect(boardPlanAxes([card("--", "", [])])).toEqual([]);
+    // The Board row's Why: type, link, project and lane are Focus's too; release, sprint
+    // and tag are the Board's alone, so Focus's bar neither reads nor clears them.
+    const focus = FOCUS_BAR_URL_AXES.map((a) => a.key);
+    expect(focus).toEqual(expect.arrayContaining(["type", "link", "project", "lane"]));
+    for (const k of ["release", "sprint", "tag"]) expect(focus).not.toContain(k);
+  });
+
+  // Every page leads with the search-and-filters bar, above the strip, on every tab: a
+  // GitHub Space's, an Azure DevOps Space's (Focus and the rest), a local Space's Board.
+  // No drawer anywhere.
+  it("every Space's page has the search-and-filters bar on every tab, and no drawer", () => {
+    expect(filterControl(env({ status: "active", tier: 1, tracker: "github" }), "backlog")).toBe(
+      "bar",
+    );
+    expect(filterControl(env({ status: "active", tier: 1, tracker: "ado" }), "cards")).toBe("bar");
+    expect(filterControl(env({ status: "active", tier: 1, tracker: "ado" }), "board")).toBe("bar");
+    expect(filterControl(env({ status: "active", tier: 1, tracker: "ado" }), "sprint")).toBe("bar");
+    expect(filterControl(env({ status: "active", tier: 1, tracker: "ado" }), "actions")).toBe(
+      "bar",
+    );
+    expect(filterControl(env({ status: "local", tier: 3, tracker: "none" }), "board")).toBe("bar");
   });
 
   // Team Agile's played standup is Team Agile's route, not the deck
@@ -747,6 +891,8 @@ describe("the scenario grid: what each configuration shows", () => {
     const corner = cornerOf(data)!;
     expect(corner.brief).toBe("Corner: milestone B reached");
     expect([isReached(corner), hasChevron(corner)]).toEqual([true, false]);
+    // The page writes it as a sentence, the link after it: "Milestone B reached: see Releases."
+    expect(cornerSentence(corner, false)).toBe("Milestone B reached");
     // The brief the page draws below the Corner stops above its line.
     expect(briefSansCorner(data).includes("Corner:")).toBe(false);
     // A release reached by cards alone: the same shape, so the same link; its line
@@ -757,6 +903,7 @@ describe("the scenario grid: what each configuration shows", () => {
     const byCards = table.rows.find((r) => r.name === "reached-by-a-card")!.expected;
     const release = { ...reachedCorner, ...byCards, brief: `Corner: ${String(byCards.line)}` };
     expect(release.line).toBe("release B reached");
+    expect(cornerSentence(release as typeof corner, false)).toBe("Release B reached");
     expect([isReached(release as typeof corner), hasChevron(release as typeof corner)]).toEqual([
       true,
       false,
@@ -765,6 +912,14 @@ describe("the scenario grid: what each configuration shows", () => {
     expect(last(brief("many-left"))).toBe(
       "Corner: 3 more issues to get milestone B - start #5 now > (tkStartWork 5)",
     );
+    // ...which the page writes as a sentence; the brief keeps the terminal's line.
+    expect(
+      cornerSentence({
+        ...corner,
+        shape: "manyLeft",
+        line: "3 more issues to get milestone B - start #5 now",
+      }),
+    ).toBe("3 more issues to get milestone B — start #5 now.");
     // The switch off -- or an Azure DevOps Space, where the agent attaches nothing --
     // no Corner, and the brief is today's.
     expect(
@@ -1139,7 +1294,7 @@ describe("the scenario grid: the avatar menu's Space entry, by count", () => {
         restoreFocusTarget={{}}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "You and your settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /you and your settings/i }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /^Space/ }));
     await screen.findAllByRole(n > SPACE_QUICK_MENU_THRESHOLD ? "combobox" : "menuitemradio");
     const seen = {
@@ -1206,7 +1361,7 @@ describe("the scenario grid: what's new, by version and mark", () => {
         restoreFocusTarget={{}}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "You and your settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /you and your settings/i }));
     const items = (await screen.findAllByRole("menuitem")).map((i) => i.textContent);
     const all = items.findIndex((t) => t?.startsWith("All settings"));
     expect(all).toBeGreaterThanOrEqual(0);
@@ -1431,9 +1586,10 @@ describe("the scenario grid: the Space summary's tiles, by the growth flag", () 
 });
 
 // A card's menu, by its lane (docs/SCENARIOS.md, "A card's menu, by its pull
-// request"): Land is there on every Code Review card, on GitHub and Azure
-// DevOps alike, and absent on every other lane. Whether the pull request merged
-// is the verb's question -- an unmerged one is Land's stated refusal.
+// request"): no item says Land, on any lane or tracker -- Land is the CLI's
+// verb. Archive (move to Done) is there on every card not yet Done, and asks
+// the board's Done question; whether the pull request merged is asked after
+// Archive is pressed -- merged, the card is landed; otherwise it is archived.
 describe("the scenario grid: a card's menu, by its pull request", () => {
   const card = (status: string, prUrl: string | null) => ({
     status,
@@ -1452,11 +1608,14 @@ describe("the scenario grid: a card's menu, by its pull request", () => {
     ["In Progress", card("In Progress", null), "github", false],
     ["Active", card("Active", null), "ado", false],
     ["Backlog", card("Backlog", null), "github", false],
-  ])("%s", (_why, c, tracker, offered) => {
+  ])("%s", (_why, c, tracker, landsIfMerged) => {
     const menu = cardActions(c, { adoEnabled: true, tracker, cliPrefix: "tk" }).secondary.map(
       (a) => a.label,
     );
-    expect(menu.filter((l) => l === "Land")).toHaveLength(offered ? 1 : 0);
+    expect(menu.filter((l) => l === "Land")).toHaveLength(0);
+    expect(menu.filter((l) => l.startsWith("Archive (move to"))).toHaveLength(1);
+    // A Code Review card is the one whose Archive may land it; the menu is the same.
+    expect(c.status === "Code Review").toBe(landsIfMerged);
   });
 });
 

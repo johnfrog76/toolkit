@@ -88,7 +88,7 @@ if ($Help -or -not $Slug) {
     Write-Host "                                 no address: this Space works from your cards alone -- a whole shape, not a missing step"
     Write-Host "    2. yours  sign in            gh auth login  /  $((Get-P20Consts).signIn.azCommand)  -- said and checked, never run for you"
     Write-Host "    3. ours   discovery          -Discover lists what the address holds; -Repo (GitHub) or -Projects (ADO) writes what you pick"
-    Write-Host "    4. ours   sprint awareness   -Sprint true  (a GitHub Space has milestones, not sprints; Azure DevOps has iterations)"
+    Write-Host "    4. ours   sprint awareness   -Sprint true  (shows the Sprint Velocity card from the hub's recorded sprint files; reads nothing from the tracker)"
     Write-Host "  With no step, it reports where the Space stands. -As <slug> graduates a shipped demo Space (the Azure demo) into your own Space."
     Write-Host ""
     if (-not $Slug -and -not $Help) { exit 2 }
@@ -211,9 +211,9 @@ if ($Discover) {
     }
     if ($tracker -eq 'github') {
         $owner = Get-P20TrackerOwner -OrgUrl $spaceAddress
-        $rest = (($spaceAddress -replace '^[a-z][a-z0-9+.-]*://', '') -split '/')
-        if ($rest.Count -ge 3 -and $rest[2]) {
-            $available += [PSCustomObject]@{ name = $rest[2]; repo = "$owner/$($rest[2])" }
+        $named = Get-P20TrackerRepoName -OrgUrl $spaceAddress
+        if ($named) {
+            $available += [PSCustomObject]@{ name = $named.Substring($owner.Length + 1); repo = $named }
         }
         else {
             $listed = Invoke-P20TrackerRead 'gh' @('repo', 'list', $owner, '--json', 'name,defaultBranchRef', '--limit', '100')

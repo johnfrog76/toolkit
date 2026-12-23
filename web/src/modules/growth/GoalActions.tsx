@@ -33,10 +33,13 @@ interface Props {
   item: GoalActionsItem;
   /** The row's flat button (Open); the page has none. */
   primaryAction?: CardAction;
-  onArchived?: () => void;
+  /** Archived: the result line, in the question's words. */
+  onArchived?: (said: string) => void;
+  /** Completed: the result line, in the question's words. */
+  onCompleted?: (said: string) => void;
 }
 
-export function GoalActions({ item, primaryAction, onArchived }: Props) {
+export function GoalActions({ item, primaryAction, onArchived, onCompleted }: Props) {
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
 
@@ -57,6 +60,7 @@ export function GoalActions({ item, primaryAction, onArchived }: Props) {
       <RetireGoalDialog
         filename={item.filename}
         title={item.title}
+        type={item.type}
         open={archiveOpen}
         onOpenChange={setArchiveOpen}
         onRetired={onArchived}
@@ -66,6 +70,7 @@ export function GoalActions({ item, primaryAction, onArchived }: Props) {
         title={item.title}
         open={completeOpen}
         onOpenChange={setCompleteOpen}
+        onCompleted={onCompleted}
       />
     </>
   );

@@ -13,6 +13,9 @@
  * own gets one, in the same place, in the order the agent lists its checks.
  */
 import type { EnvCheck, EnvStatus } from "../../shell/api";
+import { REPOSITORY, SIGN_IN } from "../../shell/consts";
+import type { DocLinkBase } from "../../shared/docLinks";
+import { githubSlug } from "../../shared/prepareMarkdown";
 import { howDoIAnchor } from "../../shell/settingsWorkflows";
 import { checkLabel } from "./envBadge";
 import { trackerName } from "./TrackerBadge";
@@ -87,7 +90,10 @@ export function failureHeadline(
     case "gitHistory":
       return "Hub git history is missing";
     case "adoReachable":
-      return `${trackerWord(tracker)} did not answer`;
+      // A refused sign-in is not a service that did not answer: name it and its code.
+      return check.refusal
+        ? `${trackerWord(tracker)} refused the sign-in (${check.refusal.code})`
+        : `${trackerWord(tracker)} did not answer`;
     case "identity":
       return "Identity did not resolve";
     case "bridgeHost":
@@ -115,6 +121,9 @@ export interface EnvHealth {
   promoted: PromotedCard[];
   /** Whether the summary draws the failing mark. */
   failing: boolean;
+  /** The summary mark's tone: `pass`, or the loudest of the failing cards' tones
+   *  (cardTone) -- `warning` only while every failing card is a warning. */
+  tone: "pass" | FailTone;
   /** The summary's first line: all pass, the one failure named, or how many fail. */
   title: string;
   /** The summary's second line while something fails; absent when all pass. */
@@ -141,16 +150,36 @@ export function envHealth(
   if (promoted.length === 0) {
     // Minimal with every check passing: git is missing, and the summary carries it.
     if ((env.tier ?? 1) >= 3) {
-      return { ...base, failing: true, title: NO_GIT_HEADLINE, subtitle: counts };
+      return {
+        ...base,
+        failing: true,
+        tone: "danger",
+        title: NO_GIT_HEADLINE,
+        subtitle: counts,
+      };
     }
-    return { ...base, failing: false, title: `All ${total} ${word} pass` };
+    return { ...base, failing: false, tone: "pass", title: `All ${total} ${word} pass` };
   }
+  const tone: FailTone = promoted.every((c) => cardTone(c) === "warning") ? "warning" : "danger";
   const first = promoted[0].keys[0];
   const title =
     promoted.length === 1
       ? failureHeadline(first, env.checks[first] ?? failures[0][1], env.tracker)
       : `${promoted.length} checks failing`;
-  return { ...base, failing: true, title, subtitle: counts };
+  return { ...base, failing: true, tone, title, subtitle: counts };
+}
+
+/**
+ * How a failing card is drawn. The error colour is kept for a serious failure;
+ * a tracker that did not answer, or refused the sign-in, is a WARNING -- the
+ * service is someone else's, nothing on this machine is broken, and the panel
+ * goes on working without it. Its dot and the summary's mark are the warning
+ * colour, and its line is drawn plainly, as every other card's line is.
+ */
+export type FailTone = "warning" | "danger";
+
+export function cardTone(card: Pick<PromotedCard, "id">): FailTone {
+  return card.id === "tracker" ? "warning" : "danger";
 }
 
 /** A failing card at the top: the card that owns the check, or one of the check's own. */
@@ -195,7 +224,7 @@ export function lineWords(detail: string): string {
  *  " -- "), and the hub written from the agent's `path` (home as `~`), never the
  *  machine's own path. */
 export function shownDetail(key: string, check: EnvCheck): string {
-  let words = check.detail;
+  let words = refusalState(check) ?? check.detail;
   if (key === "promptsVolume" && check.path) {
     const rest = words.lastIndexOf(" -- ");
     words = rest >= 0 ? `${check.path}${words.slice(rest)}` : check.path;
@@ -215,12 +244,68 @@ export function hubFolderLine(checks: EnvStatus["checks"]): string {
   return `${path} · readable`;
 }
 
-/** The tracker card's line, from the agent's sentence for the row. */
+/**
+ * A refused sign-in as the panel says it: the state alone, "refused the sign-in
+ * (<org>, <code>)" -- the row's sentence without its next step, which is the
+ * CLI's hint (Env) and never helper text here. Null when nothing was refused.
+ */
+export function refusalState(check: EnvCheck | undefined): string | null {
+  if (!check?.refusal) return null;
+  const tail = ` -- ${check.refusal.nextStep}`;
+  return check.detail.endsWith(tail) ? check.detail.slice(0, -tail.length) : check.detail;
+}
+
+/** The one link a refused sign-in offers, under the tracker's card. */
+export const SIGN_IN_HELP_LABEL = "How to sign in again";
+
+/**
+ * Where that link goes: the section `consts.json` `signIn.refusalDoc` names --
+ * `<path>, "<heading>"` -- with the heading's GitHub anchor, so the doc and the
+ * anchor are the contract's and never retyped here.
+ */
+export function signInHelp(): { href: string; base: DocLinkBase; title: string } {
+  const m = /^(\S+), "(.+)"$/.exec(SIGN_IN.refusalDoc);
+  const path = m?.[1] ?? SIGN_IN.refusalDoc;
+  const anchor = m ? githubSlug(m[2]) : "";
+  return {
+    href: anchor ? `${path}#${anchor}` : path,
+    // Said on hover: where it opens. Not the resolver's "this room" sentence --
+    // the Environment panel is not a room.
+    title: `Opens ${path} on GitHub, in a new tab`,
+    // The toolkit's own document. The Docs room reads the active Space's
+    // repository, and a refusal happens only on an Azure DevOps Space, where the
+    // room has nothing to read -- so the shared resolver sends it to the
+    // toolkit's repository on GitHub (consts.json `repository`), in a new tab.
+    // The link is placed from no document, so it resolves from the repository's root.
+    base: {
+      path: "",
+      roomFor: () => null,
+      assetFor: (p) => p,
+      outside: (p) => `${REPOSITORY.url}/blob/main/${p}`,
+    },
+  };
+}
+
+/** The org a tracker row's sentence names, read by its consts.json template
+ *  (`{org}` the org), or null when the sentence is not that one. */
+function namedIn(template: string, detail: string): string | null {
+  const [head, tail = ""] = template.split("{org}");
+  if (detail.length < head.length + tail.length) return null;
+  if (!detail.startsWith(head) || !detail.endsWith(tail)) return null;
+  return detail.slice(head.length, detail.length - tail.length);
+}
+
+/** The tracker card's line, from the agent's sentence for the row. A refused
+ *  sign-in is its state alone (refusalState). */
 export function trackerLine(check: EnvCheck | undefined): string {
   if (!check) return "Not reported";
   const d = check.detail;
-  const named = /^(connected|unreachable) \((.*)\)$/.exec(d);
-  if (named) return `${named[1] === "connected" ? "Connected" : "Did not answer"} · ${named[2]}`;
+  const refused = refusalState(check);
+  if (refused !== null) return lineWords(refused);
+  const connected = namedIn(SIGN_IN.connectedDetail, d);
+  if (connected !== null) return `Connected · ${connected}`;
+  const unreachable = namedIn(SIGN_IN.unreachableDetail, d);
+  if (unreachable !== null) return `Did not answer · ${unreachable}`;
   if (d === "not configured (expected)") return "Not configured";
   return lineWords(d);
 }

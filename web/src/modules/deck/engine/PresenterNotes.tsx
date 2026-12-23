@@ -1,13 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useParams, useSearchParams } from "react-router";
-import {
-  FluentProvider,
-  tokens,
-  Button,
-  Dropdown,
-  Option,
-  webDarkTheme,
-} from "@fluentui/react-components";
+import { FluentProvider, tokens, Button, Dropdown, Option } from "@fluentui/react-components";
 import {
   Play20Filled,
   Pause20Filled,
@@ -20,6 +13,7 @@ import {
 import { PUBLIC_DECKS } from "../decks/index";
 import type { Deck, Slide } from "../decks/types";
 import { DeckContext } from "./deckContext";
+import { DECK_PLAYER_THEME } from "../../../shell/theme";
 import { MarkdownViewer } from "../../../shared/MarkdownViewer";
 import { ZoomControl } from "../../../shared/ZoomControl";
 import { NoteLegend } from "./PresenterNoteKit";
@@ -406,11 +400,11 @@ export function PresenterNotes({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [narrationOn, index, voice, isStatic]);
 
-  // Plain webDarkTheme, same as DeckPlayer's default: the notes popout is part
-  // of the one shared player application, so its chrome stays neutral — no
-  // host brand follows a deck in.
+  // DeckPlayer's own default theme: the notes popout is part of the one shared
+  // player application, so its chrome stays neutral — no host brand follows a
+  // deck in.
   return (
-    <FluentProvider theme={webDarkTheme} style={{ colorScheme: "dark" }}>
+    <FluentProvider theme={DECK_PLAYER_THEME} style={{ colorScheme: "dark" }}>
       <div
         style={{
           position: "fixed",

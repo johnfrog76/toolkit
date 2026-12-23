@@ -75,7 +75,7 @@ export function docEmpty(path: string, data: DocDetail | undefined, error: unkno
   return (
     <EmptyState
       icon={<BookOpenRegular />}
-      tone={unsupported ? undefined : "error"}
+      tone={unsupported ? undefined : "unread"}
       title={
         unsupported
           ? "No docs in this Space"

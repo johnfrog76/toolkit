@@ -1,12 +1,11 @@
 import { render, screen } from "@testing-library/react";
 import { TestHealth } from "./TestHealth";
 
-// The panel names the Space from `active_space`, the name the route serves
-// since the Space rename. It read `active_org`, which never arrives, so the
-// foot's "in the X Space" was never drawn. On ListPanel the Space is said in
-// the foot only: the kind has no header badge.
+// The last-run tag names the machine and the time, never a Space. The suites test
+// the package, so a run is the same run in every Space; the route's `active_space`
+// is the Space active when the page was drawn, which the run never recorded.
 
-const response = {
+let response: Record<string, unknown> = {
   machine: "PC",
   active_space: "toolkit",
   days: [
@@ -76,9 +75,17 @@ jest.mock("./api.ado", () => ({
   useRunCommandMutation: () => [jest.fn(), { isLoading: false }],
 }));
 
-describe("TestHealth's Space", () => {
-  it("names the Space the route gives in active_space, in the foot", () => {
-    render(<TestHealth />);
-    expect(screen.getByText(/in the toolkit Space/)).toBeTruthy();
+describe("TestHealth's last run", () => {
+  it("names no Space, and reads the same after a Space switch", () => {
+    const view = render(<TestHealth />);
+    const tag = () => document.querySelector("[data-panel-tag]")?.textContent ?? "";
+    const before = tag();
+    expect(before).toMatch(/^Last run · PC \| /);
+    expect(before).not.toMatch(/Space/);
+    expect(before).not.toMatch(/toolkit/);
+    response = { ...response, active_space: "another-space" };
+    view.rerender(<TestHealth />);
+    expect(tag()).toBe(before);
+    expect(screen.queryByText(/another-space/)).toBeNull();
   });
 });

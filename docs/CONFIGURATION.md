@@ -453,9 +453,12 @@ name where it has none) -- and a clone's `origin` is that repository in any form
 or `git@ssh.dev.azure.com:v3/<org>/<project>/<repo>` and `<org>@vs-ssh.visualstudio.com:v3/<org>/<project>/<repo>`
 (either ssh remote also as a URL, `ssh://git@ssh.dev.azure.com/v3/<org>/<project>/<repo>`, with or without the user and a port),
 the host in any case and a trailing `.git` optional. A Space with several projects names no single repository, so
-it has no clone to find. The patterns are `consts.json` `regex.adoOrigin*` and `regex.adoOrg*`. The agent asks the same question of the configured path alone for the Design tab
-(`agent/core/checkout.py`, on every `GET /api/design`, as `checkout`), and never searches; the path and
-origin rules (GitHub's and Azure DevOps's) are one table both halves assert, `Tests/fixtures/space-checkout/table.json`.
+it has no clone to find. The patterns are `consts.json` `regex.adoOrigin*` and `regex.adoOrg*`. The agent searches the same places for the Design tab and the Backlog's release lines
+(`agent/core/checkout.py`, on every `GET /api/design`, as `checkout`): this setting, then the nav shortcuts' paths
+by name, then `<wsRoot>/<repo>` -- every candidate but the folder you stand in, which means nothing to the agent.
+So a clone the CLI finds through a nav shortcut is the one the web UI reads too, with this setting unset. The path
+and origin rules (GitHub's and Azure DevOps's) and the search order are one table both halves assert,
+`Tests/fixtures/space-checkout/table.json`.
 What counts as absolute is the platform's, so the table's absolute-path rows carry `os` (`posix` for `/srv/clones/r`,
 `windows` for `C:\clones\r`) and each suite runs the rows for the platform it is on; the `~` and relative rows run everywhere.
 
@@ -569,7 +572,7 @@ contract instead, `consts.json` `startWork.text`, because the web shows what the
 `StartWork <id> -Launch`, which the agent serves and the copy box reads before it draws its second button,
 **Launch** -- absent reads as off.
 
-The Azure DevOps sign-in is the contract too, `consts.json` `signIn`: `azCommand` (`az login --allow-no-subscriptions`), the one command `Setup`, `Env`, `Connect` and the web's sign-in strip say, and `envField` (`azSignIn`), the name of the object `GET /api/env` carries for the strip ([`docs/modules/ado.md`](modules/ado.md#signing-in)). It is said and checked, never run.
+The Azure DevOps sign-in is the contract too, `consts.json` `signIn`: `azCommand` (`az login --allow-no-subscriptions`), the one command `Setup`, `Env`, `Connect` and the web's sign-in strip say, and `envField` (`azSignIn`), the name of the object `GET /api/env` carries for the strip ([`docs/modules/ado.md`](modules/ado.md#signing-in)). It is said and checked, never run. The same block holds the rule for a refused sign-in, which `Env`'s ADO Add-on row and the agent's `/env` (`checks.adoReachable`) both read the tier probe's answer by: `refusalCodeRegex` (`TF400813`, `AADSTS<digits>`), `refusalStatusRegex` (a 401 said as a status -- `HTTP 401`, `HTTP Error 401`, `status code 401`, `(401)`, `401 Unauthorized`, `401 Client Error`, `status code 'Unauthorized'` -- never any 401 in the words, nor a bare `Unauthorized`) with its label `refusalStatusLabel`, `refusalPageRegex` (the sign-in page: a `<title>` that starts `Sign in`, a `<!doctype html>` anywhere, or a body that starts with `<html`) with `refusalPageLabel`, and the row's sentence: `refusalDetail`, `refusalNextStep` and `refusalDoc`. `refusalPageRegex` is the one rule for the page, read ignoring case by every reader -- the probe's reading of `az`'s words and the REST path's reading of a response body (`Invoke-P20AdoRest`) alike. `connectedDetail` (`connected ({org})`) and `unreachableDetail` (`unreachable ({org})`) are the row's sentence when the organization answered and when it did not -- `Env`'s ADO Add-on and GitHub Add-on rows (a GitHub owner in `{org}`), `/env`'s `checks.adoReachable`, and the line the web's tracker card reads from it. `refusalNextStep` names the sign-in command as `{azCommand}`, filled from `azCommand` where each half fills its `{slug}` and `{doc}`, so the command is typed once and no sentence retypes it. The tier says it too: `tierTwoLabel` is `Env`'s Tier 2 line (`Working from your cards (Tier 2) -- {why}`), and `refusalTierWhy` its reason when the sign-in was refused (`{space} is active but Azure DevOps refused the sign-in ({code})`) -- `/env`'s `tierLabel` reads both, so the two halves' labels for a refused sign-in are one sentence. `Tests/fixtures/ado-refusal/table.json` holds both halves to one table.
 
 ## `startWorkLaunch` -- whether `StartWork -Launch` can start a session
 
@@ -782,6 +785,9 @@ and **how a card's agent is worked out** (`models.file`, the model map `Config/m
 worker label is a source a caller may ask for by passing an order that names it, and the shipped order does not read it;
 and `regex.coAuthorTrailer`, a commit's `Co-Authored-By` trailer with the key in any case -- `Resolve-P20CardAgent`
 and `resolve_card_agent` read all three, see [the card](hub/cards.md), "How a card's agent is worked out"),
+and **what `Land` did with the issue** (`regex.landClose`: the last line a landing prints, `[RESULT] close=closed`
+or `[RESULT] close=skipped reason=<sentence>`, which the web's result line reads so it says an item closed only
+when `Land` closed it -- see [the CLI](CLI.md), `Land`),
 and **the ids that are not a model** (`models.notModels`, `["<synthetic>"]`: the id Claude Code writes on a line no
 model produced, which the usage reader does not count and the model object -- `Get-P20ModelObject`, `model_object` --
 answers no object for),
@@ -1081,14 +1087,14 @@ past its burndown's `renewsAt` ([usage](hub/usage.md#today-and-this-week)).
 Never the hub -- it is your record, and it may be synced between machines -- and never the package, whose
 tree `Update` refuses to move while it is dirty. Under it, `rows/<reader>.json` holds the parsed rows (the
 reader's name carries a version, bumped when what it parses changes), `bodies/<sha>` the opened bodies, and
-`ledger-2/<slug>.json` each GitHub Space's ledger with the time it was read (the folder's version is bumped
+`ledger-3/<slug>.json` each GitHub Space's ledger with the time it was read (the folder's version is bumped
 when the ledger's shape changes), and `standup-dress-1/<hash>.json` the dressed replies.
 `rows/`, `bodies/` and `standup-dress-1/` are **capped by one rule**, applied when something is written: a record or file unseen for
 30 days goes, and past 3000 records the oldest-unseen go first (`AGENT_CACHE_MAX_AGE_DAYS` and
 `AGENT_CACHE_MAX_RECORDS` in `agent/core/config.py`; not settings -- nothing to configure). "Seen" is when it
 was last written or served. In `rows/` a row carries a stamp in its file's `seen` map, refreshed by a warm
 read at most once a day; in `bodies/` and `standup-dress-1/` it is the file's modification time, set by the
-write and touched on a disk hit. `ledger-2/` is held to the Spaces instead: on a write, the file of any
+write and touched on a disk hit. `ledger-3/` is held to the Spaces instead: on a write, the file of any
 Space no longer in the config is dropped. `burn-1/` is one file, replaced on every read, so it needs no cap.
 A prune that cannot run leaves the cache as it was.
 Delete the folder whenever you like: the next read fetches what it needs again. `Config` does not know the
@@ -1113,7 +1119,7 @@ questions are one file, **`Config/settings-workflows.json`**, read by all three 
   door -- and draws the tips at the foot of Home from the entries that carry a `tip`, while every
   surface of the entry reads `not configured` (never `off`: an answered no is respected, D-W3).
 
-**An entry** is `{ id, question, sentence, surfaces[], door, anchor?, route?, space?, tip? }`. `surfaces` are inventory
+**An entry** is `{ id, question, sentence, surfaces[], door, anchor?, route?, space?, metBy?, tip? }`. `surfaces` are inventory
 keys (`features.growth`, `email`, `TEAMS_WEBHOOK_*`, `tracker.github`); one question may cover two (meetings and
 reminders, D-W9). **The door is one of three** (D-W4): `change` opens the drawer at `anchor` (`{slug}`
 is the active Space); `walk` is a journey -- the connect wizard, below -- offered as *Set it up* when
@@ -1138,7 +1144,10 @@ pick of *With agents* also runs `HowWeWork`, and only it says when the answer wa
 **An entry that names a `space`** is about that one Space -- the demo Spaces, one per grain
 ([the add-on's demo Spaces](modules/ado.md#the-demo-spaces-one-per-grain)) -- and its tip is not
 read against the inventory. A journey (an entry with a `route`) tips while that Space is declared and
-still `local`, and connecting it retires the tip; its walk goes to that Space when it is declared and to
+still `local`, and connecting it retires the tip. So does any declared Space that is `active` on the tracker the
+entry's `metBy` names (`ado` or `github`, the tracker /env derives from the Space's address): the goal is "have a
+Space on that tracker", and any one meets it. `metBy` is read by the web alone; the CLI and agent pass it through
+untouched. Its walk goes to that Space when it is declared and to
 the one you are in when it is not, so the same question still walks your own Space on a hub without the
 demos. Any other such entry tips while you are in its Space (the Demo's). A Space that **Hide Demo**
 leaves out of the list is not declared, so its tip goes too. These tips come first in the rotation,
@@ -1161,7 +1170,7 @@ signing in is yours, said with the exact command and checked, never run; discove
 is written as `spaces.<slug>.projects` on an Azure DevOps Space or as the repo-grained ADDRESS on a GitHub
 Space -- because a Space's grain follows its tracker (D-W17): an Azure DevOps Space is an organisation with
 projects inside it, a GitHub Space is one repo, and a Space with no address is your cards alone; sprint
-awareness is the last step. Step 1 is done when the Space has an address AND is connected to it: a
+awareness is the last step. A GitHub address names its repository by its third path part, less a trailing `.git` (a clone URL, in any case) and anything from `?` or `#` on; the CLI and the agent read it through the same rule, held by `Tests/fixtures/tracker/repo-names.json`. Step 1 is done when the Space has an address AND is connected to it: a
 Space that ships with an address and stays `local` (the GitHub demo) shows the address with "local until
 you connect it", and saving it -- the same `-Address`, or **Connect** on the page -- makes it active.
 `Connect azure-demo -As <slug>` graduates the shipped Azure demo -- or any demo Space -- into your own Space

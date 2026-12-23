@@ -82,6 +82,23 @@ function New-Link([string]$Link, [string]$Target) {
     catch { return $_.Exception.Message }
     finally { Pop-Location }
 }
+function New-RelativeFileLink([string]$Link, [string]$Target) {
+    # A file link at $Link whose target stays RELATIVE on every host, made with
+    # the shipped maker: Windows PowerShell 5.1's New-Item stores a relative
+    # -Value as an absolute path, and a fixture like that would never reach the
+    # relink path at all. The target takes this platform's separator. A link
+    # that still comes back rooted is a failure of the fixture, said as one.
+    New-Item -ItemType Directory -Path (Split-Path $Link -Parent) -Force | Out-Null
+    $t = $Target -replace '/', [string][System.IO.Path]::DirectorySeparatorChar
+    try { New-P20HubLink -Path $Link -Target $t }
+    catch { return $_.Exception.Message }
+    $back = Get-P20LinkTarget -Path $Link
+    if ([System.IO.Path]::IsPathRooted($back)) {
+        Assert-True "the fixture link $Link holds a relative target" $false "it came back as $back"
+        return "the fixture link came back rooted ($back)"
+    }
+    return ''
+}
 function New-RowLinks($Row, [string]$Base) {
     # The row's links, each made once its target is there: a chain is built
     # from its far end, and a broken link's target is made first and removed
@@ -540,7 +557,7 @@ $Snippet
     # meetings, growth, reviews and resume rows -- the same rows the agent's
     # 1:1, Growth, Reviews and Resume pages answer -- then its moves rows.
     [System.IO.File]::WriteAllText($localPath,
-        "{ $localBase, `"features`": { `"solitaireAgile`": true, `"communication`": true, `"growth`": true } }", $utf8)
+        "{ $localBase, `"features`": { `"solitaireAgile`": true, `"communication`": true, `"growth`": true, `"organize`": true } }", $utf8)
     $slug = 'github-demo'
     $toEntryPath = {
         param([string]$Rel)
@@ -684,6 +701,136 @@ $Snippet
             if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source -Force }
         }
         & $clearEntry $archiveAt
+    }
+
+    # Archiving a file that is a relative link (the table's archiveRelinks rows,
+    # the terminal's alone): the link left in the archive folder is aimed at the
+    # same file from that folder's real path, so the record is still read and
+    # stamped -- through the link, with the target file carrying the stamp.
+    $relinkAt = {
+        param([string]$Rel)
+        if ($Rel.StartsWith('hub/github-demo/')) { return (Join-Path $spaceDir ($Rel.Substring('hub/github-demo/'.Length) -replace '/', [string][System.IO.Path]::DirectorySeparatorChar)) }
+        return (& $toEntryPath $Rel)
+    }
+    $relinkDesign = "---`nid: 7a1d4c2e-3b5f-4e60-9a81-2b3c4d5e6f70`n---`n`n# Relink me`n"
+    & $clearEntry $currentDir
+    New-Item -ItemType Directory -Path $currentDir -Force | Out-Null
+    foreach ($row in $table.verbs.archiveRelinks) {
+        $linkAt = & $relinkAt ([string]$row.link[0])
+        $targetText = [string]$row.link[1]
+        $endAt = Join-Path (Split-Path $linkAt -Parent) $targetText
+        if ($row.PSObject.Properties['end']) { $endAt = Join-Path $hubDir (([string]$row.end) -replace '/', [string][System.IO.Path]::DirectorySeparatorChar) }
+        if ($row.PSObject.Properties['archive']) { $archiveAt = & $relinkAt ([string]$row.archive[0]) }
+        elseif ($row.verb -eq 'moveDesign') { $archiveAt = Join-Path (Split-Path $linkAt -Parent) 'archive' }
+        else { $archiveAt = Join-Path (Split-Path (Split-Path $linkAt -Parent) -Parent) 'archive' }
+        & $clearEntry $archiveAt
+        $archiveEnd = $archiveAt
+        $why = ''
+        if ($row.PSObject.Properties['archive']) {
+            $archiveEnd = Join-Path (Split-Path $archiveAt -Parent) ([string]$row.archive[1])
+            New-Item -ItemType Directory -Path $archiveEnd -Force | Out-Null
+            $why = New-Link -Link $archiveAt -Target ([string]$row.archive[1])
+        }
+        if (-not $why) {
+            if ($row.verb -eq 'moveDesign') { $text = $relinkDesign }
+            elseif ($row.verb -eq 'meetingAgenda') { $text = $sessionText }
+            elseif ($row.verb -eq 'newGrowth') { $text = $growthText }
+            elseif ($row.verb -eq 'reminders') { $text = "# Relink me`n`n---`n`n**Source:** demo`n**Created:** 2026-09-24`n" }
+            else { $text = "# Task 903`n" }
+            & $clearEntry $linkAt
+            New-Item -ItemType Directory -Path (Split-Path $endAt -Parent) -Force | Out-Null
+            [System.IO.File]::WriteAllText($endAt, $text, $utf8)
+            if ($row.PSObject.Properties['via']) {
+                foreach ($v in @($row.via)) {
+                    $viaAt = & $relinkAt ([string]$v[0])
+                    & $clearEntry $viaAt
+                    New-Item -ItemType Directory -Path (Join-Path (Split-Path $viaAt -Parent) ([string]$v[1])) -Force | Out-Null
+                    if (-not $why) { $why = New-Link -Link $viaAt -Target ([string]$v[1]) }
+                }
+            }
+            if (-not $why) { $why = New-RelativeFileLink -Link $linkAt -Target $targetText }
+        }
+        if ($why) { Write-Skip $row.case "a link could not be made: $why"; & $clearEntry $archiveAt; continue }
+        if ($row.verb -eq 'moveDesign') { $call = 'tkMoveDesign 7a1d4c2e-3b5f-4e60-9a81-2b3c4d5e6f70 -To Archive -Hub' }
+        elseif ($row.verb -eq 'meetingAgenda') { $call = 'tkMeetingAgenda -Date 2026-07-07 -Close' }
+        elseif ($row.verb -eq 'newGrowth') { $call = 'tkNewGrowth -Close training-2026-07-07-relink-me.prompt.md' }
+        elseif ($row.verb -eq 'reminders') { $call = 'tkReminders R7M2 -Archive' }
+        else { $call = 'tkArchive 903' }
+        $ran = & $invoke $call
+        Assert-Equal "$($row.case): exit 0" '0' $ran.Exit $ran.All
+        $arrived = @(Get-ChildItem -LiteralPath $archiveEnd -Force -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer })
+        Assert-True '  the link is in the archive, and the old one is gone' (($arrived.Count -eq 1) -and -not (Test-Path -LiteralPath $linkAt) -and -not [bool](Get-Item -LiteralPath $linkAt -Force -ErrorAction SilentlyContinue)) $ran.All
+        if ($arrived.Count -eq 1) {
+            $moved = $arrived[0]
+            Assert-True '  and it is still a link, with a relative target' ((($moved.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) -and -not [System.IO.Path]::IsPathRooted((Get-P20LinkTarget -Path $moved.FullName))) $ran.All
+            Assert-True '  it resolves to the file it reached before' ((Resolve-P20RealPath -Path $moved.FullName) -eq (Resolve-P20RealPath -Path $endAt)) $ran.All
+            $read = [System.IO.File]::ReadAllText($moved.FullName)
+            Assert-True '  and the record reads, stamped through the link' ($read.Contains('**Closed:**') -and [System.IO.File]::ReadAllText($endAt).Contains('**Closed:**')) $ran.All
+        }
+        & $clearEntry $archiveAt
+        if ($row.PSObject.Properties['archive']) { & $clearEntry $archiveEnd }
+        & $clearEntry $endAt
+        if ($row.PSObject.Properties['via']) { foreach ($v in @($row.via)) { & $clearEntry (& $relinkAt ([string]$v[0])) } }
+    }
+
+    # A host that cannot make the link refuses before anything moves. Through the
+    # verb: an archive folder with no write permission (skipped where the mode
+    # means nothing, and for root); at the helper, on every host: the link-making
+    # call shadowed with the error Windows gives without the privilege.
+    $isRoot = $false
+    if ($env:OS -ne 'Windows_NT') { $isRoot = ((& id -u) -eq '0') }
+    if ($env:OS -eq 'Windows_NT') { Write-Skip 'A relative link moved into a read-only archive folder, typed' 'a folder mode means nothing on Windows' }
+    elseif ($isRoot) { Write-Skip 'A relative link moved into a read-only archive folder, typed' 'root writes anywhere' }
+    else {
+        foreach ($case in @(
+                @{ What = 'Archive'; Link = 'hub/github-demo/current/Task903-relink-me.prompt.md'; Target = '../../elsewhere/relink-card.prompt.md'; Archive = 'hub/github-demo/archive'; Call = 'tkArchive 903'; Text = "# Task 903`n" },
+                @{ What = 'MeetingAgenda -Close'; Link = 'hub/manager/current/2026-07-07.md'; Target = '../../elsewhere/relink-session.md'; Archive = 'hub/manager/archive'; Call = 'tkMeetingAgenda -Date 2026-07-07 -Close'; Text = $sessionText })) {
+            $linkAt = & $relinkAt $case.Link
+            $archiveAt = & $relinkAt $case.Archive
+            & $clearEntry $archiveAt
+            & $clearEntry $linkAt
+            $endAt = Join-Path (Split-Path $linkAt -Parent) $case.Target
+            New-Item -ItemType Directory -Path (Split-Path $endAt -Parent), $archiveAt -Force | Out-Null
+            [System.IO.File]::WriteAllText($endAt, $case.Text, $utf8)
+            $why = New-RelativeFileLink -Link $linkAt -Target $case.Target
+            if ($why) { Write-Skip "$($case.What) into a read-only archive folder" "a link could not be made: $why"; continue }
+            $targetBefore = Get-P20LinkTarget -Path $linkAt
+            & chmod 0555 $archiveAt
+            try { $ran = & $invoke $case.Call }
+            finally { & chmod 0755 $archiveAt }
+            Assert-Equal "$($case.What) into a read-only archive folder: exit 2" '2' $ran.Exit $ran.All
+            Assert-True '  says the link could not be made in its new folder' (Test-Printed $ran.All "$linkAt is a relative link, and a link to it could not be made in its new folder:") $ran.All
+            Assert-True '  the source link is where it was, unchanged' ((Get-P20LinkTarget -Path $linkAt) -ceq $targetBefore) $ran.All
+            Assert-True '  and nothing is in the archive folder' (@(Get-ChildItem -LiteralPath $archiveAt -Force).Count -eq 0) $ran.All
+            & $clearEntry $linkAt
+            & $clearEntry $endAt
+            & $clearEntry $archiveAt
+        }
+    }
+    $helperDir = Join-Path $base 'helper'
+    New-Item -ItemType Directory -Path (Join-Path $helperDir 'hub/cur'), (Join-Path $helperDir 'hub/arch'), (Join-Path $helperDir 'hub/else') -Force | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $helperDir 'hub/else/f.md'), "x`n", $utf8)
+    $why = New-RelativeFileLink -Link (Join-Path $helperDir 'hub/cur/f.md') -Target '../else/f.md'
+    $helperTargetBefore = Get-P20LinkTarget -Path (Join-Path $helperDir 'hub/cur/f.md')
+    if ($why) { Write-Skip 'Move-P20HubFile with the link-making call refused by the host' "a link could not be made: $why" }
+    else {
+        $hubFile = Join-Path $pkgRoot 'Scripts/Resolve-HubLink.ps1'
+        $probe = @"
+`$ErrorActionPreference = 'Stop'
+. '$($hubFile -replace "'", "''")'
+function New-P20HubLink { throw 'A required privilege is not held by the client.' }
+function Write-CliError { param([string]`$Message, [string]`$Hint) "REFUSED: `$Message" }
+Move-P20HubFile -Source '$((Join-Path $helperDir 'hub/cur/f.md') -replace "'", "''")' -Destination '$((Join-Path $helperDir 'hub/arch/f.md') -replace "'", "''")' -Root '$((Join-Path $helperDir 'hub') -replace "'", "''")'
+'NOT REFUSED'
+"@
+        $runner = Join-Path $root 'helper-run.ps1'
+        [System.IO.File]::WriteAllText($runner, $probe, $utf8)
+        $out = @(Invoke-P20TestHost -File $runner -NonInteractive)
+        $code = $LASTEXITCODE
+        $all = (($out | ForEach-Object { $_.ToString() }) -join "`n")
+        Assert-True 'Move-P20HubFile with the host refusing the link: stated, and names the privilege error' ($all.Contains('REFUSED:') -and $all.Contains('could not be made in its new folder: A required privilege is not held by the client.') -and -not $all.Contains('NOT REFUSED')) $all
+        Assert-Equal '  exit 2' '2' ([string]$code) $all
+        Assert-True '  the source link is intact and nothing is in the archive' ((Get-P20LinkTarget -Path (Join-Path $helperDir 'hub/cur/f.md')) -ceq $helperTargetBefore -and $helperTargetBefore -and @(Get-ChildItem -LiteralPath (Join-Path $helperDir 'hub/arch') -Force).Count -eq 0) $all
     }
 
     # The creates and the -DryRun close, each refused before anything is made

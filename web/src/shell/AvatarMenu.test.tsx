@@ -62,7 +62,7 @@ function draw(list: SpaceChoice[], activeSpace = list[0].slug) {
 }
 
 async function openSpaceEntry() {
-  fireEvent.click(screen.getByRole("button", { name: "You and your settings" }));
+  fireEvent.click(screen.getByRole("button", { name: /you and your settings/i }));
   const entry = await screen.findByRole("menuitem", { name: /^Space/ });
   fireEvent.click(entry);
   return entry;

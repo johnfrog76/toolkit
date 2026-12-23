@@ -65,7 +65,7 @@ from ..core.config import (
     path_within,
     resolve_dirs,
     tracker,
-    tracker_owner,
+    tracker_repo_name,
 )
 from ..core.consts import (
     design_id_key,
@@ -396,11 +396,7 @@ def search_design(repo: str, q: str) -> DesignSearchResponse:
 
 def space_repo(org_url: str) -> str | None:
     """``owner/name`` when the address names a repository, else None."""
-    owner = tracker_owner(org_url)
-    rest = (org_url or "").strip().split("://", 1)[-1].split("/")
-    if owner and len(rest) >= 3 and rest[2]:
-        return f"{owner}/{rest[2]}"
-    return None
+    return tracker_repo_name(org_url) or None
 
 
 OWNER_GRAINED_REASON = (
@@ -409,19 +405,172 @@ OWNER_GRAINED_REASON = (
 )
 
 
+_FRONT_KEY = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):(\s*)(.*)$")
+_BLOCK_HEADER = re.compile(r"^([>|])([+-]?)([0-9]?)([+-]?)(?:[ \t]+#.*)?[ \t]*$")
+_DQ_ESCAPES = {
+    "0": "\0", "a": "\a", "b": "\b", "t": "\t", "\t": "\t", "n": "\n", "v": "\v",
+    "f": "\f", "r": "\r", "e": "\x1b", " ": " ", '"': '"', "/": "/", "\\": "\\",
+    "N": "\x85", "_": "\xa0", "L": "\u2028", "P": "\u2029",
+}  # fmt: skip
+_DQ_HEX = {"x": 2, "u": 4, "U": 8}
+
+
+def _double_quoted(raw: str) -> str | None:
+    """A double-quoted YAML scalar's text, None when the reader cannot be sure
+    (no closing quote, an escape it does not know, anything after the quote)."""
+    out: list[str] = []
+    i = 1
+    while i < len(raw):
+        ch = raw[i]
+        if ch == '"':
+            return "".join(out) if _after_scalar_comment(raw[i + 1 :]) else None
+        if ch != "\\":
+            out.append(ch)
+            i += 1
+            continue
+        i += 1
+        if i >= len(raw):
+            return None
+        esc = raw[i]
+        if esc in _DQ_HEX:
+            width = _DQ_HEX[esc]
+            digits = raw[i + 1 : i + 1 + width]
+            if len(digits) != width or not re.fullmatch(r"[0-9A-Fa-f]+", digits):
+                return None
+            code = int(digits, 16)
+            if code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
+                return None
+            out.append(chr(code))
+            i += 1 + width
+        elif esc in _DQ_ESCAPES:
+            out.append(_DQ_ESCAPES[esc])
+            i += 1
+        else:
+            return None
+    return None
+
+
+def _after_scalar_comment(rest: str) -> bool:
+    """What may follow a quoted scalar on its line: nothing, or a ``# comment``
+    set off by a space or a tab (no other whitespace counts)."""
+    if not rest.strip(" \t"):
+        return True
+    return rest[0] in " \t" and rest.lstrip(" \t").startswith("#")
+
+
+def _single_quoted(raw: str) -> str | None:
+    """A single-quoted YAML scalar's text (``''`` is one quote), None when unsure."""
+    out: list[str] = []
+    i = 1
+    while i < len(raw):
+        ch = raw[i]
+        if ch != "'":
+            out.append(ch)
+            i += 1
+        elif raw[i + 1 : i + 2] == "'":
+            out.append("'")
+            i += 2
+        else:
+            return "".join(out) if _after_scalar_comment(raw[i + 1 :]) else None
+    return None
+
+
+def _block_scalar(header: re.Match[str], rest: list[str]) -> str | None:
+    """A ``>`` or ``|`` block scalar's text from the lines under its key, by
+    YAML's rules for folding, keeping and chomping. None when unsure: an
+    explicit indentation digit, a tab for indent, a line dedented inside the
+    block, or a folded block with more-indented lines."""
+    style, chomp = header.group(1), header.group(2) or header.group(4)
+    if header.group(3) or (header.group(2) and header.group(4)):
+        return None
+    body = list(rest)
+    while body and not body[-1].strip():
+        body.pop()
+    trailing = len(rest) - len(body)
+    first = next((ln for ln in body if ln.strip()), None)
+    if first is None:
+        return "\n" * trailing if chomp == "+" else ""
+    if first[0] == "\t":
+        return None
+    indent = len(first) - len(first.lstrip(" "))
+    # A blank line holding more than the block's indent has spaces of its own:
+    # content in a literal block, a more-indented line in a folded one.
+    if any(not ln.strip() and len(ln) > indent for ln in rest):
+        return None
+    lines: list[str] = []
+    for ln in body:
+        if not ln.strip():
+            lines.append("")
+        elif ln[:indent].strip() or len(ln) - len(ln.lstrip(" ")) < indent:
+            return None
+        else:
+            lines.append(ln[indent:])
+    if style == "|":
+        text = "\n".join(lines)
+    else:
+        if any(ln[:1] in (" ", "\t") for ln in lines):
+            return None
+        text, pending = "", 0
+        for ln in lines:
+            if not ln:
+                pending += 1
+                continue
+            if not text:
+                text += "\n" * pending
+            else:
+                text += "\n" * pending if pending else " "
+            text += ln
+            pending = 0
+    if chomp == "-":
+        return text
+    return text + "\n" + "\n" * trailing if chomp == "+" else text + "\n"
+
+
+def _front_value(raw: str, rest: list[str], gap: str = " ") -> str:
+    """One key's value from the text after its colon and the indented lines
+    under it: a block scalar folded or kept, a quoted scalar unescaped by its
+    style, a plain one without its trailing comment. "" when the value is empty
+    or the reader cannot be sure of it -- no text rather than wrong text."""
+    raw = raw.rstrip()
+    header = _BLOCK_HEADER.match(raw)
+    if header:
+        return _block_scalar(header, rest) or ""
+    # An indented comment line is no continuation of the value above it.
+    continued = any(ln.strip() and not ln.lstrip(" \t").startswith("#") for ln in rest)
+    # A # is a comment only after a space or a tab; straight after the colon it is text.
+    if raw.startswith("#") and any(c in " \t" for c in gap):
+        return ""
+    if raw[:1] in ('"', "'"):
+        value = _double_quoted(raw) if raw[0] == '"' else _single_quoted(raw)
+        return "" if value is None or continued else value
+    if continued and raw:
+        return ""
+    return re.split(r"[ \t]#", raw, maxsplit=1)[0].rstrip()
+
+
 def _front(text: str) -> tuple[dict[str, str], int]:
-    """The YAML frontmatter's one-line keys, and the index of the first body line.
-    A block is ``---`` on line 0 closed by ``---``; no block, an empty dict and 0."""
-    lines = (text or "").replace("\r\n", "\n").split("\n")
+    """The YAML frontmatter's keys, and the index of the first body line.
+    A block is ``---`` on line 0 closed by ``---``; no block, an empty dict and 0.
+    A value is read by YAML's rules for the forms a hand-written file uses (a
+    block scalar, a quoted scalar, a plain one with a comment) and is "" when
+    the reader cannot be sure; the first of a repeated key wins; a leading BOM is not part of the block."""
+    lines = (text or "").removeprefix("\ufeff").replace("\r\n", "\n").split("\n")
     if not lines or lines[0].strip() != "---":
         return {}, 0
     for i in range(1, len(lines)):
         if lines[i].strip() == "---":
             found: dict[str, str] = {}
-            for fm in lines[1:i]:
-                m = re.match(r"^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$", fm)
+            block = lines[1:i]
+            j = 0
+            while j < len(block):
+                m = _FRONT_KEY.match(block[j])
+                j += 1
+                under: list[str] = []
+                while j < len(block) and (not block[j].strip() or block[j][0] in " \t"):
+                    under.append(block[j])
+                    j += 1
                 if m and m.group(1) not in found:
-                    found[m.group(1)] = m.group(2).strip().strip('"').strip("'")
+                    found[m.group(1)] = _front_value(m.group(3), under, m.group(2))
             return found, i + 1
     return {}, 0
 
@@ -463,7 +612,7 @@ def parse_doc(text: str, name: str) -> tuple[str, str, str, int | None, str]:
     """(title, description, thread url, thread number, thread repo) from a file's text."""
     front, start = _front(text)
     lines = (text or "").replace("\r\n", "\n").split("\n")
-    description = front.get("description", "")
+    description = front.get("description", "").strip()
     title = doc_title(lines[start:]) or name
     t = _THREAD.search(text or "")
     if t:

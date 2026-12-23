@@ -5,7 +5,6 @@ import {
   Body1,
   Button,
   Caption1,
-  Link,
   Subtitle2,
   Tab,
   TabList,
@@ -49,6 +48,10 @@ import { dealRoom, memberPlate } from "./stage/seats";
 import { SURFACE_CHAIR, dismissRef, dismissedRefs } from "./suggestDismiss";
 import { chairSuggestion, suggestionArg } from "./suggestion";
 import { briefSansCorner, cornerOf } from "./corner";
+import { pageTitle, proseLine } from "./standupText";
+
+export { pageTitle, proseLine };
+import { TextLink } from "../../shared/TextLink";
 
 // The hand-off block's copy box (AR-1): a chunk fetched the first time a row's
 // Start work is pressed, so the page's first draw carries none of it.
@@ -76,14 +79,18 @@ export const startWorkArg = (i: RitualItem): string =>
 // text tabs. The Agenda draws no text and no brief: the three tabs after it do.
 //
 // On Detail, Work and Brief: the agent's `text`, VERBATIM -- the same string the CLI's Standup
-// prints, so parity between the two renderers is one string comparison and
-// this page renders nothing of its own. The text's first line is the
-// ceremony's title and date, and it is the card's header; every line after it
-// is the body, in a monospace block that keeps the padding and the LFs. The
-// two put back together with the "\n" between them are `text`, byte for byte.
+// prints, so parity between the two renderers is one string comparison. The
+// text's first line is the ceremony's title and date, and it is the card's
+// header, with one change of the page's own: the em dash the other tabs write
+// in place of the terminal's "--" (pageTitle). Every line after it is the body,
+// in a monospace block that keeps the padding and the LFs. The two put back
+// together with the "\n" between them, and the title's "--" put back, are
+// `text`, byte for byte.
 //
 // Above the prose sits the chair's reading, the response's `brief`, one
-// Caption1 per line, read as given. Copy still copies `text` and nothing else.
+// Caption1 per line, read as given but for the em dash the UI font writes in
+// place of " -- " (proseLine), as the suggestion row does. Copy still copies
+// `text` and nothing else.
 //
 // Each number opens a small surface (IssuePopover.tsx): the issue's title, worker,
 // severity, milestone and state, and Open on GitHub last.
@@ -331,11 +338,11 @@ export function linkIssues(
     const f = facts?.get(Number(m[1]));
     out.push(
       f ? (
-        <IssuePopover key={`${m.index}-${m[1]}`} facts={{ ...f, label: m[0] }} />
+        <IssuePopover key={`${m.index}-${m[1]}`} facts={{ ...f, label: m[0] }} inText />
       ) : (
-        <Link key={`${m.index}-${m[1]}`} href={url} target="_blank" rel="noopener noreferrer">
+        <TextLink key={`${m.index}-${m[1]}`} href={url} target="_blank" rel="noopener noreferrer">
           {m[0]}
-        </Link>
+        </TextLink>
       ),
     );
     last = m.index + m[0].length;
@@ -413,7 +420,7 @@ export function StandupPage() {
   const current = chair.current;
   const suggestionRow = chair.standing ? (
     <div className={styles.suggestion} data-testid="standup-suggestion">
-      <Caption1>{current ? current.line : RITUALS.text.briefNextNone}</Caption1>
+      <Caption1>{proseLine(current ? current.line : RITUALS.text.briefNextNone)}</Caption1>
       {current && RITUALS.suggestShapes.slice(0, 2).includes(current.shape) && (
         <Button
           appearance="subtle"
@@ -454,7 +461,7 @@ export function StandupPage() {
   const empty = readable ? undefined : (
     <EmptyState
       icon={<PeopleTeamRegular />}
-      tone="error"
+      tone="unread"
       title="Could not read today's standup"
       detail="The agent did not answer. Nothing was read."
     />
@@ -467,7 +474,7 @@ export function StandupPage() {
         loading={envLoading || isLoading}
         loadingLabel="Checking the tracker..."
         empty={empty}
-        headerLeft={readable ? <Subtitle2 as="h1">{parts.header}</Subtitle2> : undefined}
+        headerLeft={readable ? <Subtitle2 as="h1">{pageTitle(parts.header)}</Subtitle2> : undefined}
         headerRight={
           readable ? (
             <>
@@ -564,7 +571,7 @@ export function StandupPage() {
             {!onAgenda && briefLines.length > 0 && (
               <div className={styles.brief} data-testid="standup-brief">
                 {briefLines.map((line, i) => (
-                  <Caption1 key={i}>{line}</Caption1>
+                  <Caption1 key={i}>{proseLine(line)}</Caption1>
                 ))}
                 {suggestionRow}
               </div>

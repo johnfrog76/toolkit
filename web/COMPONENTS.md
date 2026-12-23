@@ -56,23 +56,25 @@ height or a margin on it from outside.
 
 Props:
 
-| Prop           | Type        | Notes                                                                                                                                                                                                  |
-| -------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `headerLeft`   | `ReactNode` | Title side of the header; a rule follows when either side is set.                                                                                                                                      |
-| `headerRight`  | `ReactNode` | Actions side: pickers, search, refresh, the count chip.                                                                                                                                                |
-| `body`         | `ReactNode` | The body slot: what the panel holds, named like every other slot.                                                                                                                                      |
-| `children`     | `ReactNode` | The default slot: it fills `body`. Pass `body` or children, never both: the types refuse both, and the frame throws when drawn with both.                                                              |
-| `toast`        | `ReactNode` | A `StatusMessage` under the body; hidden while loading.                                                                                                                                                |
-| `footer`       | `ReactNode` | A single foot cell, used only when no foot slot is set.                                                                                                                                                |
-| `footerLeft`   | `ReactNode` | Foot, left: usually a sentence.                                                                                                                                                                        |
-| `footerCenter` | `ReactNode` | Foot, middle: the pager. Keeps its width on one line; the two sides share what is left.                                                                                                                |
-| `footerRight`  | `ReactNode` | Foot, right: usually a `CreateButton`.                                                                                                                                                                 |
-| `footNote`     | `ReactNode` | One line under the foot row, the width of the panel.                                                                                                                                                   |
-| `scrollable`   | `boolean`   | The body in the frame's thin-scrollbar scroll area, the header and foot fixed. The one sanctioned scroll form, for a panel whose body is a single block; a list panel never uses it, because it pages. |
-| `loading`      | `boolean`   | Draws the spinner instead of the body, toast and foot.                                                                                                                                                 |
-| `loadingLabel` | `string`    | The spinner's label; default `Loading...`.                                                                                                                                                             |
-| `empty`        | `ReactNode` | Replaces the body; hand it an `EmptyState`. The header and foot stay, so a filter that hid everything stays reachable.                                                                                 |
-| `className`    | `string`    | Merged onto the box.                                                                                                                                                                                   |
+| Prop               | Type        | Notes                                                                                                                                                                                                  |
+| ------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `headerLeft`       | `ReactNode` | Title side of the header; a rule follows when either side is set.                                                                                                                                      |
+| `headerRight`      | `ReactNode` | Actions side: pickers, search, refresh, the count chip.                                                                                                                                                |
+| `body`             | `ReactNode` | The body slot: what the panel holds, named like every other slot.                                                                                                                                      |
+| `children`         | `ReactNode` | The default slot: it fills `body`. Pass `body` or children, never both: the types refuse both, and the frame throws when drawn with both.                                                              |
+| `toast`            | `ReactNode` | A `StatusMessage` under the body; hidden while loading.                                                                                                                                                |
+| `footer`           | `ReactNode` | A single foot cell, used only when no foot slot is set.                                                                                                                                                |
+| `footerLeft`       | `ReactNode` | Foot, left: usually a sentence.                                                                                                                                                                        |
+| `footerCenter`     | `ReactNode` | Foot, middle: the pager. Keeps its width on one line; the two sides share what is left.                                                                                                                |
+| `footerRight`      | `ReactNode` | Foot, right: usually a `CreateButton`.                                                                                                                                                                 |
+| `footNote`         | `ReactNode` | One line under the foot row, the width of the panel.                                                                                                                                                   |
+| `scrollable`       | `boolean`   | The body in the frame's thin-scrollbar scroll area, the header and foot fixed. The one sanctioned scroll form, for a panel whose body is a single block; a list panel never uses it, because it pages. |
+| `loading`          | `boolean`   | Draws the spinner instead of the body, toast and foot.                                                                                                                                                 |
+| `loadingLabel`     | `string`    | The spinner's label; default `Loading...`.                                                                                                                                                             |
+| `loadingHeight`    | `number`    | The height in px the loading body keeps: a body that gives way to the spinner and comes back holds its box.                                                                                            |
+| `loadingAnnounced` | `boolean`   | Makes the loading body a polite live region (`role="status"`), for a reload a person started.                                                                                                          |
+| `empty`            | `ReactNode` | Replaces the body; hand it an `EmptyState`. The header and foot stay, so a filter that hid everything stays reachable.                                                                                 |
+| `className`        | `string`    | Merged onto the box.                                                                                                                                                                                   |
 
 **The foot holds the bottom.** The frame is a column and its body grows (`flex-grow: 1`, one rule in
 the frame's styles), so the foot sits at the frame's bottom edge however short the content is, with the
@@ -238,7 +240,7 @@ Props:
 | `countLabel`     | `string`                        | The count chip's accessible name: `12 prompts`.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `lead`           | `ListLead`                      | What sits above the items, either or both: rows of figures, `stats: [{ label, stats: [{ id, count, label, tone?, detail? }] }]`, drawn as `StatTile`s with `detail` as the native title, then a chart, `chart: { label, chart }`. Also, opt-in: `tag`, a centred featured line under the header, and `chips: [{ id, label, value?, failures?, tone?, detail? }]`, a row of `StatChip`s above the figures. A line item's data takes `badgeFirst` to put its badges before its meta.                     |
 | `status`         | `PanelStatus`                   | What a write came to (`success` or `error`, dismissable) or what the panel is doing (`busy`).                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `create`         | `CreateSlot`                    | The foot's **+**: `{ label, onClick }`; the label is the title of the dialog it opens.                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `create`         | `CreateSlot`                    | The foot's **+**: `{ label, onClick, labelled? }`; the label is the title of the dialog it opens, drawn beside the + when `labelled`.                                                                                                                                                                                                                                                                                                                                                                  |
 | `footLeft`       | `string`                        | Words at the foot's left.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `footNote`       | `ReactElement`                  | One line under the foot.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `loading`        | `LoadingSlot`                   | `{ label }`, present while the panel is reading.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -369,13 +371,14 @@ buttons or a dialog's footer, and do not type a `CardAction` by hand: build it f
 
 Props:
 
-| Prop               | Type           | Notes                                                                |
-| ------------------ | -------------- | -------------------------------------------------------------------- |
-| `primaryAction`    | `CardAction`   | The one exposed action, drawn as a flat button.                      |
-| `secondaryActions` | `CardAction[]` | The menu's items; the external link is drawn last, behind a divider. |
-| `forceOverflow`    | `boolean`      | Draw the menu even with no secondary action.                         |
-| `menuLabel`        | `string`       | The trigger's accessible name: `Actions for <the row's title>`.      |
-| `busy`             | `boolean`      | A write is running: the trigger spins and cannot be opened.          |
+| Prop               | Type           | Notes                                                                  |
+| ------------------ | -------------- | ---------------------------------------------------------------------- |
+| `primaryAction`    | `CardAction`   | The one exposed action, drawn as a flat button.                        |
+| `secondaryActions` | `CardAction[]` | The menu's items; the external link is drawn last, behind a divider.   |
+| `forceOverflow`    | `boolean`      | Draw the menu even with no secondary action.                           |
+| `menuLabel`        | `string`       | The trigger's accessible name: `Actions for <the row's title>`.        |
+| `busy`             | `boolean`      | A write is running: the trigger spins and cannot be opened.            |
+| `disabled`         | `boolean`      | The trigger cannot be opened, with no spinner: a write runs elsewhere. |
 
 **Used by:** the row menus of My Work, My PRs, the board and the card attachments.
 
@@ -472,24 +475,33 @@ Props:
 
 **What it is for:** "Are you sure?" -- the one step before an act worth a second thought.
 
-**Use it** for archive, close, delete and retire: the question, the act named in `what`, Cancel and
-Submit. **Do not use it** as a form dialog; the act itself stays with the caller, this only asks.
+**Use it** for archive, close, delete and retire. Every confirm reads the same way: the title **Are
+you sure?** (fixed, not a prop), the act as a question naming the thing in `what` --
+`Archive card "<title>"?` -- then **Cancel** and the act's own verb, which repeats the question's
+(**Archive**, **Delete**, **Close**; never Submit, OK, Yes or Confirm). One sentence follows the
+question only when the act reaches outside the thing named, or cannot be undone and that is not
+obvious: `Promote note "Search bar"? It opens an issue in Toolkit.` The dialog is named by the
+question and described by `what` (`aria-describedby`), so a screen reader announces the act. Afterwards the caller's result
+line says what happened, in the same words: `Archived "<title>".` **Do not use it** as a form
+dialog; the act itself stays with the caller, this only asks.
 
 Props:
 
-| Prop              | Type         | Notes                                                              |
-| ----------------- | ------------ | ------------------------------------------------------------------ |
-| `open`            | `boolean`    | Whether the dialog is showing.                                     |
-| `what`            | `ReactNode`  | The act, named, with one sentence of what follows.                 |
-| `onConfirm`       | `() => void` | Runs on Submit only.                                               |
-| `onCancel`        | `() => void` | Cancel, the dismiss, Escape and the scrim.                         |
-| `title`           | `string`     | Default `Are you sure?`.                                           |
-| `confirmLabel`    | `string`     | Default `Submit`.                                                  |
-| `busy`            | `boolean`    | The act is running: Submit spins, both buttons are held.           |
-| `confirmDisabled` | `boolean`    | Submit cannot be pressed; nothing spins.                           |
-| `message`         | `ReactNode`  | A stated refusal, shown under the act while the dialog stays open. |
+| Prop              | Type         | Notes                                                                            |
+| ----------------- | ------------ | -------------------------------------------------------------------------------- |
+| `open`            | `boolean`    | Whether the dialog is showing.                                                   |
+| `what`            | `ReactNode`  | The act as a question naming the thing, with at most one sentence after it.      |
+| `onConfirm`       | `() => void` | Runs on the act's button only.                                                   |
+| `onCancel`        | `() => void` | Cancel, the dismiss, Escape and the scrim.                                       |
+| `confirmLabel`    | `string`     | Required, no default: the act's verb. A confirm without one does not compile.    |
+| `confirmName`     | `string`     | The act button's accessible name where the verb is also the dismiss's ("Close"). |
+| `busy`            | `boolean`    | The act is running: its button spins, both buttons are held.                     |
+| `confirmDisabled` | `boolean`    | The act's button cannot be pressed; nothing spins.                               |
+| `message`         | `ReactNode`  | A stated refusal, shown under the question while the dialog stays open.          |
 
-**Used by:** archive, close and retire flows: Prompts, the board and the Land card hook. **Pattern:** a controlled dialog; the caller owns `open`. **Test:**
+**Used by:** archive, close, delete and retire flows: a card's Archive in Active Cards and the
+board's drop on Done, a card's cover, a design note's Promote, a Space's Retire and Remove, a goal's Complete
+and Archive, a review's Delete, a meeting's Close, and the item dialog's close. **Pattern:** a controlled dialog; the caller owns `open`. **Test:**
 [`ConfirmDialog.test.tsx`](src/shared/ConfirmDialog.test.tsx).
 
 ## `lazyPart`
@@ -528,21 +540,34 @@ that reads `Loading...`, the word the smoke test waits to clear.
 **What it is for:** how a panel says it has nothing to show. Its props are the exported
 `EmptyMessage` type.
 
-**Use it** as `PanelFrame`'s `empty` slot or `ListPanel`'s `empty` and `filteredEmpty`, or on its own where there is no panel. Three tones that
+**Use it** as `PanelFrame`'s `empty` slot or `ListPanel`'s `empty` and `filteredEmpty`, or on its own where there is no panel. Four tones that
 must not look alike: `empty` (nothing, and that is fine), `filtered` (something is hidden by a
-filter), `error` (nothing was read -- never dressed as empty). **Do not use it** for plain text.
+filter), `unread` (nothing was read -- never dressed as empty) and `error` (a write failed, an act was
+refused, or work was lost). **Do not use it** for plain text.
+
+**A failed read is not red.** When the agent or the tracker did not answer -- "Could not load ...",
+"... did not answer. Nothing was read." -- nothing was lost: the files are still on disk and the next
+read will most likely work. So `unread` draws the error icon with the title and detail in the root's
+neutral colour (`colorNeutralForeground3`, as `empty` does), and only `error` is
+`colorPaletteRedForeground1`. The danger colour stays rare enough to mean something: a save, an archive
+or a run that failed, or data lost. Both are `role="alert"`: a read that failed is still worth
+announcing, and a screen reader is told no less than when it was drawn red. Choosing: a fetch that
+failed, or an answer that says nothing could be read (a 404 page, no repository to read, a Space with
+no address), is `unread`; an act through the bridge that failed is `error`. A status line under a panel
+(`ListPanel`'s `status`, `StatusMessage`) is a different component and reports acts.
 
 Props:
 
-| Prop     | Type                               | Notes                                          |
-| -------- | ---------------------------------- | ---------------------------------------------- |
-| `icon`   | `ReactElement`                     | The card's own icon, for the plain empty case. |
-| `title`  | `ReactNode`                        | What is true.                                  |
-| `detail` | `ReactNode`                        | A reason, or what to do next.                  |
-| `tone`   | `"empty" \| "filtered" \| "error"` | Default `empty`; `error` is announced.         |
-| `action` | `ReactNode`                        | A button or link under the text.               |
+| Prop     | Type                                           | Notes                                                                                                  |
+| -------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `icon`   | `ReactElement`                                 | The card's own icon, for the plain empty case.                                                         |
+| `title`  | `ReactNode`                                    | What is true.                                                                                          |
+| `detail` | `ReactNode`                                    | A reason, or what to do next.                                                                          |
+| `tone`   | `"empty" \| "filtered" \| "unread" \| "error"` | Default `empty`; `unread` and `error` are announced, and only `error` is red.                          |
+| `action` | `ReactNode`                                    | A button or link under the text.                                                                       |
+| `note`   | `ReactNode`                                    | A quiet fact under the action, its own paragraph: L above it, base200, Foreground3 -- never a warning. |
 
-**Used by:** nearly every panel, among them Prompts, the Dashboard and Configuration. **Pattern:** one component, three tones. **Test:** none of its own yet.
+**Used by:** nearly every panel, among them Prompts, the Dashboard and Configuration. **Pattern:** one component, four tones. **Test:** [`EmptyState.test.tsx`](src/shared/EmptyState.test.tsx) (a table: each tone's icon, colour and role), and `RemindersCard.test.tsx`, "a failure's tone" (a load that failed is not red, an Archive refused is).
 
 ## `CodeSpans`
 
@@ -602,19 +627,25 @@ Props:
 
 **What it is for:** a panel's footer **+**, how every panel that makes something says so.
 
-**Use it** in `footerRight`, with `label` set to the title of the dialog it opens, word for word. **Do
-not use it** for an action that does not open a creating dialog.
+**Use it** in `footerRight`, with `label` set to the title of the dialog it opens, word for word -- or,
+for a `labelled` button, the same words in sentence case. **Do not use it** for an action that does not
+open a creating dialog.
 
 Props:
 
-| Prop       | Type         | Notes                                                              |
-| ---------- | ------------ | ------------------------------------------------------------------ |
-| `label`    | `string`     | The dialog's own title; it is the tooltip and the accessible name. |
-| `onClick`  | `() => void` | Opens the dialog.                                                  |
-| `disabled` | `boolean`    | Disabled.                                                          |
+| Prop       | Type         | Notes                                                                                                                                               |
+| ---------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`    | `string`     | The dialog's own title. Icon-only, it is the tooltip and the accessible name, word for word; `labelled`, the same words are shown in sentence case. |
+| `onClick`  | `() => void` | Opens the dialog.                                                                                                                                   |
+| `disabled` | `boolean`    | Disabled.                                                                                                                                           |
+| `labelled` | `boolean`    | Draws `label` beside the +, in the subtle button's neutral colour, never truncated. For a + that makes something other than a card.                 |
 
-**Used by:** the panels that make something: Prompts, My Work and the Studio cards. **Pattern:** the label promises exactly what appears. **Test:** none of its own
-yet.
+**Used by:** the panels that make something: Prompts, My Work and the Studio cards. My Work's is
+`labelled` -- "New ADO item", or "New GitHub issue" on a GitHub Space, opening "New ADO Item" or "New
+GitHub Issue" -- because it makes an item on the tracker, and Active Cards' bare + beside it opens the
+card dialog. A `ListPanel` asks for it with `create.labelled`. **Pattern:** the label promises exactly
+what appears. **Test:** `MyWork.test.tsx` holds the labelled one and its pairing with the dialog's
+title.
 
 ## `FilterBadge`
 
@@ -623,19 +654,167 @@ yet.
 **Use it** for a single-select row (radios) or, with `multi`, a multi-select row (checkboxes). **Do
 not use it** for a status label: it is a control.
 
+**Selected is filled, one colour on every row:** the theme's `toolkitChipTabColorOne` (`chips` in
+`shell/themeList.ts`, slot one, the theme's brand foreground) with `colorNeutralBackground1` text in
+semibold. There are no per-row colours: a per-row fill turned pink-red in the dark themes, and that
+tone is kept for real failures. **A chip is one width, selected or not:** the label reserves its
+semibold width with a hidden, zero-height `::after` copy (`data-text`), generated content that is
+neither text nor part of the name, so choosing a chip never moves the row (`smoke:studio` holds it). **A zero count is dimmed, not disabled:** the label is
+`colorNeutralForeground3`, and the chip stays clickable and focusable, so a choice that shows nothing
+can still be undone. A row of radios is drawn in a `FilterBadgeGroup`, which owns the keyboard.
+
 Props:
 
-| Prop         | Type                    | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ------------ | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `label`      | `string`                | The chip's text.                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `count`      | `number \| null`        | Required: the count beside the label, zero drawn too. `null` says no count on purpose, for a chip that is a tab and not a filter.                                                                                                                                                                                                                                                                                                         |
-| `active`     | `boolean`               | Selected.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `onClick`    | `() => void`            | Toggle; Space and Enter work too.                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `appearance` | `FilterBadgeAppearance` | A slot, not a colour: `tabColorOne` (default), `tabColorTwo`, `tabColorThree` or `tabColorFour`. `tabColorOne` is the theme's interactive colour, the one its links, selected nav item and tab strip use; the other three are for rows that group by colour. The selected border takes the slot's colour from the theme in force (`chips` in `shell/themeList.ts`), so it follows dark and light, and each row of chips keeps one colour. |
-| `children`   | `ReactNode`             | Extra content after the label.                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `multi`      | `boolean`               | Checkbox semantics instead of radio.                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Prop       | Type                           | Notes                                                                                                                             |
+| ---------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `label`    | `string`                       | The chip's text.                                                                                                                  |
+| `count`    | `number \| null`               | Required: the count beside the label, zero drawn too. `null` says no count on purpose, for a chip that is a tab and not a filter. |
+| `active`   | `boolean`                      | Selected.                                                                                                                         |
+| `onClick`  | `(choice: ChipChoice) => void` | Toggle; Space and Enter work too. In a `FilterBadgeGroup` an arrow key chooses too, and `choice` says which (`FilterBadgeGroup`). |
+| `children` | `ReactNode`                    | Extra content after the label.                                                                                                    |
+| `multi`    | `boolean`                      | Checkbox semantics instead of radio.                                                                                              |
 
-**Used by:** the doc filters, Create Prompt, the Dashboard and the design groups. **Pattern:** an ARIA radio or checkbox on a div. **Test:** [`FilterBadge.test.tsx`](src/shared/FilterBadge.test.tsx), and `themeList.test.ts` for the colours.
+**Used by:** the filter frame's panel and axes (the Design and Docs tabs' among them), a GitHub
+Board's card rows, Create Prompt, the Dashboard and the design groups. **Pattern:** an ARIA radio or checkbox on a div. **Test:**
+[`FilterBadge.test.tsx`](src/shared/FilterBadge.test.tsx), and `themeList.test.ts` for the colours.
+
+## `FilterBadgeGroup`
+
+**What it is for:** a row of single-select `FilterBadge` chips, as one radio group to the keyboard
+(the WAI-ARIA radio group pattern, with a roving tab index).
+
+**Use it** for every row of `FilterBadge` radios. **Do not use it** for a `multi` row of checkboxes,
+which keep a tab stop each.
+
+- **One tab stop per group**, on its selected chip, or the first when none is: Tab walks a panel group
+  by group, never chip by chip. The group gives each chip its tab index after every render, so a chip
+  in a group renders none of its own; a chip outside one keeps `tabIndex={0}`.
+- **The arrow keys** -- Right and Down forward, Left and Up back -- move along the row, wrapping at
+  either end, and **select the chip they land on**, as a native radio does. A chip already selected is
+  not clicked again, so a chip whose click toggles back to All never fires from an arrow. An arrow
+  with Alt, Ctrl or Meta is left to the browser.
+- **Space and Enter** select the chip focused (`FilterBadge`'s own keys).
+- **Each chip says how it was chosen** (`ChipChoice`, the argument of `onClick`): `via` is `"press"`
+  (a click, Space or Enter) or `"arrow"`, and an arrow `continues` when the arrow before it chose too,
+  in the same group, with no press between and the focus never leaving the group. A row backed by the
+  address writes a continuing arrow in place of the current history entry (`FilterBar`); a row held in
+  state (a list panel's `filters`, the Archived outcome row) ignores it and just selects.
+- The focus moves with a plain `focus()`, so the ring is `:focus-visible`'s as Fluent draws it. Not
+  Fluent's `useArrowNavigationGroup`: a tabster mover moves the focus without selecting and leaves
+  every chip a tab stop to the browser, and the radio pattern needs both.
+
+Props:
+
+| Prop              | Type                      | Notes                                                                            |
+| ----------------- | ------------------------- | -------------------------------------------------------------------------------- |
+| `children`        | `ReactNode`               | The chips.                                                                       |
+| `className`       | `string`                  | The row's layout.                                                                |
+| `role`            | `"radiogroup" \| "group"` | `radiogroup` by default; a list panel's rows keep the `group` they are named by. |
+| `aria-label`      | `string`                  | The group's name, where no label is drawn.                                       |
+| `aria-labelledby` | `string`                  | The group's name, from a drawn label.                                            |
+
+**Used by:** the filter frame's axes (the Design tab's Kind and the Docs tab's Folder among them), a
+list panel's `filters` rows, and the design groups' Archived outcome row. Create Prompt's and the
+Dashboard's chip rows are tab bars, not radio groups, and keep a tab stop per chip. **Pattern:** WAI-ARIA radio group, roving tab index. **Test:**
+[`FilterBadge.test.tsx`](src/shared/FilterBadge.test.tsx), through the keyboard helper
+`keyboardPath.testHelper.ts`; `FilterBar.test.tsx`, `ListPanel.test.tsx` and `DesignList.test.tsx`
+for the rows that use it.
+
+## `FilterBar`
+
+**What it is for:** the search-and-filters frame a collection page leads with. A `SearchBox` (360 px),
+a secondary **Filters** button (funnel, the word, a round count while n > 0 choices are in force, a
+chevron down when closed and up when open), the active choices as dismissible chips with **Clear
+all**, and, opened by the button, a card holding each axis as a labelled radio group.
+
+**Use it** above a page's tab strip, left-aligned to the content's edge. A page passes its filters as
+**axes**, data rather than markup: each a `key`, a `label`, its `choices`, a `default` and a `count`
+function or none (`FilterAxis` in `src/shared/filterAxes.ts`). The frame draws each axis as a radio
+group named by its label (a `FilterBadgeGroup`: one tab stop, the arrow keys within), works out the chips and the count from the values, and leaves defaults out.
+Anything that is not an axis goes in the panel's one slot, `children`. **Do not** keep the chips or the
+count as state: they are derived. Hold the choices in the address with `useUrlFilters`
+(`src/shared/useUrlFilters.ts`): an axis change pushes a history entry, the search replaces one, and
+**a run of arrow keys in one group is one entry** -- its first choice pushes, each arrow after it
+passes `{ replace: true }` to `set` and takes that entry's place -- so Back from a run returns to where
+it started, while Space, Enter and a click push as any choice does; and
+whether the panel is open is the frame's own state, never the address's. Each write starts from the
+address as the last write left it, so two choices made before the page renders again both land --
+and that address is the router's, shared by every `useUrlFilters` on the page, so a choice through
+the bar and one through a page's own filters land together too.
+
+The pieces, as drawn:
+
+- **The chips** sit on the toolbar after the button and wrap as a group to their own row when the
+  width runs out, never moving or resizing the search or the button. Each is a `Tag` in a dismissible
+  `TagGroup`, so Backspace and Delete remove one and focus moves to the next: `colorBrandBackground2`
+  fill, `colorBrandForeground2` text, a 1 px `toolkitChipTabColorOne` edge, fully rounded, 24 px,
+  base200. × resets that axis; Clear all (`colorBrandForeground2`) resets every axis and empties the
+  search, and is offered while only the search holds words.
+- **The panel** is a card with the list card's surface and edge (`cardSurface`,
+  `borderRadiusMedium`), `spacingVerticalM` under the toolbar, padded L / L, pushing what follows
+  down. Opened from Filters (a click, or Enter or Space on it), it moves the focus to its first filter
+  -- the first group's tab stop (its selected chip), else the first control in a page's slot, else Close -- found with Fluent's
+  `useFocusFinders`; on every open, with no key gate, and the ring is `:focus-visible`'s, so a mouse
+  open draws none and a keyboard open does. Close (a subtle
+  `DismissRegular` button, top right) and Escape both close it and return focus to Filters, and
+  closing it from Filters leaves the focus there. Inside, an 80 px label column (`colorNeutralForeground3`, base200), then the chips,
+  wrapping under the first chip, with 48 px kept clear on the right.
+- **With no axes and no slot** the button stays, disabled but focusable, with the "No filters on
+  this tab" tooltip.
+- **The count** is the choices off their default, one per chip. The search is never counted: it sits
+  on the toolbar and shows its own words, and it is no chip. A page whose panel is its slot passes
+  `activeCount`, from the one rule (`activeFilterCount` with `searchOnToolbar`), which leaves the
+  search out the same way. A
+  list narrowed in the browser says so with `narrowedCount`: "11 of 154".
+
+Props:
+
+| Prop           | Type                                          | Notes                                                                                                                                                                                      |
+| -------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `search`       | `{ value, onChange, placeholder, disabled? }` | The search box: its text, its change and its placeholder. `disabled` keeps the box in its place, empty, with `No filters on this tab` as its placeholder and its name, and takes no words. |
+| `axes`         | `readonly FilterAxis[]`                       | The page's filters as data; each a radio group and, off its default, a chip.                                                                                                               |
+| `values`       | `Readonly<Record<string, string>>`            | Each axis's value by key; a missing one is at its default.                                                                                                                                 |
+| `onAxisChange` | `(key: string, value: string) => void`        | A radio in the panel, or a chip's ×, which passes the default.                                                                                                                             |
+| `onClearAll`   | `() => void`                                  | Every axis to its default and the search emptied. Without it, no Clear all.                                                                                                                |
+| `chips`        | `boolean`                                     | Whether a choice off its default is a chip on the toolbar; default true. `false` keeps the axes in the panel alone, for a page whose chips are not built yet.                              |
+| `activeCount`  | `number`                                      | The count on Filters, for a page whose filters are its slot.                                                                                                                               |
+| `children`     | `ReactNode`                                   | The panel's one slot, for anything that is not an axis.                                                                                                                                    |
+
+**Used by:** a GitHub Space's page (`modules/ado/PageFilterBar.tsx`): Issues passes its axes, the
+Board is `CardFilterBar`'s, and Design and Docs each pass one axis, Kind and Folder (`docFilterAxes.ts`), with `chips={false}`; an Azure DevOps Space's Focus tab
+(`modules/ado/FocusFilterBar.tsx`), whose axes are `focusFilterAxes.ts`'s; and its other tabs, a
+local Space's Board and a GitHub Space's Board (`modules/ado/CardFilterBar.tsx`), whose axes are the card filters among those. **Pattern:** a toolbar, a dismissible
+`TagGroup` and a region the button controls. **Test:**
+[`FilterBar.test.tsx`](src/shared/FilterBar.test.tsx), and `filterAxes.test.ts` and
+`useUrlFilters.test.tsx` for the rules.
+
+## `focusFilterButton`
+
+**What it is for:** moving the focus to the page's Filters button, on the next frame, for a control
+that sets a choice and then goes -- an empty state's **Show all roles** or **Show all states** -- so
+the focus is never lost to the page. A page with no bar leaves the focus where it is.
+
+**Use it** right after the choice is set, through the same setter the bar uses. The button carries
+`data-filter-button`, inside `[data-filter-bar]`.
+
+**Used by:** My Pull Requests and My Work. **Pattern:** a function, no props. **Test:**
+[`FilterBar.test.tsx`](src/shared/FilterBar.test.tsx).
+
+## `FiltersLabel`
+
+**What it is for:** the words inside a Filters button: "Filters", then, while n > 0, the round count
+and a word only a screen reader hears, so the button is named "Filters 2 active".
+
+**Use it** inside any Filters button, so every one reads the same.
+
+Props:
+
+| Prop    | Type     | Notes                                             |
+| ------- | -------- | ------------------------------------------------- |
+| `count` | `number` | The choices in force; at 0 the word stands alone. |
+
+**Used by:** `FilterBar`. **Pattern:** inline text. **Test:**
+[`FilterBar.test.tsx`](src/shared/FilterBar.test.tsx).
 
 ## `StatTiles`
 
@@ -800,3 +979,234 @@ Props:
 | `style` | `CSSProperties` | Merged over the rule's own style. |
 
 **Used by:** the Dashboard, Test Health, Configuration and `PanelFrame`. **Pattern:** a styled `hr`. **Test:** none of its own yet.
+
+## `ImageDropZone`
+
+**What it is for:** one picture in, by drop, paste or a file picker; it hands the caller a `File` and writes nothing.
+
+**Use it** where a person attaches one image. **Do not use it** for several files.
+
+Props:
+
+| Prop          | Type                                   | Notes                                                                                                                                                                            |
+| ------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`       | `string`                               | What the zone is for; also its accessible name.                                                                                                                                  |
+| `hint`        | `ReactNode`                            | A line under the picker, while the zone is empty.                                                                                                                                |
+| `file`        | `File \| null`                         | The image it holds. The caller owns it.                                                                                                                                          |
+| `onFile`      | `(file: File \| null) => void`         | Called with the image, or `null` on Remove.                                                                                                                                      |
+| `disabled`    | `boolean`                              | Takes nothing.                                                                                                                                                                   |
+| `compact`     | `boolean`                              | A shorter 16:6 box, for a dialog.                                                                                                                                                |
+| `emptyHeight` | `string`                               | A fixed CSS height while the zone holds no picture, such as `"180px"`. Holding one, the zone is its 16:10 box, and stays so until the caller empties it. Ignored when `compact`. |
+| `next`        | `RefObject<HTMLButtonElement \| null>` | The button that acts on the file; the zone reads what to press from its label and hands it focus once a file is in.                                                              |
+
+**Used by:** the card page's cover (`AttachCover`, with `EMPTY_COVER_ZONE_HEIGHT`, 180 px) and the create dialog (`compact`). **Test:** `ImageDropZone.test.tsx`, `AttachCover.test.tsx`.
+
+## `imageProblem`
+
+**What it is for:** the sentence the Cover verb would say about a file, or `null` when it takes it. **Used by:** `ImageDropZone`. **Test:** `ImageDropZone.test.tsx`.
+
+Props:
+
+| Prop   | Type                           | Notes                                   |
+| ------ | ------------------------------ | --------------------------------------- |
+| `file` | `Pick<File, "name" \| "size">` | The file to check by its name and size. |
+
+## `imageFrom`
+
+**What it is for:** the one image among what was dropped or pasted, or `null`. **Used by:** `ImageDropZone`. **Test:** `ImageDropZone.test.tsx`.
+
+Props:
+
+| Prop    | Type                                | Notes                              |
+| ------- | ----------------------------------- | ---------------------------------- |
+| `items` | `DataTransfer \| null \| undefined` | The drop's or the paste's payload. |
+
+## `namedFile`
+
+**What it is for:** a pasted snap has no name; this gives it one the verb can take, from its type. **Used by:** `ImageDropZone`. **Test:** `ImageDropZone.test.tsx`.
+
+Props:
+
+| Prop   | Type   | Notes             |
+| ------ | ------ | ----------------- |
+| `file` | `File` | The file to name. |
+
+## `useDropTarget`
+
+**What it is for:** the drop behaviour of a target for a dragged item: whether a drag of its own type
+is over it, and the four handlers that know. It counts `dragenter` against `dragleave`, so passing over
+a child never flickers the highlight, and a `dragend` or `drop` anywhere in the window resets it.
+
+**Use it** when the target is drawn by something else, such as a button. **Do not use it** for a
+file drop; `ImageDropZone` is that. Returns `{ over, dropProps }`; spread `dropProps` on the element,
+which sets `data-over` while a drag is over it.
+
+Props:
+
+| Prop         | Type                                  | Notes                                                          |
+| ------------ | ------------------------------------- | -------------------------------------------------------------- |
+| `accepts`    | `string`                              | The drag type it takes; any other drag passes over unlit.      |
+| `onDrop`     | `(e: DragEvent<HTMLElement>) => void` | Called for a drop of its own type only.                        |
+| `disabled`   | `boolean`                             | Refuses the drop (`dropEffect` `none`) and draws no highlight. |
+| `dropEffect` | `DataTransfer["dropEffect"]`          | What the pointer says over it; the browser's default if unset. |
+
+**Used by:** `DropTarget`, and Triage's seats, pool, Skip and Close. **Test:**
+[`DropTarget.test.tsx`](src/shared/DropTarget.test.tsx).
+
+## `DropTarget`
+
+**What it is for:** a `div` that takes a drop, in the drop zone's look: `useDropTarget` plus its
+styles. Any other prop of a `div` passes through.
+
+Props:
+
+| Prop         | Type                                  | Notes                                   |
+| ------------ | ------------------------------------- | --------------------------------------- |
+| `accepts`    | `string`                              | As `useDropTarget`.                     |
+| `onDrop`     | `(e: DragEvent<HTMLElement>) => void` | As `useDropTarget`.                     |
+| `disabled`   | `boolean`                             | As `useDropTarget`.                     |
+| `dropEffect` | `DataTransfer["dropEffect"]`          | As `useDropTarget`.                     |
+| `outlined`   | `boolean`                             | Draws the dashed brand outline at rest. |
+| `children`   | `ReactNode`                           | What the target holds.                  |
+
+**Used by:** the Board's lanes. **Test:** [`DropTarget.test.tsx`](src/shared/DropTarget.test.tsx),
+`Board.done.test.tsx`.
+
+## `useDropTargetStyles`
+
+**What it is for:** the drop zone's two looks, `outlined` (1px dashed brand) and `over` (the brand
+tint and a 2px solid brand edge), for a target that draws its own element. **Used by:** `DropTarget`.
+
+## `HOLD_MS`
+
+**What it is for:** how long a held write waits before it is sent: 5000 ms. **Used by:**
+`useHeldSends`, `HoldLine`.
+
+## `useHeldSends`
+
+**What it is for:** a write that waits before it goes, with an Undo -- a mail client's undo-send --
+for a verb with no reverse. `hold(item)` queues an item; after `HOLD_MS` its `send` runs. `undo()`
+takes the newest back and calls its `restore("undone")`; with nothing held it returns `null`, and is a
+`late` event when the newest has only just gone. Leaving sends what is held: on unmount, and on
+`pagehide` or `visibilitychange` to hidden with `keepalive: true`, once each. A refused send calls
+`restore("refused")` and `onRefused`; one refused after the page has gone calls `onRefusedAway`. It has
+no markup: `HoldLine` draws it.
+
+Props:
+
+| Prop            | Type                                | Notes                                                               |
+| --------------- | ----------------------------------- | ------------------------------------------------------------------- |
+| `onSent`        | `(item: T) => void`                 | After a send was done.                                              |
+| `onRefused`     | `(item: T, reason: string) => void` | After a send was refused, with its stated reason.                   |
+| `onRefusedAway` | `(item: T, reason: string) => void` | A refusal after the page unmounted, for something that outlives it. |
+
+**Used by:** Triage. **Test:** [`useHeldSends.test.ts`](src/shared/useHeldSends.test.ts).
+
+## `secondsLeft`
+
+**What it is for:** the whole seconds left on a hold, as a countdown says them; never below 1.
+**Used by:** `HoldLine`. **Test:** [`useHeldSends.test.ts`](src/shared/useHeldSends.test.ts).
+
+Props:
+
+| Prop    | Type     | Notes                  |
+| ------- | -------- | ---------------------- |
+| `until` | `number` | When the item is sent. |
+| `now`   | `number` | The countdown's clock. |
+
+## `HoldLine`
+
+**What it is for:** the line a held write is said on: the pending pill (the newest held item, its
+countdown in the `holdCountdown` role and how many more, on the `holdSurface` role, drawn only while
+something is held), its refused form (the error icon and
+the stated sentence in the danger colour, with Dismiss), a polite live region that speaks at the hold's
+start and end only, and Undo, a full-size outlined button (32 high, 13px words after a 14px icon),
+always drawn and disabled but focusable while nothing is held. What an
+item is called is the page's: the pill knows no page's nouns.
+
+Two forms. The header form, the default, is the above. The strip form (`variant="strip"`) is one
+rounded strip the width of its slot -- 13px, gap 6, radius 999, padding 4 4 4 14, on the same
+`holdSurface` with the `paperLine` edge -- with Undo inside its round end as a pill of its own (26 high,
+radius 999, padding 0 12, no icon) and no undo key. It is drawn from the first hold on, and keeps its
+last words after the hold ends (`saving`, then `sent`, or the undone or too-late words) until the next
+event. Its live region is drawn before the strip and outside it, so the first hold is heard.
+
+Props:
+
+| Prop                | Type                                   | Notes                                                                  |
+| ------------------- | -------------------------------------- | ---------------------------------------------------------------------- |
+| `holds`             | `HeldSends<T>`                         | What `useHeldSends` returned.                                          |
+| `onUndo`            | `() => void`                           | Undo pressed.                                                          |
+| `spoken`            | `(item: T) => string`                  | Heard as a hold starts, before ", sends in 5 seconds."                 |
+| `undone`            | `(item: T, pending: number) => string` | Heard after an undo; `pending` is how many writes are still held.      |
+| `undoTip`           | `string`                               | Undo's tooltip.                                                        |
+| `goneTip`           | `(item: T) => string`                  | Undo's tooltip once the newest was sent and nothing is held.           |
+| `refused`           | `(item: T, reason: string) => string`  | The refused pill's words, also heard once.                             |
+| `late`              | `(item: T) => string`                  | Heard for an undo a moment too late.                                   |
+| `focusAfterDismiss` | `() => void`                           | Where the focus goes after Dismiss when Undo has nothing to take back. |
+| `after`             | `ReactNode`                            | What sits after Undo, such as the page's Refresh.                      |
+| `variant`           | `"header" \| "strip"`                  | The form: the pill then Undo (default), or the strip with Undo inside. |
+| `countdown`         | `(seconds: number) => string`          | The countdown's words for the eye; "sends in 4s" by default.           |
+| `heldSpoken`        | `(item: T, seconds: number) => string` | Heard as a hold starts, in place of the default sentence.              |
+| `sent`              | `(item: T) => string`                  | Heard once a send is done, and shown by the strip; "Sent." by default. |
+| `saving`            | `(item: T) => string`                  | The strip's words while a send is on its way.                          |
+
+**Used by:** Triage (the header form), the Backlog list (the strip form). **Test:** [`HoldLine.test.tsx`](src/shared/HoldLine.test.tsx).
+
+## `holdLineText`
+
+**What it is for:** the pill's words from the state alone. **Used by:** `HoldLine`. **Test:**
+[`HoldLine.test.tsx`](src/shared/HoldLine.test.tsx).
+
+Props:
+
+| Prop        | Type                                  | Notes                                            |
+| ----------- | ------------------------------------- | ------------------------------------------------ |
+| `holds`     | `Pick<HeldSends<T>, "held" \| "now">` | What is held, and when.                          |
+| `countdown` | `(seconds: number) => string`         | The countdown's words; "sends in 4s" by default. |
+
+## `holdLineParts`
+
+**What it is for:** the pill's words in their three parts -- what is held, its countdown and how many
+more -- so the pill can draw the countdown in `holdCountdown`; `null` when nothing is held. **Used
+by:** `HoldLine`, `holdLineText`. **Test:** [`HoldLine.test.tsx`](src/shared/HoldLine.test.tsx).
+
+Props:
+
+| Prop        | Type                                  | Notes                                            |
+| ----------- | ------------------------------------- | ------------------------------------------------ |
+| `holds`     | `Pick<HeldSends<T>, "held" \| "now">` | What is held, and when.                          |
+| `countdown` | `(seconds: number) => string`         | The countdown's words; "sends in 4s" by default. |
+
+## `holdAnnouncement`
+
+**What it is for:** what the live region says for the last event. **Used by:** `HoldLine`.
+
+Props:
+
+| Prop         | Type                                   | Notes                                            |
+| ------------ | -------------------------------------- | ------------------------------------------------ |
+| `event`      | `HoldEvent<T> \| null`                 | The last thing that happened.                    |
+| `spoken`     | `(item: T) => string`                  | As `HoldLine`.                                   |
+| `undone`     | `(item: T, pending: number) => string` | As `HoldLine`.                                   |
+| `keySpoken`  | `string`                               | The undo key as a sentence says it.              |
+| `refused`    | `(item: T, reason: string) => string`  | As `HoldLine`.                                   |
+| `late`       | `(item: T) => string`                  | As `HoldLine`.                                   |
+| `heldSpoken` | `(item: T, seconds: number) => string` | As `HoldLine`; the default sentence when absent. |
+| `sent`       | `(item: T) => string`                  | As `HoldLine`; "Sent." when absent.              |
+
+## `undoKeys`
+
+**What it is for:** the undo key as a cap draws it, a sentence says it and `aria-keyshortcuts` names
+it: Command on a Mac, Ctrl elsewhere. **Used by:** `HoldLine`, Triage's keys line. **Test:**
+[`HoldLine.test.tsx`](src/shared/HoldLine.test.tsx).
+
+Props:
+
+| Prop  | Type      | Notes                          |
+| ----- | --------- | ------------------------------ |
+| `mac` | `boolean` | Defaults to `isMacPlatform()`. |
+
+## `isMacPlatform`
+
+**What it is for:** whether the undo key is Command rather than Control. **Used by:** `undoKeys`.

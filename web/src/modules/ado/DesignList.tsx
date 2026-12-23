@@ -261,11 +261,11 @@ export function DesignList() {
     isLoading || isFetching
       ? undefined
       : refused
-        ? { icon, tone: "error", title: "No repository to read", detail: refused }
+        ? { icon, tone: "unread", title: "No repository to read", detail: refused }
         : error
           ? {
               icon,
-              tone: "error",
+              tone: "unread",
               title: "Could not read the designs",
               detail: "GitHub did not answer. Nothing was read.",
             }
@@ -276,7 +276,7 @@ export function DesignList() {
                 detail: "The Design tab reads a GitHub repo's design/ and spec/.",
               }
             : data?.reason
-              ? { icon, tone: "error", title: "Could not read the designs", detail: data.reason }
+              ? { icon, tone: "unread", title: "Could not read the designs", detail: data.reason }
               : noStructure
                 ? {
                     icon,

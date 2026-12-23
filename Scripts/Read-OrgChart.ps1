@@ -56,7 +56,7 @@ function Test-P20OrgPortrait {
 
 function Test-P20OrgTakesPortrait {
     # Does a seat of this position take a portrait? consts.json org.portraitSeats
-    # is the one rule: 'root' names the root position's seat, any other entry a key
+    # is the one rule: 'all' names every seat, 'root' the root position's seat, any other entry a key
     # of org.roles, naming the seats of a position whose role (its prompt) is that
     # file. agent/solitaire/org.py's takes_portrait is the same rule, and
     # Tests/fixtures/org/portraits.json holds the two to it. Every name is matched
@@ -67,6 +67,7 @@ function Test-P20OrgTakesPortrait {
     $entries = @($org.portraitSeats)
     if ($PSBoundParameters.ContainsKey('Rule')) { $entries = @($Rule) }
     foreach ($entry in $entries) {
+        if ([string]$entry -ceq 'all') { return $true }
         if ([string]$entry -ceq 'root') { if ($IsRoot) { return $true } continue }
         if (-not $Prompt) { continue }
         foreach ($role in $org.roles.PSObject.Properties) {
@@ -96,17 +97,15 @@ function Get-P20OrgExecutiveFace {
 }
 
 function Get-P20OrgReservedPortrait {
-    # What an executive seat RESERVES (docs/hub/org.md, "A seat's portrait"),
-    # staffed or vacant -- so no later write that staffs a seat can break the
-    # uniqueness: its own portrait, where the seat takes one and it is an id the
-    # tool draws; else its executive face; nothing for a seat that is no
-    # executive's. What an executive reserves is unique among the executives.
+    # What a seat RESERVES (docs/hub/org.md, "A seat's portrait"), staffed or
+    # vacant -- so no later write that staffs a seat can break the uniqueness: its
+    # own portrait, where the seat takes one and it is an id the tool draws; else
+    # its executive face; nothing for a seat that is no executive's and chose none.
+    # What a seat reserves is unique across every seat of the tree.
     # agent/solitaire/org.py's reserved_portrait is the same rule.
     param([bool]$IsRoot, [string]$Prompt, [string]$Portrait)
-    $face = Get-P20OrgExecutiveFace -IsRoot $IsRoot -Prompt $Prompt
-    if (-not $face) { return '' }
     if ((Test-P20OrgTakesPortrait -IsRoot $IsRoot -Prompt $Prompt) -and (Test-P20OrgPortrait $Portrait)) { return ([string]$Portrait).Trim() }
-    return $face
+    return (Get-P20OrgExecutiveFace -IsRoot $IsRoot -Prompt $Prompt)
 }
 
 function Find-P20OrgPortraitHolder {
@@ -499,8 +498,8 @@ function ConvertTo-P20OrgChart {
             # The seat's portrait, where the rule names the seat and the id is one
             # the tool draws; else nothing, so a file without it reads as before.
             if ((Test-P20OrgTakesPortrait -IsRoot ($Level -eq 0) -Prompt $Position.Prompt) -and (Test-P20OrgPortrait $seat.Portrait)) { $one['portrait'] = $seat.Portrait }
-            # What an executive seat reserves, staffed or vacant, so the page draws
-            # "taken" and Staff refuses it from one fact.
+            # What a seat reserves, staffed or vacant, so the page draws it
+            # "locked" and Staff refuses it from one fact.
             $reserves = Get-P20OrgReservedPortrait -IsRoot ($Level -eq 0) -Prompt $Position.Prompt -Portrait $seat.Portrait
             if ($reserves) { $one['reserves'] = $reserves }
             $seats.Add($one)

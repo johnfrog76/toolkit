@@ -85,7 +85,7 @@ export function DesignsCard() {
   const navigate = useNavigate();
   const { data, isLoading, isFetching, error, refetch } = useGetDesignNotesQuery();
   const { data: env } = useGetEnvQuery();
-  const [runNewDesign, { isLoading: adding }] = useRunNewDesignMutation();
+  const [runNewDesign, { isLoading: creating }] = useRunNewDesignMutation();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -190,7 +190,7 @@ export function DesignsCard() {
   const empty: EmptyMessage = error
     ? {
         icon,
-        tone: "error",
+        tone: "unread",
         title: "Could not read the notes",
         detail: "The agent did not answer. Nothing was read.",
       }
@@ -223,7 +223,7 @@ export function DesignsCard() {
   const matchesEmpty: EmptyMessage = inside.error
     ? {
         icon,
-        tone: "error",
+        tone: "unread",
         title: "Could not search inside",
         detail: "The agent did not answer. Nothing was read.",
       }
@@ -235,7 +235,7 @@ export function DesignsCard() {
             "Search inside reads a GitHub repo's design/ and spec/; this Space has none to read.",
         }
       : inside.data && !inside.data.available
-        ? { icon, tone: "error", title: "Could not search inside", detail: inside.data.reason }
+        ? { icon, tone: "unread", title: "Could not search inside", detail: inside.data.reason }
         : {
             icon,
             tone: "filtered",
@@ -567,8 +567,8 @@ export function DesignsCard() {
               <DialogTrigger disableButtonEnhancement>
                 <Button appearance="secondary">Cancel</Button>
               </DialogTrigger>
-              <Button appearance="primary" onClick={create} disabled={!title.trim() || adding}>
-                {adding ? "Writing…" : "Submit"}
+              <Button appearance="primary" onClick={create} disabled={!title.trim() || creating}>
+                {creating ? "Creating…" : "Create design note"}
               </Button>
             </DialogActions>
           </DialogBody>

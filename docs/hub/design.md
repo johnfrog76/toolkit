@@ -31,7 +31,8 @@ repo's names are fixed. The hub's two roots are defaults, not constants: `design
 by the hub in `hub.json`'s `folders` block (`folders.design`, `folders.spec`); omit them and they keep the
 names above. Both halves resolve them through one accessor -- `hub_folder("design")` in the agent,
 `Get-P20HubFolder -Name design` in the CLI. The archive subfolder's name is the card's own, `consts.json`
-`folders.archive`.
+`folders.archive`. Under `-Hub`, a note that is a relative link to a file inside the hub is archived by making the link again in
+`design/archive/` aimed at the same file (`docs/hub/README.md`, "The hub's folders are read in place"), so it stays readable and the stamps write.
 
 They are hub-root folders, siblings of the Space folders, because a design that belongs to no product
 belongs to no Space either: it is the engineer's, the way the Studio that shows it is the engineer's view
@@ -104,13 +105,13 @@ migration.
 | frontmatter `description:` | `NewDesign -Description` -- one line, in double quotes; a `"` in it is written as `'` | the line under the title in the list. The note's line is the row's when there is a note; a spec standing alone lends its own |
 | frontmatter `space:` | `NewDesign -Space <slug>` -- a declared Space; absent when none is named | the Space the note is for: its chip in the list, and where Promote files the thread |
 | `# Title` | `NewDesign -Title` | the title, by the rule under this table: a leading `#` heading, else the line under `## Title`, else the file name |
-| `> GitHub: <issue url>` | `NewItem -FromDesign` (Promote; what the issue's body holds depends on the repository: see "What a promote posts" below), after the title -- after the lead section's first paragraph when the note opens with one -- through `Write-CardText` | the design's THREAD (`consts.json` `studio.threadRegex`): the issue's number and repo. Read from the note first, the spec when the note has none. Absent means not promoted yet, and a note published without it reads the same |
-| `> Docs: <path>` | on a SPEC, by `MoveDesign -To Complete` (L3), from `-Doc <path>` -- a path that must already exist. The line goes under the title the title rule finds (the leading `#` heading, or the title line under `## Title`), else first in the body after the frontmatter, a blank line either side; when the lead section (`## What is it`) opens the body there, under its first paragraph instead -- never above the frontmatter, which would cost the spec its id; a spec that already has one keeps it. Where it is looked for follows where the design is: in a repository, that repository; `-Hub` alone, the hub; **`-Hub -Space <slug>`, the Space's own repository, not the hub** -- the hub holds the design, the product's repository holds its docs. That repository is the one the Space's address names (`spaces[].org`, or its one `projects[]` repo; on Azure DevOps the organisation, project and repository), found on this machine as a clone whose `origin` is that repository: the Space's configured checkout (`spaceCheckouts.<slug>.path`) first, then the folder you stand in, then the nav shortcuts' paths (`aliases.<Name>.path`), then `<wsRoot>/<repo>` (the machine's `wsRoot`, where code repositories are checked out). A `-Doc` missing from that clone is refused, naming the repository and where it is checked out; with no clone here (or a Space whose address names no single repository) there is nothing to check against, so the path is taken as written and one `Note:` line says why | where the durable part landed, shown on a Complete row (`consts.json` `design.docsLine`) |
+| `> GitHub: <issue url>` | `NewItem -FromDesign` (Promote; what the issue's body holds depends on the repository: see "What a promote posts" below), under the title the title rule finds (the leading `#` heading, else the title line under `## Title`, else first in the body) -- after the lead section's first paragraph when the note opens with one -- through `Write-CardText` | the design's THREAD (`consts.json` `studio.threadRegex`): the issue's number and repo. Read from the note first, the spec when the note has none. Absent means not promoted yet, and a note published without it reads the same |
+| `> Docs: <path>` | on a SPEC, by `MoveDesign -To Complete` (L3), from `-Doc <path>` -- a path that must already exist. The line goes under the title the title rule finds (the leading `#` heading, or the title line under `## Title`), else first in the body after the frontmatter, a blank line either side; when the lead section (`## What is it`) opens the body there, under its first paragraph instead -- never above the frontmatter, which would cost the spec its id; a spec that already has one keeps it, and a `-Doc` naming another path is refused before anything moves. Where it is looked for follows where the design is: in a repository, that repository; `-Hub` alone, the hub; **`-Hub -Space <slug>`, the Space's own repository, not the hub** -- the hub holds the design, the product's repository holds its docs. That repository is the one the Space's address names (`spaces[].org`, or its one `projects[]` repo; on Azure DevOps the organisation, project and repository), found on this machine as a clone whose `origin` is that repository: the Space's configured checkout (`spaceCheckouts.<slug>.path`) first, then the folder you stand in, then the nav shortcuts' paths (`aliases.<Name>.path`), then `<wsRoot>/<repo>` (the machine's `wsRoot`, where code repositories are checked out). A `-Doc` missing from that clone is refused, naming the repository and where it is checked out; with no clone here (or a Space whose address names no single repository) there is nothing to check against, so the path is taken as written and one `Note:` line says why | where the durable part landed, shown on a Complete row (`consts.json` `design.docsLine`) |
 | `## What is it` | the template; its paragraph by `NewDesign -Description` (and `MoveDesign -To Spec` on a spec), the description in full | nothing -- the lead section a reader meets first, under the title |
 | the headings | the template, `templates/DesignNote.template.md` | nothing -- they are for the person writing |
 | `**Created:**` | `NewDesign`, the day it ran | nothing yet |
 | `**Closed:** yyyy-MM-dd` | the move verb, when a file enters an archive folder, through `Add-ClosedStamp.ps1` | a FACT, not a state: the date on a Complete (the spec's) or Archived (the note's) design |
-| `**Outcome:** shipped` or `dropped` | the move verb, on a note archived WITHOUT a spec, and `dropped` on both files of a dropped spec (`consts.json` `stamps.outcome`, `design.outcomes`) | a fact, read only on an Archived design: a deck design that shipped as written, or an idea that never made it. Any other word, or none, reads as plain Archived |
+| `**Outcome:** shipped` or `dropped` | the move verb, on a note archived WITHOUT a spec, and `dropped` on both files of a dropped spec (`consts.json` `stamps.outcome`, `design.outcomes`); a line already there is kept, and a move whose word differs from it is refused | a fact, read only on an Archived design: a deck design that shipped as written, or an idea that never made it. Any other word, or none, reads as plain Archived |
 | `## Journey` | the move verb, one dated line per move (L3, D-DL18) | nothing -- a record a person reads, never state |
 
 ### How the title is read
@@ -131,6 +132,31 @@ read for a title. Both halves implement the rule -- `Get-P20DesignTitle` in
 `Scripts/Read-DesignTree.ps1` and `doc_title` (through `parse_doc`) in `agent/ado/design.py`, which the
 hub drawer and a repo's Design tab both read through -- and `Tests/fixtures/design/titles.json` pins it
 row for row from both suites (`tkTestToolkit -Design`, `Tests/test_design.py`).
+
+### How a frontmatter value is read
+
+A frontmatter block is `---` on the first line, closed by the next `---`; a leading byte-order mark is not part
+of it. A key is a line that starts at the margin (`name:` and then a value); indented lines belong to the key
+above them. The first of a repeated key wins. The reader is a small subset of YAML, not a YAML library, and
+reads these forms of a value:
+
+| Form | Read as |
+| --- | --- |
+| plain, `description: A role` | the text, with a trailing comment dropped: a `#` with a space or a tab before it, and what follows (`x#y`, and a `#` after a no-break space, stay) |
+| double-quoted | the text, unescaped by YAML's rules (`\"`, `\\`, `\n`, `\t`, `\xNN`, `\uNNNN` and the rest of the YAML set); a comment may follow the closing quote |
+| single-quoted | the text, with `''` as one quote and no other escape; a comment may follow |
+| block scalar, `>` or `\|`, with `-` or `+` | the indented lines under it: `>` folds them to one line (a blank line is a line break, a leading one kept), `\|` keeps the line breaks; `-` strips the final line break, `+` keeps it and the blank lines after, with neither exactly one line break is kept. An indented `#` line inside the block is text |
+| empty, or only a comment | empty |
+
+**Where the reader cannot be sure, the value is empty**, never wrong text: a quote that is not closed, a quoted
+value continued over indented lines, an escape YAML does not define, text after the closing quote (a no-break
+space before a comment is text), a plain value that carries on over indented lines, a block scalar with an
+explicit indentation digit or a tab as its indent, a line dedented inside it, a blank line holding more spaces
+than the block's indent, or a `>` block with a more-indented line. An indented `#` line under a value is a
+comment and changes nothing. A caller that shows a description then shows none. Both halves implement the rule -- `Get-P20FrontValue`
+in `Scripts/Read-DesignTree.ps1` and `_front` in `agent/ado/design.py` -- and
+`Tests/fixtures/front-matter/table.json` pins it row for row from both suites (`tkTestToolkit -Design`,
+`Tests/test_front_matter.py`).
 
 ## What a promote posts
 
@@ -162,7 +188,7 @@ are, by one rule both halves implement (`design_state` in `agent/ado/design.py`;
 | `design/archive/` | in `spec/archive/` | **Complete** |
 | `design/archive/` | none | **Archived** |
 | `design/archive/` | in `spec/archive/` with `**Outcome:** dropped` | **Archived**, outcome dropped -- a spec dropped before it was built (`MoveDesign -To Archive -Dropped`); the spec's `**Closed:**` date is the design's |
-| `design/` | in `spec/archive/` | **Complete** -- the spec's folder wins; the row says the note was left behind |
+| `design/` | in `spec/archive/` | **Complete** -- the spec's folder wins; the row says the note was left behind, and `MoveDesign <id> -To Complete` (no `-Doc`) moves the note after its spec, stamped `**Closed:**` with the spec's date; `-To Archive` refuses it |
 | `design/archive/` | in `spec/` | **Spec** -- the same, the other way round |
 | none | in `spec/` or `spec/archive/` | **Spec** / **Complete** -- a spec may stand without a note |
 
@@ -204,7 +230,8 @@ searched. A row is the design: its title, description, state, short id and threa
 cards worked against it -- each its id and state, opening the card when it is in this Space's `current/`,
 named only when it is archived or another Space's; a Complete row's `Docs:` line opens the document it names in the Docs tab (on the Hub Designs card, when the design names the Space you are in, else it is a caption); in Spec and Complete the repo's row opens the spec with
 the note in its menu. A hub row's menu carries its road's moves (`MoveDesign -Hub`); a repo's row carries the same
-moves where this machine names the Space's checkout (`spaceCheckouts.<slug>.path`), staged in that clone by
+moves where this machine has the Space's clone (`spaceCheckouts.<slug>.path`, else a nav shortcut's path or
+`<wsRoot>/<repo>` that is one), staged in that clone by
 `MoveDesign -Space <slug>` and never committed -- and there the tab reads that clone's working tree, so the
 moved row shows on the re-read; where it does not, the tab reads GitHub and its foot names the setting
 ([Studio](../modules/studio.md), "The web UI"). A card names its design with `{cliPrefix}NewPrompt -Design <name|id>`. The archive is read in the same room as
@@ -212,7 +239,7 @@ a live note, with its Closed date and outcome. No `design/` at all: the empty st
 folders would give and links here (**Learn more**). Files with no id: one line under the list, counted,
 naming `StampDesign` (or `StampDesign -Hub`) and linking here. Never inference, never a blank (D-DL11).
 
-**The library**, the design lifecycle's search across designs. One box over the Design tab (the filter drawer's) and one over Hub Designs:
+**The library**, the design lifecycle's search across designs. One box over the Design tab (the page's search bar) and one over Hub Designs:
 it filters on the title, the description, the id and the file names of the design's note and spec at once, every word in any order, across every state -- so a design can be found by the file name its row prints -- and opens the collapsed groups that
 have a match. **Search inside** runs the same words over the documents' text, on the button only, after
 the groups are drawn: on disk for the hub's folders (`GET /api/studio/design/search?q=`); for a repo

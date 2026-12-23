@@ -135,7 +135,7 @@ export function NewReminderDialog({
               <Button appearance="secondary">Cancel</Button>
             </DialogTrigger>
             <Button appearance="primary" onClick={add} disabled={!title.trim() || adding}>
-              {adding ? "Adding…" : "Submit"}
+              {adding ? "Adding…" : "Add reminder"}
             </Button>
           </DialogActions>
         </DialogBody>

@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useDeferredValue, useState } from "react";
 import { useUserRefetch } from "../../hooks/useUserRefetch";
 import { useNavigate } from "react-router";
+import { Button } from "@fluentui/react-components";
 import {
   CloudRegular,
   DocumentAddRegular,
@@ -10,11 +11,23 @@ import {
 } from "@fluentui/react-icons";
 import { ROW, defineRowMoves } from "../../shared/CardActions";
 import { ActionDialog } from "./ActionDialog";
+import { ALL_VALUE } from "./axisOptions";
+import { focusFilterButton } from "../../shared/FilterBar";
+import { FOCUS_WORDS, WORK_DEFAULT_STATE } from "./focusWords";
+import { useFocusChoice } from "./focusChoices";
 import type { ActionDialogTab } from "./ActionDialog";
-import { useEditWorkItemMutation, useGetWorkItemsQuery } from "./api.ado";
+import { useEditWorkItemMutation, useGetStatusQuery, useGetWorkItemsQuery } from "./api.ado";
 import type { CommandResponse } from "./api.ado";
 import { commandResultMessage } from "./cliBridge";
-import { filterIssues, issueFilterSummary, issueMatches, pinnedFirst } from "./issueAxes";
+import {
+  ISSUE_DEFAULTS,
+  filterIssues,
+  issueFilterSummary,
+  issueMatches,
+  pinnedFirst,
+} from "./issueAxes";
+import type { IssueFilterChoice } from "./issueAxes";
+import { narrowedCount } from "../../shared/filterAxes";
 import { effectiveIssueChoice, useIssueChoices } from "./useIssueChoices";
 import { useGetEnvQuery } from "../../shell/api";
 import type { WorkItemInfo } from "./api.ado";
@@ -26,6 +39,10 @@ import { TaskListSquareLtrRegular } from "@fluentui/react-icons";
 import type { EmptyMessage } from "../../shared/EmptyState";
 import { CodeSpans } from "../../shared/CodeSpans";
 import { filterWorkItemsByType } from "./promptFilters";
+import { filteredEmptyMessage, inForce } from "./filteredEmpty";
+import { FOCUS_AXIS_LABEL } from "./focusFilterAxes";
+import { cardForItem, cardsById } from "./cardForItem";
+import { cardPath } from "./paths";
 
 /** A tracker item's own moves, on no other record. Close and Resolve read like
  *  Complete and are not it: they close the item on the tracker, and nothing in
@@ -38,7 +55,7 @@ const ISSUE_MOVES = defineRowMoves("issue", {
     differentMove: "It closes the issue on the tracker; nothing in ToolKit is completed or moved.",
   },
   resolve: {
-    word: "Resolve Work Item",
+    word: "Resolve work item",
     icon: CheckmarkCircleRegular,
     differentMove:
       "It resolves the work item on the tracker; nothing in ToolKit is completed or moved.",
@@ -60,6 +77,17 @@ function typeBadgeColor(type: string): "brand" | "informative" | "warning" | "su
   return "informative";
 }
 
+/** The card chip's glyph: the icon the row menu's Open card wears (ROW.open). */
+const OpenCardGlyph = ROW.open.icon;
+
+/** The foot's create control, in the tracker's own words. It makes an item on
+ *  the tracker, not a card, so it carries its word beside the + and never
+ *  reads as Active Cards' bare + next to it. */
+export const NEW_TRACKER_ITEM = {
+  github: "New GitHub issue",
+  ado: "New ADO item",
+} as const;
+
 /** The issue list's nouns, in the tracker's own words. */
 function trackerWords(isGithub: boolean) {
   return isGithub
@@ -69,6 +97,7 @@ function trackerWords(isGithub: boolean) {
         items: "GitHub issues",
         Items: "Issues",
         short: "issues",
+        create: NEW_TRACKER_ITEM.github,
       }
     : {
         tracker: trackerName("ado"),
@@ -76,19 +105,19 @@ function trackerWords(isGithub: boolean) {
         items: "ADO work items",
         Items: "Work items",
         short: "work items",
+        create: NEW_TRACKER_ITEM.ado,
       };
 }
 
+/** The Issues' axes the browser applies to the list the agent answered. */
+const BROWSER_AXES: (keyof IssueFilterChoice)[] = ["worker", "kind", "sev", "milestone"];
+
 export function MyWork({
   filter = "",
-  globalState = "All",
-  stateOptions = ["All"],
   activeRepo = null,
   typeFilter = "All",
 }: {
   filter?: string;
-  globalState?: string;
-  stateOptions?: string[];
   activeRepo?: string | null;
   /** The filter drawer's type row: a card type, UNTYPED, or "All". */
   typeFilter?: string;
@@ -99,20 +128,30 @@ export function MyWork({
   const navigate = useNavigate();
   const { data: env } = useGetEnvQuery();
   const isGithub = env?.tracker === "github";
-  // The Issues tab's filters live in the FILTER DRAWER (the owner: "no
-  // reason why GitHub issues tags and filters not live in here"); this list
-  // reads the same choices (useIssueChoices, shared per browser) and says
-  // them in one line. Two axes the AGENT answers: which state gh lists,
-  // and whose -- open issues, assigned to anyone, until a chip is chosen.
+  // The Issues tab's filters live in the page's search-and-filters bar; this list
+  // reads the same choices (useIssueChoices, from the address) and says them in
+  // one line. Two axes the AGENT answers: which state gh lists, and whose --
+  // open issues, assigned to anyone, until a chip is chosen. The search is
+  // the address's too, read through useDeferredValue so a long list never
+  // holds up the box.
   const issueChoices = useIssueChoices();
+  const issueText = useDeferredValue(issueChoices.text);
+  const listFilter = isGithub ? issueText : filter;
   const issueState = issueChoices.stored.state;
   const showAll = issueChoices.stored.assignee !== "me";
   const { data, isLoading, isFetching, error, refetch } = useGetWorkItemsQuery(
     isGithub ? issueChoices.queryArg : undefined,
   );
-  const globalActive = globalState !== "All";
-  const [stateFilter, setStateFilter] = useState("All");
-  const activeState = globalActive ? globalState : stateFilter;
+  // On Azure DevOps the state is the address's (focusChoices.ts), chosen in the page's
+  // bar (Work state): Active until another is chosen. The Card lane is the cards' alone.
+  const [stateFilter, setStateFilter] = useFocusChoice("workState");
+  const activeState = stateFilter;
+  // "Show all states": the bar's Work state to All states, through the same setter, so
+  // its chip, its count and the address follow; the focus goes to the bar's Filters button.
+  const showAllStates = () => {
+    setStateFilter(ALL_VALUE);
+    focusFilterButton();
+  };
   const [dialogState, setDialogState] = useState<{
     open: boolean;
     tab: ActionDialogTab;
@@ -160,6 +199,12 @@ export function MyWork({
   };
 
   const allItems = data?.items ?? [];
+  // Which rows already have a card: the card list the app already holds (the
+  // cached read Active Cards uses -- no new fetch), matched by id, and on a
+  // GitHub Space by the issue's repo too (cardForItem.ts). A row with a card
+  // says so, and its menu opens the card instead of offering to make one.
+  const { data: statusData } = useGetStatusQuery();
+  const cards = cardsById(statusData?.prompts);
   // A remembered worker or milestone the list no longer carries reads as all.
   const { choice: issueChoice } = effectiveIssueChoice(issueChoices.stored, allItems);
   // On GitHub the list answers ITS OWN filters -- the drawer's Issues section
@@ -174,12 +219,30 @@ export function MyWork({
   // leaves the list empty, in its filtered state.
   const configuredTypes = env?.cardTypes ?? [];
   const typeActive = !isGithub && typeFilter !== "All";
+  const repoFiltered = activeRepo ? allItems.filter((i) => i.project === activeRepo) : allItems;
+  const matchesWorkSearch = (i: WorkItemInfo) =>
+    i.id.toString().includes(filter) || i.title.toLowerCase().includes(filter.toLowerCase());
+  // The bar's filters this list honours, in its order, as the empty state names them.
+  const workFilters = inForce<WorkItemInfo>(
+    typeActive && {
+      label: FOCUS_AXIS_LABEL.type,
+      value: typeFilter,
+      keeps: (i) => filterWorkItemsByType([i], typeFilter, configuredTypes).length > 0,
+    },
+    activeRepo && {
+      label: FOCUS_AXIS_LABEL.project,
+      value: activeRepo,
+      keeps: (i) => i.project === activeRepo,
+    },
+    activeState !== ALL_VALUE && {
+      label: FOCUS_AXIS_LABEL.workState,
+      value: activeState,
+      keeps: (i) => i.state === activeState,
+    },
+  );
   const searched = isGithub
-    ? filterIssues(allItems, issueChoice).filter((i) => issueMatches(i, filter))
+    ? filterIssues(allItems, issueChoice).filter((i) => issueMatches(i, issueText))
     : (() => {
-        const repoFiltered = activeRepo
-          ? allItems.filter((i) => i.project === activeRepo)
-          : allItems;
         const stateFiltered =
           activeState === "All"
             ? repoFiltered
@@ -187,14 +250,13 @@ export function MyWork({
         const filtered = typeActive
           ? filterWorkItemsByType(stateFiltered, typeFilter, configuredTypes)
           : stateFiltered;
-        return filter
-          ? filtered.filter(
-              (i) =>
-                i.id.toString().includes(filter) ||
-                i.title.toLowerCase().includes(filter.toLowerCase()),
-            )
-          : filtered;
+        return filter ? filtered.filter(matchesWorkSearch) : filtered;
       })();
+  // Narrowed in the browser: a list-side axis off its default, or words searched.
+  const issuesNarrowed =
+    isGithub &&
+    (issueText.trim() !== "" ||
+      BROWSER_AXES.some((axis) => issueChoice[axis] !== ISSUE_DEFAULTS[axis]));
   // Pinned rows first, within whatever the filters kept.
   const searchFiltered = isGithub ? pinnedFirst(searched) : searched;
   const workIcon = <TaskListSquareLtrRegular />;
@@ -210,20 +272,20 @@ export function MyWork({
     ? "status" in error && error.status === 503
       ? {
           icon: workIcon,
-          tone: "error",
+          tone: "unread",
           title: `${words.tracker} is not set up`,
           detail: `This Space has no ${words.address} to ask. Give it one in Settings.`,
         }
       : {
           icon: workIcon,
-          tone: "error",
+          tone: "unread",
           title: `Could not load the ${words.items}`,
           detail: `${words.tracker} did not answer. Nothing was read.`,
         }
     : readFailed
       ? {
           icon: workIcon,
-          tone: "error",
+          tone: "unread",
           title: `Could not load the ${words.items}`,
           // A command in the sentence is drawn as code, not as backticks.
           detail: data?.reason ? (
@@ -253,19 +315,45 @@ export function MyWork({
               data?.reason ??
               `${words.Items} assigned to you in ${words.tracker} show up here, ready to become a card.`,
           };
+  // My Work's default view, emptied by nothing but its own default: says what is
+  // filtered and offers the way back to every state.
+  // Only when the state emptied it: a repo filter that emptied the list first
+  // keeps the filter's own state.
+  const activeDefaultEmpty =
+    !isGithub &&
+    stateFilter === WORK_DEFAULT_STATE &&
+    !listFilter &&
+    !typeActive &&
+    repoFiltered.length > 0;
   const filteredEmpty: EmptyMessage | undefined =
-    !error && allItems.length > 0
+    !error && allItems.length > 0 && activeDefaultEmpty
       ? {
           icon: workIcon,
           tone: "filtered",
-          title: filter
-            ? `No ${words.short} matching "${filter}"`
-            : // One sentence for any filter -- state, project or type -- as PR
-              // Comments says it; the line under it says how many were hidden.
-              `No ${isGithub ? "GitHub issues" : words.short} match the filters`,
-          detail: `${allItems.length} hidden by the filter.`,
+          title: FOCUS_WORDS.work.emptyTitle,
+          detail: FOCUS_WORDS.work.emptyDetail(repoFiltered.length),
+          action: (
+            <Button size="small" appearance="outline" onClick={showAllStates}>
+              {FOCUS_WORDS.work.showAll}
+            </Button>
+          ),
         }
-      : undefined;
+      : !error && allItems.length > 0
+        ? {
+            icon: workIcon,
+            tone: "filtered",
+            // The search, then each filter that hides a row (filteredEmpty.ts), as every
+            // Focus panel says it.
+            ...filteredEmptyMessage<WorkItemInfo>({
+              // A GitHub Space's Issues tab names its search alone.
+              noun: isGithub && !listFilter ? "GitHub issues" : words.short,
+              search: listFilter,
+              rows: allItems,
+              matchesSearch: isGithub ? () => true : matchesWorkSearch,
+              filters: isGithub ? [] : workFilters,
+            }),
+          }
+        : undefined;
 
   // A tracker item, as a compact card item -- the list carries no description,
   // so the panel is compact and no item keeps an empty band: the title is text, the one exposed action
@@ -274,9 +362,26 @@ export function MyWork({
   // Space has no reading room, so its item still opens the board.
   const toItem = (item: WorkItemInfo): CompactItemData => {
     const external = ROW.external.action({ detail: words.tracker, href: item.url });
-    const pickUp = ISSUE_MOVES.makeCard.action({
-      onClick: () => openDialog("create", String(item.id)),
-    });
+    const card = cardForItem(cards, item.id, isGithub ? { url: item.url } : undefined);
+    const pickUp = card
+      ? ROW.open.action({ detail: "card", onClick: () => navigate(cardPath(card.file)) })
+      : ISSUE_MOVES.makeCard.action({
+          onClick: () => openDialog("create", String(item.id)),
+        });
+    // The row's record, worn beside its type: the shared badge, neutral, the
+    // tracker chip's family, with the document Open card wears in the menu so
+    // it does not read as a second type. The glyph is decorative; the word is "card".
+    const cardChip: MetaItem | null = card
+      ? {
+          badge: {
+            label: "card",
+            glyph: <OpenCardGlyph />,
+            appearance: "outline",
+            color: "informative",
+            title: `Has a card: ${card.file}`,
+          },
+        }
+      : null;
     const close = (isGithub ? ISSUE_MOVES.close : ISSUE_MOVES.resolve).action({
       onClick: () => openDialog("resolve", String(item.id), item.type),
     });
@@ -312,6 +417,7 @@ export function MyWork({
           color: typeBadgeColor(item.type),
         },
       });
+      if (cardChip) meta.push(cardChip);
       for (const l of (item.labels ?? []).filter((x) => /^sev[123]$/.test(x))) {
         meta.push({ badge: { label: l, appearance: "outline", color: SEV_COLOR[l] } });
       }
@@ -332,12 +438,11 @@ export function MyWork({
       }
       meta.push({ text: `#${item.id}` }, project);
     } else {
-      meta.push(
-        { badge: { label: item.type, appearance: "outline", color: typeBadgeColor(item.type) } },
-        { text: `#${item.id}` },
-        { text: item.state },
-        project,
-      );
+      meta.push({
+        badge: { label: item.type, appearance: "outline", color: typeBadgeColor(item.type) },
+      });
+      if (cardChip) meta.push(cardChip);
+      meta.push({ text: `#${item.id}` }, { text: item.state }, project);
     }
     if (item.sprint) meta.push({ text: item.sprint });
     if (item.assignee) meta.push({ text: item.assignee });
@@ -371,25 +476,24 @@ export function MyWork({
             ? { label: isGithub ? "Fetching issues..." : "Fetching work items..." }
             : undefined
         }
-        // An Azure DevOps Space picks a state here; a GitHub Space's filters
-        // are the drawer's, and the foot says what they are set to.
-        pickers={
-          isGithub
-            ? undefined
-            : [
-                {
-                  label: "State",
-                  value: activeState,
-                  options: stateOptions.map((s) => ({ value: s, label: s })),
-                  onChange: setStateFilter,
-                  disabled: globalActive || !!error || readFailed || reading,
-                },
-              ]
-        }
+        // Its filters are the page's bar: on a GitHub Space the Issues', on Azure DevOps
+        // Focus's (the Work state). The foot of the Issues says what they are set to.
         refresh={{ onClick: handleRefetch, isFetching: userRefetching, disabled: isLoading }}
         // Nothing was read, so there is no count to show: the pill is left out
         // rather than reading 0 beside "Could not load".
-        count={error || readFailed ? undefined : searchFiltered.length}
+        // On the Issues, a narrowed list says so: "11 of 154", the second number
+        // what the agent's query returned.
+        count={
+          error || readFailed
+            ? undefined
+            : isGithub
+              ? narrowedCount(searchFiltered.length, allItems.length, issuesNarrowed)
+              : narrowedCount(
+                  searchFiltered.length,
+                  allItems.length,
+                  searchFiltered.length < allItems.length,
+                )
+        }
         status={
           pinRefusal
             ? {
@@ -402,10 +506,11 @@ export function MyWork({
               }
             : undefined
         }
-        footLeft={isGithub ? issueFilterSummary(issueChoice, filter) : undefined}
+        footLeft={isGithub ? issueFilterSummary(issueChoice, issueText) : undefined}
         create={{
-          label: isGithub ? "New GitHub Issue" : "New ADO Item",
+          label: words.create,
           onClick: () => openDialog("new-item"),
+          labelled: true,
         }}
       />
       <ActionDialog

@@ -14,7 +14,8 @@
 //      the plain modes): before the first pass the fixture's Space has an
 //      Azure DevOps address, so the board draws four lanes and the planned
 //      card in Active; after the Team Agile pass the Space has a GitHub one,
-//      so it draws five, Backlog first, holding that card.
+//      so it draws five, Backlog first, holding that card -- and its bar takes
+//      two choices into the address that a reload keeps (adoBarCheck).
 //   2. THE FLIP with no restart -- flipCase, shared with --studio.
 //   3. FRESH AND HOSTILE STORAGE. Each surface that keeps a choice in the
 //      browser -- the Spaces card's filter, the Reminders card's filter, the
@@ -31,7 +32,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   answerWithAgents,
+  adoBarCheck,
   boardLanesCheck,
+  laneHintsCheck,
   dismissWhatsNew,
   flipCase,
   launchChromium,
@@ -72,7 +75,8 @@ const MODULES = [
     nav: "Meetings",
     route: "/communication",
     scenario: "communication | + Meetings",
-    page: (t) => /Jan(uary)?\s*8/i.test(t) && /Jan(uary)?\s*22/i.test(t) && /Feb(ruary)?\s*5/i.test(t),
+    page: (t) =>
+      /Jan(uary)?\s*8/i.test(t) && /Jan(uary)?\s*22/i.test(t) && /Feb(ruary)?\s*5/i.test(t),
     data: (u) => /^\/api\/(manager|comms)(\/|$)/.test(apiPath(u)),
   },
   {
@@ -81,7 +85,10 @@ const MODULES = [
     nav: "Organize",
     route: "/organize",
     scenario: "organize | + Organize, before the Studio",
-    page: (t) => t.includes("Renew the certificate") && t.includes("Review the sprint goals") && t.includes("Read the design doc"),
+    page: (t) =>
+      t.includes("Renew the certificate") &&
+      t.includes("Review the sprint goals") &&
+      t.includes("Read the design doc"),
     data: (u) => /^\/api\/reminders(\/|$)/.test(apiPath(u)),
   },
   {
@@ -117,11 +124,36 @@ const MODULES = [
   },
 ];
 
+/**
+ * A speech engine with a voice that speaks nothing: getVoices answers a voice at
+ * once, and speak() starts and ends each utterance on a timer. Runs in the page.
+ */
+function stubSpeechVoice() {
+  const s = window.speechSynthesis;
+  if (!s) return;
+  const voice = {
+    name: "Smoke voice",
+    lang: "en-US",
+    default: true,
+    localService: true,
+    voiceURI: "smoke-voice",
+  };
+  s.getVoices = () => [voice];
+  s.speak = (u) => {
+    setTimeout(() => u.onstart?.(new Event("start")), 10);
+    setTimeout(() => u.onend?.(new Event("end")), 1500);
+  };
+  s.cancel = () => {};
+  s.pause = () => {};
+  s.resume = () => {};
+}
+
 const allOff = () => Object.fromEntries(MODULES.map((m) => [m.flag, false]));
 
 /** A new context and page that record what they request and every page error. */
-async function newRecordedPage(browser, { hostile = false } = {}) {
+async function newRecordedPage(browser, { hostile = false, init = null } = {}) {
   const ctx = await browser.newContext({ viewport: VIEWPORT });
+  if (init) await ctx.addInitScript(init);
   if (hostile) {
     // The private-window shape that hurts: storage that THROWS, rather than
     // storage that is merely empty. Defined before any of the app's code runs.
@@ -153,36 +185,68 @@ async function matrixPass(browser, stack, check, mod) {
   if (mod.answer) {
     // Team Agile mounts only where the Space is answered With agents.
     const answered = await answerWithAgents(stack.base, SPACE);
-    check(`${label}: the Space answered With agents, through PUT /api/config`, answered.status === "success", answered.error ?? "");
+    check(
+      `${label}: the Space answered With agents, through PUT /api/config`,
+      answered.status === "success",
+      answered.error ?? "",
+    );
   }
   const wrote = await setFlags(stack.base, { ...allOff(), [mod.flag]: true });
-  check(`${label}: Config -Set ${mod.flag} alone on, through PUT /api/config`, wrote.status === "success", wrote.error ?? "");
+  check(
+    `${label}: Config -Set ${mod.flag} alone on, through PUT /api/config`,
+    wrote.status === "success",
+    wrote.error ?? "",
+  );
   const { ctx, page, requested, errors } = await newRecordedPage(browser);
   try {
     await openRoute(page, stack.base, "/");
     const nav = await mainNavEntries(page);
-    check(`${label}: the ${mod.nav} nav entry is there (SCENARIOS "${mod.scenario}")`, nav.includes(mod.nav), nav.join(" | "));
-    check(`${label}: the Studio nav entry is there (core)`, nav.includes("Studio"), nav.join(" | "));
+    check(
+      `${label}: the ${mod.nav} nav entry is there (SCENARIOS "${mod.scenario}")`,
+      nav.includes(mod.nav),
+      nav.join(" | "),
+    );
+    check(
+      `${label}: the Studio nav entry is there (core)`,
+      nav.includes("Studio"),
+      nav.join(" | "),
+    );
     for (const other of MODULES.filter((m) => m !== mod)) {
       check(`${label}: no ${other.nav} nav entry`, !nav.includes(other.nav), nav.join(" | "));
     }
 
     const text = await openRoute(page, stack.base, mod.route);
-    check(`${label}: ${mod.route} draws the module's page with the fixture's data`, mod.page(text), text.slice(0, 300));
+    check(
+      `${label}: ${mod.route} draws the module's page with the fixture's data`,
+      mod.page(text),
+      text.slice(0, 300),
+    );
     check(
       `${label}: ${mod.id} source was fetched when its page was drawn`,
       requested.some((u) => moduleSourceUrl(mod.id, u)),
       "no part of the module was requested",
     );
     if (mod.data) {
-      check(`${label}: ${mod.id} data was requested`, requested.some(mod.data), "nothing asked the agent for it");
+      check(
+        `${label}: ${mod.id} data was requested`,
+        requested.some(mod.data),
+        "nothing asked the agent for it",
+      );
     }
     for (const other of MODULES.filter((m) => m !== mod)) {
       const leaked = requested.filter((u) => moduleSourceUrl(other.id, u));
-      check(`${label}: no ${other.id} source was requested`, leaked.length === 0, leaked.slice(0, 4).join(", "));
+      check(
+        `${label}: no ${other.id} source was requested`,
+        leaked.length === 0,
+        leaked.slice(0, 4).join(", "),
+      );
       if (other.data) {
         const asked = requested.filter(other.data);
-        check(`${label}: no ${other.id} data was requested`, asked.length === 0, asked.slice(0, 4).join(", "));
+        check(
+          `${label}: no ${other.id} data was requested`,
+          asked.length === 0,
+          asked.slice(0, 4).join(", "),
+        );
       }
     }
     check(`${label}: no page errors`, errors.length === 0, errors.join(" | "));
@@ -193,7 +257,9 @@ async function matrixPass(browser, stack, check, mod) {
 
 // -- the board, by tracker ------------------------------------------------------
 
-/** The board's lanes on the Space as it stands: `expect` is the tracker the run has set up. */
+/** The board's lanes on the Space as it stands: `expect` is the tracker the run has set up.
+ *  On a GitHub Space the Board's bar is checked as well: two choices set, held in the
+ *  address and in force after a reload, as on an Azure DevOps Space (smoke.mjs). */
 async function boardCase(browser, stack, check, expect) {
   const { ctx, page, errors } = await newRecordedPage(browser);
   try {
@@ -206,6 +272,17 @@ async function boardCase(browser, stack, check, expect) {
       expect,
       required: true,
     });
+    await laneHintsCheck({ page, check, label: `board[${expect}]: ` });
+    if (expect === "github") {
+      await adoBarCheck({
+        page,
+        base: stack.base,
+        open: (route) => openRoute(page, stack.base, route),
+        check,
+        label: `board[${expect}]: `,
+        expect,
+      });
+    }
     check(`board[${expect}]: no page errors`, errors.length === 0, errors.join(" | "));
   } finally {
     await ctx.close();
@@ -216,14 +293,20 @@ async function boardCase(browser, stack, check, expect) {
 
 /** A crash would show instead of the page; a page error is the other tell. */
 async function noCrash(page) {
-  return page.evaluate(() => !/Something went wrong|Unexpected Application Error/i.test(document.body.innerText));
+  return page.evaluate(
+    () => !/Something went wrong|Unexpected Application Error/i.test(document.body.innerText),
+  );
 }
 
 /** The chosen chip in a filter row, by the row's aria-label. */
 const chosenChip = (page, group) =>
   page.evaluate(
     (g) =>
-      (document.querySelector(`[role="group"][aria-label="${g}"] [role="radio"][aria-checked="true"]`)?.textContent ?? "")
+      (
+        document.querySelector(
+          `[role="group"][aria-label="${g}"] [role="radio"][aria-checked="true"]`,
+        )?.textContent ?? ""
+      )
         .trim()
         .replace(/\d+$/, "")
         .trim(),
@@ -231,10 +314,17 @@ const chosenChip = (page, group) =>
   );
 
 async function chooseChip(page, group, label) {
-  await page.locator(`[role="group"][aria-label="${group}"] [role="radio"]`, { hasText: label }).first().click();
+  await page
+    .locator(`[role="group"][aria-label="${group}"] [role="radio"]`, { hasText: label })
+    .first()
+    .click();
   await page.waitForFunction(
     ({ g, l }) =>
-      (document.querySelector(`[role="group"][aria-label="${g}"] [role="radio"][aria-checked="true"]`)?.textContent ?? "")
+      (
+        document.querySelector(
+          `[role="group"][aria-label="${g}"] [role="radio"][aria-checked="true"]`,
+        )?.textContent ?? ""
+      )
         .trim()
         .startsWith(l),
     { g: group, l: label },
@@ -242,11 +332,15 @@ async function chooseChip(page, group, label) {
   );
 }
 
-const waitFor = (page, selector) => page.waitForSelector(selector, { timeout: 60000 }).then(() => true, () => false);
+const waitFor = (page, selector) =>
+  page.waitForSelector(selector, { timeout: 60000 }).then(
+    () => true,
+    () => false,
+  );
 
 /** The theme the avatar menu says is in force: the Theme row's second text. */
 async function themeNow(page) {
-  await page.locator('button[aria-label^="You and your settings"]').click();
+  await page.locator('button[aria-label*="you and your settings" i]').click();
   const row = page.getByRole("menuitem", { name: /^Theme/ });
   await row.waitFor({ timeout: 10000 });
   const name = ((await row.textContent()) ?? "").replace(/^Theme/, "").trim();
@@ -255,7 +349,7 @@ async function themeNow(page) {
 }
 
 async function chooseTheme(page, name) {
-  await page.locator('button[aria-label^="You and your settings"]').click();
+  await page.locator('button[aria-label*="you and your settings" i]').click();
   await page.getByRole("menuitem", { name: /^Theme/ }).click();
   await page.getByRole("menuitemradio", { name: new RegExp(`\\b${name}\\b`) }).click();
   await page.keyboard.press("Escape");
@@ -265,7 +359,10 @@ async function chooseTheme(page, name) {
 // Each surface: where it is, how to read it, its default, and a choice that is
 // not the default.
 const themeSource = () =>
-  readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "shell", "themeList.ts"), "utf8");
+  readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "..", "src", "shell", "themeList.ts"),
+    "utf8",
+  );
 function themeNames() {
   const src = themeSource();
   const firstLight = /FIRST_LIGHT = "([^"]+)"/.exec(src)?.[1];
@@ -295,7 +392,7 @@ const SURFACES = [
   {
     name: "the theme",
     route: "/",
-    ready: (page) => waitFor(page, 'button[aria-label^="You and your settings"]'),
+    ready: (page) => waitFor(page, 'button[aria-label*="you and your settings" i]'),
     read: (page) => themeNow(page),
     dflt: themeNames().dflt,
     choose: (page) => chooseTheme(page, themeNames().other),
@@ -311,9 +408,9 @@ const SURFACES = [
     ready: (page) => waitFor(page, '[role="group"][aria-label="Tic-tac-toe board"]'),
     read: (page) =>
       page.evaluate(() =>
-        Array.from(document.querySelectorAll('[role="group"][aria-label="Tic-tac-toe board"] button')).some((b) =>
-          /yours/.test(b.getAttribute("aria-label") ?? ""),
-        )
+        Array.from(
+          document.querySelectorAll('[role="group"][aria-label="Tic-tac-toe board"] button'),
+        ).some((b) => /yours/.test(b.getAttribute("aria-label") ?? ""))
           ? "a move made"
           : "an empty board",
       ),
@@ -327,6 +424,11 @@ const SURFACES = [
     // The played standup's mute. Default narrating; pressing it mutes.
     name: "the standup player's mute",
     route: "/deck/ritual/standup",
+    // A deck with no clip and no speech voice draws "No audio" in place of the
+    // mute once the voice list has had its wait, and a headless browser on some
+    // hosts has no voice. The row is about the mute's choice under each kind of
+    // storage, so the page gets a stub engine with a voice, on every host.
+    init: stubSpeechVoice,
     ready: (page) => waitFor(page, 'button[aria-label="Mute narration"]'),
     read: (page) =>
       page
@@ -353,13 +455,17 @@ async function whatsNewCase(browser, stack, check) {
     await dialog.waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
     check(
       "whatsnew: a fresh profile opens the dialog, titled with the running version",
-      (await dialog.count()) === 1 && (await dialog.innerText()).includes(`What's new in ${version}`),
+      (await dialog.count()) === 1 &&
+        (await dialog.innerText()).includes(`What's new in ${version}`),
       `looking for ${version}`,
     );
     await dismissWhatsNew(page);
     await openRoute(page, stack.base, "/");
     await page.waitForTimeout(2000);
-    check("whatsnew: the second load of the same version does not open it", (await dialog.count()) === 0);
+    check(
+      "whatsnew: the second load of the same version does not open it",
+      (await dialog.count()) === 0,
+    );
   } finally {
     await ctx.close();
   }
@@ -370,19 +476,27 @@ async function storageCases(browser, stack, check) {
   for (const s of SURFACES) {
     // (a) a new context: empty storage
     {
-      const { ctx, page, errors } = await newRecordedPage(browser);
+      const { ctx, page, errors } = await newRecordedPage(browser, { init: s.init });
       try {
         await openRoute(page, stack.base, s.route);
         const ready = await s.ready(page);
         check(`fresh: ${s.name} is drawn`, ready);
         const first = ready ? await s.read(page) : null;
-        check(`fresh: ${s.name} opens on its default (${s.dflt})`, first === s.dflt, `read ${first}`);
+        check(
+          `fresh: ${s.name} opens on its default (${s.dflt})`,
+          first === s.dflt,
+          `read ${first}`,
+        );
         if (ready) await s.choose(page);
         const now = ready ? await s.read(page) : null;
         check(`fresh: ${s.name} takes a choice (${s.chosen})`, now === s.chosen, `read ${now}`);
         await openRoute(page, stack.base, s.route);
         const again = (await s.ready(page)) ? await s.read(page) : null;
-        check(`fresh: ${s.name} keeps the choice across a reload`, again === s.chosen, `read ${again}`);
+        check(
+          `fresh: ${s.name} keeps the choice across a reload`,
+          again === s.chosen,
+          `read ${again}`,
+        );
         check(`fresh: ${s.name} -- no page errors`, errors.length === 0, errors.join(" | "));
       } finally {
         await ctx.close();
@@ -390,23 +504,37 @@ async function storageCases(browser, stack, check) {
     }
     // (b) a context whose storage throws
     {
-      const { ctx, page, errors } = await newRecordedPage(browser, { hostile: true });
+      const { ctx, page, errors } = await newRecordedPage(browser, { hostile: true, init: s.init });
       try {
         await openRoute(page, stack.base, s.route);
         // Storage that throws cannot hold the what's-new mark, so this page's
         // memory shows the dialog once; close it so it is not over the page.
         await dismissWhatsNew(page);
         const ready = await s.ready(page);
-        check(`hostile: ${s.name} is drawn with storage refused`, ready, (await page.evaluate(() => document.body.innerText)).slice(0, 300));
+        check(
+          `hostile: ${s.name} is drawn with storage refused`,
+          ready,
+          (await page.evaluate(() => document.body.innerText)).slice(0, 300),
+        );
         check(`hostile: ${s.route} shows no crash`, await noCrash(page));
         const first = ready ? await s.read(page) : null;
-        check(`hostile: ${s.name} opens on its default (${s.dflt})`, first === s.dflt, `read ${first}`);
+        check(
+          `hostile: ${s.name} opens on its default (${s.dflt})`,
+          first === s.dflt,
+          `read ${first}`,
+        );
         if (ready) await s.choose(page);
         const now = ready ? await s.read(page) : null;
         if (s.hostileHoldsChoice === false) {
-          console.log(`NOTE  hostile: ${s.name} after choosing ${s.chosen} reads ${now} (not held as a check -- see the mode's header)`);
+          console.log(
+            `NOTE  hostile: ${s.name} after choosing ${s.chosen} reads ${now} (not held as a check -- see the mode's header)`,
+          );
         } else {
-          check(`hostile: ${s.name} still takes a choice for the page's life`, now === s.chosen, `read ${now}`);
+          check(
+            `hostile: ${s.name} still takes a choice for the page's life`,
+            now === s.chosen,
+            `read ${now}`,
+          );
         }
         check(`hostile: ${s.name} -- no page errors`, errors.length === 0, errors.join(" | "));
       } finally {
@@ -422,7 +550,14 @@ export async function runMatrix({ repoRoot, agentPort, webPort, python }) {
   console.log(`smoke: matrix -- starting a scratch agent and Vite on ${FIXTURE_HUB}`);
   let stack;
   try {
-    stack = await startStack({ repoRoot, hub: join(repoRoot, FIXTURE_HUB), space: SPACE, agentPort, webPort, python });
+    stack = await startStack({
+      repoRoot,
+      hub: join(repoRoot, FIXTURE_HUB),
+      space: SPACE,
+      agentPort,
+      webPort,
+      python,
+    });
   } catch (err) {
     console.error(`FAIL  ${err.message}`);
     await browser.close();
@@ -438,8 +573,17 @@ export async function runMatrix({ repoRoot, agentPort, webPort, python }) {
     check("flip: every module flag off first", off.status === "success", off.error ?? "");
     await flipCase({ browser, stack, check, flag: "lounge", navLabel: "Lounge" });
 
-    const on = await setFlags(stack.base, { ...allOff(), organize: true, lounge: true, solitaireAgile: true });
-    check("storage: Organize, the Lounge and Team Agile on, for their surfaces", on.status === "success", on.error ?? "");
+    const on = await setFlags(stack.base, {
+      ...allOff(),
+      organize: true,
+      lounge: true,
+      solitaireAgile: true,
+    });
+    check(
+      "storage: Organize, the Lounge and Team Agile on, for their surfaces",
+      on.status === "success",
+      on.error ?? "",
+    );
     await storageCases(browser, stack, check);
   } catch (err) {
     check("matrix: the run finished", false, String(err && err.stack ? err.stack : err));

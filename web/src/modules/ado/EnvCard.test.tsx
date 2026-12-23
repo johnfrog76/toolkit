@@ -5,15 +5,24 @@
  * failure; the grouped Store sync and Teams cards; the summary opening the
  * checks in place without changing the panel's height; and the foot.
  */
+import fs from "node:fs";
+import path from "node:path";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { EnvCheck, EnvStatus } from "../../shell/api";
 import { rulesOf } from "../../shell/kinds/panelShapeAssert";
 import { EnvCard } from "./EnvCard";
+import { REPOSITORY } from "../../shell/consts";
 import { BRIDGE_HOST_OPENS } from "./envCards";
 
 let env: Partial<EnvStatus> & Record<string, unknown>;
+let agentLost = false;
 jest.mock("../../shell/api", () => ({
-  useGetEnvQuery: () => ({ data: env, isLoading: false, isError: false, isFetching: false }),
+  useGetEnvQuery: () => ({
+    data: agentLost ? undefined : env,
+    isLoading: false,
+    isError: agentLost,
+    isFetching: false,
+  }),
   useRefreshEnvMutation: () => [jest.fn(), { isLoading: false }],
   useCheckHubSyncMutation: () => [jest.fn(), { isLoading: false }],
 }));
@@ -80,7 +89,10 @@ function allRules(): string {
     .join("\n");
 }
 
-beforeEach(() => openSettings.mockClear());
+beforeEach(() => {
+  openSettings.mockClear();
+  agentLost = false;
+});
 
 describe("all checks pass", () => {
   it("says so in one line, promotes nothing, and uses no error colour anywhere", () => {
@@ -377,6 +389,8 @@ describe("the summary opens the checks in place", () => {
       expect(summary.getAttribute("aria-expanded")).toBe("true");
       const list = document.querySelector("[data-env-checks]")!;
       expect(list.querySelectorAll("[data-check]")).toHaveLength(TOTAL);
+      // Stated, not implied: a list drawn without bullets loses its role in Safari.
+      expect(list.getAttribute("role")).toBe("list");
       expect(list.querySelector('[data-check="identity"]')?.getAttribute("data-ok")).toBe("false");
       // Information rows are not in the list of checks.
       expect(list.querySelector('[data-check="activePrompts"]')).toBeNull();
@@ -461,5 +475,163 @@ describe("the tier pill", () => {
     render(<EnvCard />);
     const pill = screen.getByText(word, { selector: ".fui-Badge, .fui-Badge *" });
     expect(rulesOf(pill.closest(".fui-Badge")!)).not.toMatch(/colorPaletteRed|colorStatusDanger/);
+  });
+});
+
+// A refused Azure DevOps sign-in (Tests/fixtures/ado-refusal/table.json, the table
+// the CLI's Env row and the agent's /env are both held to): the tracker card and
+// the summary name the refusal and its code, never "did not answer".
+describe("a refused Azure DevOps sign-in", () => {
+  const table = JSON.parse(
+    fs.readFileSync(
+      path.resolve(__dirname, "../../../../Tests/fixtures/ado-refusal/table.json"),
+      "utf8",
+    ),
+  ) as {
+    slug: string;
+    rows: { case: string; read: string; code: string | null; detail: string }[];
+  };
+  const refused = table.rows.filter((r) => r.read === "refused");
+
+  it("the table has refusals to draw", () => {
+    expect(refused.length).toBeGreaterThanOrEqual(4);
+  });
+
+  const doc = `${REPOSITORY.url}/blob/main/docs/modules/ado.md#signing-in-with-a-personal-microsoft-account`;
+
+  it.each(refused.map((r) => [r.case, r]))(
+    "%s: the card says the state alone, and links how to sign in again",
+    (_c, row) => {
+      const nextStep = row.detail.slice(row.detail.indexOf(" -- ") + 4);
+      env = base({
+        tier: 2,
+        tracker: "ado",
+        checks: checks({
+          adoReachable: {
+            ok: false,
+            detail: row.detail,
+            refusal: { code: row.code!, nextStep },
+          },
+        }),
+      });
+      render(<EnvCard />);
+      expect(card("summary")?.textContent).toContain(
+        `Azure DevOps refused the sign-in (${row.code})`,
+      );
+      // The tile's line is exactly the state: no next step, no key, no doc path.
+      const state = row.detail.slice(0, row.detail.indexOf(" -- "));
+      const line = card("tracker")!.querySelector("[title]")!;
+      expect(line.textContent).toBe(state.charAt(0).toUpperCase() + state.slice(1));
+      // Nothing of the next step anywhere in the panel, the checks opened too.
+      fireEvent.click(within(card("summary")!).getAllByRole("button")[0]);
+      expect(document.querySelector("[data-env-checks]")).toBeTruthy();
+      const panel = document.body.textContent ?? "";
+      expect(panel).not.toContain(nextStep);
+      expect(panel).not.toMatch(/sign in again \(az login|\.tenant|personal access token/);
+      expect(panel).not.toMatch(/did not answer|unreachable/i);
+      expect(document.body.innerHTML).not.toContain(`spaces.${table.slug}.tenant`);
+      // One link, named, to the section the refusal points at: in the tile's slot
+      // under its body, a sibling of the button and never inside it.
+      const link = screen.getByRole("link", { name: "How to sign in again" });
+      expect(link.getAttribute("href")).toBe(doc);
+      expect(link.closest("button")).toBeNull();
+      const tileButton = card("tracker")!.querySelector("button")!;
+      expect(tileButton.contains(link)).toBe(false);
+      expect(card("tracker")!.contains(link)).toBe(true);
+      // Next in the tab order after the tile's button.
+      expect(
+        tileButton.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      // Drawn as Fluent draws a link -- the theme's link colours and focus -- not a bare <a>.
+      expect(link.classList.contains("fui-Link")).toBe(true);
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+      expect(link.getAttribute("title")).toBe("Opens docs/modules/ado.md on GitHub, in a new tab");
+    },
+  );
+
+  it.each([
+    ["the tracker answered", ok("connected (acme)")],
+    ["the tracker did not answer", { ok: false, detail: "unreachable (acme)" }],
+  ])("no link when nothing was refused: %s", (_c, check) => {
+    env = base({ tier: check.ok ? 1 : 2, tracker: "ado", checks: checks({ adoReachable: check }) });
+    render(<EnvCard />);
+    expect(screen.queryByRole("link", { name: "How to sign in again" })).toBeNull();
+    expect(document.querySelector("[data-env-sign-in-help]")).toBeNull();
+  });
+});
+
+// The error colour is kept for losing the agent or a serious failure. A tracker that did not
+// answer, or refused the sign-in, is a warning: the tracker card's dot and the summary's mark
+// are the warning colour, and neither line nor title is coloured.
+describe("the tone of a tracker that failed", () => {
+  const refused: EnvCheck = {
+    ok: false,
+    detail: "refused the sign-in (acme, TF400813) -- sign in again (az login)",
+    refusal: { code: "TF400813", nextStep: "sign in again (az login)" },
+  };
+  it.each([
+    ["did not answer", { ok: false, detail: "unreachable (acme)" } as EnvCheck],
+    ["refused the sign-in", refused],
+  ])("%s: a warning dot and mark, the line and the title plain", (_c, check) => {
+    env = base({ tier: 2, tracker: "ado", checks: checks({ adoReachable: check }) });
+    render(<EnvCard />);
+    const tracker = card("tracker")!;
+    expect(tracker.getAttribute("data-failing")).toBe("true");
+    expect(tracker.getAttribute("data-tone")).toBe("warning");
+    const dot = tracker.querySelector("[data-tone]")!;
+    expect(dot.getAttribute("data-tone")).toBe("warning");
+    expect(rulesOf(dot)).toMatch(/colorStatusWarningForeground1/);
+    // The state line in the tile's secondary text colour, like every other state line.
+    const line = tracker.querySelector("[title]")!;
+    expect(rulesOf(line)).toMatch(/colorNeutralForeground3/);
+    expect(rulesOf(line)).not.toMatch(/colorPaletteRed|colorStatusDanger|colorStatusWarning/);
+    // The summary: a warning mark, its title in the normal text colour.
+    const summary = card("summary")!;
+    expect(summary.getAttribute("data-tone")).toBe("warning");
+    const mark = summary.querySelector("[data-tone]")!;
+    expect(mark.textContent).toBe("!");
+    expect(rulesOf(mark)).toMatch(/colorStatusWarningForeground1/);
+    expect(rulesOf(mark)).toMatch(/colorNeutralForegroundInverted/);
+    // No red anywhere in the panel.
+    expect(allRules()).not.toMatch(/colorPaletteRed|colorStatusDanger/);
+  });
+
+  it("a tracker that is not configured is neutral: no dot, no mark of failure", () => {
+    env = base({
+      tracker: "ado",
+      checks: checks({ adoReachable: ok("not configured (expected)") }),
+    });
+    render(<EnvCard />);
+    expect(card("tracker")?.getAttribute("data-failing")).toBeNull();
+    expect(card("tracker")?.textContent).toContain("Not configured");
+    expect(card("summary")?.getAttribute("data-tone")).toBe("pass");
+    expect(allRules()).not.toMatch(/colorPaletteRed|colorStatusDanger|colorStatusWarning/);
+  });
+
+  it("another card failing beside it keeps the error colour, and the summary takes it", () => {
+    env = base({
+      tier: 2,
+      tracker: "ado",
+      checks: checks({
+        adoReachable: { ok: false, detail: "unreachable (acme)" },
+        identity: { ok: false, detail: "no identity" },
+      }),
+    });
+    render(<EnvCard />);
+    expect(card("tracker")?.getAttribute("data-tone")).toBe("warning");
+    expect(card("identity")?.getAttribute("data-tone")).toBe("danger");
+    expect(rulesOf(card("identity")!.querySelector("[data-tone]")!)).toMatch(
+      /colorStatusDangerBackground3/,
+    );
+    expect(card("summary")?.getAttribute("data-tone")).toBe("danger");
+  });
+
+  it("an agent that did not answer is the error, the one red that stays", () => {
+    agentLost = true;
+    render(<EnvCard />);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("The agent did not answer.");
+    expect(rulesOf(alert)).toMatch(/colorPaletteRedForeground1/);
   });
 });

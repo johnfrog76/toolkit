@@ -31,13 +31,18 @@ const SHARED_FILES = [
   "src/shared/DetailHeader.tsx",
   "src/shared/CreateButton.tsx",
   "src/shared/FilterBadge.tsx",
+  "src/shared/FilterBar.tsx",
   "src/shared/StatTile.tsx",
   "src/shared/StatChip.tsx",
   "src/shared/StatusMessage.tsx",
   "src/shared/InfoTip.tsx",
   "src/shared/HairlineDivider.tsx",
   "src/shared/TabRows.tsx",
+  "src/shared/ImageDropZone.tsx",
   "src/shell/lazy.tsx",
+  "src/shared/DropTarget.tsx",
+  "src/shared/useHeldSends.ts",
+  "src/shared/HoldLine.tsx",
 ];
 
 /**
@@ -47,6 +52,7 @@ const SHARED_FILES = [
  */
 const SOURCES: Record<string, { type: string } | "none"> = {
   PanelFrame: { type: "PanelFrameProps" },
+  ImageDropZone: { type: "ImageDropZoneProps" },
   ListPanel: { type: "ListPanelProps" },
   CARD_LIST_CLASS: "none",
   CardActions: { type: "CardActionsProps" },
@@ -62,6 +68,10 @@ const SOURCES: Record<string, { type: string } | "none"> = {
   DetailHeader: { type: "DetailHeaderProps" },
   CreateButton: { type: "CreateButtonProps" },
   FilterBadge: { type: "FilterBadgeProps" },
+  FilterBadgeGroup: { type: "FilterBadgeGroupProps" },
+  FilterBar: { type: "FilterBarProps" },
+  FiltersLabel: { type: "FiltersLabelProps" },
+  focusFilterButton: "none",
   StatTiles: { type: "StatTilesProps" },
   StatTile: { type: "StatTileProps" },
   StatChips: { type: "StatChipsProps" },
@@ -71,6 +81,12 @@ const SOURCES: Record<string, { type: string } | "none"> = {
   HairlineDivider: { type: "HairlineDividerProps" },
   TabRows: { type: "TabRowsProps" },
   TAB_ROWS_CLASS: "none",
+  useDropTarget: { type: "DropTargetOptions" },
+  DropTarget: { type: "DropTargetProps" },
+  useDropTargetStyles: "none",
+  HOLD_MS: "none",
+  useHeldSends: { type: "HeldSendsOptions" },
+  HoldLine: { type: "HoldLineProps" },
 };
 
 const doc = fs.readFileSync(DOC, "utf8");

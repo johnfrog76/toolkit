@@ -120,6 +120,10 @@ $types = Get-P20WorkItemTypes -Config $cfg
 # path names its Space, so the folders it moves between are that Space's (below).
 $resolved = Resolve-P20CardArgument -Argument $Card -Folder @($folders.Current, $backlogDir) -WorkItemTypes $types -AllowPath -PromptsRoot $promptsRoot
 $found = @($resolved.Match | Where-Object { $_.Name -like '*.md' })
+if ($resolved.UnknownRepo) {
+    Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $Card -Command 'Move'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 if ($found.Count -eq 0) {
     if ($resolved.IsId) {
         Write-CliError -Message "No card with id '$Card' in current/ or backlog/." `
@@ -131,9 +135,8 @@ if ($found.Count -eq 0) {
     exit 2  # stated refusal
 }
 if ($found.Count -gt 1) {
-    Write-Host "Matches for '$Card':" -ForegroundColor Yellow
-    $found | ForEach-Object { Write-Host "  $($_.Name)" }
-    Write-CliError -Message "'$Card' matches $($found.Count) cards." -Hint "Pass the full filename of the one you mean."
+    Write-CliError -Message "'$Card' matches $($found.Count) cards: $(Format-P20CardMatchList -Result $resolved -Match $found)." `
+        -Hint (Get-P20RepositoryHint -Result $resolved -Command 'Move' -Default "Pass the full filename of the one you mean.")
     exit 2  # stated refusal
 }
 

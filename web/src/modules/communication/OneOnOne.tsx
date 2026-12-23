@@ -19,6 +19,7 @@ import { useGetManagerQuery } from "./api.communication";
 import type { ManagerItem } from "./api.communication";
 import { CloseMeetingDialog } from "./CloseMeeting";
 import { NewMeetingDialog } from "./NewMeetingDialog";
+import { meetingTitle } from "./sessionDate";
 import { oneOnOnePath, sessionPath } from "./paths";
 import { stageAfter, stageOf } from "./stages";
 
@@ -37,15 +38,6 @@ const MEETING_MOVES = defineRowMoves("meeting", {
   edit: { word: "Edit or send", icon: EditRegular },
 });
 
-function formatSessionDate(iso: string): string {
-  const [year, month, day] = iso.split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
-}
-
 // `SessionFilter` is this panel's own vocabulary; `folder` is the agent's, and
 // the two folder names are the contract file's (web/src/shell/consts.ts). They
 // read alike and are not the same thing -- "past" is a current/ session that
@@ -62,8 +54,10 @@ export function OneOnOne() {
   const { data, isLoading, isFetching, isError, refetch } = useGetManagerQuery();
   const [sessionFilter, setSessionFilter] = useState<SessionFilter>("all");
   const [creating, setCreating] = useState(false);
-  // The session Close is asking about.
+  // The session Archive is asking about.
   const [closing, setClosing] = useState<ManagerItem | null>(null);
+  // What the last Archive came to, said once on the panel.
+  const [said, setSaid] = useState<string | null>(null);
 
   const allItems = data?.items ?? [];
   const shown = allItems.filter((i) => inFilter(i, sessionFilter));
@@ -80,7 +74,8 @@ export function OneOnOne() {
     const stage = stageOf(item.stage);
     const nextStage = stageAfter(item.stage);
     const isClosed = item.folder === FOLDERS.archive;
-    const title = `${item.series || "1:1"} — ${formatSessionDate(item.date)}`;
+    // What the row is called -- and what Archive's question names.
+    const title = meetingTitle(item.series, item.date);
     return {
       id: item.filename,
       title,
@@ -92,7 +87,7 @@ export function OneOnOne() {
         ? "Closed"
         : nextStage
           ? `Next up: ${nextStage.label}`
-          : "Complete. Archive it to close it and move it to the archive.",
+          : "Complete — ready to archive",
       meta: [{ text: item.filename, title: item.filename, shrink: true }],
       // Two destinations, and both are named: the read view, exposed, and the
       // session page where the notes are edited and the retro is sent.
@@ -124,7 +119,7 @@ export function OneOnOne() {
           isError
             ? {
                 icon,
-                tone: "error",
+                tone: "unread",
                 title: "Could not load your meetings",
                 detail: "The agent did not answer. Nothing was read.",
               }
@@ -150,6 +145,7 @@ export function OneOnOne() {
         count={allItems.length}
         countLabel={`${allItems.length} meetings`}
         create={{ label: "New 1:1", onClick: () => setCreating(true) }}
+        status={said ? { tone: "success", text: said, onDismiss: () => setSaid(null) } : undefined}
       />
 
       {creating && <NewMeetingDialog onClose={() => setCreating(false)} />}
@@ -158,7 +154,9 @@ export function OneOnOne() {
           filename={closing.filename}
           date={closing.date}
           series={closing.series}
+          title={meetingTitle(closing.series, closing.date)}
           onClose={() => setClosing(null)}
+          onClosed={setSaid}
         />
       )}
     </>

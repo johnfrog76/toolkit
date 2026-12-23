@@ -5,11 +5,14 @@
  * here types a total the data did not give it.
  */
 import type { EnvCheck, EnvStatus } from "../../shell/api";
+import { REPOSITORY, SIGN_IN } from "../../shell/consts";
+import { outsideTitle, resolveLink } from "../../shared/docLinks";
 import {
   BRIDGE_HOST_OPENS,
   TEAMS_MESSAGES_OPENS,
   NO_GIT_HEADLINE,
   STORE_SYNC_CHECK,
+  cardTone,
   checkRows,
   envHealth,
   failureHeadline,
@@ -22,6 +25,8 @@ import {
   shownDetail,
   spaceInfoLine,
   trackerLine,
+  refusalState,
+  signInHelp,
 } from "./envCards";
 
 const ok = (detail = "fine"): EnvCheck => ({ ok: true, detail });
@@ -114,6 +119,42 @@ describe("the summary names the failure", () => {
     ["brandNew", bad("x"), "brandNew is failing"],
   ])("%s failing reads as %#", (key, check, words) => {
     expect(failureHeadline(key, check as EnvCheck, "github")).toBe(words);
+  });
+});
+
+// The error colour is kept for a serious failure. A tracker that did not answer, or refused
+// the sign-in, is a warning; with nothing failing the mark passes; a tracker that is off or
+// not configured is not a check that fails at all.
+describe("the tone a failure is drawn in", () => {
+  const refused: EnvCheck = {
+    ok: false,
+    detail: "refused the sign-in (acme, TF400813) -- sign in again (az login)",
+    refusal: { code: "TF400813", nextStep: "sign in again (az login)" },
+  };
+  it.each([
+    ["every check passes", {}, 1, "pass"],
+    ["the tracker is not configured", { adoReachable: ok("not configured (expected)") }, 1, "pass"],
+    ["the tracker did not answer", { adoReachable: bad("unreachable (acme)") }, 2, "warning"],
+    ["the tracker refused the sign-in", { adoReachable: refused }, 2, "warning"],
+    ["the hub is read-only", { promptsWritable: bad("read-only") }, 1, "danger"],
+    ["identity did not resolve", { identity: bad("no identity") }, 1, "danger"],
+    [
+      "the tracker and the hub both fail: the louder wins",
+      { adoReachable: bad("unreachable (acme)"), promptsWritable: bad("read-only") },
+      2,
+      "danger",
+    ],
+    ["Minimal with every check passing (no git)", {}, 3, "danger"],
+  ] as const)("%s: %s", (_c, over, tier, tone) => {
+    const h = envHealth({ checks: checks(over), tracker: "ado", tier });
+    expect(h.tone).toBe(tone);
+  });
+
+  it("a card's own tone: the tracker's is a warning, every other a danger", () => {
+    expect(cardTone({ id: "tracker" })).toBe("warning");
+    for (const id of ["hubFolder", "identity", "bridgeHost", "storeSync", "configLoaded"]) {
+      expect({ id, tone: cardTone({ id }) }).toEqual({ id, tone: "danger" });
+    }
   });
 });
 
@@ -290,6 +331,38 @@ describe("the cards' lines", () => {
     expect(trackerLine(ok("not configured (expected)"))).toBe("Not configured");
     expect(trackerLine(ok("not contacted -- archived"))).toBe("Not contacted · archived");
     expect(trackerLine(bad("unreachable (toolkit)"))).toBe("Did not answer · toolkit");
+  });
+
+  it("a refused sign-in: the state alone, never did not answer, never the next step", () => {
+    const refused: EnvCheck = {
+      ok: false,
+      detail: `refused the sign-in (acme, TF400813) -- sign in again (${SIGN_IN.azCommand}), check spaces.x.tenant`,
+      refusal: {
+        code: "TF400813",
+        nextStep: `sign in again (${SIGN_IN.azCommand}), check spaces.x.tenant`,
+      },
+    };
+    expect(trackerLine(refused)).toBe("Refused the sign-in (acme, TF400813)");
+    expect(refusalState(refused)).toBe("refused the sign-in (acme, TF400813)");
+    expect(shownDetail("adoReachable", refused)).toBe("refused the sign-in (acme, TF400813)");
+    expect(refusalState(bad("unreachable (acme)"))).toBeNull();
+    expect(failureHeadline("adoReachable", refused, "ado")).toBe(
+      "Azure DevOps refused the sign-in (TF400813)",
+    );
+  });
+
+  it("the sign-in link's doc and anchor are the contract's refusalDoc", () => {
+    const { href, base, title } = signInHelp();
+    expect(title).toBe("Opens docs/modules/ado.md on GitHub, in a new tab");
+    expect(SIGN_IN.refusalDoc).toBe(
+      'docs/modules/ado.md, "Signing in with a personal Microsoft account"',
+    );
+    expect(href).toBe("docs/modules/ado.md#signing-in-with-a-personal-microsoft-account");
+    expect(resolveLink(href, base)).toEqual({
+      kind: "out",
+      href: `${REPOSITORY.url}/blob/main/docs/modules/ado.md#signing-in-with-a-personal-microsoft-account`,
+      title: outsideTitle("docs/modules/ado.md"),
+    });
   });
 
   it("the identity and where it came from", () => {

@@ -1,5 +1,6 @@
 import {
   Badge,
+  type BadgeProps,
   Body1,
   Body1Strong,
   Caption1,
@@ -9,6 +10,7 @@ import {
   Tooltip,
   makeStyles,
   mergeClasses,
+  shorthands,
   tokens,
 } from "@fluentui/react-components";
 import {
@@ -17,7 +19,7 @@ import {
   TrophyFilled,
   TrophyRegular,
 } from "@fluentui/react-icons";
-import { Fragment, useLayoutEffect, useState } from "react";
+import { Fragment, forwardRef, useLayoutEffect, useState } from "react";
 import { CardActions } from "../../shared/CardActions";
 import { ROW } from "../../shared/CardActions";
 import { roleTokens } from "../../shell/themeRoles";
@@ -202,6 +204,10 @@ const useStyles = makeStyles({
     whiteSpace: "nowrap",
     verticalAlign: "bottom",
   },
+  // The row's outline badges ("Carried from", "Shipped in", the source chips): Fluent's
+  // informative outline is colorNeutralStroke2, which a light theme draws about as pale as
+  // its card. The accessible stroke is a border a person can see (3:1, every theme).
+  outlineBadge: { ...shorthands.borderColor(tokens.colorNeutralStrokeAccessible) },
   badges: {
     display: "flex",
     flexWrap: "wrap",
@@ -355,6 +361,26 @@ export function ReleaseMilestoneRow({ milestone }: { milestone: ReleaseMilestone
   );
 }
 
+/** One of a plan row's outline badges, neutral information and not a state. Every one is drawn
+ *  here, so the family shares one border. */
+export const OutlineBadge = forwardRef<HTMLDivElement, Omit<BadgeProps, "appearance" | "color">>(
+  function OutlineBadge({ children, className, ...rest }, ref) {
+    const styles = useStyles();
+    return (
+      <Badge
+        {...rest}
+        ref={ref}
+        appearance="outline"
+        shape="rounded"
+        color="informative"
+        className={mergeClasses(styles.outlineBadge, className)}
+      >
+        {children}
+      </Badge>
+    );
+  },
+);
+
 /** A row's source chip, outline and neutral: the verb's text, cut with an ellipsis past
  *  its width. Only a chip whose text IS cut off -- measured in the page, as the list's
  *  rows measure theirs (CardItem's LineItem), and again whenever it resizes -- is a tab
@@ -381,23 +407,11 @@ function SourceChip({ source }: { source: ReleasePlanSource }) {
     </span>
   );
   if (!cutOff) {
-    return (
-      <Badge
-        appearance="outline"
-        shape="rounded"
-        color="informative"
-        data-plan-source={source.kind}
-      >
-        {text}
-      </Badge>
-    );
+    return <OutlineBadge data-plan-source={source.kind}>{text}</OutlineBadge>;
   }
   return (
     <Tooltip content={source.text} relationship="description">
-      <Badge
-        appearance="outline"
-        shape="rounded"
-        color="informative"
+      <OutlineBadge
         data-plan-source={source.kind}
         data-cut-off=""
         tabIndex={0}
@@ -405,7 +419,7 @@ function SourceChip({ source }: { source: ReleasePlanSource }) {
         aria-label={source.name}
       >
         {text}
-      </Badge>
+      </OutlineBadge>
     </Tooltip>
   );
 }
@@ -451,17 +465,13 @@ export function ReleasePlanRow({ card }: { card: ReleasePlanCard }) {
         {card.carriedLine ? (
           <>
             {gap}
-            <Badge appearance="outline" shape="rounded" color="informative">
-              {card.carriedLine}
-            </Badge>
+            <OutlineBadge>{card.carriedLine}</OutlineBadge>
           </>
         ) : null}
         {card.shippedLine ? (
           <>
             {gap}
-            <Badge appearance="outline" shape="rounded" color="informative">
-              {card.shippedLine}
-            </Badge>
+            <OutlineBadge>{card.shippedLine}</OutlineBadge>
           </>
         ) : null}
         {(card.sources ?? []).map((source) => (
@@ -780,7 +790,12 @@ export function ReleaseFieldset({ page }: { page: ReleasePage }) {
             </Caption1>
           ) : null}
           {page.milestones.length ? (
-            <ul className={styles.rows} aria-label={`${RELEASE_MILESTONES_LABEL} in ${page.label}`}>
+            // role="list", as ListPanel's: a list drawn without bullets loses its role in Safari.
+            <ul
+              role="list"
+              className={styles.rows}
+              aria-label={`${RELEASE_MILESTONES_LABEL} in ${page.label}`}
+            >
               {page.milestones.map((m) => (
                 <ReleaseMilestoneRow key={m.title} milestone={m} />
               ))}

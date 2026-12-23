@@ -524,7 +524,13 @@ describe("the Spaces card's filter", () => {
   it("is titled Spaces, and opens on All: every Space, the chip the total", () => {
     mount();
     expect(screen.getByText("Spaces")).toBeTruthy();
-    expect(screen.queryByText("Products", { selector: "span, h2, h3" })).toBeNull();
+    // No group heading reads "Products"; the tag's own label is not one.
+    expect(
+      screen.queryByText("Products", {
+        selector: "span, h2, h3",
+        ignore: "script, style, [data-chip-label]",
+      }),
+    ).toBeNull();
     expect(chosen()).toEqual(["All"]);
     // Each tag carries its count; the five are exposed, in order.
     expect(tags().map((t) => t.textContent)).toEqual([

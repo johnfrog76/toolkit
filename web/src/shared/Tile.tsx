@@ -25,8 +25,14 @@
  * `TILE_MIN_WIDTH_PX`, one when it would not -- and every row as tall as the
  * tallest, so the tiles in a grid are one height.
  */
-import type { ReactNode } from "react";
-import { Caption1, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import type { ReactNode, Ref } from "react";
+import {
+  Caption1,
+  createFocusOutlineStyle,
+  makeStyles,
+  mergeClasses,
+  tokens,
+} from "@fluentui/react-components";
 import { ChevronRightRegular } from "@fluentui/react-icons";
 import { cardBorder, cardSurface } from "./cardSurface";
 
@@ -73,8 +79,11 @@ const useStyles = makeStyles({
     },
   },
   // The tile's body: one real button over the tile's top, as tall as the row
-  // leaves it when nothing sits under it.
+  // leaves it when nothing sits under it. Keyboard focus is Fluent's own ring
+  // (createFocusOutlineStyle, drawn on ::after from this box, so the box is
+  // relative), given the tile's corner and nothing else of ours.
   open: {
+    position: "relative",
     display: "flex",
     flexDirection: "column",
     alignItems: "stretch",
@@ -94,7 +103,7 @@ const useStyles = makeStyles({
     borderRightStyle: "none",
     borderBottomStyle: "none",
     borderLeftStyle: "none",
-    ":focus-visible": { outline: `2px solid ${tokens.colorBrandStroke1}`, outlineOffset: "-2px" },
+    ...createFocusOutlineStyle({ style: { outlineRadius: cardSurface.borderRadius } }),
     "&:hover [data-tile-chevron]": {
       color: tokens.colorNeutralForeground2,
       transform: "translateX(2px)",
@@ -339,6 +348,7 @@ export function Tile({
             <Caption1
               className={mergeClasses(styles.sub, tone === "danger" && styles.subDanger)}
               title={full}
+              data-tone={tone}
               aria-hidden
             >
               {subtitle}
@@ -364,15 +374,19 @@ export function TileGrid({
   children,
   className,
   label,
+  ref,
 }: {
   children: ReactNode;
   className?: string;
   /** Names the group for assistive tech, where the panel holds more than one grid. */
   label?: string;
+  /** The grid's element: a card that swaps it out measures it first. */
+  ref?: Ref<HTMLDivElement>;
 }) {
   const styles = useStyles();
   return (
     <div
+      ref={ref}
       className={mergeClasses(styles.grid, className)}
       data-tile-grid
       role={label ? "group" : undefined}

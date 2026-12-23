@@ -67,6 +67,16 @@ class TheCeremonyIsData(unittest.TestCase):
         self.assertEqual(row["severities"], ["sev1", "sev2", "sev3"])
         self.assertEqual(row["deepWaterLabel"], "deep-water")
 
+    def test_every_triage_label_has_its_colour_and_description_in_the_one_row(self):
+        row = CEREMONIES["triage"]
+        names = [*row["severities"], row["deepWaterLabel"]]
+        self.assertEqual(sorted(row["labels"]), sorted(names))
+        for name in names:
+            label = row["labels"][name]
+            self.assertRegex(label["color"], r"^[0-9a-f]{6}$", name)
+            self.assertTrue(label["description"].strip(), name)
+            self.assertFalse(label["description"].lower().startswith("routed to"), name)
+
     def test_the_route_is_the_contracts(self):
         self.assertEqual(C.rituals_triage_route(), "/api/ritual/triage")
 
@@ -105,6 +115,19 @@ class TheTable(unittest.TestCase):
                     for i in g.issues
                 }
                 self.assertEqual(got, case["expected"]["issues"])
+
+    def test_each_issues_card_face_type_opened_and_excerpt(self):
+        # The agent's alone: the CLI's Triage reads no body (the fixture's "_").
+        for name, case in CASES.items():
+            if "card" not in case["expected"]:
+                continue
+            with self.subTest(case=name):
+                got = {
+                    str(i.number): {"type": i.type, "opened": i.opened, "excerpt": i.excerpt}
+                    for g in _fill(case).groups
+                    for i in g.issues
+                }
+                self.assertEqual(got, case["expected"]["card"])
 
     def test_the_sizes_are_the_repos_worker_labels(self):
         for name, case in CASES.items():
@@ -145,6 +168,89 @@ class TheTable(unittest.TestCase):
             name = case["expected"]["text"]
             with self.subTest(golden=name):
                 self.assertEqual(_golden(name), regen.goldens()[name])
+
+
+class TheExcerpt(unittest.TestCase):
+    """The start of a body as plain text: what the browser gets instead of the body."""
+
+    ROWS = [
+        ("no body", None, ""),
+        ("blank", "  \n\n ", ""),
+        ("plain", "It breaks on save.", "It breaks on save."),
+        ("a heading line is dropped whole", "## Why\n\nIt breaks.", "It breaks."),
+        ("an issue ref at a line's start is not a heading", "#123 broke it", "#123 broke it"),
+        (
+            "emphasis and code marks go, their words stay",
+            "A **bold** _x_ `code` ~~gone~~ word",
+            "A bold _x_ code gone word",
+        ),
+        ("a link keeps its text", "See [the docs](https://example.com/d).", "See the docs."),
+        ("an image is dropped", "Before ![shot](https://example.com/a.png) after", "Before after"),
+        ("an HTML image is dropped", 'Before <img src="https://example.com/a.png"> after', "Before after"),
+        ("tags go, entities read", "<b>Bold</b> &amp; <i>more</i>", "Bold & more"),
+        ("a comment goes", "<!-- the template -->Kept", "Kept"),
+        ("an unclosed comment goes to the end", "Kept <!-- never closed\nhidden", "Kept"),
+        ("a fenced block goes", "Before\n```js\nsecret()\n```\nafter", "Before after"),
+        ("an unclosed fence goes to the end", "Before\n```\nsecret()", "Before"),
+        ("list and quote marks go", "- one\n* two\n1. three\n> quoted\n- [x] done", "one two three quoted done"),
+        ("a table reads as its cells", "| a | b |\n|---|:-:|\n| 1 | 2 |", "a b 1 2"),
+        ("a rule goes", "Above\n\n---\n\nBelow", "Above Below"),
+        ("a star between digits stays", "2*3*4 is 24", "2*3*4 is 24"),
+        ("an encoded tag is taken out too", "&lt;b&gt;bold&lt;/b&gt; &amp; plain", "bold & plain"),
+        ("an encoded script is taken out with its body", "&lt;script&gt;alert(1)&lt;/script&gt;Kept", "Kept"),
+        ("a script or style body goes", "<script>alert(1)</script><style>p{color:red}</style>Kept", "Kept"),
+        ("angle brackets in prose stay", "x < y and y > z", "x < y and y > z"),
+        ("a link target with parentheses goes whole", "a [link](http://x.com/a_(b)) after", "a link after"),
+        ("an image with parentheses goes whole", "a ![i](http://x.com/a_(b).png) after", "a after"),
+        ("a link with a title keeps only its text", 'see [docs](https://x.com "Docs") now', "see docs now"),
+        ("a reference definition goes", "Text\n[ref]: https://example.com/ref", "Text"),
+        ("a setext underline goes", "Title\n=====\nBody", "Title Body"),
+        (
+            "an unclosed style tag in prose keeps the prose",
+            "The `<style>` tag is never closed, so it breaks",
+            "The tag is never closed, so it breaks",
+        ),
+    ]
+
+    def test_the_rows(self):
+        for name, body, want in self.ROWS:
+            with self.subTest(row=name):
+                self.assertEqual(triage.excerpt(body), want)
+
+    def test_a_long_body_is_cut_on_a_word_with_an_ellipsis(self):
+        got = triage.excerpt("word " * 200)
+        self.assertLessEqual(len(got), triage.EXCERPT_CHARS + 1)
+        self.assertTrue(got.endswith("word\u2026"), got[-12:])
+
+    def test_a_long_unbroken_run_is_cut_at_the_limit(self):
+        got = triage.excerpt("x" * 1000)
+        self.assertEqual(got, "x" * triage.EXCERPT_CHARS + "\u2026")
+
+    def test_no_body_takes_long_whatever_it_holds(self):
+        # Runs of blank lines, unclosed brackets and fences: each once cost seconds
+        # in a regex that crossed lines. The excerpt reads only the body's start.
+        import time
+
+        bodies = {
+            "blank lines": "a" + "\n" * 60000 + "b",
+            "spaced blank lines": " \n" * 30000,
+            "fences": "```\n" * 16000,
+            "open brackets": "[" * 65000,
+            "open images": "![" * 32000,
+            "open angles": "<a" * 32000,
+            "stars": "*a" * 32000,
+            "a rule-shaped line": " " * 1100 + "-" * 1100 + "|x",
+            "open scripts": "<script>" * 8000,
+        }
+        for name, body in bodies.items():
+            with self.subTest(body=name):
+                began = time.perf_counter()
+                triage.excerpt(body)
+                self.assertLess(time.perf_counter() - began, 0.5)
+
+    def test_a_body_at_the_limit_is_not_cut(self):
+        body = "y" * triage.EXCERPT_CHARS
+        self.assertEqual(triage.excerpt(body), body)
 
 
 class TheRoute(unittest.TestCase):
@@ -259,6 +365,12 @@ class TheRoute(unittest.TestCase):
         self.assertEqual(calls[1][calls[1].index("--state") + 1], "open")
         self.assertIn("milestone", calls[1][calls[1].index("--json") + 1].split(","))
         self.assertIn("assignees", calls[1][calls[1].index("--json") + 1].split(","))
+        # The card's face: how each issue starts, and when it was opened.
+        self.assertIn("body", calls[1][calls[1].index("--json") + 1].split(","))
+        self.assertIn("createdAt", calls[1][calls[1].index("--json") + 1].split(","))
+        cards = {i["number"]: i for g in body["groups"] for i in g["issues"]}
+        self.assertEqual(cards[140]["excerpt"], CASES["mixed"]["expected"]["card"]["140"]["excerpt"])
+        self.assertNotIn("body", cards[140])
         # Who has each issue: "me" is the viewer gh named (D-AR10).
         whos = {i["number"]: i["who"] for g in body["groups"] for i in g["issues"]}
         self.assertEqual((whos[140], whos[143], whos[147]), ("me", "@octo-crew", ""))
@@ -293,7 +405,20 @@ class TheRoute(unittest.TestCase):
         self.assertEqual(set(body["groups"][0]), {"milestone", "open", "routed", "unrouted", "context", "issues"})
         self.assertEqual(
             set(body["groups"][0]["issues"][0]),
-            {"number", "title", "url", "worker", "size", "assignee", "who", "severity", "deepWater"},
+            {
+                "number",
+                "title",
+                "url",
+                "worker",
+                "size",
+                "assignee",
+                "who",
+                "severity",
+                "deepWater",
+                "type",
+                "opened",
+                "excerpt",
+            },
         )
 
     def test_no_space_is_the_active_one(self):

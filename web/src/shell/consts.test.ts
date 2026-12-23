@@ -39,6 +39,7 @@ import {
   VISIBILITY,
   toRegExp,
 } from "./consts";
+import { isReleaseState, RELEASE_STATE_WORDS } from "./releaseStates";
 
 const SRC_DIR = path.resolve(__dirname, "..");
 
@@ -78,6 +79,10 @@ describe("consts.json", () => {
     expect(STAMPS.release).toBe("**Release:**");
     // The release line's older name, read forever.
     expect(STAMPS.milestone).toBe("**Milestone:**");
+    // An order file's line naming a GitHub milestone the release wraps.
+    expect(STAMPS.githubMilestone).toBe("**GitHub milestone:**");
+    // A plan file's line marking it a maintenance plan, judged on its own line only.
+    expect(STAMPS.maintenance).toBe("**Maintenance:**");
     expect(STAMPS.sprint).toBe("**Sprint:**");
     // Who did the work on a card an agent worked: its model id, beside the Assigned line.
     expect(STAMPS.agent).toBe("**Agent:**");
@@ -87,6 +92,7 @@ describe("consts.json", () => {
     expect(TOKENS.design).toBe("> Design:");
     expect(TOKENS.spec).toBe("> Spec:");
     expect(TOKENS.tags).toBe("Tags:");
+    expect(TOKENS.squashPhrase).toBe("squash-merged to");
     expect(FOLDERS.current).toBe("current");
     expect(FOLDERS.archive).toBe("archive");
     expect(FOLDERS.backlog).toBe("backlog");
@@ -166,6 +172,26 @@ describe("consts.json", () => {
     expect(consts.regex.coAuthorTrailer).toBe(
       String.raw`(?mi)^[ \t]*Co-Authored-By:[ \t]*([^<\r\n]*?)[ \t]*<[^>\r\n]*>`,
     );
+    // Land's last line: what became of its issue step, closed or skipped with Land's reason.
+    expect(consts.regex.landClose).toBe(
+      String.raw`(?m)^\[RESULT\] close=(closed|skipped)(?: reason=([^\r\n]*))?\r?$`,
+    );
+    // A card's Assigned value that ends in a seat (Route -Seat): group 1 who, group 2 the seat.
+    expect(consts.regex.assignedSeat).toBe(
+      String.raw`^(.*?)[ \t]*\(seat[ \t]+([^()\r\n]+?)[ \t]*\)$`,
+    );
+    expect(
+      new RegExp(consts.regex.assignedSeat).exec("opus (seat team-lead.alpha)")?.slice(1, 3),
+    ).toEqual(["opus", "team-lead.alpha"]);
+    // A release tag: [v]<major>.<minor>.<patch> alone (Releases, and the Backlog's group line).
+    expect(consts.regex.releaseTag).toBe(
+      String.raw`^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`,
+    );
+    expect(new RegExp(consts.regex.releaseTag).test("v1.10.0")).toBe(true);
+    expect(new RegExp(consts.regex.releaseTag).test("1.10.0")).toBe(true);
+    expect(new RegExp(consts.regex.releaseTag).test("v1.10.0-rc.1")).toBe(false);
+    expect(new RegExp(consts.regex.releaseTag).test("1.10.0-rc.1")).toBe(false);
+    expect(new RegExp(consts.regex.releaseTag).test("V1.10.0")).toBe(false);
     expect(REMINDERS.buckets).toEqual(["overdue", "today", "upcoming"]);
     expect(REMINDERS.snooze).toEqual(["1h", "tomorrow", "nextweek"]);
     // A Teams recipient's type: channel and chat post through their webhook, person never posts.
@@ -325,6 +351,14 @@ describe("consts.json", () => {
       dressNameRegex: "(?<![\\w'-])[A-Z][A-Za-z0-9'-]*",
       dressPronounRegex: "^I(?:'[a-z]+)?$",
       motions: ["closed", "started", "inProgress"],
+      // A release title's state: the Backlog's group line says it.
+      releaseStates: ["inProgress", "planned", "shipped"],
+      releaseCarried: "Carried from {tag}",
+      releaseCardShipped: "shipped",
+      releaseWalkFailed:
+        "The commits of {tags} could not be read, so a card that shipped there is not recognised; those releases are read by their tag names alone.",
+      releaseHashesUnread:
+        "The clone could not be asked about some cards' commits, so those cards are not recognised as shipped.",
       suggestShapes: ["start", "delegate", "route", "place"],
       suggestOwnerSeat: "fable",
       cornerShapes: ["oneLeft", "manyLeft", "reached", "nothingInReach"],
@@ -540,7 +574,31 @@ describe("consts.json", () => {
     expect(signInKeys).toEqual({
       azCommand: "az login --allow-no-subscriptions",
       envField: "azSignIn",
+      // A refused sign-in: the CLI's Env row and the agent's /env read one rule.
+      refusalCodeRegex: String.raw`\b(TF400813|AADSTS\d+)\b`,
+      refusalStatusRegex:
+        String.raw`(?:\bHTTP(?:/[0-9.]+)?:? |\bHTTP Error |\b[Ss]tatus(?: [Cc]ode)?:? '?|\()401\b` +
+        String.raw`|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\)|Client Error)` +
+        String.raw`|\b[Ss]tatus code '?Unauthorized\b`,
+      refusalStatusLabel: "HTTP 401",
+      // The one sign-in page rule, the probe's and the REST path's; the CLI and the agent read it ignoring case.
+      refusalPageRegex: String.raw`<title>\s*sign in|<!doctype\s+html|^\s*<html`,
+      refusalPageLabel: "the sign-in page",
+      refusalDoc: 'docs/modules/ado.md, "Signing in with a personal Microsoft account"',
+      refusalNextStep:
+        "sign in again ({azCommand}), check spaces.{slug}.tenant, or az devops login with a personal access token -- {doc}",
+      refusalDetail: "refused the sign-in ({org}, {code}) -- {nextStep}",
+      // The tracker row when the org answered and when it did not: the tracker card reads its line from them.
+      connectedDetail: "connected ({org})",
+      unreachableDetail: "unreachable ({org})",
+      // The Tier line and a refused sign-in's reason: /env serves the tierLabel built from them.
+      refusalTierWhy: "{space} is active but Azure DevOps refused the sign-in ({code})",
+      tierTwoLabel: "Working from your cards (Tier 2) -- {why}",
     });
+    // The next step names the sign-in command through {azCommand}: the command is
+    // typed once, in signIn.azCommand, and never retyped in a sentence.
+    expect(SIGN_IN.refusalNextStep).toContain("{azCommand}");
+    expect(SIGN_IN.refusalNextStep).not.toContain("az login");
 
     // The org chart's hub file (docs/hub/org.md): the name all three halves type from here.
     const { _: orgDoc, ...orgKeys } = ORG as typeof ORG & { _: string };
@@ -583,8 +641,8 @@ describe("consts.json", () => {
       portraitCandidates: ["robot", "alien", "kubernetes-wizard"],
       // The executive seats, by the rule's entry, and the face each draws with no portrait.
       executivePortraits: { root: "owner", vpEngineering: "ultrawide", vpProduct: "designer" },
-      // The one rule naming the seats that take a portrait: the root's seat today.
-      portraitSeats: ["root"],
+      // The one rule naming the seats that take a portrait: every seat today.
+      portraitSeats: ["all"],
     });
 
     // The model map a card's Agent id is looked up in (docs/hub/cards.md).
@@ -666,7 +724,7 @@ describe("consts.json", () => {
   // the contract by name: a partial bump fails here naming the file left behind.
   // MUST match Tests/Test-Consts.ps1's and Tests/test_consts.py's.
   describe("one version", () => {
-    const EXPECTED_VERSION = "1.10.0";
+    const EXPECTED_VERSION = "1.11.0";
     const pkgRoot = path.resolve(__dirname, "../../..");
 
     it("is stated by the contract", () => {
@@ -691,6 +749,15 @@ describe("consts.json", () => {
         `Prompt20Toolkit/Prompt20Toolkit.psd1 says ${consts.version}`,
       );
     });
+  });
+});
+
+describe("a release's state words", () => {
+  // The shell types the state names as its words' keys; the contract names them.
+  it("name exactly the states consts.json rituals.releaseStates names", () => {
+    expect(Object.keys(RELEASE_STATE_WORDS).sort()).toEqual([...RITUALS.releaseStates].sort());
+    for (const state of RITUALS.releaseStates) expect(isReleaseState(state)).toBe(true);
+    expect(isReleaseState("closed")).toBe(false);
   });
 });
 
@@ -736,6 +803,17 @@ describe("toRegExp", () => {
       ),
     ].map((m) => m[1].trim());
     expect(names).toEqual(["Claude Opus 5.5", "A Person"]);
+    // Land's last line, on either line ending: closed, or skipped with its reason.
+    expect(RE.landClose.exec("[+] Landed x.\n[RESULT] close=closed\n")?.slice(1, 3)).toEqual([
+      "closed",
+      undefined,
+    ]);
+    expect(
+      RE.landClose
+        .exec("[+] Landed x.\r\n[RESULT] close=skipped reason=issue #8 is already closed\r\n")
+        ?.slice(1, 3),
+    ).toEqual(["skipped", "issue #8 is already closed"]);
+    expect(RE.landClose.test("[RESULT] workItemType=Issue targetState=closed")).toBe(false);
   });
 
   // The shape of a card's id crosses all three halves: a work item number, or the
@@ -784,6 +862,8 @@ describe("no half retypes a contract literal", () => {
     // The agent serves a card's design line parsed; the page never reads the line itself.
     ["tokens.design", TOKENS.design],
     ["regex.commitBullet", consts.regex.commitBullet],
+    // The agent serves a release title's state; the page never reads a tag itself.
+    ["regex.releaseTag", consts.regex.releaseTag],
     ["env.agentPort", consts.env.agentPort],
     ["env.testRunMarker", consts.env.testRunMarker],
     ["env.standupAsOf", consts.env.standupAsOf],
@@ -805,6 +885,12 @@ describe("no half retypes a contract literal", () => {
     ["rituals.text.queueEmpty", RITUALS.text.queueEmpty],
     ["rituals.text.todayEmpty", RITUALS.text.todayEmpty],
     ["rituals.text.noWorkers", RITUALS.text.noWorkers],
+    // The release read's two sentences: the agent sends the reason, and the page never says it.
+    [
+      "rituals.releaseWalkFailed",
+      "could not be read, so a card that shipped there is not recognised",
+    ],
+    ["rituals.releaseHashesUnread", "could not be asked about some cards' commits"],
     // The hand-off block: the CLI builds it; the copy box shows it verbatim.
     ["startWork.text.head", STARTWORK.text.head],
     ["startWork.text.howWeWork", STARTWORK.text.howWeWork],
@@ -880,6 +966,32 @@ describe("no half retypes a contract literal", () => {
         });
     }
     expect(found).toEqual([`shell/api.ts:${value}?: boolean;`]);
+  });
+
+  // The tracker row's sentences (signIn.connectedDetail, .unreachableDetail): the tracker
+  // card reads its line through them. The suites state rows in those words as data,
+  // so only the app's own source is scanned.
+  it.each([
+    ["signIn.connectedDetail", SIGN_IN.connectedDetail],
+    ["signIn.unreachableDetail", SIGN_IN.unreachableDetail],
+  ])("%s is read, not retyped, by the app's own source", (key, template) => {
+    const words = template.split("{org}")[0];
+    expect(words).toMatch(/^(connected|unreachable) \($/);
+    const offenders: string[] = [];
+    for (const file of walk(SRC_DIR)) {
+      const rel = path.relative(SRC_DIR, file).split(path.sep).join("/");
+      if (ALLOWED.has(rel) || /\.test\.tsx?$/.test(rel)) continue;
+      fs.readFileSync(file, "utf8")
+        .split("\n")
+        .forEach((line, i) => {
+          const code = line.trim();
+          if (code.startsWith("//") || code.startsWith("*") || code.startsWith("/*")) return;
+          if (line.includes(words) || line.includes("(connected|unreachable)"))
+            offenders.push(`${rel}:${i + 1}`);
+        });
+    }
+    expect(offenders).toEqual([]);
+    expect(key).toBeTruthy();
   });
 
   it.each(GUARDED)("%s is read, not retyped", (key, value) => {

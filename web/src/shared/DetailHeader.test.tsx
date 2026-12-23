@@ -30,6 +30,8 @@ describe("DetailHeader", () => {
   it("draws tags as a named list under the description, and nothing for none", () => {
     const { rerender } = draw({ title: "A", description: "Words", tags: ["board", "review"] });
     const list = screen.getByRole("list", { name: "Tags" });
+    // Stated, not implied: a list drawn without bullets loses its role in Safari.
+    expect(list.getAttribute("role")).toBe("list");
     expect(Array.from(list.querySelectorAll("li")).map((li) => li.textContent)).toEqual([
       "board",
       "review",

@@ -1,4 +1,6 @@
 import type { PromptInfo } from "./api.ado";
+import { laneFor } from "./legalMoves";
+import { sortMilestoneTitles } from "./milestones";
 
 // Which cards are SHOWN, decided once. The list (PromptStatus) and the board
 // (Board) are two pictures of the same cards under the same filters; if each
@@ -9,16 +11,19 @@ import type { PromptInfo } from "./api.ado";
 export interface PromptFilter {
   /** A repo tag from the filter drawer, or null. Matched against the ADO link; a card with no ADO link is never hidden by it. */
   activeRepo: string | null;
-  /** A state name, or "All". */
+  /** A lane, or "All". Kept is every card the Board DRAWS in that lane (laneFor), so
+   *  on an Azure DevOps Space, which draws no Backlog lane, Active keeps a Backlog-state card. */
   status: string;
+  /** The Space's tracker (`/env`'s), which decides the lane a card is drawn in. */
+  tracker?: string;
   /** Free text: file, title, the ADO link -- or an exact card id. Several
    *  words match in any order. */
   text: string;
-  /** A sprint name, or "All". The board's own filter. */
+  /** A sprint name, or "All". The Board's Sprint axis. */
   sprint?: string;
-  /** A milestone, WHOLE (the card model's `milestone`), or "All". The board's own filter. */
+  /** A milestone, WHOLE (the card model's `milestone`), or "All". The Board's Release axis. */
   milestone?: string;
-  /** One tag (the card model's `tags`, compared ignoring case), or "All". The board's own filter. */
+  /** One tag (the card model's `tags`, compared ignoring case), or "All". The Board's Tag axis. */
   tag?: string;
   /** A card type as the heading names it ("Bug", "User Story"), UNTYPED for a
    *  card whose heading names no configured type, or "All". */
@@ -40,15 +45,44 @@ export type LinkFilter = "All" | "Linked" | "Custom";
  *  shows and hides, and only an active badge ever hides a card. */
 export const UNTYPED = "Untyped";
 
-/** A card that names no Azure DevOps repository -- no link at all, or a link to
- *  another tracker -- belongs to none of the repo row's projects, and choosing
- *  a project is no reason to hide it. It stays in view under every
- *  repo; only a card whose ADO link names a DIFFERENT project is filtered out.
- *  (A `Repo:` line to place such a card would be a card-contract change,
- *  docs/hub/cards.md, and is not built.) */
-function matchesRepo(p: PromptInfo, repo: string): boolean {
+/** The Azure DevOps project a work item link names: the path segment before
+ *  `_workitems` -- `https://dev.azure.com/<org>/<project>/_workitems/edit/<id>`, the
+ *  older `https://<org>.visualstudio.com/<project>/_workitems/...`, and either with a
+ *  collection before the project. Percent-decoded, so `Acme%20Project` is
+ *  `Acme Project`. `null` for a link that is not a work item address. */
+export function adoLinkProject(url: string): string | null {
+  let path: string;
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return null;
+  }
+  const parts = path.split("/").filter(Boolean);
+  const at = parts.indexOf("_workitems");
+  if (at < 1) return null;
+  try {
+    return decodeURIComponent(parts[at - 1]);
+  } catch {
+    return parts[at - 1];
+  }
+}
+
+/** Whether choosing project `repo` keeps this card. A card matches a project when its
+ *  work item link names THAT project as the project part of the address
+ *  (adoLinkProject) -- never when the name merely appears somewhere in the link, so a
+ *  card linked to AppX is not App's. Compared ignoring case, because Azure DevOps
+ *  project names are: `AppX` and `appx` cannot both exist in one organisation.
+ *  A card that names no Azure DevOps project -- no link at all, a link to another
+ *  tracker, or a link that is not a work item address -- belongs to none of the
+ *  row's projects, and choosing a project is no reason to hide it. It stays in view
+ *  under every project; only a card whose link names a DIFFERENT project is filtered
+ *  out. (A `Repo:` line to place such a card would be a card-contract change,
+ *  docs/hub/cards.md, and is not built.) The Project row's counts are this rule too
+ *  (focusFilterAxes.ts), so a project's count is the cards choosing it shows. */
+export function matchesRepo(p: PromptInfo, repo: string): boolean {
   if (!p.ado_url || p.tracker === "github") return true;
-  return p.ado_url.includes(repo) || p.ado_url.includes(encodeURIComponent(repo));
+  const project = adoLinkProject(p.ado_url);
+  return project === null || project.toLowerCase() === repo.toLowerCase();
 }
 
 // The one box is dual entry (the owner: "the card id filter is absolutely needed
@@ -130,9 +164,15 @@ export function filterReviewRowsByType<T extends { file: string }>(
   return rows.filter((r) => typeChipShows(cardTypeOfFile(r.file, prompts), chip));
 }
 
+/** Whether a card carries this tag, compared ignoring case. */
+export function hasTag(p: PlannedCard, tag: string): boolean {
+  return (p.tags ?? []).some((t) => t.toLowerCase() === tag.toLowerCase());
+}
+
 export function filterPrompts(prompts: PromptInfo[], f: PromptFilter): PromptInfo[] {
   const byRepo = f.activeRepo ? prompts.filter((p) => matchesRepo(p, f.activeRepo!)) : prompts;
-  const byStatus = f.status === "All" ? byRepo : byRepo.filter((p) => p.status === f.status);
+  const byStatus =
+    f.status === "All" ? byRepo : byRepo.filter((p) => laneFor(p.status, f.tracker) === f.status);
   const bySprint =
     !f.sprint || f.sprint === "All" ? byStatus : byStatus.filter((p) => p.sprint === f.sprint);
   const byMilestone =
@@ -140,11 +180,7 @@ export function filterPrompts(prompts: PromptInfo[], f: PromptFilter): PromptInf
       ? bySprint
       : bySprint.filter((p) => (p.milestone ?? "") === f.milestone);
   const byTag =
-    !f.tag || f.tag === "All"
-      ? byMilestone
-      : byMilestone.filter((p) =>
-          (p.tags ?? []).some((t) => t.toLowerCase() === f.tag!.toLowerCase()),
-        );
+    !f.tag || f.tag === "All" ? byMilestone : byMilestone.filter((p) => hasTag(p, f.tag!));
   const byType = !f.type || f.type === "All" ? byTag : byTag.filter((p) => matchesType(p, f.type!));
   const byLink =
     !f.link || f.link === "All"
@@ -154,7 +190,7 @@ export function filterPrompts(prompts: PromptInfo[], f: PromptFilter): PromptInf
 }
 
 /** One badge per type on the filter row, COUNTED FROM THE CARDS -- never from
- *  config, which is what the repo row's counts do and why they never move. The
+ *  config, as the Project row's are too (matchesRepo). The
  *  configured types come first in config's order, then any type a card names
  *  that config does not (a team's old vocabulary), then UNTYPED when a card has
  *  no type. A configured type with no card is listed at 0, so the row is the
@@ -209,9 +245,14 @@ export function showLinkRow(prompts: PromptInfo[], active: string): boolean {
   return linked > 0 && custom > 0;
 }
 
+/** What a card is planned or tagged by: the three the Board's bar offers as Sprint,
+ *  Release and Tag (focusFilterAxes.ts boardPlanAxes), and what a value in the address
+ *  is checked against (shell/cardFilters.ts). */
+export type PlannedCard = Partial<Pick<PromptInfo, "sprint" | "milestone" | "tags">>;
+
 /** The sprints these cards name, for a filter's options. "--" and "(not linked)"
  *  are what a card with no sprint reads as, and are not sprints. */
-export function sprintsOf(prompts: PromptInfo[]): string[] {
+export function sprintsOf(prompts: readonly PlannedCard[]): string[] {
   const names = new Set<string>();
   for (const p of prompts) {
     if (p.sprint && p.sprint !== "--" && !p.sprint.startsWith("(")) names.add(p.sprint);
@@ -222,15 +263,15 @@ export function sprintsOf(prompts: PromptInfo[]): string[] {
 /** The milestones these cards name, whole, for the board's filter -- the card
  *  model's `milestone`: its own line, else an old card's sprint line (one rule,
  *  agent/core/parsers.py card_milestone). "" is no milestone, and not an option. */
-export function milestonesOf(prompts: PromptInfo[]): string[] {
+export function milestonesOf(prompts: readonly PlannedCard[]): string[] {
   const names = new Set<string>();
   for (const p of prompts) if (p.milestone) names.add(p.milestone);
-  return [...names].sort();
+  return sortMilestoneTitles([...names]);
 }
 
 /** The tags these cards carry, for the board's filter: one option per tag, the
  *  first spelling met kept when two cards spell it in different cases. */
-export function tagsOf(prompts: PromptInfo[]): string[] {
+export function tagsOf(prompts: readonly PlannedCard[]): string[] {
   const seen = new Map<string, string>();
   for (const p of prompts)
     for (const t of p.tags ?? []) if (!seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t);

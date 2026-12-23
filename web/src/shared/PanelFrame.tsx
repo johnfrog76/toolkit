@@ -106,6 +106,12 @@ interface PanelFrameSlots {
   scrollable?: boolean;
   loading?: boolean;
   loadingLabel?: string;
+  /** The height the loading body keeps, in px: a body that gives way to the loader
+   *  and comes back (a reload, not a first load) holds its box, so nothing jumps. */
+  loadingHeight?: number;
+  /** The loading body is a polite live region, so a screen reader hears its label:
+   *  for a reload a person started, not for a first load. */
+  loadingAnnounced?: boolean;
   /** What the card shows INSTEAD of its body when there is nothing to show, or
    *  nothing could be read. A slot, like headerLeft: hand it an <EmptyState>
    *  (shared/EmptyState.tsx) so every card says it the same way. `undefined`
@@ -145,6 +151,8 @@ export function PanelFrame({
   scrollable = false,
   loading = false,
   loadingLabel = "Loading...",
+  loadingHeight,
+  loadingAnnounced = false,
   empty,
   className,
 }: PanelFrameProps) {
@@ -162,7 +170,16 @@ export function PanelFrame({
   let body: ReactNode;
   if (loading) {
     body = (
-      <div className={styles.loadingBody}>
+      <div
+        className={styles.loadingBody}
+        style={
+          loadingHeight === undefined
+            ? undefined
+            : { minHeight: `${loadingHeight}px`, boxSizing: "border-box" }
+        }
+        role={loadingAnnounced ? "status" : undefined}
+        data-panel-loading=""
+      >
         <Spinner size="tiny" label={loadingLabel} />
       </div>
     );

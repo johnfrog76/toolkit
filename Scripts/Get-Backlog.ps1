@@ -10,12 +10,35 @@
     -Milestone (the release), -Tag and -Type filter (AND, ignoring case); a filtered row keeps its
     rank, because the rank is the release's, not the table's.
 
+    A card whose release line names a release already tagged in the Space's clone on this machine
+    (its local tags, never fetched) is carried, as the Releases verb carries it: it sits in the release in
+    progress, unranked and first among that release's unranked cards, with 'Carried from <tag>'
+    beside the release, and -Milestone matches the release it sits in. Its file is not touched.
+    With no clone, no tag or no release in progress, nothing is carried.
+
     Read-only, and a folder read: it works offline and with no tracker. Plan -Rank
     moves a card in its release's order; Move <id> -To Active puts it in play.
 
     On an Azure DevOps Space there is no backlog in ToolKit -- the company's is in
     Azure DevOps, and a card there is work assigned to you -- so it refuses (exit 2)
     and names MyWork.
+
+    A release whose commits could not be read (its range read failed, or the clone could not be
+    asked about some cards' hashes) is never a quiet "not shipped": a note under the table says
+    which, in consts.json rituals.releaseWalkFailed / releaseHashesUnread, and those releases are
+    read by their tag names alone.
+
+    -AsJson prints what GET /api/backlog serves (agent/ado/backlog.py), for the web's
+    Backlog list: the same rows, joined to the Space's open GitHub issues by
+    Get-P20BacklogIssues -- each row's issue number, severity, the day it was opened,
+    the card's state and its release (the card's line, else the release whose order
+    file wraps the issue's GitHub milestone; a carried card's, the release in progress, with
+    carried_from and carried_line) -- and the open issues no card holds, then releases_reason,
+    the same sentence as the note ("" when every read answered). The route's releases, the group
+    line's state words, is the page's alone and is not printed.
+    That one asks the tracker: one gh read, on a connected GitHub Space
+        gh issue list --repo <repo> --state open --limit <n> --json number,title,state,labels,milestone,createdAt,url
+    and where it cannot, `tracker` says why and the rows still come.
 .PARAMETER Milestone
     Only the cards in this release, matched ignoring case.
 .PARAMETER Tag
@@ -23,6 +46,8 @@
 .PARAMETER Type
     Only the cards of this type -- Task, Bug, "User Story" (or UserStory) --
     matched ignoring case and spaces.
+.PARAMETER AsJson
+    Print the rows and the open issues as JSON, GET /api/backlog's shape.
 .PARAMETER Help
     Show usage.
 .EXAMPLE
@@ -40,6 +65,8 @@ param(
 
     [string]$Type,
 
+    [switch]$AsJson,
+
     [switch]$Help
 )
 
@@ -52,6 +79,7 @@ if ($Help) {
     Write-Host "  ${p}Backlog -Milestone ""<title>""     Only the cards in one release" -ForegroundColor Cyan
     Write-Host "  ${p}Backlog -Tag <tag>               Only the cards carrying a tag" -ForegroundColor Cyan
     Write-Host "  ${p}Backlog -Type <type>             Only one type: Task, Bug, UserStory, ..." -ForegroundColor Cyan
+    Write-Host "  ${p}Backlog -AsJson                  The rows and the open issues as JSON" -ForegroundColor Cyan
     Write-Host "  ${p}Backlog -Help                    Show this help" -ForegroundColor Cyan
     Write-Host ""
     Write-Host "  The cards in backlog/, release by release: releases with an order file" -ForegroundColor Gray
@@ -79,6 +107,9 @@ if (-not (Test-P20HubRoot $promptsRoot)) {
 . (Join-Path $PSScriptRoot 'Resolve-CardName.ps1')
 . (Join-Path $PSScriptRoot 'Resolve-Tracker.ps1')
 . (Join-Path $PSScriptRoot 'Move-CardFolder.ps1')
+. (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
+. (Join-Path $PSScriptRoot 'Resolve-SpaceCheckout.ps1')
+. (Join-Path $PSScriptRoot 'Ritual-Common.ps1')
 . (Join-Path $PSScriptRoot 'Read-Backlog.ps1')
 
 $p = Get-CliPrefix
@@ -92,8 +123,69 @@ if ((Resolve-P20Tracker -OrgUrl ([string]$cfg.Org)) -eq 'ado') {
 $folders = Get-PromptFolders
 $spaceDir = Split-Path $folders.Current -Parent
 $today = (Get-Date).ToString('yyyy-MM-dd')
-# Not wrapped in @(): the reader returns its array whole, an empty one included.
-$rows = Read-P20SpaceBacklog -SpaceDir $spaceDir -Today $today -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg) -Milestone $Milestone -Tag $Tag -Type $Type
+
+if ($AsJson) {
+    # -- GET /api/backlog's shape: the rows, joined to the tracker's open issues --
+    . (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
+    . (Join-Path $PSScriptRoot 'Ritual-Common.ps1')
+    . (Join-Path $PSScriptRoot 'Triage-Rules.ps1')
+    $parts = Read-P20SpaceBacklog -SpaceDir $spaceDir -Today $today -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg) -Parts
+    $resolvedSpace = Resolve-P20RitualSpace -Space '' -Config $cfg
+    $tracker = [ordered]@{ ok = $false; reason = '' }
+    $issues = @()
+    $kind = Resolve-P20Tracker -OrgUrl ([string]$resolvedSpace.org)
+    if ($kind -ne 'github') {
+        $tracker.reason = Format-P20TrackerReason -Key 'trackerNotGitHub' -Values @{ ritual = 'the backlog' }
+    }
+    elseif ($resolvedSpace.status -eq 'local' -or $resolvedSpace.status -eq 'archive') {
+        $tracker.reason = Format-P20TrackerReason -Key 'trackerNotAsked' -Values @{ status = $resolvedSpace.status }
+    }
+    else {
+        $target = Resolve-P20TrackerRepo -OrgUrl ([string]$resolvedSpace.org) -Projects $resolvedSpace.projects -CliPrefix $p
+        if ($target.Reason) {
+            $tracker.reason = Get-P20TrackerRepoReason -Target $target
+        }
+        elseif (-not (Find-P20NativeTool 'gh')) {
+            $tracker.reason = Format-P20TrackerReason -Key 'trackerGhMissing'
+        }
+        else {
+            $got = Invoke-P20RitualGh -Repo $target.Repo -Arguments @('issue', 'list', '--repo', $target.Repo, '--state', 'open',
+                '--limit', [string](Get-P20Consts).ghReads.openIssues, '--json', 'number,title,state,labels,milestone,createdAt,url')
+            if ($got.ok) { $issues = @($got.value); $tracker.ok = $true }
+            else { $tracker.reason = $got.reason }
+        }
+    }
+    $severities = @((Get-P20TriageRow).Row.severities | ForEach-Object { [string]$_ })
+    $clone = Get-P20BacklogClone -Space $resolvedSpace -CliPrefix $p
+    $cloneTags = Read-P20BacklogTags -Root $clone
+    $shipRead = Get-P20BacklogShipRead -Plans $parts.CardPlans -Root $clone -Tags $cloneTags
+    $joined = Get-P20BacklogRead -Cards $parts.Cards -Files $parts.Files -Today $today -Issues $issues -Severities $severities `
+        -CardPlans $shipRead.cards -Tags $cloneTags -Milestone $Milestone -Tag $Tag -Type $Type
+    # releases_reason is the route's key and words: "" when every release read answered. The route's
+    # other state key, releases, is the page's group-line words, which only the page draws.
+    $out = [ordered]@{
+        space           = [string]$resolvedSpace.slug
+        count           = @($joined.Rows).Count
+        rows            = @(@($joined.Rows) | ForEach-Object { ConvertTo-P20BacklogJsonRow $_ })
+        issues          = @(@($joined.Issues) | ForEach-Object { ConvertTo-P20BacklogJsonIssue $_ })
+        severities      = @($severities)
+        tracker         = $tracker
+        releases_reason = [string]$shipRead.reason
+    }
+    Write-Output (ConvertTo-Json -InputObject $out -Depth 6)
+    exit 0
+}
+# The cards a release tag was cut without sit in the release in progress, marked, as Releases
+# carries them: the clone's tags are read when the Space has one (none fetched), and are unknown
+# otherwise, so nothing is carried.
+$parts = Read-P20SpaceBacklog -SpaceDir $spaceDir -Today $today -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg) -Parts
+$shownSpace = Resolve-P20RitualSpace -Space '' -Config $cfg
+$clone = Get-P20BacklogClone -Space $shownSpace -CliPrefix $p
+$cloneTags = Read-P20BacklogTags -Root $clone
+$shipRead = Get-P20BacklogShipRead -Plans $parts.CardPlans -Root $clone -Tags $cloneTags
+$rows = @((Get-P20BacklogRead -Cards $parts.Cards -Files $parts.Files -Today $today `
+            -CardPlans $shipRead.cards `
+            -Tags $cloneTags -Milestone $Milestone -Tag $Tag -Type $Type).Rows)
 
 $filters = @()
 if ($Milestone) { $filters += "release '$Milestone'" }
@@ -142,7 +234,7 @@ $cells = @($rows | ForEach-Object {
             State     = $state
             Id        = [string]$_.Id
             Type      = Format-Cell ([string]$_.Type) 12
-            Release   = Format-Cell ([string]$_.Milestone) 24
+            Release   = (Format-Cell ([string]$_.Release) 24) + $(if ($_.CarriedLine) { " ($($_.CarriedLine))" } else { '' })
             Tags      = Format-Cell (@($_.Tags) -join ', ') 20
             Age       = $age
             Title     = [string]$_.Title
@@ -160,4 +252,9 @@ foreach ($col in $columns) { $header[$col] = $col }
 Write-Host (& $line $header) -ForegroundColor DarkGray
 foreach ($c in $cells) { Write-Host (& $line $c) }
 Write-Host ""
+# A release whose commits could not be read is said, plainly: its cards read by its tag name alone.
+if ([string]$shipRead.reason) {
+    Write-Host "  $($shipRead.reason)" -ForegroundColor Gray
+    Write-Host ""
+}
 exit 0

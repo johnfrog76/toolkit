@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { MyWork } from "./MyWork";
-import { IssueFilterRows } from "./IssueFilterRows";
-import type { WorkItemInfo } from "./api.ado";
+import { buttonClassFor } from "./fluentAppearance.testUtil";
+import { PageFilterBar } from "./PageFilterBar";
+import type { PromptInfo, WorkItemInfo } from "./api.ado";
+import cardTable from "./fixtures/card-for-item.json";
 import { workItemsPath } from "./issueAxes";
 import { expectListPanelShape } from "../../shell/kinds/panelShapeAssert";
 
@@ -14,11 +16,23 @@ const chipName = (label: string) =>
 // action goes somewhere, the menu holds the rest. On a gh space the exposed
 // action is the reading room and github.com is a menu item; on ADO
 // there is no reading room, so the row still opens the board.
-jest.mock("./ActionDialog", () => ({ ActionDialog: () => null }));
+// The dialog is drawn for real only where a test asks (`realDialog`): the
+// pairing of My Work's create button with the dialog it opens.
+let realDialog = false;
+jest.mock("./ActionDialog", () => {
+  const actual = jest.requireActual("./ActionDialog");
+  return {
+    ...actual,
+    ActionDialog: (props: Parameters<typeof actual.ActionDialog>[0]) =>
+      realDialog ? actual.ActionDialog(props) : null,
+  };
+});
 
 let tracker = "github";
 jest.mock("../../shell/api", () => ({
   useGetEnvQuery: () => ({ data: { tracker } }),
+  useGetSpaceVisibilityQuery: () => ({ data: undefined }),
+  useRefreshSpaceVisibilityMutation: () => [jest.fn(), { isLoading: false }],
 }));
 
 const ITEM: WorkItemInfo = {
@@ -39,6 +53,8 @@ let workAnswer: {
   data: { count: 1, items: [ITEM] },
 };
 let lastArg: unknown;
+// The card list the app already holds (GET /api/status): none, unless a test says.
+let statusPrompts: PromptInfo[] = [];
 const editCalls: unknown[] = [];
 let editAnswer: { status: string; error?: string; output?: string | null } = { status: "success" };
 jest.mock("./api.ado", () => ({
@@ -58,6 +74,12 @@ jest.mock("./api.ado", () => ({
     },
     { isLoading: false },
   ],
+  useGetStatusQuery: () => ({ data: { count: statusPrompts.length, prompts: statusPrompts } }),
+  useCreatePromptMutation: () => [jest.fn()],
+  useUploadAssetMutation: () => [jest.fn()],
+  useResolveBugMutation: () => [jest.fn()],
+  useCreatePRMutation: () => [jest.fn()],
+  useCreateAdoItemMutation: () => [jest.fn()],
   useGetWorkItemsQuery: (arg: unknown) => {
     lastArg = arg;
     return {
@@ -72,8 +94,10 @@ jest.mock("./api.ado", () => ({
 beforeEach(() => {
   workAnswer = { data: { count: 1, items: [ITEM] } };
   lastArg = undefined;
+  statusPrompts = [];
   editCalls.length = 0;
   editAnswer = { status: "success" };
+  realDialog = false;
   window.localStorage.clear();
 });
 
@@ -82,13 +106,35 @@ function Where() {
   return <div data-testid="where">{loc.pathname + loc.search}</div>;
 }
 
-// The Issues tab as Home draws it on a GitHub Space: the filter drawer's
-// Issues section above the list, the two reading one set of choices. On ADO
-// the drawer holds no Issues section, so none is drawn.
-function mount(props: Parameters<typeof MyWork>[0] = {}) {
-  const drawer = tracker === "github" ? <IssueFilterRows /> : null;
-  return render(
-    <MemoryRouter initialEntries={["/backlog"]}>
+// The Issues tab as Home draws it on a GitHub Space: the page's search-and-filters
+// bar above the list, the two reading one set of choices from the address, with
+// the panel opened so its groups can be reached. On ADO there is no bar.
+// On ADO the rows' tests are about rows, not the state My Work opens on (its own
+// describe, below), so they read every state unless a path says otherwise.
+/** The page's bar, as far as a panel's Show all reaches it: the Filters button the focus
+ *  goes to (shared/FilterBar.tsx's focusFilterButton). */
+function BarStub() {
+  return (
+    <div data-filter-bar="">
+      <button type="button" data-filter-button="">
+        Filters
+      </button>
+    </div>
+  );
+}
+
+function mount(
+  props: Parameters<typeof MyWork>[0] = {},
+  path = tracker === "ado" ? "/backlog?workState=All" : "/backlog",
+) {
+  const drawer =
+    tracker === "github" ? (
+      <PageFilterBar value="" onChange={() => {}} sections={["search", "issues"]} />
+    ) : (
+      <BarStub />
+    );
+  const r = render(
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route
           path="*"
@@ -103,6 +149,8 @@ function mount(props: Parameters<typeof MyWork>[0] = {}) {
       </Routes>
     </MemoryRouter>,
   );
+  if (drawer) fireEvent.click(screen.getByRole("button", { name: /^Filters\b/ }));
+  return r;
 }
 
 describe("an Issues row", () => {
@@ -169,9 +217,8 @@ describe("a pinned issue", () => {
 
   it("a filter still answers its question: a pin routed to Opus is not under Sonnet", () => {
     tracker = "github";
-    window.localStorage.setItem("ado.issues.worker", "sonnet");
     workAnswer = { data: { count: rows.length, items: rows } };
-    mount();
+    mount({}, "/backlog?worker=sonnet");
     expect(titles()).toEqual(["for sonnet"]);
   });
 
@@ -227,19 +274,40 @@ describe("a pinned issue", () => {
 });
 
 // The footer + names what it makes in the tracker's own words: on gh
-// it said "New ADO Item" once.
+// it said "New ADO Item" once. It makes an item on the tracker, not a card,
+// so the word is drawn beside the +, not only on hover -- Active Cards'
+// bare + sits beside it and opens the card dialog.
 describe("the Issues tab's footer +", () => {
-  it("on gh: New GitHub Issue", () => {
+  it("on gh: New GitHub issue, as a visible word", () => {
     tracker = "github";
     mount();
-    expect(screen.getByRole("button", { name: "New GitHub Issue" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "New ADO Item" })).toBeNull();
+    const button = screen.getByRole("button", { name: "New GitHub issue" });
+    expect(button.textContent).toBe("New GitHub issue");
+    expect(button.hasAttribute("data-create-labelled")).toBe(true);
+    expect(screen.queryByRole("button", { name: /New ADO item/i })).toBeNull();
   });
 
-  it("on ADO: New ADO Item", () => {
+  it("on ADO: New ADO item, as a visible word", () => {
     tracker = "ado";
     mount();
-    expect(screen.getByRole("button", { name: "New ADO Item" })).toBeTruthy();
+    const button = screen.getByRole("button", { name: "New ADO item" });
+    expect(button.textContent).toBe("New ADO item");
+    expect(screen.queryByRole("button", { name: /New GitHub issue/i })).toBeNull();
+  });
+
+  // The button shows the dialog's title in sentence case; the dialog keeps its
+  // title case. The same words, so the button promises what opens.
+  it.each([
+    ["ado", "New ADO item", "New ADO Item"],
+    ["github", "New GitHub issue", "New GitHub Issue"],
+  ])("on %s: %s opens the dialog of the same words", (tr, word, title) => {
+    tracker = tr;
+    realDialog = true;
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: word }));
+    const heading = within(screen.getByRole("dialog")).getByRole("heading").textContent ?? "";
+    expect(heading).toBe(title);
+    expect(heading.toLowerCase()).toBe(word.toLowerCase());
   });
 });
 
@@ -315,7 +383,7 @@ describe("the Issues tab's states say where and what", () => {
     workAnswer = { data: { count: 0, items: [] } };
     mount();
     fireEvent.click(
-      within(screen.getByRole("radiogroup", { name: "Assigned to" })).getByRole("radio", {
+      within(screen.getByRole("radiogroup", { name: "Assignee" })).getByRole("radio", {
         name: chipName("me"),
       }),
     );
@@ -331,7 +399,7 @@ describe("the Issues tab's states say where and what", () => {
     mount();
     fireEvent.click(screen.getByRole("button", { name: `Actions for ${ITEM.title}` }));
     const items = (await screen.findAllByRole("menuitem")).map((m) => m.textContent);
-    expect(items).toEqual(["Make a card", "Resolve Work Item"]);
+    expect(items).toEqual(["Make a card", "Resolve work item"]);
   });
 });
 
@@ -345,31 +413,32 @@ describe("the Issues tab's chip groups", () => {
   it("opens on today's view -- open issues, assigned to all -- and asks for nothing closed", () => {
     tracker = "github";
     mount();
-    expect(chip("Issue state", "open").getAttribute("aria-checked")).toBe("true");
-    expect(chip("Assigned to", "assigned to all").getAttribute("aria-checked")).toBe("true");
+    expect(chip("Status", "open").getAttribute("aria-checked")).toBe("true");
+    expect(chip("Assignee", "assigned to all").getAttribute("aria-checked")).toBe("true");
     expect(lastArg).toEqual({ all: true, state: "open" });
   });
 
   it("state and assignee are two controls, and each choice is asked of the agent", () => {
     tracker = "github";
     mount();
-    fireEvent.click(chip("Issue state", "closed"));
+    fireEvent.click(chip("Status", "closed"));
     expect(lastArg).toEqual({ all: true, state: "closed" });
-    fireEvent.click(chip("Assigned to", "me"));
+    fireEvent.click(chip("Assignee", "me"));
     expect(lastArg).toEqual({ all: false, state: "closed" });
-    fireEvent.click(chip("Issue state", "all issues"));
+    fireEvent.click(chip("Status", "all issues"));
     expect(lastArg).toEqual({ all: false, state: "all" });
   });
 
-  it("the choice is remembered per browser", () => {
+  it("the choice is kept in the address, and read back from it", () => {
     tracker = "github";
     const first = mount();
-    fireEvent.click(chip("Issue state", "closed"));
-    fireEvent.click(chip("Assigned to", "me"));
+    fireEvent.click(chip("Status", "closed"));
+    fireEvent.click(chip("Assignee", "me"));
+    expect(screen.getByTestId("where").textContent).toBe("/backlog?state=closed&assignee=me");
     first.unmount();
-    mount();
-    expect(chip("Issue state", "closed").getAttribute("aria-checked")).toBe("true");
-    expect(chip("Assigned to", "me").getAttribute("aria-checked")).toBe("true");
+    mount({}, "/backlog?state=closed&assignee=me");
+    expect(chip("Status", "closed").getAttribute("aria-checked")).toBe("true");
+    expect(chip("Assignee", "me").getAttribute("aria-checked")).toBe("true");
     expect(lastArg).toEqual({ all: false, state: "closed" });
   });
 
@@ -396,12 +465,11 @@ describe("the Issues tab's chip groups", () => {
 
   it("an empty closed view says so, names the filter, and the chips stay reachable", () => {
     tracker = "github";
-    window.localStorage.setItem("ado.issues.state", "closed");
     workAnswer = { data: { count: 0, items: [] } };
-    mount();
+    mount({}, "/backlog?state=closed");
     expect(screen.getByText("No closed GitHub issues")).toBeTruthy();
     expect(screen.getByText("closed issues · assigned to all")).toBeTruthy();
-    expect(chip("Issue state", "open")).toBeTruthy();
+    expect(chip("Status", "open")).toBeTruthy();
   });
 
   describe("worked by", () => {
@@ -417,7 +485,7 @@ describe("the Issues tab's chip groups", () => {
       tracker = "github";
       workAnswer = { data: { count: items.length, items } };
       mount();
-      const labels = within(group("Worked by"))
+      const labels = within(group("Model"))
         .getAllByRole("radio")
         .map((r) => r.textContent);
       expect(labels).toEqual(["all5", "opus1", "fable1", "sonnet1", "haiku1"]);
@@ -433,24 +501,24 @@ describe("the Issues tab's chip groups", () => {
       }
     });
 
-    it("choosing one filters the list and is remembered", () => {
+    it("choosing one filters the list and is kept in the address", () => {
       tracker = "github";
       workAnswer = { data: { count: items.length, items } };
       const first = mount();
-      fireEvent.click(chip("Worked by", "fable"));
+      fireEvent.click(chip("Model", "fable"));
       expect(screen.getByText("one for fable")).toBeTruthy();
       expect(screen.queryByText("one for opus")).toBeNull();
+      expect(screen.getByTestId("where").textContent).toBe("/backlog?worker=fable");
       first.unmount();
-      mount();
-      expect(chip("Worked by", "fable").getAttribute("aria-checked")).toBe("true");
+      mount({}, "/backlog?worker=fable");
+      expect(chip("Model", "fable").getAttribute("aria-checked")).toBe("true");
       expect(screen.queryByText("one for opus")).toBeNull();
     });
 
-    it("no worker labels, no group -- and a remembered worker the list lost reads as all", () => {
+    it("no worker labels, no group -- and a worker in the address the list lost reads as all", () => {
       tracker = "github";
-      window.localStorage.setItem("ado.issues.worker", "opus");
-      mount();
-      expect(screen.queryByRole("radiogroup", { name: "Worked by" })).toBeNull();
+      mount({}, "/backlog?worker=opus");
+      expect(screen.queryByRole("radiogroup", { name: "Model" })).toBeNull();
       expect(screen.getByText(ITEM.title)).toBeTruthy();
     });
   });
@@ -465,7 +533,7 @@ describe("the Issues tab's chip groups", () => {
 
 // The Issues filters live in the filter drawer; the tab says what they
 // are set to in one line, and search reaches the issues.
-describe("the Issues filters, in the drawer", () => {
+describe("the Issues filters, in the bar", () => {
   const rows: WorkItemInfo[] = [
     {
       ...ITEM,
@@ -510,21 +578,22 @@ describe("the Issues filters, in the drawer", () => {
     expect(shown()).toEqual(["Bug: the drawer hides the search"]);
     expect(screen.getByText("open issues · assigned to all · sev2")).toBeTruthy();
     fireEvent.click(chip("Severity", "any sev"));
-    fireEvent.click(chip("Kind", "feat"));
+    fireEvent.click(chip("Type", "feat"));
     expect(shown()).toEqual(["Feature: milestones on Stats"]);
-    fireEvent.click(chip("Kind", "feat")); // the active chip sets it back
+    fireEvent.click(chip("Type", "any kind"));
     fireEvent.click(chip("Milestone", "Next three"));
     expect(shown()).toEqual(["Bug: the drawer hides the search"]);
   });
 
-  it("the label choices are remembered per browser, like the chip groups", () => {
+  it("the label choices are kept in the address, like the chip groups", () => {
     tracker = "github";
     workAnswer = { data: { count: rows.length, items: rows } };
     const first = mount();
-    fireEvent.click(chip("Kind", "bug"));
+    fireEvent.click(chip("Type", "bug"));
+    expect(screen.getByTestId("where").textContent).toBe("/backlog?kind=bug");
     first.unmount();
-    mount();
-    expect(chip("Kind", "bug").getAttribute("aria-checked")).toBe("true");
+    mount({}, "/backlog?kind=bug");
+    expect(chip("Type", "bug").getAttribute("aria-checked")).toBe("true");
     expect(shown()).toEqual(["Bug: the drawer hides the search"]);
   });
 
@@ -538,14 +607,39 @@ describe("the Issues filters, in the drawer", () => {
   ])("search %s reaches the issues", (text, want) => {
     tracker = "github";
     workAnswer = { data: { count: rows.length, items: rows } };
-    mount({ filter: text });
+    mount({}, `/backlog?q=${encodeURIComponent(text)}`);
     expect(shown()).toEqual(want);
+  });
+
+  // While the list is narrowed in the browser, its count says so: "1 of 3", the second
+  // number what the agent's query returned. The agent's own axes narrow nothing here.
+  it.each([
+    ["/backlog", "3"],
+    ["/backlog?state=closed", "3"],
+    ["/backlog?assignee=me", "3"],
+    ["/backlog?kind=bug", "1 of 3"],
+    ["/backlog?sev=sev2&kind=bug", "1 of 3"],
+    ["/backlog?q=feature", "1 of 3"],
+    ["/backlog?kind=bogus", "3"],
+    ["/backlog?worker=opus&kind=issue", "0 of 3"],
+  ])("at %s the header count reads %s", (path, want) => {
+    tracker = "github";
+    workAnswer = { data: { count: rows.length, items: rows } };
+    const { container } = mount({}, path);
+    expect(container.querySelector("[data-panel-count]")?.textContent).toBe(want);
+  });
+
+  it("on ADO the Issues' choices do not reach it: its search narrows it, said as x of y", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: rows.length, items: rows } };
+    const { container } = mount({ filter: "Bug" }, "/backlog?kind=bug&workState=All");
+    expect(container.querySelector("[data-panel-count]")?.textContent).toBe(`1 of ${rows.length}`);
   });
 
   it("a lane or repo chosen for the cards never empties the Issues", () => {
     tracker = "github";
     workAnswer = { data: { count: rows.length, items: rows } };
-    mount({ globalState: "Active", activeRepo: "somewhere-else" });
+    mount({ activeRepo: "somewhere-else" }, "/backlog?workState=New");
     expect(shown()).toHaveLength(3);
   });
 });
@@ -611,11 +705,10 @@ describe("on ADO, a read that failed is a failure, and an empty answer is empty"
     expect(document.body.textContent).not.toMatch(/boards query|exit code/);
   });
 
-  it("ok false: the state picker is disabled and no count reads 0", () => {
+  it("ok false: no count reads 0", () => {
     tracker = "ado";
     workAnswer = { data: { count: 0, items: [], reason: SIGN_IN, ok: false } };
-    mount({ stateOptions: ["All", "Active"] });
-    expect((screen.getByRole("combobox") as HTMLSelectElement).disabled).toBe(true);
+    mount();
     expect(document.querySelector("[data-panel-count]")).toBeNull();
   });
 
@@ -626,11 +719,10 @@ describe("on ADO, a read that failed is a failure, and an empty answer is empty"
     expect(document.querySelector("[data-panel-count]")).toBeNull();
   });
 
-  it("an empty answer keeps its picker and its count", () => {
+  it("an empty answer keeps its count", () => {
     tracker = "ado";
     workAnswer = { data: { count: 0, items: [], reason: null, ok: true } };
-    mount({ stateOptions: ["All", "Active"] });
-    expect((screen.getByRole("combobox") as HTMLSelectElement).disabled).toBe(false);
+    mount();
     expect(document.querySelector("[data-panel-count]")?.textContent).toBe("0");
   });
 
@@ -668,5 +760,229 @@ describe("on ADO, a read that failed is a failure, and an empty answer is empty"
     mount();
     expect(screen.getByText("No open GitHub issues")).toBeTruthy();
     expect(screen.getByText(why)).toBeTruthy();
+  });
+});
+
+// A row whose item already has a card says so, and its menu opens the card
+// instead of offering to make one. The match is by id, over the shared table
+// (fixtures/card-for-item.json, which cardForItem.test.ts holds row by row).
+describe("a row whose item has a card", () => {
+  const CARDS = cardTable.cards as unknown as PromptInfo[];
+  const chips = () =>
+    Array.from(document.querySelectorAll("[title^='Has a card:']")).map((b) => b.textContent);
+  const rowsFor = (ids: number[]): WorkItemInfo[] =>
+    ids.map((id) => ({
+      ...ITEM,
+      id,
+      title: `Item ${id}`,
+      url: `https://github.com/johnfrog76/toolkit/issues/${id}`,
+    }));
+  // On GitHub a card matches only through its issue URL, as NewPrompt writes it:
+  // the table's cards, each linked to its id's issue in the rows' repo.
+  const withIssueUrls = (cards: PromptInfo[]): PromptInfo[] =>
+    cards.map((c) => ({
+      ...c,
+      ado_url: c.id ? `https://github.com/johnfrog76/toolkit/issues/${c.id}` : null,
+    }));
+
+  it.each(["github", "ado"])(
+    "on %s: of five assigned items, the two with a card show the chip and offer Open card",
+    async (t) => {
+      tracker = t;
+      statusPrompts = withIssueUrls(CARDS);
+      // 141 and 402 have cards; 1411 contains 141, 14 is inside it, 139 is a slug's number.
+      const rows = rowsFor([141, 1411, 14, 402, 139]);
+      workAnswer = { data: { count: rows.length, items: rows } };
+      mount();
+      expect(chips()).toEqual(["card", "card"]);
+      const menuOf = async (title: string) => {
+        fireEvent.click(screen.getByRole("button", { name: `Actions for ${title}` }));
+        const words = (await screen.findAllByRole("menuitem")).map((m) => m.textContent);
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        return words;
+      };
+      for (const id of [141, 402]) {
+        const words = await menuOf(`Item ${id}`);
+        expect(words).toContain("Open card");
+        expect(words).not.toContain("Make a card");
+      }
+      for (const id of [1411, 14, 139]) {
+        const words = await menuOf(`Item ${id}`);
+        expect(words).toContain("Make a card");
+        expect(words).not.toContain("Open card");
+      }
+    },
+  );
+
+  it("the chip wears Open card's document icon, decorative, so its text is still just card", () => {
+    tracker = "ado";
+    statusPrompts = CARDS;
+    workAnswer = { data: { count: 1, items: rowsFor([141]) } };
+    mount();
+    const chip = document.querySelector("[title^='Has a card:']")!;
+    expect(chip.textContent).toBe("card");
+    const svg = chip.querySelector("svg");
+    expect(svg).not.toBeNull();
+    expect(svg!.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("Open card opens the card's page, by its filename", async () => {
+    tracker = "github";
+    statusPrompts = withIssueUrls(CARDS);
+    workAnswer = { data: { count: 1, items: rowsFor([144]) } };
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Item 144" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Open card" }));
+    expect(screen.getByTestId("where").textContent).toBe("/prompts/US-144-sign-up-flow.md");
+  });
+
+  it("every row of the table: the chip where the table names a card, none where it names none", () => {
+    tracker = "ado";
+    statusPrompts = CARDS;
+    for (const r of cardTable.rows) {
+      workAnswer = { data: { count: 1, items: rowsFor([r.item]) } };
+      const { unmount } = mount();
+      expect([r.item, chips().length]).toEqual([r.item, r.card ? 1 : 0]);
+      unmount();
+    }
+  });
+
+  it("a Space reading two repos: a's card marks a's #12 only, and b's #12 keeps Make a card", async () => {
+    tracker = "github";
+    statusPrompts = cardTable.github.cards as unknown as PromptInfo[];
+    const rows: WorkItemInfo[] = ["a", "b"].map((repo) => ({
+      ...ITEM,
+      id: 12,
+      title: `Issue ${repo}#12`,
+      project: repo,
+      url: `https://github.com/owner/${repo}/issues/12`,
+    }));
+    workAnswer = { data: { count: 2, items: rows } };
+    mount();
+    expect(chips()).toEqual(["card"]);
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Issue b#12" }));
+    const words = (await screen.findAllByRole("menuitem")).map((m) => m.textContent);
+    expect(words[0]).toBe("Make a card");
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Issue a#12" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Open card" }));
+    expect(screen.getByTestId("where").textContent).toBe("/prompts/12-fix-a.md");
+  });
+
+  it("with no card list yet, every row keeps Make a card", async () => {
+    tracker = "github";
+    statusPrompts = [];
+    mount();
+    expect(chips()).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: `Actions for ${ITEM.title}` }));
+    const items = (await screen.findAllByRole("menuitem")).map((m) => m.textContent);
+    expect(items[0]).toBe("Make a card");
+  });
+});
+
+// On an Azure DevOps Space My Work opens on Active -- the tracker's own word for
+// work being worked on -- with every other state one click away. The choice is
+// the address's: never written while it is the default, read back on a reload.
+describe("on ADO, My Work opens on Active", () => {
+  const wi = (id: number, state: string): WorkItemInfo => ({
+    ...ITEM,
+    id,
+    title: `Item ${id}`,
+    state,
+    type: "Bug",
+    url: `https://dev.azure.com/o/p/_workitems/edit/${id}`,
+  });
+  const count = () => document.querySelector("[data-panel-count]")?.textContent;
+
+  it("shows the active items, says x of y, has no dropdown, and writes nothing", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 2, items: [wi(1, "Active"), wi(2, "New")] } };
+    mount({}, "/");
+    expect(screen.getByText("Item 1")).toBeTruthy();
+    expect(screen.queryByText("Item 2")).toBeNull();
+    expect(count()).toBe("1 of 2");
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.getByTestId("where").textContent).toBe("/");
+  });
+
+  it("reads the Work state from the address: All, or another state", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 2, items: [wi(1, "Active"), wi(2, "New")] } };
+    const r = mount({}, "/?workState=All");
+    expect(screen.getByText("Item 2")).toBeTruthy();
+    expect(count()).toBe("2");
+    r.unmount();
+    mount({}, "/?workState=New");
+    expect(screen.queryByText("Item 1")).toBeNull();
+    expect(screen.getByText("Item 2")).toBeTruthy();
+  });
+
+  it("nothing active: says so, how many are in all states, and Show all states sets the axis", async () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 5, items: [1, 2, 3, 4, 5].map((n) => wi(n, "New")) } };
+    mount({}, "/");
+    expect(screen.getByText("Nothing active right now")).toBeTruthy();
+    expect(screen.getByText("5 work items in all states.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show all states" }).className).toBe(
+      buttonClassFor({ appearance: "outline", size: "small" }),
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Show all states" }));
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+    });
+    expect(screen.getByTestId("where").textContent).toBe("/?workState=All");
+    expect(screen.getByText("Item 3")).toBeTruthy();
+    // The button that was clicked is gone; the focus is on the bar's Filters button.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Filters" }));
+  });
+
+  it("one work item is singular", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 1, items: [wi(1, "New")] } };
+    mount({}, "/");
+    expect(screen.getByText("1 work item in all states.")).toBeTruthy();
+  });
+
+  it("a project filter that empties it first is the filter's state, as before", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 2, items: [wi(1, "Active"), wi(2, "New")] } };
+    mount({ activeRepo: "elsewhere" }, "/");
+    expect(
+      screen.getByText('No work items with Project "elsewhere" and Work state "Active"'),
+    ).toBeTruthy();
+    expect(screen.getByText("2 hidden by the filters.")).toBeTruthy();
+    expect(screen.queryByText("Nothing active right now")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show all states" })).toBeNull();
+  });
+
+  // The empty state names every filter that hides a row the search would show
+  // (filteredEmpty.ts): with a search alone it reads as it always did.
+  it("a search and a state that both hide rows are both named", () => {
+    tracker = "ado";
+    workAnswer = {
+      data: { count: 2, items: [wi(1, "Active"), { ...wi(2, "New"), title: "login fails" }] },
+    };
+    mount({ filter: "login" }, "/?workState=Resolved");
+    // The query reads any whitespace as one space; the drawn text holds the pair together.
+    const title = screen.getByText('No work items matching "login" with Work state "Resolved"');
+    expect(title.textContent).toBe(
+      'No work items matching "login" with Work\u00A0state\u00A0"Resolved"',
+    );
+    expect(screen.getByText("2 hidden by the filter.")).toBeTruthy();
+  });
+
+  it("a search that matches nothing is named alone, in the words it always had", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 2, items: [wi(1, "Active"), wi(2, "New")] } };
+    mount({ filter: "login" }, "/?workState=Resolved");
+    expect(screen.getByText('No work items matching "login"')).toBeTruthy();
+    expect(screen.getByText("2 hidden by the filter.")).toBeTruthy();
+  });
+
+  it("a process with no Active state still opens on Active (a known gap)", () => {
+    tracker = "ado";
+    workAnswer = { data: { count: 1, items: [wi(1, "Committed")] } };
+    mount({}, "/");
+    expect(screen.getByText("Nothing active right now")).toBeTruthy();
   });
 });

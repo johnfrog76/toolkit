@@ -47,7 +47,7 @@ export function checkLabel(key: string, tracker: EnvStatus["tracker"]): string {
 }
 
 export function envBadge(
-  env: Pick<EnvStatus, "tier" | "spaceStatus"> & Partial<Pick<EnvStatus, "tracker">>,
+  env: Pick<EnvStatus, "tier" | "spaceStatus"> & Partial<Pick<EnvStatus, "tracker" | "checks">>,
 ): EnvBadge {
   // A Space with no tracker (or an older agent that does not say) has no name to give.
   const name = trackerName(env.tracker) || "tracker";
@@ -82,7 +82,16 @@ export function envBadge(
       tooltip: `Full -- this Space's ${name} answered, and this machine has the repo and git`,
     };
   }
-  // An ACTIVE Space that is not at tier 1: it tried, and its tracker did not answer.
+  // An ACTIVE Space that is not at tier 1: it tried, and its tracker refused the
+  // sign-in -- named, with its code; the next step is the CLI's -- or did not answer.
+  const refusal = env.checks?.adoReachable?.refusal;
+  if (refusal) {
+    return {
+      label: "Offline",
+      color: "warning",
+      tooltip: `Offline -- this machine has the repo and git, but this Space's ${name} refused the sign-in (${refusal.code})`,
+    };
+  }
   return {
     label: "Offline",
     color: "warning",
@@ -97,7 +106,7 @@ export function envBadge(
  * neutral. The tooltip is envBadge's sentence, which says which of those it is.
  */
 export function envPill(
-  env: Pick<EnvStatus, "tier" | "spaceStatus"> & Partial<Pick<EnvStatus, "tracker">>,
+  env: Pick<EnvStatus, "tier" | "spaceStatus"> & Partial<Pick<EnvStatus, "tracker" | "checks">>,
 ): EnvBadge {
   const badge = envBadge(env);
   if (badge.label === "Full") return badge;

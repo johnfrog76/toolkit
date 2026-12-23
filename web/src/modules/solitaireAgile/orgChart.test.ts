@@ -159,7 +159,7 @@ describe("a seat's portrait", () => {
     }
   });
 
-  it("a seat that takes one draws its portrait; without one, its own face; a seat that takes none ignores it", () => {
+  it("a seat that takes one draws its portrait; without one, its own face; a portrait that is no id is ignored", () => {
     const chart = orgResponse("portrait-on-the-owner").tree;
     expect(seatFace(chart.positions[0], 0)).toBe("new-hire");
     expect(defaultSeatFace(chart.positions[0], 0)).toBe("owner");
@@ -170,9 +170,8 @@ describe("a seat's portrait", () => {
     const odd = { ...plain, seats: [{ ...plain.seats[0], portrait: "mascot" }] };
     expect(seatFace(odd, 0)).toBe("owner");
     const pm = chart.positions[1];
-    expect(seatFace({ ...pm, seats: [{ ...pm.seats[0], portrait: "qa" }] }, 0)).toBe(
-      seatFace(pm, 0),
-    );
+    // Every seat takes one, so a chosen portrait draws on any seat.
+    expect(seatFace({ ...pm, seats: [{ ...pm.seats[0], portrait: "qa" }] }, 0)).toBe("qa");
   });
 });
 
@@ -304,6 +303,7 @@ function presetPositions(file: string): OrgPosition[] {
         })),
         promptTitle: null,
         promptRef: null,
+        promptDescription: null,
       });
       walk(p.id, level + 1);
     }
@@ -378,6 +378,7 @@ describe("the seat dialog's rules", () => {
     seats: [],
     promptTitle: null,
     promptRef: null,
+    promptDescription: null,
     defaultModelName: null,
     defaultModelFamily: null,
     ...over,

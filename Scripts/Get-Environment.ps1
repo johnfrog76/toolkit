@@ -146,8 +146,10 @@ if ($azCliInstalled) {
             # so reachability reflects actual access, not mere org reachability.
             # (A raw connectionData/token probe can 302 even when the CLI works.)
             $projRead = Invoke-P20TrackerRead 'az' @('devops', 'project', 'list', '--org', $cfg.Org, '--query', 'value[0].name', '-o', 'tsv')
-            $adoReachable = ($projRead.Code -eq 0 -and [bool](($projRead.Out -join '').Trim()))
-            if (-not $adoReachable) { $adoRefusal = Get-P20AdoProbeRefusal -Text ((@($projRead.Lines) -join ' ')) }
+            # The one rule the agent's probe reads too (Tests/fixtures/ado-refusal/table.json).
+            $adoVerdict = Get-P20AdoProbeVerdict -ExitCode $projRead.Code -Out @($projRead.Out) -Lines @($projRead.Lines)
+            $adoReachable = ($adoVerdict.Read -eq 'reachable')
+            $adoRefusal = $adoVerdict.Code
         }
     }
 }
@@ -175,12 +177,12 @@ if ($tier -eq 2) {
     elseif ($cfg.OrgStatus -eq 'local') { $tierWhy = "$orgWord works from its cards; Azure DevOps is not contacted" }
     elseif (-not $toolInstalled) { $tierWhy = "$orgWord is active but $toolWord is not installed" }
     elseif (-not $toolAuthenticated) { $tierWhy = "$orgWord is active but $toolWord is not signed in" }
-    elseif ($trackerKind -ne 'github' -and $adoRefusal) { $tierWhy = "$orgWord is active but Azure DevOps refused the sign-in ($adoRefusal)" }
+    elseif ($trackerKind -ne 'github' -and $adoRefusal) { $tierWhy = Format-P20AdoRefusedTierWhy -Slug ([string]$cfg.ActiveSpace) -Code ([string]$adoRefusal) }
     else { $tierWhy = "$orgWord is active but $trackerName did not answer" }
 }
 $tierLabel = switch ($tier) {
     1 { 'Full (Tier 1)' }
-    2 { "Working from your cards (Tier 2) -- $tierWhy" }
+    2 { Format-P20TierTwoLabel -Why $tierWhy }
     3 { 'Minimal (Tier 3)' }
 }
 
@@ -307,7 +309,9 @@ if ($trackerKind -eq 'github') {
             Write-Check $false 'GitHub Add-on' 'the address names no owner'
         }
         else {
-            Write-Check $ghReachable 'GitHub Add-on' $(if ($ghReachable) { "connected ($trackerOwner)" } else { "unreachable ($trackerOwner)" })
+            # The tracker row's sentence is the Azure DevOps row's (consts.json signIn), the owner in {org}.
+            $ghDetail = if ($ghReachable) { [string](Get-P20Consts).signIn.connectedDetail } else { [string](Get-P20Consts).signIn.unreachableDetail }
+            Write-Check $ghReachable 'GitHub Add-on' $ghDetail.Replace('{org}', $trackerOwner)
         }
     }
 }
@@ -342,10 +346,9 @@ if ($azCliInstalled) {
         Write-Check $false 'ADO Add-on' 'no org URL configured'
     }
     else {
-        $adoName = ([string]$cfg.Org).TrimEnd('/').Split('/')[-1]
-        $adoDetail = "unreachable ($adoName)"
-        if ($adoReachable) { $adoDetail = "connected ($adoName)" }
-        elseif ($adoRefusal) { $adoDetail = "refused the sign-in ($adoName, $adoRefusal) -- $(Get-P20AdoRefusalNextStep)" }
+        $adoRead = 'unreachable'
+        if ($adoReachable) { $adoRead = 'reachable' } elseif ($adoRefusal) { $adoRead = 'refused' }
+        $adoDetail = Format-P20AdoProbeDetail -OrgUrl ([string]$cfg.Org) -Verdict ([PSCustomObject]@{ Read = $adoRead; Code = $adoRefusal })
         Write-Check $adoReachable 'ADO Add-on' $adoDetail
     }
 }

@@ -47,6 +47,9 @@ EXPECTED = {
     # A card's two planning lines, each its own: Plan -Milestone and Plan -Sprint write them.
     ("stamps", "release"): "**Release:**",
     ("stamps", "milestone"): "**Milestone:**",
+    # An order file's line naming a GitHub milestone the release wraps.
+    ("stamps", "githubMilestone"): "**GitHub milestone:**",
+    ("stamps", "maintenance"): "**Maintenance:**",
     ("stamps", "sprint"): "**Sprint:**",
     # Who did the work on a card an agent worked: its model id, beside the Assigned line.
     ("stamps", "agent"): "**Agent:**",
@@ -61,6 +64,7 @@ EXPECTED = {
     ("tokens", "spec"): "> Spec:",
     # The card's Tags: line: Tag writes it, the suggestion and the board's filter read it.
     ("tokens", "tags"): "Tags:",
+    ("tokens", "squashPhrase"): "squash-merged to",
     ("regex", "prUrlLine"): r"(?m)^PR URL:\s*https://",
     ("regex", "prReviewHeading"): r"(?m)^##\s+PR Review Comments",
     ("regex", "commitBullet"): r"(?m)^\s*-\s+`?([0-9a-f]{7,})`?",
@@ -133,6 +137,11 @@ EXPECTED = {
     ("regex", "adoOrgVisualStudio"): r"^https?://(?:[^/@\s]+@)?([^/.@\s]+)\.visualstudio\.com(?:[/:]|$)",
     # A commit's Co-Authored-By trailer, the key in any case: group 1 the name (commit_co_authors).
     ("regex", "coAuthorTrailer"): r"(?mi)^[ \t]*Co-Authored-By:[ \t]*([^<\r\n]*?)[ \t]*<[^>\r\n]*>",
+    # Land's last line: what became of its issue step (the CLI writes it, the web UI reads it).
+    ("regex", "landClose"): r"(?m)^\[RESULT\] close=(closed|skipped)(?: reason=([^\r\n]*))?\r?$",
+    # A card's Assigned value that ends in a seat (Route -Seat): group 1 who, group 2 the seat.
+    ("regex", "assignedSeat"): r"^(.*?)[ \t]*\(seat[ \t]+([^()\r\n]+?)[ \t]*\)$",
+    ("regex", "releaseTag"): r"^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$",
     ("reminders", "buckets"): ["overdue", "today", "upcoming"],
     ("reminders", "snooze"): ["1h", "tomorrow", "nextweek"],
     # A Teams recipient's type: the engine posts the first list and skips the second.
@@ -245,6 +254,16 @@ EXPECTED = {
     ("rituals", "dressPronounRegex"): r"^I(?:'[a-z]+)?$",
     # What moved: a slot item's motion, and the hash its card's bullet threads.
     ("rituals", "motions"): ["closed", "started", "inProgress"],
+    ("rituals", "releaseStates"): ["inProgress", "planned", "shipped"],
+    ("rituals", "releaseCarried"): "Carried from {tag}",
+    ("rituals", "releaseCardShipped"): "shipped",
+    ("rituals", "releaseWalkFailed"): (
+        "The commits of {tags} could not be read, so a card that shipped there is not recognised; "
+        "those releases are read by their tag names alone."
+    ),
+    ("rituals", "releaseHashesUnread"): (
+        "The clone could not be asked about some cards' commits, so those cards are not recognised as shipped."
+    ),
     ("rituals", "suggestShapes"): ["start", "delegate", "route", "place"],
     ("rituals", "suggestOwnerSeat"): "fable",
     ("rituals", "cornerShapes"): ["oneLeft", "manyLeft", "reached", "nothingInReach"],
@@ -437,6 +456,26 @@ EXPECTED = {
     # The Azure DevOps sign-in: the one command all three halves name, and /env's field for the strip.
     ("signIn", "azCommand"): "az login --allow-no-subscriptions",
     ("signIn", "envField"): "azSignIn",
+    # A refused sign-in, as the probe's words say it: Env's tracker row and /env's read one rule.
+    ("signIn", "refusalCodeRegex"): r"\b(TF400813|AADSTS\d+)\b",
+    ("signIn", "refusalStatusRegex"): (
+        r"(?:\bHTTP(?:/[0-9.]+)?:? |\bHTTP Error |\b[Ss]tatus(?: [Cc]ode)?:? '?|\()401\b"
+        r"|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\)|Client Error)|\b[Ss]tatus code '?Unauthorized\b"
+    ),
+    ("signIn", "refusalStatusLabel"): "HTTP 401",
+    ("signIn", "refusalPageRegex"): r"<title>\s*sign in|<!doctype\s+html|^\s*<html",
+    ("signIn", "refusalPageLabel"): "the sign-in page",
+    ("signIn", "connectedDetail"): "connected ({org})",
+    ("signIn", "unreachableDetail"): "unreachable ({org})",
+    ("signIn", "refusalDoc"): 'docs/modules/ado.md, "Signing in with a personal Microsoft account"',
+    ("signIn", "refusalNextStep"): (
+        "sign in again ({azCommand}), check spaces.{slug}.tenant,"
+        " or az devops login with a personal access token -- {doc}"
+    ),
+    ("signIn", "refusalDetail"): "refused the sign-in ({org}, {code}) -- {nextStep}",
+    # The Tier line, and its reason for a refused sign-in: Env's Tier line and /env's tierLabel.
+    ("signIn", "refusalTierWhy"): "{space} is active but Azure DevOps refused the sign-in ({code})",
+    ("signIn", "tierTwoLabel"): "Working from your cards (Tier 2) -- {why}",
     # The statuses a reply may set, per tracker.
     ("replyStatuses", "ado"): ["fixed", "active", "pending", "byDesign", "wontFix", "closed"],
     ("replyStatuses", "github"): ["fixed", "closed", "active"],
@@ -484,8 +523,8 @@ EXPECTED = {
     ("org", "portraitCandidates"): ["robot", "alien", "kubernetes-wizard"],
     # The executive seats, by the rule's entry, and the face each draws with no portrait.
     ("org", "executivePortraits"): {"root": "owner", "vpEngineering": "ultrawide", "vpProduct": "designer"},
-    # The one rule naming the seats that take a portrait: the root's seat today.
-    ("org", "portraitSeats"): ["root"],
+    # The one rule naming the seats that take a portrait: every seat today.
+    ("org", "portraitSeats"): ["all"],
     # The model map a card's Agent id is looked up in: the agent reads it through models_file().
     ("models", "file"): "Config/models.json",
     # The order a card's agent is worked out in: the agent reads it through model_agent_sources().
@@ -557,7 +596,7 @@ class TheFileParses(unittest.TestCase):
 # The product's version, typed once in consts.json. The module manifest and the
 # web package carry their own literal, so each is held to it here by name.
 # MUST match Tests/Test-Consts.ps1's and web/src/shell/consts.test.ts's.
-EXPECTED_VERSION = "1.10.0"
+EXPECTED_VERSION = "1.11.0"
 
 
 class OneVersion(unittest.TestCase):
@@ -599,6 +638,7 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.token_pr_url(), EXPECTED[("tokens", "prUrl")])
         self.assertEqual(C.token_pr_review_heading(), EXPECTED[("tokens", "prReviewHeading")])
         self.assertEqual(C.token_previous_round(), EXPECTED[("tokens", "previousRound")])
+        self.assertEqual(C.token_squash_phrase(), EXPECTED[("tokens", "squashPhrase")])
         self.assertEqual(C.status_active(), EXPECTED[("status", "active")])
         self.assertEqual(C.status_in_progress(), EXPECTED[("status", "inProgress")])
         self.assertEqual(C.status_code_review(), EXPECTED[("status", "codeReview")])
@@ -684,6 +724,11 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.rituals_dress_name_regex(), EXPECTED[("rituals", "dressNameRegex")])
         self.assertEqual(C.rituals_dress_pronoun_regex(), EXPECTED[("rituals", "dressPronounRegex")])
         self.assertEqual(C.rituals_motions(), tuple(EXPECTED[("rituals", "motions")]))
+        self.assertEqual(C.rituals_release_states(), tuple(EXPECTED[("rituals", "releaseStates")]))
+        self.assertEqual(C.rituals_release_carried(), EXPECTED[("rituals", "releaseCarried")])
+        self.assertEqual(C.rituals_release_card_shipped(), EXPECTED[("rituals", "releaseCardShipped")])
+        self.assertEqual(C.rituals_release_walk_failed(), EXPECTED[("rituals", "releaseWalkFailed")])
+        self.assertEqual(C.rituals_release_hashes_unread(), EXPECTED[("rituals", "releaseHashesUnread")])
         self.assertEqual(C.rituals_suggest_shapes(), tuple(EXPECTED[("rituals", "suggestShapes")]))
         self.assertEqual(C.rituals_suggest_exclusions(), tuple(EXPECTED[("rituals", "suggestExclusions")]))
         self.assertEqual(C.rituals_suggest_owner_seat(), EXPECTED[("rituals", "suggestOwnerSeat")])
@@ -699,6 +744,45 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(list(C.gh_repo_missing_markers()), EXPECTED[("ghReads", "repoMissing")])
         self.assertEqual(C.az_login_command(), EXPECTED[("signIn", "azCommand")])
         self.assertEqual(C.sign_in_env_field(), EXPECTED[("signIn", "envField")])
+        self.assertEqual(C.re_ado_refusal_code().pattern, EXPECTED[("signIn", "refusalCodeRegex")])
+        self.assertEqual(C.re_ado_refusal_status().pattern, EXPECTED[("signIn", "refusalStatusRegex")])
+        self.assertEqual(C.re_ado_refusal_page().pattern, EXPECTED[("signIn", "refusalPageRegex")])
+        # The one sign-in page rule is read ignoring case, as the CLI's Test-P20AdoSignInPage reads it.
+        self.assertTrue(C.re_ado_refusal_page().flags & re.IGNORECASE)
+        self.assertEqual(
+            C.ado_connected_detail("acme"), EXPECTED[("signIn", "connectedDetail")].replace("{org}", "acme")
+        )
+        self.assertEqual(
+            C.ado_unreachable_detail("acme"), EXPECTED[("signIn", "unreachableDetail")].replace("{org}", "acme")
+        )
+        self.assertEqual(C.ado_refusal_status_label(), EXPECTED[("signIn", "refusalStatusLabel")])
+        self.assertEqual(C.ado_refusal_page_label(), EXPECTED[("signIn", "refusalPageLabel")])
+        self.assertEqual(
+            C.ado_refusal_next_step("x"),
+            EXPECTED[("signIn", "refusalNextStep")]
+            .replace("{azCommand}", EXPECTED[("signIn", "azCommand")])
+            .replace("{slug}", "x")
+            .replace("{doc}", EXPECTED[("signIn", "refusalDoc")]),
+        )
+        # The next step names the sign-in command through {azCommand}: the command is
+        # typed once, in signIn.azCommand, and never retyped in a sentence.
+        self.assertIn("{azCommand}", EXPECTED[("signIn", "refusalNextStep")])
+        self.assertNotIn("az login", EXPECTED[("signIn", "refusalNextStep")])
+        self.assertIn("{azCommand}", C.consts()["signIn"]["refusalNextStep"])
+        self.assertNotIn("az login", C.consts()["signIn"]["refusalNextStep"])
+        self.assertTrue(
+            C.ado_refusal_next_step("x").startswith(f"sign in again ({C.az_login_command()}), check"),
+            C.ado_refusal_next_step("x"),
+        )
+        self.assertNotIn("{", C.ado_refusal_next_step("x"))
+        detail = C.ado_refusal_detail("acme", "TF400813", "x")
+        self.assertTrue(detail.startswith("refused the sign-in (acme, TF400813) -- "), detail)
+        self.assertEqual(
+            C.tier_two_label(C.ado_refusal_tier_why("'x'", "TF400813")),
+            EXPECTED[("signIn", "tierTwoLabel")].replace(
+                "{why}", EXPECTED[("signIn", "refusalTierWhy")].replace("{space}", "'x'").replace("{code}", "TF400813")
+            ),
+        )
         self.assertEqual(C.usage_env_flag(), EXPECTED[("usage", "envFlag")])
         self.assertEqual(C.usage_burn_route(), EXPECTED[("usage", "burnRoute")])
         self.assertEqual(C.usage_readings_folder(), EXPECTED[("usage", "readingsFolder")])
@@ -727,6 +811,16 @@ class ThisHalfReadsIt(unittest.TestCase):
         trailer += "Co-Authored-By: no email"
         names = [n.strip() for n in C.re_co_author_trailer().findall(trailer)]
         self.assertEqual(names, ["Claude Opus 5.5", "A Person"])
+        self.assertEqual(C.re_assigned_seat().pattern, EXPECTED[("regex", "assignedSeat")])
+        self.assertEqual(
+            C.re_assigned_seat().match("opus (seat team-lead.alpha)").groups(), ("opus", "team-lead.alpha")
+        )
+        self.assertIsNone(C.re_assigned_seat().match("opus (for now)"))
+        self.assertEqual(C.re_release_tag().pattern, EXPECTED[("regex", "releaseTag")])
+        for name in ("v1.10.0", "1.10.0"):
+            self.assertTrue(C.re_release_tag().match(name), name)
+        for name in ("v1.10.0-rc.1", "1.10.0-rc.1", "V1.10.0"):
+            self.assertIsNone(C.re_release_tag().match(name), name)
         self.assertEqual(C.stamp_agent(), EXPECTED[("stamps", "agent")])
         self.assertEqual(C.billing_text(), EXPECTED[("billing", "text")])
         self.assertEqual(C.webhook_recipient_types(), tuple(EXPECTED[("communication", "webhookRecipientTypes")]))
@@ -829,6 +923,9 @@ class NoPythonSourceRetypesIt(unittest.TestCase):
         ("startWork.howWeWorkNote", "agentic/how-we-work.md"),
         # Claude Code usage: served through usage_env_flag() and usage_burn_route().
         ("usage.envFlag", "claudeUsage"),
+        # A release read's two sentences: read through rituals_release_walk_failed() and its twin.
+        ("rituals.releaseWalkFailed", "could not be read, so a card that shipped there is not recognised"),
+        ("rituals.releaseHashesUnread", "could not be asked about some cards' commits"),
         # The org chart's file name: served through org_file(), never typed.
         ("org.file", "org.json"),
         # The model map's path: served through models_file(), never typed.
@@ -837,6 +934,8 @@ class NoPythonSourceRetypesIt(unittest.TestCase):
         ("models.notModels", "<synthetic>"),
         # The trailer's key: read through re_co_author_trailer(), never typed into a pattern.
         ("regex.coAuthorTrailer", "Authored-By:"),
+        # The release tag's shape: read through re_release_tag(), never typed.
+        ("regex.releaseTag", r"\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$"),
         # The gh read limits: served through gh_read_limit_*(), never typed as a --limit.
         ("ghReads.labels", '"--limit", "200"'),
         ("ghReads.openIssues", '"--limit", "100"'),
@@ -844,6 +943,17 @@ class NoPythonSourceRetypesIt(unittest.TestCase):
         ("usage.burnRoute", "/api/usage/burn"),
         # The sign-in command: said through az_login_command(), never typed in a hint.
         ("signIn.azCommand", "az login --allow-no-subscriptions"),
+        # A refused sign-in's words and code: read through the ado_refusal_*() accessors, never typed.
+        ("signIn.refusalNextStep", "or az devops login with a personal access token"),
+        ("signIn.refusalDoc", "Signing in with a personal Microsoft account"),
+        ("signIn.refusalCodeRegex", "TF400813|AADSTS"),
+        # The Tier line and a refused sign-in's reason: read through tier_two_label() and ado_refusal_tier_why().
+        ("signIn.tierTwoLabel", "Working from your cards (Tier 2) --"),
+        ("signIn.refusalTierWhy", "is active but Azure DevOps refused"),
+        # The tracker row's answered and unanswered sentences: read through ado_connected_detail()
+        # and ado_unreachable_detail(), never typed.
+        ("signIn.connectedDetail", "connected ("),
+        ("signIn.unreachableDetail", "unreachable ("),
         ("usage.unpricedPhrase", "not counting"),
         # Daily's window sentences: the route reads them through billing_text().
         ("billing.text.halfWindow", "-Since and -Until go together"),

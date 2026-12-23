@@ -118,6 +118,10 @@ $inPlay = Resolve-P20CardArgument -Argument $Card -Folder @($folders.Current, $b
     -WorkItemTypes $types
 $found = @($inPlay.Match | Where-Object { $_.Name -like '*.prompt.md' })
 $resolved = $inPlay
+if ($inPlay.UnknownRepo) {
+    Write-P20UnknownRepositoryRefusal -Result $inPlay -Argument $Card -Command 'Land'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 if ($found.Count -eq 0) {
     $resolved = Resolve-P20CardArgument -Argument $Card -Folder @($archiveDir) `
         -WorkItemTypes $types
@@ -135,9 +139,8 @@ if ($found.Count -eq 0) {
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
 if ($found.Count -gt 1) {
-    Write-Host "Matches for '$Card':" -ForegroundColor Yellow
-    $found | ForEach-Object { Write-Host "  $($_.Name)" }
-    Write-CliError -Message "'$Card' matches $($found.Count) cards." -Hint "Pass the full filename of the one you mean."
+    Write-CliError -Message "'$Card' matches $($found.Count) cards: $(Format-P20CardMatchList -Result $resolved -Match $found)." `
+        -Hint (Get-P20RepositoryHint -Result $resolved -Command 'Land' -Default "Pass the full filename of the one you mean.")
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
 if ($resolved.Fuzzy) {
@@ -273,6 +276,13 @@ else {
     $show = Invoke-P20TrackerRead 'az' @('repos', 'pr', 'show', '--id', "$prNumber", '--org', $adoOrg, '--output', 'json')
     $out = @($show.Out | Where-Object { "$_" -notmatch '^WARNING:' })
     if ($show.Code -ne 0 -or -not ($out -join '').Trim()) {
+        # A refused sign-in is stated as one, with the code and the next step.
+        . (Join-Path $PSScriptRoot 'Get-AdoToken.ps1')
+        $refusal = Get-P20AzReadRefusal -Lines @($show.Lines) -What "pull request $prLabel" -Org $adoOrg
+        if ($refusal) {
+            Write-CliError -Message "$($refusal.Message) Nothing was written." -Hint $refusal.Hint
+            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
         $said = @(@($show.Err) + @($out) | Where-Object { "$_".Trim() })[0]
         Write-CliError -Message "Could not read pull request $prLabel from Azure DevOps$(if ($said) { ": $said" } else { '.' })" `
             -Hint 'Check the number, and that az is signed in (az login). Nothing was written.'
@@ -361,7 +371,9 @@ else {
     }
     else {
         $record = Get-P20WorkItemRecord -Id "$issueId" -Org ([string]$cfg.Org)
-        if ($record.Ok -and (Test-P20BoardStateClosed $record.State)) { $issueSkip = "$issueWord is already $($record.State)" }
+        # The board's state, lowercased: "already closed", "already resolved" --
+        # the same words the GitHub path and the web's result line use.
+        if ($record.Ok -and (Test-P20BoardStateClosed $record.State)) { $issueSkip = "work item #$issueId is already $($record.State.Trim().ToLowerInvariant())" }
     }
 }
 # Markdown: GitHub renders it, and CloseItem turns the link into HTML on Azure
@@ -447,4 +459,9 @@ else {
 if (Get-Command Write-ToolkitLog -ErrorAction SilentlyContinue) {
     Write-ToolkitLog -Type CMD -Source "${p}Land" -Detail "$leaf $shortHash #$prNumber ($changed step(s) written)"
 }
+# What became of the issue step, for a caller that is not a person: the web
+# UI's result line says "closed" only on close=closed, and otherwise says the
+# reason in these words. The shape is consts.json regex.landClose.
+if ($issueSkip) { Write-Output "[RESULT] close=skipped reason=$issueSkip" }
+else { Write-Output "[RESULT] close=closed" }
 exit 0

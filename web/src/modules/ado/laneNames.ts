@@ -36,6 +36,21 @@ export function laneLabel(names: Record<string, string> | undefined, status: str
   return names?.[status] ?? status;
 }
 
+/**
+ * An empty lane's title: "No cards in <lane>", the lane named as the Board
+ * draws it, in every lane. While a search or a filter keeps cards back
+ * (`narrowed`), an empty lane may only be hiding its cards, so it reads
+ * "No matches in <lane>" instead -- the bar above holds the way out.
+ */
+export function emptyLaneTitle(
+  names: Record<string, string> | undefined,
+  status: string,
+  narrowed = false,
+): string {
+  const label = laneLabel(names, status);
+  return narrowed ? `No matches in ${label}` : `No cards in ${label}`;
+}
+
 /** A state's badge colour, the board's: In Progress and Code Review stand out, the
  *  rest are quiet. Never the danger tone: a state is not a failure. */
 export function laneBadgeColor(status: string): "success" | "warning" | "informative" {
@@ -50,6 +65,13 @@ export function laneBadgeGlyph(status: string): ReactElement | undefined {
   return status === STATUS.done
     ? createElement(CheckmarkRegular, { "aria-hidden": true })
     : undefined;
+}
+
+/** `(status, narrowed) => empty title` for the active org, from `/env`. */
+export function useEmptyLaneTitle(): (status: string, narrowed?: boolean) => string {
+  const { data: env } = useGetEnvQuery();
+  const names = env?.config?.laneNames;
+  return (status: string, narrowed = false) => emptyLaneTitle(names, status, narrowed);
 }
 
 /** `(status) => label` for the active org, from `/env`. */

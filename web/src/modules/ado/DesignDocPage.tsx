@@ -79,7 +79,7 @@ export function DesignDocPage({ archive = false }: { archive?: boolean }) {
   const empty = readable ? undefined : (
     <EmptyState
       icon={<LightbulbRegular />}
-      tone={data && !data.supported ? undefined : "error"}
+      tone={data && !data.supported ? undefined : "unread"}
       title={
         data && !data.supported
           ? "No designs in this Space"

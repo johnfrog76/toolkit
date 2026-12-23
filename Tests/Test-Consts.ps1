@@ -101,6 +101,9 @@ $expected = [ordered]@{
     # The release line's older name, milestone, is read forever and edited in place.
     'stamps.release'          = '**Release:**'
     'stamps.milestone'        = '**Milestone:**'
+    # An order file's line naming a GitHub milestone the release wraps.
+    'stamps.githubMilestone'  = '**GitHub milestone:**'
+    'stamps.maintenance'      = '**Maintenance:**'
     'stamps.sprint'           = '**Sprint:**'
     # Who did the work on a card an agent worked: its model id, beside the Assigned line.
     'stamps.agent'            = '**Agent:**'
@@ -116,6 +119,8 @@ $expected = [ordered]@{
     'tokens.spec'             = '> Spec:'
     # The card's Tags: line: Tag writes it, the suggestion and the board's filter read it.
     'tokens.tags'             = 'Tags:'
+    # Land writes the bullet, the CLI's Releases read and the agent's Backlog read it back.
+    'tokens.squashPhrase'     = 'squash-merged to'
     'regex.prUrlLine'        = '(?m)^PR URL:\s*https://'
     'regex.prReviewHeading'   = '(?m)^##\s+PR Review Comments'
     'regex.commitBullet'      = '(?m)^\s*-\s+`?([0-9a-f]{7,})`?'
@@ -175,6 +180,12 @@ $expected = [ordered]@{
     'regex.adoOrgVisualStudio'     = '^https?://(?:[^/@\s]+@)?([^/.@\s]+)\.visualstudio\.com(?:[/:]|$)'
     # A commit's Co-Authored-By trailer, the key in any case: group 1 the name (Get-P20CommitCoAuthors).
     'regex.coAuthorTrailer'        = '(?mi)^[ \t]*Co-Authored-By:[ \t]*([^<\r\n]*?)[ \t]*<[^>\r\n]*>'
+    # Land's last line: what became of its issue step, read by the web UI's result line.
+    'regex.landClose'              = '(?m)^\[RESULT\] close=(closed|skipped)(?: reason=([^\r\n]*))?\r?$'
+    # A card's Assigned value that ends in a seat (Route -Seat): group 1 who, group 2 the seat.
+    'regex.assignedSeat'           = '^(.*?)[ \t]*\(seat[ \t]+([^()\r\n]+?)[ \t]*\)$'
+    # A release tag (Releases, and the Backlog's group line): [v]<major>.<minor>.<patch> alone.
+    'regex.releaseTag'             = '^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
     'reminders.buckets'       = 'overdue,today,upcoming'
     'reminders.snooze'        = '1h,tomorrow,nextweek'
     # A Teams recipient's type: gate 2 checks the first list; the schema offers both.
@@ -274,6 +285,15 @@ $expected = [ordered]@{
     'rituals.dressPronounRegex'  = '^I(?:''[a-z]+)?$'
     # What moved: a slot item's motion, and the hash its card's bullet threads.
     'rituals.motions'            = 'closed,started,inProgress'
+    # A release title's state (Get-P20ReleaseStates, release_states).
+    'rituals.releaseStates'      = 'inProgress,planned,shipped'
+    # The mark on a card a tag was cut without (Releases' carriedLine, the Backlog's row).
+    'rituals.releaseCarried'     = 'Carried from {tag}'
+    # A card's state once a release tag holds its commits: it names no plan.
+    'rituals.releaseCardShipped' = 'shipped'
+    # What a release read says when a range or a hash read failed (Releases, Backlog, the agent's releases_reason).
+    'rituals.releaseWalkFailed'  = 'The commits of {tags} could not be read, so a card that shipped there is not recognised; those releases are read by their tag names alone.'
+    'rituals.releaseHashesUnread' = 'The clone could not be asked about some cards'' commits, so those cards are not recognised as shipped.'
     'rituals.suggestShapes'      = 'start,delegate,route,place'
     'rituals.suggestOwnerSeat'   = 'fable'
     'rituals.cornerShapes'       = 'oneLeft,manyLeft,reached,nothingInReach'
@@ -301,6 +321,22 @@ $expected = [ordered]@{
     # The Azure DevOps sign-in: the one command the hints say, and /env's field for the strip.
     'signIn.azCommand'          = 'az login --allow-no-subscriptions'
     'signIn.envField'           = 'azSignIn'
+    # A refused sign-in, as the probe's words say it: Env's tracker row and the agent's /env read one rule.
+    'signIn.refusalCodeRegex'   = '\b(TF400813|AADSTS\d+)\b'
+    'signIn.refusalStatusRegex' = '(?:\bHTTP(?:/[0-9.]+)?:? |\bHTTP Error |\b[Ss]tatus(?: [Cc]ode)?:? ''?|\()401\b|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\)|Client Error)|\b[Ss]tatus code ''?Unauthorized\b'
+    'signIn.refusalStatusLabel' = 'HTTP 401'
+    # The one sign-in page rule, the probe's and the REST path's, applied ignoring case.
+    'signIn.refusalPageRegex'   = '<title>\s*sign in|<!doctype\s+html|^\s*<html'
+    'signIn.refusalPageLabel'   = 'the sign-in page'
+    'signIn.refusalDoc'         = 'docs/modules/ado.md, "Signing in with a personal Microsoft account"'
+    'signIn.refusalNextStep'    = 'sign in again ({azCommand}), check spaces.{slug}.tenant, or az devops login with a personal access token -- {doc}'
+    'signIn.refusalDetail'      = 'refused the sign-in ({org}, {code}) -- {nextStep}'
+    # The tracker row when the org answered and when it did not: Env's ADO and GitHub rows and the agent's /env.
+    'signIn.connectedDetail'    = 'connected ({org})'
+    'signIn.unreachableDetail'  = 'unreachable ({org})'
+    # The Tier line, and its reason for a refused sign-in: Env's Tier line and the agent's /env tierLabel say one sentence.
+    'signIn.refusalTierWhy'     = '{space} is active but Azure DevOps refused the sign-in ({code})'
+    'signIn.tierTwoLabel'       = 'Working from your cards (Tier 2) -- {why}'
     'usage.burnRoute'           = '/api/usage/burn'
     # The statuses a reply may set, per tracker: ReplyPR's GitHub refusal and the PR Comments status box read them.
     'replyStatuses.ado'         = 'fixed,active,pending,byDesign,wontFix,closed'
@@ -326,8 +362,8 @@ $expected = [ordered]@{
     'org.portraitCandidates'    = 'robot,alien,kubernetes-wizard'
     # The executive seats and the face each draws with no portrait: Read-OrgChart.ps1 reads (Get-P20Consts).org.executivePortraits.
     'org.executivePortraits'    = 'root=owner,vpEngineering=ultrawide,vpProduct=designer'
-    # The one rule naming the seats that take a portrait (root, or a key of org.roles): Set-Staff.ps1 and Read-OrgChart.ps1 read it.
-    'org.portraitSeats'         = 'root'
+    # The one rule naming the seats that take a portrait (all, root, or a key of org.roles): Set-Staff.ps1 and Read-OrgChart.ps1 read it. Today it is every seat.
+    'org.portraitSeats'         = 'all'
     # The model map a card's Agent id is looked up in: Get-P20ModelInfo reads (Get-P20Consts).models.file.
     'models.file'               = 'Config/models.json'
     # The order a card's agent is worked out in: Resolve-P20CardAgent reads (Get-P20Consts).models.agentSources.
@@ -380,6 +416,14 @@ foreach ($entry in $expected.GetEnumerator()) {
     Assert-Equal $entry.Key $entry.Value $actual
 }
 
+# The refused sign-in's next step names the command through {azCommand}: the
+# command is typed once, in signIn.azCommand, and never retyped in a sentence.
+Assert-True "signIn.refusalNextStep names the sign-in command through {azCommand}" ([string]$c.signIn.refusalNextStep).Contains('{azCommand}')
+Assert-True "signIn.refusalNextStep does not retype az login" (-not ([string]$c.signIn.refusalNextStep).Contains('az login'))
+. (Join-Path $pkgRoot 'Scripts/Get-AdoToken.ps1')
+$filled = Get-P20AdoRefusalNextStep -Slug 'x'
+Assert-True "the CLI's next step fills {azCommand} with signIn.azCommand" ($filled.StartsWith("sign in again ($($c.signIn.azCommand)), check spaces.x.tenant") -and -not $filled.Contains('{')) $filled
+
 # The org-scoped flags: the module's state and the standalone reader's default
 # both come from the file, not from a copy.
 Assert-True "features.spaceScoped is a list" ($c.features.spaceScoped -is [array])
@@ -425,7 +469,7 @@ Write-Host "-- One version, and the two files that carry a copy ---" -Foreground
 # read another file), so each is held to the contract by name: a partial bump
 # fails here, naming the file that was left behind.
 # MUST match Tests/test_consts.py's and web/src/shell/consts.test.ts's.
-$expectedVersion = '1.10.0'
+$expectedVersion = '1.11.0'
 Assert-Equal 'version' $expectedVersion ([string]$c.version)
 Assert-True 'the version is three dotted numbers' ([string]$c.version -match '^\d+\.\d+\.\d+$') "got '$($c.version)'"
 
@@ -457,6 +501,12 @@ $bulletHashes = @([regex]::Matches("- 80e2168 a`n- ``abcdef1234`` b`n- (pending)
 Assert-Equal "commitBullet captures the hash in group 1" '80e2168,abcdef1234' ($bulletHashes -join ',')
 $trailerNames = @([regex]::Matches("Fix`n`nCo-Authored-By: Claude Opus 5.5 <a@b>`r`nco-authored-by:  A Person  <p@q>`nCo-Authored-By: no email", $c.regex.coAuthorTrailer) | ForEach-Object { $_.Groups[1].Value.Trim() })
 Assert-Equal "coAuthorTrailer reads the name in any case of the key, and needs the email" 'Claude Opus 5.5|A Person' ($trailerNames -join '|')
+$seatParts = [regex]::Match('opus (seat team-lead.alpha)', $c.regex.assignedSeat)
+Assert-Equal "assignedSeat splits who from the seat" 'opus|team-lead.alpha' ($seatParts.Groups[1].Value + '|' + $seatParts.Groups[2].Value)
+Assert-True "assignedSeat does not match a value with no seat" (-not ('opus (for now)' -match $c.regex.assignedSeat))
+Assert-True "releaseTag matches a release tag" ('v1.10.0' -cmatch $c.regex.releaseTag)
+Assert-True "releaseTag matches a bare version, with no v" ('1.10.0' -cmatch $c.regex.releaseTag)
+Assert-True "releaseTag does not match a checkpoint, with or without the v, or a capital V" (-not ('v1.10.0-rc.1' -cmatch $c.regex.releaseTag) -and -not ('1.10.0-rc.1' -cmatch $c.regex.releaseTag) -and -not ('V1.10.0' -cmatch $c.regex.releaseTag))
 $idWhole = '^(?:' + $c.regex.cardId + ')$'
 Assert-True "cardId matches a work item number" ('141' -cmatch $idWhole)
 Assert-True "cardId matches the id of a card with no work item" ('K7M2' -cmatch $idWhole)
@@ -575,6 +625,8 @@ $guarded = [ordered]@{
     'models.file'            = 'Config/models.json'
     # Get-P20CommitCoAuthors reads the trailer's pattern from (Get-P20Consts).regex.coAuthorTrailer.
     'regex.coAuthorTrailer'  = 'Authored-By:'
+    # Test-P20ReleaseTag reads the release tag's shape from (Get-P20Consts).regex.releaseTag.
+    'regex.releaseTag'       = '\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
     # The standup's distinctive words: Scripts/Standup-Rules.ps1 reads them
     # from rituals.text and rituals.workerLabelPrefix, and nothing types them.
     'rituals.text.queueHeading'  = 'Waiting on you'
@@ -607,8 +659,22 @@ $guarded = [ordered]@{
     'usage.envFlag'              = 'claudeUsage'
     # The sign-in command: every hint that says it reads (Get-P20Consts).signIn.azCommand.
     'signIn.azCommand'           = 'az login --allow-no-subscriptions'
+    # A refused sign-in's next step and its doc: Get-AdoToken.ps1 reads (Get-P20Consts).signIn.refusalNextStep and .refusalDoc.
+    'signIn.refusalNextStep'     = 'or az devops login with a personal access token'
+    'signIn.refusalDoc'          = 'Signing in with a personal Microsoft account"'
+    'signIn.refusalCodeRegex'    = 'TF400813|AADSTS'
+    # The Tier line and a refused sign-in's reason: Get-AdoToken.ps1 reads (Get-P20Consts).signIn.tierTwoLabel and .refusalTierWhy.
+    'signIn.tierTwoLabel'        = 'Working from your cards (Tier 2) --'
+    'signIn.refusalTierWhy'      = 'is active but Azure DevOps refused'
+    # The tracker row's answered and unanswered sentences: Get-AdoToken.ps1 and Get-Environment.ps1 read
+    # (Get-P20Consts).signIn.connectedDetail and .unreachableDetail.
+    'signIn.connectedDetail'     = 'connected ('
+    'signIn.unreachableDetail'   = 'unreachable ('
     # The cost line's unpriced phrase: Write-BurnLog.ps1 reads (Get-P20Consts).usage.unpricedPhrase.
     'usage.unpricedPhrase'       = 'not counting'
+    # A release read's two sentences: Format-P20ReleaseReadReason reads them from (Get-P20Consts).rituals.
+    'rituals.releaseWalkFailed'   = 'could not be read, so a card that shipped there is not recognised'
+    'rituals.releaseHashesUnread' = 'could not be asked about some cards'' commits'
     # The org chart's file name: Scripts read (Get-P20Consts).org.file.
     'org.file'                   = 'org.json'
     # Daily's window sentence: Resolve-BillingWindow.ps1 reads it from

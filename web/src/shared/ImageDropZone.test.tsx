@@ -107,6 +107,55 @@ describe("the zone", () => {
     expect(held).toBeNull();
   });
 
+  // emptyHeight is the card page's short empty zone: set only while no picture
+  // is held, so a held picture (and Remove) swaps between it and the 16:10 box.
+  it("emptyHeight shortens the empty zone only, and the compact zone is unchanged", () => {
+    const zoneOf = (name: string) => screen.getByRole("group", { name });
+    const { rerender } = render(
+      <ImageDropZone label="Add cover" file={null} onFile={onFile} emptyHeight="180px" />,
+    );
+    expect(zoneOf("Add cover").style.height).toBe("180px");
+    expect(zoneOf("Add cover").style.aspectRatio).toBe("auto");
+    rerender(<ImageDropZone label="Add cover" file={png()} onFile={onFile} emptyHeight="180px" />);
+    expect(zoneOf("Add cover: shot.png").style.height).toBe("");
+    expect(zoneOf("Add cover: shot.png").style.aspectRatio).toBe("");
+    rerender(<ImageDropZone label="Add cover" file={null} onFile={onFile} emptyHeight="180px" />);
+    expect(zoneOf("Add cover").style.height).toBe("180px");
+    rerender(<ImageDropZone label="Add cover" file={null} onFile={onFile} compact />);
+    expect(zoneOf("Add cover").style.height).toBe("");
+    expect(zoneOf("Add cover").style.aspectRatio).toBe("16 / 6");
+    rerender(
+      <ImageDropZone label="Add cover" file={null} onFile={onFile} compact emptyHeight="180px" />,
+    );
+    expect(zoneOf("Add cover").style.aspectRatio).toBe("16 / 6");
+    expect(zoneOf("Add cover").style.height).toBe("");
+  });
+
+  it("a picture the caller empties from outside leaves no preview behind", () => {
+    const revoke = jest.fn();
+    URL.createObjectURL = jest.fn(() => "blob:x");
+    URL.revokeObjectURL = revoke;
+    const Host = () => {
+      const [f, setF] = useState<File | null>(null);
+      return (
+        <>
+          <ImageDropZone label="Add cover" file={f} onFile={setF} />
+          <button onClick={() => setF(null)}>outside</button>
+        </>
+      );
+    };
+    render(<Host />);
+    fireEvent.change(screen.getByLabelText("Add cover: choose a file"), {
+      target: { files: [png()] },
+    });
+    expect(
+      screen.getByRole("group", { name: "Add cover: shot.png" }).style.backgroundImage,
+    ).toContain("blob:x");
+    fireEvent.click(screen.getByText("outside"));
+    expect(screen.getByRole("group", { name: "Add cover" }).style.backgroundImage).toBe("");
+    expect(revoke).toHaveBeenCalledWith("blob:x");
+  });
+
   // A drop stages the file; the caller's button acts on it. The zone reads
   // that button's label rather than being told it, so the two never drift.
   describe("what happens next", () => {

@@ -114,6 +114,22 @@ function Get-P20MilestoneTitle {
     return ''
 }
 
+function Test-P20OrderMember {
+    <#
+      Whether a card's release line makes it a member of a title's order: the same text,
+      case and all, or -- for a release tag -- the same version (1.9.0 and v1.9.0 are one
+      plan). Mirror: _order_member in agent/core/parsers.py. The version rule is
+      Get-P20ReleaseVersion (Read-Releases.ps1), which every caller loads.
+    #>
+    param([AllowEmptyString()][string]$Line, [AllowEmptyString()][string]$Title)
+    if ($Title -eq '') { return $false }
+    if ($Line -ceq $Title) { return $true }
+    if (-not (Test-Path Function:\Get-P20ReleaseVersion)) { return $false }
+    $a = Get-P20ReleaseVersion $Line
+    $b = Get-P20ReleaseVersion $Title
+    return ($null -ne $a -and $null -ne $b -and $a -eq $b)
+}
+
 function Get-P20MilestoneOrder {
     <#
       The one reader. -Text is the milestone file ('' when there is none), -Title
@@ -130,7 +146,7 @@ function Get-P20MilestoneOrder {
     $members = @{}
     foreach ($card in @($Cards)) {
         if (-not $card) { continue }
-        if ([string]$card.Milestone -ceq $Title -and $Title -ne '') { $members[[string]$card.Id] = $card }
+        if (Test-P20OrderMember ([string]$card.Milestone) $Title) { $members[[string]$card.Id] = $card }
     }
     $ranked = @()
     $stale = 0
@@ -194,6 +210,28 @@ function Select-P20ReleaseOrderFile {
     return @{ Key = "$($names[0])/$slug.md"; Text = ''; Exists = $false; Other = $other; OtherKey = $otherKey }
 }
 
+function Get-P20ReleaseFileKeys {
+    <#
+      The order files' keys in the one order any pick among them is made in: releases/
+      before the older milestones/ (Get-P20ReleaseFolderNames), then by file name,
+      ordinal -- an explicit sort, never Sort-Object, which is culture-aware.
+      Mirror: release_file_keys in agent/core/parsers.py.
+    #>
+    param([hashtable]$Files = @{})
+    $folders = @(Get-P20ReleaseFolderNames)
+    $keys = New-Object System.Collections.Generic.List[string]
+    foreach ($k in @($Files.Keys)) { [void]$keys.Add([string]$k) }
+    $keys.Sort([System.Comparison[string]] {
+            param($a, $b)
+            $fa = [array]::IndexOf($folders, $a.Split('/')[0]); if ($fa -lt 0) { $fa = $folders.Count }
+            $fb = [array]::IndexOf($folders, $b.Split('/')[0]); if ($fb -lt 0) { $fb = $folders.Count }
+            if ($fa -ne $fb) { return $fa.CompareTo($fb) }
+            $ia = $a.IndexOf('/'); $ib = $b.IndexOf('/')
+            return [string]::CompareOrdinal($a.Substring($ia + 1), $b.Substring($ib + 1))
+        })
+    return $keys.ToArray()
+}
+
 function Read-P20ReleaseOrderFiles {
     <#
       A Space's order files from disk, for Select-P20ReleaseOrderFile: every *.md in
@@ -227,6 +265,19 @@ function Get-P20ReleaseOrderCandidates {
     foreach ($name in (Get-P20ReleaseFolderNames)) {
         $path = Join-Path (Join-Path $SpaceDir $name) "$slug.md"
         if (Test-Path -LiteralPath $path -PathType Leaf) { $files["$name/$slug.md"] = [System.IO.File]::ReadAllText($path) }
+    }
+    # A release tag is its version: the files of the same version in the other spelling too
+    # (1.9.0 reads releases/v1-9-0.md), for Select-P20PlanOrderFile to pick among.
+    if ((Test-Path Function:\Get-P20ReleaseVersion) -and $null -ne (Get-P20ReleaseVersion $Title)) {
+        foreach ($name in (Get-P20ReleaseFolderNames)) {
+            $dir = Join-Path $SpaceDir $name
+            if (-not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
+            foreach ($f in @((Get-P20HubFiles -Folder $dir -Root (Get-P20HubLinkRoot) -Filter '*.md' -Quiet).Files)) {
+                $heading = Get-P20MilestoneTitle ([System.IO.File]::ReadAllText($f.FullName))
+                $hv = Get-P20ReleaseVersion $heading
+                if ($null -ne $hv -and $hv -eq (Get-P20ReleaseVersion $Title)) { $files["$name/$($f.Name)"] = [System.IO.File]::ReadAllText($f.FullName) }
+            }
+        }
     }
     return $files
 }
@@ -308,9 +359,28 @@ function Get-P20ReleaseThemeStamp {
 function Get-P20ReleaseGitHubMilestoneStamp {
     # The order file's line that names a GitHub milestone the plan wraps, repeated
     # for more than one. Written by hand; read by the Releases read
-    # (Invoke-P20ReleasePlan), which carries what it found in its -AsJson. The
-    # CLI's alone, like the theme: no other half reads the file for it.
-    return '**GitHub milestone:**'
+    # (Invoke-P20ReleasePlan), which carries what it found in its -AsJson, and by
+    # the Backlog's release rule (Get-P20BacklogIssues), which the agent's
+    # backlog_issues mirrors -- so it is consts.json's stamps.githubMilestone.
+    return [string](Get-P20Consts).stamps.githubMilestone
+}
+
+function Get-P20ReleaseMaintenanceStamp {
+    # The plan file's line that marks it a maintenance plan, written by hand --
+    # consts.json's stamps.maintenance. Read by Test-P20ReleaseMaintenance.
+    return [string](Get-P20Consts).stamps.maintenance
+}
+
+function Test-P20ReleaseMaintenance {
+    # Whether a plan file is marked a maintenance plan: a `**Maintenance:** yes`
+    # line, the value compared ignoring case. Any other value, or no line, is an
+    # ordinary plan. Mirror: release_maintenance in agent/core/parsers.py.
+    param([AllowEmptyString()][AllowNull()][string]$Text)
+    $stamp = Get-P20ReleaseMaintenanceStamp
+    foreach ($m in [regex]::Matches("$Text", '(?m)^' + [regex]::Escape($stamp) + '[ \t]*([^\r\n]*?)[ \t]*\r?$')) {
+        if ($m.Groups[1].Value -ieq 'yes') { return $true }
+    }
+    return $false
 }
 
 function Get-P20ReleaseGitHubMilestones {

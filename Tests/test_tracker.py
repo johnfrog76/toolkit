@@ -26,11 +26,12 @@ try:
     from fastapi.testclient import TestClient
 
     from agent.core import config
-    from agent.core.config import tracker, tracker_owner
+    from agent.core.config import tracker, tracker_owner, tracker_repo_name, tracker_repos
 except Exception as exc:  # pragma: no cover - a machine without the agent's deps
     skip_module(f"the agent's dependencies are not installed: {exc}")
 
 TABLE = json.loads((Path(__file__).parent / "fixtures" / "tracker" / "table.json").read_text())["rows"]
+REPO_NAMES = json.loads((Path(__file__).parent / "fixtures" / "tracker" / "repo-names.json").read_text())["rows"]
 
 
 class TheRule(unittest.TestCase):
@@ -48,6 +49,32 @@ class TheRule(unittest.TestCase):
             if "owner" in row:
                 with self.subTest(row["org"] or "(blank)"):
                     self.assertEqual(tracker_owner(row["org"]), row["owner"])
+
+
+class TheRepositoryRule(unittest.TestCase):
+    """The repository an address names, over the table the CLI reads too."""
+
+    def test_the_name_over_every_row(self):
+        self.assertGreaterEqual(len(REPO_NAMES), 10)
+        for row in REPO_NAMES:
+            with self.subTest(row["why"]):
+                self.assertEqual(tracker_repo_name(row["org"]), row["repo"])
+
+    def test_a_read_names_the_same_repository(self):
+        for row in REPO_NAMES:
+            if row["repo"]:
+                with self.subTest(row["why"]):
+                    self.assertEqual(tracker_repos(row["org"], []), [row["repo"]])
+
+    def test_the_design_tab_names_the_same_repository(self):
+        from agent.ado.design import space_repo
+
+        for row in REPO_NAMES:
+            with self.subTest(row["why"]):
+                self.assertEqual(space_repo(row["org"]), row["repo"] or None)
+
+    def test_an_address_with_no_repository_falls_back_to_the_projects(self):
+        self.assertEqual(tracker_repos("https://github.com/o/.git", [{"repo": "p"}]), ["o/p"])
 
 
 class TheProbeDispatch(unittest.TestCase):

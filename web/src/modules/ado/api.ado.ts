@@ -1,4 +1,5 @@
-import { api, CACHE_TTL, SESSION_CACHE } from "../../shell/api";
+import { API_BASE, api, CACHE_TTL, SESSION_CACHE } from "../../shell/api";
+import { RITUALS } from "../../shell/consts";
 import type { AppDispatch } from "../../shell/store";
 import { workItemsPath } from "./issueAxes";
 import { docsApiPath } from "./docRooms";
@@ -8,10 +9,12 @@ import {
   buildBillableParams,
   buildMoveParams,
   buildPlanParams,
+  buildRankParams,
   buildTagParams,
   buildNewAdoItemParams,
   buildCloseWorkItemParams,
   buildEditWorkItemParams,
+  buildPrCommentsParams,
 } from "./cliBridge";
 import type {
   ConfigEditPayload,
@@ -20,6 +23,7 @@ import type {
   CloseWorkItemFields,
   EditWorkItemFields,
   PlanLine,
+  PrCommentsFields,
 } from "./cliBridge";
 
 // The ADO module's half of the API slice.
@@ -250,6 +254,24 @@ export interface PRInfo {
   source_branch: string;
   target_branch: string;
   url: string;
+  /** Every reviewer and their vote, Azure DevOps's own number (needsYou.ts names them). */
+  reviewers?: PRReviewer[];
+  /** The signed-in user's own vote; null when they are not among the reviewers by name. */
+  my_vote?: number | null;
+  /** The signed-in user declined to review it. */
+  my_declined?: boolean;
+  /** A draft: not yet asking for review. */
+  is_draft?: boolean;
+  /** Open threads in the card that fetched this pull request's comments; null when
+   *  no card has them -- never fetched, which is not the same as none open. */
+  open_threads?: number | null;
+}
+
+export interface PRReviewer {
+  name: string;
+  unique_name: string;
+  vote: number;
+  has_declined?: boolean;
 }
 
 export interface PRsResponse {
@@ -265,12 +287,20 @@ export interface PRsResponse {
   reason?: string | null;
   /**
    * False when the list is empty because Azure DevOps did not answer -- a
-   * failed read, drawn as the panel's error state with `reason` as its one
+   * failed read, drawn as the panel's failed-read state with `reason` as its one
    * sentence (what to do; the command and its exit code are the agent's log).
    * True, or absent from an older agent, for every answer that was read, an
    * explained empty one such as "no projects configured" included.
    */
   ok?: boolean;
+  /**
+   * The Space's projects whose read failed, each once, in the Space's order --
+   * empty, or absent from an older agent, when every project answered. Beside
+   * rows the panel names them in one quiet line (UnansweredLine.tsx); with no
+   * rows `ok` is false and the failed-read state speaks instead. /prs only:
+   * /work-items asks once, org-wide, so it has no project to name.
+   */
+  unanswered?: string[];
 }
 
 /** The pane's reports -- GitHub's own vocabulary, nothing else. */
@@ -735,6 +765,10 @@ export interface ProjectPipelines {
   project: string;
   repo: string;
   runs: PipelineRun[];
+  /** See PRsResponse.reason. */
+  reason?: string | null;
+  /** See PRsResponse.ok: false when Azure DevOps did not answer for the runs. */
+  ok?: boolean;
 }
 
 export interface ProjectInfo {
@@ -758,6 +792,8 @@ export interface DashboardResponse {
   prompt_count: number;
   /** See PRsResponse.reason. */
   reason?: string | null;
+  /** See PRsResponse.ok: false when both counts are zero because Azure DevOps did not answer. */
+  ok?: boolean;
 }
 
 export interface SuiteResult {
@@ -879,7 +915,89 @@ export interface StressReposResponse {
   defaultRepo: string | null;
 }
 
+// -- The Backlog list (GET /api/backlog) ---------------------------------------
+
+/** One card of the Backlog: backlog_rows' row joined to its GitHub issue
+ *  (agent/ado/backlog.py BacklogRow; Backlog -AsJson prints the same). */
+export interface BacklogRow {
+  /** Its place in its release's order, 1-based; null when the order does not list it. */
+  rank: number | null;
+  id: string;
+  title: string;
+  type: string;
+  milestone: string;
+  tags: string[];
+  age: number | null;
+  created: string;
+  file: string;
+  /** A card in current/, shown in its release's place. */
+  in_play: boolean;
+  /** Its GitHub issue, when the card's link is one the tracker read holds. */
+  number: number | null;
+  url: string;
+  severity: string;
+  /** The day its issue was opened, else the card's created day; "" for neither. */
+  opened: string;
+  /** The card's derived state. */
+  state: string;
+  /** The card's release line, else the release that wraps its issue's GitHub milestone;
+   *  for a card carried from a release already tagged, the release in progress it sits in. */
+  release: string;
+  /** The release came from the GitHub milestone, not the card. */
+  from_milestone: boolean;
+  /** The tagged release the card's line names, "" for a card that is not carried
+   *  (agent/core/parsers.py release_plan_carried). Optional: an older agent sends none. */
+  carried_from?: string;
+  /** "Carried from <tag>", in the Releases read's own words (consts.json
+   *  `rituals.releaseCarried`); "" or absent for a card that is not carried. */
+  carried_line?: string;
+}
+
+/** An open GitHub issue no card holds. */
+export interface BacklogIssue {
+  number: number;
+  title: string;
+  url: string;
+  severity: string;
+  opened: string;
+  milestone: string;
+  release: string;
+  from_milestone: boolean;
+}
+
+export interface BacklogResponse {
+  space: string;
+  count: number;
+  rows: BacklogRow[];
+  issues: BacklogIssue[];
+  /** Triage's severity labels, in the ceremony's order: the Severity sort's order. */
+  severities: string[];
+  /** Whether the tracker was read; when not, the sentence why. */
+  tracker: { ok: boolean; reason: string };
+  /** Each release title's state (consts.json `rituals.releaseStates`), by the Releases
+   *  read's rule from the clone's local tags; a title with none is absent, and the
+   *  map is empty where there is no clone to read. An older agent sends none. */
+  releases?: Record<string, string>;
+  /** Why a release's commits were not read, when one's walk failed and it was read by its tag
+   *  name alone; empty when every read answered. Nothing draws it. */
+  releases_reason?: string;
+}
+
+/** What the Backlog list reads of Team Agile's triage: how many issues wait for it.
+ *  Only asked where Team Agile is on, so nothing of the module is fetched where it is off. */
+export interface TriageWaiting {
+  tracker: { ok: boolean; reason: string };
+  groups: { unrouted: number }[];
+}
+
+const TRIAGE_ROUTE = RITUALS.triageRoute.startsWith(`${API_BASE}/`)
+  ? RITUALS.triageRoute.slice(API_BASE.length + 1)
+  : RITUALS.triageRoute;
+
 // -- Endpoints ---------------------------------------------------------------
+
+/** The verbs that write a review thread in a card: what invalidates "Prs". */
+export const PR_THREAD_WRITERS = ["ReplyPR"];
 
 // `enhanceEndpoints` is how a module adds its own tag types to a slice it did
 // not create. Declaring them on the shell's `createApi` would put every
@@ -893,12 +1011,17 @@ const adoApi = api.enhanceEndpoints({
   addTagTypes: [
     "Status",
     "PrComments",
+    // My Pull Requests: its Needs you reads the open threads of the cards that
+    // fetched each pull request's comments, so a write to those threads refetches it.
+    "Prs",
     "Config",
     "Billing",
     "Issues",
     "Issue",
     "Connect",
     MILESTONES_TAG,
+    // Team Agile's triage read: Route invalidates it, and the Backlog's count follows.
+    "Triage",
   ],
 });
 
@@ -921,6 +1044,7 @@ export const adoEndpoints = adoApi.injectEndpoints({
     getPrs: builder.query<PRsResponse, void>({
       query: () => "prs",
       keepUnusedDataFor: CACHE_TTL,
+      providesTags: ["Prs"],
     }),
 
     // GET /api/work-items
@@ -946,6 +1070,34 @@ export const adoEndpoints = adoApi.injectEndpoints({
     refreshMilestones: builder.mutation<MilestonesResponse, void>({
       query: () => ({ url: "milestones?refresh=1", method: "GET" }),
       invalidatesTags: [MILESTONES_TAG],
+    }),
+    // GET /api/backlog -- the Backlog list: the Space's cards, release by release in
+    // rank order, joined to the tracker's open issues. A card write (Status) moves a
+    // rank or a release; an issue write (Issues) moves an issue.
+    getBacklog: builder.query<BacklogResponse, void>({
+      query: () => "backlog",
+      keepUnusedDataFor: CACHE_TTL,
+      providesTags: ["Status", "Issues"],
+    }),
+    // GET /api/backlog?refresh=1 -- the list's Refresh: the tracker read again past the
+    // agent's kept read, as the milestones card's is. Its answer is the list.
+    refreshBacklog: builder.mutation<BacklogResponse, void>({
+      query: () => ({ url: "backlog?refresh=1", method: "GET" }),
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(adoEndpoints.util.upsertQueryData("getBacklog", undefined, data));
+        } catch {
+          // The list keeps what it had; the button's own state says the read failed.
+        }
+      },
+    }),
+    // GET /api/ritual/triage -- read by the Backlog list for its "waiting for triage"
+    // link alone, and only where Team Agile is on (the caller skips it elsewhere).
+    getTriageWaiting: builder.query<TriageWaiting, void>({
+      query: () => TRIAGE_ROUTE,
+      keepUnusedDataFor: CACHE_TTL,
+      providesTags: ["Triage"],
     }),
     // GET /api/deploys -- the last-deploy face
     // GET /api/design -- the Design tab (Studio S2): the repo's design/ then spec/
@@ -1137,6 +1289,11 @@ export const adoEndpoints = adoApi.injectEndpoints({
         method: "POST",
         body: { params: params ?? [] },
       }),
+      // A verb that writes a review thread's reply (the PR Comments page's
+      // Post reply and Resolve run ReplyPR here) changes the card's open
+      // threads, so the comments and My Pull Requests' Needs you are read again.
+      invalidatesTags: (_result, _error, { name }) =>
+        PR_THREAD_WRITERS.includes(name) ? ["PrComments", "Prs"] : [],
     }),
 
     // POST /api/cmd/Archive
@@ -1153,7 +1310,8 @@ export const adoEndpoints = adoApi.injectEndpoints({
     // POST /api/cmd/Land -- the merge recorded, the issue closed, the card
     // archived, by the CLI's Land verb, which asks the tracker whether the pull
     // request merged. A refusal (not merged yet) comes back as the verb's own
-    // sentence.
+    // sentence; its last line says whether it closed the issue or skipped the
+    // close, and why (consts.json regex.landClose).
     landCard: builder.mutation<CommandResponse, { file: string }>({
       query: ({ file }) => ({
         url: "cmd/Land",
@@ -1161,6 +1319,18 @@ export const adoEndpoints = adoApi.injectEndpoints({
         body: { params: ["-Card", file] },
       }),
       invalidatesTags: ["Status", "Billing"],
+    }),
+
+    // POST /api/cmd/Land with -WhatIf -- the same question to the tracker, and
+    // nothing written: the Done dialog asks it after Archive is pressed, and
+    // lands the card only where it merged; otherwise the card is only archived.
+    // Invalidates nothing.
+    previewLand: builder.mutation<CommandResponse, { file: string }>({
+      query: ({ file }) => ({
+        url: "cmd/Land",
+        method: "POST",
+        body: { params: ["-Card", file, "-WhatIf"] },
+      }),
     }),
 
     // POST /api/cmd/Move -- a person's move to a lane, written as a line by the
@@ -1195,6 +1365,17 @@ export const adoEndpoints = adoApi.injectEndpoints({
         url: "cmd/Plan",
         method: "POST",
         body: { params: buildPlanParams(fields) },
+      }),
+      invalidatesTags: ["Status"],
+    }),
+
+    // POST /api/cmd/Plan -Rank -- a card's place in its release's order (the hub's
+    // order file, never the tracker): the Backlog list's Reorder.
+    rankCard: builder.mutation<CommandResponse, { file: string; rank: number }>({
+      query: (fields) => ({
+        url: "cmd/Plan",
+        method: "POST",
+        body: { params: buildRankParams(fields) },
       }),
       invalidatesTags: ["Status"],
     }),
@@ -1241,21 +1422,13 @@ export const adoEndpoints = adoApi.injectEndpoints({
     }),
 
     // POST /api/cmd/GetPRComments
-    fetchPrComments: builder.mutation<
-      CommandResponse,
-      { pullRequestId?: number; branchName?: string }
-    >({
-      query: ({ pullRequestId, branchName }) => {
-        const params: string[] = [];
-        if (pullRequestId) params.push(String(pullRequestId));
-        else if (branchName) params.push("-BranchName", branchName);
-        return {
-          url: "cmd/GetPRComments",
-          method: "POST",
-          body: { params },
-        };
-      },
-      invalidatesTags: ["Status", "PrComments"],
+    fetchPrComments: builder.mutation<CommandResponse, PrCommentsFields>({
+      query: (fields) => ({
+        url: "cmd/GetPRComments",
+        method: "POST",
+        body: { params: buildPrCommentsParams(fields) },
+      }),
+      invalidatesTags: ["Status", "PrComments", "Prs"],
     }),
 
     // POST /api/cmd/NewPR
@@ -1415,6 +1588,9 @@ export const {
   useGetIssueReportQuery,
   useGetMilestonesQuery,
   useRefreshMilestonesMutation,
+  useGetBacklogQuery,
+  useRefreshBacklogMutation,
+  useGetTriageWaitingQuery,
   useGetDeploysQuery,
   useGetDesignQuery,
   useGetDesignDocQuery,
@@ -1438,9 +1614,11 @@ export const {
   useSuggestReplyMutation,
   useRunCommandMutation,
   useLandCardMutation,
+  usePreviewLandMutation,
   useArchivePromptMutation,
   useSetBillableMutation,
   usePlanCardMutation,
+  useRankCardMutation,
   useTagCardMutation,
   useMoveCardMutation,
   useCreatePromptMutation,

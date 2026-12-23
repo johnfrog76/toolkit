@@ -198,7 +198,7 @@ export function DetailHeader({
               </Body1>
             )}
             {tags && tags.length > 0 && (
-              <ul className={styles.tags} aria-label="Tags" data-testid="detail-tags">
+              <ul role="list" className={styles.tags} aria-label="Tags" data-testid="detail-tags">
                 {tags.map((tag) => (
                   <li key={tag} className={styles.tag}>
                     <Badge appearance="tint" size="small" color="subtle" className={styles.chip}>

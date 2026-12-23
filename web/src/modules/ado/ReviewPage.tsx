@@ -110,7 +110,7 @@ export function ReviewPage() {
           isError ? (
             <EmptyState
               icon={<DocumentSearchRegular />}
-              tone="error"
+              tone="unread"
               title="Could not load your reviews"
               detail="The agent did not answer. Nothing was read."
             />

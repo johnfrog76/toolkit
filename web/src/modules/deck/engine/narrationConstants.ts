@@ -77,6 +77,24 @@ export const CLOSE_VOICE_SHEET_LABEL = "Close voice controls";
 export const EXIT_DECK_LABEL = "Exit deck";
 export const OPEN_NOTES_LABEL = "Open speaker notes";
 
+// The bar's narration state, drawn where the sound control sits when the deck
+// cannot be heard (useSlideNarration's NarrationStatus). Short on purpose: the
+// phone bar gives the sound control one thumb-sized slot and no more.
+
+/** The deck has no voice on this host: no recorded clip and no browser voice. */
+export const NO_AUDIO_LABEL = "No audio";
+/**
+ * The context behind "No audio": its tooltip, its accessible name, and what the
+ * bar announces for it.
+ */
+export const AUDIO_NOT_CONFIGURED_LABEL = "Audio is not configured";
+/** A voice exists and this slide's would not play. Not drawn on a phone bar. */
+export const AUDIO_FAILED_LABEL = "Didn't play";
+/** What the bar announces for a failure, on every width. */
+export const AUDIO_FAILED_ANNOUNCEMENT = "Narration didn't play";
+/** The retry beside it: plays the slide again, from the press. */
+export const TRY_AGAIN_LABEL = "Try again";
+
 /** Label for a voice option, marking the uncovered ones inline. */
 export function voiceOptionLabel(name: string, available: boolean): string {
   return available ? name : `${name} ${VOICE_NOT_BAKED_SUFFIX}`;

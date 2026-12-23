@@ -36,6 +36,14 @@ export function lanesFor(tracker?: string): readonly Lane[] {
   return tracker === "ado" ? LANES.filter((lane) => lane !== STATUS.backlog) : LANES;
 }
 
+/** The lanes a card filter offers on a Space: every lane its board draws, in the board's
+ *  order, but Done. Done is a drop target (archiving), never a lane a loaded card is in, so
+ *  choosing it would show nothing anywhere. The Card lane row lists these whether or not a
+ *  card is in one, as the Type row lists every type, so the row and the board cannot drift. */
+export function filterLanesFor(tracker?: string): readonly Lane[] {
+  return lanesFor(tracker).filter((lane) => lane !== STATUS.done);
+}
+
 const ORDER: Record<string, number> = {
   [STATUS.backlog]: 0,
   [STATUS.active]: 1,

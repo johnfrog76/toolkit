@@ -54,14 +54,15 @@
     in this clone", never "No commit".
 
     The refusals, exit 2: a -Space nobody declared, and a -Card that names no
-    card of the Space.
+    card of the Space in its current/, backlog/ or archive/.
 
     Writes nothing: not the hub, not the clone, not the tracker.
 
 .PARAMETER Space
     A declared Space's slug, to read instead of the one you are in.
 .PARAMETER Card
-    One card, by its id or its file name: print only its line.
+    One card, by its id or its file name: print only its line. Read from the
+    Space's current/, backlog/ and archive/; a card in backlog/ has its line too.
 .PARAMETER CardsOnly
     Read only what the cards need -- each card's shipped-in, from git -- and ask
     the tracker nothing: no GitHub milestone is read, so the plans' and the
@@ -104,7 +105,7 @@ if ($Help) {
     Write-Host "  Usage:" -ForegroundColor Yellow
     Write-Host "    ${p}Releases [-Space <slug>] [-Card <id>] [-CardsOnly] [-AsJson]"
     Write-Host ""
-    Write-Host "  Each release tag (v<major>.<minor>.<patch>) with the cards it shipped, from the Space's clone on this machine. Never fetches; writes nothing."
+    Write-Host "  Each release tag (<major>.<minor>.<patch>, with or without a leading v) with the cards it shipped, from the Space's clone on this machine. Never fetches; writes nothing."
     Write-Host ""
     return
 }
@@ -139,6 +140,7 @@ $read = [ordered]@{
     checkoutSource = ''
     fetchedAt      = $null
     stale          = ''
+    releasesReason = ''
     next           = $null
     later          = @()
     tags           = @()
@@ -190,18 +192,22 @@ if ($null -ne $fetched) {
 }
 else { $read.stale = Format-P20ReleasesWord 'neverFetched' }
 
-# -- The Space's cards: current/ and archive/, by the hub's rules ------------------
+# -- The Space's cards: current/, backlog/ and archive/, by the hub's rules --------
 $hubRoot = ''
 if ($cfg) { $hubRoot = [string]$cfg.PromptsRoot }
 $folderName = [string]$resolvedSpace.promptsFolder
 if (-not $folderName) { $folderName = $slug }
 $folders = (Get-P20Consts).folders
 $currentDir = ''
+$backlogDir = ''
 $archiveDir = ''
 if ($hubRoot) {
     $currentDir = Join-Path (Join-Path $hubRoot $folderName) ([string]$folders.current)
+    $backlogDir = Join-Path (Join-Path $hubRoot $folderName) ([string]$folders.backlog)
     $archiveDir = Join-Path (Join-Path $hubRoot $folderName) ([string]$folders.archive)
 }
+# The folders a card is read from, in the order its lines are said.
+$cardFolders = @(@([string]$folders.current, $currentDir), @([string]$folders.backlog, $backlogDir), @([string]$folders.archive, $archiveDir))
 $linkRoot = Get-P20HubLinkRoot
 $types = Get-P20WorkItemTypes -Config $cfg
 $pattern = Get-P20CardIdPattern -WorkItemTypes $types
@@ -211,17 +217,22 @@ if ($Card) {
     # An id, or a file's exact name; never a partial name. An id may match more
     # than one file -- an archived card keeps every round (-r1, -r2), and a
     # fresh card in current/ may share an archived one's name -- and each is
-    # said. A card is its folder and its file, so each folder is asked alone.
+    # said. A card is its folder and its file, so each folder is asked alone --
+    # backlog/ too, where a planned card waits, as the plan lists it.
     $only = @()
     $fuzzy = $false
-    foreach ($pair in @(@([string]$folders.current, $currentDir), @([string]$folders.archive, $archiveDir))) {
+    foreach ($pair in $cardFolders) {
         if (-not $pair[1]) { continue }
         $found = Resolve-P20CardArgument -Argument $Card -Folder @($pair[1]) -WorkItemTypes $types -PromptsRoot $linkRoot
+        if ($found.UnknownRepo) {
+            Write-P20UnknownRepositoryRefusal -Result $found -Argument $Card -Command 'Releases'
+            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
         if ($found.Fuzzy) { $fuzzy = $true }
         foreach ($m in @($found.Match)) { if ($m) { $only += ($pair[0] + '/' + [string]$m.Name) } }
     }
     if ($only.Count -eq 0 -or $fuzzy) {
-        Write-CliError -Message (Format-P20ReleasesWord 'unknownCard' @{ card = $Card; space = $spaceLabel }) -Hint (Format-P20ReleasesWord 'unknownHint')
+        Write-CliError -Message (Format-P20ReleasesWord 'unknownCard' @{ card = $Card; space = $spaceLabel; folders = ('{0}/, {1}/ or {2}/' -f $folders.current, $folders.backlog, $folders.archive) }) -Hint (Format-P20ReleasesWord 'unknownHint')
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
 }
@@ -231,13 +242,10 @@ $cards = @()
 # Every card the plan reads -- backlog/ too, where a planned card waits with no
 # commit -- with its release line, its Created day and the one state rule's word.
 $planCards = @()
-$backlogDir = ''
-if ($hubRoot) { $backlogDir = Join-Path (Join-Path $hubRoot $folderName) ([string]$folders.backlog) }
-foreach ($pair in @(@([string]$folders.current, $currentDir), @([string]$folders.backlog, $backlogDir), @([string]$folders.archive, $archiveDir))) {
+foreach ($pair in $cardFolders) {
     if (-not $pair[1] -or -not (Test-Path -LiteralPath $pair[1])) { continue }
-    foreach ($f in @((Get-P20HubFiles -Folder $pair[1] -Root $linkRoot).Files | Where-Object { $_.Name -notlike '.*' })) {
+    foreach ($f in @((Get-P20HubFiles -Folder $pair[1] -Root $linkRoot).Files | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern $pattern })) {
         $id = Get-P20CardId -Name $f.Name -Pattern $pattern
-        if (-not $id) { continue }
         $content = Read-CardText -Path $f.FullName
         $heading = Get-P20CardHeading $content
         $title = [string](Split-P20CardHeading -Heading $heading -TypeNames $typeNames).Name
@@ -253,8 +261,9 @@ foreach ($pair in @(@([string]$folders.current, $currentDir), @([string]$folders
             state     = 'noCommit'
             shippedIn = ''
         }
-        # What shipped reads current/ and archive/: a card in backlog/ has no commit.
-        if ($pair[0] -eq [string]$folders.backlog) { continue }
+        # What shipped reads current/ and archive/: a card in backlog/ has no commit,
+        # and is read for it only when -Card names it, so its line can be said.
+        if ($pair[0] -eq [string]$folders.backlog -and -not ($only -and $only -contains ($pair[0] + '/' + $f.Name))) { continue }
         $cards += , @{
             id      = $id
             file    = $f.Name
@@ -270,10 +279,13 @@ foreach ($pair in @(@([string]$folders.current, $currentDir), @([string]$folders
 $refs = Read-P20TagRefs -Root $root
 $tags = @($refs.tags)
 $checkpoints = @($refs.checkpoints)
-$firstIn = Read-P20ReleaseFirstIn -Root $root -Tags $tags
+$readStatus = New-P20ReleaseReadStatus
+$firstIn = Read-P20ReleaseFirstIn -Root $root -Tags $tags -Status $readStatus
 $asked = @()
 foreach ($c in $cards) { $asked += @($c.squash) + @($c.bullets) }
-$known = Find-P20RepoHashes -Root $root -Hashes $asked
+$known = Find-P20RepoHashes -Root $root -Hashes $asked -Status $readStatus
+# A range or a hash read that failed is said, never a quiet "not shipped": the release is read by its tag name alone.
+$read.releasesReason = Format-P20ReleaseReadReason -Status $readStatus
 
 $fill = Invoke-P20ReleasesFill -Cards $cards -Tags $tags -FirstIn $firstIn -Known $known
 
@@ -285,7 +297,6 @@ foreach ($t in @($fill.tags)) {
     $t['entriesLine'] = [string]$notes.line
     $t['notes'] = [object[]]@($notes.notes)
 }
-$read.next = Read-P20NextRelease -Root $root -Repo $read.repo -Tags $tags
 
 # -- The plan: the next release's order file and cards, and the cards carried into it --
 $stateOf = @{}
@@ -320,6 +331,12 @@ if (-not $cardsOnlyRead -and ($wraps.Count -gt 0 -or $tags.Count -gt 0)) {
     }
     else { $tracker = Read-P20PlanMilestones -Repo $read.repo -Titles $wraps }
 }
+# The release in progress is counted from the newest tag of its own line where it is a
+# maintenance plan (v1.7.1 from v1.7.0, though v1.8.0 is tagged), else from the newest tag.
+$nextTitle = Select-P20NextPlan -Cards $planCards -Files $orderFiles -Tags $tags
+$nextMaintenance = ''
+if ($nextTitle -and (Test-P20PlanMaintenance -Title $nextTitle -Files $orderFiles)) { $nextMaintenance = $nextTitle }
+$read.next = Read-P20NextRelease -Root $root -Repo $read.repo -Tags @(Select-P20NextLineTags -Cards $planCards -Files $orderFiles -Tags $tags) -AllTags $tags -Maintenance $nextMaintenance
 $plan = Invoke-P20ReleasePlan -Cards $planCards -Files $orderFiles -Tags $tags -Prefix $p -Tracker $tracker -Repo $read.repo
 foreach ($key in @($plan.Keys)) { $read.next[$key] = $plan[$key] }
 # A planned release goes by its tag; with none it keeps the changelog's word.
@@ -330,7 +347,7 @@ $read.later = [object[]]@(Invoke-P20LaterPlans -Cards $planCards -Files $orderFi
 # -- Each shipped release by what was planned, and the milestones reached in it ------
 # The groups are the release lines as they stand and git's answer; the milestones the
 # one tracker read's above.
-$groups = Invoke-P20ShippedGroups -Cards $planCards -Tags $tags -Archive ([string]$folders.archive)
+$groups = Invoke-P20ShippedGroups -Cards $planCards -Tags $tags -Files $orderFiles -Archive ([string]$folders.archive)
 if ($null -ne $repoMilestones -and -not $repoMilestones.ok) { $reachedWhy = [string]$repoMilestones.why }
 $reached = Select-P20ReachedMilestones -Tracker $repoMilestones -Tags $tags -Repo $read.repo
 foreach ($t in @($fill.tags)) {
@@ -344,7 +361,7 @@ foreach ($t in @($fill.tags)) {
     $t['plannedLine'] = [string]$g.plannedLine
     # Its plan's theme: the order file titled with its tag, as the release in progress reads its own.
     $t['theme'] = ''
-    $own = Select-P20ReleaseOrderFile -Files $orderFiles -Title ([string]$t.tag)
+    $own = Select-P20PlanOrderFile -Files $orderFiles -Title ([string]$t.tag)
     if ($own.Exists) { $t['theme'] = [string](Get-P20CardLineValue -Content $own.Text -Stamp (Get-P20ReleaseThemeStamp)).Value }
     $t['milestones'] = [object[]]@($reached[[string]$t.tag].milestones)
     $t['milestonesLine'] = [string]$reached[[string]$t.tag].line

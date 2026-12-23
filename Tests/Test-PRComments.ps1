@@ -1018,6 +1018,100 @@ else {
 }
 
 Write-Host ""
+Write-Host "-- A link that reaches its file in another checkout is kept --" -ForegroundColor Cyan
+# Sync and Archive run from a second, temporary checkout of the package rewrote
+# every card's links to point into that checkout -- dead as soon as it was
+# removed, and a whole-hub diff each way. A link that already reaches the same
+# file in another copy of the package is left as written; one that reaches
+# nothing is rebuilt from the running package, as before; and Archive -Relink
+# rebuilds every link, which is how a hub is aimed at a new checkout.
+$otherHub = Join-Path ([System.IO.Path]::GetTempPath()) ("otherpkg-" + [guid]::NewGuid().ToString('N'))
+try {
+    $otherPkg = Join-Path $otherHub 'other-checkout'
+    $otherCards = Join-Path $otherHub 'hub/alpha/current'
+    $otherArchive = Join-Path $otherHub 'hub/alpha/archive'
+    foreach ($d in @((Join-Path $otherPkg 'templates'), (Join-Path $otherPkg 'agentic'), (Join-Path $otherPkg 'Prompt20Toolkit'), $otherCards, $otherArchive)) {
+        New-Item -ItemType Directory -Path $d -Force | Out-Null
+    }
+    Write-CardText -Path (Join-Path $otherPkg 'templates/Bug.template.md') -Content "# Bug`n" -New
+    Write-CardText -Path (Join-Path $otherPkg 'agentic/ado-comments.prompt.md') -Content "# Workflow`n" -New
+    Write-CardText -Path (Join-Path $otherPkg 'Prompt20Toolkit/Prompt20Toolkit.psd1') -Content "@{}`n" -New
+    $tplRelOther = Resolve-P20PackageLink -TargetPath (Join-Path $otherPkg 'templates/Bug.template.md') -FromDirectory $otherCards
+    $wfRelOther = Resolve-P20PackageLink -TargetPath (Join-Path $otherPkg 'agentic/ado-comments.prompt.md') -FromDirectory $otherCards
+    $otherText = "# Bug 7: kept`n`n> Template: [Bug.template.md]($tplRelOther)`n`n## Comments`n`nTriage these with the [ado-comments workflow]($wfRelOther)`n"
+    $otherCard = Join-Path $otherCards '7-kept.prompt.md'
+    Write-CardText -Path $otherCard -Content $otherText -New
+    $otherBytes = [System.Convert]::ToBase64String([System.IO.File]::ReadAllBytes($otherCard))
+
+    Assert-True "a card whose links reach the files in another checkout is not rewritten" `
+        (-not (Repair-P20CardLinks -Path $otherCard))
+    Assert-True "and its bytes are unchanged" `
+        ([System.Convert]::ToBase64String([System.IO.File]::ReadAllBytes($otherCard)) -eq $otherBytes)
+
+    # The same card with CRLF endings: the template line's match carries the \r.
+    $crlfCard = Join-Path $otherCards '8-kept-crlf.prompt.md'
+    [System.IO.File]::WriteAllText($crlfCard, (($otherText -replace 'Bug 7', 'Bug 8') -replace "`n", "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+    $crlfBytes = [System.Convert]::ToBase64String([System.IO.File]::ReadAllBytes($crlfCard))
+    Assert-True "a CRLF card whose links reach another checkout is not rewritten either" `
+        ((-not (Repair-P20CardLinks -Path $crlfCard)) -and ([System.Convert]::ToBase64String([System.IO.File]::ReadAllBytes($crlfCard)) -eq $crlfBytes))
+
+    # A templates/ folder that is not a copy of the package -- no module manifest
+    # beside it, the legacy layout where templates sat in the hub -- is not kept.
+    $legacyTpl = Join-Path $otherHub 'hub/templates'
+    New-Item -ItemType Directory -Path $legacyTpl -Force | Out-Null
+    Write-CardText -Path (Join-Path $legacyTpl 'Bug.template.md') -Content "# Bug`n" -New
+    $legacyCard = Join-Path $otherCards '9-legacy.prompt.md'
+    Write-CardText -Path $legacyCard -Content "# Bug 9: legacy`n`n> Template: [Bug.template.md](../../templates/Bug.template.md)`n" -New
+    Assert-Relative "a link into a hub's own templates/ folder is still moved onto the package" (Repair-P20CardLinks -Path $legacyCard)
+    Remove-Item $legacyCard -Force
+
+    # Through the verbs, in a fresh shell, from THIS package.
+    $hubRoot = Join-Path $otherHub 'hub'
+    $hubJson = @{ orgs = @(@{ slug = 'alpha'; promptsFolder = 'alpha'; status = 'active' }) } | ConvertTo-Json -Depth 4
+    [System.IO.File]::WriteAllText((Join-Path $hubRoot 'hub.json'), $hubJson)
+    $pkg = Split-Path -Parent $PSScriptRoot
+    $prefix = (Get-Content (Join-Path $pkg 'config.default.json') -Raw | ConvertFrom-Json).commandPrefix
+    $verbHead = "`$env:PSModulePath = '$pkg'; `$env:PROMPTS_ROOT = '$hubRoot'; `$env:$((Get-P20Consts).env.activeSpace) = 'alpha'; " +
+        "Import-Module '$pkg/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null; "
+    # Archive moves the card and refreshes its links: they still reach the other checkout.
+    $out = (Invoke-P20TestHost -NonInteractive -Command ($verbHead + "${prefix}Archive 7; 'EXIT=' + `$LASTEXITCODE") | ForEach-Object { "$_" }) -join "`n"
+    $archived = @(Get-ChildItem -LiteralPath $otherArchive -Filter '7-kept*.prompt.md')
+    Assert-True "Archive as a verb moves the card and exits 0" (($out -match 'EXIT=0') -and $archived.Count -eq 1) $out
+    if ($archived.Count -eq 1) {
+        $movedText = [System.IO.File]::ReadAllText($archived[0].FullName)
+        Assert-True "and the archived card still links into the other checkout" `
+            ($movedText.Contains("($tplRelOther)") -and $movedText.Contains("($wfRelOther)"))
+    }
+    # Archive -Relink is the way to aim a hub at THIS checkout while the other is still there.
+    $out = (Invoke-P20TestHost -NonInteractive -Command ($verbHead + "${prefix}Archive -Relink; 'EXIT=' + `$LASTEXITCODE") | ForEach-Object { "$_" }) -join "`n"
+    Assert-True "Archive -Relink as a verb exits 0" ($out -match 'EXIT=0') $out
+    $relinked = [System.IO.File]::ReadAllText($crlfCard)
+    $relTpl = [regex]::Match($relinked, '(?m)^> Template: \[[^\]]+\]\(([^)]*)\)').Groups[1].Value
+    Assert-Relative "and re-aims a card that linked into the other checkout at this package" `
+        ($relTpl -and ((Resolve-Path (Join-Path $otherCards $relTpl)).Path -eq (Resolve-Path (Join-Path $pkgRoot 'templates/Bug.template.md')).Path))
+
+    # The other checkout is removed: an unrepaired card's links reach nothing, and
+    # the running package is where they are rebuilt from.
+    $goneCard = Join-Path $otherCards '10-gone.prompt.md'
+    Write-CardText -Path $goneCard -Content ($otherText -replace 'Bug 7', 'Bug 10') -New
+    Remove-Item $otherPkg -Recurse -Force
+    Assert-Relative "once that checkout is gone, the card is rewritten" (Repair-P20CardLinks -Path $goneCard)
+    $goneText = Get-Content $goneCard -Raw -Encoding UTF8
+    $goneTpl = [regex]::Match($goneText, '(?m)^> Template: \[[^\]]+\]\(([^)]*)\)').Groups[1].Value
+    $goneWf = [regex]::Match($goneText, '\[ado-comments workflow\]\(([^)]*)\)').Groups[1].Value
+    Assert-Relative "and its template link reaches this package's file" `
+        ($goneTpl -and (Test-Path (Join-Path $otherCards $goneTpl)) -and ((Resolve-Path (Join-Path $otherCards $goneTpl)).Path -eq (Resolve-Path (Join-Path $pkgRoot 'templates/Bug.template.md')).Path))
+    Assert-Relative "and its workflow link reaches this package's file" `
+        ($goneWf -and (Test-Path (Join-Path $otherCards $goneWf)) -and ((Resolve-Path (Join-Path $otherCards $goneWf)).Path -eq (Resolve-Path (Join-Path $pkgRoot 'agentic/ado-comments.prompt.md')).Path))
+}
+catch {
+    Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally {
+    Remove-Item $otherHub -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+Write-Host ""
 Write-Host "-- Every org's cards are repaired, not only the active Space's --" -ForegroundColor Cyan
 # Sync and Archive -Relink walked the ACTIVE org's two folders, so an org nobody
 # switches to kept its links forever: every card of an archived Space.
@@ -1435,6 +1529,25 @@ $tfRow = Get-P20AdoRefusal -Status 401 -Body '{"message":"TF400813: The user ''x
 Assert-True 'sign-in rule: the service''s own words are quoted from its message' ($tfRow.Message -match "It said: TF400813: The user 'x' is not authorized") $tfRow.Message
 $htmlRow = Get-P20AdoRefusal -Status 302 -Body $signInPage -What 'x'
 Assert-True 'sign-in rule: a page of HTML is never quoted' ($htmlRow.Message -notmatch '<html|It said') $htmlRow.Message
+# The sign-in page is one rule on both paths: the REST path reads every page the
+# probe's shared table names (Tests/fixtures/ado-refusal/table.json) as the page,
+# returned as a 2xx answer, and none of its unreachable rows' words as a refusal.
+$probeTable = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'fixtures/ado-refusal/table.json')) | ConvertFrom-Json
+$pageRows = 0
+foreach ($row in @($probeTable.rows)) {
+    if ($row.PSObject.Properties['raises'] -and $row.raises) { continue }
+    if ([string]$row.code -eq 'the sign-in page') {
+        $pageRows++
+        $got = Get-P20AdoRefusal -Status 200 -Body ([string]$row.stdout) -What 'x'
+        Assert-True "sign-in rule, the probe's table, $($row.case): the REST path reads the page too" ($got -and $got.Code -eq 'the sign-in page') "got [$(if ($got) { $got.Code })]"
+    }
+    elseif ($row.read -eq 'unreachable') {
+        $text = (@([string]$row.stdout, [string]$row.stderr) | Where-Object { $_ }) -join ' '
+        $got = Get-P20AdoRefusal -Status 200 -Body $text -What 'x'
+        Assert-True "sign-in rule, the probe's table, $($row.case): the REST path reads no refusal either" ($null -eq $got) "got [$(if ($got) { $got.Code })]"
+    }
+}
+Assert-True "sign-in rule: the probe's table names the page in more than one shape" ($pageRows -ge 5) "ran $pageRows"
 foreach ($probeRow in @(
         @{ Text = 'ERROR: TF400813: The user is not authorized to access this resource.'; Code = 'TF400813' },
         @{ Text = 'ERROR: AADSTS50020: User account from identity provider does not exist in tenant'; Code = 'AADSTS50020' },
@@ -1998,12 +2111,21 @@ function global:Invoke-RestMethod { param(`$Uri, `$Method, `$Headers, `$Body) `$
     $adoHubJson = $hubJson -replace '(?s)\]\s*\}\s*$', @'
 ,
     { "slug": "contoso", "name": "Contoso", "status": "active", "promptsFolder": "contoso", "org": "https://dev.azure.com/contoso",
-      "projects": [ { "name": "Web", "repo": "web" } ] }
+      "projects": [ { "name": "Web", "repo": "web" } ] },
+    { "slug": "fabrikam", "name": "Fabrikam", "status": "active", "promptsFolder": "fabrikam", "org": "https://dev.azure.com/fabrikam",
+      "projects": [ { "name": "Planning", "repo": "planning", "hasRepo": false }, { "name": "Web", "repo": "web" } ] },
+    { "slug": "boardsonly", "name": "Boards Only", "status": "active", "promptsFolder": "boardsonly", "org": "https://dev.azure.com/fabrikam",
+      "projects": [ { "name": "Planning", "hasRepo": false } ] },
+    { "slug": "stringfalse", "name": "String False", "status": "active", "promptsFolder": "stringfalse", "org": "https://dev.azure.com/fabrikam",
+      "projects": [ { "name": "Planning", "repo": "planning", "hasRepo": "false" }, { "name": "Web", "repo": "web" } ] },
+    { "slug": "noprojects", "name": "No Projects", "status": "active", "promptsFolder": "noprojects", "org": "https://dev.azure.com/fabrikam" },
+    { "slug": "tworepos", "name": "Two Repos", "status": "active", "promptsFolder": "tworepos", "org": "https://dev.azure.com/fabrikam",
+      "projects": [ { "name": "Api", "repo": "api" }, { "name": "Web", "repo": "web" } ] }
   ]
 }
 '@
     [System.IO.File]::WriteAllText((Join-Path $ghHub 'hub.json'), $adoHubJson, $utf8NoBom)
-    New-Item -ItemType Directory -Path (Join-Path $ghHub 'contoso/current') -Force | Out-Null
+    foreach ($s in @('contoso', 'fabrikam', 'boardsonly', 'stringfalse', 'noprojects', 'tworepos')) { New-Item -ItemType Directory -Path (Join-Path $ghHub "$s/current") -Force | Out-Null }
     Set-GhSpace 'contoso'
     $adoOut = (Join-Path $ghRoot 'ado-comments.md') -replace "'", "''"
     $restStub = @'
@@ -2052,6 +2174,189 @@ function global:Invoke-RestMethod {
             Assert-True "GetPRComments, Azure DevOps, $($row.Why): the hint names az login, spaces.contoso.tenant, az devops login and the section" ($r.Text -match 'Hint:\s+Sign in again with ''az login' -and $r.Text -match 'spaces\.contoso\.tenant' -and $r.Text -match 'az devops login --organization https://dev\.azure\.com/contoso' -and $r.Text -match 'Signing in with a personal Microsoft account') $r.Text
         }
     }
+
+    # -- Azure DevOps: a boards-only project is never asked for a pull request --
+    # A project with hasRepo: false has work items and no repository. The
+    # default project is the first that HAS one -- My Work's rule,
+    # Get-P20RepoProjects -- so a Space whose first project is boards-only reads
+    # the pull request where it lives. The stub writes each REST call's URI down
+    # and answers by its shape; a URI naming Planning is the bug.
+    $uriStub = @'
+$global:P20Env = [pscustomobject]@{ Tier = 1; Tracker = 'ado' }
+function global:az { $global:LASTEXITCODE = 0; 'stub-token' }
+function global:Invoke-RestMethod {
+    param($Uri, $Headers, $Method, $Body)
+    Add-Content -Path '__CALLS__' -Value (ConvertTo-Json -Compress -InputObject @('rest', "$Method", "$Uri"))
+    if ($Uri -match '/pullrequests/42\?') {
+        return [pscustomobject]@{ pullRequestId = 42; title = 'Widget fix'; sourceRefName = 'refs/heads/you/42-widget-fix'
+            repository = __LOOKUP_REPO__ }
+    }
+    if ($Uri -match 'pullRequests\?searchCriteria') {
+        if ($Uri -match '/Web/_apis/git/repositories/web/') { return [pscustomobject]@{ count = 1; value = @([pscustomobject]@{ pullRequestId = 42; title = 'Widget fix' }) } }
+        return [pscustomobject]@{ count = 0; value = @() }
+    }
+    if ($Uri -match '/threads\?') {
+        return [pscustomobject]@{ count = 1; value = @([pscustomobject]@{ id = 7; status = 'active'; threadContext = $null; properties = $null
+            comments = @([pscustomobject]@{ id = 1; content = 'Please rename this.'; author = [pscustomobject]@{ displayName = 'Reviewer A' }; publishedDate = '2026-10-01T10:00:00Z' }) }) }
+    }
+    if ($Uri -match '/workitems\?') { return [pscustomobject]@{ count = 0; value = @() } }
+    throw "unexpected REST call: $Uri"
+}
+'@
+    $webRepo = "[pscustomobject]@{ name = 'web'; project = [pscustomobject]@{ name = 'Web' } }"
+    $boardsRows = @(
+        @{ Why = 'a PR number, boards-only project first';       Space = 'fabrikam';   Args = '42';                          Lookup = $webRepo; Exit = 0; Says = 'Found 1 actionable thread\(s\) out of 1 total' }
+        @{ Why = 'a branch, boards-only project first';          Space = 'fabrikam';   Args = '-BranchName you/42-widget-fix'; Lookup = $webRepo; Exit = 0; Says = 'Found 1 actionable thread\(s\) out of 1 total' }
+        @{ Why = 'a PR number, only a boards-only project';      Space = 'boardsonly'; Args = '42';                          Lookup = $webRepo; Exit = 0; Says = 'Found 1 actionable thread\(s\) out of 1 total' }
+        @{ Why = 'the project and repository named, as the web sends them'; Space = 'fabrikam'; Args = '42 -Project Web -Repository web'; Lookup = $webRepo; Exit = 0; Says = 'Found 1 actionable thread\(s\) out of 1 total' }
+        @{ Why = 'a branch, only a boards-only project';         Space = 'boardsonly'; Args = '-BranchName you/42-widget-fix'; Lookup = $webRepo; Exit = 2; Says = 'Error: Could not tell which project and repository to read the pull request from: Boards Only has no project with a repository, so there is nowhere to look for a branch''s pull request\.' }
+        @{ Why = '-Project naming the boards-only project';      Space = 'fabrikam';   Args = '42 -Project Planning';        Lookup = $webRepo; Exit = 2; Says = 'Error: Could not tell which project and repository to read the pull request from: Fabrikam names no repository for the project ''Planning''\.' }
+        @{ Why = 'a lookup that names no repository';            Space = 'boardsonly'; Args = '42';                          Lookup = '$null';  Exit = 2; Says = 'Error: Could not tell which project and repository to read the pull request from: Azure DevOps did not name the repository of PR #42\.' }
+        @{ Why = '-Project naming a project the Space does not list'; Space = 'fabrikam'; Args = '42 -Project Mobile';      Lookup = $webRepo; Exit = 2; Says = 'Error: Could not tell which project and repository to read the pull request from: Fabrikam names no repository for the project ''Mobile''\.' }
+        @{ Why = 'hasRepo written as the string "false"';        Space = 'stringfalse'; Args = '-BranchName you/42-widget-fix'; Lookup = $webRepo; Exit = 0; Says = 'Found 1 actionable thread\(s\) out of 1 total' }
+        # Today's behaviour, pinned: -Repository without -Project is overridden by the lookup's answer.
+        @{ Why = '-Repository without -Project';                 Space = 'fabrikam';   Args = '42 -Repository other';        Lookup = $webRepo; Exit = 0; Says = 'Found 1 actionable thread\(s\) out of 1 total' }
+        @{ Why = 'a Space with no projects, a PR number';        Space = 'noprojects'; Args = '42';                          Lookup = $webRepo; Exit = 2; Says = 'Error: No projects configured for the active Space\.'; Hint = 'Hint:\s+Pass -Project and -Repository, or add projects to the Space in hub\.json\.' }
+    )
+    foreach ($row in $boardsRows) {
+        Set-GhSpace $row.Space
+        if (Test-Path -LiteralPath ($adoOut -replace "''", "'")) { Remove-Item -LiteralPath ($adoOut -replace "''", "'") -Force }
+        $stub = $uriStub.Replace('__CALLS__', ($ghCalls -replace "'", "''")).Replace('__LOOKUP_REPO__', $row.Lookup)
+        $r = Invoke-GhVerb "$stub`n${cfgPrefix}GetPRComments $($row.Args) -OutputFile '$adoOut'"
+        $rest = @($r.Calls | Where-Object { $_[0] -eq 'rest' })
+        Assert-True "GetPRComments, boards-only, $($row.Why): exit $($row.Exit) and it says so" ($r.Text -match "EXIT=$($row.Exit)" -and $r.Text -match $row.Says) $r.Text
+        Assert-True "GetPRComments, boards-only, $($row.Why): no REST call names the boards-only project" (@($rest | Where-Object { $_[2] -match '/Planning/|/planning/' }).Count -eq 0) (Format-Calls $r)
+        Assert-True "GetPRComments, boards-only, $($row.Why): no REST call names a repository the PR is not in" (@($rest | Where-Object { $_[2] -match '/repositories/other/|/Mobile/' }).Count -eq 0) (Format-Calls $r)
+        if ($row.Exit -eq 0) {
+            Assert-True "GetPRComments, boards-only, $($row.Why): the threads are read from Web/web" (@($rest | Where-Object { $_[2] -match '/Web/_apis/git/repositories/web/pullRequests/42/threads\?' }).Count -eq 1) (Format-Calls $r)
+            $written = if (Test-Path -LiteralPath ($adoOut -replace "''", "'")) { [System.IO.File]::ReadAllText(($adoOut -replace "''", "'")) } else { '' }
+            Assert-True "GetPRComments, boards-only, $($row.Why): the pull request's title is on the record" ($written -match '(?m)^PR: Widget fix') $written
+        }
+        else {
+            $hint = if ($row.Hint) { $row.Hint } else { 'Hint:\s+Name them: \S*GetPRComments <PullRequestId> -Project <project> -Repository <repository>\.' }
+            Assert-True "GetPRComments, boards-only, $($row.Why): the hint names -Project and -Repository" ($r.Text -match $hint) $r.Text
+            Assert-True "GetPRComments, boards-only, $($row.Why): refused before any REST call" ($rest.Count -eq 0 -or $row.Lookup -eq '$null') (Format-Calls $r)
+            Assert-True "GetPRComments, boards-only, $($row.Why): one stated block, never read as empty" ((@([regex]::Matches($r.Text, '(?m)^Error: ')).Count) -eq 1 -and $r.Text -notmatch 'exit code' -and $r.Text -notmatch 'actionable thread\(s\) out of') $r.Text
+        }
+    }
+    # -- Azure DevOps: a pull request that is not there is a stated refusal -------
+    # Both 404s -- the org-wide lookup and the threads read -- refuse through the
+    # one refusal writer: one Error, one Hint naming -Project and -Repository,
+    # exit 2, and the usage log's ERR line carrying the sentence. The stub
+    # answers 404 for the URI the row names and as the URI stub does otherwise.
+    $notFoundStub = $uriStub.Replace('    if ($Uri -match ''/pullrequests/42\?'') {', @'
+    if ($Uri -match '__NOTFOUND__') {
+        $ex = New-Object System.Exception ('Response status code does not indicate success: 404 (Not Found).')
+        $ex | Add-Member -NotePropertyName Response -NotePropertyValue ([pscustomobject]@{ StatusCode = 404 })
+        $rec = New-Object System.Management.Automation.ErrorRecord($ex, 'WebCmdletWebResponseException', 'InvalidOperation', $null)
+        $rec.ErrorDetails = New-Object System.Management.Automation.ErrorDetails('{"message":"TF401180: The requested pull request was not found."}')
+        throw $rec
+    }
+    if ($Uri -match '/pullrequests/42\?') {
+'@)
+    $notFoundRows = @(
+        @{ Why = 'the org-wide lookup answers 404'; Space = 'contoso'; Args = '42';                            NotFound = '/_apis/git/pullrequests/42\?'; Says = 'Error: PR #42 not found in https://dev\.azure\.com/contoso\.' }
+        @{ Why = 'the threads read answers 404';    Space = 'contoso'; Args = '42 -Project Web -Repository web'; NotFound = '/threads\?';                   Says = 'Error: PR #42 not found in Web/web\.' }
+    )
+    $logDir = Join-Path $ghRoot 'log'
+    foreach ($row in $notFoundRows) {
+        Set-GhSpace $row.Space
+        New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+        Get-ChildItem -Path $logDir -Filter 'usage.*.log' | Remove-Item -Force
+        if (Test-Path -LiteralPath ($adoOut -replace "''", "'")) { Remove-Item -LiteralPath ($adoOut -replace "''", "'") -Force }
+        $stub = $notFoundStub.Replace('__CALLS__', ($ghCalls -replace "'", "''")).Replace('__LOOKUP_REPO__', $webRepo).Replace('__NOTFOUND__', ($row.NotFound -replace "'", "''"))
+        $r = Invoke-GhVerb "$stub`n${cfgPrefix}GetPRComments $($row.Args) -OutputFile '$adoOut'"
+        Assert-True "GetPRComments, Azure DevOps, $($row.Why): exit 2 and it says so" ($r.Text -match 'EXIT=2' -and $r.Text -match $row.Says) $r.Text
+        Assert-True "GetPRComments, Azure DevOps, $($row.Why): one Error and one Hint, no generic exit-code block" ((@([regex]::Matches($r.Text, '(?m)^Error: ')).Count) -eq 1 -and (@([regex]::Matches($r.Text, '(?m)^\s*Hint:')).Count) -eq 1 -and $r.Text -notmatch 'exit code') $r.Text
+        Assert-True "GetPRComments, Azure DevOps, $($row.Why): the hint names -Project and -Repository" ($r.Text -match 'Hint:[^\r\n]*-Project <project> -Repository <repository>') $r.Text
+        Assert-True "GetPRComments, Azure DevOps, $($row.Why): nothing is written" (-not (Test-Path -LiteralPath ($adoOut -replace "''", "'"))) ''
+        $logText = ''
+        foreach ($f in @(Get-ChildItem -Path $logDir -Filter 'usage.*.log' -ErrorAction SilentlyContinue)) { $logText += [System.IO.File]::ReadAllText($f.FullName) }
+        $errLines = @($logText -split "`r?`n" | Where-Object { ($_ -split "`t")[1] -eq 'ERR' })
+        Assert-True "GetPRComments, Azure DevOps, $($row.Why): the log's ERR line is the stated reason" ($errLines.Count -eq 1 -and $errLines[0] -match 'PR #42 not found') $logText
+    }
+
+    # -- Azure DevOps: a branch search the service refuses is a stated refusal --
+    # A 403 on every project's search is "no access", not "no PR": one Error,
+    # one Hint carrying the next step (az login, the org, az devops login),
+    # nothing printed after it, exit 2, and the usage log's ERR line carrying
+    # the sentence.
+    $forbiddenStub = $uriStub.Replace('    if ($Uri -match ''pullRequests\?searchCriteria'') {', @'
+    if ($Uri -match 'pullRequests\?searchCriteria') {
+        $ex = New-Object System.Exception ('Response status code does not indicate success: 403 (Forbidden).')
+        $ex | Add-Member -NotePropertyName Response -NotePropertyValue ([pscustomobject]@{ StatusCode = 403 })
+        $rec = New-Object System.Management.Automation.ErrorRecord($ex, 'WebCmdletWebResponseException', 'InvalidOperation', $null)
+        $rec.ErrorDetails = New-Object System.Management.Automation.ErrorDetails('{"message":"denied"}')
+        throw $rec
+    }
+    if ($false) {
+'@)
+    Set-GhSpace 'contoso'
+    New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+    Get-ChildItem -Path $logDir -Filter 'usage.*.log' | Remove-Item -Force
+    if (Test-Path -LiteralPath ($adoOut -replace "''", "'")) { Remove-Item -LiteralPath ($adoOut -replace "''", "'") -Force }
+    $stub = $forbiddenStub.Replace('__CALLS__', ($ghCalls -replace "'", "''")).Replace('__LOOKUP_REPO__', $webRepo)
+    $r = Invoke-GhVerb "$stub`n${cfgPrefix}GetPRComments -BranchName you/42-widget-fix -OutputFile '$adoOut'"
+    $why = 'the branch search answers 403'
+    Assert-True "GetPRComments, Azure DevOps, ${why}: exit 2 and it says so" ($r.Text -match 'EXIT=2' -and $r.Text -match 'Error: Could not query PRs - access denied for branch ''you/42-widget-fix''\.') $r.Text
+    Assert-True "GetPRComments, Azure DevOps, ${why}: one Error and one Hint, no generic exit-code block" ((@([regex]::Matches($r.Text, '(?m)^Error: ')).Count) -eq 1 -and (@([regex]::Matches($r.Text, '(?m)^\s*Hint:')).Count) -eq 1 -and $r.Text -notmatch 'exit code') $r.Text
+    $deniedBlock = @(
+        "Error: Could not query PRs - access denied for branch 'you/42-widget-fix'."
+        '       Access denied (HTTP 403) by Azure DevOps -- the az sign-in may have expired, or your identity is not provisioned in this org yet.'
+        "Hint:  Run 'az login'. If that is not enough, open the org in a browser and sign in once, then retry:"
+        '         https://dev.azure.com/contoso'
+        '       Or run: az devops login --organization https://dev.azure.com/contoso'
+    ) -join "`n"
+    $textLf = ($r.Text -split "`r?`n") -join "`n"
+    Assert-True "GetPRComments, Azure DevOps, ${why}: the block is exactly the sentence, its cause under it, and the next step as the hint, a line each" ($textLf.Contains("`n$deniedBlock`nEXIT=2")) $r.Text
+    # The lines from the Error: label to the verb's exit: the two labels, and
+    # each other line indented under one of them -- nothing at column 0.
+    $block = @($textLf -replace '(?s)^.*?\n(?=Error: )', '' -replace '(?s)\nEXIT=.*$', '' -split "`n" | Where-Object { $_ -ne '' })
+    $loose = @($block | Where-Object { $_ -notmatch '^(Error: |Hint:  | {7})' })
+    $continuation = @($block | Where-Object { $_ -match '^ {7}' })
+    Assert-True "GetPRComments, Azure DevOps, ${why}: nothing at column 0 is printed in or after the refusal block" ($block.Count -eq 5 -and $loose.Count -eq 0 -and $continuation.Count -eq 3) $r.Text
+    Assert-True "GetPRComments, Azure DevOps, ${why}: never read as no PR" ($r.Text -notmatch 'No PR found for branch') $r.Text
+    Assert-True "GetPRComments, Azure DevOps, ${why}: nothing is written" (-not (Test-Path -LiteralPath ($adoOut -replace "''", "'"))) ''
+    $logText = ''
+    foreach ($f in @(Get-ChildItem -Path $logDir -Filter 'usage.*.log' -ErrorAction SilentlyContinue)) { $logText += [System.IO.File]::ReadAllText($f.FullName) }
+    $errLines = @($logText -split "`r?`n" | Where-Object { ($_ -split "`t")[1] -eq 'ERR' })
+    Assert-True "GetPRComments, Azure DevOps, ${why}: the log's ERR line is the stated reason, the sentence without its cause" ($errLines.Count -eq 1 -and $errLines[0] -match "access denied for branch 'you/42-widget-fix'\.\s*$" -and $logText -notmatch 'HTTP 403') $logText
+
+    # -- Azure DevOps: a branch search keeps to the named repository ------------
+    # -Repository with no -Project narrows the search to the projects whose
+    # repository has that name; a name no project has is refused before any
+    # REST call. A URI naming another repository is the bug.
+    $repoRows = @(
+        @{ Why = 'a branch and -Repository, no -Project';            Args = '-BranchName you/42-widget-fix -Repository web';    Exit = 0; Says = 'Found 1 actionable thread\(s\) out of 1 total' }
+        @{ Why = 'a branch and a -Repository no project has';        Args = '-BranchName you/42-widget-fix -Repository mobile'; Exit = 2; Says = 'Error: Could not tell which project and repository to read the pull request from: Two Repos has no project whose repository is ''mobile''\.' }
+    )
+    foreach ($row in $repoRows) {
+        Set-GhSpace 'tworepos'
+        if (Test-Path -LiteralPath ($adoOut -replace "''", "'")) { Remove-Item -LiteralPath ($adoOut -replace "''", "'") -Force }
+        $stub = $uriStub.Replace('__CALLS__', ($ghCalls -replace "'", "''")).Replace('__LOOKUP_REPO__', $webRepo)
+        $r = Invoke-GhVerb "$stub`n${cfgPrefix}GetPRComments $($row.Args) -OutputFile '$adoOut'"
+        $rest = @($r.Calls | Where-Object { $_[0] -eq 'rest' })
+        Assert-True "GetPRComments, -Repository, $($row.Why): exit $($row.Exit) and it says so" ($r.Text -match "EXIT=$($row.Exit)" -and $r.Text -match $row.Says) $r.Text
+        Assert-True "GetPRComments, -Repository, $($row.Why): no REST call names another repository" (@($rest | Where-Object { $_[2] -match '/repositories/(?!web/)' -or $_[2] -match '/Api/' }).Count -eq 0) (Format-Calls $r)
+        if ($row.Exit -eq 0) {
+            Assert-True "GetPRComments, -Repository, $($row.Why): the threads are read from Web/web" (@($rest | Where-Object { $_[2] -match '/Web/_apis/git/repositories/web/pullRequests/42/threads\?' }).Count -eq 1) (Format-Calls $r)
+        }
+        else {
+            Assert-True "GetPRComments, -Repository, $($row.Why): refused before any REST call" ($rest.Count -eq 0) (Format-Calls $r)
+            Assert-True "GetPRComments, -Repository, $($row.Why): one Error, the hint names -Project and -Repository" ((@([regex]::Matches($r.Text, '(?m)^Error: ')).Count) -eq 1 -and $r.Text -match 'Hint:\s+Name them: \S*GetPRComments <PullRequestId> -Project <project> -Repository <repository>\.' -and $r.Text -notmatch 'exit code') $r.Text
+        }
+    }
+
+    # The rule itself, as a table: hasRepo false is the only thing that leaves a project out.
+    . (Join-Path $pkgRoot 'Scripts/Resolve-Tracker.ps1')
+    $ruleIn = @(
+        [pscustomobject]@{ name = 'A'; hasRepo = $false }
+        [pscustomobject]@{ name = 'B' }
+        [pscustomobject]@{ name = 'C'; hasRepo = $true }
+        [pscustomobject]@{ name = 'D'; hasRepo = $false; repo = 'd' }
+    )
+    Assert-True 'Get-P20RepoProjects keeps every project but a hasRepo: false one, in order' ((@(Get-P20RepoProjects -Projects $ruleIn | ForEach-Object { $_.name }) -join ',') -eq 'B,C')
+    Assert-True 'Get-P20RepoProjects of no projects is empty' (@(Get-P20RepoProjects -Projects $null).Count -eq 0)
 }
 catch {
     Assert-True "the GitHub cases ran to the end without a terminating error -- $($_.Exception.Message)" $false

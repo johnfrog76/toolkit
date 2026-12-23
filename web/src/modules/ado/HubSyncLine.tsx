@@ -1,6 +1,7 @@
 import type { MouseEvent } from "react";
-import { Caption1, Link, tokens } from "@fluentui/react-components";
+import { Caption1, tokens } from "@fluentui/react-components";
 import { useNavigate } from "react-router";
+import { TextLink } from "../../shared/TextLink";
 import { useGetEnvQuery } from "../../shell/api";
 import { hubSyncWords } from "./hubSync";
 import { SYSTEM_PATH } from "./paths";
@@ -34,9 +35,9 @@ export function HubSyncLine() {
       }}
     >
       The hub is {words.parts.join(" and ")}.{" "}
-      <Link href={SYSTEM_PATH} onClick={open} inline>
+      <TextLink href={SYSTEM_PATH} onClick={open}>
         Sync on the System page
-      </Link>
+      </TextLink>
     </Caption1>
   );
 }

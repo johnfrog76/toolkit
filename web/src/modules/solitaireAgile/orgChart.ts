@@ -79,8 +79,10 @@ export function seatFace(position: OrgPosition, seatIndex: number, order = 0): F
 
 /** The rule's word for the root position's seat; any other entry is a key of ORG.roles. */
 export const PORTRAIT_ROOT = "root";
+/** The rule's word for every seat of every position. */
+export const PORTRAIT_ALL = "all";
 
-/** Does a seat of this position take a portrait? `root` names the root's seat,
+/** Does a seat of this position take a portrait? `all` names every seat, `root` the root's seat,
  *  any other entry the seats of a position whose role is that ORG.roles file;
  *  every name matched exactly. `rule` stands in for the consts' list (the shared
  *  table's rule rows). */
@@ -90,11 +92,13 @@ export function takesPortrait(
 ): boolean {
   const roles = ORG.roles as Record<string, string>;
   return rule.some((entry) =>
-    entry === PORTRAIT_ROOT
-      ? position.reportsTo === null
-      : Boolean(position.prompt) &&
-        Object.prototype.hasOwnProperty.call(roles, entry) &&
-        roles[entry] === position.prompt,
+    entry === PORTRAIT_ALL
+      ? true
+      : entry === PORTRAIT_ROOT
+        ? position.reportsTo === null
+        : Boolean(position.prompt) &&
+          Object.prototype.hasOwnProperty.call(roles, entry) &&
+          roles[entry] === position.prompt,
   );
 }
 
@@ -118,18 +122,17 @@ export function executiveFace(position: OrgPosition): FaceId | null {
 }
 
 /**
- * The portraits other executives reserve, each by the seat that reserves it,
- * for the seat a picker edits: read from the served `reserves` (both readers'
- * one fact, on every executive seat, staffed or vacant), never worked out again
- * here. The portrait the seat already stores is never taken from it. Empty for
- * a seat that is no executive's: the uniqueness is the executives' own.
+ * The portraits other seats reserve, each by the seat that reserves it, for the
+ * seat a picker edits: read from the served `reserves` (both readers' one fact:
+ * a seat's chosen portrait, else an executive seat's face, staffed or vacant),
+ * never worked out again here. The portrait the seat already stores is never
+ * taken from it.
  */
 export function takenPortraits(
   positions: OrgPosition[],
   position: OrgPosition,
   seat: OrgSeat,
 ): Record<string, string> {
-  if (!executiveFace(position)) return {};
   const taken: Record<string, string> = {};
   for (const p of positions) {
     for (const s of p.seats) {

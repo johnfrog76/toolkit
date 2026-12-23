@@ -136,7 +136,7 @@ export function MilestonesPanel({
   const list = failure ? [] : orderMilestones(milestones);
   const icon = <FlagRegular />;
   const empty: EmptyMessage = failure
-    ? { icon, tone: "error", title: MILESTONES_UNREAD, detail: failure }
+    ? { icon, tone: "unread", title: MILESTONES_UNREAD, detail: failure }
     : {
         icon,
         title: "No GitHub milestones yet",

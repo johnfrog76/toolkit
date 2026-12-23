@@ -120,28 +120,34 @@ describe("a review's row", () => {
     );
   });
 
-  it("Delete asks first, naming the range and the Spaces; Cancel runs nothing", () => {
+  it('Delete asks first -- Delete review "<range>" for the Spaces?, that its files go -- with Cancel and Delete; Cancel runs nothing', () => {
     mount();
     openMenu(active.period);
     fireEvent.click(screen.getByRole("menuitem", { name: /^Delete the review/ }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("Are you sure?")).toBeTruthy();
-    expect(within(dialog).getByText(active.period)).toBeTruthy();
-    expect(within(dialog).getByText("First Space, Second Space")).toBeTruthy();
+    expect(dialog.textContent).toContain(
+      `Delete review "${active.period}" for First Space, Second Space? Its files are removed, not archived.`,
+    );
+    expect(within(dialog).getByRole("button", { name: "Delete" })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(run).not.toHaveBeenCalled();
   });
 
-  it("Delete's Submit runs WorkReview -Delete", async () => {
+  it("Delete runs WorkReview -Delete, and the panel says what happened", async () => {
+    answer = { status: "success" };
     mount();
     openMenu(active.period);
     fireEvent.click(screen.getByRole("menuitem", { name: /^Delete the review/ }));
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     });
     expect(run).toHaveBeenCalledWith({
       params: ["first+second/2026-01-01_2026-03-31", "-Delete"],
     });
+    expect(document.querySelector("[data-panel-status]")?.textContent).toContain(
+      `Deleted review "${active.period}" for First Space, Second Space.`,
+    );
   });
 
   it("a review with no slug-set folder (legacy) offers no move", () => {
@@ -186,7 +192,7 @@ describe("the Archived filter", () => {
       fireEvent.click(screen.getByRole("menuitem", { name: /^Delete the review/ }));
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     });
     expect(run).toHaveBeenCalledWith({
       params: ["archive/first/2025-10-01_2025-12-31", "-Delete"],

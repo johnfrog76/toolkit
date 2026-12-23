@@ -381,7 +381,7 @@ class ASprintLogReadsOneWay(unittest.TestCase):
     def test_a_log_that_cannot_be_read_is_a_reason_on_both_routes(self):
         self.history([{"date": "2026-11-20", "sprint": "S9", "mine": 1, "team": 2}])
         for text, reason in (
-            (None, "view-only -- no live signal on this machine"),
+            (None, "view-only — no stress log in the hub"),
             ("", "could not read stress-log.json: JSONDecodeError"),
             ("{not json", "could not read stress-log.json: JSONDecodeError"),
             (b"\xff\xfe\x00{", "could not read stress-log.json: UnicodeDecodeError"),

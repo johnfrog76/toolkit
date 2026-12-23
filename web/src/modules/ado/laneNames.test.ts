@@ -1,5 +1,11 @@
 import { STATUS } from "../../shell/consts";
-import { laneBadgeColor, laneBadgeGlyph, laneConfigKey, laneLabel } from "./laneNames";
+import {
+  emptyLaneTitle,
+  laneBadgeColor,
+  laneBadgeGlyph,
+  laneConfigKey,
+  laneLabel,
+} from "./laneNames";
 
 describe("laneLabel", () => {
   const demo = { Active: "To do", "In Progress": "Doing", "Code Review": "Waiting", Done: "Done" };
@@ -49,5 +55,22 @@ describe("a state's badge", () => {
       expect(laneBadgeGlyph(s)).toBeUndefined();
     }
     for (const s of Object.values(STATUS)) expect(laneBadgeColor(s)).not.toBe("danger");
+  });
+});
+
+describe("emptyLaneTitle", () => {
+  it.each([
+    ["Backlog", undefined, false, "No cards in Backlog"],
+    ["Active", undefined, false, "No cards in Active"],
+    ["In Progress", undefined, false, "No cards in In Progress"],
+    ["Code Review", undefined, false, "No cards in Code Review"],
+    ["Done", undefined, false, "No cards in Done"],
+    ["Code Review", { "Code Review": "Waiting" }, false, "No cards in Waiting"],
+    ["Active", { Active: "To Do Soon" }, false, "No cards in To Do Soon"],
+    ["Backlog", undefined, true, "No matches in Backlog"],
+    ["Active", { Active: "To do" }, true, "No matches in To do"],
+    ["Done", { Active: "To do" }, true, "No matches in Done"],
+  ])("%s with names %j, narrowed %s, reads %s", (status, names, narrowed, title) => {
+    expect(emptyLaneTitle(names, status, narrowed)).toBe(title);
   });
 });

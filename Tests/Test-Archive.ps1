@@ -631,6 +631,15 @@ foreach ($row in $idTable.names) {
 foreach ($row in $idTable.arguments) {
     Assert-Equal "the argument '$($row[0])' is $(if ($row[1]) { 'an id' } else { 'a name' })" ([bool]$row[1]) (Test-P20IsCardId ([string]$row[0]))
 }
+# Which files are cards: Tests/fixtures/parsers/card-files.json, read by Tests/test_parsers.py too.
+$fileTable = Get-Content (Join-Path $PSScriptRoot 'fixtures/parsers/card-files.json') -Raw | ConvertFrom-Json
+$fileTypes = @{}
+foreach ($prefix in $fileTable.prefixes) { $fileTypes["type$prefix"] = @{ FilePrefix = [string]$prefix } }
+$filePattern = Get-P20CardIdPattern -WorkItemTypes $fileTypes
+foreach ($row in $fileTable.rows) {
+    $got = Test-P20CardFileName -Name ([string]$row[0]) -Pattern $filePattern
+    Assert-True "card file: '$($row[0])' is $(if ($row[1]) { '' } else { 'not ' })one" ($got -eq [bool]$row[1])
+}
 Assert-True 'Get-P20CardId returns a string, not a number' ((Get-P20CardId -Name '141-x.prompt.md' -Pattern $tablePattern) -is [string])
 
 Write-Host ""
@@ -1254,6 +1263,131 @@ catch {
     Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
 }
 finally { Remove-ArchiveSandbox $sandbox }
+
+# -- <repo>#<n>: an id that names its repository ------------------------------------
+# On a GitHub Space an argument may be <repo>#<n> or <owner>/<repo>#<n>, read in
+# Resolve-P20CardArgument and nowhere else. A card's repository is the owner/repo of
+# the issue URL on its **ADO Link:** line. Rows: what each argument reaches, on a
+# Space reading two repositories, one repository, and on Azure DevOps.
+
+Write-Host "-- <repo>#<n> names the repository, and only an id ----" -ForegroundColor Cyan
+
+$repoBase = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-repoid-" + [System.Guid]::NewGuid().Guid.Substring(0, 8))
+try {
+    $repoCur = Join-Path $repoBase 'current'
+    New-Item -ItemType Directory -Path $repoCur -Force | Out-Null
+    $linkOf = { param($r, $n) "# card`n`n**ADO Link:** https://github.com/acme/$r/issues/$n`n" }
+    Write-FixtureText (Join-Path $repoCur 'Task12-from-a.prompt.md') (& $linkOf 'a' 12)
+    Write-FixtureText (Join-Path $repoCur 'Task12-from-b.prompt.md') (& $linkOf 'b' 12)
+    Write-FixtureText (Join-Path $repoCur 'Task120-long-id.prompt.md') (& $linkOf 'a' 120)
+    Write-FixtureText (Join-Path $repoCur 'Task13-no-link.prompt.md') "# card`n"
+    Write-FixtureText (Join-Path $repoCur 'Task5-a#12-note.prompt.md') "# card`n"
+    $repoTypes = @{ Task = @{ FilePrefix = 'Task' } }
+    $two = @{ Github = $true; Repos = @('acme/a', 'acme/b') }
+    $one = @{ Github = $true; Repos = @('acme/a') }
+    $ado = @{ Github = $false; Repos = @() }
+    $rows = @(
+        @{ Arg = '12';          Space = $two; Names = 'Task12-from-a,Task12-from-b'; Fuzzy = $false; Why = 'a bare number on two repositories matches both cards, and never Task120' }
+        @{ Arg = 'b#12';        Space = $two; Names = 'Task12-from-b'; Fuzzy = $false; Why = 'b#12 is b''s card' }
+        @{ Arg = 'a#12';        Space = $two; Names = 'Task12-from-a'; Fuzzy = $false; Why = 'a#12 is a''s card, and never the file named for "a#12" by partial name' }
+        @{ Arg = 'acme/b#12';   Space = $two; Names = 'Task12-from-b'; Fuzzy = $false; Why = 'owner/repo#12 names the repository in full' }
+        @{ Arg = 'ACME/B#12';   Space = $two; Names = 'Task12-from-b'; Fuzzy = $false; Why = 'the repository is compared ignoring case' }
+        @{ Arg = 'other/b#12';  Space = $two; Names = '';              Fuzzy = $false; Why = 'a repository under another owner is not the Space''s' }
+        @{ Arg = 'c#12';        Space = $two; Names = '';              Fuzzy = $false; Why = 'a repository the Space does not read matches nothing, not a partial name' }
+        @{ Arg = 'a#1';         Space = $two; Names = '';              Fuzzy = $false; Why = 'a#1 is id 1: never Task12 or Task120' }
+        @{ Arg = 'a#120';       Space = $two; Names = 'Task120-long-id'; Fuzzy = $false; Why = 'a#120 is exactly 120' }
+        @{ Arg = 'a#13';        Space = $two; Names = '';              Fuzzy = $false; Why = 'a card with no link has no repository, so a#13 does not reach it' }
+        @{ Arg = '13';          Space = $two; Names = 'Task13-no-link'; Fuzzy = $false; Why = 'a bare number reaches a card with no repository' }
+        @{ Arg = '12';          Space = $one; Names = 'Task12-from-a,Task12-from-b'; Fuzzy = $false; Why = 'a sole-repository Space reads a bare number as it always did' }
+        @{ Arg = 'a#12';        Space = $one; Names = 'Task12-from-a'; Fuzzy = $false; Why = 'a sole-repository Space takes the form naming its repository' }
+        @{ Arg = 'b#12';        Space = $one; Names = '';              Fuzzy = $false; Why = 'a sole-repository Space refuses a form naming another repository' }
+        @{ Arg = '12';          Space = $ado; Names = 'Task12-from-a,Task12-from-b'; Fuzzy = $false; Why = 'on Azure DevOps a bare number reads as it always did' }
+        @{ Arg = 'a#12';        Space = $ado; Names = 'Task5-a#12-note'; Fuzzy = $true; Why = 'on Azure DevOps a#12 is not an id and reads as a partial name, as before' }
+    )
+    foreach ($row in $rows) {
+        $r = Resolve-P20CardArgument -Argument $row.Arg -Folder @($repoCur) -WorkItemTypes $repoTypes -Space $row.Space
+        $got = (@($r.Match | ForEach-Object { $_.Name -replace '\.prompt\.md$', '' } | Sort-Object) -join ',')
+        Assert-Equal "$($row.Arg): $($row.Why)" $row.Names $got
+        Assert-Equal "$($row.Arg): and its partial-name flag is $($row.Fuzzy)" $row.Fuzzy ([bool]$r.Fuzzy)
+    }
+    $r = Resolve-P20CardArgument -Argument 'c#12' -Folder @($repoCur) -WorkItemTypes $repoTypes -Space $two
+    Assert-True "c#12 reports the repository as unknown, and is an id" ($r.UnknownRepo -and $r.IsId)
+    $r = Resolve-P20CardArgument -Argument '12' -Folder @($repoCur) -WorkItemTypes $repoTypes -Space $two
+    Assert-Equal "the refusal names each card with its repository" 'Task12-from-a.prompt.md (acme/a), Task12-from-b.prompt.md (acme/b)' (Format-P20CardMatchList -Result $r)
+    $r = Resolve-P20CardArgument -Argument '13' -Folder @($repoCur) -WorkItemTypes $repoTypes -Space $two
+    Assert-Equal "and a card with no link as no repository" 'Task13-no-link.prompt.md (no repository)' (Format-P20CardMatchList -Result $r)
+    $r = Resolve-P20CardArgument -Argument '12' -Folder @($repoCur) -WorkItemTypes $repoTypes -Space $ado
+    Assert-True "on Azure DevOps the list is bare file names" ((Format-P20CardMatchList -Result $r) -notmatch '\(')
+    $r = Resolve-P20CardArgument -Argument '12' -Folder @($repoCur) -WorkItemTypes $repoTypes -Space $two
+    function Get-CliPrefix { 'zz' }
+    Assert-Equal "the hint's prefix comes from Get-CliPrefix, so a non-default one is used" 'Name the repository: zzArchive <repo>#<n>, where <repo> is one of: a, b.' (Get-P20RepositoryHint -Result $r -Command 'Archive' -Default 'x')
+    Remove-Item Function:\Get-CliPrefix
+    Assert-True "the hint shows the form and lists the Space's repositories" ((Get-P20RepositoryHint -Result $r -Command 'Archive' -Default 'x') -match '^Name the repository: \S*Archive <repo>#<n>, where <repo> is one of: a, b\.$')
+}
+catch {
+    Assert-True "the <repo>#<n> table ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally { Remove-Item $repoBase -Recurse -Force -ErrorAction SilentlyContinue }
+
+# -- <repo>#<n>, typed as the Archive verb ---------------------------------------------
+Write-Host "-- Archive <repo>#<n>, typed as a verb ----------------" -ForegroundColor Cyan
+
+$rvBase = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-archive-repo-" + [System.Guid]::NewGuid().Guid.Substring(0, 8))
+try {
+    $rvHub = Join-Path $rvBase 'hub'
+    $rvLog = Join-Path $rvBase 'log'
+    $rvCur = Join-Path $rvHub 'multi/current'
+    New-Item -ItemType Directory -Path $rvCur, $rvLog -Force | Out-Null
+    Write-FixtureText (Join-Path $rvHub 'hub.json') '{ "hub": 1, "spaces": [ { "slug": "multi", "name": "Multi", "status": "active", "promptsFolder": "multi", "org": "https://github.com/acme", "projects": [ { "name": "A", "repo": "a" }, { "name": "B", "repo": "b" } ] } ] }'
+    Write-FixtureText (Join-Path $rvCur 'Task12-from-a.prompt.md') "# a`n`n**ADO Link:** https://github.com/acme/a/issues/12`n"
+    Write-FixtureText (Join-Path $rvCur 'Task12-from-b.prompt.md') "# b`n`n**ADO Link:** https://github.com/acme/b/issues/12`n"
+    $rvPrefix = (Get-Content (Join-Path $pkgRoot 'config.default.json') -Raw | ConvertFrom-Json).commandPrefix
+    $rvRun = {
+        param([string]$Commands)
+        $ErrorActionPreference = 'Continue'
+        $q = { param([string]$s) $s -replace "'", "''" }
+        $pre = "`$env:PSModulePath = '$(& $q $pkgRoot)'; `$env:PROMPTS_ROOT = '$(& $q $rvHub)'; `$env:P20_ACTIVE_SPACE = 'multi'; " +
+            "`$env:P20_USAGE_LOG_DIR = '$(& $q $rvLog)'; Set-Location '$(& $q $rvBase)'; " +
+            "Import-Module '$(& $q $pkgRoot)/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null; "
+        return ((Invoke-P20TestHost -NonInteractive -Command ($pre + $Commands + "; 'EXIT=' + `$LASTEXITCODE") | ForEach-Object { "$_" }) -join "`n")
+    }
+    $out = & $rvRun "${rvPrefix}Archive 12"
+    Assert-True "'Archive 12' with two cards carrying 12 is a stated refusal" ($out -match 'EXIT=2') $out
+    Assert-True "and names each card with its repository" ($out -match 'Task12-from-a\.prompt\.md \(acme/a\)' -and $out -match 'Task12-from-b\.prompt\.md \(acme/b\)') $out
+    Assert-True "and the hint names the form and the Space's repositories" ($out -match [regex]::Escape("Name the repository: ${rvPrefix}Archive <repo>#<n>, where <repo> is one of: a, b.")) $out
+    # An unknown repository: one sentence, one hint, in every shape of verb. Archive, Move and
+    # Plan and Tag and ThreadHash resolve in current/ and backlog/; Cover and Billable also in
+    # archive/ (a loop); Land asks current/, backlog/ then archive/; PublishPR asks current/ alone,
+    # under -WhatIf, because its wrapper asks for GitHub first and a runner with no signed-in gh
+    # would refuse on the tier before the argument is read.
+    $unknownRows = @(
+        @{ Cmd = 'Archive c#12'; Verb = 'Archive' }
+        @{ Cmd = 'Move c#12 -To Active'; Verb = 'Move' }
+        @{ Cmd = 'Plan c#12 -Sprint x'; Verb = 'Plan' }
+        @{ Cmd = 'Tag c#12 -Add x'; Verb = 'Tag' }
+        @{ Cmd = 'ThreadHash c#12 -Hash abc1234'; Verb = 'ThreadHash' }
+        @{ Cmd = 'Billable c#12 -No'; Verb = 'Billable' }
+        @{ Cmd = 'Cover c#12 nothing.png'; Verb = 'Cover' }
+        @{ Cmd = 'Land c#12'; Verb = 'Land' }
+        @{ Cmd = 'PublishPR c#12 -WhatIf'; Verb = 'PublishPR' }
+    )
+    foreach ($row in $unknownRows) {
+        $out = & $rvRun ($rvPrefix + $row.Cmd)
+        Assert-True "$($row.Verb) c#12: a stated refusal, exit 2" ($out -match 'EXIT=2') $out
+        Assert-True "$($row.Verb) c#12: says the Space does not read the repository" ($out -match [regex]::Escape("'c#12' names a repository this Space does not read.")) $out
+        Assert-True "$($row.Verb) c#12: and the hint names the form and the repositories" ($out -match [regex]::Escape("Name the repository: $rvPrefix$($row.Verb) <repo>#<n>, where <repo> is one of: a, b.")) $out
+    }
+    Assert-True "and neither card moved" ((Test-Path (Join-Path $rvCur 'Task12-from-a.prompt.md')) -and (Test-Path (Join-Path $rvCur 'Task12-from-b.prompt.md'))) $out
+    # Typed unquoted: a # inside a word is read literally, not as the start of a comment.
+    $out = & $rvRun "${rvPrefix}Archive b#12"
+    Assert-True "'Archive b#12', unquoted in a fresh shell, exits 0" ($out -match 'EXIT=0') $out
+    Assert-True "and b's card is archived" (Test-Path (Join-Path $rvHub 'multi/archive/Task12-from-b.prompt.md')) $out
+    Assert-True "and a's card is still in current/" (Test-Path (Join-Path $rvCur 'Task12-from-a.prompt.md')) $out
+}
+catch {
+    Assert-True "the Archive <repo>#<n> cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally { Remove-Item $rvBase -Recurse -Force -ErrorAction SilentlyContinue }
 
 Write-Host ""
 

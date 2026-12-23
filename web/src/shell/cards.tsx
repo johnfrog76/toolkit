@@ -4,7 +4,8 @@ import type { HomeTab, SystemTab } from "./registry";
 import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { ListPager } from "./kinds/ListPager";
 import { pageRowGap, panelGap } from "./layoutTokens";
-import { PANEL_GRID_MIN_WIDTH_PX } from "./panelHeight";
+import { PANEL_GRID_MIN_WIDTH_PX, isShortPanel } from "./panelHeight";
+import { useWideGrid } from "./useWideGrid";
 
 /**
  * What the shell hands down to a module's `/` and `/system` route elements.
@@ -144,6 +145,14 @@ const useStyles = makeStyles({
     columnGap: panelGap,
     ":empty": { display: "none" },
   },
+  // The short panels in one slot: stacked across the panels' gap, each as tall
+  // as its own contents and floor, so the slot ends where the last one does.
+  shortStack: {
+    display: "flex",
+    flexDirection: "column",
+    rowGap: panelGap,
+    minWidth: 0,
+  },
   rowPair: {
     [`@media (min-width: ${PANEL_GRID_MIN_WIDTH_PX}px)`]: {
       gridTemplateColumns: "1fr 1fr",
@@ -162,6 +171,26 @@ function panelsOf(children: ReactNode): ReactNode[] {
       isValidElement(inner) ? cloneElement(inner, { key: `${child.key}${inner.key}` }) : inner,
     );
   });
+}
+
+/** The slot the short panels share, one element in a row. */
+function ShortStack({ children }: { children: ReactNode }) {
+  const styles = useStyles();
+  return (
+    <div className={styles.shortStack} data-short-stack="">
+      {children}
+    </div>
+  );
+}
+
+/** Panels with the short ones taken out of the order and stacked in one slot
+ *  after the rest, so the tall panels pair first and the slot ends the page --
+ *  beside the last tall panel when it stands alone in its row. */
+function withShortStack(panels: ReactNode[]): ReactNode[] {
+  const short = panels.filter(isShortPanel);
+  if (short.length === 0) return panels;
+  const tall = panels.filter((panel) => !isShortPanel(panel));
+  return [...tall, <ShortStack key="short-stack">{short}</ShortStack>];
 }
 
 /** A panel's key, for the row that starts with it. */
@@ -227,12 +256,19 @@ export function PageGrid({ children, full }: { children: ReactNode; full?: boole
   // else keeps the rule above -- half width, like every other card in the
   // product.
   const styles = useStyles();
+  // The short panels move only where the grid has two columns, so the order a
+  // reader tabs through is the order drawn at every width.
+  const wide = useWideGrid();
   const perRow = full ? 1 : PANELS_PER_ROW;
   const rows: ReactNode[] = [];
   let loose: ReactNode[] = [];
   const flush = () => {
     if (loose.length === 0) return;
-    rows.push(<Rows key={`rows-${keyOf(loose[0], rows.length)}`} panels={loose} perRow={perRow} />);
+    // A page of one panel to a row keeps every panel in its own row.
+    const panels = full || !wide ? loose : withShortStack(loose);
+    rows.push(
+      <Rows key={`rows-${keyOf(loose[0], rows.length)}`} panels={panels} perRow={perRow} />,
+    );
     loose = [];
   };
   for (const child of panelsOf(children)) {

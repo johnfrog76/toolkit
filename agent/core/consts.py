@@ -69,6 +69,11 @@ def token_previous_round() -> str:
     return consts()["tokens"]["previousRound"]
 
 
+def token_squash_phrase() -> str:
+    """The words between the pull request's number and the base branch in the bullet Land writes."""
+    return consts()["tokens"]["squashPhrase"]
+
+
 def status_backlog() -> str:
     """``Backlog`` -- a card in ``backlog/``: planned, not in play (a folder state)."""
     return consts()["status"]["backlog"]
@@ -237,6 +242,21 @@ def stamp_milestone() -> str:
     return consts()["stamps"]["milestone"]
 
 
+def stamp_github_milestone() -> str:
+    """``**GitHub milestone:**`` -- an order file's line naming a GitHub milestone the
+    release wraps, one line per milestone. Read by the Backlog's release rule
+    (``backlog_issues``) and by the CLI's Releases."""
+    return consts()["stamps"]["githubMilestone"]
+
+
+def stamp_maintenance() -> str:
+    """``**Maintenance:**`` -- a release plan file's line marking it a maintenance plan
+    (``yes``, ignoring case): judged within its own major.minor line only, where an
+    ordinary plan is judged within its major. Written by hand; read by Releases and the
+    Backlog's carry in both halves."""
+    return consts()["stamps"]["maintenance"]
+
+
 def stamp_sprint() -> str:
     """``**Sprint:**`` -- the sprint a card is in, and for a card with no milestone line (every
     card written before the two were separate) its milestone too. Plan -Sprint writes it."""
@@ -345,6 +365,19 @@ def re_co_author_trailer() -> re.Pattern:
     """One ``Co-Authored-By`` trailer line of a commit message, the key in any case
     (the pattern carries ``(?mi)``): group 1 the name before the ``<email>``."""
     return pattern("regex", "coAuthorTrailer")
+
+
+def re_assigned_seat() -> re.Pattern:
+    """A card's ``**Assigned:**`` value that ends in a seat of the org chart --
+    ``opus (seat team-lead.alpha)``, as ``Route -Seat`` writes it: group 1 who
+    takes it, group 2 the seat's address. A value it does not match has no seat."""
+    return pattern("regex", "assignedSeat")
+
+
+def re_release_tag() -> re.Pattern:
+    """A release tag: ``[v]<major>.<minor>.<patch>`` and nothing after it, matched
+    case-sensitively. ``v1.7.0-rc.1`` and ``1.7.0-rc.1`` are not."""
+    return pattern("regex", "releaseTag")
 
 
 def re_due_line() -> re.Pattern:
@@ -673,6 +706,37 @@ def rituals_motions() -> tuple[str, ...]:
     return tuple(consts()["rituals"]["motions"])
 
 
+def rituals_release_states() -> tuple[str, ...]:
+    """A release title's state, by index: inProgress, planned, shipped -- the
+    words ``release_states`` answers with and the Backlog's group line reads."""
+    return tuple(consts()["rituals"]["releaseStates"])
+
+
+def rituals_release_card_shipped() -> str:
+    """A card's state when every commit of it the clone has is in a release tag: the Releases
+    read's own word, and the one that drops its release line from the plan titles."""
+    return str(consts()["rituals"]["releaseCardShipped"])
+
+
+def rituals_release_walk_failed() -> str:
+    """The sentence for release tags whose commit walk failed, ``{tags}`` those tags joined
+    with ``, ``: they are read by their tag names alone. The Backlog's ``releases_reason`` and
+    the CLI's Releases and Backlog say it."""
+    return str(consts()["rituals"]["releaseWalkFailed"])
+
+
+def rituals_release_hashes_unread() -> str:
+    """The sentence for cards' hashes the clone could not be asked about: those cards are not
+    recognised as shipped. Joined to ``rituals_release_walk_failed`` with one space."""
+    return str(consts()["rituals"]["releaseHashesUnread"])
+
+
+def rituals_release_carried() -> str:
+    """The mark on a card carried from a plan whose tag was cut without it, ``{tag}``
+    the plan it came from: the Releases read's ``carriedLine`` and the Backlog row's."""
+    return str(consts()["rituals"]["releaseCarried"])
+
+
 def rituals_suggest_shapes() -> tuple[str, ...]:
     """The suggestion's shapes, by index: start, delegate, route -- what its action is."""
     return tuple(consts()["rituals"]["suggestShapes"])
@@ -783,6 +847,78 @@ def sign_in_env_field() -> str:
     """``azSignIn`` -- the name of the object ``GET /api/env`` carries for the sign-in
     strip; the web reads it by the same name."""
     return consts()["signIn"]["envField"]
+
+
+@functools.lru_cache(maxsize=1)
+def re_ado_refusal_code() -> re.Pattern:
+    """A refused Azure DevOps sign-in's code: group 1 is ``TF400813`` or ``AADSTS<digits>``.
+    The CLI's Env row reads the same pattern (Get-P20AdoRefusalCode)."""
+    return re.compile(consts()["signIn"]["refusalCodeRegex"])
+
+
+@functools.lru_cache(maxsize=1)
+def re_ado_refusal_status() -> re.Pattern:
+    """A 401 said AS A STATUS in a tracker CLI's words -- never any 401 in prose."""
+    return re.compile(consts()["signIn"]["refusalStatusRegex"])
+
+
+@functools.lru_cache(maxsize=1)
+def re_ado_refusal_page() -> re.Pattern:
+    """Azure DevOps' sign-in page, where JSON was asked for: the one rule the CLI's
+    probe and REST path read too, applied ignoring case by every reader."""
+    return re.compile(consts()["signIn"]["refusalPageRegex"], re.IGNORECASE)
+
+
+def ado_refusal_status_label() -> str:
+    """``HTTP 401`` -- what a refusal said as a status is called."""
+    return consts()["signIn"]["refusalStatusLabel"]
+
+
+def ado_refusal_page_label() -> str:
+    """``the sign-in page`` -- what a refusal answered with that page is called."""
+    return consts()["signIn"]["refusalPageLabel"]
+
+
+def ado_connected_detail(org: str) -> str:
+    """The tracker row's sentence when the organization answered -- the CLI's Env row's, word for word."""
+    return consts()["signIn"]["connectedDetail"].replace("{org}", org)
+
+
+def ado_unreachable_detail(org: str) -> str:
+    """The tracker row's sentence when the organization did not answer -- the CLI's Env row's, word for word."""
+    return consts()["signIn"]["unreachableDetail"].replace("{org}", org)
+
+
+def ado_refusal_next_step(slug: str) -> str:
+    """The next step after a refused sign-in, naming the sign-in command, the Space ``slug`` and the doc."""
+    sign_in = consts()["signIn"]
+    return (
+        sign_in["refusalNextStep"]
+        .replace("{azCommand}", sign_in["azCommand"])
+        .replace("{slug}", slug)
+        .replace("{doc}", sign_in["refusalDoc"])
+    )
+
+
+def ado_refusal_detail(org: str, code: str, slug: str) -> str:
+    """The tracker row's sentence for a refused sign-in -- the CLI's Env row's, word for word."""
+    return (
+        consts()["signIn"]["refusalDetail"]
+        .replace("{org}", org)
+        .replace("{code}", code)
+        .replace("{nextStep}", ado_refusal_next_step(slug))
+    )
+
+
+def tier_two_label(why: str) -> str:
+    """The Tier 2 line with its reason -- the CLI's Env Tier line, word for word."""
+    return consts()["signIn"]["tierTwoLabel"].replace("{why}", why)
+
+
+def ado_refusal_tier_why(space: str, code: str) -> str:
+    """Why the tier dropped, when Azure DevOps refused the sign-in: ``space`` is the
+    active Space as the CLI names it (quoted), ``code`` the refusal's label."""
+    return consts()["signIn"]["refusalTierWhy"].replace("{space}", space).replace("{code}", code)
 
 
 def usage_env_flag() -> str:

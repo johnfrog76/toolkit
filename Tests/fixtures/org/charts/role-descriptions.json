@@ -1,0 +1,113 @@
+{
+  "activeTree": "t",
+  "tree": {
+    "id": "t",
+    "title": "t",
+    "size": null,
+    "shortDescription": null,
+    "description": null,
+    "teamSize": null,
+    "preset": null,
+    "positions": [
+      {
+        "id": "owner",
+        "title": "Owner",
+        "prompt": null,
+        "reportsTo": null,
+        "defaultModel": null,
+        "recommend": [],
+        "level": 0,
+        "seats": [
+          {
+            "id": "owner",
+            "roleTitle": null,
+            "model": null,
+            "person": "Sam",
+            "session": null,
+            "merges": null,
+            "space": null,
+            "state": "staffed",
+            "reserves": "owner"
+          }
+        ]
+      },
+      {
+        "id": "lead",
+        "title": "Team lead",
+        "prompt": "lead.prompt.md",
+        "reportsTo": "owner",
+        "defaultModel": null,
+        "recommend": [],
+        "level": 1,
+        "seats": [
+          {
+            "id": "lead",
+            "roleTitle": null,
+            "model": "opus",
+            "person": null,
+            "session": null,
+            "merges": true,
+            "space": null,
+            "state": "staffed"
+          }
+        ]
+      },
+      {
+        "id": "pm",
+        "title": "PM",
+        "prompt": "pm.prompt.md",
+        "reportsTo": "lead",
+        "defaultModel": null,
+        "recommend": [],
+        "level": 2,
+        "seats": [
+          {
+            "id": "pm",
+            "roleTitle": null,
+            "model": "haiku",
+            "person": null,
+            "session": null,
+            "merges": null,
+            "space": null,
+            "state": "staffed"
+          }
+        ]
+      },
+      {
+        "id": "tester",
+        "title": "Test runner",
+        "prompt": null,
+        "reportsTo": "lead",
+        "defaultModel": "runs the full test suites before a merge",
+        "recommend": [],
+        "level": 2,
+        "seats": [
+          {
+            "id": "tester",
+            "roleTitle": null,
+            "model": "haiku",
+            "person": null,
+            "session": null,
+            "merges": null,
+            "space": null,
+            "state": "staffed"
+          }
+        ]
+      },
+      {
+        "id": "builder",
+        "title": "Builder",
+        "prompt": null,
+        "reportsTo": "lead",
+        "defaultModel": "sonnet",
+        "recommend": [],
+        "level": 2,
+        "seats": []
+      }
+    ],
+    "merging": [
+      "lead.lead"
+    ],
+    "mergingWarning": null
+  }
+}

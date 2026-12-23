@@ -148,7 +148,7 @@ describe("what's new, once per version per browser", () => {
 
 describe("the account menu's What's new item", () => {
   const openMenu = () =>
-    fireEvent.click(screen.getByRole("button", { name: "You and your settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /you and your settings/i }));
 
   it("is present with every module off, after All settings, and reopens the dialog", async () => {
     window.localStorage.setItem(WHATS_NEW_SEEN_KEY, "1.7.0");

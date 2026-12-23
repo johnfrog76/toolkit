@@ -49,7 +49,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { boardLanesCheck, defaultPython, launchChromium, moduleSourceUrl } from "./smokeStack.mjs";
+import { adoBarCheck, boardLanesCheck, defaultPython, launchChromium, moduleSourceUrl, openRoute } from "./smokeStack.mjs";
 import { runA11y } from "./smokeA11y.mjs";
 import { runMatrix } from "./smokeMatrix.mjs";
 import { runStudio } from "./smokeStudio.mjs";
@@ -168,6 +168,8 @@ const VIEWPORTS = {
   desktop: { width: 1400, height: 900 },
   mobile: { width: 430, height: 932 },
 };
+// A tablet's width, for the checks that name one: the design's narrower width.
+const TABLET = { width: 820, height: 1180 };
 const viewportArg = arg("viewport", "desktop");
 if (!["desktop", "mobile", "both"].includes(viewportArg)) {
   console.error(`--viewport must be "desktop", "mobile" or "both", got "${viewportArg}"`);
@@ -374,6 +376,19 @@ async function runViewport(viewportName) {
       hasTab ? landed === route && selected === name : landed === "/",
       `landed ${landed}, selected ${selected}`,
     );
+  }
+
+  // 1c. An Azure DevOps tab filters through the shared search-and-filters bar, as Focus
+  // and a GitHub Space's tabs do: no drawer, two choices set in the panel and held in the
+  // address, and still in force after a reload. Once at this viewport and once at a
+  // tablet's width, in a page of its own. adoBarCheck is shared with the accessibility
+  // pass, which scans the same states in light and dark.
+  await adoBarCheck({ page, base, open, check });
+  {
+    const tablet = await browser.newPage({ viewport: TABLET });
+    const openTablet = (route) => openRoute(tablet, base, route);
+    await adoBarCheck({ page: tablet, base, open: openTablet, check, label: "[tablet] " });
+    await tablet.close();
   }
 
   // 2. System renders EnvCard with a tier badge.

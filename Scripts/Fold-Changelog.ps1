@@ -26,8 +26,11 @@
                 each line starts "- ", or is an indented continuation of the
                 entry above it. No blank line inside, no heading.
 
-      README.md is the folder's own page and is never an entry; a name that
-      starts with '.' is a file the system made (.DS_Store) and is skipped.
+      README.md (in any case) is the folder's own page and is never an entry; a
+      name that starts with '.' is a file the system made (.DS_Store) and is
+      skipped. The rule is Get-P20ChangelogFileName's (Get-ChangelogKinds.ps1),
+      the one the Releases read asks too, so a file folds under the heading the
+      read lists it under.
 
     WHERE IT FOLDS: into ## [Unreleased], not into a version. The release recipe
     stays exactly as it was -- rename ## [Unreleased] to ## [x.y.z] - date, open
@@ -81,7 +84,7 @@ $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'Initialize-CliFallbacks.ps1')
 . (Join-Path $PSScriptRoot 'Write-CardText.ps1')
-if (-not (Test-Path Function:\Get-P20ChangelogKinds)) { . (Join-Path $PSScriptRoot 'Get-ChangelogKinds.ps1') }
+if (-not (Test-Path Function:\Get-P20ChangelogFileName)) { . (Join-Path $PSScriptRoot 'Get-ChangelogKinds.ps1') }
 
 if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }
 
@@ -107,18 +110,18 @@ if (Test-Path -LiteralPath $fragmentDir -PathType Container) {
 
     foreach ($name in $names) {
         $f = $byName[$name]
-        if ($name -ieq 'README.md') { continue }
-        if ($name.StartsWith('.')) { continue }
+        # The one file-name rule, which the Releases read asks too (Get-ChangelogKinds.ps1).
+        $named = Get-P20ChangelogFileName -Name $name
+        if ($named.Skip) { continue }
         $shown = "changelog.d/$name"
 
-        $m = [regex]::Match($name, '^([A-Za-z0-9][A-Za-z0-9_-]*)\.([A-Za-z]+)\.md$')
-        if (-not $m.Success) {
+        if (-not $named.Named) {
             $problems += "$shown is not named <id>.<kind>.md"
             continue
         }
-        $kind = $m.Groups[2].Value.ToLowerInvariant()
-        if ($kindNames -notcontains $kind) {
-            $problems += "$shown has the kind '$($m.Groups[2].Value)', which is not one of $($kindNames -join ', ')"
+        $kind = $named.Kind
+        if (-not $named.Known) {
+            $problems += "$shown has the kind '$($named.RawKind)', which is not one of $($kindNames -join ', ')"
             continue
         }
 

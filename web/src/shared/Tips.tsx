@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Body1, Body1Strong, Link, makeStyles, tokens } from "@fluentui/react-components";
+import { Body1, Body1Strong, makeStyles, tokens } from "@fluentui/react-components";
 import { LightbulbRegular } from "@fluentui/react-icons";
+import { TextLink } from "./TextLink";
 
 /**
  * One tip: a sentence that is TRUE right now, and the action that makes it
@@ -88,9 +89,9 @@ export function Tips({ tips }: { tips: Tip[] }) {
         {tip.cta && tip.onAction ? (
           <>
             {" "}
-            <Link as="button" onClick={tip.onAction}>
+            <TextLink as="button" onClick={tip.onAction}>
               {tip.cta}
-            </Link>
+            </TextLink>
           </>
         ) : null}
       </Body1>

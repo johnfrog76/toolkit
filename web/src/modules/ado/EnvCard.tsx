@@ -9,7 +9,9 @@
  *     never counted and never coloured;
  *   - a failing check's card at the top: the setting card that owns it, moved
  *     out of the grid, or a card of the check's own -- the one place the error
- *     colour is used;
+ *     colour is used, except the tracker's: a tracker that did not answer or
+ *     refused the sign-in is a warning, its dot the warning colour and its line
+ *     plain (cardTone, envCards.ts);
  *   - the setting cards in the shared grid, each body a button into Settings;
  *   - Store sync and Teams messages as two grouped cards;
  *   - the runtime line as the foot.
@@ -40,11 +42,14 @@ import type { EnvCheck, EnvStatus } from "../../shell/api";
 import { useOpenSettings } from "../../shell/cards";
 import { uptimeWords } from "../../shared/uptime";
 import { EmptyState } from "../../shared/EmptyState";
+import { DocLink } from "../../shared/DocLink";
+import { resolveLink } from "../../shared/docLinks";
 import { checkLabel, envPill } from "./envBadge";
 import {
   BRIDGE_HOST_OPENS,
   SETTING_CARDS,
   bridgeHostLine,
+  cardTone,
   envHealth,
   hubFolderLine,
   identityLine,
@@ -52,12 +57,15 @@ import {
   STORE_SYNC_CHECK,
   settingForCheck,
   shownDetail,
+  SIGN_IN_HELP_LABEL,
+  signInHelp,
   spaceInfoLine,
   trackerLine,
 } from "./envCards";
 import type { EnvCardId, PromotedCard } from "./envCards";
 import { HubSyncRow } from "./HubSyncRow";
 import { lazyPart } from "../../shell/lazy";
+import { TextLink } from "../../shared/TextLink";
 import type { EnvWithCommunication } from "../communication/api.communication";
 
 // The communication module's card is a chunk fetched when first drawn, and only
@@ -71,6 +79,9 @@ const EnvRecipients = lazyPart(
 /** The id of the expanded checks, for the summary's aria-controls. */
 const CHECKS_LIST_ID = "env-checks-list";
 
+/** How far outside a tile Fluent's focus ring reaches, kept clear inside the scrolling body. */
+const FOCUS_RING_ROOM = "2px";
+
 const useStyles = makeStyles({
   // Everything above the foot. It takes the room the panel gives its body;
   // while the checks are open it is pinned at the height it had and scrolls,
@@ -81,7 +92,15 @@ const useStyles = makeStyles({
     rowGap: tokens.spacingVerticalM,
     flexGrow: 1,
     minHeight: 0,
-    marginTop: tokens.spacingVerticalS,
+    // Room for a focused tile's ring, which Fluent draws 2px outside it: pinned, the body
+    // scrolls and would clip the ring's top and sides. The padding is taken back from the
+    // margins, so the tiles sit where they would without it, and the pinned height (a
+    // border-box measure) holds.
+    boxSizing: "border-box",
+    paddingTop: FOCUS_RING_ROOM,
+    paddingInline: FOCUS_RING_ROOM,
+    marginTop: `calc(${tokens.spacingVerticalS} - ${FOCUS_RING_ROOM})`,
+    marginInline: `calc(-1 * ${FOCUS_RING_ROOM})`,
     ...thinScrollbar,
   },
   // The round status mark: a check when all pass, `!` when any fails.
@@ -98,6 +117,13 @@ const useStyles = makeStyles({
   },
   markPass: { backgroundColor: tokens.colorStatusSuccessBackground3 },
   markFail: { backgroundColor: tokens.colorStatusDangerBackground3 },
+  // A warning (the tracker did not answer, or refused the sign-in): the warning colour,
+  // held to 3:1 on the tile's worst point in every theme (themeList.ts, "A WARNING"),
+  // its `!` in the inverted text colour, which holds 3:1 on it in both modes.
+  markWarning: {
+    backgroundColor: tokens.colorStatusWarningForeground1,
+    color: tokens.colorNeutralForegroundInverted,
+  },
   // A failing card's dot, beside its title.
   dot: {
     display: "inline-block",
@@ -106,6 +132,7 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusCircular,
     backgroundColor: tokens.colorStatusDangerBackground3,
   },
+  dotWarning: { backgroundColor: tokens.colorStatusWarningForeground1 },
   info: {
     color: tokens.colorNeutralForeground3,
     marginTop: `calc(0px - ${tokens.spacingVerticalXS})`,
@@ -155,7 +182,8 @@ const useStyles = makeStyles({
 function CheckList({ env, rows }: { env: EnvStatus; rows: [string, EnvCheck][] }) {
   const styles = useStyles();
   return (
-    <ul id={CHECKS_LIST_ID} className={styles.checks} data-env-checks>
+    // role="list", as ListPanel's: a list drawn without bullets loses its role in Safari.
+    <ul role="list" id={CHECKS_LIST_ID} className={styles.checks} data-env-checks>
       {rows.map(([key, c]) => (
         <li key={key} className={styles.check} data-check={key} data-ok={String(c.ok)}>
           <Caption1>
@@ -167,6 +195,29 @@ function CheckList({ env, rows }: { env: EnvStatus; rows: [string, EnvCheck][] }
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * The one link a refused sign-in offers. The shared resolver decides where it
+ * goes; an outside link is drawn as Fluent draws a link (the Home foot's "What is
+ * ToolKit?"), so it wears the theme's link colours and Fluent's focus -- DocLink
+ * draws a bare anchor for its callers to style. Any other kind stays DocLink's.
+ */
+function SignInHelpLink() {
+  const help = signInHelp();
+  const r = resolveLink(help.href, help.base);
+  if (r.kind !== "out") {
+    return (
+      <DocLink href={help.href} base={help.base}>
+        {SIGN_IN_HELP_LABEL}
+      </DocLink>
+    );
+  }
+  return (
+    <TextLink href={r.href} target="_blank" rel="noopener noreferrer" title={help.title}>
+      {SIGN_IN_HELP_LABEL}
+    </TextLink>
   );
 }
 
@@ -299,7 +350,13 @@ export function EnvCard({ className }: { className?: string }) {
           nameAfter={`. ${open ? "Hide" : "Show"} the checks`}
           marker={
             <span
-              className={mergeClasses(styles.mark, failing ? styles.markFail : styles.markPass)}
+              className={mergeClasses(
+                styles.mark,
+                health.tone === "pass" && styles.markPass,
+                health.tone === "warning" && styles.markWarning,
+                health.tone === "danger" && styles.markFail,
+              )}
+              data-tone={health.tone}
             >
               {failing ? "!" : <CheckmarkRegular />}
             </span>
@@ -307,7 +364,11 @@ export function EnvCard({ className }: { className?: string }) {
           expanded={open}
           controls={open ? CHECKS_LIST_ID : undefined}
           onOpen={toggleChecks}
-          data={{ "data-env-card": "summary", "data-health": failing ? "failing" : "pass" }}
+          data={{
+            "data-env-card": "summary",
+            "data-health": failing ? "failing" : "pass",
+            "data-tone": health.tone,
+          }}
         >
           {open ? <CheckList env={env} rows={health.rows} /> : null}
         </Tile>
@@ -331,6 +392,12 @@ export function EnvCard({ className }: { className?: string }) {
               const face = promotedFace(card, env, activeSpace);
               // A failing Bridge host has nowhere to go: its line is the fix.
               const goes = card.id !== "bridgeHost";
+              // A refused sign-in: one link under the tracker's card, in the
+              // tile's own slot under its body -- a sibling of the button, never
+              // inside it, at the tile's text inset -- to the section on signing in.
+              const help = card.id === "tracker" && !!env.checks.adoReachable?.refusal;
+              // A warning's line is drawn plainly; only a danger card's is coloured.
+              const tone = cardTone(card);
               return (
                 <Tile
                   key={card.id}
@@ -340,11 +407,22 @@ export function EnvCard({ className }: { className?: string }) {
                   described={face.full}
                   nameBefore="Fix "
                   nameAfter=" in Settings"
-                  tone="danger"
-                  marker={<span className={styles.dot} />}
+                  tone={tone === "danger" ? "danger" : "default"}
+                  marker={
+                    <span
+                      className={mergeClasses(styles.dot, tone === "warning" && styles.dotWarning)}
+                      data-tone={tone}
+                    />
+                  }
                   onOpen={goes ? () => openSettings(face.setting) : undefined}
-                  data={{ "data-env-card": card.id, "data-failing": "true" }}
-                />
+                  data={{ "data-env-card": card.id, "data-failing": "true", "data-tone": tone }}
+                >
+                  {help ? (
+                    <Caption1 data-env-sign-in-help>
+                      <SignInHelpLink />
+                    </Caption1>
+                  ) : null}
+                </Tile>
               );
             })}
           </div>

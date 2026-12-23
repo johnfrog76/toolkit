@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { FluentProvider, Button, webDarkTheme } from "@fluentui/react-components";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FluentProvider, Button } from "@fluentui/react-components";
 import type { Theme } from "@fluentui/react-components";
 import { useNavigate } from "react-router";
 import type { Deck, Slide } from "../decks/types";
@@ -7,10 +7,11 @@ import { DeckContext } from "./deckContext";
 import { useDeckController } from "./DeckController";
 import { SlideRenderer, DECK_BG } from "./SlideRenderer";
 import { DeckChrome } from "./DeckChrome";
+import { DECK_PLAYER_THEME } from "../../../shell/theme";
 import { useCompactLayout } from "./useCompactLayout";
 import { useSlideNarration } from "./useSlideNarration";
 import type { SlideNarration } from "./useSlideNarration";
-import { useSpeechNarration } from "./useSpeechNarration";
+import { useSpeechNarration, useSpeechVoices } from "./useSpeechNarration";
 import { slideSpokenText } from "./sayText";
 import { useSwipeNavigation } from "./useSwipeNavigation";
 import { useVoiceControls } from "./useVoiceControls";
@@ -63,7 +64,7 @@ export function DeckPlayer({
   offeredModes = ALL_DECK_MODES,
   onAfterSlideNavCallback,
   initialSlideIndex = 0,
-  theme = webDarkTheme,
+  theme = DECK_PLAYER_THEME,
 }: {
   deckId: string | undefined;
   /**
@@ -116,12 +117,12 @@ export function DeckPlayer({
    *
    * Real caveat, not a bug to "fix" here: browser autoplay policy blocks
    * `<audio>.play()` without a prior user gesture, so on a cold page load
-   * the FIRST clip can silently fail to sound (useSlideNarration's own
-   * `.catch()` swallows it) even though the toggle shows on. Once the
-   * visitor taps anything, that gesture blesses the element and playback
-   * behaves normally from the next slide on. Not solvable by trying harder
-   * here — it's the same reason a muted-autoplay video needs a tap to gain
-   * sound on iOS.
+   * the FIRST clip can be refused. It is not swallowed: the bar shows that
+   * the narration didn't play, with Try again, and the slide waits on it.
+   * The press is the gesture the policy wanted, and it blesses the element
+   * for every slide after. Not solvable by trying harder without a press --
+   * it's the same reason a muted-autoplay video needs a tap to gain sound on
+   * iOS.
    */
   narrateByDefault?: boolean;
   /**
@@ -153,7 +154,8 @@ export function DeckPlayer({
    *  resume point. Clamped to the deck, so a stale number is safe. */
   initialSlideIndex?: number;
   /**
-   * Theme override; defaults to Fluent's plain webDarkTheme. The player is the
+   * Theme override; defaults to DECK_PLAYER_THEME (shell/theme.ts), Fluent's
+   * plain webDarkTheme with its pressed link made readable. The player is the
    * ONE shared application between hosts, so its chrome is deliberately
    * unbranded — neither prompts-indigo nor wasteland-teal follows a deck in.
    */
@@ -218,11 +220,11 @@ export function DeckPlayer({
     enabled: wantsNarration,
   });
 
-  // The controls RENDER whenever this host wired narration — coverage decides
-  // whether they're enabled, not whether they exist (rule 2a: no covered voice
-  // ⇒ toggle and picker both disabled, in DeckChrome). Present-but-disabled says
-  // "this deck wasn't baked"; absent would say "this player can't narrate",
-  // which is a different and wrong claim.
+  // The controls RENDER whenever this host wired narration -- coverage decides
+  // what they say, not whether the bar has them. With no covered voice the
+  // bar's sound slot says "No audio" (NarrationNotice) and the sheet's rows
+  // are disabled: the deck has no audio here, which is a different claim from
+  // "this player can't narrate".
   const currentSlide = slides[slideIndex];
   const muted = wantsNarration && playMode === "audience" && !!mute?.muted;
   const narrationUrl =
@@ -267,8 +269,29 @@ export function DeckPlayer({
   // are in useSwipeNavigation's header).
   const swipe = useSwipeNavigation({ onNext: stepNext, onPrev: stepPrev, enabled: compact });
 
+  // Whether the deck has ANY voice here, decided as it opens rather than found
+  // out one silent slide at a time. A listed deck's is its coverage. An
+  // audiobook deck has one if a slide has a recorded clip, or the browser
+  // offers a voice to read the rest (unknown while the list is still arriving
+  // counts as yes). Neither: the player opens saying "No audio", and the deck
+  // still runs on its read-time clock. Not asked while muted: muted, nothing
+  // is handed to speechSynthesis, and the mute is what the bar shows.
+  const speechVoices = useSpeechVoices(audiobookDeck && wantsNarration && !muted);
+  const deckHasClips = useMemo(
+    () =>
+      audiobookDeck &&
+      wantsNarration &&
+      !!voiceId &&
+      slides.some((s) => resolveNarrationUrl!(s, voiceId) !== null),
+    [audiobookDeck, wantsNarration, voiceId, slides, resolveNarrationUrl],
+  );
+  const audioConfigured = audiobookDeck
+    ? hasAnyNarration && (deckHasClips || speechVoices !== "none")
+    : hasAnyNarration;
+
   const audioNarration = useSlideNarration({
     url: narrationUrl,
+    configured: audioConfigured,
     suspended: settingsOpen,
     enabledDefault: narrateOnArrival,
     onEnded: audiobookActive ? stepNext : undefined,
@@ -286,6 +309,10 @@ export function DeckPlayer({
     text: speechText,
     suspended: settingsOpen,
     silent: muted,
+    configured: audioConfigured,
+    // The engine's own answer, not the deck's: a clipless slide on a mixed
+    // deck runs on its clock rather than handing a voiceless engine a line.
+    voices: speechVoices,
     enabledDefault: narrateOnArrival,
     onEnded: audiobookActive ? stepNext : undefined,
   });
@@ -303,8 +330,21 @@ export function DeckPlayer({
           audioNarration.togglePause();
           speechNarration.togglePause();
         },
+        // The retry belongs to the voice that failed, and it releases that
+        // voice's hold; the other voice's hold goes with it, as pause does, or
+        // the next slide in the other voice would open still paused and the
+        // deck would stall there.
+        retry: () => {
+          const [failed, other] = speechText
+            ? [speechNarration, audioNarration]
+            : [audioNarration, speechNarration];
+          failed.retry();
+          if (other.paused) other.togglePause();
+        },
       }
     : audioNarration;
+  // Muted is a choice the bar already shows, pressed: neither state.
+  const narrationStatus = muted ? "ok" : narration.status;
 
   // Narration off clears the Audiobook choice (the host is called back with
   // false), so the sheet reads Paging when narration comes back: Audiobook turns
@@ -445,6 +485,9 @@ export function DeckPlayer({
                   voiceId,
                   onVoiceChange: setVoiceId,
                   hasAnyNarration,
+                  status: narrationStatus,
+                  failure: narration.failure,
+                  retry: narration.retry,
                 }
               : undefined
           }

@@ -162,7 +162,7 @@ if ($Relink) {
         -CurrentName (Split-Path $currentDir -Leaf) -ArchiveName (Split-Path $archiveDir -Leaf) `
         -BacklogName (Split-Path $backlogDir -Leaf) -Also @($currentDir, $archiveDir, $backlogDir)
     foreach ($folder in $cardFolders) {
-        $total += Repair-P20FolderLinks -Folder $folder
+        $total += Repair-P20FolderLinks -Folder $folder -Rebuild
     }
     if ($total -eq 0) {
         Write-Host "Package links are already correct -- nothing rewritten." -ForegroundColor Gray
@@ -234,6 +234,10 @@ if (-not $match) {
     }
 }
 
+if ($resolved.UnknownRepo) {
+    Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $File -Command 'Archive'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 if ($isId -and -not $match) {
     Write-CliError -Message "No card with id '$File' in current/ or backlog/." `
         -Hint "'$File' has the shape of an ID, and an ID is not a partial name. Run '$(Get-CliPrefix)Archive -List' to see the candidates."
@@ -250,10 +254,8 @@ if (-not $match) {
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
 if (@($match).Count -gt 1) {
-    Write-Host "Matches for '$File':" -ForegroundColor Yellow
-    @($match) | ForEach-Object { Write-Host "  $($_.Name)" }
-    Write-CliError -Message "'$File' matches $(@($match).Count) files in current/ and backlog/." `
-        -Hint "Be more specific, or run '$(Get-CliPrefix)Archive -List' to see the candidates."
+    Write-CliError -Message "'$File' matches $(@($match).Count) files in current/ and backlog/: $(Format-P20CardMatchList -Result $resolved -Match @($match))." `
+        -Hint (Get-P20RepositoryHint -Result $resolved -Command 'Archive' -Default "Be more specific, or run '$(Get-CliPrefix)Archive -List' to see the candidates.")
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
 
@@ -325,6 +327,9 @@ if ((Get-P20HubLinkState -Path $archiveDir -Root $promptsRoot -Folder) -eq 'outs
 if (-not $WhatIfPreference -and -not (Test-Path -LiteralPath $archiveDir)) {
     New-Item -ItemType Directory -Path $archiveDir -Force | Out-Null
 }
+# A card that is a relative link is made again in archive/: ask the host before an
+# earlier round is renamed, so a refusal leaves nothing moved.
+Assert-P20HubFileMovable -Source $sourcePath -Destination (Join-Path $archiveDir $fileName) -Root (Get-P20HubLinkRoot)
 
 # Find existing rounds in archive for this card: the same stem (strip any -rN
 # suffix), OR the same card id under a different slug. A card whose title was
@@ -447,7 +452,7 @@ if ($PSCmdlet.ShouldProcess("$fileName", "Move to archive and commit")) {
     if (-not (Test-Path -LiteralPath $archiveDir)) {
         New-Item -ItemType Directory -Path $archiveDir -Force | Out-Null
     }
-    Move-Item -LiteralPath $sourcePath -Destination $destPath -ErrorAction Stop
+    Move-P20HubFile -Source $sourcePath -Destination $destPath -Root (Get-P20HubLinkRoot)
     Write-Host "Moved: $currentRel -> $archiveRel" -ForegroundColor Green
 
     # Stamp the closed date into the file. The commit below records "when"

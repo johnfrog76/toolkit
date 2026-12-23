@@ -1,5 +1,5 @@
 {
-  "_": "The Releases tab's one table (docs/modules/solitaire-agile.md, \"Milestones: the tab and the award\"). `rows` are gh's own answer to `gh api repos/{owner}/{repo}/milestones` (state=all), one row per shape the reached rule distinguishes -- open with a due date and without, every issue closed while GitHub still shows it open, every issue closed and closed on GitHub, closed on GitHub with an issue still open, and no issues at all, open and closed; `expected` is what both milestone routes serve for them, in gh's order -- GET /api/milestones (the Stats card, core) and GET /api/ritual/milestones (the Releases tab, Team Agile), which read through the core's one kept read (accounting.kept_milestone_rows, #321). `reached` is the ado core's one rule (accounting.milestone_reached): every issue closed and at least one issue, whatever GitHub's state says -- so both empty milestones read not reached, and are never awarded. Tests/test_ritual_milestones.py asserts both routes against it, and the web draws both pages from `expected`: web/src/modules/solitaireAgile/MilestonesPage.test.tsx the tab, and web/src/modules/solitaireAgile/MilestonesPanel.shared.test.tsx the Stats card and the tab side by side, one panel.",
+  "_": "The Releases tab's one table (docs/modules/solitaire-agile.md, \"Milestones: the tab and the award\"). `rows` are gh's own answer to `gh api repos/{owner}/{repo}/milestones` (state=all), one row per shape the reached rule distinguishes -- open with a due date and without, every issue closed while GitHub still shows it open, every issue closed and closed on GitHub, closed on GitHub with an issue still open, and no issues at all, open and closed; `issues` is gh's own answer to `gh api repos/{owner}/{repo}/issues` (milestone=*, state=all) -- one row per issue or pull request that has a milestone, a pull request carrying `pull_request` -- and the counts are THOSE, issues without pull requests, the way the Releases read counts a wrapped milestone's issues (#780), so a milestone's `open_issues` and `closed_issues` are not read; `expected` is what both milestone routes serve for them, in gh's order -- GET /api/milestones (the Stats card, core) and GET /api/ritual/milestones (the Releases tab, Team Agile), which read through the core's one kept read (accounting.kept_milestone_rows, #321). `reached` is the ado core's one rule (accounting.milestone_reached): every issue closed and at least one issue, whatever GitHub's state says -- so both empty milestones read not reached, and are never awarded. Tests/test_ritual_milestones.py asserts both routes against it, and the web draws both pages from `expected`: web/src/modules/solitaireAgile/MilestonesPage.test.tsx the tab, and web/src/modules/solitaireAgile/MilestonesPanel.shared.test.tsx the Stats card and the tab side by side, one panel.",
   "repo": "p20-fixture/widgets",
   "rows": [
     {
@@ -186,5 +186,86 @@
       "updated_at": "2026-08-15",
       "reached": false
     }
-  ]
+  ],
+  "issues": [
+    {"number": 101, "state": "open", "milestone": {"number": 4}},
+    {"number": 102, "state": "open", "milestone": {"number": 4}},
+    {"number": 103, "state": "closed", "milestone": {"number": 1}},
+    {"number": 104, "state": "closed", "milestone": {"number": 1}},
+    {"number": 105, "state": "closed", "milestone": {"number": 1}},
+    {"number": 106, "state": "closed", "milestone": {"number": 1}},
+    {"number": 107, "state": "closed", "milestone": {"number": 1}},
+    {"number": 108, "state": "closed", "milestone": {"number": 1}},
+    {"number": 109, "state": "closed", "milestone": {"number": 1}},
+    {"number": 110, "state": "closed", "milestone": {"number": 1}},
+    {"number": 111, "state": "closed", "milestone": {"number": 1}},
+    {"number": 112, "state": "closed", "milestone": {"number": 1}},
+    {"number": 113, "state": "closed", "milestone": {"number": 1}},
+    {"number": 114, "state": "closed", "milestone": {"number": 1}},
+    {"number": 115, "state": "open", "milestone": {"number": 2}},
+    {"number": 116, "state": "open", "milestone": {"number": 2}},
+    {"number": 117, "state": "open", "milestone": {"number": 2}},
+    {"number": 118, "state": "closed", "milestone": {"number": 2}},
+    {"number": 119, "state": "closed", "milestone": {"number": 2}},
+    {"number": 120, "state": "closed", "milestone": {"number": 2}},
+    {"number": 121, "state": "closed", "milestone": {"number": 2}},
+    {"number": 122, "state": "closed", "milestone": {"number": 2}},
+    {"number": 123, "state": "closed", "milestone": {"number": 7}},
+    {"number": 124, "state": "closed", "milestone": {"number": 7}},
+    {"number": 125, "state": "closed", "milestone": {"number": 7}},
+    {"number": 126, "state": "closed", "milestone": {"number": 7}},
+    {"number": 127, "state": "closed", "milestone": {"number": 7}},
+    {"number": 128, "state": "closed", "milestone": {"number": 7}},
+    {"number": 129, "state": "closed", "milestone": {"number": 7}},
+    {"number": 130, "state": "closed", "milestone": {"number": 7}},
+    {"number": 131, "state": "closed", "milestone": {"number": 7}},
+    {"number": 132, "state": "open", "milestone": {"number": 3}},
+    {"number": 133, "state": "closed", "milestone": {"number": 3}},
+    {"number": 134, "state": "closed", "milestone": {"number": 3}},
+    {"number": 135, "state": "closed", "milestone": {"number": 3}},
+    {"number": 136, "state": "closed", "milestone": {"number": 3}}
+  ],
+  "pullRequest": {
+    "_": "A milestone with two closed issues and one open pull request (#780): GitHub's own counts say 1 open and 2 closed, the issues are 0 open and 2 closed. `expected` is the 2 of 2 both the Stats card and the Releases tab read, reached on both; the Releases read's plan table (plan-milestones.json) leaves a pull request out the same way. Kept apart from `rows` so the web pages' tests, which draw `rows`' milestones, are not given one more.",
+    "row": {
+      "number": 8,
+      "title": "M5 -- two issues and a pull request",
+      "state": "open",
+      "open_issues": 1,
+      "closed_issues": 2,
+      "due_on": null,
+      "created_at": "2026-10-27T09:00:00Z",
+      "updated_at": "2026-10-28T09:00:00Z",
+      "closed_at": null,
+      "html_url": "https://github.com/p20-fixture/widgets/milestone/8"
+    },
+    "issues": [
+      {"number": 137, "state": "closed", "milestone": {"number": 8}},
+      {"number": 138, "state": "closed", "milestone": {"number": 8}},
+      {
+        "number": 139,
+        "state": "open",
+        "milestone": {
+          "number": 8
+        },
+        "pull_request": {
+          "url": "https://api.github.com/repos/p20-fixture/widgets/pulls/139"
+        }
+      }
+    ],
+    "expected": {
+      "title": "M5 -- two issues and a pull request",
+      "number": 8,
+      "repo": "widgets",
+      "url": "https://github.com/p20-fixture/widgets/milestone/8",
+      "state": "open",
+      "open": 0,
+      "closed": 2,
+      "due": "",
+      "closed_at": "",
+      "created_at": "2026-10-27",
+      "updated_at": "2026-10-28",
+      "reached": true
+    }
+  }
 }

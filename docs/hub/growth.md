@@ -80,6 +80,8 @@ rather than guessed at.
    row or its page, moves it to `archive/` and stamps `**Closed:** YYYY-MM-DD`
    through the shared stamp writer. It is offered whether or not the item is
    complete. The review generator reads both folders, so archiving loses nothing.
+   An item that is a relative link to a file inside the hub is linked again in `archive/`, aimed at the same file, so
+   it still resolves and takes the stamp (`docs/hub/README.md`, "The hub's folders are read in place").
 
 There is no status field anywhere else, and nothing is stored about these files
 outside the files. State is derived by reading them, the same rule cards follow.

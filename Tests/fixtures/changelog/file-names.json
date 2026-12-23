@@ -1,0 +1,14 @@
+{
+  "_": "Which changelog.d/ file names count, one row per name the rule distinguishes (Scripts/Get-ChangelogKinds.ps1, Get-P20ChangelogFileName). Each row is one file holding one entry, '- an entry'. fold is what Scripts/Fold-Changelog.ps1 -Check says of a folder holding that file alone: the heading it folds under, 'skip' (never an entry: nothing to fold) or 'refuse' (exit 2 naming the file). notes is the heading the Releases read lists the entry under in the notes so far ('Other' for a file the fold refuses, null for a file it does not read), and counts the kind the entry counts toward for the suggested version (null for none). A file that folds under a heading is listed under that heading and counted toward its kind. Tests/Test-Changelog.ps1 asserts fold, Tests/Test-Releases.ps1 asserts notes and counts.",
+  "rows": [
+    { "name": "214.added.md", "fold": "Added", "notes": "Added", "counts": "added" },
+    { "name": "214.Added.md", "fold": "Added", "notes": "Added", "counts": "added" },
+    { "name": "215.FIXED.md", "fold": "Fixed", "notes": "Fixed", "counts": "fixed" },
+    { "name": "216-docs.Removed.md", "fold": "Removed", "notes": "Removed", "counts": "removed" },
+    { "name": "217.security.md", "fold": "refuse", "notes": "Other", "counts": null },
+    { "name": "218.added.MD", "fold": "refuse", "notes": "Other", "counts": null },
+    { "name": "readme.md", "fold": "skip", "notes": null, "counts": null },
+    { "name": "README.md", "fold": "skip", "notes": null, "counts": null },
+    { "name": ".hidden.added.md", "fold": "skip", "notes": null, "counts": null }
+  ]
+}

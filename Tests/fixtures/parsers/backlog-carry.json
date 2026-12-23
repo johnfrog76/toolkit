@@ -1,0 +1,444 @@
+{
+  "_": "ONE table, read by both readers of where an open card sits among the Backlog's release groups (docs/hub/milestones.md, \"The Backlog: the order as a table\"): the agent's Backlog read (backlog_rows then backlog_issues, then the carry, in Tests/test_backlog_carry.py) and the Releases read's carry rule (Invoke-P20ReleasePlan in Scripts/Read-Releases.ps1, in Tests/Test-Releases.ps1). A row gives the Space: cards (id, folder -- current, backlog or archive -- the release line, and an issue number where the card's link is that issue), files (order files keyed <folder>/<name>), issues (the open issues the tracker holds: number, title, GitHub milestone) and tags (the clone's local tag names; null for no clone on this machine, which the CLI reads as no tag). expected is the group each row of the Backlog sits in, by the card's id or by #<number> for an open issue no card holds: the release's title, or \"\" for the cards with no release. carried is the Releases read's answer, card id to the plan it was carried from, order is the card rows of the Backlog in the order they are printed (the issues no card holds are not in it), asserted by the agent and the Backlog read; and plan the release in progress it carries them into (\"\" for none): the CLI asserts both. filtered, where a row has it, maps a milestone filter (ignoring case) to the ids it keeps: it matches the group a row ends in, so a carried card answers to the release in progress and not to the release it was carried from. shown, where a row has it, maps a release title to that group's rows in the order the Backlog draws them (id, rank, in_play): a group the row lists with no rows is no group. A card's state, where a row states it, is the Releases read's: shipped when every commit of it a clone has is in a release tag, unreleased when one is not; unstated is no commit. A card whose state is shipped names no plan (its release line is dropped from the plan titles), whatever folder it is in.",
+  "rows": [
+    {
+      "name": "no release line: the card has no group, whatever the tags say",
+      "tags": ["v1.0.0", "v1.1.0"],
+      "cards": [
+        { "id": "101", "folder": "backlog", "release": "" },
+        { "id": "102", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "101": "", "102": "v1.2.0" },
+      "order": ["102", "101"],
+      "carried": {},
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "a planned release (a plan after the release in progress) holds its cards where they are",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "111", "folder": "backlog", "release": "v1.2.0" },
+        { "id": "112", "folder": "backlog", "release": "v1.3.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "111": "v1.2.0", "112": "v1.3.0" },
+      "order": ["111", "112"],
+      "carried": {},
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "the release in progress holds its own card",
+      "tags": ["v1.1.0"],
+      "cards": [{ "id": "121", "folder": "backlog", "release": "v1.2.0" }],
+      "files": {},
+      "issues": [],
+      "expected": { "121": "v1.2.0" },
+      "order": ["121"],
+      "carried": {},
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "a shipped release with the card still open: the one row that moves, into the release in progress",
+      "tags": ["v1.0.0", "v1.1.0"],
+      "cards": [
+        { "id": "131", "folder": "backlog", "release": "v1.1.0" },
+        { "id": "132", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "131": "v1.2.0", "132": "v1.2.0" },
+      "order": ["131", "132"],
+      "carried": { "131": "v1.1.0" },
+      "plan": "v1.2.0",
+      "filtered": { "v1.2.0": ["131", "132"], "V1.1.0": [] }
+    },
+    {
+      "name": "a shipped release shown with a card in play beside a waiting one: both are open, both move",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "141", "folder": "current", "release": "v1.1.0" },
+        { "id": "142", "folder": "backlog", "release": "v1.1.0" },
+        { "id": "143", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "141": "v1.2.0", "142": "v1.2.0", "143": "v1.2.0" },
+      "order": ["141", "142", "143"],
+      "carried": { "141": "v1.1.0", "142": "v1.1.0" },
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "a version below the newest tag that was never tagged is carried too: at or below the newest tag is shipped",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "151", "folder": "backlog", "release": "v1.0.5" },
+        { "id": "152", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "151": "v1.2.0", "152": "v1.2.0" },
+      "order": ["151", "152"],
+      "carried": { "151": "v1.0.5" },
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "a forgotten patch is carried: v1.0.5 was never tagged, and v1.1.0 of its own major is above it",
+      "tags": ["v1.0.0", "v1.1.0"],
+      "cards": [
+        { "id": "201", "folder": "backlog", "release": "v1.0.5" },
+        { "id": "202", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "201": "v1.2.0", "202": "v1.2.0" },
+      "order": ["201", "202"],
+      "carried": { "201": "v1.0.5" },
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "a plan marked Maintenance: yes on an older line stays its own release after a newer tag: its card is not carried",
+      "tags": ["v1.7.0", "v1.8.0"],
+      "cards": [
+        { "id": "211", "folder": "backlog", "release": "v1.7.1" },
+        { "id": "212", "folder": "backlog", "release": "v1.9.0" }
+      ],
+      "files": {"releases/v1-7-1.md": "# v1.7.1\n\n**Maintenance:** yes\n"},
+      "issues": [],
+      "expected": { "211": "v1.7.1", "212": "v1.9.0" },
+      "order": ["211", "212"],
+      "carried": {  },
+      "plan": "v1.7.1"
+    },
+    {
+      "name": "the same plan unmarked is passed by the higher line, and its card is carried into the release in progress",
+      "tags": ["v1.7.0", "v1.8.0"],
+      "cards": [
+        { "id": "221", "folder": "backlog", "release": "v1.7.1" },
+        { "id": "222", "folder": "backlog", "release": "v1.9.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "221": "v1.9.0", "222": "v1.9.0" },
+      "order": ["221", "222"],
+      "carried": { "221": "v1.7.1" },
+      "plan": "v1.9.0"
+    },
+    {
+      "name": "the major boundary: a stray v10.0.0 passes no 1.x plan, so nothing is carried and the lowest plan is the release in progress",
+      "tags": ["v1.8.0", "v10.0.0"],
+      "cards": [
+        { "id": "231", "folder": "backlog", "release": "v1.9.0" },
+        { "id": "232", "folder": "backlog", "release": "v1.10.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "231": "v1.9.0", "232": "v1.10.0" },
+      "order": ["232", "231"],
+      "carried": {  },
+      "plan": "v1.9.0"
+    },
+    {
+      "name": "a checkpoint passes no plan, with or without the v: nothing is carried and the plan stays in progress",
+      "tags": ["v1.8.0", "1.9.0-rc.1", "v1.9.0-rc.2"],
+      "cards": [
+        { "id": "241", "folder": "backlog", "release": "v1.9.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "241": "v1.9.0" },
+      "order": ["241"],
+      "carried": {  },
+      "plan": "v1.9.0"
+    },
+    {
+      "name": "a title that is no release tag, with no order file Releases knows, stays where it is",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "161", "folder": "backlog", "release": "Sprint 4" },
+        { "id": "162", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "161": "Sprint 4", "162": "v1.2.0" },
+      "order": ["161", "162"],
+      "carried": {},
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "no release tag at all: nothing is shipped, so nothing is carried",
+      "tags": [],
+      "cards": [
+        { "id": "171", "folder": "backlog", "release": "v1.1.0" },
+        { "id": "172", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "171": "v1.1.0", "172": "v1.2.0" },
+      "order": ["171", "172"],
+      "carried": {},
+      "plan": "v1.1.0",
+      "filtered": { "v1.1.0": ["171"], "v1.2.0": ["172"] }
+    },
+    {
+      "name": "no clone on this machine (the Backlog's tags are unknown): nothing is carried",
+      "tags": null,
+      "cards": [
+        { "id": "171", "folder": "backlog", "release": "v1.1.0" },
+        { "id": "172", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "171": "v1.1.0", "172": "v1.2.0" },
+      "order": ["171", "172"],
+      "carried": {},
+      "plan": "v1.1.0"
+    },
+    {
+      "name": "a card and an issue placed in a shipped release only by a wrapped GitHub milestone: Releases carries by a card's own line, so neither moves",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "181", "folder": "backlog", "release": "", "issue": 21 },
+        { "id": "182", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": { "releases/v1-1-0.md": "# v1.1.0\n\n**GitHub milestone:** Sprint A\n" },
+      "issues": [
+        { "number": 21, "title": "Wrapped, held by a card", "milestone": "Sprint A" },
+        { "number": 22, "title": "Wrapped, no card", "milestone": "Sprint A" }
+      ],
+      "expected": { "181": "v1.1.0", "182": "v1.2.0", "#22": "v1.1.0" },
+      "order": ["182", "181"],
+      "carried": {},
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "a card whose own line names the shipped release and whose issue is in its wrapped milestone: the line decides, so it moves",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "191", "folder": "backlog", "release": "v1.1.0", "issue": 23 },
+        { "id": "192", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": { "releases/v1-1-0.md": "# v1.1.0\n\n**GitHub milestone:** Sprint A\n" },
+      "issues": [{ "number": 23, "title": "Wrapped and named", "milestone": "Sprint A" }],
+      "expected": { "191": "v1.2.0", "192": "v1.2.0" },
+      "order": ["191", "192"],
+      "carried": { "191": "v1.1.0" },
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "a shipped release and no release in progress at all: Releases carries the card under no tag, and the Backlog has no group of that kind, so it stays",
+      "tags": ["v1.1.0"],
+      "cards": [{ "id": "201", "folder": "backlog", "release": "v1.1.0" }],
+      "files": {},
+      "issues": [],
+      "expected": { "201": "v1.1.0" },
+      "order": ["201"],
+      "carried": { "201": "v1.1.0" },
+      "plan": ""
+    },
+    {
+      "name": "the release in progress is named by an archived card's line alone: it is still the next release",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "211", "folder": "backlog", "release": "v1.1.0" },
+        { "id": "212", "folder": "archive", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "211": "v1.2.0" },
+      "order": ["211"],
+      "carried": { "211": "v1.1.0" },
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "the release in progress is named by an order file alone, holding no card of its own",
+      "tags": ["v1.1.0"],
+      "cards": [{ "id": "221", "folder": "backlog", "release": "v1.1.0" }],
+      "files": { "releases/v1-2-0.md": "# v1.2.0\n" },
+      "issues": [],
+      "expected": { "221": "v1.2.0" },
+      "order": ["221"],
+      "carried": { "221": "v1.1.0" },
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "a card named for a later release that an earlier tag already holds names no plan: no release in progress, so the open card stays",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "301", "folder": "archive", "release": "v1.2.0", "state": "shipped" },
+        { "id": "302", "folder": "backlog", "release": "v1.1.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "302": "v1.1.0" },
+      "order": ["302"],
+      "carried": { "302": "v1.1.0" },
+      "plan": ""
+    },
+    {
+      "name": "a card named for a later release that no tag holds yet still names a plan: the open card is carried into it",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "311", "folder": "archive", "release": "v1.2.0", "state": "unreleased" },
+        { "id": "312", "folder": "backlog", "release": "v1.1.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "312": "v1.2.0" },
+      "order": ["312"],
+      "carried": { "312": "v1.1.0" },
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "an open card in current/ whose commits an earlier tag holds names no plan either: no waiting card names its line, so it is no row, and the waiting card stays",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "321", "folder": "current", "release": "v1.2.0", "state": "shipped" },
+        { "id": "322", "folder": "backlog", "release": "v1.1.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "322": "v1.1.0" },
+      "order": ["322"],
+      "carried": { "322": "v1.1.0" },
+      "plan": ""
+    },
+    {
+      "name": "the drop is by card, not by title: a shipped card and a waiting one name the same later release, which stays the release in progress",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "331", "folder": "archive", "release": "v1.2.0", "state": "shipped" },
+        { "id": "332", "folder": "backlog", "release": "v1.2.0" },
+        { "id": "333", "folder": "backlog", "release": "v1.1.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "332": "v1.2.0", "333": "v1.2.0" },
+      "order": ["333", "332"],
+      "carried": { "333": "v1.1.0" },
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "the release in progress holds a ranked card and a card is carried into it: the carried block sits after the ranked rows",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "401", "folder": "backlog", "release": "v1.1.0" },
+        { "id": "402", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": { "releases/v1-2-0.md": "# v1.2.0\n\n## Order\n\n- 402\n" },
+      "issues": [],
+      "expected": { "401": "v1.2.0", "402": "v1.2.0" },
+      "order": ["402", "401"],
+      "carried": { "401": "v1.1.0" },
+      "plan": "v1.2.0"
+    },
+    {
+      "name": "a release made by a carry alone, with a card in play naming it: the group shows the carried card first and the card in play in its place",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "300", "folder": "current", "release": "v1.2.0" },
+        { "id": "301", "folder": "backlog", "release": "v1.1.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "300": "v1.2.0", "301": "v1.2.0" },
+      "order": ["301", "300"],
+      "carried": { "301": "v1.1.0" },
+      "plan": "v1.2.0",
+      "shown": {
+        "v1.2.0": [
+          { "id": "301", "rank": null, "in_play": false },
+          { "id": "300", "rank": null, "in_play": true }
+        ]
+      }
+    },
+    {
+      "name": "the same with the card in play ranked in the release's order file: it shows its rank, and the carried card follows it, after the ranked rows",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "300", "folder": "current", "release": "v1.2.0" },
+        { "id": "301", "folder": "backlog", "release": "v1.1.0" }
+      ],
+      "files": { "releases/v1-2-0.md": "# v1.2.0\n\n## Order\n\n- 300\n" },
+      "issues": [],
+      "expected": { "300": "v1.2.0", "301": "v1.2.0" },
+      "order": ["300", "301"],
+      "carried": { "301": "v1.1.0" },
+      "plan": "v1.2.0",
+      "shown": {
+        "v1.2.0": [
+          { "id": "300", "rank": 1, "in_play": true },
+          { "id": "301", "rank": null, "in_play": false }
+        ]
+      }
+    },
+    {
+      "name": "the release in progress already made by a waiting card: the carried card first, then the card in play and the waiting one",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "300", "folder": "current", "release": "v1.2.0" },
+        { "id": "301", "folder": "backlog", "release": "v1.1.0" },
+        { "id": "302", "folder": "backlog", "release": "v1.2.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "300": "v1.2.0", "301": "v1.2.0", "302": "v1.2.0" },
+      "order": ["301", "300", "302"],
+      "carried": { "301": "v1.1.0" },
+      "plan": "v1.2.0",
+      "shown": {
+        "v1.2.0": [
+          { "id": "301", "rank": null, "in_play": false },
+          { "id": "300", "rank": null, "in_play": true },
+          { "id": "302", "rank": null, "in_play": false }
+        ]
+      }
+    },
+    {
+      "name": "no carry: a release named only by cards in play is still no group",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "300", "folder": "current", "release": "v1.2.0" },
+        { "id": "301", "folder": "backlog", "release": "v1.3.0" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "301": "v1.3.0" },
+      "order": ["301"],
+      "carried": {},
+      "plan": "v1.2.0",
+      "shown": { "v1.2.0": [], "v1.3.0": [{ "id": "301", "rank": null, "in_play": false }] }
+    },
+    {
+      "name": "a carry with no card in play naming the release: the group is the carried card alone",
+      "tags": ["v1.1.0"],
+      "cards": [
+        { "id": "301", "folder": "backlog", "release": "v1.1.0" },
+        { "id": "302", "folder": "archive", "release": "v1.2.0", "state": "unreleased" }
+      ],
+      "files": {},
+      "issues": [],
+      "expected": { "301": "v1.2.0" },
+      "order": ["301"],
+      "carried": { "301": "v1.1.0" },
+      "plan": "v1.2.0",
+      "shown": { "v1.2.0": [{ "id": "301", "rank": null, "in_play": false }] }
+    },
+    {"name": "the next major passes the plans left behind: v1.0.0 passes a v0.9.0 plan, and its card is carried into the lowest plan in progress", "tags": ["v1.0.0"], "cards": [{"id": "251", "folder": "backlog", "release": "v0.9.0"}, {"id": "252", "folder": "backlog", "release": "v1.1.0"}], "files": {}, "issues": [], "expected": {"251": "v1.1.0", "252": "v1.1.0"}, "order": ["251", "252"], "carried": {"251": "v0.9.0"}, "plan": "v1.1.0"},
+    {"name": "a tag two majors up passes nothing: v2.0.0 leaves a v0.9.0 plan in progress and carries nothing", "tags": ["v2.0.0"], "cards": [{"id": "261", "folder": "backlog", "release": "v0.9.0"}], "files": {}, "issues": [], "expected": {"261": "v0.9.0"}, "order": ["261"], "carried": {}, "plan": "v0.9.0"},
+    {"name": "the next major passes every plan of the major below it: v2.0.0 after v1.8.0 passes v1.9.0, whose card is carried into v2.1.0", "tags": ["v1.8.0", "v2.0.0"], "cards": [{"id": "271", "folder": "backlog", "release": "v1.9.0"}, {"id": "272", "folder": "backlog", "release": "v2.1.0"}], "files": {}, "issues": [], "expected": {"271": "v2.1.0", "272": "v2.1.0"}, "order": ["271", "272"], "carried": {"271": "v1.9.0"}, "plan": "v2.1.0"},
+    {"name": "a card is carried into the lowest ordinary plan, never into a maintenance plan in progress: the card naming v1.8.0 goes to v1.9.0, not v1.7.1", "tags": ["v1.7.0", "v1.8.0"], "cards": [{"id": "281", "folder": "backlog", "release": "v1.7.1"}, {"id": "282", "folder": "backlog", "release": "v1.8.0"}, {"id": "283", "folder": "backlog", "release": "v1.9.0"}], "files": {"releases/v1-7-1.md": "# v1.7.1\n\n**Maintenance:** yes\n"}, "issues": [], "expected": {"281": "v1.7.1", "282": "v1.9.0", "283": "v1.9.0"}, "order": ["281", "282", "283"], "carried": {"282": "v1.8.0"}, "plan": "v1.7.1", "carriedInto": "v1.9.0"},
+    {"name": "a maintenance plan alone in progress takes nothing in: with no ordinary plan the card of a passed plan stays where its line puts it", "tags": ["v1.7.0", "v1.8.0"], "cards": [{"id": "291", "folder": "backlog", "release": "v1.7.1"}, {"id": "292", "folder": "backlog", "release": "v1.8.0"}], "files": {"releases/v1-7-1.md": "# v1.7.1\n\n**Maintenance:** yes\n"}, "issues": [], "expected": {"291": "v1.7.1", "292": "v1.8.0"}, "order": ["291", "292"], "carried": {}, "plan": "v1.7.1"},
+    {"name": "a plan is its version: cards naming 1.9.0 and v1.9.0 are one plan, and a card carried into it takes the first card's spelling", "tags": ["v1.8.0"], "cards": [{"id": "301", "folder": "backlog", "release": "1.9.0"}, {"id": "302", "folder": "backlog", "release": "v1.9.0"}, {"id": "303", "folder": "backlog", "release": "v1.7.5"}], "files": {}, "issues": [], "expected": {"301": "1.9.0", "302": "1.9.0", "303": "1.9.0"}, "order": ["303", "301", "302"], "carried": {"303": "v1.7.5"}, "plan": "1.9.0", "planTotal": 3},
+    {"name": "a plan file marked Maintenance: yes in one spelling covers a card that names the plan in the other", "tags": ["v1.7.0", "v1.8.0"], "cards": [{"id": "311", "folder": "backlog", "release": "1.7.1"}, {"id": "312", "folder": "backlog", "release": "v1.9.0"}], "files": {"releases/v1-7-1.md": "# v1.7.1\n\n**Maintenance:** yes\n"}, "issues": [], "expected": {"311": "v1.7.1", "312": "v1.9.0"}, "order": ["311", "312"], "carried": {}, "plan": "v1.7.1", "carriedInto": "v1.9.0"},
+    {"name": "a release is its version in the Backlog: cards naming 1.9.0 and v1.9.0 are one group, titled by the spelling of the first card by file name (401), though the table lists 402 first", "tags": [], "cards": [{"id": "402", "folder": "backlog", "release": "v1.9.0"}, {"id": "401", "folder": "backlog", "release": "1.9.0"}], "files": {}, "issues": [], "expected": {"401": "1.9.0", "402": "1.9.0"}, "order": ["401", "402"], "carried": {}, "plan": "1.9.0"},
+    {"name": "a release is its version in the Backlog: the order file's spelling titles the group, whichever the cards use", "tags": [], "cards": [{"id": "412", "folder": "backlog", "release": "1.9.0"}, {"id": "411", "folder": "backlog", "release": "v1.9.0"}], "files": {"releases/v1-9-0.md": "# v1.9.0\n\n## Order\n\n- 412\n"}, "issues": [], "expected": {"411": "v1.9.0", "412": "v1.9.0"}, "order": ["412", "411"], "carried": {}, "plan": "v1.9.0"},
+    {"name": "a release is its version in the Backlog: a card in play and a waiting card spelled the two ways are one group, titled by the first by file name (421, the one in play)", "tags": [], "cards": [{"id": "422", "folder": "backlog", "release": "v1.9.0"}, {"id": "421", "folder": "current", "release": "1.9.0"}], "files": {}, "issues": [], "expected": {"421": "1.9.0", "422": "1.9.0"}, "order": ["421", "422"], "carried": {}, "plan": "1.9.0"},
+    {"name": "the plan a carry goes into is titled by its first card by file name (431), though the table lists 432 first: the carried card takes that spelling", "tags": ["v1.8.0"], "cards": [{"id": "433", "folder": "backlog", "release": "v1.7.5"}, {"id": "432", "folder": "backlog", "release": "v1.9.0"}, {"id": "431", "folder": "backlog", "release": "1.9.0"}], "files": {}, "issues": [], "expected": {"431": "1.9.0", "432": "1.9.0", "433": "1.9.0"}, "order": ["433", "431", "432"], "carried": {"433": "v1.7.5"}, "plan": "1.9.0"},
+    {"name": "a plan's total counts by version: cards naming 1.7.1 and v1.7.1, the plan marked Maintenance: yes, are two cards of one plan", "tags": ["v1.7.0", "v1.8.0"], "cards": [{"id": "321", "folder": "backlog", "release": "1.7.1"}, {"id": "322", "folder": "backlog", "release": "v1.7.1"}], "files": {"releases/v1-7-1.md": "# v1.7.1\n\n**Maintenance:** yes\n"}, "issues": [], "expected": {"321": "v1.7.1", "322": "v1.7.1"}, "order": ["321", "322"], "carried": {}, "plan": "v1.7.1", "planTotal": 2},
+    {"name": "one title for a plan in both reads: an unshipped card in archive/ (100) naming 1.9.0 is first by file name, so the plan, the carried card and the Backlog group are all 1.9.0, though the open card names v1.9.0", "tags": ["v1.7.0", "v1.8.0"], "cards": [{"id": "200", "folder": "backlog", "release": "v1.9.0"}, {"id": "150", "folder": "backlog", "release": "v1.7.5"}, {"id": "100", "folder": "archive", "release": "1.9.0"}], "files": {}, "issues": [], "expected": {"150": "1.9.0", "200": "1.9.0"}, "order": ["150", "200"], "carried": {"150": "v1.7.5"}, "plan": "1.9.0"},
+    {"name": "two order files for one version: releases/ is picked before milestones/, so the group is titled v1.9.0 and ordered by that file", "tags": [], "cards": [{"id": "501", "folder": "backlog", "release": "1.9.0"}, {"id": "502", "folder": "backlog", "release": "v1.9.0"}], "files": {"milestones/1-9-0.md": "# 1.9.0\n\n## Order\n\n- 501\n", "releases/v1-9-0.md": "# v1.9.0\n\n## Order\n\n- 502\n"}, "issues": [], "expected": {"501": "v1.9.0", "502": "v1.9.0"}, "order": ["502", "501"], "carried": {}, "plan": "v1.9.0"}
+  ]
+}

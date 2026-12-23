@@ -83,6 +83,9 @@ def _scratch_package(root: Path, local_config: dict) -> Path:
         "Resolve-Tracker.ps1",
         # The one rule for what -Since and -Until may say, shared with Daily.
         "Resolve-BillingWindow.ps1",
+        # The card reader, which the card-name rule dot-sources to read a card's
+        # repository on a GitHub Space.
+        "Write-CardText.ps1",
     ):
         shutil.copy(REPO / "Scripts" / name, root / "Scripts" / name)
     shutil.copy(REPO / "consts.json", root / "consts.json")

@@ -32,7 +32,7 @@ export function SkillsPage() {
           isError ? (
             <EmptyState
               icon={<PersonStarRegular />}
-              tone="error"
+              tone="unread"
               title="Could not load your skills page"
               detail="The agent did not answer. Nothing was read."
             />

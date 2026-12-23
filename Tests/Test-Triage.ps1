@@ -21,7 +21,9 @@
     5. Route typed   the exact gh argv each switch writes, in order, and with
                      all four at once; -WhatIf writes nothing; the deep-water
                      hint names the two moves; every refusal exits 2 with one
-                     Error block and no gh write; the hub untouched.
+                     Error block and no gh write; the hub untouched. -Seat by
+                     a table over an org.json: the one gh write a seat makes,
+                     the issue's card's **Assigned:** line, and its refusals.
 
     Run:  pwsh -File Tests/Test-Triage.ps1
 #>
@@ -66,7 +68,7 @@ $row = (Get-P20TriageRow -PackageRoot $pkgRoot).Row
 $fixtureDir = Join-Path $scriptDir 'fixtures/rituals'
 $fixture = [System.IO.File]::ReadAllText((Join-Path $fixtureDir 'triage.json')) | ConvertFrom-Json
 $cases = @($fixture.cases)
-Assert-True 'the table is read: five cases' ($cases.Count -eq 5) "$($cases.Count) cases"
+Assert-True 'the table is read: six cases' ($cases.Count -eq 6) "$($cases.Count) cases"
 Assert-True 'ceremonies.json declares triage''s three questions' ((@($row.slots) -join ',') -eq 'milestone,severity,size')
 Assert-True 'and its severities and the deep-water label' ((@($row.severities) -join ',') -eq 'sev1,sev2,sev3' -and [string]$row.deepWaterLabel -eq 'deep-water')
 
@@ -136,8 +138,12 @@ foreach ($arow in @($assignedTable.rows)) {
     if ($arow.crlf) { $eol = "`r`n" }
     $text = (@($arow.lines) -join $eol) + $eol
     $got = Get-P20CardAssigned -Content $text
-    Assert-True "Get-P20CardAssigned: $($arow.name)" ($got -ceq [string]$arow.expected) "got '$got'"
+    $wantSeat = ''
+    if ($arow.PSObject.Properties['seat']) { $wantSeat = [string]$arow.seat }
+    $gotSeat = Get-P20CardAssignedSeat -Content $text
+    Assert-True "Get-P20CardAssigned: $($arow.name)" ($got -ceq [string]$arow.expected -and $gotSeat -ceq $wantSeat) "got '$got', seat '$gotSeat'"
 }
+Assert-True 'the table holds Route -Seat''s lines' (@($assignedTable.rows | Where-Object { $_.PSObject.Properties['seat'] -and [string]$_.seat }).Count -ge 5)
 
 # -- Who worked it: a card's **Agent:** line, and the model map ------------------
 $agentTable = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'fixtures/parsers/agent-lines.json')) | ConvertFrom-Json
@@ -197,7 +203,7 @@ finally { Remove-Item -LiteralPath $mapRoot -Recurse -Force -ErrorAction Silentl
 # asserts too, read against its OWN model map so it does not move with the shipped one.
 $sourceTable = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'fixtures/parsers/agent-source.json')) | ConvertFrom-Json
 $fixtureModels = $sourceTable.models
-Assert-True 'the agent-source table has its rows' (@($sourceTable.rows).Count -ge 20)
+Assert-True 'the agent-source table has its rows' (@($sourceTable.rows).Count -ge 22)
 Assert-True 'models.agentSources is the shipped order, which never reads the label' ((@((Get-P20Consts).models.agentSources) -join ',') -ceq 'line,assigned,trailer,none')
 $orderNames = @($sourceTable.rows | Where-Object { $_.PSObject.Properties['order'] } | ForEach-Object { @($_.order) -join ',' })
 Assert-True 'the table runs rows under the order with the label after the trailer' ($orderNames -contains 'line,trailer,label,none')
@@ -281,7 +287,7 @@ function Invoke-Verb {
     # files, then the package's own manifest and nothing else (AGENTS.md, "One
     # toolkit per shell"). P20_TEST_GH_EDIT_FAILS makes every issue edit fail;
     # P20_TEST_GH_PUBLIC makes the repository answer PUBLIC, PRIVATE otherwise.
-    param([string]$Snippet, [bool]$On = $true, [switch]$EditFails, [switch]$Public)
+    param([string]$Snippet, [bool]$On = $true, [switch]$EditFails, [switch]$Public, [string]$FailOn = '', [string]$IssueLabels = '', [string]$DropLabels = '')
     $features = '{}'
     if ($On) { $features = '{ "solitaireAgile": true }' }
     [System.IO.File]::WriteAllText((Join-Path $pkg 'config.local.json'),
@@ -291,6 +297,9 @@ function Invoke-Verb {
     $fails = ''
     if ($EditFails) { $fails = "`$env:P20_TEST_GH_EDIT_FAILS = '1'`n" }
     if ($Public) { $fails += "`$env:P20_TEST_GH_PUBLIC = '1'`n" }
+    if ($FailOn) { $fails += "`$env:P20_TEST_GH_EDIT_FAILS_ON = '$FailOn'`n" }
+    if ($IssueLabels) { $fails += "`$env:P20_TEST_GH_ISSUE_LABELS = '$IssueLabels'`n" }
+    if ($DropLabels) { $fails += "`$env:P20_TEST_GH_DROP_LABELS = '$DropLabels'`n" }
     $body = $fails + @"
 `$env:PSModulePath = '$(& $q $pkg)'
 `$env:PROMPTS_ROOT = ''
@@ -299,8 +308,21 @@ Get-ChildItem Env: | Where-Object { `$_.Name -like 'TEAMS_WEBHOOK_*' } | ForEach
 function global:gh {
     [System.IO.File]::AppendAllText('$(& $q $ghLog)', ((@(`$args | ForEach-Object { [string]`$_ })) -join [char]0x1F) + "``n")
     if (`$args[0] -eq 'issue' -and `$args[1] -eq 'edit' -and `$env:P20_TEST_GH_EDIT_FAILS) { `$global:LASTEXITCODE = 1; Write-Error 'GraphQL: Could not resolve to an issue'; return }
+    if (`$args[0] -eq 'issue' -and `$args[1] -eq 'edit' -and `$env:P20_TEST_GH_EDIT_FAILS_ON -and (@(`$args) -contains `$env:P20_TEST_GH_EDIT_FAILS_ON)) { `$global:LASTEXITCODE = 1; Write-Error 'GraphQL: Could not resolve to a milestone'; return }
     `$global:LASTEXITCODE = 0
-    if (`$args[0] -eq 'label' -and `$args[1] -eq 'list') { return (Get-Content -Raw -LiteralPath '$(& $q (Join-Path $scratch 'labels.json'))') }
+    `$createdFile = '$(& $q (Join-Path $scratch 'created.txt'))'
+    if (`$args[0] -eq 'label' -and `$args[1] -eq 'create') { [System.IO.File]::AppendAllText(`$createdFile, [string]`$args[2] + "``n"); return '' }
+    if (`$args[0] -eq 'label' -and `$args[1] -eq 'list') {
+        `$all = @(foreach (`$x in (Get-Content -Raw -LiteralPath '$(& $q (Join-Path $scratch 'labels.json'))' | ConvertFrom-Json)) { `$x })
+        `$made = @(); if (Test-Path -LiteralPath `$createdFile) { `$made = @(Get-Content -LiteralPath `$createdFile) }
+        `$drop = @(); if (`$env:P20_TEST_GH_DROP_LABELS) { `$drop = @(`$env:P20_TEST_GH_DROP_LABELS -split ',') }
+        `$kept = @(`$all | Where-Object { `$drop -notcontains [string]`$_.name -or `$made -contains [string]`$_.name })
+        return (ConvertTo-Json -InputObject ([object[]]`$kept) -Depth 4)
+    }
+    if (`$args[0] -eq 'issue' -and `$args[1] -eq 'view') {
+        `$mine = @(); if (`$env:P20_TEST_GH_ISSUE_LABELS) { `$mine = @(`$env:P20_TEST_GH_ISSUE_LABELS -split ',' | ForEach-Object { [ordered]@{ name = `$_ } }) }
+        return (ConvertTo-Json -InputObject ([ordered]@{ labels = [object[]]`$mine }) -Depth 4)
+    }
     if (`$args[0] -eq 'issue' -and `$args[1] -eq 'list') { return (Get-Content -Raw -LiteralPath '$(& $q (Join-Path $scratch 'issues.json'))') }
     if (`$args[0] -eq 'api' -and `$args[1] -eq 'user') { return 'johnfrog76' }
     if (`$args[0] -eq 'api' -and `$args.Count -eq 2 -and `$args[1] -eq 'repos/acme/widgets') { if (`$env:P20_TEST_GH_PUBLIC) { return '{"visibility":"PUBLIC"}' }; return '{"visibility":"PRIVATE"}' }
@@ -382,11 +404,12 @@ try {
     $ghLabels = @($fixture.labels | ForEach-Object { [ordered]@{ name = [string]$_.name; description = [string]$_.description } })
     $ghMilestones = @(
         [ordered]@{ title = 'Phase 6: ledgers'; number = 6; state = 'open' },
-        [ordered]@{ title = 'Going public'; number = 7; state = 'open' }
+        [ordered]@{ title = 'Going public'; number = 7; state = 'open' },
+        [ordered]@{ title = 'Past the first page'; number = 8; state = 'open' }
     )
     [System.IO.File]::WriteAllText((Join-Path $scratch 'labels.json'), (ConvertTo-Json -InputObject ([object[]]$ghLabels) -Depth 4), $utf8)
     [System.IO.File]::WriteAllText((Join-Path $scratch 'issues.json'), (ConvertTo-Json -InputObject ([object[]]$ghIssues) -Depth 5), $utf8)
-    [System.IO.File]::WriteAllText((Join-Path $scratch 'milestones.json'), (ConvertTo-Json -InputObject ([object[]]$ghMilestones) -Depth 3), $utf8)
+    [System.IO.File]::WriteAllText((Join-Path $scratch 'milestones.json'), ((@($ghMilestones | ForEach-Object { ConvertTo-Json -InputObject $_ -Depth 3 -Compress })) -join "`n"), $utf8)
 
     # -- 3. Off means absent -----------------------------------------------------
     Write-Host ""
@@ -441,13 +464,19 @@ try {
 
     $r = Invoke-Verb "tkRoute 132 -Milestone 'phase 6: LEDGERS'"
     Assert-True '-Milestone: one write, the tracker''s spelling, one argv element' ($r.Exit -eq '0' -and @($r.Calls | Where-Object { $_ -ceq "issue${sep}edit${sep}132${sep}--repo${sep}acme/widgets${sep}--milestone${sep}Phase 6: ledgers" }).Count -eq 1 -and (Get-Edits $r).Count -eq 1) (($r.Calls -join ' / ') + "`n" + $r.All)
-    Assert-True '-Milestone: the open milestones are read first' (@($r.Calls | Where-Object { $_ -ceq "api${sep}--method${sep}GET${sep}repos/acme/widgets/milestones${sep}-f${sep}state=open${sep}-F${sep}per_page=100" }).Count -eq 1) ($r.Calls -join ' / ')
+    Assert-True '-Milestone: the open milestones are read first' (@($r.Calls | Where-Object { $_ -ceq "api${sep}--method${sep}GET${sep}--paginate${sep}repos/acme/widgets/milestones${sep}-f${sep}state=open${sep}-F${sep}per_page=100${sep}--jq${sep}map(tojson)[]" }).Count -eq 1) ($r.Calls -join ' / ')
 
-    $r = Invoke-Verb 'tkRoute 132 -Severity SEV2'
-    Assert-True '-Severity: adds that one and removes the other two, one write' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev2 --remove-label sev1,sev3") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    # Every page is read: the gh stub answers one object a line, as `--jq 'map(tojson)[]'` does
+    # over several pages, and a title from the last of them is accepted.
+    $r = Invoke-Verb "tkRoute 132 -Milestone 'past the first PAGE'"
+    Assert-True '-Milestone: a title from a later page is accepted, in the tracker''s spelling' ($r.Exit -eq '0' -and @($r.Calls | Where-Object { $_ -ceq "issue${sep}edit${sep}132${sep}--repo${sep}acme/widgets${sep}--milestone${sep}Past the first page" }).Count -eq 1) (($r.Calls -join ' / ') + "`n" + $r.All)
+    Assert-True '-Milestone: the read is paginated' (@($r.Calls | Where-Object { $_.Contains("${sep}--paginate${sep}repos/acme/widgets/milestones") }).Count -eq 1) ($r.Calls -join ' / ')
+
+    $r = Invoke-Verb 'tkRoute 132 -Severity SEV2' -IssueLabels 'sev1,sev3'
+    Assert-True '-Severity: adds that one and removes the other two the issue carries, one write' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev2 --remove-label sev1,sev3") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
     # The one read every write makes is the repository's visibility,
     # after the reads and before the write; nothing else is read for a severity.
-    Assert-True '-Severity reads nothing first' (@($r.Calls | Where-Object { $_ -cne "api${sep}repos/acme/widgets" }).Count -eq 1) ($r.Calls -join ' / ')
+    Assert-True '-Severity reads the repo''s labels and the issue''s own, and nothing else' (@($r.Calls | Where-Object { $_ -cne "api${sep}repos/acme/widgets" -and -not $_.StartsWith("issue${sep}edit${sep}") }).Count -eq 2 -and $r.Calls[0].StartsWith("label${sep}list${sep}--repo${sep}acme/widgets") -and $r.Calls[1].StartsWith("issue${sep}view${sep}132${sep}--repo${sep}acme/widgets")) ($r.Calls -join ' / ')
     Assert-True 'and the write asks the repository''s visibility once, after the reads' (@($r.Calls | Where-Object { $_ -ceq "api${sep}repos/acme/widgets" }).Count -eq 1) ($r.Calls -join ' / ')
 
     $r = Invoke-Verb 'tkRoute 132 -DeepWater'
@@ -455,7 +484,7 @@ try {
     Assert-True 'and prints the two moves: Fable or split' ($r.Inner -match 'two moves' -and $r.Inner -match 'tkRoute 132 -Size fable' -and $r.Inner -match 'split') $r.Inner
     Assert-True 'and the split names its verb: NewItem with the issue as the parent' ($r.Inner -match 'tkNewItem -Parent 132 -Title') $r.Inner
 
-    $r = Invoke-Verb "tkRoute 132 -Size fable -Milestone 'Going public' -Severity sev1 -DeepWater"
+    $r = Invoke-Verb "tkRoute 132 -Size fable -Milestone 'Going public' -Severity sev1 -DeepWater" -IssueLabels 'sev2,sev3'
     $wantAll = @(
         "$base --add-label fable --remove-label opus,sonnet",
         "$base --milestone Going public",
@@ -473,7 +502,7 @@ try {
     $pub = Invoke-Verb 'tkRoute 132 -Severity sev2 -WhatIf' -Public
     Assert-True '-WhatIf on a public repository shows the line and writes nothing' ($pub.Exit -eq '0' -and $pub.All -match 'This repository is public' -and (Get-Edits $pub).Count -eq 0) $pub.All
 
-    $r = Invoke-Verb "tkRoute 132 -Size sonnet -Severity sev3 -WhatIf"
+    $r = Invoke-Verb "tkRoute 132 -Size sonnet -Severity sev3 -WhatIf" -IssueLabels 'sev1,sev2'
     Assert-True '-WhatIf: no write at all, exit 0' ($r.Exit -eq '0' -and (Get-Edits $r).Count -eq 0) (($r.Calls -join ' / ') + "`n" + $r.All)
     Assert-True '-WhatIf prints every gh write it would make' ($r.Inner -match [regex]::Escape("[WhatIf] gh $base --add-label sonnet --remove-label fable,opus") -and $r.Inner -match [regex]::Escape("[WhatIf] gh $base --add-label sev3 --remove-label sev1,sev2")) $r.Inner
 
@@ -484,7 +513,7 @@ try {
         'no switch'                         = @{ Snippet = 'tkRoute 132'; Says = 'Nothing to route' }
         'a severity that is not one'        = @{ Snippet = 'tkRoute 132 -Severity sev9'; Says = "'sev9' is not a severity" }
         'a size that is not a worker label' = @{ Snippet = 'tkRoute 132 -Size haiku'; Says = "'haiku' is not a worker label on acme/widgets"; Hint = 'Sizes on acme/widgets: fable, opus, sonnet' }
-        'an unknown milestone'              = @{ Snippet = "tkRoute 132 -Milestone 'Phase 9'"; Says = "No open milestone 'Phase 9'"; Hint = 'Open milestones on acme/widgets: Phase 6: ledgers; Going public' }
+        'an unknown milestone'              = @{ Snippet = "tkRoute 132 -Milestone 'Phase 9'"; Says = "No open milestone 'Phase 9'"; Hint = 'Open milestones on acme/widgets: Phase 6: ledgers; Going public; Past the first page' }
         'an undeclared -Space'              = @{ Snippet = 'tkRoute 132 -Size opus -Space nowhere'; Says = "No Space 'nowhere' is declared" }
         'an Azure DevOps Space'             = @{ Snippet = 'tkRoute 132 -Size opus -Space board'; Says = 'tracker is not GitHub' }
         'a local Space'                     = @{ Snippet = 'tkRoute 132 -Size opus -Space sandbox'; Says = 'This Space is local' }
@@ -500,6 +529,63 @@ try {
     Assert-True 'a gh write that fails is a stated refusal naming it' ($r.Exit -eq '2' -and $r.All -match 'gh did not write the size opus on #132' -and (@([regex]::Matches($r.All, '(?m)^Error: ')).Count -eq 1) -and $r.All -notmatch 'exit code') $r.All
     Assert-True 'and the writes after it are not tried' ((Get-Edits $r).Count -eq 1) ($r.Calls -join ' / ')
 
+
+    # -- Missing triage labels: created first, only the toolkit's own --------------------
+    Write-Host ""
+    Write-Host "-- Route creates the triage labels it writes ------------" -ForegroundColor Cyan
+    $labelDefs = (Get-P20TriageRow -PackageRoot $pkgRoot).Row.labels
+    $createdFile = Join-Path $scratch 'created.txt'
+    function Get-Creates { param($Run) return @($Run.Calls | Where-Object { $_.StartsWith("label${sep}create${sep}") }) }
+    $sev3Create = "label${sep}create${sep}sev3${sep}--repo${sep}acme/widgets${sep}--color${sep}$($labelDefs.sev3.color)${sep}--description${sep}$($labelDefs.sev3.description)"
+
+    # The issue only carries sev1, so the one remove names sev1 and nothing the issue lacks.
+    $r = Invoke-Verb 'tkRoute 132 -Severity sev2' -IssueLabels 'sev1'
+    Assert-True '-Severity removes only the severity labels the issue carries' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev2 --remove-label sev1") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    $r = Invoke-Verb 'tkRoute 132 -Severity sev2' -IssueLabels 'bug'
+    Assert-True 'an issue carrying no severity: no remove at all' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev2") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+
+    $r = Invoke-Verb 'tkRoute 132 -Severity sev3' -IssueLabels 'Sev2,bug'
+    Assert-True 'a carried severity in another case is removed, in the issue''s own spelling' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev3 --remove-label Sev2") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    $r = Invoke-Verb 'tkRoute 132 -Severity sev3' -IssueLabels 'SEV3'
+    Assert-True 'the chosen severity carried in another case is not removed' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev3") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    $r = Invoke-Verb 'tkRoute 132 -Size opus -Severity sev2' -IssueLabels 'sev1'
+    Assert-True '-Size with -Severity reads the repo''s labels once' ($r.Exit -eq '0' -and @($r.Calls | Where-Object { $_.StartsWith("label${sep}list${sep}") }).Count -eq 1) ($r.Calls -join ' / ')
+
+    if (Test-Path -LiteralPath $createdFile) { Remove-Item -LiteralPath $createdFile -Force }
+    $r = Invoke-Verb 'tkRoute 132 -Severity sev2' -DropLabels 'sev3' -IssueLabels 'sev1'
+    Assert-True 'a repo without sev3: sev2 is written, exit 0, nothing created' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev2 --remove-label sev1" -and (Get-Creates $r).Count -eq 0) (($r.Calls -join ' / ') + "`n" + $r.All)
+
+    $r = Invoke-Verb 'tkRoute 132 -Severity sev3' -DropLabels 'sev1,sev2,sev3,deep-water'
+    Assert-True 'a repo without the labels: sev3 is created with its colour and description, then applied' ($r.Exit -eq '0' -and (Get-Creates $r).Count -eq 1 -and $r.Calls -ccontains $sev3Create -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev3" -and [array]::IndexOf($r.Calls, $sev3Create) -lt [array]::IndexOf($r.Calls, ($r.Calls | Where-Object { $_.StartsWith("issue${sep}edit${sep}") } | Select-Object -First 1))) (($r.Calls -join ' / ') + "`n" + $r.All)
+    Assert-True 'and the verb says it created the label' ($r.Inner -match 'Routed #132 on acme/widgets: label sev3 created, severity sev3\.') $r.Inner
+    $r = Invoke-Verb 'tkRoute 132 -Severity sev3' -DropLabels 'sev1,sev2,sev3,deep-water'
+    Assert-True 'a second call creates nothing' ($r.Exit -eq '0' -and (Get-Creates $r).Count -eq 0 -and (Get-Edits $r).Count -eq 1) (($r.Calls -join ' / ') + "`n" + $r.All)
+
+    if (Test-Path -LiteralPath $createdFile) { Remove-Item -LiteralPath $createdFile -Force }
+    $r = Invoke-Verb 'tkRoute 132 -DeepWater' -DropLabels 'deep-water'
+    $deepCreate = "label${sep}create${sep}deep-water${sep}--repo${sep}acme/widgets${sep}--color${sep}$($labelDefs.'deep-water'.color)${sep}--description${sep}$($labelDefs.'deep-water'.description)"
+    Assert-True '-DeepWater on a repo without the label: created, then applied' ($r.Exit -eq '0' -and $r.Calls -ccontains $deepCreate -and ((Get-Edits $r) -join '/') -ceq "$base --add-label deep-water") (($r.Calls -join ' / ') + "`n" + $r.All)
+
+    if (Test-Path -LiteralPath $createdFile) { Remove-Item -LiteralPath $createdFile -Force }
+    $r = Invoke-Verb 'tkRoute 132 -Severity sev3 -WhatIf' -DropLabels 'sev3'
+    Assert-True '-WhatIf lists the label it would create and the write, and creates nothing' ($r.Exit -eq '0' -and (Get-Creates $r).Count -eq 0 -and (Get-Edits $r).Count -eq 0 -and $r.Inner -match [regex]::Escape("[WhatIf] gh label create sev3 --repo acme/widgets --color $($labelDefs.sev3.color) --description") -and $r.Inner -match [regex]::Escape("[WhatIf] gh $base --add-label sev3")) $r.Inner
+    $r = Invoke-Verb 'tkRoute 132 -Severity sev3 -WhatIf'
+    Assert-True '-WhatIf on a repo that has the label lists no creation' ($r.Exit -eq '0' -and $r.Inner -notmatch 'label create') $r.Inner
+
+    $r = Invoke-Verb 'tkRoute 132 -Severity sev3' -DropLabels 'sev3' -EditFails
+    Assert-True 'a failed edit after a creation is one stated refusal that says the label was made' ($r.Exit -eq '2' -and (@([regex]::Matches($r.All, '(?m)^Error: ')).Count -eq 1) -and $r.All -match 'Written before it: label sev3 created') $r.All
+
+    # A severity the setting names with no label definition, missing on the repo, is refused by name.
+    $shadowPkg = Join-Path $scratch 'ceremonies-backup.json'
+    $cerPath = Join-Path $pkg 'Config/ceremonies.json'
+    Copy-Item -LiteralPath $cerPath -Destination $shadowPkg -Force
+    $cerObj = Get-Content -LiteralPath $cerPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $cerObj.triage.severities = @('sev1', 'sev2', 'sev3', 'sev4')
+    [System.IO.File]::WriteAllText($cerPath, (ConvertTo-Json -InputObject $cerObj -Depth 8), $utf8)
+    $r = Invoke-Verb 'tkRoute 132 -Severity sev4' -DropLabels 'sev4'
+    Assert-True 'a missing label that is not the toolkit''s own is refused naming it, nothing written' ((Test-OneRefusal $r) -and (Get-Creates $r).Count -eq 0 -and $r.All -match "'sev4'") (($r.Calls -join ' / ') + "`n" + $r.All)
+    Copy-Item -LiteralPath $shadowPkg -Destination $cerPath -Force
+
     # -- -Assign on an issue (D-AR10) -------------------------------------------------
     Write-Host ""
     Write-Host "-- Route -Assign: who takes an issue --------------------" -ForegroundColor Cyan
@@ -514,7 +600,7 @@ try {
     Assert-True '-Assign <size> is the -Size write, byte for byte' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq ((Get-Edits $sized) -join '/') -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sonnet --remove-label fable,opus") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
     $r = Invoke-Verb 'tkRoute 132 -Assign fable'
     Assert-True '-Assign fable is a size like the others (the owner''s own seat)' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label fable --remove-label opus,sonnet") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
-    $r = Invoke-Verb 'tkRoute 132 -Assign me -Size opus -Severity sev2'
+    $r = Invoke-Verb 'tkRoute 132 -Assign me -Size opus -Severity sev2' -IssueLabels 'sev1,sev3'
     Assert-True '-Assign me with other answers: each its own write, size then assignee' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label opus --remove-label fable,sonnet/$base --add-assignee @me/$base --add-label sev2 --remove-label sev1,sev3") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
 
     $assignRefusals = [ordered]@{
@@ -607,8 +693,134 @@ try {
     }
     Assert-True 'the refused cards were not touched' ((Get-HubSnapshot) -ceq $before)
 
+    # -- -Seat: who takes an issue, by its seat in the org chart -----------------------
+    Write-Host ""
+    Write-Host "-- Route -Seat: a seat of the org chart -----------------" -ForegroundColor Cyan
+    $orgPath = Join-Path $hub 'org.json'
+    $orgText = @'
+{
+  "trees": [
+    {
+      "id": "mine",
+      "positions": [
+        { "id": "owner", "title": "Owner", "seats": [ { "id": "owner", "person": "Sam" } ] },
+        { "id": "vp-product", "title": "VP of product", "reportsTo": "owner",
+          "seats": [ { "id": "vp-product", "model": "claude-fable-5-2", "merges": true } ] },
+        { "id": "team-lead", "title": "Team lead", "reportsTo": "owner",
+          "seats": [ { "id": "alpha", "model": "opus", "space": "widgets" }, { "id": "beta", "model": "claude-sonnet-5-5", "space": "board" } ] },
+        { "id": "reviewer", "title": "Reviewer", "reportsTo": "owner",
+          "seats": [ { "id": "one", "model": "claude-opus-5-5" }, { "id": "two", "model": "claude-sonnet-5-5" } ] },
+        { "id": "pm", "title": "PM", "reportsTo": "owner", "seats": [ { "id": "pm", "person": "Robin" } ] },
+        { "id": "test-runner", "title": "Test runner", "reportsTo": "owner", "seats": [ { "id": "test-runner" } ] },
+        { "id": "intern", "title": "Intern", "reportsTo": "owner", "seats": [ { "id": "intern", "model": "claude-haiku-5-5" } ] },
+        { "id": "guest", "title": "Guest", "reportsTo": "owner", "seats": [ { "id": "guest", "model": "house-model-9" } ] },
+        { "id": "builder", "title": "Builder", "reportsTo": "team-lead", "defaultModel": "claude-sonnet-5-5", "seats": [] }
+      ]
+    }
+  ]
+}
+'@
+    [System.IO.File]::WriteAllText($orgPath, $orgText, $utf8)
+    $card132 = Join-Path $hub 'widgets/current/132-ledger-counts.prompt.md'
+    $card132Text = "# Bug 132: Ledger counts`n`n## Summary`nCount the ledger.`n`n---`n`n**Sprint:** (Not set)`n**Created:** 2026-12-12`n"
+    [System.IO.File]::WriteAllText($card132, $card132Text, $utf8)
+    # A model's seat takes the issue off you; the owner's seat takes off every size.
+    $sizeOpus = "$base --add-label opus --remove-label fable,sonnet --remove-assignee @me"
+    $ownerMe = "$base --add-assignee @me --remove-label fable,opus,sonnet"
+
+    # The table: each -Seat input, what gh is asked to write, and the card's line.
+    $seatRows = @(
+        @{ Name = 'a known seat, <position>.<seat>'; Snippet = 'tkRoute 132 -Seat team-lead.alpha'; Edits = @($sizeOpus); Line = 'opus (seat team-lead.alpha)' },
+        @{ Name = 'a per-Space seat: the position alone is the seat serving this Space'; Snippet = 'tkRoute 132 -Seat team-lead'; Edits = @($sizeOpus); Line = 'opus (seat team-lead.alpha)' },
+        @{ Name = 'a position of one seat, by its id alone; a model id is looked up for its family'; Snippet = 'tkRoute 132 -Seat vp-product'; Edits = @("$base --add-label fable --remove-label opus,sonnet --remove-assignee @me"); Line = 'fable (seat vp-product.vp-product)' },
+        @{ Name = 'the owner''s seat is -Assign me'; Snippet = 'tkRoute 132 -Seat owner'; Edits = @($ownerMe); Line = 'me (seat owner.owner)' },
+        @{ Name = 'a -Size that agrees with the seat is the same one write'; Snippet = 'tkRoute 132 -Seat reviewer.one -Size OPUS'; Edits = @($sizeOpus); Line = 'opus (seat reviewer.one)' },
+        @{ Name = 'with a severity and a milestone in the same call: each its own write, in the usage''s order'; Snippet = "tkRoute 132 -Seat team-lead.alpha -Severity sev2 -Milestone 'going PUBLIC'"; Edits = @($sizeOpus, "$base --milestone Going public", "$base --add-label sev2 --remove-label sev1,sev3"); Line = 'opus (seat team-lead.alpha)' }
+    )
+    foreach ($row in $seatRows) {
+        [System.IO.File]::WriteAllText($card132, $card132Text, $utf8)
+        $r = Invoke-Verb $row.Snippet -IssueLabels 'sev1,sev3'
+        $wantCard = $card132Text.Replace('**Created:**', "**Assigned:** $($row.Line)`n**Created:**")
+        $gotCard = [System.IO.File]::ReadAllText($card132)
+        Assert-True "-Seat, $($row.Name): exit 0, the exact gh writes" ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq ($row.Edits -join '/')) (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+        Assert-True "-Seat, $($row.Name): the card's **Assigned:** line, above Created" ($gotCard -ceq $wantCard) ($r.All + "`n" + $gotCard)
+        Assert-True "-Seat, $($row.Name): the readers read it back" ((Get-P20CardAssigned -Content $gotCard) -ceq ($row.Line -replace ' \(seat .*$', '') -and (Get-P20CardAssignedSeat -Content $gotCard) -ceq ($row.Line -replace '^.*\(seat (.*)\)$', '$1')) $gotCard
+    }
+    $r = Invoke-Verb 'tkRoute 132 -Seat team-lead.alpha'
+    Assert-True '-Seat alone is a single gh write' ((Get-Edits $r).Count -eq 1) ($r.Calls -join ' / ')
+    Assert-True 'and says what it wrote, on the tracker and on the card' ($r.Inner -match 'Routed #132 on acme/widgets: size opus\.' -and $r.Inner.Contains('132-ledger-counts.prompt.md already says **Assigned:** opus (seat team-lead.alpha)')) $r.Inner
+    $gotCard = [System.IO.File]::ReadAllText($card132)
+    Assert-True 'the card''s bytes: written through Write-CardText, UTF-8 with no BOM, LF kept' ((([System.IO.File]::ReadAllBytes($card132))[0] -ne 0xEF) -and -not $gotCard.Contains("`r") -and @([regex]::Matches($gotCard, '(?m)^\*\*Assigned:\*\*')).Count -eq 1)
+    # Another seat rewrites the one line; a CRLF card keeps CRLF.
+    # Re-routing, each way: the new seat's one write takes the other answer away,
+    # so the tracker and the card say the same thing.
+    $r = Invoke-Verb 'tkRoute 132 -Seat owner'
+    Assert-True 're-route from a model''s seat to the owner''s: one write, @me added and every size removed' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq $ownerMe) (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    Assert-True 'and the one Assigned line is rewritten to the owner''s seat' ([System.IO.File]::ReadAllText($card132) -ceq $card132Text.Replace('**Created:**', "**Assigned:** me (seat owner.owner)`n**Created:**")) ([System.IO.File]::ReadAllText($card132))
+    $r = Invoke-Verb 'tkRoute 132 -Seat team-lead.alpha'
+    Assert-True 're-route from the owner''s seat to a model''s: one write, the size added and @me removed' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq $sizeOpus) (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    Assert-True 'and the one Assigned line is rewritten to the model''s seat' ([System.IO.File]::ReadAllText($card132) -ceq $card132Text.Replace('**Created:**', "**Assigned:** opus (seat team-lead.alpha)`n**Created:**")) ([System.IO.File]::ReadAllText($card132))
+    # A later write that fails: the seat's write was made, the card line was not, and the hint says both.
+    [System.IO.File]::WriteAllText($card132, $card132Text, $utf8)
+    $r = Invoke-Verb "tkRoute 132 -Seat team-lead.alpha -Milestone 'Going public'" -FailOn '--milestone'
+    Assert-True 'a later write that fails: exit 2, the hint names the seat''s write and the card line not written' ($r.Exit -eq '2' -and $r.All.Contains('Written before it: size opus.') -and $r.All.Contains('The **Assigned:** line on 132-ledger-counts.prompt.md was not written.') -and [System.IO.File]::ReadAllText($card132) -ceq $card132Text) $r.All
+    $card133 = Join-Path $hub 'widgets/backlog/133-crlf-ledger.prompt.md'
+    New-Item -ItemType Directory -Path (Split-Path $card133 -Parent) -Force | Out-Null
+    $card133Text = "# Bug 133: CRLF ledger`r`n`r`n---`r`n`r`n**Sprint:** (Not set)`r`n**Created:** 2026-12-12`r`n"
+    [System.IO.File]::WriteAllText($card133, $card133Text, $utf8)
+    $r = Invoke-Verb 'tkRoute 133 -Seat team-lead'
+    Assert-True 'a card in backlog/, CRLF: the line lands above Created, CRLF kept on every line' ($r.Exit -eq '0' -and [System.IO.File]::ReadAllText($card133) -ceq $card133Text.Replace('**Created:**', "**Assigned:** opus (seat team-lead.alpha)`r`n**Created:**")) ($r.All + "`n" + [System.IO.File]::ReadAllText($card133))
+
+    # -WhatIf: the reads, the gh lines and the card line printed; nothing written.
+    [System.IO.File]::WriteAllText($card132, $card132Text, $utf8)
+    $r = Invoke-Verb "tkRoute 132 -Seat team-lead -Severity sev2 -WhatIf" -IssueLabels 'sev1,sev3'
+    Assert-True '-Seat -WhatIf: no gh write, the card untouched, exit 0' ($r.Exit -eq '0' -and (Get-Edits $r).Count -eq 0 -and [System.IO.File]::ReadAllText($card132) -ceq $card132Text) (($r.Calls -join ' / ') + "`n" + $r.All)
+    Assert-True '-Seat -WhatIf prints each gh write and the card line' ($r.Inner.Contains("[WhatIf] gh $sizeOpus") -and $r.Inner.Contains("[WhatIf] gh $base --add-label sev2 --remove-label sev1,sev3") -and $r.Inner.Contains('[WhatIf] 132-ledger-counts.prompt.md: **Assigned:** opus (seat team-lead.alpha)')) $r.Inner
+
+    # An issue with no card: routed all the same, and said.
+    $r = Invoke-Verb 'tkRoute 140 -Seat team-lead.alpha'
+    Assert-True 'an issue with no card: the one write, and the verb says no line was written' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq 'issue edit 140 --repo acme/widgets --add-label opus --remove-label fable,sonnet --remove-assignee @me' -and $r.Inner -match 'No card carries #140') $r.All
+
+    # The refusals: exit 2, one Error block, no gh write, the hub untouched.
+    [System.IO.File]::WriteAllText($card132, $card132Text, $utf8)
+    $twin = Join-Path $hub 'widgets/backlog/150-twin.prompt.md'
+    [System.IO.File]::WriteAllText($twin, "# Bug 150: Twin`n`n**Created:** 2026-12-12`n", $utf8)
+    [System.IO.File]::WriteAllText((Join-Path $hub 'widgets/current/150-twin.prompt.md'), "# Bug 150: Twin`n`n**Created:** 2026-12-12`n", $utf8)
+    $before = Get-HubSnapshot
+    $seatRefusals = [ordered]@{
+        'an unknown position'                 = @{ Snippet = 'tkRoute 132 -Seat nowhere'; Says = "'nowhere' is not a seat of the tree 'mine'."; Hint = 'Hint:  Seats: owner.owner, vp-product.vp-product, team-lead.alpha' }
+        'an unknown seat of a known position' = @{ Snippet = 'tkRoute 132 -Seat team-lead.gamma'; Says = "'team-lead.gamma' is not a seat of the tree 'mine'."; Hint = 'Hint:  Seats: owner.owner' }
+        'a vacant seat'                       = @{ Snippet = 'tkRoute 132 -Seat test-runner'; Says = 'The seat test-runner.test-runner is vacant'; Hint = 'Staff -Seat test-runner.test-runner -Model' }
+        'a person''s seat that is not the owner''s' = @{ Snippet = 'tkRoute 132 -Seat pm.pm'; Says = 'The seat pm.pm is Robin''s, a person''s'; Hint = "seat's 'person' is not an assignee" }
+        'a pool'                              = @{ Snippet = 'tkRoute 132 -Seat builder'; Says = "'builder' is a pool in the tree 'mine'" }
+        'several seats, none serving the Space' = @{ Snippet = 'tkRoute 132 -Seat reviewer'; Says = "none of them serves the Space 'widgets'"; Hint = 'reviewer.one' }
+        'a model the map does not know'       = @{ Snippet = 'tkRoute 132 -Seat guest'; Says = "sits 'house-model-9', which Config/models.json does not know" }
+        'a family that is no worker label'    = @{ Snippet = 'tkRoute 132 -Seat intern'; Says = "The seat intern.intern routes to haiku, and 'haiku' is not a worker label on acme/widgets"; Hint = 'Sizes on acme/widgets: fable, opus, sonnet' }
+        '-Seat and -Assign together'          = @{ Snippet = 'tkRoute 132 -Seat owner -Assign me'; Says = '-Seat owner and -Assign me both say who takes it' }
+        '-Seat and a -Size that disagree'     = @{ Snippet = 'tkRoute 132 -Seat team-lead.alpha -Size sonnet'; Says = '-Seat team-lead.alpha routes to opus, and -Size sonnet disagrees' }
+        'the owner''s seat with a -Size'      = @{ Snippet = 'tkRoute 132 -Seat owner -Size opus'; Says = 'is the owner''s seat, and -Size opus names a builder as well' }
+        'a card id'                           = @{ Snippet = 'tkRoute K7M2 -Seat owner'; Says = "'K7M2' is not an issue number" }
+        'an issue two cards carry'            = @{ Snippet = 'tkRoute 150 -Seat owner'; Says = '#150 is carried by 2 cards' }
+        'a local Space'                       = @{ Snippet = 'tkRoute 141 -Seat owner -Space sandbox'; Says = 'This Space is local' }
+    }
+    foreach ($k in $seatRefusals.Keys) {
+        $case = $seatRefusals[$k]
+        $r = Invoke-Verb $case.Snippet
+        $ok = (Test-OneRefusal $r) -and $r.All.Contains([string]$case.Says)
+        if ($case.Hint) { $ok = $ok -and $r.All.Contains([string]$case.Hint) }
+        Assert-True "-Seat refused, nothing written: $k" $ok (($r.Calls -join ' / ') + "`n" + $r.All)
+    }
+    Remove-Item -LiteralPath $orgPath -Force
+    $r = Invoke-Verb 'tkRoute 132 -Seat owner'
+    Assert-True '-Seat refused, nothing written: no org.json in the hub' ((Test-OneRefusal $r) -and $r.All.Contains('There is no org.json in the hub') -and $r.All.Contains('Staff -Preset')) $r.All
+    [System.IO.File]::WriteAllText($orgPath, '{ "trees": [] }', $utf8)
+    $r = Invoke-Verb 'tkRoute 132 -Seat owner'
+    Assert-True '-Seat refused, nothing written: an org.json the reader refuses' ((Test-OneRefusal $r) -and $r.All.Contains('has no trees')) $r.All
+    [System.IO.File]::WriteAllText($orgPath, $orgText, $utf8)
+    Assert-True 'the refused -Seat calls touched no card' ([System.IO.File]::ReadAllText($card132) -ceq $card132Text -and ((Get-HubSnapshot) -replace '(?m)^.*org\.json\|.*$', '') -ceq ($before -replace '(?m)^.*org\.json\|.*$', '')) ([System.IO.File]::ReadAllText($card132))
+
     $usage = Invoke-Verb 'tkRoute -Help'
-    Assert-True 'Route -Help renders the usage' ($usage.Inner -match [regex]::Escape('Route <n|id> [-Size <label>] [-Assign <me|size>] [-Milestone <title>] [-Severity <sev>] [-DeepWater] [-Space <slug>] [-WhatIf]')) $usage.Inner
+    Assert-True 'Route -Help renders the usage' ($usage.Inner -match [regex]::Escape('Route <n|id> [-Size <label>] [-Assign <me|size>] [-Seat <position[.seat]>] [-Milestone <title>] [-Severity <sev>] [-DeepWater] [-Space <slug>] [-WhatIf]')) $usage.Inner
     $usage = Invoke-Verb 'tkTriage -Help'
     Assert-True 'Triage -Help renders the usage' ($usage.Inner -match [regex]::Escape('Triage [-Space <slug>] [-AsJson]')) $usage.Inner
 }

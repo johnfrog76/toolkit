@@ -29,8 +29,8 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     $owner = Get-P20TrackerOwner -OrgUrl $org
     # An owner/repo-grained address scopes the search to that one repo; an
     # owner-grained one spans everything of theirs, the WIQL org-wide shape.
-    $rest = ("$org".Trim() -replace '^[a-zA-Z][a-zA-Z0-9+.-]*://', '').Split('/')
-    $repoGrain = if ($rest.Count -ge 3 -and $rest[2]) { "$owner/$($rest[2])" } else { $null }
+    $repoGrain = Get-P20TrackerRepoName -OrgUrl $org
+    if (-not $repoGrain) { $repoGrain = $null }
 
     $ghState = switch -Regex ("$State") {
         '^(?i)closed$' { 'closed'; break }
@@ -48,6 +48,9 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     if ($searchRead.Code -ne 0) {
         $p = if (Get-Command Get-CliPrefix -ErrorAction SilentlyContinue) { Get-CliPrefix } else { '' }
         Write-Host "GitHub did not answer for $owner -- ${p}Env shows the tier." -ForegroundColor Yellow
+        # Reported, not refused, as the Azure DevOps path ends: the read left
+        # gh's own code behind (1, or 127 with no gh), which the verb did not state.
+        $global:LASTEXITCODE = 0
         return
     }
     if (-not $issues -or @($issues).Count -eq 0) {
@@ -103,35 +106,57 @@ $wiql = "SELECT [System.Id], [System.Title], [System.State], [System.WorkItemTyp
 # az boards query needs *a* project for the call even though the WIQL spans the
 # org. Prefer one that actually has a repo: config carries placeholder projects
 # with hasRepo=false, and the first of those was being used, which is both
-# fragile and misleading in any error message the call produces.
-$realProjects = @($cfg.Projects | Where-Object { $_.hasRepo -ne $false } | ForEach-Object { $_.name })
+# fragile and misleading in any error message the call produces. The rule is
+# Get-P20RepoProjects (Resolve-Tracker.ps1), which GetPRComments reads too.
+$realProjects = @(Get-P20RepoProjects -Projects $cfg.Projects | ForEach-Object { $_.name })
 $queryProject = if ($realProjects.Count -gt 0) { $realProjects[0] }
                 elseif ($projects.Count -gt 0) { $projects[0] }
                 else { $null }
 $query = Invoke-P20TrackerRead 'az' @('boards', 'query', '--org', $org, '--project', $queryProject, '--wiql', $wiql, '--output', 'json')
 # An empty answer is `[]`. Exit 0 with nothing on stdout is a read that did not
-# happen, and output that is not JSON is not an answer either: each is said as a
-# non-zero exit is, never read as "no work items". The agent's /work-items reads
-# the same three the same way (Tests/fixtures/ado-read/table.json holds both).
+# happen, and output that is not JSON is not an answer either, nor is JSON that
+# is not a list (an error object): each is said as a non-zero exit is, never read
+# as "no work items". The agent's /work-items reads the same four the same way
+# (Tests/fixtures/ado-read/table.json holds both).
 $queryText = (@($query.Out) -join "`n").Trim()
 $result = $null
 $answered = ($query.Code -eq 0 -and $queryText)
 if ($answered) {
     try { $result = $queryText | ConvertFrom-Json } catch { $answered = $false }
 }
+# A list is the only answer: read from the text, because ConvertFrom-Json hands
+# an array back enumerated on 7 and whole on 5.1.
+$notList = ($answered -and -not $queryText.StartsWith('[', [System.StringComparison]::Ordinal))
+if ($notList) { $answered = $false }
 if (-not $answered) {
     # Said as the GitHub path says it, not read as "no work items".
     $p = if (Get-Command Get-CliPrefix -ErrorAction SilentlyContinue) { Get-CliPrefix } else { '' }
+    # A refused sign-in is not a read that did not happen: it is stated, with
+    # the code and the next step, by the rule Env's tracker row reads by.
+    . (Join-Path $PSScriptRoot 'Get-AdoToken.ps1')
+    $refusal = Get-P20AzReadRefusal -Lines @($query.Lines) -What "the work item query in $org" -Org $org
+    if ($refusal) {
+        Write-CliError -Message $refusal.Message -Hint $refusal.Hint
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
     # What az said, where it said anything: its stderr on a non-zero exit, or
     # the first line of an answer that was not JSON ("Please run 'az login'...").
+    # JSON that is not a list says nothing a line can quote -- its first line of a
+    # pretty-printed object is a lone brace -- so it is said as no output is.
     # The terminal may show a tool's own words; the web's panel never does.
-    $said = if ($query.Code -ne 0) { @($query.Lines | Where-Object { "$_".Trim() })[0] } else { @($query.Out | Where-Object { "$_".Trim() })[0] }
+    $said = if ($notList) { $null } elseif ($query.Code -ne 0) { @($query.Lines | Where-Object { "$_".Trim() })[0] } else { @($query.Out | Where-Object { "$_".Trim() })[0] }
     Write-Host "Azure DevOps did not answer the work item query in $org$(if ($said) { ": $said" } else { '.' }) ${p}Env shows the tier." -ForegroundColor Yellow
+    # Reported, not refused: the read left az's own code behind (1, or 127 with
+    # no az), and a caller reading it would see a failure the verb did not state.
+    $global:LASTEXITCODE = 0
     return
 }
 
+$noId = 0
 if ($result) {
     $result | ForEach-Object {
+        # A row with no id is skipped, and counted for the log below.
+        if ($null -eq $_ -or $null -eq $_.id) { $noId++; return }
         if (-not $seenIds.ContainsKey($_.id)) {
             $seenIds[$_.id] = $true
             $itemProject = $_.fields.'System.TeamProject'
@@ -140,6 +165,10 @@ if ($result) {
             $allItems += $_
         }
     }
+}
+if ($noId -gt 0 -and (Test-Path Function:\Write-ToolkitLog)) {
+    $src = if (Get-Command Get-CliPrefix -ErrorAction SilentlyContinue) { "$(Get-CliPrefix)MyWork" } else { 'MyWork' }
+    Write-ToolkitLog -Type WARN -Source $src -Detail "az boards query answered $noId row(s) with no id in $org; skipped"
 }
 
 if ($allItems.Count -eq 0) {

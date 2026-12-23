@@ -174,7 +174,11 @@ title, a bad date, a training with no due date, or an unconfigured hub. Script:
 a `Goals` row, and in the header of the item's own page (the row vocabulary's word for the
 move to the archive; it said *Retire*), runs the same verb through the bridge (`POST /api/cmd/NewGrowth`,
 argv `buildGrowthCloseParams`) behind the house's one confirm
-(`shared/ConfirmDialog`). The item moves to `growth/archive/` and is stamped
+(`shared/ConfirmDialog`): **Are you sure?**, `Archive goal "<title>"?` (or `training`, `presentation`,
+the item's own kind), **Cancel** and **Archive**; afterwards the Goals panel says `Archived goal
+"<title>".` -- from the item's page too, which hands the sentence back as it returns. *Complete* asks
+`Complete goal "<title>"?` with **Cancel** and **Complete**, and the panel or the page says `Completed
+goal "<title>".` The item moves to `growth/archive/` and is stamped
 `**Closed:**` by the shared writer -- the module closes its own data, since
 `Archive` is org-scoped and a hub-root sibling is invisible to it. Archive is offered
 whether or not the item is complete; from the page, it returns to the Growth page.
@@ -447,7 +451,9 @@ summary that is the review's first line of prose, never its frontmatter (it used
 `WorkReview` through the bridge (`POST /api/cmd/WorkReview`, argv `buildWorkReviewParams`, the
 review's name from the row's `review` field). Archive runs at once, as the vocabulary's archive does
 on a row that only moves a file; Delete asks first, through the house's one confirm
-(`shared/ConfirmDialog`), which names the review's range and its Spaces. A refused Archive is said
+(`shared/ConfirmDialog`): **Are you sure?**, `Delete review "<range>" for <Spaces>? Its files are
+removed, not archived.`, **Cancel** and **Delete** -- the range and the Spaces, because the same range can
+exist for two slug-sets. Afterwards the panel says `Deleted review "<range>" for <Spaces>.` A refused Archive is said
 once, on the panel over the list, in the verb's own words; a refused Delete stays in the confirm. A legacy review with no slug-set folder has no name the verb takes, so its entry has
 no menu. **Archived reviews are their own chip**: the default list (`GET
 /api/engagement/{slug}/reviews`) never reads `reviews/archive/`, and the *Archived* chip
@@ -576,7 +582,7 @@ with the same bullets word for word.
 | `npm test -- ReviewArchive.rows` | a review's entry offers Archive and Delete through `WorkReview`, a refused Archive said on the panel, Delete only after the confirm naming the range and Spaces, and archived reviews only under the Archived chip |
 | `npm test -- filters.names` | Goals' status chips and Reviews' chips are named groups, and Reviews' Space select has a name |
 | `npm test -- GoalActions` | a goal's row and page offer Complete and Archive while it is not complete and Archive alone once it is; a training or a talk keeps Archive alone; Complete asks, then runs `NewGrowth -Complete <file>`, and Archive `NewGrowth -Close <file>` |
-| `npm test -- Goals.create` | the New Growth Item dialog runs `NewGrowth` through the bridge with the dialog's fields as argv, opens the file the verb names, and keeps a refusal or an "Already there" in the dialog |
+| `npm test -- Goals.create` | the New Growth Item dialog runs `NewGrowth` through the bridge with the dialog's fields as argv, opens the file the verb names, and keeps a refusal or an "Already there" in the dialog; its primary button names the kind chosen -- **Create training**, **Create goal**, **Create presentation** |
 | `npm test -- registry.growth` | the module contributes routes and nav only when the flag is true, and no home cards of its own |
 | `pytest Tests/test_growth_status.py` | the status rules in "The file shape", one row per input the rule distinguishes |
 | `npm run smoke` | with everything off, no Growth nav, no growth page, no growth data fetched, no page errors |

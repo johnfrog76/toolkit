@@ -18,7 +18,8 @@ Three layers, so the rule is testable without a hub:
   (``prompt_dirs``: the hub's agentic/org/, the hub's agentic/, the toolkit's
   agentic/org/).
 - the route -- the thin layer: ``find_org_chart`` plus each position's prompt
-  as the Studio's reading room knows it (``promptTitle``, ``promptRef``), taken
+  as the Studio's reading room knows it (``promptTitle``, ``promptRef``,
+  ``promptDescription``), taken
   through ``agent/studio/prompts.py``'s one record, never a second parser --
   and the file's ``etag``, the SHA-256 of its bytes, which ``Staff -Seat
   -IfMatch`` checks before it writes.
@@ -160,6 +161,7 @@ def _whole(value: Any) -> int | None:
 
 # The root position's seat, in the rule that names the seats taking a portrait.
 PORTRAIT_ROOT = "root"
+PORTRAIT_ALL = "all"
 
 
 def portraits() -> tuple[str, ...]:
@@ -171,14 +173,16 @@ def portraits() -> tuple[str, ...]:
 
 def takes_portrait(is_root: bool, prompt: str, rule: tuple[str, ...] | None = None) -> bool:
     """Does a seat of this position take a portrait? consts.json
-    org.portraitSeats is the one rule: ``root`` names the root position's seat,
-    any other entry a key of org.roles, naming the seats of a position whose
+    org.portraitSeats is the one rule: ``all`` names every seat, ``root`` the
+    root position's seat, any other entry a key of org.roles, naming the seats of a position whose
     role (its prompt) is that file. Test-P20OrgTakesPortrait is the same rule,
     and Tests/fixtures/org/portraits.json holds the two to it. Every name is
     matched exactly, case included. ``rule`` stands in for the consts' list (the
     shared table's rule rows)."""
     roles = consts()["org"]["roles"]
     for entry in org_portrait_seats() if rule is None else rule:
+        if entry == PORTRAIT_ALL:
+            return True
         if entry == PORTRAIT_ROOT:
             if is_root:
                 return True
@@ -211,18 +215,15 @@ def executive_face(is_root: bool, prompt: str) -> str:
 
 
 def reserved_portrait(is_root: bool, prompt: str, portrait: str) -> str:
-    """What an executive seat RESERVES (docs/hub/org.md, "A seat's portrait"),
-    staffed or vacant -- so no later write that staffs a seat can break the
-    uniqueness: its own portrait where the seat takes one and it is an id the
-    tool draws; else its executive face; '' for a seat that is no executive's.
-    What an executive reserves is unique among the executives.
+    """What a seat RESERVES (docs/hub/org.md, "A seat's portrait"), staffed or
+    vacant -- so no later write that staffs a seat can break the uniqueness: its
+    own portrait where the seat takes one and it is an id the tool draws; else
+    its executive face; '' for a seat that is no executive's and chose none.
+    What a seat reserves is unique across every seat of the tree.
     Get-P20OrgReservedPortrait is the same rule."""
-    face = executive_face(is_root, prompt)
-    if not face:
-        return ""
     if takes_portrait(is_root, prompt) and is_portrait(portrait):
         return _text(portrait)
-    return face
+    return executive_face(is_root, prompt)
 
 
 def portrait_holder(chart: dict, portrait: str, except_address: str = "", stored: str = "") -> str:
@@ -457,8 +458,8 @@ def _chart(tree: dict, active_tree: str) -> dict:
             # the tool draws; else nothing, so a file without it reads as before.
             if takes_portrait(level == 0, position["prompt"]) and is_portrait(s["portrait"]):
                 seat["portrait"] = s["portrait"]
-            # What an executive seat reserves, staffed or vacant, so the page draws
-            # "taken" and Staff refuses it from one fact.
+            # What a seat reserves, staffed or vacant, so the page draws it
+            # "locked" and Staff refuses it from one fact.
             reserves = reserved_portrait(level == 0, position["prompt"], s["portrait"])
             if reserves:
                 seat["reserves"] = reserves
@@ -700,17 +701,18 @@ def find_org_chart(tree_id: str = "") -> OrgResult:
 # -- Each position's prompt, as the reading room knows it -----------------------
 
 
-def prompt_fields(file_name: str) -> tuple[str | None, str | None]:
-    """(title, ref) of a position's prompt: ``prompts.record``'s title -- the
-    front matter's ``title``, else the one ``#`` heading, else the file's name --
-    and the reading-room reference the Studio's own rows carry
-    (``yours/<name>`` for one of yours, ``<name>`` for the toolkit's). The file
-    read is the one the room opens: the machine's extension folder's copy first,
-    then the lookup's order (``prompt_dirs``) -- the hub's roles, the hub's
-    agentic folder, the toolkit's roles. A file the room does not list (not
-    ``<name>.prompt.md``) has a title and no ref."""
+def prompt_fields(file_name: str) -> tuple[str | None, str | None, str | None]:
+    """(title, ref, description) of a position's prompt: ``prompts.record``'s
+    title -- the front matter's ``title``, else the one ``#`` heading, else the
+    file's name -- the reading-room reference the Studio's own rows carry
+    (``yours/<name>`` for one of yours, ``<name>`` for the toolkit's), and the
+    front matter's ``description`` from the same record, None where it has none.
+    The file read is the one the room opens: the machine's extension folder's
+    copy first, then the lookup's order (``prompt_dirs``) -- the hub's roles,
+    the hub's agentic folder, the toolkit's roles. A file the room does not list
+    (not ``<name>.prompt.md``) has a title and no ref."""
     if not file_name:
-        return None, None
+        return None, None, None
     name = prompts.stem(file_name)
     shipped = prompts.shipped_roles_dir()
     folders = [folder for folder, _ in prompts.yours_folders()]
@@ -726,11 +728,11 @@ def prompt_fields(file_name: str) -> tuple[str | None, str | None]:
                 continue
             found = folder
             break
-    title = prompts.record(text, name)[0] if text else name
+    title, description = prompts.record(text, name)[:2] if text else (name, "")
     ref = None
     if prompts.listed(file_name):
         ref = name if found == shipped else f"{prompts.YOURS}/{name}"
-    return title or name, ref
+    return title or name, ref, description.strip() or None
 
 
 def model_name(model: str | None) -> str | None:
@@ -768,13 +770,17 @@ def family_names() -> dict[str, str]:
 
 
 def with_prompts(chart: dict) -> dict:
-    """The chart with the fields only the route adds: ``promptTitle`` and
-    ``promptRef`` on every position (both null for a position with no prompt),
+    """The chart with the fields only the route adds: ``promptTitle``,
+    ``promptRef`` and ``promptDescription`` on every position (each null for a
+    position with no prompt; the description null too where the role file's
+    front matter has none),
     ``modelName`` and ``modelFamily`` on every seat and ``defaultModelName`` and
     ``defaultModelFamily`` on every position (``model_name``: a pool's line
     written as an id reads as the model's name; ``model_family``)."""
     for position in chart["tree"]["positions"]:
-        position["promptTitle"], position["promptRef"] = prompt_fields(position["prompt"] or "")
+        position["promptTitle"], position["promptRef"], position["promptDescription"] = prompt_fields(
+            position["prompt"] or ""
+        )
         position["defaultModelName"] = model_name(position["defaultModel"])
         position["defaultModelFamily"] = model_family(position["defaultModel"])
         for seat in position["seats"]:

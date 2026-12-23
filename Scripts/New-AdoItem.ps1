@@ -245,14 +245,14 @@ if ($PSBoundParameters.ContainsKey('FromCard')) {
     }
     $cardTypes = Get-P20WorkItemTypes -Config $cfgCard
     $cardFolders = Get-PromptFolders
-    $found = @()
-    $isId = $false
     . (Join-Path $PSScriptRoot 'Move-CardFolder.ps1')
-    foreach ($folder in @($cardFolders.Current, (Get-P20BacklogFolder -Folders $cardFolders), $cardFolders.Archive)) {
-        $resolved = Resolve-P20CardArgument -Argument $FromCard -Folder $folder -WorkItemTypes $cardTypes
-        $isId = $resolved.IsId
-        $found = @($resolved.Match | Where-Object { $_.Name -like '*.md' })
-        if ($found.Count -gt 0) { break }
+    $walk = Resolve-P20CardInFolders -Argument $FromCard -Folders @($cardFolders.Current, (Get-P20BacklogFolder -Folders $cardFolders), $cardFolders.Archive) -WorkItemTypes $cardTypes
+    $resolved = $walk.Resolved
+    $isId = $resolved.IsId
+    $found = @($walk.Found)
+    if ($resolved.UnknownRepo) {
+        Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $FromCard -Command 'NewItem'
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     if ($found.Count -eq 0) {
         $said = "No card matching '$FromCard' in current/, backlog/ or archive/."
@@ -261,8 +261,8 @@ if ($PSBoundParameters.ContainsKey('FromCard')) {
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     if ($found.Count -gt 1) {
-        Write-CliError -Message "'$FromCard' matches $($found.Count) cards: $((@($found | ForEach-Object { $_.Name })) -join ', ')." `
-            -Hint 'Pass the full file name of the one you mean.'
+        Write-CliError -Message "'$FromCard' matches $($found.Count) cards: $(Format-P20CardMatchList -Result $resolved -Match $found)." `
+            -Hint (Get-P20RepositoryHint -Result $resolved -Command 'NewItem' -Default 'Pass the full file name of the one you mean.')
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     $cardPath = $found[0].FullName
@@ -582,21 +582,11 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
         # The thread line goes under the title, a blank line either side: the
         # place every design note and issue file in the corpus carries it. A note
         # that opens with its lead section gets it under the lead's paragraph, so
-        # the lead stays the first thing after the title (Get-P20DesignLeadEnd).
-        $current = ([System.IO.File]::ReadAllText($designPath)) -replace "`r`n", "`n"
-        $lines = [System.Collections.Generic.List[string]]::new()
-        foreach ($l in ($current -split "`n")) { $lines.Add($l) }
-        $at = -1
-        $inFront = ($lines.Count -gt 0 -and $lines[0].Trim() -eq '---')
-        for ($i = 0; $i -lt $lines.Count; $i++) {
-            if ($inFront) { if ($i -gt 0 -and $lines[$i].Trim() -eq '---') { $inFront = $false }; continue }
-            if ($lines[$i] -match '^# ') { $at = $i; break }
-        }
-        $at = Get-P20DesignLeadEnd -Lines ([string[]]$lines) -After $at
-        $insert = @('', "$($studio.threadLine) $issueUrl")
-        if ($at + 1 -lt $lines.Count -and $lines[$at + 1].Trim() -ne '') { $insert += '' }
-        $lines.InsertRange($at + 1, [string[]]$insert)
-        Write-CardText -Path $designPath -Content ($lines -join "`n")
+        # the lead stays the first thing after the title (Get-P20DesignLeadEnd). The
+        # place is the title rule's (Add-P20LineUnderTitleText), as the Docs line's.
+        $current = [System.IO.File]::ReadAllText($designPath)
+        $placed = Add-P20LineUnderTitleText -Text $current -Line "$($studio.threadLine) $issueUrl"
+        Write-CardText -Path $designPath -Content $placed
         Write-Host "    Wrote the thread into $designFolderName/$FromDesign" -ForegroundColor Green
     }
     if ($cardPath -and $issueUrl) {

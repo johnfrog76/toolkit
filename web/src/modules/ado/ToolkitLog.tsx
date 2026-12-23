@@ -92,7 +92,7 @@ export function ToolkitLog() {
   const empty: EmptyMessage = error
     ? {
         icon,
-        tone: "error",
+        tone: "unread",
         title: "Could not load the log",
         detail: "The agent did not answer. Nothing was read.",
       }

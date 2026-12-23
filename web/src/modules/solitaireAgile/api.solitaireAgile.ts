@@ -375,6 +375,13 @@ export interface TriageIssue {
   /** The severity label it carries, "" when none. */
   severity: string;
   deepWater: boolean;
+  /** Its type label (`bug`, `enhancement`), "" for neither. Absent from an older agent. */
+  type?: string;
+  /** When it was opened, ISO; "" when gh did not say. Absent from an older agent. */
+  opened?: string;
+  /** How its description starts, as plain text the agent cut; "" for none.
+   *  The raw body never reaches the browser. Absent from an older agent. */
+  excerpt?: string;
 }
 
 export interface TriageGroup {
@@ -439,15 +446,40 @@ export const triageEndpoints = triageApi.injectEndpoints({
       invalidatesTags: ["Triage"],
     }),
 
-    // POST /api/cmd/Route -- one answer; the argv is buildRouteParams
-    runRoute: builder.mutation<CommandResponse, { params: string[] }>({
-      query: ({ params }) => ({ url: "cmd/Route", method: "POST", body: { params } }),
+    // POST /api/cmd/Route -- one answer; the argv is buildRouteParams.
+    // `keepalive`: the page is going away with a held write (shared/useHeldSends),
+    // and fetchBaseQuery hands it to the Request, so the POST outlives the page.
+    runRoute: builder.mutation<CommandResponse, { params: string[]; keepalive?: boolean }>({
+      query: ({ params, keepalive }) => ({
+        url: "cmd/Route",
+        method: "POST",
+        body: { params },
+        ...(keepalive ? { keepalive: true } : {}),
+      }),
+      invalidatesTags: ["Triage", MILESTONES_TAG],
+    }),
+
+    // POST /api/cmd/CloseItem -- Triage's Close: the registered close verb, its
+    // argv from buildCloseWorkItemParams. The issue leaves the open list, so the
+    // triage and the milestones' counts are read again.
+    runTriageClose: builder.mutation<CommandResponse, { params: string[]; keepalive?: boolean }>({
+      query: ({ params, keepalive }) => ({
+        url: "cmd/CloseItem",
+        method: "POST",
+        body: { params },
+        ...(keepalive ? { keepalive: true } : {}),
+      }),
       invalidatesTags: ["Triage", MILESTONES_TAG],
     }),
   }),
 });
 
-export const { useGetTriageQuery, useRefreshTriageMutation, useRunRouteMutation } = triageEndpoints;
+export const {
+  useGetTriageQuery,
+  useRefreshTriageMutation,
+  useRunRouteMutation,
+  useRunTriageCloseMutation,
+} = triageEndpoints;
 
 // -- StartWork (AR-1 of the agent in the room) ------------------------------
 //
@@ -589,6 +621,9 @@ export interface OrgPosition {
   /** The address after /studio/prompts/ (promptPath); null with no prompt, or one
    *  the reading room does not list. */
   promptRef: string | null;
+  /** The role file's front-matter description, what the role takes on; null with
+   *  no prompt, or a role file that has none. Triage draws it as a seat's hint. */
+  promptDescription: string | null;
   /** The defaultModel line by its models.json name where it is a model id or a
    *  family (a pool's id reads as the model's name); as written otherwise; null with none. */
   defaultModelName: string | null;

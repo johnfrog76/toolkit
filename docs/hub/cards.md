@@ -38,6 +38,9 @@ did not come from Azure DevOps is a card with no link on it, and nothing else ab
   below). Work that comes back is a NEW card; `Archive` keeps every round as `-r1`, `-r2`
   (matched by the card's ID, so a retitled card is still the same card and each round keeps its own slug)
   (AGENTS.md, "`current/` is protected").
+  A card that is a relative link to a file inside the hub is linked again in `archive/`, its target re-written
+  relative to the archive folder's real path, so it still resolves and takes the `**Closed:**` stamp; an
+  absolute target is moved as it is (`docs/hub/README.md`, "The hub's folders are read in place").
 - **Where the file is decides whether it is open.** A card in `archive/` is Done whatever it says inside,
   and a card in `backlog/` is Backlog -- planned, not in play -- whatever it says inside.
 - **A card folder is read in place.** The board, a card's page, every other agent route and the terminal's
@@ -68,6 +71,24 @@ did not come from Azure DevOps is a card with no link on it, and nothing else ab
 billed, and the status route serves it with `id: null` and no `type` -- it is still LISTED, because a
 folder read does not hide a person's file from them. An id is never a substring: `39` does
 not match `Task139` (AGENTS.md, "An id is not a substring").
+
+**An id may name its repository.** Issue numbers repeat across repositories, so on a GitHub Space
+every verb that takes an id also takes `<repo>#<n>` (`toolkit#12`) or `<owner>/<repo>#<n>`. A card's
+repository is the `owner/repo` of the GitHub issue URL on its `**ADO Link:**` line, read ignoring
+case; a card with no such link has no repository, and only a bare number reaches it. `<repo>#<n>`
+matches the id exactly, drops the cards whose link names another repository, and never falls to the
+partial-name reading. A bare number keeps working: where it matches more than one card the verb
+refuses, interactive or not, naming each as `<file> (<owner/repo>)` or `<file> (no repository)`. The
+form is read in one place, `Resolve-P20CardArgument` (`Scripts/Resolve-CardName.ps1`), and only on a
+GitHub Space: on Azure DevOps and on a local Space `x#12` is not an id and reads as it always did.
+A Space with one repository behaves as before, and `<repo>#<n>` there has to name that repository.
+
+**A card file is one rule too.** For the Backlog and for Releases alike (the CLI and the agent), a card file is
+any file in a Space's folder whose name does not start with `.` and carries an id by the rule above:
+the extension does not decide, so a card kept as `.txt`, or with none, is read like an `.md` one. The rule is
+`Test-P20CardFileName` (`Scripts/Resolve-CardName.ps1`), mirrored by `is_card_file()` in
+`agent/core/parsers.py` and held to it by one shared table, `Tests/fixtures/parsers/card-files.json`. The
+order files in `releases/` and `milestones/` are not cards and stay `.md`.
 
 ## Inside the file
 
@@ -147,7 +168,7 @@ After a `---` rule, bold-label lines. **This is the part of the model that is st
 | `**ADO Link:**` | The work item's address. **An `https://` value here is what makes a card `linked`**; offline it reads `(not linked -- created offline with -Title)` | `NewPrompt`; and `NewItem -FromCard`, which publishes a card made offline as a GitHub issue and writes the issue's URL here, through `Set-P20CardLine` (the card keeps its id) | `linked`, `ado_url`, the repo filter (a card with no ADO link is never hidden by it), *Open in ADO* |
 | `**From:**` | The meeting record an agenda line came from, by its file stem: `YYYY-MM-DD` for the 1:1, `<series>-YYYY-MM-DD` for a series -- which says the series and the date. **No line means the card came from no meeting.** The value is the first such line's, trimmed; an empty line names none | `NewPrompt -From <record>`, at birth, directly above `**Created:**` ([communication](../modules/communication.md#an-agenda-line-becomes-a-card)) | the model's `from_record` (`card_from_record`, held to `Tests/fixtures/parsers/from-lines.json`; the CLI writes the line and has no reader of it). `stamps.from` |
 | `**Billable:**` | `no` takes the card off Daily and the standup. **No line means billable** -- "billable again" removes the line | `Billable -No`, through `Set-P20CardLine` | Daily and Team Agile's standup (one reader a half: `card_billable`, `Test-P20CardBillable`); the *Not billable* tag. `stamps.billable` |
-| `**Assigned:**` | Who takes the card: the person, `me`. The model that works it is the `**Agent:**` line, below. **No line means nobody.** The value is the first such line's, trimmed. A card written before the Agent line existed may hold a size here (`sonnet`, `opus`, `fable`) -- that is legacy, from when `Route -Assign <size>` wrote it on this line. On a GitHub issue the tracker's own fields say who -- the assignee, or the worker label -- so the line is for a card with no issue behind it | `Route <id> -Assign me` (Team Agile, D-AR10), through `Set-P20CardLine` | the model's `assigned` (one reader a half: `card_assigned`, `Get-P20CardAssigned`, held to `Tests/fixtures/parsers/assigned-lines.json` from both suites). `stamps.assigned` |
+| `**Assigned:**` | Who takes the card: the person, `me`. The model that works it is the `**Agent:**` line, below. **No line means nobody.** The value is the first such line's, trimmed. A card written before the Agent line existed may hold a size here (`sonnet`, `opus`, `fable`) -- that is legacy, from when `Route -Assign <size>` wrote it on this line. On a GitHub issue the tracker's own fields say who -- the assignee, or the worker label -- so `-Assign` writes the line on a card with no issue behind it. **A seat may follow the value**: `Route <n> -Seat <seat>` routes an issue to a seat of the [org chart](org.md) and writes the seat on the issue's own card -- `**Assigned:** opus (seat team-lead.alpha)` for a model's seat (its size, as the tracker spells the label), `**Assigned:** me (seat owner.owner)` for the owner's. The seat is split off by `consts.json` `regex.assignedSeat`, so who takes it reads `opus` or `me` as it always did, and a value that does not end in `(seat <address>)` is read whole, as before | `Route <id> -Assign me` (Team Agile, D-AR10), and `Route <n> -Seat <seat>` on an issue's card in `current/` or `backlog/`, through `Set-P20CardLine` | the model's `assigned` and `assigned_seat` (one reader a half: `card_assigned` and `card_assigned_seat`, `Get-P20CardAssigned` and `Get-P20CardAssignedSeat`, held to `Tests/fixtures/parsers/assigned-lines.json` from both suites). `stamps.assigned`, `regex.assignedSeat` |
 | `**Agent:**` | Who is working it, or did, when an AI agent does the work: the model's id, as its provider writes it (`claude-sonnet-5-5`, `gpt-5`). The person owns the card on `**Assigned:**`; the agent worked it. **No line means a person worked it alone**, and the line is never written as `Agent: none`. The value is the first such line's, trimmed, and is never parsed: what it shows comes from the model map ([below](#the-agent-line)) | `Route <id> -Assign <size>` at the hand-off, with the size's current model id from the model map (Team Agile), through `Set-P20CardLine`; the lead -- the session that ships the card -- rewrites it whenever the work changes hands, and confirms it at sign-off, before the pull request, naming the model that did the work: its own, or the builder's. A builder does not write it. A card keeps one line: it is rewritten, never added to. The shipped build prompt (every `StartWork` block) and the how-we-work note make the lead's part a step | the model's `agent` (one reader a half: `card_agent`, `Get-P20CardAgent`, held to `Tests/fixtures/parsers/agent-lines.json` from both suites). `stamps.agent` |
 | `**Cover:**` | The card's picture: a path relative to the card's folder, `../assets/<card key>/cover.<ext>`. **No line means no picture**; a line whose file is missing, or that resolves outside the Space's `assets/`, reads as none too | `Cover`, or `NewPrompt -Cover`, through `Set-P20CardLine` | the board's card face, the list's thumbnail, the card page; the model's `cover`. `stamps.cover` |
 | `**Before:**` | The other half of a before/after proof, the same way: `../assets/<card key>/before.<ext>` | `Cover -Before`, or `NewPrompt -Before` | the card page, side by side with the cover; the model's `before`. `stamps.before` |
@@ -309,7 +330,7 @@ since it says who was meant to do the work, not who did.
 | Source | Reads | Answers |
 | --- | --- | --- |
 | `line` | the card's first `**Agent:**` line (`stamps.agent`) | the id as written; the family from the id's row in `Config/models.json`, else the id as written. An empty line does not answer |
-| `assigned` | on a card with no Agent line, the first `**Assigned:**` value (`stamps.assigned`) when it names a worker. `Route <id> -Assign <size>` writes it on a card with no issue, so on an older card it is the worker, and it is read tolerantly: a known family -- a key of the model map's `current` block, matched ignoring case, which says which model id a size (`sonnet`, `opus`) means today -- as its current model, and any other worker's name as written. An empty value, `me` (`rituals.assignMe`, in any case) and an `@<login>` do not answer | a known family: the id `current` gives, and the family from that id's row (else the id as written). Any other name: no id, the family the name as written. An Agent line still wins; this beats a trailer |
+| `assigned` | on a card with no Agent line, the first `**Assigned:**` value (`stamps.assigned`), without a seat that ends it, when it names a worker. `Route <id> -Assign <size>` wrote it on a card with no issue, so on an older card it is the worker, and `Route <n> -Seat` writes a model's seat's size there now; it is read tolerantly: a known family -- a key of the model map's `current` block, matched ignoring case, which says which model id a size (`sonnet`, `opus`) means today -- as its current model, and any other worker's name as written. An empty value, `me` (`rituals.assignMe`, in any case) and an `@<login>` do not answer | a known family: the id `current` gives, and the family from that id's row (else the id as written). Any other name: no id, the family the name as written. An Agent line still wins; this beats a trailer |
 | `trailer` | the commits the card's own bullets name (`regex.commitBullet`, the `#<n> squash-merged` bullet among them, each commit once by its first seven characters), when the caller has read their messages | each commit votes once for every model its `Co-Authored-By` trailers name (`regex.coAuthorTrailer`, the key in any case); most votes wins, a tie to the first seen in bullet then trailer order. A trailer name is looked up in the map's `coAuthor`, trimmed and ignoring case, never parsed: a person's name, or a model the map does not know, names nothing |
 | `label` | **not in the shipped order.** The card's issue's worker label, as the caller passes it, read only by a caller that passes an order naming `label` | no id; the family is the label as written |
 | `none` | -- | no id and no family: a person worked the card alone |
@@ -393,7 +414,9 @@ lanes. **Writing the token IS the transition**, and **every lane has two writers
 token, and a person's. `ThreadHash` moves a card to In Progress and so does `Move -To InProgress` (a
 `**Started:**` line); `NewPR` moves it to Code Review and so does `Move -To CodeReview` (a `**Review:**`
 line); `Archive` moves it to Done and so does `Move -To Done`, which IS `Archive`. Dropping a card on a
-lane of the board runs `Move`. The rule does not care who wrote the line, and editing the file by hand is
+lane of the board runs `Move`; on Done it asks one question, and its Archive runs `Land` for a card whose pull
+request the tracker says merged and `Archive` for any other, saying after which it was -- `Archive` never touches
+the tracker, so an item stays open unless `Land` closed it. The rule does not care who wrote the line, and editing the file by hand is
 still a legitimate way to correct a state. A card travels one way: `Move` refuses a lane behind the card.
 
 **A new card is planned, and pulled into play.** `NewPrompt <id>`, `NewPrompt -Title` and the web's New
@@ -540,7 +563,7 @@ writes nothing either.
 Derived from git, never stored: no card gains a line for it, and nothing is written when a tag appears.
 Team Agile's `Releases` ([Team Agile](../modules/solitaire-agile.md#releases-what-shipped-read-from-git))
 reads a card in `current/` or `archive/` -- one with an id, by the one id rule -- and the Space's clone on this
-machine, and answers which release tag (`v<major>.<minor>.<patch>`, no prerelease) shipped it.
+machine, and answers which release tag (`[v]<major>.<minor>.<patch>`, no prerelease) shipped it.
 
 | What | Read from | Rule |
 | --- | --- | --- |
@@ -577,11 +600,12 @@ fields, so nothing downstream parses a heading or a filename (`PromptInfo`, `age
 | `id` | the filename, by the one id rule | a **string**; `null` for a file that is not a card |
 | `type`, `name` | the heading | `null` / `""` when the heading does not fit |
 | `title` | the heading, whole, cut to 60 characters | predates the model; kept for display |
-| `linked` | an `https://` `**ADO Link:**` | the only difference between an ADO card and any other. The filter drawer's **Linked / Custom** row reads it and nothing else |
+| `linked` | an `https://` `**ADO Link:**` | the only difference between an ADO card and any other. The card filters' **Linked / Custom** row reads it and nothing else |
 | `tracker` | the tracker rule (`tracker()`, D-G2) over the card's OWN `**ADO Link:**`, never the Space's address | `github`, `ado`, or `none` -- `none` exactly when not `linked`. The card's **gh** / **ado** badge, first in the list row's meta line and on the board's card face; a custom card wears none |
 | `pinned` | NOT read from the file -- asked of the tracker: the card's `tracker` is `github`, its `**ADO Link:**` is an issue of the Space's own repository, and that number is in the repository's pinned set (one `gh api graphql` `pinnedIssues` call per repo, held 60 seconds and dropped when `EditItem` runs) | `false` unless all three hold **and** the Space is GitHub at Tier 1; at Tier 2, on Azure DevOps and on no tracker `gh` is not asked. The board's card face wears the pin and "Pinned on GitHub" in its meta line and sorts pinned cards first within a lane; the list and the detail route do not carry it |
 | `billable` | no `**Billable:** no` line | default `true` |
-| `assigned` | the first `**Assigned:**` line's value, trimmed | `me`, or `""` -- nobody; a size here is legacy, from before the Agent line. On the list and the detail route |
+| `assigned` | the first `**Assigned:**` line's value, trimmed, without a seat that ends it | `me`, or `""` -- nobody; a size here is legacy, from before the Agent line, unless a seat follows it (`Route -Seat`). On the list and the detail route |
+| `assigned_seat` | the seat that ends the first `**Assigned:**` line (`regex.assignedSeat`) | the seat's address as `Staff -Seat` names it (`team-lead.alpha`), or `""` -- no seat. On the list and the detail route |
 | `agent` | the first `**Agent:**` line's value, trimmed | the model id as written, or `""` -- a person worked it alone; on the list and the detail route. Its provider, family and name are the model map's ([the Agent line](#the-agent-line)), not the field's |
 | `from_record` | the first `**From:**` line's value, trimmed | the meeting record's stem (`2026-10-28`, `client-weekly-2026-10-28`), or `null` -- no line, or an empty one; on the list and the detail route. Named `from_record` because `from` is a Python keyword |
 | `status` | derived, above | `Backlog`, `Active`, `In Progress`, `Code Review` (and `Done` for archive readers) |
@@ -616,6 +640,7 @@ rule -- the file's own line ending, no BOM -- for the one hub file it does edit,
 | `GetPRComments` | writes `PR URL:` if absent; appends review rounds under `## PR Review Comments`. Append-only, safe to re-run. It also writes a side record, `pr-comments/<date>-<repository>-PR<id>.md` in the Space, added to rather than replaced by a second fetch the same day, except with `-OutputFile`, which writes only the file it names ([CLI](../CLI.md)) |
 | `Billable` | adds or removes `**Billable:** no` |
 | `Route <id> -Assign` | writes `**Assigned:** me` for `me`, or writes (or rewrites) the one `**Agent:** <current id>` line for a size, on a card with no issue behind it -- a card with an id of its own, or any card in a Space with no tracker or a local one; nothing else in the file moves (Team Agile) |
+| `Route <n> -Seat <seat>` | on a GitHub issue's own card (its number, in `current/` or `backlog/`), writes (or rewrites) the one `**Assigned:** <size\|me> (seat <address>)` line after the tracker's write; an issue with no card is routed and the line is not written (Team Agile) |
 | (the lead) | rewrites `**Agent:** <model id>` by hand whenever the work changes hands, and confirms it at sign-off, before the pull request -- the model that did the work, its own or its builder's, as the build prompt says. A builder does not write it |
 | `NewItem -FromCard` | files the card as a GitHub issue -- its name and Summary, the body ending `Toolkit card: <id>` -- and writes the issue's URL into `**ADO Link:**`; refuses a card that is already linked |
 | `Cover` | copies a picture into `<space>/assets/<card key>/` and writes `**Cover:**` (or `**Before:**`); `-Remove` deletes both. `NewPrompt -Cover` / `-Before` attach the same way at birth |

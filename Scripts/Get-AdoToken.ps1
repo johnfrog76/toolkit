@@ -131,13 +131,42 @@ function Get-P20AdoHttpStatus {
 # generic message; $false for any other status, having printed nothing.
 function Show-P20AdoForbiddenHint {
     param($ErrorRecord, [string]$Org)
-    $status = Get-P20AdoHttpStatus $ErrorRecord
-    if ($status -ne 401 -and $status -ne 403) { return $false }
-    Write-Host "  Access denied (HTTP $status) by Azure DevOps -- the az sign-in may have expired, or your identity is not provisioned in this org yet." -ForegroundColor Yellow
-    Write-Host "  Fix: run 'az login'. If that is not enough, open the org in a browser and sign in once, then retry:" -ForegroundColor Yellow
-    Write-Host "    $Org" -ForegroundColor Yellow
-    Write-Host "  Or run: az devops login --organization $Org" -ForegroundColor Yellow
+    $f = Get-P20AdoForbiddenFacts $ErrorRecord -Org $Org
+    if (-not $f) { return $false }
+    Write-Host "  $($f.Cause)" -ForegroundColor Yellow
+    Write-Host "  Fix: run $($f.Fix)" -ForegroundColor Yellow
+    Write-Host "    $($f.Org)" -ForegroundColor Yellow
+    Write-Host "  $($f.Alternative)" -ForegroundColor Yellow
     return $true
+}
+
+# The same advice as its parts, or $null for any status but a 401 or 403: the
+# cause, the fix (after its verb: Show-P20AdoForbiddenHint says "Fix: run", a
+# hint says "Run"), the org's address and the alternative.
+function Get-P20AdoForbiddenFacts {
+    param($ErrorRecord, [string]$Org)
+    $status = Get-P20AdoHttpStatus $ErrorRecord
+    if ($status -ne 401 -and $status -ne 403) { return $null }
+    return [pscustomobject]@{
+        Cause       = "Access denied (HTTP $status) by Azure DevOps -- the az sign-in may have expired, or your identity is not provisioned in this org yet."
+        Fix         = "'az login'. If that is not enough, open the org in a browser and sign in once, then retry:"
+        Org         = "$Org"
+        Alternative = "Or run: az devops login --organization $Org"
+    }
+}
+
+# The advice as a refusal: the cause, for the -Message's second line, and the
+# next step, for the -Hint. Write-CliError indents each line after the first
+# under its label; the org's address keeps its two extra spaces, as
+# Show-P20AdoForbiddenHint prints it.
+function Get-P20AdoForbiddenRefusal {
+    param($ErrorRecord, [string]$Org)
+    $f = Get-P20AdoForbiddenFacts $ErrorRecord -Org $Org
+    if (-not $f) { return $null }
+    return [pscustomobject]@{
+        Cause = $f.Cause
+        Hint  = ("Run $($f.Fix)", "  $($f.Org)", $f.Alternative) -join "`n"
+    }
 }
 
 # -- The sign-in refusal ---------------------------------------------------------
@@ -164,9 +193,13 @@ function Show-P20AdoForbiddenHint {
 # page arrives as a 2xx HTML string; the header Get-P20AdoHeaders sends asks the
 # service for a 401 instead, and either way reads as a refusal.
 
+# The rule's words come from consts.json's signIn block, which the agent's tier
+# probe reads too (agent/core/ado_refusal.py), so the terminal and the web UI tell
+# a refusal apart by one rule and say it in one sentence.
+
 # Where a person reads about signing in with a personal Microsoft account.
 function Get-P20AdoSignInDoc {
-    return 'docs/modules/ado.md, "Signing in with a personal Microsoft account"'
+    return [string](Get-P20Consts).signIn.refusalDoc
 }
 
 # The refusal code a body or a message carries: TF400813 (the identity is not
@@ -175,20 +208,107 @@ function Get-P20AdoSignInDoc {
 function Get-P20AdoRefusalCode {
     param([AllowNull()][AllowEmptyString()][string]$Text)
     if ([string]::IsNullOrEmpty($Text)) { return $null }
-    $m = [regex]::Match($Text, '\b(TF400813|AADSTS\d+)\b')
+    $m = [regex]::Match($Text, [string](Get-P20Consts).signIn.refusalCodeRegex)
     if ($m.Success) { return $m.Groups[1].Value }
     return $null
 }
 
 # What a tracker CLI's words say about a refused sign-in, for a probe that reads
 # az's output rather than a response (Env's tracker row): the code when one is
-# quoted, else 'HTTP 401' when the words say 401 or Unauthorized, else $null.
+# quoted, else 'HTTP 401' when the words say 401 AS A STATUS (never any 401 in
+# prose), else 'the sign-in page' when the words are that page, else $null.
 function Get-P20AdoProbeRefusal {
     param([AllowNull()][AllowEmptyString()][string]$Text)
     $code = Get-P20AdoRefusalCode -Text $Text
     if ($code) { return $code }
-    if (-not [string]::IsNullOrEmpty($Text) -and $Text -match '\b401\b|\bUnauthorized\b') { return 'HTTP 401' }
+    if ([string]::IsNullOrEmpty($Text)) { return $null }
+    $signIn = (Get-P20Consts).signIn
+    if ($Text -cmatch [string]$signIn.refusalStatusRegex) { return [string]$signIn.refusalStatusLabel }
+    if (Test-P20AdoSignInPage -Text $Text) { return [string]$signIn.refusalPageLabel }
     return $null
+}
+
+# Whether text is Azure DevOps' sign-in page: signIn.refusalPageRegex, applied
+# ignoring case. The one rule for the page -- the probe's reading of az's words
+# above and the REST path's reading of a body (Test-P20AdoHtmlBody) both ask it.
+function Test-P20AdoSignInPage {
+    param([AllowNull()][AllowEmptyString()][string]$Text)
+    if ([string]::IsNullOrEmpty($Text)) { return $false }
+    return [regex]::IsMatch($Text, [string](Get-P20Consts).signIn.refusalPageRegex, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+}
+
+# The probe's verdict from what az answered: 'reachable' (exit 0 with a project
+# name -- never scanned, so a project named after a code is still an answer),
+# 'refused' with its Code, or 'unreachable'. -Out is az's stdout lines, -Lines
+# every line it printed (Invoke-P20TrackerRead's Out and Lines).
+function Get-P20AdoProbeVerdict {
+    param([int]$ExitCode, [AllowNull()][AllowEmptyCollection()][string[]]$Out, [AllowNull()][AllowEmptyCollection()][string[]]$Lines)
+    if ($ExitCode -eq 0 -and [bool]((@($Out) -join '').Trim())) {
+        return [PSCustomObject]@{ Read = 'reachable'; Code = $null }
+    }
+    $code = Get-P20AdoProbeRefusal -Text ((@($Lines) -join ' '))
+    if ($code) { return [PSCustomObject]@{ Read = 'refused'; Code = $code } }
+    return [PSCustomObject]@{ Read = 'unreachable'; Code = $null }
+}
+
+# A verb's FAILED az read (MyWork, MyPRs, EditItem, Land, NewPrompt <id>), read
+# by the probe's rule above -- Get-P20AdoProbeRefusal, not a second copy. When
+# what az printed quotes a refused sign-in, the refusal is returned as a REST
+# call states one: Code, Message ("Azure DevOps refused the sign-in (<code>) for
+# <What>. az said: ...") and Hint (Get-P20AdoRefusalHint, the same next step),
+# for the caller to Write-CliError and exit 2. Anything else is $null, and the
+# caller says its failure as it did before. Only a failed read is asked: an
+# answer is never scanned, as the probe never scans one. -Lines is every line az
+# printed (Invoke-P20TrackerRead's Lines); WARNING: lines and the sign-in page
+# are read, never quoted.
+function Get-P20AzReadRefusal {
+    param(
+        [AllowNull()][AllowEmptyCollection()][string[]]$Lines,
+        [Parameter(Mandatory = $true)][string]$What,
+        [string]$Org
+    )
+    $all = @(@($Lines) | Where-Object { -not [string]::IsNullOrWhiteSpace("$_") })
+    $label = Get-P20AdoProbeRefusal -Text ($all -join ' ')
+    if (-not $label) { return $null }
+    $message = "Azure DevOps refused the sign-in ($label) for $What."
+    # The sign-in page is a page of HTML, not words worth quoting.
+    $said = ((@($all | Where-Object { "$_" -notmatch '^WARNING:' -and -not (Test-P20AdoSignInPage -Text "$_") }) -join ' ') -replace '\s+', ' ').Trim()
+    if ($said.Length -gt 240) { $said = $said.Substring(0, 240) + '...' }
+    if ($said) { $message = "$message az said: $said" }
+    return [PSCustomObject]@{
+        Code    = $label
+        Message = $message
+        Hint    = (Get-P20AdoRefusalHint -Org $Org)
+    }
+}
+
+# The tracker row's sentence for a verdict: connected (<org>), the refusal with
+# its code and the next step, or unreachable (<org>). -Slug names the Space in the
+# next step; the active Space when it is not given.
+function Format-P20AdoProbeDetail {
+    param([string]$OrgUrl, $Verdict, [string]$Slug)
+    $name = ([string]$OrgUrl).TrimEnd('/').Split('/')[-1]
+    $signIn = (Get-P20Consts).signIn
+    if ($Verdict.Read -eq 'reachable') { return ([string]$signIn.connectedDetail).Replace('{org}', $name) }
+    if ($Verdict.Read -eq 'refused') {
+        return ([string]$signIn.refusalDetail).Replace('{org}', $name).Replace('{code}', [string]$Verdict.Code).Replace('{nextStep}', (Get-P20AdoRefusalNextStep -Slug $Slug))
+    }
+    return ([string]$signIn.unreachableDetail).Replace('{org}', $name)
+}
+
+# The Tier line: 'Working from your cards (Tier 2) -- <why>', for any reason. The
+# agent's /env tierLabel says a refused sign-in in the same words (consts.json signIn).
+function Format-P20TierTwoLabel {
+    param([string]$Why)
+    return ([string](Get-P20Consts).signIn.tierTwoLabel).Replace('{why}', $Why)
+}
+
+# Why the tier dropped when Azure DevOps refused the sign-in. -Slug names the Space,
+# quoted; with none it is 'the active Space'. -Code is the refusal's label.
+function Format-P20AdoRefusedTierWhy {
+    param([string]$Slug, [string]$Code)
+    $space = if ($Slug) { "'$Slug'" } else { 'the active Space' }
+    return ([string](Get-P20Consts).signIn.refusalTierWhy).Replace('{space}', $space).Replace('{code}', $Code)
 }
 
 # The next step, in one sentence each, for a hint.
@@ -204,18 +324,23 @@ function Get-P20AdoRefusalHint {
     return "Sign in again with '$azCommand'. If the Space names a tenant, check spaces.$slug.tenant (AADSTS50020 means the account is not in that directory). A personal Microsoft account in a directory-backed organization needs a personal access token: run 'az devops login --organization $orgArg'. See $(Get-P20AdoSignInDoc)."
 }
 
-# The same next step, short enough for a report row.
+# The same next step, short enough for a report row. -Slug names the Space; the
+# active one when it is not given.
 function Get-P20AdoRefusalNextStep {
-    $slug = '<slug>'
-    if ($global:P20Config -and $global:P20Config.ActiveSpace) { $slug = [string]$global:P20Config.ActiveSpace }
-    return "sign in again (az login), check spaces.$slug.tenant, or az devops login with a personal access token -- $(Get-P20AdoSignInDoc)"
+    param([string]$Slug)
+    if (-not $Slug) {
+        $Slug = '<slug>'
+        if ($global:P20Config -and $global:P20Config.ActiveSpace) { $Slug = [string]$global:P20Config.ActiveSpace }
+    }
+    return ([string](Get-P20Consts).signIn.refusalNextStep).Replace('{azCommand}', [string](Get-P20Consts).signIn.azCommand).Replace('{slug}', $Slug).Replace('{doc}', (Get-P20AdoSignInDoc))
 }
 
-# Whether a body is a page of HTML rather than an API's answer.
+# Whether a body is the sign-in page rather than an API's answer: a string,
+# read by the probe's own rule (Test-P20AdoSignInPage). A parsed answer is not.
 function Test-P20AdoHtmlBody {
     param($Body)
     if ($Body -isnot [string]) { return $false }
-    return ($Body -match '^\s*(<!DOCTYPE\s+html|<html)' -or $Body -match '(?i)<title>\s*Sign in')
+    return (Test-P20AdoSignInPage -Text $Body)
 }
 
 # The status and the body of a failed Invoke-RestMethod, from either host's

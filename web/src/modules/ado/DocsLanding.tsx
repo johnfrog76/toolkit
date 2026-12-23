@@ -69,7 +69,8 @@ export function DocsTree({ items }: { items: DocEntry[] }) {
       {filtered && shown.length === 0 ? (
         <Caption1 role="status">No documents match the filters.</Caption1>
       ) : null}
-      <ul className={styles.list}>
+      {/* role="list", as ListPanel's: a list drawn without bullets loses its role in Safari. */}
+      <ul role="list" className={styles.list}>
         {shown.map((d) => (
           <li key={d.path} style={{ paddingLeft: `${(d.path.split("/").length - 2) * 16}px` }}>
             <Link className={styles.link} to={docsRoomPath(d.path)}>
@@ -106,11 +107,11 @@ export function DocsLanding() {
       : null;
   const loading = list.isLoading || doc.isLoading;
   const listEmpty = loading ? undefined : refused ? (
-    <EmptyState icon={icon} tone="error" title="No repository to read" detail={refused} />
+    <EmptyState icon={icon} tone="unread" title="No repository to read" detail={refused} />
   ) : list.error ? (
     <EmptyState
       icon={icon}
-      tone="error"
+      tone="unread"
       title="Could not read the docs"
       detail="GitHub did not answer. Nothing was read."
     />
@@ -123,7 +124,7 @@ export function DocsLanding() {
   ) : list.data?.reason ? (
     <EmptyState
       icon={icon}
-      tone="error"
+      tone="unread"
       title="Could not read the docs"
       detail={list.data.reason}
     />

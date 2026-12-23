@@ -161,7 +161,12 @@ export function AgendaCard({ item, moved, facts, onWork }: TileProps) {
       <div className={styles.meta}>
         <Ref item={item} facts={facts} />
       </div>
-      <CardProgress checked={item.checked} total={item.total} progress={item.progress} />
+      <CardProgress
+        checked={item.checked}
+        total={item.total}
+        progress={item.progress}
+        title={item.title}
+      />
       <Caption1 className={styles.quiet} data-agenda-fact="">
         {agendaFact(item, moved)}
       </Caption1>
@@ -240,7 +245,8 @@ export function AgendaLanes({
               ))}
             </div>
           ) : (
-            <ul className={styles.list}>
+            // role="list", as ListPanel's: a list drawn without bullets loses its role in Safari.
+            <ul role="list" className={styles.list}>
               {g.items.map((i) => (
                 <AgendaRow
                   key={i.ref}

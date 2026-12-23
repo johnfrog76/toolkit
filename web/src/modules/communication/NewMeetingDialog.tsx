@@ -165,7 +165,7 @@ export function NewMeetingDialog({ onClose }: { onClose: () => void }) {
               onClick={handleSubmit}
               disabled={!seriesOk || creating || !newDate}
             >
-              {creating ? "Creating…" : "Submit"}
+              {creating ? "Creating…" : seriesSlug ? "Create meeting" : "Create 1:1"}
             </Button>
           </DialogActions>
         </DialogBody>

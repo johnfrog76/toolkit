@@ -21,21 +21,28 @@ from .consts import (
     folder_backlog,
     folder_releases,
     model_agent_sources,
+    re_assigned_seat,
     re_card_design_line,
     re_co_author_trailer,
     re_commit_bullet,
     re_design_id,
     re_pr_url_line,
+    re_release_tag,
     re_review_line,
     re_started_line,
     re_tag_separator,
     release_folders,
     rituals_assign_me,
+    rituals_release_card_shipped,
+    rituals_release_carried,
+    rituals_release_states,
     stamp_agent,
     stamp_assigned,
     stamp_billable,
     stamp_created,
     stamp_from,
+    stamp_github_milestone,
+    stamp_maintenance,
     stamp_milestone,
     stamp_release,
     stamp_sprint,
@@ -46,6 +53,7 @@ from .consts import (
     status_in_progress,
     token_pr_url,
     token_previous_round,
+    token_squash_phrase,
     token_tags,
 )
 from .models import model_by_co_author, read_model_current, read_model_map
@@ -81,6 +89,14 @@ def card_id(name: str, prefixes: list[str] | tuple[str, ...] = ()) -> str | None
         return None
     found = m.group(1)
     return str(int(found)) if found.isdigit() else found
+
+
+def is_card_file(name: str, prefixes: list[str] | tuple[str, ...] = ()) -> bool:
+    """Is this file name a card? Any name that does not start with a dot and carries a
+    card id (``card_id``); the extension does not decide. The one rule behind what
+    Releases and the Backlog list, held to ``Test-P20CardFileName`` in
+    ``Scripts/Resolve-CardName.ps1`` by ``Tests/fixtures/parsers/card-files.json``."""
+    return not name.startswith(".") and card_id(name, prefixes) is not None
 
 
 def card_design(content: str) -> dict | None:
@@ -197,16 +213,41 @@ def card_status(content: str, folder: str = "") -> str:
     return status_active()
 
 
+def _assigned_parts(content: str) -> tuple[str, str]:
+    """The first ``**Assigned:**`` line split in two: (who, seat). The value is
+    trimmed; where it ends in a seat -- ``opus (seat team-lead.alpha)``, as
+    ``Route -Seat`` writes it, matched by ``regex.assignedSeat`` -- who is what
+    comes before it and seat the seat's address; any other value is who, whole,
+    and seat "". No line is ("", ""). The CLI's ``Get-P20CardAssignedParts``."""
+    m = re.search(r"(?m)^" + re.escape(stamp_assigned()) + r"[ \t]*([^\r\n]*?)[ \t]*\r?$", content or "")
+    if not m:
+        return "", ""
+    value = m.group(1)
+    s = re_assigned_seat().match(value)
+    if s:
+        return s.group(1), s.group(2)
+    return value, ""
+
+
 def card_assigned(content: str) -> str:
     """Who takes the card: the value of its first ``**Assigned:**`` line, trimmed;
-    "" when it has none (nobody).
+    "" when it has none (nobody). A seat the line ends in is not part of it
+    (``card_assigned_seat`` reads that).
 
     ``Route -Assign`` writes it on a card with no issue behind it -- ``me``, or
-    a size (D-AR10). The one reader of ``stamps.assigned`` in this half; the CLI's
-    mirror is ``Get-P20CardAssigned`` in ``Scripts/Get-PromptFileStatus.ps1``,
-    and ``Tests/fixtures/parsers/assigned-lines.json`` holds the two to one table."""
-    m = re.search(r"(?m)^" + re.escape(stamp_assigned()) + r"[ \t]*([^\r\n]*?)[ \t]*\r?$", content or "")
-    return m.group(1) if m else ""
+    a size (D-AR10) -- and ``Route -Seat`` on an issue's card, with the seat. The
+    one reader of ``stamps.assigned`` in this half; the CLI's mirror is
+    ``Get-P20CardAssigned`` in ``Scripts/Get-PromptFileStatus.ps1``, and
+    ``Tests/fixtures/parsers/assigned-lines.json`` holds the two to one table."""
+    return _assigned_parts(content)[0]
+
+
+def card_assigned_seat(content: str) -> str:
+    """The seat of the org chart a card's ``**Assigned:**`` line names --
+    ``team-lead.alpha`` in ``**Assigned:** opus (seat team-lead.alpha)`` -- and ""
+    for a line with no seat, or no line. ``Get-P20CardAssignedSeat`` in the CLI;
+    the same table holds both."""
+    return _assigned_parts(content)[1]
 
 
 def card_agent(content: str) -> str:
@@ -524,6 +565,18 @@ def milestone_order_ids(text: str) -> list[str]:
     return ids
 
 
+def _order_member(line: str, title: str) -> bool:
+    """Whether a card's release line makes it a member of a title's order: the same text,
+    case and all, or, for a release tag, the same version (``1.9.0`` and ``v1.9.0`` are one
+    plan). Mirror: ``Test-P20OrderMember`` in ``Scripts/Get-MilestoneOrder.ps1``."""
+    if not title:
+        return False
+    if line == title:
+        return True
+    a, b = release_version(line), release_version(title)
+    return a is not None and a == b
+
+
 def milestone_order(text: str, title: str, cards: list[dict]) -> dict:
     """A milestone's order, the one reader in this half (docs/hub/milestones.md).
 
@@ -537,7 +590,7 @@ def milestone_order(text: str, title: str, cards: list[dict]) -> dict:
 
     Mirror: ``Get-P20MilestoneOrder`` in ``Scripts/Get-MilestoneOrder.ps1``;
     ``Tests/fixtures/parsers/milestone-order.json`` holds the two to one table."""
-    members = {str(c.get("id", "")): c for c in cards or [] if title and str(c.get("milestone") or "") == title}
+    members = {str(c.get("id", "")): c for c in cards or [] if _order_member(str(c.get("milestone") or ""), title)}
     ranked: list[str] = []
     stale = 0
     for cid in milestone_order_ids(text):
@@ -607,11 +660,345 @@ def release_order_file(files: dict[str, str], title: str) -> dict:
     return {"key": new_key, "text": "", "exists": False, "other": other, "other_key": other_key}
 
 
+# Each part of a release tag must fit a 32-bit signed integer: System.Version's
+# limit, which the CLI's Get-P20ReleaseVersion keeps.
+_VERSION_PART_MAX = 2**31 - 1
+
+
+def release_version(name: str) -> tuple[int, int, int] | None:
+    """A release tag's version, to sort by; None for any other name (consts.json
+    ``regex.releaseTag``, or a part past a 32-bit signed integer).
+    Mirror: ``Get-P20ReleaseVersion`` in ``Scripts/Read-Releases.ps1``."""
+    m = re_release_tag().match(str(name or ""))
+    if not m:
+        return None
+    parts = tuple(int(g) for g in m.groups())
+    if any(p > _VERSION_PART_MAX for p in parts):
+        return None
+    return parts[0], parts[1], parts[2]
+
+
+def release_file_keys(files: dict[str, str]) -> list[str]:
+    """The order files' keys in the one order any pick among them is made in: ``releases/``
+    before the older ``milestones/`` (``release_folders()``), then by file name, ordinal.
+    Mirror: ``Get-P20ReleaseFileKeys``."""
+    order = {name: i for i, name in enumerate(release_folders())}
+
+    def key(k: str) -> tuple:
+        folder, _, name = k.partition("/")
+        return (order.get(folder, len(order)), name)
+
+    return sorted(files or {}, key=key)
+
+
+def _plan_titles(files: dict[str, str], cards: list[dict]) -> list[tuple[tuple[int, int, int], str]]:
+    """Every plan's (version, title), lowest version first: the release line of a card
+    that has not shipped (``state`` not ``shipped``), then each order file's title that
+    ``release_order_file`` resolves to that file; only a title that is a release tag. A plan
+    is its VERSION: ``1.9.0`` and ``v1.9.0`` are one plan, shown under the spelling of its
+    order file where it has one, else of the first card that names it; a version is listed once,
+    so the order of the result needs no tie-break.
+    Mirror: ``Get-P20PlanTitles`` in ``Scripts/Read-Releases.ps1``."""
+    by_card: dict[tuple[int, int, int], str] = {}
+    # "The first card" is the first by file name, compared ordinally; a card with no file
+    # (a row with none to give) keeps its place in the input, after those that have one.
+    ordered = sorted(enumerate(cards or []), key=lambda ic: (ic[1].get("file", "") == "", ic[1].get("file", ""), ic[0]))
+    for _, card in ordered:
+        release = card.get("release", "")
+        if not release or card.get("state") == rituals_release_card_shipped():
+            continue
+        v = release_version(release)
+        if v is not None and v not in by_card:
+            by_card[v] = release
+    by_file: dict[tuple[int, int, int], str] = {}
+    for key in release_file_keys(files):
+        text = files[key]
+        title = milestone_file_title(text)
+        if not title or release_order_file(files, title)["key"] != key:
+            continue
+        v = release_version(title)
+        if v is not None and v not in by_file:
+            by_file[v] = title
+    rows = [(v, by_file.get(v) or by_card[v]) for v in set(by_card) | set(by_file)]
+    return sorted(rows, key=lambda r: r[0])
+
+
+_Version = tuple[int, int, int]
+
+
+def release_plan_file(files: dict[str, str], title: str) -> dict:
+    """The order file of the PLAN a title names, matched by version: of the files whose own
+    heading is that version in either spelling (and is the file the one rule finds for
+    that heading), the first in ``release_file_keys`` order -- ``releases/`` before
+    ``milestones/``, then by name. A title that is no release tag, or a plan with no such
+    file, is ``release_order_file``'s answer. Same shape. Mirror: ``Select-P20PlanOrderFile``."""
+    version = release_version(title)
+    if version is not None:
+        for key in release_file_keys(files):
+            heading = milestone_file_title(files[key])
+            if heading and release_version(heading) == version and release_order_file(files, heading)["key"] == key:
+                return {"key": key, "text": files[key], "exists": True, "other": "", "other_key": ""}
+    return release_order_file(files, title)
+
+
+def release_maintenance(files: dict[str, str], title: str) -> bool:
+    """Whether a release's plan file is marked a maintenance plan: a ``**Maintenance:** yes``
+    line (``stamps.maintenance``), the value compared ignoring case; any other value, no
+    line or no file is an ordinary plan. Mirror: ``Test-P20ReleaseMaintenance``."""
+    found = release_plan_file(files, title)
+    if not found.get("exists"):
+        return False
+    pattern = r"(?m)^" + re.escape(stamp_maintenance()) + r"[ \t]*([^\r\n]*?)[ \t]*\r?$"
+    return any(m.group(1).lower() == "yes" for m in re.finditer(pattern, found.get("text", "")))
+
+
+def release_passed(title: str, files: dict[str, str], tags: list[str]) -> bool:
+    """Whether a plan has been passed: a release tag at or above its version exists in its
+    own major on any line, or any release tag exists in the NEXT major (``v2.0.0`` passes every
+    1.x plan left behind). A tag two or more majors up passes nothing, so a stray far-ahead tag
+    (``v10.0.0``) moves no 1.x plan. A plan whose file is marked ``**Maintenance:** yes``
+    is judged on its own major.minor line only. A pre-release tag is no release tag
+    (``release_version``) and passes nothing. The cards naming a passed plan are carried.
+    Mirror: ``Test-P20PlanPassed`` in ``Scripts/Read-Releases.ps1``."""
+    version = release_version(title)
+    if version is None:
+        return False
+    maintenance = release_maintenance(files, title)
+    for t in tags or []:
+        v = release_version(t)
+        if v is None:
+            continue
+        if maintenance:
+            if v[0] != version[0] or v < version or v[1] != version[1]:
+                continue
+            return True
+        if v[0] == version[0] + 1:
+            return True
+        if v[0] != version[0] or v < version:
+            continue
+        return True
+    return False
+
+
+def _release_horizon(
+    files: dict[str, str], cards: list[dict], tags: list[str]
+) -> tuple[_Version | None, tuple[_Version, str] | None, list[tuple[_Version, str]]]:
+    """(the newest release tag's version, the next release as (version, title), every
+    plan): the next release is the lowest plan not passed (``release_passed``), the lowest
+    plan with no tag. None where there is no plan to be next.
+    Mirror: ``Select-P20NextPlan`` in ``Scripts/Read-Releases.ps1``."""
+    newest = max((v for t in tags or [] if (v := release_version(t)) is not None), default=None)
+    plans = _plan_titles(files, cards)
+    nxt = next(((v, t) for v, t in plans if not release_passed(t, files, tags)), None)
+    return newest, nxt, plans
+
+
+def _carry_plan(files: dict[str, str], cards: list[dict], tags: list[str]) -> tuple[_Version, str] | None:
+    """The plan a carry puts cards into: the lowest plan not passed that is ORDINARY -- a plan
+    marked ``**Maintenance:** yes`` is a line of its own and takes no card another release left
+    behind. None where there is no such plan, and where there is no plan at all.
+    Mirror: ``Select-P20CarryPlan`` in ``Scripts/Read-Releases.ps1``."""
+    _newest, nxt, plans = _release_horizon(files, cards, tags)
+    if nxt is None:
+        return None
+    for v, t in plans:
+        if not release_passed(t, files, tags) and not release_maintenance(files, t):
+            return v, t
+    return None
+
+
+def release_states(titles: list[str], files: dict[str, str], cards: list[dict], tags: list[str]) -> dict[str, str]:
+    """Each title's release state, by the Releases read's rule (docs/modules/
+    solitaire-agile.md, "Releases: what shipped, read from git"), in the words of
+    consts.json ``rituals.releaseStates``:
+
+    - shipped: the title's version is a release tag's in ``tags`` (the clone's local tag names),
+      whichever of ``v1.8.0`` and ``1.8.0`` each is spelled;
+    - inProgress: the title is the next release -- the lowest plan not passed
+      (``release_passed``; with no tag, the lowest plan);
+    - planned: a plan above the next release that is not passed either.
+
+    A title none of the three knows is left out. A plan is a release-tag title
+    named by a card's release line (``cards``, every folder's) or by an
+    order file (``files``, keyed ``<folder>/<name>``) that ``release_order_file``
+    resolves to. ``cards`` are ``{release, state}`` rows, every folder's: a card whose
+    ``state`` is ``shipped`` -- every commit of it the clone has is in a release tag
+    (``card_shipped``) -- names no plan, as Releases drops it; any other state, or none,
+    keeps its line.
+
+    Mirror: ``Get-P20ReleaseStates`` in ``Scripts/Read-Releases.ps1``;
+    ``Tests/fixtures/parsers/release-states.json`` holds both halves to one table."""
+    in_progress, planned, shipped = rituals_release_states()
+    tagged = {v for t in tags or [] if (v := release_version(t)) is not None}
+    _newest, nxt, plans = _release_horizon(files, cards, tags)
+    later = {v for v, t in plans if nxt is not None and v > nxt[0] and not release_passed(t, files, tags)}
+    out: dict[str, str] = {}
+    for title in titles or []:
+        if not title or title in out:
+            continue
+        version = release_version(title)
+        if version in tagged:
+            out[title] = shipped
+        elif nxt is not None and version == nxt[0]:
+            out[title] = in_progress
+        elif version in later:
+            out[title] = planned
+    return out
+
+
+def card_commit_hashes(content: str) -> tuple[list[str], list[str]]:
+    """(the squash bullets' hashes, every commit bullet's hash) of a card, lowercase, in
+    file order: the hashes that stand for it in the Releases read. A commit bullet is
+    ``regex.commitBullet`` anywhere in the card; a squash bullet is one whose text after
+    the hash is `` #<n> <tokens.squashPhrase> <base>``, in any case (the CLI reads it so).
+    Mirror: ``Get-P20CardSquashHashes`` and ``Get-P20CardBulletHashes`` in
+    ``Scripts/Add-CommitBullet.ps1``."""
+    bullet = re_commit_bullet()
+    tail = re.compile(r"^\s+#\d+\s+" + re.escape(token_squash_phrase()) + r"\s+\S", re.IGNORECASE)
+    squash: list[str] = []
+    every: list[str] = []
+    for line in (content or "").replace("\r\n", "\n").split("\n"):
+        m = bullet.search(line)
+        if not m:
+            continue
+        h = m.group(1).lower()
+        every.append(h)
+        if tail.match(line[m.end() :]):
+            squash.append(h)
+    return squash, every
+
+
+def card_shipped(squash: list[str], bullets: list[str], known: dict[str, str], released: set[str]) -> bool:
+    """Whether a release tag holds the card: the squash bullets the clone has, else the
+    other bullets it has -- ``known`` maps a hash the card names to the clone's full one,
+    and a hash not in it is skipped -- and every one of those is in ``released`` (the full
+    hashes the release tags reach). A card is in a release when its last commit is, so one
+    held by none is none; a card whose hashes the clone has none of has not shipped.
+    Mirror: ``Get-P20CardRelease`` in ``Scripts/Read-Releases.ps1`` (its tag non-empty)."""
+    for group in (squash, bullets):
+        here = [h for h in group if h in known]
+        if here:
+            return all(known[h] in released for h in here)
+    return False
+
+
+def release_carry_into(cards: list[dict], files: dict[str, str], plan_cards: list[dict], tags: list[str]) -> str:
+    """The release a carry puts cards into, or "" where none is: the lowest ordinary plan in
+    progress (``_carry_plan`` -- never a plan marked
+    ``**Maintenance:** yes``), when a card in backlog/ names a passed plan (``release_passed``),
+    which is what ``release_plan_carried`` carries. ``cards`` are the Space's
+    open cards (``backlog_card``), ``plan_cards`` the ``{release, state}`` rows that decide
+    the release in progress. ``backlog_rows`` takes it as ``into``, so the group a carry
+    makes holds the cards in play that name it, as one a waiting card made does. A row
+    whose release came from a wrapped GitHub milestone has no line of its own and is not
+    carried, so only a card's line counts here.
+
+    Mirror: ``Get-P20BacklogCarryInto`` in ``Scripts/Read-Backlog.ps1``."""
+    newest, _nxt, _plans = _release_horizon(files, plan_cards, tags)
+    nxt = _carry_plan(files, plan_cards, tags)
+    if newest is None or nxt is None:
+        return ""
+    for c in cards:
+        if c.get("folder") != folder_backlog():
+            continue
+        v = release_version(c.get("milestone", ""))
+        if v is not None and release_passed(c.get("milestone", ""), files, tags):
+            return nxt[1]
+    return ""
+
+
+def release_plan_carried(rows: list[dict], files: dict[str, str], cards: list[dict], tags: list[str]) -> list[dict]:
+    """The Backlog's rows with the cards a release tag was cut without carried into the
+    release in progress, as the Releases read carries them (docs/modules/solitaire-agile.md,
+    "Releases: what shipped, read from git"; docs/hub/milestones.md, "The Backlog: the
+    order as a table").
+
+    ``rows`` are ``backlog_issues``' rows, each card open (current/ or backlog/). A row
+    whose own release line names a passed plan
+    (``release_passed``: a release tag of its own major at or above it, or on its own major.minor
+    line for a plan marked ``**Maintenance:** yes``) is carried: its ``release`` becomes the release
+    in progress (``_carry_plan``: the lowest ordinary one), its ``rank`` None (it is not in that release's order file),
+    ``carried_from`` the plan it came from and ``carried_line`` that plan in the words of
+    consts.json ``rituals.releaseCarried``. The card file is not touched. A row whose
+    release came from a wrapped GitHub milestone (``from_milestone``) has no line of its
+    own, and Releases carries by the line: it stays. With no tag, or no release in progress
+    (Releases carries then under no tag, a group the Backlog does not have), every row
+    stays where it was. The carried rows are a block, by the plan they came from, oldest
+    first, then by file name, set after the release in progress's ranked rows -- first among its
+    unranked ones -- (else where its own rows begin, else where the first of them was); the rest
+    keep their order. ``cards`` are ``{release, state}`` rows, every folder's, which decide the
+    release in progress as ``release_states`` reads them: a card whose commits a release tag
+    holds names no plan.
+
+    Mirror: the CARRIED step of ``Invoke-P20ReleasePlan`` in ``Scripts/Read-Releases.ps1``;
+    ``Tests/fixtures/parsers/backlog-carry.json`` holds both to one table."""
+    newest, _nxt, _plans = _release_horizon(files, cards, tags)
+    nxt = _carry_plan(files, cards, tags)
+    words = rituals_release_carried()
+    carried: list[tuple[tuple[int, int, int], str, dict]] = []
+    kept: list[dict] = []
+    at: int | None = None
+    for r in rows:
+        v = release_version(r.get("release", ""))
+        if (
+            newest is None
+            or nxt is None
+            or r.get("from_milestone")
+            or v is None
+            or not release_passed(r.get("release", ""), files, tags)
+        ):
+            kept.append({**r, "carried_from": "", "carried_line": ""})
+            continue
+        if at is None:
+            at = len(kept)
+        carried.append(
+            (
+                v,
+                r.get("file", ""),
+                {
+                    **r,
+                    "release": nxt[1],
+                    "rank": None,
+                    "carried_from": r["release"],
+                    "carried_line": words.replace("{tag}", r["release"]),
+                },
+            )
+        )
+    if nxt is not None:
+        own = [i for i, r in enumerate(kept) if release_version(r.get("release", "")) == nxt[0]]
+        ranked = [i for i in own if kept[i].get("rank") is not None and not kept[i].get("from_milestone")]
+        if ranked:
+            at = ranked[-1] + 1
+        elif own:
+            at = own[0]
+    carried.sort(key=lambda c: (c[0], c[1]))
+    block = [c[2] for c in carried]
+    return kept if at is None else kept[:at] + block + kept[at:]
+
+
+def _same_release(a: str, b: str) -> bool:
+    """Whether two release titles are one group: equal ignoring case, or the same version
+    (``1.9.0`` and ``v1.9.0``). Mirror: ``Test-P20SameRelease``."""
+    va, vb = release_version(a), release_version(b)
+    return _fold(a) == _fold(b) or (va is not None and va == vb)
+
+
+def backlog_group_filter(rows: list[dict], milestone: str) -> list[dict]:
+    """The rows whose group is ``milestone``, ignoring case: the group a row ends in --
+    the release a carried card was carried into (``release_plan_carried``), else its
+    card's own release line. Applied after the carry, so ``v1.2.0`` keeps a card carried
+    into it and ``v1.1.0`` does not return it. Mirror: ``Get-P20BacklogRead``'s filter in
+    ``Scripts/Read-Backlog.ps1``."""
+    return [r for r in rows if _same_release(r["release"] if r.get("carried_from") else r["milestone"], milestone)]
+
+
 def backlog_card(name: str, folder: str, content: str, type_names, prefixes) -> dict | None:
     """One open card as the Backlog reads it: ``{id, title, type, milestone, tags,
-    created, folder, file}``, or None for a file with no id. ``title`` is the
+    created, folder, file, state, link}``, or None for a file with no id. ``title`` is the
     heading's name -- the heading whole when it names no known type -- and
-    ``type`` "" for none. Mirror: ``ConvertTo-P20BacklogCard``."""
+    ``type`` "" for none; ``state`` is the card's derived state (``card_status``)
+    and ``link`` its own ``**ADO Link:**`` address, "" for none -- what
+    ``backlog_issues`` joins an issue on. Mirror: ``ConvertTo-P20BacklogCard``."""
     cid = card_id(name, prefixes)
     if not cid:
         return None
@@ -626,6 +1013,8 @@ def backlog_card(name: str, folder: str, content: str, type_names, prefixes) -> 
         "created": card_created(content),
         "folder": folder,
         "file": name,
+        "state": card_status(content, folder),
+        "link": card_ado_url(content) or "",
     }
 
 
@@ -649,15 +1038,18 @@ def backlog_rows(
     milestone: str = "",
     tag: str = "",
     card_type: str = "",
+    into: str = "",
+    plan_cards: list[dict] | None = None,
 ) -> list[dict]:
     """The Backlog: the cards in ``backlog/`` as ranked rows (docs/hub/milestones.md,
     "The Backlog: the order as a table"). The one reader in this half.
 
     ``cards`` are the Space's open cards (``backlog_card``; current/ and backlog/).
-    A milestone is a group when a card in backlog/ names it, and every member of
+    A milestone is a group when a card in backlog/ names it -- or when ``into`` names
+    it, the release a carry puts cards into (``release_carry_into``) -- and every member of
     a group is a row in its place -- a card in play too, ``in_play`` True -- so
     the ranks read 1, 2, 3. A card in play with no milestone, or in a milestone
-    with no waiting card, is no row. ``milestone_files`` maps a file's
+    with no waiting card that ``into`` does not name, is no row. ``milestone_files`` maps a file's
     ``<folder>/<name>`` in ``releases/`` or ``milestones/`` to its text, and
     ``release_order_file`` picks a title's. Milestones with a file -- at the
     title's slug, its heading the title exactly -- go first, by the file's created day (none after the
@@ -673,10 +1065,29 @@ def backlog_rows(
     waiting = [c for c in cards if c.get("folder") == folder_backlog()]
     # Every open card by id: a group's rows are its members, in play or waiting.
     by_id = {c["id"]: c for c in cards}
+    # A release is its VERSION: 1.9.0 and v1.9.0 are one group, titled as the Releases read
+    # titles the plan (``_plan_titles``): the plan file's spelling where it has a file, else the
+    # first card's by file name, ordinal -- over ``plan_cards`` (every card, archive/ included;
+    # the open cards where none are given). Any other title is its own group.
+    if not plan_cards:
+        plan_cards = [{"release": c.get("milestone", ""), "file": c.get("file", ""), "state": ""} for c in cards]
+    spelled = {v: t for v, t in _plan_titles(milestone_files, plan_cards)}
+
+    def group_of(title: str) -> str:
+        v = release_version(title)
+        return title if v is None else spelled.setdefault(v, title)
+
     titles: list[str] = []
-    for c in waiting:
-        if c["milestone"] and c["milestone"] not in titles:
-            titles.append(c["milestone"])
+    for c in sorted(waiting, key=lambda c: c.get("file", "")):
+        if c["milestone"]:
+            t = group_of(c["milestone"])
+            if t not in titles:
+                titles.append(t)
+    if into and group_of(into) not in titles:
+        titles.append(group_of(into))
+    cards = [{**c, "milestone": group_of(c["milestone"]) if c.get("milestone") else ""} for c in cards]
+    by_id = {c["id"]: c for c in cards}
+    waiting = [c for c in cards if c.get("folder") == folder_backlog()]
 
     groups = []
     for t in titles:
@@ -718,7 +1129,7 @@ def backlog_rows(
         add(c, None)
 
     if milestone:
-        rows = [r for r in rows if _fold(r["milestone"]) == _fold(milestone)]
+        rows = [r for r in rows if _same_release(r["milestone"], milestone)]
     if tag:
         rows = [r for r in rows if any(_fold(t) == _fold(tag) for t in r["tags"])]
     if card_type:
@@ -726,12 +1137,161 @@ def backlog_rows(
     return rows
 
 
+def release_github_milestones(text: str) -> list[str]:
+    """The GitHub milestones an order file wraps: the value of every
+    ``**GitHub milestone:** <title>`` line, in file order, each trimmed and each
+    title once; a parenthesised placeholder and an empty line name nothing.
+    Mirror: ``Get-P20ReleaseGitHubMilestones`` in ``Scripts/Get-MilestoneOrder.ps1``."""
+    titles: list[str] = []
+    pattern = r"(?m)^" + re.escape(stamp_github_milestone()) + r"[ \t]*([^\r\n]*?)[ \t]*\r?$"
+    for m in re.finditer(pattern, text or ""):
+        value = m.group(1)
+        if not value or value.startswith("("):
+            continue
+        if value not in titles:
+            titles.append(value)
+    return titles
+
+
+def backlog_wraps(files: dict[str, str]) -> dict[str, str]:
+    """GitHub milestone title -> the release whose order file wraps it (the file's
+    ``# `` heading). ``files`` is keyed ``<folder>/<name>`` as ``backlog_rows``
+    takes them; read ``releases/`` before the older ``milestones/``, each by name
+    (ordinal), and a milestone two files wrap is the first's. A file with no
+    heading wraps nothing. Mirror: ``Get-P20BacklogWraps``."""
+    wraps: dict[str, str] = {}
+    picked: set = set()
+    for k in release_file_keys(files):
+        release = milestone_file_title(files[k])
+        if not release:
+            continue
+        # A release tag is its version: of the files for one version only the one
+        # ``release_plan_file`` picks (first in ``release_file_keys`` order, at its own slug)
+        # wraps, and the release it names is the plan's shown title, that file's heading.
+        v = release_version(release)
+        if v is not None:
+            if v in picked or release_order_file(files, release)["key"] != k:
+                continue
+            picked.add(v)
+        for title in release_github_milestones(files[k]):
+            wraps.setdefault(title, release)
+    return wraps
+
+
+def _issue_key(url: str) -> str:
+    return (url or "").strip().rstrip("/").lower()
+
+
+def _issue_day(issue: dict) -> str:
+    m = _DAY.match(str(issue.get("createdAt") or ""))
+    return m.group(0) if m else ""
+
+
+def configured_label(tags: list[str], wanted) -> str:
+    """The first of an issue's labels that names one of ``wanted``, ignoring case
+    (GitHub's label names are), answered as the configured name -- ``Sev2`` is
+    ``sev2``. "" for none. The CLI's ``Get-P20TriageLabel`` is the same rule."""
+    by_lower = {str(w).lower(): str(w) for w in wanted}
+    return next((by_lower[t.lower()] for t in tags if t.lower() in by_lower), "")
+
+
+def backlog_issues(
+    rows: list[dict],
+    cards: list[dict],
+    issues: list[dict],
+    files: dict[str, str],
+    severities: list[str],
+    milestone: str = "",
+    tag: str = "",
+    card_type: str = "",
+) -> dict:
+    """The Backlog's tracker half (docs/hub/milestones.md, "The Backlog: the order
+    as a table"): ``backlog_rows``' rows joined to the Space's open issues, and the
+    open issues no card holds. Pure; ``{"rows": [...], "issues": [...]}``.
+
+    A card holds an issue when its own link (``backlog_card``'s ``link``) is the
+    issue's address, ignoring case and a trailing slash. Each row gains ``number``
+    and ``url`` (its issue's, else None and ""), ``severity`` (the issue's first
+    label in ``severities``, "" for none), ``opened`` (the day the issue was opened,
+    else the card's created day), ``state`` (the card's) and its ``release``: the
+    card's own line (``milestone``), else the release whose order file wraps the
+    issue's GitHub milestone (``backlog_wraps``), else "" -- ``from_milestone``
+    True when the wrap placed it. Each open issue with no card is
+    ``{number, title, url, severity, opened, milestone, release, from_milestone}``,
+    ``milestone`` its GitHub milestone and ``release`` the wrap's, newest first
+    (opened, then number, descending). The filters are ``backlog_rows``': an issue
+    with no card has no tags and no type, so a ``tag`` or ``card_type`` filter
+    keeps none, and ``milestone`` matches its release ignoring case.
+
+    Mirror: ``Get-P20BacklogIssues`` in ``Scripts/Read-Backlog.ps1``;
+    ``Tests/fixtures/parsers/backlog-issues.json`` holds the two to one table."""
+    wraps = backlog_wraps(files)
+    wanted = {s for s in severities or []}
+    open_issues = [i for i in issues or [] if str(i.get("state", "OPEN")).upper() == "OPEN"]
+    by_url = {_issue_key(i.get("url", "")): i for i in open_issues if i.get("url")}
+    by_id = {c["id"]: c for c in cards or []}
+    held = {_issue_key(c.get("link", "")) for c in cards or [] if c.get("link")}
+
+    def severity(issue: dict) -> str:
+        labels = [lab.get("name", "") if isinstance(lab, dict) else str(lab) for lab in issue.get("labels") or []]
+        return next((n for n in labels if n in wanted), "")
+
+    def gh_milestone(issue: dict) -> str:
+        m = issue.get("milestone")
+        return str(m.get("title") or "") if isinstance(m, dict) else str(m or "")
+
+    out_rows = []
+    for r in rows:
+        card = by_id.get(r["id"], {})
+        issue = by_url.get(_issue_key(card.get("link", ""))) if card.get("link") else None
+        release, wrapped = r["milestone"], False
+        if not release and issue:
+            release = wraps.get(gh_milestone(issue), "")
+            wrapped = bool(release)
+        out_rows.append(
+            {
+                **r,
+                "number": int(issue["number"]) if issue else None,
+                "url": str(issue.get("url") or "") if issue else "",
+                "severity": severity(issue) if issue else "",
+                "opened": (_issue_day(issue) if issue else "") or r.get("created", ""),
+                "state": card.get("state", ""),
+                "release": release,
+                "from_milestone": wrapped,
+            }
+        )
+
+    out_issues = []
+    if not tag and not card_type:
+        for i in open_issues:
+            if _issue_key(i.get("url", "")) in held:
+                continue
+            title = gh_milestone(i)
+            release = wraps.get(title, "")
+            if milestone and not _same_release(release, milestone):
+                continue
+            out_issues.append(
+                {
+                    "number": int(i.get("number", 0)),
+                    "title": str(i.get("title") or ""),
+                    "url": str(i.get("url") or ""),
+                    "severity": severity(i),
+                    "opened": _issue_day(i),
+                    "milestone": title,
+                    "release": release,
+                    "from_milestone": bool(release),
+                }
+            )
+    out_issues.sort(key=lambda i: (i["opened"], i["number"]), reverse=True)
+    return {"rows": out_rows, "issues": out_issues}
+
+
 def _parse_status_metadata(content: str, type_names=_DEFAULT_TYPE_NAMES, folder: str = "") -> dict:
     """Extract the file-content-derived fields of PromptInfo.
 
-    Returns a dict with keys: title, type, name, linked, tracker, billable, assigned, agent, from_record, sprint,
-    milestone, tags, progress, checked, total, ado_url, pr_url, previous_round, design, commits, status --
-    the content half of the Card model (docs/hub/cards.md, "The model, as the agent serves it").
+    Returns a dict with keys: title, type, name, linked, tracker, billable, assigned, assigned_seat, agent,
+    from_record, sprint, milestone, tags, progress, checked, total, ado_url, pr_url, previous_round, design,
+    commits, status -- the content half of the Card model (docs/hub/cards.md, "The model, as the agent serves it").
     ``id`` comes from the FILENAME (``card_id``), so the caller adds it. Fields that need filesystem access (file
     name, modified date) are filled in by the caller.
     """
@@ -797,6 +1357,8 @@ def _parse_status_metadata(content: str, type_names=_DEFAULT_TYPE_NAMES, folder:
         "billable": card_billable(content),
         # Who takes it: the **Assigned:** line's value (me, or a size), "" for nobody.
         "assigned": card_assigned(content),
+        # The seat of the org chart the Assigned line names (Route -Seat), "" for none.
+        "assigned_seat": card_assigned_seat(content),
         # Who did the work, when an agent did: the **Agent:** line's model id, "" for none.
         "agent": card_agent(content),
         # The meeting record an agenda line came from: the **From:** line's

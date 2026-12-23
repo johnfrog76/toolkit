@@ -613,6 +613,38 @@ tkEnv | Out-Null
 Assert-True 'importing the module outside a git repository (Env -Startup) leaves $LASTEXITCODE at 0' ($exitOut -match '(?m)^IMPORT-EXIT=0\s*$') (($exitOut -split "`r?`n" | Select-String 'IMPORT-EXIT') -join ' ')
 Assert-True 'Env typed outside a git repository leaves $LASTEXITCODE at 0' ($exitOut -match '(?m)^ENV-EXIT=0\s*$') (($exitOut -split "`r?`n" | Select-String 'ENV-EXIT') -join ' ')
 
+# -- 6b. What the Azure DevOps probe was told: the shared table ----------------
+# The tracker row's rule -- reachable, a refused sign-in with its code, or
+# unreachable -- over the table Tests/test_ado_refusal.py reads for the agent's
+# /env, so the terminal and the web UI name one refusal with one sentence. A 401
+# is a status, never any 401 in the words; a success is never scanned.
+Write-Host ""
+Write-Host "  The Azure DevOps probe's answer (the shared table)" -ForegroundColor Magenta
+. (Join-Path $pkgRoot 'Scripts/Get-AdoToken.ps1')
+$refusalTable = Get-Content -LiteralPath (Join-Path $testDir 'fixtures/ado-refusal/table.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$refusalRan = 0
+foreach ($row in @($refusalTable.rows)) {
+    if ($row.PSObject.Properties['cli'] -and $row.cli) {
+        Write-Host "  SKIP  the probe table, $($row.case): $($row.cli)" -ForegroundColor DarkGray
+        continue
+    }
+    $refusalRan++
+    $lines = @(@(([string]$row.stdout) -split "`r?`n") + @(([string]$row.stderr) -split "`r?`n") | Where-Object { $_ -ne '' })
+    $outLines = @(([string]$row.stdout) -split "`r?`n" | Where-Object { $_ -ne '' })
+    $verdict = Get-P20AdoProbeVerdict -ExitCode ([int]$row.exit) -Out $outLines -Lines $lines
+    $wantCode = if ($null -eq $row.code) { '' } else { [string]$row.code }
+    Assert-True "the probe table, $($row.case): reads $($row.read)$(if ($wantCode) { " ($wantCode)" })" `
+        ($verdict.Read -ceq $row.read -and "$($verdict.Code)" -ceq $wantCode) "got $($verdict.Read) [$($verdict.Code)]"
+    $detail = Format-P20AdoProbeDetail -OrgUrl ([string]$refusalTable.org) -Verdict $verdict -Slug ([string]$refusalTable.slug)
+    Assert-True "the probe table, $($row.case): the row's sentence" ($detail -ceq $row.detail) "got [$detail]"
+    if ($row.read -eq 'refused') {
+        # The Tier line Env prints for this refusal: the agent's /env tierLabel is held to the same words.
+        $tierLine = Format-P20TierTwoLabel -Why (Format-P20AdoRefusedTierWhy -Slug ([string]$refusalTable.slug) -Code ([string]$verdict.Code))
+        Assert-True "the probe table, $($row.case): the tier label" ($tierLine -ceq $row.tierLabel) "got [$tierLine]"
+    }
+}
+Assert-True 'the probe table ran its rows (all but the agent-only ones)' ($refusalRan -ge 10) "ran $refusalRan"
+
 # -- 7. No network on import; the tier on first need ---------------------------
 # Importing the module asks no tracker anything: a tool that loads it for one
 # function must open no connection. The tracker's tools here are REAL commands
@@ -794,9 +826,11 @@ tkEnv *>&1 | Out-String -Width 4096
         $flatEnv = $refusedEnv.Out -replace '\s+', ' '
         if ($row.Code) {
             Assert-True "Env, Azure DevOps refusing the sign-in ($($row.Why)): the tracker row names the code and the next step" `
-                ($flatEnv -match ('\[X\]\s+ADO Add-on\s+refused the sign-in \(acme, ' + $row.Code + '\) -- sign in again \(az login\), check spaces\.liveado\.tenant, or az devops login with a personal access token -- docs/modules/ado\.md, "Signing in with a personal Microsoft account"')) $refusedEnv.Out
+                ($flatEnv -match ('\[X\]\s+ADO Add-on\s+refused the sign-in \(acme, ' + $row.Code + '\) -- sign in again \(az login --allow-no-subscriptions\), check spaces\.liveado\.tenant, or az devops login with a personal access token -- docs/modules/ado\.md, "Signing in with a personal Microsoft account"')) $refusedEnv.Out
+            # The tier line is the shared table's label for this code, word for word -- the agent's /env tierLabel.
+            $wantTier = [string](@($refusalTable.rows | Where-Object { $_.code -ceq $row.Code -and $_.PSObject.Properties['tierLabel'] })[0].tierLabel)
             Assert-True "Env, Azure DevOps refusing the sign-in ($($row.Why)): never 'unreachable', and the tier line says why" `
-                ($flatEnv -notmatch 'ADO Add-on\s+unreachable' -and $flatEnv -match ("Tier: [^\[]*Azure DevOps refused the sign-in \(" + $row.Code + "\)")) $refusedEnv.Out
+                ($wantTier -and $flatEnv -notmatch 'ADO Add-on\s+unreachable' -and $flatEnv -match ('Tier: ' + [regex]::Escape($wantTier))) $refusedEnv.Out
         }
         else {
             Assert-True "Env, Azure DevOps, $($row.Why): the row still reads unreachable" `

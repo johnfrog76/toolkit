@@ -42,6 +42,12 @@ describe("MarkdownViewer: On this page", () => {
     expect(names).toEqual(["Problem", "Round", "Detail", "Round"]);
   });
 
+  it("keeps the contents' list role, though it draws them without bullets", () => {
+    const { container } = render(<MarkdownViewer content={LONG} />);
+    const list = container.querySelector("nav ul")!;
+    expect(list.getAttribute("role")).toBe("list");
+  });
+
   it("gives two headings with the same words two ids, and the list points at them", () => {
     const { container } = render(<MarkdownViewer content={LONG} />);
     const ids = Array.from(container.querySelectorAll("h2")).map((h) => h.id);

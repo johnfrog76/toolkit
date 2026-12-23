@@ -136,6 +136,30 @@ describe("a tile", () => {
     expect(button.getAttribute("aria-describedby")).toBeNull();
   });
 
+  it("shows keyboard focus with Fluent's own ring, the one the switch beside it draws", () => {
+    draw(
+      <>
+        <Tile id="hub" title="Hub folder" nameBefore="Open " onOpen={() => undefined} />
+        <Switch label="Beside it" />
+      </>,
+    );
+    const body = screen.getByRole("button", { name: "Open Hub folder" });
+    const beside = document.querySelector(".fui-Switch")!;
+    // Fluent's createFocusOutlineStyle: a 2px ring in the focus stroke, drawn on ::after while
+    // tabster marks the element as keyboard-focused.
+    const ring =
+      /\[data-fui-focus-(visible|within)\][^{]*::after\s*\{[^}]*border:\s*2px solid var\(--colorStrokeFocus2\)/;
+    expect(rulesOf(beside)).toMatch(ring);
+    expect(rulesOf(body)).toMatch(ring);
+    // The ring is placed from the box it surrounds, so the box is its positioning context.
+    expect(rulesOf(body)).toMatch(/position:\s*relative/);
+    // The browser's own outline is put away, as createFocusOutlineStyle does, and no
+    // hand-drawn outline in another colour stands in for the ring.
+    expect(rulesOf(body)).toMatch(/:focus-visible\s*\{[^}]*outline-style:\s*none/);
+    expect(rulesOf(body)).not.toMatch(/outline:[^;]*solid/);
+    expect(rulesOf(body)).not.toMatch(/colorBrandStroke1/);
+  });
+
   it("colours the line with the error colour on a danger tile, and only there", () => {
     draw(
       <>

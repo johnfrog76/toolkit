@@ -2,25 +2,27 @@ import { useState } from "react";
 import { useUserRefetch } from "../../hooks/useUserRefetch";
 import { useNavigate } from "react-router";
 import { DocumentTextRegular, FolderRegular } from "@fluentui/react-icons";
-import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { ActionDialog } from "./ActionDialog";
-import { archiveWhat } from "./confirmWords";
+import { narrowedCount } from "../../shared/filterAxes";
 import { cardActionData, useCardActionContext } from "./CardActionMenu";
 import { commandResultMessage } from "./cliBridge";
 import type { ActionDialogTab } from "./ActionDialog";
 import { ListPanel } from "../../shell/kinds/ListPanel";
 import type { PanelStatus } from "../../shell/kinds/ListPanel";
 import type { CardItemData, MetaItem } from "../../shell/CardItem";
-import { useGetStatusQuery, useArchivePromptMutation, useMoveCardMutation } from "./api.ado";
-import { filterPrompts } from "./promptFilters";
+import { useGetStatusQuery, useMoveCardMutation } from "./api.ado";
+import { filterPrompts, type PromptFilter } from "./promptFilters";
+import { filteredEmptyMessage, inForce } from "./filteredEmpty";
+import { FOCUS_AXIS_LABEL } from "./focusFilterAxes";
 import { billableOutcomeMessage, useBillableToggle } from "./useBillableToggle";
 import { laneBadgeColor, laneBadgeGlyph, useLaneLabel } from "./laneNames";
+import { laneFor } from "./legalMoves";
 import type { Lane } from "./legalMoves";
 import type { CommandResponse, PromptInfo } from "./api.ado";
 import { getProjectTag } from "./repoTags";
 import { trackerBadgeSpec } from "./TrackerBadge";
 import { cardPath } from "./paths";
-import { useLandCard } from "./useLandCard";
+import { useArchiveCard } from "./useArchiveCard";
 import { useRemindAbout } from "./useRemindAbout";
 import { usePlanCard } from "./PlanCardDialog";
 import { STATUS } from "../../shell/consts";
@@ -29,39 +31,36 @@ import type { EmptyMessage } from "../../shared/EmptyState";
 export function PromptStatus({
   filter = "",
   globalState = "All",
-  stateOptions = ["All"],
   activeRepo = null,
   typeFilter = "All",
   linkFilter = "All",
 }: {
   filter?: string;
+  /** The Card lane: the shell's lane filter, chosen in the Focus tab's bar. */
   globalState?: string;
-  stateOptions?: string[];
   activeRepo?: string | null;
   typeFilter?: string;
   linkFilter?: string;
 }) {
   const navigate = useNavigate();
   const { data, isLoading, isError, isFetching, refetch } = useGetStatusQuery();
-  const [archive] = useArchivePromptMutation();
   const [moveCard] = useMoveCardMutation();
   const billing = useBillableToggle();
   const remind = useRemindAbout();
-  const land = useLandCard();
+  // Archive (move to Done) is the board's drop on Done: one question, and Land
+  // behind it when the pull request merged (useArchiveCard, DoneConfirm).
+  const archive = useArchiveCard();
   const plan = usePlanCard();
   const laneLabel = useLaneLabel();
   // What this row may do is the action model's answer, not this file's: the
   // board draws the same one (cardActions.ts, CardActionMenu.tsx).
   const actionContext = useCardActionContext();
   const [archiving, setArchiving] = useState<string | null>(null);
-  const [pending, setPending] = useState<{ file: string; title: string; label: string } | null>(
-    null,
-  );
+  // What the last Move came to. An Archive's line is the hook's.
   const [toast, setToast] = useState<{
     file: string;
     result: CommandResponse;
   } | null>(null);
-  const [statusFilter, setStatusFilter] = useState("All");
   const [dialogState, setDialogState] = useState<{
     open: boolean;
     tab: ActionDialogTab;
@@ -87,62 +86,29 @@ export function PromptStatus({
   );
   // ONE set of predicates, shared with the board (promptFilters.ts): two pictures
   // of the same cards must never be able to show different cards.
-  const globalActive = globalState !== "All";
-  const activeStatus = globalActive ? globalState : statusFilter;
+  // The lane is the page's filter (Focus's bar, Card lane): the panel has no control of
+  // its own, so two controls can never disagree about which cards are shown.
+  const activeStatus = globalState;
   const searchFiltered = filterPrompts(prompts, {
     activeRepo,
     status: activeStatus,
+    tracker: actionContext.tracker,
     text: filter,
     type: typeFilter,
     link: linkFilter,
   });
 
-  const confirmArchive = async () => {
-    if (!pending) return;
-    const { file } = pending;
-    setPending(null);
-    await handleArchive(file);
-  };
-
-  const handleArchive = async (file: string) => {
-    setArchiving(file);
-    setToast(null);
-    try {
-      const result = await archive({ file }).unwrap();
-      setToast({ file, result });
-    } catch {
-      setToast({
-        file,
-        result: {
-          command: "Archive",
-          status: "error",
-          exit_code: -1,
-          output: null,
-          error: "Network error",
-          duration: 0,
-        },
-      });
-    } finally {
-      setArchiving(null);
-    }
-  };
-
   // Done is the archive, and asks first; every other lane writes a person's line
   // through the Move verb. No optimistic update -- the refetch moves the card, and
-  // a refusal comes back as the verb's own sentence (commandResultMessage).
-  const requestArchive = (p: PromptInfo) => {
-    const title = p.title || p.file;
-    const id = p.ado_url?.match(/\/(\d+)(?:[?#]|$)/)?.[1];
-    const truncated = title.length > 35 ? title.slice(0, 35) + "…" : title;
-    const label = id ? `#${id} ${truncated}` : truncated;
-    setPending({ file: p.file, title, label });
-  };
-
+  // a refusal comes back as the verb's own sentence (commandResultMessage). The
+  // latest act's line replaces the last one's.
   const handleMove = async (p: PromptInfo, to: Lane) => {
     if (to === STATUS.done) {
-      requestArchive(p);
+      setToast(null);
+      archive.open(p);
       return;
     }
+    archive.clearResult();
     setArchiving(p.file);
     setToast(null);
     try {
@@ -169,7 +135,7 @@ export function PromptStatus({
   const empty: EmptyMessage = isError
     ? {
         icon: cardIcon,
-        tone: "error",
+        tone: "unread",
         title: "Could not load your cards",
         detail: "The agent did not answer. Nothing was read.",
       }
@@ -179,19 +145,51 @@ export function PromptStatus({
         detail:
           "A card you start lands here, and leaves when you archive it. The + below starts one.",
       };
+  // Whether one choice alone keeps a card, by the same rule the list uses.
+  const keptBy = (p: PromptInfo, choice: Partial<PromptFilter>) =>
+    filterPrompts([p], {
+      activeRepo: null,
+      status: "All",
+      text: "",
+      tracker: actionContext.tracker,
+      ...choice,
+    }).length > 0;
   const filteredEmpty: EmptyMessage | undefined =
     !isError && prompts.length > 0
       ? {
           icon: cardIcon,
           tone: "filtered",
-          // A state is named only when one is set: the type or the linkedness
-          // row can hide everything too.
-          title: filter
-            ? `No cards matching "${filter}"`
-            : activeStatus !== "All"
-              ? `No cards are ${activeStatus}`
-              : "No cards match the filters",
-          detail: `${prompts.length} hidden by the filter.`,
+          // The search, then each filter that hides a card -- type, link, project, lane --
+          // by the bar's words, as every Focus panel says it. Each asks the one rule
+          // (filterPrompts) with only its own choice set.
+          ...filteredEmptyMessage({
+            noun: "cards",
+            search: filter,
+            rows: prompts,
+            matchesSearch: (p) => keptBy(p, { text: filter }),
+            filters: inForce<PromptInfo>(
+              typeFilter !== "All" && {
+                label: FOCUS_AXIS_LABEL.type,
+                value: typeFilter,
+                keeps: (p) => keptBy(p, { type: typeFilter }),
+              },
+              linkFilter !== "All" && {
+                label: FOCUS_AXIS_LABEL.link,
+                value: linkFilter,
+                keeps: (p) => keptBy(p, { link: linkFilter }),
+              },
+              activeRepo && {
+                label: FOCUS_AXIS_LABEL.project,
+                value: activeRepo,
+                keeps: (p) => keptBy(p, { activeRepo }),
+              },
+              activeStatus !== "All" && {
+                label: FOCUS_AXIS_LABEL.lane,
+                value: laneLabel(activeStatus),
+                keeps: (p) => keptBy(p, { status: activeStatus }),
+              },
+            ),
+          }),
         }
       : undefined;
 
@@ -210,8 +208,8 @@ export function PromptStatus({
       }
     : remind.added
       ? { tone: "success", text: remind.added, onDismiss: remind.clearAdded }
-      : land.landed
-        ? { tone: "success", text: land.landed, onDismiss: land.clearLanded }
+      : archive.result
+        ? { ...archive.result, onDismiss: archive.clearResult }
         : plan.done
           ? { tone: "success", text: plan.done, onDismiss: plan.clearDone }
           : toast
@@ -219,13 +217,8 @@ export function PromptStatus({
                 tone: toast.result.status === "success" ? "success" : "error",
                 text:
                   toast.result.status === "success"
-                    ? `✓ ${toast.result.command === "Move" ? "Moved" : "Archived"} ${toast.file}`
-                    : `✗ ${commandResultMessage(
-                        toast.result,
-                        toast.result.command === "Move"
-                          ? `${toast.file} was not moved`
-                          : `Archive of ${toast.file} did not complete`,
-                      )}`,
+                    ? `✓ Moved ${toast.file}`
+                    : `✗ ${commandResultMessage(toast.result, `${toast.file} was not moved`)}`,
                 onDismiss: () => setToast(null),
               }
             : undefined;
@@ -241,11 +234,14 @@ export function PromptStatus({
     const tracker = trackerBadgeSpec(p.tracker);
     if (tracker) meta.push({ badge: tracker });
     meta.push({ text: `Sprint: ${p.sprint}` }, { text: `Modified: ${p.modified}` });
+    // The lane the Board draws the card in, by the Board's own rule: on an Azure DevOps
+    // Space, which draws no Backlog lane, a planned card is drawn -- and named -- Active.
+    const lane = laneFor(p.status, actionContext.tracker);
     meta.push({
       badge: {
-        label: laneLabel(p.status),
-        color: laneBadgeColor(p.status),
-        glyph: laneBadgeGlyph(p.status),
+        label: laneLabel(lane),
+        color: laneBadgeColor(lane),
+        glyph: laneBadgeGlyph(lane),
       },
     });
     // Said only when it is the exception.
@@ -276,7 +272,6 @@ export function PromptStatus({
         onToggleBillable: () => billing.toggle(p),
         onCreatePR: () => openDialog("pr"),
         onRemind: () => remind.open(p),
-        onLand: () => land.open(p),
         onPlan: (kind) => plan.open(p, kind),
       }),
     };
@@ -293,30 +288,20 @@ export function PromptStatus({
         empty={empty}
         filteredEmpty={filteredEmpty}
         loading={reading ? { label: "Loading prompts..." } : undefined}
-        pickers={[
-          {
-            label: "State",
-            value: activeStatus,
-            options: stateOptions.map((s) => ({ value: s, label: s })),
-            onChange: setStatusFilter,
-            disabled: globalActive || isError || reading,
-          },
-        ]}
         refresh={{ onClick: handleRefetch, isFetching: userRefetching, disabled: isLoading }}
-        count={searchFiltered.length}
+        // "3 of 12" while the page's filters or its search narrow the list.
+        count={narrowedCount(
+          searchFiltered.length,
+          prompts.length,
+          searchFiltered.length < prompts.length,
+        )}
         status={status}
         create={{ label: "New card", onClick: () => openDialog("create") }}
       />
       <ActionDialog open={dialogState.open} onClose={closeDialog} tab={dialogState.tab} />
       {remind.dialog}
-      {land.dialog}
+      {archive.dialog}
       {plan.dialog}
-      <ConfirmDialog
-        open={!!pending}
-        what={archiveWhat(pending?.label ?? "")}
-        onCancel={() => setPending(null)}
-        onConfirm={confirmArchive}
-      />
     </>
   );
 }

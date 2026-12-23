@@ -54,6 +54,10 @@ export const STAMPS = consts.stamps as {
    *  `milestone` is the release line's older name, read forever; the agent reads the card, so this half reads neither. */
   release: string;
   milestone: string;
+  /** An order file's line naming a GitHub milestone the release wraps; the agent reads it, so this half does not. */
+  githubMilestone: string;
+  /** A release plan file's line marking it a maintenance plan (`**Maintenance:** yes`); the agent and the CLI read it, so this half does not. */
+  maintenance: string;
   sprint: string;
   /** Who did the work on a card an agent worked: `**Agent:** <model id>`, beside the Assigned line. */
   agent: string;
@@ -114,6 +118,8 @@ export const TOKENS = consts.tokens as {
   spec: string;
   /** The card's `Tags:` line, which Tag writes. */
   tags: string;
+  /** The words in the bullet Land writes between the pull request's number and the base branch. */
+  squashPhrase: string;
 };
 
 /** The folders a card lives in -- in play, done, planned -- the Space's folder for its pictures, and its folder of release orders
@@ -279,6 +285,18 @@ export const RITUALS = consts.rituals as {
   /** What moved: a slot item's motion -- closed, started, inProgress --
    *  and the card bullet whose hash it counts. The agent and the CLI read them. */
   motions: string[];
+  /** A release title's state -- inProgress, planned, shipped: what GET /api/backlog's
+   *  `releases` answers with, and the Releases tab's pill names. */
+  releaseStates: string[];
+  /** The mark on a card a release tag was cut without, `{tag}` the plan it came from:
+   *  the Releases read's and the Backlog row's own words, which the agent sends. */
+  releaseCarried: string;
+  /** A card's state when a release tag holds every commit of it the clone has (the agent's alone). */
+  releaseCardShipped: string;
+  /** The sentence for release tags whose commit walk failed, `{tags}` joined with ", " (both halves read it). */
+  releaseWalkFailed: string;
+  /** The sentence for cards' hashes the clone could not be asked about (both halves read it). */
+  releaseHashesUnread: string;
   /** The suggestion's shapes (start, delegate, route, place): what its action is --
    *  the Team Agile page opens the hand-off box for the first two and Triage for the rest. */
   suggestShapes: string[];
@@ -548,8 +566,9 @@ export const ORG = consts.org as {
   /** Characters offered after every person while they are listed; may be empty.
    *  A portrait is an id of `portraits` or of these. */
   portraitCandidates: string[];
-  /** The one rule naming the seats that take a portrait: `root` (the root
-   *  position's seat) or a key of `roles` (the seats of a position with that role). */
+  /** The one rule naming the seats that take a portrait: `all` (every seat), or
+   *  `root` (the root position's seat) or a key of `roles` (the seats of a
+   *  position with that role). */
   portraitSeats: string[];
   /** The executive seats, by the same entries (`root` or a key of `roles`), each
    *  with the face it draws when it holds no portrait of its own. What an
@@ -611,6 +630,9 @@ export const RE = {
   /** One Co-Authored-By trailer line of a commit message, the key in any case:
    *  group 1 the name before the `<email>`, untrimmed. */
   coAuthorTrailer: toRegExp(consts.regex.coAuthorTrailer),
+  /** Land's last line: group 1 `closed` or `skipped`, group 2 the reason it
+   *  skipped the close, in Land's own words. */
+  landClose: toRegExp(consts.regex.landClose),
 };
 
 /**
@@ -618,7 +640,27 @@ export const RE = {
  * person types, and the name of the object /env carries for the sign-in strip.
  * Said and checked, never run -- this app only shows the command.
  */
+/** The package's own repository, as an address (consts.json `repository`): where
+ *  the toolkit's own documents are read when the app has no room for them. */
+export const REPOSITORY = consts.repository as { url: string };
+
 export const SIGN_IN = consts.signIn as {
   azCommand: string;
   envField: string;
+  /** The rest is the CLI's and the agent's rule for a refused sign-in; the web shows
+   *  what /env serves (`checks.adoReachable.refusal`) and reads none of it. */
+  refusalCodeRegex: string;
+  refusalStatusRegex: string;
+  refusalStatusLabel: string;
+  refusalPageRegex: string;
+  refusalPageLabel: string;
+  refusalDoc: string;
+  refusalNextStep: string;
+  refusalDetail: string;
+  /** The tracker row's sentence when the org answered and when it did not; the
+   *  tracker card's line is read from them (`{org}` the org, or a GitHub owner). */
+  connectedDetail: string;
+  unreachableDetail: string;
+  refusalTierWhy: string;
+  tierTwoLabel: string;
 };

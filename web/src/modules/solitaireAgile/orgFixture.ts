@@ -4,14 +4,34 @@ import type { OrgResponse } from "./api.solitaireAgile";
 
 // The Org page's tests read the SHARED table's responses
 // (Tests/fixtures/org/charts/), the documents the CLI's reader and the agent's
-// are held to, plus the fields only the route adds. The table writes every
-// prompt as an empty file, so the reading room's title for one is its name
-// without `.prompt.md`, and its ref is `yours/<name>`; a seat's modelName is
-// the model map's name as the agent looks it up (docs/hub/org.md, "The
-// response"). Test-only: nothing in the app imports this file.
+// are held to, plus the fields only the route adds. Each prompt's title and
+// description are the table's own `routeFields` rows, which the agent's suite
+// asserts the route serves; a position that names no prompt carries nulls. The
+// table writes each prompt into the hub, so its ref is `yours/<name>`; a seat's
+// modelName is the model map's name as the agent looks it up (docs/hub/org.md,
+// "The response"). Test-only: nothing in the app imports this file.
 
 const PACKAGE = path.resolve(__dirname, "../../../..");
 const CHARTS = path.join(PACKAGE, "Tests/fixtures/org/charts");
+const TABLE = JSON.parse(
+  fs.readFileSync(path.join(PACKAGE, "Tests/fixtures/org/table.json"), "utf8"),
+) as {
+  cases: {
+    name: string;
+    expect: {
+      chart?: string;
+      routeFields?: Record<string, { promptTitle: string; promptDescription: string | null }>;
+    };
+  }[];
+};
+
+/** The table's routeFields for a chart, by position id: the first case that states that chart. */
+function routeFieldsOf(name: string) {
+  const row = TABLE.cases.find((c) => c.expect.chart === `charts/${name}.json`);
+  if (!row?.expect.routeFields)
+    throw new Error(`No case of the org table states routeFields for ${name}`);
+  return row.expect.routeFields;
+}
 const MODEL_MAP = JSON.parse(fs.readFileSync(path.join(PACKAGE, "Config/models.json"), "utf8")) as {
   models: Record<string, { name?: string; family?: string }>;
   current: Record<string, string>;
@@ -70,9 +90,14 @@ export function orgResponse(name: string): OrgResponse {
     activeTree: string;
     tree: OrgResponse["tree"];
   };
+  const fields = routeFieldsOf(name);
   for (const p of chart.tree.positions) {
     const stem = p.prompt ? p.prompt.replace(/\.prompt\.md$/, "") : null;
-    p.promptTitle = stem;
+    const row = p.prompt ? fields[p.id] : undefined;
+    if (p.prompt && !row)
+      throw new Error(`The org table states no routeFields for ${name}'s ${p.id}`);
+    p.promptTitle = row?.promptTitle ?? null;
+    p.promptDescription = row?.promptDescription ?? null;
     p.promptRef = stem ? `yours/${stem}` : null;
     p.defaultModelName = modelNameOf(p.defaultModel);
     p.defaultModelFamily = modelFamilyOf(p.defaultModel);

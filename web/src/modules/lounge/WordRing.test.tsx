@@ -102,6 +102,8 @@ describe("the word ring", () => {
     expect(screen.getByLabelText("your word").textContent).toBe("pea");
     fireEvent.keyDown(group, { key: "Enter" });
     expect(screen.getByRole("list", { name: "words kept" }).textContent).toBe("pea");
+    // Stated, not implied: a list drawn without bullets loses its role in Safari.
+    expect(screen.getByLabelText("words kept").getAttribute("role")).toBe("list");
     type(group, "pcae");
     fireEvent.keyDown(group, { key: "Enter" });
     expect(screen.getByRole("list", { name: "words kept" }).textContent).toBe("pea");

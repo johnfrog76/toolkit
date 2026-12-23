@@ -1,0 +1,7 @@
+Owner · Sam
+  Team lead · opus · merges
+    PM · haiku
+    Test runner · haiku
+    Builder · pool: sonnet
+
+staffed: 4 of 4

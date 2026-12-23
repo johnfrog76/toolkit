@@ -80,7 +80,7 @@ function GeneratedPlayer({ resolution }: { resolution: DeckResolution }) {
     return centered(
       <EmptyState
         icon={<SlideTextRegular />}
-        tone="error"
+        tone="unread"
         title={error?.title ?? "Nothing to play"}
         detail={error?.detail}
       />,

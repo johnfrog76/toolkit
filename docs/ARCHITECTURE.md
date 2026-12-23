@@ -56,7 +56,8 @@ all. `corsOrigins` matters only when a browser calls the agent's origin directly
 
 `GET /api/env` is the single round trip the web shell gates on before it renders anything. It
 answers: `version` (the product's, `consts.json`'s -- the System page's Environment card shows it in
-its footer), machine and OS, `tier` and its label, `spaceStatus`, the `features` map, whether an
+its footer), machine and OS, `tier` and its label (where Azure DevOps refused the sign-in, `Env`'s Tier
+line word for word, from `consts.json` `signIn`), `spaceStatus`, the `features` map, whether an
 Anthropic key is configured, `displayName`, `cliPrefix`, the `cardTypes` a card may be, two derived booleans named by `consts.json`
 -- `startWorkLaunch` (`claude` on the agent's `PATH`) and `claudeUsage` (Claude Code's session files on
 this machine, the **Claude Code usage** inventory row's rule) --, `azSignIn` (`{needed, installed, signedIn, command}`: whether the shell draws the Azure DevOps sign-in strip, probed by `az account show` behind the reachability probe's cache, [the add-on](modules/ado.md#signing-in)), `tracker`
@@ -67,7 +68,8 @@ Team Agile's `switch` as set -- `features` already carries the gate), `identity`
 information rather than a check -- `hubManifest`, `orgState` and `activePrompts` -- carries
 `info: true`, is always ok and is never counted, so the panel's count of checks is the data's;
 `activePrompts` carries its `count` and `promptsVolume` the hub's `path` with the home folder written
-`~`), and the active Space's config
+`~`; `adoReachable`, where Azure DevOps refused the sign-in, carries `refusal` -- `{code, nextStep}`, by the
+rule `Env`'s row reads too, in `consts.json` `signIn`), and the active Space's config
 including the full `spaces` list -- each Space with its `tracker` and its own `laneNames`. `agent/README.md`'s Tier and identity sections have each field's
 fallback chain and why the tier probe runs off the event loop, cached 45 seconds, keyed by the owner for a GitHub address, with concurrent misses merged into one probe.
 
@@ -94,7 +96,8 @@ what is deliberately absent (a route named but not built, or retired outright) i
 `/api/issue/{n}`, `GET /api/status` and `GET /api/backlog` take an optional `?space=<slug>`: absent, the active Space as
 always; present, that Space's own entry in `spaces[]` (one lookup, `space_entry()` behind `space_scope()`
 in `agent/ado/accounting.py`), an undeclared slug a 404 naming it. `/api/visibility` also takes `?refresh=1`, past its per-repository cache, as `/api/env?refresh=1` goes past the probe's -- the Spaces card's Refresh. The tracker reads probe that Space's
-tier; `/api/status` and `/api/backlog` read that Space's `current/` and `backlog/` and ask no tracker. The Studio's Spaces card
+tier; `/api/status` reads that Space's `current/` and `backlog/` and asks no tracker, and `/api/backlog` reads them and
+then that Space's tracker for its open issues -- the kept tracker read, served from the standup's when that one is fresh, and waited on before the rows come back. The Studio's Spaces card
 reads its non-GitHub rows through `/api/status?space=` -- one row per Space, none switched into -- and every
 GitHub row through ONE read, `GET /api/studio/ledger` (`consts.json` `studio.ledgerRoute`): the three answers
 above for every GitHub Space, and its product's design counts, from one `gh api graphql` call plus a `gh run list` per repository, kept on the

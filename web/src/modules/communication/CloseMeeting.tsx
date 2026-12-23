@@ -1,10 +1,14 @@
 /**
- * Close a meeting from the browser: `MeetingAgenda -Close`, through the bridge.
+ * Archive a meeting from the browser: `MeetingAgenda -Close`, through the bridge.
  *
  * It moves a file -- the record leaves `manager/current/` for `manager/archive/`
  * and gains its `**Closed:**` stamp -- so it is the one action on these pages
- * that sits behind a confirm. Everything else here is a save. The confirm is
- * the house's one, `shared/ConfirmDialog`.
+ * that sits behind a confirm. Everything else here is a save. The act is the
+ * row vocabulary's Archive, the move to the archive, stamped closed: the row's
+ * menu, the page's button and the confirm all say Archive, as a goal's do over
+ * `NewGrowth -Close`. The confirm is the house's one, `shared/ConfirmDialog`:
+ * "Are you sure?", `Archive meeting "<title>"?`, Cancel and Archive. The caller
+ * says what happened, with the sentence `onClosed` hands it.
  *
  * Nothing in this component decides how a session closes. The verb does, in a
  * child pwsh; this asks, and shows what it said. A stated refusal (exit 2 --
@@ -24,21 +28,25 @@ interface Props {
   date: string;
   /** "" for the 1:1. */
   series?: string;
-  /** After a successful close -- the list is already invalidated. */
-  onClosed?: () => void;
+  /** What the meeting is called where it is shown: the question names it so. */
+  title: string;
+  /** After a successful archive -- the list is already invalidated -- with the
+   *  result line, in the question's words. */
+  onClosed?: (said: string) => void;
 }
 
 interface DialogProps {
   filename: string;
   date: string;
   series?: string;
+  title: string;
   /** Cancel, the dismiss, or a successful close. */
   onClose: () => void;
-  onClosed?: () => void;
+  onClosed?: (said: string) => void;
 }
 
 /** The confirm itself, mounted while it is asking: a list's menu opens it. */
-export function CloseMeetingDialog({ filename, date, series, onClose, onClosed }: DialogProps) {
+export function CloseMeetingDialog({ date, series, title, onClose, onClosed }: DialogProps) {
   const [message, setMessage] = useState<string | null>(null);
   const [run, { isLoading }] = useRunMeetingAgendaMutation();
 
@@ -50,11 +58,11 @@ export function CloseMeetingDialog({ filename, date, series, onClose, onClosed }
       }).unwrap();
       if (result.status === "success") {
         onClose();
-        onClosed?.();
+        onClosed?.(`Archived meeting "${title}".`);
         return;
       }
       // A refusal is the dialog's message, in the verb's own words.
-      setMessage(commandResultMessage(result, "Closed."));
+      setMessage(commandResultMessage(result, "Archived."));
     } catch {
       setMessage("Could not reach the agent. Nothing was moved.");
     }
@@ -63,12 +71,8 @@ export function CloseMeetingDialog({ filename, date, series, onClose, onClosed }
   return (
     <ConfirmDialog
       open
-      what={
-        <>
-          Close this meeting. <code>{filename}</code> moves to the archive, stamped with the date it
-          closed -- a closed session is the record, and is not edited or sent from here again.
-        </>
-      }
+      what={`Archive meeting "${title}"?`}
+      confirmLabel="Archive"
       busy={isLoading}
       message={message}
       onCancel={onClose}
@@ -77,7 +81,7 @@ export function CloseMeetingDialog({ filename, date, series, onClose, onClosed }
   );
 }
 
-export function CloseMeetingButton({ filename, date, series, onClosed }: Props) {
+export function CloseMeetingButton({ filename, date, series, title, onClosed }: Props) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -86,16 +90,17 @@ export function CloseMeetingButton({ filename, date, series, onClosed }: Props) 
         icon={<ArchiveRegular />}
         size="small"
         appearance="secondary"
-        title="Close this meeting"
+        title="Archive this meeting"
         onClick={() => setOpen(true)}
       >
-        Close
+        Archive
       </Button>
       {open && (
         <CloseMeetingDialog
           filename={filename}
           date={date}
           series={series}
+          title={title}
           onClose={() => setOpen(false)}
           onClosed={onClosed}
         />

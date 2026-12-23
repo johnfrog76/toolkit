@@ -134,7 +134,7 @@ export function PromptsCard() {
   const empty: EmptyMessage = error
     ? {
         icon,
-        tone: "error",
+        tone: "unread",
         title: "Could not read the prompts",
         detail: "The agent did not answer. Nothing was read.",
       }

@@ -14,10 +14,16 @@ A
 populated list carries no reason: a warning beside rows reads as a failure that
 did not happen.
 
-/prs and /work-items also say WHETHER the read failed, in ``ok``: false when the
-list is empty because the tracker did not answer, so a card draws a failure
-rather than an empty state. Their reason for a failed ``az`` read is what to
-do next; the command, its target and its exit code are the log's.
+/prs, /work-items, /dashboard and /dashboard/pipelines also say WHETHER the read
+failed, in ``ok``: false when the list (or the dashboard's counts) is empty
+because the tracker did not answer, so a card draws a failure rather than an
+empty state. Their reason for a failed ``az`` read is what to do next; the
+command, its target and its exit code are the log's.
+
+/prs also says WHICH projects did not answer, in ``unanswered``: each project
+a read failed for, once, in the Space's order. A list with rows carries no
+reason, so this is how a shorter list says what it is short of. /work-items has
+no such field: its one query is org-wide, so there is no project to name.
 """
 
 import asyncio
@@ -58,12 +64,19 @@ from ..core.consts import (
     visibility_unknown,
 )
 from ..core.identity import IDENTITY_MISSING_REASON, resolve_identity, warn_no_identity
-from ..core.tier import _resolve_tier
+from ..core.parsers import configured_label
+from ..core.tier import _resolve_tier, resolve_tier_refusal
 from .design import LIST_TTL_SECONDS
+from .pr_comments import open_threads_by_pr
 
 api = APIRouter()
 
 AZ_TIMEOUT_SECONDS = 30
+
+
+def _named_once(names: list[str]) -> list[str]:
+    """Each name once, in the order first seen: the projects that did not answer."""
+    return list(dict.fromkeys(names))
 
 
 def no_projects_reason(slug: str) -> str:
@@ -102,8 +115,10 @@ def _az_read(cmd: list[str], route: str, verb: str, target: str) -> tuple[list[d
     ``(rows, None)`` on success; ``([], failure)`` on any failure, its whole
     sentence written to the log. Exit 0 with nothing on stdout is a failure,
     not an empty list: an empty answer is ``[]``, and no output at all is the
-    shape of a read that did not happen. ``WARNING`` lines az prints on stdout
-    are dropped before parsing.
+    shape of a read that did not happen. So is JSON that is not a list -- an
+    error object, or a shape this reader does not know -- which is never
+    iterated as rows. ``WARNING`` lines az prints on stdout are dropped before
+    parsing.
     """
     missing = False
     try:
@@ -111,7 +126,12 @@ def _az_read(cmd: list[str], route: str, verb: str, target: str) -> tuple[list[d
         lines = [ln for ln in result.stdout.splitlines() if not ln.startswith("WARNING")]
         text = "\n".join(lines).strip()
         if result.returncode == 0 and text:
-            return json.loads(text), None
+            answer = json.loads(text)
+            if isinstance(answer, list):
+                return answer, None
+            logged = f"`az {verb}` answered JSON that is not a list for {target}"
+            log_writer.write_log("ERR", route, logged)
+            return [], AzFailure(missing=False, logged=logged)
         stderr = result.stderr.strip().splitlines()
         detail = stderr[0][:200] if stderr else f"exit code {result.returncode}, no output"
         logged = f"`az {verb}` failed for {target}: {detail}"
@@ -132,11 +152,28 @@ def _az_read(cmd: list[str], route: str, verb: str, target: str) -> tuple[list[d
     return [], AzFailure(missing=missing, logged=logged)
 
 
-def _az_json(cmd: list[str], route: str, verb: str, target: str) -> tuple[list[dict], str | None]:
-    """:func:`_az_read`, its failure as the logged sentence -- the shape the
-    dashboard's counts and pipelines state their reason in."""
-    rows, failure = _az_read(cmd, route, verb, target)
-    return rows, (failure.logged if failure else None)
+def _rows_with_id(rows: list, key: str, route: str, verb: str, target: str) -> list[dict]:
+    """The rows of an ``az`` list that carry ``key``, their id. A row without
+    one is skipped rather than listed as id 0 or read into a crash, and the log
+    says how many were skipped and from which command."""
+    kept = [r for r in rows if isinstance(r, dict) and r.get(key) is not None]
+    if len(kept) < len(rows):
+        skipped = len(rows) - len(kept)
+        logged = f"`az {verb}` answered {skipped} row(s) with no {key} for {target}; skipped"
+        log_writer.write_log("WARN", route, logged)
+    return kept
+
+
+class PRReviewer(BaseModel):
+    """One reviewer of a pull request and their vote, as ``az repos pr list``
+    already answers it -- no second call. The vote is Azure DevOps's own number,
+    passed through; the web names the numbers (web/src/modules/ado/needsYou.ts)."""
+
+    name: str = ""
+    unique_name: str = ""
+    vote: int = 0
+    # The reviewer declined to review it (Azure DevOps's ``hasDeclined``).
+    has_declined: bool = False
 
 
 class PRInfo(BaseModel):
@@ -149,6 +186,20 @@ class PRInfo(BaseModel):
     source_branch: str
     target_branch: str
     url: str
+    # Every reviewer and their vote, from the same list read.
+    reviewers: list[PRReviewer] = []
+    # The signed-in user's own vote -- the reviewer whose unique name is the
+    # identity /prs filters by -- or None when they are not among the reviewers
+    # by name (a reviewer through a team, or an author nobody added).
+    my_vote: int | None = None
+    # The signed-in user declined to review it -- the same reviewer entry as my_vote.
+    my_declined: bool = False
+    # A draft pull request (Azure DevOps's ``isDraft``): not yet asking for review.
+    is_draft: bool = False
+    # Open review threads in the card that fetched this pull request's comments
+    # (pr_comments.open_threads_by_pr); None when no card in current/ has them --
+    # never fetched, which is not the same as none open.
+    open_threads: int | None = None
 
 
 class PRsResponse(BaseModel):
@@ -162,6 +213,10 @@ class PRsResponse(BaseModel):
     # failed read, which a card draws as a failure. True for every answer that
     # was read, an explained empty one ("no projects configured") included.
     ok: bool = True
+    # The projects whose read failed, each once, in the Space's order -- empty
+    # when every project answered. Beside rows, the panel names them.
+    unanswered: list[str] = []
+    refusal: dict | None = None  # a refused sign-in that dropped the tier: /env's {code, nextStep}
 
 
 # ---------------------------------------------------------------------------
@@ -185,7 +240,45 @@ def _az_pr_list(org: str, project: str, repo: str, role_flag: str, email: str) -
         "--output",
         "json",
     ]
-    return _az_read(cmd, "agent/prs", "repos pr list", f"{project}/{repo}")
+    target = f"{project}/{repo}"
+    rows, failure = _az_read(cmd, "agent/prs", "repos pr list", target)
+    return _rows_with_id(rows, "pullRequestId", "agent/prs", "repos pr list", target), failure
+
+
+def _pr_info(pr: dict, role: str, org: str, project: str, repo: str, email: str, threads: dict[int, int]) -> PRInfo:
+    """One row of ``az repos pr list`` as the panel's model. The reviewers and
+    their votes are the same row's -- no second call -- and "you" is the identity
+    the list was asked for, matched on the reviewer's unique name, ignoring case."""
+    pr_id = pr.get("pullRequestId", 0)
+    reviewers = [
+        PRReviewer(
+            name=str(r.get("displayName") or ""),
+            unique_name=str(r.get("uniqueName") or ""),
+            vote=int(r.get("vote") or 0),
+            has_declined=bool(r.get("hasDeclined")),
+        )
+        for r in (pr.get("reviewers") or [])
+        if isinstance(r, dict)
+    ]
+    me = email.strip().lower()
+    mine = next((r for r in reviewers if me and r.unique_name.strip().lower() == me), None)
+    proj_encoded = project.replace(" ", "%20")
+    return PRInfo(
+        pull_request_id=pr_id,
+        title=pr.get("title", ""),
+        role=role,
+        project=project,
+        repo=repo,
+        created=pr.get("creationDate", "")[:10],
+        source_branch=pr.get("sourceRefName", "").replace("refs/heads/", ""),
+        target_branch=pr.get("targetRefName", "").replace("refs/heads/", ""),
+        url=f"{org}/{proj_encoded}/_git/{repo}/pullrequest/{pr_id}",
+        reviewers=reviewers,
+        my_vote=mine.vote if mine else None,
+        my_declined=bool(mine and mine.has_declined),
+        is_draft=bool(pr.get("isDraft")),
+        open_threads=threads.get(pr_id),
+    )
 
 
 @api.get("/prs", response_model=PRsResponse)
@@ -195,9 +288,9 @@ async def get_prs(creator_only: bool = False):
     projects = cfg.get("projects", [])
 
     # Tier gate: PRs are ADO-derived — Tier 1 only (docs/CLI.md, "Tiers: what works without ADO")
-    tier, _ = await asyncio.to_thread(_resolve_tier, org, cfg.get("status", ""))
+    tier, refusal = await asyncio.to_thread(resolve_tier_refusal, org, cfg.get("status", ""), cfg.get("activeSpace"))
     if tier != 1 or not org:
-        return PRsResponse(count=0, prs=[])
+        return PRsResponse(count=0, prs=[], refusal=refusal)
 
     targets = [(p.get("name", ""), p.get("repo", "")) for p in projects if p.get("hasRepo", True)]
     targets = [(pn, rn) for pn, rn in targets if pn and rn]
@@ -222,61 +315,31 @@ async def get_prs(creator_only: bool = False):
     all_prs: list[PRInfo] = []
     author_ids: set[int] = set()
     failures: list[AzFailure] = []
+    unanswered: list[str] = []
+    # Open threads per pull request, from the cards that fetched them: a file
+    # read, once for the request.
+    threads = await asyncio.to_thread(open_threads_by_pr)
 
     for proj_name, repo_name in targets:
         # PRs I created
         created, failed = await asyncio.to_thread(_az_pr_list, org, proj_name, repo_name, "--creator", email)
         if failed:
             failures.append(failed)
+            unanswered.append(proj_name)
         for pr in created:
-            pr_id = pr.get("pullRequestId", 0)
-            author_ids.add(pr_id)
-            src = pr.get("sourceRefName", "").replace("refs/heads/", "")
-            tgt = pr.get("targetRefName", "").replace("refs/heads/", "")
-            created_date = pr.get("creationDate", "")[:10]
-            proj_encoded = proj_name.replace(" ", "%20")
-            url = f"{org}/{proj_encoded}/_git/{repo_name}/pullrequest/{pr_id}"
-            all_prs.append(
-                PRInfo(
-                    pull_request_id=pr_id,
-                    title=pr.get("title", ""),
-                    role="Author",
-                    project=proj_name,
-                    repo=repo_name,
-                    created=created_date,
-                    source_branch=src,
-                    target_branch=tgt,
-                    url=url,
-                )
-            )
+            author_ids.add(pr.get("pullRequestId", 0))
+            all_prs.append(_pr_info(pr, "Author", org, proj_name, repo_name, email, threads))
 
         # PRs where I'm a reviewer
         if not creator_only:
             reviewing, failed = await asyncio.to_thread(_az_pr_list, org, proj_name, repo_name, "--reviewer", email)
             if failed:
                 failures.append(failed)
+                unanswered.append(proj_name)
             for pr in reviewing:
-                pr_id = pr.get("pullRequestId", 0)
-                if pr_id in author_ids:
+                if pr.get("pullRequestId", 0) in author_ids:
                     continue  # already listed as author
-                src = pr.get("sourceRefName", "").replace("refs/heads/", "")
-                tgt = pr.get("targetRefName", "").replace("refs/heads/", "")
-                created_date = pr.get("creationDate", "")[:10]
-                proj_encoded = proj_name.replace(" ", "%20")
-                url = f"{org}/{proj_encoded}/_git/{repo_name}/pullrequest/{pr_id}"
-                all_prs.append(
-                    PRInfo(
-                        pull_request_id=pr_id,
-                        title=pr.get("title", ""),
-                        role="Reviewer",
-                        project=proj_name,
-                        repo=repo_name,
-                        created=created_date,
-                        source_branch=src,
-                        target_branch=tgt,
-                        url=url,
-                    )
-                )
+                all_prs.append(_pr_info(pr, "Reviewer", org, proj_name, repo_name, email, threads))
 
     # Sort: Authors first, then by created date descending
     all_prs.sort(key=lambda p: (0 if p.role == "Author" else 1, p.created), reverse=False)
@@ -284,9 +347,10 @@ async def get_prs(creator_only: bool = False):
     log_writer.write_log("CMD", "agent/prs", f"{len(all_prs)} PRs")
     # The first failure, and only beside an empty list -- see the module docstring.
     # Said as what to do; what az said is in the log.
+    unanswered = _named_once(unanswered)
     if failures and not all_prs:
-        return PRsResponse(count=0, prs=[], reason=failures[0].said, ok=False)
-    return PRsResponse(count=len(all_prs), prs=all_prs)
+        return PRsResponse(count=0, prs=[], reason=failures[0].said, ok=False, unanswered=unanswered)
+    return PRsResponse(count=len(all_prs), prs=all_prs, unanswered=unanswered)
 
 
 # GET /api/work-items — work items assigned to me (mirrors Get-MyWorkItems.ps1)
@@ -328,12 +392,14 @@ class WorkItemsResponse(BaseModel):
     # False when the list is empty because the tracker did not answer; see
     # PRsResponse.ok.
     ok: bool = True
+    refusal: dict | None = None  # see PRsResponse.refusal
 
 
 def _az_wiql(org: str, project: str, wiql: str) -> tuple[list[dict], AzFailure | None]:
     """``az boards query --wiql`` -- ``(rows, None)``, or ``([], failure)``."""
     cmd = ["az", "boards", "query", "--org", org, "--project", project, "--wiql", wiql, "--output", "json"]
-    return _az_read(cmd, "agent/work-items", "boards query", project)
+    rows, failure = _az_read(cmd, "agent/work-items", "boards query", project)
+    return _rows_with_id(rows, "id", "agent/work-items", "boards query", project), failure
 
 
 # The GitHub half of /work-items -- the BACKLOG VIEW. One route,
@@ -342,6 +408,27 @@ def _az_wiql(org: str, project: str, wiql: str) -> tuple[list[dict], AzFailure |
 # the view's whole point ("until I assign something we see nothing"). The
 # label folds to the house's type words so the card's badges keep working.
 _LABEL_TO_TYPE = {"bug": "Bug", "enhancement": "Feature"}
+
+
+def label_type(labels: list[str], default: str | None = None) -> str | None:
+    """An issue's type from its labels, ignoring case: ``Bug`` is ``bug``'s type."""
+    name = configured_label(labels, _LABEL_TO_TYPE)
+    return _LABEL_TO_TYPE[name] if name else default
+
+
+def triage_severities() -> list[str]:
+    """The severity names issues are counted by -- Triage's, the triage ceremony's
+    own list (``Config/ceremonies.json``). Imported here: the ceremonies import this module."""
+    from ..solitaire.standup import ceremonies
+
+    return list(ceremonies()["triage"]["severities"])
+
+
+def severity_counts(labels: list[str], severities: list[str]) -> list[str]:
+    """The configured severity names an issue's labels carry, each once, ignoring case."""
+    carried = {configured_label([lab], severities) for lab in labels}
+    return [s for s in severities if s in carried]
+
 
 # The ledger's STATE axis: open is the default and the everyday view;
 # closed and all are the opt-in that pulls the closed ones -- "read the old
@@ -482,7 +569,7 @@ def _github_work_items(org: str, projects: list[dict], all_items: bool, state: s
         short = repo.split("/", 1)[1]
         for r in rows:
             labels = [lab.get("name", "") for lab in (r.get("labels") or [])]
-            kind = next((_LABEL_TO_TYPE[lab] for lab in labels if lab in _LABEL_TO_TYPE), "Issue")
+            kind = label_type(labels, "Issue")
             milestone = (r.get("milestone") or {}).get("title", "") if r.get("milestone") else ""
             raw = str(r.get("updatedAt", ""))
             is_closed = str(r.get("state", "open")).lower() == "closed"
@@ -543,6 +630,7 @@ def _github_issue_report(org: str, projects: list[dict]) -> IssueReport:
     entry -- it stays as the rule the ledger's GraphQL counting is held to
     (``Tests/test_ledger.py`` feeds both the same backlog and asserts one report)."""
     repos = tracker_repos(org, projects)
+    severities = triage_severities()
     if not repos:
         return IssueReport(reason="This GitHub space names no repository.")
     from datetime import datetime, timedelta
@@ -593,10 +681,9 @@ def _github_issue_report(org: str, projects: list[dict]) -> IssueReport:
                         pass
                 continue
             rep.open += 1
-            for lab in labels:
-                if lab in ("sev1", "sev2", "sev3"):
-                    rep.sev[lab] = rep.sev.get(lab, 0) + 1
-            k = next((_LABEL_TO_TYPE[lab] for lab in labels if lab in _LABEL_TO_TYPE), None)
+            for sev in severity_counts(labels, severities):
+                rep.sev[sev] = rep.sev.get(sev, 0) + 1
+            k = label_type(labels)
             if k:
                 key = "feat" if k == "Feature" else "bug"
                 rep.kind[key] = rep.kind.get(key, 0) + 1
@@ -645,23 +732,74 @@ def milestone_reached(open_count: int, closed_count: int) -> bool:
     return closed_count > 0 and open_count == 0
 
 
+# A repository's milestoned issues are read page after page, so the read gets longer than one call's 30 s.
+MILESTONE_ISSUES_TIMEOUT_SECONDS = 120
+# What gh says when the repository has issues turned off: HTTP 410.
+_ISSUES_DISABLED = "HTTP 410"
+
+
+def _milestone_issue_counts(repo: str) -> tuple[dict[int, tuple[int, int]], str | None]:
+    """Each milestone's (open, closed) issue counts, pull requests left out, from ONE
+    paginated read of the repository's issues that have a milestone: ({number:
+    (open, closed)}, None), or ({}, the reason)."""
+    items, why = _gh_json(
+        ["gh", "api", "--method", "GET", "--paginate", f"repos/{repo}/issues", "-f", "milestone=*", "-f", "state=all"]
+        + ["-F", "per_page=100"],
+        timeout=MILESTONE_ISSUES_TIMEOUT_SECONDS,
+        paged=True,
+    )
+    if why and _ISSUES_DISABLED in why:
+        # A repository with issues turned off has none to count: every milestone reads 0 of 0.
+        return {}, None
+    if why:
+        return {}, why
+    counts: dict[int, list[int]] = {}
+    for item in items or []:
+        if not isinstance(item, dict) or "pull_request" in item:
+            continue
+        number = int((item.get("milestone") or {}).get("number") or 0)
+        if not number:
+            continue
+        slot = counts.setdefault(number, [0, 0])
+        slot[1 if str(item.get("state", "")).lower() == "closed" else 0] += 1
+    return {n: (c[0], c[1]) for n, c in counts.items()}, None
+
+
 def github_milestone_rows(repo: str) -> tuple[list[Milestone], str | None]:
-    """One repo's milestones, every state, in ONE ``gh api`` call: (rows, None),
+    """One repo's milestones, every state, in ONE paginated ``gh api`` read: (rows, None),
     or ([], the reason). Unkept: every caller goes through ``kept_milestone_rows``,
     the one kept read both ``GET /api/milestones`` and Team Agile's ``GET
     /api/ritual/milestones`` (agent/solitaire/milestones.py) use."""
     # Query parameters go as flags, never in the URL. _gh_json refuses such an
     # argument before it runs.
+    # --paginate: a repository past one page of milestones is read to its last.
     rows, why = _gh_json(
-        ["gh", "api", "--method", "GET", f"repos/{repo}/milestones", "-f", "state=all", "-F", "per_page=100"]
+        [
+            "gh",
+            "api",
+            "--method",
+            "GET",
+            "--paginate",
+            f"repos/{repo}/milestones",
+            "-f",
+            "state=all",
+            "-F",
+            "per_page=100",
+        ],
+        paged=True,
     )
+    if why:
+        return [], gh_repo_reason(repo, why)
+    # GitHub's own open_issues and closed_issues count pull requests too. A plan is
+    # about the work items, so the counts here are the issues alone -- what the
+    # Releases read counts for a wrapped milestone.
+    counts, why = _milestone_issue_counts(repo)
     if why:
         return [], gh_repo_reason(repo, why)
     short = repo.split("/", 1)[1]
     out: list[Milestone] = []
     for r in rows or []:
-        n_open = int(r.get("open_issues") or 0)
-        n_closed = int(r.get("closed_issues") or 0)
+        n_open, n_closed = counts.get(int(r.get("number") or 0), (0, 0))
         out.append(
             Milestone(
                 title=str(r.get("title", "")),
@@ -791,9 +929,30 @@ def unsafe_for_shell(cmd: list[str]) -> str | None:
     return None
 
 
-def _gh_json(cmd: list[str], timeout: int = 30):
+def _json_pages(text: str) -> list:
+    """Every page ``gh api --paginate`` printed, as one list. gh writes each page's
+    array one after the other (some versions merge them), so the text is read
+    value by value and the arrays are joined; a value that is not an array is
+    kept as it is. Raises ValueError for text that is not JSON."""
+    decoder = json.JSONDecoder()
+    pos, end = 0, len(text)
+    out: list = []
+    while True:
+        while pos < end and text[pos].isspace():
+            pos += 1
+        if pos >= end:
+            return out
+        value, pos = decoder.raw_decode(text, pos)
+        if isinstance(value, list):
+            out.extend(value)
+        else:
+            out.append(value)
+
+
+def _gh_json(cmd: list[str], timeout: int = 30, paged: bool = False):
     """One gh call, answered as (parsed JSON, why-not). The same three
-    failure sentences every gh read in this file speaks."""
+    failure sentences every gh read in this file speaks. ``paged`` is for a
+    call made with ``--paginate``: every page's rows come back as one list."""
     bad = unsafe_for_shell(cmd)
     if bad is not None:
         return None, f"refused before running: argument {bad!r} belongs in a -f field, not the URL"
@@ -805,6 +964,8 @@ def _gh_json(cmd: list[str], timeout: int = 30):
         why = (result.stderr or "").strip().splitlines()
         return None, why[0] if why else "gh returned an error"
     try:
+        if paged:
+            return _json_pages(result.stdout or ""), None
         return json.loads(result.stdout or "null"), None
     except ValueError:
         return None, "gh answered with something that is not JSON"
@@ -845,7 +1006,7 @@ def _github_issue_detail(org: str, projects: list[dict], number: int, short: str
         closed=str(row.get("closedAt") or "")[:10],
         url=row.get("url", ""),
         labels=labels,
-        kind=next((_LABEL_TO_TYPE[lab] for lab in labels if lab in _LABEL_TO_TYPE), "Issue"),
+        kind=label_type(labels, "Issue"),
         milestone=(row.get("milestone") or {}).get("title", "") if row.get("milestone") else "",
         assignee=", ".join(a.get("login", "") for a in (row.get("assignees") or [])),
         repo=repo.split("/", 1)[1],
@@ -1191,9 +1352,9 @@ async def get_work_items(all: int = 0, state: str = "open"):
 
     # Tier gate: work items are tracker-derived — Tier 1 only (docs/CLI.md, "Tiers: what
     # works without ADO"). The probe underneath already speaks the board's own tool.
-    tier, _ = await asyncio.to_thread(_resolve_tier, org, cfg.get("status", ""))
+    tier, refusal = await asyncio.to_thread(resolve_tier_refusal, org, cfg.get("status", ""), cfg.get("activeSpace"))
     if tier != 1 or not org:
-        return WorkItemsResponse(count=0, items=[])
+        return WorkItemsResponse(count=0, items=[], refusal=refusal)
 
     # WHICH tracker answers follows the address (D-G2).
     if tracker(org) == "github":
@@ -1223,38 +1384,41 @@ async def get_work_items(all: int = 0, state: str = "open"):
         log_writer.write_log("WARN", "agent/work-items", reason)
         return WorkItemsResponse(count=0, items=[], reason=reason)
 
+    # ONE query, org-wide, as Get-MyWorkItems.ps1 asks it: the WIQL names no
+    # [System.TeamProject], so every project's query answered the same set, and
+    # a row's project comes from the row itself. A query per project could not
+    # say which project's items a failure lost -- another's answer already held
+    # them -- so this read has no per-project line to give, and a failed query
+    # is the whole read failing. az needs *a* project for the call: the first
+    # that has a repository, else the first named (Get-P20RepoProjects).
+    with_repo = [p.get("name", "") for p in projects if p.get("name", "") and p.get("hasRepo", True) is not False]
+    query_project = with_repo[0] if with_repo else names[0]
+    rows, failed = await asyncio.to_thread(_az_wiql, org, query_project, wiql)
+    failures: list[AzFailure] = [failed] if failed else []
+
     all_items: list[WorkItemInfo] = []
-    seen_ids: set[int] = set()
-    failures: list[AzFailure] = []
-    for proj_name in names:
-        rows, failed = await asyncio.to_thread(_az_wiql, org, proj_name, wiql)
-        if failed:
-            failures.append(failed)
-        for row in rows:
-            f = row.get("fields", {})
-            wi_id = row.get("id", 0)
-            if wi_id in seen_ids:
-                continue
-            seen_ids.add(wi_id)
-            sprint_path = f.get("System.IterationPath", "")
-            sprint_segs = re.split(r"[/\\]", sprint_path)
-            sprint = sprint_segs[-1].strip() if sprint_segs else sprint_path
-            changed = f.get("System.ChangedDate", "")[:10]
-            actual_proj = f.get("System.TeamProject", proj_name)
-            proj_encoded = actual_proj.replace(" ", "%20")
-            url = f"{org}/{proj_encoded}/_workitems/edit/{wi_id}"
-            all_items.append(
-                WorkItemInfo(
-                    id=wi_id,
-                    title=f.get("System.Title", ""),
-                    type=f.get("System.WorkItemType", ""),
-                    state=f.get("System.State", ""),
-                    project=actual_proj,
-                    sprint=sprint,
-                    updated=changed,
-                    url=url,
-                )
+    for row in rows:
+        f = row.get("fields", {})
+        wi_id = row.get("id", 0)
+        sprint_path = f.get("System.IterationPath", "")
+        sprint_segs = re.split(r"[/\\]", sprint_path)
+        sprint = sprint_segs[-1].strip() if sprint_segs else sprint_path
+        changed = f.get("System.ChangedDate", "")[:10]
+        actual_proj = f.get("System.TeamProject", query_project)
+        proj_encoded = actual_proj.replace(" ", "%20")
+        url = f"{org}/{proj_encoded}/_workitems/edit/{wi_id}"
+        all_items.append(
+            WorkItemInfo(
+                id=wi_id,
+                title=f.get("System.Title", ""),
+                type=f.get("System.WorkItemType", ""),
+                state=f.get("System.State", ""),
+                project=actual_proj,
+                sprint=sprint,
+                updated=changed,
+                url=url,
             )
+        )
 
     all_items.sort(key=lambda x: x.updated, reverse=True)
     log_writer.write_log("CMD", "agent/work-items", f"{len(all_items)} items")
@@ -1290,7 +1454,13 @@ class ProjectPipelines(BaseModel):
     project: str
     repo: str
     runs: list[PipelineRun]
+    # The failed read's one sentence (AzFailure.said) -- what to do next; the
+    # command, the project and the exit code are the log's.
     reason: str | None = None
+    # False when the runs are empty because Azure DevOps did not answer; see
+    # PRsResponse.ok.
+    ok: bool = True
+    refusal: dict | None = None  # see PRsResponse.refusal
 
 
 class ProjectInfo(BaseModel):
@@ -1313,12 +1483,18 @@ class DashboardResponse(BaseModel):
     work_item_count: int
     prompt_count: int
     reason: str | None = None
+    # False when both counts are zero because Azure DevOps did not answer; see
+    # PRsResponse.ok.
+    ok: bool = True
+    refusal: dict | None = None  # see PRsResponse.refusal
 
 
-def _az_pipeline_runs(org: str, project: str, top: int = 5) -> tuple[list[dict], str | None]:
-    """``az pipelines runs list`` -- ``(rows, None)``, or ``([], why)``."""
+def _az_pipeline_runs(org: str, project: str, top: int = 5) -> tuple[list[dict], AzFailure | None]:
+    """``az pipelines runs list`` -- ``(rows, None)``, or ``([], failure)``."""
     cmd = ["az", "pipelines", "runs", "list", "--org", org, "--project", project, "--top", str(top), "--output", "json"]
-    return _az_json(cmd, "agent/dashboard", "pipelines runs list", project)
+    route, verb = "agent/dashboard", "pipelines runs list"
+    rows, failure = _az_read(cmd, route, verb, project)
+    return _rows_with_id(rows, "id", route, verb, project), failure
 
 
 def _get_repo_health() -> RepoHealth:
@@ -1381,7 +1557,7 @@ async def get_dashboard():
 
     # Resolve tier from environment capability (shared with /api/env). This is
     # the authoritative gate: ADO-derived data is only fetched at Tier 1.
-    tier, _ = await asyncio.to_thread(_resolve_tier, org, cfg.get("status", ""))
+    tier, refusal = await asyncio.to_thread(resolve_tier_refusal, org, cfg.get("status", ""), cfg.get("activeSpace"))
 
     current_dir, _ = resolve_dirs()
     prompt_count = len(hub_files(current_dir, hub_root(), "*.prompt.md"))
@@ -1404,7 +1580,8 @@ async def get_dashboard():
     pr_count = 0
     work_item_count = 0
     reason = None
-    failures: list[str] = []
+    ok = True
+    failures: list[AzFailure] = []
 
     email = ""
 
@@ -1443,7 +1620,7 @@ async def get_dashboard():
             results = await asyncio.gather(
                 *[_az_call(_az_pr_list, org, pn, rn, "--creator", email) for pn, rn in targets]
             )
-            failures.extend(why.logged for _rows, why in results if why)
+            failures.extend(why for _rows, why in results if why)
             return sum(len(rows) for rows, _why in results)
 
         async def count_work_items():
@@ -1454,7 +1631,7 @@ async def get_dashboard():
             )
             names = [p.get("name", "") for p in projects if p.get("name", "")]
             results = await asyncio.gather(*[_az_call(_az_wiql, org, pn, wiql) for pn in names])
-            failures.extend(why.logged for _rows, why in results if why)
+            failures.extend(why for _rows, why in results if why)
             seen_ids: set[int] = set()
             for rows, _why in results:
                 for row in rows:
@@ -1463,9 +1640,13 @@ async def get_dashboard():
 
         pr_count, work_item_count = await asyncio.gather(count_prs(), count_work_items())
         # Identity first; else the first call that failed, when the counts
-        # have nothing to show for it.
-        if reason is None and failures and pr_count == 0 and work_item_count == 0:
-            reason = failures[0]
+        # have nothing to show for it -- said as what to do, as /work-items and
+        # /prs say it; what az said is in the log. Nothing read is a failed
+        # read, ``ok`` false, whichever sentence leads.
+        if failures and pr_count == 0 and work_item_count == 0:
+            ok = False
+            if reason is None:
+                reason = failures[0].said
 
     log_writer.write_log(
         "CMD", "agent/dashboard", f"tier={tier} projects={len(project_list)} prs={pr_count} items={work_item_count}"
@@ -1478,6 +1659,8 @@ async def get_dashboard():
         work_item_count=work_item_count,
         prompt_count=prompt_count,
         reason=reason,
+        ok=ok,
+        refusal=refusal,
     )
 
 
@@ -1491,7 +1674,7 @@ async def get_dashboard_pipelines(project: str, repo: str = ""):
     org = cfg.get("org", "")
     projects = cfg.get("projects", [])
 
-    tier, _ = await asyncio.to_thread(_resolve_tier, org, cfg.get("status", ""))
+    tier, refusal = await asyncio.to_thread(resolve_tier_refusal, org, cfg.get("status", ""), cfg.get("activeSpace"))
     proj_cfg = next(
         (p for p in projects if p.get("name") == project and (not repo or p.get("repo", "") == repo)),
         None,
@@ -1499,7 +1682,7 @@ async def get_dashboard_pipelines(project: str, repo: str = ""):
     repo_name = proj_cfg.get("repo", "") if proj_cfg else ""
 
     if tier != 1 or not org or not proj_cfg:
-        return ProjectPipelines(project=project, repo=repo_name, runs=[])
+        return ProjectPipelines(project=project, repo=repo_name, runs=[], refusal=refusal)
 
     # top=8: UI shows 3 rows (VISIBLE_ROWS) with an expand toggle; 8 leaves headroom
     # for the repo filter below to find matches without overfetching history.
@@ -1530,6 +1713,11 @@ async def get_dashboard_pipelines(project: str, repo: str = ""):
     runs = filtered_runs if filtered_runs else all_runs
 
     log_writer.write_log("CMD", "agent/dashboard-pipelines", f"project={project} repo={repo_name} runs={len(runs)}")
+    # A failed read has no runs (_az_read answers [] with its failure).
     return ProjectPipelines(
-        project=project, repo=repo_name, runs=runs, reason=failed if (failed and not runs) else None
+        project=project,
+        repo=repo_name,
+        runs=runs,
+        reason=failed.said if failed else None,
+        ok=failed is None,
     )

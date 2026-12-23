@@ -1,0 +1,1003 @@
+{
+  "_": "ONE table, read by both halves of the Backlog's tracker join (docs/hub/milestones.md, \"The Backlog: the order as a table\"). Each case's rows are backlog-order.json's rule over its cards and order files; then the join: a card holds an issue when its own **ADO Link:** is the issue's address, ignoring case and a trailing slash. A row gains number and url (its issue's, else null and \"\"), severity (the issue's first label that severities names, in the issue's order; \"\" for none), opened (the day the issue was opened, else the card's **Created:** day, else \"\"), state (the card's derived state, states.json's rule) and release: the card's own line, else the release whose order file wraps the issue's GitHub milestone, else \"\" -- from_milestone true when the wrap placed it. openIssues are the OPEN issues no card holds, newest first (opened, then number, descending), each with its GitHub milestone and the release that wraps it. A tag or type filter keeps no issue with no card (it has neither); a milestone filter keeps the issues whose release it names, ignoring case. wraps is the wrap rule alone: an order file's **GitHub milestone:** lines (stamps.githubMilestone), each value trimmed, a parenthesised placeholder or an empty value naming nothing, wrap that milestone into the release its # heading names; releases/ before milestones/, by name within a folder, and the first file to wrap a milestone keeps it. Each case's files are joined with LF, or CRLF when crlf is true. Scripts/Read-Backlog.ps1 Get-P20BacklogIssues and Get-P20BacklogWraps (tkTestToolkit -Backlog) and agent/core/parsers.py backlog_issues() and backlog_wraps() (Tests/test_backlog.py).",
+  "typeNames": [
+    "User Story",
+    "Task",
+    "Feature",
+    "Bug",
+    "Spike"
+  ],
+  "prefixes": [
+    "US-",
+    "Task",
+    "Feat-",
+    "",
+    "Spike-"
+  ],
+  "severities": [
+    "sev1",
+    "sev2",
+    "sev3"
+  ],
+  "wraps": [
+    {
+      "name": "releases/ is read before the older milestones/",
+      "files": {
+        "milestones/a.md": "# Old\n\n**GitHub milestone:** Sprint 4\n",
+        "releases/z.md": "# New\n\n**GitHub milestone:** Sprint 4\n"
+      },
+      "expect": {
+        "Sprint 4": "New"
+      }
+    },
+    {
+      "name": "two files in one folder wrap one milestone: the first by name",
+      "files": {
+        "releases/b.md": "# B\n\n**GitHub milestone:** Sprint 4\n",
+        "releases/a.md": "# A\n\n**GitHub milestone:** Sprint 4\n"
+      },
+      "expect": {
+        "Sprint 4": "A"
+      }
+    },
+    {
+      "name": "a placeholder, an empty line and a line not at the start name nothing; a value is trimmed",
+      "files": {
+        "releases/a.md": "# A\r\n\r\n**GitHub milestone:** (none)\r\n**GitHub milestone:**\r\n - **GitHub milestone:** Indented\r\n**GitHub milestone:**   Sprint 5  \r\n"
+      },
+      "expect": {
+        "Sprint 5": "A"
+      }
+    },
+    {
+      "name": "a file with no heading wraps nothing",
+      "files": {
+        "releases/a.md": "**GitHub milestone:** Sprint 4\n"
+      },
+      "expect": {}
+    },
+    {
+      "name": "one release wraps more than one milestone",
+      "files": {
+        "releases/a.md": "# A\n\n**GitHub milestone:** Sprint 4\n**GitHub milestone:** Sprint 5\n"
+      },
+      "expect": {
+        "Sprint 4": "A",
+        "Sprint 5": "A"
+      }
+    }
+  ],
+  "cases": [
+    {
+      "name": "a card's link joins its issue: number, url, severity, the day it was opened, the card's state",
+      "today": "2026-11-09",
+      "crlf": false,
+      "filter": {
+        "milestone": "",
+        "tag": "",
+        "type": ""
+      },
+      "milestones": [
+        {
+          "folder": "releases",
+          "file": "v1-1-0.md",
+          "lines": [
+            "# v1.1.0",
+            "",
+            "**Theme:** (not set)",
+            "**Created:** 2026-10-01",
+            "",
+            "## Order",
+            "",
+            "- K7M2",
+            "- Q4R9",
+            ""
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "file": "TaskK7M2-linked.prompt.md",
+          "folder": "backlog",
+          "lines": [
+            "# Task K7M2: Linked",
+            "",
+            "## Work Item Info",
+            "Priority: (Not set)",
+            "Tags: (None)",
+            "",
+            "---",
+            "",
+            "**ADO Link:** https://github.com/someone/product/issues/7",
+            "**Release:** v1.1.0",
+            "**Created:** 2026-10-05",
+            ""
+          ]
+        },
+        {
+          "file": "TaskQ4R9-in-play.prompt.md",
+          "folder": "current",
+          "lines": [
+            "# Task Q4R9: In play",
+            "",
+            "## Work Item Info",
+            "Priority: (Not set)",
+            "Tags: (None)",
+            "",
+            "- 80e2168 a commit",
+            "",
+            "---",
+            "",
+            "**Release:** v1.1.0",
+            "**Created:** 2026-10-06",
+            ""
+          ]
+        }
+      ],
+      "issues": [
+        {
+          "number": 7,
+          "title": "Issue 7",
+          "state": "OPEN",
+          "labels": [
+            {
+              "name": "bug"
+            },
+            {
+              "name": "sev2"
+            }
+          ],
+          "milestone": null,
+          "createdAt": "2026-10-02T09:00:00Z",
+          "url": "https://github.com/someone/product/issues/7"
+        },
+        {
+          "number": 8,
+          "title": "Issue 8",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": null,
+          "createdAt": "2026-10-03T09:00:00Z",
+          "url": "https://github.com/someone/product/issues/8"
+        }
+      ],
+      "rows": [
+        {
+          "id": "K7M2",
+          "number": 7,
+          "url": "https://github.com/someone/product/issues/7",
+          "severity": "sev2",
+          "opened": "2026-10-02",
+          "state": "Backlog",
+          "release": "v1.1.0",
+          "from_milestone": false
+        },
+        {
+          "id": "Q4R9",
+          "number": null,
+          "url": "",
+          "severity": "",
+          "opened": "2026-10-06",
+          "state": "In Progress",
+          "release": "v1.1.0",
+          "from_milestone": false
+        }
+      ],
+      "openIssues": [
+        {
+          "number": 8,
+          "title": "Issue 8",
+          "url": "https://github.com/someone/product/issues/8",
+          "severity": "",
+          "opened": "2026-10-03",
+          "milestone": "",
+          "release": "",
+          "from_milestone": false
+        }
+      ]
+    },
+    {
+      "name": "a card with no release line goes to the release wrapping its issue's milestone; its own line wins",
+      "today": "2026-11-09",
+      "crlf": false,
+      "filter": {
+        "milestone": "",
+        "tag": "",
+        "type": ""
+      },
+      "milestones": [
+        {
+          "folder": "releases",
+          "file": "v1-2-0.md",
+          "lines": [
+            "# v1.2.0",
+            "",
+            "**Theme:** (not set)",
+            "**GitHub milestone:** Sprint 4",
+            "**Created:** 2026-10-01",
+            "",
+            "## Order",
+            "",
+            ""
+          ]
+        },
+        {
+          "folder": "releases",
+          "file": "v1-3-0.md",
+          "lines": [
+            "# v1.3.0",
+            "",
+            "**Theme:** (not set)",
+            "**Created:** 2026-10-01",
+            "",
+            "## Order",
+            "",
+            "- H3RE",
+            ""
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "file": "TaskP7NX-wrapped.prompt.md",
+          "folder": "backlog",
+          "lines": [
+            "# Task P7NX: Wrapped",
+            "",
+            "## Work Item Info",
+            "Priority: (Not set)",
+            "Tags: (None)",
+            "",
+            "---",
+            "",
+            "**ADO Link:** https://github.com/someone/product/issues/9",
+            "**Created:** 2026-10-01",
+            ""
+          ]
+        },
+        {
+          "file": "TaskM4T2-unwrapped.prompt.md",
+          "folder": "backlog",
+          "lines": [
+            "# Task M4T2: Unwrapped",
+            "",
+            "## Work Item Info",
+            "Priority: (Not set)",
+            "Tags: (None)",
+            "",
+            "---",
+            "",
+            "**ADO Link:** https://github.com/someone/product/issues/10",
+            "**Created:** 2026-10-02",
+            ""
+          ]
+        },
+        {
+          "file": "TaskH3RE-own-line.prompt.md",
+          "folder": "backlog",
+          "lines": [
+            "# Task H3RE: Own line",
+            "",
+            "## Work Item Info",
+            "Priority: (Not set)",
+            "Tags: (None)",
+            "",
+            "---",
+            "",
+            "**ADO Link:** https://github.com/someone/product/issues/11",
+            "**Release:** v1.3.0",
+            "**Created:** 2026-10-03",
+            ""
+          ]
+        }
+      ],
+      "issues": [
+        {
+          "number": 9,
+          "title": "Issue 9",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": {
+            "title": "Sprint 4"
+          },
+          "createdAt": "2026-09-01T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/9"
+        },
+        {
+          "number": 10,
+          "title": "Issue 10",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": {
+            "title": "Sprint 9"
+          },
+          "createdAt": "2026-09-02T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/10"
+        },
+        {
+          "number": 11,
+          "title": "Issue 11",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": {
+            "title": "Sprint 4"
+          },
+          "createdAt": "2026-09-03T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/11"
+        }
+      ],
+      "rows": [
+        {
+          "id": "H3RE",
+          "number": 11,
+          "url": "https://github.com/someone/product/issues/11",
+          "severity": "",
+          "opened": "2026-09-03",
+          "state": "Backlog",
+          "release": "v1.3.0",
+          "from_milestone": false
+        },
+        {
+          "id": "P7NX",
+          "number": 9,
+          "url": "https://github.com/someone/product/issues/9",
+          "severity": "",
+          "opened": "2026-09-01",
+          "state": "Backlog",
+          "release": "v1.2.0",
+          "from_milestone": true
+        },
+        {
+          "id": "M4T2",
+          "number": 10,
+          "url": "https://github.com/someone/product/issues/10",
+          "severity": "",
+          "opened": "2026-09-02",
+          "state": "Backlog",
+          "release": "",
+          "from_milestone": false
+        }
+      ],
+      "openIssues": []
+    },
+    {
+      "name": "the issues with no card: newest first, a tie by number, a closed one and a held one left out",
+      "today": "2026-11-09",
+      "crlf": false,
+      "filter": {
+        "milestone": "",
+        "tag": "",
+        "type": ""
+      },
+      "milestones": [
+        {
+          "folder": "milestones",
+          "file": "v1-2-0.md",
+          "lines": [
+            "# v1.2.0",
+            "",
+            "**Theme:** (not set)",
+            "**GitHub milestone:** Sprint 4",
+            "**Created:** 2026-10-01",
+            "",
+            "## Order",
+            "",
+            ""
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "file": "TaskW2C6-held.prompt.md",
+          "folder": "current",
+          "lines": [
+            "# Task W2C6: Held",
+            "",
+            "## Work Item Info",
+            "Priority: (Not set)",
+            "Tags: (None)",
+            "",
+            "---",
+            "",
+            "**ADO Link:** https://GitHub.com/someone/product/issues/24/",
+            "**Created:** 2026-10-01",
+            ""
+          ]
+        }
+      ],
+      "issues": [
+        {
+          "number": 20,
+          "title": "Issue 20",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": null,
+          "createdAt": "2026-11-01T08:00:00Z",
+          "url": "https://github.com/someone/product/issues/20"
+        },
+        {
+          "number": 21,
+          "title": "Issue 21",
+          "state": "OPEN",
+          "labels": [
+            {
+              "name": "sev1"
+            }
+          ],
+          "milestone": {
+            "title": "Sprint 4"
+          },
+          "createdAt": "2026-11-03T08:00:00Z",
+          "url": "https://github.com/someone/product/issues/21"
+        },
+        {
+          "number": 22,
+          "title": "Issue 22",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": {
+            "title": "Sprint 9"
+          },
+          "createdAt": "2026-11-03T07:00:00Z",
+          "url": "https://github.com/someone/product/issues/22"
+        },
+        {
+          "number": 23,
+          "title": "Issue 23",
+          "state": "CLOSED",
+          "labels": [],
+          "milestone": null,
+          "createdAt": "2026-11-04T08:00:00Z",
+          "url": "https://github.com/someone/product/issues/23"
+        },
+        {
+          "number": 24,
+          "title": "Issue 24",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": null,
+          "createdAt": "2026-11-05T08:00:00Z",
+          "url": "https://github.com/someone/product/issues/24"
+        }
+      ],
+      "rows": [],
+      "openIssues": [
+        {
+          "number": 22,
+          "title": "Issue 22",
+          "url": "https://github.com/someone/product/issues/22",
+          "severity": "",
+          "opened": "2026-11-03",
+          "milestone": "Sprint 9",
+          "release": "",
+          "from_milestone": false
+        },
+        {
+          "number": 21,
+          "title": "Issue 21",
+          "url": "https://github.com/someone/product/issues/21",
+          "severity": "sev1",
+          "opened": "2026-11-03",
+          "milestone": "Sprint 4",
+          "release": "v1.2.0",
+          "from_milestone": true
+        },
+        {
+          "number": 20,
+          "title": "Issue 20",
+          "url": "https://github.com/someone/product/issues/20",
+          "severity": "",
+          "opened": "2026-11-01",
+          "milestone": "",
+          "release": "",
+          "from_milestone": false
+        }
+      ]
+    },
+    {
+      "name": "a severity is the first label the list names, in the issue's order",
+      "today": "2026-11-09",
+      "crlf": false,
+      "filter": {
+        "milestone": "",
+        "tag": "",
+        "type": ""
+      },
+      "milestones": [],
+      "cards": [],
+      "issues": [
+        {
+          "number": 30,
+          "title": "Issue 30",
+          "state": "OPEN",
+          "labels": [
+            {
+              "name": "bug"
+            },
+            {
+              "name": "sev3"
+            },
+            {
+              "name": "sev1"
+            }
+          ],
+          "milestone": null,
+          "createdAt": "2026-11-01T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/30"
+        }
+      ],
+      "rows": [],
+      "openIssues": [
+        {
+          "number": 30,
+          "title": "Issue 30",
+          "url": "https://github.com/someone/product/issues/30",
+          "severity": "sev3",
+          "opened": "2026-11-01",
+          "milestone": "",
+          "release": "",
+          "from_milestone": false
+        }
+      ]
+    },
+    {
+      "name": "no tracker read: each row keeps its card's state and created day, and no issue is listed",
+      "today": "2026-11-09",
+      "crlf": true,
+      "filter": {
+        "milestone": "",
+        "tag": "",
+        "type": ""
+      },
+      "milestones": [],
+      "cards": [
+        {
+          "file": "TaskK7M2-loose.prompt.md",
+          "folder": "backlog",
+          "lines": [
+            "# Task K7M2: Loose",
+            "",
+            "## Work Item Info",
+            "Priority: (Not set)",
+            "Tags: (None)",
+            "",
+            "---",
+            "",
+            "**ADO Link:** https://github.com/someone/product/issues/7",
+            "**Created:** 2026-10-05",
+            ""
+          ]
+        },
+        {
+          "file": "TaskQ4R9-undated.prompt.md",
+          "folder": "backlog",
+          "lines": [
+            "# Task Q4R9: Undated",
+            "",
+            "## Work Item Info",
+            "Priority: (Not set)",
+            "Tags: (None)",
+            "",
+            "---",
+            "",
+            ""
+          ]
+        }
+      ],
+      "issues": [],
+      "rows": [
+        {
+          "id": "K7M2",
+          "number": null,
+          "url": "",
+          "severity": "",
+          "opened": "2026-10-05",
+          "state": "Backlog",
+          "release": "",
+          "from_milestone": false
+        },
+        {
+          "id": "Q4R9",
+          "number": null,
+          "url": "",
+          "severity": "",
+          "opened": "",
+          "state": "Backlog",
+          "release": "",
+          "from_milestone": false
+        }
+      ],
+      "openIssues": []
+    },
+    {
+      "name": "filter by tag or type keeps no issue with no card",
+      "today": "2026-11-09",
+      "crlf": false,
+      "filter": {
+        "milestone": "",
+        "tag": "docs",
+        "type": ""
+      },
+      "milestones": [],
+      "cards": [],
+      "issues": [
+        {
+          "number": 40,
+          "title": "Issue 40",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": null,
+          "createdAt": "2026-11-01T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/40"
+        }
+      ],
+      "rows": [],
+      "openIssues": []
+    },
+    {
+      "name": "filter by milestone keeps the issues whose wrapping release it names, ignoring case",
+      "today": "2026-11-09",
+      "crlf": false,
+      "filter": {
+        "milestone": "V1.2.0",
+        "tag": "",
+        "type": ""
+      },
+      "milestones": [
+        {
+          "folder": "releases",
+          "file": "v1-2-0.md",
+          "lines": [
+            "# v1.2.0",
+            "",
+            "**Theme:** (not set)",
+            "**GitHub milestone:** Sprint 4",
+            "**Created:** 2026-10-01",
+            "",
+            "## Order",
+            "",
+            ""
+          ]
+        }
+      ],
+      "cards": [],
+      "issues": [
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": {
+            "title": "Sprint 4"
+          },
+          "createdAt": "2026-11-01T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/41"
+        },
+        {
+          "number": 42,
+          "title": "Issue 42",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": null,
+          "createdAt": "2026-11-02T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/42"
+        }
+      ],
+      "rows": [],
+      "openIssues": [
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "url": "https://github.com/someone/product/issues/41",
+          "severity": "",
+          "opened": "2026-11-01",
+          "milestone": "Sprint 4",
+          "release": "v1.2.0",
+          "from_milestone": true
+        }
+      ]
+    },
+    {
+      "name": "filter by milestone matches a release by version: 1.2.0 keeps the issue a v1.2.0 file wraps",
+      "today": "2026-11-09",
+      "crlf": false,
+      "filter": {
+        "milestone": "1.2.0",
+        "tag": "",
+        "type": ""
+      },
+      "milestones": [
+        {
+          "folder": "releases",
+          "file": "v1-2-0.md",
+          "lines": [
+            "# v1.2.0",
+            "",
+            "**Theme:** (not set)",
+            "**GitHub milestone:** Sprint 4",
+            "**Created:** 2026-10-01",
+            "",
+            "## Order",
+            "",
+            ""
+          ]
+        }
+      ],
+      "cards": [],
+      "issues": [
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": {
+            "title": "Sprint 4"
+          },
+          "createdAt": "2026-11-01T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/41"
+        },
+        {
+          "number": 42,
+          "title": "Issue 42",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": null,
+          "createdAt": "2026-11-02T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/42"
+        }
+      ],
+      "rows": [],
+      "openIssues": [
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "url": "https://github.com/someone/product/issues/41",
+          "severity": "",
+          "opened": "2026-11-01",
+          "milestone": "Sprint 4",
+          "release": "v1.2.0",
+          "from_milestone": true
+        }
+      ]
+    },
+    {
+      "name": "filter by milestone matches a release by version: v1.2.0 keeps the issue a 1.2.0 file wraps",
+      "today": "2026-11-09",
+      "crlf": false,
+      "filter": {
+        "milestone": "v1.2.0",
+        "tag": "",
+        "type": ""
+      },
+      "milestones": [
+        {
+          "folder": "releases",
+          "file": "1-2-0.md",
+          "lines": [
+            "# 1.2.0",
+            "",
+            "**Theme:** (not set)",
+            "**GitHub milestone:** Sprint 4",
+            "**Created:** 2026-10-01",
+            "",
+            "## Order",
+            "",
+            ""
+          ]
+        }
+      ],
+      "cards": [],
+      "issues": [
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": {
+            "title": "Sprint 4"
+          },
+          "createdAt": "2026-11-01T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/41"
+        },
+        {
+          "number": 42,
+          "title": "Issue 42",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": null,
+          "createdAt": "2026-11-02T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/42"
+        }
+      ],
+      "rows": [],
+      "openIssues": [
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "url": "https://github.com/someone/product/issues/41",
+          "severity": "",
+          "opened": "2026-11-01",
+          "milestone": "Sprint 4",
+          "release": "1.2.0",
+          "from_milestone": true
+        }
+      ]
+    },
+    {
+      "name": "two plan files for one version: only the file the pick rule chooses wraps -- releases/ before milestones/, so Sprint A is v1.9.0's and Sprint B (in milestones/1-9-0.md) wraps nothing",
+      "today": "2026-11-09",
+      "crlf": false,
+      "filter": {
+        "milestone": "",
+        "tag": "",
+        "type": ""
+      },
+      "milestones": [
+        {
+          "folder": "releases",
+          "file": "v1-9-0.md",
+          "lines": [
+            "# v1.9.0",
+            "",
+            "**Theme:** (not set)",
+            "**GitHub milestone:** Sprint A",
+            "**Created:** 2026-10-01",
+            "",
+            "## Order",
+            ""
+          ]
+        },
+        {
+          "folder": "milestones",
+          "file": "1-9-0.md",
+          "lines": [
+            "# 1.9.0",
+            "",
+            "**Theme:** (not set)",
+            "**GitHub milestone:** Sprint B",
+            "**Created:** 2026-10-01",
+            "",
+            "## Order",
+            ""
+          ]
+        }
+      ],
+      "cards": [],
+      "issues": [
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": {
+            "title": "Sprint A"
+          },
+          "createdAt": "2026-11-01T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/41"
+        },
+        {
+          "number": 42,
+          "title": "Issue 42",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": {
+            "title": "Sprint B"
+          },
+          "createdAt": "2026-11-02T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/42"
+        }
+      ],
+      "rows": [],
+      "openIssues": [
+        {
+          "number": 42,
+          "title": "Issue 42",
+          "url": "https://github.com/someone/product/issues/42",
+          "severity": "",
+          "opened": "2026-11-02",
+          "milestone": "Sprint B",
+          "release": "",
+          "from_milestone": false
+        },
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "url": "https://github.com/someone/product/issues/41",
+          "severity": "",
+          "opened": "2026-11-01",
+          "milestone": "Sprint A",
+          "release": "v1.9.0",
+          "from_milestone": true
+        }
+      ]
+    },
+    {
+      "name": "two plan files for one version in releases/: the first by ordinal file name wraps and names its heading as the release -- 1-9-0.md before v1-9-0.md, so Sprint B is 1.9.0's and Sprint A wraps nothing",
+      "today": "2026-11-09",
+      "crlf": false,
+      "filter": {
+        "milestone": "",
+        "tag": "",
+        "type": ""
+      },
+      "milestones": [
+        {
+          "folder": "releases",
+          "file": "v1-9-0.md",
+          "lines": [
+            "# v1.9.0",
+            "",
+            "**Theme:** (not set)",
+            "**GitHub milestone:** Sprint A",
+            "**Created:** 2026-10-01",
+            "",
+            "## Order",
+            ""
+          ]
+        },
+        {
+          "folder": "releases",
+          "file": "1-9-0.md",
+          "lines": [
+            "# 1.9.0",
+            "",
+            "**Theme:** (not set)",
+            "**GitHub milestone:** Sprint B",
+            "**Created:** 2026-10-01",
+            "",
+            "## Order",
+            ""
+          ]
+        }
+      ],
+      "cards": [],
+      "issues": [
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": {
+            "title": "Sprint A"
+          },
+          "createdAt": "2026-11-01T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/41"
+        },
+        {
+          "number": 42,
+          "title": "Issue 42",
+          "state": "OPEN",
+          "labels": [],
+          "milestone": {
+            "title": "Sprint B"
+          },
+          "createdAt": "2026-11-02T00:00:00Z",
+          "url": "https://github.com/someone/product/issues/42"
+        }
+      ],
+      "rows": [],
+      "openIssues": [
+        {
+          "number": 42,
+          "title": "Issue 42",
+          "url": "https://github.com/someone/product/issues/42",
+          "severity": "",
+          "opened": "2026-11-02",
+          "milestone": "Sprint B",
+          "release": "1.9.0",
+          "from_milestone": true
+        },
+        {
+          "number": 41,
+          "title": "Issue 41",
+          "url": "https://github.com/someone/product/issues/41",
+          "severity": "",
+          "opened": "2026-11-01",
+          "milestone": "Sprint A",
+          "release": "",
+          "from_milestone": false
+        }
+      ]
+    }
+  ]
+}

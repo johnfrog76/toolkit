@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { CardItem, CompactItem, LineItem } from "./CardItem";
+import { CardItem, checklistProgressWords, CompactItem, LineItem } from "./CardItem";
 import type { CardItemData } from "./CardItem";
 import { ROW } from "../shared/CardActions";
 import { escapeRegExp } from "../shared/escapeRegExp";
@@ -159,6 +159,27 @@ describe("CardItem", () => {
     expect(screen.getByRole("progressbar")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toBe("Could not switch.");
     expect(screen.getByText("Space").getAttribute("title")).toBe("what it is");
+  });
+
+  it("a bar is named by the item's title and what it counts, a checklist's words when left out", () => {
+    render(
+      <>
+        <CardItem data={data({ title: "Add retry", progress: { done: 2, total: 3 } })} />
+        <CardItem
+          data={data({ title: "v1.2", progress: { done: 5, total: 8, label: "5 of 8 closed" } })}
+        />
+      </>,
+    );
+    expect(
+      screen.getByRole("progressbar", { name: "Add retry: 2 of 3 checklist items completed" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "v1.2: 5 of 8 closed" })).toBeTruthy();
+  });
+
+  it("a checklist of one item says item, not items", () => {
+    expect(checklistProgressWords(0, 1)).toBe("0 of 1 checklist item completed");
+    expect(checklistProgressWords(1, 1)).toBe("1 of 1 checklist item completed");
+    expect(checklistProgressWords(1, 2)).toBe("1 of 2 checklist items completed");
   });
 
   it("a progress with nothing to count draws no bar", () => {

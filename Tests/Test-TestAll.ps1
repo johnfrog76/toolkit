@@ -24,7 +24,9 @@
                        Windows job importing under Windows PowerShell 5.1,
                        and every job behind the one switch with a timeout;
                        each half in a job of its own with its own installs
-                       and lints, the filter, the contract job, the one
+                       and lints, the matrix and a11y smokes in a browser
+                       job of their own on Ubuntu beside the web job, the
+                       filter, the contract job, the one
                        check that sums them up, and no action past the three named;
                        and pages.yml, the landing page's deploy, on the
                        button alone, with no secret, the Pages permissions
@@ -230,10 +232,10 @@ if ($jobsAt -ge 0) {
     }
 }
 function Get-WfJob { param([string]$Name) if ($wfJobs.Contains($Name)) { return [string]$wfJobs[$Name] } return '' }
-Assert-True 'verify.yml has the jobs changes, cli, agent, web, contract, verify, windows and ps51, in that order' `
-    ((@($wfJobs.Keys) -join ',') -eq 'changes,cli,agent,web,contract,verify,windows,ps51') (@($wfJobs.Keys) -join ',')
+Assert-True 'verify.yml has the jobs changes, cli, agent, web, browser, contract, verify, windows and ps51, in that order' `
+    ((@($wfJobs.Keys) -join ',') -eq 'changes,cli,agent,web,browser,contract,verify,windows,ps51') (@($wfJobs.Keys) -join ',')
 $jCli = Get-WfJob 'cli'; $jAgent = Get-WfJob 'agent'; $jWeb = Get-WfJob 'web'
-$jChanges = Get-WfJob 'changes'; $jContract = Get-WfJob 'contract'; $jVerify = Get-WfJob 'verify'
+$jChanges = Get-WfJob 'changes'; $jContract = Get-WfJob 'contract'; $jVerify = Get-WfJob 'verify'; $jBrowser = Get-WfJob 'browser'
 
 # Each half in a job of its own, with only the installs it needs, waiting on the filter.
 Assert-True 'the cli job runs tkTest -Half cli in a shell with the module path set inside it, read through the gate' `
@@ -252,7 +254,7 @@ Assert-True 'the agent job carries its lints and its audit: ruff check, ruff for
     (($jAgent -match '(?m)^\s+ruff check\s*$') -and ($jAgent -match '(?m)^\s+ruff format --check\s*$') -and ($jAgent -match 'pip_audit -r agent/requirements-dev\.txt'))
 Assert-True 'the web job carries its lints and its audit: npm run lint, npm run lint:md, npm audit --omit=dev at high' `
     (($jWeb -match '(?m)^\s+run: npm run lint\s*$') -and ($jWeb -match '(?m)^\s+run: npm run lint:md\s*$') -and ($jWeb -match 'npm audit --omit=dev --audit-level=high'))
-foreach ($j in @('cli', 'agent', 'web', 'contract')) {
+foreach ($j in @('cli', 'agent', 'web', 'browser', 'contract')) {
     $jt = Get-WfJob $j
     Assert-True "the $j job waits on the filter and runs only when it says so" `
         (($jt -match '(?m)^\s+needs: changes\s*$') -and ($jt -match ("(?m)^\s+if: \`$\{\{ needs\.changes\.outputs\." + $j + " == 'true' \}\}\s*$")))
@@ -262,8 +264,8 @@ foreach ($j in @('cli', 'agent', 'web', 'contract')) {
 # to the rule, with no action of its own beyond the checkout.
 Assert-True 'the changes job is not on the schedule, and checks out the whole history' `
     (($jChanges -match "(?m)^\s+if: \`$\{\{ github\.event_name != 'schedule' \}\}\s*$") -and ($jChanges -match '(?m)^\s+fetch-depth: 0\s*$'))
-Assert-True 'the changes job sets cli, agent, web and contract from one step' `
-    (@('cli', 'agent', 'web', 'contract' | Where-Object { $jChanges -notmatch ("(?m)^\s+" + $_ + ": \`$\{\{ steps\.scope\.outputs\." + $_ + " \}\}\s*$") }).Count -eq 0)
+Assert-True 'the changes job sets cli, agent, web, browser, contract and smoke from one step' `
+    (@('cli', 'agent', 'web', 'browser', 'contract', 'smoke' | Where-Object { $jChanges -notmatch ("(?m)^\s+" + $_ + ": \`$\{\{ steps\.scope\.outputs\." + $_ + " \}\}\s*$") }).Count -eq 0)
 $scopeSteps = @([regex]::Matches($jChanges, '(?m)^\s+- name: '))
 Assert-True 'the scope step diffs against the base sha and runs Get-CiScope.ps1 over the list' `
     (($scopeSteps.Count -eq 2) -and ($jChanges -match 'github\.event\.pull_request\.base\.sha') -and ($jChanges -match 'git diff --name-only --no-renames "\$BASE\.\.\.HEAD" > "\$RUNNER_TEMP/changed\.txt"') -and ($jChanges -match 'Scripts/Get-CiScope\.ps1 -Event "\$EVENT" -PathsFile "\$RUNNER_TEMP/changed\.txt"\s*\r?\n')) "$($scopeSteps.Count) named step(s)"
@@ -285,11 +287,11 @@ Assert-True 'the contract job runs the markdown lint, after its own npm ci, when
 
 # The one check that sums the run up: every job behind it, always run, each needed job held to success.
 Assert-True 'the verify job is named Verify, needs every Ubuntu job and ps51, and runs always, but not on the schedule' `
-    (($jVerify -match '(?m)^\s+name: Verify\s*$') -and ($jVerify -match '(?m)^\s+needs: \[changes, cli, agent, web, contract, ps51\]\s*$') -and ($jVerify -match "(?m)^\s+if: \`$\{\{ always\(\) && github\.event_name != 'schedule' \}\}\s*$"))
+    (($jVerify -match '(?m)^\s+name: Verify\s*$') -and ($jVerify -match '(?m)^\s+needs: \[changes, cli, agent, web, browser, contract, ps51\]\s*$') -and ($jVerify -match "(?m)^\s+if: \`$\{\{ always\(\) && github\.event_name != 'schedule' \}\}\s*$"))
 Assert-True 'the verify job reads the filter''s answer and every job''s result' `
-    (($jVerify -match 'needs\.changes\.result') -and (@('cli', 'agent', 'web', 'contract' | Where-Object { ($jVerify -notmatch ("needs\.changes\.outputs\." + $_ + " \}\}")) -or ($jVerify -notmatch ("needs\." + $_ + "\.result")) }).Count -eq 0))
+    (($jVerify -match 'needs\.changes\.result') -and (@('cli', 'agent', 'web', 'browser', 'contract' | Where-Object { ($jVerify -notmatch ("needs\.changes\.outputs\." + $_ + " \}\}")) -or ($jVerify -notmatch ("needs\." + $_ + "\.result")) }).Count -eq 0))
 Assert-True 'the verify job reads ps51''s result and holds it in the same loop as the Ubuntu jobs' `
-    (($jVerify -match '(?m)^\s+GOT_PS51: \$\{\{ needs\.ps51\.result \}\}\s*$') -and ($jVerify -match '(?m)^\s+for job in cli agent web contract ps51; do\s*$'))
+    (($jVerify -match '(?m)^\s+GOT_PS51: \$\{\{ needs\.ps51\.result \}\}\s*$') -and ($jVerify -match '(?m)^\s+for job in cli agent web browser contract ps51; do\s*$'))
 Assert-True 'the verify job does not wait for the windows job' ($jVerify -notmatch 'needs\.windows\.|, windows')
 
 $wfUses = @([regex]::Matches($workflow, '(?m)^\s+(?:- )?uses: (\S+)\s*$') | ForEach-Object { $_.Groups[1].Value })
@@ -299,6 +301,18 @@ Assert-True 'verify.yml asks for no secret and reads with contents: read' (($wor
 foreach ($mode in @('matrix', 'a11y')) {
     Assert-True "verify.yml reads the browser smoke's $mode mode through Test-CiHalf.ps1" ($workflow -match ('npm run smoke:' + $mode + ' 2>&1 \| Tee-Object[^\r\n]*\r?\n[^\r\n]*\r?\n[^\r\n]*Test-CiHalf\.ps1 -Half smoke\b'))
 }
+# The same two modes on Ubuntu, in a job of their own beside the web job, read
+# through the same gate, with the installs the smoke needs and nothing it does not.
+foreach ($mode in @('matrix', 'a11y')) {
+    Assert-True "the browser job runs the smoke's $mode mode on Ubuntu, read through the gate" `
+        ($jBrowser -match ('npm run smoke:' + $mode + ' 2>&1 \| tee [^\r\n]+\r?\n[^\r\n]*\r?\n[^\r\n]*Test-CiHalf\.ps1 -Half smoke\b'))
+}
+Assert-True 'the browser job is on Ubuntu with a timeout, and installs Node, Playwright''s chromium with its system libraries, and the agent''s requirements' `
+    (($jBrowser -match '(?m)^\s+runs-on: ubuntu-latest\s*$') -and ($jBrowser -match '(?m)^\s+timeout-minutes: \d+\s*$') -and ($jBrowser -match 'npm ci') -and ($jBrowser -match 'npx playwright install --with-deps chromium') -and ($jBrowser -match 'pip install -r agent/requirements\.txt'))
+$browserCode = $jBrowser -replace '(?m)^\s*#[^\r\n]*', ''
+$webCode = $jWeb -replace '(?m)^\s*#[^\r\n]*', ''
+Assert-True 'the browser job runs no other smoke mode and no half: the Studio smoke stays in the web job' `
+    (($browserCode -ne '') -and ($browserCode -notmatch 'smoke:studio|npm test|pytest|tkTest') -and ($webCode -notmatch 'smoke:(matrix|a11y)'))
 Assert-True 'verify.yml has a Windows job' ($workflow -match '(?m)^\s+runs-on: windows-latest\s*$')
 Assert-True 'the Windows job runs the CLI from Windows PowerShell 5.1, the module path set inside that shell' `
     ($workflow -match "powershell\.exe -NoProfile -Command '\`$env:PSModulePath = \(Resolve-Path \.\); Import-Module \./Prompt20Toolkit/Prompt20Toolkit\.psd1 -Force; tkTest -Half cli; exit \`$LASTEXITCODE'")
@@ -326,7 +340,26 @@ Assert-True 'verify.yml runs on pull requests (opened, synchronize, reopened and
 $windowsJob = Get-WfJob 'windows'
 Assert-True 'the Windows job runs on the schedule, the button and the ci label, and not on a push to main' `
     (($windowsJob -match "(?m)^\s+if: .*github\.event_name == 'schedule'") -and ($windowsJob -match "(?m)^\s+if: .*github\.event_name == 'workflow_dispatch'") -and ($windowsJob -match "(?m)^\s+if: .*labels\.\*\.name, 'ci'") -and ($windowsJob -notmatch "(?m)^\s+if: .*'push'"))
-Assert-True 'the Windows job waits on no other job, so the filter cannot skip it' (($windowsJob -ne '') -and ($windowsJob -notmatch '(?m)^\s+needs:'))
+# It also runs, label or not, on a pull request the filter says reaches the browser
+# smoke. It needs the filter for that, which does not run on the schedule, so it asks
+# !cancelled() as ps51 does: a skipped or failed filter cannot skip the schedule, the
+# button or the label.
+$windowsRule = [regex]::Match($windowsJob, "(?m)^\s+if: \`$\{\{ !cancelled\(\) && \((.+)\) \}\}\s*$").Groups[1].Value
+Assert-True 'the Windows job needs only the filter, and asks !cancelled() rather than its success' `
+    (($windowsJob -match '(?m)^\s+needs: changes\s*$') -and ($windowsRule -ne '')) $windowsRule
+Assert-True 'the Windows job runs on a pull request the filter says reaches the browser smoke, beside the label' `
+    ($windowsRule -match "github\.event_name == 'pull_request' && \(contains\(github\.event\.pull_request\.labels\.\*\.name, 'ci'\) \|\| needs\.changes\.outputs\.smoke == 'true'\)") $windowsRule
+# The Windows job's CLI half, and the move of web/node_modules before it, run on a pull
+# request only when the filter puts the CLI in scope, as ps51 does: a labelled or
+# smoke-reaching pull request that leaves the CLI out runs the smokes alone. Every
+# other event runs them.
+$windowsCliGate = "if: \$\{\{ !cancelled\(\) && \(github\.event_name != 'pull_request' \|\| needs\.changes\.outputs\.cli == 'true'\) \}\}"
+Assert-True 'the Windows job runs its CLI half on a pull request only when the CLI is in scope' `
+    ($windowsJob -match "(?m)^\s+- name: The CLI in PowerShell 7 on Windows -- tkTest -Half cli\s*\r?\n\s+$windowsCliGate\s*$")
+Assert-True 'the Windows job moves web/node_modules out under the same gate as its CLI half' `
+    ($windowsJob -match "(?m)^\s+- name: Move web/node_modules out of the package for the CLI half\s*\r?\n\s+$windowsCliGate\s*$")
+Assert-True 'the Windows job gates its smokes on nothing but their own setup: a labelled pull request still runs them' `
+    (@([regex]::Matches($windowsJob, "(?m)^\s+- name: The smoke -- npm run smoke:[a-z0-9]+\s*\r?\n\s+if: \$\{\{ !cancelled\(\) && steps\.chromium\.outcome == 'success' && steps\.pip\.outcome == 'success' \}\}\s*$")).Count -eq 2)
 # ps51: the Windows triggers, and on a pull request the CLI scope too. It needs the
 # filter, which does not run on the schedule, so it asks !cancelled() and not the
 # filter's success. Verify's WANT_PS51 is the same expression, so the job and the
@@ -381,10 +414,12 @@ $scopeFixture = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'fixtures/ci
 Assert-True 'the scope table has rows' (@($scopeFixture.rows).Count -gt 0)
 foreach ($row in @($scopeFixture.rows)) {
     $sc = Get-P20CiScope -Event $row.event -Paths @($row.paths)
-    $want = "cli=$($row.cli) agent=$($row.agent) web=$($row.web) contract=$($row.contract)"
-    $got = "cli=$($sc.cli) agent=$($sc.agent) web=$($sc.web) contract=$($sc.contract)"
+    $want = "cli=$($row.cli) agent=$($row.agent) web=$($row.web) browser=$($row.browser) contract=$($row.contract) smoke=$($row.smoke)"
+    $got = "cli=$($sc.cli) agent=$($sc.agent) web=$($sc.web) browser=$($sc.browser) contract=$($sc.contract) smoke=$($sc.smoke)"
     Assert-True "scope: $($row.why)" ($want -eq $got) "want $want, got $got"
 }
+Assert-True 'scope: every row of the table states smoke' (@($scopeFixture.rows | Where-Object { $null -eq $_.PSObject.Properties['smoke'] }).Count -eq 0)
+Assert-True 'scope: every row of the table states browser, and it is the web scope' (@($scopeFixture.rows | Where-Object { ($null -eq $_.PSObject.Properties['browser']) -or ($_.browser -ne $_.web) }).Count -eq 0)
 Assert-True 'scope: each path is reported with its class' `
     (((@((Get-P20CiScope -Event 'pull_request' -Paths @('web/a.ts', 'CHANGELOG.md', 'consts.json', 'x.txt')).Paths) | ForEach-Object { $_[1] }) -join ',') -eq 'web,changelog,shared,unclassified')
 Assert-True 'scope: a module document, the scenario grid and the known gaps are prose, a changelog fragment is changelog' `
@@ -404,8 +439,8 @@ try {
     $said = (Invoke-P20TestHost -File $scopeScript -Arguments @('-Event', 'pull_request', '-PathsFile', $listFile) | ForEach-Object { [string]$_ }) -join "`n"
     $code = $LASTEXITCODE
     $written = [System.IO.File]::ReadAllText($outFile) -replace "`r", ''
-    Assert-True 'Get-CiScope.ps1, run as the changes job runs it: exit 0 and the four outputs for a web-only list' `
-        (($code -eq 0) -and ($written -eq "cli=false`nagent=false`nweb=true`ncontract=true`n")) "exit $code, wrote '$written' -- $said"
+    Assert-True 'Get-CiScope.ps1, run as the changes job runs it: exit 0 and the six outputs for a web-only list, the browser job among them' `
+        (($code -eq 0) -and ($written -eq "cli=false`nagent=false`nweb=true`nbrowser=true`ncontract=true`nsmoke=false`n") -and ($said -match 'windows: only with the ci label')) "exit $code, wrote '$written' -- $said"
     # A documentation change beside a web change: docs/TESTING.md is shared, so
     # every half runs. No document line is a class of its own any more.
     [System.IO.File]::WriteAllText($listFile, "web/src/App.tsx`ndocs/TESTING.md`n")
@@ -414,7 +449,15 @@ try {
     $code = $LASTEXITCODE
     $written = [System.IO.File]::ReadAllText($outFile) -replace "`r", ''
     Assert-True 'Get-CiScope.ps1: docs/TESTING.md beside a web change runs every half, and no contract job' `
-        (($code -eq 0) -and ($written -eq "cli=true`nagent=true`nweb=true`ncontract=false`n") -and ($said -match 'shared: docs/TESTING\.md')) "exit $code, wrote '$written' -- $said"
+        (($code -eq 0) -and ($written -eq "cli=true`nagent=true`nweb=true`nbrowser=true`ncontract=false`nsmoke=false`n") -and ($said -match 'shared: docs/TESTING\.md')) "exit $code, wrote '$written' -- $said"
+    # A smoke script: the windows job runs on the pull request without the label.
+    [System.IO.File]::WriteAllText($listFile, "web/tests/smokeA11y.mjs`n")
+    [System.IO.File]::WriteAllText($outFile, '')
+    $said = (Invoke-P20TestHost -File $scopeScript -Arguments @('-Event', 'pull_request', '-PathsFile', $listFile) | ForEach-Object { [string]$_ }) -join "`n"
+    $code = $LASTEXITCODE
+    $written = [System.IO.File]::ReadAllText($outFile) -replace "`r", ''
+    Assert-True 'Get-CiScope.ps1: a smoke script writes smoke=true and says the windows job runs' `
+        (($code -eq 0) -and ($written -eq "cli=false`nagent=false`nweb=true`nbrowser=true`ncontract=true`nsmoke=true`n") -and ($said -match 'windows: run, the change reaches the browser smoke')) "exit $code, wrote '$written' -- $said"
     $env:GITHUB_ACTIONS = ''; $env:GITHUB_OUTPUT = ''
     $null = Invoke-P20TestHost -File $scopeScript -Arguments @('-Event', 'pull_request', '-PathsFile', (Join-Path $scopeScratch 'absent.txt'))
     Assert-True 'Get-CiScope.ps1 with no list at the path it was given exits 2' ($LASTEXITCODE -eq 2) "exit $LASTEXITCODE"

@@ -5,6 +5,7 @@ import { homeTabPlan } from "./homeTabs";
 import type { HomeCardId } from "./homeTabs";
 
 import { Board } from "./Board";
+import { BacklogList } from "./BacklogList";
 import { ConnectPage } from "./ConnectPage";
 import { AdoHome, AdoSystem } from "./routes";
 import { PRCommentsDetail } from "./PRCommentsDetail";
@@ -69,6 +70,7 @@ export const adoModule: ToolkitModule = {
     // between them; `/` is the strip's
     // first tab. The Board is a tab now; it was a toggle and an alias.
     { path: "/board", element: <AdoHome /> },
+    { path: "/ranked", element: <AdoHome /> },
     { path: "/backlog", element: <AdoHome /> },
     { path: "/issue/:num", element: <IssueDetailPage /> },
     // The connect wizard, on an address (settings by workflow W2, D-W12).
@@ -96,7 +98,17 @@ export const adoModule: ToolkitModule = {
       label: "Home",
       to: "/",
       match: (p) =>
-        ["/", "", "/board", "/backlog", "/sprint", "/actions", "/design", "/docs"].includes(p) ||
+        [
+          "/",
+          "",
+          "/board",
+          "/ranked",
+          "/backlog",
+          "/sprint",
+          "/actions",
+          "/design",
+          "/docs",
+        ].includes(p) ||
         p.startsWith("/issue/") ||
         p.startsWith("/design/") ||
         p.startsWith("/docs/"),
@@ -137,16 +149,7 @@ export const adoModule: ToolkitModule = {
  * (homeTabs.ts) -- data, pinned by a table; this only builds each card.
  */
 function homeTabs(ctx: CardContext): Partial<Record<HomeTabId, ReactElement[]>> {
-  const {
-    env,
-    filterValue,
-    stateFilter,
-    stateOptions,
-    activeRepo,
-    typeFilter,
-    linkFilter,
-    activeSkillTag,
-  } = ctx;
+  const { env, filterValue, stateFilter, activeRepo, typeFilter, linkFilter, activeSkillTag } = ctx;
   const activeSlug = env?.config?.activeSpace ?? "";
   const isArchived = env?.spaceStatus === "archive";
   // Clicking a skill tag filters the breakdown beside it, and clicking the
@@ -173,27 +176,20 @@ function homeTabs(ctx: CardContext): Partial<Record<HomeTabId, ReactElement[]>> 
         key="status"
         filter={filterValue}
         globalState={stateFilter}
-        stateOptions={stateOptions}
         activeRepo={activeRepo}
         typeFilter={typeFilter}
         linkFilter={linkFilter}
       />
     ),
     work: () => (
-      <MyWork
-        key="work"
-        filter={filterValue}
-        globalState={stateFilter}
-        stateOptions={stateOptions}
-        activeRepo={activeRepo}
-        typeFilter={typeFilter}
-      />
+      <MyWork key="work" filter={filterValue} activeRepo={activeRepo} typeFilter={typeFilter} />
     ),
     // Where My Work and My PRs would be. Said, not faked -- see ConnectAdoCard.
     // The Board tab's one card IS the board. Home draws it in place of a grid
     // (routes.tsx); it is here so the tab exists by the same declaration as
     // every other, and so moduleCards('home') is honest.
     board: () => <Board key="board" />,
+    "backlog-list": () => <BacklogList key="backlog-list" />,
     "connect-ado": () => (
       <ConnectAdoCard
         key="connect-ado"

@@ -44,7 +44,7 @@ const writeConfig = jest.fn(() => ({ unwrap }));
 jest.mock("./api.ado", () => ({ useWriteConfigMutation: () => [writeConfig, {}] }));
 
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
-import { ModulesCard, surfaceState } from "./ModulesCard";
+import { ModulesCard, RELOADING_LABEL, surfaceState } from "./ModulesCard";
 
 const tile = (id: string) => document.querySelector(`[data-module-tile="${id}"]`) as HTMLElement;
 
@@ -114,23 +114,23 @@ describe("the Modules panel", () => {
     expect(tile("growth").querySelector("button input")).toBeNull();
   });
 
-  it("the switch writes features.<id>, disabled while it saves and held until /env shows it", async () => {
+  it("the switch writes features.<id>, and the grid gives way to the loader until /env shows it", async () => {
     unwrap.mockResolvedValue({ result: { status: "success" } });
     const view = render(<ModulesCard />);
-    const sw = screen.getByRole("switch", { name: "Lounge" }) as HTMLInputElement;
-    fireEvent.click(sw);
+    fireEvent.click(screen.getByRole("switch", { name: "Lounge" }));
     expect(writeConfig).toHaveBeenCalledWith({ set: { "features.lounge": true }, unset: [] });
-    expect(sw.checked).toBe(true);
-    expect(sw.disabled).toBe(true);
-    // The write answered, /env is still the old one: the switch stays put, disabled.
+    // While the write runs: no tiles, no switch to flip, the loader announced.
+    expect(document.querySelector("[data-module-tile]")).toBeNull();
+    expect(screen.queryAllByRole("switch")).toHaveLength(0);
+    expect(screen.getByRole("status").textContent).toContain(RELOADING_LABEL);
+    // The write answered, /env is still the old one: still loading.
     await act(async () => undefined);
-    expect(sw.checked).toBe(true);
-    expect(sw.disabled).toBe(true);
-    // Every other switch is disabled while a write is running or held.
-    expect((screen.getByRole("switch", { name: "Growth" }) as HTMLInputElement).disabled).toBe(
-      true,
-    );
-    // /env catches up: enabled at the new value.
+    expect(document.querySelector("[data-module-tile]")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain(RELOADING_LABEL);
+    // The header stays: the title and the chip, still counting what /env says.
+    expect(screen.getByText("Modules")).toBeTruthy();
+    expect(screen.getByText("2 of 5 on")).toBeTruthy();
+    // /env catches up: the grid comes back at the new value, focus on that switch.
     envState = {
       data: {
         features: { growth: true, communication: true, lounge: true, solitaireAgile: false },
@@ -138,21 +138,30 @@ describe("the Modules panel", () => {
       isLoading: false,
     };
     view.rerender(<ModulesCard />);
-    await waitFor(() => expect(sw.disabled).toBe(false));
+    const sw = (await screen.findByRole("switch", { name: "Lounge" })) as HTMLInputElement;
     expect(sw.checked).toBe(true);
+    expect(sw.disabled).toBe(false);
+    await waitFor(() => expect(document.activeElement).toBe(sw));
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByText("3 of 5 on")).toBeTruthy();
+    // Every other switch comes back where it was: none drawn from a state in between.
+    const at = (name: string) => (screen.getByRole("switch", { name }) as HTMLInputElement).checked;
+    expect([at("Growth"), at("Meetings"), at("Team Agile")]).toEqual([true, true, false]);
   });
 
-  it("a refusal puts the switch back and its sentence is the subtitle until the next change", async () => {
+  it("a refusal brings the grid back with the switch where it was, its sentence the subtitle in the danger tone", async () => {
     unwrap.mockResolvedValueOnce({ result: { status: "error", error: "Refused: not that." } });
     render(<ModulesCard />);
-    const sw = screen.getByRole("switch", { name: "Lounge" }) as HTMLInputElement;
-    fireEvent.click(sw);
+    fireEvent.click(screen.getByRole("switch", { name: "Lounge" }));
     await waitFor(() => expect(tile("lounge").textContent).toContain("Refused: not that."));
+    const sw = screen.getByRole("switch", { name: "Lounge" }) as HTMLInputElement;
     expect(sw.checked).toBe(false);
     expect(sw.disabled).toBe(false);
+    await waitFor(() => expect(document.activeElement).toBe(sw));
+    expect(tile("lounge").querySelector("[data-tone='danger']")).not.toBeNull();
     unwrap.mockReturnValueOnce(new Promise(() => undefined));
     fireEvent.click(sw);
-    await waitFor(() => expect(tile("lounge").textContent).not.toContain("Refused"));
+    expect(screen.getByRole("status").textContent).toContain(RELOADING_LABEL);
   });
 
   it("Team Agile's switch reads the flag as set, and says so when the Space's answer holds it off", () => {

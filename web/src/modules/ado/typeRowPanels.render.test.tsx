@@ -105,8 +105,10 @@ function focusPanel(key: string, chip: string): ReactElement {
   return card;
 }
 
-function draw(key: string, chip: string) {
-  return render(<MemoryRouter>{focusPanel(key, chip)}</MemoryRouter>);
+// My Pull Requests opens on Needs you, which is not this table's question: it is
+// drawn under All roles, so every pull request is a candidate for the chip.
+function draw(key: string, chip: string, path = "/") {
+  return render(<MemoryRouter initialEntries={[path]}>{focusPanel(key, chip)}</MemoryRouter>);
 }
 
 const titles = (prefix: string) =>
@@ -120,7 +122,7 @@ describe("the type row, drawn in the Focus panels", () => {
     let view = draw("work", row.chip);
     expect(titles("Work item ")).toEqual(row.work.map((id) => `Work item ${id}`).sort());
     if (row.work.length === 0) {
-      expect(screen.getByText("No work items match the filters")).toBeTruthy();
+      expect(screen.getByText(`No work items with Type "${row.chip}"`)).toBeTruthy();
       expect(screen.getByText(`${table.workItems.length} hidden by the filter.`)).toBeTruthy();
     }
     view.unmount();
@@ -128,20 +130,20 @@ describe("the type row, drawn in the Focus panels", () => {
     view = draw("comments", row.chip);
     expect(titles("Review on ")).toEqual(row.comments.map((f) => `Review on ${f}`).sort());
     if (row.comments.length === 0) {
-      expect(screen.getByText("No PR comments match the filters")).toBeTruthy();
+      expect(screen.getByText(`No PR comments with Type "${row.chip}"`)).toBeTruthy();
       expect(screen.getByText(`${table.reviewRows.length} hidden by the filter.`)).toBeTruthy();
     }
     view.unmount();
 
     // My Pull Requests is left out of the type row: whatever the chip, every
     // pull request is drawn.
-    draw("prs", row.chip);
+    draw("prs", row.chip, "/?prRole=All");
     expect(titles("Pull request ")).toEqual(row.prs.map((id) => `Pull request ${id}`).sort());
   });
 
   it("Meeting, which no fixture work item is, leaves My Work in its filtered state", () => {
     draw("work", "Meeting");
-    expect(screen.getByText("No work items match the filters")).toBeTruthy();
+    expect(screen.getByText('No work items with Type "Meeting"')).toBeTruthy();
     expect(screen.queryByText("No ADO work items assigned to you")).toBeNull();
   });
 

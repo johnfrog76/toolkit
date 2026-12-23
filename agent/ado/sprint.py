@@ -397,7 +397,10 @@ def _stress_log_path(repo: str | None) -> Path | None:
     return _stress_log_default()
 
 
-_NO_LOG = "view-only -- no live signal on this machine; the stress log is written where the repo is checked out"
+_NO_LOG = (
+    "view-only — no stress log in the hub; this shows the sprint files already there, "
+    "and nothing in the product writes them yet"
+)
 
 
 def _log_repo(log: dict) -> str | None:
@@ -493,7 +496,7 @@ async def get_stress_status(repo: str | None = None):
 # GET /api/stress-sprint-activity — per-day mine/team activity for SprintVelocity
 #
 # Reads {slug}/stress-history.{repoName}.json from the hub -- a
-# per-slug, per-repo full sprint-window cache derived from git. Repo name is
+# per-slug, per-repo record of the sprint window, read as it was written. Repo name is
 # the asked repo, else the log's (repoKey, else sourceRepo's last segment).
 # Parallel to /api/stress-status -- separate call, the same log reader, so a log
 # the status route refuses frames no window here either. Gated on
@@ -645,7 +648,8 @@ async def get_stress_repos():
     """List repos this org can show sprint data for, sourced from the org's
     `projects` config — the same field EngagementSummary/WorkBreakdown already
     scope to, and already present wherever a project is set up. No dependency
-    on the gitignored, machine-local stress-log.json for repo identity: this
+    on stress-log.json for repo identity (one file at the hub root, shared by
+    every Space and machine of a synced hub, and not ignored by git): this
     endpoint's job is just to say what's known and what of that is
     viewable/runnable on this machine."""
     if not _active_space_feature("sprintAwareness"):

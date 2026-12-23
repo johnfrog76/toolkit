@@ -2,7 +2,7 @@
   "_": "The Releases timeline (docs/modules/solitaire-agile.md, \"Releases: what shipped, read from git\"): the rules behind a shipped release's notes, its checkpoints, its cards by what was planned and the GitHub milestones reached in it, and the plans after the next release, one shared table. tkTestToolkit -Releases runs every case through the CLI's own rule (Scripts/Read-Releases.ps1); Tests/test_ritual_releases.py holds the route to serve each expect unchanged. A rule the CLI owns: change a row here, and both suites say so.",
   "repo": "acme/widgets",
   "tagRows": {
-    "_": "Which tag names are checkpoints: v<major>.<minor>.<patch>-rc.<n> and nothing after it. A checkpoint is never a release tag.",
+    "_": "Which tag names are checkpoints: [v]<major>.<minor>.<patch>-rc.<n> and nothing after it, the v optional. A checkpoint is never a release tag.",
     "rows": [
       {
         "name": "v1.1.0-rc.1",
@@ -46,8 +46,28 @@
       },
       {
         "name": "1.1.0-rc.1",
+        "checkpoint": true,
+        "release": false
+      },
+      {
+        "name": "1.1.0-rc.12",
+        "checkpoint": true,
+        "release": false
+      },
+      {
+        "name": "1.1.0-rc1",
         "checkpoint": false,
         "release": false
+      },
+      {
+        "name": "01.1.0-rc.1",
+        "checkpoint": false,
+        "release": false
+      },
+      {
+        "name": "1.1.0",
+        "checkpoint": false,
+        "release": true
       },
       {
         "name": "v1.1.0",
@@ -789,7 +809,7 @@
     }
   },
   "shippedGroups": {
-    "_": "A shipped release's cards by what was planned for it (Invoke-P20ShippedGroups): planned and shipped, planned and carried forward (the carried rule, Test-P20CardCarried), and shipped without being planned. A card is planned for a release T when its release line names a version above the release before T and at or below T, or it was carried into T: its line at or below the release before T, carried past it, and in no release by then. Each card's state and shippedIn are the git read's, as the plan's rows are. A release no card was planned for has no planned groups (plannedShipped and carried null), and unplanned is its cards, the one flat list. Where cards were planned and none is in either planned group, plannedLine says why. Nothing is stored.",
+    "_": "A shipped release's cards by what was planned for it (Invoke-P20ShippedGroups): planned and shipped, planned and carried forward (the carried rule, Test-P20CardCarried), and shipped without being planned. A card is planned for a release T when its release line names a version above the release before T and at or below T, or it was carried into T: its line at or below the release before T, carried past it, and in no release by then. Each card's state and shippedIn are the git read's, as the plan's rows are. A release no card was planned for has no planned groups (plannedShipped and carried null), and unplanned is its cards, the one flat list. Where cards were planned and none is in either planned group, plannedLine says why. Nothing is stored. A case may carry `files`, its order files by path as `later` does, which decide a plan marked `**Maintenance:** yes`.",
     "cases": [
       {
         "name": "three releases",
@@ -1455,6 +1475,416 @@
             "carried": [],
             "unplanned": [],
             "plannedLine": "Every card planned for v0.4.0 shipped in an earlier release or was archived with nothing to ship."
+          }
+        }
+      },
+      {
+        "name": "a release line in either spelling",
+        "_": "A release line and a tag name one version in either spelling: a card whose line is 1.9.0 is planned for the tag v1.9.0, and an open card whose line is 1.8.0 is planned for v1.8.0 and carried into v1.9.0, marked with the spelling its own line has.",
+        "refs": [
+          "v1.8.0\t2026-10-01\t2026-10-01T12:00:00Z",
+          "v1.9.0\t2026-11-01\t2026-11-01T12:00:00Z"
+        ],
+        "cards": [
+          {
+            "id": "61",
+            "file": "Task61-line-without-v.prompt.md",
+            "folder": "archive",
+            "title": "A line written without the v",
+            "release": "1.9.0",
+            "created": "2026-09-01",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v1.9.0"
+          },
+          {
+            "id": "62",
+            "file": "Task62-line-with-v.prompt.md",
+            "folder": "archive",
+            "title": "A line written with the v",
+            "release": "v1.8.0",
+            "created": "2026-09-01",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v1.8.0"
+          },
+          {
+            "id": "63",
+            "file": "Task63-open-without-v.prompt.md",
+            "folder": "current",
+            "title": "Open, a line without the v",
+            "release": "1.8.0",
+            "created": "2026-09-01",
+            "status": "Active",
+            "state": "noCommit",
+            "shippedIn": ""
+          }
+        ],
+        "expect": {
+          "v1.8.0": {
+            "plannedShipped": [
+              {
+                "id": "62",
+                "file": "Task62-line-with-v.prompt.md",
+                "folder": "archive",
+                "title": "A line written with the v",
+                "status": "Done",
+                "shippedIn": "v1.8.0",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "carried": [
+              {
+                "id": "63",
+                "file": "Task63-open-without-v.prompt.md",
+                "folder": "current",
+                "title": "Open, a line without the v",
+                "status": "Active",
+                "shippedIn": null,
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "unplanned": [],
+            "plannedLine": ""
+          },
+          "v1.9.0": {
+            "plannedShipped": [
+              {
+                "id": "61",
+                "file": "Task61-line-without-v.prompt.md",
+                "folder": "archive",
+                "title": "A line written without the v",
+                "status": "Done",
+                "shippedIn": "v1.9.0",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "carried": [
+              {
+                "id": "63",
+                "file": "Task63-open-without-v.prompt.md",
+                "folder": "current",
+                "title": "Open, a line without the v",
+                "status": "Active",
+                "shippedIn": null,
+                "shippedLine": "",
+                "carriedFrom": "1.8.0",
+                "carriedLine": "Carried from 1.8.0",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "unplanned": [],
+            "plannedLine": ""
+          }
+        }
+      },
+      {
+        "name": "a maintenance plan, tagged",
+        "_": "A plan marked **Maintenance:** yes is judged on its own major.minor line, so v1.7.1 is planned for the release v1.7.1 and, once that tag is cut, an open card of it is carried forward from it, as any plan's is. v1.7.0, the first release, plans no card whose line is above it.",
+        "refs": [
+          "v1.7.0\t2026-09-01\t2026-09-01T12:00:00Z",
+          "v1.7.1\t2026-09-15\t2026-09-15T12:00:00Z",
+          "v1.8.0\t2026-10-01\t2026-10-01T12:00:00Z"
+        ],
+        "files": {
+          "releases/v1-7-1.md": "# v1.7.1\n\n**Maintenance:** yes\n\n## Order\n"
+        },
+        "cards": [
+          {
+            "id": "71",
+            "file": "Task71-a-fix-on-the-line.prompt.md",
+            "folder": "archive",
+            "title": "A fix on the maintenance line",
+            "release": "v1.7.1",
+            "created": "2026-09-01",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v1.7.1"
+          },
+          {
+            "id": "72",
+            "file": "Task72-the-minor.prompt.md",
+            "folder": "archive",
+            "title": "The minor release's own card",
+            "release": "v1.8.0",
+            "created": "2026-09-01",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v1.8.0"
+          },
+          {
+            "id": "73",
+            "file": "Task73-still-open.prompt.md",
+            "folder": "current",
+            "title": "Open on the maintenance line",
+            "release": "v1.7.1",
+            "created": "2026-09-01",
+            "status": "Active",
+            "state": "noCommit",
+            "shippedIn": ""
+          },
+          {
+            "id": "74",
+            "file": "Task74-the-first.prompt.md",
+            "folder": "archive",
+            "title": "The first release's own card",
+            "release": "v1.7.0",
+            "created": "2026-09-01",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v1.7.0"
+          }
+        ],
+        "expect": {
+          "v1.7.0": {
+            "plannedShipped": [
+              {
+                "id": "74",
+                "file": "Task74-the-first.prompt.md",
+                "folder": "archive",
+                "title": "The first release's own card",
+                "status": "Done",
+                "shippedIn": "v1.7.0",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "carried": [],
+            "unplanned": [],
+            "plannedLine": ""
+          },
+          "v1.7.1": {
+            "plannedShipped": [
+              {
+                "id": "71",
+                "file": "Task71-a-fix-on-the-line.prompt.md",
+                "folder": "archive",
+                "title": "A fix on the maintenance line",
+                "status": "Done",
+                "shippedIn": "v1.7.1",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "carried": [
+              {
+                "id": "73",
+                "file": "Task73-still-open.prompt.md",
+                "folder": "current",
+                "title": "Open on the maintenance line",
+                "status": "Active",
+                "shippedIn": null,
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "unplanned": [],
+            "plannedLine": ""
+          },
+          "v1.8.0": {
+            "plannedShipped": [
+              {
+                "id": "72",
+                "file": "Task72-the-minor.prompt.md",
+                "folder": "archive",
+                "title": "The minor release's own card",
+                "status": "Done",
+                "shippedIn": "v1.8.0",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "carried": [
+              {
+                "id": "73",
+                "file": "Task73-still-open.prompt.md",
+                "folder": "current",
+                "title": "Open on the maintenance line",
+                "status": "Active",
+                "shippedIn": null,
+                "shippedLine": "",
+                "carriedFrom": "v1.7.1",
+                "carriedLine": "Carried from v1.7.1",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "unplanned": [],
+            "plannedLine": ""
+          }
+        }
+      },
+      {
+        "name": "a maintenance plan, not tagged",
+        "_": "A maintenance plan whose own line has no tag is not passed by v1.8.0, so no card of it is planned for v1.8.0 or carried into it: the one that shipped there shipped without being planned, and the open one is in no group of any release. Without the mark every line at or below v1.8.0 would be its plan.",
+        "refs": [
+          "v1.7.0\t2026-09-01\t2026-09-01T12:00:00Z",
+          "v1.8.0\t2026-10-01\t2026-10-01T12:00:00Z"
+        ],
+        "files": {
+          "releases/v1-7-1.md": "# v1.7.1\n\n**Maintenance:** yes\n\n## Order\n"
+        },
+        "cards": [
+          {
+            "id": "75",
+            "file": "Task75-shipped-on-main.prompt.md",
+            "folder": "archive",
+            "title": "A maintenance card that shipped in the minor",
+            "release": "v1.7.1",
+            "created": "2026-09-01",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v1.8.0"
+          },
+          {
+            "id": "76",
+            "file": "Task76-open.prompt.md",
+            "folder": "current",
+            "title": "Open on the maintenance line",
+            "release": "v1.7.1",
+            "created": "2026-09-01",
+            "status": "Active",
+            "state": "noCommit",
+            "shippedIn": ""
+          },
+          {
+            "id": "77",
+            "file": "Task77-the-minor.prompt.md",
+            "folder": "archive",
+            "title": "The minor release's own card",
+            "release": "v1.8.0",
+            "created": "2026-09-01",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v1.8.0"
+          },
+          {
+            "id": "78",
+            "file": "Task78-the-first.prompt.md",
+            "folder": "archive",
+            "title": "The first release's own card",
+            "release": "v1.7.0",
+            "created": "2026-09-01",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v1.7.0"
+          }
+        ],
+        "expect": {
+          "v1.7.0": {
+            "plannedShipped": [
+              {
+                "id": "78",
+                "file": "Task78-the-first.prompt.md",
+                "folder": "archive",
+                "title": "The first release's own card",
+                "status": "Done",
+                "shippedIn": "v1.7.0",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "carried": [],
+            "unplanned": [],
+            "plannedLine": ""
+          },
+          "v1.8.0": {
+            "plannedShipped": [
+              {
+                "id": "77",
+                "file": "Task77-the-minor.prompt.md",
+                "folder": "archive",
+                "title": "The minor release's own card",
+                "status": "Done",
+                "shippedIn": "v1.8.0",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "carried": [],
+            "unplanned": [
+              {
+                "id": "75",
+                "file": "Task75-shipped-on-main.prompt.md",
+                "folder": "archive",
+                "title": "A maintenance card that shipped in the minor",
+                "status": "Done",
+                "shippedIn": "v1.8.0",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "plannedLine": ""
           }
         }
       }

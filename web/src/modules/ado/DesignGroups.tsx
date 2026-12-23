@@ -11,7 +11,8 @@ import {
 } from "@fluentui/react-components";
 import { ChevronDownRegular, ChevronRightRegular } from "@fluentui/react-icons";
 import { DESIGN } from "../../shell/consts";
-import { FilterBadge } from "../../shared/FilterBadge";
+import { FilterBadge, FilterBadgeGroup } from "../../shared/FilterBadge";
+import { TextLink } from "../../shared/TextLink";
 import type { Design, DesignNotShown } from "./api.ado";
 
 // The Design tab's ONE list, grouped by state (docs/hub/design.md,
@@ -163,9 +164,9 @@ export function NotShownLine({
   return (
     <Caption1 role="status" className={styles.notShown}>
       {line}{" "}
-      <Link href={DESIGN_LEARN_MORE} target="_blank" rel="noopener noreferrer">
+      <TextLink href={DESIGN_LEARN_MORE} target="_blank" rel="noopener noreferrer">
         Learn more
-      </Link>
+      </TextLink>
     </Caption1>
   );
 }
@@ -216,11 +217,10 @@ export function DesignGroups({
                   : (totals.find((t) => t.state === state)?.designs.length ?? rows.length)}
               </Badge>
               {isArchived && open ? (
-                <div role="radiogroup" aria-label="Archived outcome" className={styles.outcomes}>
+                <FilterBadgeGroup aria-label="Archived outcome" className={styles.outcomes}>
                   <FilterBadge
                     label="any outcome"
                     count={outcomeCounts.all}
-                    appearance="tabColorOne"
                     active={outcome === ALL_OUTCOMES}
                     onClick={() => setOutcome(ALL_OUTCOMES)}
                   />
@@ -229,7 +229,6 @@ export function DesignGroups({
                       key={o}
                       label={o}
                       count={outcomeCounts.byOutcome[o] ?? 0}
-                      appearance="tabColorOne"
                       active={outcome === o}
                       onClick={() => setOutcome(outcome === o ? ALL_OUTCOMES : o)}
                     />
@@ -237,11 +236,10 @@ export function DesignGroups({
                   <FilterBadge
                     label="nothing said"
                     count={outcomeCounts.none}
-                    appearance="tabColorOne"
                     active={outcome === NO_OUTCOME}
                     onClick={() => setOutcome(outcome === NO_OUTCOME ? ALL_OUTCOMES : NO_OUTCOME)}
                   />
-                </div>
+                </FilterBadgeGroup>
               ) : null}
             </div>
             {open ? shown.map((d) => renderRow(d)) : null}

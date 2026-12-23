@@ -4,17 +4,18 @@
  * row produces are the ones Home drew before the tabs.
  * What the table adds is where each one goes.
  */
-import { drawerSections, homeTabPlan, tabHasFilterableCard } from "./homeTabs";
+import { drawerSections, filterControl, homeTabPlan, tabHasFilterableCard } from "./homeTabs";
 import type { DrawerSection, HomePlanInput } from "./homeTabs";
 import type { HomeTabId } from "../../shell/registry";
 
 const rows: [string, HomePlanInput | undefined, ReturnType<typeof homeTabPlan>][] = [
   [
-    "a GitHub space, Tier 1 -- Issues, Board, Stats, Design, Docs; no Focus, no ADO furniture, no Actions",
+    "a GitHub space, Tier 1 -- Issues, Board, Backlog, Stats, Design, Docs; no Focus, no ADO furniture, no Actions",
     { spaceStatus: "active", tier: 1, tracker: "github" },
     {
       cards: [],
       board: ["board"],
+      ranked: ["backlog-list"],
       backlog: ["work"],
       sprint: ["issue-report", "milestones", "deploys"],
       actions: [],
@@ -23,9 +24,18 @@ const rows: [string, HomePlanInput | undefined, ReturnType<typeof homeTabPlan>][
     },
   ],
   [
-    "a GitHub space, Tier 2 (gh not signed in) -- the Board alone",
+    "a GitHub space, Tier 2 (gh not signed in) -- the Board and the Backlog list, a folder read",
     { spaceStatus: "active", tier: 2, tracker: "github" },
-    { cards: [], board: ["board"], backlog: [], sprint: [], actions: [], design: [], docs: [] },
+    {
+      cards: [],
+      board: ["board"],
+      ranked: ["backlog-list"],
+      backlog: [],
+      sprint: [],
+      actions: [],
+      design: [],
+      docs: [],
+    },
   ],
   [
     "active, Tier 1, sprint awareness on -- the full Home: Focus | Board | Sprint | Actions",
@@ -33,6 +43,7 @@ const rows: [string, HomePlanInput | undefined, ReturnType<typeof homeTabPlan>][
     {
       cards: ["comments", "prs", "status", "work"],
       board: ["board"],
+      ranked: [],
       backlog: [],
       sprint: ["engagement-summary", "work-breakdown", "sprint-velocity", "dashboard"],
       actions: ["actions"],
@@ -46,6 +57,7 @@ const rows: [string, HomePlanInput | undefined, ReturnType<typeof homeTabPlan>][
     {
       cards: ["comments", "prs", "status", "work"],
       board: ["board"],
+      ranked: [],
       backlog: [],
       sprint: ["engagement-summary", "work-breakdown", "dashboard"],
       actions: ["actions"],
@@ -59,6 +71,7 @@ const rows: [string, HomePlanInput | undefined, ReturnType<typeof homeTabPlan>][
     {
       cards: ["comments", "status"],
       board: ["board"],
+      ranked: [],
       backlog: [],
       sprint: ["sprint-velocity"],
       actions: [],
@@ -72,6 +85,7 @@ const rows: [string, HomePlanInput | undefined, ReturnType<typeof homeTabPlan>][
     {
       cards: ["comments", "status"],
       board: ["board"],
+      ranked: [],
       backlog: [],
       sprint: [],
       actions: [],
@@ -85,6 +99,7 @@ const rows: [string, HomePlanInput | undefined, ReturnType<typeof homeTabPlan>][
     {
       cards: ["status"],
       board: ["board"],
+      ranked: [],
       backlog: [],
       sprint: [],
       actions: [],
@@ -95,7 +110,16 @@ const rows: [string, HomePlanInput | undefined, ReturnType<typeof homeTabPlan>][
   [
     "local -- the Board alone: no Focus (the list is the ADO worklist), no Sprint, even with sprint awareness",
     { spaceStatus: "local", tier: 3, features: { sprintAwareness: true } },
-    { cards: [], board: ["board"], backlog: [], sprint: [], actions: [], design: [], docs: [] },
+    {
+      cards: [],
+      board: ["board"],
+      ranked: [],
+      backlog: [],
+      sprint: [],
+      actions: [],
+      design: [],
+      docs: [],
+    },
   ],
   [
     "archive, growth on -- the retrospective, all Focus, no board: nothing is in flight",
@@ -103,6 +127,7 @@ const rows: [string, HomePlanInput | undefined, ReturnType<typeof homeTabPlan>][
     {
       cards: ["engagement-summary", "work-breakdown", "review-archive", "skills-snapshot"],
       board: [],
+      ranked: [],
       backlog: [],
       sprint: [],
       actions: [],
@@ -116,6 +141,7 @@ const rows: [string, HomePlanInput | undefined, ReturnType<typeof homeTabPlan>][
     {
       cards: ["engagement-summary", "work-breakdown"],
       board: [],
+      ranked: [],
       backlog: [],
       sprint: [],
       actions: [],
@@ -126,7 +152,16 @@ const rows: [string, HomePlanInput | undefined, ReturnType<typeof homeTabPlan>][
   [
     "env not loaded yet -- Active Cards, nothing guessed, no board",
     undefined,
-    { cards: ["status"], board: [], backlog: [], sprint: [], actions: [], design: [], docs: [] },
+    {
+      cards: ["status"],
+      board: [],
+      ranked: [],
+      backlog: [],
+      sprint: [],
+      actions: [],
+      design: [],
+      docs: [],
+    },
   ],
 ];
 
@@ -186,6 +221,12 @@ const filterableRows: [string, HomePlanInput | undefined, HomeTabId, boolean][] 
     true,
   ],
   [
+    "GitHub space, Tier 1: the Backlog list holds no card the drawer filters -- it sorts in place",
+    { spaceStatus: "active", tier: 1, tracker: "github" },
+    "ranked",
+    false,
+  ],
+  [
     "GitHub space, Tier 1: Stats (Sprint) holds neither",
     { spaceStatus: "active", tier: 1, tracker: "github" },
     "sprint",
@@ -232,6 +273,7 @@ const sectionRows: [string, HomePlanInput | undefined, HomeTabId, DrawerSection[
   ],
   ["ADO Board: the same", ADO1, "board", ["search", "cards", "ado"]],
   ["ADO Sprint: none", ADO1, "sprint", []],
+  ["GitHub Backlog list: none -- its Sort is its own", GH1, "ranked", []],
   [
     "GitHub Issues: search and the issue filters, no card rows",
     GH1,
@@ -263,5 +305,26 @@ const sectionRows: [string, HomePlanInput | undefined, HomeTabId, DrawerSection[
 describe("drawerSections: which filters the drawer holds on this tab", () => {
   it.each(sectionRows)("%s", (_why, env, tab, want) => {
     expect(drawerSections(env, tab)).toEqual(want);
+  });
+});
+
+describe("filterControl: the bar on every tab, once /env has answered", () => {
+  const ado = { spaceStatus: "active", tier: 1, tracker: "ado" } as const;
+  it.each<[HomePlanInput | undefined, HomeTabId, string | null]>([
+    [{ spaceStatus: "active", tier: 1, tracker: "github" }, "backlog", "bar"],
+    [{ spaceStatus: "active", tier: 1, tracker: "github" }, "board", "bar"],
+    [{ spaceStatus: "local", tracker: "github" }, "board", "bar"],
+    // Azure DevOps: the bar on Focus -- at Tier 1 and at Tier 2 -- and on every other tab.
+    [ado, "cards", "bar"],
+    [{ ...ado, tier: 2 }, "cards", "bar"],
+    [ado, "board", "bar"],
+    [ado, "sprint", "bar"],
+    [ado, "actions", "bar"],
+    [{ spaceStatus: "local" }, "board", "bar"],
+    [{ spaceStatus: "archive", tracker: "ado" }, "cards", "bar"],
+    // Until /env answers there is no control at all.
+    [undefined, "cards", null],
+  ])("%j, %s, leads with %s", (env, tab, want) => {
+    expect(filterControl(env, tab)).toBe(want);
   });
 });

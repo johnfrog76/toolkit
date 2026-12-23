@@ -1547,6 +1547,40 @@
         "family": "opus",
         "source": "assigned"
       }
+    },
+    {
+      "name": "Route -Seat's Assigned line and no Agent line: the seat's size, its current model",
+      "crlf": false,
+      "lines": [
+        "# Bug 132: Ledger counts",
+        "",
+        "**Assigned:** opus (seat team-lead.alpha)",
+        "**Created:** 2026-12-12"
+      ],
+      "label": "",
+      "messages": null,
+      "expected": {
+        "id": "claude-opus-5-5",
+        "family": "opus",
+        "source": "assigned"
+      }
+    },
+    {
+      "name": "Route -Seat's owner line falls through, as me does",
+      "crlf": false,
+      "lines": [
+        "# Bug 132: Ledger counts",
+        "",
+        "**Assigned:** me (seat owner.owner)",
+        "**Created:** 2026-12-12"
+      ],
+      "label": "",
+      "messages": null,
+      "expected": {
+        "id": null,
+        "family": null,
+        "source": "none"
+      }
     }
   ],
   "coAuthors": [

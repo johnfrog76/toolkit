@@ -120,7 +120,7 @@ describe("Remind me about this, on a board card", () => {
     const ref = (await within(dialog).findByRole("textbox", { name: /Ref/ })) as HTMLInputElement;
     expect(what.value).toBe("Add retry to the upload client");
     expect(ref.value).toBe("401");
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Submit" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Add reminder" }));
     await waitFor(() =>
       expect(runNewReminder).toHaveBeenCalledWith({
         params: ["-Title", "Add retry to the upload client", "-Ref", "401"],

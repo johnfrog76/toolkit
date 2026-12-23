@@ -27,6 +27,7 @@ private org therefore never has to be written into the committed file.
 import fnmatch
 import json
 import os
+import re
 import shutil
 import unicodedata
 from pathlib import Path
@@ -370,6 +371,24 @@ def tracker_owner(org_url: str | None) -> str:
     return parts[1] if len(parts) >= 2 else ""
 
 
+def tracker_repo_name(org_url: str | None) -> str:
+    """The ``owner/name`` an address names, or ``""`` when it names an owner only.
+
+    The third path segment, less a trailing ``.git`` (a clone URL, any case) and
+    anything from ``?`` or ``#`` on. The CLI's copy is ``Get-P20TrackerRepoName``
+    in ``Scripts/Resolve-Tracker.ps1``; ``Tests/fixtures/tracker/repo-names.json``
+    holds the two to one answer.
+    """
+    owner = tracker_owner(org_url)
+    parts = (org_url or "").strip().split("://", 1)[-1].split("/")
+    if not owner or len(parts) < 3:
+        return ""
+    name = re.split(r"[?#]", parts[2], maxsplit=1)[0]
+    if name.lower().endswith(".git"):
+        name = name[:-4]
+    return f"{owner}/{name}" if name else ""
+
+
 def tracker_repos(org_url: str | None, projects: list[dict] | None) -> list[str]:
     """Every repository a GitHub READ may span -- ``owner/name`` each.
 
@@ -382,9 +401,9 @@ def tracker_repos(org_url: str | None, projects: list[dict] | None) -> list[str]
     owner = tracker_owner(org_url)
     if not owner:
         return []
-    rest = (org_url or "").strip().split("://", 1)[-1].split("/")
-    if len(rest) >= 3 and rest[2]:
-        return [f"{owner}/{rest[2]}"]
+    named = tracker_repo_name(org_url)
+    if named:
+        return [named]
     return [f"{owner}/{p['repo']}" for p in (projects or []) if p.get("repo")]
 
 
@@ -668,6 +687,33 @@ def read_config_file(path: Path) -> tuple[dict, str]:
     return data, ""
 
 
+def bare_alias_key(key: str, prefix: str) -> str:
+    """A nav alias key without the command prefix a verb spelling carries:
+    ``tkHub`` is ``Hub`` under ``tk``, and a bare key that merely starts with
+    the prefix's letters (``tkool``) is left alone. ConvertTo-P20BareAliasKey
+    (Scripts/Resolve-CliPrefix.ps1) is the CLI's copy."""
+    if not prefix or len(key) <= len(prefix) or not key.startswith(prefix):
+        return key
+    rest = key[len(prefix) :]
+    return rest if "A" <= rest[0] <= "Z" else key
+
+
+def nav_aliases(defaults: dict, local: dict, prefix: str) -> dict[str, str]:
+    """The nav shortcuts' paths, bare key -> path as written: the shipped
+    ``aliases``, then this machine's laid over them, as utilities.psm1 merges
+    them. A key with no path is kept with ""; a reader skips it."""
+    out: dict[str, str] = {}
+    for layer in (defaults.get("aliases"), local.get("aliases")):
+        if not isinstance(layer, dict):
+            continue
+        for key, entry in layer.items():
+            bare = bare_alias_key(str(key), prefix)
+            path = entry.get("path") if isinstance(entry, dict) else None
+            if path is not None or bare not in out:
+                out[bare] = str(path or "")
+    return out
+
+
 def load_config() -> dict:
     """Resolve the effective config: defaults, then per-machine overrides.
 
@@ -812,6 +858,9 @@ def load_config() -> dict:
         # file only -- never the shipped one, never hub.json -- as utilities.psm1
         # reads it.
         "spaceCheckouts": local.get("spaceCheckouts") if isinstance(local.get("spaceCheckouts"), dict) else {},
+        # The nav shortcuts' paths (aliases.<Name>.path), bare-keyed: where a
+        # Space's clone is searched for after its configured checkout.
+        "navAliases": nav_aliases(defaults, local, local.get("commandPrefix") or defaults.get("commandPrefix", "")),
         "firstRun": _deep_merge(dict(defaults.get("firstRun", {}) or {}), local.get("firstRun", {}) or {}),
         # The deck module's per-machine put-away list (deck.archived): deck ids,
         # written by the deck page's Archive through Config. A list replaces.

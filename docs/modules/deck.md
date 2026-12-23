@@ -250,7 +250,8 @@ The two copies are kept byte-identical; edit the studio's, then copy.
   - **A host's mute.** Where a host keeps one (the played standup, `docs/modules/solitaire-agile.md`),
     it is the viewer's bar's sound and the sheet's Narration switch, one setting. Muted, each slide
     keeps its clock, so Audiobook still advances, keeps its choice and keeps its mode row live. With
-    nothing to narrate the mute reads dead, like the speaker.
+    nothing to narrate the bar says **No audio** in its place, unless the mute is already pressed:
+    then it reads dead, like the speaker.
   - **Fullscreen** is drawn only where the browser has the Fullscreen API.
   - **What is remembered**: a listed deck's Paging or Audiobook, per browser. Not the voice, not
     narration on or off, and not Podium, which only `?present=1` asks for.
@@ -277,8 +278,15 @@ which today means Team Agile's ritual decks (`docs/modules/solitaire-agile.md`, 
 aloud and turns its slides at any width, with the play ring between previous and next, for any deck
 that has something to read. The hint adds one thing, for that deck only: a slide with **no baked clip
 is read aloud by the browser's `speechSynthesis`** from its title and `Say` text
-(`engine/useSpeechNarration.ts`). With no speech API the slide still lives for its estimated read time
-and then advances, silently. The two shipped decks set nothing;
+(`engine/useSpeechNarration.ts`). Whether the deck has any voice is decided as it opens: a recorded
+clip on some slide, or a browser that offers a voice. Browsers load their voice list late, so an empty
+list is given 1.5 seconds to fill (`VOICES_WAIT_MS`), and while it is still loading a slide read by the
+browser's voice waits, up to that long, before it starts: nothing is handed to the engine until the
+list settles. With neither,
+the bar says **No audio** from the first slide, and each slide still lives for its estimated read time
+and then advances: missing audio never stops the deck ("When the deck cannot be heard", below). A deck
+with clips on some slides and no browser voice says nothing, and its clipless slides run on their clock
+without the engine being asked to speak. The two shipped decks set nothing;
 `DeckPlayer.audiobook.test.tsx` holds the hint and that a deck without it never reaches
 `speechSynthesis`.
 
@@ -302,10 +310,48 @@ panel beside it is not the content's and has never been keyed. `engine/SlideRend
 both ways, by node identity.
 
 **The deck room is dark on purpose, whatever the app wears** (reversing a change that had it follow the app's theme, at the owner's word).
-`DeckRoom` provides the shell's dark theme and `DeckPlayer` (and the notes window) the engine's default
-`webDarkTheme`, so a played deck looks the way Connected Deck's default does under Seaglass, Aurora or any
-other theme. Nothing in the room reads `useWornTheme`; `DeckRoom.test.tsx` holds that the providers' tokens
-do not move when the worn theme does.
+`DeckRoom` provides the shell's dark theme and `DeckPlayer` (and the notes window) the player's default,
+`DECK_PLAYER_THEME` (`shell/theme.ts`, where the app's colours live), so a played deck looks the way
+Connected Deck's default does under Seaglass, Aurora or any other theme. Nothing in the room reads
+`useWornTheme`; `DeckRoom.test.tsx` holds that the providers' tokens do not move when the worn theme does.
+
+**The player's theme is `webDarkTheme` with one link state moved.** A link the deck draws outside the
+bubbles -- an issue popover's **Open on GitHub** -- sits on the theme's `colorNeutralBackground1`
+(`#292929`); an issue number inside a bubble takes the bubble's own light-theme tokens instead. Fluent's rest and hover links pass there; its pressed link (`#2886de`) is 3.85:1, so the player
+sets `colorBrandForegroundLinkPressed` to `#4395e2` (4.60:1): the same hue and saturation, lighter, and
+still darker than rest, so hover, rest and pressed keep their order. `engine/DeckPlayer.theme.test.ts`
+measures all three states on that surface at 4.5:1, the order, and that everything else is `webDarkTheme`.
+
+## When the deck cannot be heard
+
+The viewer's bar says so, in the sound control's slot, rather than playing a deck that is silent for
+no reason on screen. Two states, and they are not the same thing:
+
+| State | When | The bar | The deck |
+| --- | --- | --- | --- |
+| **No audio** | the deck has no voice on this host: nothing baked and no live synthesizer, or an audiobook deck with no clip and no browser voice | the words, in place of the sound, with a tooltip, **Audio is not configured**, which is also their accessible name; they take focus so a keyboard reaches it | runs as it would: an audiobook deck keeps its read-time clock |
+| **Didn't play** | a voice exists and this slide's refused: the browser's autoplay policy, a clip that will not load, or a speech error | in Paging, the words and **Try again** (on a wide bar; narrower, the box below). In Audiobook the play ring is the **Try again**, with the Play glyph, rather than reading Pause over a silent slide, and the notice is the words alone: one **Try again** on the bar, never two | the slide waits: Audiobook does not advance past a slide nobody heard |
+
+**The notice never moves the transport**, at any width. From 800px up (`NOTICE_WIDE_MIN_WIDTH`,
+`viewerBarLayout.ts`) its words sit on one line: the widest form needs about 777px, and the rest is a
+classic scrollbar's worth, since a page that keeps scrolling under the player leaves its bar that much
+narrower than the window. Narrower -- tablet portrait included, where Paging's
+words and button would push the transport off the bar's centre -- every state is one small box in the
+sound's slot: **No audio** on two lines; in Paging, **Try again** alone, the failure's words left to
+the announcement; beside the ring, **Didn't play** on two lines. The box is the touch square on a phone
+and beside the ring, and one small row (the smallest type, two lines) in Paging wider than a phone.
+
+**Try again** plays the slide from the press, which is the gesture an autoplay refusal waits for, and
+the element it blesses plays every slide after. Paging away clears a failure, and the next slide is a
+fresh try. While a slide has failed the bar has no sound toggle, since the state holds its slot:
+narration is turned off from the gear's sheet. A host's mute is neither state: muted is a choice, and
+the bar shows the mute pressed. Both are drawn in the bar's own text tone with a subtle button, never
+in the error colour, and both are announced through a polite status region, never by moving focus --
+"Audio is not configured" or "Narration didn't play", once, a moment after the bar appears or the
+state changes, so a deck that opens with no audio is still heard to say so. A failure that lands after
+the deck has left its clip (a slow file, after paging to a slide with no clip or turning narration
+off) is dropped. The words are `narrationConstants.ts`'s;
+`DeckPlayer.test.tsx` and `DeckPlayer.audiobook.test.tsx` hold both states.
 
 ## Known gaps
 

@@ -61,7 +61,10 @@ _NO_PLAN = {
     "tag": None,
     "theme": "",
     "planFile": "",
-    "planLine": "No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.",
+    "planLine": (
+        "No plan for the next release yet: tkPlan <id> -Milestone "
+        "<major>.<minor>.<patch>, with or without a leading v, starts one."
+    ),
     "cards": [],
     "done": 0,
     "total": 0,
@@ -400,6 +403,10 @@ class TheRoute(unittest.TestCase):
                 "zeroAdded",
                 "zeroRemoved",
                 "outOfOrder",
+                "maintenanceFixed",
+                "maintenanceAdded",
+                "maintenanceNoLineTag",
+                "maintenanceNoTag",
             ],
         )
         for row in rows:
@@ -534,7 +541,17 @@ class TheRoute(unittest.TestCase):
         fixture = Path(__file__).resolve().parent / "fixtures" / "rituals" / "release-timeline.json"
         table = json.loads(fixture.read_text("utf-8"))
         cases = {c["name"]: c for c in table["shippedGroups"]["cases"]}
-        self.assertEqual(sorted(cases), ["a release with no plan", "every planned card in no group", "three releases"])
+        self.assertEqual(
+            sorted(cases),
+            [
+                "a maintenance plan, not tagged",
+                "a maintenance plan, tagged",
+                "a release line in either spelling",
+                "a release with no plan",
+                "every planned card in no group",
+                "three releases",
+            ],
+        )
         groups = ("plannedShipped", "carried", "unplanned", "plannedLine")
         for case in cases.values():
             answer = _answer()

@@ -18,6 +18,25 @@ import { SLIDE_DWELL_SECONDS } from "./deckDuration";
 // on a slide auto-plays its audio; paging cuts the current clip and starts the
 // new slide's. Missing audio for a slide is a no-op (stays silent, stays
 // enabled), so a partially-baked deck still advances cleanly.
+//
+// A clip that EXISTS but will not play is not that. The browser refusing
+// play() (the autoplay policy, before any gesture) or the file failing to load
+// is a FAILURE: the reason is kept, `status` reads "failed", and the slide is
+// held -- no "ended" fires, so Audiobook mode does not advance past a slide
+// nobody heard. `retry()` is the press that answers it: called from a click,
+// its play() carries the gesture the autoplay policy was waiting for.
+
+/**
+ * Whether this deck's narration can be heard, said the same way by both hooks:
+ *
+ * - `ok` -- nothing to report (playing, held, muted, or simply off).
+ * - `unconfigured` -- the deck has no voice at all on this host: no recorded
+ *   clip, and no browser voice to read it. Known when the deck opens, and the
+ *   deck still runs on its read-time clock. An absence, not an error.
+ * - `failed` -- a voice exists but refused to play this slide. The slide waits
+ *   on `retry()`.
+ */
+export type NarrationStatus = "ok" | "unconfigured" | "failed";
 
 export interface SlideNarration {
   /** True if the current slide has a playable clip in the current voice. */
@@ -52,6 +71,25 @@ export interface SlideNarration {
    * re-render at the audio clock's rate. 0 with nothing loaded.
    */
   getSlideProgress: () => number;
+  /** See NarrationStatus. A host's mute is a choice and reads `ok`. */
+  status: NarrationStatus;
+  /**
+   * Why the current slide failed, while `status` is "failed": the refused
+   * play's error name (NotAllowedError is the autoplay policy) or the speech
+   * engine's error code. Null otherwise.
+   */
+  failure: string | null;
+  /** Play the failed slide again, from the press that called it. */
+  retry: () => void;
+}
+
+/** The name a refused play() carries, or a plain word when it has none. */
+export function failureName(reason: unknown): string {
+  if (reason && typeof reason === "object" && "name" in reason) {
+    const name = (reason as { name: unknown }).name;
+    if (typeof name === "string" && name) return name;
+  }
+  return "error";
 }
 
 export function useSlideNarration({
@@ -59,9 +97,16 @@ export function useSlideNarration({
   enabledDefault = false,
   onEnded,
   suspended = false,
+  configured = true,
 }: {
   /** Resolved clip URL for the current slide+voice, or null if none baked. */
   url: string | null;
+  /**
+   * False when the deck has no voice on this host at all (the player decides,
+   * once, when the deck opens). Only `status` reads it: nothing here plays
+   * differently for it.
+   */
+  configured?: boolean;
   enabledDefault?: boolean;
   /**
    * Called SLIDE_DWELL_SECONDS after the current clip finishes playing (not
@@ -94,7 +139,27 @@ export function useSlideNarration({
   // listener (the transport button).
   const [paused, setPaused] = useState(false);
   const [playing, setPlaying] = useState(false);
+  // The current slide's refused play, by its reason. Cleared by stop() (a new
+  // slide, narration off) and by any play that starts.
+  const [failure, setFailure] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  // Which clip is current. The main effect moves it on as it loads one, and
+  // stop() as it leaves one -- for a slide with no clip, narration turned off,
+  // or the player gone. A play() promise or an error event settles later than
+  // the call, so a failure from a clip the deck has already left is that
+  // slide's, not this one's, and is dropped: kept, it would show a failure on
+  // a slide with nothing to retry.
+  const clipRef = useRef(0);
+  const playClip = useCallback((audio: HTMLAudioElement) => {
+    const clip = clipRef.current;
+    audio.play().catch((reason: unknown) => {
+      setPlaying(false);
+      const name = failureName(reason);
+      // AbortError is our own pause() interrupting the play: not a refusal.
+      if (clip !== clipRef.current || name === "AbortError") return;
+      setFailure(name);
+    });
+  }, []);
   const onEndedRef = useRef(onEnded);
   // In an effect, not the render body, for the same reason as heldRef below: a
   // render React discards (StrictMode's double render, a concurrent render it
@@ -150,9 +215,9 @@ export function useSlideNarration({
       // handled `currentTime > 0` left the deck silently paused on a clip that
       // never played. `ended` is the one case to skip: that clip is spent, and
       // the dwell timer already owns what happens next.
-      audio.play().catch(() => setPlaying(false));
+      playClip(audio);
     }
-  }, [suspended, paused, enabled, url]);
+  }, [suspended, paused, enabled, url, playClip]);
 
   // Re-armed after the current slide's clip already finished — the window was
   // widened into Podium mid-slide (which un-arms Audiobook mode)
@@ -168,9 +233,12 @@ export function useSlideNarration({
   }, [onEnded]);
 
   const stop = useCallback(() => {
+    // Whatever was loaded is no longer current: its late failures are stale.
+    clipRef.current += 1;
     // Pause, never discard — the element carries the iOS gesture blessing.
     audioRef.current?.pause();
     setPlaying(false);
+    setFailure(null);
     // A manual slide change (or unmount) mid-dwell should cancel the queued
     // advance — otherwise a stale timer fires stepNext a second time on
     // whatever slide the visitor already moved to by hand.
@@ -192,13 +260,17 @@ export function useSlideNarration({
       return;
     }
     const audio = (audioRef.current ??= new Audio());
+    const clip = ++clipRef.current;
     audio.pause(); // cut any current clip before starting the new slide's
     // A fresh clip is about to play, so nothing is spent any more. Without
     // this, paging by hand off a finished slide would leave the flag set and
     // the next re-arm would advance a slide the visitor had just arrived at.
     endedWhileUnarmedRef.current = false;
     dwellStartedAtRef.current = null;
-    audio.onplay = () => setPlaying(true);
+    audio.onplay = () => {
+      setPlaying(true);
+      setFailure(null);
+    };
     audio.onpause = () => setPlaying(false);
     audio.onended = () => {
       setPlaying(false);
@@ -218,7 +290,12 @@ export function useSlideNarration({
         }
       }, SLIDE_DWELL_SECONDS * 1000);
     };
-    audio.onerror = () => setPlaying(false);
+    // The file would not load: the same failure as a refused play, held on
+    // the notice rather than skipped.
+    audio.onerror = () => {
+      setPlaying(false);
+      if (clip === clipRef.current) setFailure("MediaError");
+    };
     audio.src = url;
     // Don't start while held. This effect runs on slide/voice changes AND
     // whenever `stop` is re-created, so without the guard a re-render during
@@ -228,10 +305,10 @@ export function useSlideNarration({
     // deck can auto-advance to a new slide while the sheet is open, which is
     // exactly a url change.
     if (!heldRef.current) {
-      audio.play().catch(() => setPlaying(false));
+      playClip(audio);
     }
     return stop;
-  }, [enabled, url, stop]);
+  }, [enabled, url, stop, playClip]);
 
   // Belt-and-suspenders: stop on unmount (exiting the deck).
   useEffect(() => stop, [stop]);
@@ -245,6 +322,19 @@ export function useSlideNarration({
     setPaused(false);
   }, []);
   const togglePause = useCallback(() => setPaused((p) => !p), []);
+
+  // Called from the notice's button, so the play() below runs inside the
+  // press: the gesture an autoplay refusal was waiting for. A load failure is
+  // reloaded first. A transport hold is released, since asking to hear the
+  // slide is asking for it to play.
+  const retry = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio || !enabled || !url) return;
+    setFailure(null);
+    setPaused(false);
+    if (audio.error) audio.load();
+    playClip(audio);
+  }, [enabled, url, playClip]);
 
   const getSlideProgress = useCallback(() => {
     const audio = audioRef.current;
@@ -274,5 +364,8 @@ export function useSlideNarration({
     paused,
     togglePause,
     getSlideProgress,
+    status: failure !== null ? "failed" : configured ? "ok" : "unconfigured",
+    failure,
+    retry,
   };
 }

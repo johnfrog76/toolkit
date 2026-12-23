@@ -1,12 +1,10 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { Fragment, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router";
 import {
   Badge,
   Body1,
   Button,
   Caption1,
-  Dropdown,
-  Option,
   Spinner,
   makeStyles,
   mergeClasses,
@@ -18,14 +16,18 @@ import {
   DocumentTextRegular,
   PinRegular,
 } from "@fluentui/react-icons";
-import { ConfirmDialog } from "../../shared/ConfirmDialog";
-import { archiveWhat } from "./confirmWords";
+import { DoneConfirm } from "./DoneConfirm";
+import { archivedSentence } from "./confirmWords";
+import type { DoneOutcome } from "./DoneConfirm";
+import { DropTarget } from "../../shared/DropTarget";
 import { EmptyState } from "../../shared/EmptyState";
 import { StatusMessage } from "../../shared/StatusMessage";
 import { thinScrollbar } from "../../shared/thinScrollbar";
+import { narrowedCount } from "../../shared/filterAxes";
 import { useShellFilters } from "../../shell/cards";
+import { useBoardPlanFilters } from "../../shell/cardFilters";
 import { STATUS } from "../../shell/consts";
-import { useArchivePromptMutation, useGetStatusQuery, useMoveCardMutation } from "./api.ado";
+import { useGetStatusQuery, useMoveCardMutation } from "./api.ado";
 import { ActionDialog } from "./ActionDialog";
 import type { ActionDialogTab } from "./ActionDialog";
 import { CardActionMenu, useCardActionContext } from "./CardActionMenu";
@@ -34,19 +36,18 @@ import { billableOutcomeMessage, useBillableToggle } from "./useBillableToggle";
 import type { CommandResponse, PromptInfo } from "./api.ado";
 import { commandResultMessage } from "./cliBridge";
 import { laneFor, laneHint, lanesFor, legalMoves } from "./legalMoves";
-import { laneConfigKey, useLaneLabel } from "./laneNames";
+import { laneConfigKey, useEmptyLaneTitle, useLaneLabel } from "./laneNames";
 import { LaneLabelEditor } from "./LaneLabelEditor";
 import { TrackerBadge, trackerName } from "./TrackerBadge";
 import { BoardCover } from "./CardCover";
 import { CARD_FACE_BOX, CardName, CardProgress } from "./CardFace";
 import { useGetEnvQuery } from "../../shell/api";
 import type { Lane } from "./legalMoves";
-import { filterPrompts, milestonesOf, sprintsOf, tagsOf } from "./promptFilters";
+import { filterPrompts } from "./promptFilters";
 import { usePlanCard } from "./PlanCardDialog";
 import type { PlanKind } from "./PlanCardDialog";
 import { cardPath } from "./paths";
 import { countInPlay, inPlayLine } from "./inPlay";
-import { useLandCard } from "./useLandCard";
 import { useRemindAbout } from "./useRemindAbout";
 
 // The board: the same cards as the list, arranged by where they ARE.
@@ -80,6 +81,24 @@ export function laneMinWidth(laneCount: number): string {
   return laneCount >= 5 ? LANE_MIN_WIDTH_FIVE : LANE_MIN_WIDTH;
 }
 const DRAG_TYPE = "application/x-toolkit-card";
+/** A sentence with each `--` dash in its own nowrap span. The text content is the sentence
+ *  exactly, so what is copied or searched is unchanged. */
+export function HintText({ text, className }: { text: string; className: string }) {
+  const parts = text.split("--");
+  return (
+    <>
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && <span className={className}>--</span>}
+          {part}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+/** The lines a lane's sentence may take, and the room every lane keeps for it. */
+export const LANE_HINT_LINES = 3;
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM, minWidth: 0 },
@@ -91,6 +110,9 @@ const useStyles = makeStyles({
   },
   barSpacer: { flex: "1 1 auto" },
   quiet: { color: tokens.colorNeutralForeground3 },
+  // A `--` dash in a sentence stays one unit: a wrapping line never ends on one hyphen and
+  // starts on the other.
+  noBreak: { whiteSpace: "nowrap" },
   // The explain text gives way: it wraps inside itself so the sprint filter and
   // New card stay on its row, rather than the row wrapping New card under it.
   // Body1 (14px), not Caption1 (12px) -- the owner's rule: "12px is a bit
@@ -137,15 +159,23 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusLarge,
     scrollSnapAlign: "start",
   },
-  laneTarget: { border: `1px dashed ${tokens.colorBrandStroke1}` },
-  laneOver: {
-    backgroundColor: tokens.colorBrandBackground2,
-    border: `2px solid ${tokens.colorBrandStroke1}`,
-  },
   laneHead: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS },
   // Indented under its lane's title, not flush with it.
   // The title is the lane; this is a sentence about it.
-  laneHint: { paddingLeft: tokens.spacingHorizontalL },
+  // Every lane's sentence takes the room of LANE_HINT_LINES of its own lines and
+  // no more, so what follows it -- the cards, or an empty lane's icon and title --
+  // starts at the same height in every lane. Done has no sentence and keeps the
+  // same room empty. The board smoke holds that no shipped sentence is clamped at
+  // the narrowest lane, and the sentence's title carries it whole if one ever is.
+  laneHint: {
+    paddingLeft: tokens.spacingHorizontalL,
+    minHeight: `calc(${LANE_HINT_LINES} * ${tokens.lineHeightBase200})`,
+    display: "-webkit-box",
+    WebkitBoxOrient: "vertical",
+    WebkitLineClamp: LANE_HINT_LINES,
+    overflow: "hidden",
+    flexShrink: 0,
+  },
   // The part of a lane that scrolls: the cards, and only the cards. minHeight: 0
   // is what lets a flex child shrink below its content and scroll instead.
   laneCards: {
@@ -181,7 +211,6 @@ interface BoardCardProps {
   onToggleBillable: () => void;
   onCreatePR: () => void;
   onRemind: () => void;
-  onLand: () => void;
   onPlan: (kind: PlanKind) => void;
   context: CardActionContext;
 }
@@ -194,7 +223,6 @@ function BoardCard({
   onToggleBillable,
   onCreatePR,
   onRemind,
-  onLand,
   onPlan,
   context,
 }: BoardCardProps) {
@@ -230,7 +258,6 @@ function BoardCard({
           onToggleBillable={onToggleBillable}
           onCreatePR={onCreatePR}
           onRemind={onRemind}
-          onLand={onLand}
           onPlan={onPlan}
         />
       </div>
@@ -260,7 +287,12 @@ function BoardCard({
           </Badge>
         ) : null}
       </div>
-      <CardProgress checked={card.checked} total={card.total} progress={card.progress} />
+      <CardProgress
+        checked={card.checked}
+        total={card.total}
+        progress={card.progress}
+        title={label}
+      />
     </div>
   );
 }
@@ -288,9 +320,9 @@ export function Board() {
     pollingInterval: POLL_MS,
     skipPollingIfUnfocused: true,
   });
-  const [archive] = useArchivePromptMutation();
   const [moveCard] = useMoveCardMutation();
   const laneLabel = useLaneLabel();
+  const emptyTitle = useEmptyLaneTitle();
   // The pencil writes spaces.<slug>.laneNames.<key> for the ACTIVE org, so it
   // needs one: absent for an archived org's retrospective (read-only, by the
   // same rule every other write on that view follows) or the moment before
@@ -300,14 +332,7 @@ export function Board() {
   const actionContext = useCardActionContext();
   const billing = useBillableToggle();
   const remind = useRemindAbout();
-  const land = useLandCard();
   const plan = usePlanCard();
-  const [sprint, setSprint] = useState("All");
-  const [milestone, setMilestone] = useState("All");
-  const [tag, setTag] = useState("All");
-  // Which lane a dragged card is over, if any -- every lane ahead of the card is
-  // a target now, not only Done.
-  const [over, setOver] = useState<Lane | null>(null);
   // The board can be the ONLY view of Home (an org with no Azure DevOps has no
   // list), so making a card cannot live on the list alone.
   // ...and, since every card offers Create PR through the one action model, the
@@ -315,7 +340,12 @@ export function Board() {
   const [dialogTab, setDialogTab] = useState<ActionDialogTab | null>(null);
   const [pending, setPending] = useState<PromptInfo | null>(null);
   const [moving, setMoving] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<{ file: string; result: CommandResponse } | null>(null);
+  const [outcome, setOutcome] = useState<{
+    file: string;
+    result: CommandResponse;
+    name?: DoneOutcome["name"];
+    item?: DoneOutcome["item"];
+  } | null>(null);
 
   const all = useMemo(() => data?.prompts ?? [], [data]);
   // The WIP line counts every card in play, filters or no: a filtered view is
@@ -324,17 +354,18 @@ export function Board() {
     () => inPlayLine(countInPlay(all), env?.config?.inPlayLimit),
     [all, env?.config?.inPlayLimit],
   );
-  const sprints = useMemo(() => sprintsOf(all), [all]);
-  const milestones = useMemo(() => milestonesOf(all), [all]);
-  const tags = useMemo(() => tagsOf(all), [all]);
+  // Release, sprint and tag are the shared bar's axes, in the address like the rest
+  // (CardFilterBar.tsx); the Board only reads them.
+  const { release, sprint, tag } = useBoardPlanFilters(env, all);
   const shown = useMemo(
     () =>
       filterPrompts(all, {
         activeRepo: filters.activeRepo,
         status: filters.stateFilter,
+        tracker: env?.tracker,
         text: filters.filterValue,
         sprint,
-        milestone,
+        milestone: release,
         tag,
         type: filters.typeFilter,
         link: filters.linkFilter,
@@ -343,48 +374,29 @@ export function Board() {
       all,
       filters.activeRepo,
       filters.stateFilter,
+      env?.tracker,
       filters.filterValue,
       filters.typeFilter,
       filters.linkFilter,
       sprint,
-      milestone,
+      release,
       tag,
     ],
   );
 
   // Pinned cards first within a lane, each group in the order it had.
+  const inLane = (list: readonly PromptInfo[], lane: Lane) =>
+    list.filter((p) => laneFor(p.status, env?.tracker) === lane);
   const byLane = (lane: Lane) => {
-    const inLane = shown.filter((p) => laneFor(p.status, env?.tracker) === lane);
-    return [...inLane.filter((p) => p.pinned), ...inLane.filter((p) => !p.pinned)];
+    const cards = inLane(shown, lane);
+    return [...cards.filter((p) => p.pinned), ...cards.filter((p) => !p.pinned)];
   };
+  // A narrowed Board never passes for the whole one: while a choice or the search
+  // keeps cards back, every lane counts "<shown> of <total>", as Focus's panels do.
+  const narrowed = shown.length < all.length;
+  const laneCount = (lane: Lane, cards: readonly PromptInfo[]) =>
+    narrowedCount(cards.length, inLane(all, lane).length, narrowed);
   const open = (p: PromptInfo) => navigate(cardPath(p.file));
-
-  const runArchive = async () => {
-    if (!pending) return;
-    const card = pending;
-    setPending(null);
-    setMoving(card.file);
-    setOutcome(null);
-    try {
-      // The mutation invalidates Status; the refetch is what moves the card.
-      const result = await archive({ file: card.file }).unwrap();
-      setOutcome({ file: card.file, result });
-    } catch {
-      setOutcome({
-        file: card.file,
-        result: {
-          command: "Archive",
-          status: "error",
-          exit_code: -1,
-          output: null,
-          error: "Could not reach the agent. Nothing was archived.",
-          duration: 0,
-        },
-      });
-    } finally {
-      setMoving(null);
-    }
-  };
 
   // A person's move: Done asks first (archiving is the one move that changes
   // where the file IS); the other lanes write a line through the Move verb and
@@ -416,9 +428,9 @@ export function Board() {
     }
   };
 
+  // Every lane is a target, not only Done: which lane a dragged card is over is
+  // the shared DropTarget's to know.
   const onDropOn = (lane: Lane) => (e: React.DragEvent) => {
-    e.preventDefault();
-    setOver(null);
     const file = e.dataTransfer.getData(DRAG_TYPE);
     const card = all.find((p) => p.file === file);
     if (card && legalMoves(card.status, env?.tracker).includes(lane)) void runMove(card, lane);
@@ -429,7 +441,7 @@ export function Board() {
     return (
       <EmptyState
         icon={<DocumentTextRegular />}
-        tone="error"
+        tone="unread"
         title="Could not load your cards"
         detail="The agent did not answer. Nothing was read."
         action={<Button onClick={() => refetch()}>Try again</Button>}
@@ -449,25 +461,8 @@ export function Board() {
           {cardFrom ? ` ${cardFrom}` : ""}
         </Body1>
         <span className={styles.barSpacer} />
-        {/* The board's filters: one dropdown per thing a card is planned or tagged
-            by, each drawn only when some card names one (promptFilters.ts). */}
-        <BoardFilter
-          label="Release"
-          all="All releases"
-          value={milestone}
-          options={milestones}
-          onChange={setMilestone}
-        />
-        <BoardFilter
-          label="Sprint"
-          all="All sprints"
-          value={sprint}
-          options={sprints}
-          onChange={setSprint}
-        />
-        <BoardFilter label="Tag" all="All tags" value={tag} options={tags} onChange={setTag} />
         {/* Last on the row: "New card button always follows the explain text"
-            -- after the sprint filter, at the row's end. */}
+            -- at the row's end. The Board's filters are the shared bar's, above. */}
         <Button
           size="small"
           appearance="primary"
@@ -488,7 +483,7 @@ export function Board() {
             {outcome.result.status === "success"
               ? outcome.result.command === "Move"
                 ? `Moved ${outcome.file}`
-                : `Archived ${outcome.file}`
+                : archivedSentence(outcome.name ?? outcome.file, outcome.item ?? null)
               : commandResultMessage(outcome.result, `${outcome.file} was not moved`)}
           </StatusMessage>
         ) : null}
@@ -510,11 +505,6 @@ export function Board() {
             {remind.added}
           </StatusMessage>
         ) : null}
-        {land.landed ? (
-          <StatusMessage status="success" onDismiss={land.clearLanded}>
-            {land.landed}
-          </StatusMessage>
-        ) : null}
         {plan.done ? (
           <StatusMessage status="success" onDismiss={plan.clearDone}>
             {plan.done}
@@ -529,27 +519,20 @@ export function Board() {
         {lanes.map((lane) => {
           const isDone = lane === STATUS.done;
           const cards = isDone ? [] : byLane(lane);
+          const count = laneCount(lane, cards);
           return (
-            <div
+            <DropTarget
               key={lane}
               role="group"
-              aria-label={`${laneLabel(lane)}, ${isDone ? "drop a card here to archive it" : `${cards.length} cards`}`}
-              className={mergeClasses(
-                styles.lane,
-                isDone && styles.laneTarget,
-                over === lane && styles.laneOver,
-              )}
+              aria-label={`${laneLabel(lane)}, ${isDone ? "drop a card here to archive it" : `${count} cards`}`}
+              className={styles.lane}
+              // Done is nothing but a target, so it keeps its outline at rest.
+              outlined={isDone}
               // Every lane is a target now: Backlog takes an Active card back, Active
               // takes a planned one into play. What a drop may do is legalMoves'
               // answer for the card, checked in onDropOn -- a drag cannot be read
               // until it lands.
-              onDragOver={(e) => {
-                if (e.dataTransfer.types.includes(DRAG_TYPE)) {
-                  e.preventDefault();
-                  setOver(lane);
-                }
-              }}
-              onDragLeave={() => setOver(null)}
+              accepts={DRAG_TYPE}
               onDrop={onDropOn(lane)}
             >
               <div className={styles.laneHead}>
@@ -561,7 +544,7 @@ export function Board() {
                 />
                 {!isDone ? (
                   <Badge appearance="filled" color="informative" size="small">
-                    {cards.length}
+                    {count}
                   </Badge>
                 ) : null}
                 {/* The WIP line rides the Active column's head: every lane of
@@ -578,11 +561,17 @@ export function Board() {
                   </Badge>
                 ) : null}
               </div>
-              {!isDone ? (
-                <Caption1 className={mergeClasses(styles.quiet, styles.laneHint)}>
-                  {laneHint(lane, env?.tracker)}
+              {isDone ? (
+                <div className={styles.laneHint} aria-hidden="true" data-lane-hint="" />
+              ) : (
+                <Caption1
+                  className={mergeClasses(styles.quiet, styles.laneHint)}
+                  title={laneHint(lane, env?.tracker)}
+                  data-lane-hint=""
+                >
+                  <HintText text={laneHint(lane, env?.tracker)} className={styles.noBreak} />
                 </Caption1>
-              ) : null}
+              )}
               {isDone ? (
                 <EmptyState
                   icon={<CheckmarkCircleRegular />}
@@ -592,8 +581,8 @@ export function Board() {
               ) : cards.length === 0 ? (
                 <EmptyState
                   icon={<DocumentTextRegular />}
-                  tone={all.length > 0 && shown.length < all.length ? "filtered" : "empty"}
-                  title={`Nothing ${laneLabel(lane).toLowerCase()}`}
+                  tone={narrowed ? "filtered" : "empty"}
+                  title={emptyTitle(lane, narrowed)}
                 />
               ) : (
                 <div className={styles.laneCards}>
@@ -607,67 +596,35 @@ export function Board() {
                       onToggleBillable={() => billing.toggle(p)}
                       onCreatePR={() => setDialogTab("pr")}
                       onRemind={() => remind.open(p)}
-                      onLand={() => land.open(p)}
                       onPlan={(kind) => plan.open(p, kind)}
                       context={actionContext}
                     />
                   ))}
                 </div>
               )}
-            </div>
+            </DropTarget>
           );
         })}
       </div>
 
-      <ConfirmDialog
-        open={pending !== null}
-        what={archiveWhat(pending?.name || pending?.title || pending?.file || "")}
-        onCancel={() => setPending(null)}
-        onConfirm={runArchive}
-      />
+      {pending ? (
+        <DoneConfirm
+          key={pending.file}
+          card={pending}
+          onCancel={() => setPending(null)}
+          onDone={(done) => {
+            setPending(null);
+            setOutcome(done);
+          }}
+        />
+      ) : null}
       <ActionDialog
         open={dialogTab !== null}
         onClose={() => setDialogTab(null)}
         tab={dialogTab ?? "create"}
       />
       {remind.dialog}
-      {land.dialog}
       {plan.dialog}
     </section>
-  );
-}
-
-/** One of the board's filters: "All <things>" and each value some card names.
- *  Drawn only when there is a value to choose; while one is chosen it stays, so
- *  the way back to All is never filtered away. */
-function BoardFilter({
-  label,
-  all,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  all: string;
-  value: string;
-  options: string[];
-  onChange: (v: string) => void;
-}) {
-  if (options.length === 0 && value === "All") return null;
-  return (
-    <Dropdown
-      size="small"
-      aria-label={label}
-      value={value === "All" ? all : value}
-      selectedOptions={[value]}
-      onOptionSelect={(_e, d) => onChange(d.optionValue ?? "All")}
-    >
-      <Option value="All">{all}</Option>
-      {options.map((s) => (
-        <Option key={s} value={s}>
-          {s}
-        </Option>
-      ))}
-    </Dropdown>
   );
 }

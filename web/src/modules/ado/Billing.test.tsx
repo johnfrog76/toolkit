@@ -6,7 +6,13 @@ import { dailyWeek, mondayOf } from "./billingWeek";
 // Daily Activity steps back through the weeks: this week and last week by
 // name, any week before that as its Monday-to-Friday window.
 
-jest.mock("react-markdown", () => ({ __esModule: true, default: () => null }));
+// The renderer stands in as the one list a day's items make, drawn through the
+// page's own components mapping, so a test can read what the page hands it.
+jest.mock("react-markdown", () => ({
+  __esModule: true,
+  default: (p: { children?: string; components?: { ul?: (props: object) => unknown } }) =>
+    p.components?.ul ? p.components.ul({ children: p.children }) : null,
+}));
 jest.mock("remark-gfm", () => ({ __esModule: true, default: () => null }));
 
 const asked: BillingWeek[] = [];
@@ -114,5 +120,24 @@ describe("dailyWeek", () => {
     const week = dailyWeek(2, new Date(2026, 0, 7));
     expect(week.arg).toEqual({ since: "2025-12-22", until: "2025-12-26" });
     expect(week.label).toBe("Week of 22 Dec 2025");
+  });
+});
+
+describe("a day's items", () => {
+  it("keep their list role, though the panel draws them without bullets", () => {
+    data = answer({
+      days: [
+        {
+          date: "2026-11-10",
+          day_name: "Tuesday",
+          items: [],
+          raw: "11/10 Tuesday\n\t- Bug 123: title (Active)",
+          compact_raw: "",
+        },
+      ],
+    });
+    render(<Billing />);
+    const list = screen.getByText("- Bug 123: title (Active)").closest("ul")!;
+    expect(list.getAttribute("role")).toBe("list");
   });
 });

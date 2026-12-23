@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
-import { Popover, PopoverSurface, PopoverTrigger } from "@fluentui/react-components";
+import { Popover, PopoverSurface, PopoverTrigger, webLightTheme } from "@fluentui/react-components";
 import { RefinedBust } from "../../../shared/refinedFaces";
 import type { FaceId } from "../../../shared/refinedFaces";
 import type { BubbleSide } from "./geometry";
@@ -341,11 +341,48 @@ export const speechTextClamp = {
  */
 export const THOUGHT_MAX_HEIGHT = "320px";
 
+/** The bubbles' paper: white, on a stage that runs under a dark theme. */
+export const BUBBLE_SURFACE = "#ffffff";
+
+/**
+ * The link colours a bubble's contents wear. The bubble is a light surface
+ * inside the deck's dark theme, whose link and brand foregrounds are light and
+ * would sit on the white at under 3:1. So the bubble takes those tokens from
+ * Fluent's light theme -- the palette that draws links on white -- and sets them
+ * as the CSS variables Fluent's Link reads, for its own subtree only. Everything
+ * else (the underline, the focus indicator) stays as Fluent draws it.
+ */
+export const BUBBLE_LINK_TOKENS = [
+  "colorBrandForegroundLink",
+  "colorBrandForegroundLinkHover",
+  "colorBrandForegroundLinkPressed",
+  "colorBrandForegroundLinkSelected",
+  "colorBrandForeground1",
+  "colorBrandForeground2",
+] as const;
+
+/**
+ * The focus colours a bubble's contents wear. Fluent draws a focused link's
+ * indicator as an underline in colorStrokeFocus2, which the deck's dark theme
+ * makes white -- invisible on the bubble's white. The bubble takes both focus
+ * strokes from the light theme, the palette that draws focus on a light
+ * surface; Fluent's focus style itself is untouched.
+ */
+export const BUBBLE_FOCUS_TOKENS = ["colorStrokeFocus1", "colorStrokeFocus2"] as const;
+
+type BubbleToken = (typeof BUBBLE_LINK_TOKENS)[number] | (typeof BUBBLE_FOCUS_TOKENS)[number];
+
+/** BUBBLE_LINK_TOKENS and BUBBLE_FOCUS_TOKENS as the CSS variables a bubble sets, valued from webLightTheme. */
+export const bubbleLinkVariables: Record<`--${BubbleToken}`, string> = Object.fromEntries(
+  [...BUBBLE_LINK_TOKENS, ...BUBBLE_FOCUS_TOKENS].map((t) => [`--${t}`, webLightTheme[t]]),
+) as Record<`--${BubbleToken}`, string>;
+
 const bubbleSurface = {
+  ...bubbleLinkVariables,
   overflowY: "auto",
   boxSizing: "border-box",
   zIndex: BUBBLE_Z_INDEX,
-  background: "#ffffff",
+  background: BUBBLE_SURFACE,
   opacity: 1,
   color: "#1c2434",
   padding: "10px 16px",
