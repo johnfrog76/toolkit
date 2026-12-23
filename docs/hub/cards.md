@@ -72,6 +72,17 @@ billed, and the status route serves it with `id: null` and no `type` -- it is st
 folder read does not hide a person's file from them. An id is never a substring: `39` does
 not match `Task139` (AGENTS.md, "An id is not a substring").
 
+**An id may name its repository.** Issue numbers repeat across repositories, so on a GitHub Space
+every verb that takes an id also takes `<repo>#<n>` (`toolkit#12`) or `<owner>/<repo>#<n>`. A card's
+repository is the `owner/repo` of the GitHub issue URL on its `**ADO Link:**` line, read ignoring
+case; a card with no such link has no repository, and only a bare number reaches it. `<repo>#<n>`
+matches the id exactly, drops the cards whose link names another repository, and never falls to the
+partial-name reading. A bare number keeps working: where it matches more than one card the verb
+refuses, interactive or not, naming each as `<file> (<owner/repo>)` or `<file> (no repository)`. The
+form is read in one place, `Resolve-P20CardArgument` (`Scripts/Resolve-CardName.ps1`), and only on a
+GitHub Space: on Azure DevOps and on a local Space `x#12` is not an id and reads as it always did.
+A Space with one repository behaves as before, and `<repo>#<n>` there has to name that repository.
+
 **A card file is one rule too.** For the Backlog and for Releases alike (the CLI and the agent), a card file is
 any file in a Space's folder whose name does not start with `.` and carries an id by the rule above:
 the extension does not decide, so a card kept as `.txt`, or with none, is read like an `.md` one. The rule is

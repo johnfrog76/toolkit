@@ -234,6 +234,10 @@ if (-not $match) {
     }
 }
 
+if ($resolved.UnknownRepo) {
+    Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $File -Command 'Archive'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 if ($isId -and -not $match) {
     Write-CliError -Message "No card with id '$File' in current/ or backlog/." `
         -Hint "'$File' has the shape of an ID, and an ID is not a partial name. Run '$(Get-CliPrefix)Archive -List' to see the candidates."
@@ -250,10 +254,8 @@ if (-not $match) {
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
 if (@($match).Count -gt 1) {
-    Write-Host "Matches for '$File':" -ForegroundColor Yellow
-    @($match) | ForEach-Object { Write-Host "  $($_.Name)" }
-    Write-CliError -Message "'$File' matches $(@($match).Count) files in current/ and backlog/." `
-        -Hint "Be more specific, or run '$(Get-CliPrefix)Archive -List' to see the candidates."
+    Write-CliError -Message "'$File' matches $(@($match).Count) files in current/ and backlog/: $(Format-P20CardMatchList -Result $resolved -Match @($match))." `
+        -Hint (Get-P20RepositoryHint -Result $resolved -Command 'Archive' -Default "Be more specific, or run '$(Get-CliPrefix)Archive -List' to see the candidates.")
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
 

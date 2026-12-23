@@ -1017,6 +1017,9 @@ try {
     $r = Invoke-Verb 'tkReleases -Card Task103-no-commit.prompt.md -AsJson'
     $j = ConvertFrom-RunJson $r
     Assert-True '-Card <file> -AsJson: cards is that card alone, No commit' ($j -and @($j.cards).Count -eq 1 -and $j.cards[0].line -ceq 'No commit' -and @($j.tags).Count -eq 2) $r.All
+    $r = Invoke-Verb 'tkReleases -Card c#12'
+    Assert-True '-Card c#12: a repository the Space does not read -- exit 2, the one sentence, one Error' ($r.Exit -eq '2' -and @([regex]::Matches($r.All, '(?m)^Error: ')).Count -eq 1 -and $r.All -match [regex]::Escape("'c#12' names a repository this Space does not read.") -and $r.All -notmatch 'exit code') $r.All
+    Assert-True '-Card c#12: and the hint names the form and the Space''s repository' ($r.All -match [regex]::Escape('Name the repository: tkReleases <repo>#<n>, where <repo> is one of: widgets.')) $r.All
     $r = Invoke-Verb 'tkReleases -Card 10'
     Assert-True '-Card 10: an id is never a partial name -- exit 2, one Error' ($r.Exit -eq '2' -and @([regex]::Matches($r.All, '(?m)^Error: ')).Count -eq 1 -and $r.All -match 'No card 10 in Widgets''s current/, backlog/ or archive/\.' -and $r.All -notmatch 'exit code') $r.All
 
