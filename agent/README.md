@@ -802,6 +802,8 @@ ADO already answers with its tier sentence.
 **`GET /env` serves `cardTypes`** -- the configured card type names, in config's order, with a team's own
 included -- which is what the web's "New card" dialog offers.
 
+**`GET /env` serves `triageSeverities`** -- the triage ceremony's severity names in rank order (`Config/ceremonies.json`, `triage.severities`, read through `triage_severities()` as the issue report and the ledger read it). The web's Issues filter, issue page and My Work name and colour severities from it; an older agent sends none and they read as `sev1`, `sev2`, `sev3`.
+
 **`GET /status` serves the Card model** ([`../docs/hub/cards.md`](../docs/hub/cards.md), "The model, as the agent serves it"), not a list of titles. Each
 prompt carries `id` (from the FILENAME, by the one id rule -- `card_id()` in `core/parsers.py`, held to
 `Scripts/Resolve-CardName.ps1` by the shared table `Tests/fixtures/parsers/card-ids.json`), `type` and

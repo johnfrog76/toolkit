@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { fileLineValue } from "../../shared/fileLineValue.testHelper";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { IssueDetailPage } from "./IssueDetailPage";
@@ -21,7 +21,10 @@ jest.mock("./ActionDialog", () => ({
 // The Space's repository visibility. Private by default: the line is the
 // last tests' subject.
 let visibility = "private";
+// /env's triageSeverities: absent is an older agent, which reads as the shipped names.
+let triageSeverities: string[] | undefined;
 jest.mock("../../shell/api", () => ({
+  useGetEnvQuery: () => ({ data: { triageSeverities } }),
   useGetSpaceVisibilityQuery: () => ({ data: { supported: true, visibility, repos: [] } }),
   useRefreshSpaceVisibilityMutation: () => [jest.fn(), { isLoading: false }],
 }));
@@ -160,5 +163,49 @@ describe("the reading room", () => {
     answer.data = DETAIL;
     mount();
     expect(screen.queryAllByText(VISIBILITY.publicLine)).toHaveLength(n);
+  });
+
+  // The severity names are the ceremony's (/env's triageSeverities): the badge is
+  // coloured by rank and the picker offers the list, in its order.
+  describe("the severity names", () => {
+    const badgeClass = (text: string) =>
+      screen.getAllByText(text).find((el) => el.tagName !== "OPTION")?.className;
+    const pickerOptions = () =>
+      Array.from(screen.getByLabelText("Severity").querySelectorAll("option")).map(
+        (o) => o.textContent,
+      );
+
+    afterEach(() => {
+      triageSeverities = undefined;
+    });
+
+    it("shipped names: the picker offers no sev, sev1, sev2, sev3 and sev2 wears its rank colour", () => {
+      triageSeverities = ["sev1", "sev2", "sev3"];
+      answer.data = DETAIL;
+      mount();
+      expect(pickerOptions()).toEqual(["no sev", "sev1", "sev2", "sev3"]);
+      const shipped = badgeClass("sev2");
+      expect(shipped).toBeTruthy();
+      cleanup();
+      // an older agent sends nothing: the same page
+      triageSeverities = undefined;
+      mount();
+      expect(pickerOptions()).toEqual(["no sev", "sev1", "sev2", "sev3"]);
+      expect(badgeClass("sev2")).toBe(shipped);
+    });
+
+    it("a ceremony's own names: the picker offers them and a label is coloured by its rank", () => {
+      triageSeverities = ["sev1", "sev2", "sev3"];
+      answer.data = { ...DETAIL, labels: ["sev2"] };
+      mount();
+      const rankTwo = badgeClass("sev2");
+      cleanup();
+      triageSeverities = ["p1", "p2", "p3", "p4"];
+      answer.data = { ...DETAIL, labels: ["p2"] };
+      mount();
+      expect(pickerOptions()).toEqual(["no sev", "p1", "p2", "p3", "p4"]);
+      expect((screen.getByLabelText("Severity") as HTMLSelectElement).value).toBe("p2");
+      expect(badgeClass("p2")).toBe(rankTwo);
+    });
   });
 });

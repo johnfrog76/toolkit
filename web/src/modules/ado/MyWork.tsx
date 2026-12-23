@@ -30,6 +30,7 @@ import type { IssueFilterChoice } from "./issueAxes";
 import { narrowedCount } from "../../shared/filterAxes";
 import { effectiveIssueChoice, useIssueChoices } from "./useIssueChoices";
 import { useGetEnvQuery } from "../../shell/api";
+import { sevBadgeColorOf, severityNames } from "./severityNames";
 import type { WorkItemInfo } from "./api.ado";
 import { getProjectTag } from "./repoTags";
 import { trackerBadgeSpec, trackerName } from "./TrackerBadge";
@@ -63,12 +64,6 @@ const ISSUE_MOVES = defineRowMoves("issue", {
   pin: { word: "Pin on", icon: PinRegular },
   unpin: { word: "Unpin", icon: PinOffRegular },
 });
-
-const SEV_COLOR: Record<string, "danger" | "severe" | "warning"> = {
-  sev1: "danger",
-  sev2: "severe",
-  sev3: "warning",
-};
 
 function typeBadgeColor(type: string): "brand" | "informative" | "warning" | "success" {
   if (type === "Bug") return "warning";
@@ -128,6 +123,7 @@ export function MyWork({
   const navigate = useNavigate();
   const { data: env } = useGetEnvQuery();
   const isGithub = env?.tracker === "github";
+  const sevNames = severityNames(env);
   // The Issues tab's filters live in the page's search-and-filters bar; this list
   // reads the same choices (useIssueChoices, from the address) and says them in
   // one line. Two axes the AGENT answers: which state gh lists, and whose --
@@ -206,7 +202,7 @@ export function MyWork({
   const { data: statusData } = useGetStatusQuery();
   const cards = cardsById(statusData?.prompts);
   // A remembered worker or milestone the list no longer carries reads as all.
-  const { choice: issueChoice } = effectiveIssueChoice(issueChoices.stored, allItems);
+  const { choice: issueChoice } = effectiveIssueChoice(issueChoices.stored, allItems, sevNames);
   // On GitHub the list answers ITS OWN filters -- the drawer's Issues section
   // (labels, worker) and search over number, title and labels
   // (issueMatches). The shell's lane and repo filters are card filters
@@ -418,8 +414,10 @@ export function MyWork({
         },
       });
       if (cardChip) meta.push(cardChip);
-      for (const l of (item.labels ?? []).filter((x) => /^sev[123]$/.test(x))) {
-        meta.push({ badge: { label: l, appearance: "outline", color: SEV_COLOR[l] } });
+      for (const l of (item.labels ?? []).filter((x) => sevNames.includes(x))) {
+        meta.push({
+          badge: { label: l, appearance: "outline", color: sevBadgeColorOf(l, sevNames) },
+        });
       }
       // Who works it.
       if (item.worker) {

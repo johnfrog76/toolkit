@@ -17,6 +17,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from ..ado.accounting import triage_severities
 from . import consts, hub_sync, log_writer, model
 from .ado_refusal import REACHABLE, REFUSED, UNREACHABLE, access_detail, refusal_block, refused_tier_label
 from .config import (
@@ -534,6 +535,11 @@ async def get_env(refresh: int = 0):
         # the web's "New card" dialog offers a team's own types and never a
         # hardcoded four.
         "cardTypes": card_types(cfg)[0],
+        # The severity names an issue's labels are read by, in rank order -- the triage
+        # ceremony's own list (Config/ceremonies.json), the one the issue report and the
+        # backlog count by, so the Issues filter, the issue page and My Work name and
+        # colour the same severities.
+        "triageSeverities": triage_severities(),
         # {email, source} -- source is "config", "branchUser", "az" or "" when
         # nothing answered. tkEnv prints the same two facts.
         "identity": identity,
